@@ -11,6 +11,7 @@
 #pragma once
 
 #include <base/types/bit256.hpp>
+#include <base/types/hash_mix.hpp>
 
 #include <query_framework/internal/query_data/query_id.hpp>  // IWYU pragma: export
 
@@ -51,10 +52,10 @@ namespace query::internal {
 template<>
 struct std::hash<query::internal::NodeID> final {
 	std::size_t operator()(const query::internal::NodeID& key) const {
-		auto l = key.q_id;
-		auto r = key.hash.val;
-
-		// This is questionable
-		return l.asInt() * 9'223'372'036'854'775'783UL + std::hash<base::Bit256>{}(r);
+		// Mixes the query id into the key hash, so equal keys of different queries land in
+		// unrelated buckets.
+		return base::hashCombine64(
+			std::hash<base::Bit256>{}(key.hash.val), static_cast<u64>(key.q_id.asInt())
+		);
 	}
 };
