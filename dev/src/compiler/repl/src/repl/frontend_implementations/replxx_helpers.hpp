@@ -26,10 +26,15 @@ namespace compiler::repl::replxx_helpers {
 	std::vector<std::string> tokenizeIdentifiers(const std::string& text);
 
 	/**
-	 * Compute indentation depth from unmatched braces up to \p cursor_pos.
+	 * Compute indentation depth from unmatched braces up to byte offset \p cursor_pos.
 	 * Braces inside strings or line comments are ignored.
 	 */
 	u64 computeBraceIndentDepth(const std::string& input, usize cursor_pos);
+
+	/**
+	 * Convert a code-point position to a UTF-8 byte offset, clamped to the input length.
+	 */
+	usize utf8ByteOffset(const std::string& input, usize codepoint_pos);
 
 	/**
 	 * Constructs a simplified string where every UTF-8 code point from the input

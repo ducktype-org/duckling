@@ -15,6 +15,7 @@ using compiler::repl::replxx_helpers::computeBraceIndentDepth;
 using compiler::repl::replxx_helpers::extractWordEndingAt;
 using compiler::repl::replxx_helpers::mapUtf8CodePoints;
 using compiler::repl::replxx_helpers::tokenizeIdentifiers;
+using compiler::repl::replxx_helpers::utf8ByteOffset;
 
 class ReplxxHelpersTest: public tester::TestSuite {
 #undef TESTER_CLASS
@@ -25,6 +26,7 @@ public:
 		TESTER_ADD_TEST(testExtractWordEndingAt);
 		TESTER_ADD_TEST(testTokenizeIdentifiers);
 		TESTER_ADD_TEST(testComputeBraceIndentDepth);
+		TESTER_ADD_TEST(testUtf8ByteOffset);
 		TESTER_ADD_TEST(testMapUtf8CodePoints);
 	}
 
@@ -64,6 +66,18 @@ private:
 			std::string input = "{ #{ { } #} }";
 			ASSERT_EQUAL(0, computeBraceIndentDepth(input, input.size()));
 		}
+	}
+
+	void testUtf8ByteOffset() {
+		const std::string input = "aą∂𝛁z";
+		ASSERT_EQUAL(0, utf8ByteOffset(input, 0));
+		ASSERT_EQUAL(1, utf8ByteOffset(input, 1));
+		ASSERT_EQUAL(3, utf8ByteOffset(input, 2));
+		ASSERT_EQUAL(6, utf8ByteOffset(input, 3));
+		ASSERT_EQUAL(10, utf8ByteOffset(input, 4));
+		ASSERT_EQUAL(input.size(), utf8ByteOffset(input, 5));
+		ASSERT_EQUAL(input.size(), utf8ByteOffset(input, 10));
+		ASSERT_EQUAL(0, utf8ByteOffset("", 10));
 	}
 
 	void testMapUtf8CodePoints() {

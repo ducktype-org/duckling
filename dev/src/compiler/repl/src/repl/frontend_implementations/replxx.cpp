@@ -143,19 +143,22 @@ namespace compiler::repl {
 			std::string line       = (state.text() != nullptr) ? state.text() : "";
 			int         cursor_pos = state.cursor_position();
 
-			if (cursor_pos < 0) cursor_pos = static_cast<int>(line.size());
-			if (cursor_pos > static_cast<int>(line.size()))
-				cursor_pos = static_cast<int>(line.size());
+			const auto codepoint_count
+				= static_cast<int>(replxx_helpers::mapUtf8CodePoints(line).size());
+			if (cursor_pos < 0 || cursor_pos > codepoint_count) cursor_pos = codepoint_count;
 
+			// replxx uses code-point positions, while string insertion uses byte offsets.
+			const auto cursor_byte_pos
+				= replxx_helpers::utf8ByteOffset(line, static_cast<usize>(cursor_pos));
 			const auto indent_depth
-				= replxx_helpers::computeBraceIndentDepth(line, static_cast<usize>(cursor_pos));
+				= replxx_helpers::computeBraceIndentDepth(line, cursor_byte_pos);
 
 			std::string indentation;
 			indentation.reserve(indent_depth * TAB_SPACES.size());
 			for (usize i = 0; i < indent_depth; ++i) indentation += TAB_SPACES;
 
 			const std::string insertion = "\n" + indentation;
-			line.insert(static_cast<usize>(cursor_pos), insertion);
+			line.insert(cursor_byte_pos, insertion);
 
 			m_replxx.set_state(
 				Replxx::State(line.c_str(), cursor_pos + static_cast<int>(insertion.size()))

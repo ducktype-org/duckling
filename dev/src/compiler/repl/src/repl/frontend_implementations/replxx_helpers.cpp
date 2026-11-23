@@ -8,6 +8,8 @@
 
 #include <base/types/ints.hpp>
 
+#include <unicode/utf8.h>
+
 #include <algorithm>
 #include <cctype>
 #include <string>
@@ -121,6 +123,13 @@ namespace compiler::repl::replxx_helpers {
 		}
 
 		return depth;
+	}
+
+	usize utf8ByteOffset(const std::string& input, usize codepoint_pos) {
+		usize offset = 0;
+		for (usize i = 0; i < codepoint_pos && offset < input.size(); ++i)
+			U8_FWD_1(input.data(), offset, input.size());
+		return offset;
 	}
 
 	std::string mapUtf8CodePoints(const std::string& input, char constant_byte) {
