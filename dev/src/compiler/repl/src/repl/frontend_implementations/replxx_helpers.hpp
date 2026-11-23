@@ -27,7 +27,7 @@ namespace compiler::repl::replxx_helpers {
 
 	/**
 	 * Compute indentation depth from unmatched braces up to byte offset \p cursor_pos.
-	 * Braces inside strings or line comments are ignored.
+	 * Braces inside strings, line comments or block comments are ignored.
 	 */
 	u64 computeBraceIndentDepth(const std::string& input, usize cursor_pos);
 

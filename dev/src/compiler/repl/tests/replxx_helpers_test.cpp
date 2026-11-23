@@ -9,6 +9,7 @@
 #include <tester/tester.hpp>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 using compiler::repl::replxx_helpers::computeBraceIndentDepth;
@@ -26,6 +27,8 @@ public:
 		TESTER_ADD_TEST(testExtractWordEndingAt);
 		TESTER_ADD_TEST(testTokenizeIdentifiers);
 		TESTER_ADD_TEST(testComputeBraceIndentDepth);
+		TESTER_ADD_TEST(testBlockCommentIndentDepth);
+		TESTER_ADD_TEST(testIndentDepthAtCursor);
 		TESTER_ADD_TEST(testUtf8ByteOffset);
 		TESTER_ADD_TEST(testMapUtf8CodePoints);
 	}
@@ -66,6 +69,46 @@ private:
 			std::string input = "{ #{ { } #} }";
 			ASSERT_EQUAL(0, computeBraceIndentDepth(input, input.size()));
 		}
+	}
+
+	void testBlockCommentIndentDepth() {
+		const std::vector<std::pair<std::string, u64>> cases = {
+			{ "{ #tag{\n } { { #tag} }", 0 },
+			{ "{ #tag{\n } #}\n {", 1 },
+			{ "{ #tag{\n #other} #TAG} #tagged} }\n", 1 },
+			{ "{ #tag{\n '\" # #{\n } #tag} }", 0 },
+			{ "{ #tag{ #tag{ #tag} }", 0 },
+			{ "{ #outer{ #inner{ #inner} #outer} }", 0 },
+			{ "{ #{ #{ #} }", 0 },
+			{ "{ #{ #tag{\n #} }", 0 },
+			{ "{ #_tag2{\n } #_tag2} }", 0 },
+			{ "{ #if{\n } #if} }", 0 },
+			{ "{ #zażółć{\n } #zażółć} }", 0 },
+			{ "{ #a\u0301{\n #á} }", 1 },
+			{ "{ #a\u0301{\n #á} } #a\u0301} }", 0 },
+			{ "{ #∂²{\n } #∂²} }", 0 },
+			{ "{ #𝛁{\n } #𝛁} }", 0 },
+			{ "{ #tag {\n }", 0 },
+			{ "{ #1tag{\n }", 0 },
+			{ "{ #²tag{\n }", 0 },
+			{ "{ #\u0301tag{\n }", 0 },
+			{ "{ #tag!{\n }", 0 },
+			{ "{ #tag\n }", 0 },
+			{ "\"#tag{\" {\n }", 0 },
+			{ "# #tag{\n {", 1 },
+		};
+		for (const auto& [input, expected]: cases)
+			assertEqual(expected, computeBraceIndentDepth(input, input.size()), input);
+	}
+
+	void testIndentDepthAtCursor() {
+		const std::string input   = "{ #ą{\n } #ą} }";
+		const auto        closing = input.find("#ą}");
+		ASSERT_EQUAL(1, computeBraceIndentDepth(input, closing + 2));
+		ASSERT_EQUAL(1, computeBraceIndentDepth(input, closing + std::string("#ą}").size()));
+		ASSERT_EQUAL(0, computeBraceIndentDepth(input, input.size() + 10));
+		ASSERT_EQUAL(1, computeBraceIndentDepth(input, std::string("{ #").size() + 1));
+		ASSERT_EQUAL(0, computeBraceIndentDepth(input, 0));
 	}
 
 	void testUtf8ByteOffset() {
