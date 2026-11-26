@@ -365,6 +365,7 @@ namespace compiler::helios::code {
 				all_candidates.push_back(builtin_operator_sym);
 		}
 		// All candidates before the filters below, to explain a missing `infix` modifier.
+		// @TODO: #4093 This panics if the "alphanumeric operator" is a variable or template.
 		std::vector<SymID> non_infix_candidates = all_candidates;
 		filterFunctionsByOperatoriness(
 			ctx, all_candidates, HOUTFunctionDeclaration::Operatoriness::Infix

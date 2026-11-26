@@ -98,7 +98,7 @@ namespace lexer {
 			    { NamedOperator::Remainder, 560 },  { NamedOperator::Plus, 570 },
 			    { NamedOperator::Minus, 570 },      { NamedOperator::SingleArrow, 580 },
 			    { NamedOperator::As, 400 } };
-		// Identifier operators (e.g. `a contains b`) bind looser than every symbolic operator.
+		// Identifier operators (e.g. `a contains b`) bind looser than every general binary operator.
 		static constexpr i64 IDENTIFIER_OPERATOR_PRECEDENCE = 600;
 		static constexpr i64 CUSTOM_OPERATOR_PRECEDENCE     = 500;
 
