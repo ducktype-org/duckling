@@ -536,7 +536,7 @@ namespace ser::internal {
 	 * ser::read catches it at the boundary. This is the only place with exceptions.
 	 */
 	template<class T, Reader Ar>
-	requires(!::std::is_array_v<T>) constexpr T dispatchMake(Ar& ar) {
+	requires(!::std::is_array_v<T>) [[nodiscard]] constexpr T dispatchMake(Ar& ar) {
 		checkHooks<T, Ar>();
 
 		// A serMake that reads its fields with subMake recurses through here without

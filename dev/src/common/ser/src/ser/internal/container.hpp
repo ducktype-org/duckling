@@ -49,7 +49,7 @@ namespace ser::internal {
 			::std::size_t lower_bound = 0;
 			if (::base::mulOvf(static_cast<::std::size_t>(n), MIN_SERIALIZED_SIZE_V<E>, lower_bound))
 				return Errc::SizeOverflow;
-			if (lower_bound > ar.avail()) return Errc::Truncated;
+			if (lower_bound > ar.remaining()) return Errc::Truncated;
 		} else {
 			if (n > ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS) return Errc::MessageSize;
 		}

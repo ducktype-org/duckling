@@ -271,7 +271,7 @@ namespace ser {
 					"count, or drop the declaration and let the walk count the fields."
 				);
 				(void) obj;
-				return f();
+				return ::std::forward<F>(f)();
 			}
 			BASE_LADDER(BASE_LADDER_WALK)
 		}

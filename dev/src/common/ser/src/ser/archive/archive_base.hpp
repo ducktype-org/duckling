@@ -20,27 +20,54 @@ namespace ser::internal {
 	 */
 	template<class Ctx>
 	class ArchiveBase {
+		/**
+		 * @brief Empty contexts are stored by value, so NO_UNIQUE_ADDRESS can make them cost
+		 * nothing.
+		 * @note A non-empty context is borrowed from the caller, so the archive stores its address
+		 * instead of a copy - a copied pool would diverge from the one finish() flushes - and the
+		 * context must outlive the archive. The choice is based on emptiness, not POOL_COUNT: a
+		 * stateful context with zero pools still has state that must be preserved.
+		 */
+		using CtxStorage = ::std::conditional_t<::std::is_empty_v<Ctx>, Ctx, Ctx*>;
+
 	public:
 		using ContextType = Ctx;
 
+		/**
+		 * @brief The current offset, in bytes, into the BUFFER - not into the message.
+		 * @details For ser::Out on a growable buffer that already holds bytes the two differ: a
+		 * fresh archive starts after them. Keeping buffer offsets is what makes an error
+		 * position point at the byte that failed, and setPosition() takes them too.
+		 */
 		[[nodiscard]] constexpr ::std::size_t position() const noexcept { return pos; }
 
-		/** @brief depth guard (data-dependent recursion) */
+		/** @brief How deep the data-dependent recursion currently is. */
 		[[nodiscard]] constexpr ::std::size_t depth() const noexcept { return nesting; }
 
+		/**
+		 * @brief Enters one more level of data-dependent recursion.
+		 * @return false, without entering, once ConfigGlobal::MAX_DEPTH is reached.
+		 */
 		[[nodiscard]] constexpr bool pushDepth() noexcept {
 			if (nesting >= ConfigGlobal::MAX_DEPTH) return false;
 			++nesting;
 			return true;
 		}
 
-		/** @brief Not noexcept: CORE_ASSERT throws base::Panic in a Dev build. */
+		/**
+		 * @brief Leaves the level entered by the matching pushDepth().
+		 * @note Not noexcept: CORE_ASSERT throws base::Panic in a Dev build.
+		 */
 		constexpr void popDepth() {
 			CORE_ASSERT(nesting != 0, "ser: ArchiveBase::popDepth: unbalanced depth guard");
 			--nesting;
 		}
 
-		/** @brief pools */
+		/**
+		 * @brief The pool of type P in the context.
+		 * @details A static_assert and not `= delete("...")`: a deleted function with a message is
+		 * C++26 (P2573), which GCC 14 rejects and Clang only accepts as an extension.
+		 */
 		template<class P>
 		P& pool() {
 			static_assert(
@@ -51,6 +78,7 @@ namespace ser::internal {
 		}
 
 	protected:
+		/** @brief The current offset into the buffer - see position(). */
 		::std::size_t pos = 0;
 
 		/**
@@ -59,12 +87,7 @@ namespace ser::internal {
 		 */
 		constexpr ArchiveBase() noexcept requires(::std::is_empty_v<Ctx>) = default;
 
-		constexpr explicit ArchiveBase(Ctx& c) noexcept {
-			if constexpr (::std::is_empty_v<Ctx>)
-				ctx = c;
-			else
-				ctx = &c;
-		}
+		constexpr explicit ArchiveBase(Ctx& c) noexcept: ctx(storageOf(c)) {}
 
 		/** @brief The one place in the library that knows how the context is stored. */
 		[[nodiscard]] constexpr Ctx& context() noexcept {
@@ -75,16 +98,18 @@ namespace ser::internal {
 		}
 
 	private:
-		/**
-		 * @brief A reference is ALWAYS 8 bytes, which would break the "an empty context costs
-		 * nothing" guarantee. So empty contexts are stored by value and everything else by
-		 * pointer, because the archive BORROWS the context - a copied pool would diverge from
-		 * the one finish() flushes. The condition is emptiness and not POOL_COUNT: a stateful
-		 * context with zero pools would silently discard every update made to it.
-		 */
-		using CtxStorage = ::std::conditional_t<::std::is_empty_v<Ctx>, Ctx, Ctx*>;
+		/** @brief What the constructor stores for @p c - see CtxStorage. */
+		[[nodiscard]] static constexpr CtxStorage storageOf(Ctx& c) noexcept {
+			if constexpr (::std::is_empty_v<Ctx>)
+				return c;
+			else
+				return &c;
+		}
 
-		::std::size_t                nesting = 0;
+		/** @brief How many pushDepth() calls have not been matched by popDepth() yet. */
+		::std::size_t nesting = 0;
+
+		/** @brief The context - by value when empty, borrowed by address otherwise. */
 		NO_UNIQUE_ADDRESS CtxStorage ctx{};
 	};
 

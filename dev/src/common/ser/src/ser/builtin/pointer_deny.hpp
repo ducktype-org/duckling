@@ -11,19 +11,13 @@
 namespace ser::builtin {
 
 	/**
-	 * @brief std::reference_wrapper without dragging in <functional>: unwrap_reference_t<T> is
-	 * T& exactly when T is a reference_wrapper, and it lives in <type_traits>.
+	 * @brief Detects std::reference_wrapper without including <functional>.
+	 * @details unwrap_reference_t<T> is U& when T is std::reference_wrapper<U>, and T itself
+	 * otherwise. This utility is provided by <type_traits>.
 	 */
 	template<class T>
 	inline constexpr bool REFERENCE_WRAPPER_LIKE_V
 		= !::std::is_same_v<::std::unwrap_reference_t<T>, T>;
-
-	template<class T>
-	inline constexpr bool CHAR_LIKE_V
-		= ::std::is_same_v<T, char> || ::std::is_same_v<T, signed char>
-	   || ::std::is_same_v<T, unsigned char> || ::std::is_same_v<T, wchar_t>
-	   || ::std::is_same_v<T, char8_t> || ::std::is_same_v<T, char16_t>
-	   || ::std::is_same_v<T, char32_t>;
 
 	/**
 	 * @brief Refused outright, in every dispatch context. Not "unsupported for now" - each of
@@ -33,7 +27,7 @@ namespace ser::builtin {
 	template<class T>
 	inline constexpr bool DENIED_V
 		= ::std::is_pointer_v<T> || ::std::is_reference_v<T> || ::std::is_member_pointer_v<T>
-	   || ::std::is_union_v<T> || REFERENCE_WRAPPER_LIKE_V<T>;
+	   || ::std::is_union_v<T> || REFERENCE_WRAPPER_LIKE_V<T> || ::std::is_null_pointer_v<T>;
 
 	/**
 	 * @brief Fires the one message that fits. Each names the replacement rather than just the
@@ -42,8 +36,14 @@ namespace ser::builtin {
 	template<class T>
 	constexpr void deny() {
 		using P = ::std::remove_cv_t<::std::remove_pointer_t<T>>;
+		// local, and computed on the already cv-stripped pointee, so nothing else picks it up
+		constexpr bool CHAR_LIKE = ::std::is_same_v<P, char> || ::std::is_same_v<P, signed char>
+		                        || ::std::is_same_v<P, unsigned char>
+		                        || ::std::is_same_v<P, wchar_t> || ::std::is_same_v<P, char8_t>
+		                        || ::std::is_same_v<P, char16_t> || ::std::is_same_v<P, char32_t>;
 
-		if constexpr (::std::is_pointer_v<T> && CHAR_LIKE_V<P>)
+
+		if constexpr (::std::is_pointer_v<T> && CHAR_LIKE)
 			static_assert(
 				::base::DEPENDENT_FALSE_V<T>,
 				"ser: cannot serialize a raw string pointer - the length is not part of "
@@ -109,6 +109,14 @@ namespace ser::builtin {
 				"alive, so reading one back would be undefined behaviour rather than a "
 				"wrong value. Write a tag next to the payload and a serVisit that switches "
 				"on it."
+			);
+
+		else if constexpr (::std::is_null_pointer_v<T>)
+			static_assert(
+				::base::DEPENDENT_FALSE_V<T>,
+				"ser: cannot serialize std::nullptr_t - it carries no information. If the "
+				"field marks 'nothing here', use std::optional<T>, or std::monostate inside a "
+				"variant; otherwise drop it."
 			);
 
 		else

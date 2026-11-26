@@ -24,19 +24,16 @@
 #include <vector>
 
 namespace artifacts {
+	// toBytes / fromBytes: the byte plumbing around `ser` - the buffer on the way out, the
+	// RawView on the way in - and nothing else. What a blob may hold is whatever `ser` can put
+	// in the stream: an aggregate needs no code at all, and anything else declares one of the
+	// `ser` hooks. A raw pointer is refused rather than copied, which is what the
+	// trivially-copyable requirement this replaced could not say.
+
 	/**
-	 * @brief What a blob may hold is whatever the `ser` module can put in the stream: an
-	 * aggregate needs no code at all, and anything else declares one of the `ser` hooks. A
-	 * raw pointer is refused rather than copied, which is what the trivially-copyable
-	 * requirement this replaced could not say.
-	 *
-	 * These two are the byte plumbing around `ser` - the buffer on the way out, the RawView
-	 * on the way in - and nothing else.
-	 *
-	 *   out  a blob is written from an object we are already holding, so a failure is a bug
-	 *        rather than a state to recover from - `ser::writeOrPanic` says so itself.
-	 *   in   a blob is read back from a `.artc` file on disk, which is allowed to be
-	 *        truncated, stale or damaged..
+	 * @brief Serializes @p data into the bytes of a blob.
+	 * @details A blob is written from an object we are already holding, so a failure is a bug
+	 * rather than a state to recover from: it panics - `ser::writeOrPanic` says why.
 	 */
 	template<class T>
 	std::vector<byte> toBytes(const T& data) {
@@ -47,6 +44,8 @@ namespace artifacts {
 
 	/**
 	 * @brief Constructs type `T` from the bytes of a blob, or nothing if they are not a `T`.
+	 * @details A blob is read back from a `.artc` file on disk, which is allowed to be
+	 * truncated, stale or damaged - so a failure is an answer here, not a crash.
 	 * @note Read as the unqualified `T`: a caller asking for `getData<decltype(SOME_CONST)>()`
 	 * names a `const` type, and an object is built before it can be const - so the Optional
 	 * carries the unqualified type too.
@@ -138,7 +137,7 @@ namespace artifacts {
 		 * @brief Gets blob's data and interprets them as a `T` object.
 		 * @note Data pointers can be invalidated by calls to `setData`.
 		 * @return The object, or an empty Optional when the blob does not decode as a `T` -
-		 * a damaged or stale `.artc` on disk, which is a cache to drop rather than a crash.
+		 * a damaged or stale `.artc` on disk, which is a cache drop rather than a crash.
 		 */
 		template<class T>
 		base::Optional<std::remove_cv_t<T>> getData() const {

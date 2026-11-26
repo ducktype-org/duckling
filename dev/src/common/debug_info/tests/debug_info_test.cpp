@@ -22,6 +22,18 @@
 
 using namespace debug_info;
 
+/**
+ * @brief The schema hash of the .di format, pinned on purpose.
+ * @details It is `ser::schemaHash` of DebugInfo with DI_STREAM's options, and it changes whenever
+ * the shape of DebugInfo - and so the .di format the VM debugger reads - does. Bumping it must be
+ * a deliberate step: every .di written before the change becomes a SchemaMismatch. The new value
+ * is the one the failing assertion below prints.
+ */
+constexpr u64 DI_SCHEMA_HASH = 0x27'66'D3'6F'3B'C9'49'73;
+
+/** @brief The size of the envelope in front of every .di payload. */
+constexpr usize HEADER_SIZE = ::ser::StreamHeader::SERIALIZED_SIZE;
+
 class DebugInfoTest: public tester::TestSuite {
 #undef TESTER_CLASS
 #define TESTER_CLASS DebugInfoTest
@@ -268,7 +280,7 @@ private:
 		debug_info::saveToStream(makeTestDebugInfo(), oss);
 		const std::string whole = oss.str();
 
-		assertTrue(whole.size() > 32, "A .di file carries a 32-byte header");
+		assertTrue(whole.size() > HEADER_SIZE, "A .di file carries a 32-byte header");
 		assertEqual(std::string("SER\0DINF", 8), whole.substr(0, 8), "magic + the .di user magic");
 
 		const auto header = ::ser::peekHeader(
@@ -278,11 +290,13 @@ private:
 		);
 		ASSERT_HAS_VALUE(header, "The header must read back");
 		assertEqual(
-			u64{ 0x27'66'D3'6F'3B'C9'49'73 },
+			DI_SCHEMA_HASH,
 			header->schema_hash,
 			"The .di schema hash changed - so did the format the VM debugger reads"
 		);
-		assertEqual(u64{ whole.size() - 32 }, header->payload_size, "payload_size pins the length");
+		assertEqual(
+			u64{ whole.size() - HEADER_SIZE }, header->payload_size, "payload_size pins the length"
+		);
 	}
 
 	void resolvePositionsTest() {

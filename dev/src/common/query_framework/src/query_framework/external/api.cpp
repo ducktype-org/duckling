@@ -77,11 +77,8 @@ namespace query::external {
 		auto reduced_graph = state->reduceOptimizeGraph(state->getGraph());
 		CORE_ASSERT(reduced_graph.isConsistent(), "Reduced graph data is inconsistent");
 
-		// Writing a graph we have just built cannot fail on the data - a code here means the
-		// buffer or the format is wrong, which is a bug rather than a state to recover from.
 		std::vector<byte> bytes;
-		if (const auto r = ::ser::write(bytes, reduced_graph); !r)
-			CORE_PANIC("Failed to serialize the query graph: ", r.error().message());
+		::ser::writeOrPanic(bytes, reduced_graph);
 		return bytes;
 	}
 
@@ -116,10 +113,8 @@ namespace query::external {
 	std::vector<byte> serializeMetadata() {
 		auto state = ::query::internal::ContextAccess::getState();
 
-		// As with the graph: a failure to write what we are holding is a bug, not a state.
 		std::vector<byte> bytes;
-		if (const auto r = ::ser::write(bytes, *state->getMetadataStorage()); !r)
-			CORE_PANIC("Failed to serialize the query metadata: ", r.error().message());
+		::ser::writeOrPanic(bytes, *state->getMetadataStorage());
 		return bytes;
 	}
 

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include <debug_info/debug_info.hpp>
@@ -12,19 +18,6 @@
  */
 
 namespace debugger_test_data {
-	/** @brief A FilePosition in `file_path`, the way the compiler emits one. */
-	inline debug_info::SourcePosition positionIn(
-		const std::string& file_path, u64 start_line, u64 start_column, u64 end_line, u64 end_column
-	) {
-		return debug_info::SourcePosition{ debug_info::FilePosition{
-			.file_path    = file_path,
-			.start_line   = start_line,
-			.start_column = start_column,
-			.end_line     = end_line,
-			.end_column   = end_column,
-		} };
-	}
-
 	/** @brief One named variable - a parameter, or a `let` at some instruction offset. */
 	inline std::pair<u64, debug_info::VariableMetadata> var(
 		u64 offset, std::string name, debug_info::SourcePosition position
@@ -46,8 +39,15 @@ namespace debugger_test_data {
 	 * where the debugger has to find the file on disk.
 	 */
 	inline debug_info::DebugInfo simpleDebugInfo(const std::string& source_path = "simple.dk") {
+		// A FilePosition in source_path, the way the compiler emits one.
 		const auto at = [&](u64 start_line, u64 start_column, u64 end_line, u64 end_column) {
-			return positionIn(source_path, start_line, start_column, end_line, end_column);
+			return debug_info::SourcePosition{ debug_info::FilePosition{
+				.file_path    = source_path,
+				.start_line   = start_line,
+				.start_column = start_column,
+				.end_line     = end_line,
+				.end_column   = end_column,
+			} };
 		};
 		debug_info::DebugInfo info{
 			.target                = debug_info::Target::DBC,
@@ -55,8 +55,10 @@ namespace debugger_test_data {
 			.source_positions_type = debug_info::SourcePositionsType::LineColumn,
 		};
 
+		// The keys are opaque to the mapper - only `main` has to match debugger_test.dbc, so the
+		// others are plain names rather than manglings that would go stale.
 		info.functions.put(
-			"_Q_M6simpleG3addFi64i64i64E1a1bE",
+			"add",
 			debug_info::FunctionMetadata{
 				.function_name = "add",
 				.position      = at(1, 1, 3, 1),
@@ -68,7 +70,7 @@ namespace debugger_test_data {
 		);
 
 		info.functions.put(
-			"_Q_M6simpleG11addAndPrintFi64i64i64E1a1bE",
+			"addAndPrint",
 			debug_info::FunctionMetadata{
 				.function_name = "addAndPrint",
 				.position      = at(5, 1, 9, 1),
@@ -82,7 +84,7 @@ namespace debugger_test_data {
 		);
 
 		info.functions.put(
-			"_Q_M6simpleG6noArgsFi64EE",
+			"noArgs",
 			debug_info::FunctionMetadata{
 				.function_name                  = "noArgs",
 				.position                       = at(11, 1, 13, 1),

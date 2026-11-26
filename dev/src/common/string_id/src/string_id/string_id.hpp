@@ -71,7 +71,6 @@
 #include <ser/errc.hpp>
 
 #include <charconv>
-#include <cstdint>
 #include <string>
 #include <type_traits>
 

@@ -88,7 +88,8 @@ namespace ser {
 		 * for now means an empty one. The && forces std::move(r).take(), so the call site
 		 * says it consumes.
 		 */
-		[[nodiscard]] constexpr T take() && requires(::std::is_empty_v<Ctx>) {
+		[[nodiscard]] constexpr T take() && noexcept(::std::is_nothrow_move_constructible_v<T>)
+			requires(::std::is_empty_v<Ctx>) {
 			static_assert(
 				::std::move_constructible<T>,
 				"ser: owned::take needs a movable T - an object that cannot be moved "
@@ -116,7 +117,7 @@ namespace ser {
 		/** @brief the buffer has to be used up */
 		template<class Ar>
 		void requireFullyConsumed(Ar& ar) {
-			if (ar.avail() != 0) throwError(Errc::TrailingBytes, ar.position());
+			if (ar.remaining() != 0) throwError(Errc::TrailingBytes, ar.position());
 		}
 
 		/**
@@ -254,56 +255,93 @@ namespace ser {
 		}
 	}
 
+	namespace internal {
+
+		/**
+		 * @brief One message, written wherever a fresh ser::Out starts - see bufferOrigin.
+		 * @details A failure leaves a growable buffer exactly as it was found: whatever this call
+		 * had already written is cut off again, so a buffer holding earlier messages never ends
+		 * in half of a new one.
+		 */
+		template<ByteBuffer Buf, class T>
+		[[nodiscard]] Result<> writeMessage(Buf& buf, const T& x, const Options& opt) {
+			Out<Buf>            ar{ buf };
+			const ::std::size_t start = ar.position();
+
+			const auto r = [&]() -> Result<> {
+				// Written twice, and that is what payload_size costs: the size is not known until
+				// the payload is out, so the first copy reserves the 32 bytes and the second -
+				// after finish(), so pool data counts as payload - patches them.
+				StreamHeader h{};
+				if (opt.header) {
+					h = StreamHeader::forType<T>(opt.user_magic);
+					if (const auto e = writeHeader(ar, h); e != Errc::Ok)
+						return fail(e, ar.position());
+				}
+				const ::std::size_t payload_start = ar.position();
+
+				if (const auto e = ar(x); e != Errc::Ok) return fail(e, ar.position());
+				if (const auto e = ar.finish(); e != Errc::Ok) return fail(e, ar.position());
+
+				if (opt.header) {
+					const ::std::size_t end = ar.position();
+					h.payload_size          = static_cast<::std::uint64_t>(end - payload_start);
+					ar.setPosition(start);
+					if (const auto e = writeHeader(ar, h); e != Errc::Ok)
+						return fail(e, ar.position());
+					ar.setPosition(end);
+				}
+				return ok();
+			}();
+
+			if constexpr (ResizableBuffer<Buf>)
+				if (!r) buf.resize(start);
+			return r;
+		}
+
+	}  // namespace internal
+
 	/**
-	 * @brief write
-	 * @details Appends. Into a growable buffer each call starts where the last one stopped, so
-	 * several objects written separately end up as one stream. Into a fixed buffer there is
-	 * nothing to append to - a span's size() is capacity - so each call fills it from the
-	 * front.
+	 * @brief Writes @p x as one message, REPLACING whatever a growable buffer held.
+	 * @details A `std::vector<std::byte>` is emptied first - its capacity stays, so reusing one
+	 * buffer for message after message allocates only when a message outgrows it. A fixed
+	 * buffer (`std::span<std::byte>`) is filled from the front. To put several messages into
+	 * one growable buffer, use ser::append instead.
+	 *
+	 * On failure a growable buffer is left empty, a fixed one partially overwritten.
+	 */
+	template<ByteBuffer Buf, class T>
+	[[nodiscard]] Result<> write(Buf& buf, const T& x, Options opt = {}) {
+		if constexpr (ResizableBuffer<Buf>) buf.resize(0);
+		return internal::writeMessage(buf, x, opt);
+	}
+
+	/**
+	 * @brief Writes @p x as one message AFTER whatever a growable buffer already holds.
+	 * @details Each call starts where the last one stopped, so several objects written
+	 * separately end up as one stream. A fixed buffer has nothing to append to - a span's
+	 * size() is capacity - so there it is the same as ser::write.
 	 *
 	 *     ser::write(buf, header);         // buf: [header]
-	 *     ser::write(buf, payload);        // buf: [header][payload]
+	 *     ser::append(buf, payload);       // buf: [header][payload]
 	 *
 	 * Reading them back is one ARCHIVE rather than two calls to ser::read, because ser::read
 	 * always starts at the front of the span it is given and never says how far it got. An
-	 * archive does say: ar.position() is public, and so are ar.size(), ar.avail() and
-	 * ar.reset(p).
+	 * archive does say: ar.position() is public, and so are ar.size(), ar.remaining() and
+	 * ar.setPosition(p).
 	 *
 	 *     ser::In ar{bytes};
 	 *     if (const auto e = ar(header); e != Errc::Ok) return {e, ar.position()};
 	 *     if (const auto e = ar(payload); e != Errc::Ok) return {e, ar.position()};
 	 *     const usize consumed = ar.position();   // where the next message begins
 	 *
-	 * One write is one call to finish(), which is what flushes that message's pools - so
+	 * One append is one call to finish(), which is what flushes that message's pools - so
 	 * appending several messages means several self-contained messages, not one message in
-	 * several pieces.
+	 * several pieces. A failed append cuts the buffer back to where it started.
 	 */
 	template<ByteBuffer Buf, class T>
-	[[nodiscard]] Result<> write(Buf& buf, const T& x, Options opt = {}) {
-		Out<Buf>            ar{ buf };
-		const ::std::size_t start = ar.position();
-
-		// Written twice, and that is what payload_size costs: the size is not known until the
-		// payload is out, so the first copy reserves the 32 bytes and the second - after
-		// finish(), so pool data counts as payload - patches them.
-		StreamHeader h{};
-		if (opt.header) {
-			h = StreamHeader::forType<T>(opt.user_magic);
-			if (const auto e = writeHeader(ar, h); e != Errc::Ok) return fail(e, ar.position());
-		}
-		const ::std::size_t payload_start = ar.position();
-
-		if (const auto e = ar(x); e != Errc::Ok) return fail(e, ar.position());
-		if (const auto e = ar.finish(); e != Errc::Ok) return fail(e, ar.position());
-
-		if (opt.header) {
-			const ::std::size_t end = ar.position();
-			h.payload_size          = static_cast<::std::uint64_t>(end - payload_start);
-			ar.reset(start);
-			if (const auto e = writeHeader(ar, h); e != Errc::Ok) return fail(e, ar.position());
-			ar.reset(end);
-		}
-		return ok();
+	[[nodiscard]] Result<> append(Buf& buf, const T& x, Options opt = {}) {
+		return internal::writeMessage(buf, x, opt);
 	}
 
 	/**
@@ -313,6 +351,13 @@ namespace ser {
 	template<ByteBuffer Buf, class T>
 	void writeOrPanic(Buf& buf, const T& x, Options opt = {}) {
 		if (const auto r = write(buf, x, opt); !r)
+			internal::panicOnStreamError("failed to serialize: ", r.error());
+	}
+
+	/** @brief ser::append for an object we are already holding - see writeOrPanic. */
+	template<ByteBuffer Buf, class T>
+	void appendOrPanic(Buf& buf, const T& x, Options opt = {}) {
+		if (const auto r = append(buf, x, opt); !r)
 			internal::panicOnStreamError("failed to serialize: ", r.error());
 	}
 

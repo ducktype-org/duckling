@@ -4,6 +4,8 @@
 #include <base/preproc/for_each.hpp>
 #include <base/preproc/ladder.hpp>
 
+#include <utility>
+
 /**
  * @file
  * @brief Compile-time reflection over an aggregate's members, through structured bindings.
@@ -13,7 +15,7 @@
  *
  *     template<std::size_t N, class T, class F>
  *     static constexpr decltype(auto) visitMembersN(T&& obj, F&& f) {
- *         if constexpr (N == 0) return f();
+ *         if constexpr (N == 0) return ::std::forward<F>(f)();
  *         BASE_LADDER(BASE_LADDER_WALK)
  *     }
  *
@@ -23,15 +25,15 @@
  */
 
 /** @brief One rung of the walk: bind every member of `obj` and hand them to `f`. */
-#define BASE_LADDER_WALK(n)                  \
-	else if constexpr (N == (n)) {           \
-		auto&& [BASE_LADDER_NAMES(n)] = obj; \
-		return f(BASE_LADDER_NAMES(n));      \
+#define BASE_LADDER_WALK(n)                                          \
+	else if constexpr (N == (n)) {                                   \
+		auto&& [BASE_LADDER_NAMES(n)] = obj;                         \
+		return ::std::forward<decltype(f)>(f)(BASE_LADDER_NAMES(n)); \
 	}
 
 /**
- * @brief One member as `base::FieldDecl`: its type exactly as declared, plus whether a
- * non-const lvalue reference binds to it.
+ * @brief One member as `base::FieldDecl`: its type exactly as declared, plus whether an
+ * lvalue reference to its own type binds to it (false only for a non-const bit-field).
  */
 #define BASE_LADDER_FIELD_DECL(m) \
 	::base::FieldDecl<decltype(m), (requires { ::base::bindProbe(m); })>

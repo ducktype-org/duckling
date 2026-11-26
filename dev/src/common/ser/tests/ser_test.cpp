@@ -59,7 +59,10 @@ std::span<const std::byte> view(const ByteBuf& b, usize n) {
 
 enum class Color : u16 { Red = 1, Green = 2, Blue = 65'535 };
 
-enum Shape { ROUND = 0, SQUARE = 3 };  // unscoped, and the compiler picks its underlying type
+// Unscoped. Without the fixed underlying type ser refuses it: a value outside the enumerator
+// range would be undefined behaviour to cast to, and nothing could compute that range. u32 is
+// what the compiler picked for it before, so the format did not change.
+enum Shape : u32 { ROUND = 0, SQUARE = 3 };
 
 /**
  * @brief Zero bytes in the stream, whatever the count - which is what makes a container of them the
@@ -67,17 +70,6 @@ enum Shape { ROUND = 0, SQUARE = 3 };  // unscoped, and the compiler picks its u
  */
 struct Nothing {
 	friend bool operator==(const Nothing&, const Nothing&) = default;
-};
-
-/**
- * @brief An unscoped enum with no fixed underlying type has no queryable value range, and
- * static_cast to it is only defined inside that range - so the range is declared here and
- * readEnum refuses anything outside it. An `enum Shape : u16` would need none of this.
- */
-template<>
-struct ser::EnumRange<Shape> {
-	static constexpr Shape MIN = ROUND;
-	static constexpr Shape MAX = SQUARE;
 };
 
 /**
@@ -754,6 +746,22 @@ struct Wide64 final {
 	i32 f63 = 63;
 };
 
+/**
+ * @brief Writes four bytes and then refuses - the shape a failed write leaves behind, which
+ * ser::write and ser::append must not leave in the buffer.
+ */
+struct RefusedHalfway {
+	static ser::Errc serWrite(ser::Writer auto& ar, const RefusedHalfway&) {
+		if (const auto e = ar(u32{ 7 }); e != ser::Errc::Ok) return e;
+		return ser::Errc::InvalidValue;
+	}
+
+	static ser::Errc serRead(ser::Reader auto& ar, RefusedHalfway&) {
+		u32 ignored = 0;
+		return ar(ignored);
+	}
+};
+
 class SerTest: public tester::TestSuite {
 #undef TESTER_CLASS
 #define TESTER_CLASS SerTest
@@ -761,6 +769,7 @@ class SerTest: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(nestedRoundtrip);
+		TESTER_ADD_TEST(writeAndAppend);
 		TESTER_ADD_TEST(hookLadder);
 		TESTER_ADD_TEST(variants);
 		TESTER_ADD_TEST(envelope);
@@ -777,9 +786,9 @@ public:
 
 private:
 	/**
-	 * @brief Every data shape at once, plus the two properties of ser::write worth
-	 * pinning: the buffer holds exactly the bytes produced, and a second write appends
-	 * after the first instead of overwriting it.
+	 * @brief Every data shape at once, plus the two properties worth pinning: the buffer
+	 * holds exactly the bytes produced, and ser::append puts a second message after the
+	 * first instead of overwriting it.
 	 */
 	void nestedRoundtrip() {
 		const Tree tree = sampleTree();
@@ -795,7 +804,7 @@ private:
 		// Appending, not overwriting: the second message lands after the first, and one
 		// archive reads both back in order.
 		const usize first = buf.size();
-		ASSERT_TRUE(ser::write(buf, tree).has_value());
+		ASSERT_TRUE(ser::append(buf, tree).has_value());
 		ASSERT_EQUAL(2 * first, buf.size());
 
 		ser::In ar{ view(buf) };
@@ -830,6 +839,40 @@ private:
 	 * The stamp byte and the serialized size together: the byte says which rung handled the
 	 * type, the size says that rung wrote nothing else.
 	 */
+	/**
+	 * @brief ser::write replaces, ser::append adds, and neither leaves half a message behind
+	 * when it fails.
+	 */
+	void writeAndAppend() {
+		ByteBuf buf;
+		ASSERT_TRUE(ser::write(buf, u64{ 1 }).has_value());
+		ASSERT_TRUE(ser::append(buf, u64{ 2 }).has_value());
+		ASSERT_EQUAL(2 * sizeof(u64), buf.size());
+
+		// write empties the buffer first, and the allocation is kept for the next message
+		const usize capacity = buf.capacity();
+		ASSERT_TRUE(ser::write(buf, u64{ 3 }).has_value());
+		ASSERT_EQUAL(sizeof(u64), buf.size());
+		ASSERT_EQUAL(capacity, buf.capacity());
+		ASSERT_EQUAL(u64{ 3 }, ser::readOrPanicForce<u64>(view(buf)));
+
+		// a failed append cuts the buffer back to the message before it
+		ASSERT_EQUAL(ser::Errc::InvalidValue, ser::codeOf(ser::append(buf, RefusedHalfway{})));
+		ASSERT_EQUAL(sizeof(u64), buf.size());
+		ASSERT_EQUAL(u64{ 3 }, ser::readOrPanicForce<u64>(view(buf)));
+
+		// with an envelope too: the reserved header goes as well
+		ASSERT_EQUAL(
+			ser::Errc::InvalidValue,
+			ser::codeOf(ser::append(buf, RefusedHalfway{}, { .header = true }))
+		);
+		ASSERT_EQUAL(sizeof(u64), buf.size());
+
+		// and a failed write leaves nothing at all
+		ASSERT_EQUAL(ser::Errc::InvalidValue, ser::codeOf(ser::write(buf, RefusedHalfway{})));
+		assertTrue(buf.empty(), "a failed write left bytes in the buffer");
+	}
+
 	void hookLadder() {
 		expectRung<TRAIT_STAMP>(
 			TraitVisit{ .a = 1u, .b = 2u }, 1 + 4 + 4, "ser::Serializer<T>::visit"
@@ -1034,10 +1077,10 @@ private:
 		// turn it into a map smaller than the one that was written.
 		ByteBuf duplicate;
 		(void) ser::write(duplicate, u64{ 2 });
-		(void) ser::write(duplicate, u32{ 1 });
-		(void) ser::write(duplicate, u32{ 10 });
-		(void) ser::write(duplicate, u32{ 1 });
-		(void) ser::write(duplicate, u32{ 20 });
+		(void) ser::append(duplicate, u32{ 1 });
+		(void) ser::append(duplicate, u32{ 10 });
+		(void) ser::append(duplicate, u32{ 1 });
+		(void) ser::append(duplicate, u32{ 20 });
 		using Table = std::map<u32, u32>;
 		ASSERT_EQUAL(ser::Errc::InvalidValue, ser::codeOf(ser::read<Table>(view(duplicate))));
 
@@ -1071,7 +1114,7 @@ private:
 		// itself is perfectly well-formed either way.
 		ByteBuf pair;
 		(void) ser::write(pair, u64{ 1 });
-		(void) ser::write(pair, u64{ 2 });
+		(void) ser::append(pair, u64{ 2 });
 		ASSERT_EQUAL(ser::Errc::TrailingBytes, ser::codeOf(ser::read<u64>(view(pair))));
 		ASSERT_TRUE(ser::read<u64>(view(pair, sizeof(u64))).has_value());
 

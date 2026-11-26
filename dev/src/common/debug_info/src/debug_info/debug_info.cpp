@@ -12,6 +12,8 @@
 #include <base/str/str_utils.hpp>
 
 #include <sstream>
+#include <string>
+#include <string_view>
 #include <variant>
 
 namespace debug_info {
@@ -62,16 +64,57 @@ namespace debug_info {
 		auto _ = std::move(other);
 	}
 
+	std::string SourcePosition::toString() const {
+		variant_match(line_col_position) {
+			variant_case(PstHashPostion, pst) {
+				auto out = base::strConcat("pst[", pst.postion_scope_begin.toStringHex());
+				if_opt_some(pst.postion_scope_end, end) out
+					+= base::strConcat(" .. ", end.toStringHex());
+				return out + "]";
+			}
+			variant_case(FilePosition, file) {
+				return base::strConcat(
+					file.file_path,
+					":",
+					file.start_line,
+					":",
+					file.start_column,
+					" - ",
+					file.end_line,
+					":",
+					file.end_column
+				);
+			}
+		}
+		CORE_PANIC("Unhandled SourcePosition alternative");
+	}
+
+	// The helpers a dump needs: an absent position, an empty name, an empty count and an
+	// invalid enumerator each print as a word rather than as nothing.
 	namespace {
 
 		/**
-		 * @brief The placeholders a dump needs: a position, an empty count and an invalid
-		 * enumerator each print as a word rather than as nothing.
-		 * @param position The position to print, if there is one.
+		 * @brief Renders an optional SourcePosition for a dump.
 		 * @return The position as text, or "<unknown>" when the Optional is empty.
 		 */
-		std::string orElse(const base::Optional<SourcePosition>& position) {
+		std::string positionOf(const base::Optional<SourcePosition>& position) {
 			return position.has_value() ? position.value().toString() : "<unknown>";
+		}
+
+		/**
+		 * @brief Renders a module path for a dump.
+		 * @return The path, or "<none>" when it is empty.
+		 */
+		std::string_view pathOf(const std::string& path) {
+			return path.empty() ? "<none>" : std::string_view(path);
+		}
+
+		/**
+		 * @brief Renders an optional function name for a dump.
+		 * @return The name, or "<unnamed>" when the Optional is empty.
+		 */
+		std::string_view functionNameOf(const base::Optional<std::string>& name) {
+			return name.has_value() ? std::string_view(*name) : "<unnamed>";
 		}
 
 		/**
@@ -107,51 +150,25 @@ namespace debug_info {
 			return "<invalid>";
 		}
 
-	}  // namespace debug_info
-
-	std::string SourcePosition::toString() const {
-		variant_match(line_col_position) {
-			variant_case(PstHashPostion, pst) {
-				auto out = base::strConcat("pst[", pst.postion_scope_begin.toStringHex());
-				if_opt_some(pst.postion_scope_end, end) out
-					+= base::strConcat(" .. ", end.toStringHex());
-				return out + "]";
-			}
-			variant_case(FilePosition, file) {
-				return base::strConcat(
-					file.file_path,
-					":",
-					file.start_line,
-					":",
-					file.start_column,
-					" - ",
-					file.end_line,
-					":",
-					file.end_column
-				);
-			}
-		}
-		CORE_PANIC("Unhandled SourcePosition alternative");
-	}
+	}  // namespace
 
 	void DebugInfo::debugPrint(std::ostream& os) const {
-		os << "DebugInfo {\n  target: " << nameOf(target) << "\n  module_path: "
-		   << (module_path.empty() ? "<none>" : std::string_view(module_path))
+		os << "DebugInfo {\n  target: " << nameOf(target)
+		   << "\n  module_path: " << pathOf(module_path)
 		   << "\n  source_positions_type: " << nameOf(source_positions_type)
 		   << "\n  functions: " << countOf(functions.size()) << "\n";
 
 		for (const auto& [mangled_name, function]: functions) {
-			os << "    function " << mangled_name << " {\n      name: "
-			   << (function.function_name.has_value() ? std::string_view(*function.function_name)
-			                                          : "<unnamed>")
-			   << "\n      position: " << orElse(function.position) << "\n";
+			os << "    function " << mangled_name
+			   << " {\n      name: " << functionNameOf(function.function_name)
+			   << "\n      position: " << positionOf(function.position) << "\n";
 
 			// Parameters go by index, instructions and variable inits by bytecode offset.
 			os << "      parameters: " << countOf(function.parameter_indexes_to_metadata.size())
 			   << "\n";
 			for (const auto& [index, parameter]: function.parameter_indexes_to_metadata)
 				os << "        [" << index << "] " << parameter.name << " -> "
-				   << orElse(parameter.position) << "\n";
+				   << positionOf(parameter.position) << "\n";
 
 			os << "      instructions: " << countOf(function.instr_offsets_to_metadata.size())
 			   << "\n";
@@ -162,7 +179,7 @@ namespace debug_info {
 			   << countOf(function.instr_offsets_to_variable_init.size()) << "\n";
 			for (const auto& [offset, variable]: function.instr_offsets_to_variable_init)
 				os << "        @" << offset << " " << variable.name << " -> "
-				   << orElse(variable.position) << "\n";
+				   << positionOf(variable.position) << "\n";
 
 			os << "    }\n";
 		}

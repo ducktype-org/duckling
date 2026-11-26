@@ -63,10 +63,12 @@ Person back = std::move(*r).take();
 
 Three things about that snippet are worth knowing right away.
 
-`ser::write` **appends**. Into a growable buffer each call starts where the last one
-stopped, so `buf.size()` is always exactly the bytes produced so far and two writes give
-you one stream. Into a fixed buffer (`std::span<std::byte>`) there is nothing to append to,
-so each call fills it from the front and a buffer that is too small gives you
+`ser::write` **replaces** what a growable buffer held: the vector is emptied first and keeps
+its capacity, so reusing one buffer for message after message is cheap. `ser::append` writes
+after what is already there instead, so `buf.size()` is always exactly the bytes produced so
+far and a write followed by appends gives you one stream. A failed write or append leaves no
+half-written message behind. Into a fixed buffer (`std::span<std::byte>`) there is nothing
+to append to, so both fill it from the front and a buffer that is too small gives you
 `Errc::BufferFull` rather than a resize.
 
 `ser::read` never hands back a bare `T`. It returns `ser::Owned<T>`, a bundle that will
@@ -123,7 +125,7 @@ to be wrong is undefined behaviour there, with no diagnostic. Input goes through
 `ser::read`. Always.
 
 No public entry point throws. If
-you prefer an exception at your own call site, `ser::Result` has `.orThrow()`, which raises
+you prefer an exception at your own call site, `ser::orThrow(r)` gives the value or raises
 `ser::Exception` carrying the same code and position.
 
 `ser::read` is handed a buffer whose size it knows, so it also requires the object to
@@ -158,29 +160,21 @@ What Works With No Code At All
 * **Scalars**: every arithmetic type and `std::byte`, in native bytes. `bool` is the
   exception - it goes out as an explicit `0`/`1` byte and comes back validated, because a
   `bool` holding anything else is undefined behaviour, not a wrong value. `long double` is
-  refused: it has more bytes than it has value, so the padding between them would go into the
-  stream as it happened to be and the same number would not give the same stream twice.
+  refused: on x86-64 it has padding bytes, so the same number would not give the same stream
+  twice, and where it has none its format would still have to be told apart in the schema.
 * **Enums**, scoped and unscoped, as their underlying type. Changing the underlying type
   changes the format; nothing validates the enumerator list.
 
-  An **unscoped enum with no fixed underlying type** needs one line more. Its valid values
-  are those of the smallest bit-field holding its enumerators, and a value off a corrupt
-  stream outside that range is undefined behaviour rather than a wrong value - so either
-  give it a fixed underlying type, which makes every value of that type a defined one:
+  An **unscoped enum with no fixed underlying type** is refused. Its valid values are those
+  of the smallest bit-field holding its enumerators, and a value off a corrupt stream outside
+  that range would be undefined behaviour rather than a wrong value - so give it a fixed
+  underlying type, which makes every value of that type a defined one:
 
   ```cpp
   enum Kind : std::uint32_t { First, Second, Third };   // nothing else needed
   ```
 
-  or declare the range, and anything outside it comes back as `InvalidValue`:
-
-  ```cpp
-  enum Kind { First, Second, Third };
-  template<> struct ser::EnumRange<Kind> {
-      static constexpr Kind MIN = First;
-      static constexpr Kind MAX = Third;
-  };
-  ```
+  An enum you cannot change takes a `ser::Serializer<Kind>` of your own instead.
 * **Fixed arrays**: `T[N]` and `std::array<T, N>`. The length is in the type, so nothing
   about it goes in the stream.
 * **Strong integer typedefs**: `STRONG_TYPEDEF_INT` and `STRONG_TYPEDEF_INT_DIMENSIONAL`
@@ -236,7 +230,11 @@ Four ways, in the order the library consults them. The first one that answers wi
 type with a hook is **never** taken apart field by field - which is what keeps a
 container-shaped type of your own from being walked as if it were a container.
 
-**1. `ser::Serializer<T>` - for a type you cannot edit.** It outranks everything below.
+**1. `ser::Serializer<T>` - for a type you cannot edit.** It outranks everything below, and
+has to: it is the only way to change how a type you cannot edit is serialized. If the hooks
+in the class won, a third-party type that ships its own `serVisit` - or a derived class that
+inherits its base's static hook, which member lookup finds for it - could never be written
+any other way.
 
 ```cpp
 template <>
@@ -392,7 +390,7 @@ several calls to `ser::read`:
 ```cpp
 std::vector<std::byte> buf;
 ser::writeOrPanic(buf, header);       // buf: [header]
-ser::writeOrPanic(buf, payload);      // buf: [header][payload]
+ser::appendOrPanic(buf, payload);     // buf: [header][payload]
 
 ser::In ar{ std::span<const std::byte>{ buf } };
 if (const auto e = ar(header); e != ser::Errc::Ok) return { e, ar.position() };
@@ -400,7 +398,7 @@ if (const auto e = ar(payload); e != ser::Errc::Ok) return { e, ar.position() };
 const std::size_t consumed = ar.position();     // where the next message begins
 ```
 
-`ar.position()`, `ar.size()`, `ar.avail()` and `ar.reset(p)` are all public. `ser::Out`
+`ar.position()`, `ar.size()`, `ar.remaining()` and `ar.setPosition(p)` are all public. `ser::Out`
 works the same way and takes several objects at once - `ar(a, b, c)` stops at the first
 failure and returns that argument's code. Call `ar.finish()` when a write archive is done;
 without pools it folds away to nothing.

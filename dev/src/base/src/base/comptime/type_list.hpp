@@ -30,43 +30,33 @@ namespace base {
 	 * @brief One aggregate member as declared, before anything strips anything.
 	 * @tparam T the DECLARED type - `int&` for a reference member, `const int` for a const one,
 	 * a distinction no function parameter can carry.
-	 * @tparam Bindable whether a non-const lvalue reference binds to the member. Exactly one
-	 * thing answers no: a bit-field. See `base::bindProbe`.
+	 * @tparam Bindable whether an lvalue reference to the member's own type binds to it. Exactly
+	 * one thing answers no: a NON-CONST bit-field. A const member binds too (as `const T&`), so
+	 * "const" is a separate question for the caller. See `base::bindProbe`.
 	 */
 	template<class T, bool Bindable>
 	struct FieldDecl final {
 		/** @brief The member's declared type. */
 		using type = T;
-		/** @brief Whether a non-const lvalue reference binds to this member. */
+		/** @brief Whether an lvalue reference to the member's own type binds to it. */
 		static constexpr bool BINDABLE = Bindable;
 	};
 
 	/**
-	 * @brief "Can a non-const lvalue reference bind to this?"
+	 * @brief "Does an lvalue reference to this member's own type bind to it?"
 	 * @details Declared and never defined: it appears only inside a requires-expression, so
-	 * nothing is ever called. One thing answers no - a bit-field, for which the candidate is
-	 * simply not viable, a substitution failure rather than a hard error.
+	 * nothing is ever called. `Field` deduces WITH the member's cv-qualification, so a const
+	 * member - and a const bit-field, which binds to a `const T&` - answers yes. One thing
+	 * answers no: a non-const bit-field, for which the candidate is simply not viable, a
+	 * substitution failure rather than a hard error.
 	 */
-	template<class X>
-	void bindProbe(X&);
+	template<class Field>
+	consteval void bindProbe(Field&);
+
+	/** @brief The answer `LIST_INDEX_OF_V` gives when the type is not in the list. */
+	inline constexpr ::std::size_t LIST_NPOS = static_cast<::std::size_t>(-1);
 
 	namespace internal {
-
-		template<class T>
-		struct IsTypeListImpl: ::std::false_type {};
-
-		template<class... Ts>
-		struct IsTypeListImpl<TypeList<Ts...>>: ::std::true_type {};
-
-		/**
-		 * @brief One empty base per element, so "is T among them" is one is_base_of instead of a
-		 * fold - the compiler answers it without instantiating a recursion per element.
-		 */
-		template<class T>
-		struct TagOf {};
-
-		template<class... Ts>
-		struct TagSet: TagOf<Ts>... {};
 
 		template<class... Ls>
 		struct CatLists;
@@ -98,13 +88,6 @@ namespace base {
 		};
 
 		template<class T, class List>
-		struct Contains;
-
-		template<class T, class... Ts>
-		struct Contains<T, TypeList<Ts...>>:
-			  ::std::bool_constant<::std::is_base_of_v<TagOf<T>, TagSet<Ts...>>> {};
-
-		template<class T, class List>
 		struct IndexOf;
 
 		template<class T, class... Ts>
@@ -115,15 +98,11 @@ namespace base {
 				for (::std::size_t i = 0; i < sizeof...(Ts); ++i)
 					// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
 					if (HITS[i]) return i;
-				return static_cast<::std::size_t>(-1);
+				return LIST_NPOS;
 			}();
 		};
 
 	}  // namespace internal
-
-	/** @brief Whether @p T is a `base::TypeList`. */
-	template<class T>
-	concept IsTypeList = internal::IsTypeListImpl<::std::remove_cv_t<T>>::value;
 
 	/** @brief Every element of every list, concatenated in order. */
 	template<class... Ls>
@@ -133,15 +112,12 @@ namespace base {
 	template<class L, ::std::size_t N>
 	using RepeatListT = typename internal::RepeatList<L, ::std::make_index_sequence<N>>::type;
 
-	/** @brief Whether @p T appears in @p List. */
-	template<class T, class List>
-	inline constexpr bool LIST_CONTAINS_V = internal::Contains<T, List>::value;
-
-	/** @brief The answer `LIST_INDEX_OF_V` gives when the type is not in the list. */
-	inline constexpr ::std::size_t LIST_NPOS = static_cast<::std::size_t>(-1);
-
 	/** @brief The index of the first @p T in @p List, or `LIST_NPOS`. */
 	template<class T, class List>
 	inline constexpr ::std::size_t LIST_INDEX_OF_V = internal::IndexOf<T, List>::VALUE;
+
+	/** @brief Whether @p T appears in @p List - any number of times. */
+	template<class T, class List>
+	inline constexpr bool LIST_CONTAINS_V = LIST_INDEX_OF_V<T, List> != LIST_NPOS;
 
 }  // namespace base

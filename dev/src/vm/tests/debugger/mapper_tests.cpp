@@ -15,14 +15,7 @@
 
 #include <vm/debugger/mapper.hpp>
 
-#include <chrono>
-#include <condition_variable>
 #include <fstream>
-#include <mutex>
-#include <string>
-#include <thread>
-#include <utility>
-#include <vector>
 
 #define ASSERT_FALSE(actual) ASSERT_TRUE(!(actual))
 
@@ -99,7 +92,7 @@ private:
 		};
 
 		auto main          = base::StrID("main");
-		auto add_and_print = base::StrID("_Q_M6simpleG11addAndPrintFi64i64i64E1a1bE");
+		auto add_and_print = base::StrID("addAndPrint");
 
 		assert_mapping(15, main, 0);
 		assert_mapping(16, main, 1, true);

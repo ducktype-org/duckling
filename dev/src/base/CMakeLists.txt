@@ -49,6 +49,10 @@ duck_add_test(base bits_and_bytes tests/bits_and_bytes_test.cpp USES Base)
 
 duck_add_test(base aggregate_arity tests/aggregate_arity_test.cpp USES Base)
 
+duck_add_test(base type_list tests/type_list_test.cpp USES Base)
+
+duck_add_test(base bytes tests/bytes_test.cpp USES Base)
+
 duck_add_test(base is_complete tests/is_complete_test.cpp USES Base)
 
 duck_add_test(base no_unique_address tests/no_unique_address_test.cpp USES Base)

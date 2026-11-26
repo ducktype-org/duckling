@@ -35,11 +35,4 @@ namespace ser {
 	template<class... Pools>
 	struct Context;
 
-	/**
-	 * @brief out{buf} must work without the caller naming a context, and an archive stores an empty
-	 * one BY VALUE - so this singleton exists only for the one-argument constructor to have
-	 * something to bind to.
-	 */
-	inline NoContext no_context_instance{};
-
 }  // namespace ser

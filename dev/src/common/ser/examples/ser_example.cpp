@@ -526,7 +526,7 @@ void archiveExample() {
 
 	std::vector<std::byte> bytes;
 	ser::writeOrPanic(bytes, Marker{ .code = { 'H', 'E', 'A', 'D' }, .count = 3 });
-	ser::writeOrPanic(bytes, Point{ .x = 8, .y = 9 });
+	ser::appendOrPanic(bytes, Point{ .x = 8, .y = 9 });
 
 	ser::In ar{ std::span<const std::byte>{ bytes } };
 	Marker  marker;
@@ -544,7 +544,7 @@ void archiveExample() {
 		marker.count,
 		point.x,
 		point.y,
-		ar.avail()
+		ar.remaining()
 	);
 }
 
@@ -612,7 +612,7 @@ void compileTimeExample() {
 }
 
 int main() {
-	std::println("ser example - library version {}", ser::VERSION);
+	std::println("ser example - format version {}", ser::ConfigGlobal::FORMAT_VERSION);
 	plainAggregateExample();
 	containersExample();
 	memberCountExample();

@@ -32,17 +32,17 @@
 #include <type_traits>
 #include <vector>
 
-/**
- * @brief The graph on its way to bytes: its serialized form is plain data, so `ser::write` is the
- * whole of it.
- */
+/** @brief Test helper: serializes the graph's reduced form with `ser::write`. */
 std::vector<std::byte> writeGraph(const query::internal::QueryGraph& graph) {
 	std::vector<std::byte> bytes;
 	ser::orThrow(ser::write(bytes, graph.toReducedGraphData()));
 	return bytes;
 }
 
-/** @brief And back: `ser::read`, then the graph rebuilt from what it read. */
+/**
+ * @brief Test helper: the inverse of writeGraph - reads the reduced form and rebuilds the graph
+ * from it.
+ */
 query::internal::QueryGraph readGraph(std::span<const std::byte> bytes) {
 	auto reduced = ser::readOrPanicForce<query::internal::QueryGraph::ReducedGraphData>(bytes);
 	return query::internal::QueryGraph::fromReducedGraphData(std::move(reduced))

@@ -25,6 +25,6 @@ namespace ser::internal {
 	 * Such a field is still readable in place through dispatchRead.
 	 */
 	template<class T, Reader Ar>
-	requires(!::std::is_array_v<T>) constexpr T dispatchMake(Ar& ar);
+	requires(!::std::is_array_v<T>) [[nodiscard]] constexpr T dispatchMake(Ar& ar);
 
 }  // namespace ser::internal

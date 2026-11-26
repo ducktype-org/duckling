@@ -12,7 +12,6 @@
 #include <functional>
 #include <ostream>
 #include <string>
-#include <string_view>
 #include <variant>
 
 namespace debug_info {

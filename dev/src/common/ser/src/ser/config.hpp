@@ -25,14 +25,18 @@
 	#endif
 #endif
 
+/** @brief Released pool memory is also poisoned for ASan - see ser/debug.hpp. */
+#define SER_POISON_WITH_ASAN (SER_DEBUG_POISON >= 2 && SER_HAS_ASAN)
+
 namespace ser {
-	/**
-	 * @brief The version of the serialized format. It goes into every schema hash, so bumping it
-	 * makes streams written by an older version unreadable.
-	 */
-	inline constexpr int VERSION = 1;
 
 	struct ConfigGlobal final {
+		/**
+		 * @brief The version of the serialized format. It goes into every schema hash, so
+		 * bumping it makes streams written by an older version unreadable.
+		 */
+		static constexpr int FORMAT_VERSION = 1;
+
 		/** @brief use u64 as size_type to avoid silent overflows from size_t conversions */
 		using SizeType = ::std::uint64_t;
 

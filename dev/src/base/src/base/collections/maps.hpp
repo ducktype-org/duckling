@@ -20,6 +20,8 @@
 #include <unordered_map>
 #include <vector>
 
+// The one thing base needs from ser: VectorMap befriends its Serializer. base cannot include ser
+// (the dependency goes the other way), so it is declared here.
 namespace ser {
 	template<class T>
 	struct Serializer;

@@ -19,11 +19,8 @@
  *
  * Usage:
  * @code
- * // For any serializable type - an aggregate needs nothing at all:
+ * // For any serializable type:
  * DECLARE_METADATA(MyMeta, MySerializableType);
- *
- * // A scalar is not a special case either:
- * DECLARE_METADATA(Counter, u64);
  *
  * // For StrID values (optimized for repeated strings like file names):
  * DECLARE_METADATA_STRID(SourceFile);
@@ -45,10 +42,7 @@
 #include <ser/std/all.hpp>
 
 #include <concepts>
-#include <cstddef>
 #include <ostream>
-#include <span>
-#include <vector>
 
 namespace query {
 
@@ -92,7 +86,7 @@ namespace query {
 /**
  * @brief Macro to declare a serializable metadata type.
  *
- * Creates a struct `metadata_##name` that wraps a value of type `typ`.
+ * Creates a struct `metadata_##name` that wraps a value of type `type`.
  * The value is written into - and read straight back out of - the metadata stream by the
  * `ser` archive the whole storage uses, so the wrapped type needs no serialization code of
  * its own unless its format is not just its fields; see the note at the top of this file.
@@ -100,7 +94,7 @@ namespace query {
  * The macro also automatically registers the type with MetadataRegistry for deserialization.
  *
  * @param name The name suffix for the metadata struct (creates metadata_##name)
- * @param typ The type of value this metadata wraps
+ * @param type The type of value this metadata wraps
  *
  * Example:
  * @code

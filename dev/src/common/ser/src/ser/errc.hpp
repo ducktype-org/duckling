@@ -2,7 +2,6 @@
 
 #include <ser/config.hpp>
 
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -17,7 +16,7 @@ namespace ser {
 	 * @brief Why a write or a read stopped. `Ok` is the only success; toString() gives the
 	 * message for each code.
 	 */
-	enum class Errc : ::std::uint8_t {
+	enum class [[nodiscard]] Errc : ::std::uint8_t {
 		Ok = 0,
 
 		// the buffer: too short to read from, too small to write into, or not used up
@@ -92,7 +91,7 @@ namespace ser {
 		return "unknown error";
 	}
 
-	struct Error final {
+	struct [[nodiscard]] Error final {
 		Errc          code     = Errc::Ok;
 		::std::size_t position = 0;
 
@@ -110,9 +109,9 @@ namespace ser {
 	public:
 		explicit Exception(Error err): ::std::runtime_error(err.message()), e(err) {}
 
-		[[nodiscard]] const Error& err() const noexcept { return e; }
+		[[nodiscard]] constexpr const Error& err() const noexcept { return e; }
 
-		[[nodiscard]] Errc code() const noexcept { return e.code; }
+		constexpr Errc code() const noexcept { return e.code; }
 	};
 
 	[[noreturn]] inline void throwError(Error e) { throw Exception{ e }; }
@@ -128,7 +127,8 @@ namespace ser {
 	 * The helpers below are the whole reason there is no wrapper class: they build the error side
 	 * straight from an `Errc`, so no call site has to spell `std::unexpected` by hand.
 	 * @note Every function returning one is `[[nodiscard]]` in its own right, since the alias
-	 * cannot carry the attribute the way a class could.
+	 * cannot carry the attribute the way a class could - and `std::expected` itself is not
+	 * reliably `[[nodiscard]]`: libstdc++ 14 declares it without the attribute.
 	 */
 	template<class T = void>
 	using Result = ::std::expected<T, Error>;
@@ -153,7 +153,7 @@ namespace ser {
 
 	/** @brief The code a `Result` carries, or `Errc::Ok` when it holds a value. */
 	template<class T>
-	[[nodiscard]] constexpr Errc codeOf(const Result<T>& r) noexcept {
+	constexpr Errc codeOf(const Result<T>& r) noexcept {
 		return r.has_value() ? Errc::Ok : r.error().code;
 	}
 
@@ -163,16 +163,29 @@ namespace ser {
 	 * throwing surface of its own.
 	 */
 	template<class T>
-	constexpr decltype(auto) orThrow(Result<T>&& r) {
-		if (!r) throwError(r.error());
-		if constexpr (!::std::is_void_v<T>) return *::std::move(r);
-	}
-
-	/** @brief The value of a `Result`, or a thrown `ser::Exception` when it holds an error. */
-	template<class T>
-	constexpr decltype(auto) orThrow(Result<T>& r) {
+	constexpr auto orThrow(Result<T>& r) -> decltype(*r) {
 		if (!r) throwError(r.error());
 		if constexpr (!::std::is_void_v<T>) return *r;
+	}
+
+	/**
+	 * @brief The value of a `Result`, or a thrown `ser::Exception` when it holds an error.
+	 * @details Free rather than a member, so `Result` stays a plain `std::expected` with no
+	 * throwing surface of its own.
+	 * @note The value is returned BY VALUE, moved out of the temporary `Result`. A `T&&` into
+	 * it would dangle as soon as the full-expression ends, and binding the call to a `const&`
+	 * would not save it - that extends the life of a temporary only when the function itself
+	 * returns one:
+	 *
+	 *     const auto& x = ser::orThrow(ser::read<Foo>(bytes));   // fine: x is the returned T
+	 *
+	 * The move costs nothing extra: `ser::read` already requires a movable `T`, and
+	 * `auto x = ser::orThrow(...)` is one move either way.
+	 */
+	template<class T>
+	constexpr T orThrow(Result<T>&& r) {
+		if (!r) throwError(r.error());
+		if constexpr (!::std::is_void_v<T>) return *::std::move(r);
 	}
 
 }  // namespace ser

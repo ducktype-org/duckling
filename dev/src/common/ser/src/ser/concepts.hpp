@@ -5,8 +5,6 @@
 
 #include <concepts>
 #include <cstddef>
-#include <span>
-#include <type_traits>
 
 namespace ser {
 
@@ -56,15 +54,5 @@ namespace ser {
 
 	template<class B>
 	concept FixedBuffer = ByteBuffer<B> && !ResizableBuffer<B>;
-
-	template<class T>
-	concept ByteLike = ::std::same_as<::std::remove_cv_t<T>, ::std::byte>;
-
-	/**
-	 * @brief A cheap local guard, never a bulk-copy gate: it lets through padding and any type
-	 * that has a serializer of its own.
-	 */
-	template<class T>
-	concept TriviallySerializable = ::std::is_trivially_copyable_v<T> && !::std::is_pointer_v<T>;
 
 }  // namespace ser

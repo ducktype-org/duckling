@@ -33,7 +33,6 @@
 #include <ser/concepts.hpp>
 #include <ser/errc.hpp>
 #include <ser/hash.hpp>
-#include <ser/internal/bytes.hpp>
 #include <ser/internal/container.hpp>
 #include <ser/internal/dispatch_fwd.hpp>
 #include <ser/serializer.hpp>
@@ -72,12 +71,12 @@ namespace ser {
 		/**
 		 * @brief Length prefix, then the bytes in ONE copy. A std::byte has no representation to
 		 * swap and no value to validate, so a dispatch loop would produce the same stream and
-		 * buy nothing. Still constexpr-safe: internal::copyBytes switches to an element loop
-		 * under `if consteval`.
+		 * buy nothing. Still constexpr-safe: base::copyBytes switches to an element loop under
+		 * `if consteval`.
 		 */
 		constexpr Errc writeByteBlob(Writer auto& ar, const ::base::RawView& v) {
 			if (const auto c = writeLength<::std::byte>(ar, v.size()); c != Errc::Ok) return c;
-			return ar.rawWrite({ v.getBegin(), v.size() });
+			return ar.writeBytes({ v.getBegin(), v.size() });
 		}
 
 		/**
@@ -87,13 +86,16 @@ namespace ser {
 		constexpr Errc readByteBlob(Reader auto& ar, ::std::byte*& out, ::std::size_t& out_size) {
 			::std::size_t n = 0;
 			// readLength is what makes the allocation below safe - it refuses a prefix
-			// claiming more bytes than the stream can hold. ensure() after it is take()'s
-			// precondition.
+			// claiming more bytes than the stream can hold. ensure() before allocating, so a
+			// short stream costs no allocation.
 			if (const auto c = readLength<::std::byte>(ar, n); c != Errc::Ok) return c;
 			if (const auto c = ar.ensure(n); c != Errc::Ok) return c;
 
 			auto* raw = new ::std::byte[n];
-			copyBytes(raw, ar.take(n).data(), n);
+			if (const auto c = ar.readBytes({ raw, n }); c != Errc::Ok) {
+				delete[] raw;
+				return c;
+			}
 
 			out      = raw;
 			out_size = n;

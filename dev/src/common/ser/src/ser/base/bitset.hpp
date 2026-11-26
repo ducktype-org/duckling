@@ -65,7 +65,7 @@ namespace ser {
 			::std::size_t bytes = 0;
 			if (::base::mulOvf(bitsetWordCount(bit_count), sizeof(::u64), bytes))
 				return Errc::SizeOverflow;
-			if (bytes > ar.avail()) return Errc::Truncated;
+			if (bytes > ar.remaining()) return Errc::Truncated;
 
 			out = bit_count;
 			return Errc::Ok;

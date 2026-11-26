@@ -365,9 +365,9 @@ namespace ser {
 		[[nodiscard]] consteval ::std::uint64_t schemaRoot() {
 			::std::uint64_t h = FNV_BASIS;
 			h                 = schemaText(h, Mode::NAMES ? "ser.debug.1" : "ser.schema.1");
-			h                 = schemaNumber(h, static_cast<::std::uint64_t>(VERSION));
-			h                 = schemaNumber(h, sizeof(ConfigGlobal::SizeType));
-			h                 = schemaNumber(h, nativeFlags());
+			h = schemaNumber(h, static_cast<::std::uint64_t>(ConfigGlobal::FORMAT_VERSION));
+			h = schemaNumber(h, sizeof(ConfigGlobal::SizeType));
+			h = schemaNumber(h, nativeFlags());
 			// The pool count is the whole of it for now, and it is what makes
 			// Context<str_pool> and Context<> different formats for free - no bytes in
 			// the stream, no runtime check.

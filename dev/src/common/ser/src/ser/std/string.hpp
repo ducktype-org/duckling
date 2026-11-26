@@ -27,13 +27,13 @@
 #include <ser/concepts.hpp>
 #include <ser/errc.hpp>
 #include <ser/hash.hpp>
-#include <ser/internal/bytes.hpp>
 #include <ser/internal/container.hpp>
 #include <ser/internal/dispatch_fwd.hpp>
 #include <ser/serializer.hpp>
 #include <ser/traits.hpp>
 
 #include <cstddef>
+#include <span>
 #include <string>
 #include <type_traits>
 
@@ -68,7 +68,7 @@ namespace ser {
 
 			if constexpr (BULK)
 				if !consteval {
-					return ar.rawWrite({ reinterpret_cast<const ::std::byte*>(s.data()), s.size() });
+					return ar.writeBytes(::std::as_bytes(::std::span{ s.data(), s.size() }));
 				}
 
 			for (const Ch ch: s)
@@ -88,14 +88,9 @@ namespace ser {
 
 			if constexpr (BULK)
 				if !consteval {
-					// ensure() before take(), which has it as a precondition. readLength
-					// has already bounded n, so this cannot fail - it is what makes that
-					// guarantee local instead of remote.
-					if (const auto c = ar.ensure(n); c != Errc::Ok) return c;
-					internal::copyBytes(
-						reinterpret_cast<::std::byte*>(s.data()), ar.take(n).data(), n
-					);
-					return Errc::Ok;
+					// readLength has already bounded n, so this cannot run out of input - readBytes
+					// checks again anyway, which keeps that guarantee local instead of remote.
+					return ar.readBytes(::std::as_writable_bytes(::std::span{ s.data(), n }));
 				}
 
 			for (::std::size_t i = 0; i < n; ++i)

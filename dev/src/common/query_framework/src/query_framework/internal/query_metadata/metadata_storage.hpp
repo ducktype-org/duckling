@@ -32,7 +32,6 @@
 
 #include <concepts>
 #include <cstddef>
-#include <span>
 #include <type_traits>
 #include <vector>
 
@@ -435,6 +434,14 @@ namespace query::internal {
 		 * \parallel Writing should not race, but might behave weirdly if metadata is being
 		 * concurrently modified, as there is no large lock in place. It should be used in a
 		 * context where we can guarantee no concurrent modifications.
+		 *
+		 * @note The archive type is pinned by a static_assert in the body and NOT by a constraint
+		 * on purpose. `ser` probes the write hook from the read side too, with
+		 * `ser::Out<std::span<std::byte>, Ctx>` (WriterFor in ser/internal/access_detect.hpp); a
+		 * constraint would hide the hook from that probe, and reading a MetadataStorage would
+		 * then fail with "can be read but never written". The assert keeps the hook visible and
+		 * fires only when something actually writes through another archive. The same holds for
+		 * serRead.
 		 */
 		static ::ser::Errc serWrite(::ser::Writer auto& ar, const MetadataStorage& self) {
 			static_assert(
@@ -450,6 +457,7 @@ namespace query::internal {
 		/**
 		 * @brief `ser` hook: reads back what serWrite wrote, one instance at a time through
 		 * the MetadataRegistry.
+		 * @note Pinned by a static_assert rather than a constraint - see the note on serWrite.
 		 */
 		static ::ser::Errc serRead(::ser::Reader auto& ar, MetadataStorage& self) {
 			static_assert(

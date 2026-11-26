@@ -19,8 +19,6 @@
 #include <ser/ser.hpp>
 #include <ser/std/all.hpp>
 
-#include <span>
-
 namespace query::internal {
 
 	base::Optional<ExtractedNodeMetadata> MetadataStorage::extract(NodeID node_id) {

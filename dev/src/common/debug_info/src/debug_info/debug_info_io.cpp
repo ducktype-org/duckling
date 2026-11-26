@@ -36,10 +36,8 @@ namespace debug_info {
 	}
 
 	void saveToStream(const DebugInfo& info, std::ostream& out) {
-		// Writing what we are holding cannot fail on the data, so a code here is a bug.
 		std::vector<std::byte> bytes;
-		if (const auto r = ::ser::write(bytes, info, DI_STREAM); !r)
-			CORE_PANIC("Failed to serialize debug info: ", r.error().message());
+		::ser::writeOrPanic(bytes, info, DI_STREAM);
 
 		out.write(
 			reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())

@@ -71,7 +71,8 @@ private:
 		ASSERT_TRUE(debugger.getLoadedFiles().empty());
 
 		// Real mappings contain absolute paths
-		auto          source = fs::File(path("simple.dk"));
+		auto source = fs::File(path("simple.dk"));
+		// binary: a .di is raw bytes, and text mode on Windows would rewrite every \n in them
 		std::ofstream out(build.getPath() / "package_dvm.di", std::ios::binary);
 		debug_info::saveToStream(
 			debugger_test_data::simpleDebugInfo(source.getFilePath().string()), out

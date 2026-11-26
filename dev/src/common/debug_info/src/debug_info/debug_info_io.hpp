@@ -42,19 +42,22 @@ namespace debug_info {
 	 * returns an error string describing the problem - no exception is thrown, so a damaged
 	 * file is something the caller can carry on without.
 	 *
-	 * @param in Any std::istream containing what saveToStream wrote.
+	 * @param in Any std::istream containing what saveToStream wrote. A file stream has to be
+	 * opened with std::ios::binary - the content is raw bytes, which Windows text mode would
+	 * rewrite.
 	 */
 	std::expected<DebugInfo, std::string> loadFromStream(std::istream& in);
 
 	/**
 	 * @brief Writes a DebugInfo object to a binary stream.
 	 *
-	 * The vectors go out in the order they are held, so the file is insertion-orderedt. The same
+	 * The vectors go out in the order they are held, so the file is insertion-ordered. The same
 	 * input gives the same file, and that comes from the pipeline being deterministic: a module's
 	 * debug info is built once per compilation in a deterministic order.
 	 *
 	 * @param info The DebugInfo to serialize.
-	 * @param out  Any std::ostream to write to (e.g. a file stream).
+	 * @param out  Any std::ostream to write to. A file stream has to be opened with
+	 * std::ios::binary - see loadFromStream.
 	 */
 	void saveToStream(const DebugInfo& info, std::ostream& out);
 

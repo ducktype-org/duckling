@@ -159,7 +159,7 @@ namespace ser {
 			return Errc::SizeOverflow;
 		if (total > static_cast<::std::uint64_t>(ar.size())) return Errc::Truncated;
 
-		ar.reset(start + raw.header_size);
+		ar.setPosition(start + raw.header_size);
 		h = raw;
 		return Errc::Ok;
 	}
@@ -169,7 +169,7 @@ namespace ser {
 	 * messages out of one stream can look at the header first and decide what to read.
 	 */
 	template<class T, class Ctx = NoContext>
-	[[nodiscard]] constexpr Errc checkHeader(const StreamHeader& h) noexcept {
+	constexpr Errc checkHeader(const StreamHeader& h) noexcept {
 		return h.schema_hash == ::ser::schemaHash<T, Ctx>() ? Errc::Ok : Errc::SchemaMismatch;
 	}
 
