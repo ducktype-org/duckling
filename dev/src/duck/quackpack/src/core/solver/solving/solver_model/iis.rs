@@ -22,7 +22,9 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
 use std::path::Path;
 
-use russcip::{Model, Retcode, Solved, ffi};
+use russcip::ffi::Scip;
+use russcip::{Model, Retcode, Solved, ffi, scip_call};
+use tracing::debug;
 
 use crate::core::PackageId;
 use crate::core::full_identity::FullKind;
@@ -74,37 +76,76 @@ pub fn generate_iis_explanation(
     Ok(())
 }
 
-/// Computes an irreducible infeasible subsystem (IIS) of an infeasible model and returns the names
-/// of its constraints.
+/// Generates the IIS and returns the constraint names inside it.
 fn iis_constraint_names(model: &Model<Solved>) -> QuackResult<Vec<String>> {
+    // SAFETY: `scip` lives as long as `model`.
     let scip = model.scip_ptr();
-    // SAFETY: `scip` lives as long as `model`. The IIS and its sub-SCIP are owned by `scip`, and
-    // the constraint names are copied out before we return.
+    if let Err(retcode) = generate_iis(scip) {
+        debug!(?retcode, "SCIP retcode");
+        qp_bail!("obtaining IIS for the dependency problem failed");
+    }
+    let iis_subscip = get_iis_subscip(scip)?;
+    get_names(iis_subscip)
+}
+
+/// Generates the IIS from solved [`Scip`] instance.
+fn generate_iis(scip: *mut Scip) -> Result<(), Retcode> {
+    scip_call!(ffi::SCIPgenerateIIS(scip));
+    Ok(())
+}
+
+/// After the IIS is generated, gets its subscip.
+fn get_iis_subscip(scip: *mut Scip) -> QuackResult<*mut Scip> {
+    // SAFETY: `iis` and `subscip` are owned by `scip`.
+    // We check that `iis` and `subscip` are not null.
+    // `scip` is solved, so it satisfies the requirements of `SCIPgetIIS`.
     unsafe {
-        let retcode = Retcode::from(ffi::SCIPgenerateIIS(scip));
-        if retcode != Retcode::Okay {
-            qp_bail!(
-                "obtaining IIS for the dependency problem failed; SCIP's retcode is {retcode:?}"
-            );
+        let iis = ffi::SCIPgetIIS(scip) ;
+        if iis.is_null() {
+            qp_bail_internal!("`SCIPgetIIS` returned a null");
         }
-        let iis = ffi::SCIPgetIIS(scip);
-        if ffi::SCIPiisIsSubscipInfeasible(iis) == 0 {
-            qp_bail_internal!("`SCIPgetIIS` did not return an IIS");
+        if ffi::SCIPiisIsSubscipInfeasible(iis) != ffi::TRUE {
+            qp_bail_internal!("`SCIPgetIIS` did not return an infeasible subproblem");
         }
         let subscip = ffi::SCIPiisGetSubscip(iis);
-        let n_conss = ffi::SCIPgetNOrigConss(subscip) as usize;
-        if n_conss == 0 {
-            qp_bail_internal!("the IIS has no constraints");
+        if subscip.is_null() {
+            qp_bail_internal!("`SCIPiisGetSubscip` returned a null");
         }
-        let conss = std::slice::from_raw_parts(ffi::SCIPgetOrigConss(subscip), n_conss);
-        Ok(conss
+        Ok(subscip)
+    }
+}
+
+/// Collects constraint names inside the iis' subscip.
+fn get_names(iis_subscip: *mut Scip) -> QuackResult<Vec<String>> {
+    // SAFETY: constraint names are cloned from raw pointers, before returning.
+    // `SCIPgetOrigConss` has the lenght returned by `SCIPgetNOrigConss`, which we check is positive.
+    unsafe {
+        let n_conss = ffi::SCIPgetNOrigConss(iis_subscip);
+        if n_conss <= 0 {
+            qp_bail_internal!("the IIS has {n_conss} constraints");
+        }
+        let conss  = ffi::SCIPgetOrigConss(iis_subscip);
+        if conss.is_null() {
+            qp_bail_internal!("`SCIPgetOrigConss` returned a null pointer")
+        }
+        let conss = std::slice::from_raw_parts(conss, n_conss as usize);
+        conss
             .iter()
             .map(|&cons| {
-                CStr::from_ptr(ffi::SCIPconsGetName(cons))
+                if cons.is_null() {
+                    qp_bail_internal!("`SCIPgetOrigConss` returned a slice containing a null pointer");
+                }
+                // SAFETY: we checked that `cons` is not null.
+                let name_ptr = ffi::SCIPconsGetName(cons);
+                if name_ptr.is_null() {
+                    qp_bail_internal!("`SCIPconsGetName` returned a null pointer");
+                }
+                // SAFETY: we checked that `name_ptr` is not null.
+                Ok(CStr::from_ptr(name_ptr)
                     .to_string_lossy()
-                    .into_owned()
+                    .into_owned())
             })
-            .collect())
+            .collect::<QuackResult<Vec<String>>>()
     }
 }
 
@@ -161,7 +202,7 @@ impl IISExplainer {
                 format!("root package's feature `{f}` must be present in the solution")
             }
             Constraint::ForbidPackageBecauseNoRealization { pkg, dep_dname } => format!(
-                "no realization of dependency `{dep_dname}` for {} found; package must not be present in the solution",
+                "no realization of dependency `{dep_dname}` for {} found, so package must not be present in the solution",
                 self.refer_to_pkg(pkg, ctx)?
             ),
             Constraint::ForbidPackageFeaturesBecauseNoRealization {
@@ -169,7 +210,7 @@ impl IISExplainer {
                 dep_dname,
                 feature,
             } => format!(
-                "no realization of dependency `{dep_dname}` enabled by `{feature}` for {} found; package with feature must not be present in the solution",
+                "no realization of dependency `{dep_dname}` enabled by `{feature}` for {} found, so package with feature must not be present in the solution",
                 self.refer_to_pkg(pkg, ctx)?
             ),
             Constraint::ForbidFeatureBecauseForces {
@@ -179,19 +220,11 @@ impl IISExplainer {
                 forcing_feature,
                 realization,
             } => {
-                let features = enabling_and_forcing_to_vec(enabling_feature, forcing_feature);
+
                 format!(
-                    "dependency `{dep_dname}` of {}{} forces a feature unsupported by potential realization: {}; the latter package cannot be a realization in such case",
+                    "dependency `{dep_dname}` of {}{} forces a feature unsupported by potential realization: {}, so the latter package cannot be a realization in such case",
                     self.refer_to_pkg(pkg, ctx)?,
-                    if features.is_empty() {
-                        String::new()
-                    } else {
-                        format!(
-                            " with feature{} `{}`",
-                            features.s_if_plural(),
-                            features.join("`, `")
-                        )
-                    },
+                    enabling_and_forcing_description(enabling_feature, forcing_feature),
                     self.refer_to_pkg(realization, ctx)?
                 )
             }
@@ -201,7 +234,7 @@ impl IISExplainer {
                 realization,
                 feature,
             } => format!(
-                "dependency `{dep_dname}` of previous freeze {} with `{feature}` forces a feature unsupported by the previous freeze realization: {}; the package must not be present with the feature",
+                "dependency `{dep_dname}` of previous freeze {} with `{feature}` forces a feature unsupported by the previous freeze realization: {}, so the package must not be present with the feature",
                 self.refer_to_pkg(pkg, ctx)?,
                 self.refer_to_pkg(realization, ctx)?,
             ),
@@ -210,7 +243,7 @@ impl IISExplainer {
                 parent_feature,
                 realizations,
             } => format!(
-                "dependency `{}` of {}{} must be realized by {}; if the package is present, then one realization must be as well",
+                "dependency `{}` of {}{} must be realized by {}, so if the package is present, then one realization must be as well",
                 dep.dep_ename,
                 self.refer_to_pkg(dep.parent, ctx)?,
                 if let Some(f) = parent_feature {
@@ -231,21 +264,11 @@ impl IISExplainer {
                 realization,
                 forced_features,
             } => {
-                let forcing_features =
-                    enabling_and_forcing_to_vec(enabling_feature, forcing_feature);
                 format!(
-                    "dependency `{}` of {}{} forces feature{} `{}` on a possible realization: {}; the realization (if chosen) must have those features",
+                    "dependency `{}` of {}{} forces feature{} `{}` on a possible realization: {}, so the realization (if chosen) must have those features",
                     dep.dep_ename,
                     self.refer_to_pkg(dep.parent, ctx)?,
-                    if forcing_features.is_empty() {
-                        String::new()
-                    } else {
-                        format!(
-                            " with feature{} `{}`",
-                            forcing_features.s_if_plural(),
-                            forcing_features.join("`, `")
-                        )
-                    },
+                    enabling_and_forcing_description(enabling_feature, forcing_feature),
                     forced_features.s_if_plural(),
                     forced_features.join("`, `"),
                     self.refer_to_pkg(realization, ctx)?
@@ -258,7 +281,7 @@ impl IISExplainer {
                 realization,
                 forced_features,
             } => format!(
-                "dependency `{}` of previous freeze {} with a not previous freeze feature `{parent_feature}` forces feature{} `{}` of the previous freeze realization: {}; the realization must have those features, if parent has the forcing one",
+                "dependency `{}` of package {} with a new feature `{parent_feature}` forces new feature{} `{}` of the reused realization: {}, so the realization must have those features, if parent has the forcing one",
                 dep_dname,
                 self.refer_to_pkg(parent, ctx)?,
                 forced_features.s_if_plural(),
@@ -270,13 +293,13 @@ impl IISExplainer {
                 feature,
                 expands_to,
             } => format!(
-                "feature `{feature}` of {} expands to feature{} `{}`; if the expanding feature is present, all the other must be as well",
+                "feature `{feature}` of {} expands to feature{} `{}`, so if the expanding feature is present, all the other must be as well",
                 self.refer_to_pkg(pkg, ctx)?,
                 expands_to.s_if_plural(),
                 expands_to.join("`, `")
             ),
             Constraint::ForbidMultipleVersions { versions } => format!(
-                "{} all have the same identity; at most one of them can be present",
+                "{} all have the same identity, so at most one of them can be present",
                 versions
                     .into_iter()
                     .map(|pkg| self.refer_to_pkg(pkg, ctx))
@@ -293,7 +316,7 @@ impl IISExplainer {
                     "all have the same identity as"
                 };
                 format!(
-                    "{} {} {}; only the previous freeze version can be present",
+                    "{} {} {}, so only the previous freeze version can be present",
                     different_versions
                         .into_iter()
                         .map(|pkg| self.refer_to_pkg(pkg, ctx))
@@ -355,8 +378,8 @@ impl IISExplainer {
 }
 
 /// Helper for [`IISExplainer::register_constraint`].
-/// Turns two maybe features to a vector of features.
-fn enabling_and_forcing_to_vec(enabling: Option<StrId>, forcing: Option<StrId>) -> Vec<StrId> {
+/// Turns two maybe features to a description of them.
+fn enabling_and_forcing_description(enabling: Option<StrId>, forcing: Option<StrId>) -> String {
     let mut features = vec![];
     if let Some(enabling) = enabling {
         features.push(enabling);
@@ -364,7 +387,16 @@ fn enabling_and_forcing_to_vec(enabling: Option<StrId>, forcing: Option<StrId>) 
     if let Some(forcing) = forcing {
         features.push(forcing);
     }
-    features
+    if features.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " with feature{} `{}`",
+            features.s_if_plural(),
+            features.join("`, `")
+        )
+    }
+
 }
 
 #[cfg(test)]

@@ -33,14 +33,13 @@ pub use constraints::Constraint;
 /// Contains the resulting [`Status`].
 /// Introduced so that callers can check if error was caused by no solution or anything else.
 #[derive(Debug)]
-pub struct NoSolutionError(pub(crate) Status);
+pub struct NoSolutionError();
 
 impl std::fmt::Display for NoSolutionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "no solution to the dependency problem found; SCIP run's status is {:?}",
-            self.0
+            "no solution to the dependency problem found",
         )
     }
 }
@@ -197,7 +196,8 @@ fn get_solution<'a>(
     } else {
         // No solution found.
         let status = model.status();
-        let mut err = Into::<QuackError>::into(NoSolutionError(status));
+        debug!(?status, "SCIP model status");
+        let mut err = Into::<QuackError>::into(NoSolutionError());
         if matches!(status, Status::Infeasible)
             && let Some(location) = generate_iis
         {
