@@ -6,6 +6,7 @@
 #include <base/memory/bytes.hpp>
 
 #include <ser/archive/archive_base.hpp>
+#include <ser/archive/fwd.hpp>
 #include <ser/concepts.hpp>
 #include <ser/config.hpp>
 #include <ser/errc.hpp>
@@ -25,7 +26,7 @@ namespace ser {
 	 * ser::Out through ArchiveBase - see the note there on why they are shared.
 	 * @tparam Ctx the context; leave it at ser::NoContext until pools exist.
 	 */
-	template<class Ctx = NoContext>
+	template<class Ctx>
 	class In final: public internal::ArchiveBase<Ctx> {
 		using Base = internal::ArchiveBase<Ctx>;
 		using Base::pos;  // the base is dependent, so pos is not found unqualified

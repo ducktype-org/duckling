@@ -13,9 +13,6 @@
 #include <base/pointers/box.hpp>
 
 #include <filesystem/file.hpp>
-#include <ser/base/all.hpp>
-#include <ser/ser.hpp>
-#include <ser/std/all.hpp>
 #include <string_id/string_id.hpp>
 
 #include <span>
@@ -24,45 +21,6 @@
 #include <vector>
 
 namespace artifacts {
-	// toBytes / fromBytes: the byte plumbing around `ser` - the buffer on the way out, the
-	// RawView on the way in - and nothing else. What a blob may hold is whatever `ser` can put
-	// in the stream: an aggregate needs no code at all, and anything else declares one of the
-	// `ser` hooks. A raw pointer is refused rather than copied, which is what the
-	// trivially-copyable requirement this replaced could not say.
-
-	/**
-	 * @brief Serializes @p data into the bytes of a blob.
-	 * @details A blob is written from an object we are already holding, so a failure is a bug
-	 * rather than a state to recover from: it panics - `ser::writeOrPanic` says why.
-	 */
-	template<class T>
-	std::vector<byte> toBytes(const T& data) {
-		std::vector<byte> bytes;
-		::ser::writeOrPanic(bytes, data);
-		return bytes;
-	}
-
-	/**
-	 * @brief Constructs type `T` from the bytes of a blob, or nothing if they are not a `T`.
-	 * @details A blob is read back from a `.artc` file on disk, which is allowed to be
-	 * truncated, stale or damaged - so a failure is an answer here, not a crash.
-	 * @note Read as the unqualified `T`: a caller asking for `getData<decltype(SOME_CONST)>()`
-	 * names a `const` type, and an object is built before it can be const - so the Optional
-	 * carries the unqualified type too.
-	 * @note The Optional costs one move of `T` and requires `T` to be movable, which the
-	 * by-value read did not. That is the price of a damaged blob being an answer instead of a
-	 * crash; a type that cannot be moved has to read through `ser` directly.
-	 * @param view The blob's bytes.
-	 * @return The object, or an empty Optional when the bytes do not decode.
-	 */
-	template<class T>
-	base::Optional<std::remove_cv_t<T>> fromBytes(base::RawView view) {
-		auto value = ::ser::read<std::remove_cv_t<T>>(std::span<const std::byte>{ view.getBegin(),
-		                                                                          view.size() });
-		if (!value) return {};
-		return std::move(*value).take();
-	}
-
 	/**
 	 * @brief A collection of bytes.
 	 * @note `byte` cannot be read-only, because `std::vector<const byte>` does not compile.
@@ -118,31 +76,12 @@ namespace artifacts {
 		void setData(const byte* ptr, usize n_bytes);
 
 		/**
-		 * @brief Sets blob's data from serializable type `T`.
-		 * @note Invalidates current blob's data pointers.
-		 */
-		template<class T>
-		void setData(const T& data) {
-			const std::vector<byte> bytes = toBytes(data);
-			setData(bytes.data(), bytes.size());
-		}
-
-		/**
 		 * @brief Gets blob's data.
 		 * @note Data pointers can be invalidated by calls to `setData`.
+		 * @note To read the bytes back as an object, see artifacts::getData in
+		 * <artifacts/typed_data.hpp>.
 		 */
 		[[nodiscard]] base::RawView getDataView() const;
-
-		/**
-		 * @brief Gets blob's data and interprets them as a `T` object.
-		 * @note Data pointers can be invalidated by calls to `setData`.
-		 * @return The object, or an empty Optional when the blob does not decode as a `T` -
-		 * a damaged or stale `.artc` on disk, which is a cache drop rather than a crash.
-		 */
-		template<class T>
-		base::Optional<std::remove_cv_t<T>> getData() const {
-			return fromBytes<T>(getDataView());
-		}
 	};
 
 	/**
@@ -215,21 +154,7 @@ namespace artifacts {
 
 		void setBlobData(const BlobArtifact& blob, const byte* ptr, usize n_bytes);
 
-		template<class T>
-		void setBlobData(const BlobArtifact& blob, const T& data) {
-			// lock will happen in the call bellow:
-			const std::vector<byte> bytes = toBytes(data);
-			setBlobData(blob, bytes.data(), bytes.size());
-		}
-
 		base::RawView getBlobDataView(const BlobArtifact& blob) const;
-
-		/** @brief As BlobArtifact::getData, and empty for the same reasons. */
-		template<class T>
-		base::Optional<std::remove_cv_t<T>> getBlobData(const BlobArtifact& blob) const {
-			// lock will happen in the call bellow:
-			return fromBytes<T>(getBlobDataView(blob));
-		}
 
 		/////////////////////////// PRIVATE /////////////////////////
 
@@ -272,19 +197,7 @@ namespace artifacts {
 
 		void setBlobDataNoLock(const BlobArtifact& blob, const byte* ptr, usize n_bytes);
 
-		template<class T>
-		void setBlobDataNoLock(const BlobArtifact& blob, const T& data) {
-			const std::vector<byte> bytes = toBytes(data);
-			setBlobDataNoLock(blob, bytes.data(), bytes.size());
-		}
-
 		base::RawView getBlobDataViewNoLock(const BlobArtifact& blob) const;
-
-		/** @brief As getBlobData, without taking the lock. */
-		template<class T>
-		base::Optional<std::remove_cv_t<T>> getBlobDataNoLock(const BlobArtifact& blob) const {
-			return fromBytes<T>(getBlobDataViewNoLock(blob));
-		}
 
 		///////////////////////// OBJECT STATE //////////////////////
 

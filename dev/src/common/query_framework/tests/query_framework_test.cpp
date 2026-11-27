@@ -23,6 +23,7 @@
 #include <query_framework/standard_query/query_cache_macros.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 #include <query_framework/utils/simple_keys.hpp>
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <ser/macros.hpp>
 #include <ser/ser.hpp>
 #include <tester/tester.hpp>
@@ -688,6 +689,7 @@ class QueryTest: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(simpleTest);
+		TESTER_ADD_TEST(inconsistentGraphIsRejectedTest);
 		TESTER_ADD_TEST(autoCacheTest);
 		TESTER_ADD_TEST(testConstructCache);
 		TESTER_ADD_TEST(testConstructFromCRefCache);
@@ -974,6 +976,38 @@ private:
 			"Something else happened, the test is inconclusive"
 		);
 #endif
+	}
+
+	/**
+	 * @brief A graph read from disk that is not one graph is dropped, not fatal - including
+	 * a NodeID that appears twice, in the data or only after remapping.
+	 */
+	void inconsistentGraphIsRejectedTest() {
+		using query::internal::KeyHash;
+		using query::internal::NodeID;
+		using query::internal::QueryGraph;
+		using RGD = QueryGraph::ReducedGraphData;
+
+		const NodeID a{ Fibonacci::getID(), KeyHash{ 1 } };
+		const NodeID b{ Fibonacci::getID(), KeyHash{ 2 } };
+
+		ASSERT_TRUE(QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, b }, .adjacency = { { 1 }, {} } })
+		                .has_value());
+
+		// one adjacency list too few
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, b }, .adjacency = { {} } })
+		                 .has_value());
+		// an index past the nodes
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, b }, .adjacency = { { 2 }, {} } })
+		                 .has_value());
+		// the same NodeID twice in the data
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, a }, .adjacency = { {}, {} } })
+		                 .has_value());
+		// two distinct NodeIDs that the mapper sends to the same one
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(
+						 RGD{ .nodes = { a, b }, .adjacency = { {}, {} } }, [&a](NodeID) { return a; }
+		)
+		                 .has_value());
 	}
 
 	void serializeDeserializeGraphTest() {

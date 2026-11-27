@@ -119,12 +119,31 @@ namespace ser {
 		 */
 		static constexpr Errc write(Writer auto& ar, const Vm& m) { return ar(m.map); }
 
+		/**
+		 * @details A read that fails - or throws - halfway leaves the map EMPTY, not with the
+		 * slots that were already filled: element_count could not describe those, and a later
+		 * erase would underflow it.
+		 */
 		static constexpr Errc read(Reader auto& ar, Vm& m) {
+			// Runs on every way out, an exception included; only a finished read keeps the slots.
+			struct EmptyUnlessDone final {
+				Vm&  m;
+				bool done = false;
+
+				constexpr ~EmptyUnlessDone() {
+					if (!done) {
+						m.map.clear();
+						m.element_count = 0;
+					}
+				}
+			} guard{ m };
+
 			m.element_count = 0;
 			if (const auto c = ar(m.map); c != Errc::Ok) return c;
 
 			for (const auto& slot: m.map)
 				if (slot.has_value()) ++m.element_count;
+			guard.done = true;
 			return Errc::Ok;
 		}
 	};

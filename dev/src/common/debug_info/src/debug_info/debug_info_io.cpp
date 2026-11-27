@@ -7,6 +7,7 @@
 #include "debug_info_io.hpp"
 
 #include <ser/base/all.hpp>
+#include <ser/ser.hpp>
 #include <ser/std/all.hpp>
 
 #include <cstddef>

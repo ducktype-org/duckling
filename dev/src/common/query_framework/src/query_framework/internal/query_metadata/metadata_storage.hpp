@@ -26,8 +26,9 @@
 #include <base/pointers/ref.hpp>
 
 #include <query_framework/internal/query_graph/node_id.hpp>
-#include <ser/archive/in.hpp>
-#include <ser/archive/out.hpp>
+#include <ser/archive/fwd.hpp>
+#include <ser/concepts.hpp>
+#include <ser/errc.hpp>
 #include <string_id/string_id.hpp>
 
 #include <concepts>

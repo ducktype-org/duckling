@@ -57,7 +57,7 @@ std::vector<std::byte> buf;
 ser::writeOrPanic(buf, Person{ "Person1", 25 });
 
 auto r = ser::read<Person>(buf);          // -> ser::Result<ser::Owned<Person>>
-if (!r) { /* r.code() says why */ }
+if (!r) { /* ser::codeOf(r) says why */ }
 Person back = std::move(*r).take();
 ```
 
@@ -96,7 +96,7 @@ anything allowed to be wrong - go through `ser::read`, which hands back a code:
 
 ```cpp
 if (const auto r = ser::read<Config>(bytes); !r) {
-    log("cache unusable: {}", r.err().message());   // "stream Truncated (at position 34)"
+    log("cache unusable: {}", r.error().message());   // "stream Truncated (at position 34)"
     return {};                                      // carry on without it
 }
 ```
@@ -138,7 +138,7 @@ and nothing there changes.
 Error Codes
 -----------
 `ser::Errc`, and every error carries the stream position that failed
-(`r.err().position`, or the whole thing as text through `r.err().message()`).
+(`r.error().position`, or the whole thing as text through `r.error().message()`).
 
 | code | means |
 |---|---|
@@ -146,6 +146,7 @@ Error Codes
 | `BufferFull` | a fixed output buffer ran out of room |
 | `SizeOverflow` | length arithmetic overflowed |
 | `MessageSize` | a container of zero-byte elements exceeded `MAX_ZERO_SIZE_ELEMENTS` |
+| `OutOfMemory` | building the object ran out of memory (`ser::read` turns `std::bad_alloc` into this) |
 | `TrailingBytes` | `ser::read` finished the object with bytes still left in the buffer |
 | `InvalidValue` | a `bool` that is neither 0 nor 1, an unknown variant tag, a duplicate map key, a valueless variant on write |
 | `DepthExceeded` | nesting past `MAX_DEPTH` - data-dependent recursion |
@@ -226,9 +227,14 @@ the format.
 
 Serializing Your Own Type
 -------------------------
-Four ways, in the order the library consults them. The first one that answers wins, and a
-type with a hook is **never** taken apart field by field - which is what keeps a
-container-shaped type of your own from being walked as if it were a container.
+Four ways, in the order the library consults them. The first level that declares **any**
+hook owns the type, for every operation - writing, reading into an object, building one for
+`ser::read`, the length check and the schema hash - and hooks at later levels are never
+consulted. A type with a hook is also **never** taken apart field by field - which is what
+keeps a container-shaped type of your own from being walked as if it were a container. So a
+type whose hook can only fill an object (`serVisit`, `serRead`, `SER_DESCRIBE`) and that has
+no default constructor is a compile error for `ser::read`, rather than being built from its
+fields in declaration order: give it `SER_DESCRIBE_MAKE` or a `serMake`.
 
 **1. `ser::Serializer<T>` - for a type you cannot edit.** It outranks everything below, and
 has to: it is the only way to change how a type you cannot edit is serialized. If the hooks
@@ -295,6 +301,20 @@ Four rules the library enforces, each with its own message:
 * `serVisit` and `serWrite`/`serRead` on one type is refused - both answer "write this
   one", and nothing says which format was meant. `serMake` next to `serRead` is fine: they
   answer different questions.
+* The owning level carries both directions itself. A `ser::Serializer<T>` with only `read`,
+  next to an in-class `serWrite`, is refused: the specialization owns the type, and the
+  in-class hook would never be called.
+
+**The minimum size.** Reading a container, ser refuses a length when fewer than
+`n * MIN_SERIALIZED_SIZE_V<E>` bytes are left, so a corrupt length cannot trigger a huge
+allocation. For a type with hooks nothing can work that minimum out, so the type says it:
+`static constexpr std::size_t ser_min_size = N;` in the class (private is fine), or a
+`ser::MinSerializedSize<T>` specialization next to a `ser::Serializer<T>`. `SER_DESCRIBE`
+and `SER_DESCRIBE_MAKE` need nothing - they know their fields. A hand-written hook that
+declares nothing gets 0, and a container of it is bounded by
+`ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS` instead of by the input. A Dev build checks every
+hook's write against the declared minimum, so a declaration that is too large - which would
+refuse valid streams - is caught the first time the type is written.
 
 The Macros
 ----------

@@ -149,6 +149,27 @@ namespace ser {
 		}
 	};
 
+	namespace internal {
+
+		/**
+		 * @brief A Box of a polymorphic type points at SOME derived object, and only the static
+		 * type would be written - the derived part dropped without a word, and a plain T read
+		 * back. Refused instead.
+		 */
+		template<class T>
+		consteval void denyPolymorphicBox() {
+			static_assert(
+				!::std::is_polymorphic_v<T>,
+				"ser: cannot serialize a Box/MBox of a polymorphic type - only the static type "
+				"would go in the stream, and the object it points at may be a derived one. Write "
+				"a hook that stores which derived type it is (an enum tag) and serializes that "
+				"one: a serWrite/serMake pair on the owning type, or a ser::Serializer<Box<T>> of "
+				"your own."
+			);
+		}
+
+	}  // namespace internal
+
 	template<class T, class D>
 	struct Serializer<::base::Box<T, D>> {
 		using BoxType = ::base::Box<T, D>;
@@ -160,6 +181,7 @@ namespace ser {
 		 * a surprise at the first read.
 		 */
 		static constexpr Errc write(Writer auto& ar, const BoxType& b) {
+			internal::denyPolymorphicBox<T>();
 			if constexpr (!BOX_DELETER_IS_NEW_DELETE_V<D>)
 				return internal::denyCustomBoxDeleter<decltype(ar)>();
 			else
@@ -170,6 +192,7 @@ namespace ser {
 
 		static constexpr Errc read(Reader auto& ar, BoxType& b)
 			requires(internal::READABLE_ELEMENT_V<T>) {
+			internal::denyPolymorphicBox<T>();
 			if constexpr (!BOX_DELETER_IS_NEW_DELETE_V<D>)
 				return internal::denyCustomBoxDeleter<decltype(ar)>();
 			// The Box already owns an object, so reading fills THAT object rather than
@@ -183,6 +206,7 @@ namespace ser {
 		}
 
 		static BoxType make(Reader auto& ar) requires(internal::READABLE_ELEMENT_V<T>) {
+			internal::denyPolymorphicBox<T>();
 			// throwError only so this compiles once the static_assert has had its say - a
 			// make has a box to return and a refused deleter has none.
 			if constexpr (!BOX_DELETER_IS_NEW_DELETE_V<D>)
@@ -221,6 +245,7 @@ namespace ser {
 		using BoxType = ::base::MBox<T, D>;
 
 		static constexpr Errc write(Writer auto& ar, const BoxType& b) {
+			internal::denyPolymorphicBox<T>();
 			if constexpr (!BOX_DELETER_IS_NEW_DELETE_V<D>)
 				return internal::denyCustomBoxDeleter<decltype(ar)>();
 			else {
@@ -241,6 +266,7 @@ namespace ser {
 		 */
 		static constexpr Errc read(Reader auto& ar, BoxType& b)
 			requires(internal::READABLE_ELEMENT_V<T>) {
+			internal::denyPolymorphicBox<T>();
 			if constexpr (!BOX_DELETER_IS_NEW_DELETE_V<D>)
 				return internal::denyCustomBoxDeleter<decltype(ar)>();
 			else {

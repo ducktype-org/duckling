@@ -2,6 +2,7 @@
 
 #include <base/comptime/type_list.hpp>
 #include <base/comptime/type_traits.hpp>
+#include <base/except/exceptions.hpp>
 
 #include <ser/builtin/array.hpp>
 #include <ser/builtin/enum.hpp>
@@ -12,9 +13,11 @@
 #include <ser/errc.hpp>
 #include <ser/internal/access_detect.hpp>
 #include <ser/internal/adl.hpp>
+#include <ser/internal/classify.hpp>
 #include <ser/internal/describe.hpp>
 #include <ser/internal/dispatch_fwd.hpp>
 #include <ser/serializer.hpp>
+#include <ser/traits.hpp>
 
 #include <concepts>
 #include <tuple>
@@ -184,10 +187,29 @@ namespace ser::internal {
 	 * pointer.
 	 */
 
+	/**
+	 * @brief A hook's write, checked in Dev builds against the minimum its type declares - a
+	 * declaration larger than what the hook writes would make the length check refuse valid
+	 * streams.
+	 */
+	template<class U, class Ar, class F>
+	constexpr Errc hookWrite(Ar& ar, F&& write) {
+		const ::std::size_t start = ar.position();
+		const Errc          e     = ::std::forward<F>(write)();
+		CORE_ASSERT(
+			e != Errc::Ok || ar.position() - start >= MIN_SERIALIZED_SIZE_V<U>,
+			"ser: a hook wrote fewer bytes than MIN_SERIALIZED_SIZE_V of its type - fix the "
+			"ser_min_size (or ser::MinSerializedSize) declaration"
+		);
+		return e;
+	}
+
 	template<class T, Writer Ar>
 	constexpr Errc dispatchWrite(Ar& ar, const T& x) {
 		using U = ::std::remove_cv_t<T>;
 		checkHooks<U, Ar>();
+		checkOwnerLevel<U, Ar>();
+		constexpr HookLevel OWNER = HOOK_OWNER_V<U, Ar>;
 
 		DepthGuard g{ ar };
 		if (!g.entered()) return Errc::DepthExceeded;
@@ -197,18 +219,23 @@ namespace ser::internal {
 			return Errc::InvalidValue;
 		}
 
-		else if constexpr (HAS_WRITE_V<Access::TraitHooks, U, Ar>)         // 1
-			return Serializer<U>::write(ar, x);
-		else if constexpr (HAS_VISIT_V<Access::TraitHooks, const U, Ar>)   // 2
-			return Serializer<U>::visit(ar, x);
-		else if constexpr (HAS_WRITE_V<Access::MemberHooks, U, Ar>)        // 3
-			return Access::callWrite<U>(ar, x);
-		else if constexpr (HAS_VISIT_V<Access::MemberHooks, const U, Ar>)  // 4
-			return Access::callVisit(ar, x);
-		else if constexpr (HAS_WRITE_V<AdlHooks, U, Ar>)                   // 5
-			return adl_barrier::callWrite(ar, x);
-		else if constexpr (HAS_VISIT_V<AdlHooks, const U, Ar>)             // 6
-			return adl_barrier::callVisit(ar, x);
+		// Steps 1-6: the level that owns the type, and no other - see internal/classify.hpp.
+		else if constexpr (OWNER == HookLevel::Trait && HAS_WRITE_V<Access::TraitHooks, U, Ar>)  // 1
+			return hookWrite<U>(ar, [&] { return Serializer<U>::write(ar, x); });
+		else if constexpr (OWNER == HookLevel::Trait && HAS_VISIT_V<Access::TraitHooks, const U, Ar>)
+			return hookWrite<U>(ar, [&] { return Serializer<U>::visit(ar, x); });  // 2
+		else if constexpr (OWNER == HookLevel::Member && HAS_WRITE_V<Access::MemberHooks, U, Ar>)
+			return hookWrite<U>(ar, [&] { return Access::callWrite<U>(ar, x); });  // 3
+		else if constexpr (OWNER == HookLevel::Member
+		                   && HAS_VISIT_V<Access::MemberHooks, const U, Ar>)
+			return hookWrite<U>(ar, [&] { return Access::callVisit(ar, x); });  // 4
+		else if constexpr (OWNER == HookLevel::Adl && HAS_WRITE_V<AdlHooks, U, Ar>)  // 5
+			return hookWrite<U>(ar, [&] { return adl_barrier::callWrite(ar, x); });
+		else if constexpr (OWNER == HookLevel::Adl && HAS_VISIT_V<AdlHooks, const U, Ar>)  // 6
+			return hookWrite<U>(ar, [&] { return adl_barrier::callVisit(ar, x); });
+		// An owner that cannot write: checkHooks has already said so.
+		else if constexpr (OWNER != HookLevel::None)
+			return Errc::InvalidValue;
 
 		else if constexpr (builtin::ScalarLike<U>)
 			return builtin::writeScalar<U>(ar, x);  // 7
@@ -278,6 +305,8 @@ namespace ser::internal {
 		);
 
 		checkHooks<U, Ar>();
+		checkOwnerLevel<U, Ar>();
+		constexpr HookLevel OWNER = HOOK_OWNER_V<U, Ar>;
 
 		DepthGuard g{ ar };
 		if (!g.entered()) return Errc::DepthExceeded;
@@ -287,18 +316,38 @@ namespace ser::internal {
 			return Errc::InvalidValue;
 		}
 
-		else if constexpr (HAS_READ_V<Access::TraitHooks, U, Ar>)    // 1
+		// Steps 1-6: the level that owns the type, and no other - see internal/classify.hpp.
+		else if constexpr (OWNER == HookLevel::Trait && HAS_READ_V<Access::TraitHooks, U, Ar>)  // 1
 			return codeFromHook([&] { return Serializer<U>::read(ar, x); });
-		else if constexpr (HAS_VISIT_V<Access::TraitHooks, U, Ar>)   // 2
+		else if constexpr (OWNER == HookLevel::Trait && HAS_VISIT_V<Access::TraitHooks, U, Ar>)  // 2
 			return codeFromHook([&] { return Serializer<U>::visit(ar, x); });
-		else if constexpr (HAS_READ_V<Access::MemberHooks, U, Ar>)   // 3
-			return codeFromHook([&] { return Access::callRead<U>(ar, x); });
-		else if constexpr (HAS_VISIT_V<Access::MemberHooks, U, Ar>)  // 4
-			return codeFromHook([&] { return Access::callVisit(ar, x); });
-		else if constexpr (HAS_READ_V<AdlHooks, U, Ar>)              // 5
+		else if constexpr (OWNER == HookLevel::Member && HAS_READ_V<Access::MemberHooks, U, Ar>)
+			return codeFromHook([&] { return Access::callRead<U>(ar, x); });  // 3
+		else if constexpr (OWNER == HookLevel::Member && HAS_VISIT_V<Access::MemberHooks, U, Ar>)
+			return codeFromHook([&] { return Access::callVisit(ar, x); });  // 4
+		else if constexpr (OWNER == HookLevel::Adl && HAS_READ_V<AdlHooks, U, Ar>)  // 5
 			return codeFromHook([&] { return adl_barrier::callRead(ar, x); });
-		else if constexpr (HAS_VISIT_V<AdlHooks, U, Ar>)             // 6
+		else if constexpr (OWNER == HookLevel::Adl && HAS_VISIT_V<AdlHooks, U, Ar>)  // 6
 			return codeFromHook([&] { return adl_barrier::callVisit(ar, x); });
+
+		// The owner can only BUILD the type, so build a fresh one and assign it. Never the
+		// walk and never a builtin rule: the owner decides the format.
+		else if constexpr (OWNER != HookLevel::None) {
+			if constexpr (!OWNER_MAKES_V<U, Ar>)
+				return Errc::InvalidValue;  // checkHooks has already said so
+			else if constexpr (::std::is_move_assignable_v<U>) {
+				try {
+					x = dispatchMake<U>(ar);
+					return Errc::Ok;
+				} catch (const Exception& e) { return e.code(); }
+			} else
+				static_assert(
+					::base::DEPENDENT_FALSE_V<T>,  // 10
+					"ser: this type has serMake but no serRead, and it is not move-assignable, "
+					"so an existing object cannot be filled in. Add serRead(ar, x), or make the "
+					"type move-assignable."
+				);
+		}
 
 		else if constexpr (builtin::ScalarLike<U>)
 			return builtin::readScalar<U>(ar, x);  // 7
@@ -323,14 +372,6 @@ namespace ser::internal {
 				return Errc::Ok;
 			} catch (const Exception& e) { return e.code(); }
 		}
-
-		else if constexpr (HAS_ANY_MAKE_HOOK_V<U, Ar>)
-			static_assert(
-				::base::DEPENDENT_FALSE_V<T>,  // 10
-				"ser: this type has serMake but no serRead, and it is not move-assignable, "
-				"so an existing object cannot be filled in. Add serRead(ar, x), or make the "
-				"type move-assignable."
-			);
 
 		// The same dead end reached from the other side: the walk cannot write into this
 		// type's fields and it cannot be built-and-assigned either. A CONST field is what
@@ -538,6 +579,8 @@ namespace ser::internal {
 	template<class T, Reader Ar>
 	requires(!::std::is_array_v<T>) [[nodiscard]] constexpr T dispatchMake(Ar& ar) {
 		checkHooks<T, Ar>();
+		checkOwnerLevel<T, Ar>();
+		constexpr HookLevel OWNER = HOOK_OWNER_V<T, Ar>;
 
 		// A serMake that reads its fields with subMake recurses through here without
 		// ever touching dispatchRead, so this path needs its own guard.
@@ -549,16 +592,41 @@ namespace ser::internal {
 			throwError(Errc::InvalidValue, ar.position());
 		}
 
-		else if constexpr (HAS_MAKE_V<Access::TraitHooks, T, Ar>)
-			return Serializer<T>::make(ar);                     // 1
-		else if constexpr (HAS_MAKE_V<Access::MemberHooks, T, Ar>)
-			return Access::callMake<T>(ar);                     // 2
-		else if constexpr (HAS_MAKE_V<AdlHooks, T, Ar>)
+		// Steps 1-3: the owning level's make - see internal/classify.hpp. A make at a later
+		// level is never taken, or ser::read and an in-place read could disagree.
+		else if constexpr (OWNER == HookLevel::Trait && HAS_MAKE_V<Access::TraitHooks, T, Ar>)
+			return Serializer<T>::make(ar);  // 1
+		else if constexpr (OWNER == HookLevel::Member && HAS_MAKE_V<Access::MemberHooks, T, Ar>)
+			return Access::callMake<T>(ar);  // 2
+		else if constexpr (OWNER == HookLevel::Adl && HAS_MAKE_V<AdlHooks, T, Ar>)
 			return adl_barrier::callMake(ar, ::ser::Tag<T>{});  // 3
 
 		// Every one of those three returns the hook's prvalue straight out of a return
 		// statement, so the object is built once, in the caller's storage. That is what
 		// makes a non-movable type readable at all.
+
+		// An owner with no make can only FILL an object, so one has to exist first. Never
+		// built field by field instead: the hook decides the format, and the fields in
+		// declaration order are not it (SER_DESCRIBE(b, a) would come back swapped).
+		else if constexpr (OWNER != HookLevel::None) {
+			if constexpr (!OWNER_FILLS_V<T, Ar>)
+				throwError(Errc::InvalidValue, ar.position());  // checkHooks has said so
+			else if constexpr (::std::default_initializable<T> && ::std::move_constructible<T>) {
+				T x{};
+				if (const auto e = dispatchRead<T>(ar, x); e != Errc::Ok)
+					throwError(e, ar.position());
+				return x;
+			} else
+				static_assert(
+					::base::DEPENDENT_FALSE_V<T>,
+					"ser: this type's hook can only FILL an existing object (serRead or serVisit "
+					"- SER_DESCRIBE is one), and the type has no default constructor or cannot be "
+					"moved, so there is no object to fill. Give it a hook that BUILDS it: "
+					"SER_DESCRIBE_MAKE(Type, a, b) instead of SER_DESCRIBE, or a serMake of its "
+					"own. It is never built from its fields in declaration order instead - that "
+					"is not the format the hook wrote."
+				);
+		}
 
 		// `return x;` is NRVO - permitted, not guaranteed - so a move constructor must exist
 		// as the fallback. All three conditions are asked in the CONDITION so that a type

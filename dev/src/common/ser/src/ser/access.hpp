@@ -220,6 +220,20 @@ namespace ser {
 			return ::std::remove_cvref_t<T>::ser_field_names[i];
 		}
 
+		/**
+		 * @brief `static constexpr std::size_t ser_min_size = N;` - the least number of bytes a
+		 * type with hand-written hooks writes. It may be private, like the hooks.
+		 */
+		template<class T>
+		static constexpr bool HAS_MIN_SIZE_V = requires {
+			{ ::std::remove_cvref_t<T>::ser_min_size } -> ::std::convertible_to<::std::size_t>;
+		};
+
+		template<class T>
+		static constexpr ::std::size_t declaredMinSize() {
+			return static_cast<::std::size_t>(::std::remove_cvref_t<T>::ser_min_size);
+		}
+
 		template<class T>
 		static constexpr bool HAS_SERIALIZE_AS_V
 			= requires { typename ::std::remove_cvref_t<T>::ser_serialize_as; };

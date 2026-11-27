@@ -7,6 +7,7 @@
 #include <base/numeric/overflow.hpp>
 
 #include <ser/archive/archive_base.hpp>
+#include <ser/archive/fwd.hpp>
 #include <ser/archive/buffer.hpp>
 #include <ser/concepts.hpp>
 #include <ser/config.hpp>
@@ -34,7 +35,7 @@ namespace ser {
 	 * viable deduction guide", while the assert names the requirement.
 	 * @tparam Ctx the context; leave it at ser::NoContext until pools exist.
 	 */
-	template<class Buf, class Ctx = NoContext>
+	template<class Buf, class Ctx>
 	class Out final: public internal::ArchiveBase<Ctx> {
 		static_assert(
 			ByteBuffer<Buf>,

@@ -184,11 +184,8 @@ namespace query::internal {
 			for (usize dep_idx: deps)
 				if (dep_idx >= nodes.size()) return false;
 
-		base::HashMap<NodeID, usize> seen;
-		seen.reserve(nodes.size());
-		for (const NodeID& node: nodes)
-			if (!seen.put(node, seen.size()).second) return false;
-
+		// Duplicate NodeIDs are not looked for here: fromReducedGraphData finds them for free
+		// while it inserts the nodes, including the ones that only appear after remapping.
 		return true;
 	}
 
@@ -249,11 +246,8 @@ namespace query::internal {
 			auto key_value_pair
 				= graph.node_deps->maybePut(nodes.at(node_index), std::move(children));
 
-			if (key_value_pair == nullptr)
-				CORE_PANIC(
-					"node_mapper mapped two distinct nodes onto the same NodeID. This should be "
-					"checked by isConsistent() before calling fromReducedGraphData()."
-				);
+			// The same NodeID twice - in the stream, or after node_mapper - is not one graph.
+			if (key_value_pair == nullptr) return {};
 		}
 
 		return base::Optional<QueryGraph>{ std::move(graph) };

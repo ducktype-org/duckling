@@ -15,6 +15,7 @@
 
 #include <base/extend_cpp/variant_match.hpp>
 
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <ser/base/all.hpp>
 #include <ser/ser.hpp>
 #include <ser/std/all.hpp>

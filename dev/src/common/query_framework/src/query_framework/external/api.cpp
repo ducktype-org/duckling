@@ -19,6 +19,7 @@
 #include <query_framework/internal/query_graph/query_graph.hpp>
 #include <query_framework/internal/query_graph/query_state.hpp>
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <ser/base/all.hpp>
 #include <ser/ser.hpp>
 #include <ser/std/all.hpp>
@@ -61,7 +62,9 @@ namespace query::external {
 			}
 		);
 		if (!graph.has_value()) {
-			drop_previous_graph("adjacency index out of range");
+			drop_previous_graph(
+				"inconsistent graph: adjacency count, an index out of range, or a duplicate NodeID"
+			);
 			return;
 		}
 
@@ -77,7 +80,16 @@ namespace query::external {
 		auto reduced_graph = state->reduceOptimizeGraph(state->getGraph());
 		CORE_ASSERT(reduced_graph.isConsistent(), "Reduced graph data is inconsistent");
 
+		usize edges = 0;
+		for (const auto& deps: reduced_graph.adjacency) edges += deps.size();
+
+		// A size hint, not a format contract: a big graph is then one allocation instead of a
+		// few dozen reallocations, each copying everything written so far.
 		std::vector<byte> bytes;
+		bytes.reserve(
+			2 * sizeof(u64) + reduced_graph.nodes.size() * (sizeof(::query::internal::NodeID) + sizeof(u64))
+			+ edges * sizeof(u64)
+		);
 		::ser::writeOrPanic(bytes, reduced_graph);
 		return bytes;
 	}

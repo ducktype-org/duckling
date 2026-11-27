@@ -86,7 +86,9 @@ namespace ser {
 			// prefix claiming more elements than the stream could possibly hold.
 			if (const auto c = internal::readLength<ElementType>(ar, n); c != Errc::Ok) return c;
 
-			CORE_ASSERT(v.empty(), "ser: reading into a non-empty base::StableVector");
+			// A StableVector cannot be emptied (its elements keep their addresses for life), so a
+			// read into one that already holds elements would append. Refused, in every build.
+			if (!v.empty()) return Errc::InvalidValue;
 			for (::std::size_t i = 0; i < n; ++i) {
 				if constexpr (FILLABLE) {
 					v.emplaceBack();

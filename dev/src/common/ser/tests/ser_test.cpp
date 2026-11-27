@@ -8,6 +8,7 @@
  * written above it; the exhaustive per-rule cases stay upstream.
  */
 
+#include <base/config/build_type.hpp>
 #include <base/extend_cpp/strongly_typed_int.hpp>
 #include <base/str/str_utils.hpp>
 #include <base/types/ints.hpp>
@@ -21,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <new>
 #include <optional>
 #include <set>
 #include <span>
@@ -762,6 +764,104 @@ struct RefusedHalfway {
 	}
 };
 
+namespace owner_test {
+	/** @brief The library's own format, a then b - in the class. */
+	struct Pair {
+		int a = 0;
+		int b = 0;
+		SER_DESCRIBE_MAKE(Pair, a, b)
+	};
+
+	/** @brief Writes one byte for a u64: the field walk would claim eight. */
+	struct Small {
+		std::uint64_t x = 0;
+
+		static ser::Errc serWrite(ser::Writer auto& ar, const Small& s) {
+			return ar(static_cast<std::uint8_t>(s.x));
+		}
+
+		static ser::Errc serRead(ser::Reader auto& ar, Small& s) {
+			std::uint8_t b = 0;
+			const auto e = ar(b);
+			s.x          = b;
+			return e;
+		}
+	};
+
+	/** @brief The same, with the minimum declared. */
+	struct SmallDeclared {
+		std::uint64_t                x            = 0;
+		static constexpr std::size_t ser_min_size = 1;
+
+		static ser::Errc serWrite(ser::Writer auto& ar, const SmallDeclared& s) {
+			return ar(static_cast<std::uint8_t>(s.x));
+		}
+
+		static ser::Errc serRead(ser::Reader auto& ar, SmallDeclared& s) {
+			std::uint8_t b = 0;
+			const auto e = ar(b);
+			s.x          = b;
+			return e;
+		}
+	};
+
+	/** @brief A declaration larger than what the hook writes - Dev builds catch it. */
+	struct Overdeclared {
+		std::uint64_t                x            = 0;
+		static constexpr std::size_t ser_min_size = 8;
+
+		static ser::Errc serWrite(ser::Writer auto& ar, const Overdeclared& s) {
+			return ar(static_cast<std::uint8_t>(s.x));
+		}
+
+		static ser::Errc serRead(ser::Reader auto& ar, Overdeclared& s) {
+			std::uint8_t b = 0;
+			const auto e = ar(b);
+			s.x          = b;
+			return e;
+		}
+	};
+}
+
+/** @brief A user override of owner_test::Pair: b then a. It owns the type, for every path. */
+template<>
+struct ser::Serializer<owner_test::Pair> {
+	static constexpr ser::Errc write(ser::Writer auto& ar, const owner_test::Pair& p) {
+		return ar(p.b, p.a);
+	}
+
+	static constexpr ser::Errc read(ser::Reader auto& ar, owner_test::Pair& p) {
+		return ar(p.b, p.a);
+	}
+};
+
+namespace read_test {
+	/** @brief Cannot be moved, so readOrPanicForce builds it straight into the caller. */
+	struct Pinned {
+		Pinned()              = default;
+		Pinned(Pinned&&)      = delete;
+		Pinned(const Pinned&) = delete;
+
+		static constexpr ser::Errc serVisit(ser::ReaderOrWriter auto&, auto&) {
+			return ser::Errc::Ok;
+		}
+
+		static Pinned serMake(ser::Reader auto&) { return Pinned{}; }
+	};
+
+	struct HoldsPinned {
+		i32    v = 0;
+		Pinned p;
+	};
+
+	/** @brief A read that runs out of memory - what a big enough length does for real. */
+	struct Hungry {
+		static ser::Errc serWrite(ser::Writer auto&, const Hungry&) { return ser::Errc::Ok; }
+
+		static ser::Errc serRead(ser::Reader auto&, Hungry&) { throw std::bad_alloc{}; }
+	};
+}
+
 class SerTest: public tester::TestSuite {
 #undef TESTER_CLASS
 #define TESTER_CLASS SerTest
@@ -770,6 +870,8 @@ public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(nestedRoundtrip);
 		TESTER_ADD_TEST(writeAndAppend);
+		TESTER_ADD_TEST(hookOwnership);
+		TESTER_ADD_TEST(readEdges);
 		TESTER_ADD_TEST(hookLadder);
 		TESTER_ADD_TEST(variants);
 		TESTER_ADD_TEST(envelope);
@@ -871,6 +973,77 @@ private:
 		// and a failed write leaves nothing at all
 		ASSERT_EQUAL(ser::Errc::InvalidValue, ser::codeOf(ser::write(buf, RefusedHalfway{})));
 		assertTrue(buf.empty(), "a failed write left bytes in the buffer");
+	}
+
+	/**
+	 * @brief The first level with any hook owns the type for every operation, and the minimum
+	 * size of a type with hooks comes from the hooks' own declaration.
+	 */
+	void hookOwnership() {
+		// Serializer<Pair> owns it: ser::read must not fall back to the in-class serMake,
+		// which reads a then b.
+		ByteBuf pair;
+		ASSERT_TRUE(ser::write(pair, owner_test::Pair{ .a = 1, .b = 2 }).has_value());
+		const auto built = ser::read<owner_test::Pair>(view(pair));
+		ASSERT_TRUE(built.has_value());
+		ASSERT_EQUAL(1, built->value.a);
+		ASSERT_EQUAL(2, built->value.b);
+		owner_test::Pair filled{};
+		ser::In          in{ view(pair) };
+		ASSERT_EQUAL(ser::Errc::Ok, in(filled));
+		ASSERT_EQUAL(1, filled.a);
+		ASSERT_EQUAL(2, filled.b);
+
+		// A hand-written hook that declares nothing has a minimum of 0, so a valid stream of
+		// three one-byte elements reads back instead of being refused as Truncated.
+		static_assert(ser::MIN_SERIALIZED_SIZE_V<owner_test::Small> == 0);
+		static_assert(ser::MIN_SERIALIZED_SIZE_V<owner_test::SmallDeclared> == 1);
+		ByteBuf smalls;
+		ASSERT_TRUE(ser::write(smalls, std::vector<owner_test::Small>(3)).has_value());
+		ASSERT_EQUAL(sizeof(u64) + 3, smalls.size());
+		ASSERT_TRUE(ser::read<std::vector<owner_test::Small>>(view(smalls)).has_value());
+		ASSERT_TRUE(ser::read<std::vector<owner_test::SmallDeclared>>(view(smalls)).has_value());
+
+		// The declared minimum is a real bound: a length claiming more one-byte elements than
+		// the stream holds is refused before anything is allocated.
+		ByteBuf lying;
+		(void) ser::write(lying, u64{ 1'000 });
+		ASSERT_EQUAL(
+			ser::Errc::Truncated,
+			ser::codeOf(ser::read<std::vector<owner_test::SmallDeclared>>(view(lying)))
+		);
+
+		// SER_DESCRIBE knows its fields, so its minimum is their sum with nothing declared.
+		static_assert(ser::MIN_SERIALIZED_SIZE_V<Described> == sizeof(i32) + sizeof(u64));  // x + the length of s
+
+		// A declaration larger than what the hook writes would refuse valid streams; Dev
+		// builds catch it on the write.
+		if constexpr (base::IS_BUILD_TYPE_DEV) {
+			ByteBuf over;
+			assertThrows<base::Panic>(
+				[&] { std::ignore = ser::write(over, owner_test::Overdeclared{}); },
+				"an over-declared ser_min_size was not caught"
+			);
+		}
+	}
+
+	/** @brief The read forms keep their promises at the edges. */
+	void readEdges() {
+		// readOrPanicForce of a type that cannot be moved checks for trailing bytes too.
+		ByteBuf exact;
+		ASSERT_TRUE(ser::write(exact, i32{ 5 }).has_value());
+		ASSERT_EQUAL(i32{ 5 }, ser::readOrPanicForce<read_test::HoldsPinned>(view(exact)).v);
+		ByteBuf trailing = exact;
+		ASSERT_TRUE(ser::append(trailing, i32{ 9 }).has_value());
+		assertThrows<base::Panic>(
+			[&] { std::ignore = ser::readOrPanicForce<read_test::HoldsPinned>(view(trailing)); },
+			"trailing bytes after a non-movable type were accepted"
+		);
+
+		// ser::read does not throw, not even std::bad_alloc.
+		ByteBuf hungry;
+		ASSERT_TRUE(ser::write(hungry, read_test::Hungry{}).has_value());
+		ASSERT_EQUAL(ser::Errc::OutOfMemory, ser::codeOf(ser::read<read_test::Hungry>(view(hungry))));
 	}
 
 	void hookLadder() {

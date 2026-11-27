@@ -52,6 +52,7 @@
 #include <ser/concepts.hpp>
 #include <ser/config.hpp>
 #include <ser/internal/access_detect.hpp>
+#include <ser/internal/classify.hpp>
 #include <ser/internal/describe.hpp>
 #include <ser/pool/context.hpp>
 #include <ser/type_config.hpp>
@@ -293,18 +294,6 @@ namespace ser {
 		}
 
 		/**
-		 * @brief which level's hook is the format
-		 * @details A trait-level hook outranks the in-class one, so a type carrying both
-		 * SER_DESCRIBE and a ser::Serializer<T> specialization is written by the
-		 * specialization, and its described field list is NOT the format.
-		 */
-		template<class T, class Ar>
-		inline constexpr bool TRAIT_LEVEL_HOOK_V
-			= LVL_WRITE_V<Access::TraitHooks, T, Ar> || LVL_READ_V<Access::TraitHooks, T, Ar>
-		   || LVL_MAKE_V<Access::TraitHooks, T, Ar> || LVL_VISIT_WRITE_V<Access::TraitHooks, T, Ar>
-		   || LVL_VISIT_READ_V<Access::TraitHooks, T, Ar>;
-
-		/**
 		 * @brief the recursion
 		 * @details Seen is the PATH, not a visited set: a type met twice on two different branches
 		 * is hashed twice, and a type met inside itself becomes a back-reference. That is
@@ -333,8 +322,11 @@ namespace ser {
 					return Schema<U>::template mix<Mode, Next>(h);
 				else if constexpr (Access::HAS_SERIALIZE_AS_V<U>)
 					return schemaAs<U, Mode, Next>(h);
-				else if constexpr (HAS_CUSTOM_SERIALIZER_V<U, Ar>)
-					if constexpr (Access::HAS_DESCRIBED_V<U> && !TRAIT_LEVEL_HOOK_V<U, Ar>)
+				// The owning level is the format (internal/classify.hpp): a type carrying both
+				// SER_DESCRIBE and a ser::Serializer<T> is written by the specialization, so
+				// its described field list is NOT the format then.
+				else if constexpr (HAS_HOOK_OWNER_V<U, Ar>)
+					if constexpr (Access::HAS_DESCRIBED_V<U> && HOOK_OWNER_V<U, Ar> != HookLevel::Trait)
 						return schemaStruct<U, Mode, Next>(h, DescribedTypesT<U>{});
 					else
 						// @TODO: #3719 make this a compile error that names the three ways out

@@ -15,6 +15,7 @@
 #include <query_framework/module_flags/module_flags.hpp>
 #include <query_framework/query_int.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <ser/base/all.hpp>
 #include <ser/ser.hpp>
 #include <ser/std/all.hpp>

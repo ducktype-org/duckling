@@ -15,12 +15,19 @@
 namespace base {
 
 	/**
+	 * @brief An unsigned integer the overflow helpers accept. Not bool: `unsigned_integral<bool>`
+	 * holds, but the builtins refuse a pointer to bool, and "bool overflowed" means nothing.
+	 */
+	template<class T>
+	concept OverflowCheckable = ::std::unsigned_integral<T> && !::std::same_as<T, bool>;
+
+	/**
 	 * @brief Adds @p a and @p b, reporting whether the result wrapped.
 	 * @return true on OVERFLOW. @p out holds the result only when false is returned.
 	 * @note The return value is the error, not the result - `if (addOvf(a, b, out)) return ...;`
 	 * reads the way the check should.
 	 */
-	template<::std::unsigned_integral T>
+	template<OverflowCheckable T>
 	[[nodiscard]] constexpr bool addOvf(T a, T b, T& out) noexcept {
 #if defined(__GNUC__) || defined(__clang__)
 		return __builtin_add_overflow(a, b, &out);
@@ -34,7 +41,7 @@ namespace base {
 	 * @brief Multiplies @p a by @p b, reporting whether the result wrapped.
 	 * @return true on OVERFLOW. @p out holds the result only when false is returned.
 	 */
-	template<::std::unsigned_integral T>
+	template<OverflowCheckable T>
 	[[nodiscard]] constexpr bool mulOvf(T a, T b, T& out) noexcept {
 #if defined(__GNUC__) || defined(__clang__)
 		return __builtin_mul_overflow(a, b, &out);
@@ -49,7 +56,7 @@ namespace base {
 	 * @brief Subtracts @p b from @p a, reporting whether the result went below zero.
 	 * @return true on OVERFLOW. @p out holds the result only when false is returned.
 	 */
-	template<::std::unsigned_integral T>
+	template<OverflowCheckable T>
 	[[nodiscard]] constexpr bool subOvf(T a, T b, T& out) noexcept {
 #if defined(__GNUC__) || defined(__clang__)
 		return __builtin_sub_overflow(a, b, &out);
@@ -63,14 +70,14 @@ namespace base {
 	// @TODO: #3718 use std::add_sat / std::mul_sat once we are on C++26
 
 	/** @brief Adds @p a and @p b, clamping to the type's maximum instead of wrapping. */
-	template<::std::unsigned_integral T>
+	template<OverflowCheckable T>
 	[[nodiscard]] constexpr T satAdd(T a, T b) noexcept {
 		T out{};
 		return addOvf(a, b, out) ? ::std::numeric_limits<T>::max() : out;
 	}
 
 	/** @brief Multiplies @p a by @p b, clamping to the type's maximum instead of wrapping. */
-	template<::std::unsigned_integral T>
+	template<OverflowCheckable T>
 	[[nodiscard]] constexpr T satMul(T a, T b) noexcept {
 		T out{};
 		return mulOvf(a, b, out) ? ::std::numeric_limits<T>::max() : out;

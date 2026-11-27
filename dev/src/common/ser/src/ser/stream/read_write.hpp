@@ -11,34 +11,18 @@
 #include <ser/internal/dispatch.hpp>
 #include <ser/pool/context.hpp>
 #include <ser/stream/header.hpp>
+#include <ser/stream/options.hpp>
 
 #include <concepts>
 #include <cstddef>
+#include <exception>
+#include <new>
 #include <cstdint>
 #include <span>
 #include <type_traits>
 #include <utility>
 
 namespace ser {
-
-	/**
-	 * @brief options
-	 * @details What goes around the payload. The envelope is described in stream/header.hpp; this
-	 * is the switch that puts one there.
-	 *
-	 * header DEFAULTS TO FALSE: without it a stream loses version, platform and schema
-	 * validation and nothing else, and ser::write then produces exactly the payload - which
-	 * is what makes the format testable byte for byte.
-	 *
-	 * user_magic brands the stream as yours: four bytes after "SER\0" that a reader passes
-	 * back in, so somebody else's ser stream is BadMagic rather than reaching your schema
-	 * check. There is no checksum flag, because payload_crc is written as 0 and a flag that
-	 * quietly does nothing is worse than an absent one.
-	 */
-	struct Options final {
-		bool            header     = false;
-		::std::uint32_t user_magic = 0;
-	};
 
 	namespace internal {
 
@@ -171,6 +155,18 @@ namespace ser {
 				requireFullyConsumed(ar);
 				return value;
 			} else {
+				// No local to check after, so the check runs from a destructor - after the
+				// object is built in the caller's storage, which a throwing destructor in a
+				// return statement destroys again. Skipped while a read error is already
+				// unwinding: that one is the answer.
+				struct ConsumedOnReturn final {
+					In<Ctx>& ar;
+					int      unwinding = ::std::uncaught_exceptions();
+
+					~ConsumedOnReturn() noexcept(false) {
+						if (::std::uncaught_exceptions() == unwinding) requireFullyConsumed(ar);
+					}
+				} const check{ ar };
 				return dispatchMake<T>(ar);
 			}
 		}
@@ -215,9 +211,13 @@ namespace ser {
 			"use ser::readOrPanic<T>(bytes) - it returns Owned<T, Ctx> by value "
 			"and elides everything."
 		);
+		// std::bad_alloc too: a length the input allows can still ask for more memory than
+		// there is, and "no public entry point throws" has to hold for that as well.
 		try {
 			return internal::readThrowing<::std::remove_cv_t<T>, Ctx>(bytes, opt);
-		} catch (const Exception& e) { return fail(e.err()); }
+		} catch (const Exception& e) {
+			return fail(e.err());
+		} catch (const ::std::bad_alloc&) { return fail(Errc::OutOfMemory); }
 	}
 
 	/**

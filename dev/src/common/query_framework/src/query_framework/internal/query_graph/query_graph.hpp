@@ -205,7 +205,8 @@ namespace query::internal {
 			 * consistent before rebuilding it.
 			 * @return True if the graph is consistent, false otherwise.
 			 * @note This does not check for cycles or other graph properties, only that the two
-			 * vectors are consistent with each other.
+			 * vectors are consistent with each other. Duplicate NodeIDs are left to
+			 * fromReducedGraphData, which sees them for free while it inserts the nodes.
 			 */
 			[[nodiscard]] bool isConsistent() const;
 		};
@@ -283,7 +284,8 @@ namespace query::internal {
 		 *        function, but callers can override it to keep the query framework state consistent.
 		 *        In production the maping should never be indentity, but in testing it can be used.
 		 * @return The graph those nodes describe, or nothing when @p reduced_graph is not
-		 * one graph - see isConsistent().
+		 * one graph - see isConsistent() - or names one NodeID twice, in the data or after
+		 * @p node_mapper.
 		 */
 		[[nodiscard]] static base::Optional<QueryGraph> fromReducedGraphData(
 			ReducedGraphData reduced_graph, std::function<NodeID(NodeID)> node_mapper = {}

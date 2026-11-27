@@ -14,8 +14,6 @@
 
 #include <base/types/ints.hpp>
 
-#include <ser/macros.hpp>
-
 #include <vector>
 
 namespace query::external {
@@ -24,6 +22,14 @@ namespace query::external {
 
 namespace query::internal {
 	class MetadataStorage;  // Forward declaration for friend access
+	struct QueryID;
+}
+
+// The serializer lives in node_id_ser.hpp, so this header stays free of ser; it only has to
+// be named as a friend here, to reach the private constructor.
+namespace ser {
+	template<class T>
+	struct Serializer;
 }
 
 namespace query::internal {
@@ -42,6 +48,7 @@ namespace query::internal {
 		friend class QueryState;
 		friend class MetadataStorage;
 		friend void markPreviousGraphNodesInputs(std::vector<query::external::InputData> inputs);
+		friend struct ::ser::Serializer<QueryID>;
 
 		/**
 		 * @note Unregistered queries occurs only during the deserialisation of previous graph
@@ -81,11 +88,6 @@ namespace query::internal {
 		explicit constexpr operator usize() const {
 			return static_cast<usize>(val);
 		}
-
-		/**
-		 * @brief `ser` hooks: the query id as its underlying integer.
-		 */
-		SER_DESCRIBE_MAKE(QueryID, val)
 	};
 
 	/**

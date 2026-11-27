@@ -272,6 +272,23 @@ private:
 		// disagree: nothing in the stream says how many there are.
 		ASSERT_EQUAL(bytesOf(vec_map).size(), bytesOf(vec_back).size());
 
+		// A read that fails halfway leaves the map empty - not with the slots that were
+		// already filled, which element_count could not describe.
+		base::VectorMap<usize, i32> three;
+		three.put(0, 7);
+		three.put(1, 8);
+		three.put(2, 9);
+		ByteBuf cut = bytesOf(three);
+		cut.resize(cut.size() - 2);  // inside the last slot
+		base::VectorMap<usize, i32> partial;
+		ser::In                     cut_ar{ view(cut) };
+		assertTrue(cut_ar(partial) != ser::Errc::Ok, "a truncated VectorMap read succeeded");
+		ASSERT_EQUAL(usize{ 0 }, partial.size());
+		ASSERT_TRUE(!partial.contains(0));
+		usize values = 0;
+		for (const auto& slot: partial) values += slot.has_value() ? 1 : 0;
+		ASSERT_EQUAL(usize{ 0 }, values);
+
 		base::StableHashMap<i32, std::string> stable;
 		stable.put(1, "one");
 		stable.put(2, "two");
@@ -323,6 +340,14 @@ private:
 		other.pushBack(2);
 		other.pushBack(3);
 		ASSERT_EQUAL(bytes.size(), bytesOf(std::move(other).toConstData()).size());
+
+		// Reading into one that is not empty would append, so it is refused - in every build,
+		// not only where CORE_ASSERT checks.
+		base::StableVector<i32> filled;
+		filled.pushBack(5);
+		ser::In into_filled{ view(bytes) };
+		ASSERT_EQUAL(ser::Errc::InvalidValue, into_filled(filled));
+		ASSERT_EQUAL(usize{ 1 }, filled.size());
 	}
 
 	/**

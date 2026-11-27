@@ -28,6 +28,7 @@ namespace ser {
 		// the values: a length or a value the stream cannot hold, or nesting too deep
 		SizeOverflow,
 		MessageSize,
+		OutOfMemory,
 		InvalidValue,
 		Misaligned,
 		DepthExceeded,
@@ -63,6 +64,8 @@ namespace ser {
 			return "length arithmetic overflowed";
 		case Errc::MessageSize:
 			return "container size limit exceeded";
+		case Errc::OutOfMemory:
+			return "out of memory while building the object";
 		case Errc::InvalidValue:
 			return "invalid value in stream";
 		case Errc::Misaligned:

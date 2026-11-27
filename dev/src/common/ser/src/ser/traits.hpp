@@ -5,7 +5,18 @@
  * @brief MIN_SERIALIZED_SIZE_V<T>
  * @details A lower bound on the number of bytes a serialized T takes. Reading a container with
  * length n, ser rejects the length when fewer than n * MIN_SERIALIZED_SIZE_V<E> bytes are left, so
- * a corrupt length cannot trigger a huge allocation. A type it cannot measure gets 1.
+ * a corrupt length cannot trigger a huge allocation.
+ *
+ * Where it comes from, in order:
+ *   - a `ser::MinSerializedSize<T>` specialization - how a `Serializer<T>` declares it;
+ *   - `ser_serialize_as`: the size of the type it names;
+ *   - a type with hooks (see internal/classify.hpp): `static constexpr std::size_t
+ *     ser_min_size = N;` in the class, or the described fields for SER_DESCRIBE and
+ *     SER_DESCRIBE_MAKE, which know them. A hand-written hook that declares nothing gets 0 -
+ *     nothing can know what it writes - and a container of it is then bounded by
+ *     ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS instead of by the input;
+ *   - scalars, enums, empty types and walked fields measure themselves.
+ * In Dev builds dispatch checks that a hook really wrote at least what its type declares.
  */
 
 #include <base/comptime/type_list.hpp>
@@ -15,6 +26,8 @@
 #include <ser/builtin/scalar.hpp>
 #include <ser/config.hpp>
 #include <ser/internal/access_detect.hpp>
+#include <ser/internal/classify.hpp>
+#include <ser/pool/context.hpp>
 #include <ser/internal/describe.hpp>
 
 #include <cstddef>
@@ -41,24 +54,38 @@ namespace ser {
 			return (::std::size_t{ 0 } + ... + MIN_SERIALIZED_SIZE_V<Fs>);
 		}
 
+		/** @brief For a type whose hooks own its format - see the file comment. */
+		template<class T>
+		[[nodiscard]] consteval ::std::size_t hookMinSerializedSize() {
+			if constexpr (Access::HAS_MIN_SIZE_V<T>)
+				return Access::declaredMinSize<T>();
+			else if constexpr (Access::HAS_DESCRIBED_V<T>
+			                   && HOOK_OWNER_V<T, CanonicalWriter<NoContext>> != HookLevel::Trait)
+				return sumMinSerializedSize(DescribedTypesT<T>{});
+			else
+				return 0;  // a hand-written hook that says nothing: nothing can know
+		}
+
 		template<class T>
 		[[nodiscard]] consteval ::std::size_t computeMinSerializedSize() {
+			if constexpr (Access::HAS_SERIALIZE_AS_V<T>)
+				return MIN_SERIALIZED_SIZE_V<::std::remove_cv_t<Access::SerializeAsT<T>>>;
+			// The hooks come before every builtin rule, as they do in dispatch: whatever owns
+			// the format is what knows how small it can be.
+			else if constexpr (HAS_HOOK_OWNER_V<T, CanonicalWriter<NoContext>>)
+				return hookMinSerializedSize<T>();
 			// bool is one byte in the stream whatever sizeof(bool) is on this platform:
 			// the object representation never reaches the stream.
-			if constexpr (::std::is_same_v<T, bool>)
+			else if constexpr (::std::is_same_v<T, bool>)
 				return 1;
 			else if constexpr (builtin::ScalarLike<T> || builtin::EnumLike<T>)
 				return sizeof(T);
-			else if constexpr (Access::HAS_SERIALIZE_AS_V<T>)
-				return MIN_SERIALIZED_SIZE_V<::std::remove_cv_t<Access::SerializeAsT<T>>>;
 			else if constexpr (::std::is_empty_v<T>)
 				return 0;  // truthful: an empty type writes nothing
-			else if constexpr (Access::HAS_DESCRIBED_V<T>)
-				return sumMinSerializedSize(DescribedTypesT<T>{});
 			else if constexpr (CAN_ENUMERATE_MEMBERS_V<T>)
 				return sumMinSerializedSize(FieldTypesT<T>{});
 			else
-				return 1;  // a hook, a container, anything unmeasured
+				return 1;  // nothing serializes it; dispatch says so
 		}
 
 	}  // namespace internal

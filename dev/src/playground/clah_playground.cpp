@@ -52,7 +52,7 @@
  *     > 0: Hello, Charlie!
  *
  *
- * === Subcommand: `Config` ===
+ * === Subcommand: `config` ===
  * This command demonstrates how global options affect different parts of the application.
  *
  * 1.  Basic usage:
