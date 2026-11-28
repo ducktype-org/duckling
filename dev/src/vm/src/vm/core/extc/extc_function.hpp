@@ -38,6 +38,7 @@
 #include <vm/core/extc/extc.hpp>
 #include <vm/utils/interpret.hpp>
 
+#include <array>
 #include <cstdint>
 #include <string_view>
 #include <tuple>
@@ -413,6 +414,136 @@ namespace vm::extc {
 		};
 	}
 
+	namespace detail {
+		template<class T>
+		std::expected<Box<IVMValue>, ExtCError> encodeArg(ExtCContext& ctx, const T& value) {
+			static_assert(VmType<T>::SIZE == sizeof(T), "Only mapped C++ types can be passed.");
+			auto created = ctx.createValue(base::StrID(VmType<T>::NAME));
+			if (!created.has_value()) return created;
+			if constexpr (std::is_same_v<T, bool>)
+				(*created)->writeBytes<uint8_t>(value ? 1 : 0);
+			else
+				(*created)->writeBytes<T>(value);
+			return created;
+		}
+
+		template<class T>
+		T decodeResult(const IVMValue& value) {
+			if constexpr (std::is_same_v<T, bool>)
+				return value.readBytes<uint8_t>() != 0;
+			else
+				return value.readBytes<T>();
+		}
+
+		inline void freeValues(ExtCContext& ctx, ExtCResults& values) {
+			for (auto& value: values) ctx.freeValue(std::move(value));
+			values.clear();
+		}
+
+		/// `void`, the only type, or a tuple of the types.
+		template<class... RS>
+		struct CallResult {
+			using Type = std::tuple<RS...>;
+		};
+
+		template<>
+		struct CallResult<> {
+			using Type = void;
+		};
+
+		template<class R>
+		struct CallResult<R> {
+			using Type = R;
+		};
+	}
+
+	/**
+	 * @brief Calls the VM function `function` with the C++ `args`. `RS` are the C++ types of its
+	 * results.
+	 * @return Its results (`void`, the result, or a `std::tuple` of them), or why it failed.
+	 */
+	template<class... RS, class... ARGS>
+	std::expected<typename detail::CallResult<RS...>::Type, ExtCError> call(
+		ExtCContext& ctx, ExtCFunctionHandle function, const ARGS&... args
+	) {
+		ExtCResults arg_values;
+		arg_values.reserve(sizeof...(ARGS));
+		base::Optional<ExtCError> error;
+		(
+			[&] {
+				if (error.has_value()) return;
+				auto value = detail::encodeArg(ctx, args);
+				if (value.has_value())
+					arg_values.push_back(std::move(*value));
+				else
+					error = std::move(value.error());
+			}(),
+			...
+		);
+		if (error.has_value()) {
+			detail::freeValues(ctx, arg_values);
+			return std::unexpected(std::move(*error));
+		}
+
+		std::vector<CRef<IVMValue>> arg_refs;
+		arg_refs.reserve(arg_values.size());
+		for (const auto& value: arg_values) arg_refs.emplace_back(value.get());
+		auto results = ctx.call(function, arg_refs);
+		detail::freeValues(ctx, arg_values);
+		if (!results.has_value()) return std::unexpected(std::move(results.error()));
+
+		const std::array<base::StrID, sizeof...(RS)> expected_types{ base::StrID(VmType<RS>::NAME
+		)... };
+		if (results->size() != expected_types.size()) {
+			detail::freeValues(ctx, *results);
+			return std::unexpected(ExtCError{ base::strConcat(
+				"the VM function returned ",
+				results->size(),
+				" results, expected ",
+				expected_types.size()
+			) });
+		}
+		for (usize i = 0; i < expected_types.size(); i++) {
+			const auto actual_type = (*results)[i]->getType()->getName();
+			if (actual_type != expected_types[i]) {
+				detail::freeValues(ctx, *results);
+				return std::unexpected(ExtCError{ base::strConcat(
+					"result ",
+					i,
+					" of the VM function has type '",
+					actual_type,
+					"', expected '",
+					expected_types[i],
+					"'"
+				) });
+			}
+		}
+
+		auto decoded = [&]<usize... IS>(std::index_sequence<IS...>) {
+			return std::tuple<RS...>{ detail::decodeResult<RS>(*(*results)[IS])... };
+		}(std::index_sequence_for<RS...>());
+		detail::freeValues(ctx, *results);
+
+		if constexpr (sizeof...(RS) == 0)
+			return {};
+		else if constexpr (sizeof...(RS) == 1)
+			return std::get<0>(std::move(decoded));
+		else
+			return decoded;
+	}
+
+	/** @brief Like the other `call`, for the VM function named `name`. */
+	template<class... RS, class... ARGS>
+	std::expected<typename detail::CallResult<RS...>::Type, ExtCError> call(
+		ExtCContext& ctx, std::string_view name, const ARGS&... args
+	) {
+		auto function = ctx.findFunction(base::StrID(std::string(name)));
+		if (!function.has_value())
+			return std::unexpected(ExtCError{ base::strConcat("no VM function named '", name, "'") }
+			);
+		return call<RS...>(ctx, function.value(), args...);
+	}
+
 	/** @brief The last component of a qualified C++ name, e.g. `f` for `ns::f`. */
 	inline base::StrID unqualifiedName(std::string_view name) {
 		const auto separator = name.rfind("::");
@@ -426,3 +557,20 @@ namespace vm::extc {
 
 /// Registers the C++ function `FUNC` under the name `VM_NAME`.
 #define VM_EXT_C_FUNC_AS(VM_NAME, FUNC) ::vm::extc::function<&FUNC>(::base::StrID(VM_NAME))
+
+/**
+ * @brief Declares `VAR` as the value of the `std::expected` `EXPR`, or returns its error from the
+ * enclosing external C function.
+ */
+#define EXTC_TRY(VAR, EXPR)                                                                     \
+	auto VAR##_or_error = (EXPR);                                                               \
+	if (!VAR##_or_error.has_value()) return std::unexpected(std::move(VAR##_or_error.error())); \
+	auto VAR = std::move(*VAR##_or_error)
+
+/** @brief Like `EXTC_TRY`, for an `EXPR` without a value. */
+#define EXTC_TRY_VOID(EXPR)                                             \
+	do {                                                                \
+		auto extc_try_result = (EXPR);                                  \
+		if (!extc_try_result.has_value())                               \
+			return std::unexpected(std::move(extc_try_result.error())); \
+	} while (false)

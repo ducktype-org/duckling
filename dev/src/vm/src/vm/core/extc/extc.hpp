@@ -35,6 +35,11 @@
  * the raw one), or throwing any exception, makes the calling VM thread panic. Only the
  * exceptions that end the process pass through unchanged.
  *
+ * A function can call VM functions with `ExtCContext::call` (or `vm::extc::call`). The call runs to
+ * completion on the calling thread. A panic in it comes back as an `ExtCError`, which the function
+ * can return to pass the panic on (see `EXTC_TRY`) or handle. While VM code called this way runs, a
+ * debugger pause waits until the function returns; stopping the process still works.
+ *
  * @note The interface is the same for every VM implementation, so a function must not assume a
  * concrete VMValue class.
  */
@@ -97,7 +102,29 @@ namespace vm {
 		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createValue(base::StrID vm_type
 		) = 0;
 
-		/** @brief Frees a value created with `createResult` or `createValue`. */
+		/** @brief Frees a value created with `createResult`, `createValue` or returned by `call`. */
 		virtual void freeValue(Box<IVMValue>&& value) = 0;
+
+		/** @brief The VM function named `name`, if there is one. */
+		[[nodiscard]] virtual base::Optional<ExtCFunctionHandle> findFunction(base::StrID name) = 0;
+
+		/** @brief The VM function a function value refers to. Fails for a null function value. */
+		[[nodiscard]] virtual std::expected<ExtCFunctionHandle, ExtCError> functionFromValue(
+			const IVMValue& value
+		) = 0;
+
+		/** @brief Like `functionFromValue`, for the bytes of a function value (raw convention). */
+		[[nodiscard]] virtual std::expected<ExtCFunctionHandle, ExtCError> functionFromBytes(
+			const byte* value
+		) = 0;
+
+		/**
+		 * @brief Calls the VM function `function` with `args`, which must have its parameter types.
+		 * @return Its results, which belong to the caller (free them with `freeValue`), or the
+		 * panic it ended with.
+		 */
+		[[nodiscard]] virtual std::expected<ExtCResults, ExtCError> call(
+			ExtCFunctionHandle function, ExtCArgs args
+		) = 0;
 	};
 }

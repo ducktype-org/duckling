@@ -475,10 +475,13 @@ namespace vm::code {
 					ext_c_functions.contains(i.function.function_name),
 					"call_cfunc references unknown external C function"
 				);
-				// External C call is opaque: assume it can do IO and runs outside the VM.
-				flags |= CallExternal | InstructionFlag(ControlFlowModifying)
+				// External C call is opaque: assume it can do IO and runs outside the VM. It can
+				// also call any VM function, so it gets that function's possible effects too.
+				flags |= CallExternal | Call | InstructionFlag(ControlFlowModifying)
 				       | InstructionFlag(IORead) | InstructionFlag(IOWrite)
-				       | InstructionFlag(MayBlock) | InstructionFlag(ReleaseGIL);
+				       | InstructionFlag(GlobalRead) | InstructionFlag(GlobalWrite)
+				       | InstructionFlag(Multithread) | InstructionFlag(MayBlock)
+				       | InstructionFlag(ReleaseGIL);
 			}
 			instr_case(ins::Op_call_ffifunc, i) {
 				// An FFI call dispatches through libffi into a shared object: like an external C
