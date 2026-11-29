@@ -20,11 +20,16 @@
 #include <helios_private/hout_creation/definition_generation/length_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/symbols/generated_symbol_data.hpp>
+#include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
+
+#include <base/collections/optional.hpp>
+#include <base/str/str_utils.hpp>
 
 #include <query_framework/context/context.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 
+#include <ranges>
 #include <sstream>
 #include <unordered_set>
 #include <utility>
@@ -210,11 +215,11 @@ namespace compiler::tsh {
 		}
 
 		/**
-		 * @brief Creates a human-readable string representation of a vector of symbol types.
-		 * @param types Vector of symbol types to stringify.
-		 * @return A human-readable string representing a sequence of symbol types.
+		 * @brief Creates a human-readable string representation of a vector of ValueTypes.
+		 * @param types Vector of ValueTypes to stringify.
+		 * @return A human-readable string representing a sequence of ValueTypes.
 		 */
-		std::string stringifyTypeVector(const std::vector<SymbolType<>>& types) {
+		std::string stringifyTypeVector(const std::vector<ValueType<>>& types) {
 			std::stringstream res;
 			res << "(";
 			if (!types.empty()) res << types[0].toString();
@@ -303,16 +308,16 @@ namespace compiler::tsh {
 		return &empty;
 	}
 
-	TupleAbstractTypeImpl::TupleAbstractTypeImpl(std::vector<SymbolType<>> components):
+	TupleAbstractTypeImpl::TupleAbstractTypeImpl(std::vector<ValueType<>> components):
 		  components(std::move(components)) {
 		representation = "Tuple" + stringifyTypeVector(this->components);
 	}
 
 	FunctionAbstractTypeImpl::FunctionAbstractTypeImpl(
-		std::vector<SymbolType<>> parameter_types,
-		const SymbolType<>        result_type,
-		const bool                pure,
-		const FunctionKind        function_kind
+		std::vector<ValueType<>> parameter_types,
+		const ValueType<>        result_type,
+		const bool               pure,
+		const FunctionKind       function_kind
 	):
 		  parameter_types(std::move(parameter_types)),
 		  result_type(result_type),
@@ -324,9 +329,9 @@ namespace compiler::tsh {
 	}
 
 	VariantAbstractTypeImpl::VariantAbstractTypeImpl(
-		query::Context&                  ctx,
-		const std::vector<SymbolType<>>& variant_types,
-		const bool                       represents_optional
+		query::Context&                 ctx,
+		const std::vector<ValueType<>>& variant_types,
+		const bool                      represents_optional
 	):
 		  underlying_types(variant_types),
 		  represents_optional(represents_optional) {
@@ -345,7 +350,7 @@ namespace compiler::tsh {
 		// (= index into getUnderlyingTypes()) does not depend on construction order.
 		// Sorting must not use queryUnstablePerfectHash: it differs between compiler
 		// processes, which would make the emitted code non-deterministic.
-		std::ranges::stable_sort(underlying_types, [](const SymbolType<>& a, const SymbolType<>& b) {
+		std::ranges::stable_sort(underlying_types, [](const ValueType<>& a, const ValueType<>& b) {
 			return a.toString() < b.toString();
 		});
 		representation = "Variant " + stringifyTypeVector(underlying_types);
@@ -358,7 +363,27 @@ namespace compiler::tsh {
 	}
 
 	ClassAbstractTypeImpl::ClassAbstractTypeImpl(compiler::helios::SymID symbol): symbol(symbol) {
-		representation = "Class " + name(symbol).str();
+		representation       = "Class " + name(symbol).str();
+		const auto& instance = compiler::helios::getSymRef(symbol)->maybe_template_instance_data;
+		const auto* data
+			= instance.has_value() and instance->maybe_unbaked_template_symbol.has_value()
+		        ? &*instance
+		        : nullptr;
+		if (data != nullptr) {
+			representation
+				+= "["
+			     + base::strJoin(
+					   data->template_arguments_symbols
+						   | std::views::transform([](const compiler::helios::SymID arg) {
+								 return compiler::helios::getSymRef(arg)
+				                     ->getGeneratedData<compiler::helios::defgen::GeneratedConstant>(
+									 )
+				                     ->value.toString();
+							 }),
+					   ", "
+				 )
+			     + "]";
+		}
 	}
 
 	CRef<compiler::helios::ClassSymbolData> ClassAbstractTypeImpl::classSymbolData(query::Context& ctx
@@ -601,6 +626,13 @@ namespace compiler::tsh {
 	bool TupleAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
 		return std::ranges::all_of(components, [&](auto& component) {
 			return component.isTriviallyCopyable(ctx);
+		});
+	}
+
+	bool TupleAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
+		return std::ranges::any_of(components, [&](const auto& component) {
+			return component.getRefKind() != ReferenceKind::Direct
+			    || component.getType().carriesInformation(ctx);
 		});
 	}
 

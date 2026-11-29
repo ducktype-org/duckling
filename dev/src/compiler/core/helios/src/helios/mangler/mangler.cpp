@@ -237,6 +237,12 @@ namespace compiler::helios::mangler {
 					     auto parent_module
 					     = ctx.query<frontend::QueryParentModule>(current_module);) {
 						current_module = parent_module.value();
+
+						// We skip repl-chain modules from the mangling,
+						// they don't represent real code namespaceing.
+						// Script module node covers it.
+						if (ctx.query<frontend::QueryIsReplModule>(current_module)) continue;
+
 						modules.push_back(frontend::moduleName(current_module).strView());
 					}
 
@@ -275,6 +281,10 @@ namespace compiler::helios::mangler {
 					return std::string_view{ "rm" };
 				case U'&':
 					return std::string_view{ "an" };
+				case U'(':
+					return std::string_view{ "lp" };
+				case U')':
+					return std::string_view{ "rp" };
 				case U'*':
 					return std::string_view{ "ml" };
 				case U'+':
@@ -295,8 +305,12 @@ namespace compiler::helios::mangler {
 					return std::string_view{ "gt" };
 				case U'?':
 					return std::string_view{ "qm" };
+				case U'[':
+					return std::string_view{ "ls" };
 				case U'\\':
 					return std::string_view{ "bs" };
+				case U']':
+					return std::string_view{ "rs" };
 				case U'^':
 					return std::string_view{ "eo" };
 				case U'`':
@@ -351,6 +365,8 @@ namespace compiler::helios::mangler {
 						return 'p';
 					case Operatoriness::Suffix:
 						return 's';
+					case Operatoriness::Bracket:
+						return 'b';
 					case Operatoriness::None:
 						break;
 					}
@@ -425,26 +441,19 @@ namespace compiler::helios::mangler {
 
 				// This function can be only called for symbols
 				// that have clear PST-path mangling.
-				// This means that all PstImplementedSemantics work, and few
+				// This means that all symbols created from the PST work, and few
 				// additional cases that are handled below.
 				auto ancestor_opt = [&]() {
-					variant_match(getSymRef(symbol_id)->other) {
-						variant_case_novalue(
-							PstImplementedSemantics, ClassMemberSemantics, BuiltinSemantics
-						) {
-							auto ancestor = maybeSymbolPst(symbol_id).value().unlock(ctx);
-							return getPSTElementParent(ctx, ancestor);
-						}
-						variant_case(defgen::GeneratedConstant, const_data) {
-							// @TODO: #2587 adjust code here
-
-							auto scope = const_data.scope;
-							auto ancestor
-								= ScopeAccess_Functor::get(scope)->relatedPSTElement().value();
-							return PSTParentResult{ ancestor };
-						}
+					if_opt_some(maybeSymbolPst(symbol_id), pst_element) {
+						return getPSTElementParent(ctx, pst_element.unlock(ctx));
 					}
-					CORE_UNREACHABLE();
+
+					// @TODO: #2587 adjust code here
+					const auto const_data
+						= getSymRef(symbol_id)->getGeneratedData<defgen::GeneratedConstant>();
+					auto ancestor
+						= ScopeAccess_Functor::get(const_data->scope)->relatedPSTElement().value();
+					return PSTParentResult{ ancestor };
 				}();
 
 				// it's not compiler-generated and it's ancestor is a template statement
@@ -514,46 +523,21 @@ namespace compiler::helios::mangler {
 						                      ->unwrap()
 						                      .strView());
 
-						if (template_stmt_v->hasAdditionalRootData()) {
-							// We are inside a baked template
+						const auto instance = templates::getTemplateInstanceData(
+							ctx, template_stmt_v->getInnerStatement().unlock(ctx)
+						);
+						CORE_ASSERT(
+							instance.has_value(),
+							"TemplateStmt is not baked, it should not happen in mangling"
+						);
 
-							const auto root_data = template_stmt_v->getAdditionalRootData();
-							variant_match(root_data.pst_parent) {
-								variant_case(
-									pst::AdditionalRootData::BakedTemplateParent, template_parent
-								) {
-									const auto& template_bake_data_any
-										= template_parent.template_bake_data;
-									auto template_bake_data
-										= base::anyCast<templates::TemplateBakePSTLinkedData>(
-											template_bake_data_any
-										);
-
-									ret += "I";
-									for (const auto& bake_argument:
-									     template_bake_data.postponed_data
-									         ->load(std::memory_order_acquire)
-									         ->template_arguments_symbols) {
-										auto value
-											= ctx.query<helios::QueryConstValueOf>(bake_argument)
-										          .valueOrThrow();
-										ret += mangleCTV(ctx, value);
-									}
-									ret += "E";
-								}
-								variant_default {
-									CORE_PANIC(
-										"TemplateStmt has no PST parent, this should not happen "
-										"here."
-									);
-								}
-							}
-						} else {
-							CORE_PANIC(
-								"TemplateStmt has no additional root data meaning it is not baked"
-								"It should not happen in mangling"
-							);
+						ret += "I";
+						for (const auto& bake_argument: instance->template_arguments_symbols) {
+							auto value
+								= ctx.query<helios::QueryConstValueOf>(bake_argument).valueOrThrow();
+							ret += mangleCTV(ctx, value);
 						}
+						ret += "E";
 						break;
 					}
 					default:
@@ -619,8 +603,8 @@ namespace compiler::helios::mangler {
 					// The empty storage of a REPL global variable stands for the variable itself,
 					// so everything referring to the variable has to refer to that storage.
 					if (auto empty_variable
-					    = std::get_if<defgen::ReplEmptyVariable>(&getSymRef(symbol_id)->other))
-						return symbolEncoding(ctx, empty_variable->original_variable);
+					    = getSymRef(symbol_id)->getGeneratedDataOpt<defgen::ReplEmptyVariable>())
+						return symbolEncoding(ctx, empty_variable.value()->original_variable);
 
 					return path(ctx, symbol_id);
 				}
@@ -630,21 +614,19 @@ namespace compiler::helios::mangler {
 				case SymbolKind::Constructor:
 				case SymbolKind::Destructor:
 				case SymbolKind::FunctionDeclaration: {
-					variant_match(getSymRef(symbol_id)->other) {
-						variant_case_novalue(
-							PstImplementedSemantics, ClassMemberSemantics, BuiltinSemantics
-						) {
-							// If the symbol originates from the PST (including builtins), use its path.
-							return path(ctx, symbol_id) + func(ctx, symbol_id);
-						}
-						// If the symbol is generated, it has no path.
+					// If the symbol originates from the PST (including builtins), use its path.
+					if (getSymRef(symbol_id)->maybe_pst_data.has_value())
+						return path(ctx, symbol_id) + func(ctx, symbol_id);
+
+					// If the symbol is generated, it has no path.
+					variant_match(getSymRef(symbol_id)->maybe_generated_data.value()) {
 						variant_case(defgen::Constructor, ctor) {
 							// The mangled type identifies which type the constructor belongs to
 							// (works for any kind: class, tuple, static array, ...). The infix tag
 							// distinguishes the implicit, default and copy constructors.
 							const auto mangled_type
 								= ctx.query<QueryMangledType>(
-										 tsh::SymbolType<>::withDefaultsMut(ctor.type)
+										 tsh::ValueType<>::withDefaultsMut(ctor.type)
 								)
 							          ->valueOrThrow()
 							          .str();
@@ -909,7 +891,7 @@ namespace compiler::helios::mangler {
 					ret += mangleCTV(ctx, TypeTuple::elementToCtv(elem));
 				return ret += "E";
 			}
-			variant_case(tsh::SymbolType<>, sym) {
+			variant_case(tsh::ValueType<>, sym) {
 				return "t" + ctx.query<QueryMangledType>({ sym })->valueOrThrow().str();
 			}
 			variant_case(compiler::ctv::CompileTimeValue::VMValue, vm_value) {
