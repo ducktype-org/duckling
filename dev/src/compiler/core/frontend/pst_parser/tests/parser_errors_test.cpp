@@ -784,7 +784,9 @@ class PSTErrorTests: public tester::TestSuite {
 			ss, dia::SourcePosition::fakePosition()
 		);
 		testDiagnosticMessage<pst::AttrStarError>(ss, dia::SourcePosition::fakePosition());
-		testDiagnosticMessage<pst::EmptyExprError>(ss, dia::SourcePosition::fakePosition());
+		testDiagnosticMessage<pst::EmptyExprError>(
+			ss, dia::SourcePosition::fakePosition(), "DUMMY TOKEN"
+		);
 		testDiagnosticMessage<pst::BadSelectorError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::BadSpecifierCallError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::InvalidControlFlowTargetError>(

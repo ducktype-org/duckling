@@ -90,6 +90,7 @@ public:
 		TESTER_ADD_TEST(testMutMethod);
 		TESTER_ADD_TEST(testSimpleExpand);
 		TESTER_ADD_TEST(testKeywordAsIdentifierName);
+		TESTER_ADD_TEST(testKeywordAsExpression);
 
 		// TESTER_ADD_TEST(testParsingHandler)
 	}
@@ -361,6 +362,36 @@ private:
 				rendered.find("the end of the statement") == std::string::npos,
 				"expected the keyword, not the statement boundary, for `" + std::string(c.code)
 					+ "`, got:\n" + rendered
+			);
+		}
+	}
+
+	void testKeywordAsExpression() {
+		// A statement keyword in a value slot also ends the window before it, so the expression
+		// is empty: the error must name the keyword. A truly empty value names the boundary.
+		struct Case {
+			std::string_view code;
+			std::string_view needle;
+		};
+
+		constexpr std::array CASES = {
+			Case{ .code   = "let a = fun + 1;",
+			      .needle = "Expected an expression here, but got: Keyword 'fun'." },
+			Case{ .code   = "let a = class;",
+			      .needle = "Expected an expression here, but got: Keyword 'class'." },
+			Case{ .code   = "let a = ;",
+			      .needle = "Expected an expression here, but got: the end of the statement." },
+		};
+		for (const Case& c: CASES) {
+			auto              pst = pst::ParsedPST<>::fromContents(c.code, pst::PSTType::Script);
+			std::stringstream ss;
+			pst->getLogger()->terminalPrint(ss);
+			const std::string rendered = ss.str();
+
+			assertTrue(
+				rendered.find(c.needle) != std::string::npos,
+				"expected `" + std::string(c.needle) + "` for `" + std::string(c.code) + "`, got:\n"
+					+ rendered
 			);
 		}
 	}

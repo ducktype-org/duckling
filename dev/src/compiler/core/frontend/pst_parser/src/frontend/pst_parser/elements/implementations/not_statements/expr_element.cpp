@@ -12,8 +12,7 @@
 namespace pst {
 	bool ExprElement::checkNonEmpty(LangParserState& state) {
 		if (state.ctokens().size() == 0) {
-			// Empty expression error
-			state.logInt(makeBox<EmptyExprError>(state.getPosition()));
+			state.logInt(makeBox<EmptyExprError>(state.getPosition(), state.ctokens().describe()));
 			return false;
 		}
 		return true;
