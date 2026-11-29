@@ -172,20 +172,24 @@ ignored, missing keys keep their default:
 
 ### Where `duckfmt` finds its configuration
 
-1. `-c, --config <path>` given: that file is used.
-2. Otherwise `duckfmt` looks for a file named `duckfmt_config.json` in the current
-   directory, then in each parent directory up to the filesystem root. The nearest
-   one is used.
+1. `-c, --config <path>` given: that file is used for every file.
+2. Otherwise each file is looked up on its own: `duckfmt` looks for a file named
+   `duckfmt_config.json` in the directory of the formatted file, then in each parent
+   directory up to the filesystem root. The nearest one is used. The current directory
+   does not matter, so files from different projects formatted in one run each get
+   their own project's configuration.
 3. No such file anywhere: the built-in defaults are used. This is not an error.
 
-A config file that exists but cannot be parsed is an error (exit code 2), whether
-it was given with `--config` or found by the lookup.
+A config file that exists but cannot be parsed is an error (exit code 2). With
+`--config`, no file is formatted. A broken file found by the lookup only stops the
+files it applies to; the other files are still formatted.
 
 ## The `duckfmt` CLI
 
 ```
 duckfmt <file> [file...] [options]
-  -c, --config <path>   JSON formatter config file (default: nearest duckfmt_config.json)
+  -c, --config <path>   JSON formatter config file (default: per file, the nearest
+                        duckfmt_config.json from the file's directory up)
   -i, --in-place        write the result back to the files instead of stdout
   -k, --check           report on stderr; exit non-zero if a file is not formatted
 ```
