@@ -195,6 +195,24 @@ namespace compiler::helios::code {
 				  MessageWithCodeFragmentAndCause(source_position) {}
 		};
 
+		/**
+		 * @brief Names a candidate that has no PST element (it was created by the compiler), so
+		 * there is no code to show for it.
+		 */
+		class CandidateWithoutSourceNote final: public dia::MessageBase {
+			[[nodiscard]] dia::Metadata getMetadata() const final {
+				return { .template_type = "message",
+					     .type          = "note",
+					     .family        = "type_check",
+					     .name          = "callable_candidate_without_source" };
+			}
+
+		public:
+			CandidateWithoutSourceNote(std::string candidate_name): MessageBase() {
+				addArgument<dia::TextArgument>("candidate_name", std::move(candidate_name));
+			}
+		};
+
 		CallInvalidCallablesError(dia::StablePosition source_position):
 			  MessageWithCodeFragmentAndCause(source_position) {
 			addAttachedMessage(makeBox<InvalidCallableReferenceDocs>());
@@ -456,10 +474,22 @@ namespace compiler::helios::code {
 				auto error = makeBox<CallInvalidCallablesError>(
 					chain_elements.at(index).unlock(query_ctx)->getStablePosition()
 				);
+				// A candidate is not always declared by a statement (e.g. a parameter), and a
+				// symbol created by the compiler has no PST element at all: such a candidate gets
+				// a note with its name only.
 				for (const auto& candidate: looked_up_callees) {
-					error->addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
-						stmt(query_ctx, candidate).value()->getStablePosition()
-					));
+					auto candidate_pst = maybeSymbolPst(candidate);
+					if (candidate_pst.has_value()) {
+						error->addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
+							candidate_pst.value().unlock(query_ctx)->getStablePosition()
+						));
+					} else {
+						error->addAttachedMessage(
+							makeBox<CallInvalidCallablesError::CandidateWithoutSourceNote>(
+								name(candidate).str()
+							)
+						);
+					}
 				}
 				query_ctx.log(std::move(error));
 				return query::Failed();
@@ -484,9 +514,13 @@ namespace compiler::helios::code {
 				return std::vector{ symbol };
 			}
 			default: {
+				// A symbol without a PST element (a builtin) is reported at the call site.
+				auto position = chain_elements.at(index).unlock(query_ctx)->getStablePosition();
+				if_opt_some(maybeSymbolPst(symbol), symbol_pst) {
+					position = symbol_pst.unlock(query_ctx)->getStablePosition();
+				}
 				query_ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat("Round Call '()' operator on symbol: ", name(symbol)),
-					stmt(query_ctx, symbol).value()->getStablePosition()
+					base::strConcat("Round Call '()' operator on symbol: ", name(symbol)), position
 				);
 				return query::Failed();
 			}

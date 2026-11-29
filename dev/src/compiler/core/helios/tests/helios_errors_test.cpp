@@ -371,6 +371,37 @@ private:
 				1
 			);
 
+			// A parameter is not declared by a statement, but it still gets a candidate note.
+			checkForErrorOnCompileModule(
+				R"(
+				fun bits(value: i32) -> i32 = value;
+				fun emit(bits: i32) -> i32 = bits(bits);
+			)",
+				{ "Found a combination of function and non-function callables",
+			      "Candidate defined here.",
+			      "Candidate defined here." },
+				1
+			);
+
+			// The generated `toString` has no PST element, so its note names it without a position.
+			checkForErrorOnCompileModule(
+				R"(
+				class D {
+					v: i64 = 1;
+					global fun toString(x: i64) -> i64 = x;
+				}
+				fun main() -> i64 = {
+					var d = D();
+					var s = d.toString();
+					return 0;
+				}
+			)",
+				{ "Found a combination of function and non-function callables",
+			      "Candidate defined here.",
+			      "Candidate `toString` has no source location." },
+				1
+			);
+
 			checkForErrorOnCompileModule(
 				R"(
 				# Test case: Ambiguous call due to multiple coercion matches
