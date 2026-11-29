@@ -249,10 +249,7 @@ namespace pst {
 		}
 
 	public:
-		NoAtomError(dia::SourcePosition pos, std::string_view but_got):
-			  dia::MessageWithCodeFragmentAndCause(pos) {
-			addArgument<dia::TextArgument>("but_got", std::string(but_got));
-		}
+		NoAtomError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class MultipleAssignmentError final: public dia::MessageWithCodeFragmentAndCause {

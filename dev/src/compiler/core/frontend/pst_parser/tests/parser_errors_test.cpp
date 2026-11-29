@@ -598,9 +598,7 @@ class PSTErrorTests: public tester::TestSuite {
 		testDiagnosticMessage<pst::BadChainExprError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::BadCallError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::BadBlockError>(ss, dia::SourcePosition::fakePosition());
-		testDiagnosticMessage<pst::NoAtomError>(
-			ss, dia::SourcePosition::fakePosition(), std::string("Keyword 'fun'")
-		);
+		testDiagnosticMessage<pst::NoAtomError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::MultipleAssignmentError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::BadAccessError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::EmptyStatementError>(ss, dia::SourcePosition::fakePosition());
