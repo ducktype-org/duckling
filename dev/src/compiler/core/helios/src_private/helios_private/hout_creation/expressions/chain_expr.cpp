@@ -195,6 +195,24 @@ namespace compiler::helios::code {
 				  MessageWithCodeFragmentAndCause(source_position) {}
 		};
 
+		/**
+		 * @brief Names a candidate that has no PST element (it was created by the compiler), so
+		 * there is no code to show for it.
+		 */
+		class CandidateWithoutSourceNote final: public dia::MessageBase {
+			[[nodiscard]] dia::Metadata getMetadata() const final {
+				return { .template_type = "message",
+					     .type          = "note",
+					     .family        = "type_check",
+					     .name          = "callable_candidate_without_source" };
+			}
+
+		public:
+			CandidateWithoutSourceNote(std::string candidate_name): MessageBase() {
+				addArgument<dia::TextArgument>("candidate_name", std::move(candidate_name));
+			}
+		};
+
 		CallInvalidCallablesError(dia::StablePosition source_position):
 			  MessageWithCodeFragmentAndCause(source_position) {
 			addAttachedMessage(makeBox<InvalidCallableReferenceDocs>());
@@ -457,12 +475,20 @@ namespace compiler::helios::code {
 					chain_elements.at(index).unlock(query_ctx)->getStablePosition()
 				);
 				// A candidate is not always declared by a statement (e.g. a parameter), and a
-				// builtin has no PST element at all, so only candidates with one get a note.
+				// symbol created by the compiler has no PST element at all: such a candidate gets
+				// a note with its name only.
 				for (const auto& candidate: looked_up_callees) {
-					if_opt_some(maybeSymbolPst(candidate), candidate_pst) {
+					auto candidate_pst = maybeSymbolPst(candidate);
+					if (candidate_pst.has_value()) {
 						error->addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
-							candidate_pst.unlock(query_ctx)->getStablePosition()
+							candidate_pst.value().unlock(query_ctx)->getStablePosition()
 						));
+					} else {
+						error->addAttachedMessage(
+							makeBox<CallInvalidCallablesError::CandidateWithoutSourceNote>(
+								name(candidate).str()
+							)
+						);
 					}
 				}
 				query_ctx.log(std::move(error));
