@@ -194,6 +194,7 @@ namespace compiler::helios {
 
 		// A global that carries no information has no storage, so it has no address to move the
 		// value into. Only the initial value is evaluated, for its side effects.
+		// @TODO: #1956 we might want to change the above, but this code will probably stay as is.
 		// @TODO: #4261 such globals are dropped from modules in `mir_unit.cpp` together with their
 		// initializer, so these side effects only happen in scripts.
 		if (not global_data->type.getType().carriesInformation(ctx))
