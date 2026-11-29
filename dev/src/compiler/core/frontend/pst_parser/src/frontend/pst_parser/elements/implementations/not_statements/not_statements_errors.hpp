@@ -86,6 +86,9 @@ namespace pst {
 		AttrStarError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
+	/**
+	 * @brief Error for an expression slot with no tokens in it, e.g. `let a = ;`.
+	 */
 	class EmptyExprError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
@@ -95,7 +98,14 @@ namespace pst {
 		}
 
 	public:
-		EmptyExprError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
+		/**
+		 * @brief `but_got` describes what was found where the expression should start, e.g.
+		 * `Keyword 'fun'` or `the end of the statement`.
+		 */
+		EmptyExprError(dia::SourcePosition pos, std::string_view but_got):
+			  dia::MessageWithCodeFragmentAndCause(pos) {
+			addArgument<dia::TextArgument>("but_got", std::string(but_got));
+		}
 	};
 
 	class BadSelectorError final: public dia::MessageWithCodeFragmentAndCause {
