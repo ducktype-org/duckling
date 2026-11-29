@@ -456,10 +456,14 @@ namespace compiler::helios::code {
 				auto error = makeBox<CallInvalidCallablesError>(
 					chain_elements.at(index).unlock(query_ctx)->getStablePosition()
 				);
+				// A candidate is not always declared by a statement (e.g. a parameter), and a
+				// builtin has no PST element at all, so only candidates with one get a note.
 				for (const auto& candidate: looked_up_callees) {
-					error->addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
-						stmt(query_ctx, candidate).value()->getStablePosition()
-					));
+					if_opt_some(maybeSymbolPst(candidate), candidate_pst) {
+						error->addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
+							candidate_pst.unlock(query_ctx)->getStablePosition()
+						));
+					}
 				}
 				query_ctx.log(std::move(error));
 				return query::Failed();
@@ -484,9 +488,13 @@ namespace compiler::helios::code {
 				return std::vector{ symbol };
 			}
 			default: {
+				// A symbol without a PST element (a builtin) is reported at the call site.
+				auto position = chain_elements.at(index).unlock(query_ctx)->getStablePosition();
+				if_opt_some(maybeSymbolPst(symbol), symbol_pst) {
+					position = symbol_pst.unlock(query_ctx)->getStablePosition();
+				}
 				query_ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat("Round Call '()' operator on symbol: ", name(symbol)),
-					stmt(query_ctx, symbol).value()->getStablePosition()
+					base::strConcat("Round Call '()' operator on symbol: ", name(symbol)), position
 				);
 				return query::Failed();
 			}

@@ -371,6 +371,18 @@ private:
 				1
 			);
 
+			// A parameter is not declared by a statement, but it still gets a candidate note.
+			checkForErrorOnCompileModule(
+				R"(
+				fun bits(value: i32) -> i32 = value;
+				fun emit(bits: i32) -> i32 = bits(bits);
+			)",
+				{ "Found a combination of function and non-function callables",
+			      "Candidate defined here.",
+			      "Candidate defined here." },
+				1
+			);
+
 			checkForErrorOnCompileModule(
 				R"(
 				# Test case: Ambiguous call due to multiple coercion matches
