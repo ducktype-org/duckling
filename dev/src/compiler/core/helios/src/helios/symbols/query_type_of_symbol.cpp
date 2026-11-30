@@ -6,6 +6,7 @@
 
 #include "query_type_of_symbol.hpp"
 
+#include <frontend/pst_parser/elements/hierarchy/class_elements/destructor.hpp>
 #include <frontend/pst_parser/elements/hierarchy/class_elements/field.hpp>
 #include <frontend/pst_parser/elements/hierarchy/class_elements/method.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
@@ -396,15 +397,23 @@ namespace compiler::helios {
 					);
 				}
 				variant_case(defgen::SelfParameter, param) {
-					const auto class_type     = classMemberOwner(param.method_symbol);
-					bool       mutable_method = true;
-					if (auto method_pst = maybeSymbolPst(param.method_symbol))
-						if (auto method = method_pst.value().unlock(ctx).dynamicCast<pst::Method>())
-							mutable_method = method.value()->isMut();
-					return tsh::SymbolType::var(tsh::ValueType<>::ref(
-						class_type,
-						mutable_method ? tsh::ViewAccess::ReadWrite : tsh::ViewAccess::ReadOnly
-					));
+					const auto class_type = classMemberOwner(param.method_symbol);
+					const auto method_pst = maybeSymbolPst(param.method_symbol);
+					CORE_ASSERT(
+						method_pst.has_value(), "`self` belongs to a method written in the source."
+					);
+					const auto element = method_pst.value().unlock(ctx);
+
+					// Only a `mut fun` and a destructor take a mutable `self`.
+					const auto self_access = [&] {
+						if (const auto method = element.dynamicCast<pst::Method>())
+							return method.value()->isMut() ? tsh::ViewAccess::ReadWrite
+							                               : tsh::ViewAccess::ReadOnly;
+						if (element.dynamicCast<pst::Destructor>())
+							return tsh::ViewAccess::ReadWrite;
+						CORE_PANIC("`self` of a method which is neither a `fun` nor a destructor.");
+					}();
+					return tsh::SymbolType::var(tsh::ValueType<>::ref(class_type, self_access));
 				}
 				variant_case(defgen::Field, field) {
 					// @TODO: #2515 Implement other cases

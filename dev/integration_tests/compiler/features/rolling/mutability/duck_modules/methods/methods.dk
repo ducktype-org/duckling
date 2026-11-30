@@ -4,7 +4,9 @@
 class Counter {
 	x: i64 = 0;
 
-	mut fun bump() = { x = x + 1; }
+	mut fun bump() = {
+		x = x + 1;
+	}
 
 	fun get() -> i64 = x;
 
@@ -13,7 +15,9 @@ class Counter {
 	mut fun at() -> ref mut i64 = &x;
 }
 
-fun bumpThrough(c: ref mut Counter) = { c.bump(); }
+fun bumpThrough(c: ref mut Counter) = {
+	c.bump();
+}
 
 fun main() -> i64 = {
 	var c = Counter();
