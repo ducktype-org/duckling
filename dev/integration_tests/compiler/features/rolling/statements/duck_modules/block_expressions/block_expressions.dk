@@ -101,8 +101,8 @@ const CONST_VALUE: i64 = {
 };
 
 # A default argument is copied into every call, so each call has its own locals.
-fun withDefault(text: String = {var start: String = "xyz".toString(); move start}) -> i64
-	= text.length();
+fun withDefault(text: String = {var start: String = "xyz".toString(); move start})
+	-> i64 = text.length();
 
 class Counter {
 	count: i64 = {

@@ -201,12 +201,11 @@ namespace compiler::mir {
 				auto& ctx         = function.getContext();
 				auto  symbol_kind = helios::kind(expr.symbol);
 				CORE_ASSERT(
-					(symbol_kind == helios::SymbolKind::Variable
-				     && helios::isGlobalVar(ctx, expr.symbol))
+					symbol_kind == helios::SymbolKind::Variable
 						|| symbol_kind == helios::SymbolKind::Const
 						|| helios::isStaticField(ctx, expr.symbol),
-					"IdentifierExpr symbol should be a local variable in an open scope, a global "
-					"variable, a constant or a static field."
+					"IdentifierExpr symbol should be a local variable, a global variable, a "
+					"constant or a static field."
 				);
 
 				// A static field is stored the same way a global variable is.
