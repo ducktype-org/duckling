@@ -9,10 +9,10 @@
 use core::fmt;
 use std::convert::Infallible;
 use std::ffi::OsStr;
-use std::io;
 use std::path::PathBuf;
 use std::process::Command;
 
+use duck_core::error::add_path_hint_for_a_missing_binary;
 use tracing::debug;
 
 use crate::util::command_ext::CommandExt;
@@ -91,16 +91,9 @@ impl DuckFmtProcessBuilder {
     }
 }
 
-/// Add a hint about adding `duckfmt` to path.
-fn add_path_hint_to_missing_duckfmt(mut error: QuackError) -> QuackError {
-    if let Some(io_err) = error.downcast_ref_in_chain::<io::Error>()
-        && io_err.kind() == io::ErrorKind::NotFound
-    {
-        error.add_hint("try adding duckfmt to the $PATH");
-        error
-    } else {
-        error
-    }
+/// Add a hint about adding `duckfmt` to `$PATH`.
+fn add_path_hint_to_missing_duckfmt(error: QuackError) -> QuackError {
+    add_path_hint_for_a_missing_binary(error, "duckfmt")
 }
 
 impl fmt::Display for DuckFmtProcessBuilder {

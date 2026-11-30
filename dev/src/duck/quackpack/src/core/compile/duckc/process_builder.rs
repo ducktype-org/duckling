@@ -7,10 +7,11 @@
 //! [`Command`]-based backend communicating with the compiler.
 
 use std::convert::Infallible;
+use std::fmt;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Output};
-use std::{fmt, io};
 
+use duck_core::error::add_path_hint_for_a_missing_binary;
 use tracing::{debug, trace, warn};
 
 use super::Duckc;
@@ -169,13 +170,7 @@ impl fmt::Display for DuckcProcessBuilder {
     }
 }
 
-fn add_path_hint_to_missing_duckc(mut error: QuackError) -> QuackError {
-    if let Some(io_err) = error.downcast_ref_in_chain::<io::Error>()
-        && io_err.kind() == io::ErrorKind::NotFound
-    {
-        error.add_hint("try adding duckc to the $PATH");
-        error
-    } else {
-        error
-    }
+/// Add a hint that `duckc` is not in the `$PATH`.
+fn add_path_hint_to_missing_duckc(error: QuackError) -> QuackError {
+    add_path_hint_for_a_missing_binary(error, "duckc")
 }

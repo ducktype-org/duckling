@@ -6,10 +6,10 @@
 
 //! CLI based git client.
 
-use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use duck_core::error::add_path_hint_for_a_missing_binary;
 use tracing::{debug, trace, warn};
 use url::Url;
 
@@ -224,13 +224,6 @@ fn get_git_output(command: &mut Command) -> QuackResult<Output> {
 }
 
 /// Add a hint to add `git` to the `$PATH`, if it was not found.
-fn add_path_hint_to_missing_git(mut error: QuackError) -> QuackError {
-    if let Some(io_err) = error.downcast_ref_in_chain::<io::Error>()
-        && io_err.kind() == io::ErrorKind::NotFound
-    {
-        error.add_hint("try adding `git` to the $PATH");
-        error
-    } else {
-        error
-    }
+fn add_path_hint_to_missing_git(error: QuackError) -> QuackError {
+    add_path_hint_for_a_missing_binary(error, "git")
 }
