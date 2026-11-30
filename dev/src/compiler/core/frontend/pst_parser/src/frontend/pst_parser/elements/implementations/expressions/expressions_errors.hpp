@@ -183,7 +183,7 @@ namespace pst {
 	 * in parentheses: `x * (-1)`.
 	 */
 	class PrefixAfterBinaryOperatorError final: public dia::MessageWithCodeFragmentAndCause {
-		dia::Metadata getMetadata() const final {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 				     .type          = "error",
 				     .family        = "parser",

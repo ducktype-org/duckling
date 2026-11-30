@@ -367,9 +367,9 @@ namespace compiler::backend_llvm {
 				}
 			}
 			variant_case(tsl::ClassTypeLayout, class_layout) {
-				const auto  class_name      = class_layout.getMangledName().strView();
-				const usize num_sub_layouts = class_layout.getNumSubLayouts();
-				auto        memberTypes     = [&] {
+				const auto  class_name         = class_layout.getMangledName().strView();
+				const usize num_sub_layouts    = class_layout.getNumSubLayouts();
+				auto        build_member_types = [&] {
                     std::vector<llvm::Type*> member_types;
                     member_types.reserve(num_sub_layouts);
                     for (usize layout_idx = 0; layout_idx < num_sub_layouts; layout_idx++) {
@@ -386,7 +386,7 @@ namespace compiler::backend_llvm {
 					// The mangled name tells `(imm i64, i64)` from `(i64, i64)`, but a value of one
 					// is passed where the other is expected, so they must be the same LLVM type.
 					// The DVM backend names tuples by their layout for the same reason.
-					auto        member_types = memberTypes();
+					auto        member_types = build_member_types();
 					std::string tuple_name   = "T";
 					for (llvm::Type* member_type: member_types) {
 						tuple_name += '.';
@@ -413,7 +413,7 @@ namespace compiler::backend_llvm {
 					// Otherwise, define the struct in LLVM. It is created opaque first, so a
 					// member can refer back to it.
 					struct_type = llvm::StructType::create(llvm_context, class_name);
-					struct_type->setBody(memberTypes(), /*is_packed=*/false);
+					struct_type->setBody(build_member_types(), /*is_packed=*/false);
 				}
 
 				// Now, confirm that the LLVM struct layout matches the TSL type layout.

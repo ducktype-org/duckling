@@ -3160,7 +3160,7 @@ private:
 			fs::File(path("test_modules/error_generating/module_as_value"))
 		);
 		auto result = query::entryPoint<helios::QueryModuleHOUT>(module_id);
-		assertTrue(result->hasFailed(), "Expected HOUT query to fail for a module used as a value.");
+		assertTrue(result->hasFailed(), "Expected HOUT to fail for a module used as a value.");
 		checkForError(
 			{ "A module cannot be used as a value.", "A module cannot be used as a value." }, 2
 		);

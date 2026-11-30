@@ -37,7 +37,7 @@ namespace compiler::helios::desugaring {
 	 * @brief What a `for` statement iterates over.
 	 */
 	struct ForIterableInfo final {
-		ForIterableKind   kind = ForIterableKind::StaticArray;
+		ForIterableKind  kind = ForIterableKind::StaticArray;
 		tsh::ValueType<> element_type;  ///< The default type of the iterator variable.
 	};
 

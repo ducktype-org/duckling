@@ -59,8 +59,8 @@ namespace compiler::helios::code {
 		/// Checks whether any of @p patterns allows the cast from @p from to @p to.
 		bool matchesAny(
 			const std::vector<CastPattern>& patterns,
-			const tsh::ValueType<>&        from,
-			const tsh::ValueType<>&        to
+			const tsh::ValueType<>&         from,
+			const tsh::ValueType<>&         to
 		) {
 			if (to.getRefKind() != ReferenceKind::Direct) return false;
 			return std::ranges::any_of(patterns, [&](const CastPattern& pattern) {
@@ -84,7 +84,7 @@ namespace compiler::helios::code {
 		CastResult tryReferenceCast(
 			query::Context&                        ctx,
 			Box<Expr>&                             value,
-			const tsh::ValueType<>&               to,
+			const tsh::ValueType<>&                to,
 			pst::Access<pst::expr::BinaryOperator> stmt
 		) {
 			static const std::vector<CastPattern> reference_casts = {
@@ -118,7 +118,7 @@ namespace compiler::helios::code {
 		CastResult tryValueCast(
 			query::Context&                        ctx,
 			Box<Expr>&                             value,
-			const tsh::ValueType<>&               to,
+			const tsh::ValueType<>&                to,
 			pst::Access<pst::expr::BinaryOperator> stmt
 		) {
 			static const std::vector<CastPattern> pointer_casts = {
@@ -189,7 +189,7 @@ namespace compiler::helios::code {
 	Box<Expr> castAs(
 		query::Context&                        ctx,
 		Box<Expr>                              value,
-		tsh::ValueType<>                      as_type,
+		tsh::ValueType<>                       as_type,
 		pst::Access<pst::expr::BinaryOperator> stmt
 	) {
 		const auto from = value->expression_type.getValueType();

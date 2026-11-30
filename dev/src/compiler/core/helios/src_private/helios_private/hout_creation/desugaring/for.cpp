@@ -98,7 +98,10 @@ namespace compiler::helios::desugaring {
 
 			auto at_sym = lookupSingleMethod(ctx, type, "at");
 			if_opt_none(at_sym) return {};
-			auto at_type = ctx.query<QueryTypeOfSymbol>(at_sym.value())->valueOrThrow().getValueType().getType();
+			auto at_type = ctx.query<QueryTypeOfSymbol>(at_sym.value())
+			                   ->valueOrThrow()
+			                   .getValueType()
+			                   .getType();
 			if (at_type.getKind() != tsh::Kind::Function) return {};
 
 			auto result_type = at_type.as<tsh::FunctionAbstractType>().getResultType();
@@ -119,9 +122,9 @@ namespace compiler::helios::desugaring {
 			auto iterable_hout_res = ctx.query<QueryHoutOfExpr>({ iterable_pst->getExpr() });
 			if (iterable_hout_res->hasFailed()) return {};
 
-			Box<code::Expr>   iterable_hout = iterable_hout_res->valueOrThrow()->clone();
+			Box<code::Expr>  iterable_hout = iterable_hout_res->valueOrThrow()->clone();
 			tsh::ValueType<> iterable_type = iterable_hout->expression_type.getValueType();
-			bool              iterable_is_r_value
+			bool             iterable_is_r_value
 				= not iterable_hout->expression_type.getValueCategory().canBeAssignedTo();
 
 			auto iterable_info = getForIterableInfo(ctx, iterable_type);

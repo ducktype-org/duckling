@@ -32,7 +32,7 @@ namespace query::internal {
 		if (has("QueryTypeOfSymbol"))
 			hint += "Hint: maybe a variable without a declared type is used in its own "
 			        "initializer. This also happens when a `;` is missing and the next line is "
-			        "read as a part of the initializer, e.g. `var x = 1` followed by `print(x);`.\n";
+			        "read as part of the initializer, e.g. `var x = 1` followed by `print(x);`.\n";
 		return hint;
 	}
 }

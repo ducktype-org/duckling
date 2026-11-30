@@ -1587,7 +1587,7 @@ namespace compiler::helios::code {
 			}
 			if (this->current_state.isNamespaceLike()) {
 				// A module has no type, so it cannot become an `IdentifierExpr` (asking for the
-				// type of its symbol panics), e.g. `let x = m;` or `m.%%(1)` (lexed as `m .%% (1)`).
+				// type of its symbol panics), e.g. `let x = m;` or `m.%%(1)` (lexed `m .%% (1)`).
 				if (kind(this->current_state.getNamespaceLikeSymbol()) == SymbolKind::Module) {
 					query_ctx.log<dia::PlaceholderError>(
 						"A module cannot be used as a value.",
