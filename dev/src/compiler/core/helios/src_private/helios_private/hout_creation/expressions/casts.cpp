@@ -48,16 +48,16 @@ namespace compiler::helios::code {
 		/** @brief One allowed pointer cast. The target side is always a `Direct` value. */
 		struct CastPattern {
 			/** The cast must have this reference kind on the source side. */
-			tsh::ReferenceKind from_ref_kind;
+			tsh::ReferenceKind from_ref_kind{};
 			/** If specified, the cast must have this kind on the source side. If not specified,
 			 * any kind matches. */
-			base::Optional<tsh::Kind> from_kind;
+			base::Optional<tsh::Kind> from_kind{};
 			/** The cast must have this kind on the target side. */
-			tsh::Kind to_kind;
+			tsh::Kind to_kind{};
 			/** If true, the source and the target must point to the same type. The source may be
 			 * a `ref`/`box` (it points to the value it refers to) or a pointer; the target is
 			 * always a pointer. */
-			bool same_pointee_type;
+			bool same_pointee_type = false;
 		};
 
 		/** @brief Checks whether any of @p patterns allows the cast from @p from to @p to. */
