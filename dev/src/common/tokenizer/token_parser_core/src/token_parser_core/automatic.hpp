@@ -99,9 +99,9 @@ namespace tpc {
 		void one(Identifier* result, bool ignorable = false) {
 			result->position = state.getPosition();
 			if (!state.ctokens().peek().isIdentifier()) {
-				state.logInt(makeBox<NoIdentifierError>(
-					state.getPosition(), state.ctokens().peek().describe()
-				));
+				state.logInt(
+					makeBox<NoIdentifierError>(state.getPosition(), state.ctokens().describe())
+				);
 				result->value = base::StrID("<error>");
 				if (!ignorable) state.tokens().next();
 				return;

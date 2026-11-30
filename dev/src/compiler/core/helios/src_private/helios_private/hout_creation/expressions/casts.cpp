@@ -59,8 +59,8 @@ namespace compiler::helios::code {
 		/// Checks whether any of @p patterns allows the cast from @p from to @p to.
 		bool matchesAny(
 			const std::vector<CastPattern>& patterns,
-			const tsh::SymbolType<>&        from,
-			const tsh::SymbolType<>&        to
+			const tsh::ValueType<>&        from,
+			const tsh::ValueType<>&        to
 		) {
 			if (to.getRefKind() != ReferenceKind::Direct) return false;
 			return std::ranges::any_of(patterns, [&](const CastPattern& pattern) {
@@ -72,7 +72,7 @@ namespace compiler::helios::code {
 				if (pattern.to_kind != to.getType().getKind()) return false;
 				// To check the pointee we have to be sure that we have ref or pointer.
 				return !pattern.same_pointee_type
-				    || from.getPointeeSymbolType() == to.getPointeeSymbolType();
+				    || from.getPointeeValueType() == to.getPointeeValueType();
 			});
 		}
 
@@ -84,7 +84,7 @@ namespace compiler::helios::code {
 		CastResult tryReferenceCast(
 			query::Context&                        ctx,
 			Box<Expr>&                             value,
-			const tsh::SymbolType<>&               to,
+			const tsh::ValueType<>&               to,
 			pst::Access<pst::expr::BinaryOperator> stmt
 		) {
 			static const std::vector<CastPattern> reference_casts = {
@@ -102,7 +102,7 @@ namespace compiler::helios::code {
 				  .same_pointee_type = true },
 			};
 
-			const auto from = value->expression_type.getSymbolType();
+			const auto from = value->expression_type.getValueType();
 			CORE_ASSERT(from.getRefKind() != ReferenceKind::Direct, "Expected a ref or a box");
 			if (!matchesAny(reference_casts, from, to)) return {};
 			return makeBox<CastExpr>(ctx, pstOrigin(stmt), std::move(value), to);
@@ -118,7 +118,7 @@ namespace compiler::helios::code {
 		CastResult tryValueCast(
 			query::Context&                        ctx,
 			Box<Expr>&                             value,
-			const tsh::SymbolType<>&               to,
+			const tsh::ValueType<>&               to,
 			pst::Access<pst::expr::BinaryOperator> stmt
 		) {
 			static const std::vector<CastPattern> pointer_casts = {
@@ -162,7 +162,7 @@ namespace compiler::helios::code {
 				  .same_pointee_type = false },
 			};
 
-			const auto from = value->expression_type.getSymbolType();
+			const auto from = value->expression_type.getValueType();
 			CORE_ASSERT(from.getRefKind() == ReferenceKind::Direct, "Expected a plain value");
 
 			// @TODO: #3631 Numeric coercions to bool are temporarily disabled.
@@ -189,10 +189,10 @@ namespace compiler::helios::code {
 	Box<Expr> castAs(
 		query::Context&                        ctx,
 		Box<Expr>                              value,
-		tsh::SymbolType<>                      as_type,
+		tsh::ValueType<>                      as_type,
 		pst::Access<pst::expr::BinaryOperator> stmt
 	) {
-		const auto from = value->expression_type.getSymbolType();
+		const auto from = value->expression_type.getValueType();
 		const auto to   = as_type;
 		if (from == to) return value;  // trivial cast, always valid
 
@@ -203,7 +203,7 @@ namespace compiler::helios::code {
 			auto coerced = coercions::applyCoercion(ctx, coercion, std::move(value));
 
 			// @TODO: #3853 go back to this once defined
-			if (coerced->expression_type.getSymbolType() != to)
+			if (coerced->expression_type.getValueType() != to)
 				return makeBox<CastExpr>(ctx, pstOrigin(stmt), std::move(coerced), to);
 			return coerced;
 		}
@@ -232,7 +232,12 @@ namespace compiler::helios::code {
 		}
 
 		ctx.log<dia::PlaceholderError>(
-			base::strConcat("Invalid cast from type ", from.toString(), " to type ", to.toString()),
+			base::strConcat(
+				"Invalid cast from type ",
+				from.sourceTypeName(ctx),
+				" to type ",
+				to.sourceTypeName(ctx)
+			),
 			stmt->getStablePosition()
 		);
 		query::throwFailed();

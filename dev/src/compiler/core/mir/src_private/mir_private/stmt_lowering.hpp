@@ -13,6 +13,7 @@
 #include <mir/mir_structure/mir_local_ref.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
 
+#include <functional>
 #include <vector>
 
 namespace compiler::mir {
@@ -59,6 +60,21 @@ namespace compiler::mir {
 		FunctionBuilder&          function,
 		ScopeRef                  parent_scope,
 		const ControlFlowTargets& targets
+	);
+
+	/**
+	 * @brief Lowers code-block, followed by a tail that is still in the scope of its locals,
+	 * e.g. the value of a block expression.
+	 *
+	 * @param lower_tail Lowers the tail and returns its entry block, which the statements
+	 * continue to. It runs with the locals of the block already visible.
+	 */
+	StmtLowerRes lowerCodeBlock(
+		const hc::CodeBlock&                    code_block,
+		const std::function<BlockBuilderRef()>& lower_tail,
+		FunctionBuilder&                        function,
+		ScopeRef                                parent_scope,
+		const ControlFlowTargets&               targets
 	);
 
 	// @TODO: #1333 StmtExprBoolJmpVisitor for jumping code

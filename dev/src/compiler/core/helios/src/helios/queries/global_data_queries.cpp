@@ -80,9 +80,9 @@ namespace compiler::helios {
 			// stands for, except for the initial value. It shares the same symbol as for the
 			// original variable, to have the same mangling.
 			if (auto empty_variable
-			    = std::get_if<defgen::ReplEmptyVariable>(&getSymRef(symbol)->other)) {
+			    = getSymRef(symbol)->getGeneratedDataOpt<defgen::ReplEmptyVariable>()) {
 				const auto& original
-					= ctx.query<QueryHOUTGlobalData>(empty_variable->original_variable)
+					= ctx.query<QueryHOUTGlobalData>(empty_variable.value()->original_variable)
 				          ->valueOrThrow();
 				CORE_ASSERT(
 					original.data_type == HOUTGlobalDataType::Variable,
@@ -115,7 +115,8 @@ namespace compiler::helios {
 			auto data_type = symbol_kind == SymbolKind::Const ? HOUTGlobalDataType::Constant
 			                                                  : HOUTGlobalDataType::Variable;
 
-			const auto symbol_type = ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow();
+			const auto symbol_type
+				= ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow().getValueType();
 
 			auto maybe_pst_decl = maybeSymbolPst(symbol);
 			auto origin         = [&]() -> code::ElementOrigin {
@@ -191,6 +192,14 @@ namespace compiler::helios {
 
 		CRef<code::Expr> initial_value_expr
 			= v_get(global_data->value, HOUTGlobalVariable).initial_value.ref();
+
+		// A global that carries no information has no storage, so it has no address to move the
+		// value into. Only the initial value is evaluated, for its side effects.
+		// @TODO: #1956 we might want to change the above, but this code will probably stay as is.
+		// @TODO: #4261 such globals are dropped from modules in `mir_unit.cpp` together with their
+		// initializer, so these side effects only happen in scripts.
+		if (not global_data->type.getType().carriesInformation(ctx))
+			return initial_value_expr->clone();
 
 		auto move_in_symbol = moveInSymForType(ctx, global_data->type);
 		return s.call(

@@ -96,8 +96,13 @@ private:
 
 	void testBlockExprInGlobal() {
 		compiler::mir::test_utils::checkForErrorOnCompileModule(
-			R"(let g: i64 = { 1i64 };)",
-			{ "A block expression cannot be used in a global initializer." },
+			R"(let g: i64 = { if (true) return; 1i64 };)",
+			{ "`return` cannot jump out of a global initializer." },
+			1
+		);
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(let g: i64 = { var i: i64 = 0; while (i < 3) { i = i + 1; } break; i };)",
+			{ "`break` cannot jump out of a global initializer." },
 			1
 		);
 	}

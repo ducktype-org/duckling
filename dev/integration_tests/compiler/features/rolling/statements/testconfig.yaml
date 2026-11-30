@@ -7,7 +7,7 @@ Tests:
         Output:
           String: "42\n42\n42\n"
         ExitCode: 0
-  block_expressions: # leaving a block expression with `break`, `continue` and `return`
+  block_expressions: # leaving a block expression with `break`, `continue` and `return`; block expressions in initializers
     Cases:
       all:
         Output:

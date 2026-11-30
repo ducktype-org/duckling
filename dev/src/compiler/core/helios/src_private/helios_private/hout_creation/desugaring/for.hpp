@@ -10,7 +10,7 @@
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_statement.hpp>
 #include <helios/hout/elements/stmt.hpp>
 #include <helios/scope_id.hpp>
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/value_type.hpp>
 
 #include <query_framework/context/context.hpp>
 
@@ -38,7 +38,7 @@ namespace compiler::helios::desugaring {
 	 */
 	struct ForIterableInfo final {
 		ForIterableKind   kind = ForIterableKind::StaticArray;
-		tsh::SymbolType<> element_type;  ///< The default type of the iterator variable.
+		tsh::ValueType<> element_type;  ///< The default type of the iterator variable.
 	};
 
 	/**
@@ -46,7 +46,7 @@ namespace compiler::helios::desugaring {
 	 * can't be iterated over (yet). Never logs an error.
 	 */
 	base::Optional<ForIterableInfo> getForIterableInfo(
-		query::Context& ctx, const tsh::SymbolType<>& iterable_type
+		query::Context& ctx, const tsh::ValueType<>& iterable_type
 	);
 
 	/**
@@ -78,7 +78,7 @@ namespace compiler::helios::desugaring {
 	 *
 	 *     var __index41 : u64 = 0;
 	 *     do [tmp](refof((Symbol t_arr (26))))
-	 * 	   var __len41: imm u64 = 2; # or `len dynamic_arr` in case of lists.
+	 * 	   let __len41: u64 = 2; # or `len dynamic_arr` in case of lists.
 	 *     while ((Symbol __index41 (63)) < (Symbol __len41 (64))) {
 	 *         var t : Class T = deref([reuse](refof((Symbol t_arr (26)))))[(Symbol __index41 (63))];
 	 *         do (Symbol builtin_output_i64 (16))(cast[to=i64]((Symbol t (62)).a))

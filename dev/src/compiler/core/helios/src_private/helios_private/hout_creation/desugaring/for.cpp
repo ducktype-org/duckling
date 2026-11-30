@@ -21,6 +21,7 @@
 #include <helios/tsh/type_interface.hpp>
 #include <helios/tsh/types.hpp>
 #include <helios/tsh/value_category.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/hout_creation/definition_generation/length_methods.hpp>
 #include <helios_private/hout_creation/expressions/coercions/coercions.hpp>
@@ -47,23 +48,16 @@ namespace compiler::helios::desugaring {
 			code::ElementOrigin iterator_origin;
 
 			// Iterable info.
-			tsh::SymbolType<> iterable_type;
-			ForIterableInfo   iterable_info;
-			bool              collection_is_l_value;
-			Box<code::Expr>   iterable_hout;
+			tsh::ValueType<> iterable_type;
+			ForIterableInfo  iterable_info;
+			bool             collection_is_l_value;
+			Box<code::Expr>  iterable_hout;
 		};
 
-		tsh::SymbolType<> getI64(query::Context& ctx) {
-			return tsh::SymbolType<>::withDefaultsMut(
+		tsh::ValueType<> getI64(query::Context& ctx) {
+			return tsh::ValueType<>::direct(
 				tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
 			);
-		}
-
-		tsh::SymbolType<> getConstI64(query::Context& ctx) {
-			return tsh::SymbolType<>::withDefaultsMut(
-					   tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
-			)
-			    .withMutability(tsh::Mutability::Immutable);
 		}
 
 		/**
@@ -94,7 +88,7 @@ namespace compiler::helios::desugaring {
 		 * @brief Returns `T` when @p type is `List[T]`. The element type is read from the
 		 * return type of `at()` (`ref T`), then confirmed by baking `List[T]` again.
 		 */
-		base::Optional<tsh::SymbolType<>> listElementType(
+		base::Optional<tsh::ValueType<>> listElementType(
 			query::Context& ctx, tsh::AbstractType type
 		) {
 			if (not isLanguagePrimitivePresent(ctx, LanguagePrimitive::List)) return {};
@@ -104,7 +98,7 @@ namespace compiler::helios::desugaring {
 
 			auto at_sym = lookupSingleMethod(ctx, type, "at");
 			if_opt_none(at_sym) return {};
-			auto at_type = ctx.query<QueryTypeOfSymbol>(at_sym.value())->valueOrThrow().getType();
+			auto at_type = ctx.query<QueryTypeOfSymbol>(at_sym.value())->valueOrThrow().getValueType().getType();
 			if (at_type.getKind() != tsh::Kind::Function) return {};
 
 			auto result_type = at_type.as<tsh::FunctionAbstractType>().getResultType();
@@ -126,7 +120,7 @@ namespace compiler::helios::desugaring {
 			if (iterable_hout_res->hasFailed()) return {};
 
 			Box<code::Expr>   iterable_hout = iterable_hout_res->valueOrThrow()->clone();
-			tsh::SymbolType<> iterable_type = iterable_hout->expression_type.getSymbolType();
+			tsh::ValueType<> iterable_type = iterable_hout->expression_type.getValueType();
 			bool              iterable_is_r_value
 				= not iterable_hout->expression_type.getValueCategory().canBeAssignedTo();
 
@@ -135,7 +129,7 @@ namespace compiler::helios::desugaring {
 				ctx.log<dia::NotYetImplementedCodeError>(
 					base::strConcat(
 						"`for` statements over type: ",
-						iterable_type.toString(),
+						iterable_type.sourceTypeName(ctx),
 						". Only static arrays, ranges (`n..m`) and `List` are supported."
 					),
 					code::pstOrigin(iterable_pst).getSourcePosition(ctx)
@@ -178,12 +172,12 @@ namespace compiler::helios::desugaring {
 		}
 
 		// Length is calculated once before the loop.
-		// let __len: imm i64 = <length>
+		// let __len: i64 = <length>
 		Box<code::Stmt> buildLengthVar(
 			const ForDesugarCtx& ctx, SymID len_sym, Box<code::Expr> length
 		) {
 			return makeBox<code::VariableStmt>(
-				code::generatedOrigin(), std::move(length), getConstI64(ctx.ctx), len_sym
+				code::generatedOrigin(), std::move(length), getI64(ctx.ctx), len_sym
 			);
 		}
 
@@ -231,7 +225,7 @@ namespace compiler::helios::desugaring {
 				ctx.ctx.log<dia::PlaceholderError>(
 					base::strConcat(
 						"`for` over '",
-						ctx.iterable_type.toString(),
+						ctx.iterable_type.sourceTypeName(ctx.ctx),
 						"' needs exactly one `",
 						member_name,
 						is_method ? "` method." : "` field."
@@ -287,7 +281,7 @@ namespace compiler::helios::desugaring {
 					ctx.ctx.log<dia::PlaceholderError>(
 						base::strConcat(
 							"`for` over a `List` copies every element, but `",
-							element_type.toString(),
+							element_type.sourceTypeName(ctx.ctx),
 							"` cannot be copied."
 						),
 						ctx.iterable_origin.getSourcePosition(ctx.ctx)
@@ -344,12 +338,12 @@ namespace compiler::helios::desugaring {
 			const ForDesugarCtx& ctx,
 			Box<code::Expr>      raw_element,
 			SymID                iter_sym,
-			tsh::SymbolType<>    iter_type,
+			tsh::ValueType<>     iter_type,
 			const BodyProcessor& process_body
 		) {
 			// The iterator is a copy of the element, so changing it doesn't change the iterable.
 			auto iter_pst_pos     = ctx.stmt->getIterable().unlock(ctx.ctx)->getStablePosition();
-			auto element_sym_type = raw_element->expression_type.getSymbolType();
+			auto element_sym_type = raw_element->expression_type.getValueType();
 			auto element_expr     = coercions::coerceFromBox(
                 ctx.ctx,
                 std::move(raw_element),
@@ -361,9 +355,9 @@ namespace compiler::helios::desugaring {
                         return makeBox<dia::PlaceholderError>(
                             base::strConcat(
                                 "Cannot coerce collection element type '",
-                                element_sym_type.toString(),
+                                element_sym_type.sourceTypeName(ctx.ctx),
                                 "' to iterator type '",
-                                iter_type.toString(),
+                                iter_type.sourceTypeName(ctx.ctx),
                                 "'."
                             ),
                             iter_pst_pos
@@ -411,7 +405,7 @@ namespace compiler::helios::desugaring {
 	}
 
 	base::Optional<ForIterableInfo> getForIterableInfo(
-		query::Context& ctx, const tsh::SymbolType<>& iterable_type
+		query::Context& ctx, const tsh::ValueType<>& iterable_type
 	) {
 		const auto type = iterable_type.getType();
 		switch (type.getKind()) {
@@ -438,7 +432,7 @@ namespace compiler::helios::desugaring {
 	ForGeneratedSymbols getForGeneratedSymbols(query::Context& ctx, pst::Access<pst::For> stmt) {
 		ScopeID for_scope = ctx.query<QueryPrimaryCodeScopeFor>({ stmt });
 
-		auto get_generated_local = [&](base::StrID role, tsh::SymbolType<> type) {
+		auto get_generated_local = [&](base::StrID role, tsh::SymbolType type) {
 			// No discriminator in the name: it is part of the query key, so anything derived from
 			// the loop (scope id, position, hash) would differ per compilation or move on edits.
 			auto name = role;
@@ -458,8 +452,8 @@ namespace compiler::helios::desugaring {
 		return {
 			.iterator
 			= ctx.query<QuerySymbolOfSTMT>({ stmt->getIteratorIdentifier() }).valueOrThrow(),
-			.index  = get_generated_local(base::StrID("__index"), getI64(ctx)),
-			.length = get_generated_local(base::StrID("__len"), getConstI64(ctx)),
+			.index = get_generated_local(base::StrID("__index"), tsh::SymbolType::var(getI64(ctx))),
+			.length = get_generated_local(base::StrID("__len"), tsh::SymbolType::let(getI64(ctx))),
 		};
 	}
 
@@ -476,8 +470,8 @@ namespace compiler::helios::desugaring {
 
 		// Get the needed symbols.
 		ForGeneratedSymbols symbols = getForGeneratedSymbols(ctx, stmt);
-		tsh::SymbolType<>   iter_type
-			= ctx.query<QueryTypeOfSymbol>(symbols.iterator)->valueOrThrow();
+		tsh::ValueType<>    iter_type
+			= ctx.query<QueryTypeOfSymbol>(symbols.iterator)->valueOrThrow().getValueType();
 
 		Box<code::Expr> reusable_inner = [&]() -> Box<code::Expr> {
 			if (for_ctx.collection_is_l_value)
@@ -501,7 +495,7 @@ namespace compiler::helios::desugaring {
 
 		// Desugar the loop.
 		// var __index : i64 = <index_start>;
-		// var __len: imm i64 = <length>;
+		// let __len: i64 = <length>;
 		// while(__idx < __len) {
 		// 		let <iter> = <raw_element>;
 		// 		<body>;
