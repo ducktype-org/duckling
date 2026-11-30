@@ -16,7 +16,7 @@ use duck_core::error::add_path_hint_for_a_missing_binary;
 use tracing::debug;
 
 use crate::util::command_ext::CommandExt;
-use crate::{QuackError, QuackResult, QuackResultContext, StrId};
+use crate::{QuackResult, QuackResultContext, StrId};
 
 #[derive(Debug)]
 /// Data holder of all required in order to execute the formatter.
@@ -87,13 +87,8 @@ impl DuckFmtProcessBuilder {
         self.inner
             .exec_replace()
             .context("failed to spawn duckfmt")
-            .map_err(add_path_hint_to_missing_duckfmt)
+            .map_err(|err| add_path_hint_for_a_missing_binary(err, "duckfmt"))
     }
-}
-
-/// Add a hint about adding `duckfmt` to `$PATH`.
-fn add_path_hint_to_missing_duckfmt(error: QuackError) -> QuackError {
-    add_path_hint_for_a_missing_binary(error, "duckfmt")
 }
 
 impl fmt::Display for DuckFmtProcessBuilder {

@@ -18,7 +18,7 @@ use super::Duckc;
 use crate::core::Package;
 use crate::core::compile::profiles::OptLevel;
 use crate::util::command_ext::CommandExt;
-use crate::{QuackError, QuackResult, QuackResultContext, qp_bail_internal};
+use crate::{QuackResult, QuackResultContext, qp_bail_internal};
 
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -142,7 +142,7 @@ impl DuckcProcessBuilder {
         self.inner
             .status()
             .context("failed to spawn duckc")
-            .map_err(add_path_hint_to_missing_duckc)
+            .map_err(|err| add_path_hint_for_a_missing_binary(err, "duckc"))
     }
 
     /// Execute the built command by replacing current process.
@@ -151,7 +151,7 @@ impl DuckcProcessBuilder {
         self.inner
             .exec_replace()
             .context("failed to spawn duckc")
-            .map_err(add_path_hint_to_missing_duckc)
+            .map_err(|err| add_path_hint_for_a_missing_binary(err, "duckc"))
     }
 
     /// Execute the built command and get its output.
@@ -160,7 +160,7 @@ impl DuckcProcessBuilder {
         self.inner
             .output()
             .context("failed to spawn duckc")
-            .map_err(add_path_hint_to_missing_duckc)
+            .map_err(|err| add_path_hint_for_a_missing_binary(err, "duckc"))
     }
 }
 
@@ -168,9 +168,4 @@ impl fmt::Display for DuckcProcessBuilder {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.inner.display().fmt(f)
     }
-}
-
-/// Add a hint that `duckc` is not in the `$PATH`.
-fn add_path_hint_to_missing_duckc(error: QuackError) -> QuackError {
-    add_path_hint_for_a_missing_binary(error, "duckc")
 }
