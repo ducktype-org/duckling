@@ -238,7 +238,7 @@ fn without_cache_fetch_fails() {
         FetchError::Other(err) => err,
     };
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         format!(
             "failed to get the metadata of `foo` version 1.2.5
 HTTP status client error (404) for url `{}/packages/foo/1.2.5`",

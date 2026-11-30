@@ -105,7 +105,8 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
             if mode.suppress_foreign_manifests_errors {
                 for e in logger.take() {
                     self.fetcher.ctx().info_verbose(format!(
-                        "error\n{e}\nsuppressed due to the Merciful mode of the solver",
+                        "error\n{}\nsuppressed due to the Merciful mode of the solver",
+                        e.display_newline()
                     ))?;
                 }
             } else {
@@ -283,7 +284,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
                 },
             ))),
             Err(e) => {
-                debug!(error = %e, "failed to fetch a pinned package");
+                debug!(error = %e.display_newline(), "failed to fetch a pinned package");
                 errors.borrow_mut().log(e);
                 Ok(FetchResponse::failed_pinned(request.id, request.version))
             }
@@ -334,7 +335,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
                 }
                 Err(e) => {
                     // We log errors and filter only good manifests.
-                    debug!(error = %e, "skipping a bad manifest");
+                    debug!(error = %e.display_newline(), "skipping a bad manifest");
                     errors.borrow_mut().log(e);
                 }
             }
@@ -400,7 +401,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
         if !self.git_access.is_stored(package_id)
             && let Err(e) = self.git_access.store(package_id, path_where_cloned.path())
         {
-            debug!(error = %e, "failed to store the cloned repository");
+            debug!(error = %e.display_newline(), "failed to store the cloned repository");
             errors.borrow_mut().log(e);
             return Ok(FetchResponse::failed_not_pinned(request.id));
         }
@@ -512,7 +513,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
     ) -> QuackResult<Option<FetchResponse>> {
         match self.try_git_fastpath_inner(request, url, reference).await {
             Err(e) => {
-                debug!(error = %e, "git fast path failed");
+                debug!(error = %e.display_newline(), "git fast path failed");
                 // We swallow errors on git fast path as this is a general way of handling them in all of the codebase,
                 // as it is well ... a fast path.
                 display_git_fast_path_failure_warning(&e, request, self.fetcher.ctx()).map(|_| None)
@@ -656,7 +657,8 @@ fn display_git_fast_path_failure_warning(
     let name = identifier.name;
     let source = identifier.source;
     ctx.warning(format!(
-        "git fast path for `{name} {source}` failed: {error}"
+        "git fast path for `{name} {source}` failed: {}",
+        error.display_newline()
     ))?;
     ctx.info("switching to cloning git repository")?;
     Ok(())

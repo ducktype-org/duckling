@@ -167,7 +167,7 @@ fn check_if_overwrites(
             (replaces, context)
         }
         Err(e) => {
-            debug!(error = %e, "failed to load the package at `{}`", dir.display());
+            debug!(error = %e.display_newline(), "failed to load the package at `{}`", dir.display());
             if let Some(io_error) = e.downcast_ref_in_chain::<io::Error>() {
                 // Maybe we missed something, check, if package has been moved.
                 let replaces = ![io::ErrorKind::NotFound, io::ErrorKind::NotADirectory]

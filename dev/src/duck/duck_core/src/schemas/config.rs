@@ -104,7 +104,10 @@ impl<'de> Deserialize<'de> for HumanDeserializableDuration {
     {
         serde_untagged::UntaggedEnumVisitor::new()
             .expecting("a duration in format `<count> <unit>`")
-            .string(|s| s.parse().map_err(de::Error::custom))
+            .string(|s| {
+                s.parse()
+                    .map_err(|err: QuackError| de::Error::custom(err.display_newline()))
+            })
             .deserialize(deserializer)
     }
 }
@@ -121,7 +124,7 @@ mod tests {
     }
 
     fn err(s: &str) -> String {
-        parse(s).unwrap_err().to_string()
+        parse(s).unwrap_err().display_newline().to_string()
     }
 
     fn duration(s: &str) -> Duration {

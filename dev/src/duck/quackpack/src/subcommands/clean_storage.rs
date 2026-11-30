@@ -60,7 +60,10 @@ pub fn clean_storage(options: CleanStorageOptions) -> QuackResult<()> {
                 ctx.warning(format!("encountered {count} error{plural} during clean"))?;
             }
             for error in encountered_errors {
-                ctx.error(format!("encountered error during clean: {error}"))?;
+                ctx.error(format!(
+                    "encountered error during clean: {}",
+                    error.display_newline()
+                ))?;
             }
             Ok(())
         }

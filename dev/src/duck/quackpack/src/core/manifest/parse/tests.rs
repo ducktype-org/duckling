@@ -105,7 +105,7 @@ dependencies:
     assert!(result.is_err());
     let err = result.unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             ["dependencies: duplicate entry with key \"dx\" at line 6 column 3",]
@@ -181,7 +181,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             ["dependencies.a.version: invalid digit found in string at line 8 column 14"]
@@ -264,7 +264,7 @@ dependencies:
     assert!(result.is_err());
     let err = result.unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -294,7 +294,7 @@ dependencies:
     assert!(result.is_err());
     let err = result.unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -325,7 +325,7 @@ dependencies:
     assert!(result.is_err());
     let err = result.unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -351,7 +351,7 @@ dependencies:
     assert!(result.is_err());
     let err = result.unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(&dir, ["missing the obligatory section `metadata`"])
     )
 }
@@ -374,7 +374,7 @@ dependencies:
     assert!(result.is_err());
     let err = result.unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(&dir, ["missing the obligatory key `metadata.name`"])
     )
 }
@@ -397,7 +397,7 @@ dependencies:
     assert!(result.is_err());
     let err = result.unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(&dir, ["missing the obligatory key `metadata.version`"])
     )
 }
@@ -590,7 +590,7 @@ dependencies:
     assert!(result.is_err());
     let err = result.unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -788,7 +788,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -813,7 +813,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -848,7 +848,7 @@ dependencies:
         let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
         let file_url = root_dir.path().to_url().unwrap();
         assert_eq!(
-            err.to_string(),
+            err.display_newline().to_string(),
             make_errors_message(
                 &dir,
                 [
@@ -905,7 +905,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -932,7 +932,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1020,7 +1020,7 @@ profiles:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1051,7 +1051,7 @@ dev-dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             ["dev dependency `a` has the same name as a dependency"]
@@ -1080,7 +1080,7 @@ dev-dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             ["dev dependency `b` has the same source as dependency `a`"]
@@ -1107,7 +1107,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1136,7 +1136,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1165,7 +1165,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1195,7 +1195,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1234,7 +1234,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_frontmatter(&frontmatter_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message_frontmatter(
             &dir,
             [
@@ -1292,7 +1292,7 @@ import: y
     let err = parse_frontmatter(&frontmatter_path, &ctx).unwrap_err();
     let no_file_err = std::io::Error::from_raw_os_error(libc::ENOENT);
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message_frontmatter(
             &dir,
             [
@@ -1346,7 +1346,7 @@ import: y
     let ctx = duck_context_for_tests();
     let err = parse_frontmatter(&script, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message_frontmatter(&dir, ["frontmatter begins but does not end"])
     );
 }
@@ -1366,7 +1366,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_frontmatter(&frontmatter_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message_frontmatter(
             &dir,
             [
@@ -1466,7 +1466,7 @@ metadata:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1490,7 +1490,7 @@ metadata:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1514,7 +1514,7 @@ metadata:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1538,7 +1538,7 @@ metadata:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1566,7 +1566,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1594,7 +1594,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1622,7 +1622,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1650,7 +1650,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1680,7 +1680,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1710,7 +1710,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1740,7 +1740,7 @@ dependencies:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1854,7 +1854,7 @@ lints:
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
 
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1922,7 +1922,7 @@ metadata:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -1948,7 +1948,7 @@ metadata:
     let ctx = duck_context_for_tests();
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -2026,7 +2026,7 @@ dependencies:
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
 
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [
@@ -2056,7 +2056,7 @@ dependencies:
     let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
 
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         make_errors_message(
             &dir,
             [

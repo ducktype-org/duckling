@@ -262,9 +262,9 @@ impl<'de> MapAccess<'de> for SourcedMapAccess<'de> {
                 let helper = self.node.source().as_deserialize_helper();
                 seed.deserialize(TupleDeserializer(helper.0, helper.1))
             }
-            SourcedMapAccessState::Finished => Err(de::Error::custom(qp_internal!(
-                "asked for more than 2 values for `Sourced`"
-            ))),
+            SourcedMapAccessState::Finished => Err(de::Error::custom(
+                qp_internal!("asked for more than 2 values for `Sourced`").display_newline(),
+            )),
         }
     }
 }
@@ -404,7 +404,9 @@ impl<'de> MapAccess<'de> for NodeMapAccess<'de> {
         V: DeserializeSeed<'de>,
     {
         let node = self.value.take().ok_or_else(|| {
-            de::Error::custom(qp_internal!("`next_value_seed` without `next_key_seed`"))
+            de::Error::custom(
+                qp_internal!("`next_value_seed` without `next_key_seed`").display_newline(),
+            )
         })?;
 
         seed.deserialize(NodeDeserializer { node })
@@ -462,7 +464,8 @@ impl<'de> Deserialize<'de> for Source {
         D: Deserializer<'de>,
     {
         let helper = SourceDeserializeHelper::deserialize(deserializer)?;
-        Source::from_deserialize_helper(helper).map_err(serde::de::Error::custom)
+        Source::from_deserialize_helper(helper)
+            .map_err(|err| serde::de::Error::custom(err.display_newline()))
     }
 }
 

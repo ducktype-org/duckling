@@ -278,10 +278,13 @@ impl<'duck> Fetcher<'duck> {
                     return Ok(guard.file().path().to_path_buf());
                 }
                 Err(e) => {
-                    debug!(error = %e, "attempt {attempt}/{calls} failed");
+                    debug!(error = %e.display_newline(), "attempt {attempt}/{calls} failed");
                     self.ctx.warning(format!(
-                        "failed to download `{}` version {} from `{}`: {e}",
-                        package.name, package.version, package.url
+                        "failed to download `{}` version {} from `{}`: {}",
+                        package.name,
+                        package.version,
+                        package.url,
+                        e.display_newline()
                     ))?;
                 }
             }

@@ -181,7 +181,7 @@ impl<'de> de::Deserialize<'de> for Version {
     {
         serde_untagged::UntaggedEnumVisitor::new()
             .expecting("a semver string")
-            .string(|s| Self::from_str(s).map_err(de::Error::custom))
+            .string(|s| Self::from_str(s).map_err(|err| de::Error::custom(err.display_newline())))
             .deserialize(deserializer)
     }
 }

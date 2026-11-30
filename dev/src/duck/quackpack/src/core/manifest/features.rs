@@ -205,6 +205,7 @@ mod tests {
             features
                 .expand_features([FeatureName::new("foo")])
                 .unwrap_err()
+                .display_newline()
                 .to_string(),
             "there is no such feature as `foo`"
         );
@@ -213,7 +214,10 @@ mod tests {
     #[test]
     fn invalid_features() {
         assert_eq!(
-            Features::new(make_invalid_map()).unwrap_err().to_string(),
+            Features::new(make_invalid_map())
+                .unwrap_err()
+                .display_newline()
+                .to_string(),
             "the feature `a` requires a feature `b` which is not declared
 every feature needs to pull in some features, try adding `b: []` to your manifest"
         );

@@ -107,6 +107,20 @@ impl QuackError {
             .flat_map(|error| (**error).sources())
     }
 
+    /// Display every error of [`Self::sources`], separated by `delimiter`.
+    ///
+    /// [`Display`](fmt::Display) of [`QuackError`] itself shows only the top error.
+    #[inline]
+    pub fn display_with<'a>(&'a self, delimiter: &'a str) -> QuackErrorDisplay<'a> {
+        QuackErrorDisplay::new(self, delimiter)
+    }
+
+    /// Display every error of [`Self::sources`], one per line.
+    #[inline]
+    pub fn display_newline(&self) -> QuackErrorDisplay<'_> {
+        self.display_with("\n")
+    }
+
     /// Add a note at the bottom of this errors' chain.
     #[inline]
     pub fn add_note<C: Into<Cow<'static, str>>>(&mut self, note: C) -> &mut Self {
@@ -228,15 +242,47 @@ impl<'a> Iterator for Sources<'a> {
     }
 }
 
+/// Displays only the top error of the stack (the first item of [`QuackError::sources`]).
+///
+/// So a [`QuackError`] which is displayed as a part of another error's message does not repeat
+/// the whole stack.
+///
+/// To display the whole stack, use [`QuackError::display_newline`] or
+/// [`QuackError::display_with`].
 impl fmt::Display for QuackError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let errors = self.sources().collect::<Vec<_>>();
-        for (i, x) in errors.iter().enumerate() {
-            if i < errors.len() - 1 {
-                writeln!(f, "{x}")?;
-            } else {
-                write!(f, "{x}")?;
+        match self.errors.last() {
+            Some(top) => fmt::Display::fmt(top, f),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Displays every error from [`QuackError::sources`], from the top to the bottom, with
+/// `delimiter` written between each two of them.
+///
+/// Created by [`QuackError::display_with`] and [`QuackError::display_newline`].
+#[derive(Debug, Clone, Copy)]
+pub struct QuackErrorDisplay<'a> {
+    error: &'a QuackError,
+    delimiter: &'a str,
+}
+
+impl<'a> QuackErrorDisplay<'a> {
+    /// Create a [`QuackErrorDisplay`] which separates the errors of `error` with `delimiter`.
+    #[inline]
+    pub fn new(error: &'a QuackError, delimiter: &'a str) -> Self {
+        Self { error, delimiter }
+    }
+}
+
+impl fmt::Display for QuackErrorDisplay<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (i, error) in self.error.sources().enumerate() {
+            if i > 0 {
+                f.write_str(self.delimiter)?;
             }
+            fmt::Display::fmt(error, f)?;
         }
         Ok(())
     }
@@ -556,6 +602,44 @@ pub fn split_results<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn stacked_error() -> QuackError {
+        let error: QuackResult<()> =
+            Err(QuackError::new(std::io::Error::other("my error"))).context("my context");
+        let mut error = error.unwrap_err();
+        error.add_hint("my hint");
+        error
+    }
+
+    #[test]
+    fn display_shows_only_the_top_error() {
+        assert_eq!(stacked_error().to_string(), "my context");
+    }
+
+    #[test]
+    fn display_newline_shows_the_whole_stack() {
+        assert_eq!(
+            stacked_error().display_newline().to_string(),
+            "my context\nmy error\nmy hint"
+        );
+    }
+
+    #[test]
+    fn display_with_uses_the_delimiter() {
+        let error = stacked_error();
+        assert_eq!(
+            error.display_with(": ").to_string(),
+            "my context: my error: my hint"
+        );
+        assert_eq!(
+            QuackErrorDisplay::new(&error, "").to_string(),
+            "my contextmy errormy hint"
+        );
+        assert_eq!(
+            QuackError::message("alone").display_with(", ").to_string(),
+            "alone"
+        );
+    }
 
     #[test]
     fn context_downcasting() {

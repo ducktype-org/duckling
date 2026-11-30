@@ -240,7 +240,7 @@ fn not_found_in_response() {
     }))
     .unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display_newline().to_string(),
         format!(
             "HTTP status client error (404) for url `{}/packages/foo/2137.6.7`",
             server.base_url()

@@ -347,7 +347,7 @@ mod test {
         let profiles = manifest::Profiles::new([].into()).unwrap();
         let error = Profile::construct_profile("a".into(), &profiles).unwrap_err();
         assert_eq!(
-            error.to_string(),
+            error.display_newline().to_string(),
             "unknown profile `a`\nin order to use a profile you have to define it in the manifest first",
         )
     }

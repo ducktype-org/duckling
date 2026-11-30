@@ -220,7 +220,7 @@ impl Worker {
                 self.connections.insert(token, (handle, sender));
             }
             Err(err) => {
-                debug!(error = %err, "failed to register a new `Easy2Handle`");
+                debug!(error = %err.display_newline(), "failed to register a new `Easy2Handle`");
                 let _ = sender.send(CompletedRequest { response: Err(err) });
             }
         };

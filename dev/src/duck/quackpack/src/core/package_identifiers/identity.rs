@@ -125,7 +125,10 @@ impl<'de> Deserialize<'de> for Identity {
     {
         serde_untagged::UntaggedEnumVisitor::new()
             .expecting("a simple identity")
-            .string(|s| s.parse().map_err(de::Error::custom))
+            .string(|s| {
+                s.parse()
+                    .map_err(|err: QuackError| de::Error::custom(err.display_newline()))
+            })
             .deserialize(deserializer)
     }
 }
@@ -261,7 +264,10 @@ impl<'de> Deserialize<'de> for Origin {
     {
         serde_untagged::UntaggedEnumVisitor::new()
             .expecting("a simple origin")
-            .string(|s| s.parse().map_err(de::Error::custom))
+            .string(|s| {
+                s.parse()
+                    .map_err(|err: QuackError| de::Error::custom(err.display_newline()))
+            })
             .deserialize(deserializer)
     }
 }
@@ -422,14 +428,17 @@ mod tests {
         {
             let unknown_kind = "foo+https://localhost:9001/";
             let err = unknown_kind.parse::<Origin>().unwrap_err();
-            assert_eq!(err.to_string(), "inferred unsupported kind=`foo`")
+            assert_eq!(
+                err.display_newline().to_string(),
+                "inferred unsupported kind=`foo`"
+            )
         }
 
         {
             let local_wrong_scheme = "local+https://localhost:9001/";
             let err = local_wrong_scheme.parse::<Origin>().unwrap_err();
             assert_eq!(
-                err.to_string(),
+                err.display_newline().to_string(),
                 "inferred kind=`local`, but url scheme is `https`"
             )
         }
@@ -438,7 +447,7 @@ mod tests {
             let wrong_format = "https://localhost:9001/";
             let err = wrong_format.parse::<Origin>().unwrap_err();
             assert_eq!(
-                err.to_string(),
+                err.display_newline().to_string(),
                 "expected input to be in format `kind+url`, but found `https://localhost:9001/`"
             )
         }
@@ -606,7 +615,7 @@ mod tests {
             let invalid_format = "foo";
             let err = invalid_format.parse::<Identity>().unwrap_err();
             assert_eq!(
-                err.to_string(),
+                err.display_newline().to_string(),
                 "expected a simple identity in format `<name> <origin>`"
             )
         }
@@ -615,7 +624,7 @@ mod tests {
             let invalid_origin_format = "foo local+";
             let err = invalid_origin_format.parse::<Identity>().unwrap_err();
             assert_eq!(
-                err.to_string(),
+                err.display_newline().to_string(),
                 "simple identity `foo local+` has invalid origin syntax
 `` is not a valid URL
 relative URL without a base"
