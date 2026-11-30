@@ -77,7 +77,7 @@ namespace compiler::helios::code {
 		 * @brief Checks whether any of @p patterns allows the cast from @p from to @p to.
 		 */
 		bool matchesAny(
-			const std::span<CastPattern> patterns,
+			const std::vector<CastPattern>& patterns,
 			const tsh::ValueType<>&      from,
 			const tsh::ValueType<>&      to
 		) {
