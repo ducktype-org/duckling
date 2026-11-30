@@ -902,7 +902,8 @@ namespace compiler::helios::code {
 
 				base::Optional<base::Box<Expr>> expr{};
 
-				if (callees.size() == 1 && not isFunctionLike(kind(callees.front()))) {
+				if (callees.size() == 1 && not isFunctionLike(kind(callees.front()))
+				    && not isFunctionOrFunctionTemplate(callees.front())) {
 					auto field_result = processPSTExpr(std::move(current_expr), expr_access);
 					UNPACK_QRESULT_MOVE(auto field_state =, field_result);
 					auto res = processValueCall(
@@ -967,7 +968,8 @@ namespace compiler::helios::code {
 				const auto callees_q_result = getCallableCandidates(lookup_result->leaves);
 				UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
 
-				if (callees.size() == 1 && not isFunctionLike(kind(callees.front()))) {
+				if (callees.size() == 1 && not isFunctionLike(kind(callees.front()))
+				    && not isFunctionOrFunctionTemplate(callees.front())) {
 					auto value_result = processNamespaceOrValue(
 						lookup_result->leaves.front(),
 						pstOriginOrdered(current_state.getNamespaceLikePstOrigin(), expr_access),

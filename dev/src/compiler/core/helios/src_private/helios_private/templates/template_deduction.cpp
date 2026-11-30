@@ -14,7 +14,6 @@
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/types.hpp>
 #include <helios_private/symbols/generated_symbol_data.hpp>
-#include <helios_private/symbols/pst_symbol_data.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
 #include <helios_private/templates/templates.hpp>
@@ -135,19 +134,22 @@ namespace compiler::helios::templates {
 		 * @brief The template instance data of @p type, if it is a class baked from a class
 		 * template.
 		 */
-		base::Optional<CRef<TemplateInstanceSemantics>> classTemplateInstanceOf(
+		base::Optional<CRef<TemplateInstanceData>> classTemplateInstanceOf(
 			const tsh::AbstractType& type
 		) {
 			if (type.getKind() != tsh::Kind::Class) return {};
-			return getSymRef(tsh::ClassAbstractType(type).getSymbol())
-			    ->getDataOpt<TemplateInstanceSemantics>();
+			const auto& instance
+				= getSymRef(tsh::ClassAbstractType(type).getSymbol())->maybe_template_instance_data;
+			if (not instance.has_value() or not instance->maybe_unbaked_template_symbol.has_value())
+				return {};
+			return CRef<TemplateInstanceData>{ &*instance };
 		}
 
 		/**
 		 * @brief The value of the constant holding a template argument of a template instance.
 		 */
 		const ctv::CompileTimeValue& templateArgumentValue(SymID argument_symbol) {
-			return getSymRef(argument_symbol)->getData<defgen::GeneratedConstant>()->value;
+			return getSymRef(argument_symbol)->getGeneratedData<defgen::GeneratedConstant>()->value;
 		}
 
 		bool containsPlaceholder(const tsh::AbstractType& type);
@@ -405,8 +407,8 @@ namespace compiler::helios::templates {
 				const auto param_instance = classTemplateInstanceOf(param);
 				const auto arg_instance   = classTemplateInstanceOf(arg);
 				if (not param_instance.has_value() or not arg_instance.has_value()
-				    or param_instance.value()->template_symbol
-				           != arg_instance.value()->template_symbol)
+				    or param_instance.value()->maybe_unbaked_template_symbol
+				           != arg_instance.value()->maybe_unbaked_template_symbol)
 					return;
 
 				for (const auto& [param_argument, arg_argument]: std::views::zip(
