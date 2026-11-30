@@ -45,26 +45,41 @@ namespace compiler::helios::code {
 			}
 		}
 
-		/** @brief One allowed pointer cast. The target side is always a `Direct` value. */
+		/**
+		 * @brief One allowed pointer cast. The target side is always a `Direct` value.
+		 */
 		struct CastPattern {
-			/** The cast must have this reference kind on the source side. */
+			/**
+			 * The cast must have this reference kind on the source side.
+			 */
 			tsh::ReferenceKind from_ref_kind{};
-			/** If specified, the cast must have this kind on the source side. If not specified,
-			 * any kind matches. */
+
+			/**
+			 * If specified, the cast must have this kind on the source side. If not specified,
+			 * any kind matches.
+			 */
 			base::Optional<tsh::Kind> from_kind{};
-			/** The cast must have this kind on the target side. */
+
+			/**
+			 * The cast must have this kind on the target side.
+			 */
 			tsh::Kind to_kind{};
-			/** If true, the source and the target must point to the same type. The source may be
-			 * a `ref`/`box` (it points to the value it refers to) or a pointer; the target is
-			 * always a pointer. */
+
+			/**
+			 * If true, the source and the target must point to the same type. The source may be
+			 * `a `ref`/`box` (it points to the value it refers to) or a pointer; the target is
+			 * always a pointer.
+			 */
 			bool same_pointee_type = false;
 		};
 
-		/** @brief Checks whether any of @p patterns allows the cast from @p from to @p to. */
+		/**
+		 * @brief Checks whether any of @p patterns allows the cast from @p from to @p to.
+		 */
 		bool matchesAny(
-			const std::vector<CastPattern>& patterns,
-			const tsh::ValueType<>&         from,
-			const tsh::ValueType<>&         to
+			const std::span<CastPattern> patterns,
+			const tsh::ValueType<>&      from,
+			const tsh::ValueType<>&      to
 		) {
 			if (to.getRefKind() != ReferenceKind::Direct) return false;
 			return std::ranges::any_of(patterns, [&](const CastPattern& pattern) {
@@ -92,18 +107,24 @@ namespace compiler::helios::code {
 			pst::Access<pst::expr::BinaryOperator> stmt
 		) {
 			static const std::vector<CastPattern> reference_casts = {
-				{ .from_ref_kind     = ReferenceKind::Ref,
-				  .from_kind         = {},
-				  .to_kind           = Kind::Pointer,
-				  .same_pointee_type = true },
-				{ .from_ref_kind     = ReferenceKind::Ref,
-				  .from_kind         = {},
-				  .to_kind           = Kind::CPointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Box,
-				  .from_kind         = {},
-				  .to_kind           = Kind::Pointer,
-				  .same_pointee_type = true },
+				{
+					.from_ref_kind     = ReferenceKind::Ref,
+					.from_kind         = {},
+					.to_kind           = Kind::Pointer,
+					.same_pointee_type = true,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Ref,
+					.from_kind         = {},
+					.to_kind           = Kind::CPointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Box,
+					.from_kind         = {},
+					.to_kind           = Kind::Pointer,
+					.same_pointee_type = true,
+				},
 			};
 
 			const auto from = value->expression_type.getValueType();
@@ -126,44 +147,60 @@ namespace compiler::helios::code {
 			pst::Access<pst::expr::BinaryOperator> stmt
 		) {
 			static const std::vector<CastPattern> pointer_casts = {
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::Pointer,
-				  .to_kind           = Kind::CPointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::ManyPointer,
-				  .to_kind           = Kind::CPointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::ManyPointer,
-				  .to_kind           = Kind::Pointer,
-				  .same_pointee_type = true },
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::Pointer,
+					.to_kind           = Kind::CPointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::ManyPointer,
+					.to_kind           = Kind::CPointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::ManyPointer,
+					.to_kind           = Kind::Pointer,
+					.same_pointee_type = true,
+				},
 				// From CPointer to Pointer and ManyPointer is temporary. I do not like this syntax
 				// "as" to work on some targets and not work on others. I would like to have some
 				// syntax, so that the user has to write `native_cptr_cast<ptr T>(original_ctype)`
 				// or `@native v as ptr T` to make it explicit that this cast is only supported on
 				// native target.
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::CPointer,
-				  .to_kind           = Kind::Pointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::CPointer,
-				  .to_kind           = Kind::ManyPointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::CPointer,
-				  .to_kind           = Kind::CPointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::CPointer,
-				  .to_kind           = Kind::Integral,
-				  .same_pointee_type = false },
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::CPointer,
+					.to_kind           = Kind::Pointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::CPointer,
+					.to_kind           = Kind::ManyPointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::CPointer,
+					.to_kind           = Kind::CPointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::CPointer,
+					.to_kind           = Kind::Integral,
+					.same_pointee_type = false,
+				},
 				// From Pointer to Integral (LLVM only friendly)
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::Pointer,
-				  .to_kind           = Kind::Integral,
-				  .same_pointee_type = false },
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::Pointer,
+					.to_kind           = Kind::Integral,
+					.same_pointee_type = false,
+				},
 			};
 
 			const auto from = value->expression_type.getValueType();
@@ -224,11 +261,11 @@ namespace compiler::helios::code {
 			break;
 		case ReferenceKind::Ref:
 		case ReferenceKind::Box:
-			// A cast of the reference itself (`ref T as ptr T`) keeps its meaning...
+			// A cast of the reference itself (e.g. `ref T as ptr T`).
 			if (auto cast = tryReferenceToPointerCast(ctx, value, to, stmt))
 				return std::move(*cast);
-			// ...otherwise a `ref`/`box` casts to a plain value like the value it points to:
-			// the value is read once, then only the direct-to-direct casts apply to it.
+			
+			// Otherwise, we try to cast the value pointed to by the `ref`/`box` to a direct type.
 			if (to.getRefKind() == ReferenceKind::Direct) {
 				value = makeBox<DerefExpr>(ctx, pstOrigin(stmt), std::move(value));
 				if (auto cast = tryDirectToDirectCast(ctx, value, to, stmt))
@@ -247,6 +284,5 @@ namespace compiler::helios::code {
 			stmt->getStablePosition()
 		);
 		query::throwFailed();
-		CORE_UNREACHABLE();
 	}
 }
