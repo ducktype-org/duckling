@@ -90,6 +90,8 @@ public:
 		TESTER_ADD_TEST(testMutMethod);
 		TESTER_ADD_TEST(testInfixOperators);
 		TESTER_ADD_TEST(testSimpleExpand);
+		TESTER_ADD_TEST(testKeywordAsIdentifierName);
+		TESTER_ADD_TEST(testKeywordAsExpression);
 
 		// TESTER_ADD_TEST(testParsingHandler)
 	}
@@ -333,6 +335,70 @@ private:
 	void testMissingSemiErr() {
 		auto pst = prepare(path("snippets/missing_semicolon_err.duck"));
 		assertTrue(pst->getLogger()->errorCount() == 3, "Expected 3 errors");
+	}
+
+	void testKeywordAsIdentifierName() {
+		// A keyword in a declaration's name slot ends the statement window right before it, so
+		// the "expected an identifier" error must name the keyword, not the window boundary.
+		struct Case {
+			std::string_view code;
+			std::string_view needle;
+		};
+
+		constexpr std::array CASES = {
+			Case{ .code = "let fun = a + 1;", .needle = "but got: Keyword 'fun'." },
+			Case{ .code = "let if = 10;", .needle = "but got: Keyword 'if'." },
+			Case{ .code = "fun fun() = 1;", .needle = "but got: Keyword 'fun'." },
+			Case{ .code = "class fun {}", .needle = "but got: Keyword 'fun'." },
+			Case{ .code = "namespace fun {}", .needle = "but got: Keyword 'fun'." },
+		};
+		for (const Case& c: CASES) {
+			auto              pst = pst::ParsedPST<>::fromContents(c.code, pst::PSTType::Script);
+			std::stringstream ss;
+			pst->getLogger()->terminalPrint(ss);
+			const std::string rendered = ss.str();
+
+			assertTrue(
+				rendered.find(c.needle) != std::string::npos,
+				"expected `" + std::string(c.needle) + "` for `" + std::string(c.code) + "`, got:\n"
+					+ rendered
+			);
+			assertTrue(
+				rendered.find("the end of the statement") == std::string::npos,
+				"expected the keyword, not the statement boundary, for `" + std::string(c.code)
+					+ "`, got:\n" + rendered
+			);
+		}
+	}
+
+	void testKeywordAsExpression() {
+		// A statement keyword in a value slot also ends the window before it, so the expression
+		// is empty: the error must name the keyword. A truly empty value names the boundary.
+		struct Case {
+			std::string_view code;
+			std::string_view needle;
+		};
+
+		constexpr std::array CASES = {
+			Case{ .code   = "let a = fun + 1;",
+			      .needle = "Expected an expression here, but got: Keyword 'fun'." },
+			Case{ .code   = "let a = class;",
+			      .needle = "Expected an expression here, but got: Keyword 'class'." },
+			Case{ .code   = "let a = ;",
+			      .needle = "Expected an expression here, but got: the end of the statement." },
+		};
+		for (const Case& c: CASES) {
+			auto              pst = pst::ParsedPST<>::fromContents(c.code, pst::PSTType::Script);
+			std::stringstream ss;
+			pst->getLogger()->terminalPrint(ss);
+			const std::string rendered = ss.str();
+
+			assertTrue(
+				rendered.find(c.needle) != std::string::npos,
+				"expected `" + std::string(c.needle) + "` for `" + std::string(c.code) + "`, got:\n"
+					+ rendered
+			);
+		}
 	}
 
 	void testFunctionParameterVisitors() {

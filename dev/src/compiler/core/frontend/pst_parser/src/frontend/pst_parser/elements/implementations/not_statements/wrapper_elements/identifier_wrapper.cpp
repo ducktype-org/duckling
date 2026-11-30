@@ -16,7 +16,7 @@ namespace pst {
 
 		if (not good) {
 			state.logInt(base::makeBox<tpc::NoIdentifierError>(
-				state.getPosition(), state.ctokens().peek().describe()
+				state.getPosition(), state.ctokens().describe()
 			));
 		}
 

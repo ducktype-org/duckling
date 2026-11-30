@@ -8,6 +8,7 @@
 #include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/function.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/binary_operator.hpp>
@@ -238,10 +239,10 @@ private:
 				ASSERT_EQUAL(expected, simple_box);
 			}
 			{
-				auto simple_imm
-					= getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_IMM", root_scope);
-				auto expected = vtImm(i64_type);
-				ASSERT_EQUAL(expected, simple_imm);
+				auto simple_ref_mut
+					= getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_REF_MUT", root_scope);
+				auto expected = vt(i64_type).toRef();
+				ASSERT_EQUAL(expected, simple_ref_mut);
 			}
 			{
 				auto simple_variant
@@ -260,14 +261,8 @@ private:
 				ASSERT_EQUAL(expected, simple_tuple);
 			}
 			{
-				auto cmp_1 = getConstValueAs<bool>("CMP_1", root_scope);
-				ASSERT_EQUAL(cmp_1, true);
 				auto cmp_2 = getConstValueAs<bool>("CMP_2", root_scope);
 				ASSERT_EQUAL(cmp_2, true);
-				auto cmp_3 = getConstValueAs<bool>("CMP_3", root_scope);
-				ASSERT_EQUAL(cmp_3, true);
-				auto cmp_4 = getConstValueAs<bool>("CMP_4", root_scope);
-				ASSERT_EQUAL(cmp_4, true);
 			}
 		}
 
@@ -290,7 +285,7 @@ private:
 			}
 			{
 				auto d_type   = getConstValueAs<compiler::tsh::ValueType<>>("D", root_scope);
-				auto expected = vtImm(i32_type);
+				auto expected = vt(i32_type).toRef();
 				ASSERT_EQUAL(expected, d_type);
 			}
 			{
@@ -2540,6 +2535,7 @@ private:
 
 		const auto sub_root_scope_any = query::utils::withContextCompute([&](query::Context& ctx) {
 			const auto sub_module = compiler::frontend::getModuleRef(module)
+			                            ->as<compiler::frontend::StandardModuleTreeNode>()
 			                            ->getSubmoduleByName(base::StrID{ "sub" })
 			                            .unlock(ctx)
 			                            ->unlock(ctx)
@@ -3809,10 +3805,10 @@ private:
 		};
 
 		auto expect_generated = [&](SymID sym, Kind kind, OwnerKind owner_kind) {
-			const auto* method = std::get_if<Method>(&compiler::helios::getSymRef(sym)->other);
-			ASSERT_TRUE(method != nullptr);
-			ASSERT_TRUE(method->kind == kind);
-			ASSERT_TRUE(method->owner_type.getKind() == owner_kind);
+			const auto method = compiler::helios::getSymRef(sym)->getGeneratedDataOpt<Method>();
+			ASSERT_TRUE(method.has_value());
+			ASSERT_TRUE(method.value()->kind == kind);
+			ASSERT_TRUE(method.value()->owner_type.getKind() == owner_kind);
 		};
 
 		auto expect_returns = [&](SymID fn_sym, bool value) {
@@ -3868,7 +3864,7 @@ private:
 		// A user-defined `==` replaces the generated one in the type's interface.
 		const SymID custom_equal = operator_called_from(getChain("customEqual", root_scope).back());
 		ASSERT_TRUE(
-			not std::holds_alternative<Method>(compiler::helios::getSymRef(custom_equal)->other)
+			not compiler::helios::getSymRef(custom_equal)->getGeneratedDataOpt<Method>().has_value()
 		);
 		ASSERT_EQUAL(std::string("=="), compiler::helios::name(custom_equal).str());
 

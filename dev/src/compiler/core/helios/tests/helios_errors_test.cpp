@@ -237,10 +237,10 @@ private:
 				R"(fun a() = 'c' + 1i64;)",
 				{
 					"Call failed due to ambiguous overload resolution",
-					"type imm Function (imm u8, imm char) -> (imm char).",
+					"type imm (funptr(imm u8, imm char) -> imm char).",
 					"given argument type `char` cannot be converted to the expected type `imm "
 					"u8`.",
-					"type imm Function (imm char, imm u8) -> (imm char).",
+					"type imm (funptr(imm char, imm u8) -> imm char).",
 					"given argument type `i64` cannot be converted to the expected type `imm "
 					"u8`.",
 				},
@@ -505,6 +505,37 @@ private:
 				1
 			);
 
+			// A parameter is not declared by a statement, but it still gets a candidate note.
+			checkForErrorOnCompileModule(
+				R"(
+				fun bits(value: i32) -> i32 = value;
+				fun emit(bits: i32) -> i32 = bits(bits);
+			)",
+				{ "Found a combination of function and non-function callables",
+			      "Candidate defined here.",
+			      "Candidate defined here." },
+				1
+			);
+
+			// The generated `toString` has no PST element, so its note names it without a position.
+			checkForErrorOnCompileModule(
+				R"(
+				class D {
+					v: i64 = 1;
+					global fun toString(x: i64) -> i64 = x;
+				}
+				fun main() -> i64 = {
+					var d = D();
+					var s = d.toString();
+					return 0;
+				}
+			)",
+				{ "Found a combination of function and non-function callables",
+			      "Candidate defined here.",
+			      "Candidate `toString` has no source location." },
+				1
+			);
+
 			checkForErrorOnCompileModule(
 				R"(
 				# Test case: Ambiguous call due to multiple coercion matches
@@ -687,7 +718,7 @@ private:
 				class MyClass {
 					x:i64 = 0;
 
-					MyClass.copy(other: imm MyClass) = {
+					MyClass.copy(let other: MyClass) = {
 						return MyClass(1);
 					}
 				}
@@ -748,9 +779,28 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				class A {
-					y: imm i64 = 2;
+					let y: i64 = 2;
 					fun setY() = { y = 10; return; }
 				}
+			)",
+				{ "Left side of assignment can't be immutable." },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				fun f(let x: i64) = { x = 10; }
+			)",
+				{ "Left side of assignment can't be immutable." },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				fun f(v: i64 | bool) = match (v) {
+					case let i : i64 = { i = 10; };
+					case _ = {};
+				};
 			)",
 				{ "Left side of assignment can't be immutable." },
 				1
@@ -786,7 +836,7 @@ private:
 					arr["index"] = 1;
 				}
 			)",
-				{ "Type `slice char` cannot be converted to type `imm i64`." },
+				{ "Type `str` cannot be converted to type `imm i64`." },
 				1
 			);
 
@@ -918,7 +968,7 @@ private:
 					let v = if (a == 0) then A(1i64) else B(2i64);
 				}
 			)",
-				{ "the `then` branch is `Class A` and the `else` branch is `Class B`." },
+				{ "the `then` branch is `A` and the `else` branch is `B`." },
 				1
 			);
 		}
@@ -1021,7 +1071,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "Type `Class Outer` cannot be default initialized" },
+				{ "Type `Outer` cannot be default initialized" },
 				1
 			);
 
@@ -1034,7 +1084,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "Type `Class Inner[2]` cannot be default initialized" },
+				{ "Type `Inner[2]` cannot be default initialized" },
 				1
 			);
 
@@ -1061,7 +1111,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "Type `Tuple(Class Inner, i64)` cannot be default initialized" },
+				{ "Type `(Inner, i64)` cannot be default initialized" },
 				1
 			);
 		}
@@ -1215,7 +1265,7 @@ private:
 					"fun main(v: box (Holder | f32)) -> i64 = "
 					"{ var r: i64 = match (v) { case _ = 0i64; }; return r; }"
 				),
-				{ "`match` cannot look through a box. Got `box Variant (Class Holder, f32)`." },
+				{ "`match` cannot look through a box. Got `box (Holder | f32)`." },
 				1
 			);
 
@@ -1242,23 +1292,22 @@ private:
 			// The subject is only borrowed, so an owning payload cannot be bound by value.
 			check_ref_match_error(
 				"match (v) { case x : Holder = 1i64; case _ = 0i64; };",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class Holder` "
-			      "out of `ref Class Holder`" }
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `Holder` "
+			      "out of `ref Holder`" }
 			);
 
 			// Matching by value takes the variant's ownership, so it has to be given up
 			// explicitly.
 			check_owning_match_error(
 				"match (v) { case x : Holder = 1i64; case y : f32 = 0i64; };",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Variant (Class "
-			      "Holder, f32)`" }
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `Holder | f32`" }
 			);
 
 			// The payload is moved out of the variant and into the case, so a case of an owning
 			// match cannot borrow it.
 			check_owning_match_error(
 				"match (move v) { case x : ref Holder = 1i64; case y : f32 = 0i64; };",
-				{ "Failed to find the alternative of the variant for `ref Class Holder`",
+				{ "Failed to find the alternative of the variant for `ref Holder`",
 			      "The type has to match exactly the variant alternative." }
 			);
 
@@ -1267,7 +1316,7 @@ private:
 				"match (move v) { case _ = 0i64; };",
 				{ "A bare `case _` binds nothing, so the payload it covers would never be "
 			      "destroyed, "
-			      "and the alternative `Class Holder` it covers has a destructor." }
+			      "and the alternative `Holder` it covers has a destructor." }
 			);
 
 			// Every case yields the match's value, so they all have to agree on its type, and
@@ -1355,7 +1404,7 @@ private:
 					arr["index"] = 1;
 				}
 			)",
-				{ "Type `slice char` cannot be converted to type `imm i64`." },
+				{ "Type `str` cannot be converted to type `imm i64`." },
 				1
 			);
 
@@ -1372,7 +1421,7 @@ private:
 				R"(
 				const ARR = [42, "is the answer"];
 			)",
-				{ "Invalid array element type. Expected `i32`, but got `slice char`. "
+				{ "Invalid array element type. Expected `i32`, but got `str`. "
 			      "All array elements must be of the same type." },
 				1
 			);
@@ -1443,7 +1492,7 @@ private:
 					return 0;
 				};
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
 			);
 
@@ -1459,7 +1508,7 @@ private:
 					return 0;
 				};
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class T`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `T`" },
 				1
 			);
 
@@ -1475,7 +1524,7 @@ private:
 				    return 0;
 				}
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
 			);
 
@@ -1492,7 +1541,7 @@ private:
 				    return 0;
 				}
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
 			);
 
@@ -1507,7 +1556,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
 			);
 
@@ -1522,7 +1571,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
 			);
 
@@ -1908,9 +1957,7 @@ private:
 			R"(fun main() = { return; })", { "return` without a value", "i64" }, 1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun main() = { return "bad"; })",
-			{ "slice char", "cannot be converted to type `i64`" },
-			1
+			R"(fun main() = { return "bad"; })", { "str", "cannot be converted to type `i64`" }, 1
 		);
 	}
 
@@ -1918,8 +1965,8 @@ private:
 		checkForErrorOnCompileModule(
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
 			fun main() -> i64 = { let f: funptr(i64) -> i64 = add; return 0; } )",
-			{ "Type `Function (i64, i64) -> (i64)` cannot be converted to type `imm Function "
-		      "(i64) -> (i64)`." },
+			{ "Type `funptr(i64, i64) -> i64` cannot be converted to type `imm (funptr(i64) -> "
+		      "i64)`." },
 			1
 		);
 
@@ -1967,8 +2014,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"( fun inc(x: i64) -> i64 = x + 1;
 			fun main() -> i64 = { let f: (i64) -> i64 = inc; return 0; } )",
-			{ "Type `Function (i64) -> (i64)` cannot be converted to type `imm (i64) -> "
-		      "(i64)`." },
+			{ "Type `funptr(i64) -> i64` cannot be converted to type `imm ((i64) -> i64)`." },
 			1
 		);
 
@@ -1996,7 +2042,7 @@ private:
 
 	void testCopyabilityErrors() {
 		const std::string_view msg
-			= "Cannot implicitly copy a value of non-trivially-copyable type `Class L`";
+			= "Cannot implicitly copy a value of non-trivially-copyable type `L`";
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
@@ -2094,7 +2140,7 @@ private:
 				return 0;
 			} )",
 			{ "Cannot implicitly copy a value of non-trivially-copyable type "
-		      "`Tuple(i32, Class L)`" },
+		      "`(i32, L)`" },
 			1
 		);
 	}
@@ -2106,15 +2152,15 @@ private:
 		// ============================ Explicit copy or move ============================
 		{
 			constexpr std::string_view BY_VALUE
-				= "Cannot implicitly copy a value of non-trivially-copyable type `Class L`. Use "
+				= "Cannot implicitly copy a value of non-trivially-copyable type `L`. Use "
 				  "`copy` to copy it or `move` to move it.";
 			constexpr std::string_view OUT_OF_REF
-				= "Cannot implicitly copy a value of non-trivially-copyable type `Class L` out of "
-				  "`ref Class L`. Use `copy` to copy it out, `move` cannot move a value out of a "
+				= "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
+				  "`ref L`. Use `copy` to copy it out, `move` cannot move a value out of a "
 				  "reference.";
 			constexpr std::string_view OUT_OF_BOX
-				= "Cannot implicitly copy a value of non-trivially-copyable type `Class L` out of "
-				  "`box Class L`. Use `copy` to copy it out, `move` cannot move a value out of a "
+				= "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
+				  "`box L`. Use `copy` to copy it out, `move` cannot move a value out of a "
 				  "reference.";
 
 			checkForErrorOnCompileModule(
@@ -2204,8 +2250,8 @@ private:
 		// ============================ Ambiguous variant packing ============================
 		{
 			constexpr std::string_view AMBIGUOUS
-				= "A value of type `u8` fits equally well into many alternatives of `Variant (u16, "
-				  "u32)`: `u16`, `u32`.";
+				= "A value of type `u8` fits equally well into many alternatives of `u16 | u32`: "
+				  "`u16`, `u32`.";
 
 			checkForErrorOnCompileModule(
 				R"( fun main() -> i64 = {
@@ -2261,8 +2307,8 @@ private:
 				var b: L = o.value();
 				return 0;
 			} )",
-			{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L` out of "
-		      "`ref Class L`" },
+			{ "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
+		      "`ref L`" },
 			1
 		);
 
@@ -2274,9 +2320,8 @@ private:
 				return 0;
 			} )",
 			{ "Call failed due to ambiguous overload resolution",
-		      "Cannot implicitly copy a value of non-trivially-copyable type `?Class L`",
-		      "The given argument type `Class L` cannot be converted to the expected type `ref "
-		      "Class L`" },
+		      "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
+		      "The given argument type `L` cannot be converted to the expected type `ref L`" },
 			1
 		);
 	}
@@ -2346,7 +2391,7 @@ private:
 			R"(
 				expand 1;
 			)",
-			{ "i32", "cannot be converted to any of the accepted types", "slice char", "String" },
+			{ "i32", "cannot be converted to any of the accepted types", "str", "String" },
 			1
 		);
 
@@ -3278,6 +3323,42 @@ private:
                 }
             )",
 			{ "Symbol 'y' is already defined.", "Symbol 'x' is already defined." },
+			2
+		);
+
+		// Duplicated destructor.
+		checkForErrorOnCompileModule(
+			R"(
+                class D {
+                    v: i64 = 1;
+                    D.destroy() = { }
+                    D.destroy() = { }
+                }
+                fun main() -> i64 = {
+                    var d = D();
+                    return 0;
+                }
+            )",
+			{ "Symbol 'destroy' is already defined.", "Previous declaration here." },
+			1
+		);
+
+		// Every duplicated special member is reported, not only the first one.
+		checkForErrorOnCompileModule(
+			R"(
+                class D {
+                    v: i64 = 1;
+                    D.copy(other: ref D) = { }
+                    D.copy(other: ref D) = { }
+                    fun toString() -> String = "a";
+                    fun toString() -> String = "b";
+                }
+                fun main() -> i64 = {
+                    var d = D();
+                    return 0;
+                }
+            )",
+			{ "Symbol 'copy' is already defined.", "Symbol 'toString' is already defined." },
 			2
 		);
 	}
