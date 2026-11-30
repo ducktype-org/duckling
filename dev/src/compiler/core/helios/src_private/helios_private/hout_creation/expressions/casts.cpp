@@ -23,8 +23,10 @@ namespace compiler::helios::code {
 		using tsh::Kind;
 		using tsh::ReferenceKind;
 
-		/// The result of one cast layer: the converted expression, or empty when the layer has no
-		/// rule for the cast. A layer moves from its `value` only when it returns a result.
+		/**
+		 * @brief The result of one cast layer: the converted expression, or empty when the layer
+		 * has no rule for the cast. A layer moves from its `value` only when it returns a result.
+		 */
 		using CastResult = base::Optional<Box<Expr>>;
 
 		/**
@@ -43,24 +45,26 @@ namespace compiler::helios::code {
 			}
 		}
 
-		/// One allowed pointer cast. The target side is always a `Direct` value.
+		/** @brief One allowed pointer cast. The target side is always a `Direct` value. */
 		struct CastPattern {
-			/// The cast must have this reference kind on the source side.
+			/** The cast must have this reference kind on the source side. */
 			tsh::ReferenceKind from_ref_kind;
-			/// If specified, the cast must have this kind on the source side. If not
-			/// specified, any kind matches.
+			/** If specified, the cast must have this kind on the source side. If not specified,
+			 * any kind matches. */
 			base::Optional<tsh::Kind> from_kind;
-			/// The cast must have this kind on the target side.
+			/** The cast must have this kind on the target side. */
 			tsh::Kind to_kind;
-			/// If true, the cast is only valid if the symbol pointee types are the same.
+			/** If true, the source and the target must point to the same type. The source may be
+			 * a `ref`/`box` (it points to the value it refers to) or a pointer; the target is
+			 * always a pointer. */
 			bool same_pointee_type;
 		};
 
-		/// Checks whether any of @p patterns allows the cast from @p from to @p to.
+		/** @brief Checks whether any of @p patterns allows the cast from @p from to @p to. */
 		bool matchesAny(
 			const std::vector<CastPattern>& patterns,
-			const tsh::ValueType<>&        from,
-			const tsh::ValueType<>&        to
+			const tsh::ValueType<>&         from,
+			const tsh::ValueType<>&         to
 		) {
 			if (to.getRefKind() != ReferenceKind::Direct) return false;
 			return std::ranges::any_of(patterns, [&](const CastPattern& pattern) {
@@ -81,10 +85,10 @@ namespace compiler::helios::code {
 		 *
 		 * The value behind the reference is never read. Returns empty when no rule applies.
 		 */
-		CastResult tryReferenceCast(
+		CastResult tryReferenceToPointerCast(
 			query::Context&                        ctx,
 			Box<Expr>&                             value,
-			const tsh::ValueType<>&               to,
+			const tsh::ValueType<>&                to,
 			pst::Access<pst::expr::BinaryOperator> stmt
 		) {
 			static const std::vector<CastPattern> reference_casts = {
@@ -115,10 +119,10 @@ namespace compiler::helios::code {
 		 * `castAs` also applies these to the value read out of a `ref`/`box`. Returns empty when
 		 * no rule applies.
 		 */
-		CastResult tryValueCast(
+		CastResult tryDirectToDirectCast(
 			query::Context&                        ctx,
 			Box<Expr>&                             value,
-			const tsh::ValueType<>&               to,
+			const tsh::ValueType<>&                to,
 			pst::Access<pst::expr::BinaryOperator> stmt
 		) {
 			static const std::vector<CastPattern> pointer_casts = {
@@ -216,17 +220,19 @@ namespace compiler::helios::code {
 		// written for exactly one kind of source and says nothing about the others.
 		switch (from.getRefKind()) {
 		case ReferenceKind::Direct:
-			if (auto cast = tryValueCast(ctx, value, to, stmt)) return std::move(*cast);
+			if (auto cast = tryDirectToDirectCast(ctx, value, to, stmt)) return std::move(*cast);
 			break;
 		case ReferenceKind::Ref:
 		case ReferenceKind::Box:
 			// A cast of the reference itself (`ref T as ptr T`) keeps its meaning...
-			if (auto cast = tryReferenceCast(ctx, value, to, stmt)) return std::move(*cast);
+			if (auto cast = tryReferenceToPointerCast(ctx, value, to, stmt))
+				return std::move(*cast);
 			// ...otherwise a `ref`/`box` casts to a plain value like the value it points to:
-			// the value is read once, then only the value casts apply to it.
+			// the value is read once, then only the direct-to-direct casts apply to it.
 			if (to.getRefKind() == ReferenceKind::Direct) {
 				value = makeBox<DerefExpr>(ctx, pstOrigin(stmt), std::move(value));
-				if (auto cast = tryValueCast(ctx, value, to, stmt)) return std::move(*cast);
+				if (auto cast = tryDirectToDirectCast(ctx, value, to, stmt))
+					return std::move(*cast);
 			}
 			break;
 		}
