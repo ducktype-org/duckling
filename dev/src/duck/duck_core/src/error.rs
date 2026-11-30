@@ -559,10 +559,8 @@ pub fn add_path_hint_for_a_missing_binary(mut error: QuackError, binary_name: &s
         && io_err.kind() == io::ErrorKind::NotFound
     {
         error.add_hint(format!("try adding `{binary_name}` to the `$PATH`"));
-        error
-    } else {
-        error
     }
+    error
 }
 
 #[cfg(test)]
