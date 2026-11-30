@@ -75,6 +75,42 @@ fun earlyReturnOwning(x: i64) -> String = {
 	return s;
 }
 
+# ===== Block expressions outside of a function body =====
+# Allowed in globals, consts, fields and default arguments, while control flow stays inside.
+
+let global_sum: i64 = {
+	var sum: i64 = 0i64;
+	var i: i64 = 0i64;
+	while (true) {
+		i = i + 1i64;
+		if (i > 5i64) break;
+		if (i == 2i64) continue;
+		sum = sum + i;
+	}
+	sum
+};
+
+let global_text: String = {
+	var text: String = "abc".toString();
+	move text
+};
+
+const CONST_VALUE: i64 = {
+	let half: i64 = 21i64;
+	half * 2i64
+};
+
+# A default argument is copied into every call, so each call has its own locals.
+fun withDefault(text: String = {var start: String = "xyz".toString(); move start}) -> i64
+	= text.length();
+
+class Counter {
+	count: i64 = {
+		var total: i64 = 4i64;
+		total
+	};
+}
+
 fun main() -> i64 = {
 	if (firstSquareAbove(10i64) != 4i64) return 1i64;
 	if (breakNamedFromBlock() != 4i64) return 2i64;
@@ -84,5 +120,10 @@ fun main() -> i64 = {
 	if (earlyReturn(3i64) != 7i64) return 6i64;
 	if (earlyReturnOwning(-1i64).length() != 3i64) return 7i64;
 	if (earlyReturnOwning(1i64).length() != 3i64) return 8i64;
+	if (global_sum != 13i64) return 9i64;
+	if (global_text.length() != 3i64) return 10i64;
+	if (CONST_VALUE != 42i64) return 11i64;
+	if (withDefault() + withDefault() != 6i64) return 12i64;
+	if (Counter().count + Counter().count != 8i64) return 13i64;
 	return 0i64;
 }

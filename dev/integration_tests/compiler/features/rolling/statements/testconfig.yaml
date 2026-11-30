@@ -7,18 +7,7 @@ Tests:
         Output:
           String: "42\n42\n42\n"
         ExitCode: 0
-  block_expressions: # leaving a block expression with `break`, `continue` and `return`
-    Cases:
-      all:
-        Output:
-          String: ""
-        ExitCode: 0
-      llvm_valgrind:
-        Output:
-          String: ""
-        ExitCode: 0
-
-  block_expressions_in_initializers: # block expressions in globals, consts, fields and default arguments
+  block_expressions: # leaving a block expression with `break`, `continue` and `return`; block expressions in initializers
     Cases:
       all:
         Output:
