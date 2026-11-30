@@ -250,9 +250,9 @@ namespace pst {
 		PSTAutomatic& one(tpc::Identifier* result) {
 			PST_AUTOMATIC_SKIP(*this);
 			if (!state.ctokens().peek().isIdentifier()) {
-				state.logInt(makeBox<tpc::NoIdentifierError>(
-					state.getPosition(), state.ctokens().peek().describe()
-				));
+				state.logInt(
+					makeBox<tpc::NoIdentifierError>(state.getPosition(), state.ctokens().describe())
+				);
 				result->value = base::StrID("<error>");
 				return *this;
 			}

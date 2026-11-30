@@ -8,6 +8,7 @@
 #include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/function.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/binary_operator.hpp>
@@ -2540,6 +2541,7 @@ private:
 
 		const auto sub_root_scope_any = query::utils::withContextCompute([&](query::Context& ctx) {
 			const auto sub_module = compiler::frontend::getModuleRef(module)
+			                            ->as<compiler::frontend::StandardModuleTreeNode>()
 			                            ->getSubmoduleByName(base::StrID{ "sub" })
 			                            .unlock(ctx)
 			                            ->unlock(ctx)
@@ -2624,7 +2626,7 @@ private:
 			= foo_class_info.declared_interface.getMethodsView()
 		    | std::views::transform([](const auto& method) { return method.getSymbol(); })
 		    | std::ranges::to<std::vector>();
-		ASSERT_EQUAL(3, foo_methods.size());
+		ASSERT_EQUAL(5, foo_methods.size());
 
 		auto find_method = [&](std::string_view name) {
 			for (const auto& method: foo_methods)
@@ -2636,6 +2638,8 @@ private:
 		const auto infix_method  = mangle({ .symbol_key = find_method("+*") });
 		const auto prefix_method = mangle({ .symbol_key = find_method("-*") });
 		const auto suffix_method = mangle({ .symbol_key = find_method("++") });
+		const auto round_method  = mangle({ .symbol_key = find_method("()") });
+		const auto square_method = mangle({ .symbol_key = find_method("[]") });
 
 		ASSERT_EQUAL("_Q_M18mangling_operatorsGOi4plmlFiqiqiqE1a1bE", infix_free.str());
 		ASSERT_EQUAL("_Q_M18mangling_operatorsGOp4mimlFiqiqE1aE", prefix_free.str());
@@ -2652,6 +2656,14 @@ private:
 		ASSERT_EQUAL(
 			"_Q_M18mangling_operatorsN3FooOs4plplEFiqR_Q_CM18mangling_operatorsG3FooE4selfE",
 			suffix_method.str()
+		);
+		ASSERT_EQUAL(
+			"_Q_M18mangling_operatorsN3FooOb4lprpEFiqR_Q_CM18mangling_operatorsG3FooiqE4self1aE",
+			round_method.str()
+		);
+		ASSERT_EQUAL(
+			"_Q_M18mangling_operatorsN3FooOb4lsrsEFiqR_Q_CM18mangling_operatorsG3FooiqE4self1aE",
+			square_method.str()
 		);
 	}
 
@@ -3764,10 +3776,10 @@ private:
 		};
 
 		auto expect_generated = [&](SymID sym, Kind kind, OwnerKind owner_kind) {
-			const auto* method = std::get_if<Method>(&compiler::helios::getSymRef(sym)->other);
-			ASSERT_TRUE(method != nullptr);
-			ASSERT_TRUE(method->kind == kind);
-			ASSERT_TRUE(method->owner_type.getKind() == owner_kind);
+			const auto method = compiler::helios::getSymRef(sym)->getGeneratedDataOpt<Method>();
+			ASSERT_TRUE(method.has_value());
+			ASSERT_TRUE(method.value()->kind == kind);
+			ASSERT_TRUE(method.value()->owner_type.getKind() == owner_kind);
 		};
 
 		auto expect_returns = [&](SymID fn_sym, bool value) {
@@ -3823,7 +3835,7 @@ private:
 		// A user-defined `==` replaces the generated one in the type's interface.
 		const SymID custom_equal = operator_called_from(getChain("customEqual", root_scope).back());
 		ASSERT_TRUE(
-			not std::holds_alternative<Method>(compiler::helios::getSymRef(custom_equal)->other)
+			not compiler::helios::getSymRef(custom_equal)->getGeneratedDataOpt<Method>().has_value()
 		);
 		ASSERT_EQUAL(std::string("=="), compiler::helios::name(custom_equal).str());
 
