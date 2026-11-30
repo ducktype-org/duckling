@@ -78,8 +78,8 @@ namespace compiler::helios::code {
 		 */
 		bool matchesAny(
 			const std::vector<CastPattern>& patterns,
-			const tsh::ValueType<>&      from,
-			const tsh::ValueType<>&      to
+			const tsh::ValueType<>&         from,
+			const tsh::ValueType<>&         to
 		) {
 			if (to.getRefKind() != ReferenceKind::Direct) return false;
 			return std::ranges::any_of(patterns, [&](const CastPattern& pattern) {
