@@ -264,7 +264,7 @@ namespace compiler::helios::code {
 			// A cast of the reference itself (e.g. `ref T as ptr T`).
 			if (auto cast = tryReferenceToPointerCast(ctx, value, to, stmt))
 				return std::move(*cast);
-			
+
 			// Otherwise, we try to cast the value pointed to by the `ref`/`box` to a direct type.
 			if (to.getRefKind() == ReferenceKind::Direct) {
 				value = makeBox<DerefExpr>(ctx, pstOrigin(stmt), std::move(value));
