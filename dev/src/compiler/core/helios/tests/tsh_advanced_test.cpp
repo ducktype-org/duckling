@@ -104,8 +104,7 @@ private:
 
 		withContextDo([&](query::Context& ctx) {
 			auto get_type = [&](const compiler::helios::SymID sym_id) {
-				return ValueType<>::withDefaultsMut(ctx.query<compiler::tsh::QueryClassType>(sym_id)
-				);
+				return ValueType<>::direct(ctx.query<compiler::tsh::QueryClassType>(sym_id));
 			};
 
 			auto assert_flags = [&](const ValueType<>& type,
@@ -179,6 +178,7 @@ private:
 		withContextDo([&](query::Context& ctx) {
 			const AbstractType type = ctx.query<compiler::helios::QueryTypeOfSymbol>(template_sym)
 			                              ->valueOrPanicMsg("Not expecting an ERROR here...")
+			                              .getValueType()
 			                              .getType();
 
 			assertTrue(
@@ -310,14 +310,13 @@ private:
 
 		checkSourceName("i64", "i64");
 		checkSourceName("str", "str");
-		checkSourceName("slice imm char", "slice imm char");
 		checkSourceName("ptr Types.Inner", "ptr Types.Inner", TYPES_NS);
 		checkSourceName("manyptr i64", "manyptr i64");
 		checkSourceName("cptr i64", "cptr i64");
 		checkSourceName("(ptr i64)[3]", "(ptr i64)[3]");
 		checkSourceName("ptr (i64[3])", "ptr i64[3]");
 		checkSourceName("i64[3][2]", "i64[3][2]");
-		checkSourceName("(imm i64)[3][2]", "(imm i64)[3][2]");
+		checkSourceName("(ptr i64)[3][2]", "(ptr i64)[3][2]");
 		checkSourceName("(i64 | bool)[3]", "(bool | i64)[3]");
 		checkSourceName("(i64, bool)", "(i64, bool)");
 		checkSourceName("i64 | bool", "bool | i64");
@@ -326,7 +325,7 @@ private:
 		checkSourceName("funptr() -> i64", "funptr() -> i64");
 		checkSourceName("(i64) -> bool | i64", "(i64) -> bool | i64");
 		checkSourceName("(i64 | bool) -> i64", "(bool | i64) -> i64");
-		checkSourceName("(imm i64) -> ptr i64", "(imm i64) -> ptr i64");
+		checkSourceName("(ptr i64) -> ptr i64", "(ptr i64) -> ptr i64");
 		checkSourceName("(i64) -> (i64) -> bool", "(i64) -> (i64) -> bool");
 		checkSourceName("((i64) -> bool) -> i64", "((i64) -> bool) -> i64");
 		checkSourceName("ptr ((i64) -> bool)", "ptr ((i64) -> bool)");
@@ -426,17 +425,14 @@ private:
 						signedness == IntegralAbstractType::Signedness::Signed ? "i" : "u", bits
 					);
 					ASSERT_EQUAL(expected, integral.sourceTypeName(ctx));
-					ASSERT_EQUAL(
-						expected, ValueType<>::withDefaultsMut(integral).sourceTypeName(ctx)
-					);
+					ASSERT_EQUAL(expected, ValueType<>::direct(integral).sourceTypeName(ctx));
 				}
 			}
 			for (const auto bits: { 16u, 32u, 64u, 80u, 128u }) {
 				const auto floating = getFloatType(ctx, bits);
 				ASSERT_EQUAL(base::strConcat("f", bits), floating.sourceTypeName(ctx));
 				ASSERT_EQUAL(
-					base::strConcat("f", bits),
-					ValueType<>::withDefaultsMut(floating).sourceTypeName(ctx)
+					base::strConcat("f", bits), ValueType<>::direct(floating).sourceTypeName(ctx)
 				);
 			}
 			ASSERT_EQUAL(std::string("()"), getUnitType().sourceTypeName(ctx));
@@ -444,7 +440,7 @@ private:
 			ASSERT_EQUAL(std::string("bool"), getBoolType().sourceTypeName(ctx));
 			ASSERT_EQUAL(std::string("char"), getCharType().sourceTypeName(ctx));
 			const KeyFor_QueryTupleType single_tuple_key{
-				.components = { ValueType<>::withDefaultsMut(i64_type) },
+				.components = { ValueType<>::direct(i64_type) },
 			};
 			const auto single_tuple = ctx.query<QueryTupleType>(single_tuple_key);
 			assertEqual(
@@ -459,23 +455,6 @@ private:
 				"AbstractType should expose the source-level type name too"
 			);
 
-			const ValueType<> qualified_type(
-				i64_type,
-				ReferenceKind::Ref,
-				Mutability::Immutable,
-				Leakage::Leaking,
-				Uniqueness::Unique
-			);
-			assertEqual(
-				std::string("unique leaking imm ref i64"),
-				qualified_type.sourceTypeName(ctx),
-				"ValueType qualifiers should use the same order as toString"
-			);
-			assertEqual(
-				std::string("unique leaking ref i64"),
-				qualified_type.withMutability(Mutability::Mutable).sourceTypeName(ctx),
-				"Mutable ValueTypes should omit the imm qualifier"
-			);
 
 			assertEqual(
 				std::string("void"),
@@ -489,8 +468,8 @@ private:
 			);
 
 			const auto function_type = ctx.query<QueryFunctionType>({
-				.parameter_types = { ValueType<>::withDefaultsMut(i64_type) },
-				.result_type     = ValueType<>::withDefaultsMut(getBoolType()),
+				.parameter_types = { ValueType<>::direct(i64_type) },
+				.result_type     = ValueType<>::direct(getBoolType()),
 			});
 			assertEqual(
 				std::string("funptr(i64) -> bool"),
@@ -499,13 +478,13 @@ private:
 			);
 			const auto variant_type = ctx.query<QueryVariantType>({
 				.underlying_types = {
-					ValueType<>::withDefaultsMut(i64_type),
-					ValueType<>::withDefaultsMut(getBoolType()),
+					ValueType<>::direct(i64_type),
+					ValueType<>::direct(getBoolType()),
 				},
 			});
 			const auto composite_function_type = ctx.query<QueryFunctionType>({
 				.parameter_types = { person_type },
-				.result_type     = ValueType<>::withDefaultsMut(variant_type),
+				.result_type     = ValueType<>::direct(variant_type),
 			});
 			assertEqual(
 				std::string("funptr(Person) -> bool | i64"),
@@ -524,7 +503,7 @@ private:
 	) {
 		const auto package_id  = base::StrID(base::generateRandomString(32));
 		const auto make_module = [&](std::string_view name, std::string_view contents) {
-			auto builder = compiler::frontend::ModuleTreeBuilder::create();
+			auto builder = compiler::frontend::StandardModuleTreeBuilder::create();
 			builder->setPackageID(package_id);
 			builder->setName(base::StrID(name));
 			builder->setMainSourceFile(fs::FileManager::createRandomVirtualFile(contents, ".dk"));

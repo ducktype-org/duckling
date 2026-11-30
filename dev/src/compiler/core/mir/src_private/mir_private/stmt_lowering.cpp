@@ -12,6 +12,7 @@
 #include <helios/hout/visitors.hpp>
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <helios/utils/hout_walker_generic.hpp>
 #include <mir/mir_lowering/errors.hpp>
 #include <mir/mir_structure/mir_local_ref.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
@@ -137,7 +138,9 @@ namespace compiler::mir {
 		) const {
 			if (position.has_value())
 				function.getContext().log<ReturnTypeMismatchError>(
-					position.value(), given_type, function.getResultType().toString()
+					position.value(),
+					given_type,
+					function.getResultType().sourceTypeName(function.getContext())
 				);
 			query::throwFailed();
 		}
@@ -145,7 +148,7 @@ namespace compiler::mir {
 		void visitReturnStmt(const hc::ReturnStmt& stmt) override {
 			const auto value_type = stmt.value->expression_type.getValueType();
 			if (!returnTypeMatches(value_type, function.getResultType()))
-				failReturnType(stmt.getPosition(), value_type.toString());
+				failReturnType(stmt.getPosition(), value_type.sourceTypeName(function.getContext()));
 
 			auto return_block = function.newBlock("return");
 			auto return_scope = function.newScope(parent_scope);
@@ -192,7 +195,7 @@ namespace compiler::mir {
 		}
 
 		void visitVoidReturnStmt(const hc::VoidReturnStmt& stmt) override {
-			const auto unit = tsh::ValueType<>::withDefaults(tsh::getUnitType());
+			const auto unit = tsh::ValueType<>::direct(tsh::getUnitType());
 			if (!returnTypeMatches(unit, function.getResultType()))
 				failReturnType(stmt.getPosition(), "()");
 
@@ -210,6 +213,39 @@ namespace compiler::mir {
 
 			std::ignore = expr_result.getResult(function);
 			output({ expr_result.begin });
+		}
+
+		/**
+		 * @brief Local helper function. Given lowered condition expression (e.g. if statement
+		 * condition), return the value, a MIR branch operation should check.
+		 *
+		 * Fills @p hole with the instruction that stores the condition result, or with a `Nop`.
+		 * - A constant or a global is returned as it is, and @p hole gets a `Nop`.
+		 * - Anything else is stored in a new condition temporary, and the temporary is returned
+		 * (condition result must be stored in special temporary value so we can use it after the
+		 * actual condition result is destroyed).
+		 */
+		MIRValue lowerConditionValue(
+			ExprLowerRes& condition, BlockBuilder::InstructionHole& hole, ScopeRef condition_scope
+		) {
+			auto stored_value = condition.getResultIfStored();
+			if (stored_value.has_value() && !stored_value->isLocal()) {
+				hole.fillNop(condition_scope);
+				return std::move(stored_value.value());
+			}
+
+			// Condition result must be stored in special temporary value, so we can use it
+			// after the actual condition result is destroyed. Create extra temporary and assign
+			// to it in-place or with extra move.
+			const MIRPlace condition_tmp(MIRLocalRef(function.addConditionTmp(condition_scope)));
+			condition.storeResultInGivenPlace(
+				condition_tmp,
+				hole,
+				{ flagConstruct(condition_tmp.getBase<MIRLocalRef>()) },
+				condition_scope,
+				{}
+			);
+			return condition_tmp;
 		}
 
 		void visitIfStmt(const hc::IfStmt& stmt) override {
@@ -247,34 +283,14 @@ namespace compiler::mir {
 				= lowerCodeBlock(stmt.then_body, then_block, function, then_scope, branch_targets)
 			          .begin;
 
-			auto possible_condition_res = lowered_condition.getResultIfStored();
-
-			if (possible_condition_res.has_value() && !possible_condition_res->isLocal()) {
-				get_condition_return.fillNop(condition_scope);
-
-			} else {
-				// Condition result must be stored in special temporary value, so we can use it
-				// after the actual condition result is destroyed. Create extra temporary and assign
-				// to it in-place or with extra move.
-				possible_condition_res = function.addConditionTmp(condition_scope);
-
-				lowered_condition.storeResultInGivenPlace(
-					possible_condition_res->get<MIRPlace>(),
-					get_condition_return,
-					{
-						flagConstruct(possible_condition_res->get<MIRPlace>().getBase<MIRLocalRef>()
-				        ),
-					},
-					condition_scope,
-					{}
-				);
-			}
+			auto condition_value
+				= lowerConditionValue(lowered_condition, get_condition_return, condition_scope);
 
 			condition_block->setTerminator(Instruction{
 				Operation::Branch,
 				{},
 				{
-					*possible_condition_res,
+					std::move(condition_value),
 					then_body->getID(),
 					else_body->getID(),
 				},
@@ -345,28 +361,14 @@ namespace compiler::mir {
 				{ Operation::Jump, {}, { expr_result.begin->getID() }, {}, parent_scope }
 			);
 
-			auto possible_result = expr_result.getResultIfStored();
-
-			if (possible_result.has_value() and !possible_result->isLocal()) {
-				get_condition_return.fillNop(condition_scope);
-
-			} else {
-				possible_result = function.addConditionTmp(condition_scope);
-
-				expr_result.storeResultInGivenPlace(
-					possible_result->get<MIRPlace>(),
-					get_condition_return,
-					{ flagConstruct(possible_result->get<MIRPlace>().getBase<MIRLocalRef>()) },
-					condition_scope,
-					{}
-				);
-			}
+			auto condition_value
+				= lowerConditionValue(expr_result, get_condition_return, condition_scope);
 
 			condition_continuation_block->setTerminator({
 				Operation::Branch,
 				{},
 				{
-					possible_result.value(),
+					std::move(condition_value),
 					loop_body.begin->getID(),
 					continuation->getID(),
 				},
@@ -416,14 +418,7 @@ namespace compiler::mir {
 		}
 
 		void visitVariableStmt(const hc::VariableStmt& stmt) override {
-			auto optional_local = function.findLocal(stmt.helios_symbol);
-
-			CORE_ASSERT(
-				optional_local.has_value(),
-				"Variable statement refers to local variable that is not defined in the function."
-			);
-
-			auto local = optional_local.value();
+			auto local = function.getLocal(stmt.helios_symbol);
 			// we set the lifetime scope of the local variable here
 			// since we only know it here:
 			local->setLifetimeScope(parent_scope);
@@ -589,6 +584,27 @@ namespace compiler::mir {
 		ScopeRef                  parent_scope,
 		const ControlFlowTargets& targets
 	) {
+		return lowerCodeBlock(
+			code_block, [continuation] { return continuation; }, function, parent_scope, targets
+		);
+	}
+
+	StmtLowerRes lowerCodeBlock(
+		const hc::CodeBlock&                    code_block,
+		const std::function<BlockBuilderRef()>& lower_tail,
+		FunctionBuilder&                        function,
+		ScopeRef                                parent_scope,
+		const ControlFlowTargets&               targets
+	) {
+		auto frame   = function.openLocalFrame();
+		auto declare = [&function]<typename Node>(const Node& node) {
+			if constexpr (std::same_as<Node, hc::VariableStmt>)
+				function.addLocal(node.helios_symbol);
+			return false;
+		};
+		hc::HoutTreeWalker(declare).walkBlock(code_block);
+
+		auto         continuation = lower_tail();
 		StmtLowerRes last_result{ continuation };
 
 		for (auto& stmt: code_block.statements | std::views::reverse) {

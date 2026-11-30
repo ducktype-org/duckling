@@ -70,6 +70,7 @@ public:
 		TESTER_ADD_TEST(lazyBooleanShortCircuitTest);
 		TESTER_ADD_TEST(functionPointerTest);
 		TESTER_ADD_TEST(lazyBooleanChainsTest);
+		TESTER_ADD_TEST(blockExprOutsideFunctionBodyTest);
 	}
 
 protected:
@@ -1017,10 +1018,6 @@ private:
 					check_meta_function(fun, MK::CreateManyPtr, 1);
 				} else if (fun->declaration->original_name.str() == "createSlice") {
 					check_meta_function(fun, MK::CreateSlice, 1);
-				} else if (fun->declaration->original_name.str() == "createMut") {
-					check_meta_function(fun, MK::CreateMut, 1);
-				} else if (fun->declaration->original_name.str() == "createImm") {
-					check_meta_function(fun, MK::CreateImm, 1);
 				} else if (fun->declaration->original_name.str() == "createVariant") {
 					check_meta_function(fun, MK::CreateVariant, 4);
 				} else if (fun->declaration->original_name.str() == "createTuple") {
@@ -1401,6 +1398,50 @@ private:
 				}
 			}
 		);
+	}
+
+	/**
+	 * @brief A default argument is copied into every call, so a block expression in it is
+	 * lowered once per call, each copy with locals of its own. A block expression in a global
+	 * initializer gets its locals in the global's constructor.
+	 */
+	void blockExprOutsideFunctionBodyTest() {
+		namespace test_utils = compiler::mir::test_utils;
+
+		test_utils::checkLoweredModule(
+			R"(fun withDefault(a: i64 = { var t: i64 = 5; t + 1 }) -> i64 = a;
+               fun twice() -> i64 = withDefault() + withDefault();)",
+			[this](query::Context&, const compiler::mir::MIRUnit& unit) {
+				const auto& twice = *test_utils::functionOfUnit(unit, "twice");
+				std::vector<CRef<compiler::mir::MIRLocal>> copies;
+				for (const auto& local: twice.local_list)
+					if (local.helios_id.has_value() && local.getName() == "t")
+						copies.emplace_back(&local);
+				ASSERT_EQUAL(2u, copies.size());
+				ASSERT_HAS_VALUE(copies[0]->scope);
+				ASSERT_HAS_VALUE(copies[1]->scope);
+				assertTrue(
+					copies[0]->scope.value() != copies[1]->scope.value(),
+					"Expected each copy of the default argument to have its own scope"
+				);
+			}
+		);
+
+		auto module = compiler::frontend::createModuleTreeFromContents(
+			R"(let g: i64 = { var t: i64 = 3; t * 2 };)", "test_package"
+		);
+		withContextDo([&](query::Context& ctx) {
+			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			ASSERT_EQUAL(1u, unit.glob_data.size());
+			auto g_data = ctx.query<compiler::mir::LowerGlobalData>({ unit.glob_data.at(0) });
+			ASSERT_TRUE(g_data->hasValue());
+			const auto& ctor
+				= *std::get<compiler::mir::MIRCtorDtorPair>(g_data->valueOrThrow().initial_value)
+			           .constructor;
+			ASSERT_TRUE(std::ranges::any_of(ctor.local_list, [](const auto& local) {
+				return local.helios_id.has_value() && local.getName() == "t";
+			}));
+		});
 	}
 
 	void sliceTest() {

@@ -12,9 +12,13 @@ params:
     description: "The code."
   code_location:
     description: "The location."
+  but_got:
+    description: "What was found where the expression should start."
 
 header_message:
-  - "Empty expression where non-empty expected."
+  - "Expected an expression here, but got: "
+  - param: "but_got"
+  - "."
 
 description:
   - codeblock:

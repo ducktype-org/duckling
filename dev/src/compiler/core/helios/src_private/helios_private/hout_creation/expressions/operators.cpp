@@ -474,7 +474,7 @@ namespace compiler::helios::code {
 	struct IMPLEMENT_QUERY(QueryRegularBuiltinOperatorSymbols, RegularBuiltinOperatorSymbolMap) {
 		static auto provide(Context& ctx, QKey) -> PResult {
 			// Preamble
-			const auto bool_t = tsh::ValueType<>::withDefaults(tsh::getBoolType());
+			const auto bool_t = tsh::ValueType<>::direct(tsh::getBoolType());
 			using enum HOUTFunctionDeclaration::Operatoriness;
 			using enum BuiltinUnary;
 			using enum BuiltinBinary;
@@ -515,16 +515,28 @@ namespace compiler::helios::code {
 			builtin_op(keywordToStr(lang_def::Keyword::Not), { bool_t }, bool_t, BooleanNot, Prefix);
 
 			/// Meta constructions ///
-			const auto meta_t = tsh::ValueType<>::withDefaults(tsh::getMetaType());
+			const auto meta_t = tsh::ValueType<>::direct(tsh::getMetaType());
 
+			// Immutable view constructors.
 			builtin_op(keywordToStr(Keyword::Ref), { meta_t }, meta_t, Ref, Prefix);
 			builtin_op(keywordToStr(Keyword::Box), { meta_t }, meta_t, Box, Prefix);
 			builtin_op(keywordToStr(Keyword::Ptr), { meta_t }, meta_t, Ptr, Prefix);
 			builtin_op(keywordToStr(Keyword::ManyPtr), { meta_t }, meta_t, ManyPtr, Prefix);
 			builtin_op(keywordToStr(Keyword::CPtr), { meta_t }, meta_t, CPtr, Prefix);
 			builtin_op(keywordToStr(Keyword::Slice), { meta_t }, meta_t, Slice, Prefix);
-			builtin_op(keywordToStr(Keyword::Mut), { meta_t }, meta_t, Mut, Prefix);
-			builtin_op(keywordToStr(Keyword::Imm), { meta_t }, meta_t, Imm, Prefix);
+
+			// Mutable view constructors.
+			// @TODO: #2104 These do nothing yet.
+			const auto writable_view = [&](const Keyword view, const BuiltinUnary op) {
+				builtin_op(
+					lang_def::writableViewOperator(view).value(), { meta_t }, meta_t, op, Prefix
+				);
+			};
+			writable_view(Keyword::Ref, Ref);
+			writable_view(Keyword::Ptr, Ptr);
+			writable_view(Keyword::ManyPtr, ManyPtr);
+			writable_view(Keyword::CPtr, CPtr);
+			writable_view(Keyword::Slice, Slice);
 
 			/// Meta comparisons ///
 			builtin_op(base::StrID("=="), { meta_t, meta_t }, bool_t, MetaEq, Infix);
@@ -539,10 +551,10 @@ namespace compiler::helios::code {
 			builtin_op(base::StrID("!="), { bool_t, bool_t }, bool_t, IntegerNeq, Infix);
 
 			/// Character arithmetic ///
-			const auto u8_t = tsh::ValueType<>::withDefaults(
+			const auto u8_t = tsh::ValueType<>::direct(
 				tsh::getIntegralType(ctx, 8, tsh::IntegralAbstractType::Signedness::Unsigned)
 			);
-			const auto char_t = tsh::ValueType<>::withDefaults(tsh::getCharType());
+			const auto char_t = tsh::ValueType<>::direct(tsh::getCharType());
 			builtin_op(base::StrID("<"), { char_t, char_t }, bool_t, IntegerLt, Infix);
 			builtin_op(base::StrID("<="), { char_t, char_t }, bool_t, IntegerLteq, Infix);
 			builtin_op(base::StrID(">"), { char_t, char_t }, bool_t, IntegerGt, Infix);
