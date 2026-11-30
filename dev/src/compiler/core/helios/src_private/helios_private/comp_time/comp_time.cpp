@@ -519,14 +519,6 @@ namespace compiler::helios {
 								return ctv::CompileTimeValue{ val.toRef() };
 							case Box:
 								return ctv::CompileTimeValue{ val.toBox() };
-							case Mut:
-								return ctv::CompileTimeValue{
-									val.withMutability(tsh::Mutability::Mutable)
-								};
-							case Imm:
-								return ctv::CompileTimeValue{
-									val.withMutability(tsh::Mutability::Immutable)
-								};
 							case Ptr:
 								return ctv::CompileTimeValue{ tsh::ValueType<>::withDefaultsMut(
 									ctx.query<tsh::QueryPointerType>({ val })
@@ -767,19 +759,36 @@ namespace compiler::helios {
 					result = ctv;
 					return;
 				}
-				const auto& numeric = ctv.get<NumericValue>();
-				if (!numeric) {
-					result = CouldNotShortPath{};
-					return;
-				}
 
-				auto maybe_new_numeric = numeric->castTo(cast.target_type.getType());
-				if (!maybe_new_numeric.has_value()) {
-					result = CouldNotShortPath{};
-					return;
-				}
+				const auto& target_type = cast.target_type.getType();
+				const bool  to_numeric  = target_type.getKind() == tsh::Kind::Integral
+				                     or target_type.getKind() == tsh::Kind::Float;
+				const bool to_char       = target_type.getKind() == tsh::Kind::Char;
+				const auto maybe_numeric = ctv.get<NumericValue>();
+				const auto maybe_char    = ctv.get<char>();
+				CORE_ASSERT(
+					not((maybe_numeric or maybe_char) and (to_numeric or to_char))
+						or cast.target_type.getRefKind() == tsh::ReferenceKind::Direct,
+					"A cast of a number or a char to a number or a char must give a direct value"
+				);
 
-				result = CompileTimeValue{ maybe_new_numeric.value() };
+				// Only casts between numbers and chars are evaluated here. Any other cast, and a
+				// value that does not fit its target, is left to the VM.
+				result = CouldNotShortPath{};
+				if (maybe_numeric and to_numeric) {
+					// numeric -> numeric
+					if (auto casted = maybe_numeric->castTo(target_type))
+						result = CompileTimeValue{ casted.value() };
+				} else if (maybe_numeric and to_char) {
+					// numeric -> char: a char is an unsigned byte
+					if (auto byte = maybe_numeric->coerceTo<std::uint8_t>())
+						result = CompileTimeValue{ static_cast<char>(byte.value()) };
+				} else if (maybe_char and to_numeric) {
+					// char -> numeric: the char's unsigned byte value, as at runtime
+					const NumericValue byte{ static_cast<std::uint8_t>(maybe_char.value()) };
+					if (auto casted = byte.castTo(target_type))
+						result = CompileTimeValue{ casted.value() };
+				}
 			}
 
 			void visitMoveExpr(const code::MoveExpr& expr) final {
