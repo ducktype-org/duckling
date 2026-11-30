@@ -18,6 +18,17 @@ Tests:
           String: ""
         ExitCode: 0
 
+  block_expressions_in_initializers: # block expressions in globals, consts, fields and default arguments
+    Cases:
+      all:
+        Output:
+          String: ""
+        ExitCode: 0
+      llvm_valgrind:
+        Output:
+          String: ""
+        ExitCode: 0
+
   conditional: # if, if-else
     Cases:
       all:

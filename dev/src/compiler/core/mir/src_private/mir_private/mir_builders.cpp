@@ -17,6 +17,8 @@
 
 #include <query_framework/standard_query/query_impl.hpp>
 
+#include <ranges>
+
 namespace compiler::mir {
 	[[nodiscard]]
 	bool BlockBuilder::InstructionHole::isEmpty() const {
@@ -277,10 +279,35 @@ namespace compiler::mir {
 	 */
 	[[nodiscard]]
 	base::Optional<MIRLocalMutRef> FunctionBuilder::findLocal(const helios::SymID helios_id) {
+		for (auto local: bound_locals | std::views::reverse)
+			if (local->helios_id == helios_id) return local;
 		// @TODO: Optimize into a hashmap.
 		for (auto& local: local_list)
 			if (local.helios_id == helios_id) return &local;
 		return {};
+	}
+
+	usize FunctionBuilder::bindLocals(std::span<const helios::SymID> symbols) {
+		usize bound = 0;
+		for (const auto symbol: symbols) {
+			base::Optional<MIRLocalMutRef> free_local;
+			for (auto& local: local_list)
+				if (local.helios_id == symbol && !taken_locals.contains(&local))
+					free_local.emplace(&local);
+			if_opt_some(free_local, local) {
+				taken_locals.insert(&*local);
+				bound_locals.push_back(local);
+				bound++;
+			}
+		}
+		return bound;
+	}
+
+	void FunctionBuilder::unbindLocals(usize count) {
+		CORE_ASSERT(count <= bound_locals.size(), "Unbinding more locals than were bound.");
+		bound_locals.erase(
+			bound_locals.end() - static_cast<std::ptrdiff_t>(count), bound_locals.end()
+		);
 	}
 
 	[[nodiscard]]

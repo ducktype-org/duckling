@@ -15,7 +15,9 @@
 #include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 
+#include <span>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace compiler::mir {
@@ -113,7 +115,11 @@ namespace compiler::mir {
 		base::Optional<BlockBuilderRef>                         entry_block;
 		base::StableVector<MIRLocal>                            local_list;
 		base::HashMap<helios::code::HOUTExprID, MIRLocalMutRef> reusable_expr_locals;
-		tsh::FunctionAbstractType                               function_type;
+		/// Locals bound by `bindLocals`, innermost last. `findLocal` searches them first.
+		std::vector<MIRLocalMutRef> bound_locals;
+		/// Locals that `bindLocals` already handed out; each one is bound at most once.
+		std::unordered_set<const MIRLocal*> taken_locals;
+		tsh::FunctionAbstractType           function_type;
 
 		/// Local id does not use global counter, since we want to keep the same id's
 		/// in tests and in single run of the compiler (and in tests if global counter
@@ -215,6 +221,22 @@ namespace compiler::mir {
 		 */
 		[[nodiscard]]
 		base::Optional<MIRLocalMutRef> findLocal(const helios::SymID helios_id);
+
+		/**
+		 * @brief Makes `findLocal` return a local of its own for each of `symbols`, until the
+		 * matching `unbindLocals`.
+		 *
+		 * The same HOUT declaration can appear more than once in a function, e.g. a block
+		 * expression in a default argument is copied into every call. The local collection adds
+		 * one local per copy; each call takes the last local of the symbol that was not taken
+		 * yet. A symbol without a free local is skipped.
+		 * @return How many locals were bound, to pass to `unbindLocals`.
+		 */
+		[[nodiscard]]
+		usize bindLocals(std::span<const helios::SymID> symbols);
+
+		/** @brief Undoes the last `bindLocals` call, which bound `count` locals. */
+		void unbindLocals(usize count);
 
 		/**
 		 * @brief Adds a new empty block to the function.

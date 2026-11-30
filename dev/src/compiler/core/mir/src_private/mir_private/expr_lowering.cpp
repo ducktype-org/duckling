@@ -12,6 +12,7 @@
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/utils/get_expr_symid.hpp>
+#include <helios/utils/hout_walker_generic.hpp>
 #include <mir/mir_lowering/mir_liveness.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
 #include <mir_private/stmt_lowering.hpp>
@@ -1482,6 +1483,40 @@ namespace compiler::mir {
 		}
 
 		void visitBlockExpr(const hc::BlockExpr& expr) override {
+			// Bind the locals of this copy of the block, so its declarations and uses agree.
+			const auto symbols = localsDeclaredIn(expr);
+			const auto bound   = function.bindLocals(symbols);
+			lowerBlockExpr(expr);
+			function.unbindLocals(bound);
+		}
+
+
+	private:
+		/**
+		 * @brief The symbols of the locals declared in `expr` itself: its variables and match
+		 * bindings, but not those of a nested block expression, which binds its own.
+		 */
+		static std::vector<helios::SymID> localsDeclaredIn(const hc::BlockExpr& expr) {
+			std::vector<helios::SymID> symbols;
+			auto                       collect = [&symbols]<typename Node>(const Node& node) {
+                if constexpr (std::same_as<Node, hc::BlockExpr>) {
+                    return false;
+                } else {
+                    if constexpr (std::same_as<Node, hc::VariableStmt>)
+                        symbols.push_back(node.helios_symbol);
+                    else if constexpr (std::same_as<Node, hc::MatchExpr>)
+                        for (const auto& match_case: node.cases)
+                            if_opt_some(match_case.binding, binding) symbols.push_back(binding);
+                    return true;
+                }
+			};
+			hc::HoutTreeWalker walker(collect);
+			walker.walk(*expr.block);
+			if_opt_some(expr.tail, tail) walker.walk(*tail);
+			return symbols;
+		}
+
+		void lowerBlockExpr(const hc::BlockExpr& expr) {
 			if (expr.tail.empty()) {
 				auto lowered_block
 					= lowerStmt(*expr.block, continuation, function, expr_scope, targets);
@@ -1517,8 +1552,6 @@ namespace compiler::mir {
 			valueOutput(lowered_body.begin, target_location);
 		}
 
-
-	private:
 		static MIRValue unitTypeConstant() {
 			return MIRValue{ MIRConstant{ tsh::ValueType<>::withDefaultsMut(tsh::getUnitType()) } };
 		}

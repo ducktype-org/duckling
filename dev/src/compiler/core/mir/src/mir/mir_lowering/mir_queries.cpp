@@ -9,7 +9,7 @@
 #include "mir_lifetimes.hpp"
 #include "mir_validation.hpp"
 
-#include <helios/errors/block_expr_not_allowed.hpp>
+#include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/hout/visitors.hpp>
@@ -75,6 +75,12 @@ namespace compiler::mir {
 		void operator()(const T&) {}
 
 		void collect(CRef<helios::HOUTFunction> hout_function);
+
+		/** @brief Adds the locals declared inside `expr`, e.g. in a global initializer. */
+		void collect(const hc::Expr& expr) {
+			hc::HoutTreeWalker<LocalVarCollectionVisitor> walker{ *this };
+			walker.walk(expr);
+		}
 	};
 
 	void LocalVarCollectionVisitor::collect(CRef<helios::HOUTFunction> hout_function) {
@@ -317,10 +323,13 @@ namespace compiler::mir {
 				body_expr = helios::getGlobalDestructorExpr(ctx, global_data);
 
 			if (body_expr.has_value())
-				helios::refuseBlockExpr(ctx, *body_expr.value(), "a global initializer");
+				helios::refuseControlFlowLeavingInitializer(
+					ctx, *body_expr.value(), "a global initializer"
+				);
 
 			match_optional(body_expr) {
 				opt_some(expr) {
+					LocalVarCollectionVisitor{ function_builder }.collect(*expr);
 					auto expr_scope
 						= function_builder.newScope(function_builder.getTopLevelScope());
 					auto lowerexpr_res
