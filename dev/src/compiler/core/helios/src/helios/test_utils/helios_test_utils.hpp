@@ -73,7 +73,8 @@ namespace compiler::helios::test_utils {
 		auto ctv_result = getConstValue(chain, scope);
 
 		base::Optional<T> maybe_value{};
-		if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) {
+		if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>
+		              && !std::is_same_v<T, char>) {
 			auto maybe_numeric_value = ctv_result.get<numeric_value::NumericValue>();
 			maybe_value              = maybe_numeric_value->get<T>();
 		} else {
@@ -93,9 +94,9 @@ namespace compiler::helios::test_utils {
 	 * Use this to get the type of the variable `a` in `var a : i32`.
 	 * @param chain The symbol chain to resolve.
 	 * @param scope The scope in which to resolve.
-	 * @return The symbol type of the last symbol in the chain.
+	 * @return The ValueType of the last symbol in the chain.
 	 */
-	tsh::SymbolType<> getSymbolTypeOf(const std::string_view chain, ScopeID scope);
+	tsh::ValueType<> getValueTypeOf(const std::string_view chain, ScopeID scope);
 
 	/**
 	 * Get the abstract type of the value associated with last symbol in a symbol chain
@@ -113,7 +114,7 @@ namespace compiler::helios::test_utils {
 	 * @param scope The scope in which to resolve.
 	 * @return The type of the last symbol in the chain.
 	 */
-	tsh::SymbolType<> getTypeFromDefinition(const std::string_view chain, ScopeID scope);
+	tsh::ValueType<> getTypeFromDefinition(const std::string_view chain, ScopeID scope);
 
 	/**
 	 * @brief returns hout-expr of the initialization value of given const.
