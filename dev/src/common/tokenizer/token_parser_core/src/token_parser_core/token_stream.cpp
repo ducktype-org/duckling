@@ -73,6 +73,13 @@ namespace tpc {
 		);
 	}
 
+	std::string TokenStream::describe(i64 fwd) const {
+		const i64 at = base::safeIntConv<i64>(where) + fwd;
+		if (at == base::safeIntConv<i64>(to) && to < tokens.size() && tokens[to].isKeyword())
+			return tokens[to].describe();
+		return peek(fwd).describe();
+	}
+
 	void TokenStream::skip(i64 n) {
 		where = base::safeIntConv<usize>(
 			std::max(base::safeIntConv<i64>(where) + n, base::safeIntConv<i64>(from))

@@ -17,7 +17,7 @@
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_statement.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expr_stmt.hpp>
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
-#include <helios/errors/block_expr_not_allowed.hpp>
+#include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/mangler/mangler.hpp>
@@ -25,8 +25,8 @@
 #include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/tsh/expression_type.hpp>
 #include <helios/tsh/queries/types.hpp>
-#include <helios/tsh/symbol_type.hpp>
 #include <helios/tsh/type_interface.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <helios/utils/main_return_type.hpp>
 #include <helios_private/attributes/backend_dependent.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
@@ -39,7 +39,6 @@
 #include <helios_private/pst_layer/unlock_or_fail.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/generated_symbol_data.hpp>
-#include <helios_private/symbols/pst_symbol_data.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
@@ -133,7 +132,7 @@ namespace compiler::helios {
 		/**
 		 * @brief Whether a deduction candidate is the uninhabited `void` type.
 		 */
-		bool isVoid(const tsh::SymbolType<>& type) {
+		bool isVoid(const tsh::ValueType<>& type) {
 			return type.getType().getKind() == tsh::Kind::Void;
 		}
 	}
@@ -141,9 +140,9 @@ namespace compiler::helios {
 	/**
 	 * @brief Query function return type, deduced based on return statements in its body.
 	 */
-	DECLARE_QUERY(QueryReturnTypeDeduction, SymID, CRef<query::QResult<tsh::SymbolType<>>>, ({}))
+	DECLARE_QUERY(QueryReturnTypeDeduction, SymID, CRef<query::QResult<tsh::ValueType<>>>, ({}))
 
-	struct IMPLEMENT_QUERY(QueryReturnTypeDeduction, query::QResult<tsh::SymbolType<>>) {
+	struct IMPLEMENT_QUERY(QueryReturnTypeDeduction, query::QResult<tsh::ValueType<>>) {
 		struct ReturnTypeCollector final: public pst::PstVisitorEmpty {
 			query::Context& ctx;
 			SymID           original_symbol;
@@ -154,7 +153,7 @@ namespace compiler::helios {
 			 */
 			bool initial_invocation;
 
-			std::set<tsh::SymbolType<>> out;
+			std::set<tsh::ValueType<>> out;
 
 			/**
 			 * @brief Whether every path through the function body ends in a `return`, i.e.
@@ -203,7 +202,7 @@ namespace compiler::helios {
 						)
 						                ->valueOrThrow()
 						                .ref();
-						output(expr->expression_type.getSymbolType());
+						output(expr->expression_type.getValueType());
 
 						// The body expression is the returned value, so there is no way around it.
 						body_always_returns = true;
@@ -236,10 +235,10 @@ namespace compiler::helios {
 					auto expr = ctx.query<QueryHoutOfExpr>(val.value().unlock(ctx)->getExpr())
 					                ->valueOrThrow()
 					                .ref();
-					output(expr->expression_type.getSymbolType());
+					output(expr->expression_type.getValueType());
 				} else {
 					// "void" return should actually deduce to unit type:
-					output(tsh::SymbolType<>::withDefaultsMut(tsh::getUnitType()));
+					output(tsh::ValueType<>::withDefaultsMut(tsh::getUnitType()));
 				}
 			}
 
@@ -294,7 +293,7 @@ namespace compiler::helios {
 			case 0:
 				// there are no returns to deduce the type
 				// we default to unit type
-				return tsh::SymbolType<>::withDefaultsMut(tsh::getUnitType());
+				return tsh::ValueType<>::withDefaultsMut(tsh::getUnitType());
 			case 1:
 				// deduced type is conclusive (albeit there might still be a fallthrough to the
 				// end of the function, but it then does not contribute to return type deduction).
@@ -357,6 +356,10 @@ namespace compiler::helios {
 		) {
 			using Operatoriness = HOUTFunctionDeclaration::Operatoriness;
 
+			// The parser only accepts these names on methods, and without a fixity.
+			if (name == base::StrID("()") || name == base::StrID("[]"))
+				return Operatoriness::Bracket;
+
 			const bool is_operator = lexer::isOperatorSymbolString(name.strView());
 			if (fixity != pst::OperatorFixity::None && !(is_operator && arity == 1)) {
 				ctx.log<InvalidOperatorFixityError>(source_position);
@@ -383,7 +386,7 @@ namespace compiler::helios {
 			}
 		}
 
-		bool isValidMainReturnType(query::Context& ctx, const tsh::SymbolType<>& return_type) {
+		bool isValidMainReturnType(query::Context& ctx, const tsh::ValueType<>& return_type) {
 			const auto required_type = requiredMainReturnType(ctx);
 
 			return return_type.getType() == required_type.getType()
@@ -411,7 +414,7 @@ namespace compiler::helios {
 				                                 && kind(original_symbol) == SymbolKind::Function;
 
 				// Default return type is a direct unit.
-				auto ret_type              = tsh::SymbolType<>::withDefaultsMut(tsh::getUnitType());
+				auto ret_type              = tsh::ValueType<>::withDefaultsMut(tsh::getUnitType());
 				code::ElementOrigin origin = code::generatedOrigin();
 
 				// Set return type if provided.
@@ -420,7 +423,7 @@ namespace compiler::helios {
 					const auto ret_type_ctv
 						= getTypeCTVFromPST(ctx, ret_unlocked->getExpr()).valueOrThrow();
 
-					ret_type = ret_type_ctv.get<tsh::SymbolType<>>().value();
+					ret_type = ret_type_ctv.get<tsh::ValueType<>>().value();
 
 					if (global_main_definition && not isValidMainReturnType(ctx, ret_type)) {
 						ctx.log<InvalidMainReturnTypeError>(
@@ -466,7 +469,9 @@ namespace compiler::helios {
 								  ctx, value.value().unlock(ctx)->getExpr(), param_type
 							)
 						          .valueOrThrow();
-						refuseBlockExpr(ctx, *initial_value, "a default argument");
+						refuseControlFlowLeavingInitializer(
+							ctx, *initial_value, "a default argument"
+						);
 
 						parameters.emplace_back(
 							param_name,
@@ -524,6 +529,12 @@ namespace compiler::helios {
 						stmt->getOperatorFixity(),
 						stmt->getStablePosition()
 					);
+					if (operatoriness == HOUTFunctionDeclaration::Operatoriness::Bracket) {
+						ctx.log<StaticBracketOperatorError>(
+							stmt->getStablePosition(), name(original_symbol).str()
+						);
+						query::throwFailed();
+					}
 					emplaceDeclaration(params, stmt->getRet(), operatoriness);
 					return;
 				}
@@ -562,7 +573,7 @@ namespace compiler::helios {
 				);
 
 				const auto class_type  = classMemberOwner(original_symbol);
-				this->out->return_type = tsh::SymbolType<>::withDefaultsMut(class_type);
+				this->out->return_type = tsh::ValueType<>::withDefaultsMut(class_type);
 			}
 
 			void visitDestructor(pst::Access<pst::Destructor> stmt) final {
@@ -584,7 +595,7 @@ namespace compiler::helios {
 					code::generatedOrigin()
 				);
 
-				const auto unit_ret = tsh::SymbolType<>::withDefaultsMut(tsh::getUnitType());
+				const auto unit_ret = tsh::ValueType<>::withDefaultsMut(tsh::getUnitType());
 
 				this->out.emplace(HOUTFunctionDeclaration(
 					original_symbol,
@@ -620,24 +631,23 @@ namespace compiler::helios {
 				ctor_name = name(target_type.as<tsh::ClassAbstractType>().getSymbol());
 				break;
 			case tsh::Kind::Tuple:
-				ctor_name
-					= ctx
-				          .query<mangler::QueryMangledType>(tsh::SymbolType<>::withDefaultsMut(
-							  target_type.as<tsh::TupleAbstractType>()
-						  ))
-				          ->valueOrThrow();
+				ctor_name = ctx
+				                .query<mangler::QueryMangledType>(tsh::ValueType<>::withDefaultsMut(
+									target_type.as<tsh::TupleAbstractType>()
+								))
+				                ->valueOrThrow();
 				break;
 			default:
 				CORE_PANIC("Implicit ctor of type kind", target_type.getKind(), " is not handled.");
 			}
 
 			// Prepare the necessary symbols (of the constructor and its parameters).
-			const SymID ctor_symbol        = ctx.query<defgen::QueryGeneratedSymbol>({
-					   .name = ctor_name,
-					   .generated_symbol_data
+			const SymID ctor_symbol       = ctx.query<defgen::QueryGeneratedSymbol>({
+					  .name = ctor_name,
+					  .generated_symbol_data
                 = Constructor{ .type = target_type, .kind = Constructor::Kind::Implicit },
             });
-			const auto  result_symbol_type = tsh::SymbolType<>::withDefaultsMut(target_type);
+			const auto  result_value_type = tsh::ValueType<>::withDefaultsMut(target_type);
 
 			std::vector<code::Parameter> parameters;
 			parameters.reserve(num_fields);
@@ -670,7 +680,7 @@ namespace compiler::helios {
                                             ctx, expr_holder.unlock(ctx)->getExpr(), field_type
                             )
 						                    .valueOrThrow();
-							refuseBlockExpr(ctx, *expr, "a field initializer");
+							refuseControlFlowLeavingInitializer(ctx, *expr, "a field initializer");
 							return expr;
 						}
 					);
@@ -693,7 +703,7 @@ namespace compiler::helios {
 			                                        .getType()
 			                                        .as<tsh::FunctionAbstractType>();
 			CORE_ASSERT(
-				result_symbol_type == expected_function_type.getResultType(),
+				result_value_type == expected_function_type.getResultType(),
 				"Generated constructor return type mismatch"
 			);
 			for (u64 i = 0; i < num_fields; i++) {
@@ -707,7 +717,7 @@ namespace compiler::helios {
 			return HOUTFunctionDeclaration{
 				ctor_symbol,
 				HOUTFunctionDeclaration::Operatoriness::None,
-				result_symbol_type,
+				result_value_type,
 				std::move(parameters),
 				code::generatedOrigin(),
 			};
@@ -754,23 +764,22 @@ namespace compiler::helios {
 			case SymbolKind::Method:
 			case SymbolKind::Constructor:
 			case SymbolKind::Destructor: {
-				variant_match(getSymRef(key)->other) {
-					variant_case_novalue(
-						PstImplementedSemantics, ClassMemberSemantics, BuiltinSemantics
-					) {
-						DeclarationVisitor decl_maker(ctx, key);
-						stmt(ctx, key).value()->acceptVisitor(decl_maker);
-						auto result = std::move(decl_maker.out).value();
-						verifyFunctionAttributes(ctx, stmt(ctx, key).value(), result);
-						return result;
-					}
+				if (getSymRef(key)->maybe_pst_data.has_value()) {
+					DeclarationVisitor decl_maker(ctx, key);
+					stmt(ctx, key).value()->acceptVisitor(decl_maker);
+					auto result = std::move(decl_maker.out).value();
+					verifyFunctionAttributes(ctx, stmt(ctx, key).value(), result);
+					return result;
+				}
+
+				variant_match(getSymRef(key)->maybe_generated_data.value()) {
 					variant_case(defgen::Constructor, ctor_data) {
 						switch (ctor_data.kind) {
 						case defgen::Constructor::Kind::Implicit:
 							return getImplicitCtorDecl(ctx, ctor_data);
 						case defgen::Constructor::Kind::Default: {
 							const auto return_type
-								= tsh::SymbolType<>::withDefaultsMut(ctor_data.type);
+								= tsh::ValueType<>::withDefaultsMut(ctor_data.type);
 
 							return HOUTFunctionDeclaration{
 								key,
