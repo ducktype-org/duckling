@@ -56,7 +56,7 @@ namespace {
 	 * @return The parsed configuration, or an empty optional after printing an error when the
 	 *         file is missing or holds invalid JSON.
 	 */
-	base::Optional<formatter::FormatConfig> loadConfig(const std::string& config_path) {
+	base::Optional<formatter::FormatConfig> loadConfig(std::string_view config_path) {
 		// fs::File's constructor panics on a missing path, so validate first.
 		fs::FilePath config_file_path(config_path);
 		if (not config_file_path.exists()) {
@@ -144,7 +144,7 @@ namespace {
 		 * @return The configuration, or an empty optional when the config file found for
 		 *         @p file_path cannot be loaded. The reason is printed on stderr.
 		 */
-		base::Optional<formatter::FormatConfig> configFor(const std::string& file_path) {
+		base::Optional<formatter::FormatConfig> configFor(std::string_view file_path) {
 			const auto found = formatter::findConfigFile(
 				std::filesystem::path(file_path).parent_path(),
 				[this](const std::filesystem::path& path, const std::error_code& error) {
@@ -239,11 +239,7 @@ namespace {
 		    .add(clah::ParamBuilder::ofValue(clah::StringParser::make("config"))
 		             .addShortName('c')
 		             .addLongName("config")
-		             .addShortDesc(
-						 "Path to a JSON formatter configuration file for every file. Default: for "
-						 "each file, the nearest duckfmt_config.json from the file's directory up, "
-						 "else built-in defaults."
-					 )
+		             .addShortDesc("Path to a JSON formatter configuration file for every file.")
 		             .optional()
 		             .build())
 		    .add(clah::ParamBuilder::ofFlag()

@@ -188,8 +188,7 @@ files it applies to; the other files are still formatted.
 
 ```
 duckfmt <file> [file...] [options]
-  -c, --config <path>   JSON formatter config file (default: per file, the nearest
-                        duckfmt_config.json from the file's directory up)
+  -c, --config <path>   JSON formatter config file for every file
   -i, --in-place        write the result back to the files instead of stdout
   -k, --check           report on stderr; exit non-zero if a file is not formatted
 ```
