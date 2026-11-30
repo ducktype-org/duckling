@@ -205,6 +205,10 @@ class String {
 	#{
         `s[i]` is the same as `s.at(i)`: it panics on an index out of range.
     #}
+	fun [](i: i64) -> ref char = {
+		return at(i);
+	}
+
 	mut fun [](i: i64) -> ref mut char = {
 		return at(i);
 	}
@@ -608,6 +612,10 @@ class List {
 	#{
         `list[i]` is the same as `list.at(i)`: it panics on an index out of range.
     #}
+	fun [](i: i64) -> ref T = {
+		return at(i);
+	}
+
 	mut fun [](i: i64) -> ref mut T = {
 		return at(i);
 	}

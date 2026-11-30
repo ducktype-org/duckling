@@ -1773,7 +1773,7 @@ private:
 				}
 				fun f() = { let s = S(); s.bump(); }
 			)",
-			"`Class S` over to `ref mut Class S`"
+			"`S` over to `ref mut S`"
 		);
 		access_error(
 			R"(
@@ -1783,7 +1783,7 @@ private:
 				}
 				fun f(s: ref S) = { s.bump(); }
 			)",
-			"`ref Class S` over to `ref mut Class S`"
+			"`ref S` over to `ref mut S`"
 		);
 		access_error(
 			R"(
@@ -1793,7 +1793,7 @@ private:
 					fun get() -> i64 = { bump(); return x; }
 				}
 			)",
-			"`ref Class S` over to `ref mut Class S`"
+			"`ref S` over to `ref mut S`"
 		);
 
 		assignment_error(R"(
