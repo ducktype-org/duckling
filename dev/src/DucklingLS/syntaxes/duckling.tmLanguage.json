@@ -407,7 +407,7 @@
         },
         {
           "name": "storage.modifier.duckling",
-          "match": "\\b(mut|imm|ref|refkind)\\b"
+          "match": "\\b(mut|ref|refkind)\\b"
         },
         {
           "name": "storage.type.duckling",
