@@ -258,11 +258,7 @@ namespace compiler::helios {
 			}
 
 			void visitForIteration(pst::Access<pst::ForIteration> iteration) final {
-				auto parent = iteration->getParent();
-				CORE_ASSERT(parent.has_value(), "ForIteration without parent");
-				auto for_stmt = parent.value().unlock(ctx).dynamicCast<pst::For>();
-				CORE_ASSERT(for_stmt.has_value(), "ForIteration parent is not For");
-				setTypeOfForIterator(iteration, for_stmt.value()->getIsConst());
+				setTypeOfForIterator(iteration, iteration->getIsConst());
 			}
 		};
 

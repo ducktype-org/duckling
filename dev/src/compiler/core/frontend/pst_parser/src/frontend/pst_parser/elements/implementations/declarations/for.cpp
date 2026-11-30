@@ -23,11 +23,16 @@ namespace pst {
 	MBox<ForIteration> ForIteration::parse(LangParserState& state) {
 		auto out = makeBox<ForIteration>(state);
 
+		if (PARSE().tryEat(Keyword::Var))
+			out->is_const = false;
+		else if (PARSE().tryEat(Keyword::Let))
+			out->is_const = true;
+
 		PARSE().one(&out->iterator);
 
 		if (PARSE().tryEat(NamedOperator::Colon)) {
 			PARSE().one(&out->type);
-			PARSE().tryEat(Keyword::In);
+			PARSE().one(Keyword::In);
 		} else {
 			PARSE().one(Keyword::In);
 		}
@@ -41,6 +46,8 @@ namespace pst {
 		out << "{";
 		out << R"("identifier": )";
 		nullAwareDprint(iterator, out);
+		if (is_const.has_value())
+			out << R"(, "is_const": )" << (is_const.value() ? "true" : "false");
 		out << R"(, "type": )";
 		nullAwareDprint(type, out);
 		out << R"(, "iterable": )";
@@ -49,6 +56,8 @@ namespace pst {
 	}
 
 	HashAlg& ForIteration::addElementDataToStableHash(HashAlg& partial_hash) const {
+		addToHash(partial_hash, is_const.has_value());
+		if (is_const.has_value()) addToHash(partial_hash, is_const.value());
 		return partial_hash;
 	}
 
@@ -67,11 +76,6 @@ namespace pst {
 			state.logInt(makeBox<ForBracketError>(state.getPosition()));
 		} else {
 			PARSE().goDown();
-
-			if (PARSE().tryEat(Keyword::Var))
-				out->is_const = false;
-			else if (PARSE().tryEat(Keyword::Let))
-				out->is_const = true;
 
 			PARSE().one(&out->iteration);
 
@@ -95,12 +99,6 @@ namespace pst {
 			has_previous_field = true;
 		}
 
-		if (is_const.has_value()) {
-			if (has_previous_field) out << ",";
-			out << R"("is_const": )" << (is_const.value() ? "true" : "false");
-			has_previous_field = true;
-		}
-
 		if (has_previous_field) out << ",";
 		out << R"("iteration": )";
 		nullAwareDprint(iteration, out);
@@ -110,8 +108,6 @@ namespace pst {
 	}
 
 	HashAlg& For::addElementDataToStableHash(HashAlg& partial_hash) const {
-		addToHash(partial_hash, is_const.has_value());
-		if (is_const.has_value()) addToHash(partial_hash, is_const.value());
 		return partial_hash;
 	}
 

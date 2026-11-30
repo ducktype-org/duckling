@@ -19,6 +19,7 @@ namespace pst {
 		NAMED_CHILD(iterator, IdentifierWrapper);
 		NAMED_CHILD(type, ForTypeExprHolder);
 		NAMED_CHILD(iterable, CommaExprHolder);
+		base::Optional<bool> is_const;
 
 	protected:
 		HashAlg& addElementDataToStableHash(HashAlg& partial_hash) const override;
@@ -47,6 +48,8 @@ namespace pst {
 		}
 
 		[[nodiscard]] AccessLocked<CommaExprHolder> getIterable() const { return iterable.give(); }
+
+		[[nodiscard]] base::Optional<bool> getIsConst() const { return is_const; }
 	};
 
 	/**
@@ -60,7 +63,6 @@ namespace pst {
 		NAMED_CHILD_OPT(name, IdentifierWrapper);
 		NAMED_CHILD(iteration, ForIteration);
 		NAMED_CHILD(body, CodeBlockOrAnyStmt);
-		base::Optional<bool> is_const;
 
 	protected:
 		HashAlg& addElementDataToStableHash(HashAlg& partial_hash) const override;
@@ -92,8 +94,6 @@ namespace pst {
 		[[nodiscard]] AccessLocked<ForIteration> getIteration() const { return iteration.give(); }
 
 		[[nodiscard]] AccessLocked<CodeBlockOrStmt> getBody() const { return body.give(); }
-
-		[[nodiscard]] base::Optional<bool> getIsConst() const { return is_const; }
 
 		void acceptVisitor(PstVisitor& visitor) const override;
 	};
