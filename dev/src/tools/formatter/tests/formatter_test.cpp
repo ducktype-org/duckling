@@ -466,39 +466,78 @@ fun f() = {
 	/** findConfigFile walks up from the start directory; the nearest config file wins. */
 	void testFindConfigFile() {
 		namespace stdfs = std::filesystem;
-		using formatter::CONFIG_FILE_NAME;
-		using formatter::findConfigFile;
+		using formatter::DEFAULT_CONFIG_FILE_NAME;
 
 		const auto root   = fs::FileManager::createRandomTempDirectory().getFilePath().getPath();
 		const auto middle = root / "a";
 		const auto nested = middle / "b";
 		stdfs::create_directories(nested);
+
+		std::vector<stdfs::path> reported;
+		const auto               find_config = [&](const stdfs::path& start) {
+            return formatter::findConfigFile(
+                start,
+                [&](const stdfs::path& path, const std::error_code&) { reported.push_back(path); }
+            );
+		};
 		const auto found_at = [&](const stdfs::path& start, const stdfs::path& expected_dir) {
-			const auto found = findConfigFile(start);
+			const auto found = find_config(start);
 			ASSERT_HAS_VALUE(found, "no config file found from ", start.string());
 			assertTrue(
-				stdfs::equivalent(found.value(), expected_dir / CONFIG_FILE_NAME),
+				stdfs::equivalent(found.value(), expected_dir / DEFAULT_CONFIG_FILE_NAME),
 				base::strConcat(
 					"want the config in ", expected_dir.string(), ", got ", found.value().string()
 				)
 			);
 		};
 
-		ASSERT_NO_VALUE(findConfigFile(nested), "no directory holds a config file yet");
+		ASSERT_NO_VALUE(find_config(nested), "no directory holds a config file yet");
 
-		std::ofstream(root / CONFIG_FILE_NAME) << "{}";
+		std::ofstream(root / DEFAULT_CONFIG_FILE_NAME) << "{}";
 		found_at(nested, root);
 		found_at(root, root);
 		// A trailing separator must not stop the walk early.
 		found_at(nested / "", root);
 
 		// A directory with the config's name is not a config file.
-		stdfs::create_directory(nested / CONFIG_FILE_NAME);
+		stdfs::create_directory(nested / DEFAULT_CONFIG_FILE_NAME);
 		found_at(nested, root);
 
-		std::ofstream(middle / CONFIG_FILE_NAME) << "{}";
+		std::ofstream(middle / DEFAULT_CONFIG_FILE_NAME) << "{}";
 		found_at(nested, middle);
 		found_at(root, root);
+		assertTrue(reported.empty(), "a missing config file must not be reported as an error");
+
+		// A config path that cannot be resolved (a symlink to itself) is reported, then skipped.
+		const auto looped = middle / "looped";
+		stdfs::create_directory(looped);
+		stdfs::create_symlink(DEFAULT_CONFIG_FILE_NAME, looped / DEFAULT_CONFIG_FILE_NAME);
+		found_at(looped, middle);
+		assertEqual(1UZ, reported.size(), "the symlink loop is reported once");
+		assertTrue(
+			reported.front() == looped / DEFAULT_CONFIG_FILE_NAME,
+			base::strConcat("unexpected path reported: ", reported.front().string())
+		);
+		reported.clear();
+
+		// A directory without search permission is reported, then skipped.
+		const auto locked       = middle / "locked";
+		const auto locked_inner = locked / "inner";
+		stdfs::create_directories(locked_inner);
+		std::ofstream(locked_inner / DEFAULT_CONFIG_FILE_NAME) << "{}";
+		stdfs::permissions(locked, stdfs::perms::none);
+		std::error_code error;
+		const bool      permissions_enforced
+			= not stdfs::exists(locked_inner / DEFAULT_CONFIG_FILE_NAME, error) and error;
+		if (permissions_enforced) {  // root ignores permissions
+			found_at(locked_inner, middle);
+			assertEqual(2UZ, reported.size(), "both paths under the locked directory are reported");
+			assertTrue(
+				reported.front() == locked_inner / DEFAULT_CONFIG_FILE_NAME,
+				base::strConcat("unexpected path reported: ", reported.front().string())
+			);
+		}
+		stdfs::permissions(locked, stdfs::perms::owner_all);
 
 		stdfs::remove_all(root);
 	}

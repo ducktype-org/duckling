@@ -37,6 +37,8 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -129,9 +131,10 @@ namespace {
 	/**
 	 * @brief Configuration of each formatted file when `--config` is not given.
 	 *
-	 * Every file gets the nearest `formatter::CONFIG_FILE_NAME` found by
+	 * Every file gets the nearest `formatter::DEFAULT_CONFIG_FILE_NAME` found by
 	 * `formatter::findConfigFile` from the file's own directory up, or the defaults when there is
-	 * none. Each config file is loaded once, however many files share it.
+	 * none. Each config file is loaded once, however many files share it. A path the lookup cannot
+	 * inspect is reported on stderr as a warning, once per path.
 	 */
 	class ConfigLookup {
 	public:
@@ -142,8 +145,12 @@ namespace {
 		 *         @p file_path cannot be loaded. The reason is printed on stderr.
 		 */
 		base::Optional<formatter::FormatConfig> configFor(const std::string& file_path) {
-			const auto found
-				= formatter::findConfigFile(std::filesystem::path(file_path).parent_path());
+			const auto found = formatter::findConfigFile(
+				std::filesystem::path(file_path).parent_path(),
+				[this](const std::filesystem::path& path, const std::error_code& error) {
+					warnOnce(path, error);
+				}
+			);
 			if (not found.has_value()) return formatter::FormatConfig::defaults();
 
 			const auto config_path = found.value().string();
@@ -157,16 +164,28 @@ namespace {
 		}
 
 	private:
+		/**
+		 * @brief Prints a warning that @p path could not be inspected, unless it was printed
+		 *        already.
+		 */
+		void warnOnce(const std::filesystem::path& path, const std::error_code& error) {
+			if (not reported_paths.insert(path.string()).second) return;
+			std::cerr << "Warning: cannot check for a formatter config file at " << path.string()
+					  << ": " << error.message() << ". Looking further up.\n";
+		}
+
 		/** Config file path -> its configuration, or empty when it failed to load. */
 		base::HashMap<std::string, base::Optional<formatter::FormatConfig>> loaded_configs;
+		/** Paths the lookup could not inspect, already reported on stderr. */
+		std::unordered_set<std::string> reported_paths;
 	};
 
 	/**
 	 * @brief Handler of `duckfmt`: formats every file given on the command line.
 	 *
 	 * All files are processed even when one of them fails. With `--config`, that file configures
-	 * every file. Without it, each file uses the nearest `formatter::CONFIG_FILE_NAME` from its own
-	 * directory up, else the defaults (see `ConfigLookup`).
+	 * every file. Without it, each file uses the nearest `formatter::DEFAULT_CONFIG_FILE_NAME` from
+	 * its own directory up, else the defaults (see `ConfigLookup`).
 	 *
 	 * @return The highest exit code of any file (see `EXIT_OK`, `EXIT_NOT_FORMATTED`,
 	 *         `EXIT_ERROR`).
