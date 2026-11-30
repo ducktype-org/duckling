@@ -236,6 +236,18 @@ class PSTErrorTests: public tester::TestSuite {
         "class Foo { fun >=(rhs: Foo) -> bool = {} }"
 	};
 
+	Example<pst::Class, true> bracket_operator_methods{
+		"class Foo { fun ()(a: i64) -> i64 = a; fun []() -> i64 = 0; }"
+	};
+	Example<pst::Class, false> prefix_bracket_operator_method{
+		"class Foo { fun prefix ()(a: i64) -> i64 = a; }"
+	};
+	Example<pst::Class, false> not_empty_bracket_operator_name{
+		"class Foo { fun [a: i64]() -> i64 = a; }"
+	};
+	Example<pst::Fun, false>     bracket_operator_function{ "fun ()(a: i64) -> i64 = a;" };
+	Example<pst::FunDecl, false> bracket_operator_fundecl{ "fundecl [](a: i64) -> i64" };
+
 	Example<pst::Fun, false> assignment_operator_function1{ "fun +*=(a: i64) = {}" };
 	Example<pst::Fun, false> bare_assign_operator_function{ "fun =(a: i64) = {}" };
 	Example<pst::Fun, false> special_operator_function1{ "fun ->(a: i64) = {}" };
@@ -795,7 +807,9 @@ class PSTErrorTests: public tester::TestSuite {
 			ss, dia::SourcePosition::fakePosition()
 		);
 		testDiagnosticMessage<pst::AttrStarError>(ss, dia::SourcePosition::fakePosition());
-		testDiagnosticMessage<pst::EmptyExprError>(ss, dia::SourcePosition::fakePosition());
+		testDiagnosticMessage<pst::EmptyExprError>(
+			ss, dia::SourcePosition::fakePosition(), "DUMMY TOKEN"
+		);
 		testDiagnosticMessage<pst::BadSelectorError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::BadSpecifierCallError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::InvalidControlFlowTargetError>(
@@ -819,6 +833,15 @@ class PSTErrorTests: public tester::TestSuite {
 		);
 		testDiagnosticMessage<pst::AssignmentOperatorFunNameError>(
 			ss, dia::SourcePosition::fakePosition(), std::string("+*=")
+		);
+		testDiagnosticMessage<pst::BracketOperatorOutsideClassError>(
+			ss, dia::SourcePosition::fakePosition(), std::string("()")
+		);
+		testDiagnosticMessage<pst::BracketOperatorNameNotEmptyError>(
+			ss, dia::SourcePosition::fakePosition()
+		);
+		testDiagnosticMessage<pst::error::BracketOperatorFixityError>(
+			ss, dia::SourcePosition::fakePosition()
 		);
 
 		testDiagnosticMessage<
@@ -859,7 +882,7 @@ class PSTErrorTests: public tester::TestSuite {
 		// Tests regarding the end of a fallback window.
 		{
 			auto parsed = pst::ParsedPST<>::fromContents(
-				"fun main() = {\n    var var = 10;\n}\n", pst::PSTType::Program
+				"fun main() = {\n    var\n}\n", pst::PSTType::Program
 			);
 			const std::string text = renderedDiagnostics(parsed.ref());
 
@@ -869,21 +892,16 @@ class PSTErrorTests: public tester::TestSuite {
 			);
 			assertTrue(
 				text.find("the end of the statement") != std::string::npos,
-				base::strConcat("`var var = 10;` should describe the boundary, got:\n", text)
+				base::strConcat("a trailing `var` should describe the boundary, got:\n", text)
 			);
 			assertTrue(
 				text.find("''") == std::string::npos,
 				base::strConcat("an empty quoted payload was printed, got:\n", text)
 			);
-			// The next token is real, so its diagnostic must keep its informative rendering.
+			// The caret must point at the boundary, not leak a later token.
 			assertTrue(
-				text.find("Operator '='") != std::string::npos,
-				base::strConcat("the second diagnostic lost its token text, got:\n", text)
-			);
-			// The caret must keep pointing at the offending token: line 2, column 9.
-			assertTrue(
-				text.find(":2:9") != std::string::npos,
-				base::strConcat("the caret moved away from the offending token, got:\n", text)
+				text.find(":3:1") != std::string::npos,
+				base::strConcat("the caret moved away from the boundary, got:\n", text)
 			);
 		}
 

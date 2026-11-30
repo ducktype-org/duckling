@@ -61,4 +61,21 @@ namespace pst::error {
 			addArgument<dia::TextArgument>("view", std::move(view));
 		}
 	};
+
+	/**
+	 * @brief Error for a `prefix` or `suffix` specifier before a `()` or `[]` operator.
+	 */
+	class BracketOperatorFixityError final: public dia::MessageWithCodeFragmentAndCause {
+		[[nodiscard]]
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "bracket_operator_fixity" };
+		}
+
+	public:
+		BracketOperatorFixityError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
+	};
 }
