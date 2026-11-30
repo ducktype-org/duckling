@@ -9,6 +9,7 @@
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/visitors.hpp>
 #include <helios/symbols/query_type_symbol_data.hpp>
+#include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/utils/get_expr_symid.hpp>
@@ -818,8 +819,16 @@ namespace compiler::mir {
 				const bool is_last_case = !first_entry.has_value();
 
 				// Result block: evaluate the case's value into the shared result, then join.
-				auto case_scope = expr_scope;
-				auto body_end   = function.newBlock("match.case.result");
+				auto                           case_scope = expr_scope;
+				auto                           case_frame = function.openLocalFrame();
+				base::Optional<MIRLocalMutRef> binding_local;
+				if_opt_some(match_case.binding, binding) {
+					binding_local.emplace(function.addLocal(binding));
+					binding_local.value()->lifetime_flags |= LifetimeFlag::NoShadowingValidation;
+					binding_local.value()->setLifetimeScope(case_scope);
+				}
+
+				auto body_end = function.newBlock("match.case.result");
 				body_end->setTerminator(
 					{ Operation::Jump, {}, { continuation->getID() }, {}, case_scope }
 				);
@@ -870,12 +879,8 @@ namespace compiler::mir {
 				}
 
 				if (binds_to_variable) {
-					auto binding_local = [&] -> MIRLocalRef {
-						if_opt_some(match_case.binding, binding) {
-							auto local = function.findLocal(binding).value();
-							local->setLifetimeScope(case_scope);
-							return local;
-						}
+					auto bound_local = [&] -> MIRLocalRef {
+						if_opt_some(binding_local, local) return local;
 						return function.addTmp(match_case.constraint_type.value(), case_scope);
 					}();
 
@@ -892,13 +897,13 @@ namespace compiler::mir {
 						if (binding_ref != Direct && alternative_ref != Direct)
 							return { MIRPlace(payload_ptr.value()).withDeref() };
 						CORE_UNREACHABLE();
-					}(binding_local->type.getRefKind(), alternative_type.value().getRefKind());
+					}(bound_local->type.getRefKind(), alternative_type.value().getRefKind());
 
 					case_entry->addInstruction(Instruction(
 						Operation::Assign,
-						MIRPlace(binding_local),
+						MIRPlace(bound_local),
 						{ std::move(bound_value) },
-						{ flagConstruct(binding_local) },
+						{ flagConstruct(bound_local) },
 						case_scope,
 						{},
 						{ expr.getPosition() }
@@ -1501,22 +1506,24 @@ namespace compiler::mir {
 				{ Operation::Jump, {}, { continuation->getID() }, {}, block_scope }
 			);
 			auto assign_hole = tail_end->addHole();
-			auto lowered_tail
-				= lowerExpr(*expr.tail.value(), tail_end, function, block_scope, targets);
-			lowered_tail.storeResultInGivenPlace(
-				MIRPlace(target_location),
-				assign_hole,
-				{ flagConstruct(target_location) },
-				block_scope,
-				{ expr.getPosition() }
-			);
 
-			auto lowered_body = lowerCodeBlock(
-				expr.block->body, lowered_tail.begin, function, block_scope, targets
-			);
+			auto lower_tail = [&] {
+				auto lowered_tail
+					= lowerExpr(*expr.tail.value(), tail_end, function, block_scope, targets);
+				lowered_tail.storeResultInGivenPlace(
+					MIRPlace(target_location),
+					assign_hole,
+					{ flagConstruct(target_location) },
+					block_scope,
+					{ expr.getPosition() }
+				);
+				return lowered_tail.begin;
+			};
+
+			auto lowered_body
+				= lowerCodeBlock(expr.block->body, lower_tail, function, block_scope, targets);
 			valueOutput(lowered_body.begin, target_location);
 		}
-
 
 	private:
 		static MIRValue unitTypeConstant() {

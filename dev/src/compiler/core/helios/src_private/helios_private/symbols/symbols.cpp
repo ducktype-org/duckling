@@ -14,7 +14,7 @@
 #include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/all_statements.hpp>
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
-#include <helios/errors/block_expr_not_allowed.hpp>
+#include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/hout/visitors.hpp>
 #include <helios/queries/function_queries.hpp>
@@ -852,7 +852,9 @@ namespace compiler::helios {
 				pst->getName().unlock(ctx)->getStablePosition()
 			);
 			if (hout_qresult.hasFailed()) return query::Failed();
-			refuseBlockExpr(ctx, *hout_qresult.valueOrThrow(), "a const initializer");
+			refuseControlFlowLeavingInitializer(
+				ctx, *hout_qresult.valueOrThrow(), "a const initializer"
+			);
 
 			// Evaluate the HOUT expression at compile-time
 			auto ctv

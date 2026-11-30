@@ -12,6 +12,7 @@
 #include <helios/hout/visitors.hpp>
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <helios/utils/hout_walker_generic.hpp>
 #include <mir/mir_lowering/errors.hpp>
 #include <mir/mir_structure/mir_local_ref.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
@@ -417,14 +418,7 @@ namespace compiler::mir {
 		}
 
 		void visitVariableStmt(const hc::VariableStmt& stmt) override {
-			auto optional_local = function.findLocal(stmt.helios_symbol);
-
-			CORE_ASSERT(
-				optional_local.has_value(),
-				"Variable statement refers to local variable that is not defined in the function."
-			);
-
-			auto local = optional_local.value();
+			auto local = function.getLocal(stmt.helios_symbol);
 			// we set the lifetime scope of the local variable here
 			// since we only know it here:
 			local->setLifetimeScope(parent_scope);
@@ -590,6 +584,27 @@ namespace compiler::mir {
 		ScopeRef                  parent_scope,
 		const ControlFlowTargets& targets
 	) {
+		return lowerCodeBlock(
+			code_block, [continuation] { return continuation; }, function, parent_scope, targets
+		);
+	}
+
+	StmtLowerRes lowerCodeBlock(
+		const hc::CodeBlock&                    code_block,
+		const std::function<BlockBuilderRef()>& lower_tail,
+		FunctionBuilder&                        function,
+		ScopeRef                                parent_scope,
+		const ControlFlowTargets&               targets
+	) {
+		auto frame   = function.openLocalFrame();
+		auto declare = [&function]<typename Node>(const Node& node) {
+			if constexpr (std::same_as<Node, hc::VariableStmt>)
+				function.addLocal(node.helios_symbol);
+			return false;
+		};
+		hc::HoutTreeWalker(declare).walkBlock(code_block);
+
+		auto         continuation = lower_tail();
 		StmtLowerRes last_result{ continuation };
 
 		for (auto& stmt: code_block.statements | std::views::reverse) {

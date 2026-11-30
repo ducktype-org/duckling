@@ -9,7 +9,7 @@
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
-#include <helios/errors/block_expr_not_allowed.hpp>
+#include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/mangler/mangler.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
@@ -174,28 +174,34 @@ private:
 
 	void testBlockExprOutsideFunctionBody() {
 		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = { 1i64 }) -> i64 = a;)",
-			{ "A block expression cannot be used in a default argument." },
+			R"(fun foo(a: i64 = { if (true) return 2i64; 1i64 }) -> i64 = a;)",
+			{ "`return` cannot jump out of a default argument." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = ({ 1i64 }) + 1i64) -> i64 = a;)",
-			{ "A block expression cannot be used in a default argument." },
+			R"(fun foo(a: i64 = ({ break; 1i64 }) + 1i64) -> i64 = a;)",
+			{ "`break` cannot jump out of a default argument." },
+			1
+		);
+		// A loop condition belongs to the loop around the loop, which is outside the argument.
+		checkForErrorOnCompileModule(
+			R"(fun foo(a: i64 = { while ({ continue; true }) {} 1i64 }) -> i64 = a;)",
+			{ "`continue` cannot jump out of a default argument." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = { let t: i64 = 1i64; t }) -> i64 = a;)",
-			{ "A block expression cannot be used in a default argument." },
+			R"(fun foo(a: i64 = { while Inner(true) { break Outer; } 1i64 }) -> i64 = a;)",
+			{ "`break` cannot jump out of a default argument." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(class A { x: i64 = { let t: i64 = 1i64; t }; } fun foo() = { var a: A; })",
-			{ "A block expression cannot be used in a field initializer." },
+			R"(class A { x: i64 = { continue; 1i64 }; } fun foo() = { var a: A; })",
+			{ "`continue` cannot jump out of a field initializer." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(const C: i64 = { 1i64 }; fun foo() -> i64 = C;)",
-			{ "A block expression cannot be used in a const initializer." },
+			R"(const C: i64 = { return 3i64; 1i64 }; fun foo() -> i64 = C;)",
+			{ "`return` cannot jump out of a const initializer." },
 			1
 		);
 	}
@@ -2958,8 +2964,8 @@ private:
 
 		std::stringstream ss;
 
-		testDiagnosticMessage<BlockExprNotAllowedError>(
-			ss, dia::StablePosition::fakePosition(), "a default argument"
+		testDiagnosticMessage<ControlFlowLeavesInitializerError>(
+			ss, dia::StablePosition::fakePosition(), "return", "a default argument"
 		);
 
 		query::utils::withContextDo([&](query::Context& ctx) {
