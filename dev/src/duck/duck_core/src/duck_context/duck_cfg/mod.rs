@@ -12,6 +12,7 @@ use tracing::trace;
 use self::node::Node;
 use super::aliases::{Alias, Aliases};
 use super::duck_home::DuckHome;
+use super::env::Env;
 use crate::schemas::config::{NetworkConfig, SecurityConfig, StorageConfig};
 use crate::util::interning::InternedUrl;
 use crate::util::once_ext::OnceExt;
@@ -19,9 +20,11 @@ use crate::{QuackResult, QuackResultContext};
 
 pub mod node;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct DuckCfg {
     inner: Node,
+    /// The environment variables which set the keys missing from `inner`.
+    env: Env,
     // Fast config accessors.
     security: OnceLock<SecurityConfig>,
     network: OnceLock<NetworkConfig>,
@@ -49,38 +52,62 @@ const DEFAULT_MAXIMAL_AUTOFIX_DISTANCE: u64 = 3;
 /// A random, but reasonable(?) value.
 const DEFAULT_NUMBER_OF_OPEN_CONNECTIONS: usize = 64;
 
+impl Default for DuckCfg {
+    /// An empty configuration, which reads no environment variables.
+    fn default() -> Self {
+        Self::from_node(Node::default(), Env::from([]))
+    }
+}
+
 impl DuckCfg {
     /// Create a new [`DuckCfg`] using config file from the given [`DuckHome`].
-    pub fn new(home: &DuckHome) -> QuackResult<DuckCfg> {
+    ///
+    /// Keys missing from the file (except aliases) are read from the `DUCK_*` variables in `env`.
+    pub fn new(home: &DuckHome, env: &Env) -> QuackResult<DuckCfg> {
         let inner = Node::from_path(home.user_config())?;
-        let Some(inner) = inner else {
-            return Ok(Self::default());
+        let inner = match inner {
+            Some(inner) => {
+                trace!(?inner, "parsed the user config");
+                inner
+            }
+            None => Node::default(),
         };
-        trace!(?inner, "parsed the user config");
-        Ok(Self {
+        Ok(Self::from_node(inner, env.clone()))
+    }
+
+    /// Create a new [`DuckCfg`] from the parsed config file and the environment.
+    fn from_node(inner: Node, env: Env) -> Self {
+        Self {
             inner,
+            env,
             security: OnceLock::new(),
             network: OnceLock::new(),
             storage: OnceLock::new(),
-        })
+        }
     }
 
     /// Get the `security:` configuration table.
     pub fn security(&self) -> QuackResult<&SecurityConfig> {
-        self.security
-            .try_init_with(|| self.inner.deserialize_or_default("security"))
+        self.security.try_init_with(|| {
+            self.inner
+                .deserialize_or_default("security", Some(&self.env))
+        })
     }
 
     /// Get the `network:` configuration table.
     pub fn network(&self) -> QuackResult<&NetworkConfig> {
-        self.network
-            .try_init_with(|| self.inner.deserialize_or_default("network"))
+        self.network.try_init_with(|| {
+            self.inner
+                .deserialize_or_default("network", Some(&self.env))
+        })
     }
 
     /// Get the `storage:` configuration table.
     pub fn storage(&self) -> QuackResult<&StorageConfig> {
-        self.storage
-            .try_init_with(|| self.inner.deserialize_or_default("storage"))
+        self.storage.try_init_with(|| {
+            self.inner
+                .deserialize_or_default("storage", Some(&self.env))
+        })
     }
 
     /// Whether we should autofix unknown subcommands.
@@ -104,14 +131,17 @@ impl DuckCfg {
     }
 
     /// Get all known aliases.
+    ///
+    /// Aliases are read only from the config file: their names are free-form, so they cannot be
+    /// mapped to environment variables reliably.
     pub fn aliases(&self) -> QuackResult<Aliases> {
-        Ok(self.inner.deserialize("aliases")?.unwrap_or_default())
+        Ok(self.inner.deserialize("aliases", None)?.unwrap_or_default())
     }
 
-    /// Get an alias for the given `key`.
+    /// Get an alias for the given `key`, from the config file only (like [`Self::aliases`]).
     pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
         self.inner
-            .deserialize(&format!("aliases.{key}"))
+            .deserialize(&format!("aliases.{key}"), None)
             .with_context(|| format!("failed to get the alias expansions of `{key}`"))
     }
 
@@ -135,5 +165,60 @@ impl DuckCfg {
     pub fn max_open_connections(&self) -> usize {
         // NOTE: Leaving this as a helper, so that in a future user can configure it.
         DEFAULT_NUMBER_OF_OPEN_CONNECTIONS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_env<const N: usize>(vars: [(&str, &str); N]) -> Env {
+        vars.into_iter()
+            .map(|(key, value)| (key.into(), value.into()))
+            .collect()
+    }
+
+    #[test]
+    fn default_reads_no_env() {
+        let cfg = DuckCfg::default();
+        assert_eq!(
+            cfg.max_fix_dist().unwrap(),
+            DEFAULT_MAXIMAL_AUTOFIX_DISTANCE
+        );
+        assert_eq!(
+            cfg.storage_tmp_lifetime().unwrap(),
+            DEFAULT_STORAGE_LIFETIME
+        );
+    }
+
+    #[test]
+    fn env_without_config_file() {
+        let env = make_env([
+            ("DUCK_SECURITY_TYPOS_MAX_DISTANCE", "7"),
+            ("DUCK_STORAGE_TEMPORARY_LIFETIME", "2 hours"),
+            (
+                "DUCK_NETWORK_DEFAULT_REGISTRY_URL",
+                "http://example.com:1234",
+            ),
+        ]);
+        let cfg = DuckCfg::from_node(Node::default(), env);
+        assert_eq!(cfg.max_fix_dist().unwrap(), 7);
+        assert!(!cfg.fixes_enabled().unwrap());
+        assert_eq!(
+            cfg.storage_tmp_lifetime().unwrap(),
+            Duration::from_secs(2 * 60 * 60)
+        );
+        assert_eq!(
+            cfg.registry_url().unwrap().to_string(),
+            "http://example.com:1234/"
+        );
+    }
+
+    #[test]
+    fn aliases_ignore_env() {
+        let env = make_env([("DUCK_ALIASES_FOO", "build")]);
+        let cfg = DuckCfg::from_node(Node::default(), env);
+        assert!(cfg.alias_for("foo").unwrap().is_none());
+        assert!(cfg.aliases().unwrap().0.is_empty());
     }
 }

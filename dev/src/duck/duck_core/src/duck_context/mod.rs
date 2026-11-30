@@ -62,7 +62,7 @@ impl DuckContext {
         let term = Terminal::default();
         let user_home = home_dir().context("failed to get the user home directory")?;
         let duck_home = DuckHome::new(duck_home_path(&env, &user_home));
-        let config = DuckCfg::new(&duck_home)?;
+        let config = DuckCfg::new(&duck_home, &env)?;
         let cwd = current_dir().context("failed to get the current working directory")?;
         Ok(Self {
             term,

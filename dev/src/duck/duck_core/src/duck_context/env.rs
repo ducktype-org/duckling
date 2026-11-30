@@ -89,6 +89,13 @@ impl Env {
         self.get_os(key).is_some()
     }
 
+    /// Iterate over the names of all environmental variables which are valid utf8.
+    ///
+    /// Names keep their original case, also on Windows.
+    pub fn utf8_keys(&self) -> impl Iterator<Item = &str> {
+        self.env.keys().filter_map(|key| key.to_str())
+    }
+
     /// Get environmental variable pointed by `key` and convert it to utf8.
     ///
     /// ## Arguments

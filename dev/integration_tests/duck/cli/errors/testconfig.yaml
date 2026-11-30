@@ -31,3 +31,23 @@ Tests:
             
               Caused by:
                 invalid type: string \"ala\", expected an integer"
+
+      invalid-env-config:
+        test-cmd: DUCK_SECURITY_TYPOS_MAX_DISTANCE=ala duck not-a-command
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to parse the configuration from the environment variables
+
+              Caused by:
+                in the environment variable \`DUCK_SECURITY_TYPOS_MAX_DISTANCE\`: invalid type: string \"ala\", expected an integer"
+
+      unsupported-env-config:
+        test-cmd: DUCK_SECURITY_TYPOS_ENABLED=true duck not-a-command
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to parse the configuration from the environment variables
+
+              Caused by:
+                the environment variable \`DUCK_SECURITY_TYPOS_ENABLED\` cannot set a boolean: only integers and strings are supported"

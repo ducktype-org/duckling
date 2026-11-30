@@ -37,4 +37,8 @@ Tests:
         ExitCode: 1
         Err:
           Run: 'echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"'
-
+      autofix-distance-from-env:
+        test-cmd: DUCK_SECURITY_TYPOS_MAX_DISTANCE=0 duck buil
+        ExitCode: 1
+        Err:
+          String: 'error: no such command as \`buil\`\n'
