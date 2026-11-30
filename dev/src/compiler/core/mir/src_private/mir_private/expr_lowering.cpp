@@ -9,10 +9,10 @@
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/visitors.hpp>
 #include <helios/symbols/query_type_symbol_data.hpp>
+#include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/utils/get_expr_symid.hpp>
-#include <helios/utils/hout_walker_generic.hpp>
 #include <mir/mir_lowering/mir_liveness.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
 #include <mir_private/stmt_lowering.hpp>
@@ -201,11 +201,12 @@ namespace compiler::mir {
 				auto& ctx         = function.getContext();
 				auto  symbol_kind = helios::kind(expr.symbol);
 				CORE_ASSERT(
-					symbol_kind == helios::SymbolKind::Variable
+					(symbol_kind == helios::SymbolKind::Variable
+				     && helios::isGlobalVar(ctx, expr.symbol))
 						|| symbol_kind == helios::SymbolKind::Const
 						|| helios::isStaticField(ctx, expr.symbol),
-					"IdentifierExpr symbol should be a local variable, a global variable, a "
-					"constant or a static field."
+					"IdentifierExpr symbol should be a local variable in an open scope, a global "
+					"variable, a constant or a static field."
 				);
 
 				// A static field is stored the same way a global variable is.
@@ -819,8 +820,16 @@ namespace compiler::mir {
 				const bool is_last_case = !first_entry.has_value();
 
 				// Result block: evaluate the case's value into the shared result, then join.
-				auto case_scope = expr_scope;
-				auto body_end   = function.newBlock("match.case.result");
+				auto                           case_scope = expr_scope;
+				auto                           case_frame = function.openLocalFrame();
+				base::Optional<MIRLocalMutRef> binding_local;
+				if_opt_some(match_case.binding, binding) {
+					binding_local.emplace(function.addLocal(binding));
+					binding_local.value()->lifetime_flags |= LifetimeFlag::NoShadowingValidation;
+					binding_local.value()->setLifetimeScope(case_scope);
+				}
+
+				auto body_end = function.newBlock("match.case.result");
 				body_end->setTerminator(
 					{ Operation::Jump, {}, { continuation->getID() }, {}, case_scope }
 				);
@@ -871,12 +880,8 @@ namespace compiler::mir {
 				}
 
 				if (binds_to_variable) {
-					auto binding_local = [&] -> MIRLocalRef {
-						if_opt_some(match_case.binding, binding) {
-							auto local = function.findLocal(binding).value();
-							local->setLifetimeScope(case_scope);
-							return local;
-						}
+					auto bound_local = [&] -> MIRLocalRef {
+						if_opt_some(binding_local, local) return local;
 						return function.addTmp(match_case.constraint_type.value(), case_scope);
 					}();
 
@@ -893,13 +898,13 @@ namespace compiler::mir {
 						if (binding_ref != Direct && alternative_ref != Direct)
 							return { MIRPlace(payload_ptr.value()).withDeref() };
 						CORE_UNREACHABLE();
-					}(binding_local->type.getRefKind(), alternative_type.value().getRefKind());
+					}(bound_local->type.getRefKind(), alternative_type.value().getRefKind());
 
 					case_entry->addInstruction(Instruction(
 						Operation::Assign,
-						MIRPlace(binding_local),
+						MIRPlace(bound_local),
 						{ std::move(bound_value) },
-						{ flagConstruct(binding_local) },
+						{ flagConstruct(bound_local) },
 						case_scope,
 						{},
 						{ expr.getPosition() }
@@ -1483,40 +1488,6 @@ namespace compiler::mir {
 		}
 
 		void visitBlockExpr(const hc::BlockExpr& expr) override {
-			// Bind the locals of this copy of the block, so its declarations and uses agree.
-			const auto symbols = localsDeclaredIn(expr);
-			const auto bound   = function.bindLocals(symbols);
-			lowerBlockExpr(expr);
-			function.unbindLocals(bound);
-		}
-
-
-	private:
-		/**
-		 * @brief The symbols of the locals declared in `expr` itself: its variables and match
-		 * bindings, but not those of a nested block expression, which binds its own.
-		 */
-		static std::vector<helios::SymID> localsDeclaredIn(const hc::BlockExpr& expr) {
-			std::vector<helios::SymID> symbols;
-			auto                       collect = [&symbols]<typename Node>(const Node& node) {
-                if constexpr (std::same_as<Node, hc::BlockExpr>) {
-                    return false;
-                } else {
-                    if constexpr (std::same_as<Node, hc::VariableStmt>)
-                        symbols.push_back(node.helios_symbol);
-                    else if constexpr (std::same_as<Node, hc::MatchExpr>)
-                        for (const auto& match_case: node.cases)
-                            if_opt_some(match_case.binding, binding) symbols.push_back(binding);
-                    return true;
-                }
-			};
-			hc::HoutTreeWalker walker(collect);
-			walker.walk(*expr.block);
-			if_opt_some(expr.tail, tail) walker.walk(*tail);
-			return symbols;
-		}
-
-		void lowerBlockExpr(const hc::BlockExpr& expr) {
 			if (expr.tail.empty()) {
 				auto lowered_block
 					= lowerStmt(*expr.block, continuation, function, expr_scope, targets);
@@ -1536,22 +1507,26 @@ namespace compiler::mir {
 				{ Operation::Jump, {}, { continuation->getID() }, {}, block_scope }
 			);
 			auto assign_hole = tail_end->addHole();
-			auto lowered_tail
-				= lowerExpr(*expr.tail.value(), tail_end, function, block_scope, targets);
-			lowered_tail.storeResultInGivenPlace(
-				MIRPlace(target_location),
-				assign_hole,
-				{ flagConstruct(target_location) },
-				block_scope,
-				{ expr.getPosition() }
-			);
 
-			auto lowered_body = lowerCodeBlock(
-				expr.block->body, lowered_tail.begin, function, block_scope, targets
-			);
+			auto lower_tail = [&] {
+				auto lowered_tail
+					= lowerExpr(*expr.tail.value(), tail_end, function, block_scope, targets);
+				lowered_tail.storeResultInGivenPlace(
+					MIRPlace(target_location),
+					assign_hole,
+					{ flagConstruct(target_location) },
+					block_scope,
+					{ expr.getPosition() }
+				);
+				return lowered_tail.begin;
+			};
+
+			auto lowered_body
+				= lowerCodeBlock(expr.block->body, lower_tail, function, block_scope, targets);
 			valueOutput(lowered_body.begin, target_location);
 		}
 
+	private:
 		static MIRValue unitTypeConstant() {
 			return MIRValue{ MIRConstant{ tsh::ValueType<>::withDefaultsMut(tsh::getUnitType()) } };
 		}

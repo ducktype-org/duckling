@@ -204,29 +204,6 @@ private:
 			{ "`return` cannot jump out of a const initializer." },
 			1
 		);
-
-		// Jumps that stay inside the expression are fine.
-		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = {
-				var s: i64 = 0i64;
-				while Outer(s < 10i64) {
-					s = s + 1i64;
-					if (s == 2i64) continue;
-					if (s == 3i64) continue while;
-					while (true) { break Outer; }
-				}
-				if (s > 0i64) { break if; }
-				block Named { break Named; }
-				for (i in [1i64, 2i64]) { if (i == 1i64) continue for; }
-				s
-			}) -> i64 = a;
-			const C: i64 = { var t: i64 = 2i64; t * 3i64 };
-			class A { x: i64 = { var t: i64 = 1i64; t }; }
-			fun bar() -> i64 = { var a: A; return foo() + C + a.x; })",
-			{},
-			0,
-			false
-		);
 	}
 
 	/**

@@ -15,9 +15,7 @@
 #include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 
-#include <span>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 
 namespace compiler::mir {
@@ -115,11 +113,10 @@ namespace compiler::mir {
 		base::Optional<BlockBuilderRef>                         entry_block;
 		base::StableVector<MIRLocal>                            local_list;
 		base::HashMap<helios::code::HOUTExprID, MIRLocalMutRef> reusable_expr_locals;
-		/// Locals bound by `bindLocals`, innermost last. `findLocal` searches them first.
-		std::vector<MIRLocalMutRef> bound_locals;
-		/// Locals that `bindLocals` already handed out; each one is bound at most once.
-		std::unordered_set<const MIRLocal*> taken_locals;
-		tsh::FunctionAbstractType           function_type;
+		/// The locals visible by their HELIoS symbol, one frame per open lexical scope.
+		std::vector<base::HashMap<helios::SymID, MIRLocalMutRef>> local_frames
+			= std::vector<base::HashMap<helios::SymID, MIRLocalMutRef>>(1);
+		tsh::FunctionAbstractType function_type;
 
 		/// Local id does not use global counter, since we want to keep the same id's
 		/// in tests and in single run of the compiler (and in tests if global counter
@@ -155,7 +152,25 @@ namespace compiler::mir {
 		using HSymID = std::variant<FunctionSymID, GlobalVariableCtorDtor>;
 		HSymID helios_symbol;
 
+		/** @brief Makes `local` visible by its HELIoS symbol in the innermost local frame. */
+		MIRLocalMutRef makeVisible(MIRLocalMutRef local);
+
 	public:
+		/**
+		 * @brief Keeps a frame of locals open while it lives; the locals added meanwhile are
+		 * visible to `findLocal` only until it is destroyed.
+		 */
+		class [[nodiscard]] LocalFrame final {
+			FunctionBuilder& function;
+
+		public:
+			explicit LocalFrame(FunctionBuilder& function);
+			~LocalFrame();
+
+			LocalFrame(const LocalFrame&)            = delete;
+			LocalFrame& operator=(const LocalFrame&) = delete;
+		};
+
 		FunctionBuilder(query::Context& ctx, const HSymID helios_symbol);
 
 		FunctionBuilder(
@@ -168,14 +183,25 @@ namespace compiler::mir {
 		void setName(base::StrID name);
 
 		/**
-		 * Adds a local variable to MIR function, from helios_id representing it.
+		 * Adds a local variable to MIR function, from helios_id representing it, and makes it
+		 * visible in the innermost local frame.
 		 */
 		MIRLocalMutRef addLocal(helios::SymID helios_id);
 
 		/**
-		 * Adds a local parameter variable to MIR function from helios_id representing it.
+		 * Adds a local parameter variable to MIR function from helios_id representing it, and
+		 * makes it visible in the innermost local frame.
 		 */
 		MIRLocalMutRef addParameter(helios::SymID helios_id, u64 parameter_index);
+
+		/**
+		 * @brief Opens a frame for the locals of a new lexical scope.
+		 *
+		 * Each lowered copy of a declaration gets a local of its own: the same HOUT declaration
+		 * can appear more than once in a function, e.g. a default argument is copied into
+		 * every call.
+		 */
+		LocalFrame openLocalFrame();
 
 		/**
 		 * Creates a temporary local value, identified by the reusable HOUT expression it
@@ -215,28 +241,17 @@ namespace compiler::mir {
 		MIRLocalMutRef addConditionTmp(ScopeRef scope);
 
 		/**
-		 * Finds the location of a local variable in the function. Does not check the global scope.
+		 * Finds the local variable visible in the open local frames, innermost first. Does not
+		 * check the global scope.
 		 * @param helios_id The HELIoS symbol ID of the local variable.
 		 * @return The local variable reference, if found.
 		 */
 		[[nodiscard]]
-		base::Optional<MIRLocalMutRef> findLocal(const helios::SymID helios_id);
+		base::Optional<MIRLocalMutRef> findLocal(const helios::SymID helios_id) const;
 
-		/**
-		 * @brief Makes `findLocal` return a local of its own for each of `symbols`, until the
-		 * matching `unbindLocals`.
-		 *
-		 * The same HOUT declaration can appear more than once in a function, e.g. a block
-		 * expression in a default argument is copied into every call. The local collection adds
-		 * one local per copy; each call takes the last local of the symbol that was not taken
-		 * yet. A symbol without a free local is skipped.
-		 * @return How many locals were bound, to pass to `unbindLocals`.
-		 */
+		/** @brief Like `findLocal`, but the local must be visible. */
 		[[nodiscard]]
-		usize bindLocals(std::span<const helios::SymID> symbols);
-
-		/** @brief Undoes the last `bindLocals` call, which bound `count` locals. */
-		void unbindLocals(usize count);
+		MIRLocalMutRef getLocal(const helios::SymID helios_id) const;
 
 		/**
 		 * @brief Adds a new empty block to the function.

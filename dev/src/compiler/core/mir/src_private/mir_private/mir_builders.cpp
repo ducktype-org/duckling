@@ -198,7 +198,7 @@ namespace compiler::mir {
 			helios_id,
 			ctx.query<helios::QueryTypeOfSymbol>(helios_id)->valueOrThrow(),
 			{} });
-		return local_list.last();
+		return makeVisible(local_list.last());
 	}
 
 	/**
@@ -213,8 +213,23 @@ namespace compiler::mir {
 			LifetimeFlag::NoScopeFlags,
 			parameter_index,
 		});
-		return local_list.last();
+		return makeVisible(local_list.last());
 	}
+
+	MIRLocalMutRef FunctionBuilder::makeVisible(const MIRLocalMutRef local) {
+		const bool inserted
+			= static_cast<bool>(local_frames.back().maybePut(local->helios_id.value(), local));
+		CORE_ASSERT(inserted, "The local is already declared in this frame.");
+		return local;
+	}
+
+	FunctionBuilder::LocalFrame::LocalFrame(FunctionBuilder& function): function(function) {
+		function.local_frames.emplace_back();
+	}
+
+	FunctionBuilder::LocalFrame::~LocalFrame() { function.local_frames.pop_back(); }
+
+	FunctionBuilder::LocalFrame FunctionBuilder::openLocalFrame() { return LocalFrame{ *this }; }
 
 	MIRLocalMutRef FunctionBuilder::getTmpForReusableExpr(
 		const helios::code::ReusableExpr& reusable_expr, const ScopeRef scope
@@ -272,42 +287,18 @@ namespace compiler::mir {
 		return tmp;
 	}
 
-	/**
-	 * Finds the location of a local variable in the function. Does not check the global scope.
-	 * @param helios_id The HELIoS symbol ID of the local variable.
-	 * @return The local variable reference, if found.
-	 */
 	[[nodiscard]]
-	base::Optional<MIRLocalMutRef> FunctionBuilder::findLocal(const helios::SymID helios_id) {
-		for (auto local: bound_locals | std::views::reverse)
-			if (local->helios_id == helios_id) return local;
-		// @TODO: Optimize into a hashmap.
-		for (auto& local: local_list)
-			if (local.helios_id == helios_id) return &local;
+	base::Optional<MIRLocalMutRef> FunctionBuilder::findLocal(const helios::SymID helios_id) const {
+		for (const auto& frame: local_frames | std::views::reverse)
+			if (auto local = frame.atMaybeCopy(helios_id); local.has_value()) return local;
 		return {};
 	}
 
-	usize FunctionBuilder::bindLocals(std::span<const helios::SymID> symbols) {
-		usize bound = 0;
-		for (const auto symbol: symbols) {
-			base::Optional<MIRLocalMutRef> free_local;
-			for (auto& local: local_list)
-				if (local.helios_id == symbol && !taken_locals.contains(&local))
-					free_local.emplace(&local);
-			if_opt_some(free_local, local) {
-				taken_locals.insert(&*local);
-				bound_locals.push_back(local);
-				bound++;
-			}
-		}
-		return bound;
-	}
-
-	void FunctionBuilder::unbindLocals(usize count) {
-		CORE_ASSERT(count <= bound_locals.size(), "Unbinding more locals than were bound.");
-		bound_locals.erase(
-			bound_locals.end() - static_cast<std::ptrdiff_t>(count), bound_locals.end()
-		);
+	[[nodiscard]]
+	MIRLocalMutRef FunctionBuilder::getLocal(const helios::SymID helios_id) const {
+		auto local = findLocal(helios_id);
+		CORE_ASSERT(local.has_value(), "The local variable is not declared in an open scope.");
+		return local.value();
 	}
 
 	[[nodiscard]]
