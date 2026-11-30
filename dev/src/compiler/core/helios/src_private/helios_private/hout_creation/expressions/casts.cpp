@@ -249,11 +249,7 @@ namespace compiler::helios::code {
 			return coerced;
 		}
 
-		// Layer 2: only the mutability changes, for a value and a reference alike.
-		if (from.getRefKind() == to.getRefKind() && from.getType() == to.getType())
-			return makeBox<CastExpr>(ctx, pstOrigin(stmt), std::move(value), to);
-
-		// Layer 3: the explicit rules. They are split by what the source is, so every rule is
+		// Layer 2: the explicit rules. They are split by what the source is, so every rule is
 		// written for exactly one kind of source and says nothing about the others.
 		switch (from.getRefKind()) {
 		case ReferenceKind::Direct:
