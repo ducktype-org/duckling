@@ -51,7 +51,9 @@ fun refKindOrDefault(x: refkind (T | optional_primitives.None), d: T) -> T = {
 }
 
 template(T: type, refkind: typeoperator)
-fun refKindPass(x: refkind T) -> refkind T = x;
+fun refKindPass(x: refkind T) -> refkind T = {
+	return x;
+}
 
 # Returns 17 for the identity, 18 for `ref` and 19 for `box`.
 template(refkind: typeoperator)
