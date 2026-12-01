@@ -16,6 +16,7 @@
 
 #include "kind.hpp"
 
+#include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 #include <base/types/ints.hpp>
 
@@ -23,6 +24,7 @@
 #include <query_framework/context/context_fd.hpp>
 #include <query_framework/query_result.hpp>
 
+#include <concepts>
 #include <string>
 
 /**
@@ -96,6 +98,14 @@ namespace compiler::tsh {
 	class AbstractType {
 	public:
 		SETUP_TYPE(AbstractType)
+
+		/**
+		 * @brief This type as @p ABSTRACT_TYPE, or empty if it is another kind of type. Unlike
+		 * as(), it does not panic on another kind of type.
+		 */
+		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
+		[[nodiscard]]
+		base::Optional<ABSTRACT_TYPE> tryAs() const;
 
 		/**
 		 * @brief Get the Kind of the type described by this object.

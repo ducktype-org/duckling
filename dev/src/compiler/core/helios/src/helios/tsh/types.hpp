@@ -646,6 +646,27 @@ namespace compiler::tsh {
 		 */
 		[[nodiscard]] const base::Optional<ValueType<>>& getOperand() const;
 
+		/**
+		 * @brief The kind of the template parameter a placeholder stands for.
+		 */
+		enum class PlaceholderKind : uint8_t {
+			/**
+			 * @brief A `typeoperator` parameter applied to an operand, like `refkind` in
+			 * `refkind T`.
+			 */
+			RefKind,
+
+			/**
+			 * @brief A `type` parameter, like `T`.
+			 */
+			TemplateType,
+		};
+
+		/**
+		 * @brief RefKind if the placeholder has an operand, TemplateType otherwise.
+		 */
+		[[nodiscard]] PlaceholderKind getPlaceholderKind() const;
+
 		CONSTRUCT_WITH_CHECKED_CAST(TemplateDeductionPlaceholderAbstractType)
 
 		CONSTRUCT_FROM_IMPLEMENTATION(TemplateDeductionPlaceholderAbstractType)

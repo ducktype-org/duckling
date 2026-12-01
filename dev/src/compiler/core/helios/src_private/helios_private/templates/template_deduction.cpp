@@ -179,6 +179,7 @@ namespace compiler::helios::templates {
 
 		/**
 		 * @brief Whether a placeholder occurs anywhere in @p type.
+		 * @note This is not a part of the algorithm, it's just an optimisation.
 		 */
 		bool containsPlaceholder(const tsh::AbstractType& type) {
 			const auto any_of = [](const std::vector<tsh::ValueType<>>& types) {
@@ -349,21 +350,6 @@ namespace compiler::helios::templates {
 				return joined;
 			}
 
-			static usize placeholderIndex(const tsh::AbstractType& type) {
-				return tsh::TemplateDeductionPlaceholderAbstractType(type).getParameterIndex();
-			}
-
-			static base::Optional<tsh::ValueType<>> placeholderOperand(const tsh::AbstractType& type
-			) {
-				if (type.getKind() != tsh::Kind::TemplateDeductionPlaceholder) return {};
-				return tsh::TemplateDeductionPlaceholderAbstractType(type).getOperand();
-			}
-
-			static bool isBarePlaceholder(const tsh::AbstractType& type) {
-				return type.getKind() == tsh::Kind::TemplateDeductionPlaceholder
-				   and not placeholderOperand(type).has_value();
-			}
-
 			static TypeOperator typeOperatorOf(tsh::ReferenceKind ref_kind) {
 				switch (ref_kind) {
 				case tsh::ReferenceKind::Direct:
@@ -402,13 +388,16 @@ namespace compiler::helios::templates {
 			 * matched with the direct argument.
 			 */
 			Solutions matchTypeOperator(
-				const tsh::ValueType<>& param, const tsh::ValueType<>& arg, bool top_level
+				const tsh::TemplateDeductionPlaceholderAbstractType& placeholder,
+				const tsh::ValueType<>&                              param,
+				const tsh::ValueType<>&                              arg,
+				bool                                                 top_level
 			) {
 				if (param.getRefKind() != tsh::ReferenceKind::Direct) return {};
-				const auto operand    = placeholderOperand(param.getType()).value();
-				const auto direct_arg = normalized(arg.toDirect());
+				const auto& operand    = placeholder.getOperand().value();
+				const auto  direct_arg = normalized(arg.toDirect());
 				return join(
-					bound(placeholderIndex(param.getType()), typeOperatorOf(arg.getRefKind())),
+					bound(placeholder.getParameterIndex(), typeOperatorOf(arg.getRefKind())),
 					top_level ? deduce(operand, direct_arg) : matchNested(operand, direct_arg)
 				);
 			}
@@ -418,18 +407,31 @@ namespace compiler::helios::templates {
 			 * the matched value.
 			 */
 			Solutions matchNested(const tsh::ValueType<>& param, const tsh::ValueType<>& arg) {
-				if (placeholderOperand(param.getType()).has_value())
-					return matchTypeOperator(param, arg, false);
+				using enum tsh::TemplateDeductionPlaceholderAbstractType::PlaceholderKind;
 
-				const bool bare = isBarePlaceholder(param.getType());
-				if (bare and param.getRefKind() == tsh::ReferenceKind::Direct)
-					return bound(placeholderIndex(param.getType()), normalized(arg));
-				if (not referenceMatches(param, arg)) return {};
-				if (bare)
-					return bound(placeholderIndex(param.getType()), normalized(arg.toDirect()));
-				return matchStructure(param.getType(), arg);
+				const auto placeholder
+					= param.getType().tryAs<tsh::TemplateDeductionPlaceholderAbstractType>();
+				if (placeholder.empty()) {
+					if (not referenceMatches(param, arg)) return {};
+					return matchAbstractType(param.getType(), arg);
+				}
+
+				switch (placeholder->getPlaceholderKind()) {
+				case RefKind:
+					return matchTypeOperator(placeholder.value(), param, arg, false);
+				case TemplateType:
+					if (param.getRefKind() == tsh::ReferenceKind::Direct)
+						return bound(placeholder->getParameterIndex(), normalized(arg));
+					if (not referenceMatches(param, arg)) return {};
+					return bound(placeholder->getParameterIndex(), normalized(arg.toDirect()));
+				}
+				CORE_UNREACHABLE();
 			}
 
+			/**
+			 * @brief Helper to use when we want to match nested each value for example in a tuple
+			 * of composite type.
+			 */
 			Solutions matchEach(
 				const std::vector<tsh::ValueType<>>& params,
 				const std::vector<tsh::ValueType<>>& args
@@ -456,11 +458,11 @@ namespace compiler::helios::templates {
 						patterns.push_back(alternative);
 					else
 						concrete.push_back(alternative.getType());
+				if (patterns.empty()) return {};
 
 				auto result = unbound();
 				for (const auto& alternative: arg.getUnderlyingTypes()) {
 					if (std::ranges::contains(concrete, alternative.getType())) continue;
-					if (patterns.empty()) return {};
 					Solutions next;
 					for (const auto& pattern: patterns) {
 						const auto choice = join(result, matchNested(pattern, alternative));
@@ -548,16 +550,16 @@ namespace compiler::helios::templates {
 			}
 
 			/**
-			 * @brief Peels off the same kind of type from the parameter and the argument, and
-			 * matches their components.
+			 * @brief Matches the abstract type of the parameter with the one of the argument.
+			 * Equal types match, a compound type of the same kind matches component by component,
+			 * anything else does not match.
 			 */
-			Solutions matchStructure(
+			Solutions matchAbstractType(
 				const tsh::AbstractType& param, const tsh::ValueType<>& arg_symbol
 			) {
-				if (not containsPlaceholder(param))
-					return param == arg_symbol.getType() ? unbound() : Solutions{};
-
 				const tsh::AbstractType arg = arg_symbol.getType();
+
+				if (param == arg) return unbound();
 
 				if (param.getKind() != arg.getKind()) return {};
 
@@ -621,14 +623,22 @@ namespace compiler::helios::templates {
 			 * top is bound to the bare type of the argument.
 			 */
 			Solutions deduce(const tsh::ValueType<>& param, const tsh::ValueType<>& arg) {
-				if (placeholderOperand(param.getType()).has_value())
-					return matchTypeOperator(param, arg, true);
-				if (isBarePlaceholder(param.getType()))
+				using enum tsh::TemplateDeductionPlaceholderAbstractType::PlaceholderKind;
+
+				const auto placeholder
+					= param.getType().tryAs<tsh::TemplateDeductionPlaceholderAbstractType>();
+				if (placeholder.empty()) return matchAbstractType(param.getType(), arg);
+
+				switch (placeholder->getPlaceholderKind()) {
+				case RefKind:
+					return matchTypeOperator(placeholder.value(), param, arg, true);
+				case TemplateType:
 					return bound(
-						placeholderIndex(param.getType()),
+						placeholder->getParameterIndex(),
 						tsh::ValueType<>::withDefaultsMut(arg.getType())
 					);
-				return matchStructure(param.getType(), arg);
+				}
+				CORE_UNREACHABLE();
 			}
 
 			/**
