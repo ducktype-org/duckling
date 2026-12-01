@@ -622,9 +622,10 @@ namespace ser::internal {
 					"ser: this type's hook can only FILL an existing object (serRead or serVisit "
 					"- SER_DESCRIBE is one), and the type has no default constructor or cannot be "
 					"moved, so there is no object to fill. Give it a hook that BUILDS it: "
-					"SER_DESCRIBE_MAKE(Type, a, b) instead of SER_DESCRIBE, or a serMake of its "
-					"own. It is never built from its fields in declaration order instead - that "
-					"is not the format the hook wrote."
+					"SER_DESCRIBE_MAKE(Type, a, b) instead of SER_DESCRIBE, or serWrite + serMake "
+					"instead of serVisit (a serRead may stay next to serMake). It is never built "
+					"from its fields in declaration order instead - that is not the format the "
+					"hook wrote."
 				);
 		}
 

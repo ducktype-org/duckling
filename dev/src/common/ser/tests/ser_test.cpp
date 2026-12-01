@@ -842,7 +842,7 @@ namespace read_test {
 		Pinned(Pinned&&)      = delete;
 		Pinned(const Pinned&) = delete;
 
-		static constexpr ser::Errc serVisit(ser::ReaderOrWriter auto&, auto&) {
+		static constexpr ser::Errc serWrite(ser::Writer auto&, const Pinned&) {
 			return ser::Errc::Ok;
 		}
 

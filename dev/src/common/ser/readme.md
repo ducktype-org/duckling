@@ -287,7 +287,7 @@ namespace third_party {
 
 **4. Nothing at all** - the aggregate walk.
 
-Four rules the library enforces, each with its own message:
+The rules the library enforces, each with its own message:
 
 * A hook returns `ser::Errc` (`serMake` returns `T` by value). A hook returning `bool` is
   reported as such, not as "no way to serialize this type".
@@ -299,8 +299,11 @@ Four rules the library enforces, each with its own message:
 * Write and read must **pair**. A type that can be written and never read back is a bug
   with a use case.
 * `serVisit` and `serWrite`/`serRead` on one type is refused - both answer "write this
-  one", and nothing says which format was meant. `serMake` next to `serRead` is fine: they
-  answer different questions.
+  one", and nothing says which format was meant. `serVisit` and `serMake` is refused too -
+  both answer "read this one": a read in place would take the visit and `ser::read` the
+  make. A type that needs `serMake` writes with `serWrite` (that is `SER_DESCRIBE_MAKE`,
+  where `SER_DESCRIBE` + `SER_MAKE_FROM` is the refused pair). `serMake` next to `serRead`
+  is fine: one builds an object, the other fills one that exists.
 * The owning level carries both directions itself. A `ser::Serializer<T>` with only `read`,
   next to an in-class `serWrite`, is refused: the specialization owns the type, and the
   in-class hook would never be called.
@@ -492,9 +495,9 @@ CHECK(SER_TEST_ROUNDTRIP(Vec3{ 1, 2, 3 }));
 It writes the sample, reads it back, compares field by field and prints which field came
 back different - by name, when `SER_DESCRIBE` gave it one. With `SER_MAKE_FROM_MEMBERS`,
 which has no field list to check anything against, this is a condition of use rather than
-a suggestion. The same goes for a type that pairs `serVisit` with `serMake`: that pair is
-allowed - it is how a type that cannot be filled in place is read - but the two are separate
-descriptions of one format, and nothing but a round-trip can tell you they still agree.
+a suggestion. The same goes for a type that pairs `serRead` with `serMake`: the two are
+separate descriptions of one format, and nothing but a round-trip can tell you they still
+agree.
 
 The Serialized Format At A Glance
 ---------------------------

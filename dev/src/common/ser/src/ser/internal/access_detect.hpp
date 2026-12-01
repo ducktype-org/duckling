@@ -240,7 +240,7 @@ namespace ser::internal {
 	//
 	// `serMake` with `serRead` is allowed - they answer different questions. `serVisit`
 	// with `serWrite` is not: both answer "write this one", and nothing says which format
-	// was meant.
+	// was meant. Nor is `serVisit` with `serMake`: both answer "read this one".
 
 	/**
 	 * @brief A visit hook that binds only a non-const object is found when reading and missed
@@ -264,6 +264,22 @@ namespace ser::internal {
 		"ser: " WHAT                                                     \
 		". They answer the same question and nothing says which format " \
 		"was meant. Keep " KEEP                                          \
+	);
+
+	/**
+	 * @brief serVisit fills an existing object and serMake builds a new one, so a read could take
+	 * either - in place it is the visit, through ser::read the make - and two descriptions of one
+	 * format can drift apart without a word. A type that needs serMake writes with serWrite.
+	 */
+#define SER_INTERNAL_ASSERT_VISIT_NOT_WITH_MAKE(L, WHAT)                                        \
+	static_assert(                                                                              \
+		!((LVL_VISIT_WRITE_V<L, T, Ar> || LVL_VISIT_READ_V<L, T, Ar>) && LVL_MAKE_V<L, T, Ar>), \
+		"ser: " WHAT                                                                            \
+		". serVisit fills an existing object and serMake builds a new one, so whether a "       \
+		"read takes the one or the other depends on how it is called, and the two are "         \
+		"separate descriptions of one format. Write with serWrite next to serMake (add "        \
+		"serRead too if the object must also be filled in place) - SER_DESCRIBE_MAKE "          \
+		"does exactly that, where SER_DESCRIBE + SER_MAKE_FROM gives the refused pair."         \
 	);
 
 	/**
@@ -432,6 +448,16 @@ namespace ser::internal {
 			AdlHooks,
 			"this type has both an ADL serVisit and an ADL serWrite/serRead",
 			"serVisit for a symmetric format, or the pair for an asymmetric one."
+		)
+
+		SER_INTERNAL_ASSERT_VISIT_NOT_WITH_MAKE(
+			Access::TraitHooks, "Serializer<T> declares both visit and make"
+		)
+		SER_INTERNAL_ASSERT_VISIT_NOT_WITH_MAKE(
+			Access::MemberHooks, "this type declares both serVisit and serMake"
+		)
+		SER_INTERNAL_ASSERT_VISIT_NOT_WITH_MAKE(
+			AdlHooks, "this type has both an ADL serVisit and an ADL serMake"
 		)
 
 		// Both pairing rules go quiet when a hook is being ignored: with the hook out of
