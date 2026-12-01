@@ -2645,6 +2645,47 @@ private:
 			{ "Cannot deduce the template parameter `T` of `f` from the arguments of the call." },
 			1
 		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type, U: type)
+				fun f(x: T | U) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var a: i32 | i64 = 0i32;
+					return f(a);
+				}
+			)",
+			{ "The arguments of the call allow more than one value of the template parameter `T` "
+		      "of `f`." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T1: type, T2: type, T3: type, T4: type, T5: type)
+				fun f(x: T1 | T2 | T3 | T4 | T5) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var a: i8 | u8 | i16 | u16 | i32 = 0i32;
+					return f(a);
+				}
+			)",
+			{ "There are too many ways to match the arguments of the call with the parameters of "
+		      "`f` to deduce its template parameters." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type, refkind2: typeoperator)
+				fun f(x: refkind2 T) -> i64 = 0;
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "Call failed because no matching functions were found." },
+			1
+		);
 	}
 
 	/// @brief `move` only accepts values that own themselves, i.e. locals and temporaries.

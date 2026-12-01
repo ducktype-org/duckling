@@ -130,6 +130,10 @@ duck_add_test(compiler helios_pst_layer tests/helios_pst_layer_test.cpp
 	USES Base PstParser HELIOS
 	INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")
 
+duck_add_test(compiler helios_templates tests/helios_templates_test.cpp
+	USES Base PstParser HELIOS
+	INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")
+
 duck_add_test(compiler tsh_simple tests/tsh_simple_test.cpp USES HELIOS)
 duck_add_test(compiler tsh_coercion tests/tsh_coercion_test.cpp
 	USES HELIOS

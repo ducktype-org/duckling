@@ -1,38 +1,23 @@
-# A called function template deduces its template arguments from the arguments of the call, also
-# from the template arguments of the class template instances it is called with.
+# A called function template deduces its template arguments from the arguments of the call. The
+# matching itself is tested in helios_templates_test, here the deduced templates are baked, called
+# and run.
 
 import core.builtins.*;
 import core.optional.*;
 import core.containers.*;
 
 template(T: type)
-fun ident(x: T) -> T = {
-	return x;
-}
+fun ident(x: T) -> T = x;
 
 template(A: type, B: type)
-fun second(a: A, b: B) -> B = {
-	return b;
-}
+fun second(a: A, b: B) -> B = b;
 
 # The first argument determines `T`, the second one is coerced to it.
 template(T: type)
-fun first(a: T, b: T) -> T = {
-	return a;
-}
+fun first(a: T, b: T) -> T = a;
 
 template(T: type)
-fun addRef(x: ref T, y: T) -> T = {
-	return x + y;
-}
-
-template(T: type)
-fun orDefault(x: T | optional_primitives.None, d: T) -> T = {
-	return match (x) {
-		case v: T = v;
-		case _ = d;
-	};
-}
+fun addRef(x: ref T, y: T) -> T = x + y;
 
 template(T: type)
 fun optOr(x: ?T, d: T) -> T = {
@@ -43,15 +28,11 @@ fun optOr(x: ?T, d: T) -> T = {
 }
 
 template(T: type)
-fun tupleFirst(t: (T, T)) -> T = {
-	return t._1;
-}
+fun tupleFirst(t: (T, T)) -> T = t._1;
 
 namespace NS {
 	template(T: type)
-	fun twice(x: T) -> T = {
-		return x + x;
-	}
+	fun twice(x: T) -> T = x + x;
 }
 
 template(T: type)
@@ -60,8 +41,7 @@ fun pick(x: T) -> i64 = 1;
 fun pick(x: bool) -> i64 = 2;
 
 # A `typeoperator` template parameter applied with `refkind` is deduced from the reference kind of
-# the
-# argument.
+# the argument.
 template(T: type, refkind: typeoperator)
 fun refKindOrDefault(x: refkind (T | optional_primitives.None), d: T) -> T = {
 	return match (x) {
@@ -71,65 +51,14 @@ fun refKindOrDefault(x: refkind (T | optional_primitives.None), d: T) -> T = {
 }
 
 template(T: type, refkind: typeoperator)
-fun refKindPass(x: refkind T) -> refkind T = {
-	return x;
-}
+fun refKindPass(x: refkind T) -> refkind T = x;
 
-template(T: type, refkind: typeoperator)
-fun refKindTupleSecond(t: (refkind T, i64)) -> i64 = t._2;
-
-# Returns 20 for the identity, 21 for `ref` and 22 for `box`.
+# Returns 17 for the identity, 18 for `ref` and 19 for `box`.
 template(refkind: typeoperator)
 fun operatorOf(v: str | refkind String) -> i64 = {
 	const IS_REF: bool = refkind i64 == ref i64;
 	const IS_BOX: bool = refkind i64 == box i64;
-	return if IS_REF then 21 else (if IS_BOX then 22 else 20);
-}
-
-# Nested variants are matched alternative by alternative. The alternatives of `U | Z` could be
-# swapped, so `u` decides.
-template(T: type, U: type, Z: type)
-fun nestedVariant(x: T | (U | Z), u: U) -> i64 = {
-	const OK: bool = T == str and U == bool and Z == i32;
-	return if OK then 25 else 0;
-}
-
-template(T: type, U: type, Z: type, refkind: typeoperator)
-fun nestedRefKind(x: T | (refkind U | Z), z: Z) -> i64 = {
-	const OK: bool = T == str and U == String and Z == i64 and refkind i64 == ref i64;
-	return if OK then 26 else 0;
-}
-
-template(T: type, U: type, V: type, Z: type)
-fun crossedRefs(x: (ref U | Z) | (ref T | V), t: T) -> i64 = {
-	const OK: bool = T == i32 and U == i16 and V == i64 and Z == i32;
-	return if OK then 27 else 0;
-}
-
-# A placeholder bound by another argument takes its own alternative.
-template(T: type, U: type)
-fun byOtherArgument(x: T | U | i64, u: U) -> i64 = {
-	const OK: bool = T == f32 and U == bool;
-	return if OK then 28 else 0;
-}
-
-template(T: type)
-fun refAlternative(x: str | ref T, result: i64) -> i64 = {
-	const OK: bool = T == String;
-	return if OK then result else 0i64;
-}
-
-template(T: type, U: type)
-fun refInTuple(x: (ref T, U | i64)) -> i64 = {
-	const OK: bool = T == String and U == bool;
-	return if OK then 31 else 0;
-}
-
-# Only one assignment of the alternatives binds `T` to a single type.
-template(T: type, U: type, V: type)
-fun pairs(x: (T, T) | (U, V)) -> i64 = {
-	const OK: bool = T == i32 and U == i32 and V == i64;
-	return if OK then 32 else 0;
+	return if IS_REF then 18 else (if IS_BOX then 19 else 17);
 }
 
 template(T: type)
@@ -146,52 +75,11 @@ class Pair {
 template(T: type)
 fun unbox(x: Box1[T]) -> T = x.v;
 
-template(A: type, B: type)
-fun pairSecond(p: Pair[A, B]) -> B = p.b;
-
 template(A: type)
 fun pairFirstFixed(p: Pair[A, bool]) -> A = p.a;
 
 template(T: type)
-fun nestedUnbox(x: Box1[Box1[T]]) -> T = x.v.v;
-
-template(T: type)
 fun unboxRef(x: ref Box1[T]) -> T = x.v;
-
-template(T: type)
-fun tupleOfBoxes(x: (Box1[T], i64)) -> T = x._1.v;
-
-template(T: type)
-fun boxOfPair(x: Box1[Pair[T, i64]]) -> T = x.v.a;
-
-fun classTemplateArguments() = {
-	var b: Box1[i64];
-	b.v = 33;
-	builtin_output_i64(unbox(b));
-
-	var p: Pair[bool, i64];
-	p.a = true;
-	p.b = 34;
-	builtin_output_i64(pairSecond(p));
-
-	var q: Pair[i64, bool];
-	q.a = 35;
-	q.b = false;
-	builtin_output_i64(pairFirstFixed(q));
-
-	var bb: Box1[Box1[i64]];
-	bb.v.v = 36;
-	builtin_output_i64(nestedUnbox(bb));
-
-	builtin_output_i64(unboxRef(&b) + 4);
-
-	builtin_output_i64(tupleOfBoxes((b, 0i64)) + 5);
-
-	var bp: Box1[Pair[i64, i64]];
-	bp.v.a = 39;
-	bp.v.b = 0;
-	builtin_output_i64(boxOfPair(bp));
-}
 
 fun main() -> i64 = {
 	builtin_output_i64(ident(1i64));
@@ -202,38 +90,30 @@ fun main() -> i64 = {
 	var v: i64 = 1;
 	builtin_output_i64(addRef(&v, 4));
 
-	var some: i64 | optional_primitives.None = 6i64;
-	var nothing: i64 | optional_primitives.None = none;
-	builtin_output_i64(orDefault(some, 0));
-	builtin_output_i64(orDefault(nothing, 7));
-
-	var opt_some: ?i64 = 8i64;
+	var opt_some: ?i64 = 6i64;
 	var opt_none: ?i64 = none;
 	builtin_output_i64(optOr(opt_some, 0));
-	builtin_output_i64(optOr(opt_none, 9));
+	builtin_output_i64(optOr(opt_none, 7));
 
-	builtin_output_i64(tupleFirst((10i64, 0i64)));
-	builtin_output_i64(NS.twice(11i64) - 11);
+	builtin_output_i64(tupleFirst((8i64, 0i64)));
+	builtin_output_i64(NS.twice(9i64) - 9);
 
 	# The template is an overload like any other function.
-	builtin_output_i64(pick(5i64) + 11);
+	builtin_output_i64(pick(5i64) + 9);
 
-	var rk_some: i64 | optional_primitives.None = 13i64;
+	var rk_some: i64 | optional_primitives.None = 11i64;
 	var rk_nothing: i64 | optional_primitives.None = none;
 	builtin_output_i64(refKindOrDefault(rk_some, 0));
 	builtin_output_i64(refKindOrDefault(&rk_some, 0) + 1);
-	builtin_output_i64(refKindOrDefault(&rk_nothing, 15));
+	builtin_output_i64(refKindOrDefault(&rk_nothing, 13));
 
-	var w: i64 = 16;
+	var w: i64 = 14;
 	builtin_output_i64(refKindPass(w));
 	var r: ref i64 = refKindPass(&w);
 	builtin_output_i64(r + 1);
-
-	var b: box i64 = new 18i64;
+	var b: box i64 = new 16i64;
 	var passed: box i64 = refKindPass(move b);
 	builtin_output_i64(passed);
-
-	builtin_output_i64(refKindTupleSecond((&w, 19i64)));
 
 	var s: String = "abc".toString();
 	var by_value: str | String = "x".toString();
@@ -245,31 +125,21 @@ fun main() -> i64 = {
 
 	# Builtin function templates are deduced like any other.
 	var p = allocation[i64].many_alloc(2);
-	p[0] = 23;
-	p[1] = 24;
+	p[0] = 20;
+	p[1] = 21;
 	let sl = slice_from_ptr_len(p, 2i64);
 	builtin_output_i64(sl[0]);
 	builtin_output_i64(ptr_from_slice(sl)[1]);
 	allocation[i64].many_free(p);
 
-	var nested: str | (bool | i32) = "a";
-	builtin_output_i64(nestedVariant(nested, true));
-	var nested_ref: str | (ref String | i64) = "b";
-	builtin_output_i64(nestedRefKind(nested_ref, 1i64));
-	var crossed: (ref i32 | i64) | (i32 | ref i16) = 5i64;
-	builtin_output_i64(crossedRefs(crossed, 1i32));
-	var three: bool | f32 | i64 = 1i64;
-	builtin_output_i64(byOtherArgument(three, true));
-	var const_ref: str | ref String = &s;
-	var mut_ref: str | ref mut String = &s;
-	builtin_output_i64(refAlternative(const_ref, 29));
-	builtin_output_i64(refAlternative(mut_ref, 30));
-	var flag: bool | i64 = true;
-	builtin_output_i64(refInTuple((&s, flag)));
-	var pair: (i32, i64) = (1i32, 2i64);
-	var pair_variant: (i32, i64) | (i32, i32) = pair;
-	builtin_output_i64(pairs(pair_variant));
-
-	classTemplateArguments();
+	# The template arguments of class template instances are deduced too.
+	var box1: Box1[i64];
+	box1.v = 22;
+	builtin_output_i64(unbox(box1));
+	var pair: Pair[i64, bool];
+	pair.a = 23;
+	pair.b = false;
+	builtin_output_i64(pairFirstFixed(pair));
+	builtin_output_i64(unboxRef(&box1) + 2);
 	return 0;
 }

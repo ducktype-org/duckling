@@ -6,6 +6,8 @@
 
 #include "template_deduction.hpp"
 
+#include "template_deduction_internal.hpp"
+
 #include <frontend/pst_parser/elements/hierarchy/class_elements/all_class_elements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/all_expr.hpp>
@@ -46,14 +48,6 @@ namespace compiler::helios::templates {
 	}
 
 	namespace {
-		/**
-		 * @brief A parameter of the function template baked with placeholders.
-		 */
-		struct ParameterPattern final {
-			base::StrID      name;
-			tsh::ValueType<> type;
-		};
-
 		/**
 		 * @brief The declared parameters of a function, a function declaration or a method.
 		 */
@@ -236,18 +230,6 @@ namespace compiler::helios::templates {
 		};
 
 		using Solutions = std::vector<Solution>;
-
-		/**
-		 * @brief The deduction did not find exactly one value for every template parameter.
-		 */
-		struct NotDetermined final {
-			TemplateDeductionFailure::Reason reason;
-
-			/**
-			 * @brief The first template parameter without a single deduced value.
-			 */
-			usize parameter_index;
-		};
 
 		bool sameValue(const ctv::CompileTimeValue& lhs, const ctv::CompileTimeValue& rhs) {
 			return lhs.queryUnstablePerfectHash() == rhs.queryUnstablePerfectHash();
@@ -717,6 +699,25 @@ namespace compiler::helios::templates {
 		};
 	}
 
+	std::variant<std::vector<ctv::CompileTimeValue>, NotDetermined> deduceTemplateArguments(
+		usize                                                        template_parameter_count,
+		const std::vector<ParameterPattern>&                         patterns,
+		const std::vector<tsh::ValueType<>>&                         positional_argument_types,
+		const std::vector<std::pair<base::StrID, tsh::ValueType<>>>& named_argument_types
+	) {
+		TemplateArgumentDeducer deducer(template_parameter_count);
+
+		for (const auto& [pattern, arg]: std::views::zip(patterns, positional_argument_types))
+			deducer.addArgument(pattern.type, arg);
+
+		for (const auto& [arg_name, arg]: named_argument_types) {
+			const auto pattern = std::ranges::find(patterns, arg_name, &ParameterPattern::name);
+			if (pattern != patterns.end()) deducer.addArgument(pattern->type, arg);
+		}
+
+		return deducer.result();
+	}
+
 	struct IMPLEMENT_QUERY(QueryTemplateArgumentDeduction, query::QResult<TemplateDeductionResult>) {
 		static auto provide(Context& ctx, const QKey& key) -> PResult {
 			CORE_ASSERT(
@@ -732,18 +733,12 @@ namespace compiler::helios::templates {
 				return TemplateDeductionResult{ patterns_result.error() };
 			const auto& patterns = patterns_result.value();
 
-			TemplateArgumentDeducer deducer(signature.parameters.size());
-
-			for (const auto& [pattern, arg]:
-			     std::views::zip(patterns, key.positional_argument_types))
-				deducer.addArgument(pattern.type, arg);
-
-			for (const auto& [arg_name, arg]: key.named_argument_types) {
-				const auto pattern = std::ranges::find(patterns, arg_name, &ParameterPattern::name);
-				if (pattern != patterns.end()) deducer.addArgument(pattern->type, arg);
-			}
-
-			auto result = deducer.result();
+			auto result = deduceTemplateArguments(
+				signature.parameters.size(),
+				patterns,
+				key.positional_argument_types,
+				key.named_argument_types
+			);
 			if (const auto* not_determined = std::get_if<NotDetermined>(&result)) {
 				return TemplateDeductionResult{ TemplateDeductionFailure{
 					.reason          = not_determined->reason,
