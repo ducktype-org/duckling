@@ -124,6 +124,24 @@ impl Env {
             normalised_keys,
         }
     }
+
+    /// Iterate over all variables.
+    pub fn iter_os(&self) -> impl Iterator<Item = (String, OsString)> {
+        self.env
+            .iter()
+            .map(|(k, v)| {
+                if let Some(k) = k.to_str() {
+                    let mut k = k.to_string();
+                    if cfg!(windows) {
+                        k = k.to_uppercase();
+                    }
+                    Some((k, v.to_os_string()))
+                } else {
+                    None
+                }
+            })
+            .flatten()
+    }
 }
 
 impl Default for Env {

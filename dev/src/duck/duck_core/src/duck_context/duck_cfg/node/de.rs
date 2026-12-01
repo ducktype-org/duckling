@@ -66,19 +66,11 @@
 //! replaced by `_` (see [`env_var_name`]): `security.typos.max-distance` is read from
 //! `DUCK_SECURITY_TYPOS_MAX_DISTANCE`. A key present in the [`Node`] always wins.
 //!
-//! A [`Deserializer`] does not see the types it deserializes into, but
-//! [`Deserializer::deserialize_struct`] gets the names of all fields of the struct. So when
-//! [`NodeMapAccess`] runs out of the entries of the [`Node`], it also yields the missing fields
-//! whose variables are set (see [`EnvFallback`]). An `Option<T>` field then becomes `Some(..)`.
-//! serde asks for the value only after it got the key, so the field's type cannot be checked first:
-//! a field which is not an `Option<T>` is filled in the same way.
-//!
 //! Only integers and strings can be read from a variable ([`EnvValueDeserializer`]). A table
 //! missing from the [`Node`] is made up when some variable starts with its prefix (e.g.
 //! `DUCK_SECURITY_TYPOS_` for `security.typos`, see [`EnvTableDeserializer`]), so nested keys work
 //! also without a configuration file.
 
-use std::borrow::Cow;
 use std::collections::{HashMap, hash_map};
 use std::marker::PhantomData;
 use std::path::PathBuf;
@@ -109,8 +101,7 @@ const ENV_VAR_PREFIX: &str = "DUCK";
 static EMPTY_TABLE: LazyLock<HashMap<String, Node>> = LazyLock::new(HashMap::new);
 
 /// Get the name of the environment variable which sets the dotted `key`.
-///
-/// `security.typos.max-distance` is set by `DUCK_SECURITY_TYPOS_MAX_DISTANCE`.
+/// Each `.` and `-` is changed to `_` and all letters are capitalized.
 pub fn env_var_name(key: &str) -> String {
     let mut name = String::from(ENV_VAR_PREFIX);
     for part in key.split('.') {
@@ -122,16 +113,6 @@ pub fn env_var_name(key: &str) -> String {
         );
     }
     name
-}
-
-/// Normalise the name of an environment variable before comparing it (names are case-insensitive
-/// on Windows).
-fn normalise_env_var_name(name: &str) -> Cow<'_, str> {
-    if cfg!(windows) {
-        Cow::Owned(name.to_uppercase())
-    } else {
-        Cow::Borrowed(name)
-    }
 }
 
 /// Try to deserialize the dotted `key`, which is missing from the configuration, from the
@@ -208,9 +189,8 @@ impl<'e> EnvFallback<'e> {
         let prefix = format!("{name}_");
         let is_table = scope
             .env
-            .utf8_keys()
-            .map(normalise_env_var_name)
-            .any(|var| var.starts_with(&prefix) && !belongs_to_sibling(&var));
+            .iter_os()
+            .any(|(var, _)| var.starts_with(&prefix) && !belongs_to_sibling(&var));
         Ok(is_table.then_some(Self::Table(EnvTableDeserializer { scope, prefix })))
     }
 
@@ -369,7 +349,7 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de, '_> {
 }
 
 #[derive(Debug)]
-/// Deserializes the value of an environment variable: an integer or a string.
+/// Deserializes the value of an environment variable: a boolean, an integer or a string.
 struct EnvValueDeserializer {
     /// Name of the variable.
     name: String,
@@ -378,10 +358,25 @@ struct EnvValueDeserializer {
 
 impl EnvValueDeserializer {
     /// Name the variable in the error of the `result`.
-    fn in_variable<T>(&self, result: Result<T, Error>) -> Result<T, Error> {
+    fn pre_context<T>(&self, result: Result<T, Error>) -> Result<T, Error> {
         result.map_err(|e| {
             de::Error::custom(format!("in the environment variable `{}`: {e}", self.name))
         })
+    }
+
+    /// Parse the value as a boolean.
+    fn boolean<'de, V>(self, visitor: V) -> Result<V::Value, Error>
+    where
+        V: Visitor<'de>,
+    {
+        let result = match self.value.parse::<bool>() {
+            Ok(boolean) => visitor.visit_bool(boolean),
+            Err(_) => Err(de::Error::invalid_type(
+                de::Unexpected::Str(&self.value),
+                &"a boolean",
+            )),
+        };
+        self.pre_context(result)
     }
 
     /// Parse the value as an integer.
@@ -396,7 +391,7 @@ impl EnvValueDeserializer {
                 &"an integer",
             )),
         };
-        self.in_variable(result)
+        self.pre_context(result)
     }
 
     /// Report that `what` cannot be read from an environment variable.
@@ -446,7 +441,7 @@ impl<'de> Deserializer<'de> for EnvValueDeserializer {
         V: Visitor<'de>,
     {
         let result = visitor.visit_str(&self.value);
-        self.in_variable(result)
+        self.pre_context(result)
     }
 
     fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Self::Error>
@@ -492,13 +487,19 @@ impl<'de> Deserializer<'de> for EnvValueDeserializer {
         visitor.visit_unit()
     }
 
+    fn deserialize_bool<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+    where
+        V: Visitor<'de>,
+    {
+        self.boolean(visitor)
+    }
+
     integer_from_env! {
         deserialize_i8 deserialize_i16 deserialize_i32 deserialize_i64 deserialize_i128
         deserialize_u8 deserialize_u16 deserialize_u32 deserialize_u64 deserialize_u128
     }
 
     unsupported_from_env! {
-        deserialize_bool "a boolean"
         deserialize_f32 "a float"
         deserialize_f64 "a float"
         deserialize_seq "a sequence"
