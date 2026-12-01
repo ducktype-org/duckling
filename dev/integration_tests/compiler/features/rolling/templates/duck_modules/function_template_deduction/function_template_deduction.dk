@@ -85,6 +85,52 @@ fun operatorOf(v: str | refkind String) -> i64 = {
 	return if IS_REF then 21 else (if IS_BOX then 22 else 20);
 }
 
+# Nested variants are matched alternative by alternative. The alternatives of `U | Z` could be
+# swapped, so `u` decides.
+template(T: type, U: type, Z: type)
+fun nestedVariant(x: T | (U | Z), u: U) -> i64 = {
+	const OK: bool = T == str and U == bool and Z == i32;
+	return if OK then 25 else 0;
+}
+
+template(T: type, U: type, Z: type, refkind: typeoperator)
+fun nestedRefKind(x: T | (refkind U | Z), z: Z) -> i64 = {
+	const OK: bool = T == str and U == String and Z == i64 and refkind i64 == ref i64;
+	return if OK then 26 else 0;
+}
+
+template(T: type, U: type, V: type, Z: type)
+fun crossedRefs(x: (ref U | Z) | (ref T | V), t: T) -> i64 = {
+	const OK: bool = T == i32 and U == i16 and V == i64 and Z == i32;
+	return if OK then 27 else 0;
+}
+
+# A placeholder bound by another argument takes its own alternative.
+template(T: type, U: type)
+fun byOtherArgument(x: T | U | i64, u: U) -> i64 = {
+	const OK: bool = T == f32 and U == bool;
+	return if OK then 28 else 0;
+}
+
+template(T: type)
+fun refAlternative(x: str | ref T, result: i64) -> i64 = {
+	const OK: bool = T == String;
+	return if OK then result else 0i64;
+}
+
+template(T: type, U: type)
+fun refInTuple(x: (ref T, U | i64)) -> i64 = {
+	const OK: bool = T == String and U == bool;
+	return if OK then 31 else 0;
+}
+
+# Only one assignment of the alternatives binds `T` to a single type.
+template(T: type, U: type, V: type)
+fun pairs(x: (T, T) | (U, V)) -> i64 = {
+	const OK: bool = T == i32 and U == i32 and V == i64;
+	return if OK then 32 else 0;
+}
+
 fun main() -> i64 = {
 	builtin_output_i64(ident(1i64));
 	builtin_output_i64(ident[i64](2)); # an explicit bake still works
@@ -134,7 +180,6 @@ fun main() -> i64 = {
 	builtin_output_i64(operatorOf(move by_value));
 	builtin_output_i64(operatorOf(by_ref));
 	builtin_output_i64(operatorOf(move by_box));
-	builtin_output_i64(operatorOf(&s));
 
 	# Builtin function templates are deduced like any other.
 	var p = allocation[i64].many_alloc(2);
@@ -144,5 +189,23 @@ fun main() -> i64 = {
 	builtin_output_i64(sl[0]);
 	builtin_output_i64(ptr_from_slice(sl)[1]);
 	allocation[i64].many_free(p);
+
+	var nested: str | (bool | i32) = "a";
+	builtin_output_i64(nestedVariant(nested, true));
+	var nested_ref: str | (ref String | i64) = "b";
+	builtin_output_i64(nestedRefKind(nested_ref, 1i64));
+	var crossed: (ref i32 | i64) | (i32 | ref i16) = 5i64;
+	builtin_output_i64(crossedRefs(crossed, 1i32));
+	var three: bool | f32 | i64 = 1i64;
+	builtin_output_i64(byOtherArgument(three, true));
+	var const_ref: str | ref String = &s;
+	var mut_ref: str | ref mut String = &s;
+	builtin_output_i64(refAlternative(const_ref, 29));
+	builtin_output_i64(refAlternative(mut_ref, 30));
+	var flag: bool | i64 = true;
+	builtin_output_i64(refInTuple((&s, flag)));
+	var pair: (i32, i64) = (1i32, 2i64);
+	var pair_variant: (i32, i64) | (i32, i32) = pair;
+	builtin_output_i64(pairs(pair_variant));
 	return 0;
 }

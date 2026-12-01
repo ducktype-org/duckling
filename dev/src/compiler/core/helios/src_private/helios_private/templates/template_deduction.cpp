@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <expected>
 #include <ranges>
+#include <utility>
 
 namespace compiler::helios::templates {
 	base::Bit256 TemplateDeductionKey::queryUnstablePerfectHash() const {
@@ -226,18 +227,126 @@ namespace compiler::helios::templates {
 		}
 
 		/**
-		 * @brief Matches parameter types with placeholders against argument types and records the
-		 * first value found for each template parameter.
+		 * @brief One way of matching the parameter types with the argument types: the values found
+		 * for the template parameters. A template parameter without a value may be anything.
+		 */
+		struct Solution final {
+			std::vector<base::Optional<ctv::CompileTimeValue>> deduced;
+		};
+
+		using Solutions = std::vector<Solution>;
+
+		/**
+		 * @brief The deduction did not find exactly one value for every template parameter.
+		 */
+		struct NotDetermined final {
+			TemplateDeductionFailure::Reason reason;
+
+			/**
+			 * @brief The first template parameter without a single deduced value.
+			 */
+			usize parameter_index;
+		};
+
+		bool sameValue(const ctv::CompileTimeValue& lhs, const ctv::CompileTimeValue& rhs) {
+			return lhs.queryUnstablePerfectHash() == rhs.queryUnstablePerfectHash();
+		}
+
+		bool sameDeduced(const Solution& lhs, const Solution& rhs) {
+			return std::ranges::equal(lhs.deduced, rhs.deduced, [](const auto& l, const auto& r) {
+				return l.has_value() == r.has_value()
+				   and (l.empty() or sameValue(l.value(), r.value()));
+			});
+		}
+
+		bool isUnbound(const Solution& solution) {
+			return std::ranges::none_of(solution.deduced, [](const auto& value) {
+				return value.has_value();
+			});
+		}
+
+		bool isComplete(const Solution& solution) {
+			return std::ranges::all_of(solution.deduced, [](const auto& value) {
+				return value.has_value();
+			});
+		}
+
+		/**
+		 * @brief Matches parameter types with placeholders against argument types and collects
+		 * all the solutions of the match.
+		 *
+		 * The match of one argument with its parameter is strict: a part of the argument which
+		 * does not fit the parameter, or two values of the same template parameter, give no
+		 * solution. A compound type takes the product of the solutions of its components, a variant
+		 * the sum of the products over every assignment of its argument alternatives to its
+		 * parameter alternatives. The arguments of the call are joined from left to right; when an
+		 * argument agrees with no solution so far, the values found before are kept, and the
+		 * coercions of the call report the mismatch.
 		 */
 		class TemplateArgumentDeducer final {
 			using TypeOperator = ctv::CompileTimeValue::TypeOperator;
 
-			query::Context&                                    ctx;
-			std::vector<base::Optional<ctv::CompileTimeValue>> deduced;
+			static constexpr usize MAX_SOLUTIONS = 64;
 
-			void bind(usize parameter_index, ctv::CompileTimeValue value) {
-				if (deduced.at(parameter_index).has_value()) return;
-				deduced.at(parameter_index) = std::move(value);
+			usize     parameter_count;
+			Solutions solutions;
+			bool      overflowed = false;
+
+			[[nodiscard]] Solutions unbound() const {
+				return { Solution{ .deduced = decltype(Solution::deduced)(parameter_count) } };
+			}
+
+			[[nodiscard]] Solutions bound(usize parameter_index, ctv::CompileTimeValue value) const {
+				auto result                                = unbound();
+				result.front().deduced.at(parameter_index) = std::move(value);
+				return result;
+			}
+
+			/**
+			 * @brief Removes the repeated solutions and cuts the list to MAX_SOLUTIONS.
+			 */
+			void limit(Solutions& list) {
+				if (list.size() <= 1) return;
+				Solutions unique;
+				for (auto& solution: list) {
+					const bool repeated = std::ranges::any_of(unique, [&](const Solution& other) {
+						return sameDeduced(solution, other);
+					});
+					if (not repeated) unique.push_back(std::move(solution));
+				}
+				if (unique.size() > MAX_SOLUTIONS) {
+					overflowed = true;
+					unique.resize(MAX_SOLUTIONS);
+				}
+				list = std::move(unique);
+			}
+
+			/**
+			 * @brief Combines every solution of @p left with every solution of @p right. A pair
+			 * with different values of the same template parameter is dropped, unless
+			 * @p keep_left is set, in which case the value of @p left is kept.
+			 */
+			Solutions join(const Solutions& left, const Solutions& right, bool keep_left = false) {
+				if (right.size() == 1 and isUnbound(right.front())) return left;
+				if (left.size() == 1 and isUnbound(left.front())) return right;
+				Solutions joined;
+				joined.reserve(left.size() * right.size());
+				for (const auto& lhs: left) {
+					for (const auto& rhs: right) {
+						Solution solution = lhs;
+						bool     agrees   = true;
+						for (auto&& [mine, theirs]: std::views::zip(solution.deduced, rhs.deduced)) {
+							if (not theirs.has_value()) continue;
+							if (not mine.has_value())
+								mine = theirs;
+							else if (not sameValue(mine.value(), theirs.value()))
+								agrees = false;
+						}
+						if (agrees or keep_left) joined.push_back(std::move(solution));
+					}
+				}
+				limit(joined);
+				return joined;
 			}
 
 			static usize placeholderIndex(const tsh::AbstractType& type) {
@@ -248,6 +357,11 @@ namespace compiler::helios::templates {
 			) {
 				if (type.getKind() != tsh::Kind::TemplateDeductionPlaceholder) return {};
 				return tsh::TemplateDeductionPlaceholderAbstractType(type).getOperand();
+			}
+
+			static bool isBarePlaceholder(const tsh::AbstractType& type) {
+				return type.getKind() == tsh::Kind::TemplateDeductionPlaceholder
+				   and not placeholderOperand(type).has_value();
 			}
 
 			static TypeOperator typeOperatorOf(tsh::ReferenceKind ref_kind) {
@@ -263,61 +377,78 @@ namespace compiler::helios::templates {
 			}
 
 			/**
-			 * @brief Matches a `typeoperator` placeholder applied to @p operand, like `refkind T`.
-			 * The reference kind of the argument determines the operator, and the operand is
-			 * matched with the direct argument.
-			 * @return Whether @p param is such a placeholder.
+			 * @brief @p type with the mutability reset, unless it is a `ref`, the only kind of
+			 * value whose mutability is a part of the type.
 			 */
-			bool deduceTypeOperator(
-				const tsh::ValueType<>& param, const tsh::ValueType<>& arg, bool nested
-			) {
-				const auto operand = placeholderOperand(param.getType());
-				if (not operand.has_value()) return false;
-				if (param.getRefKind() != tsh::ReferenceKind::Direct) return true;
-
-				bind(placeholderIndex(param.getType()), typeOperatorOf(arg.getRefKind()));
-				if (nested)
-					deduceNested(operand.value(), arg.toDirect());
-				else
-					deduce(operand.value(), arg.toDirect());
-				return true;
+			static tsh::ValueType<> normalized(const tsh::ValueType<>& type) {
+				if (type.getRefKind() == tsh::ReferenceKind::Ref) return type;
+				return type.withMutability(tsh::Mutability::Mutable);
 			}
 
 			/**
-			 * @brief Matches a type nested in another one, where the reference kind and the
-			 * mutability are part of the matched value.
+			 * @brief Whether an argument with the reference of @p arg can be passed where the
+			 * reference of @p param is expected. An immutable `ref` accepts a mutable one.
 			 */
-			void deduceNested(const tsh::ValueType<>& param, const tsh::ValueType<>& arg) {
-				if (deduceTypeOperator(param, arg, true)) return;
-
-				if (param.getType().getKind() != tsh::Kind::TemplateDeductionPlaceholder) {
-					deduceStructure(param.getType(), arg);
-					return;
-				}
-
-				if (param.getRefKind() == tsh::ReferenceKind::Direct)
-					bind(placeholderIndex(param.getType()), arg);
-				else if (param.getRefKind() == arg.getRefKind())
-					bind(placeholderIndex(param.getType()), arg.toDirect());
+			static bool referenceMatches(const tsh::ValueType<>& param, const tsh::ValueType<>& arg) {
+				if (param.getRefKind() != arg.getRefKind()) return false;
+				return param.getRefKind() != tsh::ReferenceKind::Ref
+				    or param.getMutability() == arg.getMutability()
+				    or param.getMutability() == tsh::Mutability::Immutable;
 			}
 
-			void deduceEach(
+			/**
+			 * @brief Matches a `typeoperator` placeholder applied to an operand, like `refkind T`.
+			 * The reference kind of the argument determines the operator, and the operand is
+			 * matched with the direct argument.
+			 */
+			Solutions matchTypeOperator(
+				const tsh::ValueType<>& param, const tsh::ValueType<>& arg, bool top_level
+			) {
+				if (param.getRefKind() != tsh::ReferenceKind::Direct) return {};
+				const auto operand    = placeholderOperand(param.getType()).value();
+				const auto direct_arg = normalized(arg.toDirect());
+				return join(
+					bound(placeholderIndex(param.getType()), typeOperatorOf(arg.getRefKind())),
+					top_level ? deduce(operand, direct_arg) : matchNested(operand, direct_arg)
+				);
+			}
+
+			/**
+			 * @brief Matches a type nested in another one, where the reference kind is a part of
+			 * the matched value.
+			 */
+			Solutions matchNested(const tsh::ValueType<>& param, const tsh::ValueType<>& arg) {
+				if (placeholderOperand(param.getType()).has_value())
+					return matchTypeOperator(param, arg, false);
+
+				const bool bare = isBarePlaceholder(param.getType());
+				if (bare and param.getRefKind() == tsh::ReferenceKind::Direct)
+					return bound(placeholderIndex(param.getType()), normalized(arg));
+				if (not referenceMatches(param, arg)) return {};
+				if (bare)
+					return bound(placeholderIndex(param.getType()), normalized(arg.toDirect()));
+				return matchStructure(param.getType(), arg);
+			}
+
+			Solutions matchEach(
 				const std::vector<tsh::ValueType<>>& params,
 				const std::vector<tsh::ValueType<>>& args
 			) {
-				if (params.size() != args.size()) return;
+				if (params.size() != args.size()) return {};
+				auto result = unbound();
 				for (const auto& [param, arg]: std::views::zip(params, args))
-					deduceNested(param, arg);
+					result = join(result, matchNested(param, arg));
+				return result;
 			}
 
 			/**
-			 * @brief Matches the alternatives of a variant. The alternatives without placeholders
-			 * are removed from the argument, and the single alternative with placeholders is
-			 * matched with what is left: one alternative, or a variant of all of them when the
-			 * alternative is a bare placeholder. An argument which is not a variant is matched with
-			 * the alternative with placeholders, unless it is one of the other alternatives.
+			 * @brief Matches the alternatives of a variant parameter with the alternatives of a
+			 * variant argument. An argument alternative of the same type as a concrete alternative
+			 * of the parameter is matched with it, every other one with any pattern alternative.
 			 */
-			void deduceVariant(const tsh::VariantAbstractType& param, const tsh::ValueType<>& arg) {
+			Solutions matchVariant(
+				const tsh::VariantAbstractType& param, const tsh::VariantAbstractType& arg
+			) {
 				std::vector<tsh::ValueType<>>  patterns;
 				std::vector<tsh::AbstractType> concrete;
 				for (const auto& alternative: param.getUnderlyingTypes())
@@ -325,83 +456,73 @@ namespace compiler::helios::templates {
 						patterns.push_back(alternative);
 					else
 						concrete.push_back(alternative.getType());
-				if (patterns.size() != 1) return;
-				const auto& pattern = patterns.front();
 
-				if (arg.getType().getKind() != tsh::Kind::Variant) {
-					if (std::ranges::contains(concrete, arg.getType())) return;
-					if (placeholderOperand(pattern.getType()).has_value())
-						deduceNested(pattern, arg);
-					else
-						deduceNested(pattern, tsh::ValueType<>::withDefaultsMut(arg.getType()));
-					return;
+				auto result = unbound();
+				for (const auto& alternative: arg.getUnderlyingTypes()) {
+					if (std::ranges::contains(concrete, alternative.getType())) continue;
+					if (patterns.empty()) return {};
+					Solutions next;
+					for (const auto& pattern: patterns) {
+						const auto choice = join(result, matchNested(pattern, alternative));
+						next.insert(next.end(), choice.begin(), choice.end());
+					}
+					limit(next);
+					result = std::move(next);
 				}
-
-				std::vector<tsh::ValueType<>> rest;
-				for (const auto& alternative:
-				     tsh::VariantAbstractType(arg.getType()).getUnderlyingTypes())
-					if (not std::ranges::contains(concrete, alternative.getType()))
-						rest.push_back(alternative);
-
-				if (rest.size() == 1) {
-					deduceNested(pattern, rest.front());
-					return;
-				}
-
-				if (rest.size() > 1
-				    and pattern.getType().getKind() == tsh::Kind::TemplateDeductionPlaceholder
-				    and pattern.getRefKind() == tsh::ReferenceKind::Direct) {
-					const auto rest_variant = ctx.query<tsh::QueryVariantType>({ rest });
-					bind(
-						placeholderIndex(pattern.getType()),
-						tsh::ValueType<>::withDefaultsMut(rest_variant)
-					);
-				}
+				return result;
 			}
 
 			/**
 			 * @brief Matches a template argument of a class instance with the corresponding
 			 * template argument of another instance of the same class template.
 			 */
-			void deduceTemplateArgument(
+			Solutions matchTemplateArgument(
 				const ctv::CompileTimeValue& param, const ctv::CompileTimeValue& arg
 			) {
-				if (not containsPlaceholder(param)) return;
+				if (not containsPlaceholder(param))
+					return sameValue(param, arg) ? unbound() : Solutions{};
 
 				variant_match(param.getStorage()) {
 					variant_case(tsh::ValueType<>, param_type) {
 						const auto arg_type = arg.get<tsh::ValueType<>>();
-						if (arg_type.has_value()) deduceNested(param_type, arg_type.value());
+						if (not arg_type.has_value()) return {};
+						return matchNested(param_type, arg_type.value());
 					}
 					variant_case(TypeOperator, param_operator) {
 						const auto arg_operator = arg.get<TypeOperator>();
-						if (arg_operator.has_value()
-						    and not base::holds<TypeOperator::Placeholder>(arg_operator->kind))
-							bind(
-								std::get<TypeOperator::Placeholder>(param_operator.kind)
-									.parameter_index,
-								arg_operator.value()
-							);
+						if (not arg_operator.has_value()
+						    or base::holds<TypeOperator::Placeholder>(arg_operator->kind))
+							return {};
+						return bound(
+							std::get<TypeOperator::Placeholder>(param_operator.kind).parameter_index,
+							arg_operator.value()
+						);
 					}
 					variant_case(ctv::CompileTimeValue::TypeTuple, param_tuple) {
 						const auto arg_tuple = arg.get<ctv::CompileTimeValue::TypeTuple>();
 						if (not arg_tuple.has_value()
 						    or param_tuple.getElements().size() != arg_tuple->getElements().size())
-							return;
+							return {};
+						auto result = unbound();
 						for (const auto& [param_element, arg_element]:
 						     std::views::zip(param_tuple.getElements(), arg_tuple->getElements()))
-							deduceTemplateArgument(
-								ctv::CompileTimeValue::TypeTuple::elementToCtv(param_element),
-								ctv::CompileTimeValue::TypeTuple::elementToCtv(arg_element)
+							result = join(
+								result,
+								matchTemplateArgument(
+									ctv::CompileTimeValue::TypeTuple::elementToCtv(param_element),
+									ctv::CompileTimeValue::TypeTuple::elementToCtv(arg_element)
+								)
 							);
+						return result;
 					}
 				}
+				return {};
 			}
 
 			/**
 			 * @brief Matches the template arguments of two instances of the same class template.
 			 */
-			void deduceClassTemplateInstance(
+			Solutions matchClassTemplateInstance(
 				const tsh::AbstractType& param, const tsh::AbstractType& arg
 			) {
 				const auto param_instance = classTemplateInstanceOf(param);
@@ -409,124 +530,178 @@ namespace compiler::helios::templates {
 				if (not param_instance.has_value() or not arg_instance.has_value()
 				    or param_instance.value()->maybe_unbaked_template_symbol
 				           != arg_instance.value()->maybe_unbaked_template_symbol)
-					return;
+					return {};
 
+				auto result = unbound();
 				for (const auto& [param_argument, arg_argument]: std::views::zip(
 						 param_instance.value()->template_arguments_symbols,
 						 arg_instance.value()->template_arguments_symbols
 					 ))
-					deduceTemplateArgument(
-						templateArgumentValue(param_argument), templateArgumentValue(arg_argument)
+					result = join(
+						result,
+						matchTemplateArgument(
+							templateArgumentValue(param_argument),
+							templateArgumentValue(arg_argument)
+						)
 					);
+				return result;
 			}
 
 			/**
 			 * @brief Peels off the same kind of type from the parameter and the argument, and
 			 * matches their components.
 			 */
-			void deduceStructure(const tsh::AbstractType& param, const tsh::ValueType<>& arg_symbol) {
-				if (not containsPlaceholder(param)) return;
-
-				if (param.getKind() == tsh::Kind::Variant) {
-					deduceVariant(tsh::VariantAbstractType(param), arg_symbol);
-					return;
-				}
+			Solutions matchStructure(
+				const tsh::AbstractType& param, const tsh::ValueType<>& arg_symbol
+			) {
+				if (not containsPlaceholder(param))
+					return param == arg_symbol.getType() ? unbound() : Solutions{};
 
 				const tsh::AbstractType arg = arg_symbol.getType();
 
-				if (param.getKind() != arg.getKind()) return;
+				if (param.getKind() != arg.getKind()) return {};
 
 				switch (param.getKind()) {
+				case tsh::Kind::Variant:
+					return matchVariant(
+						tsh::VariantAbstractType(param), tsh::VariantAbstractType(arg)
+					);
 				case tsh::Kind::Pointer:
-					deduceNested(
+					return matchNested(
 						tsh::PointerAbstractType(param).getPointee(),
 						tsh::PointerAbstractType(arg).getPointee()
 					);
-					return;
 				case tsh::Kind::ManyPointer:
-					deduceNested(
+					return matchNested(
 						tsh::ManyPointerAbstractType(param).getPointee(),
 						tsh::ManyPointerAbstractType(arg).getPointee()
 					);
-					return;
 				case tsh::Kind::CPointer:
-					deduceNested(
+					return matchNested(
 						tsh::CPointerAbstractType(param).getPointee(),
 						tsh::CPointerAbstractType(arg).getPointee()
 					);
-					return;
 				case tsh::Kind::Slice:
-					deduceNested(
+					return matchNested(
 						tsh::SliceAbstractType(param).getElementType(),
 						tsh::SliceAbstractType(arg).getElementType()
 					);
-					return;
 				case tsh::Kind::StaticArray:
-					deduceNested(
+					return matchNested(
 						tsh::StaticArrayAbstractType(param).getElementType(),
 						tsh::StaticArrayAbstractType(arg).getElementType()
 					);
-					return;
 				case tsh::Kind::Tuple:
-					deduceEach(
+					return matchEach(
 						tsh::TupleAbstractType(param).getComponents(),
 						tsh::TupleAbstractType(arg).getComponents()
 					);
-					return;
 				case tsh::Kind::Function: {
 					const tsh::FunctionAbstractType param_function(param);
 					const tsh::FunctionAbstractType arg_function(arg);
-					deduceEach(param_function.getParameterTypes(), arg_function.getParameterTypes());
-					deduceNested(param_function.getResultType(), arg_function.getResultType());
-					return;
+					if (param_function.getFunctionKind() != arg_function.getFunctionKind())
+						return {};
+					return join(
+						matchEach(
+							param_function.getParameterTypes(), arg_function.getParameterTypes()
+						),
+						matchNested(param_function.getResultType(), arg_function.getResultType())
+					);
 				}
 				case tsh::Kind::Class:
-					deduceClassTemplateInstance(param, arg);
-					return;
+					return matchClassTemplateInstance(param, arg);
 				default:
-					return;
+					return {};
 				}
 			}
-
-		public:
-			TemplateArgumentDeducer(query::Context& ctx, usize parameter_count):
-				  ctx(ctx),
-				  deduced(parameter_count) {}
 
 			/**
 			 * @brief Matches the type of a function parameter with the type of its argument. The
-			 * reference kind and the mutability of the argument only say how it is passed, so a
-			 * placeholder at the top is bound to the bare type of the argument.
+			 * reference kind of the argument only says how it is passed, so a placeholder at the
+			 * top is bound to the bare type of the argument.
 			 */
-			void deduce(const tsh::ValueType<>& param, const tsh::ValueType<>& arg) {
-				if (deduceTypeOperator(param, arg, false)) return;
-
-				if (param.getType().getKind() == tsh::Kind::TemplateDeductionPlaceholder) {
-					bind(
+			Solutions deduce(const tsh::ValueType<>& param, const tsh::ValueType<>& arg) {
+				if (placeholderOperand(param.getType()).has_value())
+					return matchTypeOperator(param, arg, true);
+				if (isBarePlaceholder(param.getType()))
+					return bound(
 						placeholderIndex(param.getType()),
 						tsh::ValueType<>::withDefaultsMut(arg.getType())
 					);
-					return;
+				return matchStructure(param.getType(), arg);
+			}
+
+			/**
+			 * @brief The first template parameter without a value in all of @p list, or else the
+			 * first one which is not bound to the same value in all of @p list.
+			 */
+			[[nodiscard]] usize firstUndetermined(const Solutions& list) const {
+				if (list.empty()) return 0;
+				for (usize i = 0; i < parameter_count; i++)
+					if (std::ranges::none_of(list, [&](const Solution& solution) {
+							return solution.deduced.at(i).has_value();
+						}))
+						return i;
+				for (usize i = 0; i < parameter_count; i++) {
+					const auto& first = list.front().deduced.at(i);
+					if (not first.has_value()) return i;
+					const bool determined
+						= std::ranges::all_of(list, [&](const Solution& solution) {
+							  const auto& value = solution.deduced.at(i);
+							  return value.has_value() and sameValue(value.value(), first.value());
+						  });
+					if (not determined) return i;
 				}
-				deduceStructure(param.getType(), arg);
+				return 0;
 			}
 
-			[[nodiscard]] bool isComplete() const {
-				return std::ranges::all_of(deduced, [](const auto& value) {
-					return value.has_value();
+		public:
+			explicit TemplateArgumentDeducer(usize parameter_count):
+				  parameter_count(parameter_count),
+				  solutions(unbound()) {}
+
+			/**
+			 * @brief Joins the solutions so far with the solutions of matching the next argument
+			 * of the call with its parameter. An argument which fits its parameter in no way is
+			 * skipped, and one which agrees with no solution so far only adds the values of the
+			 * template parameters which are not bound yet.
+			 */
+			void addArgument(const tsh::ValueType<>& param, const tsh::ValueType<>& arg) {
+				if (not containsPlaceholder(param.getType())) return;
+				if (solutions.size() == 1 and isComplete(solutions.front())) return;
+				const auto argument = deduce(param, arg);
+				if (argument.empty()) return;
+				auto joined = join(solutions, argument);
+				solutions   = joined.empty() ? join(solutions, argument, true) : std::move(joined);
+			}
+
+			/**
+			 * @brief The deduced template arguments if exactly one solution binds all the template
+			 * parameters.
+			 */
+			[[nodiscard]] std::variant<std::vector<ctv::CompileTimeValue>, NotDetermined> result(
+			) const {
+				Solutions complete = solutions;
+				// We erase those solutions that have some parameter not determined.
+				std::erase_if(complete, [](const Solution& solution) {
+					return not isComplete(solution);
 				});
-			}
 
-			[[nodiscard]] base::Optional<usize> firstUndeduced() const {
-				for (usize i = 0; i < deduced.size(); i++)
-					if (not deduced.at(i).has_value()) return i;
-				return {};
-			}
+				if (overflowed or complete.size() != 1) {
+					using enum TemplateDeductionFailure::Reason;
+					return NotDetermined{
+						.reason = overflowed       ? Overflow
+						        : complete.empty() ? Undeduced
+						                           : Ambiguous,
+						.parameter_index
+						= firstUndetermined(complete.empty() ? solutions : complete),
+					};
+				}
 
-			[[nodiscard]] std::vector<ctv::CompileTimeValue> getArguments() const {
 				std::vector<ctv::CompileTimeValue> arguments;
-				arguments.reserve(deduced.size());
-				for (const auto& value: deduced) arguments.push_back(value.value());
+				arguments.reserve(parameter_count);
+				for (const auto& value: complete.front().deduced)
+					arguments.push_back(value.value());
 				return arguments;
 			}
 		};
@@ -547,29 +722,29 @@ namespace compiler::helios::templates {
 				return TemplateDeductionResult{ patterns_result.error() };
 			const auto& patterns = patterns_result.value();
 
-			TemplateArgumentDeducer deducer(ctx, signature.parameters.size());
+			TemplateArgumentDeducer deducer(signature.parameters.size());
 
 			for (const auto& [pattern, arg]:
-			     std::views::zip(patterns, key.positional_argument_types)) {
-				if (deducer.isComplete()) break;
-				deducer.deduce(pattern.type, arg);
-			}
+			     std::views::zip(patterns, key.positional_argument_types))
+				deducer.addArgument(pattern.type, arg);
 
 			for (const auto& [arg_name, arg]: key.named_argument_types) {
-				if (deducer.isComplete()) break;
 				const auto pattern = std::ranges::find(patterns, arg_name, &ParameterPattern::name);
-				if (pattern != patterns.end()) deducer.deduce(pattern->type, arg);
+				if (pattern != patterns.end()) deducer.addArgument(pattern->type, arg);
 			}
 
-			if (const auto undeduced = deducer.firstUndeduced(); undeduced.has_value()) {
+			auto result = deducer.result();
+			if (const auto* not_determined = std::get_if<NotDetermined>(&result)) {
 				return TemplateDeductionResult{ TemplateDeductionFailure{
-					.reason          = TemplateDeductionFailure::Reason::Undeduced,
-					.parameter_index = undeduced.value(),
-					.parameter_name  = signature.parameters.at(undeduced.value()).name,
+					.reason          = not_determined->reason,
+					.parameter_index = not_determined->parameter_index,
+					.parameter_name = signature.parameters.at(not_determined->parameter_index).name,
 				} };
 			}
 
-			return TemplateDeductionResult{ deducer.getArguments() };
+			return TemplateDeductionResult{
+				std::get<std::vector<ctv::CompileTimeValue>>(std::move(result))
+			};
 		}
 
 		QUERY_AUTO_CACHE_CREF

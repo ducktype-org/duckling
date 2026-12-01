@@ -843,6 +843,32 @@ namespace compiler::helios::code {
 					hint
 				);
 				return;
+			case templates::TemplateDeductionFailure::Reason::Ambiguous:
+				ctx.log<dia::PlaceholderError>(
+					base::strConcat(
+						"The arguments of the call allow more than one value of the template "
+						"parameter `",
+						failure.parameter_name.strView(),
+						"` of `",
+						name(template_sym_id).strView(),
+						"`."
+					),
+					position,
+					hint
+				);
+				return;
+			case templates::TemplateDeductionFailure::Reason::Overflow:
+				ctx.log<dia::PlaceholderError>(
+					base::strConcat(
+						"There are too many ways to match the arguments of the call with the "
+						"parameters of `",
+						name(template_sym_id).strView(),
+						"` to deduce its template parameters."
+					),
+					position,
+					hint
+				);
+				return;
 			}
 			CORE_UNREACHABLE();
 		}

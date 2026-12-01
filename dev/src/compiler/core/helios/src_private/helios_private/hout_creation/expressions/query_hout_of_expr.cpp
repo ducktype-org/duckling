@@ -106,6 +106,16 @@ namespace compiler::helios::code {
 				  MessageWithCodeFragment(source_position) {}
 		};
 
+		/**
+		 * @brief Whether a value of @p type can be coerced into a type, like a type itself or a
+		 * tuple of types.
+		 */
+		bool coercibleToType(query::Context& ctx, const tsh::ValueType<>& type) {
+			const auto meta_type = tsh::ValueType<>::withDefaultsMut(tsh::getMetaType());
+			return not ctx.query<tsh::coercions::QueryValueTypeCoercion>({ type, meta_type })
+			               ->isRefused();
+		}
+
 		void getVariantSubExprsInPlace(
 			query::Context&                                   ctx,
 			pst::AccessLocked<pst::ExprElement>               expr,
@@ -495,9 +505,16 @@ namespace compiler::helios::code {
 				}
 
 				if (op->unwrap() == lang_def::NamedOperator::QuestionMark
-				    and inner_type.getType().getKind() == tsh::Kind::Meta) {
+				    and coercibleToType(ctx, inner_type)) {
+					auto inner_as_type = coercions::coerceFromBox(
+						ctx,
+						std::move(inner),
+						tsh::ValueType<>::withDefaultsMut(tsh::getMetaType()),
+						stmt->getExpr().unlock(ctx)->getStablePosition()
+					);
+					if (inner_as_type.hasFailed()) return;
 					node = makeBox<OptionalTypeConstructorExpr>(
-						ctx, pstOrigin(stmt), std::move(inner)
+						ctx, pstOrigin(stmt), std::move(inner_as_type).valueOrThrow()
 					);
 					return;
 				}
@@ -704,7 +721,7 @@ namespace compiler::helios::code {
 
 				// Handle variant type construction
 				if (op->unwrap() == lang_def::NamedOperator::Pipe
-				    && lhs->expression_type.getType().getKind() == tsh::Kind::Meta) {
+				    && coercibleToType(ctx, lhs->expression_type.getValueType())) {
 					auto                   sub_exprs = getVariantSubExprs(ctx, stmt);
 					std::vector<Box<Expr>> all_subtypes;
 

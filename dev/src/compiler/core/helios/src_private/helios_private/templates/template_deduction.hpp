@@ -55,6 +55,16 @@ namespace compiler::helios::templates {
 			 * @brief No argument determines the template parameter.
 			 */
 			Undeduced,
+
+			/**
+			 * @brief The arguments allow more than one value of the template parameter.
+			 */
+			Ambiguous,
+
+			/**
+			 * @brief There are too many ways to match the arguments with the parameters.
+			 */
+			Overflow,
 		};
 
 		Reason      reason;
@@ -80,6 +90,11 @@ namespace compiler::helios::templates {
 	 * slices, arrays, tuples, function types, variants and instances of class templates are peeled
 	 * off until a placeholder is reached, like `T` in `ref T` matched with `ref i64`, in
 	 * `T | None` matched with `i64 | None`, or in `Pair[T, i64]` matched with `Pair[bool, i64]`.
+	 * Below the top level the reference kind is a part of the matched type. Matching collects all
+	 * the solutions: a variant tries every assignment of its alternatives, which have to fit
+	 * exactly, and the solutions of the arguments are joined, keeping the earlier values when an
+	 * argument agrees with none of them. The deduction fails unless exactly one solution
+	 * determines all the parameters.
 	 *
 	 * @pre The template is a function template (see isFunctionTemplate).
 	 * @return The deduced arguments, ready to bake the template, or the reason why they could not
