@@ -9,6 +9,8 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
 
+use duck_core::error::add_path_hint_for_a_missing_binary;
+
 use super::compile::unit_runner::CompilationOutput;
 use crate::core::compile::unit_runner::CompilationTarget;
 use crate::util::command_ext::CommandExt;
@@ -44,5 +46,6 @@ fn run_dvm(path: &Path, args: Vec<&OsStr>) -> QuackResult<Infallible> {
     command.arg(path);
     command
         .exec_replace()
+        .map_err(|err| add_path_hint_for_a_missing_binary(err, "VM"))
         .context("failed to run the produced binary")
 }
