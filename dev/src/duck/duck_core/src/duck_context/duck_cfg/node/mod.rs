@@ -15,6 +15,7 @@ use std::{fmt, io};
 use serde::Deserialize;
 use tracing::{debug, trace};
 
+use crate::duck_context::Env;
 use crate::util::filesystem::read_from_path_to_string;
 use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_bail_internal, qp_err};
 
@@ -29,6 +30,8 @@ pub enum Source {
     Builtin,
     /// We've loaded this value from the given path.
     Path(PathBuf),
+    /// We've loaded this value from the environment variable with the given name.
+    Env(String),
 }
 
 impl fmt::Display for Source {
@@ -36,6 +39,7 @@ impl fmt::Display for Source {
         match self {
             Self::Builtin => write!(f, "builtin source"),
             Self::Path(path_buf) => write!(f, "file at `{}`", path_buf.display()),
+            Self::Env(name) => write!(f, "environment variable `{name}`"),
         }
     }
 }
@@ -179,21 +183,30 @@ impl Node {
 
     /// Try to deserialize a `T` from the given `key`.
     ///
-    /// Returns [`None`] if the key was not found.
+    /// Keys missing from this [`Node`] are read from the environment variables in `env` (see
+    /// [`de`]); [`None`] reads no variables. Returns [`None`] if the key was found in neither.
     ///
     /// Use [`deserialize_or_default`] if you want a fallback.
     ///
     /// [`deserialize_or_default`]: Self::deserialize_or_default
-    pub fn deserialize<'de, T>(&'de self, key: &str) -> QuackResult<Option<T>>
+    pub fn deserialize<'de, T>(&'de self, key: &str, env: Option<&Env>) -> QuackResult<Option<T>>
     where
         T: Deserialize<'de>,
     {
-        let node = match self.get(key)? {
-            Some(node) => node,
-            None => return Ok(None),
+        let node = match (self.get(key)?, env) {
+            (Some(node), _) => node,
+            (None, Some(env)) => {
+                return de::deserialize_from_env(env, key)
+                    .context("failed to parse the configuration from the environment variables");
+            }
+            (None, None) => return Ok(None),
         };
 
-        T::deserialize(de::NodeDeserializer { node })
+        let deserializer = match env {
+            Some(env) => de::NodeDeserializer::with_env(node, env, key),
+            None => de::NodeDeserializer::new(node),
+        };
+        T::deserialize(deserializer)
             // @TODO: #4243 Move this to `de.rs` (and make more precise).
             // Also use internal errors when appropriate.
             .with_context(|| {
@@ -205,14 +218,16 @@ impl Node {
             .map(Some)
     }
 
-    /// Try to deserialize `T` from the given `key`.
+    /// Try to deserialize `T` from the given `key`, like [`deserialize`].
     ///
     /// If `key` was not found, returns `Ok(Default::default())`.
-    pub fn deserialize_or_default<'de, T>(&'de self, key: &str) -> QuackResult<T>
+    ///
+    /// [`deserialize`]: Self::deserialize
+    pub fn deserialize_or_default<'de, T>(&'de self, key: &str, env: Option<&Env>) -> QuackResult<T>
     where
         T: Deserialize<'de> + Default,
     {
-        let value = self.deserialize(key)?.unwrap_or_default();
+        let value = self.deserialize(key, env)?.unwrap_or_default();
         Ok(value)
     }
 
@@ -460,9 +475,11 @@ foo:
     a: 1
 "#,
         );
-        let a = node.deserialize::<i32>("a").unwrap();
+        let a = node.deserialize::<i32>("a", None).unwrap();
         assert_eq!(a, Some(1));
-        let empty = node.deserialize::<Vec<i32>>("nonexistentkey").unwrap();
+        let empty = node
+            .deserialize::<Vec<i32>>("nonexistentkey", None)
+            .unwrap();
         assert_eq!(empty, None);
 
         #[derive(Deserialize, Eq, PartialEq, Debug)]
@@ -485,7 +502,7 @@ foo:
             a: A,
         }
 
-        let foo = node.deserialize::<Foo>("foo").unwrap();
+        let foo = node.deserialize::<Foo>("foo", None).unwrap();
         assert_eq!(
             foo,
             Some(Foo {
@@ -495,10 +512,10 @@ foo:
             })
         );
 
-        let a = node.deserialize::<A>("foo.a").unwrap();
+        let a = node.deserialize::<A>("foo.a", None).unwrap();
         assert_eq!(a, Some(A { a: 1 }));
 
-        let fooa = node.deserialize::<FooWithA>("foo").unwrap();
+        let fooa = node.deserialize::<FooWithA>("foo", None).unwrap();
         assert_eq!(
             fooa,
             Some(FooWithA {
@@ -509,7 +526,7 @@ foo:
             })
         );
 
-        let err = node.deserialize::<FooWithA>("a").unwrap_err();
+        let err = node.deserialize::<FooWithA>("a", None).unwrap_err();
         assert_eq!(
             err.to_string(),
             "failed to parse the configuration from the builtin source
@@ -535,12 +552,12 @@ invalid type: integer `1`, expected struct FooWithA"
             }
         }
 
-        let a = node.deserialize::<IntOrString>("a").unwrap();
+        let a = node.deserialize::<IntOrString>("a", None).unwrap();
         assert_eq!(a, Some(IntOrString::Int(1)));
-        let c = node.deserialize::<IntOrString>("c").unwrap();
+        let c = node.deserialize::<IntOrString>("c", None).unwrap();
         assert_eq!(c, Some(IntOrString::String("xd".into())));
 
-        let a = node.deserialize::<Sourced<IntOrString>>("a").unwrap();
+        let a = node.deserialize::<Sourced<IntOrString>>("a", None).unwrap();
         assert_eq!(
             a,
             Some(Sourced {
@@ -549,14 +566,200 @@ invalid type: integer `1`, expected struct FooWithA"
             })
         );
 
-        let err = node.deserialize::<IntOrString>("foo").unwrap_err();
+        let err = node.deserialize::<IntOrString>("foo", None).unwrap_err();
         assert_eq!(
             err.to_string(),
             "failed to parse the configuration from the builtin source
 invalid type: map, expected an int or a string"
         );
 
-        let value = node.deserialize::<IntOrString>("nonexistentkey").unwrap();
+        let value = node
+            .deserialize::<IntOrString>("nonexistentkey", None)
+            .unwrap();
         assert_eq!(value, None);
+    }
+
+    fn make_env<const N: usize>(vars: [(&str, &str); N]) -> Env {
+        vars.into_iter()
+            .map(|(key, value)| (key.into(), value.into()))
+            .collect()
+    }
+
+    #[derive(Deserialize, Eq, PartialEq, Debug, Default)]
+    #[serde(rename_all = "kebab-case")]
+    struct Typos {
+        max: Option<i64>,
+        max_fix_dist: Option<u64>,
+        name: Option<String>,
+        enabled: Option<bool>,
+    }
+
+    #[derive(Deserialize, Eq, PartialEq, Debug, Default)]
+    struct Security {
+        typos: Option<Typos>,
+        level: Option<u8>,
+    }
+
+    #[test]
+    fn env_var_names() {
+        assert_eq!(
+            de::env_var_name("security.typos.max-fix-dist"),
+            "DUCK_SECURITY_TYPOS_MAX_FIX_DIST"
+        );
+        assert_eq!(de::env_var_name("network"), "DUCK_NETWORK");
+    }
+
+    #[test]
+    fn env_fills_missing_options() {
+        let node = make_node(
+            r#"
+security:
+  typos:
+    max: 1
+"#,
+        );
+        let env = make_env([
+            // The file wins.
+            ("DUCK_SECURITY_TYPOS_MAX", "2"),
+            ("DUCK_SECURITY_TYPOS_MAX_FIX_DIST", "3"),
+            ("DUCK_SECURITY_TYPOS_NAME", "duckling"),
+            ("DUCK_SECURITY_LEVEL", "4"),
+            // Unknown keys are ignored.
+            ("DUCK_SECURITY_TYPOS_UNKNOWN", "5"),
+        ]);
+        let security = node
+            .deserialize::<Security>("security", Some(&env))
+            .unwrap();
+        assert_eq!(
+            security,
+            Some(Security {
+                typos: Some(Typos {
+                    max: Some(1),
+                    max_fix_dist: Some(3),
+                    name: Some("duckling".into()),
+                    enabled: None,
+                }),
+                level: Some(4),
+            })
+        );
+
+        // Without the environment, the missing keys stay `None`.
+        let security = node.deserialize::<Security>("security", None).unwrap();
+        let typos = security.unwrap().typos.unwrap();
+        assert_eq!(typos.max_fix_dist, None);
+        assert_eq!(typos.name, None);
+    }
+
+    #[test]
+    fn env_makes_missing_tables() {
+        let node = Node::default();
+        let env = make_env([("DUCK_SECURITY_TYPOS_MAX_FIX_DIST", "3")]);
+        let security = node
+            .deserialize::<Security>("security", Some(&env))
+            .unwrap();
+        assert_eq!(
+            security,
+            Some(Security {
+                typos: Some(Typos {
+                    max_fix_dist: Some(3),
+                    ..Default::default()
+                }),
+                level: None,
+            })
+        );
+
+        // Nothing is set, so there is no table.
+        let env = make_env([("DUCK_SECURITYX", "1"), ("DUCK_NETWORK_URL", "x")]);
+        let security = node
+            .deserialize::<Security>("security", Some(&env))
+            .unwrap();
+        assert_eq!(security, None);
+    }
+
+    #[test]
+    fn env_variable_of_a_longer_sibling_is_not_a_table() {
+        let node = make_node("typos: {}");
+        // `DUCK_TYPOS_MAX_FIX_DIST` starts with `DUCK_TYPOS_MAX_`, but sets `max-fix-dist`.
+        let env = make_env([("DUCK_TYPOS_MAX_FIX_DIST", "3")]);
+        let typos = node.deserialize::<Typos>("typos", Some(&env)).unwrap();
+        assert_eq!(
+            typos,
+            Some(Typos {
+                max_fix_dist: Some(3),
+                ..Default::default()
+            })
+        );
+    }
+
+    #[test]
+    fn env_sourced() {
+        let node = make_node("typos: {}");
+        let env = make_env([("DUCK_TYPOS_MAX", "3")]);
+
+        #[derive(Deserialize, Eq, PartialEq, Debug)]
+        struct SourcedTypos {
+            max: Option<Sourced<i64>>,
+        }
+
+        let typos = node
+            .deserialize::<SourcedTypos>("typos", Some(&env))
+            .unwrap();
+        assert_eq!(
+            typos,
+            Some(SourcedTypos {
+                max: Some(Sourced {
+                    value: 3,
+                    source: Source::Env("DUCK_TYPOS_MAX".into()),
+                })
+            })
+        );
+    }
+
+    #[test]
+    fn env_errors() {
+        let node = make_node("typos: {}");
+
+        let env = make_env([("DUCK_TYPOS_MAX", "ala")]);
+        let err = node.deserialize::<Typos>("typos", Some(&env)).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "failed to parse the configuration from the builtin source
+in the environment variable `DUCK_TYPOS_MAX`: invalid type: string \"ala\", expected an integer"
+        );
+
+        let env = make_env([("DUCK_TYPOS_MAX_FIX_DIST", "-1")]);
+        let err = node.deserialize::<Typos>("typos", Some(&env)).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "failed to parse the configuration from the builtin source
+in the environment variable `DUCK_TYPOS_MAX_FIX_DIST`: invalid value: integer `-1`, expected u64"
+        );
+
+        let env = make_env([("DUCK_TYPOS_ENABLED", "true")]);
+        let err = node.deserialize::<Typos>("typos", Some(&env)).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "failed to parse the configuration from the builtin source
+the environment variable `DUCK_TYPOS_ENABLED` cannot set a boolean: only integers and strings are supported"
+        );
+
+        let env = make_env([("DUCK_TYPOS_MAX_X", "1")]);
+        let err = node.deserialize::<Typos>("typos", Some(&env)).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "failed to parse the configuration from the builtin source
+found environment variables starting with `DUCK_TYPOS_MAX_`, but `typos.max` is not a table"
+        );
+
+        let node = Node::default();
+        let env = make_env([("DUCK_SECURITY_TYPOS", "1")]);
+        let err = node
+            .deserialize::<Security>("security", Some(&env))
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "failed to parse the configuration from the environment variables
+the environment variable `DUCK_SECURITY_TYPOS` cannot set a table: only integers and strings are supported"
+        );
     }
 }
