@@ -50,7 +50,9 @@ template<>
 struct ser::Schema<query::internal::QueryID> {
 	template<class Mode, class Seen>
 	static consteval ::std::uint64_t mix(::std::uint64_t h) {
-		return internal::schemaStruct<query::internal::QueryID, Mode, Seen>(h, ::base::TypeList<u64>{});
+		return internal::schemaStruct<query::internal::QueryID, Mode, Seen>(
+			h, ::base::TypeList<u64>{}
+		);
 	}
 };
 

@@ -61,7 +61,9 @@ int main() {
 
 		assert(artifacts::getData<decltype(VALUE)>(collection.blobArtifactAt(b0)).value() == VALUE);
 
-		assert(artifacts::getData<SimpleStruct>(collection.blobArtifactAt(b1)).value() == simple_struct);
+		assert(
+			artifacts::getData<SimpleStruct>(collection.blobArtifactAt(b1)).value() == simple_struct
+		);
 
 		auto          file0 = collection.fileArtifactAt(f0);
 		std::ifstream file(file0.file.getFilePath().getPath());

@@ -24,8 +24,8 @@
 #include <query_framework/entry/with_context_do.hpp>
 #include <query_framework/external/api.hpp>
 #include <query_framework/internal/context_access.hpp>
-#include <query_framework/internal/query_graph/query_graph.hpp>
 #include <query_framework/internal/query_graph/node_id_ser.hpp>
+#include <query_framework/internal/query_graph/query_graph.hpp>
 #include <ser/ser.hpp>
 #include <string_id/string_id.hpp>
 #include <tester/tester.hpp>

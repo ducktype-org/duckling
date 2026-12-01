@@ -199,7 +199,7 @@ namespace ser::internal {
 		CORE_ASSERT(
 			e != Errc::Ok || ar.position() - start >= MIN_SERIALIZED_SIZE_V<U>,
 			"ser: a hook wrote fewer bytes than MIN_SERIALIZED_SIZE_V of its type - fix the "
-			"ser_min_size (or ser::MinSerializedSize) declaration"
+			"SER_MIN_SIZE (or ser::MinSerializedSize) declaration"
 		);
 		return e;
 	}
@@ -228,8 +228,8 @@ namespace ser::internal {
 			return hookWrite<U>(ar, [&] { return Access::callWrite<U>(ar, x); });  // 3
 		else if constexpr (OWNER == HookLevel::Member
 		                   && HAS_VISIT_V<Access::MemberHooks, const U, Ar>)
-			return hookWrite<U>(ar, [&] { return Access::callVisit(ar, x); });  // 4
-		else if constexpr (OWNER == HookLevel::Adl && HAS_WRITE_V<AdlHooks, U, Ar>)  // 5
+			return hookWrite<U>(ar, [&] { return Access::callVisit(ar, x); });             // 4
+		else if constexpr (OWNER == HookLevel::Adl && HAS_WRITE_V<AdlHooks, U, Ar>)        // 5
 			return hookWrite<U>(ar, [&] { return adl_barrier::callWrite(ar, x); });
 		else if constexpr (OWNER == HookLevel::Adl && HAS_VISIT_V<AdlHooks, const U, Ar>)  // 6
 			return hookWrite<U>(ar, [&] { return adl_barrier::callVisit(ar, x); });
@@ -322,10 +322,10 @@ namespace ser::internal {
 		else if constexpr (OWNER == HookLevel::Trait && HAS_VISIT_V<Access::TraitHooks, U, Ar>)  // 2
 			return codeFromHook([&] { return Serializer<U>::visit(ar, x); });
 		else if constexpr (OWNER == HookLevel::Member && HAS_READ_V<Access::MemberHooks, U, Ar>)
-			return codeFromHook([&] { return Access::callRead<U>(ar, x); });  // 3
+			return codeFromHook([&] { return Access::callRead<U>(ar, x); });         // 3
 		else if constexpr (OWNER == HookLevel::Member && HAS_VISIT_V<Access::MemberHooks, U, Ar>)
-			return codeFromHook([&] { return Access::callVisit(ar, x); });  // 4
-		else if constexpr (OWNER == HookLevel::Adl && HAS_READ_V<AdlHooks, U, Ar>)  // 5
+			return codeFromHook([&] { return Access::callVisit(ar, x); });           // 4
+		else if constexpr (OWNER == HookLevel::Adl && HAS_READ_V<AdlHooks, U, Ar>)   // 5
 			return codeFromHook([&] { return adl_barrier::callRead(ar, x); });
 		else if constexpr (OWNER == HookLevel::Adl && HAS_VISIT_V<AdlHooks, U, Ar>)  // 6
 			return codeFromHook([&] { return adl_barrier::callVisit(ar, x); });
@@ -595,9 +595,9 @@ namespace ser::internal {
 		// Steps 1-3: the owning level's make - see internal/classify.hpp. A make at a later
 		// level is never taken, or ser::read and an in-place read could disagree.
 		else if constexpr (OWNER == HookLevel::Trait && HAS_MAKE_V<Access::TraitHooks, T, Ar>)
-			return Serializer<T>::make(ar);  // 1
+			return Serializer<T>::make(ar);                     // 1
 		else if constexpr (OWNER == HookLevel::Member && HAS_MAKE_V<Access::MemberHooks, T, Ar>)
-			return Access::callMake<T>(ar);  // 2
+			return Access::callMake<T>(ar);                     // 2
 		else if constexpr (OWNER == HookLevel::Adl && HAS_MAKE_V<AdlHooks, T, Ar>)
 			return adl_barrier::callMake(ar, ::ser::Tag<T>{});  // 3
 

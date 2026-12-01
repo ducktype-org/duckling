@@ -7,8 +7,8 @@
 #include <base/numeric/overflow.hpp>
 
 #include <ser/archive/archive_base.hpp>
-#include <ser/archive/fwd.hpp>
 #include <ser/archive/buffer.hpp>
+#include <ser/archive/fwd.hpp>
 #include <ser/concepts.hpp>
 #include <ser/config.hpp>
 #include <ser/errc.hpp>

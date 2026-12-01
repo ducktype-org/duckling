@@ -9,13 +9,13 @@
 #include <query_framework/input_query/query_input.hpp>
 #include <query_framework/input_query/query_input_impl.hpp>
 #include <query_framework/internal/context_access.hpp>
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <query_framework/internal/query_graph/node_making.hpp>
 #include <query_framework/internal/query_graph/query_graph.hpp>
 #include <query_framework/internal/query_graph/query_state.hpp>
 #include <query_framework/module_flags/module_flags.hpp>
 #include <query_framework/query_int.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
-#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <ser/base/all.hpp>
 #include <ser/ser.hpp>
 #include <ser/std/all.hpp>

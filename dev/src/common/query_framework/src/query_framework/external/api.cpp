@@ -14,12 +14,12 @@
 #include <query_framework/internal/context_access.hpp>
 #include <query_framework/internal/query_data/query_data.hpp>
 #include <query_framework/internal/query_graph/node_id.hpp>
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <query_framework/internal/query_graph/node_making.hpp>
 #include <query_framework/internal/query_graph/node_marking.hpp>
 #include <query_framework/internal/query_graph/query_graph.hpp>
 #include <query_framework/internal/query_graph/query_state.hpp>
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
-#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <ser/base/all.hpp>
 #include <ser/ser.hpp>
 #include <ser/std/all.hpp>
@@ -87,7 +87,8 @@ namespace query::external {
 		// few dozen reallocations, each copying everything written so far.
 		std::vector<byte> bytes;
 		bytes.reserve(
-			2 * sizeof(u64) + reduced_graph.nodes.size() * (sizeof(::query::internal::NodeID) + sizeof(u64))
+			2 * sizeof(u64)
+			+ reduced_graph.nodes.size() * (sizeof(::query::internal::NodeID) + sizeof(u64))
 			+ edges * sizeof(u64)
 		);
 		::ser::writeOrPanic(bytes, reduced_graph);

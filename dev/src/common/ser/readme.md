@@ -308,7 +308,7 @@ Four rules the library enforces, each with its own message:
 **The minimum size.** Reading a container, ser refuses a length when fewer than
 `n * MIN_SERIALIZED_SIZE_V<E>` bytes are left, so a corrupt length cannot trigger a huge
 allocation. For a type with hooks nothing can work that minimum out, so the type says it:
-`static constexpr std::size_t ser_min_size = N;` in the class (private is fine), or a
+`static constexpr std::size_t SER_MIN_SIZE = N;` in the class (private is fine), or a
 `ser::MinSerializedSize<T>` specialization next to a `ser::Serializer<T>`. `SER_DESCRIBE`
 and `SER_DESCRIBE_MAKE` need nothing - they know their fields. A hand-written hook that
 declares nothing gets 0, and a container of it is bounded by

@@ -5,8 +5,8 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 #include <artifacts/artifacts.hpp>
-#include <artifacts/typed_data.hpp>
 #include <artifacts/build_id.hpp>
+#include <artifacts/typed_data.hpp>
 #include <tester/tester.hpp>
 
 #include <array>
@@ -77,11 +77,13 @@ private:
 			artifacts::ArtifactCollection collection(root);
 
 			ASSERT_TRUE(
-				artifacts::getData<decltype(VALUE)>(collection.blobArtifactAtOrNew(b0)).value() == VALUE
+				artifacts::getData<decltype(VALUE)>(collection.blobArtifactAtOrNew(b0)).value()
+				== VALUE
 			);
 
 			ASSERT_TRUE(
-				artifacts::getData<SimpleStruct>(collection.blobArtifactAtOrNew(b1)).value() == simple_struct
+				artifacts::getData<SimpleStruct>(collection.blobArtifactAtOrNew(b1)).value()
+				== simple_struct
 			);
 
 			auto          file0 = collection.fileArtifactAt(f0);
@@ -92,7 +94,9 @@ private:
 			ASSERT_TRUE(data == "Hello!");
 
 			auto sub = collection.subCollectionAt(s0);
-			ASSERT_TRUE(artifacts::getData<decltype(VALUE)>(sub->blobArtifactAt(b0)).value() == VALUE + 1);
+			ASSERT_TRUE(
+				artifacts::getData<decltype(VALUE)>(sub->blobArtifactAt(b0)).value() == VALUE + 1
+			);
 		}
 	}
 

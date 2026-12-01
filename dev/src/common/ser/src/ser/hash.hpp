@@ -326,7 +326,8 @@ namespace ser {
 				// SER_DESCRIBE and a ser::Serializer<T> is written by the specialization, so
 				// its described field list is NOT the format then.
 				else if constexpr (HAS_HOOK_OWNER_V<U, Ar>)
-					if constexpr (Access::HAS_DESCRIBED_V<U> && HOOK_OWNER_V<U, Ar> != HookLevel::Trait)
+					if constexpr (Access::HAS_DESCRIBED_V<U>
+					              && HOOK_OWNER_V<U, Ar> != HookLevel::Trait)
 						return schemaStruct<U, Mode, Next>(h, DescribedTypesT<U>{});
 					else
 						// @TODO: #3719 make this a compile error that names the three ways out

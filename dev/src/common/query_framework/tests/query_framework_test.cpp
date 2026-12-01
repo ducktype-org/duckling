@@ -14,6 +14,7 @@
 #include <query_framework/input_query/query_input.hpp>
 #include <query_framework/input_query/query_input_impl.hpp>
 #include <query_framework/internal/query_graph/node_id.hpp>
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <query_framework/internal/query_graph/query_graph.hpp>
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
 #include <query_framework/query_errors.hpp>
@@ -23,7 +24,6 @@
 #include <query_framework/standard_query/query_cache_macros.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 #include <query_framework/utils/simple_keys.hpp>
-#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <ser/macros.hpp>
 #include <ser/ser.hpp>
 #include <tester/tester.hpp>
@@ -991,23 +991,26 @@ private:
 		const NodeID a{ Fibonacci::getID(), KeyHash{ 1 } };
 		const NodeID b{ Fibonacci::getID(), KeyHash{ 2 } };
 
-		ASSERT_TRUE(QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, b }, .adjacency = { { 1 }, {} } })
-		                .has_value());
+		ASSERT_TRUE(QueryGraph::fromReducedGraphData(
+						RGD{ .nodes = { a, b }, .adjacency = { { 1 }, {} } }
+		).has_value());
 
 		// one adjacency list too few
-		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, b }, .adjacency = { {} } })
-		                 .has_value());
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, b }, .adjacency = { {} } }
+		).has_value());
 		// an index past the nodes
-		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, b }, .adjacency = { { 2 }, {} } })
-		                 .has_value());
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(
+						 RGD{ .nodes = { a, b }, .adjacency = { { 2 }, {} } }
+		).has_value());
 		// the same NodeID twice in the data
-		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, a }, .adjacency = { {}, {} } })
-		                 .has_value());
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(
+						 RGD{ .nodes = { a, a }, .adjacency = { {}, {} } }
+		).has_value());
 		// two distinct NodeIDs that the mapper sends to the same one
 		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(
-						 RGD{ .nodes = { a, b }, .adjacency = { {}, {} } }, [&a](NodeID) { return a; }
-		)
-		                 .has_value());
+						 RGD{ .nodes = { a, b }, .adjacency = { {}, {} } },
+						 [&a](NodeID) { return a; }
+		).has_value());
 	}
 
 	void serializeDeserializeGraphTest() {

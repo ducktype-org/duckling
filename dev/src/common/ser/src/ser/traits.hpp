@@ -11,7 +11,7 @@
  *   - a `ser::MinSerializedSize<T>` specialization - how a `Serializer<T>` declares it;
  *   - `ser_serialize_as`: the size of the type it names;
  *   - a type with hooks (see internal/classify.hpp): `static constexpr std::size_t
- *     ser_min_size = N;` in the class, or the described fields for SER_DESCRIBE and
+ *     SER_MIN_SIZE = N;` in the class, or the described fields for SER_DESCRIBE and
  *     SER_DESCRIBE_MAKE, which know them. A hand-written hook that declares nothing gets 0 -
  *     nothing can know what it writes - and a container of it is then bounded by
  *     ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS instead of by the input;
@@ -27,8 +27,8 @@
 #include <ser/config.hpp>
 #include <ser/internal/access_detect.hpp>
 #include <ser/internal/classify.hpp>
-#include <ser/pool/context.hpp>
 #include <ser/internal/describe.hpp>
+#include <ser/pool/context.hpp>
 
 #include <cstddef>
 #include <type_traits>

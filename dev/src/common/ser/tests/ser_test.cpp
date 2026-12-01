@@ -782,8 +782,8 @@ namespace owner_test {
 
 		static ser::Errc serRead(ser::Reader auto& ar, Small& s) {
 			std::uint8_t b = 0;
-			const auto e = ar(b);
-			s.x          = b;
+			const auto   e = ar(b);
+			s.x            = b;
 			return e;
 		}
 	};
@@ -791,7 +791,7 @@ namespace owner_test {
 	/** @brief The same, with the minimum declared. */
 	struct SmallDeclared {
 		std::uint64_t                x            = 0;
-		static constexpr std::size_t ser_min_size = 1;
+		static constexpr std::size_t SER_MIN_SIZE = 1;
 
 		static ser::Errc serWrite(ser::Writer auto& ar, const SmallDeclared& s) {
 			return ar(static_cast<std::uint8_t>(s.x));
@@ -799,8 +799,8 @@ namespace owner_test {
 
 		static ser::Errc serRead(ser::Reader auto& ar, SmallDeclared& s) {
 			std::uint8_t b = 0;
-			const auto e = ar(b);
-			s.x          = b;
+			const auto   e = ar(b);
+			s.x            = b;
 			return e;
 		}
 	};
@@ -808,7 +808,7 @@ namespace owner_test {
 	/** @brief A declaration larger than what the hook writes - Dev builds catch it. */
 	struct Overdeclared {
 		std::uint64_t                x            = 0;
-		static constexpr std::size_t ser_min_size = 8;
+		static constexpr std::size_t SER_MIN_SIZE = 8;
 
 		static ser::Errc serWrite(ser::Writer auto& ar, const Overdeclared& s) {
 			return ar(static_cast<std::uint8_t>(s.x));
@@ -816,8 +816,8 @@ namespace owner_test {
 
 		static ser::Errc serRead(ser::Reader auto& ar, Overdeclared& s) {
 			std::uint8_t b = 0;
-			const auto e = ar(b);
-			s.x          = b;
+			const auto   e = ar(b);
+			s.x            = b;
 			return e;
 		}
 	};
@@ -1014,7 +1014,9 @@ private:
 		);
 
 		// SER_DESCRIBE knows its fields, so its minimum is their sum with nothing declared.
-		static_assert(ser::MIN_SERIALIZED_SIZE_V<Described> == sizeof(i32) + sizeof(u64));  // x + the length of s
+		static_assert(
+			ser::MIN_SERIALIZED_SIZE_V<Described> == sizeof(i32) + sizeof(u64)
+		);  // x + the length of s
 
 		// A declaration larger than what the hook writes would refuse valid streams; Dev
 		// builds catch it on the write.
@@ -1022,7 +1024,7 @@ private:
 			ByteBuf over;
 			assertThrows<base::Panic>(
 				[&] { std::ignore = ser::write(over, owner_test::Overdeclared{}); },
-				"an over-declared ser_min_size was not caught"
+				"an over-declared SER_MIN_SIZE was not caught"
 			);
 		}
 	}
@@ -1043,7 +1045,9 @@ private:
 		// ser::read does not throw, not even std::bad_alloc.
 		ByteBuf hungry;
 		ASSERT_TRUE(ser::write(hungry, read_test::Hungry{}).has_value());
-		ASSERT_EQUAL(ser::Errc::OutOfMemory, ser::codeOf(ser::read<read_test::Hungry>(view(hungry))));
+		ASSERT_EQUAL(
+			ser::Errc::OutOfMemory, ser::codeOf(ser::read<read_test::Hungry>(view(hungry)))
+		);
 	}
 
 	void hookLadder() {

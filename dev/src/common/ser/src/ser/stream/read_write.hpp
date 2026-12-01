@@ -15,9 +15,9 @@
 
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <new>
-#include <cstdint>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -167,6 +167,7 @@ namespace ser {
 						if (::std::uncaught_exceptions() == unwinding) requireFullyConsumed(ar);
 					}
 				} const check{ ar };
+
 				return dispatchMake<T>(ar);
 			}
 		}
@@ -215,9 +216,9 @@ namespace ser {
 		// there is, and "no public entry point throws" has to hold for that as well.
 		try {
 			return internal::readThrowing<::std::remove_cv_t<T>, Ctx>(bytes, opt);
-		} catch (const Exception& e) {
-			return fail(e.err());
-		} catch (const ::std::bad_alloc&) { return fail(Errc::OutOfMemory); }
+		} catch (const Exception& e) { return fail(e.err()); } catch (const ::std::bad_alloc&) {
+			return fail(Errc::OutOfMemory);
+		}
 	}
 
 	/**
