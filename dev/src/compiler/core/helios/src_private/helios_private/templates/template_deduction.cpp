@@ -86,9 +86,7 @@ namespace compiler::helios::templates {
 						.template_symbol = template_sym_id,
 						.parameter_index = base::safeIntConv<usize>(index),
 					});
-					key.template_arguments.emplace_back(
-						tsh::ValueType<>::withDefaultsMut(placeholder)
-					);
+					key.template_arguments.emplace_back(tsh::ValueType<>::direct(placeholder));
 					break;
 				}
 				case tsh::Kind::Function: {
@@ -119,7 +117,8 @@ namespace compiler::helios::templates {
 				const auto param_symbol = ctx.query<QuerySymbolOfSTMT>({ param }).valueOrThrow();
 				patterns.push_back({
 					.name = name(param_symbol),
-					.type = ctx.query<QueryTypeOfSymbol>({ param_symbol })->valueOrThrow(),
+					.type
+					= ctx.query<QueryTypeOfSymbol>({ param_symbol })->valueOrThrow().getValueType(),
 				});
 			}
 			return patterns;
@@ -345,26 +344,6 @@ namespace compiler::helios::templates {
 			}
 
 			/**
-			 * @brief @p type with the mutability reset, unless it is a `ref`, the only kind of
-			 * value whose mutability is a part of the type.
-			 */
-			static tsh::ValueType<> normalized(const tsh::ValueType<>& type) {
-				if (type.getRefKind() == tsh::ReferenceKind::Ref) return type;
-				return type.withMutability(tsh::Mutability::Mutable);
-			}
-
-			/**
-			 * @brief Whether an argument with the reference of @p arg can be passed where the
-			 * reference of @p param is expected. An immutable `ref` accepts a mutable one.
-			 */
-			static bool referenceMatches(const tsh::ValueType<>& param, const tsh::ValueType<>& arg) {
-				if (param.getRefKind() != arg.getRefKind()) return false;
-				return param.getRefKind() != tsh::ReferenceKind::Ref
-				    or param.getMutability() == arg.getMutability()
-				    or param.getMutability() == tsh::Mutability::Immutable;
-			}
-
-			/**
 			 * @brief Matches a `typeoperator` placeholder applied to an operand, like `refkind T`.
 			 * The reference kind of the argument determines the operator, and the operand is
 			 * matched with the direct argument.
@@ -377,7 +356,7 @@ namespace compiler::helios::templates {
 			) {
 				if (param.getRefKind() != tsh::ReferenceKind::Direct) return {};
 				const auto& operand    = placeholder.getOperand().value();
-				const auto  direct_arg = normalized(arg.toDirect());
+				const auto  direct_arg = arg.toDirect();
 				return join(
 					bound(placeholder.getParameterIndex(), typeOperatorOf(arg.getRefKind())),
 					top_level ? deduce(operand, direct_arg) : matchNested(operand, direct_arg)
@@ -394,7 +373,7 @@ namespace compiler::helios::templates {
 				const auto placeholder
 					= param.getType().tryAs<tsh::TemplateDeductionPlaceholderAbstractType>();
 				if (placeholder.empty()) {
-					if (not referenceMatches(param, arg)) return {};
+					if (param.getRefKind() != arg.getRefKind()) return {};
 					return matchAbstractType(param.getType(), arg);
 				}
 
@@ -403,9 +382,9 @@ namespace compiler::helios::templates {
 					return matchTypeOperator(placeholder.value(), param, arg, false);
 				case TemplateType:
 					if (param.getRefKind() == tsh::ReferenceKind::Direct)
-						return bound(placeholder->getParameterIndex(), normalized(arg));
-					if (not referenceMatches(param, arg)) return {};
-					return bound(placeholder->getParameterIndex(), normalized(arg.toDirect()));
+						return bound(placeholder->getParameterIndex(), arg);
+					if (param.getRefKind() != arg.getRefKind()) return {};
+					return bound(placeholder->getParameterIndex(), arg.toDirect());
 				}
 				CORE_UNREACHABLE();
 			}
@@ -616,8 +595,7 @@ namespace compiler::helios::templates {
 					return matchTypeOperator(placeholder.value(), param, arg, true);
 				case TemplateType:
 					return bound(
-						placeholder->getParameterIndex(),
-						tsh::ValueType<>::withDefaultsMut(arg.getType())
+						placeholder->getParameterIndex(), tsh::ValueType<>::direct(arg.getType())
 					);
 				}
 				CORE_UNREACHABLE();

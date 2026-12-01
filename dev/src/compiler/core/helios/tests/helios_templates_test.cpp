@@ -86,7 +86,7 @@ private:
 		SymID           list;
 
 		[[nodiscard]] tsh::ValueType<> direct(const tsh::AbstractType& type) const {
-			return tsh::ValueType<>::withDefaultsMut(type);
+			return tsh::ValueType<>::direct(type);
 		}
 
 		[[nodiscard]] tsh::ValueType<> i16() const {
@@ -386,7 +386,7 @@ private:
 					)->valueOrThrow()
 				);
 			};
-			const auto i64 = tsh::ValueType<>::withDefaultsMut(
+			const auto i64 = tsh::ValueType<>::direct(
 				tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
 			);
 

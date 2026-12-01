@@ -9,7 +9,7 @@
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
-#include <helios/errors/block_expr_not_allowed.hpp>
+#include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/mangler/mangler.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
@@ -175,28 +175,34 @@ private:
 
 	void testBlockExprOutsideFunctionBody() {
 		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = { 1i64 }) -> i64 = a;)",
-			{ "A block expression cannot be used in a default argument." },
+			R"(fun foo(a: i64 = { if (true) return 2i64; 1i64 }) -> i64 = a;)",
+			{ "`return` cannot jump out of a default argument." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = ({ 1i64 }) + 1i64) -> i64 = a;)",
-			{ "A block expression cannot be used in a default argument." },
+			R"(fun foo(a: i64 = ({ break; 1i64 }) + 1i64) -> i64 = a;)",
+			{ "`break` cannot jump out of a default argument." },
+			1
+		);
+		// A loop condition belongs to the loop around the loop, which is outside the argument.
+		checkForErrorOnCompileModule(
+			R"(fun foo(a: i64 = { while ({ continue; true }) {} 1i64 }) -> i64 = a;)",
+			{ "`continue` cannot jump out of a default argument." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = { let t: i64 = 1i64; t }) -> i64 = a;)",
-			{ "A block expression cannot be used in a default argument." },
+			R"(fun foo(a: i64 = { while Inner(true) { break Outer; } 1i64 }) -> i64 = a;)",
+			{ "`break` cannot jump out of a default argument." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(class A { x: i64 = { let t: i64 = 1i64; t }; } fun foo() = { var a: A; })",
-			{ "A block expression cannot be used in a field initializer." },
+			R"(class A { x: i64 = { continue; 1i64 }; } fun foo() = { var a: A; })",
+			{ "`continue` cannot jump out of a field initializer." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(const C: i64 = { 1i64 }; fun foo() -> i64 = C;)",
-			{ "A block expression cannot be used in a const initializer." },
+			R"(const C: i64 = { return 3i64; 1i64 }; fun foo() -> i64 = C;)",
+			{ "`return` cannot jump out of a const initializer." },
 			1
 		);
 	}
@@ -238,11 +244,11 @@ private:
 				R"(fun a() = 'c' + 1i64;)",
 				{
 					"Call failed due to ambiguous overload resolution",
-					"type imm (funptr(imm u8, imm char) -> imm char).",
-					"given argument type `char` cannot be converted to the expected type `imm "
+					"type funptr(u8, char) -> char.",
+					"given argument type `char` cannot be converted to the expected type `"
 					"u8`.",
-					"type imm (funptr(imm char, imm u8) -> imm char).",
-					"given argument type `i64` cannot be converted to the expected type `imm "
+					"type funptr(char, u8) -> char.",
+					"given argument type `i64` cannot be converted to the expected type `"
 					"u8`.",
 				},
 				1
@@ -686,6 +692,49 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
+				fun f() = {
+					let arr: i64[2] = [1i64, 2i64];
+					for (let e in arr) { e = 5; }
+				}
+			)",
+				{ "Left side of assignment can't be immutable." },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				class S { x: i64 = 0; }
+				fun f() = {
+					let s = S();
+					s.x = 1;
+				}
+			)",
+				{ "Left side of assignment can't be immutable." },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				fun f() = {
+					let arr: i64[2] = [1i64, 2i64];
+					arr[0] = 5;
+				}
+			)",
+				{ "Left side of assignment can't be immutable." },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				let G: i64 = 1;
+				fun f() = { G = 2; }
+			)",
+				{ "Left side of assignment can't be immutable." },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
 				fun main() -> i64 = {
 					var x: i32 = 0;
 					var y: i64 = 1;
@@ -703,7 +752,7 @@ private:
 					arr["index"] = 1;
 				}
 			)",
-				{ "Type `str` cannot be converted to type `imm i64`." },
+				{ "Type `str` cannot be converted to type `i64`." },
 				1
 			);
 
@@ -744,7 +793,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "The given argument type `imm type` cannot be converted to the expected type "
+				{ "The given argument type `type` cannot be converted to the expected type "
 			      "`()`" },
 				1
 			);
@@ -1045,15 +1094,6 @@ private:
 				{ "Left side of assignment can't be immutable." },
 				1
 			);
-
-			// @TODO: #2104 Uncomment when operation assignment operators properly handle
-			// mutability. checkForErrorOnCompileModule( 	R"( 	fun main() -> i64 = { 		let
-			// x: i64 = 1; 		x += 123;
-			// 	}
-			// )",
-			// 	{ "Left side of assignment can't be immutable." },
-			// 	1
-			// );
 		}
 
 		// ============================ Variant errors ============================
@@ -1241,7 +1281,7 @@ private:
 				R"(
 				const ARR_TYPE = i32[10.5];
 			)",
-				{ "Type `f32` cannot be converted to type `imm i64`." },
+				{ "Type `f32` cannot be converted to type `i64`." },
 				1
 			);
 
@@ -1271,7 +1311,7 @@ private:
 					arr["index"] = 1;
 				}
 			)",
-				{ "Type `str` cannot be converted to type `imm i64`." },
+				{ "Type `str` cannot be converted to type `i64`." },
 				1
 			);
 
@@ -1832,8 +1872,8 @@ private:
 		checkForErrorOnCompileModule(
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
 			fun main() -> i64 = { let f: funptr(i64) -> i64 = add; return 0; } )",
-			{ "Type `funptr(i64, i64) -> i64` cannot be converted to type `imm (funptr(i64) -> "
-		      "i64)`." },
+			{ "Type `funptr(i64, i64) -> i64` cannot be converted to type `funptr(i64) -> "
+		      "i64`." },
 			1
 		);
 
@@ -1860,7 +1900,7 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( fun main() -> i64 = { let n = 3; return n(1); } )",
-			{ "A value of type `imm i32` cannot be called, because it is not a function." },
+			{ "A value of type `i32` cannot be called, because it is not a function." },
 			1
 		);
 
@@ -1881,7 +1921,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"( fun inc(x: i64) -> i64 = x + 1;
 			fun main() -> i64 = { let f: (i64) -> i64 = inc; return 0; } )",
-			{ "Type `funptr(i64) -> i64` cannot be converted to type `imm ((i64) -> i64)`." },
+			{ "Type `funptr(i64) -> i64` cannot be converted to type `(i64) -> i64`." },
 			1
 		);
 
@@ -2740,7 +2780,7 @@ private:
 					return b;
 				}
 			)",
-			{ "Type `imm i64` is trivially copyable. No need to use the explicit `copy` "
+			{ "Type `i64` is trivially copyable. No need to use the explicit `copy` "
 		      "keyword." },
 			1
 		);
@@ -3116,15 +3156,15 @@ private:
 
 		std::stringstream ss;
 
-		testDiagnosticMessage<BlockExprNotAllowedError>(
-			ss, dia::StablePosition::fakePosition(), "a default argument"
+		testDiagnosticMessage<ControlFlowLeavesInitializerError>(
+			ss, dia::StablePosition::fakePosition(), "return", "a default argument"
 		);
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			using enum tsh::IntegralAbstractType::Signedness;
 			const auto int32_type
 				= tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
-			auto st = tsh::ValueType<>::withDefaultsMut(int32_type);
+			auto st = tsh::ValueType<>::direct(int32_type);
 
 			// UndefinedBinaryOperatorError
 			testDiagnosticMessage<UndefinedBinaryOperatorError>(

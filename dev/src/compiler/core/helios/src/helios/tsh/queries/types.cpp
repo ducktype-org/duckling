@@ -110,7 +110,7 @@ namespace compiler::tsh {
 	}
 
 	SliceAbstractType getCharSliceType(query::Context& ctx) {
-		return ctx.query<QuerySliceType>(tsh::ValueType<>::withDefaultsMut(tsh::getCharType()));
+		return ctx.query<QuerySliceType>(tsh::ValueType<>::direct(tsh::getCharType()));
 	}
 
 	NamespaceAbstractType getNamespaceType() {
@@ -134,7 +134,7 @@ namespace compiler::tsh {
 	}
 
 	FunctionAbstractType getTypeOperatorType(query::Context& ctx) {
-		const auto meta_type = ValueType<>::withDefaultsMut(getMetaType());
+		const auto meta_type = ValueType<>::direct(getMetaType());
 		return ctx.query<QueryFunctionType>({
 			.parameter_types = { meta_type },
 			.result_type     = meta_type,
