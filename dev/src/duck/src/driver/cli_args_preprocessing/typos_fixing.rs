@@ -159,7 +159,8 @@ mod tests {
             ),
         )
         .unwrap();
-        let ctx = duck_context_for_tests();
+        let mut ctx = duck_context_for_tests();
+        ctx.load_config().unwrap();
         assert_eq!(ctx.duck_cfg().max_fix_dist().unwrap(), dist);
         assert!(ctx.duck_cfg().fixes_enabled().unwrap());
         // SAFETY: Setup is single threaded, and `Env` in `DuckContext`, copies all envs.
