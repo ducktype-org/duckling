@@ -27,4 +27,4 @@ pointer_messages:
     priority: 1
     type: "error"
     content:
-      - "expected 1 or 2 operands, but 0 are declared"
+      - "expected 1 or more operands, but 0 are declared"

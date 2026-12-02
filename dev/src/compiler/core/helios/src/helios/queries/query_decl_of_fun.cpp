@@ -342,15 +342,6 @@ namespace compiler::helios {
 		}
 
 		/**
-		 * @brief Logs an @p Error constructed from @p args and fails the current query.
-		 */
-		template<typename Error, typename... Args>
-		[[noreturn]] void fail(query::Context& ctx, Args&&... args) {
-			ctx.log<Error>(std::forward<Args>(args)...);
-			query::throwFailed();
-		}
-
-		/**
 		 * @brief The parameter list of a function or method declaration: `count` explicitly
 		 * declared parameters, plus the implicit `self` of a non-static method if `has_self`.
 		 */
@@ -391,8 +382,8 @@ namespace compiler::helios {
 			switch (fixity) {
 			case pst::OperatorFixity::Infix:
 				if (operands != 2)
-					fail<InvalidBinaryOperatorArityError>(
-						ctx, params.position, operands, params.has_self
+					ctx.fail<InvalidBinaryOperatorArityError>(
+						params.position, operands, params.has_self
 					);
 				return Operatoriness::Infix;
 			case pst::OperatorFixity::Prefix:
@@ -402,18 +393,18 @@ namespace compiler::helios {
 					"`prefix`/`suffix` on a non-symbolic name should be caught by the parser"
 				);
 				if (operands != 1)
-					fail<InvalidUnaryOperatorArityError>(
-						ctx, params.position, operands, params.has_self
+					ctx.fail<InvalidUnaryOperatorArityError>(
+						params.position, operands, params.has_self
 					);
 				return fixity == pst::OperatorFixity::Prefix ? Operatoriness::Prefix
 				                                             : Operatoriness::Suffix;
 			case pst::OperatorFixity::None:
 				if (!is_symbolic) return Operatoriness::None;
-				if (operands == 0) fail<OperatorWithoutOperandsError>(ctx, params.position);
-				if (operands == 1) fail<MissingUnaryOperatorFixityError>(ctx, source_position);
+				if (operands == 0) ctx.fail<OperatorWithoutOperandsError>(params.position);
+				if (operands == 1) ctx.fail<MissingUnaryOperatorFixityError>(source_position);
 				if (operands > 2)
-					fail<InvalidBinaryOperatorArityError>(
-						ctx, params.position, operands, params.has_self
+					ctx.fail<InvalidBinaryOperatorArityError>(
+						params.position, operands, params.has_self
 					);
 				return Operatoriness::Infix;
 			case pst::OperatorFixity::COUNT:
@@ -570,8 +561,8 @@ namespace compiler::helios {
 				);
 				if (specifiers.is_static
 				    && operatoriness == HOUTFunctionDeclaration::Operatoriness::Bracket)
-					fail<StaticBracketOperatorError>(
-						ctx, stmt->getStablePosition(), name(original_symbol).str()
+					ctx.fail<StaticBracketOperatorError>(
+						stmt->getStablePosition(), name(original_symbol).str()
 					);
 				emplaceDeclaration(params, stmt->getRet(), operatoriness);
 				if (specifiers.is_static) return;

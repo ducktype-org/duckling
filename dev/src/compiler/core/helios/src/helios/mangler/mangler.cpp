@@ -394,13 +394,11 @@ namespace compiler::helios::mangler {
 			 */
 			std::string unscopedName(query::Context& ctx, SymID symbol_id) {
 				// @TODO: #3285 add backreferences
-				const auto symbol_name = compiler::helios::name(symbol_id).strView();
+				const auto symbol_name = name(symbol_id).strView();
 				if (isFunctionLike(kind(symbol_id)) && !lexer::isIdentifierString(symbol_name)) {
 					const auto& fun_decl
-						= ctx.query<compiler::helios::QueryDeclOfFun>(symbol_id).get()->valueOrPanic(
-						);
-					if (fun_decl.operatoriness != HOUTFunctionDeclaration::Operatoriness::None)
-						return operatorNameEncoding(fun_decl);
+						= ctx.query<QueryDeclOfFun>(symbol_id).get()->valueOrPanic();
+					return operatorNameEncoding(fun_decl);
 				}
 				return identifier(symbol_name);
 			}

@@ -103,8 +103,9 @@ namespace lexer {
 		static constexpr i64 CUSTOM_OPERATOR_PRECEDENCE     = 500;
 
 		if (precedences.contains(asNamed())) return precedences.at(asNamed());
-		if (!isOperatorSymbolString(value.strView())) return IDENTIFIER_OPERATOR_PRECEDENCE;
-		return CUSTOM_OPERATOR_PRECEDENCE;
+		if (isIdentifierString(value.strView())) return IDENTIFIER_OPERATOR_PRECEDENCE;
+		if (isOperatorSymbolString(value.str())) return CUSTOM_OPERATOR_PRECEDENCE;
+		CORE_PANIC(base::strConcat("Unknown operator precedence for operator: ", value.str()));
 	}
 
 	bool Operator::isGenBinOpRightAssociative() const {
