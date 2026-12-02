@@ -69,7 +69,7 @@ use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess, V
 use serde::{Deserialize, Deserializer, forward_to_deserialize_any};
 
 use super::{Node, Source};
-use crate::{QuackResult, qp_bail_internal, qp_internal};
+use crate::error::InternalError;
 
 // -----------------------------------------------------------------------------
 // Deserializers
@@ -262,8 +262,8 @@ impl<'de> MapAccess<'de> for SourcedMapAccess<'de> {
                 let helper = self.node.source().as_deserialize_helper();
                 seed.deserialize(TupleDeserializer(helper.0, helper.1))
             }
-            SourcedMapAccessState::Finished => Err(de::Error::custom(qp_internal!(
-                "asked for more than 2 values for `Sourced`"
+            SourcedMapAccessState::Finished => Err(de::Error::custom(InternalError::new(
+                "asked for more than 2 values for `Sourced`",
             ))),
         }
     }
@@ -404,7 +404,9 @@ impl<'de> MapAccess<'de> for NodeMapAccess<'de> {
         V: DeserializeSeed<'de>,
     {
         let node = self.value.take().ok_or_else(|| {
-            de::Error::custom(qp_internal!("`next_value_seed` without `next_key_seed`"))
+            de::Error::custom(InternalError::new(
+                "`next_value_seed` without `next_key_seed`",
+            ))
         })?;
 
         seed.deserialize(NodeDeserializer { node })
@@ -447,11 +449,14 @@ impl Source {
     ///
     /// Keep in sync with [`Self::as_deserialize_helper`] (i.e. roundtripping should not result in
     /// an error).
-    fn from_deserialize_helper(helper: SourceDeserializeHelper) -> QuackResult<Self> {
+    fn from_deserialize_helper(helper: SourceDeserializeHelper) -> Result<Self, InternalError> {
         match helper.0.as_str() {
             "builtin" => Ok(Self::Builtin),
             "path" => Ok(Self::Path(PathBuf::from(helper.1))),
-            _ => qp_bail_internal!("invalid type `{}` for `Source::deserialize`", helper.0),
+            _ => Err(InternalError::new(format!(
+                "invalid type `{}` for `Source::deserialize`",
+                helper.0
+            ))),
         }
     }
 }

@@ -187,7 +187,7 @@ mod tests {
             "There are two equally distant targets (`info` and `init`), so fixing should fail.",
         );
         assert_eq!(
-            result.to_string(),
+            result.display().to_string(),
             "no such command as `inaa`; did you mean:\n\
             - `init`\n\
             - `info`?"
@@ -211,7 +211,7 @@ mod tests {
             "There are two equally distant targets (`b` and `r`), so fixing should fail.",
         );
         assert_eq!(
-            result.to_string(),
+            result.display().to_string(),
             "no such command as `a`; did you mean:\n- `b`\n- `r`?"
         );
     }
