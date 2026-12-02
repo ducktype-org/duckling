@@ -480,7 +480,6 @@ foo:
 
     #[test]
     fn deserializer_tests() {
-        // cSpell:disable
         use serde::de;
 
         let node = make_node(
@@ -547,7 +546,7 @@ foo:
 
         let err = node.deserialize::<FooWithA>("a").unwrap_err();
         assert_eq!(
-            err.to_string(),
+            err.display().to_string(),
             "invalid type: integer `1`, expected struct FooWithA"
         );
 
@@ -586,7 +585,7 @@ foo:
 
         let err = node.deserialize::<IntOrString>("foo").unwrap_err();
         assert_eq!(
-            err.to_string(),
+            err.display().to_string(),
             "invalid type: map, expected an int or a string"
         );
 

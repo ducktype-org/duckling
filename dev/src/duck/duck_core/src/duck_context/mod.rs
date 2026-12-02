@@ -8,6 +8,7 @@
 //! configuration and the duck home layout.
 
 use std::env::{current_dir, home_dir};
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -21,7 +22,7 @@ use tracing::trace;
 
 use crate::duck_context::duck_home::duck_home_path;
 use crate::util::filesystem::FileLockManager;
-use crate::{QuackResult, QuackResultContext};
+use crate::{QuackError, QuackResult, QuackResultContext};
 
 mod aliases;
 mod duck_cfg;
@@ -197,8 +198,7 @@ impl DuckContext {
     /// Prompt user for an input until it can be correctly deserialized.
     pub fn prompt_until_valid<T>(&self, prompt: impl Into<String> + Clone) -> T
     where
-        T: ToString + FromStr + Clone,
-        <T as std::str::FromStr>::Err: std::fmt::Display,
+        T: fmt::Display + FromStr<Err = QuackError> + Clone,
     {
         self.term.prompt_until_valid(prompt)
     }
@@ -210,8 +210,7 @@ impl DuckContext {
         default: T,
     ) -> T
     where
-        T: ToString + FromStr + Clone,
-        <T as std::str::FromStr>::Err: std::fmt::Display,
+        T: fmt::Display + FromStr<Err = QuackError> + Clone,
     {
         self.term.prompt_until_valid_with_default(prompt, default)
     }
