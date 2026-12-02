@@ -806,19 +806,6 @@ private:
 				1
 			);
 
-			// @TODO: #1488 Enable this test when fixed.
-			// checkForErrorOnCompileModule(
-			// 	R"(
-			// 	fun main() = {
-			// 		var const_dyn_arr: List[const i32];
-			// 		# Mutable iterator, but array stores immutable
-			// 		for (var x in const_dyn_arr) {}
-			// 	}
-			// )",
-			// 	{ "Cannot coerce collection element type 'const i32' to iterator type 'i32'." },
-			// 	1
-			// );
-
 			checkForErrorOnCompileModule(
 				R"(
 				const unitType: type = ();

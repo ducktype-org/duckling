@@ -57,30 +57,25 @@ private:
 		};
 
 		const std::vector<Case> table{
-			{ .from = Direct,
-			  .into = Direct,
-			  .expected
-			  = { .adjustment = None, .creates_new_value = true, .points_to_source = false } },
+			{ .from     = Direct,
+			  .into     = Direct,
+			  .expected = { .adjustment = None, .creates_new_value = true } },
 			{ .from = Direct, .into = Ref, .expected = ReferenceCoercion::illegal() },
 			{ .from = Direct, .into = Box, .expected = ReferenceCoercion::illegal() },
-			{ .from = Ref,
-			  .into = Direct,
-			  .expected
-			  = { .adjustment = Deref, .creates_new_value = true, .points_to_source = false } },
-			{ .from = Ref,
-			  .into = Ref,
-			  .expected
-			  = { .adjustment = None, .creates_new_value = false, .points_to_source = true } },
+			{ .from     = Ref,
+			  .into     = Direct,
+			  .expected = { .adjustment = Deref, .creates_new_value = true } },
+			{ .from     = Ref,
+			  .into     = Ref,
+			  .expected = { .adjustment = None, .creates_new_value = false } },
 			{ .from = Ref, .into = Box, .expected = ReferenceCoercion::illegal() },
-			{ .from = Box,
-			  .into = Direct,
-			  .expected
-			  = { .adjustment = Deref, .creates_new_value = true, .points_to_source = false } },
+			{ .from     = Box,
+			  .into     = Direct,
+			  .expected = { .adjustment = Deref, .creates_new_value = true } },
 			{ .from = Box, .into = Ref, .expected = ReferenceCoercion::illegal() },
-			{ .from = Box,
-			  .into = Box,
-			  .expected
-			  = { .adjustment = None, .creates_new_value = true, .points_to_source = false } },
+			{ .from     = Box,
+			  .into     = Box,
+			  .expected = { .adjustment = None, .creates_new_value = true } },
 		};
 		for (usize i = 0; i < table.size(); i++) {
 			const ReferenceCoercion found = referenceCoercionRule(table[i].from, table[i].into);
@@ -89,9 +84,7 @@ private:
 			);
 		}
 
-		const ReferenceCoercion ref_of{ .adjustment        = RefOf,
-			                            .creates_new_value = false,
-			                            .points_to_source  = true };
+		const ReferenceCoercion ref_of{ .adjustment = RefOf, .creates_new_value = false };
 		for (const auto& [from, into, expected]: table) {
 			const ReferenceCoercion found
 				= referenceCoercionRule(from, into, CoercionMode::ImplicitRefOf);
