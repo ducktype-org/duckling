@@ -267,10 +267,10 @@ namespace compiler::tsh {
 		 * @brief Copies this ValueType with the reference kind set to Ref.
 		 *
 		 * When referencing a reference the resulting mutability is the weaker of the two.
-		 * - `ref ref T -> ref T`,
-		 * - `ref mut ref T -> ref T`,
-		 * - `ref ref mut T -> ref T`,
-		 * - `ref mut ref mut T -> ref mut T`.`
+		 * - `ref (ref T) -> ref T`,
+		 * - `ref mut (ref T) -> ref T`,
+		 * - `ref (ref mut T) -> ref T`,
+		 * - `ref mut (ref mut T) -> ref mut T`.
 		 *
 		 * @param new_view_access The view access of the outer reference.
 		 * @return This ValueType as a ref with the appropriate ViewAccess.
@@ -289,7 +289,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Utility to get the pointee type from the current ValueType.
-		 * Works both with reference RefKind and pointer abstract types.
+		 * Works both with reference RefKind, pointer abstract types and the slice type.
 		 * The RefKind of this symbol is considered first and the abstract type is only considered
 		 * if the RefKind is Direct.
 		 */

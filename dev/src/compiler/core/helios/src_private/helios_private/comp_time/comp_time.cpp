@@ -513,9 +513,10 @@ namespace compiler::helios {
 						} else if constexpr (std::is_same_v<T, tsh::ValueType<>>) {
 							switch (expr.operation) {
 							case Ref:
-								return ctv::CompileTimeValue{ val.toRef(tsh::ViewAccess::ReadOnly) };
 							case RefMut:
-								return ctv::CompileTimeValue{ val.toRef(tsh::ViewAccess::ReadWrite
+								return ctv::CompileTimeValue{ val.toRef(
+									expr.operation == RefMut ? tsh::ViewAccess::ReadWrite
+															 : tsh::ViewAccess::ReadOnly
 								) };
 							case Box:
 								return ctv::CompileTimeValue{ val.toBox() };

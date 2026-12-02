@@ -1353,7 +1353,6 @@ namespace compiler::helios::code {
 	tsh::ExpressionType<> RefOfExpr::typeOfRefTo(const tsh::ExpressionType<>& inner_type) {
 		const tsh::ValueType<>& inner_value_type = inner_type.getValueType();
 		// We take a reference of a value. It's only writable if the value is mutable.
-		// A reference to a reference creates a reference with the weaker `ViewAccess`.
 		const tsh::ViewAccess view_access = inner_value_type.getViewAccess().copyValueOr(
 			tsh::viewAccessOfPlace(inner_type.getValueCategory().getPlaceAccess())
 		);
@@ -1463,8 +1462,10 @@ namespace compiler::helios::code {
 					  // A box owns its content, so the content is as writable as the box.
 					  case tsh::ReferenceKind::Box:
 						  return inner->expression_type.getValueCategory().getPlaceAccess();
-					  // When dereferencing a reference, the produced place is mutable only if the
-			          // reference was writable.
+					  // When dereferencing a reference, the produced place is mutable if and only
+			          // if the reference was writable. Whether the reference was declared with
+			          // `var` or `let` makes no difference, as it dictates the mutability of the
+			          // place which stores the reference itself.
 					  case tsh::ReferenceKind::Ref:
 						  return tsh::placeAccessThroughView(inner_type.getViewAccess().value());
 					  // Now we know we dereference a pointer. The produced value is writable only

@@ -400,7 +400,7 @@ namespace compiler::tsh::coercions {
 
 		/**
 		 * @brief A pointer-like type (`ptr`, `manyptr`, `slice`, etc.) may only have their
-		 * ViewAccess relaxed(`ptr mut T` -> `ptr T`).
+		 * ViewAccess relaxed (`ptr mut T` -> `ptr T`).
 		 */
 		ValueTypeCoercion relaxView(
 			query::Context& ctx, const ValueType<>& source, const ValueType<>& target
@@ -410,12 +410,7 @@ namespace compiler::tsh::coercions {
 			if (from.getKind() != into.getKind())
 				return refused(source, target, coercion_error::IncompatibleTypes{});
 
-			const auto pointee = [](const AbstractType type) -> ValueType<> {
-				if (type.getKind() == Kind::Slice)
-					return type.as<SliceAbstractType>().getElementType();
-				return ValueType<>::direct(type).getPointeeValueType();
-			};
-			if (pointee(from) != pointee(into))
+			if (source.getPointeeValueType() != target.getPointeeValueType())
 				return refused(source, target, coercion_error::IncompatibleTypes{});
 
 			if (pointerViewAccess(from) == ViewAccess::ReadOnly
