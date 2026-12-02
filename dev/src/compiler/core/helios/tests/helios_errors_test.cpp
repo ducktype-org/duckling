@@ -411,7 +411,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(fun +*() -> i64 = 0;)",
 				{ "Operator declarations must take at least one operand.",
-			      "expected 1 or 2 operands, but 0 are declared" },
+			      "expected 1 or more operands, but 0 are declared" },
 				1
 			);
 			// An identifier operator is still an ordinary function, so it collides with a plain
