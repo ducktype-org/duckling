@@ -152,8 +152,7 @@ dependencies:
         .dependencies()
         .get_by_name(StrId::new("a"))
         .unwrap();
-    assert_eq!(a.versions().len(), 1);
-    assert_eq!(a.versions()[0].to_string(), "0.1.0");
+    assert_eq!(a.versions(), [Version::new(0, 1, 0)]);
     assert!(a.source().is_registry());
     assert!(a.features().is_empty());
     assert!(manifest.features().all_features().is_empty());
@@ -176,8 +175,7 @@ dependencies:
         .dependencies()
         .get_by_name(StrId::new("a"))
         .unwrap();
-    assert_eq!(a.versions().len(), 1);
-    assert_eq!(a.versions()[0].to_string(), "1.0.0");
+    assert_eq!(a.versions(), [Version::new(1, 0, 0)]);
     assert!(a.source().is_registry());
     assert!(a.features().is_empty());
     assert!(manifest.features().all_features().is_empty());
@@ -219,9 +217,7 @@ dependencies:
         .dependencies()
         .get_by_name(StrId::new("a"))
         .unwrap();
-    assert_eq!(a.versions().len(), 2);
-    assert_eq!(a.versions()[0].to_string(), "0.1.0");
-    assert_eq!(a.versions()[1].to_string(), "2.0.0");
+    assert_eq!(a.versions(), [Version::new(0, 1, 0), Version::new(2, 0, 0)]);
     assert!(a.source().is_registry());
     assert!(a.features().is_empty());
     assert!(manifest.features().all_features().is_empty());
@@ -245,9 +241,7 @@ dependencies:
         .dependencies()
         .get_by_name(StrId::new("a"))
         .unwrap();
-    assert_eq!(a.versions().len(), 2);
-    assert_eq!(a.versions()[0].to_string(), "0.1.0");
-    assert_eq!(a.versions()[1].to_string(), "2.0.0");
+    assert_eq!(a.versions(), [Version::new(0, 1, 0), Version::new(2, 0, 0)]);
     assert!(a.source().is_git());
     assert_eq!(a.source().url().as_str(), "https://google.com/");
     assert!(manifest.features().all_features().is_empty());
@@ -291,7 +285,7 @@ dependencies:
       registry-url: https://google.com
 "#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -485,8 +479,7 @@ dependencies:
     assert!(b.source().is_registry());
     let default_registry = ctx.duck_cfg().registry_url().unwrap();
     assert_eq!(b.source().url(), default_registry);
-    assert_eq!(b.versions().len(), 1);
-    assert_eq!(b.versions()[0].to_string(), "0.1.0");
+    assert_eq!(b.versions(), [Version::new(0, 1, 0)]);
     assert_eq!(b.name(), b.effective_name());
     assert!(b.alias().is_none());
 
@@ -495,7 +488,7 @@ dependencies:
         .get_by_alias(StrId::new("c"))
         .unwrap();
     assert!(c.source().is_registry());
-    assert_eq!(c.versions().len(), 1);
+    assert_eq!(c.versions(), [Version::new(0, 1, 0)]);
     assert_eq!(c.name(), "alias");
     assert_eq!(c.alias(), Some("c".into()));
     assert_ne!(c.name(), c.effective_name());
@@ -506,7 +499,7 @@ dependencies:
         .unwrap();
     assert!(d.source().is_registry());
     assert_eq!(d.source().url().as_str(), "https://google.com/");
-    assert_eq!(d.versions().len(), 1);
+    assert_eq!(c.versions(), [Version::new(0, 1, 0)]);
     assert_eq!(d.name(), "alias2");
     assert_eq!(d.alias(), Some("d".into()));
     assert_ne!(d.name(), d.effective_name());
@@ -1249,7 +1242,7 @@ import: y
     let err = parse_frontmatter(&script, &ctx).unwrap_err();
     assert_eq!(
         err.display().to_string(),
-        make_errors_message_frontmatter(&dir.path(), ["frontmatter begins but does not end"])
+        make_errors_message_frontmatter(dir.path(), ["frontmatter begins but does not end"])
     );
 }
 
