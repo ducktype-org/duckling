@@ -74,7 +74,7 @@ namespace pst {
 	 * `prefix` and `suffix` must be followed by a symbolic operator name. `infix` may also be
 	 * followed by an identifier, which declares an identifier operator (`fun infix contains(...)`).
 	 * The bracket operators `()` and `[]` have no fixity, so a specifier before them is reported
-	 * and skipped.
+	 * and skipped. Likewise, `prefix` or `suffix` before an identifier is reported and skipped.
 	 *
 	 * `prefix`, `suffix` and `infix` remain regular identifiers everywhere else, including as
 	 * function names.
@@ -99,6 +99,13 @@ namespace pst {
 		if (fixity_str != "infix" && state[1].isOperatorSymbol()) {
 			state.tokens().next();
 			return fixity_str == "prefix" ? OperatorFixity::Prefix : OperatorFixity::Suffix;
+		}
+		if (fixity_str != "infix" && state[1].isIdentifier()) {
+			state.logInt(makeBox<error::NamedOperatorFixityError>(
+				state.getPosition(), std::string(fixity_str)
+			));
+			state.tokens().next();
+			return OperatorFixity::None;
 		}
 		return OperatorFixity::None;
 	}
