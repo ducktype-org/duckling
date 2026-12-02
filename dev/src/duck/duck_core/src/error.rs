@@ -122,6 +122,33 @@ impl QuackError {
         self.errors.insert(0, Box::new(hint));
         self
     }
+
+    /// Get the current [`Error`] of this [`QuackError`]
+    pub fn current(&self) -> &(dyn Error + Send + Sync + 'static) {
+        self.errors
+            .last()
+            .expect("`QuackError` is nonempty")
+            .as_ref()
+    }
+
+    /// Create a [`Display`] which prints errors delimited by `delimiter`.
+    ///
+    /// This is made explicit to avoid creating exponentially large messages if [`QuackError`] is
+    /// wrapped in a [`Box`].
+    pub fn display_with<'a>(&'a self, delimiter: &'a str) -> Display<'a> {
+        Display {
+            error: self,
+            delimiter,
+        }
+    }
+
+    /// Create a [`Display`] which prints errors delimited by a newline.
+    ///
+    /// This is made explicit to avoid creating exponentially large messages if [`QuackError`] is
+    /// wrapped in a [`Box`].
+    pub fn display(&self) -> Display<'_> {
+        self.display_with("\n")
+    }
 }
 
 macro_rules! create_messages_errors {
@@ -165,6 +192,7 @@ pub struct InternalError {
 
 impl InternalError {
     #[inline(always)] // Try not to mess up the backtrace.
+    #[track_caller]
     /// Create a new [`InternalError`].
     pub fn new(message: impl Into<Cow<'static, str>>) -> Self {
         Self {
@@ -228,15 +256,22 @@ impl<'a> Iterator for Sources<'a> {
     }
 }
 
-impl fmt::Display for QuackError {
+#[derive(Debug)]
+/// An [`fmt::Display`] implementation for [`QuackError`].
+///
+/// [`fmt::Display`]: fmt::Display
+pub struct Display<'a> {
+    error: &'a QuackError,
+    delimiter: &'a str,
+}
+
+impl fmt::Display for Display<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let errors = self.sources().collect::<Vec<_>>();
-        for (i, x) in errors.iter().enumerate() {
-            if i < errors.len() - 1 {
-                writeln!(f, "{x}")?;
-            } else {
-                write!(f, "{x}")?;
+        for (i, error) in self.error.sources().enumerate() {
+            if i > 0 {
+                f.write_str(self.delimiter)?;
             }
+            fmt::Display::fmt(error, f)?;
         }
         Ok(())
     }
@@ -430,6 +465,18 @@ where
 {
     fn from(value: E) -> Self {
         Self::new(value)
+    }
+}
+
+impl AsRef<dyn Error> for QuackError {
+    fn as_ref(&self) -> &(dyn Error + 'static) {
+        self.current()
+    }
+}
+
+impl AsRef<dyn Error + Send + Sync> for QuackError {
+    fn as_ref(&self) -> &(dyn Error + Send + Sync + 'static) {
+        self.current()
     }
 }
 

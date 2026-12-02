@@ -337,7 +337,7 @@ fn sync_overwrite_fail() {
     )
     .unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display().to_string(),
         format!(
             "tried to overwrite an existing virtual environment from another location
 synchronizing the package at `{}` would overwrite the venv of the package at `{}`
