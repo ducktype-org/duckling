@@ -54,6 +54,8 @@ namespace compiler::helios::code {
 		}
 
 	public:
+		// @TODO: #4275 clang-tidy false positive: `op` is moved, not used as a const reference.
+		// NOLINTNEXTLINE(performance-unnecessary-value-param)
 		OperatorNotDeclaredInfixError(dia::StablePosition source_position, std::string op):
 			  MessageWithCodeFragmentAndCause(source_position) {
 			addArgument<dia::TextArgument>("operator", std::move(op));
@@ -74,6 +76,8 @@ namespace compiler::helios::code {
 		}
 
 	public:
+		// @TODO: #4275 clang-tidy false positive: `op` is moved, not used as a const reference.
+		// NOLINTNEXTLINE(performance-unnecessary-value-param)
 		OperatorDeclaredWithoutInfixNote(dia::StablePosition name_position, std::string op):
 			  MessageWithCodeFragmentAndCause(name_position) {
 			addArgument<dia::TextArgument>("operator", std::move(op));
