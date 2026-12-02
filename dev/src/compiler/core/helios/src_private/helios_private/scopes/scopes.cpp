@@ -581,7 +581,7 @@ namespace compiler::helios {
 				if (auto binding
 				    = flow->getPattern().unlock(ctx).dynamicCast<pst::BindingPattern>()) {
 					out.emplace_back(
-						ctx.query<QuerySymbolFromPST>({ binding.value()->getName() }).valueOrThrow()
+						ctx.query<QuerySymbolFromPST>({ binding.value() }).valueOrThrow()
 					);
 				}
 				return out;

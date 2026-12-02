@@ -164,6 +164,7 @@ namespace compiler::helios {
 			 * Note that this is called on a parent of an identifier wrapper - an actual pst node
 			 * associated with the symbol.
 			 */
+			 // @TODO: #1924 Move this to a separate visitor for pattern symbols.
 			void visitBindingPattern(pst::Access<pst::BindingPattern> binding) final {
 				// The binding's type is the type constraint of the enclosing flow pattern
 				// (`case x : T`). Bindings without a constraint are not supported yet.
@@ -193,8 +194,7 @@ namespace compiler::helios {
 
 			/**
 			 * @brief Get the type of the iterator symbol inferred from a for loop.
-			 * Note that this is called on a parent of an identifier wrapper - an actual pst node
-			 * associated with the symbol.
+			 * Sets the the iterator's type to the iterable's element type, possibly overridden by an explicit type annotation if present.
 			 */
 			void setTypeOfForIterator(
 				pst::Access<pst::ForIteration> iteration, base::Optional<bool> maybe_is_const
@@ -290,9 +290,9 @@ namespace compiler::helios {
 					return visitor.symbol_type_qresult;
 				}
 				variant_case(PatternSemantics, data) {
+					// @TODO: #1924 Replace this with a separate visitor for pattern symbols. PatternSemantics should store additional data about the flow pattern that would simplify the type deduction.
 					PstVisitor_GetTypeOf visitor(ctx);
-					auto                 pattern = data.getPattern().unlock(ctx);
-					pattern->acceptVisitor(visitor);
+					data.getElement().unlock(ctx)->acceptVisitor(visitor);
 					return visitor.symbol_type_qresult;
 				}
 				variant_case(defgen::Constructor, ctor) {

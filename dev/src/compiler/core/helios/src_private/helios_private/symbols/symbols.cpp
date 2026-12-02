@@ -725,23 +725,17 @@ namespace compiler::helios {
 				);
 			}
 
-			if (auto ident_wrapper_opt = element.dynamicCast<pst::IdentifierWrapper>()) {
-				auto ident_wrapper = ident_wrapper_opt.value();
-				auto parent_opt    = ident_wrapper->getParent();
-				CORE_ASSERT(parent_opt.has_value(), "IdentifierWrapper without parent");
-
-				auto parent_elem = parent_opt.value().unlock(ctx);
-				if (parent_elem.dynamicCast<pst::BindingPattern>().has_value()) {
-					return SymbolData::makePatternSymbolData(
-						{
-							.name = ident_wrapper->unwrap(),
-							.kind = SymbolKind::Variable,
-						},
-						PatternSemantics(scope, element->getHash(), parent_elem->getHash())
-					);
-				} else {
-					CORE_PANIC("IdentifierWrapper in QuerySymbolFromPST with unsupported parent");
-				}
+			if (auto binding_pattern_opt = element.dynamicCast<pst::BindingPattern>()) {
+				auto binding_pattern = binding_pattern_opt.value();
+				auto flow_pattern_opt = binding_pattern->getParent().value().unlock(ctx).dynamicCast<pst::FlowPattern>();
+				CORE_ASSERT(flow_pattern_opt.has_value(), "BindingPattern without FlowPattern parent");
+				return SymbolData::makePatternSymbolData(
+					{
+						.name = binding_pattern->getName().unlock(ctx)->unwrap(),
+						.kind = SymbolKind::Variable,
+					},
+					PatternSemantics(scope, element->getHash(), flow_pattern_opt.value()->getHash())
+				);
 			}
 
 			CORE_PANIC("Not handled PST element in makeSymbolFromPSTElement");

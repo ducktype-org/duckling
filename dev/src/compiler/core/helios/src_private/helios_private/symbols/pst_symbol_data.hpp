@@ -8,6 +8,7 @@
 
 #include <frontend/pst_parser/access/access_pst.hpp>
 #include <frontend/pst_parser/base_element/lang_parser_element.hpp>
+#include <frontend/pst_parser/elements/hierarchy/not_statements/patterns/flow_pattern.hpp>
 #include <helios/attributes/builtins.hpp>
 #include <helios/scope_id.hpp>
 #include <helios/symbols/symbol_id.hpp>
@@ -55,14 +56,15 @@ namespace compiler::helios {
 		pst::HashType pst_element_hash;
 
 		/**
-		 * Hash of the PST pattern element that the symbol was created from.
+		 * Hash of the PST flow pattern element that the symbol was created from.
 		 */
-		pst::HashType pattern_hash;
+		// @TODO: #1924 Adjust as needed for more complex patterns, especially for nested patterns.
+		pst::HashType flow_pattern_hash;
 
-		PatternSemantics(ScopeID scope, pst::HashType pst_element_hash, pst::HashType pattern_hash):
+		PatternSemantics(ScopeID scope, pst::HashType pst_element_hash, pst::HashType flow_pattern_hash):
 			  scope(scope),
 			  pst_element_hash(pst_element_hash),
-			  pattern_hash(pattern_hash) {}
+			  flow_pattern_hash(flow_pattern_hash) {}
 
 		/**
 		 * Return associated pst_element.
@@ -72,10 +74,16 @@ namespace compiler::helios {
 		}
 
 		/**
-		 * Return associated pst_element.
+		 * Return a flow pattern that introduces the symbol.
 		 */
-		[[nodiscard]] pst::AccessLocked<pst::LangElement> getPattern() const {
-			return pst::LangElement::getByStableHash(pattern_hash);
+		[[nodiscard]] pst::Access<pst::FlowPattern> getFlowPattern(query::Context& ctx) const {
+			auto flow_opt = pst::LangElement::getByStableHash(flow_pattern_hash).unlock(ctx).dynamicCast<pst::FlowPattern>();
+			if (!flow_opt.has_value()) {
+					ctx.log<dia::NotYetImplementedCodeError>(
+						"Pattern symbol introduced outside of a flow pattern.", getElement().unlock(ctx)->getStablePosition()
+					);
+			}
+			return flow_opt.value();
 		}
 	};
 
