@@ -389,7 +389,7 @@ impl Venv {
                 this.data_mut().set_last_access(Utc::now());
                 if let Err(e) = this.save_to_with_lock_held(storage) {
                     warn!(
-                        error = %e,
+                        error = ?e,
                         "failed to update the last access time, restoring the previous one: {previous_now}"
                     );
                     this.data_mut().set_last_access(previous_now);
@@ -419,7 +419,7 @@ impl Venv {
                 this.data_mut().set_last_access(Utc::now());
                 if let Err(e) = this.save_to_with_lock_held(storage) {
                     warn!(
-                        error = %e,
+                        error = ?e,
                         "failed to update the last access time, restoring the previous one: {previous_now}"
                     );
                     this.data_mut().set_last_access(previous_now);

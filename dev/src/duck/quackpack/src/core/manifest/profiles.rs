@@ -275,7 +275,7 @@ mod test {
             "Inheritance in user-defined profiles cycles: c <- d <- b <- c",
             "Inheritance in user-defined profiles cycles: d <- b <- c <- d",
         ];
-        assert!(possible_error_msgs.contains(&err.to_string().as_str()));
+        assert!(possible_error_msgs.contains(&err.display().to_string().as_str()));
     }
 
     #[test]
@@ -289,7 +289,10 @@ mod test {
         };
         let profiles_map = [("a".into(), prof_a)].into();
         let err = Profiles::new(profiles_map).unwrap_err();
-        assert!(err.to_string() == "Inheritance in user-defined profiles cycles: a <- a");
+        assert_eq!(
+            err.display().to_string(),
+            "Inheritance in user-defined profiles cycles: a <- a"
+        );
     }
 
     #[test]
@@ -327,7 +330,7 @@ mod test {
             "Inheritance in user-defined profiles cycles: a <- dev <- a",
             "Inheritance in user-defined profiles cycles: dev <- a <- dev",
         ];
-        assert!(possible_error_msgs.contains(&err.to_string().as_str()));
+        assert!(possible_error_msgs.contains(&err.display().to_string().as_str()));
     }
 
     #[test]
@@ -341,6 +344,9 @@ mod test {
         };
         let profiles_map = [("a".into(), prof_a)].into();
         let err = Profiles::new(profiles_map).unwrap_err();
-        assert!(err.to_string() == "Profile `a` inherits from a non-existent profile `b`");
+        assert_eq!(
+            err.display().to_string(),
+            "Profile `a` inherits from a non-existent profile `b`"
+        );
     }
 }
