@@ -61,7 +61,9 @@ namespace compiler::helios {
 		// @TODO: #1924 Adjust as needed for more complex patterns, especially for nested patterns.
 		pst::HashType flow_pattern_hash;
 
-		PatternSemantics(ScopeID scope, pst::HashType pst_element_hash, pst::HashType flow_pattern_hash):
+		PatternSemantics(
+			ScopeID scope, pst::HashType pst_element_hash, pst::HashType flow_pattern_hash
+		):
 			  scope(scope),
 			  pst_element_hash(pst_element_hash),
 			  flow_pattern_hash(flow_pattern_hash) {}
@@ -77,11 +79,14 @@ namespace compiler::helios {
 		 * Return a flow pattern that introduces the symbol.
 		 */
 		[[nodiscard]] pst::Access<pst::FlowPattern> getFlowPattern(query::Context& ctx) const {
-			auto flow_opt = pst::LangElement::getByStableHash(flow_pattern_hash).unlock(ctx).dynamicCast<pst::FlowPattern>();
+			auto flow_opt = pst::LangElement::getByStableHash(flow_pattern_hash)
+			                    .unlock(ctx)
+			                    .dynamicCast<pst::FlowPattern>();
 			if (!flow_opt.has_value()) {
-					ctx.log<dia::NotYetImplementedCodeError>(
-						"Pattern symbol introduced outside of a flow pattern.", getElement().unlock(ctx)->getStablePosition()
-					);
+				ctx.log<dia::NotYetImplementedCodeError>(
+					"Pattern symbol introduced outside of a flow pattern.",
+					getElement().unlock(ctx)->getStablePosition()
+				);
 			}
 			return flow_opt.value();
 		}

@@ -727,8 +727,12 @@ namespace compiler::helios {
 
 			if (auto binding_pattern_opt = element.dynamicCast<pst::BindingPattern>()) {
 				auto binding_pattern = binding_pattern_opt.value();
-				auto flow_pattern_opt = binding_pattern->getParent().value().unlock(ctx).dynamicCast<pst::FlowPattern>();
-				CORE_ASSERT(flow_pattern_opt.has_value(), "BindingPattern without FlowPattern parent");
+				auto flow_pattern_opt
+					= binding_pattern->getParent().value().unlock(ctx).dynamicCast<pst::FlowPattern>(
+					);
+				CORE_ASSERT(
+					flow_pattern_opt.has_value(), "BindingPattern without FlowPattern parent"
+				);
 				return SymbolData::makePatternSymbolData(
 					{
 						.name = binding_pattern->getName().unlock(ctx)->unwrap(),
