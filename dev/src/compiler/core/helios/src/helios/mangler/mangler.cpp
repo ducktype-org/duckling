@@ -999,10 +999,10 @@ namespace compiler::helios::mangler {
 		}
 
 		/**
-		 * @brief The modifier of a view type - `K` for read-write views, nothing for read-only views.
+		 * @brief The modifier of a view type - `W` for read-write views, nothing for read-only views.
 		 */
 		static std::string_view viewModifier(const tsh::ViewAccess access) {
-			return access == tsh::ViewAccess::ReadWrite ? "K" : "";
+			return access == tsh::ViewAccess::ReadWrite ? "W" : "";
 		}
 
 		static std::string mangle(query::Context&, tsh::RawPointerAbstractType) { return "p"; }

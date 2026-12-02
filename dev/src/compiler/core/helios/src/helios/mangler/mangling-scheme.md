@@ -92,7 +92,7 @@ either in the scheme or it's implementation, they should be reflected here.
 
 // the write access of a view type 
 <view-access> ::= ""                                        // read-only
-                | "K"                                       // may write (`mut`)
+                | "W"                                       // may write (`mut`)
 
 // more types could be added in the future
 <builtin-type> ::= "u"                                      // unit
@@ -135,7 +135,7 @@ either in the scheme or it's implementation, they should be reflected here.
                         | "V"                               // virtual function
 
 <unnamed-type-name> ::= "Y" <path> "E" <disambiguator>      // unnamed type
-                      | "W" <captures> "G" <return-type> <type>* "E" <disambiguator>  // closure type
+                      | "K" <captures> "G" <return-type> <type>* "E" <disambiguator>  // closure type (Klołrzer)
 <captures> ::= <type>*                                      // types of captured variables
 // first unnamed symbol in the scope uses no disambiguator, second gets "_"
 // subsequent ones get "(n-2)_" represented in base 62
