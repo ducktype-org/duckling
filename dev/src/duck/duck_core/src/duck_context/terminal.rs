@@ -221,7 +221,7 @@ impl Terminal {
         T: fmt::Display + FromStr<Err = QuackError> + Clone,
     {
         loop {
-            let input = Input::<'_, ParseWrapper<T>>::new()
+            let input = Input::<'_, ParseProxy<T>>::new()
                 .with_prompt(prompt.clone())
                 .interact_text_on(&self.term);
             if let Ok(t) = input {
@@ -239,9 +239,9 @@ impl Terminal {
     where
         T: fmt::Display + FromStr<Err = QuackError> + Clone,
     {
-        let default = ParseWrapper(default);
+        let default = ParseProxy(default);
         loop {
-            let input = Input::<'_, ParseWrapper<T>>::new()
+            let input = Input::<'_, ParseProxy<T>>::new()
                 .with_prompt(prompt.clone())
                 .default(default.clone())
                 .interact_text_on(self.term());
@@ -253,16 +253,19 @@ impl Terminal {
 }
 
 #[derive(Clone)]
-/// A wrapper which turns [`QuackError`] into a [`String`] in [`FromStr`].
-struct ParseWrapper<T>(T);
+/// A proxy wrapper, which turns [`FromStr<Err = QuackError>`] into [`FromStr<Err = String>`].
+///
+/// Since [`Term`] requires `FromStr::Err: ToString`, and we're removing `QuackError: Display`,
+/// we introduce this proxy which reduces changes in codebase.
+struct ParseProxy<T>(T);
 
-impl<T: fmt::Display> fmt::Display for ParseWrapper<T> {
+impl<T: fmt::Display> fmt::Display for ParseProxy<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(&self.0, f)
     }
 }
 
-impl<T: FromStr<Err = QuackError>> FromStr for ParseWrapper<T> {
+impl<T: FromStr<Err = QuackError>> FromStr for ParseProxy<T> {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
