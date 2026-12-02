@@ -63,7 +63,7 @@ namespace compiler::helios {
 		friend struct GetSymRef_Functor;
 		friend struct ImplementationOf_QuerySymbolFromPST;
 		friend struct defgen::ImplementationOf_QueryGeneratedSymbol;
-		friend struct ImplementationOf_QueryClassSymbolData;
+		friend struct ImplementationOf_QueryClassDeclarationData;
 	};
 }
 
