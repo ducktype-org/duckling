@@ -21,7 +21,7 @@ use std::backtrace::Backtrace;
 //    `ContextError` struct, not on the entire `ContextError` struct.
 use std::borrow::Cow;
 use std::error::Error;
-use std::fmt;
+use std::{fmt, io};
 
 use crate::QuackResult;
 
@@ -598,6 +598,16 @@ pub fn split_results<T>(
         }
     }
     (oks, errors)
+}
+
+/// Add a hint to add `binary_name` to the `$PATH`, if it was not found.
+pub fn add_path_hint_for_a_missing_binary(mut error: QuackError, binary_name: &str) -> QuackError {
+    if let Some(io_err) = error.downcast_ref_in_chain::<io::Error>()
+        && io_err.kind() == io::ErrorKind::NotFound
+    {
+        error.add_hint(format!("try adding `{binary_name}` to the `$PATH`"));
+    }
+    error
 }
 
 #[cfg(test)]

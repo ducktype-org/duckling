@@ -42,7 +42,7 @@ jobs:
     if: github.event.pull_request.draft == false
     uses: ./.github/workflows/determine-runners.yml
     with:
-      self-hosted-labels: '["ubuntu-24.04", "ubuntu-24.04"]'
+      self-hosted-labels: '["small", "small"]'
       github-labels: '["ubuntu-24.04", "ubuntu-24.04"]'
     secrets: inherit
 
