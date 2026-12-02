@@ -14,7 +14,6 @@
 #include <helios/hout/origin.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/tsh/coercions/value_source.hpp>
-#include <helios/tsh/mutability.hpp>
 #include <helios/tsh/types.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/hout_creation/expressions/coercions/coercions.hpp>
@@ -61,7 +60,7 @@ namespace compiler::helios::desugaring {
 		class MatchSubject final {
 		public:
 			Box<code::Expr>          expr;
-			tsh::SymbolType<>        whole_type;
+			tsh::ValueType<>         whole_type;
 			bool                     moves_ownership;
 			tsh::VariantAbstractType variant;
 			usize                    num_alternatives;
@@ -75,15 +74,21 @@ namespace compiler::helios::desugaring {
 		query::QResult<MatchSubject> validateMatchSubject(
 			query::Context& ctx, Box<code::Expr> expr, dia::StablePosition pos
 		) {
-			auto type = expr->expression_type.getSymbolType();
+			auto type = expr->expression_type.getValueType();
 			if (type.getRefKind() == tsh::ReferenceKind::Box) {
 				logError(
-					ctx, pos, "`match` cannot look through a box. Got `", type.toString(), "`."
+					ctx,
+					pos,
+					"`match` cannot look through a box. Got `",
+					type.sourceTypeName(ctx),
+					"`."
 				);
 				return query::Failed();
 			}
 			if (type.getType().getKind() != tsh::Kind::Variant) {
-				logNYI(ctx, pos, "`match` on a non-variant type. Got `", type.toString(), "`.");
+				logNYI(
+					ctx, pos, "`match` on a non-variant type. Got `", type.sourceTypeName(ctx), "`."
+				);
 				return query::Failed();
 			}
 			// The coercion into the subject's own type looks like a no-op, but it is the check that
@@ -106,10 +111,10 @@ namespace compiler::helios::desugaring {
 		 * @return The alternative index of the type.
 		 */
 		query::QResult<usize> validateMatchCaseConstraint(
-			query::Context&          ctx,
-			const MatchSubject&      match_subject,
-			const tsh::SymbolType<>& constraint,
-			dia::StablePosition      pos
+			query::Context&         ctx,
+			const MatchSubject&     match_subject,
+			const tsh::ValueType<>& constraint,
+			dia::StablePosition     pos
 		) {
 			if (not match_subject.moves_ownership
 			    and constraint.getRefKind() == tsh::ReferenceKind::Box) {
@@ -144,7 +149,7 @@ namespace compiler::helios::desugaring {
 					auto error_msg = makeBox<dia::PlaceholderError>(
 						base::strConcat(
 							"Failed to find the alternative of the variant for `",
-							constraint.toString(),
+							constraint.sourceTypeName(ctx),
 							"`. The type has to match exactly the variant alternative."
 						),
 						pos
@@ -160,7 +165,7 @@ namespace compiler::helios::desugaring {
 						ctx,
 						pos,
 						"Failed to find the alternative of the variant for `",
-						constraint.toString(),
+						constraint.sourceTypeName(ctx),
 						"`."
 					);
 				}
@@ -176,8 +181,6 @@ namespace compiler::helios::desugaring {
 			// @TODO: #1488 sorry Piotrek, we will have to check const-ness here someday, maybe
 			// it will be automatic by using a coercion.
 			auto source_type = alternatives[index];
-			if (match_subject.whole_type.getMutability() == tsh::Mutability::Immutable)
-				source_type = source_type.withMutability(tsh::Mutability::Immutable);
 
 			// If the subject moves ownership we keep the original ref kind of the variant
 			// alternative. If not, then the cases coerce from ref type (subject is also a
@@ -202,11 +205,11 @@ namespace compiler::helios::desugaring {
 		 * @brief A lowered case, kept until the type the cases agree on is known.
 		 */
 		struct LoweredCase final {
-			base::Optional<usize>             alternative_index;
-			base::Optional<tsh::SymbolType<>> constraint;
-			base::Optional<SymID>             binding;
-			Box<code::Expr>                   result;
-			dia::StablePosition               position;
+			base::Optional<usize>            alternative_index;
+			base::Optional<tsh::ValueType<>> constraint;
+			base::Optional<SymID>            binding;
+			Box<code::Expr>                  result;
+			dia::StablePosition              position;
 		};
 	}
 
@@ -228,7 +231,7 @@ namespace compiler::helios::desugaring {
 		// Lower all cases. The results are kept aside until every case has been lowered,
 		// because the type the cases agree on is only known once all of them are in.
 		std::vector<LoweredCase>            lowered_cases;
-		base::Optional<tsh::SymbolType<>>   common_type;
+		base::Optional<tsh::ValueType<>>    common_type;
 		std::vector<bool>                   covered(subject.num_alternatives, false);
 		bool                                has_wildcard = false;
 		base::Optional<dia::StablePosition> wildcard_position;
@@ -266,9 +269,9 @@ namespace compiler::helios::desugaring {
 			auto pattern    = flow->getPattern().unlock(ctx);
 			auto constraint = flow->getTypeConstraint();
 
-			base::Optional<usize>             alternative_index;
-			base::Optional<SymID>             binding_sym;
-			base::Optional<tsh::SymbolType<>> constraint_type;
+			base::Optional<usize>            alternative_index;
+			base::Optional<SymID>            binding_sym;
+			base::Optional<tsh::ValueType<>> constraint_type;
 
 			if (auto binding_opt = pattern.dynamicCast<pst::BindingPattern>()) {
 				if (!constraint.has_value()) {
@@ -293,7 +296,7 @@ namespace compiler::helios::desugaring {
 			if (constraint.has_value()) {
 				auto pst_expr = constraint.value().unlock(ctx)->getExpr().unlock(ctx);
 				UNPACK_QRESULT(auto constraint_ctv =, getTypeCTVFromPST(ctx, pst_expr));
-				constraint_type = constraint_ctv.get<tsh::SymbolType<>>().value();
+				constraint_type = constraint_ctv.get<tsh::ValueType<>>().value();
 
 				UNPACK_QRESULT(
 					alternative_index =,
@@ -306,7 +309,7 @@ namespace compiler::helios::desugaring {
 						ctx,
 						case_position,
 						"Alternative `",
-						constraint_type.value().toString(),
+						constraint_type.value().sourceTypeName(ctx),
 						"` is matched by more than one case."
 
 					);
@@ -316,7 +319,7 @@ namespace compiler::helios::desugaring {
 			} else {
 				has_wildcard                     = true;
 				wildcard_position                = case_position;
-				auto not_covered_with_destructor = [&] -> base::Optional<tsh::SymbolType<>> {
+				auto not_covered_with_destructor = [&] -> base::Optional<tsh::ValueType<>> {
 					auto& alternatives = subject.variant.getUnderlyingTypes();
 					for (usize i{ 0 }; i < subject.num_alternatives; i++) {
 						if (covered[i]) continue;
@@ -332,13 +335,13 @@ namespace compiler::helios::desugaring {
 							base::strConcat(
 								"A bare `case _` binds nothing, so the payload it covers would "
 								"never be destroyed, and the alternative `",
-								alternative.toString(),
+								alternative.sourceTypeName(ctx),
 								"` it covers has a destructor."
 							),
 							case_position,
 							base::strConcat(
 								"Give it its own case, or constrain this one with `case _ : ",
-								alternative.toString(),
+								alternative.sourceTypeName(ctx),
 								"`."
 							)
 						);
@@ -355,7 +358,7 @@ namespace compiler::helios::desugaring {
 			// common-type inference, so anything else is an error the user has to resolve.
 			// A case that never produces a value is an exception: it carries no type of its own,
 			// so it is left out of the vote and coerced to whatever the others settle on.
-			const auto result_type = result->expression_type.getSymbolType();
+			const auto result_type = result->expression_type.getValueType();
 			if (result_type.getType().getKind() != tsh::Kind::Void) {
 				if (!common_type.has_value()) common_type = result_type;
 				if (common_type.value() != result_type) {
@@ -363,9 +366,9 @@ namespace compiler::helios::desugaring {
 						ctx,
 						case_position,
 						"All `match` cases have to be of the same type, but this one is `",
-						result_type.toString(),
+						result_type.sourceTypeName(ctx),
 						"` while an earlier one is `",
-						common_type.value().toString(),
+						common_type.value().sourceTypeName(ctx),
 						"`."
 					);
 					return query::Failed();
@@ -402,8 +405,7 @@ namespace compiler::helios::desugaring {
 		}
 
 		// Every case returns void, so the match itself never produces a value either.
-		if (common_type.empty())
-			common_type = tsh::SymbolType<>::withDefaultsMut(tsh::getVoidType());
+		if (common_type.empty()) common_type = tsh::ValueType<>::direct(tsh::getVoidType());
 
 		// The cases that never produce a value (`void`) are coerced to the type the others
 		// agreed on. Type `void` is uninhabited, so the coercion only reconciles the types:
@@ -412,7 +414,7 @@ namespace compiler::helios::desugaring {
 		cases.reserve(lowered_cases.size());
 		for (auto& lowered: lowered_cases) {
 			auto result = std::move(lowered.result);
-			if (result->expression_type.getSymbolType() != common_type.value()) {
+			if (result->expression_type.getValueType() != common_type.value()) {
 				auto coerced = coercions::coerceFromBox(
 					ctx, std::move(result), common_type.value(), lowered.position
 				);

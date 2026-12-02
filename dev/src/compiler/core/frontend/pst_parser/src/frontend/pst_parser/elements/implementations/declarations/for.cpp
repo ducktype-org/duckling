@@ -22,11 +22,7 @@ namespace pst {
 
 	MBox<ForIteration> ForIteration::parse(LangParserState& state) {
 		auto out = makeBox<ForIteration>(state);
-
-		if (PARSE().tryEat(Keyword::Var))
-			out->is_const = false;
-		else if (PARSE().tryEat(Keyword::Let))
-			out->is_const = true;
+		out->is_let = parseLetPrefix(state);
 
 		PARSE().one(&out->iterator);
 
@@ -46,8 +42,7 @@ namespace pst {
 		out << "{";
 		out << R"("identifier": )";
 		nullAwareDprint(iterator, out);
-		if (is_const.has_value())
-			out << R"(, "is_const": )" << (is_const.value() ? "true" : "false");
+		if (is_let) out << R"(, "is_let": true)";
 		out << R"(, "type": )";
 		nullAwareDprint(type, out);
 		out << R"(, "iterable": )";
@@ -56,8 +51,7 @@ namespace pst {
 	}
 
 	HashAlg& ForIteration::addElementDataToStableHash(HashAlg& partial_hash) const {
-		addToHash(partial_hash, is_const.has_value());
-		if (is_const.has_value()) addToHash(partial_hash, is_const.value());
+		addToHash(partial_hash, is_let);
 		return partial_hash;
 	}
 
@@ -76,7 +70,6 @@ namespace pst {
 			state.logInt(makeBox<ForBracketError>(state.getPosition()));
 		} else {
 			PARSE().goDown();
-
 			PARSE().one(&out->iteration);
 
 			PARSE().goUpAndSkip();
@@ -92,14 +85,11 @@ namespace pst {
 
 	void For::dprint(std::ostream& out) const {
 		out << "{";
-		bool has_previous_field = false;
 		if (name.has_value()) {
 			out << R"("name":)";
 			nullAwareDprint(name.value(), out);
-			has_previous_field = true;
+			out << ",";
 		}
-
-		if (has_previous_field) out << ",";
 		out << R"("iteration": )";
 		nullAwareDprint(iteration, out);
 		out << R"(, "body": )";

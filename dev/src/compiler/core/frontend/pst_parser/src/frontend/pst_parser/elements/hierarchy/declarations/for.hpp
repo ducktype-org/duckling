@@ -12,14 +12,14 @@
 
 namespace pst {
 	class ForIteration final: public NotStmt {
-		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(ForIteration, NotStmt);
+		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(ForIteration, NotStmt, is_let);
 		CLONE_SUBELEMENTS();
 
 	protected:
 		NAMED_CHILD(iterator, IdentifierWrapper);
 		NAMED_CHILD(type, ForTypeExprHolder);
 		NAMED_CHILD(iterable, CommaExprHolder);
-		base::Optional<bool> is_const;
+		bool is_let = false;
 
 	protected:
 		HashAlg& addElementDataToStableHash(HashAlg& partial_hash) const override;
@@ -49,7 +49,10 @@ namespace pst {
 
 		[[nodiscard]] AccessLocked<CommaExprHolder> getIterable() const { return iterable.give(); }
 
-		[[nodiscard]] base::Optional<bool> getIsConst() const { return is_const; }
+		/**
+		 * @brief Whether the iterator is declared with `let`.
+		 */
+		[[nodiscard]] bool isLet() const { return is_let; }
 	};
 
 	/**
@@ -94,6 +97,11 @@ namespace pst {
 		[[nodiscard]] AccessLocked<ForIteration> getIteration() const { return iteration.give(); }
 
 		[[nodiscard]] AccessLocked<CodeBlockOrStmt> getBody() const { return body.give(); }
+
+		/**
+		 * @brief Whether the iterator is declared with `let`.
+		 */
+		[[nodiscard]] bool isLet() const { return iteration.internal()->isLet(); }
 
 		void acceptVisitor(PstVisitor& visitor) const override;
 	};

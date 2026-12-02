@@ -46,7 +46,6 @@
 #include <query_framework/utils/simple_keys.hpp>
 #include <string_id/string_id.hpp>
 
-#include <algorithm>
 #include <unordered_set>
 #include <variant>
 
@@ -541,7 +540,10 @@ namespace compiler::helios {
 
 						for (const auto& param: postponed_data->template_arguments_symbols)
 							out.emplace_back(param);
-						out.emplace_back(postponed_data->baked_symbol);
+						out.emplace_back(
+							ctx.query<QuerySymbolFromPST>(template_stmt->getInnerStatement())
+								.valueOrThrow()
+						);
 					}
 					variant_default {
 						CORE_PANIC(
@@ -690,7 +692,12 @@ namespace compiler::helios {
 			auto current_module_id = module(scope);
 			if (not ctx.query<frontend::QueryIsReplModule>(current_module_id)) return {};
 
-			auto repl_parent_opt = ctx.query<frontend::QueryReplModuleParent>(current_module_id);
+			// The previous REPL statement is the parent module. The chain starts at a module whose
+			// parent is missing or is not a REPL module (e.g. the script that started the chain).
+			auto repl_parent_opt = ctx.query<frontend::QueryParentModule>(current_module_id);
+			if (repl_parent_opt.has_value()
+			    and not ctx.query<frontend::QueryIsReplModule>(repl_parent_opt.value()))
+				repl_parent_opt = {};
 
 			CORE_DEV_LOG(
 				REPL,
