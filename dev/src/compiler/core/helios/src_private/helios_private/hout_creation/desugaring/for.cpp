@@ -257,8 +257,8 @@ namespace compiler::helios::desugaring {
 
 		return {
 			.iterator = ctx.query<QuerySymbolFromPST>({ stmt->getIteration() }).valueOrThrow(),
-			.index   = get_generated_local(base::StrID("__index"), tsh::SymbolType::var(getI64(ctx))),
-			.length   = get_generated_local(base::StrID("__len"), tsh::SymbolType::let(getI64(ctx))),
+			.index = get_generated_local(base::StrID("__index"), tsh::SymbolType::var(getI64(ctx))),
+			.length = get_generated_local(base::StrID("__len"), tsh::SymbolType::let(getI64(ctx))),
 		};
 	}
 

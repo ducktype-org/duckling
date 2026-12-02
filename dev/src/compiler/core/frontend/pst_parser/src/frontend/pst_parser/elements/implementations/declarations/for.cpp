@@ -21,7 +21,7 @@ namespace pst {
 	}
 
 	MBox<ForIteration> ForIteration::parse(LangParserState& state) {
-		auto out = makeBox<ForIteration>(state);
+		auto out    = makeBox<ForIteration>(state);
 		out->is_let = parseLetPrefix(state);
 
 		PARSE().one(&out->iterator);

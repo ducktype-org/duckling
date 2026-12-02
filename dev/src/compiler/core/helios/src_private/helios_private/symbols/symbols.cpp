@@ -711,10 +711,12 @@ namespace compiler::helios {
 
 		class PstVisitor_GetSymbolOfNonStmt final: public pst::PstVisitorPanicky {
 			query::Context& ctx;
-			ScopeID scope;
+			ScopeID         scope;
 
 		public:
-			PstVisitor_GetSymbolOfNonStmt(query::Context& ctx, ScopeID scope): ctx(ctx), scope(scope) {}
+			PstVisitor_GetSymbolOfNonStmt(query::Context& ctx, ScopeID scope):
+				  ctx(ctx),
+				  scope(scope) {}
 
 			base::Optional<SymbolData> out = {};
 
