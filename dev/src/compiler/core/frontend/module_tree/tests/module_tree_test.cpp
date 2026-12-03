@@ -89,6 +89,9 @@ public:
 		TESTER_ADD_TEST(testFileResolverSubstitution);
 		TESTER_ADD_TEST(testReplChainParentStructure);
 		TESTER_ADD_TEST(testReplChainKindSpecificHash);
+		TESTER_ADD_TEST(testScriptFileInDirectory);
+		TESTER_ADD_TEST(testScriptFileWithParseError);
+		TESTER_ADD_TEST(testEmptyScriptFile);
 	}
 
 protected:
@@ -712,6 +715,77 @@ private:
 			StandardModuleTreeModifier::setParent(mt2, mt1);
 		} catch (const std::exception& e) { exception_thrown = true; }
 		ASSERT_TRUE(exception_thrown);
+	}
+
+	/**
+	 * @brief Returns the chain of a script, in order: the source text of each chain module.
+	 */
+	std::vector<std::string> chainSourcesOf(base::Ref<ModuleTree> script) {
+		std::vector<std::string> sources;
+		auto                     children = script->collectChildrenModules();
+		while (!children.empty()) {
+			ASSERT_EQUAL(1, children.size());
+			auto node = children.at(0);
+			ASSERT_EQUAL(ModuleKind::ReplChain, node->getKind());
+			sources.push_back(getRef(node->getMainSourceFile())
+			                      ->getFileIllegalAccess()
+			                      .getContent()
+			                      .view()
+			                      .stdString());
+			children = node->collectChildrenModules();
+		}
+		return sources;
+	}
+
+	void testScriptFileInDirectory() {
+		auto root   = fs::FileManager::createRandomVirtualDirectory();
+		std::ignore = root.createSubFile("fun main() = {}", root.name() + ".dk");
+		std::ignore
+			= root.createSubFile("var x: i32 = 1;\nfun foo() = x;\nfoo();\n", "my_script.dks");
+
+		auto mt = StandardModuleTreeBuilder::create(root, base::StrID("script_package_id"));
+
+		// The script is a submodule of the directory module, not an other file.
+		ASSERT_TRUE(hasSubmodule(submodulesOf(mt), base::StrID("my_script")));
+		for (const auto& [ext, files]: otherFilesOf(mt))
+			for (const auto& file: files) ASSERT_TRUE(file.name() != "my_script.dks");
+		auto script = getRef(getSubmodule(submodulesOf(mt), base::StrID("my_script")));
+		ASSERT_EQUAL(ModuleKind::Script, script->getKind());
+		ASSERT_EQUAL(script->getParentModule()->illegalAccess().getID(), mt->getModuleID());
+
+		// One chain module per top-level statement, in source order.
+		const std::vector<std::string> expected{ "var x: i32 = 1;", "fun foo() = x;", "foo();" };
+		const auto                     actual = chainSourcesOf(script);
+		ASSERT_EQUAL(expected.size(), actual.size());
+		for (usize i = 0; i < expected.size(); i++) ASSERT_EQUAL(expected.at(i), actual.at(i));
+	}
+
+	void testScriptFileWithParseError() {
+		auto root        = fs::FileManager::createRandomVirtualDirectory();
+		std::ignore      = root.createSubFile("", root.name() + ".dk");
+		auto script_file = root.createSubFile("{\nfun broken() = {", "broken.dks");
+
+		auto mt     = StandardModuleTreeBuilder::create(root, base::StrID("broken_package_id"));
+		auto script = getRef(getSubmodule(submodulesOf(mt), base::StrID("broken")));
+
+		// A script that does not parse becomes a single chain module holding the script file, so
+		// its parse errors are reported when that module is parsed.
+		auto children = script->collectChildrenModules();
+		ASSERT_EQUAL(1, children.size());
+		ASSERT_EQUAL(0, children.at(0)->collectChildrenModules().size());
+		auto chain_file = getRef(children.at(0)->getMainSourceFile())->getFileIllegalAccess();
+		ASSERT_EQUAL(script_file.getFilePath().string(), chain_file.getFilePath().string());
+	}
+
+	void testEmptyScriptFile() {
+		auto root   = fs::FileManager::createRandomVirtualDirectory();
+		std::ignore = root.createSubFile("", root.name() + ".dk");
+		std::ignore = root.createSubFile("", "empty.dks");
+
+		auto mt     = StandardModuleTreeBuilder::create(root, base::StrID("empty_package_id"));
+		auto script = getRef(getSubmodule(submodulesOf(mt), base::StrID("empty")));
+		ASSERT_EQUAL(ModuleKind::Script, script->getKind());
+		ASSERT_EQUAL(0, script->collectChildrenModules().size());
 	}
 
 	void testReplChainParentStructure() {

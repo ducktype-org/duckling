@@ -58,6 +58,7 @@ add_library(PstParser
 	${PST_SRC}/elements/common/elements_common.cpp
 	${PST_SRC}/pst_query/code_dependency.cpp
 	${PST_SRC}/repl_utils/extractors.cpp
+	${PST_SRC}/repl_utils/statement_sources.cpp
 	${PST_SRC}/test_utils/pst_test_utils.cpp
 	${StatementElementsImplementationFiles}
 	${DeclarationsElementsImplementationFiles}

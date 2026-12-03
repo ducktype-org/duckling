@@ -12,6 +12,7 @@
 #include <frontend/module_tree/module_tree_builder.hpp>
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/top_level.hpp>
+#include <frontend/pst_parser/repl_utils/statement_sources.hpp>
 
 #include <base/str/str_utils.hpp>
 
@@ -20,26 +21,13 @@
 #include <query_framework/entry/with_context_do.hpp>
 
 namespace compiler::repl {
-	std::vector<std::string> extractStatementSources(query::Context& ctx, const pst::TopLevel& root) {
-		std::vector<std::string> sources;
-		for (auto stmt_locked: root.getStatements()) {
-			auto stmt = stmt_locked.unlock(ctx);
-			auto pos  = stmt->getSourcePosition().unlock(ctx);
-			sources.emplace_back(
-				pos.getSource()->getCharRange(pos.getStart(), pos.getEnd() + 1).stdString()
-			);
-		}
-
-		return sources;
-	}
-
 	std::vector<std::string> extractStatementSources(
 		query::Context& ctx, frontend::ModuleID module_id
 	) {
 		auto main_file = ctx.query<frontend::QueryMainSourceFile>(module_id);
 		auto pst       = getFilePST(ctx, main_file);
 		auto root      = pst->getRootElement().unlock(ctx);
-		return extractStatementSources(ctx, *root);
+		return ::pst::extractStatementSources(ctx, *root);
 	}
 
 	namespace {
@@ -84,7 +72,7 @@ namespace compiler::repl {
 		if (pst->getLogger()->bad()) return std::unexpected(std::string("Parse error"));
 
 		auto root = pst->getRootElement().unlock(ctx);
-		return extractStatementSources(ctx, *root);
+		return ::pst::extractStatementSources(ctx, *root);
 	}
 
 	std::expected<std::vector<std::string>, std::string> splitInputIntoStatements(

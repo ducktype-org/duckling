@@ -13,6 +13,8 @@
 #include "source_file.hpp"
 #include "standard_module_tree.hpp"
 
+#include <frontend/pst_parser/repl_utils/statement_sources.hpp>
+
 #include <base/except/exceptions.hpp>
 #include <base/str/str_utils.hpp>
 
@@ -167,9 +169,9 @@ namespace compiler::frontend {
 				addSubmodule(base::Ref<ModuleTree>(submodule));
 			}
 		} else if (extension == LANG_SCRIPT_FILE) {
-			// @TODO: #2762 handle script files
-			// mock for now:
-			addOtherFile(file);
+			// Script file
+			auto script = ScriptModuleTreeBuilder::createFromScriptFile(file, this->m_package_id);
+			addSubmodule(script);
 		} else {
 			// Other file
 			addOtherFile(file);
@@ -299,6 +301,44 @@ namespace compiler::frontend {
 
 	base::Box<ScriptModuleTreeBuilder> ScriptModuleTreeBuilder::create() {
 		return base::makeBox<ScriptModuleTreeBuilder>(ScriptModuleTreeBuilder());
+	}
+
+	Ref<ModuleTree> ScriptModuleTreeBuilder::createFromScriptFile(
+		const fs::File& file, base::StrID package_id
+	) {
+		CORE_ASSERT(
+			file.extension() == LANG_SCRIPT_FILE,
+			"Expected a script file, got: " + file.getFilePath().string()
+		);
+		const std::string stem = file.stem();
+
+		base::Box<ScriptModuleTreeBuilder> script_builder = ScriptModuleTreeBuilder::create();
+		script_builder->setName(base::StrID(stem));
+		script_builder->setPackageID(package_id);
+		Ref<ModuleTree> script = script_builder->finalize();
+
+		// Each chain module is the child of the previous one, the first one is the script's.
+		Ref<ModuleTree> chain_end       = script;
+		usize           chain_index     = 0;
+		auto            append_to_chain = [&](const fs::File& source_file) {
+            auto builder = SyntheticReplChainModuleTreeBuilder::create();
+            builder->setName(base::StrID(base::strConcat(stem, "_", std::to_string(chain_index))));
+            builder->setPackageID(package_id);
+            builder->setSyntheticSourceFile(source_file);
+            builder->setParent(chain_end);
+            chain_end = builder->finalize();
+            chain_index++;
+		};
+
+		const std::string contents   = file.getContent().view().stdString();
+		auto              statements = pst::splitScriptIntoStatements(contents);
+		if (statements.has_value())
+			for (const auto& source: statements.value())
+				append_to_chain(fs::FileManager::createRandomVirtualFile(source));
+		else
+			append_to_chain(file);
+
+		return script;
 	}
 
 	void ScriptModuleTreeBuilder::setParent(base::Ref<ModuleTree> parent) {
