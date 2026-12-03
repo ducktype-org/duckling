@@ -30,14 +30,16 @@ pub fn run_migrations(
     connection: &mut Connection,
     migrations: &[Migration],
 ) -> rusqlite::Result<()> {
-    debug_assert!(migrations.is_sorted_by_key(|migration| migration.version));
     if cfg!(debug_assertions) {
-        let number_of_migrations = migrations.len();
         let versions = migrations
             .iter()
-            .map(|migration| migration.version as usize);
-        let expected_versions = 1..=number_of_migrations;
-        assert!(versions.eq(expected_versions));
+            .map(|migration| migration.version as usize)
+            .collect::<Vec<_>>();
+        let expected_versions = (1..=migrations.len()).collect::<Vec<_>>();
+        assert_eq!(
+            versions, expected_versions,
+            "migration versions must be exactly 1..=N, in order"
+        );
     }
     let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Exclusive)?;
     tx.execute(
