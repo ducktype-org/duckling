@@ -83,6 +83,8 @@ Lists are comma-separated. Write a value that starts with `-` after `=` (`--libr
   inside the package (`--header sdl3/include/SDL.h`) keeps the package independent of the headers
   installed on the machine.
 - `--library` takes `-l<name>`, `-L<dir>`, or a path to a `lib<name>.a`, `.so` or `.dylib`.
+  Without `--pkg-config` or `--library`, duckbind warns that the functions only link if the C
+  library defines them: the package does not name a library to link against.
   pkg-config's `--libs` are added to them. They become bare names in `metadata.external-libs`, and
   directories in `metadata.external-lib-paths`: relative ones when they are inside the package,
   none for the directories duck searches anyway, and a warning for any other absolute directory.

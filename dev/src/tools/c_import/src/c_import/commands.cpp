@@ -83,6 +83,19 @@ namespace c_import {
 			return options;
 		}
 
+		/// Warns that the functions will not link when the recipe names no library.
+		void warnWithoutLibrary(const Recipe& recipe, const DkModule& module) {
+			if (!recipe.pkg_config.empty() || !recipe.libraries.empty() || module.fundecls.empty())
+				return;
+			warning(std::format(
+				"`{}` names no library, so the {} functions only link if the C library defines "
+				"them; add `pkg-config` or `libraries` to it (`--pkg-config` or `--library` with "
+				"`new`)",
+				RECIPE_FILE,
+				module.fundecls.size()
+			));
+		}
+
 		/// The files of `src/generated/` the recipe gives, by name, plus the layout check.
 		struct Output final {
 			std::map<std::string, std::string> files;
@@ -170,6 +183,7 @@ namespace c_import {
 					(paths.generated() / (name + ".dk")).string()
 				));
 			for (const auto& message: resolved.warnings) warning(message);
+			warnWithoutLibrary(recipe, module);
 			return std::move(output->generated);
 		}
 
@@ -195,7 +209,7 @@ namespace c_import {
 			for (const auto& layout: generated.module.layouts)
 				options.layouts.push_back(layout.name);
 			if (auto checked = verify(options, info); !checked) return checked;
-			info("the package builds, links and matches the C layouts");
+			info("the package builds and matches the C layouts");
 			return {};
 		}
 
@@ -390,6 +404,7 @@ namespace c_import {
 			if (auto written = writeFile(out / file, content); !written)
 				return fail(written.error());
 		for (const auto& message: resolved->warnings) warning(message);
+		warnWithoutLibrary(*recipe, output->generated.module);
 		return 0;
 	}
 

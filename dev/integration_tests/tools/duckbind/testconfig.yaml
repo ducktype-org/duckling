@@ -127,6 +127,21 @@ Tests:
           && cp @{dev_dir}/src/tools/c_import/examples/sweep/smoke/zlib.dk app/src/src.dk
         test-cmd: duck -C app run
 
+  no-library:
+    Description: a recipe that names no library is reported, since its functions will not link
+    Cases:
+      new-warns:
+        test-cmd: >-
+          duckbind new nolib --header sl/include/sdl_like.h --no-verify 2> err
+          && grep -q 'names no library' err
+      bindings-warns:
+        before-cmd: "@{generate} --no-verify && printf 'headers:\\n  - include/sdl_like.h\\n' > sl/duckbind.yaml"
+        test-cmd: >-
+          duckbind bindings sl/duckbind.yaml --out out 2> err
+          && grep -q 'names no library' err
+      library-given:
+        test-cmd: "@{generate} --no-verify 2> err && ! grep -q 'names no library' err"
+
   regen:
     Description: a package is regenerated from its recipe alone
     Cases:
