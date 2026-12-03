@@ -43,7 +43,8 @@ pub trait Pluralize {
         if self.is_plural() { "were" } else { "was" }
     }
 
-    fn demonstrative(&self) -> &'static str {
+    /// Return `those` if plural else `that`.
+    fn those_or_that(&self) -> &'static str {
         if self.is_plural() { "those" } else { "that" }
     }
 }

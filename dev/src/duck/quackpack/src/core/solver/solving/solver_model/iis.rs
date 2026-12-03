@@ -19,6 +19,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
 
+use duck_core::util::interning::InternedUrl;
 use russcip::ffi::Scip;
 use russcip::{Model, Retcode, Solved, ffi, scip_call};
 use tracing::debug;
@@ -47,11 +48,11 @@ pub fn generate_iis_explanation(
         })
         .collect::<QuackResult<HashSet<usize>>>()?;
     // Create empty IISExplainer.
-    let mut explainer = IISExplainer::new(root);
+    let mut explainer = IISExplainer::new(root, ctx)?;
     // Register constraints.
     for (idx, constraint) in constraints.into_iter().enumerate() {
         if iis_constraint_idxs.contains(&idx) {
-            explainer.register_constraint(constraint, ctx)?;
+            explainer.register_constraint(constraint);
         }
     }
     // Get the final explanation.
@@ -60,24 +61,27 @@ pub fn generate_iis_explanation(
 
 /// Generates the IIS and returns the constraint names inside it.
 fn iis_constraint_names(model: &Model<Solved>) -> QuackResult<Vec<String>> {
-    // SAFETY: `scip` lives as long as `model`.
+    // SAFETY: `scip` lives as long as `model` and is not null.
     let scip = model.scip_ptr();
-    if let Err(retcode) = generate_iis(scip) {
+    if let Err(retcode) = unsafe { generate_iis(scip) } {
         debug!(?retcode, "SCIP retcode");
         qp_bail!("obtaining IIS for the dependency problem failed");
     }
-    let iis_subscip = get_iis_subscip(scip)?;
-    get_names(iis_subscip)
+    let iis_subscip = unsafe { get_iis_subscip(scip) }?;
+    // SAFETY: `iis_subscip` is not null.
+    unsafe { get_names(iis_subscip) }
 }
 
 /// Generates the IIS from solved [`Scip`] instance.
-fn generate_iis(scip: *mut Scip) -> Result<(), Retcode> {
+/// SAFETY: requires that `scip` is not null.
+unsafe fn generate_iis(scip: *mut Scip) -> Result<(), Retcode> {
     scip_call!(ffi::SCIPgenerateIIS(scip));
     Ok(())
 }
 
 /// After the IIS is generated, gets its subscip.
-fn get_iis_subscip(scip: *mut Scip) -> QuackResult<*mut Scip> {
+/// SAFETY: requires that `scip` is not null, guarentees that the returned subscip pointer is not null.
+unsafe fn get_iis_subscip(scip: *mut Scip) -> QuackResult<*mut Scip> {
     // SAFETY: `iis` and `subscip` are owned by `scip`.
     // We check that `iis` and `subscip` are not null.
     // `scip` is solved, so it satisfies the requirements of `SCIPgetIIS`.
@@ -98,7 +102,8 @@ fn get_iis_subscip(scip: *mut Scip) -> QuackResult<*mut Scip> {
 }
 
 /// Collects constraint names inside the iis' subscip.
-fn get_names(iis_subscip: *mut Scip) -> QuackResult<Vec<String>> {
+/// SAFETY: requires that `iis_subscip` is not null.
+unsafe fn get_names(iis_subscip: *mut Scip) -> QuackResult<Vec<String>> {
     // SAFETY: constraint names are cloned from raw pointers, before returning.
     // `SCIPgetOrigConss` has the lenght returned by `SCIPgetNOrigConss`, which we check is positive.
     unsafe {
@@ -142,17 +147,20 @@ struct IISExplainer {
     /// Indexes with which non root, non default registry packages are referred to.
     /// This is always the same as the index of the package in [`Self::package_explanations`].
     packages_to_idxs: HashMap<PackageId, usize>,
+    /// Default registry URL.
+    default_url: InternedUrl,
 }
 
 impl IISExplainer {
     /// Create a new [`IISExplainer`].
-    fn new(root_pkg: PackageId) -> Self {
-        Self {
+    fn new(root_pkg: PackageId, ctx: &DuckContext) -> QuackResult<Self> {
+        Ok(Self {
             root_pkg,
             constraint_explanations: vec![],
             package_explanations: vec![],
             packages_to_idxs: HashMap::new(),
-        }
+            default_url: ctx.duck_cfg().registry_url()?,
+        })
     }
 
     /// Generate the full explanation of the IIS.
@@ -173,11 +181,7 @@ impl IISExplainer {
     }
 
     /// For a given constraint, generates and stores the message explaining it.
-    fn register_constraint(
-        &mut self,
-        constraint: Constraint,
-        ctx: &DuckContext,
-    ) -> QuackResult<()> {
+    fn register_constraint(&mut self, constraint: Constraint) {
         let explanation = match constraint {
             Constraint::RequireRootPackage => "root package must be in the solution".to_string(),
             Constraint::RequireRootFeature(f) => {
@@ -185,7 +189,7 @@ impl IISExplainer {
             }
             Constraint::ForbidPackageBecauseNoRealization { pkg, dep_dname } => format!(
                 "no realization of dependency `{dep_dname}` for {} found, so package must not be present in the solution",
-                self.refer_to_pkg(pkg, ctx)?
+                self.refer_to_pkg(pkg)
             ),
             Constraint::ForbidPackageFeaturesBecauseNoRealization {
                 pkg,
@@ -193,7 +197,7 @@ impl IISExplainer {
                 feature,
             } => format!(
                 "no realization of dependency `{dep_dname}` enabled by `{feature}` for {} found, so package with feature must not be present in the solution",
-                self.refer_to_pkg(pkg, ctx)?
+                self.refer_to_pkg(pkg)
             ),
             Constraint::ForbidFeatureBecauseForces {
                 pkg,
@@ -204,9 +208,9 @@ impl IISExplainer {
             } => {
                 format!(
                     "dependency `{dep_dname}` of {}{} forces a feature unsupported by potential realization: {}, so the latter package cannot be a realization in such case",
-                    self.refer_to_pkg(pkg, ctx)?,
+                    self.refer_to_pkg(pkg),
                     enabling_and_forcing_description(enabling_feature, forcing_feature),
-                    self.refer_to_pkg(realization, ctx)?
+                    self.refer_to_pkg(realization)
                 )
             }
             Constraint::ForbidPreexistingFeatureBecauseForces {
@@ -216,8 +220,8 @@ impl IISExplainer {
                 feature,
             } => format!(
                 "dependency `{dep_dname}` of reused {} with `{feature}` forces a feature unsupported by the reused realization: {}, so the package must not be present with the feature",
-                self.refer_to_pkg(pkg, ctx)?,
-                self.refer_to_pkg(realization, ctx)?,
+                self.refer_to_pkg(pkg),
+                self.refer_to_pkg(realization),
             ),
             Constraint::RequireDepRealization {
                 dep,
@@ -226,7 +230,7 @@ impl IISExplainer {
             } => format!(
                 "dependency `{}` of {}{} must be realized by {}, so if the package is present, then one realization must be as well",
                 dep.dep_ename,
-                self.refer_to_pkg(dep.parent, ctx)?,
+                self.refer_to_pkg(dep.parent),
                 if let Some(f) = parent_feature {
                     format!(" with feature `{f}`")
                 } else {
@@ -234,8 +238,8 @@ impl IISExplainer {
                 },
                 realizations
                     .into_iter()
-                    .map(|pkg| self.refer_to_pkg(pkg, ctx))
-                    .collect::<QuackResult<Vec<String>>>()?
+                    .map(|pkg| self.refer_to_pkg(pkg))
+                    .collect::<Vec<String>>()
                     .join(" or ")
             ),
             Constraint::RequireForcedFeature {
@@ -248,12 +252,12 @@ impl IISExplainer {
                 format!(
                     "dependency `{}` of {}{} forces feature{} `{}` on a possible realization: {}, so the realization (if chosen) must have {} feature{}",
                     dep.dep_ename,
-                    self.refer_to_pkg(dep.parent, ctx)?,
+                    self.refer_to_pkg(dep.parent),
                     enabling_and_forcing_description(enabling_feature, forcing_feature),
                     forced_features.s_if_plural(),
                     forced_features.join("`, `"),
-                    self.refer_to_pkg(realization, ctx)?,
-                    forced_features.demonstrative(),
+                    self.refer_to_pkg(realization),
+                    forced_features.those_or_that(),
                     forced_features.s_if_plural(),
                 )
             }
@@ -266,11 +270,11 @@ impl IISExplainer {
             } => format!(
                 "dependency `{}` of {} with a new feature `{parent_feature}` forces new feature{} `{}` of the reused realization: {}, so the realization must have {} feature{}, if parent has the forcing one",
                 dep_dname,
-                self.refer_to_pkg(parent, ctx)?,
+                self.refer_to_pkg(parent),
                 forced_features.s_if_plural(),
                 forced_features.join("`, `"),
-                self.refer_to_pkg(realization, ctx)?,
-                forced_features.demonstrative(),
+                self.refer_to_pkg(realization),
+                forced_features.those_or_that(),
                 forced_features.s_if_plural()
             ),
             Constraint::RequireFeatureExpansion {
@@ -279,7 +283,7 @@ impl IISExplainer {
                 expands_to,
             } => format!(
                 "feature `{feature}` of {} expands to feature{} `{}`, so if the expanding feature is present, all the other must be as well",
-                self.refer_to_pkg(pkg, ctx)?,
+                self.refer_to_pkg(pkg),
                 expands_to.s_if_plural(),
                 expands_to.join("`, `")
             ),
@@ -287,8 +291,8 @@ impl IISExplainer {
                 "{} all have the same identity, so at most one of them can be present",
                 versions
                     .into_iter()
-                    .map(|pkg| self.refer_to_pkg(pkg, ctx))
-                    .collect::<QuackResult<Vec<String>>>()?
+                    .map(|pkg| self.refer_to_pkg(pkg))
+                    .collect::<Vec<String>>()
                     .join(" and ")
             ),
             Constraint::ForbidDifferentVersions {
@@ -304,29 +308,28 @@ impl IISExplainer {
                     "{} {} reused {}, so only the reused version can be present",
                     different_versions
                         .into_iter()
-                        .map(|pkg| self.refer_to_pkg(pkg, ctx))
-                        .collect::<QuackResult<Vec<String>>>()?
+                        .map(|pkg| self.refer_to_pkg(pkg))
+                        .collect::<Vec<String>>()
                         .join(" and "),
                     text,
-                    self.refer_to_pkg(preexistent_version, ctx)?
+                    self.refer_to_pkg(preexistent_version)
                 )
             }
         };
         self.constraint_explanations.push(explanation);
-        Ok(())
     }
 
     /// Determines how the package should be referred to in an explanation of a constraint.
     /// The root package and default registry packages are named naturally.
     /// Other packages are given identifiers, to not complicate the constraint messages with long package descriptions.
-    fn refer_to_pkg(&mut self, pkg: PackageId, ctx: &DuckContext) -> QuackResult<String> {
+    fn refer_to_pkg(&mut self, pkg: PackageId) -> String {
         if pkg == self.root_pkg {
-            Ok("root package".to_string())
-        } else if pkg.is_default_registry(ctx)? {
-            Ok(format!("package `{}@{}`", pkg.name(), pkg.version()))
+            "root package".to_string()
+        } else if pkg.is_from_given_registry(&self.default_url) {
+            format!("package `{}@{}`", pkg.name(), pkg.version())
         } else {
             let idx = self.register_pkg(pkg);
-            Ok(format!("package `#{idx}`"))
+            format!("package `#{idx}`")
         }
     }
 
@@ -353,7 +356,7 @@ impl IISExplainer {
                 pkg.url()
             ),
             FullKind::Git { commit } => format!(
-                "package `{}@{}` cloned from `{}` in commit `{commit}`",
+                "package `{}@{}#{commit}` from `{}`",
                 pkg.name(),
                 pkg.version(),
                 pkg.url()
@@ -414,9 +417,9 @@ mod tests {
 
     /// Registers `constraints` in a fresh [`IISExplainer`] and returns the whole explanation.
     fn explain(ctx: &DuckContext, constraints: Vec<Constraint>) -> String {
-        let mut explainer = IISExplainer::new(root());
+        let mut explainer = IISExplainer::new(root(), ctx).unwrap();
         for constraint in constraints {
-            explainer.register_constraint(constraint, ctx).unwrap();
+            explainer.register_constraint(constraint);
         }
         explainer.generate_explanation()
     }
@@ -700,7 +703,7 @@ mod tests {
                  not be present with the feature\n\n\
                  Where:\n\
                  #0: package `b@2.0.0` from `{}`\n\
-                 #1: package `c@3.0.0` cloned from `{}` in commit `abc123`\n\
+                 #1: package `c@3.0.0#abc123` from `{}`\n\
                  #2: package `d@4.0.0` from `{}`",
                 other_pkg.url(),
                 git_pkg.url(),

@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use url::Url;
+
 use crate::core::full_identity::{FullIdentity, FullKind, FullOrigin};
 use crate::core::identity::Identity;
 use crate::core::short_name_for_host;
@@ -43,8 +45,14 @@ impl PackageId {
     }
 
     /// Checks if the package comes from the default registry.
-    pub fn is_default_registry(self, ctx: &DuckContext) -> QuackResult<bool> {
-        Ok(self.identity().is_registry() && self.url() == ctx.duck_cfg().registry_url()?)
+    pub fn is_from_given_registry(self, url: &Url) -> bool {
+        self.identity().is_registry() && self.url() == url
+    }
+
+    /// Checks if the package comes from the default registry as specified in [`DuckCfg`](crate::duck_context::duck_cfg::DuckCfg).
+    pub fn is_default_registry_with_ctx(self, ctx: &DuckContext) -> QuackResult<bool> {
+        let url = ctx.duck_cfg().registry_url()?;
+        Ok(self.is_from_given_registry(&url))
     }
 
     #[track_caller]
