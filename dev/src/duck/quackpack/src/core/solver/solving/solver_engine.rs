@@ -1054,10 +1054,7 @@ metadata:
 
         let root = solver_root(&input, pkg_a, HashSet::new());
         let err = SolverEngine::run_engine(input, &root, None, &ctx).unwrap_err();
-        assert_eq!(
-            err.to_string(),
-            "no solution to the dependency problem found; SCIP run's status is Infeasible"
-        );
+        assert_eq!(err.display().to_string(), "no dependency resolution found; SCIP run's status is Infeasible");
     }
 
     #[test]
@@ -1120,9 +1117,6 @@ metadata:
 
         let root = solver_root(&input, pkg_a, ["new".into()].into());
         let err = SolverEngine::run_engine(input, &root, None, &ctx).unwrap_err();
-        assert_eq!(
-            err.to_string(),
-            "no solution to the dependency problem found; SCIP run's status is Infeasible"
-        );
+        assert_eq!(err.display().to_string(), "no dependency resolution found; SCIP run's status is Infeasible");
     }
 }

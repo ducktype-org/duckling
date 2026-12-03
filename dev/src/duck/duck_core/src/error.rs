@@ -21,7 +21,7 @@ use std::backtrace::Backtrace;
 //    `ContextError` struct, not on the entire `ContextError` struct.
 use std::borrow::Cow;
 use std::error::Error;
-use std::fmt;
+use std::{fmt, io};
 
 use crate::QuackResult;
 
@@ -122,6 +122,33 @@ impl QuackError {
         self.errors.insert(0, Box::new(hint));
         self
     }
+
+    /// Get the current [`Error`] of this [`QuackError`]
+    pub fn current(&self) -> &(dyn Error + Send + Sync + 'static) {
+        self.errors
+            .last()
+            .expect("`QuackError` is nonempty")
+            .as_ref()
+    }
+
+    /// Create a [`Display`] which prints errors delimited by `delimiter`.
+    ///
+    /// This is made explicit to avoid creating exponentially large messages if [`QuackError`] is
+    /// wrapped in a [`Box`].
+    pub fn display_with<'a>(&'a self, delimiter: &'a str) -> Display<'a> {
+        Display {
+            error: self,
+            delimiter,
+        }
+    }
+
+    /// Create a [`Display`] which prints errors delimited by a newline.
+    ///
+    /// This is made explicit to avoid creating exponentially large messages if [`QuackError`] is
+    /// wrapped in a [`Box`].
+    pub fn display(&self) -> Display<'_> {
+        self.display_with("\n")
+    }
 }
 
 macro_rules! create_messages_errors {
@@ -165,6 +192,7 @@ pub struct InternalError {
 
 impl InternalError {
     #[inline(always)] // Try not to mess up the backtrace.
+    #[track_caller]
     /// Create a new [`InternalError`].
     pub fn new(message: impl Into<Cow<'static, str>>) -> Self {
         Self {
@@ -228,15 +256,22 @@ impl<'a> Iterator for Sources<'a> {
     }
 }
 
-impl fmt::Display for QuackError {
+#[derive(Debug)]
+/// An [`fmt::Display`] implementation for [`QuackError`].
+///
+/// [`fmt::Display`]: fmt::Display
+pub struct Display<'a> {
+    error: &'a QuackError,
+    delimiter: &'a str,
+}
+
+impl fmt::Display for Display<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let errors = self.sources().collect::<Vec<_>>();
-        for (i, x) in errors.iter().enumerate() {
-            if i < errors.len() - 1 {
-                writeln!(f, "{x}")?;
-            } else {
-                write!(f, "{x}")?;
+        for (i, error) in self.error.sources().enumerate() {
+            if i > 0 {
+                f.write_str(self.delimiter)?;
             }
+            fmt::Display::fmt(error, f)?;
         }
         Ok(())
     }
@@ -433,6 +468,18 @@ where
     }
 }
 
+impl AsRef<dyn Error> for QuackError {
+    fn as_ref(&self) -> &(dyn Error + 'static) {
+        self.current()
+    }
+}
+
+impl AsRef<dyn Error + Send + Sync> for QuackError {
+    fn as_ref(&self) -> &(dyn Error + Send + Sync + 'static) {
+        self.current()
+    }
+}
+
 pub trait ErrorExt {
     /// Get the [`ErrorType`] of this error.
     fn error_type(&self) -> ErrorType;
@@ -551,6 +598,16 @@ pub fn split_results<T>(
         }
     }
     (oks, errors)
+}
+
+/// Add a hint to add `binary_name` to the `$PATH`, if it was not found.
+pub fn add_path_hint_for_a_missing_binary(mut error: QuackError, binary_name: &str) -> QuackError {
+    if let Some(io_err) = error.downcast_ref_in_chain::<io::Error>()
+        && io_err.kind() == io::ErrorKind::NotFound
+    {
+        error.add_hint(format!("try adding `{binary_name}` to the `$PATH`"));
+    }
+    error
 }
 
 #[cfg(test)]

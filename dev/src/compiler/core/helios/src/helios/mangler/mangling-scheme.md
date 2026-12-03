@@ -42,6 +42,9 @@ either in the scheme or it's implementation, they should be reflected here.
 <module-name> ::= <identifier>                                      // module name
                 | <identifier> "I" <templ-arg>* "E"                 // templated module instantiation
 <script-name> ::= <identifier>                                      // script name
+// The <module-name>+ of a module path skips the REPL chain modules above the symbol's module:
+// a REPL statement keeps the names of the modules enclosing its chain and its own name, but not
+// the names of the earlier statements of the chain.
 
 // note that function symbols nad function types are different
 <function> ::= <function-type> <parameter-name>* "E"
@@ -82,14 +85,9 @@ either in the scheme or it's implementation, they should be reflected here.
          | <class-type>
          | <function-type>
          | <unnamed-type-name>
-         | <type-modifier>* <type>
+         | <type-modifier> <type>
          | <back-reference>
-// there could possibly be more qualifiers
-// should not repeat
-<type-modifier> ::= "N"                                     // const
-                  | "M"                                     // unique
-                  | "L"                                     // leaking
-                  | "R"                                     // reference
+<type-modifier> ::= "R"                                     // reference
                   | "X"                                     // box
 
 // more types could be added in the future
@@ -190,6 +188,11 @@ either in the scheme or it's implementation, they should be reflected here.
 // be complete. A compound operator is just the concatenation of its characters' tags, e.g.
 // `+*` -> "plml", `==` -> "eqeq", `<=` -> "lteq" -- no per-combination table needed.
 //
+// Only operators whose names are not identifiers use <operator-name>. Identifier operators
+// declared with `infix` (e.g. `fun infix contains(...)`) are mangled as a plain <identifier>, like
+// any function: they remain callable with ordinary call syntax, so they must collide with a
+// non-`infix` function of the same name and signature.
+//
 // <operatoriness> is required (not inferred from operand count) because e.g. a unary prefix
 // `++a` and a unary suffix `a++` have identical arity/types and would otherwise mangle identically.
 <operator-name> ::= "O" <operatoriness> <base-10-number> <op-translit-unit>*
@@ -198,6 +201,7 @@ either in the scheme or it's implementation, they should be reflected here.
 <operatoriness> ::= "i"                                     // infix (binary)
                   | "p"                                     // prefix (unary)
                   | "s"                                      // suffix (unary, postfix)
+                  | "b"                                     // bracket (`()` or `[]` method)
 
 <op-translit-unit> ::= <fixed-operator-tag>                    // one recognized operator character
                   | "x" <hex-codepoint> "_"                 // escape for any other codepoint
@@ -210,6 +214,8 @@ either in the scheme or it's implementation, they should be reflected here.
 <fixed-operator-tag> ::= "nt"                               // !
                        | "rm"                                // %
                        | "an"                                // &
+                       | "lp"                                // (
+                       | "rp"                                // )
                        | "ml"                                // *
                        | "pl"                                // +
                        | "mi"                                // -
@@ -220,7 +226,9 @@ either in the scheme or it's implementation, they should be reflected here.
                        | "eq"                                // =
                        | "gt"                                // >
                        | "qm"                                // ?
+                       | "ls"                                // [
                        | "bs"                                // \
+                       | "rs"                                // ]
                        | "eo"                                // ^
                        | "bt"                                // `
                        | "or"                                // |

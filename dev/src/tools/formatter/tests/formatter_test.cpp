@@ -195,6 +195,10 @@ private:
 			{ "fun prefix -* (v: i64) -> i64;", "fun prefix -*(v: i64) -> i64;\n" },
 			{ "fun suffix ++(v: i64) -> i64;", "fun suffix ++(v: i64) -> i64;\n" },
 			{ "fundecl suffix ** (a: i64) -> i64;", "fundecl suffix **(a: i64) -> i64;\n" },
+			{ "fun infix -+ (a: i64, b: i64) -> i64;", "fun infix -+(a: i64, b: i64) -> i64;\n" },
+			{ "fun infix contains (a: i64, b: i64) -> bool;",
+		      "fun infix contains(a: i64, b: i64) -> bool;\n" },
+			{ "fun infix (infix: i64) -> i64;", "fun infix(infix: i64) -> i64;\n" },
 			// Only after `fun`/`fundecl`: a variable named `prefix` keeps the operator spaced.
 			{ "x = prefix - (a + b);", "x = prefix - (a + b);\n" },
 			{ "let s = suffix + (n * 2);", "let s = suffix + (n * 2);\n" },
@@ -287,6 +291,9 @@ private:
 			{ "fun +* (a: i64, b: i64) -> i64 = a * b;",
 		      "fun +*(a: i64, b: i64) -> i64 = a * b;\n" },
 			{ "fun -*(a: i64) -> i64 = a;", "fun -*(a: i64) -> i64 = a;\n" },
+			// So do the bracket operators, and `self` binds to the brackets applied to it.
+			{ "fun () (x: i64) -> i64 = self [x];", "fun ()(x: i64) -> i64 = self[x];\n" },
+			{ "fun [] (i: i64) -> i64 = self (i);", "fun [](i: i64) -> i64 = self(i);\n" },
 			// A binary operator in an expression keeps its spaces.
 			{ "x = a + (b);", "x = a + (b);\n" },
 			// Text operators never glue to their operand: `notb` would be one identifier.

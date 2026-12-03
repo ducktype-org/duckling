@@ -1,0 +1,17 @@
+metadata:
+  type: "note"
+  family: "type_check"
+  name: "callable_candidate_without_source"
+  code: "0"
+  active_from: "0.0.1"
+  active_until: "now"
+  template_type: "message"
+
+params:
+  candidate_name:
+    description: "The name of a candidate that has no source location."
+
+header_message:
+  - "Candidate `"
+  - param: "candidate_name"
+  - "` has no source location."

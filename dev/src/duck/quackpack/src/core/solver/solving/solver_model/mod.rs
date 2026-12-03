@@ -213,7 +213,8 @@ fn get_solution<'a>(
                 }
                 Err(e) => {
                     err.add_note(format!(
-                        "failed to generate explanation for why there is no solution: {e}",
+                        "failed to generate explanation for why there is no solution: {}",
+                        e.display()
                     ));
                 }
             }

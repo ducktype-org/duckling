@@ -15,6 +15,7 @@
 #include <frontend/module_tree/module_tree_modifier.hpp>
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/module_tree/source_file.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
 #include <frontend/packages/packages.hpp>
 #include <frontend/pst_parser/access/source_position_locked.hpp>
 #include <frontend/pst_parser/base_element/lang_parser_element.hpp>
@@ -22,6 +23,8 @@
 #include <helios/queries/queries.hpp>
 #include <lsp_interface/compiler.hpp>
 #include <lsp_interface/diagnostics.hpp>
+#include <lsp_interface/hover.hpp>
+#include <lsp_interface/positions.hpp>
 #include <mir/mir_lowering/mir_unit.hpp>
 
 #include <diagnostic/core/common_classes.hpp>
@@ -105,7 +108,8 @@ namespace duck_ls {
 				);
 			main_file->getPST()->getLogger()->collectDiagnostics(out);
 
-			for (const auto& submodule_id_locked: module->getSubmodules().illegalAccess())
+			for (const auto& submodule_id_locked:
+			     module->as<StandardModuleTreeNode>()->getSubmodules().illegalAccess())
 				collectErrorsFromModuleTree(
 					getModuleRef(submodule_id_locked.illegalAccess().getID()), out
 				);
@@ -120,7 +124,8 @@ namespace duck_ls {
 			if (main_file->getPST()->getLogger()->hasErrors()) return false;
 
 			bool all_submodules_parsed_successfully = true;
-			for (const auto& submodule_id_locked: module->getSubmodules().illegalAccess())
+			for (const auto& submodule_id_locked:
+			     module->as<StandardModuleTreeNode>()->getSubmodules().illegalAccess())
 				all_submodules_parsed_successfully &= isModuleTreeParsedSuccessfully(
 					getModuleRef(submodule_id_locked.illegalAccess().getID())
 				);
@@ -192,7 +197,7 @@ namespace duck_ls {
 	void Compiler::loadPackage(
 		const fs::FilePath& package_root, const packages::RawPackageInfo& raw_package_info
 	) {
-		auto module_id = ModuleTreeBuilder::create(
+		auto module_id = StandardModuleTreeBuilder::create(
 							 fs::File(package_root), raw_package_info.package_id, getResolver()
 		)
 		                     ->getModuleID();
@@ -234,7 +239,7 @@ namespace duck_ls {
 			std::erase(tracked_packages, module_ref->getModuleID());
 			raw_package_infos.erase(raw_package_it);
 
-			ModuleTreeModifier::removeModuleRecursive(module_ref);
+			StandardModuleTreeModifier::removeModuleRecursive(module_ref);
 		} else {
 			auto package_id = packageIdForRoot(*package_root);
 
@@ -272,8 +277,8 @@ namespace duck_ls {
 			);
 		collectInputsFor(current, previous_inputs);
 
-		ModuleTreeModifier::removeMainSourceFile(module);
-		ModuleTreeModifier::setMainSourceFile(module, replacement);
+		StandardModuleTreeModifier::removeMainSourceFile(module);
+		StandardModuleTreeModifier::setMainSourceFile(module, replacement);
 
 		std::vector<query::external::InputData> new_inputs;
 		collectInputsFor(replacement, new_inputs);
@@ -335,7 +340,7 @@ namespace duck_ls {
 
 		if (files->updateDocument(uri, version, changes).isBad()) return base::BAD;
 
-		ModuleTreeModifier::fileModified(file);
+		StandardModuleTreeModifier::fileModified(file);
 
 		std::vector<query::external::InputData> new_inputs;
 		collectInputsFor(file, new_inputs);
@@ -438,6 +443,35 @@ namespace duck_ls {
 			session->pushDiagnostics(published_uri, diagnostics);
 
 		last_published_diagnostics = std::move(published);
+	}
+
+	lsp::TextDocumentHoverResult Compiler::hover(const lsp::Uri& uri, const lsp::Position& position) {
+		if (!files->isOpened(uri)) return nullptr;
+
+		auto cache_path = files->cachePathFor(uri);
+		if (cache_path.empty()) return nullptr;
+
+		auto source_files = SourceFile::getSourceFilesFromPath(cache_path.value());
+		if (source_files.empty()) return nullptr;
+		auto source_file = source_files.back();
+
+		const auto content = source_file->getFileIllegalAccess().getContent();
+		auto       offset  = toCodePointOffset(content.view().stringView(), position);
+		if (offset.empty()) return nullptr;
+
+		auto hover = hoverAt(source_file, offset.value());
+		if (hover.empty()) return nullptr;
+
+		lsp::Hover result{
+			.contents = lsp::MarkupContent{
+				.kind  = lsp::MarkupKind::Markdown,
+				.value = std::move(hover.value().markdown),
+			},
+		};
+		if (hover.value().position.has_value())
+			result.range = toLspRange(hover.value().position.value());
+
+		return result;
 	}
 
 	bool Compiler::stdActive() const { return options.stdlib_options.stdActive(); }
