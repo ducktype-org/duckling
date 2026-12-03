@@ -107,6 +107,8 @@ extern("C") {
     fundecl SL_FlagsWide(flags: SL_Flags) -> u32;
     fundecl SL_PackedValue(packed: cptr SL_Packed) -> u32;
     fundecl SL_ListSum(list: cptr SL_List) -> i32;
+
+    # Matches `in`. Documented below the declaration, the way zlib does.
     @c_symbol_name("match") fundecl match_(in_: i32) -> i32;
 }
 
@@ -121,6 +123,8 @@ const SL_EVENT_KEY_DOWN: u32 = 768u32;
 
 # Initializes the video subsystem.
 const SL_INIT_VIDEO: u32 = 32u32;
+
+# A plain comment documents what follows it too.
 const SL_WINDOW_RESIZABLE: u64 = 32u64;
 
 # The display scale.
@@ -240,6 +244,7 @@ fun SL_Flags_set_wide(__dk_p: cptr SL_Flags, __dk_value: u32) -> () = {
     __dk_b[3] = ((__dk_raw >> 16u64) & 255u64) as u8;
 }
 
+# The kind of value.
 fun SL_Packed_as_tag(__dk_p: cptr SL_Packed) -> cptr u8 = {
     return __dk_p as cptr u8;
 }

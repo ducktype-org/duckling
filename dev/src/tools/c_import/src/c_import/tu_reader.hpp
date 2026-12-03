@@ -25,6 +25,8 @@ namespace c_import {
 		std::vector<std::string> clang_args;
 		/// clang's resource directory, holding its builtin headers (`stddef.h`, ...).
 		std::string resource_dir;
+		/// Whether plain comments (`/* */`, `//`) count as docs, besides Doxygen's.
+		bool plain_comments = true;
 	};
 
 	struct ReadResult final {

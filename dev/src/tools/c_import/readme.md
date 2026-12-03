@@ -62,7 +62,7 @@ the bindings while the package builds, so they always match the installed header
 ```bash
 duckbind new <path> --header <h,...> [--pkg-config <pkg,...>] [--cflag=<flag,...>]
                     [--library=<lib,...>] [--include <glob,...>] [--exclude <glob,...>]
-                    [--name <name>] [--no-verify] [--duck <duck>]
+                    [--name <name>] [--no-plain-comments] [--no-verify] [--duck <duck>]
 duckbind regen [<path>] [--no-verify] [--duck <duck>]
 duckbind check [<path>]
 duckbind bindings <duckbind.yaml> --out <dir> [--name <name>]
@@ -186,12 +186,23 @@ compiles `static const __auto_type __duck_m_X = (X);` for each one. So `0x20u` b
 
 A C doc comment becomes `#` lines above what it documents: a class, field, `fundecl`, constant or
 blob accessor. An enum's own comment stands above its first constant, followed by a blank line.
-Doc comments are Doxygen's forms (`/** */`, `///`, `/*! */`, `//!` and the trailing `/**< */`);
-plain `/* */` comments are left out, since they are as often license headers or disabled code.
-The text is kept as written, Doxygen commands such as `\param` included.
+Doxygen's forms (`/** */`, `///`, `/*! */`, `//!` and the trailing `/**< */`) are attached by
+libclang. Plain `/* */` and `//` comments are documentation in many libraries (zlib, sqlite, lua),
+so they count too, found in the header text by where they stand:
 
-libclang attaches no comments to macros, so a macro's is read from the header: one trailing its
-`#define` line, or one ending on the line right above it.
+- after the declaration, on its last line (`int x; /* the x */`);
+- ending on the line right above it, with no blank line between;
+- starting on the line right below it and followed by a blank line, the way zlib documents each
+  function after its prototype. A comment right above the next declaration belongs to that one.
+
+A comment separated from every declaration by blank lines, like a license header or a section
+title, documents nothing, and neither does a one-word plain note such as ncurses'
+`/* implemented */`. A section title right above a declaration does land on it. Each comment goes to one declaration only. Macros, to which libclang
+attaches no comments, are found the same way. The text is kept as written, Doxygen commands such
+as `\param` included; comment markers and sqlite's `**` line prefixes are removed.
+
+`--no-plain-comments` (`plain-comments: false` in the recipe) keeps only Doxygen's comments, for a
+library whose plain comments are notes rather than documentation.
 
 ## What is skipped
 

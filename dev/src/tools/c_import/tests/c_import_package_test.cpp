@@ -86,12 +86,24 @@ private:
 		auto parsed = parseRecipe(text);
 		assertTrue(parsed.has_value(), "parses");
 		assertTrue(*parsed == recipe, "round trip");
+		assertTrue(!text.contains("plain-comments"), "the default is not written");
+
+		recipe.plain_comments = false;
+		text                  = recipeText(recipe);
+		assertTrue(text.contains("plain-comments: false"), "the opt-out is written");
+		assertTrue(parseRecipe(text) == recipe, "and read back");
 	}
 
 	void recipeRejectsUnknownKeys() {
 		assertTrue(!parseRecipe("headers: [a.h]\nlibs: [m]\n").has_value(), "unknown key");
 		assertTrue(!parseRecipe("headers: a.h\n").has_value(), "not a list");
 		assertTrue(!parseRecipe("pkg-config: [z]\n").has_value(), "no headers");
+		assertTrue(
+			!parseRecipe("headers: [a.h]\nplain-comments: maybe\n").has_value(), "not a boolean"
+		);
+		assertTrue(
+			!parseRecipe("headers: [a.h]\nplain-comments: [false]\n").has_value(), "not a scalar"
+		);
 	}
 
 	void commandLinePathsBecomeRelativeToThePackage() {

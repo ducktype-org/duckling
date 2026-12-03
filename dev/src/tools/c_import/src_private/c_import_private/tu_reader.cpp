@@ -142,8 +142,10 @@ namespace c_import {
 
 		class Reader final {
 		public:
-			Reader(CXTranslationUnit tu, const std::vector<std::string>& headers): tu(tu) {
-				collectRequestedScope(headers);
+			Reader(CXTranslationUnit tu, const ReadOptions& options):
+				  tu(tu),
+				  plain_comments(options.plain_comments) {
+				collectRequestedScope(options.headers);
 			}
 
 			void read() {
@@ -170,17 +172,19 @@ namespace c_import {
 				std::string field;
 			};
 
-			CXTranslationUnit                          tu;
-			std::vector<std::string>                   requested_directories;
-			std::set<std::string>                      requested_files;
-			std::set<std::size_t>                      typedef_named;
-			std::set<std::size_t>                      filling;
-			std::vector<NamedAfterField>               named_after_field;
-			std::map<std::string, std::size_t>         record_by_usr;
-			std::map<std::string, std::size_t>         enum_by_usr;
-			std::set<std::string>                      seen_functions;
-			std::set<std::string>                      ordinary_names;
-			std::set<std::pair<std::string, unsigned>> claimed_comments;
+			CXTranslationUnit                             tu;
+			bool                                          plain_comments;
+			std::vector<std::string>                      requested_directories;
+			std::set<std::string>                         requested_files;
+			std::set<std::size_t>                         typedef_named;
+			std::set<std::size_t>                         filling;
+			std::vector<NamedAfterField>                  named_after_field;
+			std::map<std::string, std::size_t>            record_by_usr;
+			std::map<std::string, std::size_t>            enum_by_usr;
+			std::set<std::string>                         seen_functions;
+			std::set<std::string>                         ordinary_names;
+			std::set<std::pair<std::string, unsigned>>    claimed_comments;
+			std::set<std::pair<std::string, std::size_t>> claimed_source_comments;
 
 			// ---------- doc comments ----------
 
@@ -191,7 +195,7 @@ namespace c_import {
 			 */
 			std::string docOf(CXCursor cursor) {
 				CXSourceRange range = clang_Cursor_getCommentRange(cursor);
-				if (clang_Range_isNull(range)) return {};
+				if (clang_Range_isNull(range)) return plain_comments ? sourceDoc(cursor) : "";
 				CXFile   file           = nullptr;
 				unsigned comment_offset = 0;
 				unsigned cursor_offset  = 0;
@@ -205,6 +209,40 @@ namespace c_import {
 				    && !claimed_comments.emplace(fileName(file), comment_offset).second)
 					return {};
 				return cleanDocComment(take(clang_Cursor_getRawCommentText(cursor)));
+			}
+
+			/**
+			 * @brief The comment found around `cursor` in its file's text, for comments clang does
+			 * not attach: plain ones, and any on a macro. Each goes to the first that asks for it.
+			 */
+			std::string sourceDoc(CXCursor cursor) {
+				CXSourceRange extent   = clang_getCursorExtent(cursor);
+				CXFile        file     = nullptr;
+				CXFile        end_file = nullptr;
+				unsigned      first    = 0;
+				unsigned      last     = 0;
+				unsigned      column   = 0;
+				clang_getExpansionLocation(
+					clang_getRangeStart(extent), &file, &first, nullptr, nullptr
+				);
+				clang_getExpansionLocation(
+					clang_getRangeEnd(extent), &end_file, &last, &column, nullptr
+				);
+				if (file == nullptr || clang_File_isEqual(file, end_file) == 0) return {};
+				std::size_t size     = 0;
+				const char* contents = clang_getFileContents(tu, file, &size);
+				if (contents == nullptr) return {};
+				auto found = sourceDocComment(
+					{ contents, size },
+					{ .first_line = first,
+				      .last_line  = last,
+				      .end_column = column > 0 ? column - 1 : 0 },
+					plain_comments
+				);
+				if (found.line == 0
+				    || !claimed_source_comments.emplace(fileName(file), found.line).second)
+					return {};
+				return found.text;
 			}
 
 			// ---------- locations ----------
@@ -595,22 +633,8 @@ namespace c_import {
 				if (!locationOf(cursor).in_requested_headers) return;
 				auto name = take(clang_getCursorSpelling(cursor));
 				if (std::ranges::contains(macros, name)) return;
-				macro_docs.emplace(name, macroDoc(cursor));
+				macro_docs.emplace(name, sourceDoc(cursor));
 				macros.push_back(std::move(name));
-			}
-
-			/// libclang attaches no comments to macros, so they are read from the source.
-			[[nodiscard]] std::string macroDoc(CXCursor cursor) const {
-				CXFile   file = nullptr;
-				unsigned line = 0;
-				clang_getSpellingLocation(
-					clang_getCursorLocation(cursor), &file, &line, nullptr, nullptr
-				);
-				std::size_t size = 0;
-				const char* contents
-					= file == nullptr ? nullptr : clang_getFileContents(tu, file, &size);
-				if (contents == nullptr) return {};
-				return macroDocComment({ contents, size }, line);
 			}
 
 		public:
@@ -714,7 +738,7 @@ namespace c_import {
 		}
 		result.errors = errorsOf(tu.get());
 
-		Reader reader{ tu.get(), options.headers };
+		Reader reader{ tu.get(), options };
 		reader.read();
 		if (CXTargetInfo target = clang_getTranslationUnitTargetInfo(tu.get())) {
 			reader.model.target_triple = take(clang_TargetInfo_getTriple(target));

@@ -15,7 +15,7 @@
 
 /** Initializes the video subsystem. */
 #define SL_INIT_VIDEO 0x00000020u
-/* Not a doc comment. */
+/* A plain comment documents what follows it too. */
 #define SL_WINDOW_RESIZABLE SL_UINT64_C(0x0000000000000020)
 #define SL_UINT64_C(c) c##ULL
 #define SL_SCALE 1.5 /**< The display scale. */
@@ -94,7 +94,7 @@ typedef struct SL_Flags {
 
 #pragma pack(push, 1)
 typedef struct SL_Packed {
-	uint8_t  tag;
+	uint8_t  tag;   /* The kind of value. */
 	uint32_t value;
 } SL_Packed;
 #pragma pack(pop)
@@ -137,6 +137,9 @@ unsigned   SL_FlagsWide(SL_Flags flags);
 uint32_t   SL_PackedValue(const SL_Packed* packed);
 int        SL_ListSum(const SL_List* list);
 int        match(int in);
+/*
+   Matches `in`. Documented below the declaration, the way zlib does.
+*/
 
 static inline int SL_Inline(void) { return 1; }
 

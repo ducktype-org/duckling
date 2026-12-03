@@ -99,7 +99,7 @@ public:
 		TESTER_ADD_TEST(emittedModuleShape);
 		TESTER_ADD_TEST(globs);
 		TESTER_ADD_TEST(docCommentsLoseTheirMarkers);
-		TESTER_ADD_TEST(macroDocCommentsAreFoundInTheSource);
+		TESTER_ADD_TEST(commentsAreFoundInTheSource);
 		TESTER_ADD_TEST(docCommentsAreEmittedAboveTheirItems);
 	}
 
@@ -450,27 +450,81 @@ private:
 			"invalid UTF-8"
 		);
 		assertEqual(std::string{ "\u2014" }, cleanDocComment("/// \u2014"), "valid UTF-8");
+		assertEqual(std::string{ "Plain." }, cleanDocComment("/* Plain. */"), "plain block");
+		assertEqual(
+			std::string{ "CAPI3REF: Close\n^Closes it." },
+			cleanDocComment("/*\n** CAPI3REF: Close\n** ^Closes it.\n*/"),
+			"sqlite's `**` prefix"
+		);
+		assertEqual(
+			std::string{ "Items:\n* one" },
+			cleanDocComment("/**\n * Items:\n * * one\n */"),
+			"a list item keeps its star"
+		);
 	}
 
-	void macroDocCommentsAreFoundInTheSource() {
+	void commentsAreFoundInTheSource() {
 		const std::string source
-			= "/** Block. */\n"
-			  "#define A 1\n"
+			= "/** Block. */\n"  // 1
+			  "#define A 1\n"    // 2
 			  "#define B 2 /**< Trailing. */\n"
 			  "/// Line one,\n"
 			  "/// line two.\n"
-			  "#define C 3\n"
-			  "/* Plain. */\n"
-			  "#define D 4\n"
+			  "#define C 3\n"  // 6
+			  "/* Plain words. */\n"
+			  "#define D 4\n"  // 8
 			  "/** Detached. */\n"
 			  "\n"
-			  "#define E 5\n";
-		assertEqual(std::string{ "Block." }, macroDocComment(source, 2), "block above");
-		assertEqual(std::string{ "Trailing." }, macroDocComment(source, 3), "trailing");
-		assertEqual(std::string{ "Line one,\nline two." }, macroDocComment(source, 6), "lines");
-		assertEqual(std::string{}, macroDocComment(source, 8), "a plain comment");
-		assertEqual(std::string{}, macroDocComment(source, 11), "separated by a blank line");
-		assertEqual(std::string{}, macroDocComment(source, 99), "past the end");
+			  "#define E 5\n"       // 11
+			  "int after(void);\n"  // 12
+			  "/* Documents `after`,\n"
+			  "   below it. */\n"
+			  "\n"
+			  "int next(void);\n"                  // 16
+			  "/* Documents `last`. */\n"
+			  "int last(void); // Same line.\n"    // 18
+			  "int plain; /* Trailing text. */\n"  // 19
+			  "int noted(void); /* implemented */\n"
+			  "#define F 6 /**< Unused. */\n";     // 21
+		auto doc = [&](std::size_t line, std::size_t end_column, bool plain) {
+			return sourceDocComment(
+					   source,
+					   { .first_line = line, .last_line = line, .end_column = end_column },
+					   plain
+			)
+			    .text;
+		};
+		const auto none = std::string{};
+		assertEqual(std::string{ "Block." }, doc(2, 11, false), "block above");
+		assertEqual(std::string{ "Trailing." }, doc(3, 11, false), "trailing");
+		assertEqual(std::string{ "Line one,\nline two." }, doc(6, 11, false), "lines");
+		assertEqual(none, doc(8, 11, false), "a plain comment is not a doc one");
+		assertEqual(std::string{ "Plain words." }, doc(8, 11, true), "unless plain ones count");
+		assertEqual(none, doc(11, 11, true), "separated by a blank line");
+		assertEqual(none, doc(99, 0, true), "past the end");
+		assertEqual(
+			std::string{ "Documents `after`,\nbelow it." },
+			doc(12, 15, true),
+			"below, then a blank line"
+		);
+		assertEqual(none, doc(12, 15, false), "below only counts with plain comments");
+		assertEqual(none, doc(16, 14, true), "below, but right above another declaration");
+		assertEqual(std::string{ "Same line." }, doc(18, 14, true), "same line wins over above");
+		assertEqual(std::string{ "Trailing text." }, doc(19, 9, true), "after `;` on the same line");
+		assertEqual(none, doc(20, 15, true), "a plain one-word note is not documentation");
+		assertEqual(std::string{ "Unused." }, doc(21, 11, true), "a Doxygen one is");
+		assertEqual(
+			std::string{ "Documents `last`." },
+			sourceDocComment(source, { .first_line = 18, .last_line = 18, .end_column = 99 }, true)
+				.text,
+			"above, when nothing follows on the line"
+		);
+		assertEqual(
+			std::size_t{ 13 },
+			sourceDocComment(source, { .first_line = 12, .last_line = 12, .end_column = 15 }, true)
+				.line,
+			"the comment's first line"
+		);
 	}
 
 	void docCommentsAreEmittedAboveTheirItems() {

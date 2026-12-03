@@ -76,10 +76,11 @@ namespace c_import {
 					);
 				else
 					options.read.clang_args.push_back(flag);
-			options.lower.include   = recipe.include;
-			options.lower.exclude   = recipe.exclude;
-			options.bindings_import = std::format("{0}.{1}.{0}", name, GENERATED_DIR);
-			options.banner          = banner(recipe, resolved);
+			options.read.plain_comments = recipe.plain_comments;
+			options.lower.include       = recipe.include;
+			options.lower.exclude       = recipe.exclude;
+			options.bindings_import     = std::format("{0}.{1}.{0}", name, GENERATED_DIR);
+			options.banner              = banner(recipe, resolved);
 			return options;
 		}
 

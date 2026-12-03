@@ -90,20 +90,27 @@ namespace {
 		             .addLongName("name")
 		             .addShortDesc("Package name (default: the directory's name).")
 		             .build())
+		    .add(clah::ParamBuilder::ofFlag()
+		             .addLongName("no-plain-comments")
+		             .addShortDesc(
+						 "Only Doxygen's comments become docs, not plain `/* */` and `//` ones."
+					 )
+		             .build())
 		    .add(noVerifyFlag())
 		    .add(duckOption())
 		    .setHandler([](const clah::ParsingResult& options) -> int {
 				c_import::NewOptions new_options;
-				new_options.at                = options.getPositional<std::string>(0);
-				new_options.name              = optionalString(options, "name");
-				new_options.recipe.headers    = list(options, "header");
-				new_options.recipe.pkg_config = list(options, "pkg-config");
-				new_options.recipe.cflags     = list(options, "cflag");
-				new_options.recipe.libraries  = list(options, "library");
-				new_options.recipe.include    = list(options, "include");
-				new_options.recipe.exclude    = list(options, "exclude");
-				new_options.verify            = !options.isFlag("no-verify");
-				new_options.duck              = duck(options);
+				new_options.at                    = options.getPositional<std::string>(0);
+				new_options.name                  = optionalString(options, "name");
+				new_options.recipe.headers        = list(options, "header");
+				new_options.recipe.pkg_config     = list(options, "pkg-config");
+				new_options.recipe.cflags         = list(options, "cflag");
+				new_options.recipe.libraries      = list(options, "library");
+				new_options.recipe.include        = list(options, "include");
+				new_options.recipe.exclude        = list(options, "exclude");
+				new_options.recipe.plain_comments = !options.isFlag("no-plain-comments");
+				new_options.verify                = !options.isFlag("no-verify");
+				new_options.duck                  = duck(options);
 				return c_import::newPackage(std::move(new_options));
 			});
 	}

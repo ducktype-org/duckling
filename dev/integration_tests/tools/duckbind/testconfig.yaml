@@ -127,6 +127,22 @@ Tests:
           && cp @{dev_dir}/src/tools/c_import/examples/sweep/smoke/zlib.dk app/src/src.dk
         test-cmd: duck -C app run
 
+  doc-comments:
+    Description: plain comments become docs unless the recipe opts out
+    Cases:
+      plain-by-default:
+        before-cmd: "@{generate} --no-verify"
+        test-cmd: >-
+          grep -qF '# Matches `in`. Documented below the declaration' sl/src/generated/sl.dk
+          && ! grep -q 'plain-comments' sl/duckbind.yaml
+      opt-out:
+        before-cmd: "@{generate} --no-verify --no-plain-comments"
+        test-cmd: >-
+          grep -qx 'plain-comments: false' sl/duckbind.yaml
+          && ! grep -qF '# Matches `in`.' sl/src/generated/sl.dk
+          && grep -qF '# Creates a window.' sl/src/generated/sl.dk
+          && duckbind check sl
+
   no-library:
     Description: a recipe that names no library is reported, since its functions will not link
     Cases:

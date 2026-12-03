@@ -36,6 +36,8 @@ namespace c_import {
 		std::vector<std::string> include;
 		/// Name globs of declarations to leave out.
 		std::vector<std::string> exclude;
+		/// Whether plain comments (`/* */`, `//`) become docs too, not only Doxygen's.
+		bool plain_comments = true;
 
 		bool operator==(const Recipe&) const = default;
 	};

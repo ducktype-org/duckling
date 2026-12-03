@@ -34,7 +34,9 @@ namespace c_import {
 			return outside && std::filesystem::path{ path }.is_absolute() ? path : relative;
 		}
 
-		/// The recipe's keys, in the order they are written.
+		constexpr std::string_view PLAIN_COMMENTS_KEY = "plain-comments";
+
+		/// The recipe's list keys, in the order they are written.
 		std::array<std::pair<std::string_view, std::vector<std::string> Recipe::*>, 6> keys() {
 			return { {
 				{ "headers", &Recipe::headers },
@@ -59,7 +61,13 @@ namespace c_import {
 			Recipe     recipe;
 			const auto all = keys();
 			for (const auto& entry: root) {
-				auto key   = entry.first.as<std::string>();
+				auto key = entry.first.as<std::string>();
+				if (key == PLAIN_COMMENTS_KEY) {
+					if (!entry.second.IsScalar())
+						return std::unexpected(std::format("`{}` is not true or false", key));
+					recipe.plain_comments = entry.second.as<bool>();
+					continue;
+				}
 				auto known = std::ranges::find(all, key, [](const auto& k) { return k.first; });
 				if (known == all.end())
 					return std::unexpected(std::format("unknown key `{}`", key));
@@ -82,6 +90,8 @@ namespace c_import {
 			for (const auto& value: values) out << YAML::DoubleQuoted << value;
 			out << YAML::EndSeq;
 		}
+		if (!recipe.plain_comments)
+			out << YAML::Key << std::string{ PLAIN_COMMENTS_KEY } << YAML::Value << false;
 		out << YAML::EndMap;
 		return std::format("{}{}\n", RECIPE_HEADER, out.c_str());
 	}
