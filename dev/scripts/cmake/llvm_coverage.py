@@ -15,7 +15,8 @@ import sys
 import time
 from pathlib import Path
 
-ELF_MAGIC = b"\x7fELF"
+# ELF and 64-bit Mach-O.
+BINARY_MAGICS = (b"\x7fELF", b"\xcf\xfa\xed\xfe")
 COVERAGE_SECTION = b"__llvm_covfun"
 
 
@@ -39,10 +40,10 @@ def instrumented_binaries(build_dir: Path) -> list[Path]:
             path = Path(root) / name
             if path.suffix in (".o", ".a") or path.is_symlink():
                 continue
-            if not (os.access(path, os.X_OK) or ".so" in path.suffixes):
+            if not (os.access(path, os.X_OK) or ".so" in path.suffixes or path.suffix == ".dylib"):
                 continue
             with open(path, "rb") as file:
-                if file.read(4) != ELF_MAGIC:
+                if file.read(4) not in BINARY_MAGICS:
                     continue
                 if COVERAGE_SECTION in file.read():
                     found.append(path)
@@ -58,12 +59,12 @@ def drop_lines_past_eof(tracefile: str) -> str:
     """llvm-cov maps X-macro .def.hpp files one line past their end, which genhtml rejects."""
     out = []
     line_count = None
-    found = hit = 0
+    found = hit = branches_found = branches_hit = 0
     for record in tracefile.splitlines():
         if record.startswith("SF:"):
             with open(record[3:], "rb") as source:
                 line_count = len(source.read().splitlines())
-            found = hit = 0
+            found = hit = branches_found = branches_hit = 0
         elif record.startswith(("DA:", "BRDA:")):
             number = int(record.split(":", 1)[1].split(",", 1)[0])
             if number > line_count:
@@ -71,10 +72,18 @@ def drop_lines_past_eof(tracefile: str) -> str:
             if record.startswith("DA:"):
                 found += 1
                 hit += int(record.split(",")[1]) > 0
+            else:
+                taken = record.split(",")[3]
+                branches_found += 1
+                branches_hit += taken not in ("-", "0")
         elif record.startswith("LF:"):
             record = f"LF:{found}"
         elif record.startswith("LH:"):
             record = f"LH:{hit}"
+        elif record.startswith("BRF:"):
+            record = f"BRF:{branches_found}"
+        elif record.startswith("BRH:"):
+            record = f"BRH:{branches_hit}"
         out.append(record)
     return "\n".join(out) + "\n"
 

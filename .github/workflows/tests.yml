@@ -362,6 +362,7 @@ jobs:
           cmake --build ${{ env.BUILD_DIR }} -- coverage
           percent=$(python3 ${{ env.WORKSPACE }}/scripts/cmake/coverage_info_parser.py ${{ env.BUILD_DIR }}/coverage/index.html)
           echo "Unit test line coverage: ${percent}%" >> $GITHUB_STEP_SUMMARY
+          echo "Measured with: $(${{ matrix.compiler.cxx }} --version | head -n 1)" >> $GITHUB_STEP_SUMMARY
           echo coverage-percent=$percent > $GITHUB_OUTPUT
 
       - name: Delete coverage data files

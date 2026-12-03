@@ -45,6 +45,8 @@ runs:
       with:
         packages: lcov
 
+    # Self-hosted runners outlive the job, so the source is removed again once clang is installed:
+    # later jobs on the runner then never fetch from apt.llvm.org.
     - name: Add apt.llvm.org repository for clang ${{ inputs.apt-llvm-version }}
       if: ${{ inputs.apt-llvm-version != '' }}
       shell: bash
@@ -52,10 +54,11 @@ runs:
         VERSION: ${{ inputs.apt-llvm-version }}
       run: |
         codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+        sudo mkdir -p /etc/apt/keyrings
         python3 -c 'import sys, urllib.request; sys.stdout.buffer.write(urllib.request.urlopen(sys.argv[1]).read())' \
-          https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
-        echo "deb https://apt.llvm.org/${codename}/ llvm-toolchain-${codename}-${VERSION} main" \
-          | sudo tee "/etc/apt/sources.list.d/llvm-${VERSION}.list"
+          https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/keyrings/apt.llvm.org.asc > /dev/null
+        echo "deb [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] https://apt.llvm.org/${codename}/ llvm-toolchain-${codename}-${VERSION} main" \
+          | sudo tee /etc/apt/sources.list.d/apt.llvm.org.list
 
     - name: Update apt for apt.llvm.org
       if: ${{ inputs.apt-llvm-version != '' }}
@@ -67,6 +70,11 @@ runs:
       uses: ./.github/actions/apt-get/
       with:
         packages: clang-${{ inputs.apt-llvm-version }} llvm-${{ inputs.apt-llvm-version }} libclang-rt-${{ inputs.apt-llvm-version }}-dev
+
+    - name: Remove apt.llvm.org repository
+      if: ${{ always() && inputs.apt-llvm-version != '' }}
+      shell: bash
+      run: sudo rm -f /etc/apt/sources.list.d/apt.llvm.org.list /etc/apt/keyrings/apt.llvm.org.asc
 
     - name: Install fastcov
       if: ${{ inputs.coverage-enabled == 'true' }}
