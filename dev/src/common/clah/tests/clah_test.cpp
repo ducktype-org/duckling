@@ -498,18 +498,31 @@ private:
 						return clah::VerificationPassed{};
 					}
 				)
-				.addSubcommand(clah::Clah("add"))
+				.addSubcommand(
+					clah::Clah("add").add(clah::ParamBuilder::ofValue(clah::StringParser::make())
+		                                      .addLongName("target")
+		                                      .addShortDesc("Select a target.")
+		                                      .required()
+		                                      .build())
+				)
 		);
 
+		try {
+			clah.parseArgs("remote add");
+			fail("Clah should report the missing leaf parameter first.");
+		} catch (const clah::exceptions::MissingRequiredParameter& e) {
+			ASSERT_EQUAL(R"(Missing parameter: "target")", std::string_view(e.what()));
+		}
+
 		assertThrows<clah::exceptions::MissingRequiredParameter>(
-			[&]() { clah.parseArgs("remote add"); },
+			[&]() { clah.parseArgs("remote add --target origin"); },
 			"Clah should require --context on the intermediate command."
 		);
 		assertThrows<clah::exceptions::CustomVerificationFailed>(
-			[&]() { clah.parseArgs("remote --context invalid add"); },
+			[&]() { clah.parseArgs("remote --context invalid add --target origin"); },
 			"Clah should run the intermediate command's custom verification."
 		);
-		clah.parseArgs("remote --context demo add");
+		clah.parseArgs("remote --context demo add --target origin");
 	}
 
 	void coexistingSubcommandsAndPositionals() {
