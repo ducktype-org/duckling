@@ -27,30 +27,15 @@
 #include <query_framework/standard_query/query_impl.hpp>
 
 #include <ranges>
-#include <string_view>
 
 namespace compiler::helios::defgen {
 	using namespace code::shorthands;
 
 	namespace {
 		/**
-		 * @brief The FNV-1a hash of @p text, computed by the compiler. It seeds the hash of a class
-		 * with its name, as the generated `toString` of a class starts with the class name.
+		 * @brief The hash a class or a tuple starts from.
 		 */
-		constexpr u64 fnv1a(const std::string_view text) {
-			u64 hash = 0xcb'f2'9c'e4'84'22'23'25ULL;
-			for (const char c: text) {
-				hash ^= static_cast<u64>(static_cast<unsigned char>(c));
-				hash *= 0x1'00'00'00'01'b3ULL;
-			}
-			return hash;
-		}
-
-		/**
-		 * @brief The hash a tuple starts from. It matches `hashing.SEQUENCE_SEED` in
-		 * `core.containers`, though nothing depends on that.
-		 */
-		constexpr u64 TUPLE_SEED = 0;
+		constexpr u64 AGGREGATE_SEED = 0;
 
 		/**
 		 * @brief The hash of every value of a type the generated `toHash` cannot look into, such as
@@ -303,14 +288,12 @@ namespace compiler::helios::defgen {
 
 		/**
 		 * @brief Hashes the fields one by one, combining each hash into the running one, which
-		 * starts from @p seed. Where `toString` appends the fields to a `String` variable, this
-		 * builds the single expression `combine(...combine(combine(seed, f0), f1)..., fN)`.
+		 * starts from `AGGREGATE_SEED`.
 		 */
 		static void hashAggregate(
 			Context&                       ctx,
 			const HOUTFunctionDeclaration& to_hash_decl,
 			std::vector<Box<code::Stmt>>&  body,
-			const u64                      seed,
 			const CRef<tsh::TypeInterface> type_interface
 		) {
 			const Shorthand s{ ctx };
@@ -318,7 +301,7 @@ namespace compiler::helios::defgen {
 			const SymID     self_symbol = to_hash_decl.parameters.at(0).helios_symbol;
 			auto            deref_self  = [&] { return s.deref(s.ident(self_symbol)); };
 
-			Box<code::Expr> result = s.litNum(seed, HASH_TYPE);
+			Box<code::Expr> result = s.litNum(AGGREGATE_SEED, HASH_TYPE);
 
 			for (const tsh::InterfaceElement& field: type_interface->getFieldsView()) {
 				// Get the hash of the field
@@ -346,7 +329,7 @@ namespace compiler::helios::defgen {
 				= to_hash_decl.parameters.at(0).type.getType().as<tsh::TupleAbstractType>();
 			const auto tuple_interface = tuple_type.getInterface(ctx);
 
-			hashAggregate(ctx, to_hash_decl, body, TUPLE_SEED, tuple_interface);
+			hashAggregate(ctx, to_hash_decl, body, tuple_interface);
 		}
 
 		static void hashClass(
@@ -356,10 +339,9 @@ namespace compiler::helios::defgen {
 		) {
 			const auto class_type
 				= to_hash_decl.parameters.at(0).type.getType().as<tsh::ClassAbstractType>();
-			const auto class_name      = name(class_type.getSymbol());
 			const auto class_interface = class_type.getInterface(ctx);
 
-			hashAggregate(ctx, to_hash_decl, body, fnv1a(class_name.strView()), class_interface);
+			hashAggregate(ctx, to_hash_decl, body, class_interface);
 		}
 
 		static PResult provide(Context& ctx, const QKey owner_type) {

@@ -25,7 +25,7 @@ namespace compiler::helios::defgen {
 	SymID generatedToHashSymForType(query::Context& ctx, tsh::AbstractType type);
 
 	/**
-	 * @brief Checks whether the hashing primitives the generated `toHash` methods are built from
+	 * @brief Checks whether the hashing primitives required by the generated `toHash` methods
 	 * are available, i.e. whether a standard library is present. Never logs an error.
 	 */
 	bool isHashingPresent(query::Context& ctx);

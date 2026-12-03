@@ -86,8 +86,8 @@ fun main() -> i64 = {
 	print(" ");
 	print(p.toHash() != Person("John Smith", 43, 1.69).toHash());
 	print(" ");
-	# A class is seeded with its name, so it differs from a tuple of the same fields.
-	print(Pair(1, 2).toHash() != (1, 2).toHash());
+	# A class hashes similarly to a tuple of its fields.
+	print(Pair(1, 2).toHash() == (1, 2).toHash());
 	print(" ");
 	var h1 = Holder("a".toString(), copy l, Custom(1));
 	var h2 = Holder("a".toString(), copy l, Custom(2));
