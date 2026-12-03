@@ -9,6 +9,7 @@
 #include "parsing_result.hpp"
 
 #include <string>
+#include <vector>
 
 namespace clah {
 	enum class NameType { EmptyName, ShortName, LongName };
@@ -18,18 +19,23 @@ namespace clah {
 	 * A class containing the parsing state of the command line arguments.
 	 */
 	class ParsingState {
+		struct ArgumentOffsets {
+			usize begin;
+			usize content_begin;
+		};
+
+		struct MergedView {
+			std::string                  text;
+			std::vector<ArgumentOffsets> offsets;
+		};
+
+		usize                    current_word         = 0;
+		usize                    inside_word_position = 0;
+		std::vector<std::string> words;
+		MergedView               merged_view;
+
 	public:
-		/// As the parsing state we use two alternative representations.
-		/// First the index of the current word and the position inside the current word
-		usize                    current_word         = 0;  /// Current word index.
-		usize                    inside_word_position = 0;  /// Position inside the current word.
-		std::vector<std::string> words;                     /// Arguments.
-
-		/// Second representation is the merged view of the arguments, used for error messages.
-		usize       position_in_merged = 0;  /// Position in the merged view of the arguments.
-		std::string merged_view;             /// The merged view of the arguments.
-
-		ParsingResult result;                /// The result of the parsing.
+		ParsingResult result;  /// The result of the parsing.
 
 		/**
 		 * @brief Construct a ParsingState object from an argument string
@@ -75,8 +81,14 @@ namespace clah {
 		std::string frontWord() const;
 
 		/**
-		 * @brief Checks whether there is more arguments to parse in the args string.
-		 * @return Are there any arguments to parse.
+		 * @brief The offset of the current argument in the merged view, including its opening quote.
+		 */
+		usize currentArgumentStart() const;
+
+		const std::string& getMergedView() const;
+
+		/**
+		 * @brief Checks whether all arguments have been consumed.
 		 */
 		bool isEnd() const;
 
@@ -99,6 +111,14 @@ namespace clah {
 
 
 	private:
+		static MergedView buildMergedView(const std::vector<std::string>& arguments);
+		usize             currentPositionInMerged() const;
+
+		/**
+		 * @brief Checks for a character at the current position in the argument.
+		 */
+		bool hasFrontChar() const;
+
 		/**
 		 * @brief Parses a long parameter (`--name`, `--name=value`, `--name value`).
 		 * Expects the position to be right after the hyphens.
@@ -129,8 +149,8 @@ namespace clah {
 		);
 
 		/**
-		 * @brief Parses the value or inserts a flag to the ParsingResult if no ValueParer provided.
-		 * @param parameter The parameter with mathing name.
+		 * @brief Parses the value or inserts a flag to the ParsingResult if no ValueParser provided.
+		 * @param parameter The parameter with matching name.
 		 * @param name The name of the parameter.
 		 */
 		void parseWithParameter(const clah::Parameter& parameter, const std::string& name);

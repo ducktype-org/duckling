@@ -231,11 +231,11 @@ namespace clah {
 				if (positional_count < getPositionalParameters().size()) {
 					const auto& positional = getPositionalParameters()[positional_count];
 					st.parsePositional(positional.getValueParser());
-				} else {                    // Too many positional arguments.
+				} else {  // Too many positional arguments.
 					auto parser = getDefaultValueParser();
-					if (parser == nullptr)  // Extra arguments and no default value parser.
+					if (parser == nullptr)
 						throw exceptions::NoDefaultValueParser(
-							st.position_in_merged, st.merged_view
+							st.currentArgumentStart(), st.getMergedView()
 						);
 					st.parseExtra(*parser);
 				}
