@@ -7,7 +7,10 @@
 #pragma once
 
 #include "abstract_type.hpp"
-#include "mutability.hpp"
+#include "view_access.hpp"
+
+#include <base/collections/optional.hpp>
+#include <base/except/exceptions.hpp>
 
 #include <hashing/hash.hpp>
 #include <hashing/hashing_algorithms.hpp>
@@ -41,45 +44,26 @@ namespace compiler::tsh {
 		Ref,
 	};
 
-	enum class Leakage : bool {
-		/**
-		 * @brief The value can leak outside the defining scope.
-		 */
-		Leaking,
-
-		/**
-		 * @brief The value cannot leak outside the defining scope.
-		 */
-		NonLeaking,
-	};
-
-	enum class Uniqueness : bool {
-		/**
-		 * @brief The value is unique, no other references to it can exist.
-		 */
-		Unique,
-
-		/**
-		 * @brief The value is not unique, other references to it are permitted.
-		 */
-		NonUnique,
-	};
-
 	/**
 	 * @brief The ValueType class describes how a value is held, which is an AbstractType expanded
-	 * with information about referencing and mutability.
+	 * with information about referencing.
 	 *
 	 * A ValueType<AbstractType> object will contain information about any type,
 	 * while a ValueType<IntegralAbstractType> object is guaranteed to contain information
 	 * about some Integral type described with an IntegralAbstractType object.
 	 *
-	 * It types symbols, like variables and parameters, and the components of composite types,
-	 * like tuples and variants.
+	 * It types values everywhere: symbols, expressions and the components of composite types,
+	 * like tuples and variants. This represents a pure type looking from the user level.
+	 * There are two possible expansions of the ValueType:
+	 * - `SymbolType` - an object which describes a declared symbol. It includes other symbol
+	 * properties different from the type itself. This includes PlaceAccess, Uniqueness and Leakage.
+	 * - `ExpressionType` - an object which describes an expression. It includes other expression
+	 * properties - mainly `ValueCategory`.
 	 *
 	 * @tparam ABSTRACT_TYPE The underlying class from the AbstractType hierarchy.
 	 */
 	template<std::derived_from<AbstractType> ABSTRACT_TYPE = AbstractType>
-	class ValueType {
+	class ValueType final {
 	public:
 		/**
 		 * @brief Constructs the ValueType from another ValueType.
@@ -96,68 +80,39 @@ namespace compiler::tsh {
 		ValueType(const ValueType<OTHER_ABSTRACT_TYPE>& other):
 			  abstract_type(other.getType()),
 			  reference_kind(other.getRefKind()),
-			  mutability(other.getMutability()),
-			  leakage(other.getLeakage()),
-			  uniqueness(other.getUniqueness()) {}
+			  view_access(other.getViewAccess()) {}
 
 		/**
-		 * @brief Constructs the ValueType directly from its contents.
-		 * @param abstract_type The source abstract type, from the AbstractType hierarchy.
-		 * @param reference_kind The reference kind.
-		 * @param mutability The mutability.
-		 * @param leakage The leakage.
-		 * @param uniqueness The uniqueness.
-		 */
-		ValueType(
-			const ABSTRACT_TYPE abstract_type,
-			const ReferenceKind reference_kind,
-			const Mutability    mutability,
-			const Leakage       leakage    = Leakage::NonLeaking,
-			const Uniqueness    uniqueness = Uniqueness::NonUnique
-		):
-			  abstract_type(abstract_type),
-			  reference_kind(reference_kind),
-			  mutability(mutability),
-			  leakage(leakage),
-			  uniqueness(uniqueness) {}
-
-		/**
-		 * @brief Creates a ValueType from an AbstractType with a set of default symbol properties.
-		 *
-		 * This static factory method makes a ValueType<> that has Direct reference kind, is
-		 * Immutable, NonLeaking and NonUnique and wraps the given abstract type. Use
-		 * withDefaultsMut() when the symbol has to be Mutable.
-		 *
-		 * @warning Do not wrap this method in "convenience" functions or implicit conversions.
-		 * Hiding this call behind a shorter or automated wrapper defeats its purpose of making the
-		 * transition from AbstractType to ValueType explicit and conscious decision.
+		 * @brief Creates a Direct ValueType from an AbstractType.
 		 *
 		 * @param abstract_type The source abstract type, from the AbstractType hierarchy.
-		 * @return A ValueType<ABSTRACT_TYPE> with default (immutable) symbol properties.
+		 * @return A Direct ValueType<ABSTRACT_TYPE>.
 		 */
-		static ValueType<ABSTRACT_TYPE> withDefaults(const ABSTRACT_TYPE abstract_type) {
-			return ValueType<ABSTRACT_TYPE>(
-				abstract_type,
-				ReferenceKind::Direct,
-				Mutability::Immutable,
-				Leakage::NonLeaking,
-				Uniqueness::NonUnique
-			);
+		static ValueType<ABSTRACT_TYPE> direct(const ABSTRACT_TYPE abstract_type) {
+			return ValueType<ABSTRACT_TYPE>(abstract_type, ReferenceKind::Direct);
 		}
 
 		/**
-		 * @brief Same as withDefaults(), but the resulting ValueType is Mutable.
+		 * @brief Creates a Ref ValueType from an AbstractType.
+		 *
 		 * @param abstract_type The source abstract type, from the AbstractType hierarchy.
-		 * @return A ValueType<ABSTRACT_TYPE> with default symbol properties, but Mutable.
+		 * @param view_access Whether the place may be written through the reference.
+		 * @return A Ref ValueType<ABSTRACT_TYPE>.
 		 */
-		static ValueType<ABSTRACT_TYPE> withDefaultsMut(const ABSTRACT_TYPE abstract_type) {
-			return ValueType<ABSTRACT_TYPE>(
-				abstract_type,
-				ReferenceKind::Direct,
-				Mutability::Mutable,
-				Leakage::NonLeaking,
-				Uniqueness::NonUnique
-			);
+		static ValueType<ABSTRACT_TYPE> ref(
+			const ABSTRACT_TYPE abstract_type, const ViewAccess view_access
+		) {
+			return ValueType<ABSTRACT_TYPE>(abstract_type, ReferenceKind::Ref, view_access);
+		}
+
+		/**
+		 * @brief Creates a Box ValueType, from an AbstractType.
+		 *
+		 * @param abstract_type The source abstract type, from the AbstractType hierarchy.
+		 * @return A Box ValueType<ABSTRACT_TYPE>.
+		 */
+		static ValueType<ABSTRACT_TYPE> box(const ABSTRACT_TYPE abstract_type) {
+			return ValueType<ABSTRACT_TYPE>(abstract_type, ReferenceKind::Box);
 		}
 
 		/**
@@ -179,30 +134,12 @@ namespace compiler::tsh {
 		}
 
 		/**
-		 * @brief Gets the mutability.
-		 * @return The mutability.
+		 * @brief Get the access rules of a reference.
+		 * @return The view access of a Ref, nothing for Direct and Box.
 		 */
 		[[nodiscard]]
-		Mutability getMutability() const {
-			return mutability;
-		}
-
-		/**
-		 * @brief Gets the leakage.
-		 * @return The leakage.
-		 */
-		[[nodiscard]]
-		Leakage getLeakage() const {
-			return leakage;
-		}
-
-		/**
-		 * @brief Gets the uniqueness.
-		 * @return The uniqueness.
-		 */
-		[[nodiscard]]
-		Uniqueness getUniqueness() const {
-			return uniqueness;
+		base::Optional<ViewAccess> getViewAccess() const {
+			return view_access;
 		}
 
 		/**
@@ -296,14 +233,16 @@ namespace compiler::tsh {
 		}
 
 		/**
-		 * @brief Copies this ValueType with the reference kind replaced. Prefer toDirect(),
-		 * toBox() or toRef() when the new reference kind is known at the call site.
-		 * @param new_reference_kind The reference kind of the result.
-		 * @return This ValueType with the given reference kind.
+		 * @brief Copies this ValueType with the abstract type replaced. The reference kind and the
+		 * view access stay the same.
+		 * @note Used by creating static array types in comp time.
+		 * @param new_abstract_type The abstract type of the result.
+		 * @return This ValueType with the given abstract type.
 		 */
+		template<std::derived_from<AbstractType> OTHER_ABSTRACT_TYPE>
 		[[nodiscard]]
-		ValueType withReferenceKind(const ReferenceKind new_reference_kind) const {
-			return ValueType(abstract_type, new_reference_kind, mutability, leakage, uniqueness);
+		ValueType<OTHER_ABSTRACT_TYPE> withType(const OTHER_ABSTRACT_TYPE new_abstract_type) const {
+			return ValueType<OTHER_ABSTRACT_TYPE>(new_abstract_type, reference_kind, view_access);
 		}
 
 		/**
@@ -312,7 +251,7 @@ namespace compiler::tsh {
 		 */
 		[[nodiscard]]
 		ValueType toDirect() const {
-			return withReferenceKind(ReferenceKind::Direct);
+			return ValueType(abstract_type, ReferenceKind::Direct);
 		}
 
 		/**
@@ -321,26 +260,36 @@ namespace compiler::tsh {
 		 */
 		[[nodiscard]]
 		ValueType toBox() const {
-			return withReferenceKind(ReferenceKind::Box);
+			return ValueType(abstract_type, ReferenceKind::Box);
 		}
 
 		/**
 		 * @brief Copies this ValueType with the reference kind set to Ref.
-		 * @return This ValueType as a non-owning Ref reference.
+		 *
+		 * When referencing a reference the resulting mutability is the weaker of the two.
+		 * - `ref (ref T) -> ref T`,
+		 * - `ref mut (ref T) -> ref T`,
+		 * - `ref (ref mut T) -> ref T`,
+		 * - `ref mut (ref mut T) -> ref mut T`.
+		 *
+		 * @param new_view_access The view access of the outer reference.
+		 * @return This ValueType as a ref with the appropriate ViewAccess.
 		 */
 		[[nodiscard]]
-		ValueType toRef() const {
-			return withReferenceKind(ReferenceKind::Ref);
-		}
-
-		[[nodiscard]]
-		ValueType withMutability(const Mutability new_mutability) const {
-			return ValueType(abstract_type, reference_kind, new_mutability, leakage, uniqueness);
+		ValueType toRef(const ViewAccess new_view_access) const {
+			const bool writable
+				= new_view_access == ViewAccess::ReadWrite
+			  and view_access.copyValueOr(ViewAccess::ReadWrite) == ViewAccess::ReadWrite;
+			return ValueType(
+				abstract_type,
+				ReferenceKind::Ref,
+				writable ? ViewAccess::ReadWrite : ViewAccess::ReadOnly
+			);
 		}
 
 		/**
 		 * @brief Utility to get the pointee type from the current ValueType.
-		 * Works both with reference RefKind and pointer abstract types.
+		 * Works both with reference RefKind, pointer abstract types and the slice type.
 		 * The RefKind of this symbol is considered first and the abstract type is only considered
 		 * if the RefKind is Direct.
 		 */
@@ -363,9 +312,7 @@ namespace compiler::tsh {
 		auto operator<=>(const ValueType<OTHER_ABSTRACT_TYPE>& other) const {
 			if (auto type_cmp = abstract_type <=> other.getType(); type_cmp != 0) return type_cmp;
 			if (auto ref_cmp = reference_kind <=> other.getRefKind(); ref_cmp != 0) return ref_cmp;
-			if (auto mut_cmp = mutability <=> other.getMutability(); mut_cmp != 0) return mut_cmp;
-			if (auto leak_cmp = leakage <=> other.getLeakage(); leak_cmp != 0) return leak_cmp;
-			return uniqueness <=> other.getUniqueness();
+			return view_access <=> other.getViewAccess();
 		}
 
 		/**
@@ -385,7 +332,10 @@ namespace compiler::tsh {
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {
 			return hashing::justHash<hashing::SHA256>(
-				abstract_type, reference_kind, mutability, leakage, uniqueness
+				abstract_type,
+				reference_kind,
+				view_access.has_value(),
+				view_access.copyValueOr(ViewAccess::ReadOnly)
 			);
 		}
 
@@ -397,28 +347,28 @@ namespace compiler::tsh {
 
 		[[nodiscard]]
 		std::string toString() const {
-			using enum ReferenceKind;
-			return base::strConcat(
-				uniqueness == Uniqueness::Unique ? "unique " : "",
-				leakage == Leakage::Leaking ? "leaking " : "",
-				mutability == Mutability::Mutable ? "" : "imm ",
-				reference_kind == Direct ? ""
-				: reference_kind == Box  ? "box "
-										 : "ref ",
-				abstract_type.toString()
-			);
+			switch (reference_kind) {
+			case ReferenceKind::Direct:
+				return abstract_type.toString();
+			case ReferenceKind::Box:
+				return base::strConcat("box ", abstract_type.toString());
+			case ReferenceKind::Ref:
+				return base::strConcat(
+					viewOperator(lang_def::Keyword::Ref, view_access.value()),
+					abstract_type.toString()
+				);
+			}
+			CORE_UNREACHABLE();
 		}
 
 		/**
 		 * @brief Returns a source-oriented representation of this ValueType.
 		 *
-		 * The returned representation includes all applicable symbol qualifiers, such as `imm`,
-		 * `ref`, `box`, `unique` and `leaking`, in the same order as @ref toString. The qualifiers
-		 * `unique` and `leaking` currently have no type-expression syntax. The underlying type
-		 * follows Duckling source syntax whenever it has a type-expression spelling and otherwise
-		 * uses the human-readable fallback documented by AbstractType::sourceTypeName. The result
-		 * is intended for user-facing output, subject to the name-qualification limitations
-		 * documented by AbstractType::sourceTypeName.
+		 * The returned representation includes the reference kind, `ref`, `ref mut` or `box`, in the
+		 * same way as @ref toString. The underlying type follows Duckling source syntax whenever it
+		 * has a type-expression spelling and otherwise uses the human-readable fallback documented
+		 * by AbstractType::sourceTypeName. The result is intended for user-facing output, subject
+		 * to the name-qualification limitations documented by AbstractType::sourceTypeName.
 		 *
 		 * @param ctx Query context used to resolve namespace-qualified class names and baked
 		 * template arguments.
@@ -428,11 +378,30 @@ namespace compiler::tsh {
 		std::string sourceTypeName(query::Context& ctx) const;
 
 	private:
-		ABSTRACT_TYPE abstract_type;
-		ReferenceKind reference_kind;
-		Mutability    mutability;
-		Leakage       leakage;
-		Uniqueness    uniqueness;
+		ABSTRACT_TYPE              abstract_type;
+		ReferenceKind              reference_kind;
+		base::Optional<ViewAccess> view_access;  ///< Only a ref has it.
+
+		/**
+		 * @brief Constructs the ValueType directly from its contents. Use direct(), ref() or box()
+		 * instead.
+		 */
+		ValueType(
+			const ABSTRACT_TYPE              abstract_type,
+			const ReferenceKind              reference_kind,
+			const base::Optional<ViewAccess> view_access = {}
+		):
+			  abstract_type(abstract_type),
+			  reference_kind(reference_kind),
+			  view_access(view_access) {
+			CORE_ASSERT(
+				view_access.has_value() == (reference_kind == ReferenceKind::Ref),
+				"Only a Ref ValueType has a view access"
+			);
+		}
+
+		template<std::derived_from<AbstractType>>
+		friend class ValueType;
 	};
 
 	extern template auto ValueType<AbstractType>::getPointeeValueType() const

@@ -218,7 +218,7 @@ metadata:
         let err =
             PackageLoader::find_from_directory(tmp_file.path(), &ctx, false.into()).unwrap_err();
         assert_eq!(
-            format!("{err}"),
+            err.display().to_string(),
             format!(
                 "no manifest has been found from the `{}` to the `{}`",
                 normalize(tmp_file.path()).display(),
@@ -234,7 +234,7 @@ metadata:
         let ctx = duck_context_for_tests();
         let err = PackageLoader::find_from_directory(&file, &ctx, false.into()).unwrap_err();
         assert_eq!(
-            format!("{err}"),
+            err.display().to_string(),
             format!(
                 "the path `{}` is not a directory",
                 normalize(file).display()
@@ -288,7 +288,7 @@ metadata:
         );
     }
 
-    #[test] // cSpell:disable-next-line
+    #[test]
     fn finds_at_exact_directory_notadir() {
         let tmp_file = tempdir().unwrap();
         let file = tmp_file.path().join("xd");
@@ -296,7 +296,7 @@ metadata:
         let ctx = duck_context_for_tests();
         let err = PackageLoader::find_at_exact_directory(&file, &ctx).unwrap_err();
         assert_eq!(
-            format!("{err}"),
+            err.display().to_string(),
             format!("the path `{}` is not a directory", file.display())
         );
 
@@ -305,7 +305,7 @@ metadata:
 
         let err = PackageLoader::find_at_exact_directory(&file, &ctx).unwrap_err();
         assert_eq!(
-            format!("{err}"),
+            err.display().to_string(),
             format!("the path `{}` is not a directory", file.display())
         );
     }

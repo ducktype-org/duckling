@@ -35,6 +35,7 @@
 #include <base/misc/anycast.hpp>
 
 #include <hashing/hash.hpp>
+#include <lexer/token_common.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 #include <unicode_classification/classifications.hpp>
@@ -384,19 +385,22 @@ namespace compiler::helios::mangler {
 
 			/**
 			 * @brief Returns the bare name of the symbol prefixed with its size, or the mangled
-			 * `<operator-name>` if the symbol is an operator function/method.
+			 * `<operator-name>` if the symbol is an operator function/method whose name is not an
+			 * identifier.
+			 * @note Identifier operators (`fun infix contains(...)`) are mangled like ordinary
+			 * functions: they stay callable as such, so `fun foo(a, b)` and `fun infix foo(a, b)`
+			 * with the same signature must collide.
 			 * @note: See mangling-scheme.md for details
 			 */
 			std::string unscopedName(query::Context& ctx, SymID symbol_id) {
 				// @TODO: #3285 add backreferences
-				if (isFunctionLike(kind(symbol_id))) {
+				const auto symbol_name = name(symbol_id).strView();
+				if (isFunctionLike(kind(symbol_id)) && !lexer::isIdentifierString(symbol_name)) {
 					const auto& fun_decl
-						= ctx.query<compiler::helios::QueryDeclOfFun>(symbol_id).get()->valueOrPanic(
-						);
-					if (fun_decl.operatoriness != HOUTFunctionDeclaration::Operatoriness::None)
-						return operatorNameEncoding(fun_decl);
+						= ctx.query<QueryDeclOfFun>(symbol_id).get()->valueOrPanic();
+					return operatorNameEncoding(fun_decl);
 				}
-				return identifier(compiler::helios::name(symbol_id).strView());
+				return identifier(symbol_name);
 			}
 
 			std::string func(query::Context& ctx, SymID symbol_id);
@@ -418,7 +422,7 @@ namespace compiler::helios::mangler {
 				const auto val = ancestor.template dynamicCast<ElemT>().value();
 
 				if constexpr (std::same_as<ElemT, pst::Fun>) {
-					auto sym = ctx.template query<QuerySymbolOfSTMT>({ val }).valueOrPanic();
+					auto sym = ctx.template query<QuerySymbolFromPST>({ val }).valueOrPanic();
 					ret += unscopedName(ctx, sym);
 
 					ret += func(ctx, sym);
@@ -572,7 +576,8 @@ namespace compiler::helios::mangler {
 				if (isFunctionLike(kind(symbol_id))) {
 					// @TODO: #2255 Function qualifiers?
 
-					auto function_type = ctx.query<QueryTypeOfSymbol>(symbol_id)->valueOrThrow();
+					auto function_type
+						= ctx.query<QueryTypeOfSymbol>(symbol_id)->valueOrThrow().getValueType();
 					ret << ctx.query<QueryMangledType>({ function_type })->valueOrThrow().str();
 
 					const auto& fun_decl
@@ -625,9 +630,7 @@ namespace compiler::helios::mangler {
 							// (works for any kind: class, tuple, static array, ...). The infix tag
 							// distinguishes the implicit, default and copy constructors.
 							const auto mangled_type
-								= ctx.query<QueryMangledType>(
-										 tsh::ValueType<>::withDefaultsMut(ctor.type)
-								)
+								= ctx.query<QueryMangledType>(tsh::ValueType<>::direct(ctor.type))
 							          ->valueOrThrow()
 							          .str();
 
@@ -995,29 +998,46 @@ namespace compiler::helios::mangler {
 			}
 		}
 
+		/**
+		 * @brief The modifier of a view type - `W` for read-write views, nothing for read-only views.
+		 */
+		static std::string_view viewModifier(const tsh::ViewAccess access) {
+			return access == tsh::ViewAccess::ReadWrite ? "W" : "";
+		}
+
 		static std::string mangle(query::Context&, tsh::RawPointerAbstractType) { return "p"; }
 
 		static std::string mangle(query::Context& ctx, tsh::PointerAbstractType type) {
 			return base::strConcat(
-				"P", ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(), "E"
+				"P",
+				viewModifier(type.getAccess()),
+				ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(),
+				"E"
 			);
 		}
 
 		static std::string mangle(query::Context& ctx, tsh::ManyPointerAbstractType type) {
 			return base::strConcat(
-				"MP", ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(), "E"
+				"MP",
+				viewModifier(type.getAccess()),
+				ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(),
+				"E"
 			);
 		}
 
 		static std::string mangle(query::Context& ctx, tsh::CPointerAbstractType type) {
 			return base::strConcat(
-				"CP", ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(), "E"
+				"CP",
+				viewModifier(type.getAccess()),
+				ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(),
+				"E"
 			);
 		}
 
 		static std::string mangle(query::Context& ctx, tsh::SliceAbstractType type) {
 			return base::strConcat(
 				"S",
+				viewModifier(type.getAccess()),
 				ctx.query<QueryMangledType>({ type.getElementType() })->valueOrThrow().str(),
 				"E"
 			);
@@ -1128,12 +1148,10 @@ namespace compiler::helios::mangler {
 		static auto provide(Context& ctx, const QKey& key) -> PResult {
 			// @TODO: #3285 add backreferences
 			return base::StrID{ base::strConcat(
-				key.getUniqueness() == tsh::Uniqueness::Unique ? "M" : "",
-				key.getLeakage() == tsh::Leakage::Leaking ? "L" : "",
-				key.getMutability() == tsh::Mutability::Mutable ? "" : "N",
-				key.getRefKind() == tsh::ReferenceKind::Direct ? ""
-				: key.getRefKind() == tsh::ReferenceKind::Box  ? "X"
-															   : "R",
+				key.getRefKind() == tsh::ReferenceKind::Direct      ? ""
+				: key.getRefKind() == tsh::ReferenceKind::Box       ? "X"
+				: key.getViewAccess() == tsh::ViewAccess::ReadWrite ? "RK"
+																	: "R",
 				mangle(ctx, key.getType()).valueOrThrow()
 			) };
 		}

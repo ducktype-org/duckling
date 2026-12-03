@@ -141,6 +141,7 @@ namespace compiler::lir {
 			tsh::FunctionAbstractType type
 				= ctx.query<helios::QueryTypeOfSymbol>(helios_id)
 			          ->valueOrPanicMsg("Handling errors in MIR is not supported yet")
+			          .getValueType()
 			          .getType();
 
 			auto link_once
@@ -298,14 +299,24 @@ namespace compiler::lir {
 				return lir::MetaKind::CreateBox;
 			case CreateRef:
 				return lir::MetaKind::CreateRef;
+			case CreateRefMut:
+				return lir::MetaKind::CreateRefMut;
 			case CreatePtr:
 				return lir::MetaKind::CreatePtr;
+			case CreatePtrMut:
+				return lir::MetaKind::CreatePtrMut;
 			case CreateManyPtr:
 				return lir::MetaKind::CreateManyPtr;
+			case CreateManyPtrMut:
+				return lir::MetaKind::CreateManyPtrMut;
 			case CreateCPtr:
 				return lir::MetaKind::CreateCPtr;
+			case CreateCPtrMut:
+				return lir::MetaKind::CreateCPtrMut;
 			case CreateSlice:
 				return lir::MetaKind::CreateSlice;
+			case CreateSliceMut:
+				return lir::MetaKind::CreateSliceMut;
 			case CreateTuple:
 				return lir::MetaKind::CreateTuple;
 			case CreateVariant:
@@ -1293,7 +1304,7 @@ namespace compiler::lir {
 	) {
 		auto function_type = ctx.query<tsh::QueryFunctionType>({
 			.parameter_types = {},
-			.result_type     = tsh::ValueType<>::withDefaults(tsh::getUnitType()),
+			.result_type     = tsh::ValueType<>::direct(tsh::getUnitType()),
 		});
 
 		auto layouts = getFunctionLayouts(ctx, function_type);

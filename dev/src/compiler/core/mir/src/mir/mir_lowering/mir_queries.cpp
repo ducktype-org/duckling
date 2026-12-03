@@ -9,7 +9,7 @@
 #include "mir_lifetimes.hpp"
 #include "mir_validation.hpp"
 
-#include <helios/errors/block_expr_not_allowed.hpp>
+#include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/hout/visitors.hpp>
@@ -19,7 +19,6 @@
 #include <helios/symbols/lang_primitives.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/tsh/queries/types.hpp>
-#include <helios/utils/hout_walker_generic.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
 #include <mir_private/expr_lowering.hpp>
 #include <mir_private/mir_builders.hpp>
@@ -47,66 +46,6 @@ namespace compiler::mir {
 		return global_data->helios_symbol.queryUnstablePerfectHash();
 	}
 
-	/**
-	 * @brief Collects every local variable in the function and adds it to the FunctionBuilder.
-	 *
-	 * Scopes are only set for parameters here; a local's scope is only known once the statement
-	 * declaring it is lowered, so `StmtBlockVisitor` sets it then.
-	 *
-	 * Locals come from two places: `VariableStmt` declarations, and the bindings of a match's
-	 * cases. The latter sit inside an expression, which is why the whole tree is walked rather
-	 * than just the statements.
-	 */
-	struct LocalVarCollectionVisitor final {
-		FunctionBuilder& function;
-
-		void operator()(const hc::VariableStmt& stmt) { function.addLocal(stmt.helios_symbol); }
-
-		void operator()(const hc::MatchExpr& expr) {
-			for (const auto& match_case: expr.cases)
-				if (match_case.binding.has_value()) {
-					auto local_ref = function.addLocal(match_case.binding.value());
-					local_ref->lifetime_flags |= LifetimeFlag::NoShadowingValidation;
-				}
-		}
-
-		/** Everything else introduces no locals. */
-		template<typename T>
-		void operator()(const T&) {}
-
-		void collect(CRef<helios::HOUTFunction> hout_function);
-	};
-
-	void LocalVarCollectionVisitor::collect(CRef<helios::HOUTFunction> hout_function) {
-		auto function_helios_symbol = function.getHeliosSymbol();
-		variant_match(function_helios_symbol) {
-			variant_case(FunctionSymID, function_sym) {
-				CORE_ASSERT(
-					function_sym.id == hout_function->declaration->original_symbol,
-					"Bad function passed to LocalVarCollectionVisitor"
-				);
-			}
-
-			variant_default {
-				CORE_PANIC(
-					"The Function wasn't created from HOUTFunction, so you should not use collect."
-				);
-			}
-		}
-
-		u64 parameter_index = 0;
-		for (const auto& parameter: hout_function->declaration->parameters) {
-			auto local = function.addParameter(parameter.helios_symbol, parameter_index);
-			local->setLifetimeScope(function.getTopLevelScope());
-			parameter_index++;
-		}
-
-		// The walk order matches declaration order, which the destructor ordering and the
-		// scoping flags rely on.
-		hc::HoutTreeWalker<LocalVarCollectionVisitor> walker{ *this };
-		walker.walkBlock(*hout_function->body);
-	}
-
 	Function lowerToPreMIRFunction(query::Context& ctx, CRef<helios::HOUTFunction> function) {
 		FunctionBuilder function_builder{
 			ctx,
@@ -114,8 +53,11 @@ namespace compiler::mir {
 		};
 		function_builder.setName(function->declaration->original_name);
 
-		LocalVarCollectionVisitor visitor{ function_builder };
-		visitor.collect(function);
+		u64 parameter_index = 0;
+		for (const auto& parameter: function->declaration->parameters) {
+			auto local = function_builder.addParameter(parameter.helios_symbol, parameter_index++);
+			local->setLifetimeScope(function_builder.getTopLevelScope());
+		}
 
 		auto last_block = function_builder.newBlock("function_end");
 		last_block->setTerminator(
@@ -289,7 +231,7 @@ namespace compiler::mir {
 
 			auto function_type = ctx.query<tsh::QueryFunctionType>({
 				{},
-				tsh::ValueType<>::withDefaults(tsh::getUnitType()),
+				tsh::ValueType<>::direct(tsh::getUnitType()),
 			});
 
 			// first step: lowering to pre-mir (cfg+quad)
@@ -317,7 +259,9 @@ namespace compiler::mir {
 				body_expr = helios::getGlobalDestructorExpr(ctx, global_data);
 
 			if (body_expr.has_value())
-				helios::refuseBlockExpr(ctx, *body_expr.value(), "a global initializer");
+				helios::refuseControlFlowLeavingInitializer(
+					ctx, *body_expr.value(), "a global initializer"
+				);
 
 			match_optional(body_expr) {
 				opt_some(expr) {

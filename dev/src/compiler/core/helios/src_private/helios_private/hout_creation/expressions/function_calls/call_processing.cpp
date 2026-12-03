@@ -84,20 +84,8 @@ namespace compiler::helios::code {
 	using tsh::coercions::Coercion;
 	using tsh::coercions::CoercionMode;
 	using tsh::coercions::CoercionRank;
-	using tsh::coercions::Rank;
 
 	using ArgumentCoercions = std::vector<base::Optional<Coercion>>;
-
-	namespace {
-		/**
-		 * @brief Whether @p rank means that the argument is passed as is with no runtime effects,
-		 * which at most relaxes the mutability it is seen with.
-		 * @TODO: #1488 Revisit this.
-		 */
-		bool isExactRank(const CoercionRank rank) {
-			return rank.getRank() <= Rank::MutabilityChange;
-		}
-	}
 
 	struct Match final {
 		/**
@@ -125,7 +113,9 @@ namespace compiler::helios::code {
 		 */
 		[[nodiscard]]
 		bool isExact() const {
-			return std::ranges::all_of(argument_ranks, isExactRank);
+			return std::ranges::all_of(argument_ranks, [](const CoercionRank rank) {
+				return rank.isIdentity();
+			});
 		}
 
 		/**
@@ -465,8 +455,9 @@ namespace compiler::helios::code {
 
 					// @TODO: #2110 unify diagnostics between user-defined and generated functions.
 					if_opt_none(decl.origin.getStablePosition()) {
-						const auto type
-							= ctx.query<QueryTypeOfSymbol>(match.function)->valueOrThrow();
+						const auto type = ctx.query<QueryTypeOfSymbol>(match.function)
+						                      ->valueOrThrow()
+						                      .getValueType();
 						return makeBox<dia::PlaceholderError>(
 							"Found exact candidate.",
 							base::strConcat(
@@ -508,8 +499,9 @@ namespace compiler::helios::code {
 
 					// @TODO: #2110 unify diagnostics between user-defined and generated functions.
 					if_opt_none(decl.origin.getStablePosition()) {
-						const auto type
-							= ctx.query<QueryTypeOfSymbol>(match.function)->valueOrThrow();
+						const auto type = ctx.query<QueryTypeOfSymbol>(match.function)
+						                      ->valueOrThrow()
+						                      .getValueType();
 						return makeBox<dia::PlaceholderNote>(
 							"Found coercible candidate.",
 							"Candidate is compiler-generated, with type " + type.sourceTypeName(ctx)
@@ -523,7 +515,7 @@ namespace compiler::helios::code {
 					for (usize i{ 0 }; i < match.coercions.size(); i++) {
 						if_opt_none(match.coercions[i]) continue;
 						const Coercion& coercion = match.coercions[i].value();
-						if (not isExactRank(coercion.getRank())) {
+						if (not coercion.getRank().isIdentity()) {
 							if_opt_none(decl.parameters[i].origin.getStablePosition()) continue;
 							auto param_pos = decl.parameters[i].origin.getStablePosition().value();
 
@@ -571,7 +563,8 @@ namespace compiler::helios::code {
 
 					// @TODO: #2110 unify diagnostics between user-defined and generated functions.
 					if_opt_none(decl.origin.getStablePosition()) {
-						const auto type = ctx.query<QueryTypeOfSymbol>(function)->valueOrThrow();
+						const auto type
+							= ctx.query<QueryTypeOfSymbol>(function)->valueOrThrow().getValueType();
 						return makeBox<dia::PlaceholderNote>(
 							"Candidate failed to match.",
 							"Candidate is compiler-generated, with type " + type.sourceTypeName(ctx)
@@ -884,7 +877,7 @@ namespace compiler::helios::code {
 			auto direct_callee = coercions::coerceFromBox(
 				ctx,
 				std::move(callee),
-				tsh::ValueType<>::withDefaultsMut(function_type),
+				tsh::ValueType<>::direct(function_type),
 				call_expr->getStablePosition()
 			);
 			UNPACK_QRESULT_MOVE(callee =, direct_callee);

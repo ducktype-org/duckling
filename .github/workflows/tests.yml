@@ -99,7 +99,7 @@ jobs:
     timeout-minutes: 60 # (Per matrix run)
     runs-on:
       group: SelfHostedRunners
-      labels: ${{ matrix.compiler.platform == 'macos' && 'macOS' || matrix.runner || (matrix.build-type == 'Dev' && 'debug' || 'release') }}
+      labels: ${{ matrix.compiler.platform == 'macos' && 'macOS' || 'big' }}
 
     env:
       BUILD_DEPLOYABLES: ${{ matrix.build-type == 'DevOpt' && !matrix.coverage }}

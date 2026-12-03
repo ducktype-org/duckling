@@ -27,7 +27,6 @@
 #include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/symbols/symbol_abi.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
-#include <helios/tsh/mutability.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/utils/get_expr_symid.hpp>
@@ -138,7 +137,7 @@ public:
 	}
 
 private:
-	using enum compiler::tsh::Mutability;
+	using enum compiler::tsh::PlaceAccess;
 	using enum compiler::tsh::IntegralAbstractType::Signedness;
 
 	/**
@@ -166,7 +165,9 @@ private:
 	auto getSliceTypeNoContext(compiler::tsh::ValueType<> element_type) {
 		return std::any_cast<compiler::tsh::SliceAbstractType>(
 			query::utils::withContextCompute([&](query::Context& ctx) {
-				return ctx.query<compiler::tsh::QuerySliceType>(element_type);
+				return ctx.query<compiler::tsh::QuerySliceType>(
+					{ .pointee = element_type, .access = compiler::tsh::ViewAccess::ReadOnly }
+				);
 			})
 		);
 	}
@@ -175,22 +176,14 @@ private:
 	 * Shorthand to create a mutable ValueType from an abstract type.
 	 */
 	static compiler::tsh::ValueType<> vt(const compiler::tsh::AbstractType abstract_type) {
-		return compiler::tsh::ValueType<>::withDefaultsMut(abstract_type);
-	}
-
-	static compiler::tsh::ValueType<> vtImm(const compiler::tsh::AbstractType abstract_type) {
-		return vt(abstract_type).withMutability(Immutable);
+		return compiler::tsh::ValueType<>::direct(abstract_type);
 	}
 
 	/**
 	 * Shorthand to create a reference to mutable ValueType from an abstract type.
 	 */
 	static compiler::tsh::ValueType<> refvt(const compiler::tsh::AbstractType abstract_type) {
-		return compiler::tsh::ValueType{
-			abstract_type,
-			compiler::tsh::ReferenceKind::Ref,
-			Mutable,
-		};
+		return compiler::tsh::ValueType<>::ref(abstract_type, compiler::tsh::ViewAccess::ReadOnly);
 	}
 
 	static const compiler::helios::code::Expr* stripImplicitMove(
@@ -229,7 +222,7 @@ private:
 			{
 				auto simple_ref
 					= getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_REF", root_scope);
-				auto expected = vt(i64_type).toRef();
+				auto expected = vt(i64_type).toRef(compiler::tsh::ViewAccess::ReadOnly);
 				ASSERT_EQUAL(expected, simple_ref);
 			}
 			{
@@ -241,7 +234,7 @@ private:
 			{
 				auto simple_ref_mut
 					= getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_REF_MUT", root_scope);
-				auto expected = vt(i64_type).toRef();
+				auto expected = vt(i64_type).toRef(compiler::tsh::ViewAccess::ReadWrite);
 				ASSERT_EQUAL(expected, simple_ref_mut);
 			}
 			{
@@ -264,6 +257,47 @@ private:
 				auto cmp_2 = getConstValueAs<bool>("CMP_2", root_scope);
 				ASSERT_EQUAL(cmp_2, true);
 			}
+			{
+				using compiler::tsh::ViewAccess;
+				const auto i64_vt  = vt(i64_type);
+				const auto type_of = [&](const std::string_view name) {
+					return getConstValueAs<compiler::tsh::ValueType<>>(name, root_scope);
+				};
+				ASSERT_EQUAL(
+					vt(query::entryPoint<compiler::tsh::QueryPointerType>(
+						{ .pointee = i64_vt, .access = ViewAccess::ReadOnly }
+					)),
+					type_of("SIMPLE_PTR")
+				);
+				ASSERT_EQUAL(
+					vt(query::entryPoint<compiler::tsh::QueryPointerType>(
+						{ .pointee = i64_vt, .access = ViewAccess::ReadWrite }
+					)),
+					type_of("SIMPLE_PTR_MUT")
+				);
+				ASSERT_EQUAL(
+					vt(query::entryPoint<compiler::tsh::QueryManyPointerType>(
+						{ .pointee = i64_vt, .access = ViewAccess::ReadWrite }
+					)),
+					type_of("SIMPLE_MANYPTR_MUT")
+				);
+				ASSERT_EQUAL(
+					vt(query::entryPoint<compiler::tsh::QueryCPointerType>(
+						{ .pointee = i64_vt, .access = ViewAccess::ReadWrite }
+					)),
+					type_of("SIMPLE_CPTR_MUT")
+				);
+				ASSERT_EQUAL(
+					vt(query::entryPoint<compiler::tsh::QuerySliceType>(
+						{ .pointee = i64_vt, .access = ViewAccess::ReadWrite }
+					)),
+					type_of("SIMPLE_SLICE_MUT")
+				);
+				// The weaker view wins.
+				ASSERT_EQUAL(i64_vt.toRef(ViewAccess::ReadOnly), type_of("NESTED_REF"));
+				// A writable view if different from an read-only one.
+				ASSERT_EQUAL(getConstValueAs<bool>("CMP_VIEW", root_scope), true);
+			}
 		}
 
 		// Function evaluation.
@@ -280,13 +314,51 @@ private:
 			}
 			{
 				auto c_type   = getConstValueAs<compiler::tsh::ValueType<>>("C", root_scope);
-				auto expected = vt(i32_type).toRef();
+				auto expected = vt(i32_type).toRef(compiler::tsh::ViewAccess::ReadOnly);
 				ASSERT_EQUAL(expected, c_type);
 			}
 			{
 				auto d_type   = getConstValueAs<compiler::tsh::ValueType<>>("D", root_scope);
-				auto expected = vt(i32_type).toRef();
+				auto expected = vt(i32_type).toRef(compiler::tsh::ViewAccess::ReadWrite);
 				ASSERT_EQUAL(expected, d_type);
+			}
+			{
+				using compiler::tsh::ViewAccess;
+				const auto i32_vt  = vt(i32_type);
+				const auto type_of = [&](const std::string_view name) {
+					return getConstValueAs<compiler::tsh::ValueType<>>(name, root_scope);
+				};
+				ASSERT_EQUAL(
+					vt(query::entryPoint<compiler::tsh::QueryPointerType>(
+						{ .pointee = i32_vt, .access = ViewAccess::ReadOnly }
+					)),
+					type_of("PTR")
+				);
+				ASSERT_EQUAL(
+					vt(query::entryPoint<compiler::tsh::QueryPointerType>(
+						{ .pointee = i32_vt, .access = ViewAccess::ReadWrite }
+					)),
+					type_of("PTR_MUT")
+				);
+				ASSERT_EQUAL(
+					vt(query::entryPoint<compiler::tsh::QueryManyPointerType>(
+						{ .pointee = i32_vt, .access = ViewAccess::ReadWrite }
+					)),
+					type_of("MANYPTR_MUT")
+				);
+				ASSERT_EQUAL(
+					vt(query::entryPoint<compiler::tsh::QueryCPointerType>(
+						{ .pointee = i32_vt, .access = ViewAccess::ReadWrite }
+					)),
+					type_of("CPTR_MUT")
+				);
+				ASSERT_EQUAL(
+					vt(query::entryPoint<compiler::tsh::QuerySliceType>(
+						{ .pointee = i32_vt, .access = ViewAccess::ReadWrite }
+					)),
+					type_of("SLICE_MUT")
+				);
+				ASSERT_EQUAL(vt(i64_type).toRef(ViewAccess::ReadOnly), type_of("NESTED_REF_FN"));
 			}
 			{
 				auto e_type   = getConstValueAs<compiler::tsh::ValueType<>>("E", root_scope);
@@ -333,7 +405,7 @@ private:
 			{
 				auto second_type
 					= getConstValueAs<compiler::tsh::ValueType<>>("SECOND", root_scope);
-				auto expected = vt(i64_type).toRef();
+				auto expected = vt(i64_type).toRef(compiler::tsh::ViewAccess::ReadOnly);
 				ASSERT_EQUAL(expected, second_type);
 			}
 			{  // Type Comparisons
@@ -539,11 +611,11 @@ private:
 		auto verify_type_and_mutability = [&](std::string_view            keyword,
 		                                      std::string_view            type_suffix,
 		                                      compiler::tsh::AbstractType expected_type,
-		                                      compiler::tsh::Mutability   expected_mutability) {
-			auto var_name   = base::strConcat(keyword, "_", type_suffix);
-			auto value_type = getValueTypeOf(var_name, root_scope);
-			ASSERT_EQUAL(expected_type, value_type.getType());
-			ASSERT_EQUAL(expected_mutability, value_type.getMutability());
+		                                      compiler::tsh::PlaceAccess  expected_access) {
+			auto var_name    = base::strConcat(keyword, "_", type_suffix);
+			auto symbol_type = getSymbolTypeOf(var_name, root_scope);
+			ASSERT_EQUAL(expected_type, symbol_type.getValueType().getType());
+			ASSERT_EQUAL(expected_access, symbol_type.getPlaceAccess());
 		};
 
 		verify_type_and_mutability("const", "i16", i16_type, Immutable);
@@ -733,8 +805,9 @@ private:
 				defgen::copyConstructorSymForType(ctx, no_copy_type)
 			);
 
-			const auto pair_type = ctx.query<QueryTypeOfSymbol>(pair_sym)->valueOrThrow().getType();
-			auto       pair_fields = pair_type.getInterface(ctx)->getFieldsView();
+			const auto pair_type
+				= ctx.query<QueryTypeOfSymbol>(pair_sym)->valueOrThrow().getValueType().getType();
+			auto pair_fields = pair_type.getInterface(ctx)->getFieldsView();
 			ASSERT_TRUE(not std::ranges::empty(pair_fields));
 			for (const auto& field: pair_fields)
 				ASSERT_EQUAL(pair_type, typeMemberOwner(field.getSymbol()));
@@ -779,7 +852,8 @@ private:
 			ASSERT_EQUAL(counter_sym, global_data.helios_symbol);
 			ASSERT_TRUE(std::holds_alternative<HOUTGlobalVariable>(global_data.value));
 			ASSERT_EQUAL(
-				ctx.query<QueryTypeOfSymbol>(counter_sym)->valueOrThrow(), global_data.type
+				ctx.query<QueryTypeOfSymbol>(counter_sym)->valueOrThrow().getValueType(),
+				global_data.type
 			);
 		});
 
@@ -802,20 +876,23 @@ private:
 			= query::entryPoint<compiler::tsh::QueryClassType>(first_class);
 
 		auto c_symbol = getChain("c", root_scope).back();
-		auto c_type
-			= query::entryPoint<compiler::helios::QueryTypeOfSymbol>(c_symbol)->valueOrThrow();
+		auto c_type   = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(c_symbol)
+		                  ->valueOrThrow()
+		                  .getValueType();
 		ASSERT_EQUAL(c_type, vt(class_with_member_abstract_type));
 
 		auto c_member_symbol = getChain("c_member", root_scope).back();
 		auto c_member_type = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(c_member_symbol)
-		                         ->valueOrThrow();
+		                         ->valueOrThrow()
+		                         .getValueType();
 
 		ASSERT_EQUAL(c_member_type, vt(first_class_abstract_type));
 
 		auto c_member_a_symbol = getChain("c_member_pub", root_scope).back();
 		auto c_member_a_type
 			= query::entryPoint<compiler::helios::QueryTypeOfSymbol>(c_member_a_symbol)
-		          ->valueOrThrow();
+		          ->valueOrThrow()
+		          .getValueType();
 		auto expected_type = vt(getIntegralTypeNoContext(64, Signed));
 		ASSERT_EQUAL(c_member_a_type, expected_type);
 
@@ -865,9 +942,11 @@ private:
 	void testTupleInterface() {
 		auto [module_id, root_scope] = getModule(fs::File(path("test_modules/tuples")));
 
-		const auto tup = getChain("tup", root_scope).back();
-		const auto tup_abstract_type
-			= query::entryPoint<compiler::helios::QueryTypeOfSymbol>(tup)->valueOrThrow().getType();
+		const auto tup               = getChain("tup", root_scope).back();
+		const auto tup_abstract_type = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(tup)
+		                                   ->valueOrThrow()
+		                                   .getValueType()
+		                                   .getType();
 
 		const auto h_interface = compiler::helios::HInterface::ofTypeInstance(tup_abstract_type);
 
@@ -883,7 +962,10 @@ private:
 			auto first_symbol = first_result->leaves.at(0);
 			ASSERT_EQUAL(kind(first_symbol), compiler::helios::SymbolKind::Field);
 			ASSERT_EQUAL(
-				ctx.query<compiler::helios::QueryTypeOfSymbol>(first_symbol)->valueOrThrow(), i32
+				ctx.query<compiler::helios::QueryTypeOfSymbol>(first_symbol)
+					->valueOrThrow()
+					.getValueType(),
+				i32
 			);
 
 			CRef<LookupResult> second_result
@@ -892,7 +974,10 @@ private:
 			auto second_symbol = second_result->leaves.at(0);
 			ASSERT_EQUAL(kind(second_symbol), compiler::helios::SymbolKind::Field);
 			ASSERT_EQUAL(
-				ctx.query<compiler::helios::QueryTypeOfSymbol>(second_symbol)->valueOrThrow(), f32
+				ctx.query<compiler::helios::QueryTypeOfSymbol>(second_symbol)
+					->valueOrThrow()
+					.getValueType(),
+				f32
 			);
 
 			CRef<LookupResult> third_result
@@ -901,7 +986,10 @@ private:
 			auto third_symbol = third_result->leaves.at(0);
 			ASSERT_EQUAL(kind(third_symbol), compiler::helios::SymbolKind::Field);
 			ASSERT_EQUAL(
-				ctx.query<compiler::helios::QueryTypeOfSymbol>(third_symbol)->valueOrThrow(), str
+				ctx.query<compiler::helios::QueryTypeOfSymbol>(third_symbol)
+					->valueOrThrow()
+					.getValueType(),
+				str
 			);
 
 			CRef<LookupResult> empty_result
@@ -924,12 +1012,14 @@ private:
 		const auto bool_type  = compiler::tsh::getBoolType();
 		const auto meta_type  = compiler::tsh::getMetaType();
 
-		const auto int32_mut_value_type   = vt(int32_type).withMutability(Mutable);
-		const auto int32_immut_value_type = vtImm(int32_type);
+		const auto int32_value_type = vt(int32_type);
 
-		ASSERT_EQUAL(int32_immut_value_type, getValueTypeOf("SimpleIntConst", root_scope));
-		ASSERT_EQUAL(int32_immut_value_type, getValueTypeOf("SimpleIntLet", root_scope));
-		ASSERT_EQUAL(int32_mut_value_type, getValueTypeOf("SimpleIntVar", root_scope));
+		ASSERT_EQUAL(int32_value_type, getValueTypeOf("SimpleIntConst", root_scope));
+		ASSERT_EQUAL(int32_value_type, getValueTypeOf("SimpleIntLet", root_scope));
+		ASSERT_EQUAL(int32_value_type, getValueTypeOf("SimpleIntVar", root_scope));
+		ASSERT_EQUAL(Immutable, getSymbolTypeOf("SimpleIntConst", root_scope).getPlaceAccess());
+		ASSERT_EQUAL(Immutable, getSymbolTypeOf("SimpleIntLet", root_scope).getPlaceAccess());
+		ASSERT_EQUAL(Mutable, getSymbolTypeOf("SimpleIntVar", root_scope).getPlaceAccess());
 
 		ASSERT_EQUAL(f32_type, getTypeOf("SimpleFloat", root_scope));
 		ASSERT_EQUAL(bool_type, getTypeOf("SimpleBool", root_scope));
@@ -1064,6 +1154,7 @@ private:
 			const compiler::helios::SymID a_field
 				= ctx.query<compiler::helios::QueryTypeOfSymbol>(a_obj)
 			          ->valueOrThrow()
+			          .getValueType()
 			          .getType()
 			          .getInterface(ctx)
 			          ->getElementsWithName(base::StrID("a"))
@@ -1447,8 +1538,10 @@ private:
 		std::stringstream out_vref;
 		tree_vref->debugPrint(out_vref);
 		const auto int32_type    = getIntegralTypeNoContext(32, Signed);
-		const auto int32ref_type = vt(int32_type).toRef().withMutability(Immutable);
-		const auto vref_type     = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(sym_vref);
+		const auto int32ref_type = compiler::tsh::SymbolType::let(
+			vt(int32_type).toRef(compiler::tsh::ViewAccess::ReadOnly)
+		);
+		const auto vref_type = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(sym_vref);
 		ASSERT_EQUAL(int32ref_type, vref_type->valueOrThrow());
 
 		// Only the type of `VBOX` is checked here. Its initializer is a `boxAlloc` call into
@@ -1456,7 +1549,7 @@ private:
 		// is covered by `helios_with_std_test`.
 		auto       sym_vbox    = getChain("VBOX", root_scope).back();
 		const auto f32_type    = getFloatTypeNoContext(32);
-		const auto f32box_type = vt(f32_type).toBox().withMutability(Immutable);
+		const auto f32box_type = compiler::tsh::SymbolType::let(vt(f32_type).toBox());
 		const auto vbox_type   = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(sym_vbox);
 		ASSERT_EQUAL(f32box_type, vbox_type->valueOrThrow());
 
@@ -1465,7 +1558,7 @@ private:
 		std::stringstream out_vconst;
 		tree_vconst->debugPrint(out_vconst);
 		const auto bool_type       = compiler::tsh::getBoolType();
-		const auto const_bool_type = vtImm(bool_type);
+		const auto const_bool_type = compiler::tsh::SymbolType::let(vt(bool_type));
 		const auto vconst_type = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(sym_vconst);
 		ASSERT_EQUAL(const_bool_type, vconst_type->valueOrThrow());
 
@@ -1588,7 +1681,7 @@ private:
 			auto test_simple_ref       = getChain("test_simple_ref", top_scope).back();
 			auto test_simple_ref_scope = getFunctionBodyScope(test_simple_ref);
 			auto i32_type              = getIntegralTypeNoContext(32, Signed);
-			auto expected_type         = vt(i32_type).toRef();
+			auto expected_type         = vt(i32_type).toRef(compiler::tsh::ViewAccess::ReadWrite);
 			ASSERT_EQUAL(expected_type, getValueTypeOf("r", test_simple_ref_scope));
 		}
 		{
@@ -1735,7 +1828,7 @@ private:
 			auto i32_type = getIntegralTypeNoContext(32, Signed);
 			ASSERT_EQUAL(vt(i32_type), getValueTypeOf("copied", scope));
 			ASSERT_EQUAL(
-				vt(i32_type).withMutability(Immutable), getValueTypeOf("copied_let", scope)
+				compiler::tsh::SymbolType::let(vt(i32_type)), getSymbolTypeOf("copied_let", scope)
 			);
 		}
 	}
@@ -1849,7 +1942,9 @@ private:
 				ASSERT_EQUAL(int32_type, a_type.getType());
 				ASSERT_EQUAL(
 					vt(int32_type),
-					ctx.query<compiler::helios::QueryTypeOfSymbol>({ a_sym })->valueOrThrow()
+					ctx.query<compiler::helios::QueryTypeOfSymbol>({ a_sym })
+						->valueOrThrow()
+						.getValueType()
 				);
 
 				ASSERT_EQUAL(a_sym, a_param.helios_symbol);
@@ -1994,6 +2089,7 @@ private:
 		const auto function_type
 			= query::entryPoint<compiler::helios::QueryTypeOfSymbol>(diverges_symbol)
 		          ->valueOrThrow()
+		          .getValueType()
 		          .getType()
 		          .as<compiler::tsh::FunctionAbstractType>();
 
@@ -2108,6 +2204,7 @@ private:
 					   getChain(function, scope).back()
 			)
 			    ->valueOrThrow()
+			    .getValueType()
 			    .getType()
 			    .as<compiler::tsh::FunctionAbstractType>()
 			    .getResultType()
@@ -2448,8 +2545,12 @@ private:
 			auto method_hout
 				= query::entryPoint<compiler::helios::QueryCodeOfFun>({ method.getSymbol() })
 			          ->valueOrPanic();
+			const auto self_access = compiler::helios::name(method.getSymbol()) == "getField"
+			                           ? compiler::tsh::ViewAccess::ReadOnly
+			                           : compiler::tsh::ViewAccess::ReadWrite;
 			ASSERT_EQUAL(
-				refvt(example_class_abstract_type), method_hout.declaration->parameters.at(0).type
+				compiler::tsh::ValueType<>::ref(example_class_abstract_type, self_access),
+				method_hout.declaration->parameters.at(0).type
 			);
 		}
 
@@ -2466,8 +2567,12 @@ private:
 			auto method_hout
 				= query::entryPoint<compiler::helios::QueryCodeOfFun>({ method.getSymbol() })
 			          ->valueOrPanic();
+			const auto self_access = compiler::helios::name(method.getSymbol()) == "setInner"
+			                           ? compiler::tsh::ViewAccess::ReadWrite
+			                           : compiler::tsh::ViewAccess::ReadOnly;
 			ASSERT_EQUAL(
-				refvt(wrapper_class_abstract_type), method_hout.declaration->parameters.at(0).type
+				compiler::tsh::ValueType<>::ref(wrapper_class_abstract_type, self_access),
+				method_hout.declaration->parameters.at(0).type
 			);
 		}
 
@@ -2483,8 +2588,13 @@ private:
 			auto method_hout
 				= query::entryPoint<compiler::helios::QueryCodeOfFun>({ method.getSymbol() })
 			          ->valueOrPanic();
+			const auto method_name = compiler::helios::name(method.getSymbol());
+			const auto self_access = method_name == "setX" or method_name == "setY"
+			                           ? compiler::tsh::ViewAccess::ReadWrite
+			                           : compiler::tsh::ViewAccess::ReadOnly;
 			ASSERT_EQUAL(
-				refvt(point_class_abstract_type), method_hout.declaration->parameters.at(0).type
+				compiler::tsh::ValueType<>::ref(point_class_abstract_type, self_access),
+				method_hout.declaration->parameters.at(0).type
 			);
 		}
 
@@ -2612,6 +2722,10 @@ private:
 		const auto prefix_free  = mangle({ .symbol_key = getChain("-*", root_scope).back() });
 		const auto suffix_free  = mangle({ .symbol_key = getChain("++", root_scope).back() });
 		const auto unicode_free = mangle({ .symbol_key = getChain("+×", root_scope).back() });
+		const auto identifier_infix_free
+			= mangle({ .symbol_key = getChain("contains", root_scope).back() });
+		const auto explicit_infix_free
+			= mangle({ .symbol_key = getChain("-+", root_scope).back() });
 
 		const auto foo_class = getChain("Foo", root_scope).back();
 		const auto foo_class_info
@@ -2620,7 +2734,7 @@ private:
 			= foo_class_info.declared_interface.getMethodsView()
 		    | std::views::transform([](const auto& method) { return method.getSymbol(); })
 		    | std::ranges::to<std::vector>();
-		ASSERT_EQUAL(5, foo_methods.size());
+		ASSERT_EQUAL(6, foo_methods.size());
 
 		auto find_method = [&](std::string_view name) {
 			for (const auto& method: foo_methods)
@@ -2629,16 +2743,21 @@ private:
 			return foo_methods.at(0);
 		};
 
-		const auto infix_method  = mangle({ .symbol_key = find_method("+*") });
-		const auto prefix_method = mangle({ .symbol_key = find_method("-*") });
-		const auto suffix_method = mangle({ .symbol_key = find_method("++") });
-		const auto round_method  = mangle({ .symbol_key = find_method("()") });
-		const auto square_method = mangle({ .symbol_key = find_method("[]") });
+		const auto infix_method            = mangle({ .symbol_key = find_method("+*") });
+		const auto prefix_method           = mangle({ .symbol_key = find_method("-*") });
+		const auto suffix_method           = mangle({ .symbol_key = find_method("++") });
+		const auto identifier_infix_method = mangle({ .symbol_key = find_method("has") });
+		const auto round_method            = mangle({ .symbol_key = find_method("()") });
+		const auto square_method           = mangle({ .symbol_key = find_method("[]") });
 
 		ASSERT_EQUAL("_Q_M18mangling_operatorsGOi4plmlFiqiqiqE1a1bE", infix_free.str());
 		ASSERT_EQUAL("_Q_M18mangling_operatorsGOp4mimlFiqiqE1aE", prefix_free.str());
 		ASSERT_EQUAL("_Q_M18mangling_operatorsGOs4plplFiqiqE1aE", suffix_free.str());
 		ASSERT_EQUAL("_Q_M18mangling_operatorsGOi6plxd7_FiqiqiqE1a1bE", unicode_free.str());
+		// Identifier operators are mangled like ordinary functions; an explicit `infix` on a
+		// symbolic operator changes nothing.
+		ASSERT_EQUAL("_Q_M18mangling_operatorsG8containsFiqiqiqE1a1bE", identifier_infix_free.str());
+		ASSERT_EQUAL("_Q_M18mangling_operatorsGOi4miplFiqiqiqE1a1bE", explicit_infix_free.str());
 		ASSERT_EQUAL(
 			"_Q_M18mangling_operatorsN3FooOi4plmlEFiqR_Q_CM18mangling_operatorsG3FooiqE4self1aE",
 			infix_method.str()
@@ -2650,6 +2769,10 @@ private:
 		ASSERT_EQUAL(
 			"_Q_M18mangling_operatorsN3FooOs4plplEFiqR_Q_CM18mangling_operatorsG3FooE4selfE",
 			suffix_method.str()
+		);
+		ASSERT_EQUAL(
+			"_Q_M18mangling_operatorsN3Foo3hasEFiqR_Q_CM18mangling_operatorsG3FooiqE4self1aE",
+			identifier_infix_method.str()
 		);
 		ASSERT_EQUAL(
 			"_Q_M18mangling_operatorsN3FooOb4lprpEFiqR_Q_CM18mangling_operatorsG3FooiqE4self1aE",
@@ -2704,7 +2827,7 @@ private:
 		constexpr std::string_view EXPECTED
 			= "b0 b1 f0000803f d000000000000f03f ibn7_ jb7_ iwn42_ jw42_ idn137_ jd137_ iqn1234_ "
 			  "jq1234_ iqn9223372036854775808_ c66_ c94_ r6_737472414243 "
-			  "s26_7374724342412028293c3e5b5d7b7d202d5f3d2b27222f5c2c2e u TutNidE tNid "
+			  "s26_7374724342412028293c3e5b5d7b7d202d5f3d2b27222f5c2c2e u TutidE tid "
 			  "tR_Q_CM8manglingN4Mspc3Ooo3ClsE ";
 
 		ASSERT_EQUAL(EXPECTED, result);
@@ -2936,15 +3059,15 @@ private:
 		ASSERT_EQUAL(tuple_si_type, getTypeOf("TupleCSI", root_scope));
 
 		// Differences between const, let, and var
-		const auto const_type = getValueTypeOf("const_no_type", root_scope);
-		const auto let_type   = getValueTypeOf("let_no_type", root_scope);
-		const auto var_type   = getValueTypeOf("var_no_type", root_scope);
-		ASSERT_EQUAL(const_type.getType(), int32_type);
-		ASSERT_EQUAL(let_type.getType(), int32_type);
-		ASSERT_EQUAL(var_type.getType(), int32_type);
-		ASSERT_EQUAL(const_type.getMutability(), compiler::tsh::Mutability::Immutable);
-		ASSERT_EQUAL(let_type.getMutability(), compiler::tsh::Mutability::Immutable);
-		ASSERT_EQUAL(var_type.getMutability(), compiler::tsh::Mutability::Mutable);
+		const auto const_type = getSymbolTypeOf("const_no_type", root_scope);
+		const auto let_type   = getSymbolTypeOf("let_no_type", root_scope);
+		const auto var_type   = getSymbolTypeOf("var_no_type", root_scope);
+		ASSERT_EQUAL(const_type.getValueType().getType(), int32_type);
+		ASSERT_EQUAL(let_type.getValueType().getType(), int32_type);
+		ASSERT_EQUAL(var_type.getValueType().getType(), int32_type);
+		ASSERT_EQUAL(const_type.getPlaceAccess(), Immutable);
+		ASSERT_EQUAL(let_type.getPlaceAccess(), Immutable);
+		ASSERT_EQUAL(var_type.getPlaceAccess(), Mutable);
 	}
 
 	void testDebugPrint() {
@@ -3357,8 +3480,7 @@ private:
 			                             const std::string&               message) -> void {
 				const auto symbol_value
 					= ctx.query<compiler::helios::QueryConstValueOf>(sym_id).valueOrThrow();
-				const auto actual_type
-					= symbol_value.getTypeOfStoredValue(ctx).withMutability(Immutable);
+				const auto actual_type = symbol_value.getTypeOfStoredValue(ctx);
 				assertEqual(
 					actual_type,
 					expected_type,
@@ -3367,15 +3489,13 @@ private:
 				);
 			};
 
-			const auto meta_vt     = vtImm(compiler::tsh::getMetaType());
-			const auto unit_vt     = vtImm(compiler::tsh::getUnitType());
-			const auto int_vt      = vtImm(compiler::tsh::getIntegralType(ctx, 32, Signed));
-			const auto tuple_ii_vt = vtImm(ctx.query<compiler::tsh::QueryTupleType>(
-				{ { int_vt.withMutability(Mutable), int_vt.withMutability(Mutable) } }
-			));
-			const auto tuple_tt_vt = vtImm(ctx.query<compiler::tsh::QueryTupleType>(
-				{ { meta_vt.withMutability(Mutable), meta_vt.withMutability(Mutable) } }
-			));
+			const auto meta_vt = vt(compiler::tsh::getMetaType());
+			const auto unit_vt = vt(compiler::tsh::getUnitType());
+			const auto int_vt  = vt(compiler::tsh::getIntegralType(ctx, 32, Signed));
+			const auto tuple_ii_vt
+				= vt(ctx.query<compiler::tsh::QueryTupleType>({ { int_vt, int_vt } }));
+			const auto tuple_tt_vt
+				= vt(ctx.query<compiler::tsh::QueryTupleType>({ { meta_vt, meta_vt } }));
 
 			check_types(unit1, unit_vt, "Unit1 should be of unit type.");
 			check_types(unit2, unit_vt, "Unit2 should be of unit type.");
@@ -3534,7 +3654,7 @@ private:
 			ASSERT_EQUAL_PRINT(number_signature.parameters.at(0).name, base::StrID("a"));
 			ASSERT_EQUAL(
 				number_signature.parameters.at(0).type,
-				vtImm(compiler::tsh::getIntegralType(ctx, 64, Signed))
+				vt(compiler::tsh::getIntegralType(ctx, 64, Signed))
 			);
 
 			// Baking the same template symbol with equal arguments must return
@@ -3614,6 +3734,22 @@ private:
 				.operatoriness
 		);
 
+		// `infix` makes an identifier an infix operator, and is redundant on a symbolic one.
+		ASSERT_EQUAL(
+			Operatoriness::Infix,
+			query::entryPoint<compiler::helios::QueryDeclOfFun>(
+				getChain("contains", root_scope).back()
+			)
+				->valueOrThrow()
+				.operatoriness
+		);
+		ASSERT_EQUAL(
+			Operatoriness::Infix,
+			query::entryPoint<compiler::helios::QueryDeclOfFun>(getChain("-+", root_scope).back())
+				->valueOrThrow()
+				.operatoriness
+		);
+
 		// Operator methods: 1 explicit param + implicit `self` = infix; 0 explicit params +
 		// implicit `self` = unary with its declared fixity.
 		auto foo_class = getChain("Foo", root_scope).back();
@@ -3623,7 +3759,7 @@ private:
 			= foo_class_info.declared_interface.getMethodsView()
 		    | std::views::transform([](const auto& method) { return method.getSymbol(); })
 		    | std::ranges::to<std::vector>();
-		ASSERT_EQUAL(3, foo_methods.size());
+		ASSERT_EQUAL(4, foo_methods.size());
 
 		auto find_method = [&](std::string_view name) {
 			for (const auto& method: foo_methods)
@@ -3647,6 +3783,12 @@ private:
 		ASSERT_EQUAL(
 			Operatoriness::Suffix,
 			query::entryPoint<compiler::helios::QueryDeclOfFun>(find_method("++"))
+				->valueOrThrow()
+				.operatoriness
+		);
+		ASSERT_EQUAL(
+			Operatoriness::Infix,
+			query::entryPoint<compiler::helios::QueryDeclOfFun>(find_method("has"))
 				->valueOrThrow()
 				.operatoriness
 		);

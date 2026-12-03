@@ -157,15 +157,13 @@ namespace compiler::helios {
 					auto inner_type
 						= sinkStaticArrayDimension(ctx, static_arr.getElementType(), size);
 
-					return tsh::ValueType<>{
-						ctx.query<tsh::QueryStaticArrayType>({ inner_type, static_arr.getSize() }),
-						base.getRefKind(),
-						base.getMutability()
-					};
+					return base.withType(tsh::AbstractType(ctx.query<tsh::QueryStaticArrayType>(
+						{ .element_type = inner_type, .size = static_arr.getSize() }
+					)));
 				}
-				return tsh::ValueType<>{ ctx.query<tsh::QueryStaticArrayType>({ base, size }),
-					                     base.getRefKind(),
-					                     base.getMutability() };
+				return base.withType(tsh::AbstractType(
+					ctx.query<tsh::QueryStaticArrayType>({ .element_type = base, .size = size })
+				));
 			}
 
 			/**
@@ -242,9 +240,8 @@ namespace compiler::helios {
 					result                = const_val_result.valueOrThrow();
 				} else if (kind(expr.symbol) == SymbolKind::Class) {
 					// Special case for type definitions.
-					result = tsh::ValueType<>::withDefaultsMut(
-						ctx.query<tsh::QueryClassType>({ expr.symbol })
-					);
+					result
+						= tsh::ValueType<>::direct(ctx.query<tsh::QueryClassType>({ expr.symbol }));
 				} else {
 					result = CouldNotShortPath{};
 				}
@@ -516,25 +513,53 @@ namespace compiler::helios {
 						} else if constexpr (std::is_same_v<T, tsh::ValueType<>>) {
 							switch (expr.operation) {
 							case Ref:
-								return ctv::CompileTimeValue{ val.toRef() };
+							case RefMut:
+								return ctv::CompileTimeValue{ val.toRef(
+									expr.operation == RefMut ? tsh::ViewAccess::ReadWrite
+															 : tsh::ViewAccess::ReadOnly
+								) };
 							case Box:
 								return ctv::CompileTimeValue{ val.toBox() };
 							case Ptr:
-								return ctv::CompileTimeValue{ tsh::ValueType<>::withDefaultsMut(
-									ctx.query<tsh::QueryPointerType>({ val })
-								) };
+							case PtrMut:
+								return ctv::CompileTimeValue{
+									tsh::ValueType<>::direct(ctx.query<tsh::QueryPointerType>({
+										.pointee = val,
+										.access  = expr.operation == PtrMut
+								                     ? tsh::ViewAccess::ReadWrite
+								                     : tsh::ViewAccess::ReadOnly,
+									}))
+								};
 							case ManyPtr:
-								return ctv::CompileTimeValue{ tsh::ValueType<>::withDefaultsMut(
-									ctx.query<tsh::QueryManyPointerType>({ val })
-								) };
+							case ManyPtrMut:
+								return ctv::CompileTimeValue{
+									tsh::ValueType<>::direct(ctx.query<tsh::QueryManyPointerType>({
+										.pointee = val,
+										.access  = expr.operation == ManyPtrMut
+								                     ? tsh::ViewAccess::ReadWrite
+								                     : tsh::ViewAccess::ReadOnly,
+									}))
+								};
 							case CPtr:
-								return ctv::CompileTimeValue{ tsh::ValueType<>::withDefaultsMut(
-									ctx.query<tsh::QueryCPointerType>({ val })
-								) };
+							case CPtrMut:
+								return ctv::CompileTimeValue{
+									tsh::ValueType<>::direct(ctx.query<tsh::QueryCPointerType>({
+										.pointee = val,
+										.access  = expr.operation == CPtrMut
+								                     ? tsh::ViewAccess::ReadWrite
+								                     : tsh::ViewAccess::ReadOnly,
+									}))
+								};
 							case Slice:
-								return ctv::CompileTimeValue{ tsh::ValueType<>::withDefaultsMut(
-									ctx.query<tsh::QuerySliceType>({ val })
-								) };
+							case SliceMut:
+								return ctv::CompileTimeValue{
+									tsh::ValueType<>::direct(ctx.query<tsh::QuerySliceType>({
+										.pointee = val,
+										.access  = expr.operation == SliceMut
+								                     ? tsh::ViewAccess::ReadWrite
+								                     : tsh::ViewAccess::ReadOnly,
+									}))
+								};
 							default:
 								return CouldNotShortPath{};
 							}
@@ -662,7 +687,7 @@ namespace compiler::helios {
 							ctx.log<DuplicateVariantAlternativeError>(
 								position.value(),
 								makeBox<InteractiveType>(
-									ctx, tsh::ValueType<>::withDefaultsMut(subtypes[i].getType())
+									ctx, tsh::ValueType<>::direct(subtypes[i].getType())
 								)
 							);
 							result = query::Failed();
@@ -671,9 +696,9 @@ namespace compiler::helios {
 					}
 				}
 
-				result = CompileTimeValue{ tsh::ValueType<>::withDefaultsMut(
-					ctx.query<tsh::QueryVariantType>({ subtypes })
-				) };
+				result = CompileTimeValue{
+					tsh::ValueType<>::direct(ctx.query<tsh::QueryVariantType>({ subtypes }))
+				};
 			}
 
 			void visitFunctionTypeExpr(const code::FunctionTypeExpr& expr) final {
@@ -695,13 +720,12 @@ namespace compiler::helios {
 					return;
 				}
 
-				result = CompileTimeValue{
-					tsh::ValueType<>::withDefaultsMut(ctx.query<tsh::QueryFunctionType>({
+				result
+					= CompileTimeValue{ tsh::ValueType<>::direct(ctx.query<tsh::QueryFunctionType>({
 						.parameter_types = std::move(parameter_types),
 						.result_type = result_ctv.valueOrThrow().get<tsh::ValueType<>>().value(),
 						.kind        = expr.kind,
-					}))
-				};
+					})) };
 			}
 
 			void visitOptionalTypeConstructorExpr(const code::OptionalTypeConstructorExpr& expr
@@ -726,17 +750,15 @@ namespace compiler::helios {
 					);
 					ctx.log<DuplicateVariantAlternativeError>(
 						position.value(),
-						makeBox<InteractiveType>(
-							ctx, tsh::ValueType<>::withDefaultsMut(value_type.getType())
-						)
+						makeBox<InteractiveType>(ctx, tsh::ValueType<>::direct(value_type.getType()))
 					);
 					result = query::Failed();
 					return;
 				}
 
-				result = CompileTimeValue{ tsh::ValueType<>::withDefaultsMut(
-					ctx.query<tsh::QueryOptionalType>({ value_type })
-				) };
+				result = CompileTimeValue{
+					tsh::ValueType<>::direct(ctx.query<tsh::QueryOptionalType>({ value_type }))
+				};
 			}
 
 			void visitSequenceExpr(const code::SequenceExpr& seq) final {
@@ -838,7 +860,7 @@ namespace compiler::helios {
 				variant_match(ctv.getStorage()) {
 					variant_case(tsh::ValueType<>, value_type) { return value_type; }
 					variant_case_novalue(CompileTimeValue::UnitCTV) {
-						return tsh::ValueType<>::withDefaultsMut(tsh::getUnitType());
+						return tsh::ValueType<>::direct(tsh::getUnitType());
 					}
 					variant_case(CompileTimeValue::TypeTuple, tuple) {
 						std::vector<tsh::ValueType<>> element_types;
@@ -847,7 +869,7 @@ namespace compiler::helios {
 							element_types.emplace_back(liftCTVToTypeRecursively(
 								ctx, CompileTimeValue::TypeTuple::elementToCtv(element)
 							));
-						return tsh::ValueType<>::withDefaultsMut(
+						return tsh::ValueType<>::direct(
 							ctx.query<tsh::QueryTupleType>({ std::move(element_types) })
 						);
 					}
@@ -1160,7 +1182,7 @@ namespace compiler::helios {
 		query::Context& ctx, pst::GenericPSTQueryKey<pst::ExprElement> pst_expr
 	) {
 		const auto hout_qresult = getHoutOfExprWithExpectedType(
-			ctx, pst_expr, tsh::ValueType<>::withDefaultsMut(tsh::getMetaType())
+			ctx, pst_expr, tsh::ValueType<>::direct(tsh::getMetaType())
 		);
 
 		UNPACK_QRESULT_MOVE(const auto& hout =, hout_qresult);
@@ -1172,7 +1194,7 @@ namespace compiler::helios {
 		query::Context& ctx, pst::GenericPSTQueryKey<pst::ExprElement> pst_expr
 	) {
 		const auto hout_qresult = getHoutOfExprWithExpectedType(
-			ctx, pst_expr, tsh::ValueType<>::withDefaultsMut(tsh::getBoolType())
+			ctx, pst_expr, tsh::ValueType<>::direct(tsh::getBoolType())
 		);
 		UNPACK_QRESULT_MOVE(const auto& hout =, hout_qresult);
 		UNPACK_QRESULT(auto ctv =, ctx.query<QueryEvaluateHOUTExpression>({ hout.ref() }));

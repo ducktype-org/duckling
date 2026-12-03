@@ -17,7 +17,7 @@
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_statement.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expr_stmt.hpp>
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
-#include <helios/errors/block_expr_not_allowed.hpp>
+#include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/mangler/mangler.hpp>
@@ -53,6 +53,7 @@
 
 #include <algorithm>
 #include <set>
+#include <utility>
 
 namespace compiler::helios {
 	namespace {
@@ -238,7 +239,7 @@ namespace compiler::helios {
 					output(expr->expression_type.getValueType());
 				} else {
 					// "void" return should actually deduce to unit type:
-					output(tsh::ValueType<>::withDefaultsMut(tsh::getUnitType()));
+					output(tsh::ValueType<>::direct(tsh::getUnitType()));
 				}
 			}
 
@@ -293,7 +294,7 @@ namespace compiler::helios {
 			case 0:
 				// there are no returns to deduce the type
 				// we default to unit type
-				return tsh::ValueType<>::withDefaultsMut(tsh::getUnitType());
+				return tsh::ValueType<>::direct(tsh::getUnitType());
 			case 1:
 				// deduced type is conclusive (albeit there might still be a fallthrough to the
 				// end of the function, but it then does not contribute to return type deduction).
@@ -341,18 +342,33 @@ namespace compiler::helios {
 		}
 
 		/**
+		 * @brief The parameter list of a function or method declaration: `count` explicitly
+		 * declared parameters, plus the implicit `self` of a non-static method if `has_self`.
+		 */
+		struct DeclaredParameters {
+			u64                 count{};
+			bool                has_self{};
+			dia::StablePosition position;
+		};
+
+		/**
 		 * @brief Determines whether a user-declared function or method is an operator and validates
 		 * its fixity.
 		 *
-		 * @param arity Parameter count, including the implicit `self` parameter of non-static
-		 * methods.
+		 * Symbolic names are always operators: binary ones are infix (`infix` is optional and
+		 * redundant), unary ones need `prefix` or `suffix`, and other operand counts are an error.
+		 * A fixity fixes the expected operand count: two for `infix`, one for `prefix`/`suffix`.
+		 * Identifier names are operators only when marked `infix`; they then remain callable as
+		 * ordinary functions too.
+		 *
+		 * Each fixity is handled by one self-contained case: its checks first, then its result.
 		 */
 		HOUTFunctionDeclaration::Operatoriness operatorinessFromDeclaration(
-			query::Context&     ctx,
-			base::StrID         name,
-			u64                 arity,
-			pst::OperatorFixity fixity,
-			dia::StablePosition source_position
+			query::Context&           ctx,
+			base::StrID               name,
+			const DeclaredParameters& params,
+			pst::OperatorFixity       fixity,
+			dia::StablePosition       source_position
 		) {
 			using Operatoriness = HOUTFunctionDeclaration::Operatoriness;
 
@@ -360,30 +376,41 @@ namespace compiler::helios {
 			if (name == base::StrID("()") || name == base::StrID("[]"))
 				return Operatoriness::Bracket;
 
-			const bool is_operator = lexer::isOperatorSymbolString(name.strView());
-			if (fixity != pst::OperatorFixity::None && !(is_operator && arity == 1)) {
-				ctx.log<InvalidOperatorFixityError>(source_position);
-				query::throwFailed();
-			}
-			if (!is_operator) return Operatoriness::None;
+			const bool is_symbolic = lexer::isOperatorSymbolString(name.strView());
+			const u64  operands    = params.count + (params.has_self ? 1 : 0);
 
-			switch (arity) {
-			case 1:
-				switch (fixity) {
-				case pst::OperatorFixity::Prefix:
-					return Operatoriness::Prefix;
-				case pst::OperatorFixity::Suffix:
-					return Operatoriness::Suffix;
-				case pst::OperatorFixity::None:
-					ctx.log<MissingUnaryOperatorFixityError>(source_position);
-					query::throwFailed();
-				}
-				CORE_UNREACHABLE();
-			case 2:
+			switch (fixity) {
+			case pst::OperatorFixity::Infix:
+				if (operands != 2)
+					ctx.fail<InvalidBinaryOperatorArityError>(
+						params.position, operands, params.has_self
+					);
 				return Operatoriness::Infix;
-			default:
-				return Operatoriness::None;
+			case pst::OperatorFixity::Prefix:
+			case pst::OperatorFixity::Suffix:
+				CORE_ASSERT(
+					is_symbolic,
+					"`prefix`/`suffix` on a non-symbolic name should be caught by the parser"
+				);
+				if (operands != 1)
+					ctx.fail<InvalidUnaryOperatorArityError>(
+						params.position, operands, params.has_self
+					);
+				return fixity == pst::OperatorFixity::Prefix ? Operatoriness::Prefix
+				                                             : Operatoriness::Suffix;
+			case pst::OperatorFixity::None:
+				if (!is_symbolic) return Operatoriness::None;
+				if (operands == 0) ctx.fail<OperatorWithoutOperandsError>(params.position);
+				if (operands == 1) ctx.fail<MissingUnaryOperatorFixityError>(source_position);
+				if (operands > 2)
+					ctx.fail<InvalidBinaryOperatorArityError>(
+						params.position, operands, params.has_self
+					);
+				return Operatoriness::Infix;
+			case pst::OperatorFixity::COUNT:
+				CORE_UNREACHABLE();
 			}
+			CORE_UNREACHABLE();
 		}
 
 		bool isValidMainReturnType(query::Context& ctx, const tsh::ValueType<>& return_type) {
@@ -414,8 +441,8 @@ namespace compiler::helios {
 				                                 && kind(original_symbol) == SymbolKind::Function;
 
 				// Default return type is a direct unit.
-				auto ret_type              = tsh::ValueType<>::withDefaultsMut(tsh::getUnitType());
-				code::ElementOrigin origin = code::generatedOrigin();
+				auto                ret_type = tsh::ValueType<>::direct(tsh::getUnitType());
+				code::ElementOrigin origin   = code::generatedOrigin();
 
 				// Set return type if provided.
 				if (ret.has_value()) {
@@ -453,10 +480,11 @@ namespace compiler::helios {
 				std::vector<code::Parameter> parameters;
 				for (auto param_locked: *param_list) {
 					auto  param        = param_locked.unlock(ctx);
-					auto  param_symbol = ctx.query<QuerySymbolOfSTMT>({ param }).valueOrThrow();
+					auto  param_symbol = ctx.query<QuerySymbolFromPST>({ param }).valueOrThrow();
 					auto  param_name   = name(param_symbol);
-					auto& param_type
-						= ctx.query<QueryTypeOfSymbol>({ param_symbol })->valueOrThrow();
+					auto& param_type   = ctx.query<QueryTypeOfSymbol>({ param_symbol })
+					                       ->valueOrThrow()
+					                       .getValueType();
 
 					auto value = param->getValue();
 					if (value.empty()) {
@@ -469,7 +497,9 @@ namespace compiler::helios {
 								  ctx, value.value().unlock(ctx)->getExpr(), param_type
 							)
 						          .valueOrThrow();
-						refuseBlockExpr(ctx, *initial_value, "a default argument");
+						refuseControlFlowLeavingInitializer(
+							ctx, *initial_value, "a default argument"
+						);
 
 						parameters.emplace_back(
 							param_name,
@@ -495,7 +525,9 @@ namespace compiler::helios {
 				const auto operatoriness = operatorinessFromDeclaration(
 					ctx,
 					name(original_symbol),
-					params->size(),
+					{ .count    = params->size(),
+				      .has_self = false,
+				      .position = params->getStablePosition() },
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
@@ -507,7 +539,9 @@ namespace compiler::helios {
 				const auto operatoriness = operatorinessFromDeclaration(
 					ctx,
 					name(original_symbol),
-					params->size(),
+					{ .count    = params->size(),
+				      .has_self = false,
+				      .position = params->getStablePosition() },
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
@@ -517,34 +551,24 @@ namespace compiler::helios {
 			void visitMethod(pst::Access<pst::Method> stmt) final {
 				// We can't use the interface directly because the interface
 				// can use the declaration of function query, and we could get a cycle.
-				auto       specifiers = getClassMemberSpecifiers(ctx, original_symbol);
-				const auto params     = stmt->getParams().unlock(ctx);
-				if (specifiers.is_static) {
-					const auto operatoriness = operatorinessFromDeclaration(
-						ctx,
-						name(original_symbol),
-						params->size(),
-						stmt->getOperatorFixity(),
-						stmt->getStablePosition()
-					);
-					if (operatoriness == HOUTFunctionDeclaration::Operatoriness::Bracket) {
-						ctx.log<StaticBracketOperatorError>(
-							stmt->getStablePosition(), name(original_symbol).str()
-						);
-						query::throwFailed();
-					}
-					emplaceDeclaration(params, stmt->getRet(), operatoriness);
-					return;
-				}
+				auto       specifiers    = getClassMemberSpecifiers(ctx, original_symbol);
+				const auto params        = stmt->getParams().unlock(ctx);
 				const auto operatoriness = operatorinessFromDeclaration(
 					ctx,
 					name(original_symbol),
-					params->size() + 1,
+					{ .count    = params->size(),
+				      .has_self = !specifiers.is_static,
+				      .position = params->getStablePosition() },
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
-				// +1 for the implicit `self` parameter.
+				if (specifiers.is_static
+				    && operatoriness == HOUTFunctionDeclaration::Operatoriness::Bracket)
+					ctx.fail<StaticBracketOperatorError>(
+						stmt->getStablePosition(), name(original_symbol).str()
+					);
 				emplaceDeclaration(params, stmt->getRet(), operatoriness);
+				if (specifiers.is_static) return;
 
 				const auto  self_scope  = ctx.query<QueryPrimaryCodeScopeFor>(stmt);
 				const SymID self_symbol = ctx.query<defgen::QueryGeneratedSymbol>({
@@ -556,12 +580,13 @@ namespace compiler::helios {
 
 				this->out->parameters.insert(
 					this->out->parameters.begin(),
-					code::Parameter{ .name = name(self_symbol),
-				                     .type
-				                     = ctx.query<QueryTypeOfSymbol>(self_symbol)->valueOrThrow(),
-				                     .initial_value = std::nullopt,
-				                     .helios_symbol = self_symbol,
-				                     .origin        = code::generatedOrigin() }
+					code::Parameter{
+						.name = name(self_symbol),
+						.type
+						= ctx.query<QueryTypeOfSymbol>(self_symbol)->valueOrThrow().getValueType(),
+						.initial_value = std::nullopt,
+						.helios_symbol = self_symbol,
+						.origin        = code::generatedOrigin() }
 				);
 			}
 
@@ -571,7 +596,7 @@ namespace compiler::helios {
 				);
 
 				const auto class_type  = classMemberOwner(original_symbol);
-				this->out->return_type = tsh::ValueType<>::withDefaultsMut(class_type);
+				this->out->return_type = tsh::ValueType<>::direct(class_type);
 			}
 
 			void visitDestructor(pst::Access<pst::Destructor> stmt) final {
@@ -587,13 +612,13 @@ namespace compiler::helios {
 				std::vector<code::Parameter> parameters;
 				parameters.emplace_back(
 					name(self_symbol),
-					ctx.query<QueryTypeOfSymbol>(self_symbol)->valueOrThrow(),
+					ctx.query<QueryTypeOfSymbol>(self_symbol)->valueOrThrow().getValueType(),
 					std::nullopt,
 					self_symbol,
 					code::generatedOrigin()
 				);
 
-				const auto unit_ret = tsh::ValueType<>::withDefaultsMut(tsh::getUnitType());
+				const auto unit_ret = tsh::ValueType<>::direct(tsh::getUnitType());
 
 				this->out.emplace(HOUTFunctionDeclaration(
 					original_symbol,
@@ -629,11 +654,11 @@ namespace compiler::helios {
 				ctor_name = name(target_type.as<tsh::ClassAbstractType>().getSymbol());
 				break;
 			case tsh::Kind::Tuple:
-				ctor_name = ctx
-				                .query<mangler::QueryMangledType>(tsh::ValueType<>::withDefaultsMut(
-									target_type.as<tsh::TupleAbstractType>()
-								))
-				                ->valueOrThrow();
+				ctor_name
+					= ctx.query<mangler::QueryMangledType>(
+							 tsh::ValueType<>::direct(target_type.as<tsh::TupleAbstractType>())
+					)
+				          ->valueOrThrow();
 				break;
 			default:
 				CORE_PANIC("Implicit ctor of type kind", target_type.getKind(), " is not handled.");
@@ -645,7 +670,7 @@ namespace compiler::helios {
 					  .generated_symbol_data
                 = Constructor{ .type = target_type, .kind = Constructor::Kind::Implicit },
             });
-			const auto  result_value_type = tsh::ValueType<>::withDefaultsMut(target_type);
+			const auto  result_value_type = tsh::ValueType<>::direct(target_type);
 
 			std::vector<code::Parameter> parameters;
 			parameters.reserve(num_fields);
@@ -678,7 +703,7 @@ namespace compiler::helios {
                                             ctx, expr_holder.unlock(ctx)->getExpr(), field_type
                             )
 						                    .valueOrThrow();
-							refuseBlockExpr(ctx, *expr, "a field initializer");
+							refuseControlFlowLeavingInitializer(ctx, *expr, "a field initializer");
 							return expr;
 						}
 					);
@@ -698,6 +723,7 @@ namespace compiler::helios {
 			// Check that this logic did not diverge from `getType()`.
 			const auto expected_function_type = ctx.query<QueryTypeOfSymbol>({ ctor_symbol })
 			                                        ->valueOrThrow()
+			                                        .getValueType()
 			                                        .getType()
 			                                        .as<tsh::FunctionAbstractType>();
 			CORE_ASSERT(
@@ -729,6 +755,7 @@ namespace compiler::helios {
 		) {
 			const auto builtin_type = ctx.query<QueryTypeOfSymbol>({ fun })
 			                              ->valueOrThrow()
+			                              .getValueType()
 			                              .getType()
 			                              .as<tsh::FunctionAbstractType>();
 			const auto return_type = builtin_type.getResultType();
@@ -776,8 +803,7 @@ namespace compiler::helios {
 						case defgen::Constructor::Kind::Implicit:
 							return getImplicitCtorDecl(ctx, ctor_data);
 						case defgen::Constructor::Kind::Default: {
-							const auto return_type
-								= tsh::ValueType<>::withDefaultsMut(ctor_data.type);
+							const auto return_type = tsh::ValueType<>::direct(ctor_data.type);
 
 							return HOUTFunctionDeclaration{
 								key,

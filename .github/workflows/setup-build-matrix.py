@@ -51,13 +51,11 @@ MACOS_CLANG: dict[str, Any] = {
 }
 
 # The only job an unapproved PR runs, and the one whose coverage is compared against main.
-# It runs on the "debug" runners, which the former Dev / gcc coverage job used.
 COVERAGE: dict[str, Any] = {
     "build-type": "DevOpt",
     "compiler": LINUX_CLANG_COVERAGE,
     "coverage": "llvm",
     "coverage-opt-level": "1",
-    "runner": "debug",
 }
 
 FULL_MATRIX: dict[str, list[Any]] = {
