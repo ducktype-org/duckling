@@ -69,6 +69,7 @@ public:
 		TESTER_ADD_TEST(testBackendDependentAttributeErrors);
 		TESTER_ADD_TEST(testCSymbolNameAttributeErrors);
 		TESTER_ADD_TEST(testCompTimeEvaluationErrors);
+		TESTER_ADD_TEST(testFloatRemainderError);
 
 		TESTER_ADD_TEST(testManglingErrors);
 		TESTER_ADD_TEST(testErrorBadExpr);
@@ -2930,6 +2931,20 @@ private:
 		);
 	}
 
+	/** @brief `%` on floating-point operands is reported, not lowered. */
+	void testFloatRemainderError() {
+		checkForErrorOnCompileModule(
+			R"(
+				fun main() = {
+					var a: f64 = 7.5f64;
+					var b = a % 2.0f64;
+				}
+			)",
+			{ "Operator `%` is not supported for floating-point types yet." },
+			1
+		);
+	}
+
 	/**
 	 * Test error reporting for expressions that are well-typed (so they pass HOUT creation)
 	 * but fail later, during the compile-time evaluation itself.
@@ -2946,7 +2961,6 @@ private:
 		{
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 / 0;)", { div_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 % 0;)", { mod_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A: f64 = 1.0 % 0.0;)", { mod_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = -(1 / 0);)", { div_by_zero }, 1);
 
 			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 32;)", { invalid_shift }, 1);
