@@ -171,7 +171,8 @@ either in the scheme or it's implementation, they should be reflected here.
                         | "dc" <function-type>              // default constructor (any type: class, static array, tuple, ...; the preceding mangled type disambiguates)
                         | "cc" <function-type>              // default copy constructor (any type: class, static array, tuple, list; the preceding mangled type disambiguates)
                         | "dd" <function-type>              // default destructor
-                        | "ts" <function-type>              // toString method
+                        | "toString" <function-type>        // toString method
+                        | "toHash" <function-type>          // toHash method
                         | "length" <function-type>          // length method
                         | "push" <function-type>            // push method
                         | "pop" <function-type>             // pop method

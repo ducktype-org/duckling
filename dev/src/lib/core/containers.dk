@@ -218,6 +218,14 @@ class String {
 	}
 
 	#{
+        Hashes the characters, like the `str` holding them. This replaces the generated `toHash`,
+        which would hash the buffer instead.
+    #}
+	fun toHash() -> u64 = {
+		return hashing.hashSlice[char](asSlice());
+	}
+
+	#{
         Strings are equal when they hold the same characters. This replaces the
         generated comparison, which would compare the buffers instead.
     #}
@@ -563,6 +571,149 @@ namespace stringification {
 }
 
 #{
+    Hashing primitives, used by the generated `toHash` methods.
+#}
+namespace hashing {
+	#{
+        The hash every sequence starts from, so an empty sequence hashes to it.
+    #}
+	let SEQUENCE_SEED = 0u64;
+
+	#{
+        Scrambles the bits of `x`, so close values get unrelated hashes. This is the 64-bit
+        finalizer of MurmurHash3. Every scalar is hashed by turning it into a `u64` and calling this.
+    #}
+	fun hashU64(x: u64) -> u64 = {
+		var h = x;
+		h = h ^ (h >> 33u64);
+		h = h * 0xff51afd7ed558ccdu64;
+		h = h ^ (h >> 33u64);
+		h = h * 0xc4ceb9fe1a85ec53u64;
+		h = h ^ (h >> 33u64);
+		return h;
+	}
+
+	#{
+        Hashes `value` into the running hash `seed`, as `boost::hash_combine` does.
+        It is order-sensitive, so `(a, b)` and `(b, a)` hash differently.
+    #}
+	fun combine(seed: u64, value: u64) -> u64 = {
+		return seed ^ (value + 0x9e3779b97f4a7c15u64 + (seed << 6u64) + (seed >> 2u64));
+	}
+
+	fun hashI64(x: i64) -> u64 = {
+		return hashU64(x as u64);
+	}
+
+	fun hashChar(x: char) -> u64 = {
+		return hashU64(x as u64);
+	}
+
+	fun hashBool(x: bool) -> u64 = {
+		return hashU64(x as u64);
+	}
+
+	#{
+        Hashes the bits of `x`. `0.0` and `-0.0` are equal but have different bits, so zero is
+        hashed on its own. A NaN is not equal even to itself, so its hash does not matter.
+    #}
+	fun hashF64(x: f64) -> u64 = {
+		if (x == 0.0) return hashU64(0u64);
+		return hashU64(runtime.f64_to_bits(x));
+	}
+
+	#{
+        Pointer hashing: a pointer hashes its address, so it is consistent with `==` on pointers,
+        not with the pointee.
+    #}
+	template(T: type)
+	namespace pointer_hashing {
+		@backend_dependent
+		fundecl hashPtr(pointer: ptr T) -> u64;
+
+		@dvm_only_impl
+		fun hashPtr(pointer: ptr T) -> u64 = {
+			# `dvm_ptr_parts` fails on a null pointer, which points into no block.
+			if (builtins.dvm_is_nullptr[T](pointer)) return hashU64(0u64);
+
+			let parts = builtins.dvm_ptr_parts[T](pointer);
+			return combine(hashU64(parts[0i64]), parts[1i64]);
+		}
+
+		@native_only_impl
+		fun hashPtr(pointer: ptr T) -> u64 = {
+			return hashU64(pointer as u64);
+		}
+	}
+
+	template(T: type)
+	namespace manyptr_hashing {
+	    # The distinction between manyptr and ptr is not supported on the DVM,
+    	# as taking a pointer from manyptr throws when manyptr is null.
+		@backend_dependent
+		fundecl hashManyPtr(pointer: manyptr T) -> u64;
+
+		@dvm_only_impl
+		fun hashManyPtr(pointer: manyptr T) -> u64 = {
+			if (builtins.dvm_is_nullmanyptr[T](pointer)) return hashU64(0u64);
+			return pointer_hashing[T].hashPtr(pointer as ptr T);
+		}
+
+		@native_only_impl
+		fun hashManyPtr(pointer: manyptr T) -> u64 = {
+			return pointer_hashing[T].hashPtr(pointer as ptr T);
+		}
+	}
+
+	template(T: type)
+	fun hashPtr(pointer: ptr T) -> u64 = {
+		return pointer_hashing[T].hashPtr(pointer);
+	}
+
+	template(T: type)
+	fun hashManyPtr(pointer: manyptr T) -> u64 = {
+		return manyptr_hashing[T].hashManyPtr(pointer);
+	}
+
+	#{
+        A `cptr` is a bare address on both backends, so it hashes the address directly.
+    #}
+	template(T: type)
+	fun hashCPtr(pointer: cptr T) -> u64 = {
+		return hashU64(pointer as u64);
+	}
+
+	#{
+        Element-by-element hashing of a sequence. A `str` is hashed this way too, so a `String`
+        hashes like the `str` of its characters.
+    #}
+	template(T: type)
+	fun hashSlice(x: slice T) -> u64 = {
+		var result = SEQUENCE_SEED;
+		var i = 0;
+		while (i < x.length()) {
+			result = combine(result, x[i].toHash());
+			i = i + 1;
+		}
+		return result;
+	}
+
+	#{
+        `A` is the whole array type and `N` its length.
+    #}
+	template(A: type, N: i64)
+	fun hashStaticArray(arr: ref A) -> u64 = {
+		var result = SEQUENCE_SEED;
+		var i = 0;
+		while (i < N) {
+			result = combine(result, arr[i].toHash());
+			i = i + 1;
+		}
+		return result;
+	}
+}
+
+#{
     Growable array of `T`. Capacity doubles on growth, so a sequence of
     `push`es is amortized O(1).
 #}
@@ -679,6 +830,20 @@ class List {
 			i = i + 1;
 		}
 		result.append(']');
+		return result;
+	}
+
+	#{
+        Hashes the elements, like a slice holding them. This replaces the generated `toHash`,
+        which would hash the buffer instead.
+    #}
+	fun toHash() -> u64 = {
+		var result = hashing.SEQUENCE_SEED;
+		var i = 0;
+		while (i < len) {
+			result = hashing.combine(result, pointer[i].toHash());
+			i = i + 1;
+		}
 		return result;
 	}
 

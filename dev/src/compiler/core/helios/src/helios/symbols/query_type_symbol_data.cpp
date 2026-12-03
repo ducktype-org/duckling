@@ -199,11 +199,27 @@ namespace compiler::helios {
 					                             .getType();
 					if (method_type.getKind() == tsh::Kind::Function) {
 						const auto fn_type = method_type.as<tsh::FunctionAbstractType>();
-						// parameterTypes.size() == 1 means method has not params except self.
+						// parameterTypes.size() == 1 means method has no params except self.
 						if (fn_type.getParameterTypes().size() == 1
 						    && fn_type.getResultType()
 						           == tsh::ValueType<>::direct(tsh::getStringType(ctx)))
 							return tsh::MemberSpecialKind::ToString;
+					}
+				}
+				if (name(sym) == "toHash") {
+					const auto method_type = ctx.query<helios::QueryTypeOfSymbol>(sym)
+					                             ->valueOrThrow()
+					                             .getValueType()
+					                             .getType();
+					if (method_type.getKind() == tsh::Kind::Function) {
+						const auto fn_type = method_type.as<tsh::FunctionAbstractType>();
+						// parameterTypes.size() == 1 means method has no params except self.
+						if (fn_type.getParameterTypes().size() == 1
+						    && fn_type.getResultType()
+						           == tsh::ValueType<>::direct(tsh::getIntegralType(
+									   ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned
+								   )))
+							return tsh::MemberSpecialKind::ToHash;
 					}
 				}
 				const auto* const comparison = std::ranges::find(

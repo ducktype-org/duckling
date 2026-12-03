@@ -30,6 +30,11 @@ Tests:
       all:
         Output:
           String: "123.14dtrue()(John Smith,42,1.69)Person(John Smith,42,1.69)ptr()"
+  to_hash:
+    Cases:
+      all:
+        Output:
+          String: "12994781566227106604 0 14099055478099895629 7\ntrue true true true true true true true true true\ntrue true true\ntrue true true true true true true\ntrue true true\ntrue true true true true true\n"
   format_strings:
     Cases:
       all:

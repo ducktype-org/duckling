@@ -657,6 +657,8 @@ namespace compiler::helios::mangler {
 								return "Hdd" + func(ctx, symbol_id) + "E";
 							case defgen::Method::Kind::ToString:
 								return "HtoString" + func(ctx, symbol_id) + "E";
+							case defgen::Method::Kind::ToHash:
+								return "HtoHash" + func(ctx, symbol_id) + "E";
 							case defgen::Method::Kind::LengthMethod:
 								return "Hlength" + func(ctx, symbol_id) + "E";
 							case defgen::Method::Kind::Equal:
