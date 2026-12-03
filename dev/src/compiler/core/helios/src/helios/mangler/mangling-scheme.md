@@ -87,8 +87,12 @@ either in the scheme or it's implementation, they should be reflected here.
          | <unnamed-type-name>
          | <type-modifier> <type>
          | <back-reference>
-<type-modifier> ::= "R"                                     // reference
+<type-modifier> ::= "R" <view-access>                       // `ref` or `ref mut`
                   | "X"                                     // box
+
+// the write access of a view type 
+<view-access> ::= ""                                        // read-only
+                | "W"                                       // may write (`mut`)
 
 // more types could be added in the future
 <builtin-type> ::= "u"                                      // unit
@@ -102,10 +106,11 @@ either in the scheme or it's implementation, they should be reflected here.
                  | "s"                                      // string
                  | "t"                                      // meta (type type)
 
-<pointer-type> ::= "P"                                      // raw pointer
-                 | "P" <type> "E"                           // pointer
-                 | "MP" <type> "E"                          // many pointer
-                 | "CP" <type> "E"                          // c pointer
+<pointer-type> ::= "p"                                      // raw pointer
+                 | "P" <view-access> <type> "E"             // pointer: `ptr` or `ptr mut`
+                 | "MP" <view-access> <type> "E"            // many pointer: `manyptr` or `manyptr mut`
+                 | "CP" <view-access> <type> "E"            // c pointer: `cptr` or `cptr mut`
+                 | "S" <view-access> <type> "E"             // slice: `slice` or `slice mut`
 
 <variant-type> ::= "V" <type>* "E"                          // variant type
                  | "Q" <type> "E"                           // optional type (?T)
@@ -130,7 +135,7 @@ either in the scheme or it's implementation, they should be reflected here.
                         | "V"                               // virtual function
 
 <unnamed-type-name> ::= "Y" <path> "E" <disambiguator>      // unnamed type
-                      | "W" <captures> "G" <return-type> <type>* "E" <disambiguator>  // closure type
+                      | "K" <captures> "G" <return-type> <type>* "E" <disambiguator>  // closure type (Klołrzer)
 <captures> ::= <type>*                                      // types of captured variables
 // first unnamed symbol in the scope uses no disambiguator, second gets "_"
 // subsequent ones get "(n-2)_" represented in base 62
@@ -187,6 +192,11 @@ either in the scheme or it's implementation, they should be reflected here.
 // `operator_continue` character classes), so a table keyed on entire operator strings could never
 // be complete. A compound operator is just the concatenation of its characters' tags, e.g.
 // `+*` -> "plml", `==` -> "eqeq", `<=` -> "lteq" -- no per-combination table needed.
+//
+// Only operators whose names are not identifiers use <operator-name>. Identifier operators
+// declared with `infix` (e.g. `fun infix contains(...)`) are mangled as a plain <identifier>, like
+// any function: they remain callable with ordinary call syntax, so they must collide with a
+// non-`infix` function of the same name and signature.
 //
 // <operatoriness> is required (not inferred from operand count) because e.g. a unary prefix
 // `++a` and a unary suffix `a++` have identical arity/types and would otherwise mangle identically.
