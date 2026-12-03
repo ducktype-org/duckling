@@ -118,7 +118,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief Whether the pointee may be written through the view.
 		 */
-		ViewAccess access;
+		ViewAccess access = ViewAccess::ReadOnly;
 
 		[[nodiscard]]
 		auto operator<=>(const PointerTypeKey&) const
