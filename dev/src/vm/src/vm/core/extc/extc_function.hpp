@@ -248,7 +248,7 @@ namespace vm::extc {
 
 		/// Turns the C++ result into VMValues, freeing the ones made so far on a failure.
 		template<class R>
-		ExtCReturn encodeResults(ExtCContext& ctx, R&& result) {
+		ExtCReturn encodeResults(ExtCContext& ctx, R result) {
 			using Plain = std::remove_cvref_t<R>;
 			if constexpr (IsExpected<Plain>::value) {
 				if (!result.has_value()) return std::unexpected(std::move(result.error()));
@@ -296,7 +296,7 @@ namespace vm::extc {
 
 		/// Writes the C++ result into the result slots.
 		template<class R>
-		ExtCRawReturn encodeRawResults(ExtCRawResults results, R&& result) {
+		ExtCRawReturn encodeRawResults(ExtCRawResults results, R result) {
 			using Plain = std::remove_cvref_t<R>;
 			if constexpr (IsExpected<Plain>::value) {
 				if (!result.has_value()) return std::unexpected(std::move(result.error()));

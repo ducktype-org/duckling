@@ -118,7 +118,7 @@ namespace hybrid {
 
 	vm::ExtCReturn foreignResult(vm::ExtCContext& /*ctx*/, vm::ExtCArgs /*args*/) {
 		vm::ExtCResults results;
-		results.push_back(Box<vm::IVMValue>(makeBox<ForeignValue>()));
+		results.emplace_back(makeBox<ForeignValue>());
 		return results;
 	}
 
