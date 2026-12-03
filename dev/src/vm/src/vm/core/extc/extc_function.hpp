@@ -392,11 +392,12 @@ namespace vm::extc {
 			!detail::TupleSignature<Results>::ANY_VALUE, "`vm::extc::Value` can only be a parameter."
 		);
 
-		ExtCFunction pointer{};
-		if constexpr (detail::TupleSignature<VmParams>::ANY_VALUE)
-			pointer = &detail::valueWrapper<F>;
-		else
-			pointer = &detail::rawWrapper<F>;
+		const auto pointer = [] -> ExtCFunction {
+			if constexpr (detail::TupleSignature<VmParams>::ANY_VALUE)
+				return Ref<ExtCValueFunction>(&detail::valueWrapper<F>);
+			else
+				return Ref<ExtCRawFunction>(&detail::rawWrapper<F>);
+		}();
 
 		return code::ExternalCFunction{
 			.name            = code::Identifier(name),

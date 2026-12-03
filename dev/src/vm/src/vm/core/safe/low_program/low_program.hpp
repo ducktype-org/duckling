@@ -171,7 +171,7 @@ namespace vm::low {
 	 */
 	struct LowExternCFunction final {
 		base::StrID           name;
-		ExtCFunction          function{};
+		ExtCFunction          function;
 		void*                 user_data = nullptr;
 		std::vector<TypeCRef> parameters;
 		std::vector<TypeCRef> result_types;

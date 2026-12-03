@@ -38,9 +38,13 @@ void vm::SafeExtCContext::callRaw(
 	const ExtCRawArgs    args(&first_arg->data, sizeof(LocalSlot), arg_count);
 	const ExtCRawResults results(&first_result->data, sizeof(LocalSlot), result_count);
 
+	CORE_ASSERT(
+		std::holds_alternative<Ref<ExtCRawFunction>>(function.function),
+		"the lowering picked the raw convention"
+	);
 	SafeExtCContext ctx(process, function, true);
 	auto            returned = invokeExtCFunction(
-        *std::get_if<ExtCRawFunctionPtr>(&function.function), ctx, args, results
+        *std::get_if<Ref<ExtCRawFunction>>(&function.function), ctx, args, results
     );
 	if (!returned.has_value()) panic(function, returned.error().message);
 }
@@ -53,6 +57,10 @@ void vm::SafeExtCContext::callValue(
 	LocalSlot*  first_arg    = frame->local_slot_stack_end - arg_count;
 	LocalSlot*  first_result = first_arg - result_count;
 
+	CORE_ASSERT(
+		std::holds_alternative<Ref<ExtCValueFunction>>(function.function),
+		"the lowering picked the value convention"
+	);
 	SafeExtCContext ctx(process, function, false);
 
 	std::vector<Box<SafeVMValue>> args;
@@ -65,8 +73,9 @@ void vm::SafeExtCContext::callValue(
 		arg_refs.emplace_back(args.back().get());
 	}
 
-	auto returned
-		= invokeExtCFunction(*std::get_if<ExtCValueFunctionPtr>(&function.function), ctx, arg_refs);
+	auto returned = invokeExtCFunction(
+		*std::get_if<Ref<ExtCValueFunction>>(&function.function), ctx, arg_refs
+	);
 	if (!returned.has_value()) panic(function, returned.error().message);
 
 	auto& results = returned.value();

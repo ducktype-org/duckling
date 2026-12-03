@@ -35,7 +35,7 @@ namespace vm {
 	using ExtCReturn = std::expected<ExtCResults, ExtCError>;
 
 	/// An external C function using the value convention, see `vm/core/extc/extc.hpp`.
-	using ExtCValueFunctionPtr = ExtCReturn (*)(ExtCContext& ctx, ExtCArgs args);
+	using ExtCValueFunction = ExtCReturn(ExtCContext& ctx, ExtCArgs args);
 
 	/**
 	 * @brief Read-only list of `count` pointers that are `stride` bytes apart, which lets the VM
@@ -79,9 +79,9 @@ namespace vm {
 	using ExtCRawReturn = std::expected<void, ExtCError>;
 
 	/// An external C function using the raw convention, see `vm/core/extc/extc.hpp`.
-	using ExtCRawFunctionPtr
-		= ExtCRawReturn (*)(ExtCContext& ctx, ExtCRawArgs args, ExtCRawResults results);
+	using ExtCRawFunction
+		= ExtCRawReturn(ExtCContext& ctx, ExtCRawArgs args, ExtCRawResults results);
 
 	/// An external C function in either convention.
-	using ExtCFunction = std::variant<ExtCRawFunctionPtr, ExtCValueFunctionPtr>;
+	using ExtCFunction = std::variant<Ref<ExtCRawFunction>, Ref<ExtCValueFunction>>;
 }

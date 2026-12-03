@@ -16,7 +16,7 @@ namespace vm::fast {
 
 	struct ExternCFunction final {
 		base::StrID           name;
-		ExtCFunction          function{};
+		ExtCFunction          function;
 		void*                 user_data = nullptr;
 		std::vector<TypeCRef> parameter_types;
 		std::vector<TypeCRef> result_types;

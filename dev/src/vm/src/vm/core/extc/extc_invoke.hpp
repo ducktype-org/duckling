@@ -13,10 +13,10 @@ namespace vm {
 	 * @brief Calls an external C function, turning any exception it throws into an `ExtCError`.
 	 * Only `KillProcessException` passes through.
 	 */
-	ExtCReturn invokeExtCFunction(ExtCValueFunctionPtr function, ExtCContext& ctx, ExtCArgs args);
+	ExtCReturn invokeExtCFunction(Ref<ExtCValueFunction> function, ExtCContext& ctx, ExtCArgs args);
 
 	/** @copydoc invokeExtCFunction */
 	ExtCRawReturn invokeExtCFunction(
-		ExtCRawFunctionPtr function, ExtCContext& ctx, ExtCRawArgs args, ExtCRawResults results
+		Ref<ExtCRawFunction> function, ExtCContext& ctx, ExtCRawArgs args, ExtCRawResults results
 	);
 }

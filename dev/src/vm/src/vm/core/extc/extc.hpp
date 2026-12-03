@@ -11,12 +11,12 @@
  *
  * Each function uses one of two calling conventions (the hybrid ABI):
  *
- * - **raw** (`ExtCRawFunctionPtr`): the function reads the bytes of its arguments and writes the
+ * - **raw** (`ExtCRawFunction`): the function reads the bytes of its arguments and writes the
  *   bytes of its results directly in the VM's variables. It is as cheap as a call can be, but only
  *   allows trivially copyable VM types (no VM pointers, no variants), which the loader checks. A
  *   result holds the caller's current value of its variable, so the function must write every
  *   result.
- * - **value** (`ExtCValueFunctionPtr`): the function gets its arguments as VMValues (copies owned
+ * - **value** (`ExtCValueFunction`): the function gets its arguments as VMValues (copies owned
  *   by the VM, freed after the call) and returns one VMValue per result type, in order. Any VM type
  *   is allowed.
  *

@@ -26,13 +26,13 @@ namespace {
 }
 
 vm::ExtCReturn vm::invokeExtCFunction(
-	ExtCValueFunctionPtr function, ExtCContext& ctx, ExtCArgs args
+	Ref<ExtCValueFunction> function, ExtCContext& ctx, ExtCArgs args
 ) {
-	return invokeCatching<ExtCReturn>([&] { return function(ctx, args); });
+	return invokeCatching<ExtCReturn>([&] { return (*function)(ctx, args); });
 }
 
 vm::ExtCRawReturn vm::invokeExtCFunction(
-	ExtCRawFunctionPtr function, ExtCContext& ctx, ExtCRawArgs args, ExtCRawResults results
+	Ref<ExtCRawFunction> function, ExtCContext& ctx, ExtCRawArgs args, ExtCRawResults results
 ) {
-	return invokeCatching<ExtCRawReturn>([&] { return function(ctx, args, results); });
+	return invokeCatching<ExtCRawReturn>([&] { return (*function)(ctx, args, results); });
 }

@@ -359,9 +359,9 @@ private:
 	/// Typed functions use the raw convention, unless a parameter is a `Value`.
 	void conventionSelection() {
 		ASSERT_TRUE(
-			std::holds_alternative<vm::ExtCRawFunctionPtr>(VM_EXT_C_FUNC(simple::add).function)
+			std::holds_alternative<Ref<vm::ExtCRawFunction>>(VM_EXT_C_FUNC(simple::add).function)
 		);
-		ASSERT_TRUE(std::holds_alternative<vm::ExtCValueFunctionPtr>(
+		ASSERT_TRUE(std::holds_alternative<Ref<vm::ExtCValueFunction>>(
 			VM_EXT_C_FUNC(hybrid::addValue).function
 		));
 	}

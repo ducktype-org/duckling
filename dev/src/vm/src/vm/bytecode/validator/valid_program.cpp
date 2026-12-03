@@ -163,9 +163,7 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 		if (ext_c_function_map.contains(new_func.name))
 			throw DuplicatedExtCFunctionError(new_func, *ext_c_function_map.at(new_func.name));
 
-		const bool is_raw = std::holds_alternative<ExtCRawFunctionPtr>(new_func.function);
-		if (std::visit([](auto function) { return function == nullptr; }, new_func.function))
-			throw ExtCSignatureError(new_func.name, "no function pointer");
+		const bool is_raw = std::holds_alternative<Ref<ExtCRawFunction>>(new_func.function);
 
 		const auto check_types = [&](const std::vector<Identifier>& type_names,
 		                             const std::vector<usize>&      cpp_sizes,

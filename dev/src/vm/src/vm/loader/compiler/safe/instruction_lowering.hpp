@@ -690,7 +690,7 @@ namespace vm::loader::compiler::safe::detail {
 			instr_case(high::Op_call_cfunc, i) {
 				const auto ext_func
 					= compiler.low_program.getExternCFunctions().at(i.function.function_name);
-				if (std::holds_alternative<ExtCRawFunctionPtr>(ext_func->function))
+				if (std::holds_alternative<Ref<ExtCRawFunction>>(ext_func->function))
 					addLow<Op_rawCall_cfunc>(i.function);
 				else
 					addLow<Op_valueCall_cfunc>(i.function);

@@ -98,7 +98,7 @@ namespace vm::code {
 	 */
 	struct ExternalCFunction final {
 		Identifier   name;
-		ExtCFunction function{};
+		ExtCFunction function;
 		/// Passed to the function through `ExtCContext::userData`.
 		void*         user_data = nullptr;
 		FuncSignature signature;
