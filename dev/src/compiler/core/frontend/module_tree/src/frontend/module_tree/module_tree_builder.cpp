@@ -326,6 +326,8 @@ namespace compiler::frontend {
 		script_builder->setPackageID(package_id);
 		Ref<ModuleTree> script = script_builder->finalize();
 
+		// @TODO: #4280 unify building the chain with ReplSession::executeInput() and
+		// compileScriptToLIRModuleData().
 		// Each chain module is the child of the previous one, the first one is the script's.
 		Ref<ModuleTree> chain_end = script;
 		for (usize i = 0; i < statements->size(); i++) {

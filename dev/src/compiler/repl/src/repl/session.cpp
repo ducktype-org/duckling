@@ -944,6 +944,8 @@ namespace compiler::repl {
 				CORE_DEV_LOG(REPL, "Executing ", statement_sources.size(), " statement(s)\n");
 
 				ReplResult last_result = ReplResult::success();
+				// @TODO: #4280 move the chain building below into ScriptModuleTreeModifier, with a
+				// REPL entry point like `appendModule`.
 				for (const auto& stmt_source: statement_sources) {
 					CORE_DEV_LOG(REPL, "Executing statement: \"", stmt_source, "\"\n");
 					base::Optional<frontend::ModuleID> parent_module_id;

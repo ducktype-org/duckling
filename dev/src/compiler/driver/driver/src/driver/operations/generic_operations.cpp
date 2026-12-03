@@ -501,6 +501,8 @@ namespace compiler::driver {
 				flush_dumps();
 				return std::unexpected(std::move(message));
 			};
+			// @TODO: #4280 build the script node and its chain the same way as
+			// ScriptModuleTreeBuilder::createFromScriptFile() and the REPL do.
 			base::Optional<frontend::ModuleID> parent_module_id;
 			u64                                statement_counter = 0;
 			auto                               session_id        = repl::ReplSessionID::next();
