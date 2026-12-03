@@ -165,6 +165,7 @@ namespace compiler::helios {
 				case pst::ElementKind::Block:
 				case pst::ElementKind::ExprHolder:
 				case pst::ElementKind::ExprStmt:
+				case pst::ElementKind::ForIteration:
 				case pst::ElementKind::RoundGroupExpr:
 				case pst::ElementKind::ArrayLiteralList:
 				case pst::ElementKind::CallList:
@@ -391,7 +392,7 @@ namespace compiler::helios {
 					case pst::ElementKind::ClassMethod:
 					case pst::ElementKind::ClassSpecial: {
 						const auto parent_symbol
-							= ctx.query<QuerySymbolOfSTMT>(parent.getAsLangElement());
+							= ctx.query<QuerySymbolFromPST>(parent.getAsLangElement());
 						if (parent_symbol.hasFailed()) return {};
 
 						const auto  parent_sym = parent_symbol.valueOrPanic();
@@ -689,7 +690,7 @@ namespace compiler::helios {
 				}
 
 				data.maybe_type_member_data = TypeMemberData{ ctx.query<tsh::QueryClassType>(
-					ctx.query<QuerySymbolOfSTMT>(owner_class_element.value()).valueOrThrow()
+					ctx.query<QuerySymbolFromPST>(owner_class_element.value()).valueOrThrow()
 				) };
 			}
 
@@ -708,49 +709,63 @@ namespace compiler::helios {
 			return data;
 		}
 
+		class PstVisitor_GetSymbolOfNonStmt final: public pst::PstVisitorPanicky {
+			query::Context& ctx;
+			ScopeID         scope;
+
+		public:
+			PstVisitor_GetSymbolOfNonStmt(query::Context& ctx, ScopeID scope):
+				  ctx(ctx),
+				  scope(scope) {}
+
+			base::Optional<SymbolData> out = {};
+
+			void visitParam(pst::Access<pst::Param> param) override {
+				out = {
+					.common_data = {
+						.name = param->getName().unlock(ctx)->unwrap(),
+						.kind = SymbolKind::Parameter,
+					},
+					.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = param->getHash() },
+					.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, param),
+				};
+			}
+
+			void visitForIteration(pst::Access<pst::ForIteration> for_iter) override {
+				out = {
+					.common_data = {
+						.name = for_iter->getIteratorIdentifier().unlock(ctx)->unwrap(),
+						.kind = SymbolKind::Variable,
+					},
+					.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = for_iter->getHash() },
+					.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, for_iter),
+				};
+			}
+
+			void visitBindingPattern(pst::Access<pst::BindingPattern> binding_pattern) override {
+				out = {
+					.common_data = {
+						.name = binding_pattern->getName().unlock(ctx)->unwrap(),
+						.kind = SymbolKind::Variable,
+					},
+					.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = binding_pattern->getHash() },
+					.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, binding_pattern),
+				};
+			}
+		};
+
 		/**
 		 * @brief SymbolData Factory,
 		 * Make symbols from PST elements other then statements.
-		 * @future in the future this function should not use dynamic_casts,
-		 * and should be merged with makeSymbolFromStatement.
+		 * @future in the future this function should be merged with makeSymbolFromStatement.
 		 */
 		SymbolData makeSymbolFromPSTElement(
 			ScopeID scope, pst::Access<pst::LangElement> element, query::Context& ctx
 		) {
-			if (auto parameter_opt = element.dynamicCast<pst::Param>()) {
-				auto parameter = parameter_opt.value();
-				return {
-					.common_data = {
-						.name = parameter->getName().unlock(ctx)->unwrap(),
-						.kind = SymbolKind::Parameter,
-					},
-					.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = element->getHash() },
-					.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, element),
-				};
-			}
-
-			if (auto ident_wrapper_opt = element.dynamicCast<pst::IdentifierWrapper>()) {
-				auto ident_wrapper = ident_wrapper_opt.value();
-				auto parent_opt    = ident_wrapper->getParent();
-				CORE_ASSERT(parent_opt.has_value(), "IdentifierWrapper without parent");
-
-				auto parent_elem = parent_opt.value().unlock(ctx);
-				if (parent_elem.dynamicCast<pst::For>().has_value()
-				    || parent_elem.dynamicCast<pst::BindingPattern>().has_value()) {
-					return {
-						.common_data = {
-							.name = ident_wrapper->unwrap(),
-							.kind = SymbolKind::Variable,
-						},
-						.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = element->getHash() },
-						.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, element),
-					};
-				} else {
-					CORE_PANIC("IdentifierWrapper in QuerySymbolOfStmt with unsupported parent");
-				}
-			}
-
-			CORE_PANIC("Not handled PST element in makeSymbolFromPSTElement");
+			PstVisitor_GetSymbolOfNonStmt visitor(ctx, scope);
+			element->acceptVisitor(visitor);
+			CORE_ASSERT(visitor.out.has_value(), "PST element does not declare a symbol.");
+			return visitor.out.value();
 		}
 	}
 
@@ -758,7 +773,7 @@ namespace compiler::helios {
 		return (*selectorsOf(stmt).unlock(ctx)->begin()).unlock(ctx);
 	}
 
-	struct IMPLEMENT_QUERY(QuerySymbolOfSTMT, query::QResult<SymbolData>) {
+	struct IMPLEMENT_QUERY(QuerySymbolFromPST, query::QResult<SymbolData>) {
 		/**
 		 * @brief Return the scope, that symbol created from given PST element
 		 * Should be in.
@@ -776,7 +791,8 @@ namespace compiler::helios {
 			// since it would be a non-expand root element (i.e. TopLevel element), and those don't
 			// have symbols.
 			CORE_ASSERT(
-				parent.isLangElement(), "PST element without LangElement parent in QuerySymbolOfSTMT"
+				parent.isLangElement(),
+				"PST element without LangElement parent in QuerySymbolFromPST"
 			);
 			return ctx.query<QueryPrimaryCodeScopeFor>(parent.getAsLangElement());
 		}
@@ -819,7 +835,7 @@ namespace compiler::helios {
 		friend std::vector<SymID> compiler::helios::getAllHeliosSymbols();
 	};
 
-	QUERY_IMPLEMENTATION_BOILERPLATE(QuerySymbolOfSTMT);
+	QUERY_IMPLEMENTATION_BOILERPLATE(QuerySymbolFromPST);
 
 	struct IMPLEMENT_QUERY(QueryConstValueOf, query::QResult<ctv::CompileTimeValue>) {
 		static auto provide(Context& ctx, QKey key) -> PResult {
@@ -1069,7 +1085,7 @@ namespace compiler::helios {
 			!query::Context::areWeInsideQuery(), "getAllHeliosSymbols called from within query!"
 		);
 
-		auto pst_symbols = ImplementationOf_QuerySymbolOfSTMT::getAllCachedSymbols();
+		auto pst_symbols = ImplementationOf_QuerySymbolFromPST::getAllCachedSymbols();
 		auto generated_symbols
 			= defgen::ImplementationOf_QueryGeneratedSymbol::getAllCachedSymbols();
 

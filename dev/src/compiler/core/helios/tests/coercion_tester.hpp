@@ -92,7 +92,7 @@ namespace coercion_testing {
 	inline constexpr std::string_view DEREF             = coercion_step::Deref::NAME;
 	inline constexpr std::string_view HAND_OVER         = coercion_step::HandOver::NAME;
 	inline constexpr std::string_view IMPLICIT_MOVE     = coercion_step::ImplicitMove::NAME;
-	inline constexpr std::string_view MUTABILITY_CHANGE = coercion_step::MutabilityChange::NAME;
+	inline constexpr std::string_view VIEW_ACCESS_RELAX = coercion_step::ViewAccessRelax::NAME;
 	inline constexpr std::string_view REF_OF            = coercion_step::RefOf::NAME;
 	inline constexpr std::string_view NUMERIC           = coercion_step::Numeric::NAME;
 	inline constexpr std::string_view ZERO_CHECK        = coercion_step::ZeroCheck::NAME;
@@ -161,9 +161,6 @@ namespace coercion_testing {
 
 		/// The worst thing this node does, parts included, is @p rank.
 		const NodeCheck& ranks(Rank rank) const;
-
-		/// Nothing at all happens to the value at runtime.
-		const NodeCheck& doesNothing() const;
 
 		/// The value is packed into the alternative `ValueType::toString` writes as
 		/// @p alternative.
@@ -560,11 +557,6 @@ var global_pair: (box i32, i32) = (new 1, 2);
 
 	inline const NodeCheck& NodeCheck::ranks(const Rank rank) const {
 		expect(node->rank.getRank() == rank, "the rank differs");
-		return *this;
-	}
-
-	inline const NodeCheck& NodeCheck::doesNothing() const {
-		expect(node->isNoOp(), "expected nothing to happen to the value");
 		return *this;
 	}
 

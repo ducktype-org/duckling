@@ -205,7 +205,7 @@ namespace compiler::helios::templates {
 				prev == nullptr, "postponed_data should be null before it is set for the first time"
 			);
 
-			auto baked_sym_id = ctx.query<QuerySymbolOfSTMT>(baked_statement).valueOrThrow();
+			auto baked_sym_id = ctx.query<QuerySymbolFromPST>(baked_statement).valueOrThrow();
 
 			return TemplateBakeStorage{
 				.baked_template_sym_id = baked_sym_id,
