@@ -167,7 +167,7 @@ impl IISExplainer {
             format!("\n\nWhere:\n{}", self.package_explanations.join("\n"))
         };
         format!(
-            "The following constraints are mutually infeasible:\n\n{}{packages_expl}",
+            "the following constraints are mutually infeasible:\n\n{}{packages_expl}",
             self.constraint_explanations.join("\n\n")
         )
     }
@@ -423,7 +423,7 @@ mod tests {
 
     /// Prepends the header of the explanation to the expected constraint messages.
     fn expected(constraints: &str) -> String {
-        format!("The following constraints are mutually infeasible:\n\n{constraints}")
+        format!("the following constraints are mutually infeasible:\n\n{constraints}")
     }
 
     #[test]
@@ -689,7 +689,7 @@ mod tests {
         assert_eq!(
             explain(&ctx, constraints),
             format!(
-                "The following constraints are mutually infeasible:\n\n\
+                "the following constraints are mutually infeasible:\n\n\
                  root package must be in the solution\n\n\
                  package `#0` and package `#1` all have the same identity, so at most one of them \
                  can be present\n\n\

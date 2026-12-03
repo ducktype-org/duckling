@@ -4,7 +4,6 @@
 # Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 # of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-PostCase: python3 check.py && @{cleanup_tmp_env}
 PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init foo
@@ -26,6 +25,10 @@ Tests:
           String: ""
         Err:
           Run: |+
-            echo "error: no solution to the dependency problem found; SCIP run's status is Infeasible
+            echo "error: no solution to the dependency problem found
 
-            note: the explanation why there is no solution was written to \`$DIT_TMP_DIR/foo/.duck_sync/iis_expl.txt\`"
+            note: the following constraints are mutually infeasible:
+
+                no realization of dependency `bar` for root package found, so package must not be present in the solution
+
+                root package must be in the solution"
