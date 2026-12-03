@@ -195,8 +195,8 @@ namespace debug_info {
 
 		os << "  globals: " << countOf(globals.size()) << "\n";
 		for (const auto& [mangled_name, global]: globals)
-			os << "    " << mangled_name << " " << global.name << " -> " << positionOf(global.position)
-			   << "\n";
+			os << "    " << mangled_name << " " << global.name << " -> "
+			   << positionOf(global.position) << "\n";
 		os << "}\n";
 	}
 

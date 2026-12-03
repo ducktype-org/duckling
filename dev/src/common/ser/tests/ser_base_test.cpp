@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file ser_base_test.cpp
  *
@@ -12,10 +18,10 @@
  */
 
 #include <base/collections/dynamic_bitset.hpp>
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/collections/optional.hpp>
 #include <base/collections/stable_container.hpp>
-#include <base/collections/hashmap.hpp>
 #include <base/extend_cpp/strongly_typed_int.hpp>
 #include <base/misc/raw_view.hpp>
 #include <base/misc/shared_view.hpp>

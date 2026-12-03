@@ -473,7 +473,8 @@ private:
 			"Dump should show a global with its name and position"
 		);
 		assertTrue(
-			contains(dump, "_Gno_pos no_pos -> <unknown>"), "Dump should mark a global without position"
+			contains(dump, "_Gno_pos no_pos -> <unknown>"),
+			"Dump should mark a global without position"
 		);
 
 		// An empty DebugInfo says so instead of printing bare zeroes.
