@@ -92,7 +92,7 @@ namespace compiler::tsh {
 				    && unlocked->getElementKind() != pst::ElementKind::Class)
 					continue;
 
-				const auto declaration = ctx.query<helios::QuerySymbolOfSTMT>(
+				const auto declaration = ctx.query<helios::QuerySymbolFromPST>(
 												{ unlocked.dynamicCast<pst::Stmt>().value() }
 				)
 				                             .valueOrThrow();
