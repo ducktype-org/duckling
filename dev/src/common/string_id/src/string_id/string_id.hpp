@@ -248,6 +248,6 @@ namespace base {
 namespace std {
 	template<>
 	struct hash<base::StrID> final {
-		usize operator()(const base::StrID& x) const { return x.id.asInt(); }
+		usize operator()(const base::StrID& x) const noexcept { return x.id.asInt(); }
 	};
 }

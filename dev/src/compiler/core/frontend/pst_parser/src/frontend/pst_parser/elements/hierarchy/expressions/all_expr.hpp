@@ -6,7 +6,8 @@
 
 #pragma once
 
-#include "access.hpp"               // IWYU pragma: export
+#include "access_expr.hpp"          // IWYU pragma: export
+#include "array_literal.hpp"        // IWYU pragma: export
 #include "assignment.hpp"           // IWYU pragma: export
 #include "atom.hpp"                 // IWYU pragma: export
 #include "binary_operator.hpp"      // IWYU pragma: export
@@ -31,6 +32,5 @@
 #include "round_expr.hpp"           // IWYU pragma: export
 #include "string_value.hpp"         // IWYU pragma: export
 #include "suffix_operator.hpp"      // IWYU pragma: export
-#include "template_specifier.hpp"   // IWYU pragma: export
 #include "ternary.hpp"              // IWYU pragma: export
 #include "unit_expr.hpp"            // IWYU pragma: export

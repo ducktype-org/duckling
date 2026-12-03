@@ -7,9 +7,11 @@
 #include <driver/repl_utils/repl_statement_helpers.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
-#include <frontend/pst_parser/utility.hpp>
+#include <frontend/module_tree/script_module_tree.hpp>
+#include <frontend/pst_parser/repl_utils/extractors.hpp>
 #include <helios/mangler/mangler.hpp>
 
+#include <query_framework/entry/query_entry_point.hpp>
 #include <query_framework/entry/with_context_do.hpp>
 #include <tester/tester.hpp>
 
@@ -263,23 +265,34 @@ private:
 	}
 
 	void testCreateSyntheticChainedStatementModule() {
-		auto first_ref = repl::createSyntheticChainedStatementModule("1 + 2;", {}, 7, "repl_");
+		auto session_id = repl::ReplSessionID::next();
+		auto first_ref
+			= repl::createSyntheticChainedStatementModule("1 + 2;", {}, 7, "repl_", session_id);
 		assertTrue(first_ref->isReplModule(), "Chained module should be marked as a REPL module");
-		ASSERT_EQUAL("repl_7", first_ref->getName().strView());
+		ASSERT_EQUAL(
+			"repl_" + std::to_string(session_id.asInt()) + "_7", first_ref->getName().strView()
+		);
 		ASSERT_NO_VALUE(
-			first_ref->getReplModuleParent(), "First chained module should not have REPL parent"
+			query::entryPoint<frontend::QueryParentModule>(first_ref->getModuleID()),
+			"First chained module should not have REPL parent"
 		);
 		assertTrue(first_ref->hasMainSourceFile(), "Chained module should have main source file");
 
 		auto second_ref = repl::createSyntheticChainedStatementModule(
-			"3 + 4;", first_ref->getModuleID(), 8, "script_"
+			"3 + 4;", first_ref->getModuleID(), 8, "script_", session_id
 		);
 		assertTrue(second_ref->isReplModule(), "Second module should be marked as a REPL module");
-		ASSERT_EQUAL("script_8", second_ref->getName().strView());
-		ASSERT_HAS_VALUE(
-			second_ref->getReplModuleParent(), "Second chained module should have REPL parent"
+		ASSERT_EQUAL(
+			"script_" + std::to_string(session_id.asInt()) + "_8", second_ref->getName().strView()
 		);
-		ASSERT_EQUAL(second_ref->getReplModuleParent().value(), first_ref->getModuleID());
+		ASSERT_HAS_VALUE(
+			query::entryPoint<frontend::QueryParentModule>(second_ref->getModuleID()),
+			"Second chained module should have REPL parent"
+		);
+		ASSERT_EQUAL(
+			query::entryPoint<frontend::QueryParentModule>(second_ref->getModuleID()).value(),
+			first_ref->getModuleID()
+		);
 	}
 
 	void testGetStatementModuleName() {

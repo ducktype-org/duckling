@@ -19,10 +19,9 @@ namespace pst::expr {
 
 	protected:
 		NAMED_CHILD(keyword, KeywordWrapper);
-		NAMED_CHILD_OPT(template_specifier, ExprElement);
 
 	public:
-		KeywordLiteral(const LangParserState& state): ExprElement(state, 300) {}
+		explicit KeywordLiteral(LangElementConstructionData state): ExprElement(state, 300) {}
 
 		static MBox<ExprElement> parse(LangParserState& state);
 

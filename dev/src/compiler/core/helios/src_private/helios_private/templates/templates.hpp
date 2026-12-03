@@ -7,8 +7,8 @@
 #pragma once
 
 #include <ctv/ctv.hpp>
-#include <frontend/pst_parser/access.hpp>
-#include <frontend/pst_parser/lang_parser_element.hpp>
+#include <frontend/pst_parser/access/access_pst.hpp>
+#include <frontend/pst_parser/base_element/lang_parser_element.hpp>
 #include <helios/symbols/symbol_id.hpp>
 
 #include <query_framework/query_int.hpp>
@@ -54,7 +54,7 @@ namespace compiler::helios::templates {
 	 * This will be passed to PST root as additional root data in type-opaque way, so other helios
 	 * code can retrieve it when needed.
 	 *
-	 * @TODO: #3071 link this to the proper custom root element, like pst::BakedTemplateRoot or
+	 * @TODO: #3892 link this to the proper custom root element, like pst::BakedTemplateRoot or
 	 * something like that.
 	 */
 	struct TemplateBakePSTLinkedData final {
@@ -62,9 +62,9 @@ namespace compiler::helios::templates {
 
 		struct PostponedData final {
 			/**
-			 * @brief The baked symbol ID of the template.
+			 * @brief The template symbol ID the template was baked from.
 			 */
-			SymID baked_symbol;
+			SymID unbaked_template_symbol;
 
 			/**
 			 * @brief The symbols for the template arguments.
@@ -103,13 +103,26 @@ namespace compiler::helios::templates {
 	DECLARE_QUERY(QueryBakeTemplateSymID, TemplateBakeKey, query::QResult<SymID>, ({}));
 
 	/**
+	 * @brief The bake data of @p element, if it is the inner statement of a baked template, i.e.
+	 * the declaration of a template instance.
+	 * @note Only reads the data stored by QueryBakeTemplateSymID in the PST parent of @p element,
+	 * it is not a step of the bake process.
+	 *
+	 * @TODO: #3892 revisit it, the baked PST still contains the `TemplateStmt` wrapping the
+	 * instance, so the bake data is found through it instead of a dedicated template root element.
+	 */
+	base::Optional<TemplateBakePSTLinkedData::PostponedData> getTemplateInstanceData(
+		query::Context& ctx, pst::Access<pst::LangElement> element
+	);
+
+	/**
 	 * @brief Signature for a template declaration.
 	 * @TODO: #3112 unify this structure with the ones used in function call processing
 	 */
 	struct TemplateDeclarationSignature final {
 		struct Parameter final {
-			base::StrID       name;
-			tsh::SymbolType<> type;
+			base::StrID      name;
+			tsh::ValueType<> type;
 
 			// Not yet supported:
 			// base::Optional<ctv::CompileTimeValue> default_value;

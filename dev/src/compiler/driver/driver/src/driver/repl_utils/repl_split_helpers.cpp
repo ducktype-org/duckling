@@ -6,6 +6,8 @@
 
 #include "repl_split_helpers.hpp"
 
+#include "repl_statement_helpers.hpp"
+
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/module_tree_builder.hpp>
 #include <frontend/module_tree/queries.hpp>
@@ -40,22 +42,28 @@ namespace compiler::repl {
 		return extractStatementSources(ctx, *root);
 	}
 
-	/**
-	 * @brief Create a minimal ephemeral REPL module for statement splitting.
-	 *
-	 * Marked as a REPL module (no parent) so that SourceFile::getPST() selects
-	 * PSTType::Script, guaranteeing ordered top-level statement parsing.
-	 * The returned Ref must stay alive for the duration of any query over the module.
-	 *
-	 * @note: This is similar to createReplModule, but without parent and history.
-	 */
-	static base::Ref<frontend::ModuleTree> createProbeReplModule(std::string_view input) {
-		auto builder = frontend::ModuleTreeBuilder::create();
-		builder->setPackageID(base::StrID("repl_session"));
-		builder->setMainSourceFile(fs::FileManager::createRandomVirtualFile(input));
-		builder->setName(base::StrID("repl_probe"));
-		builder->setReplModule(frontend::ReplData{});
-		return builder->finalize();
+	namespace {
+		/**
+		 * @brief Create a minimal ephemeral REPL module for statement splitting.
+		 *
+		 * Marked as a REPL module (no parent) so that SourceFile::getPST() selects
+		 * PSTType::Script, guaranteeing ordered top-level statement parsing.
+		 * The returned Ref must stay alive for the duration of any query over the module.
+		 *
+		 * @note: This is similar to createReplModule, but without parent and history.
+		 */
+		base::Ref<frontend::ModuleTree> createProbeReplModule(std::string_view input) {
+			// @TODO: #2762 build the probe below a script module node, inside a package (a
+			// synthetic one if needed), instead of as a root module of a fake package.
+			auto builder = frontend::SyntheticReplChainModuleTreeBuilder::create();
+			builder->setPackageID(base::StrID("repl_session"));
+			builder->setSyntheticSourceFile(fs::FileManager::createRandomVirtualFile(input));
+			builder->setName(base::StrID(
+				base::strConcat("repl_probe_", std::to_string(ReplSessionID::next().asInt()))
+			));
+
+			return builder->finalize();
+		}
 	}
 
 	std::expected<std::vector<std::string>, std::string> splitInputIntoStatements(
@@ -73,11 +81,7 @@ namespace compiler::repl {
 			std::cout << "\n\n";
 		}
 
-		if (pst->getLogger()->bad()) {
-			std::cerr << "Parse errors:\n";
-			pst->getLogger()->dumpLog(false, std::cerr);
-			return std::unexpected(std::string("Parse error"));
-		}
+		if (pst->getLogger()->bad()) return std::unexpected(std::string("Parse error"));
 
 		auto root = pst->getRootElement().unlock(ctx);
 		return extractStatementSources(ctx, *root);

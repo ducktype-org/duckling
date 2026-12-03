@@ -17,29 +17,61 @@
 #include <helios/symbols/symbol_id.hpp>
 
 #include <base/extend_cpp/flag.hpp>
+#include <base/extend_cpp/stringifyable_enum.hpp>
 #include <base/types/bit256.hpp>
 
 #include <hashing/hash.hpp>
 
+#include <algorithm>
+#include <cstdint>
+#include <string>
+
+// There used to be "Identifiable" category, but it is now replaced with "Local" and "Global"
+// Maybe in the future we want to bring back "Identifiable" and make a struct to keep more
+// information
+/**
+ * @brief Primary category describes source of the value.
+ */
+MAKE_STRINGIFYABLE_ENUM(compiler::tsh, uint8_t, PrimaryCategory,
+	/// Product of expression evaluation. An owned rvalue.
+	Temporary,
+	/// A local variable. An owned lvalue.
+	Local,
+	/// A global variable. A non-owned lvalue.
+	Global,
+	/// A value written explicitly in the code. A non-owned rvalue.
+	Literal,
+	/// A location reached by dereferencing a pointer/reference/box. A non-owned lvalue. It may be
+	/// read or assigned to, but not moved out of, because this expression does not own the pointee.
+	Dereferenced
+)
+
+/**
+ * @brief Whether a place may be written to.
+ *
+ * It is a property of a place, not of a type. A declaration gives it to the place of its symbol
+ * (`let`, `const` and the `self` of a method that is not `mut` are Immutable) and every expression
+ * that denotes a place carries it in its ValueCategory.
+ */
+MAKE_STRINGIFYABLE_ENUM(compiler::tsh, uint8_t, PlaceAccess,
+	Mutable,
+	Immutable
+)
+
 namespace compiler::tsh {
-	// There used to be "Identifiable" category, but it is now replaced with "Local" and "Global"
-	// Maybe in the future we want to bring back "Identifiable" and make a struct to keep more
-	// information
 	/**
-	 * Primary category describes source of the value.
+	 * @brief Combines two `PlaceAccess`es. Used when accessing a component of a place, like a class
+	 * field or an element of an array. The component may be written to only if both the whole place
+	 * and the component may be.
 	 */
-	enum class PrimaryCategory {
-		Temporary,    /**< Product of expression evaluation. An owned rvalue. */
-		Local,        /**< A local variable. An owned lvalue. */
-		Global,       /**< A global variable. A non-owned lvalue. */
-		Literal,      /**< A value written explicitly in the code. A non-owned rvalue. */
-		Dereferenced, /**< A location reached by dereferencing a pointer/reference/box. A non-owned
-		                   lvalue. It may be read or assigned to, but not moved out of, because this
-		                   expression does not own the pointee. */
-	};
+	[[nodiscard]]
+	constexpr PlaceAccess combinePlaceAccess(const PlaceAccess owner, const PlaceAccess part) {
+		return std::max(owner, part);
+	}
 
 	/**
-	 * @brief Get the primary category of a symbol: either Local or Global.
+	 * @brief Get the primary category of a symbol: Local or Global, or Literal for a function (its
+	 * address).
 	 * @param ctx The query context, needed to distinguish local variables from global ones.
 	 * @param symbol The symbol in question.
 	 * @return The symbol's primary category.
@@ -78,6 +110,7 @@ namespace compiler::tsh {
 	 * @brief Describes properties of a value that are independent of its type. Like:
 	 * - Where it came from - PrimaryCategory
 	 * - What may/must be done with it - ValueSemantics.
+	 * - Whether the place it denotes may be written to - PlaceAccess.
 	 */
 	class ValueCategory {
 		using enum ValueSemanticsOptions;
@@ -99,13 +132,15 @@ namespace compiler::tsh {
 		 * is used, others may be redundant.
 		 */
 		ValueSemantics force_semantic{};
+		/**
+		 * Whether the place with this ValueCategory may be written to.
+		 */
+		PlaceAccess place_access{ PlaceAccess::Mutable };
 
 	public:
 		// It is not obvious what the default value category should be,
 		// so the default constructor is disabled.
 		ValueCategory() = delete;
-
-		ValueCategory(const ValueCategory&) = default;
 
 		explicit ValueCategory(const PrimaryCategory&);
 
@@ -118,16 +153,32 @@ namespace compiler::tsh {
 
 		[[nodiscard]]
 		ValueCategory withForceSemantics(const ValueSemantics new_force_semantic) const {
-			return { category, is_pure, allows_semantic, new_force_semantic };
+			ValueCategory copy  = *this;
+			copy.force_semantic = new_force_semantic;
+			return copy;
 		}
 
 		[[nodiscard]]
 		ValueCategory withDisabled(ValueSemantics disabled) const {
-			auto allows_semantic_copy = allows_semantic;
-			allows_semantic_copy -= disabled;
-			auto force_semantic_copy = force_semantic;
-			force_semantic_copy -= disabled;
-			return { category, is_pure, allows_semantic_copy, force_semantic_copy };
+			ValueCategory copy = *this;
+			copy.allows_semantic -= disabled;
+			copy.force_semantic -= disabled;
+			return copy;
+		}
+
+		[[nodiscard]]
+		ValueCategory withPlaceAccess(const PlaceAccess new_place_access) const {
+			ValueCategory copy = *this;
+			copy.place_access  = new_place_access;
+			return copy;
+		}
+
+		/**
+		 * A simple getter for place_access.
+		 */
+		[[nodiscard]]
+		PlaceAccess getPlaceAccess() const {
+			return place_access;
 		}
 
 		/**
@@ -214,10 +265,15 @@ namespace compiler::tsh {
 
 		auto operator<=>(const ValueCategory& other) const = default;
 
+		/**
+		 * @brief A human readable description of the value category.
+		 */
+		[[nodiscard]] std::string toString() const;
+
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {
 			return hashing::justHash<hashing::SHA256>(
-				category, is_pure, allows_semantic, force_semantic
+				category, is_pure, allows_semantic, force_semantic, place_access
 			);
 		}
 

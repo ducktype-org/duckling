@@ -6,8 +6,9 @@
 
 #include "for.hpp"
 
-#include <frontend/pst_parser/access.hpp>
+#include <frontend/pst_parser/access/access_pst.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
+#include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_any_statement.hpp>
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/elements/stmt.hpp>
 #include <helios/hout/origin.hpp>
@@ -15,8 +16,8 @@
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/kind.hpp>
 #include <helios/tsh/queries/types.hpp>
-#include <helios/tsh/symbol_type.hpp>
 #include <helios/tsh/value_category.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/hout_creation/definition_generation/length_methods.hpp>
 #include <helios_private/hout_creation/expressions/coercions/coercions.hpp>
@@ -41,22 +42,15 @@ namespace compiler::helios::desugaring {
 			code::ElementOrigin iterator_origin;
 
 			// Iterable info.
-			tsh::SymbolType<> iterable_type;
-			bool              collection_is_l_value;
-			Box<code::Expr>   iterable_hout;
+			tsh::ValueType<> iterable_type;
+			bool             collection_is_l_value;
+			Box<code::Expr>  iterable_hout;
 		};
 
-		tsh::SymbolType<> getI64(query::Context& ctx) {
-			return tsh::SymbolType<>::withDefaults(
+		tsh::ValueType<> getI64(query::Context& ctx) {
+			return tsh::ValueType<>::direct(
 				tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
 			);
-		}
-
-		tsh::SymbolType<> getConstI64(query::Context& ctx) {
-			return tsh::SymbolType<>::withDefaults(
-					   tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
-			)
-			    .withMutability(tsh::Mutability::Immutable);
 		}
 
 		base::Optional<ForDesugarCtx> buildForDesugarCtx(
@@ -67,19 +61,19 @@ namespace compiler::helios::desugaring {
 			auto iterable_hout_res = ctx.query<QueryHoutOfExpr>({ iterable_pst->getExpr() });
 			if (iterable_hout_res->hasFailed()) return {};
 
-			Box<code::Expr>   iterable_hout = iterable_hout_res->valueOrThrow()->clone();
-			tsh::SymbolType<> iterable_type = iterable_hout->expression_type.getSymbolType();
-			tsh::Kind         kind          = iterable_type.getType().getKind();
-			bool              iterable_is_r_value
+			Box<code::Expr>  iterable_hout = iterable_hout_res->valueOrThrow()->clone();
+			tsh::ValueType<> iterable_type = iterable_hout->expression_type.getValueType();
+			tsh::Kind        kind          = iterable_type.getType().getKind();
+			bool             iterable_is_r_value
 				= not iterable_hout->expression_type.getValueCategory().canBeAssignedTo();
 
 			if (kind != tsh::Kind::StaticArray) {
-				ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
+				ctx.log<dia::NotYetImplementedCodeError>(
 					base::strConcat(
-						"`for` statements for non-array type: ", iterable_type.toString()
+						"`for` statements for non-array type: ", iterable_type.sourceTypeName(ctx)
 					),
 					code::pstOrigin(iterable_pst).getSourcePosition(ctx)
-				));
+				);
 				return {};
 			}
 
@@ -131,9 +125,7 @@ namespace compiler::helios::desugaring {
 				std::move(length_args)
 			);
 
-			return makeBox<code::VariableStmt>(
-				gen, std::move(len_expr), getConstI64(ctx.ctx), len_sym
-			);
+			return makeBox<code::VariableStmt>(gen, std::move(len_expr), getI64(ctx.ctx), len_sym);
 		}
 
 		// __idx < __len
@@ -156,7 +148,7 @@ namespace compiler::helios::desugaring {
 			Box<code::Expr>      collection_next_use,
 			SymID                idx_sym,
 			SymID                iter_sym,
-			tsh::SymbolType<>    iter_type,
+			tsh::ValueType<>     iter_type,
 			const BodyProcessor& process_body
 		) {
 			const auto gen = code::generatedOrigin();
@@ -177,27 +169,26 @@ namespace compiler::helios::desugaring {
 				= makeBox<code::IndexExpr>(ctx.ctx, gen, std::move(base_expr), idx_ref());
 
 			auto iter_pst_pos     = ctx.stmt->getIterable().unlock(ctx.ctx)->getStablePosition();
-			auto element_sym_type = raw_element->expression_type.getSymbolType();
-			auto element_expr     = coerceFromBox(
+			auto element_sym_type = raw_element->expression_type.getValueType();
+			auto element_expr     = coercions::coerceFromBox(
                 ctx.ctx,
                 std::move(raw_element),
                 iter_type,
                 iter_pst_pos,
                 {},
-                CoercionErrorOverrides{
-						.incompatible_types =
-                        [&](query::Context& error_ctx) {
-                            error_ctx.logInt(makeBox<dia::PlaceholderError>(
-                                base::strConcat(
-                                    "Cannot coerce collection element type '",
-                                    element_sym_type.toString(),
-                                    "' to iterator type '",
-                                    iter_type.toString(),
-                                    "'."
-                                ),
-                                iter_pst_pos
-                            ));
-                        },
+                coercions::CoercionErrorOverrides{
+						.incompatible_types = [&] -> Box<dia::MessageBase> {
+                        return makeBox<dia::PlaceholderError>(
+                            base::strConcat(
+                                "Cannot coerce collection element type '",
+                                element_sym_type.sourceTypeName(ctx.ctx),
+                                "' to iterator type '",
+                                iter_type.sourceTypeName(ctx.ctx),
+                                "'."
+                            ),
+                            iter_pst_pos
+                        );
+                    },
                 }
             );
 			if (element_expr.hasFailed()) return {};
@@ -213,8 +204,14 @@ namespace compiler::helios::desugaring {
 			auto user_body = process_body(ctx.stmt->getBody());
 			for (auto& s: user_body.statements) body.statements.emplace_back(std::move(s));
 
-			// @TODO: #2465 When adding `continue` etc. remember to not jump over the increment line.
-			// __idx = __idx + 1;
+			return body;
+		}
+
+		// __idx = __idx + 1; this runs after the body and on continue.
+		Box<code::Stmt> buildForStep(const ForDesugarCtx& ctx, SymID idx_sym) {
+			const auto gen = code::generatedOrigin();
+			auto idx_ref   = [&] { return makeBox<code::IdentifierExpr>(ctx.ctx, gen, idx_sym); };
+
 			auto one = makeBox<code::LiteralNumericExpr>(
 				ctx.ctx,
 				gen,
@@ -223,22 +220,20 @@ namespace compiler::helios::desugaring {
 				)
 					.value()
 			);
-			body.statements.emplace_back(makeBox<code::AssignmentStmt>(
+			return makeBox<code::AssignmentStmt>(
 				gen,
 				idx_ref(),
 				makeBox<code::BinaryOperatorExpr>(
 					ctx.ctx, gen, code::BuiltinBinary::IntegerAdd, idx_ref(), std::move(one)
 				)
-			));
-
-			return body;
+			);
 		}
 	}
 
 	ForGeneratedSymbols getForGeneratedSymbols(query::Context& ctx, pst::Access<pst::For> stmt) {
 		ScopeID for_scope = ctx.query<QueryPrimaryCodeScopeFor>({ stmt });
 
-		auto get_generated_local = [&](base::StrID role, tsh::SymbolType<> type) {
+		auto get_generated_local = [&](base::StrID role, tsh::SymbolType type) {
 			// No discriminator in the name: it is part of the query key, so anything derived from
 			// the loop (scope id, position, hash) would differ per compilation or move on edits.
 			auto name = role;
@@ -258,13 +253,16 @@ namespace compiler::helios::desugaring {
 		return {
 			.iterator
 			= ctx.query<QuerySymbolOfSTMT>({ stmt->getIteratorIdentifier() }).valueOrThrow(),
-			.index  = get_generated_local(base::StrID("__index"), getI64(ctx)),
-			.length = get_generated_local(base::StrID("__len"), getConstI64(ctx)),
+			.index = get_generated_local(base::StrID("__index"), tsh::SymbolType::var(getI64(ctx))),
+			.length = get_generated_local(base::StrID("__len"), tsh::SymbolType::let(getI64(ctx))),
 		};
 	}
 
 	base::Optional<code::BlockStmt> desugarFor(
-		query::Context& ctx, pst::Access<pst::For> stmt, const BodyProcessor& process_body
+		query::Context&       ctx,
+		pst::Access<pst::For> stmt,
+		base::Optional<SymID> control_flow_id,
+		const BodyProcessor&  process_body
 	) {
 		auto gen     = code::generatedOrigin();
 		auto ctx_opt = buildForDesugarCtx(ctx, stmt);
@@ -273,8 +271,8 @@ namespace compiler::helios::desugaring {
 
 		// Get the needed symbols.
 		ForGeneratedSymbols symbols = getForGeneratedSymbols(ctx, stmt);
-		tsh::SymbolType<>   iter_type
-			= ctx.query<QueryTypeOfSymbol>(symbols.iterator)->valueOrThrow();
+		tsh::ValueType<>    iter_type
+			= ctx.query<QueryTypeOfSymbol>(symbols.iterator)->valueOrThrow().getValueType();
 
 		Box<code::Expr> reusable_inner = [&]() -> Box<code::Expr> {
 			if (for_ctx.collection_is_l_value)
@@ -300,7 +298,7 @@ namespace compiler::helios::desugaring {
 
 		// Desugar the loop.
 		// var __index : i64 = 0i64;
-		// var __len: const i64 = <constant> / len <iterable_reusable>;
+		// let __len: i64 = <constant> / len <iterable_reusable>;
 		// while(__idx < __len) {
 		// 		let <iter> = <iterable_reusable>[__idx];
 		// 		<body>;
@@ -316,7 +314,10 @@ namespace compiler::helios::desugaring {
 		outer.statements.emplace_back(makeBox<code::WhileStmt>(
 			for_ctx.loop_origin,
 			buildCondition(for_ctx, symbols.index, symbols.length),
-			std::move(while_body.value())
+			std::move(while_body.value()),
+			control_flow_id,
+			code::ControlFlowKind::For,
+			buildForStep(for_ctx, symbols.index)
 		));
 
 		// Emit it in a block so variable names don't collide if two fors are in the same

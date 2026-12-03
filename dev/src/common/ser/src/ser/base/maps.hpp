@@ -2,20 +2,19 @@
 
 /**
  * @file
- * @brief base::Map, base::HashMap, base::VectorMap, base::StableHashMap
+ * @brief base::Map, base::VectorMap, base::HashMap
  * @details Three shapes, three reasons.
  *
- *   MapWrapper<C>     base::Map and base::HashMap are this over std::map and
- *                     std::unordered_map. It IS its container - public inheritance, no
- *                     data of its own - so the adapter casts to the base and hands the
- *                     work to the std adapter. Same bytes, same schema: a base::Map stream
- *                     reads into a std::map and back.
+ *   MapWrapper<C>     base::Map is this over std::map. It IS its container - public
+ *                     inheritance, no data of its own - so the adapter casts to the base and
+ *                     hands the work to the std adapter. Same bytes, same schema: a base::Map
+ *                     stream reads into a std::map and back.
  *   VectorMap         a vector of Optional slots indexed by the key, so the key is never
  *                     in the stream. Written densely, so empty slots at the end survive the
  *                     round-trip - but not canonically: erase() resets a slot without
  *                     shrinking the vector, so a map that once held key 5 writes six slots
  *                     where an equal map built without it writes one.
- *   StableHashMap     length prefix, then each key followed by its value - the same format
+ *   HashMap           length prefix, then each key followed by its value - the same format
  *                     as std::map, so the same schema, and a stream really does move
  *                     between them. The bucket layout is rebuilt on read, which is what
  *                     makes that true.
@@ -26,7 +25,7 @@
  */
 
 #include <base/collections/maps.hpp>
-#include <base/collections/stable_hashmap.hpp>
+#include <base/collections/hashmap.hpp>
 
 #include <ser/base/optional.hpp>
 #include <ser/concepts.hpp>
@@ -48,7 +47,7 @@
 
 namespace ser {
 
-	/** @brief MapWrapper: base::Map, base::HashMap */
+	/** @brief MapWrapper: base::Map */
 
 	template<class ContainerType>
 	struct MinSerializedSize<::base::MapWrapper<ContainerType>> {
@@ -148,10 +147,10 @@ namespace ser {
 		}
 	};
 
-	/** @brief StableHashMap */
+	/** @brief HashMap */
 
 	template<class KEY_T, class DATA_T, class HASH_T, ::u64 BLOCK>
-	struct MinSerializedSize<::base::StableHashMap<KEY_T, DATA_T, HASH_T, BLOCK>> {
+	struct MinSerializedSize<::base::HashMap<KEY_T, DATA_T, HASH_T, BLOCK>> {
 		static constexpr ::std::size_t VALUE = sizeof(internal::LengthType);
 	};
 
@@ -160,7 +159,7 @@ namespace ser {
 	 * hash functor and the allocator block size are not in the stream and are not hashed.
 	 */
 	template<class KEY_T, class DATA_T, class HASH_T, ::u64 BLOCK>
-	struct Schema<::base::StableHashMap<KEY_T, DATA_T, HASH_T, BLOCK>> {
+	struct Schema<::base::HashMap<KEY_T, DATA_T, HASH_T, BLOCK>> {
 		template<class Mode, class Seen>
 		static consteval ::std::uint64_t mix(::std::uint64_t h) {
 			return internal::schemaMap<Mode, Seen, KEY_T, DATA_T>(h);
@@ -168,10 +167,10 @@ namespace ser {
 	};
 
 	template<class KEY_T, class DATA_T, class HASH_T, ::u64 BLOCK>
-	struct Serializer<::base::StableHashMap<KEY_T, DATA_T, HASH_T, BLOCK>> {
-		using Shm = ::base::StableHashMap<KEY_T, DATA_T, HASH_T, BLOCK>;
+	struct Serializer<::base::HashMap<KEY_T, DATA_T, HASH_T, BLOCK>> {
+		using Hm = ::base::HashMap<KEY_T, DATA_T, HASH_T, BLOCK>;
 
-		static constexpr Errc write(Writer auto& ar, const Shm& m) {
+		static constexpr Errc write(Writer auto& ar, const Hm& m) {
 			if (const auto c = internal::writeLength<::std::pair<KEY_T, DATA_T>>(ar, m.size());
 			    c != Errc::Ok)
 				return c;
@@ -188,7 +187,7 @@ namespace ser {
 		 * @brief maybePut takes both by value, so there is no fill path and the key and the
 		 * value have to be movable - the same constraint the std map adapter carries.
 		 */
-		static constexpr Errc read(Reader auto& ar, Shm& m)
+		static constexpr Errc read(Reader auto& ar, Hm& m)
 			requires(internal::BUILDABLE_V<KEY_T> && internal::BUILDABLE_V<DATA_T>) {
 			::std::size_t n = 0;
 			if (const auto c = internal::readLength<::std::pair<KEY_T, DATA_T>>(ar, n);

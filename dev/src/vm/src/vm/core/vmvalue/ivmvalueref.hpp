@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/collections/optional.hpp>
 #include <base/comptime/type_traits.hpp>
@@ -141,7 +142,7 @@ namespace vm {
 		};
 
 		struct Variant final {
-			u64                    type_tag = 0;
+			u64                    alternative_index = 0;
 			SharedBox<IVMValueRef> referenced;
 		};
 

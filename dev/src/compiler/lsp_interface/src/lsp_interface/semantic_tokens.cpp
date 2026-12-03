@@ -10,15 +10,15 @@
  * semantic tokens in JSON format.
  */
 #include <frontend/module_tree/queries.hpp>
-#include <frontend/pst_parser/access.hpp>
-#include <frontend/pst_parser/element_kind.hpp>
+#include <frontend/pst_parser/access/access_pst.hpp>
+#include <frontend/pst_parser/elements/common/element_kind.hpp>
 #include <frontend/pst_parser/elements/hierarchy/class_elements/all_class_elements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/assignment.hpp>
 #include <frontend/pst_parser/elements/hierarchy/lists/selector_list.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/all_statements.hpp>
-#include <frontend/pst_parser/pst_visitor.hpp>
+#include <frontend/pst_parser/visitors/pst_visitor.hpp>
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/origin.hpp>
 #include <helios/hout/visitors.hpp>
@@ -269,8 +269,8 @@ namespace lsp {
 				auto qresult
 					= ctx.query<compiler::helios::QueryTypeOfSymbol>({ symbol.valueOrPanic() });
 				if (qresult->hasFailed()) return;
-				auto symbol_type = qresult->valueOrPanic();
-				if (symbol_type.getType().getKind() == compiler::tsh::Kind::Meta)
+				auto value_type = qresult->valueOrPanic().getValueType();
+				if (value_type.getType().getKind() == compiler::tsh::Kind::Meta)
 					token_type = StandardTokenType::Type;
 			});
 			out(elem->getName().illegalAccess().value()->getSourcePosition().illegalAccess(),
@@ -365,8 +365,8 @@ namespace lsp {
 			case SymbolKind::Const: {
 				auto qresult = query::entryPoint<QueryTypeOfSymbol>({ elem.symbol });
 				if (qresult->hasValue()) {
-					auto symbol_type = qresult->valueOrPanic();
-					if (symbol_type.getType().getKind() == compiler::tsh::Kind::Meta) {
+					auto value_type = qresult->valueOrPanic().getValueType();
+					if (value_type.getType().getKind() == compiler::tsh::Kind::Meta) {
 						out(position, StandardTokenType::Type);
 						return;
 					}
@@ -411,6 +411,11 @@ namespace lsp {
 
 		void visitVariantTypeConstructorExpr(const code::VariantTypeConstructorExpr& elem) override {
 			for (const auto& arg: elem.subtypes) arg->acceptVisitor(*this);
+		}
+
+		void visitOptionalTypeConstructorExpr(const code::OptionalTypeConstructorExpr& elem
+		) override {
+			elem.value_type->acceptVisitor(*this);
 		}
 
 		void visitCallExpr(const code::CallExpr& elem) override {

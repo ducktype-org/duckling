@@ -15,7 +15,7 @@
 #include <base/collections/maps.hpp>
 #include <base/collections/optional.hpp>
 #include <base/collections/stable_container.hpp>
-#include <base/collections/stable_hashmap.hpp>
+#include <base/collections/hashmap.hpp>
 #include <base/extend_cpp/strongly_typed_int.hpp>
 #include <base/misc/raw_view.hpp>
 #include <base/misc/shared_view.hpp>
@@ -238,10 +238,11 @@ private:
 	}
 
 	/**
-	 * @brief The four map shapes.
+	 * @brief The three map shapes.
 	 *
-	 * VectorMap and StableHashMap are read in place because neither is movable in the way
-	 * ser::read needs; that is the supported shape for them and this pins it.
+	 * VectorMap is read in place because it is not movable in the way ser::read needs; that is
+	 * the supported shape for it and this pins it. HashMap goes both ways: by value, and in
+	 * place.
 	 */
 	void maps() {
 		base::Map<std::string, i32> ordered;
@@ -251,10 +252,6 @@ private:
 		ASSERT_EQUAL(usize{ 2 }, ordered_back.size());
 		ASSERT_EQUAL(i32{ 1 }, ordered_back["a"]);
 		ASSERT_EQUAL(i32{ 2 }, ordered_back["b"]);
-
-		base::HashMap<i32, i32> hashed;
-		hashed.put(3, 4);
-		ASSERT_EQUAL(i32{ 4 }, roundTrip(hashed)[3]);
 
 		// A hole in the middle and a used slot after it: the dense format is what keeps
 		// the indices meaning the same thing on the other side.
@@ -289,14 +286,18 @@ private:
 		for (const auto& slot: partial) values += slot.has_value() ? 1 : 0;
 		ASSERT_EQUAL(usize{ 0 }, values);
 
-		base::StableHashMap<i32, std::string> stable;
-		stable.put(1, "one");
-		stable.put(2, "two");
-		base::StableHashMap<i32, std::string> stable_back;
-		readInPlace(bytesOf(stable), stable_back);
-		ASSERT_EQUAL(usize{ 2 }, stable_back.size());
-		ASSERT_EQUAL(std::string("one"), *stable_back.atMaybe(1).value());
-		ASSERT_EQUAL(std::string("two"), *stable_back.atMaybe(2).value());
+		base::HashMap<i32, std::string> hashed;
+		hashed.put(1, "one");
+		hashed.put(2, "two");
+		base::HashMap<i32, std::string> hashed_back;
+		readInPlace(bytesOf(hashed), hashed_back);
+		ASSERT_EQUAL(usize{ 2 }, hashed_back.size());
+		ASSERT_EQUAL(std::string("one"), hashed_back.at(1));
+		ASSERT_EQUAL(std::string("two"), hashed_back.at(2));
+
+		const auto hashed_by_value = roundTrip(hashed);
+		ASSERT_EQUAL(usize{ 2 }, hashed_by_value.size());
+		ASSERT_EQUAL(std::string("one"), hashed_by_value.at(1));
 	}
 
 	/**
@@ -408,7 +409,7 @@ private:
 			ser::schemaHash<base::Map<i32, i32>>() == ser::schemaHash<std::map<i32, i32>>()
 		);
 		static_assert(
-			ser::schemaHash<base::StableHashMap<i32, i32>>() == ser::schemaHash<std::map<i32, i32>>()
+			ser::schemaHash<base::HashMap<i32, i32>>() == ser::schemaHash<std::map<i32, i32>>()
 		);
 		static_assert(
 			ser::schemaHash<base::Optional<u32>>() == ser::schemaHash<std::optional<u32>>()
@@ -511,9 +512,9 @@ private:
 			ser::Errc::Ok,
 			repeated_ar(u64{ 2 }, i32{ 1 }, std::string("a"), i32{ 1 }, std::string("b"))
 		);
-		base::StableHashMap<i32, std::string> stable;
-		ser::In                               repeated_read{ view(repeated) };
-		ASSERT_EQUAL(ser::Errc::InvalidValue, repeated_read(stable));
+		base::HashMap<i32, std::string> hashed;
+		ser::In                         repeated_read{ view(repeated) };
+		ASSERT_EQUAL(ser::Errc::InvalidValue, repeated_read(hashed));
 
 		// A view whose length prefix promises more bytes than the stream holds.
 		ByteBuf  lying;

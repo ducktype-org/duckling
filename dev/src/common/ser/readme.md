@@ -194,7 +194,7 @@ With `#include <ser/base/all.hpp>`:
 | serializes | refused, with a message naming the replacement |
 |---|---|
 | `Optional`, `Box`, `MBox` | `Ref` / `CRef` / `MRef` / `MCRef`, `SharedBox`, `BoxOrCRef` |
-| `Map`, `HashMap`, `VectorMap`, `StableHashMap` | `RawView`, `ModRawView` |
+| `Map`, `HashMap`, `VectorMap` | `RawView`, `ModRawView` |
 | `StableVector`, `OwningView`, `SharedView` | `CheckedOkBad` |
 | `DynamicBitset`, `Bit256` | |
 
@@ -221,7 +221,7 @@ that tells you what to do.
 
 Some pairs are deliberately **interchangeable in the stream**: a `Box<T>` stream reads back
 into a `T`, a `std::vector<T>` into a `StableVector<T>`, a `std::map` into a
-`base::Map` or a `StableHashMap`, a `std::optional` into a `base::Optional`, an
+`base::Map` or a `base::HashMap`, a `std::optional` into a `base::Optional`, an
 `OwningView` into a `SharedView`. Same bytes, same schema hash - the storage is not part of
 the format.
 

@@ -32,14 +32,14 @@ namespace compiler::repl {
 				return "namespace";
 			case helios::SymbolKind::Function:
 				return "function";
+			case helios::SymbolKind::Module:
+				return "module";
 			case helios::SymbolKind::FunctionDeclaration:
 				return "function-decl";
 			case helios::SymbolKind::Const:
 				return "const";
 			case helios::SymbolKind::Class:
 				return "class";
-			case helios::SymbolKind::Alias:
-				return "alias";
 			case helios::SymbolKind::Using:
 				return "using";
 			case helios::SymbolKind::Variable:
@@ -77,8 +77,9 @@ namespace compiler::repl {
 
 			while (true) {
 				modules.emplace_back(current);
-				auto parent = ctx.query<frontend::QueryReplModuleParent>(current);
-				if (!parent.has_value()) break;
+				auto parent = ctx.query<frontend::QueryParentModule>(current);
+				if (!parent.has_value() || !ctx.query<frontend::QueryIsReplModule>(parent.value()))
+					break;
 				current = parent.value();
 			}
 
@@ -115,7 +116,7 @@ namespace compiler::repl {
 		std::string queryTypeDetails(query::Context& ctx, helios::SymID symbol) {
 			auto type = ctx.query<helios::QueryTypeOfSymbol>(symbol);
 			if (type->hasFailed()) return {};
-			return type->valueOrPanic().toString();
+			return type->valueOrPanic().getValueType().toString();
 		}
 
 		/**

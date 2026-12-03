@@ -116,6 +116,9 @@ MAKE_STRINGIFYABLE_ENUM(compiler::lir, u64, Operation,
 	VariantTryProject,
 
 	Call,
+	/** Call through a function pointer: [callee, args...], the signature is in
+	 * `IndirectCallParameters`. */
+	IndirectCall,
 
 	ReturnVoid,
 	ReturnValue,
@@ -139,13 +142,13 @@ MAKE_STRINGIFYABLE_ENUM(compiler::lir, u64, Operation,
 MAKE_STRINGIFYABLE_ENUM(compiler::lir, u32, MetaKind,
 	CreateBox,
 	CreateRef,
-	CreateConst,
 	CreatePtr,
 	CreateManyPtr,
 	CreateCPtr,
 	CreateSlice,
 	CreateTuple,
 	CreateVariant,
+	CreateOptional,
 	Eq,
 	Neq,
 	SizeOf,
@@ -211,11 +214,24 @@ namespace compiler::lir {
 	 * @brief Reference to a function in LIR.
 	 */
 	struct FunctionLiteral final {
-		base::StrID                                         mangled_name;
-		LIRAbi                                              abi;
-		bool                                                link_once;
+		base::StrID mangled_name;
+		LIRAbi      abi;
+		bool        link_once;
+
+		/**
+		 * The layout of the function type, i.e. the layout of the function used as a value.
+		 */
+		CRef<tsl::TypeLayout> layout;
+
 		std::shared_ptr<std::vector<CRef<tsl::TypeLayout>>> parameter_layouts;
 		CRef<tsl::TypeLayout>                               return_type_layout;
+
+		/**
+		 * If true, a call to this function never returns (its result type is `void`).
+		 * Both `void` and `()` have the same return layout, so backends cannot tell them apart
+		 * from the layouts alone.
+		 */
+		bool never_returns;
 
 		/**
 		 * Optional indicates if a function literal is a builtin function.
@@ -227,12 +243,18 @@ namespace compiler::lir {
 	};
 
 	/**
-	 * @brief Metadata for LIR local variables or function arguments.
-	 * Used by the backends for the DebugInfo.
+	 * @brief Metadata for LIR variables: locals, function arguments and globals.
+	 * Used by the backends for the DebugInfo and for positions in error messages.
 	 */
-	struct LIRLocalMetadata {
+	struct LIRVariableMetadata {
 		base::Optional<base::StrID>         source_code_name;
 		base::Optional<dia::StablePosition> position;
+
+		/**
+		 * @brief Builds the metadata (source name and PST position) of a HELIOS symbol.
+		 * The position is left empty when the symbol has no PST element.
+		 */
+		static LIRVariableMetadata fromHeliosId(query::Context& ctx, helios::SymID helios_id);
 	};
 
 	LIRLocalSpecialKind specialKindFromMIR(const mir::MIRLocal& mir_local);
@@ -256,7 +278,7 @@ namespace compiler::lir {
 		 */
 		base::Optional<u64> parameter_index;
 
-		LIRLocalMetadata metadata;
+		LIRVariableMetadata metadata;
 
 		LIRLocalSpecialKind special_kind;
 
@@ -265,7 +287,7 @@ namespace compiler::lir {
 			const base::Optional<helios::SymID> helios_id,
 			const CRef<tsl::TypeLayout>         layout,
 			const base::Optional<u64>           parameter_index,
-			LIRLocalMetadata                    metadata,
+			LIRVariableMetadata                 metadata,
 			LIRLocalSpecialKind                 special_kind = LIRLocalSpecialKind::Normal
 		):
 			  helios_id(helios_id),
@@ -310,7 +332,7 @@ namespace compiler::lir {
 		 * @param pointee_type Type of the referenced value.
 		 * @return LIRLocal
 		 */
-		static LIRLocal refLocal(query::Context& ctx, tsh::SymbolType<> pointee_type);
+		static LIRLocal refLocal(query::Context& ctx, tsh::ValueType<> pointee_type);
 	};
 
 	enum class LIRGlobalType { Variable, Constant };
@@ -576,11 +598,11 @@ namespace compiler::lir {
 		/**
 		 * @brief The source type of the cast operation.
 		 */
-		tsh::SymbolType<> source_type;
+		tsh::ValueType<> source_type;
 		/**
 		 * @brief The target type of the cast operation.
 		 */
-		tsh::SymbolType<> target_type;
+		tsh::ValueType<> target_type;
 		/**
 		 * @brief The source type layout of the cast operation.
 		 */
@@ -597,7 +619,7 @@ namespace compiler::lir {
 	 */
 	struct VariantParameters final {
 		usize                 alternative_index;
-		tsh::SymbolType<>     alternative_type;
+		tsh::ValueType<>      alternative_type;
 		CRef<tsl::TypeLayout> alternative_layout;
 		CRef<tsl::TypeLayout> variant_layout;
 	};
@@ -611,10 +633,22 @@ namespace compiler::lir {
 	};
 
 	/**
+	 * @brief Parameters of `Operation::IndirectCall`: the signature of the called function.
+	 */
+	struct IndirectCallParameters final {
+		std::shared_ptr<std::vector<CRef<tsl::TypeLayout>>> parameter_layouts;
+		CRef<tsl::TypeLayout>                               return_type_layout;
+	};
+
+	/**
 	 * @brief Additional parameters for LIR instructions that depend on the operation type.
 	 */
-	using InstrParameters
-		= std::variant<NoInstrParameters, CastParameters, VariantParameters, MetaParameters>;
+	using InstrParameters = std::variant<
+		NoInstrParameters,
+		CastParameters,
+		VariantParameters,
+		MetaParameters,
+		IndirectCallParameters>;
 
 	struct InstructionMetadata {
 		base::Optional<dia::StablePosition> position;
@@ -726,8 +760,19 @@ namespace compiler::lir {
 		 */
 		bool ignore_on_llvm;
 
+		/**
+		 * The layout of the function type, i.e. the layout of the function used as a value.
+		 */
+		CRef<tsl::TypeLayout> layout;
+
 		std::vector<CRef<tsl::TypeLayout>> parameter_layouts;
 		CRef<tsl::TypeLayout>              return_type_layout;
+
+		/**
+		 * If true, this function never returns (its result type is `void`).
+		 * @see FunctionLiteral::never_returns
+		 */
+		bool never_returns;
 
 		base::StableVector<Block>    blocks;
 		base::StableVector<LIRLocal> local_list;
@@ -785,6 +830,11 @@ namespace compiler::lir {
 
 		LIRGlobal                                         global;
 		std::variant<ctv::CompileTimeValue, CTorDtorPair> data_initialization;
+
+		/**
+		 * @brief Source name and position of the global's declaration.
+		 */
+		LIRVariableMetadata metadata;
 
 		/**
 		 * @brief Returns the constructor and destructor pair for the global.

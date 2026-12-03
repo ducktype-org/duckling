@@ -1,12 +1,9 @@
 add_custom_test_pack(vm)
 
-function(add_files)
-  math(EXPR indices "${ARGC} - 1")
-
-  foreach(index RANGE ${indices})
-    set(tmp ${tmp} "${CMAKE_CURRENT_LIST_DIR}/${ARGV${index}}")
-  endforeach()
-
+# Sets `files` in the caller's scope to the given paths, relative to the calling CMakeLists.txt.
+# The previous value of `files` is replaced.
+function(set_files)
+  list(TRANSFORM ARGN PREPEND "${CMAKE_CURRENT_LIST_DIR}/" OUTPUT_VARIABLE tmp)
   set(files ${tmp} PARENT_SCOPE)
 endfunction()
 
@@ -94,7 +91,7 @@ if (JIT_ENABLED) # Setup JitDep - opcode definitions and all of its dependencies
     endif()
 
     # Link llvm it will be ONLY used by JitDep.
-    llvm_map_components_to_libnames(llvm_libs
+    duck_llvm_libs(llvm_libs
         Core
         ExecutionEngine
         Interpreter
@@ -248,6 +245,16 @@ endif()
 add_vm_variant(tc "USE_TAIL_CALLS")
 add_vm_variant(sc "USE_SWITCH_CASE")
 
+if (JIT_ENABLED)
+    set(opcodes_bitcode_source
+        ${CMAKE_CURRENT_LIST_DIR}/src/vm/core/jit/llvm/opcodes_bitcode_source.cpp
+    )
+    set(common_sc_bc ${CMAKE_CURRENT_BINARY_DIR}/common_sc.bc)
+
+    # For compilers whose depfile does not list the #embed-ed bitcode.
+    set_property(SOURCE ${opcodes_bitcode_source} APPEND PROPERTY OBJECT_DEPENDS ${common_sc_bc})
+endif()
+
 # Default alias to "sc"
 if (JIT_ENABLED)
     add_library(LibVM  $<TARGET_OBJECTS:LibCommonVM> $<TARGET_OBJECTS:LibThreadVM_sc> $<TARGET_OBJECTS:JitDep>)
@@ -268,4 +275,3 @@ endif()
 add_subdirectory(playground)
 add_subdirectory(tests)
 
-duck_add_test(vm program_builders tests/program_builders_test.cpp USES LibVM)

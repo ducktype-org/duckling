@@ -50,6 +50,10 @@ namespace debug_info {
 				if (variable_meta.position)
 					variable_meta.position = resolvePosition(*variable_meta.position, resolver);
 		}
+
+		for (auto& [_, global_meta]: globals)
+			if (global_meta.position)
+				global_meta.position = resolvePosition(*global_meta.position, resolver);
 	}
 
 	void DebugInfo::mergeFrom(DebugInfo&& other) {
@@ -61,6 +65,7 @@ namespace debug_info {
 
 		for (auto& [name, metadata]: other.functions) functions.emplace(name, std::move(metadata));
 		for (auto& [name, metadata]: other.types) types.emplace(name, std::move(metadata));
+		for (auto& [name, metadata]: other.globals) globals.emplace(name, std::move(metadata));
 		auto _ = std::move(other);
 	}
 
@@ -187,6 +192,11 @@ namespace debug_info {
 		os << "  types: " << countOf(types.size()) << "\n";
 		for (const auto& [mangled_name, type]: types)
 			os << "    " << mangled_name << " -> " << type.name << "\n";
+
+		os << "  globals: " << countOf(globals.size()) << "\n";
+		for (const auto& [mangled_name, global]: globals)
+			os << "    " << mangled_name << " " << global.name << " -> " << positionOf(global.position)
+			   << "\n";
 		os << "}\n";
 	}
 

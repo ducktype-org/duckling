@@ -6,7 +6,7 @@
 
 #include "../../hierarchy/declarations/function.hpp"
 
-#include "../../hierarchy/not_statements/code_block_or_statement.hpp"  // IWYU pragma: keep
+#include "../../hierarchy/not_statements/code_block_or_expr.hpp"  // IWYU pragma: keep
 #include "preamble.hpp"
 
 namespace pst {
@@ -16,10 +16,17 @@ namespace pst {
 	MBox<Fun> Fun::parse(LangParserState& state) {
 		auto out = makeBox<Fun>(state);
 
+		// `mut fun` is only valid for methods. We report it, and parse the function without
+		// `mut`, so it does not produce follow-up errors.
+		if (state[0].is(Keyword::Mut)) {
+			state.logSafeError(makeBox<MutFunOutsideClassError>(state.getPosition()));
+			state.tokens().skip();
+		}
 		if (!assertStmtChoice<Fun>(state, state[0].is(Keyword::Fun))) return nullptr;
 
 		PARSE().all(Keyword::Fun);
-		PARSE().with(&out->name, IdentifierWrapper::parseFunctionName);
+		out->operator_fixity = parseOperatorFixity(state);
+		PARSE().with(&out->name, IdentifierWrapper::parseFunctionName, false);
 		PARSE().one(&out->params);
 
 		if (PARSE().tryEat(NamedOperator::SingleArrow)) PARSE().one(&out->ret);
@@ -38,6 +45,8 @@ namespace pst {
 
 	void Fun::dprint(std::ostream& out) const {
 		out << "{";
+		if (operator_fixity != OperatorFixity::None)
+			out << R"("operator_fixity":")" << base::enumToStr(operator_fixity) << "\",";
 		out << "\"name\":";
 		nullAwareDprint(name, out);
 		out << ",\"parameters\":";
@@ -53,6 +62,7 @@ namespace pst {
 	}
 
 	HashAlg& Fun::addElementDataToStableHash(HashAlg& partial_hash) const {
+		addToHash(partial_hash, operator_fixity);
 		addToHash(partial_hash, ret.has_value());
 		return partial_hash;
 	}

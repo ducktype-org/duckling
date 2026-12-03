@@ -15,16 +15,17 @@
 #include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_statement.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expr_stmt.hpp>
-#include <frontend/pst_parser/pst_visitor.hpp>
+#include <frontend/pst_parser/visitors/pst_visitor.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/repl_utils/repl_queries.hpp>
-#include <helios/tsh/symbol_type.hpp>
 #include <helios/tsh/type_interface.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/errors/dia_interactive_elements.hpp>
 #include <helios_private/errors/errors.hpp>
 #include <helios_private/hout_creation/definition_generation/class_constructors.hpp>
+#include <helios_private/hout_creation/definition_generation/comparison_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
@@ -35,7 +36,6 @@
 #include <helios_private/hout_creation/hout_stmt_compilation.hpp>
 #include <helios_private/pst_layer/stmts_from_aggregate.hpp>
 #include <helios_private/scopes/scopes.hpp>
-#include <helios_private/symbols/pst_symbol_data.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
@@ -52,9 +52,7 @@ namespace compiler::helios {
 		 * Should only be used for the whole function body.
 		 */
 		static code::CodeBlock queryCodeOfSingleStmtFunctionBody(
-			query::Context&                   ctx,
-			pst::Access<pst::CodeBlockOrStmt> body,
-			tsh::SymbolType<>                 return_type
+			query::Context& ctx, pst::Access<pst::CodeBlockOrStmt> body, tsh::ValueType<> return_type
 		) {
 			CORE_ASSERT(body->getType() == pst::CodeBlockOrStmt::Type::SingleStmt, "Bad body type!");
 
@@ -74,8 +72,8 @@ namespace compiler::helios {
 				));
 				return block;
 			} else {
-				ctx.logInt(makeBox<SingleStmtFunctionMustBeExprError>(stmt->getStablePosition()));
-				CORE_PANIC("Not handling errors here yet... (single stmt function body)");
+				ctx.log<SingleStmtFunctionMustBeExprError>(stmt->getStablePosition());
+				query::throwFailed();
 			}
 		}
 
@@ -107,7 +105,7 @@ namespace compiler::helios {
 					"This should not happen"
 				);
 
-				auto output_body = compileCodeOfCodeBlock(ctx, body, decl.return_type);
+				auto output_body = compileCodeOfCodeBlock(ctx, unlocked_body, decl.return_type);
 
 				const bool ends_with_return
 					= !output_body->statements.empty()
@@ -153,9 +151,9 @@ namespace compiler::helios {
 			}
 
 			void visitConstructor(pst::Access<pst::Constructor>) final {
-				ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
+				ctx.log<dia::NotYetImplementedCodeError>(
 					"Support for user defined constructors will be deleted."
-				));
+				);
 				query::throwFailed();
 			}
 
@@ -190,11 +188,11 @@ namespace compiler::helios {
 				const auto params_source = stmt->getParams().unlock(ctx)->getStablePosition();
 
 				if (decl.parameters.size() != 1) {
-					ctx.logInt(makeBox<dia::PlaceholderError>(
+					ctx.log<dia::PlaceholderError>(
 						"A copy constructor must declare exactly one parameter: a reference to "
 						"the object being copied.",
 						params_source
-					));
+					);
 					query::throwFailed();
 				}
 
@@ -204,10 +202,10 @@ namespace compiler::helios {
 					= other_type.getType().getKind() == tsh::Kind::Class
 				   && other_type.getType().as<tsh::ClassAbstractType>().getSymbol()
 				          == class_type.getSymbol();
-				// @TODO: #2104 Require the reference to be `const` once `const ref T` actually
-				// resolves to an immutable reference.
+				// @TODO: #2104 Require the reference to be read-only once read-only references are
+				// enforced.
 				if (!is_reference || !is_matching_class) {
-					ctx.logInt(makeBox<dia::PlaceholderError>(
+					ctx.log<dia::PlaceholderError>(
 						base::strConcat(
 							"A copy constructor's parameter must be a reference to its own "
 							"class `",
@@ -215,34 +213,35 @@ namespace compiler::helios {
 							"`."
 						),
 						params_source
-					));
+					);
 					query::throwFailed();
 				}
 			}
 		};
 
-		static auto provide(Context& ctx, QKey key) -> PResult {
-			const auto& sym_ref = getSymRef(key);
+		static auto provide(Context& ctx, QKey sym_id) -> PResult {
+			const auto& sym_ref = getSymRef(sym_id);
 
-			// Generated symbol data.
-			variant_match(sym_ref->other) {
-				variant_case_novalue(PstImplementedSemantics, ClassMemberSemantics) {
-					CORE_ASSERT(
-						isFunctionLike(kind(key)),
-						"Function creation called on non-function, non-method and non-constructor "
-						"symbol"
-					);
-					HOUTFunctionMaker func_maker(ctx, key);
-					stmt(ctx, key).value()->acceptVisitor(func_maker);
+			if_opt_some(sym_ref->maybe_builtin_data, builtin_data) {
+				return getBuiltinImpl(ctx, sym_id, builtin_data.builtin);
+			}
 
-					// A visitor that could not build the function has reported why.
-					if_opt_none(func_maker.out) return query::Failed();
+			if (sym_ref->maybe_pst_data.has_value()) {
+				CORE_ASSERT(
+					isFunctionLike(kind(sym_id)),
+					"Function creation called on non-function, non-method and non-constructor "
+					"symbol"
+				);
+				HOUTFunctionMaker func_maker(ctx, sym_id);
+				stmt(ctx, sym_id).value()->acceptVisitor(func_maker);
 
-					return func_maker.out.value();
-				}
-				variant_case(BuiltinSemantics, data) {
-					return getBuiltinImpl(ctx, key, data.builtin);
-				}
+				// A visitor that could not build the function has reported why.
+				if_opt_none(func_maker.out) return query::Failed();
+
+				return func_maker.out.value();
+			}
+
+			variant_match(sym_ref->maybe_generated_data.value()) {
 				variant_case(defgen::Constructor, ctor) {
 					switch (ctor.kind) {
 					case defgen::Constructor::Kind::Implicit:
@@ -302,19 +301,24 @@ namespace compiler::helios {
 					case defgen::Method::Kind::LengthMethod:
 						return ctx.query<defgen::QueryLengthMethod>(method.owner_type)
 						    ->valueOrThrow();
+					case defgen::Method::Kind::Equal:
+					case defgen::Method::Kind::Lesser:
+					case defgen::Method::Kind::NotEqual:
+					case defgen::Method::Kind::LesserEqual:
+					case defgen::Method::Kind::Greater:
+					case defgen::Method::Kind::GreaterEqual:
+						return ctx.query<defgen::QueryGeneratedComparisonMethod>(sym_id)
+						    ->valueOrThrow();
 					}
 					CORE_UNREACHABLE();
 				}
-				variant_case(defgen::BuiltinTemplatedSymbol, symbol_data) {
-					return getBuiltinImpl(ctx, key, symbol_data.getBuiltinKind());
-				}
 				variant_case(defgen::ReplInputWrapper, input) {
-					return repl::getReplInputFunction(ctx, input);
+					return repl::getReplInputFunction(ctx, sym_id, input);
 				}
 				variant_default {
 					CORE_PANIC(base::strConcat(
 						"QueryCodeOfFun: symbol '",
-						prettyDebugPrint(key, ctx),
+						prettyDebugPrint(sym_id, ctx),
 						"' is neither a PST nor a supported generated function"
 					));
 				}

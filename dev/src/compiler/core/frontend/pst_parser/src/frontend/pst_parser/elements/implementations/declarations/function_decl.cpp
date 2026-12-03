@@ -19,7 +19,8 @@ namespace pst {
 		if (!assertStmtChoice<FunDecl>(state, state[0].is(Keyword::FunDecl))) return nullptr;
 
 		PARSE().all(Keyword::FunDecl);
-		PARSE().with(&out->name, IdentifierWrapper::parseFunctionName);
+		out->operator_fixity = parseOperatorFixity(state);
+		PARSE().with(&out->name, IdentifierWrapper::parseFunctionName, false);
 		PARSE().one(&out->params);
 
 		if (PARSE().tryEat(NamedOperator::SingleArrow)) PARSE().one(&out->ret);
@@ -29,6 +30,8 @@ namespace pst {
 
 	void FunDecl::dprint(std::ostream& out) const {
 		out << "{";
+		if (operator_fixity != OperatorFixity::None)
+			out << R"("operator_fixity":")" << base::enumToStr(operator_fixity) << "\",";
 		out << "\"name\":";
 		nullAwareDprint(name, out);
 		out << ",\"parameters\":";
@@ -46,6 +49,7 @@ namespace pst {
 	}
 
 	HashAlg& FunDecl::addElementDataToStableHash(HashAlg& partial_hash) const {
+		addToHash(partial_hash, operator_fixity);
 		addToHash(partial_hash, ret.has_value());
 		return partial_hash;
 	}

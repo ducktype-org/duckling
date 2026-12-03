@@ -13,6 +13,8 @@
 
 #include <base/collections/optional.hpp>
 
+#include <concepts>
+#include <type_traits>
 #include <vector>
 
 /**
@@ -30,13 +32,17 @@
  * }
  * ```
  *
+ * A handler that returns `bool` decides, per node, whether the walker descends into the node's
+ * children: `false` skips the whole subtree.
+ *
  * See examples in the @hout_walkers.cpp file.
  */
 
 namespace compiler::helios::code {
 	/**
 	 * @brief DFS walker over the HOUT tree. Hands every statement and every
-	 * expression (in that order) to `handler`, then descends into the children.
+	 * expression (in that order) to `handler`, then descends into the children, unless the
+	 * handler returned `false` for that node.
 	 *
 	 * Derives from the panicky visitor bases so a newly added node type fails loudly
 	 * until it is handled here, instead of being silently skipped.
@@ -59,178 +65,210 @@ namespace compiler::helios::code {
 	private:
 		Handler& handler;
 
+		/**
+		 * @brief Hands `node` to the handler.
+		 * @return Whether to descend into the children of `node`: the handler's result when it
+		 * returns `bool`, otherwise always true.
+		 */
+		template<typename Node>
+		bool enter(const Node& node) {
+			if constexpr (std::same_as<std::invoke_result_t<Handler&, const Node&>, bool>) {
+				return handler(node);
+			} else {
+				handler(node);
+				return true;
+			}
+		}
+
 		// --- Statements ---
 
 		void visitReturnStmt(const ReturnStmt& s) override {
-			handler(s);
+			if (!enter(s)) return;
 			walk(*s.value);
 		}
 
-		void visitVoidReturnStmt(const VoidReturnStmt& s) override { handler(s); }
+		void visitVoidReturnStmt(const VoidReturnStmt& s) override { enter(s); }
 
 		void visitExprStmt(const ExprStmt& s) override {
-			handler(s);
+			if (!enter(s)) return;
 			walk(*s.expr);
 		}
 
 		void visitVariableStmt(const VariableStmt& s) override {
-			handler(s);
+			if (!enter(s)) return;
 			walk(*s.initial_value);
 		}
 
 		void visitAssignmentStmt(const AssignmentStmt& s) override {
-			handler(s);
+			if (!enter(s)) return;
 			walk(*s.location_expr);
 			walk(*s.new_value_expr);
 		}
 
 		void visitIfStmt(const IfStmt& s) override {
-			handler(s);
+			if (!enter(s)) return;
 			walk(*s.condition);
 			walkBlock(s.then_body);
 			walkBlock(s.else_body);
 		}
 
 		void visitWhileStmt(const WhileStmt& s) override {
-			handler(s);
+			if (!enter(s)) return;
 			walk(*s.condition);
 			walkBlock(s.body);
+			if (s.step.has_value()) walk(*s.step.value());
 		}
 
+		void visitBreakStmt(const BreakStmt& s) override { enter(s); }
+
+		void visitContinueStmt(const ContinueStmt& s) override { enter(s); }
+
 		void visitBlockStmt(const BlockStmt& s) override {
-			handler(s);
+			if (!enter(s)) return;
 			walkBlock(s.body);
 		}
 
 		// --- Leaf expressions: hand to the handler, nothing to descend into. ---
 
-		void visitLiteralUnitExpr(const LiteralUnitExpr& e) override { handler(e); }
+		void visitLiteralUnitExpr(const LiteralUnitExpr& e) override { enter(e); }
 
-		void visitLiteralNumericExpr(const LiteralNumericExpr& e) override { handler(e); }
+		void visitLiteralNumericExpr(const LiteralNumericExpr& e) override { enter(e); }
 
-		void visitLiteralBoolExpr(const LiteralBoolExpr& e) override { handler(e); }
+		void visitLiteralBoolExpr(const LiteralBoolExpr& e) override { enter(e); }
 
-		void visitLiteralCharExpr(const LiteralCharExpr& e) override { handler(e); }
+		void visitLiteralCharExpr(const LiteralCharExpr& e) override { enter(e); }
 
-		void visitLiteralStringExpr(const LiteralStringExpr& e) override { handler(e); }
+		void visitLiteralStringExpr(const LiteralStringExpr& e) override { enter(e); }
 
-		void visitLiteralTypeExpr(const LiteralTypeExpr& e) override { handler(e); }
+		void visitLiteralTypeExpr(const LiteralTypeExpr& e) override { enter(e); }
 
-		void visitIdentifierExpr(const IdentifierExpr& e) override { handler(e); }
+		void visitIdentifierExpr(const IdentifierExpr& e) override { enter(e); }
 
-		void visitDefaultValueExpr(const DefaultValueExpr& e) override { handler(e); }
+		void visitDefaultValueExpr(const DefaultValueExpr& e) override { enter(e); }
 
 		// --- Composite expressions: hand to the handler (pre-order), then descend. ---
 
 		void visitReusableExpr(const ReusableExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			if (e.first_use) walk(*e.inner);
 		}
 
 		void visitBinaryOperatorExpr(const BinaryOperatorExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.lhs);
 			walk(*e.rhs);
 		}
 
 		void visitUnaryOperatorExpr(const UnaryOperatorExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.expr);
 		}
 
 		void visitTernaryOperatorExpr(const TernaryOperatorExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.condition);
 			walk(*e.if_true);
 			walk(*e.if_false);
 		}
 
 		void visitChainComparisonExpr(const ChainComparisonExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			for (const auto& comparison: e.comparisons) walk(*comparison);
 		}
 
 		void visitTupleExpr(const TupleExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			for (const auto& element: e.elements) walk(*element);
 		}
 
 		void visitCreateAggregateExpr(const CreateAggregateExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			for (const auto& value: e.values) walk(*value);
 			if_opt_some(e.per_element_body, body) walkBlock(*body);
 		}
 
 		void visitVariantTypeConstructorExpr(const VariantTypeConstructorExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			for (const auto& subtype: e.subtypes) walk(*subtype);
 		}
 
+		void visitFunctionTypeExpr(const FunctionTypeExpr& e) override {
+			if (!enter(e)) return;
+			for (const auto& parameter: e.parameters) walk(*parameter);
+			walk(*e.result);
+		}
+
+		void visitOptionalTypeConstructorExpr(const OptionalTypeConstructorExpr& e) override {
+			if (!enter(e)) return;
+			walk(*e.value_type);
+		}
+
 		void visitVariantConstructExpr(const VariantConstructExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.inner);
 		}
 
 		void visitMatchExpr(const MatchExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.subject);
 			for (const auto& match_case: e.cases) walk(*match_case.result);
 		}
 
 		void visitCallExpr(const CallExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.callee);
 			for (const auto& argument: e.arguments) walk(*argument);
 		}
 
 		void visitAccessExpr(const AccessExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.base);
 		}
 
 		void visitIndexExpr(const IndexExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.base);
 			walk(*e.index);
 		}
 
 		void visitSequenceExpr(const SequenceExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			for (const auto& expression: e.expressions) walk(*expression);
 		}
 
 		void visitRefOfExpr(const RefOfExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.inner);
 		}
 
 		void visitPtrOfExpr(const PtrOfExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.inner);
 		}
 
 		void visitDerefExpr(const DerefExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.inner);
 		}
 
 		void visitCastExpr(const CastExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.source_expr);
 		}
 
 		void visitLiftToTypeExpr(const LiftToTypeExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.value_expr);
 		}
 
 		void visitBlockExpr(const BlockExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.block);
+			if_opt_some(e.tail, tail) { walk(*tail); }
 		}
 
 		void visitMoveExpr(const MoveExpr& e) override {
-			handler(e);
+			if (!enter(e)) return;
 			walk(*e.inner);
 		}
 	};
