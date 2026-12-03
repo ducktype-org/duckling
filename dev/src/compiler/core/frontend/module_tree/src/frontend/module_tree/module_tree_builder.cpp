@@ -336,6 +336,8 @@ namespace compiler::frontend {
 			for (const auto& source: statements.value())
 				append_to_chain(fs::FileManager::createRandomVirtualFile(source));
 		else
+			// The script does not parse, so it cannot be split. A single chain module holds the
+			// whole file instead: parsing that module reports the errors at their real positions.
 			append_to_chain(file);
 
 		return script;
