@@ -4,15 +4,15 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-#include <driver/repl_utils/repl_split_helpers.hpp>
+#include <frontend/pst_parser/repl_utils/statement_sources.hpp>
 
 #include <base/types/ints.hpp>
 
 #include <tester/tester.hpp>
 
-class SplitInputIntoStatementsTest: public tester::TestSuite {
+class SplitScriptIntoStatementsTest: public tester::TestSuite {
 #undef TESTER_CLASS
-#define TESTER_CLASS SplitInputIntoStatementsTest
+#define TESTER_CLASS SplitScriptIntoStatementsTest
 
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
@@ -25,14 +25,14 @@ public:
 
 private:
 	void testEmptyInput() {
-		auto result = compiler::repl::splitInputIntoStatements("");
+		auto result = pst::splitScriptIntoStatements("");
 		ASSERT_HAS_VALUE(result, "Expected success for empty input");
 		assertTrue(result->empty(), "Expected no statements for empty input");
 	}
 
 	void testSingleStatement() {
 		auto check_single = [&](std::string_view code) {
-			auto result = compiler::repl::splitInputIntoStatements(code);
+			auto result = pst::splitScriptIntoStatements(code);
 			ASSERT_HAS_VALUE(result, "Expected success");
 			ASSERT_EQUAL(1UL, result->size());
 			ASSERT_EQUAL(std::string(code), (*result)[0]);
@@ -54,7 +54,7 @@ private:
 	void testMultipleStatements() {
 		// two expression statements
 		{
-			auto result = compiler::repl::splitInputIntoStatements("1 + 5;\n2 * 3;");
+			auto result = pst::splitScriptIntoStatements("1 + 5;\n2 * 3;");
 			ASSERT_HAS_VALUE(result, "Expected success");
 			ASSERT_EQUAL(2UL, result->size());
 			ASSERT_EQUAL(std::string("1 + 5;"), (*result)[0]);
@@ -62,9 +62,7 @@ private:
 		}
 		// mixed statement kinds, order preserved
 		{
-			auto result
-				= compiler::repl::splitInputIntoStatements("var x: i32 = 1;\n1 + 5;\nfun foo() = {}"
-			    );
+			auto result = pst::splitScriptIntoStatements("var x: i32 = 1;\n1 + 5;\nfun foo() = {}");
 			ASSERT_HAS_VALUE(result, "Expected success");
 			ASSERT_EQUAL(3UL, result->size());
 			ASSERT_EQUAL(std::string("var x: i32 = 1;"), (*result)[0]);
@@ -73,7 +71,7 @@ private:
 		}
 		// source order preserved for three calls
 		{
-			auto result = compiler::repl::splitInputIntoStatements("foo();\nbar();\nbaz();");
+			auto result = pst::splitScriptIntoStatements("foo();\nbar();\nbaz();");
 			ASSERT_HAS_VALUE(result, "Expected success");
 			ASSERT_EQUAL(3UL, result->size());
 			ASSERT_EQUAL(std::string("foo();"), (*result)[0]);
@@ -83,16 +81,15 @@ private:
 		// multi-line function body captured as a single statement
 		{
 			std::string code   = "fun foo() = {\n    var x: i32 = 1;\n}";
-			auto        result = compiler::repl::splitInputIntoStatements(code);
+			auto        result = pst::splitScriptIntoStatements(code);
 			ASSERT_HAS_VALUE(result, "Expected success");
 			ASSERT_EQUAL(1UL, result->size());
 			ASSERT_EQUAL(code, (*result)[0]);
 		}
 		// multiple declaration kinds
 		{
-			auto result = compiler::repl::splitInputIntoStatements(
-				"class Foo {}\nnamespace Bar {}\nfun baz() = {}"
-			);
+			auto result
+				= pst::splitScriptIntoStatements("class Foo {}\nnamespace Bar {}\nfun baz() = {}");
 			ASSERT_HAS_VALUE(result, "Expected success");
 			ASSERT_EQUAL(3UL, result->size());
 			ASSERT_EQUAL(std::string("class Foo {}"), (*result)[0]);
@@ -101,8 +98,7 @@ private:
 		}
 		// const declaration mixed with an expression
 		{
-			auto result
-				= compiler::repl::splitInputIntoStatements("const LIMIT: i32 = 100;\nLIMIT * 2;");
+			auto result = pst::splitScriptIntoStatements("const LIMIT: i32 = 100;\nLIMIT * 2;");
 			ASSERT_HAS_VALUE(result, "Expected success");
 			ASSERT_EQUAL(2UL, result->size());
 			ASSERT_EQUAL(std::string("const LIMIT: i32 = 100;"), (*result)[0]);
@@ -111,7 +107,7 @@ private:
 		// multi-line class body is a single statement
 		{
 			std::string code   = "class Point {\n    x: i32 = 0;\n    y: i32 = 0;\n}";
-			auto        result = compiler::repl::splitInputIntoStatements(code);
+			auto        result = pst::splitScriptIntoStatements(code);
 			ASSERT_HAS_VALUE(result, "Expected success");
 			ASSERT_EQUAL(1UL, result->size());
 			ASSERT_EQUAL(code, (*result)[0]);
@@ -121,28 +117,24 @@ private:
 	void testIdempotency() {
 		const std::string_view code = "var x: i32 = 1;\n1 + 5;\nfun foo() = {}";
 
-		auto first  = compiler::repl::splitInputIntoStatements(code);
-		auto second = compiler::repl::splitInputIntoStatements(code);
+		auto first  = pst::splitScriptIntoStatements(code);
+		auto second = pst::splitScriptIntoStatements(code);
 
 		ASSERT_HAS_VALUE(first, "First call must succeed");
 		ASSERT_HAS_VALUE(second, "Second call must succeed");
 		ASSERT_EQUAL(first->size(), second->size());
 		for (usize i = 0; i < first->size(); ++i) ASSERT_EQUAL((*first)[i], (*second)[i]);
 
-		auto err1 = compiler::repl::splitInputIntoStatements("{\nfun broken() = {");
-		auto err2 = compiler::repl::splitInputIntoStatements("{\nfun broken() = {");
+		auto err1 = pst::splitScriptIntoStatements("{\nfun broken() = {");
+		auto err2 = pst::splitScriptIntoStatements("{\nfun broken() = {");
 		ASSERT_NO_VALUE(err1, "First error call must fail");
 		ASSERT_NO_VALUE(err2, "Second error call must fail");
-		ASSERT_EQUAL(err1.error(), err2.error());
 	}
 
 	void testParseError() {
 		auto check_error = [&](std::string_view code, std::string_view label) {
-			auto result = compiler::repl::splitInputIntoStatements(code);
+			auto result = pst::splitScriptIntoStatements(code);
 			ASSERT_NO_VALUE(result, "Expected parse error: " + std::string(label));
-			assertTrue(
-				!result.error().empty(), "Error message must be non-empty: " + std::string(label)
-			);
 		};
 
 		check_error("{", "lone open brace");
@@ -158,7 +150,7 @@ private:
 	}
 
 public:
-	~SplitInputIntoStatementsTest() override = default;
+	~SplitScriptIntoStatementsTest() override = default;
 };
 
-TESTER_COMMON_MAIN("/src/compiler/repl/tests/");
+TESTER_COMMON_MAIN("/src/compiler/core/frontend/pst_parser/tests/");

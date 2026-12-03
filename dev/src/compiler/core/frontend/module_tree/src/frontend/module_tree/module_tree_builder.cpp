@@ -310,6 +310,15 @@ namespace compiler::frontend {
 			file.extension() == LANG_SCRIPT_FILE,
 			"Expected a script file, got: " + file.getFilePath().string()
 		);
+		const std::string contents   = file.getContent().view().stdString();
+		auto              statements = pst::splitScriptIntoStatements(contents);
+		// @TODO: #2762 report the parse errors of a script in a package
+		if (!statements.has_value())
+			throw base::NotYetImplemented(base::strConcat(
+				"Script files with parse errors are not supported in packages yet: ",
+				file.getFilePath().string()
+			));
+
 		const std::string stem = file.stem();
 
 		base::Box<ScriptModuleTreeBuilder> script_builder = ScriptModuleTreeBuilder::create();
@@ -318,27 +327,17 @@ namespace compiler::frontend {
 		Ref<ModuleTree> script = script_builder->finalize();
 
 		// Each chain module is the child of the previous one, the first one is the script's.
-		Ref<ModuleTree> chain_end       = script;
-		usize           chain_index     = 0;
-		auto            append_to_chain = [&](const fs::File& source_file) {
-            auto builder = SyntheticReplChainModuleTreeBuilder::create();
-            builder->setName(base::StrID(base::strConcat(stem, "_", std::to_string(chain_index))));
-            builder->setPackageID(package_id);
-            builder->setSyntheticSourceFile(source_file);
-            builder->setParent(chain_end);
-            chain_end = builder->finalize();
-            chain_index++;
-		};
-
-		const std::string contents   = file.getContent().view().stdString();
-		auto              statements = pst::splitScriptIntoStatements(contents);
-		if (statements.has_value())
-			for (const auto& source: statements.value())
-				append_to_chain(fs::FileManager::createRandomVirtualFile(source));
-		else
-			// The script does not parse, so it cannot be split. A single chain module holds the
-			// whole file instead: parsing that module reports the errors at their real positions.
-			append_to_chain(file);
+		Ref<ModuleTree> chain_end = script;
+		for (usize i = 0; i < statements->size(); i++) {
+			auto builder = SyntheticReplChainModuleTreeBuilder::create();
+			builder->setName(base::StrID(base::strConcat(stem, "_", std::to_string(i))));
+			builder->setPackageID(package_id);
+			builder->setSyntheticSourceFile(
+				fs::FileManager::createRandomVirtualFile(statements->at(i))
+			);
+			builder->setParent(chain_end);
+			chain_end = builder->finalize();
+		}
 
 		return script;
 	}

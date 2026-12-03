@@ -9,16 +9,9 @@
 #include "repl_statement_helpers.hpp"
 
 #include <frontend/module_tree/module_tree.hpp>
-#include <frontend/module_tree/module_tree_builder.hpp>
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/top_level.hpp>
 #include <frontend/pst_parser/repl_utils/statement_sources.hpp>
-
-#include <base/str/str_utils.hpp>
-
-#include <filesystem/file.hpp>
-#include <logger/logger.hpp>
-#include <query_framework/entry/with_context_do.hpp>
 
 namespace compiler::repl {
 	std::vector<std::string> extractStatementSources(
@@ -29,62 +22,4 @@ namespace compiler::repl {
 		auto root      = pst->getRootElement().unlock(ctx);
 		return ::pst::extractStatementSources(ctx, *root);
 	}
-
-	namespace {
-		/**
-		 * @brief Create a minimal ephemeral REPL module for statement splitting.
-		 *
-		 * Marked as a REPL module (no parent) so that SourceFile::getPST() selects
-		 * PSTType::Script, guaranteeing ordered top-level statement parsing.
-		 * The returned Ref must stay alive for the duration of any query over the module.
-		 *
-		 * @note: This is similar to createReplModule, but without parent and history.
-		 */
-		base::Ref<frontend::ModuleTree> createProbeReplModule(std::string_view input) {
-			// @TODO: #2762 build the probe below a script module node, inside a package (a
-			// synthetic one if needed), instead of as a root module of a fake package.
-			auto builder = frontend::SyntheticReplChainModuleTreeBuilder::create();
-			builder->setPackageID(base::StrID("repl_session"));
-			builder->setSyntheticSourceFile(fs::FileManager::createRandomVirtualFile(input));
-			builder->setName(base::StrID(
-				base::strConcat("repl_probe_", std::to_string(ReplSessionID::next().asInt()))
-			));
-
-			return builder->finalize();
-		}
-	}
-
-	std::expected<std::vector<std::string>, std::string> splitInputIntoStatements(
-		query::Context& ctx, std::string_view input
-	) {
-		auto probe_ref       = createProbeReplModule(input);
-		auto probe_module_id = probe_ref->getModuleID();
-
-		auto main_file = ctx.query<frontend::QueryMainSourceFile>(probe_module_id);
-		auto pst       = getFilePST(ctx, main_file);
-
-		CORE_DEV_LOG(REPL, "PST:\n");
-		if (logger::isCategoryEnabled(logger::DevLogCategories::REPL)) {
-			pst->dprint(std::cout);
-			std::cout << "\n\n";
-		}
-
-		if (pst->getLogger()->bad()) return std::unexpected(std::string("Parse error"));
-
-		auto root = pst->getRootElement().unlock(ctx);
-		return ::pst::extractStatementSources(ctx, *root);
-	}
-
-	std::expected<std::vector<std::string>, std::string> splitInputIntoStatements(
-		std::string_view input
-	) {
-		std::expected<std::vector<std::string>, std::string> result;
-
-		query::utils::withContextDo([&](query::Context& ctx) {
-			result = splitInputIntoStatements(ctx, input);
-		});
-
-		return result;
-	}
-
 }  // namespace compiler::repl

@@ -761,20 +761,16 @@ private:
 	}
 
 	void testScriptFileWithParseError() {
-		auto root        = fs::FileManager::createRandomVirtualDirectory();
-		std::ignore      = root.createSubFile("", root.name() + ".dk");
-		auto script_file = root.createSubFile("{\nfun broken() = {", "broken.dks");
+		auto root   = fs::FileManager::createRandomVirtualDirectory();
+		std::ignore = root.createSubFile("", root.name() + ".dk");
+		std::ignore = root.createSubFile("{\nfun broken() = {", "broken.dks");
 
-		auto mt     = StandardModuleTreeBuilder::create(root, base::StrID("broken_package_id"));
-		auto script = getRef(getSubmodule(submodulesOf(mt), base::StrID("broken")));
-
-		// A script that does not parse becomes a single chain module holding the script file, so
-		// its parse errors are reported when that module is parsed.
-		auto children = script->collectChildrenModules();
-		ASSERT_EQUAL(1, children.size());
-		ASSERT_EQUAL(0, children.at(0)->collectChildrenModules().size());
-		auto chain_file = getRef(children.at(0)->getMainSourceFile())->getFileIllegalAccess();
-		ASSERT_EQUAL(script_file.getFilePath().string(), chain_file.getFilePath().string());
+		// A script that does not parse is not supported in a package yet.
+		bool exception_thrown = false;
+		try {
+			std::ignore = StandardModuleTreeBuilder::create(root, base::StrID("broken_package_id"));
+		} catch (const base::NotYetImplemented&) { exception_thrown = true; }
+		ASSERT_TRUE(exception_thrown);
 	}
 
 	void testEmptyScriptFile() {
