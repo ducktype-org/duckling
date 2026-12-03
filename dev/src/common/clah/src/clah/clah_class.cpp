@@ -233,14 +233,10 @@ namespace clah {
 					st.parsePositional(positional.getValueParser());
 				} else {  // Too many positional arguments.
 					auto parser = getDefaultValueParser();
-					if (parser == nullptr) {
-						auto snippet_start = st.position_in_merged;
-						// Include the opening quote when the snippet starts at an argument boundary.
-						if (st.inside_word_position == 0 && snippet_start > 0
-						    && st.merged_view.at(snippet_start - 1) == '"')
-							--snippet_start;
-						throw exceptions::NoDefaultValueParser(snippet_start, st.merged_view);
-					}
+					if (parser == nullptr)
+						throw exceptions::NoDefaultValueParser(
+							st.currentArgumentStart(), st.getMergedView()
+						);
 					st.parseExtra(*parser);
 				}
 			}

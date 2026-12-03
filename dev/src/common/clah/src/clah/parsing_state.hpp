@@ -9,6 +9,7 @@
 #include "parsing_result.hpp"
 
 #include <string>
+#include <vector>
 
 namespace clah {
 	enum class NameType { EmptyName, ShortName, LongName };
@@ -18,18 +19,19 @@ namespace clah {
 	 * A class containing the parsing state of the command line arguments.
 	 */
 	class ParsingState {
+		struct ArgumentOffsets {
+			usize begin;
+			usize content_begin;
+		};
+
+		usize                        current_word         = 0;
+		usize                        inside_word_position = 0;
+		std::vector<std::string>     words;
+		std::string                  merged_view;
+		std::vector<ArgumentOffsets> argument_offsets;
+
 	public:
-		/// As the parsing state we use two alternative representations.
-		/// First the index of the current word and the position inside the current word
-		usize                    current_word         = 0;  /// Current word index.
-		usize                    inside_word_position = 0;  /// Position inside the current word.
-		std::vector<std::string> words;                     /// Arguments.
-
-		/// Second representation is the merged view of the arguments, used for error messages.
-		usize       position_in_merged = 0;  /// Position in the merged view of the arguments.
-		std::string merged_view;             /// The merged view of the arguments.
-
-		ParsingResult result;                /// The result of the parsing.
+		ParsingResult result;  /// The result of the parsing.
 
 		/**
 		 * @brief Construct a ParsingState object from an argument string
@@ -75,6 +77,13 @@ namespace clah {
 		std::string frontWord() const;
 
 		/**
+		 * @brief The offset of the current argument in the merged view, including its opening quote.
+		 */
+		usize currentArgumentStart() const;
+
+		const std::string& getMergedView() const;
+
+		/**
 		 * @brief Checks whether all arguments have been consumed.
 		 */
 		bool isEnd() const;
@@ -98,6 +107,9 @@ namespace clah {
 
 
 	private:
+		void  buildMergedView();
+		usize currentPositionInMerged() const;
+
 		/**
 		 * @brief Checks for a character at the current position in the argument.
 		 */
