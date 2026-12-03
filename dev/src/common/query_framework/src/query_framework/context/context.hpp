@@ -22,6 +22,7 @@
 #include <query_framework/internal/query_graph/node_making.hpp>  // IWYU pragma: export
 #include <query_framework/internal/query_graph/query_state.hpp>
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
+#include <query_framework/query_errors.hpp>
 
 #include <atomic>
 
@@ -352,6 +353,15 @@ namespace query {
 		template<std::derived_from<dia::MessageBase> Msg, typename... Args>
 		void log(Args&&... args) {
 			log(makeBox<Msg>(std::forward<Args>(args)...));
+		}
+
+		/**
+		 * @brief Logs an @p Error constructed from @p args and fails the current query.
+		 */
+		template<typename Error, typename... Args>
+		[[noreturn]] void fail(Args&&... args) {
+			log<Error>(std::forward<Args>(args)...);
+			throwFailed();
 		}
 
 		/**

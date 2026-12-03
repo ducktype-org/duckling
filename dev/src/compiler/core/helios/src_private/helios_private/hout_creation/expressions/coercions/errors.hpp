@@ -77,8 +77,8 @@ namespace compiler::helios::coercions {
 
 		/// Override for `tsh::coercions::coercion_error::IncompatibleTypes`.
 		base::Optional<MessageReturner> incompatible_types = {};
-		/// Override for `tsh::coercions::coercion_error::MutabilityMismatch`.
-		base::Optional<MessageReturner> mutability_mismatch = {};
+		/// Override for `tsh::coercions::coercion_error::ViewAccessMismatch`.
+		base::Optional<MessageReturner> view_access_mismatch = {};
 		/// Override for `tsh::coercions::coercion_error::NotImplemented`.
 		base::Optional<MessageReturner> not_implemented = {};
 		/// Override for `tsh::coercions::coercion_error::AmbiguousCoercion`.
@@ -121,7 +121,7 @@ namespace compiler::helios::coercions {
 	);
 
 	/**
-	 * @brief Logs the failure of coercing `source_symbol_type` to any of the `expected_types`.
+	 * @brief Logs the failure of coercing the source ValueType to any of the `expected_types`.
 	 * The error of every attempted coercion is attached to the logged message.
 	 * @param failure_reasons Reason of the failure for every type of `expected_types`, in the same
 	 * order. Must have the same size as `expected_types`.

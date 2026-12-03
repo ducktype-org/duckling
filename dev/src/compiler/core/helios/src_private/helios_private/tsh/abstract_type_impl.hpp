@@ -9,9 +9,9 @@
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/abstract_type.hpp>
 #include <helios/tsh/kind.hpp>
-#include <helios/tsh/mutability.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/tsh/types.hpp>
+#include <helios/tsh/view_access.hpp>
 
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
@@ -84,7 +84,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a trivial destructor.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 *
 		 * @return true if the type has a trivial destructor, false otherwise.
 		 */
@@ -94,7 +94,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a default constructor.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 *
 		 * @return true if the type has a default constructor, false otherwise.
 		 */
@@ -104,7 +104,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a trivial zero constructor.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 *
 		 * @return true if the type can be default initialized by zeros, false otherwise
 		 */
@@ -114,7 +114,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Checks if a value of this type can be copied.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 *
 		 * @return True if the type is copyable, false otherwise.
 		 */
@@ -125,7 +125,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief Checks if a value of this type can be copied trivially by just copying the values
 		 * bytes.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 *
 		 * @return True if the symbol is trivially copyable, false otherwise.
 		 */
@@ -441,13 +441,13 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::RawPointer;
 
-		explicit RawPointerAbstractTypeImpl(const Mutability mutability): mutability(mutability) {
+		explicit RawPointerAbstractTypeImpl(const ViewAccess access): access(access) {
 			representation = "raw_pointer";
 		}
 
 		[[nodiscard]]
-		bool isMutable() const {
-			return mutability == Mutability::Mutable;
+		ViewAccess getAccess() const {
+			return access;
 		}
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
@@ -466,11 +466,12 @@ namespace compiler::tsh {
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 
 	private:
-		Mutability mutability;
+		ViewAccess access;
 	};
 
 	class PointerAbstractTypeImpl: public AbstractTypeImpl {
-		SymbolType<> pointee;
+		ValueType<> pointee;
+		ViewAccess  access;
 
 	public:
 		[[nodiscard]]
@@ -484,7 +485,7 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Pointer;
 
 		[[nodiscard]]
-		SymbolType<> getPointee() const {
+		ValueType<> getPointee() const {
 			return pointee;
 		}
 
@@ -493,8 +494,17 @@ namespace compiler::tsh {
 			return pointee.getType();
 		}
 
-		explicit PointerAbstractTypeImpl(const SymbolType<> component): pointee(component) {
-			representation = base::strConcat("ptr ", component.toString());
+		[[nodiscard]]
+		ViewAccess getAccess() const {
+			return access;
+		}
+
+		explicit PointerAbstractTypeImpl(const ValueType<> component, const ViewAccess access):
+			  pointee(component),
+			  access(access) {
+			representation = base::strConcat(
+				viewOperator(lang_def::Keyword::Ptr, access), component.toString()
+			);
 		}
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
@@ -525,9 +535,11 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::ManyPointer;
 
-		explicit ManyPointerAbstractTypeImpl(const SymbolType<> component):
-			  PointerAbstractTypeImpl(component) {
-			representation = base::strConcat("manyptr ", component.toString());
+		explicit ManyPointerAbstractTypeImpl(const ValueType<> component, const ViewAccess access):
+			  PointerAbstractTypeImpl(component, access) {
+			representation = base::strConcat(
+				viewOperator(lang_def::Keyword::ManyPtr, access), component.toString()
+			);
 		}
 
 		[[nodiscard]]
@@ -546,9 +558,11 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::CPointer;
 
-		explicit CPointerAbstractTypeImpl(const SymbolType<> component):
-			  PointerAbstractTypeImpl(component) {
-			representation = base::strConcat("cptr ", component.toString());
+		explicit CPointerAbstractTypeImpl(const ValueType<> component, const ViewAccess access):
+			  PointerAbstractTypeImpl(component, access) {
+			representation = base::strConcat(
+				viewOperator(lang_def::Keyword::CPtr, access), component.toString()
+			);
 		}
 
 		[[nodiscard]]
@@ -556,7 +570,8 @@ namespace compiler::tsh {
 	};
 
 	class SliceAbstractTypeImpl final: public AbstractTypeImpl {
-		SymbolType<> element;
+		ValueType<> element;
+		ViewAccess  access;
 
 	public:
 		[[nodiscard]]
@@ -565,8 +580,16 @@ namespace compiler::tsh {
 		}
 
 		[[nodiscard]]
-		SymbolType<> getElementType() const {
+		ValueType<> getElementType() const {
 			return element;
+		}
+
+		/**
+		 * @brief Whether the elements may be written through the slice.
+		 */
+		[[nodiscard]]
+		ViewAccess getAccess() const {
+			return access;
 		}
 
 		/**
@@ -574,8 +597,12 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::Slice;
 
-		explicit SliceAbstractTypeImpl(const SymbolType<> element): element(element) {
-			representation = base::strConcat("slice ", element.toString());
+		explicit SliceAbstractTypeImpl(const ValueType<> element, const ViewAccess access):
+			  element(element),
+			  access(access) {
+			representation = base::strConcat(
+				viewOperator(lang_def::Keyword::Slice, access), element.toString()
+			);
 		}
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
@@ -595,8 +622,8 @@ namespace compiler::tsh {
 	};
 
 	class StaticArrayAbstractTypeImpl final: public AbstractTypeImpl {
-		SymbolType<> element_type;
-		usize        size;  // Number of elements in the array.
+		ValueType<> element_type;
+		usize       size;  // Number of elements in the array.
 
 	public:
 		[[nodiscard]]
@@ -609,14 +636,14 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::StaticArray;
 
-		StaticArrayAbstractTypeImpl(const SymbolType<> element, const usize size):
+		StaticArrayAbstractTypeImpl(const ValueType<> element, const usize size):
 			  element_type(element),
 			  size(size) {
 			representation = base::strConcat(element.toString(), "[", base::toString(size), "]");
 		}
 
 		[[nodiscard]]
-		SymbolType<> getElementType() const {
+		ValueType<> getElementType() const {
 			return element_type;
 		}
 
@@ -641,7 +668,7 @@ namespace compiler::tsh {
 	};
 
 	class TupleAbstractTypeImpl final: public AbstractTypeImpl {
-		std::vector<SymbolType<>> components;
+		std::vector<ValueType<>> components;
 
 	public:
 		[[nodiscard]]
@@ -655,11 +682,11 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Tuple;
 
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getComponents() const {
+		const std::vector<ValueType<>>& getComponents() const {
 			return components;
 		}
 
-		TupleAbstractTypeImpl(std::vector<SymbolType<>> components);
+		TupleAbstractTypeImpl(std::vector<ValueType<>> components);
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
 		[[nodiscard]] bool isDefaultConstructible(query::Context& ctx) const override;
@@ -679,10 +706,10 @@ namespace compiler::tsh {
 	};
 
 	class FunctionAbstractTypeImpl final: public AbstractTypeImpl {
-		std::vector<SymbolType<>> parameter_types;
-		SymbolType<>              result_type;
-		bool                      pure;
-		FunctionKind              function_kind;
+		std::vector<ValueType<>> parameter_types;
+		ValueType<>              result_type;
+		bool                     pure;
+		FunctionKind             function_kind;
 
 	public:
 		[[nodiscard]]
@@ -696,12 +723,12 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Function;
 
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getParameterTypes() const {
+		const std::vector<ValueType<>>& getParameterTypes() const {
 			return parameter_types;
 		}
 
 		[[nodiscard]]
-		SymbolType<> getResult() const {
+		ValueType<> getResult() const {
 			return result_type;
 		}
 
@@ -716,10 +743,10 @@ namespace compiler::tsh {
 		}
 
 		FunctionAbstractTypeImpl(
-			std::vector<SymbolType<>> parameter_types,
-			SymbolType<>              result_type,
-			bool                      pure          = false,
-			FunctionKind              function_kind = FunctionKind::Raw
+			std::vector<ValueType<>> parameter_types,
+			ValueType<>              result_type,
+			bool                     pure          = false,
+			FunctionKind             function_kind = FunctionKind::Raw
 		);
 
 		/**
@@ -758,7 +785,7 @@ namespace compiler::tsh {
 	 * Sort variant types, so that var(A, B) = var(B, A)?
 	 */
 	class VariantAbstractTypeImpl final: public AbstractTypeImpl {
-		std::vector<SymbolType<>> underlying_types;
+		std::vector<ValueType<>> underlying_types;
 		/**
 		 * @brief If true then this variant is a different type and is visible to the user as an
 		 * optional. This doesn't change the lower layers in any way.
@@ -783,13 +810,13 @@ namespace compiler::tsh {
 		 * alternatives of an optional keep this order, so `None` is always the second one.
 		 */
 		VariantAbstractTypeImpl(
-			query::Context&                  ctx,
-			const std::vector<SymbolType<>>& variant_types,
-			bool                             represents_optional
+			query::Context&                 ctx,
+			const std::vector<ValueType<>>& variant_types,
+			bool                            represents_optional
 		);
 
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getUnderlyingTypes() const {
+		const std::vector<ValueType<>>& getUnderlyingTypes() const {
 			return underlying_types;
 		}
 
@@ -803,13 +830,13 @@ namespace compiler::tsh {
 		 * @pre representsOptionalType()
 		 */
 		[[nodiscard]]
-		const SymbolType<>& getOptionalValueType() const {
+		const ValueType<>& getOptionalValueType() const {
 			CORE_ASSERT(represents_optional, "Only an optional type holds an optional value type.");
 			return underlying_types.front();
 		}
 
 		[[nodiscard]]
-		SymbolType<> getMember(const usize idx) const {
+		ValueType<> getMember(const usize idx) const {
 			return underlying_types[idx];
 		}
 

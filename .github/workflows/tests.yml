@@ -1,7 +1,7 @@
 name: tests
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 on:
@@ -99,7 +99,7 @@ jobs:
     timeout-minutes: 60 # (Per matrix run)
     runs-on:
       group: SelfHostedRunners
-      labels: ${{ matrix.compiler.platform == 'macos' && 'macOS' || (matrix.build-type == 'Dev' && 'debug' || 'release') }}
+      labels: ${{ matrix.compiler.platform == 'macos' && 'macOS' || 'big' }}
 
     env:
       BUILD_DEPLOYABLES: ${{ matrix.build-type == 'DevOpt' }}
@@ -314,7 +314,8 @@ jobs:
 
       - name: Show ccache statistics
         run: |
-          ccache_bin=$(command -v ccache || echo '${{ env.WORKSPACE }}/scripts/downloads/ccache')
+          ccache_bin='${{ env.WORKSPACE }}/scripts/downloads/ccache'
+          [ -x "$ccache_bin" ] || ccache_bin=$(command -v ccache)
           "$ccache_bin" --show-stats --verbose | head -30
 
       # Uploaded in the BACKGROUND (GitHub shipped this 2026-06-25): the tests below start
@@ -372,7 +373,7 @@ jobs:
           ITEST_LOG="$log_dir/dit.log"
           rm -f "$ITEST_LOG"
           echo "ITEST_LOG=$ITEST_LOG" >> "$GITHUB_ENV"
-          ./toolbox.py itest -b ${{ env.BUILD_DIR }} -j ${{ steps.set-jobs.outputs.jobs }} --log-file "$ITEST_LOG" ${{ env.COVERAGE_ENABLED == 'true' && '--timeout-scale 5' || '' }} ${{ env.PLATFORM == 'macos' && '--timeout-scale 5' || '' }}
+          ./toolbox.py itest -b ${{ env.BUILD_DIR }} -j ${{ steps.set-jobs.outputs.jobs }} --log-file "$ITEST_LOG"
 
       # failure() makes this step run even when a previous step has failed (which would otherwise
       # cause all subsequent steps to be skipped). The additional conditions ensure this step only

@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <base/collections/optional.hpp>
 #include <base/extend_cpp/flag.hpp>
 
 #include <init/init.hpp>
@@ -139,9 +140,10 @@ namespace lang_def {
 		Or,
 		Xor,
 
-		// General text prefix operators (Not doesn't count)
+		// Only a part of a view (`{ref, ptr, manyptr, cptr, slice} mut T`) and of a `mut fun`.
 		Mut,
-		Imm,
+
+		// General text prefix operators (Not doesn't count)
 		Ref,
 		Box,
 		New,
@@ -154,6 +156,7 @@ namespace lang_def {
 		Copyof,
 		Move,
 		Ptrof,
+		FRef,
 
 		Destroy,
 
@@ -295,7 +298,7 @@ namespace lang_def {
 	};
 }
 
-MAKE_FLAG_TYPE(lang_def, KeywordFlagsOptions, KeywordFlags, IsAction, IsGenPrefixOp, IsStmtStart, IsSpecifier, IsType)
+MAKE_FLAG_TYPE(lang_def, KeywordFlagsOptions, KeywordFlags, IsAction, IsGenPrefixOp, IsStmtStart, IsSpecifier, IsType, IsIdentifierLike)
 
 namespace lang_def {
 	namespace key_spec_op {
@@ -339,6 +342,13 @@ namespace lang_def {
 	base::StrID numericLiteralTypeSpecifierToStr(NumericLiteralTypeSpecifier oper);
 
 	KeywordFlags keywordFlags(Keyword key);
+
+	/**
+	 * @brief The operator of a writable view (`ref mut`, `ptr mut`, `manyptr mut`, `cptr mut` and
+	 * `slice mut`).
+	 * @return Nothing when @p view is not one of `ref`, `ptr`, `manyptr`, `cptr` and `slice`.
+	 */
+	base::Optional<base::StrID> writableViewOperator(Keyword view);
 
 	std::vector<Keyword>                     getKeywords();
 	std::vector<Special>                     getSpecials();
