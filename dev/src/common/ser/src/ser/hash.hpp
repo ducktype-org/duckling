@@ -322,12 +322,13 @@ namespace ser {
 					return Schema<U>::template mix<Mode, Next>(h);
 				else if constexpr (Access::HAS_SERIALIZE_AS_V<U>)
 					return schemaAs<U, Mode, Next>(h);
-				// The owning level is the format (internal/classify.hpp): a type carrying both
-				// SER_DESCRIBE and a ser::Serializer<T> is written by the specialization, so
-				// its described field list is NOT the format then.
+				// The owning level is the format (internal/classify.hpp). The described field
+				// list is the format only when the in-class hooks own the type - the ones
+				// SER_DESCRIBE generated next to it. A ser::Serializer<T>, or ADL hooks next to a
+				// hand-written ser_described, would write something the list does not describe.
 				else if constexpr (HAS_HOOK_OWNER_V<U, Ar>)
 					if constexpr (Access::HAS_DESCRIBED_V<U>
-					              && HOOK_OWNER_V<U, Ar> != HookLevel::Trait)
+					              && HOOK_OWNER_V<U, Ar> == HookLevel::Member)
 						return schemaStruct<U, Mode, Next>(h, DescribedTypesT<U>{});
 					else
 						// @TODO: #3719 make this a compile error that names the three ways out

@@ -57,10 +57,11 @@ namespace ser {
 		/** @brief For a type whose hooks own its format - see the file comment. */
 		template<class T>
 		[[nodiscard]] consteval ::std::size_t hookMinSerializedSize() {
-			if constexpr (Access::HAS_MIN_SIZE_V<T>)
-				return Access::declaredMinSize<T>();
+			if constexpr (Access::HAS_MIN_SIZE_V<T>) return Access::declaredMinSize<T>();
+			// The described fields are the format only when the in-class hooks own the type -
+			// the same rule as the schema hash.
 			else if constexpr (Access::HAS_DESCRIBED_V<T>
-			                   && HOOK_OWNER_V<T, CanonicalWriter<NoContext>> != HookLevel::Trait)
+			                   && HOOK_OWNER_V<T, CanonicalWriter<NoContext>> == HookLevel::Member)
 				return sumMinSerializedSize(DescribedTypesT<T>{});
 			else
 				return 0;  // a hand-written hook that says nothing: nothing can know

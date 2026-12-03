@@ -158,7 +158,7 @@ namespace ser {
 				// No local to check after, so the check runs from a destructor - after the
 				// object is built in the caller's storage, which a throwing destructor in a
 				// return statement destroys again. Skipped while a read error is already
-				// unwinding: that one is the answer.
+				// unwinding.
 				struct ConsumedOnReturn final {
 					In<Ctx>& ar;
 					int      unwinding = ::std::uncaught_exceptions();
