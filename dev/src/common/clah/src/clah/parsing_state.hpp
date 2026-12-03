@@ -112,9 +112,8 @@ namespace clah {
 
 		/**
 		 * @brief Parses a group of short parameters, e.g. `-abc`, expecting the position to be
-		 * right after the hyphen. Flags are read until the first value parameter, which takes
-		 * the rest of the word as its value (`-O3`, `-O=3`), or the next word if nothing is
-		 * left
+		 * right after the hyphen. Flags are read until the first value parameter, which takes the
+		 * rest of the word as its value (`-O3`, `-O=3`), or the next word if nothing is left
 		 * (`-O 3`).
 		 * @param parameters All the available parameters.
 		 */
@@ -134,9 +133,8 @@ namespace clah {
 		);
 
 		/**
-		 * @brief Parses the value or inserts a flag to the ParsingResult if no ValueParer
-		 * provided.
-		 * @param parameter The parameter with mathing name.
+		 * @brief Parses the value or inserts a flag to the ParsingResult if no ValueParser provided.
+		 * @param parameter The parameter with matching name.
 		 * @param name The name of the parameter.
 		 */
 		void parseWithParameter(const clah::Parameter& parameter, const std::string& name);
