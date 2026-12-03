@@ -9,9 +9,13 @@
 #include "parsing_result.hpp"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace clah {
+	inline constexpr char             HELP_SHORT_NAME = 'h';
+	inline constexpr std::string_view HELP_LONG_NAME  = "help";
+
 	enum class NameType { EmptyName, ShortName, LongName };
 
 	/**
