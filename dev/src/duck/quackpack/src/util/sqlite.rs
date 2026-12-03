@@ -36,10 +36,7 @@ pub fn run_migrations(
             .map(|migration| migration.version as usize)
             .collect::<Vec<_>>();
         let expected_versions = (1..=migrations.len()).collect::<Vec<_>>();
-        assert_eq!(
-            versions, expected_versions,
-            "migration versions must be exactly 1..=N, in order"
-        );
+        assert_eq!(versions, expected_versions);
     }
     let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Exclusive)?;
     tx.execute(

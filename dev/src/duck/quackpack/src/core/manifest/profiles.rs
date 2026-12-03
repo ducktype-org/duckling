@@ -270,17 +270,12 @@ mod test {
         ]
         .into();
         let err = Profiles::new(profiles_map).unwrap_err();
-        // Profiles live in a `HashMap`, so the reported cycle can start at any of its profiles.
         let possible_error_msgs = [
             "Inheritance in user-defined profiles cycles: b <- c <- d <- b",
             "Inheritance in user-defined profiles cycles: c <- d <- b <- c",
             "Inheritance in user-defined profiles cycles: d <- b <- c <- d",
         ];
-        let error_msg = err.display().to_string();
-        assert!(
-            possible_error_msgs.contains(&error_msg.as_str()),
-            "unexpected error: {error_msg}"
-        );
+        assert!(possible_error_msgs.contains(&err.display().to_string().as_str()));
     }
 
     #[test]
@@ -331,16 +326,11 @@ mod test {
         };
         let profiles_map = [("a".into(), prof_a), ("dev".into(), prof_dev)].into();
         let err = Profiles::new(profiles_map).unwrap_err();
-        // Profiles live in a `HashMap`, so the reported cycle can start at any of its profiles.
         let possible_error_msgs = [
             "Inheritance in user-defined profiles cycles: a <- dev <- a",
             "Inheritance in user-defined profiles cycles: dev <- a <- dev",
         ];
-        let error_msg = err.display().to_string();
-        assert!(
-            possible_error_msgs.contains(&error_msg.as_str()),
-            "unexpected error: {error_msg}"
-        );
+        assert!(possible_error_msgs.contains(&err.display().to_string().as_str()));
     }
 
     #[test]
