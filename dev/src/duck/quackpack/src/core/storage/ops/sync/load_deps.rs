@@ -114,7 +114,7 @@ fn bail_if_failed_to_fetch(ctx: &DuckContext, logger: ErrorsLogger) -> QuackResu
     }
     let failed_count = logger.logged_errors();
     for fail in logger {
-        ctx.error(fail)?;
+        ctx.error(fail.display())?;
     }
     qp_bail!(
         "failed to fetch {failed_count} package{}",

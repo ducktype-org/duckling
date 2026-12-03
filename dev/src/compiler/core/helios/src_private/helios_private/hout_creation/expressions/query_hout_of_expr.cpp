@@ -503,7 +503,7 @@ namespace compiler::helios::code {
 						ctx.log<dia::PlaceholderWarning>(
 							base::strConcat(
 								"Type `",
-								copied_type.toString(),
+								copied_type.sourceTypeName(ctx),
 								"` is trivially copyable. No need to use the explicit `copy` "
 								"keyword."
 							),
@@ -518,7 +518,9 @@ namespace compiler::helios::code {
 					}
 					if (not copied_type.getType().isCopyable(ctx)) {
 						ctx.log<dia::PlaceholderError>(
-							base::strConcat("Type `", copied_type.toString(), "` cannot be copied."),
+							base::strConcat(
+								"Type `", copied_type.sourceTypeName(ctx), "` cannot be copied."
+							),
 							stmt->getStablePosition()
 						);
 						return;
@@ -553,7 +555,9 @@ namespace compiler::helios::code {
 					// always copyable (the reference is copied), while a `box` follows its pointee.
 					if (not inner_type.isCopyable(ctx)) {
 						ctx.log<dia::PlaceholderError>(
-							base::strConcat("Type `", inner_type.toString(), "` cannot be copied."),
+							base::strConcat(
+								"Type `", inner_type.sourceTypeName(ctx), "` cannot be copied."
+							),
 							stmt->getStablePosition()
 						);
 						return;
@@ -613,7 +617,7 @@ namespace compiler::helios::code {
 					auto                   sub_exprs = getVariantSubExprs(ctx, stmt);
 					std::vector<Box<Expr>> all_subtypes;
 
-					const auto meta_type = tsh::ValueType<>::withDefaultsMut(tsh::getMetaType());
+					const auto meta_type = tsh::ValueType<>::direct(tsh::getMetaType());
 
 					for (auto sub_expr: sub_exprs) {
 						auto sub_expr_hout = subExprFromPSTWithType(
@@ -663,8 +667,8 @@ namespace compiler::helios::code {
 					kind            = tsh::FunctionKind::Raw;
 				}
 
-				const ElementOrigin origin = pstOrigin(arrow);
-				const auto meta_type       = tsh::ValueType<>::withDefaultsMut(tsh::getMetaType());
+				const ElementOrigin origin    = pstOrigin(arrow);
+				const auto          meta_type = tsh::ValueType<>::direct(tsh::getMetaType());
 
 				std::vector<Box<Expr>> parameters;
 				for (auto parameter: getFunctionTypeParameterExprs(ctx, parameters_expr)) {
@@ -845,7 +849,7 @@ namespace compiler::helios::code {
 					return;
 				}
 
-				const auto bool_type     = tsh::ValueType<>::withDefaultsMut(tsh::getBoolType());
+				const auto bool_type     = tsh::ValueType<>::direct(tsh::getBoolType());
 				auto       condition_res = subExprFromPSTWithType(
                     ctx, unlockOrFail(ctx, stmt->getCondition()), bool_type
                 );
@@ -863,20 +867,36 @@ namespace compiler::helios::code {
 				// assume this). For now we just enforce it here by an error.
 				// @TODO: #4029 In the future we might want to introduce some kind of common-type
 				// and coerce all branches to common type.
-				const auto true_type  = if_true->expression_type.getValueType();
-				const auto false_type = if_false->expression_type.getValueType();
+				auto       true_type  = if_true->expression_type.getValueType();
+				auto       false_type = if_false->expression_type.getValueType();
 				const bool true_void  = true_type.getType().getKind() == tsh::Kind::Void;
 				const bool false_void = false_type.getType().getKind() == tsh::Kind::Void;
-				if (!true_void and !false_void
-				    and true_type.withMutability(tsh::Mutability::Mutable)
-				            != false_type.withMutability(tsh::Mutability::Mutable)) {
+
+				// @TODO: #4029 Proper common type logic.
+				if (true_type != false_type and true_type.getRefKind() == tsh::ReferenceKind::Ref
+				    and false_type.getRefKind() == tsh::ReferenceKind::Ref
+				    and true_type.getType() == false_type.getType()) {
+					const auto read_only     = true_type.toRef(tsh::ViewAccess::ReadOnly);
+					auto       coerce_branch = [&](Box<Expr>& branch) {
+                        auto coerced = coercions::coerceFromBox(
+                            ctx, std::move(branch), read_only, stmt->getStablePosition()
+                        );
+                        if (coerced.hasFailed()) return false;
+                        branch = std::move(coerced).valueOrThrow();
+                        return true;
+					};
+					if (not coerce_branch(if_true) or not coerce_branch(if_false)) return;
+					true_type  = read_only;
+					false_type = read_only;
+				}
+				if (!true_void and !false_void and true_type != false_type) {
 					ctx.log<dia::PlaceholderError>(
 						base::strConcat(
 							"Both branches of an `if ... then ... else ...` expression have to be "
 							"of the same type, but the `then` branch is `",
-							true_type.withMutability(tsh::Mutability::Mutable).toString(),
+							true_type.sourceTypeName(ctx),
 							"` and the `else` branch is `",
-							false_type.withMutability(tsh::Mutability::Mutable).toString(),
+							false_type.sourceTypeName(ctx),
 							"`."
 						),
 						stmt->getStablePosition(),
@@ -959,8 +979,8 @@ namespace compiler::helios::code {
 						ctx, location_expr->origin.generatedFrom(), std::move(location_expr)
 					);
 
-				auto location_mutability = location_type.getMutability();
-				if (location_mutability == tsh::Mutability::Immutable) {
+				if (location_expr->expression_type.getValueCategory().getPlaceAccess()
+				    == tsh::PlaceAccess::Immutable) {
 					ctx.log<dia::PlaceholderError>(
 						"Left side of assignment can't be immutable.", stmt->getStablePosition()
 					);
@@ -969,7 +989,11 @@ namespace compiler::helios::code {
 
 				ctx.log<dia::NotYetImplementedCodeError>(
 					base::strConcat(
-						"'", op.str(), "' assignment for type: '", location_type.toString(), "'."
+						"'",
+						op.str(),
+						"' assignment for type: '",
+						location_type.sourceTypeName(ctx),
+						"'."
 					),
 					stmt->getStablePosition()
 				);
@@ -991,9 +1015,9 @@ namespace compiler::helios::code {
 						ctx.log<dia::PlaceholderError>(
 							base::strConcat(
 								"Invalid array element type. Expected `",
-								elem_type->toString(),
+								elem_type->sourceTypeName(ctx),
 								"`, but got `",
-								curr_elem_type.toString(),
+								curr_elem_type.sourceTypeName(ctx),
 								"`. All array elements must be of the same type."
 							),
 							elem_pst_expr.unlock(ctx)->getStablePosition()
@@ -1008,11 +1032,11 @@ namespace compiler::helios::code {
 				// Some type had to be chosen. `void` would perhaps make more sense,
 				// but it seemed to break some assumptions of the compiler and cause panics.
 				// @TODO: #3707 When fixed, think about making this `void`.
-				auto elem_type_of_empty_array
-					= tsh::ValueType<>::withDefaultsMut(tsh::getUnitType());
+				auto elem_type_of_empty_array = tsh::ValueType<>::direct(tsh::getUnitType());
 
 				auto type = ctx.query<tsh::QueryStaticArrayType>(
-					{ elem_type.copyValueOr(elem_type_of_empty_array), elems.size() }
+					{ .element_type = elem_type.copyValueOr(elem_type_of_empty_array),
+				      .size         = elems.size() }
 				);
 				node = makeBox<CreateAggregateExpr>(ctx, pstOrigin(stmt), type, std::move(elems));
 			}

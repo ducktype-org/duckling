@@ -311,7 +311,7 @@ fn errors_with_nonexistent_features() {
     let mut graph = EarlyGraph::new_early(&bcx, packages.pkgs).unwrap();
     let err = graph.populate_features(&bcx.used_features).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display().to_string(),
         "failed to expand the features of the direct dependency `foo`
 there is no such feature as `nonexistent`"
     );

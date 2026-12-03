@@ -56,9 +56,7 @@ namespace compiler::helios::comptime_ops {
 			std::vector<tsh::ValueType<>> subtypes;
 
 			tsh::ValueType<> finalize(query::Context& ctx) {
-				return tsh::ValueType<>::withDefaultsMut(
-					ctx.query<tsh::QueryVariantType>({ subtypes })
-				);
+				return tsh::ValueType<>::direct(ctx.query<tsh::QueryVariantType>({ subtypes }));
 			}
 		};
 
@@ -66,8 +64,7 @@ namespace compiler::helios::comptime_ops {
 			std::vector<tsh::ValueType<>> subtypes;
 
 			tsh::ValueType<> finalize(query::Context& ctx) {
-				return tsh::ValueType<>::withDefaultsMut(ctx.query<tsh::QueryTupleType>({ subtypes }
-				));
+				return tsh::ValueType<>::direct(ctx.query<tsh::QueryTupleType>({ subtypes }));
 			}
 		};
 	}
@@ -79,50 +76,73 @@ namespace compiler::helios::comptime_ops {
 		}
 
 		tsh::ValueType<>* createRef(tsh::ValueType<>* type_ptr) {
-			auto new_type = type_ptr->toRef();
+			auto new_type = type_ptr->toRef(tsh::ViewAccess::ReadOnly);
 			return MetaTypeMemoryManager::instance().allocateType(new_type);
 		}
 
-		tsh::ValueType<>* createMut(tsh::ValueType<>* type_ptr) {
-			auto new_type = type_ptr->withMutability(tsh::Mutability::Mutable);
-			return MetaTypeMemoryManager::instance().allocateType(new_type);
-		}
-
-		tsh::ValueType<>* createImm(tsh::ValueType<>* type_ptr) {
-			auto new_type = type_ptr->withMutability(tsh::Mutability::Immutable);
+		tsh::ValueType<>* createRefMut(tsh::ValueType<>* type_ptr) {
+			auto new_type = type_ptr->toRef(tsh::ViewAccess::ReadWrite);
 			return MetaTypeMemoryManager::instance().allocateType(new_type);
 		}
 
 		tsh::ValueType<>* createPtr(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
-			auto new_type = tsh::ValueType<>::withDefaultsMut(
-				ctx_ptr->query<tsh::QueryPointerType>({ *type_ptr })
-			);
+			auto new_type = tsh::ValueType<>::direct(ctx_ptr->query<tsh::QueryPointerType>(
+				{ .pointee = *type_ptr, .access = tsh::ViewAccess::ReadOnly }
+			));
+			return MetaTypeMemoryManager::instance().allocateType(new_type);
+		}
+
+		tsh::ValueType<>* createPtrMut(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
+			auto new_type = tsh::ValueType<>::direct(ctx_ptr->query<tsh::QueryPointerType>(
+				{ .pointee = *type_ptr, .access = tsh::ViewAccess::ReadWrite }
+			));
 			return MetaTypeMemoryManager::instance().allocateType(new_type);
 		}
 
 		tsh::ValueType<>* createOptional(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
-			auto new_type = tsh::ValueType<>::withDefaultsMut(getOptionalType(*ctx_ptr, *type_ptr));
+			auto new_type = tsh::ValueType<>::direct(getOptionalType(*ctx_ptr, *type_ptr));
 			return MetaTypeMemoryManager::instance().allocateType(new_type);
 		}
 
 		tsh::ValueType<>* createManyPtr(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
-			auto new_type = tsh::ValueType<>::withDefaultsMut(
-				ctx_ptr->query<tsh::QueryManyPointerType>({ *type_ptr })
-			);
+			auto new_type = tsh::ValueType<>::direct(ctx_ptr->query<tsh::QueryManyPointerType>(
+				{ .pointee = *type_ptr, .access = tsh::ViewAccess::ReadOnly }
+			));
+			return MetaTypeMemoryManager::instance().allocateType(new_type);
+		}
+
+		tsh::ValueType<>* createManyPtrMut(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
+			auto new_type = tsh::ValueType<>::direct(ctx_ptr->query<tsh::QueryManyPointerType>(
+				{ .pointee = *type_ptr, .access = tsh::ViewAccess::ReadWrite }
+			));
 			return MetaTypeMemoryManager::instance().allocateType(new_type);
 		}
 
 		tsh::ValueType<>* createCptr(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
-			auto new_type = tsh::ValueType<>::withDefaultsMut(
-				ctx_ptr->query<tsh::QueryCPointerType>({ *type_ptr })
-			);
+			auto new_type = tsh::ValueType<>::direct(ctx_ptr->query<tsh::QueryCPointerType>(
+				{ .pointee = *type_ptr, .access = tsh::ViewAccess::ReadOnly }
+			));
+			return MetaTypeMemoryManager::instance().allocateType(new_type);
+		}
+
+		tsh::ValueType<>* createCptrMut(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
+			auto new_type = tsh::ValueType<>::direct(ctx_ptr->query<tsh::QueryCPointerType>(
+				{ .pointee = *type_ptr, .access = tsh::ViewAccess::ReadWrite }
+			));
 			return MetaTypeMemoryManager::instance().allocateType(new_type);
 		}
 
 		tsh::ValueType<>* createSlice(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
-			auto new_type = tsh::ValueType<>::withDefaultsMut(
-				ctx_ptr->query<tsh::QuerySliceType>({ *type_ptr })
-			);
+			auto new_type = tsh::ValueType<>::direct(ctx_ptr->query<tsh::QuerySliceType>(
+				{ .pointee = *type_ptr, .access = tsh::ViewAccess::ReadOnly }
+			));
+			return MetaTypeMemoryManager::instance().allocateType(new_type);
+		}
+
+		tsh::ValueType<>* createSliceMut(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
+			auto new_type = tsh::ValueType<>::direct(ctx_ptr->query<tsh::QuerySliceType>(
+				{ .pointee = *type_ptr, .access = tsh::ViewAccess::ReadWrite }
+			));
 			return MetaTypeMemoryManager::instance().allocateType(new_type);
 		}
 
@@ -182,21 +202,24 @@ namespace compiler::helios::comptime_ops {
 			return {
 				VM_EXT_C_FUNC_AS("comptime_create_box", createBox),
 				VM_EXT_C_FUNC_AS("comptime_create_ref", createRef),
-				VM_EXT_C_FUNC_AS("comptime_create_mut", createMut),
-				VM_EXT_C_FUNC_AS("comptime_create_imm", createImm),
+				VM_EXT_C_FUNC_AS("comptime_create_ref_mut", createRefMut),
 				VM_EXT_C_FUNC_AS("comptime_create_ptr", createPtr),
-				VM_EXT_C_FUNC_AS("comptime_create_optional", createOptional),
+				VM_EXT_C_FUNC_AS("comptime_create_ptr_mut", createPtrMut),
 				VM_EXT_C_FUNC_AS("comptime_create_many_ptr", createManyPtr),
+				VM_EXT_C_FUNC_AS("comptime_create_many_ptr_mut", createManyPtrMut),
 				VM_EXT_C_FUNC_AS("comptime_create_cptr", createCptr),
+				VM_EXT_C_FUNC_AS("comptime_create_cptr_mut", createCptrMut),
 				VM_EXT_C_FUNC_AS("comptime_create_slice", createSlice),
+				VM_EXT_C_FUNC_AS("comptime_create_slice_mut", createSliceMut),
+				VM_EXT_C_FUNC_AS("comptime_create_optional", createOptional),
+				VM_EXT_C_FUNC_AS("comptime_size_of", sizeOf),
+				VM_EXT_C_FUNC_AS("comptime_align_of", alignOf),
 				VM_EXT_C_FUNC_AS("comptime_tuple_builder_new", tupleBuilderNew),
 				VM_EXT_C_FUNC_AS("comptime_tuple_builder_push", tupleBuilderPush),
 				VM_EXT_C_FUNC_AS("comptime_tuple_builder_finalize", tupleBuilderFinalize),
 				VM_EXT_C_FUNC_AS("comptime_variant_builder_new", variantBuilderNew),
 				VM_EXT_C_FUNC_AS("comptime_variant_builder_push", variantBuilderPush),
 				VM_EXT_C_FUNC_AS("comptime_variant_builder_finalize", variantBuilderFinalize),
-				VM_EXT_C_FUNC_AS("comptime_size_of", sizeOf),
-				VM_EXT_C_FUNC_AS("comptime_align_of", alignOf),
 				VM_EXT_C_FUNC_AS("comptime_types_equal", typesEqual),
 				VM_EXT_C_FUNC_AS("comptime_types_not_equal", typesNotEqual),
 			};

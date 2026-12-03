@@ -9,6 +9,7 @@
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/visitors.hpp>
 #include <helios/symbols/query_type_symbol_data.hpp>
+#include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/utils/get_expr_symid.hpp>
@@ -540,8 +541,7 @@ namespace compiler::mir {
 			// Container sizes and indices are signed, so the counter is too.
 			const auto counter_type
 				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
-			auto counter
-				= function.addTmp(tsh::ValueType<>::withDefaultsMut(counter_type), expr_scope);
+			auto counter = function.addTmp(tsh::ValueType<>::direct(counter_type), expr_scope);
 
 			auto counter_constant = [&](usize constant) {
 				return MIRValue{ MIRConstant{
@@ -818,8 +818,16 @@ namespace compiler::mir {
 				const bool is_last_case = !first_entry.has_value();
 
 				// Result block: evaluate the case's value into the shared result, then join.
-				auto case_scope = expr_scope;
-				auto body_end   = function.newBlock("match.case.result");
+				auto                           case_scope = expr_scope;
+				auto                           case_frame = function.openLocalFrame();
+				base::Optional<MIRLocalMutRef> binding_local;
+				if_opt_some(match_case.binding, binding) {
+					binding_local.emplace(function.addLocal(binding));
+					binding_local.value()->lifetime_flags |= LifetimeFlag::NoShadowingValidation;
+					binding_local.value()->setLifetimeScope(case_scope);
+				}
+
+				auto body_end = function.newBlock("match.case.result");
 				body_end->setTerminator(
 					{ Operation::Jump, {}, { continuation->getID() }, {}, case_scope }
 				);
@@ -856,9 +864,11 @@ namespace compiler::mir {
 
 
 				if (projects_payload) {
-					const auto pointer_type = tsh::ValueType<>::withDefaultsMut(
-						function.getContext().query<tsh::QueryPointerType>({ alternative_type.value(
-						) })
+					const auto pointer_type = tsh::ValueType<>::direct(
+						function.getContext().query<tsh::QueryPointerType>(
+							{ .pointee = alternative_type.value(),
+					          .access  = tsh::ViewAccess::ReadWrite }
+						)
 					);
 					payload_ptr = function.addTmp(pointer_type, expr_scope);
 
@@ -870,12 +880,8 @@ namespace compiler::mir {
 				}
 
 				if (binds_to_variable) {
-					auto binding_local = [&] -> MIRLocalRef {
-						if_opt_some(match_case.binding, binding) {
-							auto local = function.findLocal(binding).value();
-							local->setLifetimeScope(case_scope);
-							return local;
-						}
+					auto bound_local = [&] -> MIRLocalRef {
+						if_opt_some(binding_local, local) return local;
 						return function.addTmp(match_case.constraint_type.value(), case_scope);
 					}();
 
@@ -892,13 +898,13 @@ namespace compiler::mir {
 						if (binding_ref != Direct && alternative_ref != Direct)
 							return { MIRPlace(payload_ptr.value()).withDeref() };
 						CORE_UNREACHABLE();
-					}(binding_local->type.getRefKind(), alternative_type.value().getRefKind());
+					}(bound_local->type.getRefKind(), alternative_type.value().getRefKind());
 
 					case_entry->addInstruction(Instruction(
 						Operation::Assign,
-						MIRPlace(binding_local),
+						MIRPlace(bound_local),
 						{ std::move(bound_value) },
-						{ flagConstruct(binding_local) },
+						{ flagConstruct(bound_local) },
 						case_scope,
 						{},
 						{ expr.getPosition() }
@@ -940,7 +946,8 @@ namespace compiler::mir {
 
 			if (subject_is_direct) {
 				assign_ref_subject = first_entry.value()->addHole();
-				ref_subject_local  = function.addTmp(subject_type.toRef(), expr_scope);
+				ref_subject_local
+					= function.addTmp(subject_type.toRef(tsh::ViewAccess::ReadWrite), expr_scope);
 			}
 
 			auto       assign_subject = first_entry.value()->addHole();
@@ -1501,26 +1508,28 @@ namespace compiler::mir {
 				{ Operation::Jump, {}, { continuation->getID() }, {}, block_scope }
 			);
 			auto assign_hole = tail_end->addHole();
-			auto lowered_tail
-				= lowerExpr(*expr.tail.value(), tail_end, function, block_scope, targets);
-			lowered_tail.storeResultInGivenPlace(
-				MIRPlace(target_location),
-				assign_hole,
-				{ flagConstruct(target_location) },
-				block_scope,
-				{ expr.getPosition() }
-			);
 
-			auto lowered_body = lowerCodeBlock(
-				expr.block->body, lowered_tail.begin, function, block_scope, targets
-			);
+			auto lower_tail = [&] {
+				auto lowered_tail
+					= lowerExpr(*expr.tail.value(), tail_end, function, block_scope, targets);
+				lowered_tail.storeResultInGivenPlace(
+					MIRPlace(target_location),
+					assign_hole,
+					{ flagConstruct(target_location) },
+					block_scope,
+					{ expr.getPosition() }
+				);
+				return lowered_tail.begin;
+			};
+
+			auto lowered_body
+				= lowerCodeBlock(expr.block->body, lower_tail, function, block_scope, targets);
 			valueOutput(lowered_body.begin, target_location);
 		}
 
-
 	private:
 		static MIRValue unitTypeConstant() {
-			return MIRValue{ MIRConstant{ tsh::ValueType<>::withDefaultsMut(tsh::getUnitType()) } };
+			return MIRValue{ MIRConstant{ tsh::ValueType<>::direct(tsh::getUnitType()) } };
 		}
 
 		/**
@@ -1543,9 +1552,8 @@ namespace compiler::mir {
 			}
 			case tsh::Kind::Tuple: {
 				auto tuple_tmp = function.addTmp(value_type, expr_scope);
-				auto result    = function.addTmp(
-                    tsh::ValueType<>::withDefaultsMut(tsh::getMetaType()), expr_scope
-                );
+				auto result
+					= function.addTmp(tsh::ValueType<>::direct(tsh::getMetaType()), expr_scope);
 
 				CORE_ASSERT(
 					value_type.getRefKind() == tsh::ReferenceKind::Direct,
@@ -1591,9 +1599,8 @@ namespace compiler::mir {
 					element_types.push_back(unitTypeConstant());
 					break;
 				case tsh::Kind::Tuple: {
-					auto nested_result = function.addTmp(
-						tsh::ValueType<>::withDefaultsMut(tsh::getMetaType()), expr_scope
-					);
+					auto nested_result
+						= function.addTmp(tsh::ValueType<>::direct(tsh::getMetaType()), expr_scope);
 					element_types.emplace_back(nested_result);
 					nested_tuples.emplace_back(field_place, nested_result);
 					break;
@@ -1708,18 +1715,25 @@ namespace compiler::mir {
 				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateBox } };
 			case Ref:
 				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateRef } };
-			case Mut:
-				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateMut } };
-			case Imm:
-				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateImm } };
+			case RefMut:
+				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateRefMut } };
 			case Ptr:
 				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreatePtr } };
+			case PtrMut:
+				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreatePtrMut } };
 			case ManyPtr:
 				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateManyPtr } };
+			case ManyPtrMut:
+				return { Operation::MetaTypeOperation,
+					     MetaParameters{ MetaKind::CreateManyPtrMut } };
 			case CPtr:
 				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateCPtr } };
+			case CPtrMut:
+				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateCPtrMut } };
 			case Slice:
 				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateSlice } };
+			case SliceMut:
+				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateSliceMut } };
 			case SizeOf:
 				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::SizeOf } };
 			case AlignOf:

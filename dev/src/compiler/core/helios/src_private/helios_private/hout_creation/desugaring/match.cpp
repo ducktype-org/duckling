@@ -14,7 +14,6 @@
 #include <helios/hout/origin.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/tsh/coercions/value_source.hpp>
-#include <helios/tsh/mutability.hpp>
 #include <helios/tsh/types.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/hout_creation/expressions/coercions/coercions.hpp>
@@ -78,12 +77,18 @@ namespace compiler::helios::desugaring {
 			auto type = expr->expression_type.getValueType();
 			if (type.getRefKind() == tsh::ReferenceKind::Box) {
 				logError(
-					ctx, pos, "`match` cannot look through a box. Got `", type.toString(), "`."
+					ctx,
+					pos,
+					"`match` cannot look through a box. Got `",
+					type.sourceTypeName(ctx),
+					"`."
 				);
 				return query::Failed();
 			}
 			if (type.getType().getKind() != tsh::Kind::Variant) {
-				logNYI(ctx, pos, "`match` on a non-variant type. Got `", type.toString(), "`.");
+				logNYI(
+					ctx, pos, "`match` on a non-variant type. Got `", type.sourceTypeName(ctx), "`."
+				);
 				return query::Failed();
 			}
 			// The coercion into the subject's own type looks like a no-op, but it is the check that
@@ -144,7 +149,7 @@ namespace compiler::helios::desugaring {
 					auto error_msg = makeBox<dia::PlaceholderError>(
 						base::strConcat(
 							"Failed to find the alternative of the variant for `",
-							constraint.toString(),
+							constraint.sourceTypeName(ctx),
 							"`. The type has to match exactly the variant alternative."
 						),
 						pos
@@ -160,7 +165,7 @@ namespace compiler::helios::desugaring {
 						ctx,
 						pos,
 						"Failed to find the alternative of the variant for `",
-						constraint.toString(),
+						constraint.sourceTypeName(ctx),
 						"`."
 					);
 				}
@@ -173,17 +178,20 @@ namespace compiler::helios::desugaring {
 			// Note: we don't do here an actual coercion of some expression (it is done in MIR
 			// by adding `derefs` manually) but we check here if the coercion done in MIR is
 			// valid, so we must construct a proxy expression type.
-			// @TODO: #1488 sorry Piotrek, we will have to check const-ness here someday, maybe
-			// it will be automatic by using a coercion.
 			auto source_type = alternatives[index];
-			if (match_subject.whole_type.getMutability() == tsh::Mutability::Immutable)
-				source_type = source_type.withMutability(tsh::Mutability::Immutable);
 
 			// If the subject moves ownership we keep the original ref kind of the variant
 			// alternative. If not, then the cases coerce from ref type (subject is also a
 			// reference) and we check here if adding "deref" will be valid. The "derefs" are
 			// added in MIR.
-			if (not match_subject.moves_ownership) source_type = source_type.toRef();
+			// The reference to the variant payload is writable if the subject is. A `ref` subject
+			// gives its own access, any other subject gives the access of its place.
+			if (not match_subject.moves_ownership)
+				source_type = source_type.toRef(
+					match_subject.whole_type.getViewAccess().copyValueOr(tsh::viewAccessOfPlace(
+						match_subject.expr->expression_type.getValueCategory().getPlaceAccess()
+					))
+				);
 
 			const auto coercion = coercions::validCoercionOf(
 				ctx,
@@ -279,8 +287,7 @@ namespace compiler::helios::desugaring {
 					);
 					return query::Failed();
 				}
-				binding_sym = ctx.query<QuerySymbolOfSTMT>({ binding_opt.value()->getName() })
-				                  .valueOrThrow();
+				binding_sym = ctx.query<QuerySymbolFromPST>({ binding_opt.value() }).valueOrThrow();
 			} else if (not pattern.dynamicCast<pst::WildcardPattern>().has_value()) {
 				logNYI(
 					ctx,
@@ -307,7 +314,7 @@ namespace compiler::helios::desugaring {
 						ctx,
 						case_position,
 						"Alternative `",
-						constraint_type.value().toString(),
+						constraint_type.value().sourceTypeName(ctx),
 						"` is matched by more than one case."
 
 					);
@@ -333,13 +340,13 @@ namespace compiler::helios::desugaring {
 							base::strConcat(
 								"A bare `case _` binds nothing, so the payload it covers would "
 								"never be destroyed, and the alternative `",
-								alternative.toString(),
+								alternative.sourceTypeName(ctx),
 								"` it covers has a destructor."
 							),
 							case_position,
 							base::strConcat(
 								"Give it its own case, or constrain this one with `case _ : ",
-								alternative.toString(),
+								alternative.sourceTypeName(ctx),
 								"`."
 							)
 						);
@@ -364,9 +371,9 @@ namespace compiler::helios::desugaring {
 						ctx,
 						case_position,
 						"All `match` cases have to be of the same type, but this one is `",
-						result_type.toString(),
+						result_type.sourceTypeName(ctx),
 						"` while an earlier one is `",
-						common_type.value().toString(),
+						common_type.value().sourceTypeName(ctx),
 						"`."
 					);
 					return query::Failed();
@@ -403,8 +410,7 @@ namespace compiler::helios::desugaring {
 		}
 
 		// Every case returns void, so the match itself never produces a value either.
-		if (common_type.empty())
-			common_type = tsh::ValueType<>::withDefaultsMut(tsh::getVoidType());
+		if (common_type.empty()) common_type = tsh::ValueType<>::direct(tsh::getVoidType());
 
 		// The cases that never produce a value (`void`) are coerced to the type the others
 		// agreed on. Type `void` is uninhabited, so the coercion only reconciles the types:

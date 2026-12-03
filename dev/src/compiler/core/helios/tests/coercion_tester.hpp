@@ -10,7 +10,6 @@
  * ```
  * coerce("(1i32, move b)", "(i64, box i32)").succeeds().steps({ ELEMENTWISE }).part(1).steps({});
  * plan("u8", "u16 | u32").refuses().ambiguousBetween({ 0, 1 });
- * plan(type("ref i32"), immutable(type("ref i32"))).succeeds().steps({ MUTABILITY_CHANGE });
  * ```
  */
 
@@ -66,14 +65,9 @@ namespace coercion_testing {
 		));
 	}
 
-	/// @p type as a mutable value of its own, for a type Duckling cannot write, like `byte`.
+	/// @p type as a value of its own, for a type Duckling cannot write, like `byte`.
 	[[nodiscard]] inline ValueType<> direct(const AbstractType& type) {
-		return { type, ReferenceKind::Direct, Mutability::Mutable };
-	}
-
-	/// @p type seen as immutable, which a parameter does not keep yet (#1488).
-	[[nodiscard]] inline ValueType<> immutable(const ValueType<>& type) {
-		return { type.getType(), type.getRefKind(), Mutability::Immutable };
+		return ValueType<>::direct(type);
 	}
 
 	/// The variant of @p alternatives, for one Duckling cannot write, like a variant of tuples only.
@@ -98,7 +92,7 @@ namespace coercion_testing {
 	inline constexpr std::string_view DEREF             = coercion_step::Deref::NAME;
 	inline constexpr std::string_view HAND_OVER         = coercion_step::HandOver::NAME;
 	inline constexpr std::string_view IMPLICIT_MOVE     = coercion_step::ImplicitMove::NAME;
-	inline constexpr std::string_view MUTABILITY_CHANGE = coercion_step::MutabilityChange::NAME;
+	inline constexpr std::string_view VIEW_ACCESS_RELAX = coercion_step::ViewAccessRelax::NAME;
 	inline constexpr std::string_view REF_OF            = coercion_step::RefOf::NAME;
 	inline constexpr std::string_view NUMERIC           = coercion_step::Numeric::NAME;
 	inline constexpr std::string_view ZERO_CHECK        = coercion_step::ZeroCheck::NAME;
@@ -167,9 +161,6 @@ namespace coercion_testing {
 
 		/// The worst thing this node does, parts included, is @p rank.
 		const NodeCheck& ranks(Rank rank) const;
-
-		/// Nothing at all happens to the value at runtime.
-		const NodeCheck& doesNothing() const;
 
 		/// The value is packed into the alternative `ValueType::toString` writes as
 		/// @p alternative.
@@ -334,10 +325,6 @@ fun makeBoxAndInt() -> (box i32, i32) = {
     return (new 1, 2);
 }
 
-fun makeBoxAndConstInt() -> (box i32, imm i32) = {
-    return (new 1, 2);
-}
-
 var global_box: box i32 = new 1;
 var global_pair: (box i32, i32) = (new 1, 2);
 )";
@@ -350,7 +337,6 @@ var global_pair: (box i32, i32) = (new 1, 2);
     var b: box i32 = new 1;
     var t: (box i32, i32) = (new 1, 2);
     var r: ref (box i32, i32) = &t;
-    var c: (box i32, imm i32) = (new 1, 2);
     var o: Owner;
     let lb: box i32 = new 1;
     let lr: ref i32 = &x;
@@ -571,11 +557,6 @@ var global_pair: (box i32, i32) = (new 1, 2);
 
 	inline const NodeCheck& NodeCheck::ranks(const Rank rank) const {
 		expect(node->rank.getRank() == rank, "the rank differs");
-		return *this;
-	}
-
-	inline const NodeCheck& NodeCheck::doesNothing() const {
-		expect(node->isNoOp(), "expected nothing to happen to the value");
 		return *this;
 	}
 

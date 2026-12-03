@@ -7,7 +7,7 @@
 #include "default_constructors.hpp"
 
 #include <frontend/pst_parser/elements/hierarchy/class_elements/field.hpp>
-#include <helios/errors/block_expr_not_allowed.hpp>
+#include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/elements/stmt.hpp>
 #include <helios/queries/function_queries.hpp>
@@ -78,7 +78,9 @@ namespace compiler::helios::defgen {
 								  ctx, field_init.unlock(ctx)->getExpr(), field_type
 							)
 						          .valueOrThrow();
-						refuseBlockExpr(ctx, *field_init_hout, "a field initializer");
+						refuseControlFlowLeavingInitializer(
+							ctx, *field_init_hout, "a field initializer"
+						);
 						field_values.emplace_back(
 							field_init_hout.isBox() ? std::move(field_init_hout.getBox())
 													: field_init_hout->clone()
@@ -283,7 +285,10 @@ namespace compiler::helios::defgen {
 	) {
 		if (!type.isDefaultConstructible(ctx)) {
 			ctx.log<dia::PlaceholderError>(
-				base::strConcat("Type `", type.toString(), "` cannot be default initialized"), pos
+				base::strConcat(
+					"Type `", type.sourceTypeName(ctx), "` cannot be default initialized"
+				),
+				pos
 			);
 			return query::Failed();
 		}

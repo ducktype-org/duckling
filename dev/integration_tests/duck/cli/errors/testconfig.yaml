@@ -26,8 +26,5 @@ Tests:
         test-cmd: duck not-a-command
         ExitCode: 1
         Err:
-          Run: |+
-            echo "error: failed to parse the configuration at \`$DUCK_HOME/config.yaml\`
-            
-              Caused by:
-                invalid type: string \"ala\", expected u64"
+          String: |+
+            error: invalid type: string \"ala\", expected an integer

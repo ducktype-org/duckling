@@ -12,6 +12,8 @@
 
 #include <lexer/token.hpp>
 
+#include <string>
+
 namespace tpc {
 	using lang_def::Keyword;
 	using lexer::Special;
@@ -63,6 +65,14 @@ namespace tpc {
 		 */
 		[[nodiscard]]
 		const Token& peek(i64 fwd = 0) const;
+		/**
+		 * @brief Describes the token `fwd` ahead for a diagnostic. When that is the end of this
+		 * stream and a keyword is what cut the stream short (e.g. the window of `let fun = 1;`
+		 * stops before `fun`), names that keyword instead of the boundary.
+		 */
+		[[nodiscard]]
+		std::string describe(i64 fwd = 0) const;
+
 		/**
 		 * @brief Increases the current position by `n`
 		 */
