@@ -287,8 +287,7 @@ namespace compiler::helios::desugaring {
 					);
 					return query::Failed();
 				}
-				binding_sym = ctx.query<QuerySymbolOfSTMT>({ binding_opt.value()->getName() })
-				                  .valueOrThrow();
+				binding_sym = ctx.query<QuerySymbolFromPST>({ binding_opt.value() }).valueOrThrow();
 			} else if (not pattern.dynamicCast<pst::WildcardPattern>().has_value()) {
 				logNYI(
 					ctx,
