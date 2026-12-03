@@ -24,11 +24,15 @@ namespace clah {
 			usize content_begin;
 		};
 
-		usize                        current_word         = 0;
-		usize                        inside_word_position = 0;
-		std::vector<std::string>     words;
-		std::string                  merged_view;
-		std::vector<ArgumentOffsets> argument_offsets;
+		struct MergedView {
+			std::string                  text;
+			std::vector<ArgumentOffsets> offsets;
+		};
+
+		usize                    current_word         = 0;
+		usize                    inside_word_position = 0;
+		std::vector<std::string> words;
+		MergedView               merged_view;
 
 	public:
 		ParsingResult result;  /// The result of the parsing.
@@ -107,8 +111,8 @@ namespace clah {
 
 
 	private:
-		void  buildMergedView();
-		usize currentPositionInMerged() const;
+		static MergedView buildMergedView(const std::vector<std::string>& arguments);
+		usize             currentPositionInMerged() const;
 
 		/**
 		 * @brief Checks for a character at the current position in the argument.
