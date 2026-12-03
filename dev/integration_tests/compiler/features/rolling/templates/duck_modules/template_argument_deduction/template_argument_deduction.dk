@@ -1,0 +1,147 @@
+# A called function template deduces its template arguments from the arguments of the call. The
+# matching itself is tested in helios_templates_test, here the deduced templates are baked, called
+# and run.
+
+import core.builtins.*;
+import core.optional.*;
+import core.containers.*;
+
+template(T: type)
+fun ident(x: T) -> T = x;
+
+template(A: type, B: type)
+fun second(a: A, b: B) -> B = b;
+
+# The first argument determines `T`, the second one is coerced to it.
+template(T: type)
+fun first(a: T, b: T) -> T = a;
+
+template(T: type)
+fun addRef(x: ref T, y: T) -> T = x + y;
+
+template(T: type)
+fun optOr(x: ?T, d: T) -> T = {
+	return match (x) {
+		case v: T = v;
+		case _ = d;
+	};
+}
+
+template(T: type)
+fun tupleFirst(t: (T, T)) -> T = t._1;
+
+namespace NS {
+	template(T: type)
+	fun twice(x: T) -> T = x + x;
+}
+
+template(T: type)
+fun pick(x: T) -> i64 = 1;
+
+fun pick(x: bool) -> i64 = 2;
+
+# A `typeoperator` template parameter applied with `refkind` is deduced from the reference kind of
+# the argument.
+template(T: type, refkind: typeoperator)
+fun refKindOrDefault(x: refkind (T | optional_primitives.None), d: T) -> T = {
+	return match (x) {
+		case v: T = v;
+		case _ = d;
+	};
+}
+
+template(T: type, refkind: typeoperator)
+fun refKindPass(x: refkind T) -> refkind T = {
+	return x;
+}
+
+# Returns 17 for the identity, 18 for `ref` and 19 for `box`.
+template(refkind: typeoperator)
+fun operatorOf(v: str | refkind String) -> i64 = {
+	const IS_REF: bool = refkind i64 == ref i64;
+	const IS_BOX: bool = refkind i64 == box i64;
+	return if IS_REF then 18 else (if IS_BOX then 19 else 17);
+}
+
+template(T: type)
+class Box1 {
+	v: T;
+}
+
+template(A: type, B: type)
+class Pair {
+	a: A;
+	b: B;
+}
+
+template(T: type)
+fun unbox(x: Box1[T]) -> T = x.v;
+
+template(A: type)
+fun pairFirstFixed(p: Pair[A, bool]) -> A = p.a;
+
+template(T: type)
+fun unboxRef(x: ref Box1[T]) -> T = x.v;
+
+fun main() -> i64 = {
+	builtin_output_i64(ident(1i64));
+	builtin_output_i64(ident[i64](2)); # an explicit bake still works
+	builtin_output_i64(second(true, 3i64));
+	builtin_output_i64(first(4i64, 5));
+
+	var v: i64 = 1;
+	builtin_output_i64(addRef(&v, 4));
+
+	var opt_some: ?i64 = 6i64;
+	var opt_none: ?i64 = none;
+	builtin_output_i64(optOr(opt_some, 0));
+	builtin_output_i64(optOr(opt_none, 7));
+
+	builtin_output_i64(tupleFirst((8i64, 0i64)));
+	builtin_output_i64(NS.twice(9i64) - 9);
+
+	# The template is an overload like any other function.
+	builtin_output_i64(pick(5i64) + 9);
+
+	var rk_some: i64 | optional_primitives.None = 11i64;
+	var rk_nothing: i64 | optional_primitives.None = none;
+	builtin_output_i64(refKindOrDefault(rk_some, 0));
+	builtin_output_i64(refKindOrDefault(&rk_some, 0) + 1);
+	builtin_output_i64(refKindOrDefault(&rk_nothing, 13));
+
+	var w: i64 = 14;
+	builtin_output_i64(refKindPass(w));
+	var r: ref i64 = refKindPass(&w);
+	builtin_output_i64(r + 1);
+	var b: box i64 = new 16i64;
+	var passed: box i64 = refKindPass(move b);
+	builtin_output_i64(passed);
+
+	var s: String = "abc".toString();
+	var by_value: str | String = "x".toString();
+	var by_ref: str | ref String = &s;
+	var by_box: str | box String = new "y".toString();
+	builtin_output_i64(operatorOf(move by_value));
+	builtin_output_i64(operatorOf(by_ref));
+	builtin_output_i64(operatorOf(move by_box));
+
+	# Builtin function templates are deduced like any other.
+	var p = allocation[i64].many_alloc(2);
+	p[0] = 20;
+	p[1] = 21;
+	let sl = slice_from_ptr_len(p, 2i64);
+	builtin_output_i64(sl[0]);
+	builtin_output_i64(ptr_from_slice(sl)[1]);
+	allocation[i64].many_free(p);
+
+	# The template arguments of class template instances are deduced too.
+	var box1: Box1[i64];
+	box1.v = 22;
+	builtin_output_i64(unbox(box1));
+	var pair: Pair[i64, bool];
+	pair.a = 23;
+	pair.b = false;
+	builtin_output_i64(pairFirstFixed(pair));
+	builtin_output_i64(unboxRef(&box1) + 2);
+	return 0;
+}

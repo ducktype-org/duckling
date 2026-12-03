@@ -160,10 +160,10 @@ namespace {
 	}
 
 	/**
-	 * @brief Filters a list of function symbols based on their operatoriness.
-	 * @note This throws when a given symbol cannot be associated with a function declaration.
+	 * @brief Keeps only the functions with the given operatoriness, dropping the symbols which
+	 * are not functions.
 	 * @param ctx The context of the query
-	 * @param function_syms The list of function symbols to filter
+	 * @param function_syms The list of symbols to filter
 	 * @param opiness The operatoriness to filter by
 	 */
 	void filterFunctionsByOperatoriness(
@@ -172,7 +172,8 @@ namespace {
 		const HOUTFunctionDeclaration::Operatoriness opiness
 	) {
 		base::filterVectorInPlace(function_syms, [&](const SymID& sym) {
-			return ctx.query<QueryDeclOfFun>(sym)->valueOrThrow().operatoriness == opiness;
+			return isFunctionLike(kind(sym))
+			   and ctx.query<QueryDeclOfFun>(sym)->valueOrThrow().operatoriness == opiness;
 		});
 	}
 }

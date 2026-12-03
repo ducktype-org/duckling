@@ -30,8 +30,9 @@
  * @brief Explicitly instantiate the `checkDynamicCast` template.
  * @param ClassName The class name from the `AbstractType` hierarchy.
  */
-#define INSTANTIATE_CHECKED_CAST(ClassName) \
-	template ClassName::CPimpl checkDynamicCast<ClassName>(AbstractType::CPimpl);
+#define INSTANTIATE_CHECKED_CAST(ClassName)                                               \
+	template ClassName::CPimpl         checkDynamicCast<ClassName>(AbstractType::CPimpl); \
+	template base::Optional<ClassName> AbstractType::tryAs<ClassName>() const;
 
 // NOLINTEND
 
@@ -148,6 +149,23 @@ namespace compiler::tsh {
 
 	usize StaticArrayAbstractType::getSize() const { return toCPimpl(pimpl)->getSize(); }
 
+	helios::SymID TemplateDeductionPlaceholderAbstractType::getTemplate() const {
+		return toCPimpl(pimpl)->getTemplate();
+	}
+
+	usize TemplateDeductionPlaceholderAbstractType::getParameterIndex() const {
+		return toCPimpl(pimpl)->getParameterIndex();
+	}
+
+	const base::Optional<ValueType<>>& TemplateDeductionPlaceholderAbstractType::getOperand() const {
+		return toCPimpl(pimpl)->getOperand();
+	}
+
+	TemplateDeductionPlaceholderAbstractType::PlaceholderKind
+		TemplateDeductionPlaceholderAbstractType::getPlaceholderKind() const {
+		return getOperand().has_value() ? PlaceholderKind::RefKind : PlaceholderKind::TemplateType;
+	}
+
 	/*****************\
 	|  NOMINAL TYPES  |
 	\*****************/
@@ -213,6 +231,12 @@ namespace compiler::tsh {
 		return result;
 	}
 
+	template<std::derived_from<AbstractType> ABSTRACT_TYPE>
+	base::Optional<ABSTRACT_TYPE> AbstractType::tryAs() const {
+		if (dynamic_cast<const typename ABSTRACT_TYPE::Impl*>(pimpl.get()) == nullptr) return {};
+		return ABSTRACT_TYPE(*this);
+	}
+
 	INSTANTIATE_CHECKED_CAST(UnitAbstractType)
 	INSTANTIATE_CHECKED_CAST(VoidAbstractType)
 	INSTANTIATE_CHECKED_CAST(ByteAbstractType)
@@ -234,4 +258,5 @@ namespace compiler::tsh {
 	INSTANTIATE_CHECKED_CAST(ModuleAbstractType)
 	INSTANTIATE_CHECKED_CAST(MetaAbstractType)
 	INSTANTIATE_CHECKED_CAST(TypeTemplateAbstractType)
+	INSTANTIATE_CHECKED_CAST(TemplateDeductionPlaceholderAbstractType)
 }
