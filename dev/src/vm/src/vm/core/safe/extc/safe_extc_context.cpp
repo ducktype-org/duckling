@@ -13,34 +13,10 @@
 #include <vm/core/safe/safe_vmprocess.hpp>
 #include <vm/core/safe/vmvalue/safe_vmvalue.hpp>
 
-#include <array>
-
 namespace {
-	/// Argument and result counts up to this size need no allocation in the raw convention.
-	constexpr usize INLINE_RAW_SLOTS = 8;
-
 	[[noreturn]] void panic(const vm::low::LowExternCFunction& function, std::string_view reason) {
 		throw vm::exceptions::VMExtCFunctionPanic(base::strConcat("'", function.name, "': ", reason)
 		);
-	}
-
-	/// The data pointers of `count` slots, in `inline_storage` when it fits.
-	template<class POINTER>
-	std::span<POINTER> slotPointers(
-		vm::LocalSlot*                         slots,
-		usize                                  count,
-		std::array<POINTER, INLINE_RAW_SLOTS>& inline_storage,
-		std::vector<POINTER>&                  heap_storage
-	) {
-		std::span<POINTER> pointers;
-		if (count <= INLINE_RAW_SLOTS) {
-			pointers = std::span(inline_storage.data(), count);
-		} else {
-			heap_storage.resize(count);
-			pointers = std::span(heap_storage);
-		}
-		for (usize i = 0; i < count; i++) pointers[i] = slots[i].data;
-		return pointers;
 	}
 }
 
@@ -59,12 +35,8 @@ void vm::SafeExtCContext::callRaw(
 	LocalSlot*  first_arg    = frame->local_slot_stack_end - arg_count;
 	LocalSlot*  first_result = first_arg - result_count;
 
-	std::array<const byte*, INLINE_RAW_SLOTS> inline_args{};
-	std::array<byte*, INLINE_RAW_SLOTS>       inline_results{};
-	std::vector<const byte*>                  heap_args;
-	std::vector<byte*>                        heap_results;
-	const auto args    = slotPointers(first_arg, arg_count, inline_args, heap_args);
-	const auto results = slotPointers(first_result, result_count, inline_results, heap_results);
+	const ExtCRawArgs    args(&first_arg->data, sizeof(LocalSlot), arg_count);
+	const ExtCRawResults results(&first_result->data, sizeof(LocalSlot), result_count);
 
 	SafeExtCContext ctx(process, function, true);
 	auto            returned = invokeExtCFunction(
