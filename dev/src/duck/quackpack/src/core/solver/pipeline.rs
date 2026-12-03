@@ -71,7 +71,7 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
 
         let Some(previous_freeze) = self.previous_solver_freeze(&root)? else {
             return self
-                .solve_from(&root, SolverFreeze::empty_with_root(root.id)?, false)
+                .solve_from(&root, SolverFreeze::empty_with_root(root.id)?, true)
                 .await;
         };
         match self.solve_from(&root, previous_freeze, false).await {
@@ -106,7 +106,7 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
     ///
     /// The fetcher lock is held only while manifests are fetched (steps 2-4).
     ///
-    /// `generate_iis` specifies if and where to write explanation if no solution was found.
+    /// `generate_iis`: whether to explain why there is no solution (set only on the last attempt).
     #[tracing::instrument(skip_all)]
     async fn solve_from(
         &self,

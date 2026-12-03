@@ -29,6 +29,6 @@ Tests:
 
             note: the following constraints are mutually infeasible:
 
-                no realization of dependency `bar` for root package found, so package must not be present in the solution
+                  no realization of dependency \`bar\` for root package found, so package must not be present in the solution
 
-                root package must be in the solution"
+                  root package must be in the solution"
