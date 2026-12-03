@@ -4,4 +4,6 @@ SubDirs:
   - builtin-subcommands
   - errors
   - external-subcommands
+  - typos-fixing
+  - user-config
   - version
