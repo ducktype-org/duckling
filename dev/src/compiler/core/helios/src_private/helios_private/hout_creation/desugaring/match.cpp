@@ -178,15 +178,20 @@ namespace compiler::helios::desugaring {
 			// Note: we don't do here an actual coercion of some expression (it is done in MIR
 			// by adding `derefs` manually) but we check here if the coercion done in MIR is
 			// valid, so we must construct a proxy expression type.
-			// @TODO: #1488 sorry Piotrek, we will have to check const-ness here someday, maybe
-			// it will be automatic by using a coercion.
 			auto source_type = alternatives[index];
 
 			// If the subject moves ownership we keep the original ref kind of the variant
 			// alternative. If not, then the cases coerce from ref type (subject is also a
 			// reference) and we check here if adding "deref" will be valid. The "derefs" are
 			// added in MIR.
-			if (not match_subject.moves_ownership) source_type = source_type.toRef();
+			// The reference to the variant payload is writable if the subject is. A `ref` subject
+			// gives its own access, any other subject gives the access of its place.
+			if (not match_subject.moves_ownership)
+				source_type = source_type.toRef(
+					match_subject.whole_type.getViewAccess().copyValueOr(tsh::viewAccessOfPlace(
+						match_subject.expr->expression_type.getValueCategory().getPlaceAccess()
+					))
+				);
 
 			const auto coercion = coercions::validCoercionOf(
 				ctx,
