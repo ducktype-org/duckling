@@ -45,7 +45,8 @@ signedness of `char` come from it. A package works on another machine when:
   that changed in between are read wrongly. Generate a package you publish against the oldest
   release it supports.
 - **A shared library is found.** duck links `lib<name>.a` before `lib<name>.so` (#4140), and a
-  static library's own dependencies are not linked.
+  static library's own dependencies are not linked. Debian and Ubuntu install `libcurl.a` and
+  `libSDL3.a` with their `-dev` packages, so curl and SDL3 packages do not link there yet.
 
 Packages for the 22 libraries of the library sweep (`examples/sweep/`) installed on an Arch Linux
 (glibc) machine were used unchanged on Ubuntu 24.04, Ubuntu 26.04 and Alpine 3.24 (musl), wherever
@@ -268,14 +269,14 @@ in `integration_tests/tools/duckbind/`:
 
 - the bindings generated from `sdl_like.h` (with `sdl_like.c`, next to the tests), a fixture
   shaped like SDL3's API, are compared against `expected_bindings.txt`;
-- that package, with the header and library vendored inside it, is verified, run, published
-  through git and used from another directory, and holds no absolute path;
+- that package, with the header and library vendored inside it, is verified, holds no absolute
+  path, and an app calls into the library through every kind of binding;
 - zlib is found through pkg-config; finding `math.h` and `-lm` by bare names is tested too, but
   disabled until #4140;
-- regeneration, `check` and `bindings` are tested, and so is bad input;
-- SDL3 itself, when pkg-config finds it.
+- regeneration, `check` and `bindings` are tested, and so is bad input.
 
-`examples/sdl3_demo.sh` builds and runs an SDL3 program (`--window` for a real window).
+`examples/sdl3_demo.sh` builds and runs an SDL3 program (`--window` for a real window). It does
+not link where the distribution ships `libSDL3.a` (Debian, Ubuntu) until #4140.
 
 `examples/sweep/` generates a package for each of 23 widely used libraries that pkg-config finds,
 and runs a smoke program against 10 of them. CI does not run it. Run it after changing how headers

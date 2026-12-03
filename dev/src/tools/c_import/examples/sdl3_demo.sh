@@ -12,6 +12,9 @@
 #
 # `duck` is taken from $DUCK, then the repository this script is in (src/duck/target), then the
 # build directory, then PATH. Needs SDL3 visible to pkg-config.
+#
+# @TODO: #4140 it does not link where the distribution ships `libSDL3.a` (Debian, Ubuntu): duck
+# picks it before `libSDL3.so`, and the archive's own dependencies are not linked.
 set -euo pipefail
 
 usage() {
