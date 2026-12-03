@@ -77,8 +77,9 @@ namespace compiler::repl {
 
 			while (true) {
 				modules.emplace_back(current);
-				auto parent = ctx.query<frontend::QueryReplModuleParent>(current);
-				if (!parent.has_value()) break;
+				auto parent = ctx.query<frontend::QueryParentModule>(current);
+				if (!parent.has_value() || !ctx.query<frontend::QueryIsReplModule>(parent.value()))
+					break;
 				current = parent.value();
 			}
 
@@ -115,7 +116,7 @@ namespace compiler::repl {
 		std::string queryTypeDetails(query::Context& ctx, helios::SymID symbol) {
 			auto type = ctx.query<helios::QueryTypeOfSymbol>(symbol);
 			if (type->hasFailed()) return {};
-			return type->valueOrPanic().toString();
+			return type->valueOrPanic().getValueType().toString();
 		}
 
 		/**

@@ -65,7 +65,7 @@ namespace formatter {
 				// The template header binds to its parameter list: `template(T: type)`.
 				if (isKeyword(*prev) && isStr(*prev, "template")) return false;
 				// A custom operator used as the declared name: `fun +*(a, b)`,
-				// `fun prefix -*(a)`, `fundecl suffix **(a)`.
+				// `fun prefix -*(a)`, `fundecl suffix **(a)`, `fun infix -+(a, b)`.
 				// A variable named `prefix` is no marker: `prefix - (a + b)` keeps its space.
 				if (isOperator(*prev) && prev2 != nullptr
 				    && (isFunKeyword(*prev2) || isFixityMarker(*prev2, prev3)))
@@ -73,6 +73,8 @@ namespace formatter {
 				// A keyword used as a member name is a method call: `Counter.destroy()`.
 				if (isKeyword(*prev) && prev2 != nullptr && isMemberAccessOperator(*prev2))
 					return false;
+				// `self` is a value, which can be called and indexed: `self(x)`, `self[i]`.
+				if (isKeyword(*prev) && isStr(*prev, "self")) return false;
 				if (isKeyword(*prev)) return true;       // `if (...)`, `return [...]`
 				if (isValueCloser(*prev)) return false;  // `foo(...)`, `a[...]`
 			}

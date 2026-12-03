@@ -113,9 +113,9 @@ private:
 			.expectDestruct("c")
 			.expectScopeEnd("c")
 
-			.expectScopeStart("5.tmp")  // The if condition temporary
+			.expectScopeStart("3.tmp")  // The if condition temporary
 			.expectInstruction(compiler::mir::Operation::Branch)
-			.expectScopeEnd("5.tmp")
+			.expectScopeEnd("3.tmp")
 			.expectDestruct("a")
 			.expectInstruction(compiler::mir::Operation::ReturnValue)
 			.expectScopeEnd("a")

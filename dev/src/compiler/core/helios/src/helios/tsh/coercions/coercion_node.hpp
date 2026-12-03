@@ -27,7 +27,7 @@
 
 #pragma once
 
-#include "../symbol_type.hpp"
+#include "../value_type.hpp"
 #include "coercion_rank.hpp"
 #include "reference_coercion.hpp"
 
@@ -52,12 +52,12 @@ namespace compiler::tsh::coercions {
 		 * @brief The value is handed over to the location it is coerced into, which is where it may
 		 * be copied, moved or refused.
 		 *
-		 * @note Deciding WHERE the value has to be passed is decided on the `SymbolType` level.
+		 * @note Deciding WHERE the value has to be passed is decided on the `ValueType` level.
 		 * This node is added every time when a value is passed into a new location. The fact HOW
 		 * the value should be passed is decided on the `ExpressionType` level based on the
 		 * ValueCategories.
 		 *
-		 * Thus, this node is inserted only in the `SymbolTypeCoercion` tree and `coercionOf` remaps
+		 * Thus, this node is inserted only in the `ValueTypeCoercion` tree and `coercionOf` remaps
 		 * it when ValueCategories are taken into account. The `HandOver` node can be remapped to:
 		 * - Nothing:
 		 * 		When copying by bytes is enough (e.g. user wrote a `move`, for a
@@ -86,17 +86,18 @@ namespace compiler::tsh::coercions {
 		};
 
 		/**
-		 * @brief Only the mutability the value is seen with changes. The value itself doesn't
-		 * change.
+		 * @brief A view that may write is seen a view which may only read. Like a `ref mut` as a
+		 * `ref` or a `ptr mut` as a `ptr`. The value itself doesn't change.
 		 */
-		struct MutabilityChange final {
-			static constexpr Rank             RANK = Rank::MutabilityChange;
-			static constexpr std::string_view NAME = "mutability change";
+		struct ViewAccessRelax final {
+			static constexpr Rank             RANK = Rank::ViewAccessRelax;
+			static constexpr std::string_view NAME = "view access relax";
 		};
 
 		/**
 		 * @brief The value is implicitly taken by `ref`. A `box` is reborrowed as a `ref` to its
-		 * pointee. Only allowed in the CoercionMode::ImplicitRefOf mode, and always the first step.
+		 * pointee. Only allowed in the CoercionMode::ImplicitRefOf and
+		 * CoercionMode::ImplicitReadOnlyRefOf modes, and always the first step.
 		 */
 		struct RefOf final {
 			static constexpr Rank             RANK = Rank::RefOf;
@@ -183,7 +184,7 @@ namespace compiler::tsh::coercions {
 		using Kind = std::variant<
 			coercion_step::HandOver,
 			coercion_step::ImplicitMove,
-			coercion_step::MutabilityChange,
+			coercion_step::ViewAccessRelax,
 			coercion_step::RefOf,
 			coercion_step::Deref,
 			coercion_step::Numeric,
@@ -197,7 +198,7 @@ namespace compiler::tsh::coercions {
 		/// What the step does.
 		Kind kind;
 		/// The type of the value once the step is done.
-		SymbolType<> result;
+		ValueType<> result;
 
 		/**
 		 * @brief How good of a match this step is, its parts included.
@@ -224,10 +225,10 @@ namespace compiler::tsh::coercions {
 	 */
 	struct CoercionNode final {
 		/// The source type of this nodes value.
-		SymbolType<> source;
+		ValueType<> source;
 
 		/// The target type of this node.
-		SymbolType<> target;
+		ValueType<> target;
 
 		/// Everything that has to be done to a value, in order it has to be done.
 		std::vector<CoercionStep> steps{};
@@ -247,22 +248,16 @@ namespace compiler::tsh::coercions {
 		 * @brief The current type of the value.
 		 */
 		[[nodiscard]]
-		const SymbolType<>& current() const noexcept {
+		const ValueType<>& current() const noexcept {
 			return steps.empty() ? source : steps.back().result;
 		}
 
 		/**
-		 * @brief Whether nothing at all happens to the value at runtime, so it can be used as
-		 * it is, i.e. a coercion that only relaxes mutability.
-		 *
-		 * @note `HandOver` and `ImplicitMove` are not no-ops, because the value still has to be
-		 * copied or moved into its new place.
+		 * @brief Whether the coercion does nothing at all.
 		 */
 		[[nodiscard]]
 		bool isNoOp() const noexcept {
-			return steps.empty()
-			    || (steps.size() == 1
-			        && v_matches(steps.front().kind, coercion_step::MutabilityChange));
+			return steps.empty();
 		}
 
 		/**

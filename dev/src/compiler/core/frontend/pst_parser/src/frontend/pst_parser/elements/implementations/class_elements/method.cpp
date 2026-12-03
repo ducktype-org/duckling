@@ -20,7 +20,7 @@ namespace pst {
 
 		PARSE().all(Keyword::Fun);
 		out->operator_fixity = parseOperatorFixity(state);
-		PARSE().with(&out->name, IdentifierWrapper::parseFunctionName);
+		PARSE().with(&out->name, IdentifierWrapper::parseFunctionName, true);
 		PARSE().one(&out->params);
 		if (PARSE().tryEat(NamedOperator::SingleArrow)) PARSE().one(&out->ret);
 
@@ -36,10 +36,8 @@ namespace pst {
 	void Method::dprint(std::ostream& out) const {
 		out << "{";
 		if (is_mut) out << R"("is_mut":true,)";
-		if (operator_fixity != OperatorFixity::None) {
-			out << R"("operator_fixity":")"
-				<< (operator_fixity == OperatorFixity::Prefix ? "prefix" : "suffix") << "\",";
-		}
+		if (operator_fixity != OperatorFixity::None)
+			out << R"("operator_fixity":")" << base::enumToStr(operator_fixity) << "\",";
 		out << "\"name\":";
 		nullAwareDprint(name, out);
 		out << ",\"parameters\":";

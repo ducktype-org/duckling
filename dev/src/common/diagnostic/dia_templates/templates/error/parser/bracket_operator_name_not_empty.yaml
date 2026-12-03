@@ -1,24 +1,20 @@
 metadata:
   type: "error"
-  family: "type_check"
-  name: "block_expr_not_allowed"
+  family: "parser"
+  name: "bracket_operator_name_not_empty"
   code: "0"
   active_from: "0.0.1"
   active_until: "now"
   template_type: "message"
 
 params:
-  place:
-    description: "Where the block expression is used, e.g. `a default argument`."
   code:
     description: "The code snippet where the error occurred."
   code_location:
     description: "The location of the code snippet."
 
 header_message:
-  - "A block expression cannot be used in "
-  - param: "place"
-  - "."
+  - "The name of a `()` or `[]` operator must be empty brackets."
 
 description:
   - codeblock:
@@ -30,4 +26,5 @@ pointer_messages:
   cause:
     priority: 1
     type: "error"
-    content: "block expression used here"
+    content:
+      - "move the parameters into the parameter list that follows"
