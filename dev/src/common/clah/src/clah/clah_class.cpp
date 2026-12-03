@@ -107,10 +107,13 @@ namespace clah {
 
 	void Clah::checkParameterAliases(const Parameter& parameter, const std::string& command_name)
 		const {
-		auto reject_alias = [&](const std::string& alias) {
+		auto reject_alias = [&](const std::string& alias, const Parameter& existing) {
+			const auto& existing_long_name = existing.getLongName();
+			const auto  existing_alias
+				= existing_long_name ? "--" + existing_long_name->stdString() : alias;
 			throw exceptions::ClahException(
-				"Parameter alias '" + alias + "' on command '" + command_name
-				+ "' conflicts with an alias on command '" + name + "'."
+				"Parameter alias '" + alias + "' on command '" + command_name + "' conflicts with '"
+				+ existing_alias + "' on command '" + name + "'."
 			);
 		};
 
@@ -118,9 +121,9 @@ namespace clah {
 		const auto& long_name  = parameter.getLongName();
 		for (const auto& existing: parameters) {
 			if (short_name && existing.getShortName() == short_name.value())
-				reject_alias(std::string("-") + short_name.value());
+				reject_alias(std::string("-") + short_name.value(), existing);
 			if (long_name && existing.getLongName() == long_name.value())
-				reject_alias("--" + long_name.value().stdString());
+				reject_alias("--" + long_name.value().stdString(), existing);
 		}
 		for (const auto& subcommand: subcommands)
 			subcommand.checkParameterAliases(parameter, command_name);

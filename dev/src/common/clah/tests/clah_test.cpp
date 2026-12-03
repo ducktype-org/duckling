@@ -8,6 +8,7 @@
 #include <tester/tester.hpp>
 
 #include <array>
+#include <string_view>
 
 class ClahTester: public tester::TestSuite {
 #undef TESTER_CLASS
@@ -477,9 +478,12 @@ private:
 			[&]() { clah.add(flag('n', "name")); },
 			"Clah should reject a short alias shared by two options on the same command."
 		);
-		assertThrows<clah::exceptions::ClahException>(
-			[&]() { clah.add(flag('h', "host")); }, "Clah should reject reuse of -h."
-		);
+		try {
+			clah.add(flag('h', "host"));
+			fail("Clah should reject reuse of -h.");
+		} catch (const clah::exceptions::ClahException& e) {
+			ASSERT_TRUE(std::string_view(e.what()).contains("conflicts with '--help'"));
+		}
 		assertThrows<clah::exceptions::ClahException>(
 			[&]() { clah.add(flag('x', "help")); }, "Clah should reject reuse of --help."
 		);
@@ -493,11 +497,22 @@ private:
 			"Clah should reject a short alias shared by an ancestor and a descendant."
 		);
 
-		clah.addSubcommand(clah::Clah("list").add(flag('a', "app")));
+		assertThrows<clah::exceptions::ClahException>(
+			[&]() { clah.addSubcommand(clah::Clah("sub").add(flag('m', "namespace"))); },
+			"Clah should reject a long alias shared by an ancestor and a descendant."
+		);
+
+		clah.addSubcommand(clah::Clah("list")
+		                       .add(flag('a', "app"))
+		                       .addSubcommand(clah::Clah("nested").add(flag('z', "zed"))));
 		clah.addSubcommand(clah::Clah("show").add(flag('a', "app")));
 		assertThrows<clah::exceptions::ClahException>(
 			[&]() { clah.add(flag('b', "app")); },
 			"Clah should reject a long alias already used by a subcommand."
+		);
+		assertThrows<clah::exceptions::ClahException>(
+			[&]() { clah.add(flag('y', "zed")); },
+			"Clah should reject a long alias already used by a grandchild."
 		);
 	}
 

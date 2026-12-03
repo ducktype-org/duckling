@@ -106,6 +106,7 @@ namespace clah {
 
 		/**
 		 * @brief Adds a subcommand to this command.
+		 * Throws on alias clashes with this command's options, except for built-in help.
 		 * @param sub_command A created sub command
 		 * @return A reference to self.
 		 */
