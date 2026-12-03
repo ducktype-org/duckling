@@ -31,6 +31,14 @@ These helpers provide a strict "exactly one top-level statement" API:
 4. `extractSingleDefinition`
 	Returns a statement only if `Stmt::isDeclaration() != DeclKind::None`.
 
+Splitting a whole input into its top-level statements lives in
+[repl_utils/statement_sources.hpp](./src/frontend/pst_parser/repl_utils/statement_sources.hpp):
+
+* `extractStatementSources(ctx, root)` returns the source text of each top-level statement of an
+	already-parsed root, in source order.
+* `splitScriptIntoStatements(contents)` parses the text as a script and splits it the same way,
+	without a query context. It returns nothing when the script has parse errors.
+
 ## How REPL/Script Uses Them
 
 The high-level classification in REPL/script is implemented in driver helpers and built on top of these PST utilities:

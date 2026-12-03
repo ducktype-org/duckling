@@ -4,8 +4,9 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-#include <driver/repl_utils/repl_split_helpers.hpp>
-#include <frontend/module_tree/module_tree.hpp>
+#include <frontend/pst_parser/elements/hierarchy/declarations/top_level.hpp>
+#include <frontend/pst_parser/pst/parsed_pst.hpp>
+#include <frontend/pst_parser/repl_utils/statement_sources.hpp>
 
 #include <filesystem/file.hpp>
 #include <query_framework/entry/with_context_do.hpp>
@@ -29,11 +30,12 @@ private:
 	}
 
 	std::vector<std::string> extractSources(std::string_view code) {
-		auto module_id = compiler::frontend::createModuleTreeFromContents(code);
+		auto parsed = pst::ParsedPST<>::fromContents(code, pst::PSTType::Script);
 
 		std::vector<std::string> result;
 		query::utils::withContextDo([&](query::Context& ctx) {
-			result = compiler::repl::extractStatementSources(ctx, module_id);
+			auto root = parsed->getRootElement().unlock(ctx);
+			result    = pst::extractStatementSources(ctx, *root);
 		});
 		return result;
 	}
@@ -140,4 +142,4 @@ public:
 	~ExtractStatementSourcesTest() override = default;
 };
 
-TESTER_COMMON_MAIN("/src/compiler/repl/tests/");
+TESTER_COMMON_MAIN("/src/compiler/core/frontend/pst_parser/tests/");
