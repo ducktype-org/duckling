@@ -27,13 +27,10 @@
  * Basic helper functions.
  */
 namespace {
-	constexpr char             HELP_SHORT_NAME = 'h';
-	constexpr std::string_view HELP_LONG_NAME  = "help";
-
 	bool isHelpFlag(const clah::Parameter& parameter) {
 		const auto& long_name = parameter.getLongName();
-		return parameter.getShortName() == HELP_SHORT_NAME && long_name
-		    && long_name->stringView() == HELP_LONG_NAME;
+		return parameter.getShortName() == clah::HELP_SHORT_NAME && long_name
+		    && long_name->stringView() == clah::HELP_LONG_NAME;
 	}
 
 	/**
@@ -214,7 +211,8 @@ namespace clah {
 			// Parameter
 			if (token.starts_with('-') && !is_negative_number) {
 				st.parseParameter(parameters);
-				if (st.result.isFlag("help")) throw exceptions::HelpException(st.result);
+				if (st.result.isFlag(HELP_LONG_NAME.data()))
+					throw exceptions::HelpException(st.result);
 			} else if (auto maybe_subcmd = getSubcommand(token)) {  // Subcommand or positional.
 				auto subcmd = maybe_subcmd.value();
 				// It's a subcommand, go down the tree.

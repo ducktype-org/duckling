@@ -168,7 +168,7 @@ namespace clah {
 
 			if (parameter->getValueParser() == nullptr) {
 				parseWithParameter(*parameter, name);
-				if (result.isFlag("help")) return;
+				if (result.isFlag(HELP_LONG_NAME.data())) return;
 				continue;
 			}
 
