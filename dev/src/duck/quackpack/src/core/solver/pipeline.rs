@@ -8,7 +8,6 @@
 //! the [`Gatherer`] and the [`SolverEngine`]. The steps are described in the [module documentation](super).
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 use tracing::{debug, trace};
 
@@ -69,26 +68,17 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
         let ctx = self.root_pcx.ctx();
         ctx.info_verbose("starting solving the dependency graph")?;
         let root = SolverRoot::new(self.root_pcx)?;
-        let iis_path = self.root_pcx.package().iis_expl_path();
 
         let Some(previous_freeze) = self.previous_solver_freeze(&root)? else {
             return self
-                .solve_from(
-                    &root,
-                    SolverFreeze::empty_with_root(root.id)?,
-                    Some(iis_path),
-                )
+                .solve_from(&root, SolverFreeze::empty_with_root(root.id)?, false)
                 .await;
         };
-        match self.solve_from(&root, previous_freeze, None).await {
+        match self.solve_from(&root, previous_freeze, false).await {
             Err(e) if e.has_in_chain::<NoSolutionError>() => {
                 ctx.info_verbose("no solution found, retrying without previous freeze")?;
-                self.solve_from(
-                    &root,
-                    SolverFreeze::empty_with_root(root.id)?,
-                    Some(iis_path),
-                )
-                .await
+                self.solve_from(&root, SolverFreeze::empty_with_root(root.id)?, true)
+                    .await
             }
             result => result,
         }
@@ -122,7 +112,7 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
         &self,
         root: &SolverRoot,
         initial_freeze: SolverFreeze,
-        generate_iis: Option<PathBuf>,
+        generate_iis: bool,
     ) -> QuackResult<SolverAnswer> {
         let ctx = self.root_pcx.ctx();
         let fetcher_lock = ctx.duck_home().open_fetcher_lockfile(ctx)?;
@@ -184,7 +174,7 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
         &self,
         root: &SolverRoot,
         input: SolverInput,
-        generate_iis: Option<PathBuf>,
+        generate_iis: bool,
     ) -> QuackResult<SolverAnswer> {
         self.root_pcx
             .ctx()

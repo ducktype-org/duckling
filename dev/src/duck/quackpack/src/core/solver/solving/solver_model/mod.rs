@@ -9,7 +9,6 @@
 //! -----
 //! By `child` in the context of a given dependency relation we mean the package realising that dependency.
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use russcip::prelude::var;
@@ -37,10 +36,7 @@ pub struct NoSolutionError();
 
 impl std::fmt::Display for NoSolutionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "no solution to the dependency problem found",
-        )
+        write!(f, "no solution to the dependency problem found",)
     }
 }
 
@@ -163,11 +159,7 @@ impl<'a> SolverModel<'a, ProblemCreated> {
     ///
     /// `generate_iis` specifies if and where to write explanation in case no solution was found.
     #[tracing::instrument(skip_all)]
-    pub fn solve(
-        self,
-        ctx: &DuckContext,
-        generate_iis: Option<PathBuf>,
-    ) -> QuackResult<SolverFreeze> {
+    pub fn solve(self, ctx: &DuckContext, generate_iis: bool) -> QuackResult<SolverFreeze> {
         let model = self.model.minimize().set_param("iis/silent", true).solve();
         let solution = get_solution(&model, self.root, self.constraints, generate_iis, ctx)?;
         debug!(?solution);
@@ -187,7 +179,7 @@ fn get_solution<'a>(
     model: &'a Model<Solved>,
     root: PackageId,
     constraints: Vec<Constraint>,
-    generate_iis: Option<PathBuf>,
+    generate_iis: bool,
     ctx: &DuckContext,
 ) -> QuackResult<Solution<'a>> {
     if let Some(solution) = model.best_sol() {
@@ -198,18 +190,13 @@ fn get_solution<'a>(
         let status = model.status();
         debug!(?status, "SCIP model status");
         let mut err = Into::<QuackError>::into(NoSolutionError());
-        if matches!(status, Status::Infeasible)
-            && let Some(location) = generate_iis
-        {
+        if matches!(status, Status::Infeasible) && generate_iis {
             // If the problem is infeasible, explain the IIS to the user.
-            let iis_succ = generate_iis_explanation(model, root, constraints, ctx, &location)
+            let explanation = generate_iis_explanation(model, root, constraints, ctx)
                 .context("failed to obtain IIS and explain it");
-            match iis_succ {
-                Ok(()) => {
-                    err.add_note(format!(
-                        "the explanation why there is no solution was written to `{}`",
-                        location.display()
-                    ));
+            match explanation {
+                Ok(explanation) => {
+                    err.add_note(explanation);
                 }
                 Err(e) => {
                     err.add_note(format!(

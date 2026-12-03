@@ -9,7 +9,6 @@
 //! the constraints of [`SolverModel`].
 use std::collections::HashMap;
 use std::iter::once;
-use std::path::PathBuf;
 
 use itertools::iproduct;
 use russcip::ProblemCreated;
@@ -40,7 +39,7 @@ impl<'a> SolverEngine<'a> {
     pub(in crate::core::solver) fn run_engine(
         input: SolverInput,
         root: &SolverRoot,
-        generate_iis: Option<PathBuf>,
+        generate_iis: bool,
         ctx: &DuckContext,
     ) -> QuackResult<(SolverFreeze, HashMap<PackageId, Box<Manifest>>)> {
         let engine = SolverEngine::new(&input, root.id);
@@ -61,7 +60,7 @@ impl<'a> SolverEngine<'a> {
     fn run(
         mut self,
         root: &SolverRoot,
-        generate_iis: Option<PathBuf>,
+        generate_iis: bool,
         ctx: &DuckContext,
     ) -> QuackResult<SolverFreeze> {
         self.create_package_variables();
@@ -518,7 +517,7 @@ metadata:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root, None, &ctx).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -595,7 +594,7 @@ dependencies:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root, None, &ctx).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -674,7 +673,7 @@ features:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root, None, &ctx).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -753,7 +752,7 @@ features:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root, None, &ctx).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -866,7 +865,7 @@ features:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root, None, &ctx).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -948,7 +947,7 @@ features:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root, None, &ctx).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -1053,8 +1052,11 @@ metadata:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let err = SolverEngine::run_engine(input, &root, None, &ctx).unwrap_err();
-        assert_eq!(err.display().to_string(), "no dependency resolution found; SCIP run's status is Infeasible");
+        let err = SolverEngine::run_engine(input, &root, false, &ctx).unwrap_err();
+        assert_eq!(
+            err.display().to_string(),
+            "no solution to the dependency problem found"
+        );
     }
 
     #[test]
@@ -1116,7 +1118,10 @@ metadata:
         };
 
         let root = solver_root(&input, pkg_a, ["new".into()].into());
-        let err = SolverEngine::run_engine(input, &root, None, &ctx).unwrap_err();
-        assert_eq!(err.display().to_string(), "no dependency resolution found; SCIP run's status is Infeasible");
+        let err = SolverEngine::run_engine(input, &root, false, &ctx).unwrap_err();
+        assert_eq!(
+            err.display().to_string(),
+            "no solution to the dependency problem found"
+        );
     }
 }

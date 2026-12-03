@@ -42,6 +42,10 @@ pub trait Pluralize {
     fn was_or_were(&self) -> &'static str {
         if self.is_plural() { "were" } else { "was" }
     }
+
+    fn demonstrative(&self) -> &'static str {
+        if self.is_plural() { "those" } else { "that" }
+    }
 }
 
 impl<T> Pluralize for Vec<T> {
