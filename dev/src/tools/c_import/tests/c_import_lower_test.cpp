@@ -29,7 +29,13 @@ namespace {
 
 	CTypeRef cF64() { return makeType(CScalar{ .kind = ScalarKind::Float, .bits = 64 }); }
 
-	CTypeRef ptr(CTypeRef pointee) { return makeType(CPointer{ std::move(pointee) }); }
+	CTypeRef ptr(CTypeRef pointee) {
+		return makeType(CPointer{ .pointee = std::move(pointee), .pointee_const = false });
+	}
+
+	CTypeRef constPtr(CTypeRef pointee) {
+		return makeType(CPointer{ .pointee = std::move(pointee), .pointee_const = true });
+	}
 
 	CTypeRef rec(std::size_t index) { return makeType(CRecordRef{ index }); }
 
@@ -86,6 +92,7 @@ public:
 		TESTER_ADD_TEST(naturalStructBecomesClass);
 		TESTER_ADD_TEST(arrayOfPointersIsParenthesized);
 		TESTER_ADD_TEST(packedStructBecomesBlobWithByteAccessors);
+		TESTER_ADD_TEST(onlyConstPointeesAreReadOnly);
 		TESTER_ADD_TEST(unionBecomesBlobWithPointerViews);
 		TESTER_ADD_TEST(anonymousUnionMemberGetsAccessorsOnOuter);
 		TESTER_ADD_TEST(incompleteRecordIsOpaque);
@@ -130,7 +137,7 @@ private:
 		model.records.push_back(record("Locale", { field }, 104, 8));
 		auto module = lower(model, {});
 		assertEqual(
-			std::string{ "(cptr i32)[13]" },
+			std::string{ "(cptr mut i32)[13]" },
 			named(module.classes, "Locale")->fields.at(0).type,
 			"an array of pointers, not a pointer to an array"
 		);
@@ -154,6 +161,33 @@ private:
 			named(module.functions, "Packed_set_value") != nullptr, "misaligned field setter"
 		);
 		assertTrue(named(module.functions, "Packed_as_tag") != nullptr, "aligned field view");
+		assertEqual(
+			std::string{ "cptr Packed" },
+			named(module.functions, "Packed_get_value")->params.at(0).type,
+			"getter reads"
+		);
+		assertEqual(
+			std::string{ "cptr mut Packed" },
+			named(module.functions, "Packed_set_value")->params.at(0).type,
+			"setter writes"
+		);
+	}
+
+	void onlyConstPointeesAreReadOnly() {
+		CModel model;
+		auto   c_char = makeType(CScalar{ .kind = ScalarKind::Char, .bits = 8 });
+		model.functions.push_back(function(
+			"strtod",
+			cF64(),
+			{ { .name = "nptr", .type = constPtr(c_char) },
+		      { .name = "endptr", .type = ptr(ptr(c_char)) },
+		      { .name = "names", .type = ptr(constPtr(c_char)) } }
+		));
+		auto        module = lower(model, {});
+		const auto& params = module.fundecls.at(0).params;
+		assertEqual(std::string{ "cptr char" }, params.at(0).type, "const char*");
+		assertEqual(std::string{ "cptr mut cptr mut char" }, params.at(1).type, "char**");
+		assertEqual(std::string{ "cptr mut cptr char" }, params.at(2).type, "const char**");
 	}
 
 	void unionBecomesBlobWithPointerViews() {
@@ -173,9 +207,9 @@ private:
 		);
 		const auto* view = named(module.functions, "Event_as_key");
 		assertTrue(view != nullptr, "union member view");
-		assertEqual(std::string{ "cptr Key" }, view->return_type, "view type");
+		assertEqual(std::string{ "cptr mut Key" }, view->return_type, "view type");
 		assertEqual(
-			std::string{ "cptr u32" },
+			std::string{ "cptr mut u32" },
 			named(module.functions, "Event_as_type")->return_type,
 			"scalar view type"
 		);
@@ -201,7 +235,7 @@ private:
 		const auto* view = named(module.functions, "Tagged_as_f");
 		assertTrue(view != nullptr, "alternative view on the outer record");
 		assertEqual(
-			std::string{ "return &__dk_b[4] as cptr f32;" },
+			std::string{ "return &__dk_b[4] as cptr mut f32;" },
 			view->body.back(),
 			"view points at the member's offset"
 		);
@@ -223,7 +257,7 @@ private:
 			"incomplete record is an opaque handle"
 		);
 		assertEqual(
-			std::string{ "cptr Window" },
+			std::string{ "cptr mut Window" },
 			module.fundecls.at(0).params.at(0).type,
 			"typed handle pointer"
 		);
@@ -321,7 +355,7 @@ private:
 		auto module = lower(model, {});
 		assertTrue(named(module.classes, "stat_struct") != nullptr, "record renamed");
 		assertEqual(
-			std::string{ "cptr stat_struct" },
+			std::string{ "cptr mut stat_struct" },
 			named(module.fundecls, "stat")->params.at(0).type,
 			"uses the new name"
 		);

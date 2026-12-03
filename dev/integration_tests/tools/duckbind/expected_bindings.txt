@@ -75,13 +75,13 @@ extern("C") {
     }
 
     class SL_List {
-        head: cptr SL_Node;
+        head: cptr mut SL_Node;
     }
 
     class SL_Node {
         value: i32;
-        next: cptr SL_Node;
-        list: cptr SL_List;
+        next: cptr mut SL_Node;
+        list: cptr mut SL_List;
     }
 
     fundecl SL_Init(flags: u32) -> bool;
@@ -93,16 +93,16 @@ extern("C") {
     #
     # \param title the title, in UTF-8.
     # \returns the window, or NULL on failure.
-    fundecl SL_CreateWindow(title: cptr char, w: i32, h: i32, flags: u64) -> cptr SL_Window;
+    fundecl SL_CreateWindow(title: cptr char, w: i32, h: i32, flags: u64) -> cptr mut SL_Window;
 
     # Destroys a window.
-    fundecl SL_DestroyWindow(window: cptr SL_Window);
-    fundecl SL_GetWindowSize(window: cptr SL_Window, w: cptr i32, h: cptr i32) -> bool;
-    fundecl SL_PushEvent(event: cptr SL_Event) -> bool;
-    fundecl SL_PollEvent(event: cptr SL_Event) -> bool;
+    fundecl SL_DestroyWindow(window: cptr mut SL_Window);
+    fundecl SL_GetWindowSize(window: cptr mut SL_Window, w: cptr mut i32, h: cptr mut i32) -> bool;
+    fundecl SL_PushEvent(event: cptr mut SL_Event) -> bool;
+    fundecl SL_PollEvent(event: cptr mut SL_Event) -> bool;
     fundecl SL_MakeRect(x: i32, y: i32, w: i32, h: i32) -> SL_Rect;
     fundecl SL_RectArea(rect: SL_FRect) -> f32;
-    fundecl SL_SetLogOutputFunction(callback: cptr u8, userdata: cptr u8);
+    fundecl SL_SetLogOutputFunction(callback: cptr u8, userdata: cptr mut u8);
     fundecl SL_TaggedSum(tagged: cptr SL_Tagged) -> i32;
     fundecl SL_FlagsWide(flags: SL_Flags) -> u32;
     fundecl SL_PackedValue(packed: cptr SL_Packed) -> u32;
@@ -134,39 +134,39 @@ const SL_SCALE: f64 = 1.5;
 # over two lines.
 const SL_NEGATIVE: i32 = -3i32;
 
-fun SL_Event_as_type(__dk_p: cptr SL_Event) -> cptr u32 = {
-    return __dk_p as cptr u32;
+fun SL_Event_as_type(__dk_p: cptr mut SL_Event) -> cptr mut u32 = {
+    return __dk_p as cptr mut u32;
 }
 
 # Keyboard event data.
-fun SL_Event_as_key(__dk_p: cptr SL_Event) -> cptr SL_KeyboardEvent = {
-    return __dk_p as cptr SL_KeyboardEvent;
+fun SL_Event_as_key(__dk_p: cptr mut SL_Event) -> cptr mut SL_KeyboardEvent = {
+    return __dk_p as cptr mut SL_KeyboardEvent;
 }
 
-fun SL_Event_as_quit(__dk_p: cptr SL_Event) -> cptr SL_QuitEvent = {
-    return __dk_p as cptr SL_QuitEvent;
+fun SL_Event_as_quit(__dk_p: cptr mut SL_Event) -> cptr mut SL_QuitEvent = {
+    return __dk_p as cptr mut SL_QuitEvent;
 }
 
-fun SL_Event_as_padding(__dk_p: cptr SL_Event) -> cptr u8 = {
-    return __dk_p as cptr u8;
+fun SL_Event_as_padding(__dk_p: cptr mut SL_Event) -> cptr mut u8 = {
+    return __dk_p as cptr mut u8;
 }
 
-fun SL_Tagged_as_i(__dk_p: cptr SL_Tagged) -> cptr i32 = {
-    let __dk_b = __dk_p as cptr u8;
-    return &__dk_b[4] as cptr i32;
+fun SL_Tagged_as_i(__dk_p: cptr mut SL_Tagged) -> cptr mut i32 = {
+    let __dk_b = __dk_p as cptr mut u8;
+    return &__dk_b[4] as cptr mut i32;
 }
 
-fun SL_Tagged_as_f(__dk_p: cptr SL_Tagged) -> cptr f32 = {
-    let __dk_b = __dk_p as cptr u8;
-    return &__dk_b[4] as cptr f32;
+fun SL_Tagged_as_f(__dk_p: cptr mut SL_Tagged) -> cptr mut f32 = {
+    let __dk_b = __dk_p as cptr mut u8;
+    return &__dk_b[4] as cptr mut f32;
 }
 
-fun SL_Tagged__anon0_as_i(__dk_p: cptr SL_Tagged__anon0) -> cptr i32 = {
-    return __dk_p as cptr i32;
+fun SL_Tagged__anon0_as_i(__dk_p: cptr mut SL_Tagged__anon0) -> cptr mut i32 = {
+    return __dk_p as cptr mut i32;
 }
 
-fun SL_Tagged__anon0_as_f(__dk_p: cptr SL_Tagged__anon0) -> cptr f32 = {
-    return __dk_p as cptr f32;
+fun SL_Tagged__anon0_as_f(__dk_p: cptr mut SL_Tagged__anon0) -> cptr mut f32 = {
+    return __dk_p as cptr mut f32;
 }
 
 fun SL_Flags_get_visible(__dk_p: cptr SL_Flags) -> u32 = {
@@ -177,8 +177,8 @@ fun SL_Flags_get_visible(__dk_p: cptr SL_Flags) -> u32 = {
     return __dk_bits as u32;
 }
 
-fun SL_Flags_set_visible(__dk_p: cptr SL_Flags, __dk_value: u32) -> () = {
-    let __dk_b = __dk_p as cptr u8;
+fun SL_Flags_set_visible(__dk_p: cptr mut SL_Flags, __dk_value: u32) -> () = {
+    let __dk_b = __dk_p as cptr mut u8;
     var __dk_raw: u64 = 0u64;
     __dk_raw = __dk_raw | ((__dk_b[0] as u64) << 0u64);
     let __dk_bits: u64 = (__dk_value as u64) & 1u64;
@@ -194,8 +194,8 @@ fun SL_Flags_get_mode(__dk_p: cptr SL_Flags) -> u32 = {
     return __dk_bits as u32;
 }
 
-fun SL_Flags_set_mode(__dk_p: cptr SL_Flags, __dk_value: u32) -> () = {
-    let __dk_b = __dk_p as cptr u8;
+fun SL_Flags_set_mode(__dk_p: cptr mut SL_Flags, __dk_value: u32) -> () = {
+    let __dk_b = __dk_p as cptr mut u8;
     var __dk_raw: u64 = 0u64;
     __dk_raw = __dk_raw | ((__dk_b[0] as u64) << 0u64);
     let __dk_bits: u64 = (__dk_value as u64) & 7u64;
@@ -212,8 +212,8 @@ fun SL_Flags_get_delta(__dk_p: cptr SL_Flags) -> i32 = {
     return (__dk_bits as i64) as i32;
 }
 
-fun SL_Flags_set_delta(__dk_p: cptr SL_Flags, __dk_value: i32) -> () = {
-    let __dk_b = __dk_p as cptr u8;
+fun SL_Flags_set_delta(__dk_p: cptr mut SL_Flags, __dk_value: i32) -> () = {
+    let __dk_b = __dk_p as cptr mut u8;
     var __dk_raw: u64 = 0u64;
     __dk_raw = __dk_raw | ((__dk_b[0] as u64) << 0u64);
     let __dk_bits: u64 = ((__dk_value as i64) as u64) & 15u64;
@@ -231,8 +231,8 @@ fun SL_Flags_get_wide(__dk_p: cptr SL_Flags) -> u32 = {
     return __dk_bits as u32;
 }
 
-fun SL_Flags_set_wide(__dk_p: cptr SL_Flags, __dk_value: u32) -> () = {
-    let __dk_b = __dk_p as cptr u8;
+fun SL_Flags_set_wide(__dk_p: cptr mut SL_Flags, __dk_value: u32) -> () = {
+    let __dk_b = __dk_p as cptr mut u8;
     var __dk_raw: u64 = 0u64;
     __dk_raw = __dk_raw | ((__dk_b[1] as u64) << 0u64);
     __dk_raw = __dk_raw | ((__dk_b[2] as u64) << 8u64);
@@ -245,8 +245,8 @@ fun SL_Flags_set_wide(__dk_p: cptr SL_Flags, __dk_value: u32) -> () = {
 }
 
 # The kind of value.
-fun SL_Packed_as_tag(__dk_p: cptr SL_Packed) -> cptr u8 = {
-    return __dk_p as cptr u8;
+fun SL_Packed_as_tag(__dk_p: cptr mut SL_Packed) -> cptr mut u8 = {
+    return __dk_p as cptr mut u8;
 }
 
 fun SL_Packed_get_value(__dk_p: cptr SL_Packed) -> u32 = {
@@ -260,8 +260,8 @@ fun SL_Packed_get_value(__dk_p: cptr SL_Packed) -> u32 = {
     return __dk_bits as u32;
 }
 
-fun SL_Packed_set_value(__dk_p: cptr SL_Packed, __dk_value: u32) -> () = {
-    let __dk_b = __dk_p as cptr u8;
+fun SL_Packed_set_value(__dk_p: cptr mut SL_Packed, __dk_value: u32) -> () = {
+    let __dk_b = __dk_p as cptr mut u8;
     var __dk_raw: u64 = 0u64;
     __dk_raw = __dk_raw | ((__dk_b[1] as u64) << 0u64);
     __dk_raw = __dk_raw | ((__dk_b[2] as u64) << 8u64);

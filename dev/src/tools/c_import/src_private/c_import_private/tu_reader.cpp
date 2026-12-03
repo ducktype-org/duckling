@@ -517,8 +517,12 @@ namespace c_import {
 					return makeType(CScalar{ .kind = ScalarKind::Float, .bits = bits() });
 				case CXType_LongDouble:
 					return makeType(CUnsupported{ "`long double` has no mapping (#1498)" });
-				case CXType_Pointer:
-					return makeType(CPointer{ mapType(clang_getPointeeType(canonical)) });
+				case CXType_Pointer: {
+					CXType pointee = clang_getPointeeType(canonical);
+					return makeType(CPointer{ .pointee = mapType(pointee),
+					                          .pointee_const
+					                          = clang_isConstQualifiedType(pointee) != 0 });
+				}
 				case CXType_ConstantArray:
 					return makeType(CArray{
 						.element = mapType(clang_getArrayElementType(canonical)),

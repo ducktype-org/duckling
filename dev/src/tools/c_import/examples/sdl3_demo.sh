@@ -106,7 +106,7 @@ fun main() -> i64 = {
     var dy: f32 = 3.0f32;
 
     var event: SDL_Event;
-    let ev = &event as cptr SDL_Event;
+    let ev = &event as cptr mut SDL_Event;
     var frames: i64 = 0i64;
     var running = true;
     while (running) {
@@ -128,7 +128,7 @@ fun main() -> i64 = {
             let background = SDL_SetRenderDrawColor(renderer, 20u8, 20u8, 40u8, 255u8);
             let cleared = SDL_RenderClear(renderer);
             let yellow = SDL_SetRenderDrawColor(renderer, 255u8, 200u8, 0u8, 255u8);
-            let filled = SDL_RenderFillRect(renderer, &square as cptr SDL_FRect);
+            let filled = SDL_RenderFillRect(renderer, &square as cptr mut SDL_FRect);
             let presented = SDL_RenderPresent(renderer);
             SDL_Delay(16u32);
             frames = frames + 1i64;
@@ -164,7 +164,7 @@ fun main() -> i64 = {
     square.h = 120.0f32;
 
     var event: SDL_Event;
-    let ev = &event as cptr SDL_Event;
+    let ev = &event as cptr mut SDL_Event;
     var frames: i64 = 0i64;
     var running = true;
     var saw_quit = false;
@@ -180,7 +180,7 @@ fun main() -> i64 = {
             let background = SDL_SetRenderDrawColor(renderer, 20u8, 20u8, 40u8, 255u8);
             let cleared = SDL_RenderClear(renderer);
             let yellow = SDL_SetRenderDrawColor(renderer, 255u8, 200u8, 0u8, 255u8);
-            if (SDL_RenderFillRect(renderer, &square as cptr SDL_FRect) == false) { return 3i64; }
+            if (SDL_RenderFillRect(renderer, &square as cptr mut SDL_FRect) == false) { return 3i64; }
 
             frames = frames + 1i64;
             if (frames == 3i64) {
@@ -189,19 +189,19 @@ fun main() -> i64 = {
                 area.y = 100i32;
                 area.w = 1i32;
                 area.h = 1i32;
-                let surface = SDL_RenderReadPixels(renderer, &area as cptr SDL_Rect);
+                let surface = SDL_RenderReadPixels(renderer, &area as cptr mut SDL_Rect);
                 var r: u8 = 0u8;
                 var g: u8 = 0u8;
                 var b: u8 = 0u8;
                 var a: u8 = 0u8;
-                if (SDL_ReadSurfacePixel(surface, 0i32, 0i32, &r as cptr u8, &g as cptr u8, &b as cptr u8, &a as cptr u8) == false) { return 4i64; }
+                if (SDL_ReadSurfacePixel(surface, 0i32, 0i32, &r as cptr mut u8, &g as cptr mut u8, &b as cptr mut u8, &a as cptr mut u8) == false) { return 4i64; }
                 if (r != 255u8) { return 5i64; }
                 if (g != 200u8) { return 6i64; }
                 if (b != 0u8) { return 7i64; }
                 SDL_DestroySurface(surface);
 
                 var quit: SDL_Event;
-                let q = &quit as cptr SDL_Event;
+                let q = &quit as cptr mut SDL_Event;
                 let quit_event = SDL_Event_as_quit(q);
                 quit_event[0].type_ = SDL_EVENT_QUIT;
                 if (SDL_PushEvent(q) == false) { return 8i64; }

@@ -401,20 +401,24 @@ namespace c_import {
 				return scalarText(scalar, model.char_is_signed);
 			}
 
-			/// `cptr` to `pointee`; anything Duckling cannot point at is an opaque byte pointer.
-			[[nodiscard]] std::string pointerText(const CTypeRef& pointee) const {
-				auto inner = std::visit(
+			/// `cptr` to `pointee`, `cptr mut` unless it is `const`; anything Duckling cannot point
+			/// at is an opaque byte pointer.
+			[[nodiscard]] std::string pointerText(const CTypeRef& pointee, bool pointee_const) const {
+				const bool code = std::holds_alternative<CFunctionType>(pointee->kind);
+				return std::string{ pointee_const || code ? "cptr " : "cptr mut " }
+				     + pointeeText(pointee);
+			}
+
+			[[nodiscard]] std::string pointeeText(const CTypeRef& pointee) const {
+				return std::visit(
 					Overloaded{
 						[&](const CScalar& s) -> std::string {
 							if (s.kind == ScalarKind::Char) return "char";
 							return scalarText(s).value_or("u8");
 						},
-						[&](const CPointer& p) { return pointerText(p.pointee); },
-						[&](const CArray& a) -> std::string {
-							// A pointer to an array addresses its first element.
-							auto element = pointerText(a.element);
-							return element.substr(std::string_view{ "cptr " }.size());
-						},
+						[&](const CPointer& p) { return pointerText(p.pointee, p.pointee_const); },
+						// A pointer to an array addresses its first element.
+						[&](const CArray& a) { return pointeeText(a.element); },
 						[&](const CRecordRef& r) -> std::string {
 							auto kind = plans[r.index].kind;
 							if (kind == PlanKind::Opaque || kind == PlanKind::Natural
@@ -428,14 +432,15 @@ namespace c_import {
 					},
 					pointee->kind
 				);
-				return "cptr " + inner;
 			}
 
 			[[nodiscard]] TextOrReason fieldTypeText(const CTypeRef& type) const {
 				return std::visit(
 					Overloaded{
 						[&](const CScalar& s) { return scalarText(s); },
-						[&](const CPointer& p) -> TextOrReason { return pointerText(p.pointee); },
+						[&](const CPointer& p) -> TextOrReason {
+							return pointerText(p.pointee, p.pointee_const);
+						},
 						[&](const CArray& a) -> TextOrReason {
 							if (a.count == 0)
 								return std::unexpected("flexible array member (#3647)");
@@ -518,7 +523,7 @@ namespace c_import {
 			/// The type of a parameter or return value, as passed through the C ABI.
 			[[nodiscard]] TextOrReason signatureTypeText(const CTypeRef& type) const {
 				if (const auto* array = std::get_if<CArray>(&type->kind))
-					return pointerText(array->element);
+					return pointerText(array->element, false);
 				if (std::holds_alternative<CFunctionType>(type->kind))
 					return std::unexpected(
 						std::format("function type in a signature ({})", CALLBACK_ISSUE)
@@ -673,11 +678,11 @@ namespace c_import {
 
 			// @TODO: #2135 Generated parameters and locals are prefixed with `__dk_`, since one
 			// named like a C function (ncurses has `raw`) is ambiguous.
-			/// `R_as_m(p: cptr R) -> cptr M`, pointing at member `m` of `*p`.
+			/// `R_as_m(p: cptr mut R) -> cptr mut M`, pointing at member `m` of `*p`.
 			void emitPointerView(std::size_t i, const FlatField& member) {
 				const auto& record    = names[i];
 				auto        view_name = std::format("{}_as_{}", record, member.name);
-				auto        target    = pointerText(member.type);
+				auto        target    = pointerText(member.type, false);
 				if (std::holds_alternative<CFunctionType>(member.type->kind)) {
 					skip(view_name, std::format("function-typed member ({})", CALLBACK_ISSUE));
 					return;
@@ -690,12 +695,12 @@ namespace c_import {
 				if (auto offset = member.offset_bits / 8; offset == 0) {
 					body.push_back(std::format("return __dk_p as {};", target));
 				} else {
-					body.emplace_back("let __dk_b = __dk_p as cptr u8;");
+					body.emplace_back("let __dk_b = __dk_p as cptr mut u8;");
 					body.push_back(std::format("return &__dk_b[{}] as {};", offset, target));
 				}
 				out.functions.push_back({
 					view_name,
-					{ { .name = "__dk_p", .type = "cptr " + record, .doc = {} } },
+					{ { .name = "__dk_p", .type = "cptr mut " + record, .doc = {} } },
 					target,
 					std::move(body),
 					member.doc,
@@ -793,6 +798,7 @@ namespace c_import {
 				);
 
 				std::vector<std::string> set = read;
+				set.front()                  = "let __dk_b = __dk_p as cptr mut u8;";
 				if (scalar.kind == ScalarKind::Bool) {
 					set.emplace_back("var __dk_bits: u64 = 0u64;");
 					set.emplace_back("if (__dk_value) { __dk_bits = 1u64; }");
@@ -814,7 +820,7 @@ namespace c_import {
 					));
 				out.functions.push_back(
 					{ setter,
-				      { { .name = "__dk_p", .type = "cptr " + record, .doc = {} },
+				      { { .name = "__dk_p", .type = "cptr mut " + record, .doc = {} },
 				        { .name = "__dk_value", .type = type, .doc = {} } },
 				      "()",
 				      std::move(set),

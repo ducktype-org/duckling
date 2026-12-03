@@ -46,6 +46,8 @@ namespace c_import {
 
 	struct CPointer final {
 		CTypeRef pointee;
+		/// The pointee is `const`, so nothing may be written through the pointer.
+		bool pointee_const;
 	};
 
 	/// A fixed-size array; `count` is 0 for a flexible array member.

@@ -143,7 +143,7 @@ byte-identical files.
 |---|---|
 | `int32_t`, `unsigned`, `float`, ... | the exact-width `iN` / `uN` / `fN`; typedefs resolve to them |
 | `bool` | `bool` |
-| `char` | `i8` or `u8`, per the target's signedness, because Duckling's `char` is unsigned; `char *` is `cptr char` |
+| `char` | `i8` or `u8`, per the target's signedness, because Duckling's `char` is unsigned; `const char *` is `cptr char` |
 | `enum E { A = 1 }` | `const A: <underlying> = 1<suffix>;`, and `E` itself is its underlying integer |
 | `#define X 0x20u`, `#define Y (1 << 3)` | a `const`, typed and valued by clang (see below) |
 | struct with its natural layout | `extern("C") class` with the same fields |
@@ -153,8 +153,9 @@ byte-identical files.
 | union, packed, bitfield or over-aligned record | a **layout blob** plus generated accessors (see below) |
 | anonymous struct member | its fields are spliced into the outer class |
 | anonymous union member | a blob-typed field `__anonN`, plus accessors on the outer record |
+| `const T *` / `T *` | `cptr T` / `cptr mut T`, per level: `const char **` is `cptr mut cptr char` |
 | `T a[N]`, `T a[N][M]` | `T[N]`, `T[N*M]` (flattened: same layout, no index order to guess) |
-| `void *`, function pointers | `cptr u8` |
+| `const void *` / `void *`, function pointers | `cptr u8` / `cptr mut u8`, `cptr u8` |
 | field or parameter named like a keyword (`type`, `in`) | renamed `type_`, `in_` (only positions are linked) |
 | function named like a keyword (`match`) | `@c_symbol_name("match") fundecl match_(...)` |
 | record named like a function (`struct stat` and `stat()`) | the record is renamed `stat_struct` |
@@ -165,12 +166,12 @@ A record Duckling cannot lay out itself becomes storage of exactly the right siz
 `_storage: uK[N]`, where `K` is the alignment and `N` is size / alignment. Its members are reached
 through generated functions:
 
-- **An aligned member** gets a pointer view, `R_as_f(p) -> cptr F`, such as
-  `fun SDL_Event_as_key(p: cptr SDL_Event) -> cptr SDL_KeyboardEvent`. At offset 0 it is just a
-  cast; elsewhere it is `&bytes[offset] as cptr F`.
+- **An aligned member** gets a pointer view, `R_as_f(p) -> cptr mut F`, such as
+  `fun SDL_Event_as_key(p: cptr mut SDL_Event) -> cptr mut SDL_KeyboardEvent`. At offset 0 it is
+  just a cast; elsewhere it is `&bytes[offset] as cptr mut F`.
 - **A misaligned member (packed) or a bitfield** gets a getter and setter, `R_get_f(p)` and
   `R_set_f(p, value)`, which assemble it from single bytes, with sign extension for signed
-  bitfields.
+  bitfields. The getter takes `cptr R`, the setter `cptr mut R`.
 
 A blob is classified as integers when it is passed by value. That matches C unless the record is
 16 bytes or smaller (32 on AArch64) and holds a floating-point member, so functions taking or

@@ -255,7 +255,7 @@ static const float EX_RATIO = 0.5f;
 )");
 		auto bindings = contents(root / "src" / "generated" / "ex.dk");
 		for (const auto* expected: { "fundecl ex_set_mode(mode: u32)",
-		                             "fundecl ex_sum(m: cptr i32)",
+		                             "fundecl ex_sum(m: cptr mut i32)",
 		                             "const EX_STATIC: i32 = 7i32",
 		                             "EX_B",
 		                             "class ex_outer_inner",
