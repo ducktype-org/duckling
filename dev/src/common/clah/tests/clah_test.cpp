@@ -4,6 +4,8 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <base/str/str_utils.hpp>
+
 #include <clah/clah.hpp>
 #include <tester/tester.hpp>
 
@@ -19,6 +21,7 @@ public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(simpleTest);
 		TESTER_ADD_TEST(positionalTest);
+		TESTER_ADD_TEST(emptyArgumentsTest);
 		TESTER_ADD_TEST(namedTest);
 		TESTER_ADD_TEST(flagTest);
 		TESTER_ADD_TEST(multipleFlagsTest);
@@ -35,6 +38,7 @@ public:
 		TESTER_ADD_TEST(globalOptionsTest);
 		TESTER_ADD_TEST(preHandlerAndHandlerExecutionOrder);
 		TESTER_ADD_TEST(requiredParameterValidation);
+		TESTER_ADD_TEST(nestedCommandValidationTest);
 		TESTER_ADD_TEST(executeReturnValueTest);
 		TESTER_ADD_TEST(executeArgsReturnValueTest);
 		TESTER_ADD_TEST(coexistingSubcommandsAndPositionals);
@@ -70,19 +74,55 @@ private:
 	void positionalTest() {
 		auto par = clah::Clah("prog")
 		               .addPositional(clah::StringParser::make())
-		               .addPositional(clah::IntParser::make());
+		               .addPositional(clah::IntParser::make())
+		               .addPositional(clah::RangeParser::make())
+		               .setDefaultValueParser(clah::RangeParser::make());
 
-		std::array argv{ "prog", "test", "2" };
+		std::array argv{ "prog", "test", "2", "-2..3", "-5..-1" };
 		auto       res = par.parse(argv.size(), argv.begin());
 
 		ASSERT_EQUAL("prog", res.getFilePath());  // now, prog is invoked without "./"
 		ASSERT_EQUAL(0, res.getNamedParameterCount());
 		ASSERT_EQUAL(0, res.getFlagCount());
-		ASSERT_EQUAL(2, res.getPositionalParameterCount());
-		ASSERT_EQUAL(0, res.getExtraParameterCount());
+		ASSERT_EQUAL(3, res.getPositionalParameterCount());
+		ASSERT_EQUAL(1, res.getExtraParameterCount());
 
 		ASSERT_EQUAL("test", res.getPositional<std::string>(0));
 		ASSERT_EQUAL(2, res.getPositional<i64>(1));
+
+		const auto range = res.getPositional<clah::RangeParser::Range>(2);
+		ASSERT_EQUAL(-2, range.begin);
+		ASSERT_EQUAL(3, range.end);
+
+		const auto extra_range = res.getExtra<clah::RangeParser::Range>(0).value();
+		ASSERT_EQUAL(-5, extra_range.begin);
+		ASSERT_EQUAL(-1, extra_range.end);
+
+		argv.back() = "-2..x";
+		assertThrows<clah::exceptions::InvalidParameterName>(
+			[&]() { par.parse(argv.size(), argv.begin()); },
+			"A malformed range should be rejected as an unknown option."
+		);
+	}
+
+	void emptyArgumentsTest() {
+		auto clah = clah::Clah("prog").add(clah::ParamBuilder::ofValue(clah::StringParser::make())
+		                                       .addLongName("value")
+		                                       .addShortDesc("A string value.")
+		                                       .build());
+		const std::string        args  = R"("" "" --value "" tail "" "")";
+		const auto               words = base::strSplit(args);
+		std::vector<const char*> argv{ "./prog" };
+		for (const auto& word: words) argv.push_back(word == "\"\"" ? "" : word.c_str());
+
+		const std::array results{ clah.parse(argv.size(), argv.data()), clah.parseArgs(args) };
+		const std::array expected_extras{ "", "", "tail", "", "" };
+		for (const auto& result: results) {
+			ASSERT_EQUAL("", result.getValue<std::string>("value").value());
+			ASSERT_EQUAL(expected_extras.size(), result.getExtraParameterCount());
+			for (usize i = 0; i < expected_extras.size(); ++i)
+				ASSERT_EQUAL(expected_extras.at(i), result.getExtra<std::string>(i).value());
+		}
 	}
 
 	void namedTest() {
@@ -185,11 +225,13 @@ private:
 		ASSERT_EQUAL(1, res.getPositionalParameterCount());
 		ASSERT_EQUAL(-123, res.getPositional<i64>(0));
 
-		std::array argv2{ "./prog", "-123", "1231", "test" };
-		assertThrows<clah::exceptions::NoDefaultValueParser>(
-			[&]() { clah.parse(argv2.size(), argv2.begin()); },
-			"Should throw NoDefaultValueParser exception."
-		);
+		try {
+			clah.parseArgs(R"(-123 "" tail)");
+		} catch (const clah::exceptions::NoDefaultValueParser& e) {
+			ASSERT_TRUE(std::string_view(e.what()).ends_with(R"(Extra values: "..."" tail")"));
+			return;
+		}
+		fail("Should throw NoDefaultValueParser for a quoted extra argument.");
 	}
 
 	void escapingTest() {
@@ -357,6 +399,22 @@ private:
 			[&]() { clah.parse(argv.size(), argv.data()); },
 			"Clah did not reject an invalid command name."
 		);
+
+		auto check_help = [&](const std::vector<const char*>& args, const char* command) {
+			try {
+				clah.parse(args.size(), args.data());
+			} catch (const clah::exceptions::HelpException& e) {
+				const auto& result = e.parsing_result;
+				ASSERT_EQUAL(command, result.getMatchedCommand().value()->getName());
+				return;
+			}
+			fail("Clah should stop parsing after the help option.");
+		};
+
+		check_help({ "./prog", "--help", "comple_package" }, "prog");
+		check_help({ "./prog", "compile_package", "--help", "--unknown" }, "compile_package");
+		check_help({ "./prog", "compile_package", "-hx" }, "compile_package");
+		ASSERT_EQUAL(0, clah.execute("compile_package --help --unknown"));
 	}
 
 	void globalOptionsTest() {
@@ -423,6 +481,48 @@ private:
 		ASSERT_EQUAL("login", path[1]->getName());
 		ASSERT_EQUAL("login", res.getMatchedCommand().value()->getName());
 		ASSERT_EQUAL("admin", res.getValue<std::string>("user").value());
+	}
+
+	void nestedCommandValidationTest() {
+		auto clah = clah::Clah("prog").addSubcommand(
+			clah::Clah("remote")
+				.add(clah::ParamBuilder::ofValue(clah::StringParser::make())
+		                 .addLongName("context")
+		                 .addShortDesc("Select a context.")
+		                 .required()
+		                 .build())
+				.addCustomVerification(
+					[](const clah::ParsingResult& result) -> clah::VerificationResult {
+						if (result.getValue<std::string>("context").value() != "demo")
+							return std::unexpected("Unknown context.");
+						return clah::VerificationPassed{};
+					}
+				)
+				.addSubcommand(
+					clah::Clah("add").add(clah::ParamBuilder::ofValue(clah::StringParser::make())
+		                                      .addLongName("target")
+		                                      .addShortDesc("Select a target.")
+		                                      .required()
+		                                      .build())
+				)
+		);
+
+		try {
+			clah.parseArgs("remote add");
+			fail("Clah should report the missing leaf parameter first.");
+		} catch (const clah::exceptions::MissingRequiredParameter& e) {
+			ASSERT_EQUAL(R"(Missing parameter: "target")", std::string_view(e.what()));
+		}
+
+		assertThrows<clah::exceptions::MissingRequiredParameter>(
+			[&]() { clah.parseArgs("remote add --target origin"); },
+			"Clah should require --context on the intermediate command."
+		);
+		assertThrows<clah::exceptions::CustomVerificationFailed>(
+			[&]() { clah.parseArgs("remote --context invalid add --target origin"); },
+			"Clah should run the intermediate command's custom verification."
+		);
+		clah.parseArgs("remote --context demo add --target origin");
 	}
 
 	void coexistingSubcommandsAndPositionals() {

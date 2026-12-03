@@ -20,6 +20,7 @@
 
 #include <cctype>
 #include <iostream>
+#include <ranges>
 #include <string_view>
 #include <utility>
 
@@ -27,13 +28,10 @@
  * Basic helper functions.
  */
 namespace {
-	constexpr char             HELP_SHORT_NAME = 'h';
-	constexpr std::string_view HELP_LONG_NAME  = "help";
-
 	bool isHelpFlag(const clah::Parameter& parameter) {
 		const auto& long_name = parameter.getLongName();
-		return parameter.getShortName() == HELP_SHORT_NAME && long_name
-		    && long_name->stringView() == HELP_LONG_NAME;
+		return parameter.getShortName() == clah::HELP_SHORT_NAME && long_name
+		    && long_name->stringView() == clah::HELP_LONG_NAME;
 	}
 
 	/**
@@ -56,6 +54,17 @@ namespace {
 			}
 		}
 		return true;
+	}
+
+	bool isDecimalInteger(std::string_view token) {
+		if (token.starts_with('-')) token.remove_prefix(1);
+		return !token.empty() && token.find_first_not_of("0123456789") == std::string_view::npos;
+	}
+
+	bool isIntegerRange(std::string_view token) {
+		const auto separator = token.find("..");
+		return separator != std::string_view::npos && isDecimalInteger(token.substr(0, separator))
+		    && isDecimalInteger(token.substr(separator + 2));
 	}
 }
 
@@ -208,15 +217,15 @@ namespace clah {
 		st.result.addToCommandList(this);
 
 		while (not st.isEnd()) {
-			std::string token              = st.frontWord();
-			bool        is_negative_number = isNegativeNumber(token);
+			std::string token = st.frontWord();
 
 			// Parameter
-			if (token.starts_with('-') && !is_negative_number)
+			if (token.starts_with('-') && !isNegativeNumber(token) && !isIntegerRange(token)) {
 				st.parseParameter(parameters);
-			else if (auto maybe_subcmd = getSubcommand(token)) {  // Subcommand or positional.
+				if (st.result.isFlag(HELP_LONG_NAME.data()))
+					throw exceptions::HelpException(st.result);
+			} else if (auto maybe_subcmd = getSubcommand(token)) {  // Subcommand or positional.
 				auto subcmd = maybe_subcmd.value();
-				if (st.result.isFlag("help")) throw exceptions::HelpException(st.result);
 				// It's a subcommand, go down the tree.
 				st.advanceWord();
 
@@ -231,17 +240,16 @@ namespace clah {
 				if (positional_count < getPositionalParameters().size()) {
 					const auto& positional = getPositionalParameters()[positional_count];
 					st.parsePositional(positional.getValueParser());
-				} else {                    // Too many positional arguments.
+				} else {  // Too many positional arguments.
 					auto parser = getDefaultValueParser();
-					if (parser == nullptr)  // Extra arguments and no default value parser.
+					if (parser == nullptr)
 						throw exceptions::NoDefaultValueParser(
-							st.position_in_merged, st.merged_view
+							st.currentArgumentStart(), st.getMergedView()
 						);
 					st.parseExtra(*parser);
 				}
 			}
 		}
-		if (st.result.isFlag("help")) throw exceptions::HelpException(st.result);
 	}
 
 	int Clah::execute(usize argc, const char* const* argv) {
@@ -355,13 +363,9 @@ namespace clah {
 			}
 		};
 
-		// Validate this command params.
-		validate_parameters(command->getParameters());
-		// Validate global params. This function is invoked from the root command, thus we
-		// compare it with this.
-		if (command.get() != this) validate_parameters(getParameters());
+		const auto command_path = result.getCommandPath() | std::views::reverse;
+		for (const auto& cmd: command_path) validate_parameters(cmd->getParameters());
 
-		run_custom_verifications(*command);
-		if (command.get() != this) run_custom_verifications(*this);
+		for (const auto& cmd: command_path) run_custom_verifications(*cmd);
 	}
 }  // clah
