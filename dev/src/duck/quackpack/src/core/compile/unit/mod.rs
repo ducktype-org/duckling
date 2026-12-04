@@ -51,7 +51,7 @@ pub struct Unit {
     id: GraphNodeId,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize, PartialOrd, Ord)]
 /// What task to perform this [`Unit`] represents.
 ///
 /// Note: Mapping to the [`Strategy`] is done by [`UnitTaskGenerator`].

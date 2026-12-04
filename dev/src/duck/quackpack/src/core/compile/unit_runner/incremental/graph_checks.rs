@@ -4,7 +4,7 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use crate::core::compile::unit::graph::GraphNodeId;
 use crate::core::compile::unit_runner::incremental::RedGreenData;
@@ -98,16 +98,17 @@ impl SerializableUnitGraph {
         common_packages: &HashSet<Identity>,
     ) -> HashSet<GraphNodeId> {
         let mut result = HashSet::new();
-        let other_nodes: HashMap<SerializableGraphNode, &SerializableGraphNode> = other
+        let other_nodes = other
             .nodes
             .iter()
-            .map(|node| (node.with_dummy_id(), node))
-            .collect();
+            .map(|node| (node, node.id()))
+            .collect::<BTreeMap<_, _>>();
         for node in self.nodes.iter() {
-            let Some(other_node) = other_nodes.get(&node.with_dummy_id()) else {
+            let Some(other_id) = other_nodes.get(&node).copied() else {
                 continue;
             };
-            if self.nodes_are_the_same(other, node, other_node, &result, common_packages) {
+            let other_node = node.with_id(other_id);
+            if self.nodes_are_the_same(other, node, &other_node, &result, common_packages) {
                 result.insert(node.id());
             }
         }
@@ -139,7 +140,7 @@ impl SerializableUnitGraph {
         common_packages: &HashSet<Identity>,
     ) -> bool {
         // The tasks and packages should be equal at this point.
-        debug_assert_eq!(self_node.with_dummy_id(), other_node.with_dummy_id());
+        debug_assert_eq!(self_node.with_id(0), other_node.with_id(0));
 
         // If the package's data changed between compilations, return false.
         if !common_packages.contains(&self_node.identity()) {
@@ -158,8 +159,7 @@ impl SerializableUnitGraph {
             .iter()
             .zip(other_node_deps)
             .all(|(self_dep, other_dep)| {
-                self.nodes[*self_dep as usize].with_dummy_id()
-                    == other.nodes[*other_dep as usize].with_dummy_id()
+                self.nodes[*self_dep as usize] == other.nodes[*other_dep as usize]
                     && current_common_nodes.contains(self_dep)
             })
     }

@@ -19,8 +19,6 @@ use crate::core::compile::unit::{PackageData, Unit, UnitType};
 use crate::core::identity::Identity;
 use crate::core::{FeatureName, Version};
 
-const DUMMY_ID: GraphNodeId = GraphNodeId::MAX;
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`UnitGraph`].
@@ -31,7 +29,8 @@ pub struct SerializableUnitGraph {
     pub packages: HashMap<Identity, SerializablePackageData>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+// NOTE: This type can have derived {Partial,}{Eq,Ord}, as it forwards.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialOrd, Ord, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`UnitGraphNodeData`].
 pub enum SerializableGraphNode {
@@ -48,19 +47,17 @@ impl SerializableGraphNode {
         }
     }
 
-    /// Get a copy of this [`SerializableGraphNode`], but with a fixed, dummy
-    /// [`GraphNodeId`].
-    ///
-    /// `graph_checks` should depend on the exact IDs, so for comparison we override them.
-    pub fn with_dummy_id(&self) -> Self {
+    /// Get a copy of this [`SerializableUnit`], but with another [`GraphNodeId`].
+    pub fn with_id(&self, id: GraphNodeId) -> Self {
         match self {
-            Self::Unit(unit) => Self::Unit(unit.with_dummy_id()),
-            Self::Input(input) => Self::Input(input.with_dummy_id()),
+            Self::Unit(unit) => Self::Unit(unit.with_id(id)),
+            Self::Input(input) => Self::Input(input.with_id(id)),
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+// NOTE: This type cannot have derived {Partial,}{Eq,Ord}, as it discards id. Also, it can't derive `Hash`.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`Unit`].
 pub struct SerializableUnit {
@@ -70,19 +67,34 @@ pub struct SerializableUnit {
 }
 
 impl SerializableUnit {
-    /// Get a copy of this [`SerializableUnit`], but with a fixed, dummy
+    /// Get a copy of this [`SerializableUnit`], but with another [`GraphNodeId`].
     /// [`GraphNodeId`].
-    ///
-    /// `graph_checks` should depend on the exact IDs, so for comparison we override them.
-    pub fn with_dummy_id(&self) -> Self {
-        Self {
-            id: DUMMY_ID,
-            ..*self
-        }
+    pub fn with_id(&self, id: GraphNodeId) -> Self {
+        Self { id, ..*self }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+impl PartialOrd for SerializableUnit {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for SerializableUnit {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        (&self.identity, self.unit_type).cmp(&(&other.identity, other.unit_type))
+    }
+}
+
+impl PartialEq for SerializableUnit {
+    fn eq(&self, other: &Self) -> bool {
+        self.identity == other.identity && self.unit_type == other.unit_type
+    }
+}
+impl Eq for SerializableUnit {}
+
+// NOTE: This type cannot have derived {Partial,}{Eq,Ord}, as it discards id. Also, it can't derive `Hash`.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`CompilationInput`].
 pub struct SerializableCompilationInput {
@@ -91,19 +103,33 @@ pub struct SerializableCompilationInput {
 }
 
 impl SerializableCompilationInput {
-    /// Get a copy of this [`SerializableCompilationInput`], but with a fixed, dummy
-    /// [`GraphNodeId`].
-    ///
-    /// `graph_checks` should depend on the exact IDs, so for comparison we override them.
-    pub fn with_dummy_id(&self) -> Self {
-        Self {
-            id: DUMMY_ID,
-            ..*self
-        }
+    /// Get a copy of this [`SerializableUnit`], but with another [`GraphNodeId`].
+    pub fn with_id(&self, id: GraphNodeId) -> Self {
+        Self { id, ..*self }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+impl Ord for SerializableCompilationInput {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.data.cmp(&other.data)
+    }
+}
+
+impl PartialOrd for SerializableCompilationInput {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for SerializableCompilationInput {
+    fn eq(&self, other: &Self) -> bool {
+        self.data == other.data
+    }
+}
+
+impl Eq for SerializableCompilationInput {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, PartialOrd, Ord)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`CompilationInput`].
 pub enum SerializableCompilationInputData {
