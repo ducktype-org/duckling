@@ -49,6 +49,11 @@ namespace ser {
 		/** @brief Bounds nesting, so data-dependent recursion cannot overflow the stack. */
 		static constexpr ::std::size_t MAX_DEPTH = 256;
 
+		/**
+		 * @brief How many elements that may occupy no bytes one archive takes, across all its
+		 * containers - see ArchiveBase::spendZeroSize. Over it is Errc::MessageSize, on write
+		 * as well as on read.
+		 */
 		static constexpr ::std::size_t MAX_ZERO_SIZE_ELEMENTS = ::std::size_t{ 1 } << 28;
 
 		// @TODO: #3714 align flat arrays of trivially copyable elements for zero-copy reads

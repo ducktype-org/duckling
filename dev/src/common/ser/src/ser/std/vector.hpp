@@ -19,6 +19,11 @@
  *   build - it cannot: reserve, then emplace_back(dispatchMake<T>(ar)). One move per
  *           element, which is the price of a type that has to be built rather than filled.
  *
+ * Both size the vector up front only when the element has bytes in the stream, so readLength
+ * has bounded the length by the input. An element that may take no bytes leaves the length
+ * backed by nothing, and the vector grows one element at a time as they are read: a corrupt
+ * length then ends in Truncated at the first missing element, not after a huge allocation.
+ *
  * `read` is constrained on the element having one of the two paths, so an element with
  * neither takes the vector out of the read direction rather than failing somewhere inside
  * emplace_back. See internal/fillable.hpp.
@@ -84,14 +89,19 @@ namespace ser {
 			if (const auto c = internal::readLength<T>(ar, n); c != Errc::Ok) return c;
 
 			v.clear();
-			// resize + fill in place is cheaper than emplace_back per element, the else branch
+			// resize + fill in place is cheaper than emplace_back per element, the build branch
 			// is for elements that cannot be default-constructed and have to be built
-			if constexpr (FILLABLE) {
+			if constexpr (FILLABLE && internal::PREALLOCATE_V<T>) {
 				v.resize(n);
 				for (::std::size_t i = 0; i < n; ++i)
 					if (const auto c = internal::dispatchRead<T>(ar, v[i]); c != Errc::Ok) return c;
+			} else if constexpr (FILLABLE) {
+				for (::std::size_t i = 0; i < n; ++i)
+					if (const auto c = internal::dispatchRead<T>(ar, v.emplace_back());
+					    c != Errc::Ok)
+						return c;
 			} else {
-				v.reserve(n);
+				if constexpr (internal::PREALLOCATE_V<T>) v.reserve(n);
 				for (::std::size_t i = 0; i < n; ++i) v.emplace_back(internal::dispatchMake<T>(ar));
 			}
 			return Errc::Ok;

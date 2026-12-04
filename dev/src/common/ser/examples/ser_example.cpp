@@ -284,6 +284,9 @@ struct Timestamp final {
 	i64 seconds = 0;
 	i32 nanos   = 0;
 
+	/** @brief A hook owns the format, so it says how small it can be - here, always both. */
+	static constexpr std::size_t SER_MIN_SIZE = sizeof(i64) + sizeof(i32);
+
 	static constexpr ser::Errc serVisit(ser::ReaderOrWriter auto& ar, auto& self) {
 		return ar(self.seconds, self.nanos);
 	}
@@ -318,6 +321,8 @@ void visitHookExample() {
 struct Config final {
 	u32             version = 2;
 	std::vector<u8> data;
+
+	static constexpr std::size_t SER_MIN_SIZE = sizeof(u32) + sizeof(u64);  // + data's length
 
 	static ser::Errc serWrite(ser::Writer auto& ar, const Config& x) {
 		return ar(x.version, x.data);
@@ -376,6 +381,8 @@ private:
 
 	std::string text;
 
+	static constexpr std::size_t SER_MIN_SIZE = ser::MIN_SERIALIZED_SIZE_V<std::string>;
+
 	static ser::Errc serWrite(ser::Writer auto& ar, const Label& x) { return ar(x.text); }
 
 	static Label serMake(ser::Reader auto& ar) { return Label{ ser::subMake<std::string>(ar) }; }
@@ -430,6 +437,12 @@ namespace vendor {
 
 }  // namespace vendor
 
+/** @brief No member can be added to Coord, so its minimum is declared from the outside. */
+template<>
+struct ser::MinSerializedSize<vendor::Coord> {
+	static constexpr std::size_t VALUE = 2 * sizeof(double);
+};
+
 void adlExample() {
 	std::println("\n── 9. someone else's type, through ADL ───────────────");
 
@@ -448,6 +461,11 @@ void adlExample() {
 // so nothing in the vendor's headers has to change.
 
 namespace ser {
+
+	template<>
+	struct MinSerializedSize<::vendor::Handle> {
+		static constexpr ::std::size_t VALUE = sizeof(u32);
+	};
 
 	template<>
 	struct Serializer<::vendor::Handle> {

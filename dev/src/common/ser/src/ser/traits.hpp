@@ -18,9 +18,10 @@
  *   - `ser_serialize_as`: the size of the type it names;
  *   - a type with hooks (see internal/classify.hpp): `static constexpr std::size_t
  *     SER_MIN_SIZE = N;` in the class, or the described fields for SER_DESCRIBE and
- *     SER_DESCRIBE_MAKE, which know them. A hand-written hook that declares nothing gets 0 -
- *     nothing can know what it writes - and a container of it is then bounded by
- *     ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS instead of by the input;
+ *     SER_DESCRIBE_MAKE, which know them. A hand-written hook that declares nothing is a
+ *     compile error: nothing can know what it writes, and a silent 0 would bound a container
+ *     of it by ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS instead of by the input. A hook that can
+ *     really write nothing declares 0, and says so;
  *   - scalars, enums, empty types and walked fields measure themselves.
  * In Dev builds dispatch checks that a hook really wrote at least what its type declares.
  */
@@ -69,8 +70,17 @@ namespace ser {
 			else if constexpr (Access::HAS_DESCRIBED_V<T>
 			                   && HOOK_OWNER_V<T, CanonicalWriter<NoContext>> == HookLevel::Member)
 				return sumMinSerializedSize(DescribedTypesT<T>{});
-			else
-				return 0;  // a hand-written hook that says nothing: nothing can know
+			else {
+				static_assert(
+					::base::DEPENDENT_FALSE_V<T>,
+					"ser: this type's hooks own its format, so nothing can work out the least "
+					"number of bytes it writes - declare it: `static constexpr std::size_t "
+					"SER_MIN_SIZE = N;` in the class, or - for a type you cannot edit, or one "
+					"with a ser::Serializer<T> - a ser::MinSerializedSize<T> specialization. 0 "
+					"is allowed for a hook that can write nothing."
+				);
+				return 0;
+			}
 		}
 
 		template<class T>

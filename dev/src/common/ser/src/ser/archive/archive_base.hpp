@@ -21,7 +21,7 @@ namespace ser::internal {
 
 	/**
 	 * @brief Everything ser::Out and ser::In hold in common: the stream position, the depth
-	 * counter and the context. It exists so that the answer to
+	 * counter, the zero-size element budget and the context. It exists so that the answer to
 	 * "how is the context stored" lives in exactly one place instead of six.
 	 */
 	template<class Ctx>
@@ -70,6 +70,21 @@ namespace ser::internal {
 		}
 
 		/**
+		 * @brief Takes @p n elements that occupy no bytes from the archive's budget.
+		 * @details The stream carries no evidence about how many such elements there are, so
+		 * ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS bounds them - for the whole archive, not per
+		 * container: per container, nesting would multiply the bound. Shared by both
+		 * directions, so a message written through its own archive always reads back
+		 * through its own archive.
+		 * @return false, without taking anything, when fewer than @p n are left.
+		 */
+		[[nodiscard]] constexpr bool spendZeroSize(::std::size_t n) noexcept {
+			if (n > zero_size_left) return false;
+			zero_size_left -= n;
+			return true;
+		}
+
+		/**
 		 * @brief The pool of type P in the context.
 		 * @details A static_assert and not `= delete("...")`: a deleted function with a message is
 		 * C++26 (P2573), which GCC 14 rejects and Clang only accepts as an extension.
@@ -114,6 +129,9 @@ namespace ser::internal {
 
 		/** @brief How many pushDepth() calls have not been matched by popDepth() yet. */
 		::std::size_t nesting = 0;
+
+		/** @brief Zero-size elements this archive may still take - see spendZeroSize(). */
+		::std::size_t zero_size_left = ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS;
 
 		/** @brief The context - by value when empty, borrowed by address otherwise. */
 		NO_UNIQUE_ADDRESS CtxStorage ctx{};

@@ -31,8 +31,8 @@ Motivation
 * Round-trip an object to binary with as little code as possible - for most types, none.
 * Refuse at compile time, with a message that names the fix, anything whose meaning would
   not survive the trip. A pointer is a compile error, never a wrong byte.
-* Treat a stream as untrusted input: every length is checked before anything is allocated,
-  every `bool` comes back validated, and recursion has a ceiling.
+* Treat a stream as untrusted input: every length is checked against the input before
+  anything is sized by it, every `bool` comes back validated, and recursion has a ceiling.
 
 Introduction
 ------------
@@ -145,7 +145,7 @@ Error Codes
 | `Truncated`, `UnexpectedEnd` | the stream ended in the middle of something |
 | `BufferFull` | a fixed output buffer ran out of room |
 | `SizeOverflow` | length arithmetic overflowed |
-| `MessageSize` | a container of zero-byte elements exceeded `MAX_ZERO_SIZE_ELEMENTS` |
+| `MessageSize` | one archive took more than `MAX_ZERO_SIZE_ELEMENTS` elements that may occupy no bytes |
 | `OutOfMemory` | building the object ran out of memory (`ser::read` turns `std::bad_alloc` into this) |
 | `TrailingBytes` | `ser::read` finished the object with bytes still left in the buffer |
 | `InvalidValue` | a `bool` that is neither 0 nor 1, an unknown variant tag, a duplicate map key, a valueless variant on write |
@@ -247,6 +247,10 @@ template <>
 struct ser::Serializer<third_party::Foreign> {
     static constexpr Errc visit(auto& ar, auto& self) { return ar(self.a, self.b); }
 };
+template <>
+struct ser::MinSerializedSize<third_party::Foreign> {    // see "The minimum size" below
+    static constexpr std::size_t VALUE = 2 * sizeof(std::uint32_t);
+};
 ```
 
 **2. Hooks in the class.** Any one of three shapes - and they may be private, behind
@@ -256,6 +260,7 @@ struct ser::Serializer<third_party::Foreign> {
 struct Versioned {
     std::uint32_t v = 2;
     std::string   payload;
+    static constexpr std::size_t SER_MIN_SIZE = 4 + 8;    // v, and payload's length
 
     static ser::Errc serWrite(ser::Writer auto& ar, const Versioned& x) {
         return ar(x.v, x.payload);
@@ -283,6 +288,10 @@ namespace third_party {
     template <class Ar> ser::Errc serVisit(Ar& ar, Point& p)       { return ar(p.x, p.y); }
     template <class Ar> ser::Errc serVisit(Ar& ar, const Point& p) { return ar(p.x, p.y); }
 }
+template <>
+struct ser::MinSerializedSize<third_party::Point> {
+    static constexpr std::size_t VALUE = 2 * sizeof(double);
+};
 ```
 
 **4. Nothing at all** - the aggregate walk.
@@ -309,15 +318,17 @@ The rules the library enforces, each with its own message:
   in-class hook would never be called.
 
 **The minimum size.** Reading a container, ser refuses a length when fewer than
-`n * MIN_SERIALIZED_SIZE_V<E>` bytes are left, so a corrupt length cannot trigger a huge
-allocation. For a type with hooks nothing can work that minimum out, so the type says it:
-`static constexpr std::size_t SER_MIN_SIZE = N;` in the class (private is fine), or a
-`ser::MinSerializedSize<T>` specialization next to a `ser::Serializer<T>`. `SER_DESCRIBE`
-and `SER_DESCRIBE_MAKE` need nothing - they know their fields. A hand-written hook that
-declares nothing gets 0, and a container of it is bounded by
-`ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS` instead of by the input. A Dev build checks every
-hook's write against the declared minimum, so a declaration that is too large - which would
-refuse valid streams - is caught the first time the type is written.
+`n * MIN_SERIALIZED_SIZE_V<E>` bytes are left, so a corrupt length is caught before anything
+is allocated. For a type with hooks nothing can work that minimum out, so the type has to
+say it - leaving it out is a compile error: `static constexpr std::size_t SER_MIN_SIZE = N;`
+in the class (private is fine), or a `ser::MinSerializedSize<T>` specialization for a type
+you cannot edit or one with a `ser::Serializer<T>`. `SER_DESCRIBE` and `SER_DESCRIBE_MAKE`
+need nothing - they know their fields, and so does `ser_serialize_as`. A hook that can
+really write nothing declares 0; a container of it is then bounded by
+`ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS` instead of by the input, and grows as its elements
+are read rather than being sized up front. A Dev build checks every hook's write against
+the declared minimum, so a declaration that is too large - which would refuse valid
+streams - is caught the first time the type is written.
 
 The Macros
 ----------
@@ -529,14 +540,24 @@ Limits And Knobs
 stack overflow on write and an attack on read), `MAX_ZERO_SIZE_ELEMENTS` is 2^28, and the
 length prefix type is `u64`.
 
-Every variable-length read validates the length before allocating anything: a corrupt
-length gives you `SizeOverflow` or `Truncated`, never a huge allocation. There is no fixed
-ceiling on the element count - the stream itself has to hold the bytes, which is a tighter
-bound than any constant and lets a container as large as your data reads.
+Every variable-length read validates the length before allocating: a length the input
+cannot back - `n * MIN_SERIALIZED_SIZE_V<E>` bytes more than are left - gives `SizeOverflow`
+or `Truncated`. There is no fixed ceiling on the element count - the stream itself has to
+hold the bytes, which is a tighter bound than any constant and lets a container as large as
+your data reads.
 
-Elements that occupy **no bytes** are the exception: the stream carries no evidence about
-their count, so `MAX_ZERO_SIZE_ELEMENTS` bounds them and the error is `MessageSize` - on
-write as well as read, so nothing can be written that cannot be read back.
+What a valid stream decodes to can still be larger than the stream: up to
+`sizeof(E) / MIN_SERIALIZED_SIZE_V<E>` bytes of memory per byte of input. An empty
+`std::optional` of a large type costs one byte in the stream and all of `sizeof` in memory.
+That is a property of the type, not of the stream, and no length check can refuse it.
+
+Elements that may occupy **no bytes** are the exception: the stream carries no evidence
+about their count, so a container of them is never sized up front - it grows as elements
+are actually read, and a corrupt length ends at the first missing one - and
+`MAX_ZERO_SIZE_ELEMENTS` bounds how many one archive takes, across all its containers, so
+nesting does not multiply it. Over it is `MessageSize`, on write as well as read, so a
+message written through its own archive always reads back through its own archive. Several
+messages read through ONE archive share the budget.
 
 C++23 Today, C++26 Later
 ------------------------

@@ -421,6 +421,9 @@ namespace query::internal {
 		[[nodiscard]]
 		bool empty() const;
 
+		/** @brief `ser`: the two tables' length prefixes and the node count, always written. */
+		static constexpr std::size_t SER_MIN_SIZE = 3 * sizeof(u64);
+
 		/**
 		 * @brief `ser` hook: writes the type table, the StrID table, and then every node.
 		 *

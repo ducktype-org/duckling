@@ -38,6 +38,7 @@
 #include <tuple>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -248,6 +249,11 @@ struct TraitVisit {
 namespace ser {
 
 	template<>
+	struct MinSerializedSize<TraitVisit> {
+		static constexpr ::std::size_t VALUE = 1 + (2 * sizeof(u32));  // the stamp, a, b
+	};
+
+	template<>
 	struct Serializer<TraitVisit> {
 		static constexpr Errc visit(auto& ar, auto& self) {
 			if (const auto e = stamp<TRAIT_STAMP>(ar); e != Errc::Ok) return e;
@@ -259,8 +265,9 @@ namespace ser {
 
 /** @brief Level 2: hooks declared in the class, as the write/read pair. */
 struct MemberPair {
-	u32 a = 0;
-	u32 b = 0;
+	u32                          a            = 0;
+	u32                          b            = 0;
+	static constexpr std::size_t SER_MIN_SIZE = 1 + (2 * sizeof(u32));  // the stamp, a, b
 
 	static constexpr ser::Errc serWrite(ser::Writer auto& ar, const MemberPair& x) {
 		if (const auto e = stamp<MEMBER_STAMP>(ar); e != ser::Errc::Ok) return e;
@@ -303,8 +310,9 @@ public:
 	SER_FRIEND
 
 private:
-	const u32 a;
-	const u32 b;
+	const u32                    a;
+	const u32                    b;
+	static constexpr std::size_t SER_MIN_SIZE = 1 + (2 * sizeof(u32));  // the stamp, a, b
 
 	static ser::Errc serWrite(ser::Writer auto& ar, const PrivMake& x) {
 		if (const auto e = stamp<PRIV_STAMP>(ar); e != ser::Errc::Ok) return e;
@@ -321,8 +329,9 @@ private:
 namespace geom {
 
 	struct Point {
-		double x = 0;
-		double y = 0;
+		double                       x            = 0;
+		double                       y            = 0;
+		static constexpr std::size_t SER_MIN_SIZE = 1 + (2 * sizeof(double));  // stamp, x, y
 
 		friend bool operator==(const Point&, const Point&) = default;
 	};
@@ -458,7 +467,8 @@ using Ambiguous = std::variant<bool, std::string>;
 /** @brief A variant as a field of a type with a serRead, which is the only way an
  *  EXISTING variant is handed to Serializer<Payload>::read rather than being built. */
 struct Slot {
-	Payload held;
+	Payload                      held;
+	static constexpr std::size_t SER_MIN_SIZE = ser::MIN_SERIALIZED_SIZE_V<Payload>;
 
 	static constexpr ser::Errc serWrite(ser::Writer auto& ar, const Slot& x) { return ar(x.held); }
 
@@ -487,7 +497,8 @@ struct Tagged {
  * there a window for the variant to lose its value.
  */
 struct Boom {
-	i32 a = 0;
+	i32                          a            = 0;
+	static constexpr std::size_t SER_MIN_SIZE = sizeof(i32);
 
 	Boom() = default;
 
@@ -567,8 +578,9 @@ struct Node final {
  * shape MetadataStorage::serRead has, and the shape every serMake-based factory has.
  */
 struct Thrower final {
-	i32 a = 0;
-	i32 b = 0;
+	i32                          a            = 0;
+	i32                          b            = 0;
+	static constexpr std::size_t SER_MIN_SIZE = 2 * sizeof(i32);
 
 	friend bool operator==(const Thrower&, const Thrower&) = default;
 
@@ -759,6 +771,8 @@ struct Wide64 final {
  * ser::write and ser::append must not leave in the buffer.
  */
 struct RefusedHalfway {
+	static constexpr std::size_t SER_MIN_SIZE = sizeof(u32);
+
 	static ser::Errc serWrite(ser::Writer auto& ar, const RefusedHalfway&) {
 		if (const auto e = ar(u32{ 7 }); e != ser::Errc::Ok) return e;
 		return ser::Errc::InvalidValue;
@@ -778,9 +792,15 @@ namespace owner_test {
 		SER_DESCRIBE_MAKE(Pair, a, b)
 	};
 
-	/** @brief Writes one byte for a u64: the field walk would claim eight. */
+	/**
+	 * @brief Writes one byte for a u64 - the field walk would claim eight - and declares 0,
+	 * the least a hook may: a length of these is then backed by nothing in the input.
+	 */
 	struct Small {
-		std::uint64_t x = 0;
+		std::uint64_t                x            = 0;
+		static constexpr std::size_t SER_MIN_SIZE = 0;
+
+		friend bool operator==(const Small&, const Small&) = default;
 
 		static ser::Errc serWrite(ser::Writer auto& ar, const Small& s) {
 			return ar(static_cast<std::uint8_t>(s.x));
@@ -792,6 +812,10 @@ namespace owner_test {
 			s.x            = b;
 			return e;
 		}
+	};
+
+	struct SmallHash {
+		std::size_t operator()(const Small& s) const noexcept { return std::hash<u64>{}(s.x); }
 	};
 
 	/** @brief The same, with the minimum declared. */
@@ -831,6 +855,11 @@ namespace owner_test {
 
 /** @brief A user override of owner_test::Pair: b then a. It owns the type, for every path. */
 template<>
+struct ser::MinSerializedSize<owner_test::Pair> {
+	static constexpr std::size_t VALUE = 2 * sizeof(int);
+};
+
+template<>
 struct ser::Serializer<owner_test::Pair> {
 	static constexpr ser::Errc write(ser::Writer auto& ar, const owner_test::Pair& p) {
 		return ar(p.b, p.a);
@@ -862,6 +891,8 @@ namespace read_test {
 
 	/** @brief A read that runs out of memory - what a big enough length does for real. */
 	struct Hungry {
+		static constexpr std::size_t SER_MIN_SIZE = 0;  // writes nothing
+
 		static ser::Errc serWrite(ser::Writer auto&, const Hungry&) { return ser::Errc::Ok; }
 
 		static ser::Errc serRead(ser::Reader auto&, Hungry&) { throw std::bad_alloc{}; }
@@ -1000,8 +1031,9 @@ private:
 		ASSERT_EQUAL(1, filled.a);
 		ASSERT_EQUAL(2, filled.b);
 
-		// A hand-written hook that declares nothing has a minimum of 0, so a valid stream of
-		// three one-byte elements reads back instead of being refused as Truncated.
+		// A hand-written hook has to declare its minimum - declaring nothing does not compile.
+		// One that declares 0 reads a valid stream of three one-byte elements back instead of
+		// having it refused as Truncated.
 		static_assert(ser::MIN_SERIALIZED_SIZE_V<owner_test::Small> == 0);
 		static_assert(ser::MIN_SERIALIZED_SIZE_V<owner_test::SmallDeclared> == 1);
 		ByteBuf smalls;
@@ -1018,6 +1050,21 @@ private:
 			ser::Errc::Truncated,
 			ser::codeOf(ser::read<std::vector<owner_test::SmallDeclared>>(view(lying)))
 		);
+
+		// Declared 0, the length is backed by nothing, so the container is not sized up front:
+		// it grows as elements arrive, and a length with no elements behind it ends at the
+		// first missing one. Sized up front this would be 2^28 elements - 2 GiB of vector and
+		// as many hash buckets - before the first read.
+		ByteBuf hollow;
+		(void) ser::write(hollow, u64{ ser::ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS });
+		std::vector<owner_test::Small> grown;
+		ser::In                        vector_in{ view(hollow) };
+		ASSERT_EQUAL(ser::Errc::Truncated, vector_in(grown));
+		ASSERT_TRUE(grown.capacity() < 16);
+		std::unordered_set<owner_test::Small, owner_test::SmallHash> hashed;
+		ser::In                                                      set_in{ view(hollow) };
+		ASSERT_EQUAL(ser::Errc::Truncated, set_in(hashed));
+		ASSERT_TRUE(hashed.bucket_count() < 1'024);
 
 		// SER_DESCRIBE knows its fields, so its minimum is their sum with nothing declared.
 		static_assert(
@@ -1290,6 +1337,25 @@ private:
 		(void) ser::write(empties, u64{ ser::ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS } + 1);
 		ASSERT_EQUAL(
 			ser::Errc::MessageSize, ser::codeOf(ser::read<std::vector<Nothing>>(view(empties)))
+		);
+
+		// The ceiling is the archive's, not each container's - per container, nesting would
+		// multiply it. Two lengths that fit one at a time but not together, read and then
+		// written. Through readLength and writeLength themselves, because a container that
+		// really held half the ceiling would take seconds to walk.
+		const std::size_t half_ceiling = (ser::ConfigGlobal::MAX_ZERO_SIZE_ELEMENTS / 2) + 1;
+		ByteBuf           halves;
+		(void) ser::write(halves, u64{ half_ceiling });
+		(void) ser::append(halves, u64{ half_ceiling });
+		ser::In     halves_in{ view(halves) };
+		std::size_t n = 0;
+		ASSERT_EQUAL(ser::Errc::Ok, ser::internal::readLength<Nothing>(halves_in, n));
+		ASSERT_EQUAL(ser::Errc::MessageSize, ser::internal::readLength<Nothing>(halves_in, n));
+		ByteBuf  written;
+		ser::Out halves_out{ written };
+		ASSERT_EQUAL(ser::Errc::Ok, ser::internal::writeLength<Nothing>(halves_out, half_ceiling));
+		ASSERT_EQUAL(
+			ser::Errc::MessageSize, ser::internal::writeLength<Nothing>(halves_out, half_ceiling)
 		);
 
 		// The buffer has to be used up. A record read as a SHORTER one leaves bytes over,

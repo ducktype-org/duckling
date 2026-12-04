@@ -53,11 +53,13 @@ namespace ser {
 
 		/**
 		 * @brief Only the hash-based containers have it, and asking the container rather than
-		 * listing the types keeps this working for one with a custom allocator.
+		 * listing the types keeps this working for one with a custom allocator. Only for an
+		 * element E with bytes in the stream - otherwise n is backed by nothing; see
+		 * PREALLOCATE_V.
 		 */
-		template<class C>
+		template<class E, class C>
 		constexpr void reserveIfPossible(C& c, ::std::size_t n) {
-			if constexpr (requires { c.reserve(n); }) c.reserve(n);
+			if constexpr (PREALLOCATE_V<E> && requires { c.reserve(n); }) c.reserve(n);
 		}
 
 		/** @brief NOT final: ser::Serializer<std::map/unordered_map> derives from it below. */
@@ -79,7 +81,7 @@ namespace ser {
 				if (const auto c = readLength<::std::pair<K, V>>(ar, n); c != Errc::Ok) return c;
 
 				m.clear();
-				reserveIfPossible(m, n);
+				reserveIfPossible<::std::pair<K, V>>(m, n);
 				for (::std::size_t i = 0; i < n; ++i) {
 					auto key   = dispatchMake<K>(ar);  // two statements, and that is
 					auto value = dispatchMake<V>(ar);  // the whole point - see above
@@ -105,7 +107,7 @@ namespace ser {
 				if (const auto c = readLength<K>(ar, n); c != Errc::Ok) return c;
 
 				s.clear();
-				reserveIfPossible(s, n);
+				reserveIfPossible<K>(s, n);
 				for (::std::size_t i = 0; i < n; ++i)
 					if (!s.insert(dispatchMake<K>(ar)).second) return Errc::InvalidValue;
 				return Errc::Ok;
