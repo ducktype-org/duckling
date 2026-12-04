@@ -93,8 +93,6 @@ namespace pst::error {
 		}
 
 	public:
-		// @TODO: #4275 clang-tidy false positive: `fixity` is moved, not used as a const reference.
-		// NOLINTNEXTLINE(performance-unnecessary-value-param)
 		NamedOperatorFixityError(dia::SourcePosition pos, std::string fixity):
 			  dia::MessageWithCodeFragmentAndCause(pos) {
 			addArgument<dia::TextArgument>("fixity", std::move(fixity));
