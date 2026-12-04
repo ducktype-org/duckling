@@ -8,6 +8,7 @@
 
 #include <artifacts/artifacts.hpp>
 
+#include <string>
 #include <vector>
 
 namespace compiler::archiver {
@@ -16,7 +17,9 @@ namespace compiler::archiver {
 	 */
 	struct ArchivingOptions final {
 		/**
-		 * @brief Path to the archiver executable (for example, "ar" or "llvm-ar").
+		 * @brief Path to an external archiver executable (for example, "ar" or "llvm-ar").
+		 * When absent, the archive is written in-process.
+		 * @note An external archiver cannot bundle `bundled_archives`.
 		 */
 		base::Optional<std::string> archiver_path;
 
@@ -24,10 +27,18 @@ namespace compiler::archiver {
 		 * @brief Skip archive creation and keep compiler object artifacts.
 		 */
 		bool no_link = false;
+
+		/**
+		 * @brief Paths to static libraries (`.a`) whose members are copied into the output, so
+		 * the output does not need to be linked against them.
+		 */
+		std::vector<std::string> bundled_archives = {};
 	};
 
 	/**
-	 * @brief Archive given object files into a single static library (.a) via `ar rcs`.
+	 * @brief Archive given object files, plus every member of `options.bundled_archives`, into a
+	 * single static library (.a). The archive is written in-process (deterministic, with a symbol
+	 * table) unless `options.archiver_path` is set, in which case `<archiver> rcs` is used.
 	 */
 	[[nodiscard]]
 	base::OkBad createArchive(

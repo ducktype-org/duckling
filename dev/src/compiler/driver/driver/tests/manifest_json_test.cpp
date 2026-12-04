@@ -42,6 +42,10 @@ public:
 		TESTER_ADD_TEST(nativeStrategyBadLinkingOptionsFails);
 		TESTER_ADD_TEST(nativeStrategyLinkingOptionsObjectParsed);
 		TESTER_ADD_TEST(libStrategyBadArchiveOptionsFails);
+		TESTER_ADD_TEST(libStrategyBundleParsed);
+		TESTER_ADD_TEST(libStrategyWithoutBundleDoesNotBundleStd);
+		TESTER_ADD_TEST(libStrategyBadBundleFails);
+		TESTER_ADD_TEST(libStrategyBundleWithExternalArchiverFails);
 		TESTER_ADD_TEST(dvmStrategyMissingOutputFails);
 		TESTER_ADD_TEST(unknownStrategyFails);
 	}
@@ -427,6 +431,83 @@ private:
             "strategy": "lib",
             "output_file": "bin/lib.a",
             "archive_options": { "archiver": 123 }
+        })");
+		auto result    = RawPackageCompilationTask::fromJson(
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
+
+		ASSERT_NO_VALUE(result);
+		ASSERT_TRUE(logger().hasErrors());
+	}
+
+	void libStrategyBundleParsed() {
+		clearLogger();
+
+		auto task_json = nlohmann::json::parse(R"({
+            "package": "lib",
+            "strategy": "lib",
+            "output_file": "bin/lib.a",
+            "archive_options": { "bundle": ["deps/a.a", "deps/b.a"] }
+        })");
+		auto result    = RawPackageCompilationTask::fromJson(
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
+
+		ASSERT_HAS_VALUE(result);
+		ASSERT_TRUE(logger().good());
+		ASSERT_MATCHES(result->build_target, BuildTargetLLVMStaticLibrary);
+		const auto& target = std::get<BuildTargetLLVMStaticLibrary>(result->build_target);
+		const std::vector<std::string> expected_bundle{ "deps/a.a", "deps/b.a" };
+		ASSERT_EQUAL(target.archiving_options.bundled_archives, expected_bundle);
+		ASSERT_TRUE(target.bundle_standard_library);
+		ASSERT_NO_VALUE(target.archiving_options.archiver_path);
+	}
+
+	void libStrategyWithoutBundleDoesNotBundleStd() {
+		clearLogger();
+
+		auto task_json = nlohmann::json::parse(R"({
+            "package": "lib",
+            "strategy": "lib",
+            "output_file": "bin/lib.a",
+            "archive_options": { "archiver": "llvm-ar" }
+        })");
+		auto result    = RawPackageCompilationTask::fromJson(
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
+
+		ASSERT_HAS_VALUE(result);
+		ASSERT_TRUE(logger().good());
+		const auto& target = std::get<BuildTargetLLVMStaticLibrary>(result->build_target);
+		ASSERT_TRUE(target.archiving_options.bundled_archives.empty());
+		ASSERT_TRUE(!target.bundle_standard_library);
+	}
+
+	void libStrategyBadBundleFails() {
+		clearLogger();
+
+		auto task_json = nlohmann::json::parse(R"({
+            "package": "lib",
+            "strategy": "lib",
+            "output_file": "bin/lib.a",
+            "archive_options": { "bundle": "deps/a.a" }
+        })");
+		auto result    = RawPackageCompilationTask::fromJson(
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
+
+		ASSERT_NO_VALUE(result);
+		ASSERT_TRUE(logger().hasErrors());
+	}
+
+	void libStrategyBundleWithExternalArchiverFails() {
+		clearLogger();
+
+		auto task_json = nlohmann::json::parse(R"({
+            "package": "lib",
+            "strategy": "lib",
+            "output_file": "bin/lib.a",
+            "archive_options": { "archiver": "ar", "bundle": ["deps/a.a"] }
         })");
 		auto result    = RawPackageCompilationTask::fromJson(
             task_json, diagnostics::makeGlobalLoggerReporter()

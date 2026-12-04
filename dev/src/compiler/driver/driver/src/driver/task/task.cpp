@@ -257,6 +257,7 @@ namespace compiler::driver {
 			archiver::ArchivingOptions archiving_options{
 				.archiver_path = {},
 			};
+			bool bundle_standard_library = false;
 			if (json.contains("archive_options")) {
 				const auto& archive_json = json["archive_options"];
 				if (archive_json.is_string()) {
@@ -278,7 +279,7 @@ namespace compiler::driver {
 						had_error = true;
 					} else {
 						js::checkForUnknownFields(
-							*archive_obj, {}, { "archiver" }, "archive_options", report
+							*archive_obj, {}, { "archiver", "bundle" }, "archive_options", report
 						);
 
 						if (archive_obj->contains("archiver")) {
@@ -293,13 +294,40 @@ namespace compiler::driver {
 							else
 								had_error = true;
 						}
+
+						if (archive_obj->contains("bundle")) {
+							auto bundle = js::getArrayOfStrings(
+								*archive_obj,
+								"bundle",
+								"archive_options.bundle must be an array of strings",
+								report
+							);
+							if (bundle) {
+								archiving_options.bundled_archives = std::move(*bundle);
+								bundle_standard_library            = true;
+							} else {
+								had_error = true;
+							}
+
+							if (archiving_options.archiver_path.has_value()) {
+								report(
+									"archive_options.bundle cannot be used together with "
+									"archive_options.archiver",
+									"An external archiver cannot unpack other static libraries. "
+									"Remove archive_options.archiver to bundle them.",
+									true
+								);
+								had_error = true;
+							}
+						}
 					}
 				}
 			}
 
 			build_target = BuildTargetLLVMStaticLibrary{
-				.output_file_name  = output ? *output : base::StrID(),
-				.archiving_options = std::move(archiving_options),
+				.output_file_name        = output ? *output : base::StrID(),
+				.archiving_options       = std::move(archiving_options),
+				.bundle_standard_library = bundle_standard_library,
 			};
 		} else if (strategy) {
 			report(
@@ -358,6 +386,15 @@ namespace compiler::driver {
 						.output_file_name    = dvm_exec_target.output_file_name,
 						.dvm_linking_options = std::move(dvm_linking_options),
 					};
+				}
+				variant_case(BuildTargetLLVMStaticLibrary, llvm_lib_target) {
+					auto lib_target = llvm_lib_target;
+					if (lib_target.bundle_standard_library)
+						base::appendToVector(
+							lib_target.archiving_options.bundled_archives,
+							getNativeStdLibLinkingArgs(stdlib_options)
+						);
+					return lib_target;
 				}
 				variant_default { return raw_target; }
 			}
