@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::StrId;
 use crate::core::compile::unit::graph::{
-    CompilationInput, GraphNodeId, UnitGraph, UnitGraphNode, UnitGraphNodeData,
+    CompilationInput, CompilationInputData, GraphNodeId, UnitGraph, UnitGraphNode,
 };
 use crate::core::compile::unit::{PackageData, Unit, UnitType};
 use crate::core::identity::Identity;
@@ -104,16 +104,16 @@ impl From<&UnitGraphNode> for SerializableGraphNode {
     fn from(value: &UnitGraphNode) -> Self {
         Self {
             id: value.id(),
-            node: value.node().into(),
+            node: value.into(),
         }
     }
 }
 
-impl From<&UnitGraphNodeData> for SerializableGraphNodeData {
-    fn from(value: &UnitGraphNodeData) -> Self {
+impl From<&UnitGraphNode> for SerializableGraphNodeData {
+    fn from(value: &UnitGraphNode) -> Self {
         match value {
-            UnitGraphNodeData::Unit(unit) => Self::Unit(unit.into()),
-            UnitGraphNodeData::Input(input) => Self::Input((*input).into()),
+            UnitGraphNode::Unit(unit) => Self::Unit(unit.into()),
+            UnitGraphNode::Input(input) => Self::Input((*input).into()),
         }
     }
 }
@@ -129,7 +129,7 @@ impl From<&Unit> for SerializableUnit {
 
 impl From<CompilationInput> for SerializableCompilationInput {
     fn from(value: CompilationInput) -> Self {
-        let CompilationInput::PackageSourceCode(identity) = value;
+        let CompilationInputData::PackageSourceCode(identity) = value.into_data();
         Self::PackageSourceCode(identity)
     }
 }

@@ -105,16 +105,8 @@ impl UnitGraph {
     }
 }
 
-/// A node in [`UnitGraph`].
 #[derive(Clone, Debug)]
-pub struct UnitGraphNode {
-    /// Unique identifier of the node in the graph.
-    id: GraphNodeId,
-    node: UnitGraphNodeData,
-}
-
-#[derive(Clone, Debug)]
-pub enum UnitGraphNodeData {
+pub enum UnitGraphNode {
     Unit(Unit),
     Input(CompilationInput),
 }
@@ -122,42 +114,63 @@ pub enum UnitGraphNodeData {
 /// Unique identificator of [`UnitGraph`] nodes.
 pub type GraphNodeId = u32;
 
+#[derive(Clone, Debug, Copy, PartialEq, Eq)]
+pub struct CompilationInput {
+    data: CompilationInputData,
+    id: GraphNodeId,
+}
+
+impl CompilationInput {
+    /// Create a new [`CompilationInput`].
+    pub fn new(data: CompilationInputData, id: GraphNodeId) -> Self {
+        Self { data, id }
+    }
+
+    /// Get the [`CompilationInputData`]
+    pub fn data(&self) -> &CompilationInputData {
+        &self.data
+    }
+
+    /// Get the [`CompilationInputData`]
+    pub fn into_data(self) -> CompilationInputData {
+        self.data
+    }
+
+    /// Get the [`GraphNodeId`].
+    pub fn id(&self) -> GraphNodeId {
+        self.id
+    }
+}
+
 /// Input on which [`Unit`] can depend.
 #[derive(Clone, Debug, Copy, PartialEq, Eq)]
-pub enum CompilationInput {
+pub enum CompilationInputData {
     /// Source code of a package.
     PackageSourceCode(Identity),
 }
 
 impl UnitGraphNode {
     /// Create a new [`UnitGraphNode`] which is a [`Unit`].
-    fn new_unit(unit: Unit, id: GraphNodeId) -> Self {
-        Self {
-            id,
-            node: UnitGraphNodeData::Unit(unit),
-        }
+    fn new_unit(unit: Unit) -> Self {
+        Self::Unit(unit)
     }
 
     /// Create a new [`UnitGraphNode`] which is a [`CompilationInput`].
-    fn new_input(input: CompilationInput, id: GraphNodeId) -> Self {
-        Self {
-            id,
-            node: UnitGraphNodeData::Input(input),
-        }
+    fn new_input(input: CompilationInput) -> Self {
+        Self::Input(input)
     }
 
     /// Get the identifier of this node in the graph.
     pub fn id(&self) -> GraphNodeId {
-        self.id
-    }
-
-    pub fn node(&self) -> &UnitGraphNodeData {
-        &self.node
+        match self {
+            Self::Unit(unit) => unit.id(),
+            Self::Input(input) => input.id(),
+        }
     }
 
     /// Unpack this [`UnitGraphNode`] if it is a [`Unit`].
     pub fn as_unit(&self) -> Option<&Unit> {
-        if let UnitGraphNodeData::Unit(unit) = &self.node {
+        if let Self::Unit(unit) = self {
             Some(unit)
         } else {
             None
@@ -166,7 +179,7 @@ impl UnitGraphNode {
 
     /// Unpack this [`UnitGraphNode`] if it is a [`CompilationInput`].
     pub fn as_input(&self) -> Option<&CompilationInput> {
-        if let UnitGraphNodeData::Input(input) = &self.node {
+        if let Self::Input(input) = self {
             Some(input)
         } else {
             None
@@ -283,20 +296,27 @@ impl UnitGraphBuilder {
     }
 
     /// Add a new [`CompilationInput`] node to the graph.
-    fn add_new_input(&mut self, input: CompilationInput) -> GraphNodeId {
+    fn add_new_input(&mut self, data: CompilationInputData) -> GraphNodeId {
         let id = self.next_free_id;
         self.next_free_id += 1;
-        self.nodes.push(UnitGraphNode::new_input(input, id));
+        let input = CompilationInput::new(data, id);
+        self.nodes.push(UnitGraphNode::new_input(input));
         // Inputs do not have any dependencies.
         self.dependencies.push(vec![]);
         id
     }
 
     /// Add a new [`Unit`] node to the graph.
-    fn add_new_unit(&mut self, unit: Unit, deps: Vec<GraphNodeId>) -> GraphNodeId {
+    fn add_new_unit(
+        &mut self,
+        package_data: Arc<PackageData>,
+        unit_type: UnitType,
+        deps: Vec<GraphNodeId>,
+    ) -> GraphNodeId {
         let id = self.next_free_id;
         self.next_free_id += 1;
-        self.nodes.push(UnitGraphNode::new_unit(unit, id));
+        let unit = Unit::new(package_data, unit_type, id);
+        self.nodes.push(UnitGraphNode::new_unit(unit));
         self.dependencies.push(deps);
         id
     }
@@ -321,7 +341,7 @@ impl UnitGraphBuilder {
 
     /// Add to the graph an input of package's source code.
     pub(crate) fn add_source_code_input(&mut self, identity: Identity) -> GraphNodeId {
-        let new_node = self.add_new_input(CompilationInput::PackageSourceCode(identity));
+        let new_node = self.add_new_input(CompilationInputData::PackageSourceCode(identity));
         self.nodes_for_identity_mut(identity).source_code_input = Some(new_node);
         new_node
     }
@@ -345,7 +365,8 @@ impl UnitGraphBuilder {
             .collect::<QuackResult<Vec<GraphNodeId>>>()?;
         src_deps.sort();
         let new_node = self.add_new_unit(
-            Unit::new(self.get_package_data(identity), UnitType::Dependency),
+            self.get_package_data(identity),
+            UnitType::Dependency,
             src_deps,
         );
         self.nodes_for_identity_mut(identity).compile_dependency = Some(new_node);
@@ -388,10 +409,8 @@ impl UnitGraphBuilder {
             .collect::<QuackResult<Vec<GraphNodeId>>>()?;
         let mut all_deps = [&src_deps[..], &compilation_deps[..]].concat();
         all_deps.sort();
-        let root_id = self.add_new_unit(
-            Unit::new(self.get_package_data(identity), UnitType::Binary),
-            all_deps,
-        );
+        let root_id =
+            self.add_new_unit(self.get_package_data(identity), UnitType::Binary, all_deps);
         self.root
             .set(root_id)
             .expect("UnitGraphBuilder supports only one root package");

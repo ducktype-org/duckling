@@ -38,7 +38,9 @@ use std::path::PathBuf;
 
 use super::{ArtifactsLayout, DependencyLayout, ProfileLayout};
 use crate::core::compile::profiles::Profile;
-use crate::core::compile::unit::graph::{CompilationInput, GraphNodeId, UnitGraph, UnitGraphNode};
+use crate::core::compile::unit::graph::{
+    CompilationInputData, GraphNodeId, UnitGraph, UnitGraphNode,
+};
 use crate::core::compile::unit::graph_visitor::TryGraphVisitor;
 use crate::util::filesystem::FileLockManager;
 use crate::util::hash::Sha256Hasher;
@@ -64,9 +66,10 @@ fn hash_subgraph_and_profile(
             &mut self,
             node: &UnitGraphNode,
         ) -> Result<ControlFlow<Self::Break>, Self::Err> {
-            let Some(CompilationInput::PackageSourceCode(identity)) = node.as_input() else {
+            let Some(input) = node.as_input() else {
                 return Ok(ControlFlow::Continue(()));
             };
+            let CompilationInputData::PackageSourceCode(identity) = input.data();
             let package = self
                 .graph
                 .package_data(*identity)

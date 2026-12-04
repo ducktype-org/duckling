@@ -13,11 +13,9 @@ use std::fmt::Debug;
 pub mod default;
 pub mod dvm;
 
-use super::BuildContext;
-use super::artifacts_layout::ProfileLayout;
 use super::duckc::multipackage_schema;
 use super::unit::Unit;
-use super::unit::graph::UnitGraph;
+use super::unit_runner::UnitRunner;
 use crate::QuackResult;
 use crate::core::compile::unit::graph::GraphNodeId;
 
@@ -33,15 +31,13 @@ pub trait UnitTaskGenerator: Debug {
     ///
     /// [`run`]: super::UnitRunner::run
     /// [`DvmTaskGenerator`]: dvm::DvmTaskGenerator
-    fn pre_compilation(&self, graph: &UnitGraph, bcx: &BuildContext<'_, '_>) -> QuackResult<()>;
+    fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()>;
 
     /// Create tasks which will be used for compiling the given [`Unit`].
     fn create_tasks(
         &self,
         unit: &Unit,
         unit_id_in_graph: GraphNodeId,
-        graph: &UnitGraph,
-        layout: &dyn ProfileLayout,
-        bcx: &BuildContext<'_, '_>,
+        runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<Vec<multipackage_schema::Task>>;
 }

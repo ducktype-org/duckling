@@ -16,7 +16,7 @@ use crate::core::compile::early_graph::tests::{
     mock_local_identity, mock_local_pkg, mock_registry_identity, mock_registry_pkg,
 };
 use crate::core::compile::profiles::Profile;
-use crate::core::compile::unit::graph::{GraphNodeId, UnitGraphNode};
+use crate::core::compile::unit::graph::{CompilationInputData, GraphNodeId, UnitGraphNode};
 use crate::core::compile::unit::graph_visitor::GraphVisitor;
 use crate::core::fetcher::Fetcher;
 use crate::core::storage::load_deps::load_packages_in_freeze as load_packages;
@@ -125,25 +125,37 @@ fn lowers_early_graph() {
     let root_src_input = unit_graph.node_for(root_src_id).as_input().unwrap();
     assert_eq!(
         *root_src_input,
-        CompilationInput::PackageSourceCode(root_identity)
+        CompilationInput::new(
+            CompilationInputData::PackageSourceCode(root_identity),
+            root_src_id
+        )
     );
 
     let foo_src_input = unit_graph.node_for(foo_src_id).as_input().unwrap();
     assert_eq!(
         *foo_src_input,
-        CompilationInput::PackageSourceCode(mock_registry_identity("foo").as_identity())
+        CompilationInput::new(
+            CompilationInputData::PackageSourceCode(mock_registry_identity("foo").as_identity()),
+            foo_src_id
+        )
     );
 
     let baz_src_input = unit_graph.node_for(baz_src_id).as_input().unwrap();
     assert_eq!(
         *baz_src_input,
-        CompilationInput::PackageSourceCode(mock_registry_identity("baz").as_identity())
+        CompilationInput::new(
+            CompilationInputData::PackageSourceCode(mock_registry_identity("baz").as_identity()),
+            baz_src_id
+        )
     );
 
     let bar_src_input = unit_graph.node_for(bar_src_id).as_input().unwrap();
     assert_eq!(
         *bar_src_input,
-        CompilationInput::PackageSourceCode(mock_registry_identity("bar").as_identity())
+        CompilationInput::new(
+            CompilationInputData::PackageSourceCode(mock_registry_identity("bar").as_identity()),
+            bar_src_id
+        )
     );
 }
 
@@ -235,25 +247,37 @@ fn lowers_early_graph_with_cycle() {
     let root_src_input = unit_graph.node_for(root_src_id).as_input().unwrap();
     assert_eq!(
         *root_src_input,
-        CompilationInput::PackageSourceCode(root_identity)
+        CompilationInput::new(
+            CompilationInputData::PackageSourceCode(root_identity),
+            root_src_id
+        )
     );
 
     let foo_src_input = unit_graph.node_for(foo_src_id).as_input().unwrap();
     assert_eq!(
         *foo_src_input,
-        CompilationInput::PackageSourceCode(mock_registry_identity("foo").as_identity())
+        CompilationInput::new(
+            CompilationInputData::PackageSourceCode(mock_registry_identity("foo").as_identity()),
+            foo_src_id
+        )
     );
 
     let cycle_src_input = unit_graph.node_for(cycle_src_id).as_input().unwrap();
     assert_eq!(
         *cycle_src_input,
-        CompilationInput::PackageSourceCode(cycle_identity)
+        CompilationInput::new(
+            CompilationInputData::PackageSourceCode(cycle_identity),
+            cycle_src_id
+        )
     );
 
     let bar_src_input = unit_graph.node_for(bar_src_id).as_input().unwrap();
     assert_eq!(
         *bar_src_input,
-        CompilationInput::PackageSourceCode(mock_registry_identity("bar").as_identity())
+        CompilationInput::new(
+            CompilationInputData::PackageSourceCode(mock_registry_identity("bar").as_identity()),
+            bar_src_id
+        )
     );
 }
 

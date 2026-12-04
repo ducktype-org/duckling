@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use self::graph::GraphNodeId;
 use super::duckc::multipackage_schema;
 use crate::core::compile::BuildContext;
 use crate::core::compile::unit::graph::UnitGraph;
@@ -43,6 +44,8 @@ pub struct Unit {
     package_data: Arc<PackageData>,
     /// Type of the task to perform.
     unit_type: UnitType,
+    /// Id of this [`Unit`] in a [`UnitGraph`].
+    id: GraphNodeId,
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
@@ -68,10 +71,11 @@ pub enum UnitType {
 
 impl Unit {
     /// Create a new [`Unit`].
-    pub fn new(package: Arc<PackageData>, unit_type: UnitType) -> Self {
+    pub fn new(package: Arc<PackageData>, unit_type: UnitType, id: GraphNodeId) -> Self {
         Self {
             package_data: package,
             unit_type,
+            id,
         }
     }
 
@@ -136,6 +140,11 @@ impl Unit {
                 format!("{}{}", self.pkg_unique_name(), DVM_SUFFIX)
             }
         }
+    }
+
+    /// Get the [`GraphNodeId`] of this [`Unit`].
+    pub fn id(&self) -> GraphNodeId {
+        self.id
     }
 }
 
