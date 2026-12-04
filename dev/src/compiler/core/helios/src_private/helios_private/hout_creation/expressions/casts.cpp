@@ -23,8 +23,10 @@ namespace compiler::helios::code {
 		using tsh::Kind;
 		using tsh::ReferenceKind;
 
-		/// The result of one cast layer: the converted expression, or empty when the layer has no
-		/// rule for the cast. A layer moves from its `value` only when it returns a result.
+		/**
+		 * @brief The result of one cast layer: the converted expression, or empty when the layer
+		 * has no rule for the cast. A layer moves from its `value` only when it returns a result.
+		 */
 		using CastResult = base::Optional<Box<Expr>>;
 
 		/**
@@ -43,20 +45,37 @@ namespace compiler::helios::code {
 			}
 		}
 
-		/// One allowed pointer cast. The target side is always a `Direct` value.
+		/**
+		 * @brief One allowed pointer cast. The target side is always a `Direct` value.
+		 */
 		struct CastPattern {
-			/// The cast must have this reference kind on the source side.
-			tsh::ReferenceKind from_ref_kind;
-			/// If specified, the cast must have this kind on the source side. If not
-			/// specified, any kind matches.
-			base::Optional<tsh::Kind> from_kind;
-			/// The cast must have this kind on the target side.
-			tsh::Kind to_kind;
-			/// If true, the cast is only valid if the symbol pointee types are the same.
-			bool same_pointee_type;
+			/**
+			 * The cast must have this reference kind on the source side.
+			 */
+			tsh::ReferenceKind from_ref_kind{};
+
+			/**
+			 * If specified, the cast must have this kind on the source side. If not specified,
+			 * any kind matches.
+			 */
+			base::Optional<tsh::Kind> from_kind{};
+
+			/**
+			 * The cast must have this kind on the target side.
+			 */
+			tsh::Kind to_kind{};
+
+			/**
+			 * If true, the source and the target must point to the same type. The source may be
+			 * `a `ref`/`box` (it points to the value it refers to) or a pointer; the target is
+			 * always a pointer.
+			 */
+			bool same_pointee_type = false;
 		};
 
-		/// Checks whether any of @p patterns allows the cast from @p from to @p to.
+		/**
+		 * @brief Checks whether any of @p patterns allows the cast from @p from to @p to.
+		 */
 		bool matchesAny(
 			const std::vector<CastPattern>& patterns,
 			const tsh::ValueType<>&         from,
@@ -81,25 +100,31 @@ namespace compiler::helios::code {
 		 *
 		 * The value behind the reference is never read. Returns empty when no rule applies.
 		 */
-		CastResult tryReferenceCast(
+		CastResult tryReferenceToPointerCast(
 			query::Context&                        ctx,
 			Box<Expr>&                             value,
 			const tsh::ValueType<>&                to,
 			pst::Access<pst::expr::BinaryOperator> stmt
 		) {
 			static const std::vector<CastPattern> reference_casts = {
-				{ .from_ref_kind     = ReferenceKind::Ref,
-				  .from_kind         = {},
-				  .to_kind           = Kind::Pointer,
-				  .same_pointee_type = true },
-				{ .from_ref_kind     = ReferenceKind::Ref,
-				  .from_kind         = {},
-				  .to_kind           = Kind::CPointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Box,
-				  .from_kind         = {},
-				  .to_kind           = Kind::Pointer,
-				  .same_pointee_type = true },
+				{
+					.from_ref_kind     = ReferenceKind::Ref,
+					.from_kind         = {},
+					.to_kind           = Kind::Pointer,
+					.same_pointee_type = true,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Ref,
+					.from_kind         = {},
+					.to_kind           = Kind::CPointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Box,
+					.from_kind         = {},
+					.to_kind           = Kind::Pointer,
+					.same_pointee_type = true,
+				},
 			};
 
 			const auto from = value->expression_type.getValueType();
@@ -115,51 +140,67 @@ namespace compiler::helios::code {
 		 * `castAs` also applies these to the value read out of a `ref`/`box`. Returns empty when
 		 * no rule applies.
 		 */
-		CastResult tryValueCast(
+		CastResult tryDirectToDirectCast(
 			query::Context&                        ctx,
 			Box<Expr>&                             value,
 			const tsh::ValueType<>&                to,
 			pst::Access<pst::expr::BinaryOperator> stmt
 		) {
 			static const std::vector<CastPattern> pointer_casts = {
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::Pointer,
-				  .to_kind           = Kind::CPointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::ManyPointer,
-				  .to_kind           = Kind::CPointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::ManyPointer,
-				  .to_kind           = Kind::Pointer,
-				  .same_pointee_type = true },
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::Pointer,
+					.to_kind           = Kind::CPointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::ManyPointer,
+					.to_kind           = Kind::CPointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::ManyPointer,
+					.to_kind           = Kind::Pointer,
+					.same_pointee_type = true,
+				},
 				// From CPointer to Pointer and ManyPointer is temporary. I do not like this syntax
 				// "as" to work on some targets and not work on others. I would like to have some
 				// syntax, so that the user has to write `native_cptr_cast<ptr T>(original_ctype)`
 				// or `@native v as ptr T` to make it explicit that this cast is only supported on
 				// native target.
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::CPointer,
-				  .to_kind           = Kind::Pointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::CPointer,
-				  .to_kind           = Kind::ManyPointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::CPointer,
-				  .to_kind           = Kind::CPointer,
-				  .same_pointee_type = false },
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::CPointer,
-				  .to_kind           = Kind::Integral,
-				  .same_pointee_type = false },
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::CPointer,
+					.to_kind           = Kind::Pointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::CPointer,
+					.to_kind           = Kind::ManyPointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::CPointer,
+					.to_kind           = Kind::CPointer,
+					.same_pointee_type = false,
+				},
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::CPointer,
+					.to_kind           = Kind::Integral,
+					.same_pointee_type = false,
+				},
 				// From Pointer to Integral (LLVM only friendly)
-				{ .from_ref_kind     = ReferenceKind::Direct,
-				  .from_kind         = Kind::Pointer,
-				  .to_kind           = Kind::Integral,
-				  .same_pointee_type = false },
+				{
+					.from_ref_kind     = ReferenceKind::Direct,
+					.from_kind         = Kind::Pointer,
+					.to_kind           = Kind::Integral,
+					.same_pointee_type = false,
+				},
 			};
 
 			const auto from = value->expression_type.getValueType();
@@ -198,35 +239,34 @@ namespace compiler::helios::code {
 
 		// Layer 1: anything the implicit coercion covers (from bool or to bool for example). It
 		// handles references on its own, e.g. `ref i32 as i64`.
+		// @TODO: #3853 go back to this once defined
 		const tsh::coercions::Coercion coercion = coercions::coercionOf(ctx, value.ref(), to);
 		if (coercion.isValid()) {
 			auto coerced = coercions::applyCoercion(ctx, coercion, std::move(value));
-
-			// @TODO: #3853 go back to this once defined
-			if (coerced->expression_type.getValueType() != to)
-				return makeBox<CastExpr>(ctx, pstOrigin(stmt), std::move(coerced), to);
+			CORE_ASSERT(
+				coerced->expression_type.getValueType() == to,
+				"Coercion did not produce the expected type"
+			);
 			return coerced;
 		}
 
-		// Layer 2: only the mutability changes, for a value and a reference alike.
-		if (from.getRefKind() == to.getRefKind() && from.getType() == to.getType())
-			return makeBox<CastExpr>(ctx, pstOrigin(stmt), std::move(value), to);
-
-		// Layer 3: the explicit rules. They are split by what the source is, so every rule is
+		// Layer 2: the explicit rules. They are split by what the source is, so every rule is
 		// written for exactly one kind of source and says nothing about the others.
 		switch (from.getRefKind()) {
 		case ReferenceKind::Direct:
-			if (auto cast = tryValueCast(ctx, value, to, stmt)) return std::move(*cast);
+			if (auto cast = tryDirectToDirectCast(ctx, value, to, stmt)) return std::move(*cast);
 			break;
 		case ReferenceKind::Ref:
 		case ReferenceKind::Box:
-			// A cast of the reference itself (`ref T as ptr T`) keeps its meaning...
-			if (auto cast = tryReferenceCast(ctx, value, to, stmt)) return std::move(*cast);
-			// ...otherwise a `ref`/`box` casts to a plain value like the value it points to:
-			// the value is read once, then only the value casts apply to it.
+			// A cast of the reference itself (e.g. `ref T as ptr T`).
+			if (auto cast = tryReferenceToPointerCast(ctx, value, to, stmt))
+				return std::move(*cast);
+
+			// Otherwise, we try to cast the value pointed to by the `ref`/`box` to a direct type.
 			if (to.getRefKind() == ReferenceKind::Direct) {
 				value = makeBox<DerefExpr>(ctx, pstOrigin(stmt), std::move(value));
-				if (auto cast = tryValueCast(ctx, value, to, stmt)) return std::move(*cast);
+				if (auto cast = tryDirectToDirectCast(ctx, value, to, stmt))
+					return std::move(*cast);
 			}
 			break;
 		}
@@ -241,6 +281,5 @@ namespace compiler::helios::code {
 			stmt->getStablePosition()
 		);
 		query::throwFailed();
-		CORE_UNREACHABLE();
 	}
 }

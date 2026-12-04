@@ -2064,6 +2064,14 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
+			R"( fun pass(r: ref i64) -> ref i64 = r;
+			fun main() -> i64 = { let x = 1i64; let r = &pass(&x); return 0; } )",
+			{ "Tried to reference a temporary",
+		      "The value is a `ref i64` already, so it can be passed without the `&`." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
 			R"( fun inc(x: i64) -> i64 = x + 1;
 			fun main() -> i64 = { let f: (i64) -> i64 = inc; return 0; } )",
 			{ "Type `funptr(i64) -> i64` cannot be converted to type `(i64) -> i64`." },
