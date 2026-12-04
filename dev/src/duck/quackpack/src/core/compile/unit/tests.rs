@@ -89,7 +89,7 @@ fn lowers_early_graph() {
     let root_exe_id = 7;
     assert_eq!(unit_graph.compilation_order().len(), 8);
 
-    assert!(unit_graph.root_id() == root_exe_id);
+    assert_eq!(unit_graph.root_id(), root_exe_id);
 
     let root_exe_unit = unit_graph.node_for(root_exe_id).as_unit().unwrap();
     assert_eq!(
@@ -196,7 +196,7 @@ fn lowers_early_graph_with_cycle() {
     let root_exe_id = 7;
     assert_eq!(unit_graph.compilation_order().len(), 8);
 
-    assert!(unit_graph.root_id() == root_exe_id);
+    assert_eq!(unit_graph.root_id(), root_exe_id);
 
     let root_exe_unit = unit_graph.node_for(root_exe_id).as_unit().unwrap();
     assert_eq!(

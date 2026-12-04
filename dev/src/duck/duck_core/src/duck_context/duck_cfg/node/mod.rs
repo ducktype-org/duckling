@@ -63,14 +63,14 @@ impl Node {
     ///
     /// Always returns [`Node::Map`].
     pub fn from_path(path: PathBuf) -> QuackResult<Option<Self>> {
-        debug!("parsing the user config at `{}`", path.display());
+        trace!("parsing the user config at `{}`", path.display());
         let content = match read_from_path_to_string(&path) {
             Ok(string) => string,
             Err(e) => {
                 if let Some(err) = e.downcast_ref_in_chain::<io::Error>()
                     && err.kind() == io::ErrorKind::NotFound
                 {
-                    debug!("no user config at `{}`", path.display());
+                    trace!("no user config at `{}`", path.display());
                     return Ok(None);
                 } else {
                     return Err(e).context(format!(
@@ -81,6 +81,7 @@ impl Node {
             }
         };
 
+        debug!("found user config at `{}`", path.display());
         let content: serde_yaml_ng::Value =
             serde_yaml_ng::from_str(&content).with_context(|| {
                 format!(
@@ -194,14 +195,7 @@ impl Node {
         };
 
         T::deserialize(de::NodeDeserializer { node })
-            // @TODO: #4243 Move this to `de.rs` (and make more precise).
-            // Also use internal errors when appropriate.
-            .with_context(|| {
-                format!(
-                    "failed to parse the configuration from the {}",
-                    self.source()
-                )
-            })
+            .map_err(Into::into)
             .map(Some)
     }
 
@@ -347,6 +341,48 @@ impl Node {
             _ => None,
         }
     }
+
+    /// Try to merge this [`Node`] with another.
+    /// Some rules:
+    /// * if there's a type mismatch, an error is returned,
+    /// * integers, booleans, and strings are *unchanged*,
+    /// * lists are merged,
+    /// * for maps, if a key is:
+    ///   * in both maps, we [`merge`] their values,
+    ///   * in `other` but not in `self`, we insert a new value,
+    ///   * in `self` but not in `other`, we do nothing.
+    pub fn merge(&mut self, other: Self) -> QuackResult<()> {
+        match (self, other) {
+            // Ignore
+            (Self::Integer(..), Self::Integer(..))
+            | (Self::Boolean(..), Self::Boolean(..))
+            | (Self::String(..), Self::String(..)) => Ok(()),
+            // Merge
+            (Self::Seq(this_seq, _), Self::Seq(other_seq, _)) => {
+                this_seq.extend(other_seq);
+                Ok(())
+            }
+            (Self::Map(this_map, _), Self::Map(other_map, _)) => {
+                for (other_key, other_value) in other_map {
+                    if let Some(this_value) = this_map.get_mut(&other_key) {
+                        this_value.merge(other_value)?;
+                    } else {
+                        this_map.insert(other_key, other_value);
+                    }
+                }
+                Ok(())
+            }
+            (this, other) => {
+                qp_bail!(
+                    "expected {} (from the {}), but got {} (from the {})",
+                    describe_node_with_article(this),
+                    this.source(),
+                    describe_node_with_article(&other),
+                    other.source()
+                )
+            }
+        }
+    }
 }
 
 /// Describe [`Value`] without an article.
@@ -444,7 +480,6 @@ foo:
 
     #[test]
     fn deserializer_tests() {
-        // cSpell:disable
         use serde::de;
 
         let node = make_node(
@@ -511,9 +546,8 @@ foo:
 
         let err = node.deserialize::<FooWithA>("a").unwrap_err();
         assert_eq!(
-            err.to_string(),
-            "failed to parse the configuration from the builtin source
-invalid type: integer `1`, expected struct FooWithA"
+            err.display().to_string(),
+            "invalid type: integer `1`, expected struct FooWithA"
         );
 
         #[derive(Eq, PartialEq, Debug)]
@@ -551,9 +585,8 @@ invalid type: integer `1`, expected struct FooWithA"
 
         let err = node.deserialize::<IntOrString>("foo").unwrap_err();
         assert_eq!(
-            err.to_string(),
-            "failed to parse the configuration from the builtin source
-invalid type: map, expected an int or a string"
+            err.display().to_string(),
+            "invalid type: map, expected an int or a string"
         );
 
         let value = node.deserialize::<IntOrString>("nonexistentkey").unwrap();

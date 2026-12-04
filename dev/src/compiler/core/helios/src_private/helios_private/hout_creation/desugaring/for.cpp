@@ -33,6 +33,7 @@
 #include <helios_private/symbols/symbols.hpp>
 
 #include <base/collections/optional.hpp>
+#include <base/extend_cpp/vector_utils.hpp>
 
 #include <query_framework/context/context.hpp>
 #include <string_id/string_id.hpp>
@@ -61,16 +62,33 @@ namespace compiler::helios::desugaring {
 		}
 
 		/**
-		 * @brief Looks up the single method named @p method_name on @p type. Returns an empty
-		 * optional when there is no such method or when it is overloaded.
+		 * @brief Returns the result type of the method @p method_sym, or an empty optional when
+		 * the symbol is not a function.
+		 */
+		base::Optional<tsh::ValueType<>> methodResultType(query::Context& ctx, SymID method_sym) {
+			auto type
+				= ctx.query<QueryTypeOfSymbol>(method_sym)->valueOrThrow().getValueType().getType();
+			if (type.getKind() != tsh::Kind::Function) return {};
+			return type.as<tsh::FunctionAbstractType>().getResultType();
+		}
+
+		/**
+		 * @brief Looks up the single read-only method named @p method_name on @p type: overloads
+		 * returning a `ref mut` (e.g. `mut fun at`) are skipped, as the loop only reads. Returns
+		 * an empty optional when no such method is left, or more than one is.
 		 */
 		base::Optional<SymID> lookupSingleMethod(
 			query::Context& ctx, tsh::AbstractType type, std::string_view method_name
 		) {
-			const auto& leaves = HInterface::ofTypeInstance(type)
-			                         .lookup(ctx, base::StrID(method_name))
-			                         ->valueOrThrow()
-			                         .leaves;
+			auto leaves = HInterface::ofTypeInstance(type)
+			                  .lookup(ctx, base::StrID(method_name))
+			                  ->valueOrThrow()
+			                  .leaves;
+			base::filterVectorInPlace(leaves, [&](const SymID& sym) {
+				auto result_type = methodResultType(ctx, sym);
+				if_opt_none(result_type) return true;
+				return result_type->getViewAccess() != tsh::ViewAccess::ReadWrite;
+			});
 			if (leaves.size() != 1) return {};
 			return leaves.front();
 		}
@@ -98,15 +116,10 @@ namespace compiler::helios::desugaring {
 
 			auto at_sym = lookupSingleMethod(ctx, type, "at");
 			if_opt_none(at_sym) return {};
-			auto at_type = ctx.query<QueryTypeOfSymbol>(at_sym.value())
-			                   ->valueOrThrow()
-			                   .getValueType()
-			                   .getType();
-			if (at_type.getKind() != tsh::Kind::Function) return {};
-
-			auto result_type = at_type.as<tsh::FunctionAbstractType>().getResultType();
-			if (result_type.getRefKind() != tsh::ReferenceKind::Ref) return {};
-			auto element_type = result_type.withReferenceKind(tsh::ReferenceKind::Direct);
+			auto result_type = methodResultType(ctx, at_sym.value());
+			if_opt_none(result_type) return {};
+			if (result_type->getRefKind() != tsh::ReferenceKind::Ref) return {};
+			auto element_type = result_type->toDirect();
 
 			const SymID baked_list
 				= bakeLanguagePrimitiveWithTypes(ctx, LanguagePrimitive::List, { element_type });
@@ -118,7 +131,8 @@ namespace compiler::helios::desugaring {
 			query::Context& ctx, pst::Access<pst::For> stmt
 		) {
 			// Get the iterable and it's type.
-			auto iterable_pst      = stmt->getIterable().unlock(ctx);
+			auto iteration         = stmt->getIteration().unlock(ctx);
+			auto iterable_pst      = iteration->getIterable().unlock(ctx);
 			auto iterable_hout_res = ctx.query<QueryHoutOfExpr>({ iterable_pst->getExpr() });
 			if (iterable_hout_res->hasFailed()) return {};
 
@@ -145,7 +159,7 @@ namespace compiler::helios::desugaring {
 				.stmt                  = stmt,
 				.loop_origin           = code::pstOrigin(stmt),
 				.iterable_origin       = code::pstOrigin(iterable_pst),
-				.iterator_origin       = code::pstOrigin(stmt->getIteratorIdentifier().unlock(ctx)),
+				.iterator_origin       = code::pstOrigin(iteration->getIteratorIdentifier().unlock(ctx)),
 				.iterable_type         = iterable_type,
 				.iterable_info         = iterable_info.value(),
 				.collection_is_l_value = not iterable_is_r_value,
@@ -345,7 +359,7 @@ namespace compiler::helios::desugaring {
 			const BodyProcessor& process_body
 		) {
 			// The iterator is a copy of the element, so changing it doesn't change the iterable.
-			auto iter_pst_pos     = ctx.stmt->getIterable().unlock(ctx.ctx)->getStablePosition();
+			auto iter_pst_pos     = ctx.stmt->getIteration().unlock(ctx.ctx)->getIterable().unlock(ctx.ctx)->getStablePosition();
 			auto element_sym_type = raw_element->expression_type.getValueType();
 			auto element_expr     = coercions::coerceFromBox(
                 ctx.ctx,
@@ -453,8 +467,7 @@ namespace compiler::helios::desugaring {
 		};
 
 		return {
-			.iterator
-			= ctx.query<QuerySymbolOfSTMT>({ stmt->getIteratorIdentifier() }).valueOrThrow(),
+			.iterator = ctx.query<QuerySymbolFromPST>({ stmt->getIteration() }).valueOrThrow(),
 			.index = get_generated_local(base::StrID("__index"), tsh::SymbolType::var(getI64(ctx))),
 			.length = get_generated_local(base::StrID("__len"), tsh::SymbolType::let(getI64(ctx))),
 		};

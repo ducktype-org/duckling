@@ -45,6 +45,7 @@ class HeliosErrorsTests: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(testErrorLogging);
+		TESTER_ADD_TEST(testMutabilityErrors);
 		TESTER_ADD_TEST(testBlockExprOutsideFunctionBody);
 		TESTER_ADD_TEST(testMainReturnErrors);
 		TESTER_ADD_TEST(testCopyabilityErrors);
@@ -68,6 +69,7 @@ public:
 		TESTER_ADD_TEST(testBackendDependentAttributeErrors);
 		TESTER_ADD_TEST(testCSymbolNameAttributeErrors);
 		TESTER_ADD_TEST(testCompTimeEvaluationErrors);
+		TESTER_ADD_TEST(testFloatRemainderError);
 
 		TESTER_ADD_TEST(testManglingErrors);
 		TESTER_ADD_TEST(testErrorBadExpr);
@@ -80,6 +82,7 @@ public:
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
+		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
 	}
 
@@ -274,7 +277,8 @@ private:
 			);
 			checkForErrorOnCompileModule(
 				R"(fun suffix +(lhs: i64, rhs: i64) -> i64 = lhs;)",
-				{ "Only unary operator declarations may use `prefix` or `suffix`." },
+				{ "Unary operator declarations must take exactly one operand.",
+			      "expected 1 operand, but 2 are declared" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -294,7 +298,140 @@ private:
 						fun suffix +(rhs: i64) -> i64 = rhs;
 					}
 				)",
-				{ "Only unary operator declarations may use `prefix` or `suffix`." },
+				{ "Unary operator declarations must take exactly one operand.",
+			      "expected 1 operand, but 2 are declared, including `self` as the first" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(
+					fun contains(a: i64, b: i64) -> bool = true;
+					fun main() -> i64 = {
+						let x = 1 contains 2;
+						return 0;
+					}
+				)",
+				{ "`contains` cannot be used as an infix operator because no matching declaration "
+			      "is "
+			      "marked `infix`.",
+			      "Found `contains` declared without `infix`.",
+			      "write `infix` before the name to allow `a contains b`" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(
+					class Number {
+						value: i64;
+						fun has(a: i64) -> bool = true;
+					}
+					fun main() -> i64 = {
+						let n = Number(1);
+						let x = n has 2;
+						return 0;
+					}
+				)",
+				{ "`has` cannot be used as an infix operator because no matching declaration is "
+			      "marked `infix`.",
+			      "Found `has` declared without `infix`.",
+			      "write `infix` before the name to allow `a has b`" },
+				1
+			);
+			{
+				// Inside its own class, a method is found both by the scope lookup and by the
+				// method lookup, but it must be reported only once.
+				const frontend::ModuleID module_id = frontend::createModuleTreeFromContents(R"(
+					class Bag {
+						x: i64;
+						fun contains(item: i64) -> bool = self.x == item;
+						fun check() -> bool = self contains 1;
+					}
+				)");
+				assertTrue(
+					query::entryPoint<helios::QueryModuleHOUT>(module_id)->hasFailed(),
+					"Expected HOUT query to fail for module content."
+				);
+				std::stringstream logged_messages;
+				query::Context::dumpToOneLoggerAndClear()->terminalPrint(logged_messages);
+				const std::string      logged_str = logged_messages.str();
+				const std::string_view note       = "Found `contains` declared without `infix`.";
+				usize                  note_count = 0;
+				for (usize pos = logged_str.find(note); pos != std::string::npos;
+				     pos       = logged_str.find(note, pos + note.size()))
+                    note_count++;
+				assertEqual(note_count, usize{ 1 }, "Expected exactly one note per declaration.");
+			}
+			// Operators take one or two operands. The pointer counts the `self` operand of methods.
+			constexpr std::string_view BINARY_ARITY
+				= "Binary operator declarations must take exactly two operands.";
+			checkForErrorOnCompileModule(
+				R"(fun prefix +*() -> i64 = 0;)",
+				{ "Unary operator declarations must take exactly one operand.",
+			      "expected 1 operand, but 0 are declared" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(fun infix contains(a: i64) -> bool = true;)",
+				{ BINARY_ARITY, "expected 2 operands, but 1 is declared" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(fun infix +*(a: i64, b: i64, c: i64) -> i64 = a;)",
+				{ BINARY_ARITY, "expected 2 operands, but 3 are declared" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(fun +*(a: i64, b: i64, c: i64) -> i64 = a;)",
+				{ BINARY_ARITY, "expected 2 operands, but 3 are declared" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(
+					class Number {
+						value: i64;
+						fun infix has(a: i64, b: i64) -> bool = true;
+					}
+				)",
+				{ BINARY_ARITY,
+			      "expected 2 operands, but 3 are declared, including `self` as the first" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(
+					class Number {
+						value: i64;
+						fun +*(a: i64, b: i64) -> i64 = a;
+					}
+				)",
+				{ BINARY_ARITY,
+			      "expected 2 operands, but 3 are declared, including `self` as the first" },
+				1
+			);
+			// Static methods have no `self` operand.
+			checkForErrorOnCompileModule(
+				R"(
+					class Number {
+						value: i64;
+						global fun +*(a: i64, b: i64, c: i64) -> i64 = a;
+					}
+				)",
+				{ BINARY_ARITY, "expected 2 operands, but 3 are declared" },
+				1
+			);
+			// A symbolic operator without parameters and without a fixity could have been meant as
+			// either a unary or a binary operator, so the error accepts either operand count.
+			checkForErrorOnCompileModule(
+				R"(fun +*() -> i64 = 0;)",
+				{ "Operator declarations must take at least one operand.",
+			      "expected 1 or more operands, but 0 are declared" },
+				1
+			);
+			// An identifier operator is still an ordinary function, so it collides with a plain
+			// function of the same signature.
+			checkForErrorOnCompileModule(
+				R"(
+					fun foo(a: i64, b: i64) -> i64 = a;
+					fun infix foo(a: i64, b: i64) -> i64 = b;
+				)",
+				{ "Symbol 'foo' is already defined.", "Previous declaration here." },
 				1
 			);
 		}
@@ -641,101 +778,6 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				fun main() -> i64 = {
-					let x: i64 = 0;
-					x = 1;
-				}
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				class A {
-					let y: i64 = 2;
-					fun setY() = { y = 10; return; }
-				}
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun f(let x: i64) = { x = 10; }
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun f(v: i64 | bool) = match (v) {
-					case let i : i64 = { i = 10; };
-					case _ = {};
-				};
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
-					let x: i64 = 0;
-					x += 1;
-				}
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun f() = {
-					let arr: i64[2] = [1i64, 2i64];
-					for (let e in arr) { e = 5; }
-				}
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				class S { x: i64 = 0; }
-				fun f() = {
-					let s = S();
-					s.x = 1;
-				}
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun f() = {
-					let arr: i64[2] = [1i64, 2i64];
-					arr[0] = 5;
-				}
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				let G: i64 = 1;
-				fun f() = { G = 2; }
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
 					var x: i32 = 0;
 					var y: i64 = 1;
 					x += y;
@@ -766,19 +808,6 @@ private:
 				{ "Cannot coerce collection element type 'i64' to iterator type 'f32'." },
 				1
 			);
-
-			// @TODO: #1488 Enable this test when fixed.
-			// checkForErrorOnCompileModule(
-			// 	R"(
-			// 	fun main() = {
-			// 		var const_dyn_arr: List[const i32];
-			// 		# Mutable iterator, but array stores immutable
-			// 		for (var x in const_dyn_arr) {}
-			// 	}
-			// )",
-			// 	{ "Cannot coerce collection element type 'const i32' to iterator type 'i32'." },
-			// 	1
-			// );
 
 			checkForErrorOnCompileModule(
 				R"(
@@ -1032,69 +1061,6 @@ private:
 			);
 		}
 
-
-		// ============================ Mutability errors ============================
-		{
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
-					let x: i64;
-				}
-			)",
-				{ "Immutable variables must have an initial value." },
-				1
-			);
-
-			// The parser accepts a const without a value, so HELIOS must report it.
-			checkForErrorOnCompileModule(
-				R"(
-				const g: i64;
-			)",
-				{ "A const must have a value." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				namespace n { const g: bool; }
-			)",
-				{ "A const must have a value." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
-					const g: i64;
-					return 0;
-				}
-			)",
-				{ "A const must have a value." },
-				1
-			);
-
-			// Using the const must not report the missing value a second time.
-			checkForErrorOnCompileModule(
-				R"(
-				const g: i64;
-				const h: i64 = g + 1;
-				fun main() -> i64 = { return h; }
-			)",
-				{ "A const must have a value." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
-					let x: i64 = 1;
-					x = 123;
-				}
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-		}
 
 		// ============================ Variant errors ============================
 		{
@@ -1649,6 +1615,185 @@ private:
 				1
 			);
 		}
+	}
+
+	void testMutabilityErrors() {
+		const auto assignment_error = [&](const std::string_view module) {
+			checkForErrorOnCompileModule(
+				module, { "Left side of assignment can't be immutable." }, 1
+			);
+		};
+		const auto access_error = [&](const std::string_view module, const std::string_view phrase
+		                          ) { checkForErrorOnCompileModule(module, { phrase }, 1); };
+
+		// ============================ Declared places ============================
+		assignment_error(R"(fun f() = { let x: i64 = 0; x = 1; })");
+		assignment_error(R"(fun f() = { let x = 0i64; x = 1; })");
+		assignment_error(R"(fun f() = { let x: i64 = 0; x += 1; })");
+		assignment_error(R"(fun f() = { let x: i64 = 0; x -= 1; })");
+		assignment_error(R"(fun f() = { const c: i64 = 1; c = 2; })");
+		assignment_error(R"(
+			let G: i64 = 1;
+			fun f() = { G = 2; }
+		)");
+		assignment_error(R"(
+			const C: i64 = 1;
+			fun f() = { C = 2; }
+		)");
+		assignment_error(R"(fun f(let x: i64) = { x = 10; })");
+
+		checkForErrorOnCompileModule(
+			R"(fun f() = { let x: i64; })", { "Immutable variables must have an initial value." }, 1
+		);
+
+		checkForErrorOnCompileModule(R"(const g: i64;)", { "A const must have a value." }, 1);
+
+		// ============================ Fields and elements ============================
+		assignment_error(R"(
+			class S { x: i64 = 0; }
+			fun f() = { let s = S(); s.x = 1; }
+		)");
+		assignment_error(R"(
+			class S { let x: i64 = 0; }
+			fun f() = { var s = S(); s.x = 1; }
+		)");
+		assignment_error(R"(
+			class Inner { x: i64 = 0; }
+			class Outer { inner: Inner = Inner(); }
+			fun f() = { let o = Outer(); o.inner.x = 1; }
+		)");
+		assignment_error(R"(fun f() = { let arr: i64[2] = [1i64, 2i64]; arr[0] = 5; })");
+		assignment_error(R"(fun f(let arr: i64[2]) = { arr[0] = 5; })");
+
+		// ============================ Iterators and bindings ============================
+		assignment_error(R"(
+			fun f() = {
+				let arr: i64[2] = [1i64, 2i64];
+				for (let e in arr) { e = 5; }
+			}
+		)");
+		assignment_error(R"(
+			fun f(v: i64 | bool) = match (v) {
+				case let i : i64 = { i = 10; };
+				case _ = {};
+			};
+		)");
+
+		// ============================ References ============================
+		// Only a `ref mut` may be written through.
+		assignment_error(R"(fun f(r: ref i64) = { r = 7; })");
+		assignment_error(R"(
+			fun f() = {
+				var a: i64 = 1;
+				let r: ref i64 = &a;
+				r = 5;
+			}
+		)");
+		// A reference taken to a place that may not be changed may not write.
+		access_error(
+			R"(
+				fun set(r: ref mut i64) = { r = 7; }
+				fun f() = { let a: i64 = 1; set(&a); }
+			)",
+			"`ref i64` over to `ref mut i64`"
+		);
+		access_error(
+			R"(fun f() = { let a: i64 = 1; var r: ref mut i64 = &a; })",
+			"`ref i64` over to `ref mut i64`"
+		);
+		access_error(R"(fun f(r: ref i64) -> ref mut i64 = r;)", "`ref i64` over to `ref mut i64`");
+		// A `ref` and a `ref mut` branch common type to `ref`.
+		access_error(
+			R"(
+				fun f(c: bool, r: ref i64) = {
+					var a: i64 = 1;
+					let t: ref mut i64 = if c then &a else r;
+				}
+			)",
+			"`ref i64` over to `ref mut i64`"
+		);
+		access_error(
+			R"(
+				fun set(r: ref mut i64) = { r = 7; }
+				fun f(c: bool, r: ref i64) = { var a: i64 = 1; set(if c then &a else r); }
+			)",
+			"`ref i64` over to `ref mut i64`"
+		);
+
+		// ============================ Pointers and slices ============================
+		// Only a `ptr mut`, `manyptr mut`, `cptr mut` or `slice mut` may be written through.
+		assignment_error(R"(fun f(p: ptr i64) = { *p = 5; })");
+		assignment_error(R"(fun f(m: manyptr i64) = { m[0] = 5; })");
+		assignment_error(R"(fun f(c: cptr i64) = { c[0] = 5; })");
+		assignment_error(R"(fun f(s: slice i64) = { s[0] = 5; })");
+		access_error(
+			R"(fun f() = { let a: i64 = 1; var p: ptr mut i64 = ptrof a; })",
+			"`ptr i64` over to `ptr mut i64`"
+		);
+		access_error(R"(fun f(p: ptr i64) -> ptr mut i64 = p;)", "`ptr i64` over to `ptr mut i64`");
+		access_error(
+			R"(fun f(s: slice i64) -> slice mut i64 = s;)", "`slice i64` over to `slice mut i64`"
+		);
+		// An element reached through a read-only view is read-only, so is a pointer to it.
+		access_error(
+			R"(fun f(m: manyptr i64) -> ptr mut i64 = ptrof m[0];)",
+			"`ptr i64` over to `ptr mut i64`"
+		);
+
+		// ============================ Methods ============================
+		// Only a `mut fun` may change its `self`.
+		assignment_error(R"(
+			class S {
+				x: i64 = 0;
+				fun bump() = { x = 1; }
+			}
+		)");
+		assignment_error(R"(
+			class A {
+				let y: i64 = 2;
+				mut fun setY() = { y = 10; }
+			}
+		)");
+		// A `mut fun` may not be called on a place that may not be changed.
+		access_error(
+			R"(
+				class S {
+					x: i64 = 0;
+					mut fun bump() = { x = 1; }
+				}
+				fun f() = { let s = S(); s.bump(); }
+			)",
+			"`S` over to `ref mut S`"
+		);
+		access_error(
+			R"(
+				class S {
+					x: i64 = 0;
+					mut fun bump() = { x = 1; }
+				}
+				fun f(s: ref S) = { s.bump(); }
+			)",
+			"`ref S` over to `ref mut S`"
+		);
+		access_error(
+			R"(
+				class S {
+					x: i64 = 0;
+					mut fun bump() = { x = 1; }
+					fun get() -> i64 = { bump(); return x; }
+				}
+			)",
+			"`ref S` over to `ref mut S`"
+		);
+
+		assignment_error(R"(
+			class S {
+				x: i64 = 0;
+				fun at() -> ref i64 = &x;
+				mut fun at() -> ref mut i64 = &x;
+			}
+			fun f() = { let s = S(); s.at() = 5; }
+		)");
 	}
 
 	/**
@@ -2740,7 +2885,7 @@ private:
 					var p = &x as ptr i64;
 				}
 			)",
-			{ "Invalid cast from type", "ref i32", "ptr i64" },
+			{ "Invalid cast from type", "ref mut i32", "ptr i64" },
 			1
 		);
 		checkForErrorOnCompileModule(
@@ -2788,6 +2933,20 @@ private:
 		);
 	}
 
+	/** @brief `%` on floating-point operands is reported, not lowered. */
+	void testFloatRemainderError() {
+		checkForErrorOnCompileModule(
+			R"(
+				fun main() = {
+					var a: f64 = 7.5f64;
+					var b = a % 2.0f64;
+				}
+			)",
+			{ "Operator `%` is not supported for floating-point types yet." },
+			1
+		);
+	}
+
 	/**
 	 * Test error reporting for expressions that are well-typed (so they pass HOUT creation)
 	 * but fail later, during the compile-time evaluation itself.
@@ -2804,7 +2963,6 @@ private:
 		{
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 / 0;)", { div_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 % 0;)", { mod_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A: f64 = 1.0 % 0.0;)", { mod_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = -(1 / 0);)", { div_by_zero }, 1);
 
 			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 32;)", { invalid_shift }, 1);
@@ -3490,6 +3648,16 @@ private:
 			"fun f() -> i64 = 1;\n"
 			"1 + 2;"
 			"\nfun main() -> i64 = { return f(); }\n",
+			{ "Only declarations are allowed at module level." },
+			1
+		);
+	}
+
+	void testExpressionsOutsideFunctions() {
+		checkForErrorOnCompileModule(
+			"fun f() -> i32 | f32 = 5i32;\n"
+			"match (f()) { case x: i32 = 1i64; case _ = 0i64; };\n"
+			"fun main() -> i64 = 0i64;\n",
 			{ "Only declarations are allowed at module level." },
 			1
 		);

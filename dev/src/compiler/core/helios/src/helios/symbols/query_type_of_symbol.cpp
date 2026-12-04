@@ -6,7 +6,9 @@
 
 #include "query_type_of_symbol.hpp"
 
+#include <frontend/pst_parser/elements/hierarchy/class_elements/destructor.hpp>
 #include <frontend/pst_parser/elements/hierarchy/class_elements/field.hpp>
+#include <frontend/pst_parser/elements/hierarchy/class_elements/method.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
@@ -153,29 +155,17 @@ namespace compiler::helios {
 				// @TODO: #3177 this now always uses QueryTypeTemplateType,
 				// we should probably introduce different kind of types for non-type templtes.
 
-				auto symbol  = ctx.query<QuerySymbolOfSTMT>({ stmt }).valueOrThrow();
+				auto symbol  = ctx.query<QuerySymbolFromPST>({ stmt }).valueOrThrow();
 				auto ab_type = ctx.query<tsh::QueryTypeTemplateType>({ .source = symbol });
 				setTypeOfSymbolByAbstractType(ab_type);
 			}
 
-			void visitIdentifierWrapper(pst::Access<pst::IdentifierWrapper> ident) final {
-				// @TODO: #2782 Remove this function.
-				auto parent_opt = ident->getParent();
-				CORE_ASSERT(parent_opt.has_value(), "IdentifierWrapper without in type query");
-
-				auto parent_elem = parent_opt.value().unlock(ctx);
-				if (auto for_stmt_opt = parent_elem.dynamicCast<pst::For>()) {
-					handleForIterator(for_stmt_opt.value());
-					return;
-				}
-				if (auto binding_opt = parent_elem.dynamicCast<pst::BindingPattern>()) {
-					handleMatchBinding(binding_opt.value());
-					return;
-				}
-				CORE_PANIC("IdentifierWrapper with unsupported parent in QueryTypeOfSymbol");
-			}
-
-			void handleMatchBinding(pst::Access<pst::BindingPattern> binding) {
+			/**
+			 * @brief Get the type of a match symbol inferred from a binding pattern.
+			 * Note that this is called on a parent of an identifier wrapper - an actual pst node
+			 * associated with the symbol.
+			 */
+			void visitBindingPattern(pst::Access<pst::BindingPattern> binding) final {
 				// The binding's type is the type constraint of the enclosing flow pattern
 				// (`case x : T`). Bindings without a constraint are not supported yet.
 				auto flow_parent = binding->getParent();
@@ -204,9 +194,14 @@ namespace compiler::helios {
 				);
 			}
 
-			void handleForIterator(pst::Access<pst::For> stmt) {
+			/**
+			 * @brief Get the type of the iterator symbol inferred from a for loop.
+			 * Sets the the iterator's type to the iterable's element type, possibly overridden by
+			 * an explicit type annotation if present.
+			 */
+			void visitForIteration(pst::Access<pst::ForIteration> iteration) final {
 				// Get the element type from the iterable.
-				auto iterable_pst  = stmt->getIterable().unlock(ctx)->getExpr();
+				auto iterable_pst  = iteration->getIterable().unlock(ctx)->getExpr();
 				auto iterable_hout = ctx.query<QueryHoutOfExpr>({ iterable_pst });
 				if (iterable_hout->hasFailed()) {
 					setFailed();
@@ -228,7 +223,7 @@ namespace compiler::helios {
 
 				// Now look for the explicit type annotation which will potentially override the
 				// deduced type.
-				if (auto type_holder_opt = stmt->getIteratorType().unlockOpt(ctx)) {
+				if (auto type_holder_opt = iteration->getIteratorType().unlockOpt(ctx)) {
 					if (auto maybe_iter_type_pst
 					    = type_holder_opt.value()->getExpr().unlockOpt(ctx)) {
 						// If a type exists we use it.
@@ -241,7 +236,7 @@ namespace compiler::helios {
 					}
 				}
 
-				setTypeOfSymbol(tsh::SymbolType(iter_type, placeAccessOfLet(stmt->isLet())));
+				setTypeOfSymbol(tsh::SymbolType(iter_type, placeAccessOfLet(iteration->isLet())));
 			}
 		};
 
@@ -287,7 +282,9 @@ namespace compiler::helios {
 					case defgen::Constructor::Kind::Default:
 						break;
 					case defgen::Constructor::Kind::Copy:
-						param_types.push_back(tsh::ValueType<>::ref(target_type));
+						param_types.push_back(
+							tsh::ValueType<>::ref(target_type, tsh::ViewAccess::ReadOnly)
+						);
 						break;
 					}
 
@@ -301,9 +298,12 @@ namespace compiler::helios {
 					return tsh::SymbolType::let(tsh::ValueType<>::direct(ctor_abstract_type));
 				}
 				variant_case(defgen::Method, method) {
-					const auto self = method.owner_type.isSimple()
-					                    ? tsh::ValueType<>::direct(method.owner_type)
-					                    : tsh::ValueType<>::ref(method.owner_type);
+					const auto self_of = [&](const tsh::ViewAccess access) {
+						return method.owner_type.isSimple()
+						         ? tsh::ValueType<>::direct(method.owner_type)
+						         : tsh::ValueType<>::ref(method.owner_type, access);
+					};
+					const auto read_only_self = self_of(tsh::ViewAccess::ReadOnly);
 
 
 					// The self parameter and return type depend on the concrete method kind.
@@ -311,21 +311,24 @@ namespace compiler::helios {
 						= [&]() -> std::pair<std::vector<tsh::ValueType<>>, tsh::ValueType<>> {
 						switch (method.kind) {
 						case defgen::Method::Kind::ToString:
-							return { { self }, tsh::ValueType<>::direct(tsh::getStringType(ctx)) };
+							return { { read_only_self },
+								     tsh::ValueType<>::direct(tsh::getStringType(ctx)) };
 						case defgen::Method::Kind::LengthMethod:
-							return { { self },
+							return { { read_only_self },
 								     tsh::ValueType<>::direct(tsh::getIntegralType(
 										 ctx, 64, tsh::IntegralAbstractType::Signedness::Signed
 									 )) };
 						case defgen::Method::Kind::DefaultDestructor:
-							return { { self }, tsh::ValueType<>::direct(tsh::getUnitType()) };
+							return { { self_of(tsh::ViewAccess::ReadWrite) },
+								     tsh::ValueType<>::direct(tsh::getUnitType()) };
 						case defgen::Method::Kind::Equal:
 						case defgen::Method::Kind::NotEqual:
 						case defgen::Method::Kind::Lesser:
 						case defgen::Method::Kind::LesserEqual:
 						case defgen::Method::Kind::Greater:
 						case defgen::Method::Kind::GreaterEqual:
-							return { { self, self }, tsh::ValueType<>::direct(tsh::getBoolType()) };
+							return { { read_only_self, read_only_self },
+								     tsh::ValueType<>::direct(tsh::getBoolType()) };
 						}
 						CORE_UNREACHABLE();
 					}();
@@ -344,9 +347,10 @@ namespace compiler::helios {
 						= [&]() -> std::pair<std::vector<tsh::ValueType<>>, tsh::ValueType<>> {
 						switch (builtin.kind) {
 						case defgen::BuiltinTemplatedSymbol::Kind::MoveIn: {
-							const auto ptr_type = tsh::ValueType<>::direct(
-								ctx.query<tsh::QueryPointerType>({ builtin.type })
-							);
+							const auto ptr_type
+								= tsh::ValueType<>::direct(ctx.query<tsh::QueryPointerType>(
+									{ .pointee = builtin.type, .access = tsh::ViewAccess::ReadWrite }
+								));
 							return {
 								{ ptr_type, builtin.type },
 								tsh::ValueType<>::direct(tsh::getUnitType()),
@@ -378,7 +382,22 @@ namespace compiler::helios {
 				}
 				variant_case(defgen::SelfParameter, param) {
 					const auto class_type = classMemberOwner(param.method_symbol);
-					return tsh::SymbolType::var(tsh::ValueType<>::ref(class_type));
+					const auto method_pst = maybeSymbolPst(param.method_symbol);
+					CORE_ASSERT(
+						method_pst.has_value(), "`self` belongs to a method written in the source."
+					);
+					const auto element = method_pst.value().unlock(ctx);
+
+					// Only a `mut fun` and a destructor take a mutable `self`.
+					const auto self_access = [&] {
+						if (const auto method = element.dynamicCast<pst::Method>())
+							return method.value()->isMut() ? tsh::ViewAccess::ReadWrite
+							                               : tsh::ViewAccess::ReadOnly;
+						if (element.dynamicCast<pst::Destructor>())
+							return tsh::ViewAccess::ReadWrite;
+						CORE_PANIC("`self` of a method which is neither a `fun` nor a destructor.");
+					}();
+					return tsh::SymbolType::var(tsh::ValueType<>::ref(class_type, self_access));
 				}
 				variant_case(defgen::Field, field) {
 					// @TODO: #2515 Implement other cases
@@ -391,10 +410,11 @@ namespace compiler::helios {
 						);
 					case tsh::Kind::Slice: {
 						if (field.index == 0) {
-							auto element_type
-								= field.parent_type.as<tsh::SliceAbstractType>().getElementType();
-							auto many_pointer_type
-								= ctx.query<tsh::QueryManyPointerType>({ element_type });
+							const auto slice = field.parent_type.as<tsh::SliceAbstractType>();
+							// The pointer of a slice can write only if the slice may.
+							auto many_pointer_type = ctx.query<tsh::QueryManyPointerType>(
+								{ .pointee = slice.getElementType(), .access = slice.getAccess() }
+							);
 							return tsh::SymbolType::var(tsh::ValueType<>::direct(many_pointer_type));
 						}
 						if (field.index == 1) {

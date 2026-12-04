@@ -8,6 +8,7 @@
 //! configuration and the duck home layout.
 
 use std::env::{current_dir, home_dir};
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -17,10 +18,11 @@ pub use duck_cfg::{DEFAULT_REGISTRY_URL, DuckCfg};
 pub use duck_home::DuckHome;
 pub use env::Env;
 pub use terminal::{Terminal, Verbosity};
+use tracing::trace;
 
 use crate::duck_context::duck_home::duck_home_path;
 use crate::util::filesystem::FileLockManager;
-use crate::{QuackResult, QuackResultContext};
+use crate::{QuackError, QuackResult, QuackResultContext};
 
 mod aliases;
 mod duck_cfg;
@@ -57,12 +59,17 @@ macro_rules! forward_printing_helpers {
 
 impl DuckContext {
     /// Create a new [`DuckContext`].
+    ///
+    /// Initially, [`duck_cfg`] is empty. Call [`load_config`] to load it from the CWD.
+    ///
+    /// [`duck_cfg`]: Self::duck_cfg
+    /// [`load_config`]: Self::load_config
     pub fn new() -> QuackResult<Self> {
         let env = Env::default();
         let term = Terminal::default();
         let user_home = home_dir().context("failed to get the user home directory")?;
         let duck_home = DuckHome::new(duck_home_path(&env, &user_home));
-        let config = DuckCfg::new(&duck_home)?;
+        let config = DuckCfg::new();
         let cwd = current_dir().context("failed to get the current working directory")?;
         Ok(Self {
             term,
@@ -104,6 +111,19 @@ impl DuckContext {
     /// Get a path to the current working directory.
     pub fn cwd(&self) -> &Path {
         &self.cwd
+    }
+
+    /// Load config values.
+    ///
+    /// Should be called *after* [`reload_cwd`].
+    ///
+    /// [`reload_cwd`]: Self::reload_cwd
+    pub fn load_config(&mut self) -> QuackResult<()> {
+        self.duck_cfg
+            .load_from(&self.cwd, &self.duck_home)
+            .context("failed to load user configuration")?;
+        trace!(?self.duck_cfg, "config after loading");
+        Ok(())
     }
 
     /// Reload the current working directory.
@@ -178,8 +198,7 @@ impl DuckContext {
     /// Prompt user for an input until it can be correctly deserialized.
     pub fn prompt_until_valid<T>(&self, prompt: impl Into<String> + Clone) -> T
     where
-        T: ToString + FromStr + Clone,
-        <T as std::str::FromStr>::Err: std::fmt::Display,
+        T: fmt::Display + FromStr<Err = QuackError> + Clone,
     {
         self.term.prompt_until_valid(prompt)
     }
@@ -191,8 +210,7 @@ impl DuckContext {
         default: T,
     ) -> T
     where
-        T: ToString + FromStr + Clone,
-        <T as std::str::FromStr>::Err: std::fmt::Display,
+        T: fmt::Display + FromStr<Err = QuackError> + Clone,
     {
         self.term.prompt_until_valid_with_default(prompt, default)
     }

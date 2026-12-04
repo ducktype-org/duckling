@@ -226,7 +226,7 @@ impl OriginSatisfiesSource {
                 let reference_commit = match fast_path_client.get_commit_hash(reference).await {
                     Ok(commit) => commit,
                     Err(e) => {
-                        fetcher.ctx().warning(e)?;
+                        fetcher.ctx().warning(e.display())?;
                         return Ok(false);
                     }
                 };
@@ -316,7 +316,9 @@ impl<'de> Deserialize<'de> for FullOrigin {
             ("git", None) => return Err(expected_commit_error("git")),
             (kind, _) => return Err(unexpected_kind_error(kind)),
         };
-        let url = url.to_url().map_err(de::Error::custom)?;
+        let url = url
+            .to_url()
+            .map_err(|err| de::Error::custom(err.display()))?;
         if kind.is_local() && !url.is_local_file() {
             let msg = format!(
                 "inferred kind=`local`, but url scheme is `{}`",
