@@ -243,7 +243,10 @@ namespace compiler::helios::code {
 		const tsh::coercions::Coercion coercion = coercions::coercionOf(ctx, value.ref(), to);
 		if (coercion.isValid()) {
 			auto coerced = coercions::applyCoercion(ctx, coercion, std::move(value));
-			CORE_ASSERT(coerced->expression_type.getValueType() == to, "Coercion did not produce the expected type");
+			CORE_ASSERT(
+				coerced->expression_type.getValueType() == to,
+				"Coercion did not produce the expected type"
+			);
 			return coerced;
 		}
 
