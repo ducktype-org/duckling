@@ -4,3 +4,8 @@
 # duckfmt's own itest fixtures: an unformatted input and a file with a lexer error
 integration_tests/tools/formatter/format_unformatted.dk
 integration_tests/tools/formatter/format_lexer_error.dk
+
+# duckfmt's config lookup fixtures: an unformatted input under a 2-space config, and a file
+# under a config that does not parse (formatting it can only fail)
+integration_tests/tools/formatter/config_lookup/nested/lookup_unformatted.dk
+integration_tests/tools/formatter/config_lookup/broken/broken_config.dk

@@ -10,13 +10,16 @@
  *
  * Reads one or more Duckling source files, re-renders each through the
  * token-based formatter and prints the result to stdout (or writes it back with
- * -i, or verifies it with -k). Unlike `duckc`, this binary does not initialize the
- * compiler driver: tokenization and formatting need no query state.
+ * -i, or verifies it with -k). Without --config, each file uses the nearest
+ * `duckfmt_config.json` from its own directory up, and the defaults when there is none.
+ * Unlike `duckc`, this binary does not initialize the compiler driver:
+ * tokenization and formatting need no query state.
  */
 
 #include <formatter/config.hpp>
 #include <formatter/formatter.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/except/exceptions.hpp>
 #include <base/misc/int_conv.hpp>
 
@@ -30,9 +33,12 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -50,7 +56,7 @@ namespace {
 	 * @return The parsed configuration, or an empty optional after printing an error when the
 	 *         file is missing or holds invalid JSON.
 	 */
-	base::Optional<formatter::FormatConfig> loadConfig(const std::string& config_path) {
+	base::Optional<formatter::FormatConfig> loadConfig(std::string_view config_path) {
 		// fs::File's constructor panics on a missing path, so validate first.
 		fs::FilePath config_file_path(config_path);
 		if (not config_file_path.exists()) {
@@ -123,22 +129,75 @@ namespace {
 	}
 
 	/**
+	 * @brief Configuration of each formatted file when `--config` is not given.
+	 *
+	 * Every file gets the nearest `formatter::DEFAULT_CONFIG_FILE_NAME` found by
+	 * `formatter::findConfigFile` from the file's own directory up, or the defaults when there is
+	 * none. Each config file is loaded once, however many files share it. A path the lookup cannot
+	 * inspect is reported on stderr as a warning, once per path.
+	 */
+	class ConfigLookup {
+	public:
+		/**
+		 * @brief Returns the configuration that applies to @p file_path.
+		 *
+		 * @return The configuration, or an empty optional when the config file found for
+		 *         @p file_path cannot be loaded. The reason is printed on stderr.
+		 */
+		base::Optional<formatter::FormatConfig> configFor(std::string_view file_path) {
+			const auto found = formatter::findConfigFile(
+				std::filesystem::path(file_path).parent_path(),
+				[this](const std::filesystem::path& path, const std::error_code& error) {
+					warnOnce(path, error);
+				}
+			);
+			if (not found.has_value()) return formatter::FormatConfig::defaults();
+
+			const auto config_path = found.value().string();
+			if (not loaded_configs.contains(config_path))
+				loaded_configs.insertOrAssign(config_path, loadConfig(config_path));
+			const auto& config = loaded_configs.at(config_path);
+			if (not config.has_value())
+				std::cerr << file_path << ": skipped, its config file is invalid: " << config_path
+						  << "\n";
+			return config;
+		}
+
+	private:
+		/**
+		 * @brief Prints a warning that @p path could not be inspected, unless it was printed
+		 *        already.
+		 */
+		void warnOnce(const std::filesystem::path& path, const std::error_code& error) {
+			if (not reported_paths.insert(path.string()).second) return;
+			std::cerr << "Warning: cannot check for a formatter config file at " << path.string()
+					  << ": " << error.message() << ". Looking further up.\n";
+		}
+
+		/** Config file path -> its configuration, or empty when it failed to load. */
+		base::HashMap<std::string, base::Optional<formatter::FormatConfig>> loaded_configs;
+		/** Paths the lookup could not inspect, already reported on stderr. */
+		std::unordered_set<std::string> reported_paths;
+	};
+
+	/**
 	 * @brief Handler of `duckfmt`: formats every file given on the command line.
 	 *
-	 * All files are processed even when one of them fails.
+	 * All files are processed even when one of them fails. With `--config`, that file configures
+	 * every file. Without it, each file uses the nearest `formatter::DEFAULT_CONFIG_FILE_NAME` from
+	 * its own directory up, else the defaults (see `ConfigLookup`).
 	 *
 	 * @return The highest exit code of any file (see `EXIT_OK`, `EXIT_NOT_FORMATTED`,
 	 *         `EXIT_ERROR`).
 	 */
 	int formatFiles(const clah::ParsingResult& options) {
-		formatter::FormatConfig format_config = formatter::FormatConfig::defaults();
-
-		const auto config_path = options.getValue<std::string>("config").copyValueOr("");
-		if (not config_path.empty()) {
-			const auto loaded = loadConfig(config_path);
-			if (not loaded.has_value()) return EXIT_ERROR;
-			format_config = loaded.value();
+		base::Optional<formatter::FormatConfig> explicit_config;
+		const auto explicit_config_path = options.getValue<std::string>("config").copyValueOr("");
+		if (not explicit_config_path.empty()) {
+			explicit_config = loadConfig(explicit_config_path);
+			if (not explicit_config.has_value()) return EXIT_ERROR;
 		}
+		ConfigLookup config_lookup;
 
 		std::vector<fs::File> files_to_format;
 		files_to_format.push_back(options.getPositional<fs::File>(0));
@@ -147,14 +206,25 @@ namespace {
 
 		const bool print_headers = files_to_format.size() > 1;
 		int        exit_code     = EXIT_OK;
-		for (usize i = 0; i < files_to_format.size(); i++) {
+		// Whether a file before the current one got past its config, so a separator is due.
+		bool any_file_formatted = false;
+		for (auto& file_to_format: files_to_format) {
+			const std::string path(file_to_format.getFilePath().strView());
+			const auto        format_config
+				= explicit_config.has_value() ? explicit_config : config_lookup.configFor(path);
+			if (not format_config.has_value()) {
+				exit_code = EXIT_ERROR;
+				continue;
+			}
 			// A blank line between two files keeps the headers easy to spot.
-			if (print_headers and i > 0 and not options.isFlag("check")
+			if (print_headers and any_file_formatted and not options.isFlag("check")
 			    and not options.isFlag("in-place"))
 				std::cout << "\n";
-			exit_code = std::max(
-				exit_code, formatOneFile(files_to_format[i], format_config, options, print_headers)
-			);
+			any_file_formatted = true;
+
+			const int file_exit_code
+				= formatOneFile(file_to_format, format_config.value(), options, print_headers);
+			exit_code = std::max(exit_code, file_exit_code);
 		}
 		return exit_code;
 	}
@@ -169,7 +239,7 @@ namespace {
 		    .add(clah::ParamBuilder::ofValue(clah::StringParser::make("config"))
 		             .addShortName('c')
 		             .addLongName("config")
-		             .addShortDesc("Path to a JSON formatter configuration file.")
+		             .addShortDesc("Path to a JSON formatter configuration file for every file.")
 		             .optional()
 		             .build())
 		    .add(clah::ParamBuilder::ofFlag()
