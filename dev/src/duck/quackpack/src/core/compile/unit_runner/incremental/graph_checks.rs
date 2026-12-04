@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use crate::core::compile::unit::graph::GraphNodeId;
 use crate::core::compile::unit_runner::incremental::RedGreenData;
 use crate::core::compile::unit_runner::incremental::serializable_types::{
-    SerializableGraphNode, SerializableGraphNodeData, SerializableUnitGraph,
+    SerializableGraphNode, SerializableUnitGraph,
 };
 use crate::core::identity::Identity;
 use crate::{QuackResult, qp_bail};
@@ -19,14 +19,14 @@ impl SerializableUnitGraph {
     pub fn check_correctness(&self) -> QuackResult<()> {
         for (node_id, node) in self.nodes.iter().enumerate() {
             // Check that index in the vector is equal to `node_id`.
-            if node_id as u32 != node.id {
+            if node_id as u32 != node.id() {
                 qp_bail!(
                     "node number {node_id} in the previous build unit graph has id {} instead of {node_id}",
-                    node.id
+                    node.id()
                 );
             }
             // Check that this unit's underlying package was in the graph.
-            let pkg_identity = node.node.identity();
+            let pkg_identity = node.identity();
             if !self.packages.contains_key(&pkg_identity) {
                 qp_bail!(
                     "node number {node_id} in the previous build unit graph points to a package {pkg_identity} but no such package was found in the graph"
@@ -98,14 +98,17 @@ impl SerializableUnitGraph {
         common_packages: &HashSet<Identity>,
     ) -> HashSet<GraphNodeId> {
         let mut result = HashSet::new();
-        let other_nodes: HashMap<&SerializableGraphNodeData, &SerializableGraphNode> =
-            other.nodes.iter().map(|node| (&node.node, node)).collect();
+        let other_nodes: HashMap<SerializableGraphNode, &SerializableGraphNode> = other
+            .nodes
+            .iter()
+            .map(|node| (node.with_dummy_id(), node))
+            .collect();
         for node in self.nodes.iter() {
-            let Some(other_node) = other_nodes.get(&node.node) else {
+            let Some(other_node) = other_nodes.get(&node.with_dummy_id()) else {
                 continue;
             };
             if self.nodes_are_the_same(other, node, other_node, &result, common_packages) {
-                result.insert(node.id);
+                result.insert(node.id());
             }
         }
         result
@@ -136,18 +139,18 @@ impl SerializableUnitGraph {
         common_packages: &HashSet<Identity>,
     ) -> bool {
         // The tasks and packages should be equal at this point.
-        debug_assert_eq!(self_node.node, other_node.node);
+        debug_assert_eq!(self_node.with_dummy_id(), other_node.with_dummy_id());
 
         // If the package's data changed between compilations, return false.
-        if !common_packages.contains(&self_node.node.identity()) {
+        if !common_packages.contains(&self_node.identity()) {
             return false;
         }
         // Since the way `UnitGraphs` are built does not generally change,
         // if two nodes have the same dependencies, those dependencies should follow the same order.
         // So we check that the number of dependencies agree and that dependency at index `i` in the current graph
         // is the same as the dependency at index `i` in the previous graph.
-        let self_node_deps = &self.dependencies[self_node.id as usize];
-        let other_node_deps = &other.dependencies[other_node.id as usize];
+        let self_node_deps = &self.dependencies[self_node.id() as usize];
+        let other_node_deps = &other.dependencies[other_node.id() as usize];
         if self_node_deps.len() != other_node_deps.len() {
             return false;
         }
@@ -155,7 +158,8 @@ impl SerializableUnitGraph {
             .iter()
             .zip(other_node_deps)
             .all(|(self_dep, other_dep)| {
-                self.nodes[*self_dep as usize].node == other.nodes[*other_dep as usize].node
+                self.nodes[*self_dep as usize].with_dummy_id()
+                    == other.nodes[*other_dep as usize].with_dummy_id()
                     && current_common_nodes.contains(self_dep)
             })
     }
@@ -174,54 +178,48 @@ mod test {
     "root-id": 5,
     "nodes": [
       {
-        "id": 0,
-        "node": {
-          "input": {
+        "input": {
+          "id": 0,
+          "data": {
             "package-source-code": "bar local+file:///home/bar"
           }
         }
       },
       {
-        "id": 1,
-        "node": {
-          "input": {
+        "input": {
+          "id": 1,
+          "data": {
             "package-source-code": "baz local+file:///home/baz"
           }
         }
       },
       {
-        "id": 2,
-        "node": {
-          "input": {
+        "input": {
+          "id": 2,
+          "data": {
             "package-source-code": "foo local+file:///home/foo"
           }
         }
       },
       {
-        "id": 3,
-        "node": {
-          "unit": {
-            "identity": "bar local+file:///home/bar",
-            "unit-type": "Dependency"
-          }
+        "unit": {
+          "id": 3,
+          "identity": "bar local+file:///home/bar",
+          "unit-type": "Dependency"
         }
       },
       {
-        "id": 4,
-        "node": {
-          "unit": {
-            "identity": "baz local+file:///home/baz",
-            "unit-type": "Dependency"
-          }
+        "unit": {
+          "id": 4,
+          "identity": "baz local+file:///home/baz",
+          "unit-type": "Dependency"
         }
       },
       {
-        "id": 5,
-        "node": {
-          "unit": {
-            "identity": "foo local+file:///home/foo",
-            "unit-type": "Binary"
-          }
+        "unit": {
+          "id": 5,
+          "identity": "foo local+file:///home/foo",
+          "unit-type": "Binary"
         }
       }
     ],
@@ -272,37 +270,33 @@ mod test {
     "root-id": 3,
     "nodes": [
       {
-        "id": 0,
-        "node": {
-          "input": {
+        "input": {
+          "id": 0,
+          "data": {
             "package-source-code": "bar local+file:///home/bar"
           }
         }
       },
       {
-        "id": 1,
-        "node": {
-          "input": {
+        "input": {
+          "id": 1,
+          "data": {
             "package-source-code": "foo local+file:///home/foo"
           }
         }
       },
       {
-        "id": 2,
-        "node": {
-          "unit": {
-            "identity": "bar local+file:///home/bar",
-            "unit-type": "Dependency"
-          }
+        "unit": {
+          "id": 2,
+          "identity": "bar local+file:///home/bar",
+          "unit-type": "Dependency"
         }
       },
       {
-        "id": 3,
-        "node": {
-          "unit": {
-            "identity": "foo local+file:///home/foo",
-            "unit-type": "Binary"
-          }
+        "unit": {
+          "id": 3,
+          "identity": "foo local+file:///home/foo",
+          "unit-type": "Binary"
         }
       }
     ],
@@ -340,37 +334,33 @@ mod test {
     "root-id": 3,
     "nodes": [
       {
-        "id": 0,
-        "node": {
-          "input": {
+        "input": {
+          "id": 0,
+          "data": {
             "package-source-code": "bar local+file:///home/bar"
           }
         }
       },
       {
-        "id": 1,
-        "node": {
-          "input": {
+        "input": {
+          "id": 1,
+          "data": {
             "package-source-code": "foo local+file:///home/foo"
           }
         }
       },
       {
-        "id": 2,
-        "node": {
-          "unit": {
-            "identity": "bar local+file:///home/bar",
-            "unit-type": "Dependency"
-          }
+        "unit": {
+          "id": 2,
+          "identity": "bar local+file:///home/bar",
+          "unit-type": "Dependency"
         }
       },
       {
-        "id": 3,
-        "node": {
-          "unit": {
-            "identity": "foo local+file:///home/foo",
-            "unit-type": "Binary"
-          }
+        "unit": {
+          "id": 3,
+          "identity": "foo local+file:///home/foo",
+          "unit-type": "Binary"
         }
       }
     ],

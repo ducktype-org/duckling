@@ -19,6 +19,8 @@ use crate::core::compile::unit::{PackageData, Unit, UnitType};
 use crate::core::identity::Identity;
 use crate::core::{FeatureName, Version};
 
+const DUMMY_ID: GraphNodeId = GraphNodeId::MAX;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`UnitGraph`].
@@ -31,18 +33,31 @@ pub struct SerializableUnitGraph {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
 #[serde(rename_all = "kebab-case")]
-/// A simplified, easily serializable version of [`UnitGraphNode`].
-pub struct SerializableGraphNode {
-    pub id: GraphNodeId,
-    pub node: SerializableGraphNodeData,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
-#[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`UnitGraphNodeData`].
-pub enum SerializableGraphNodeData {
+pub enum SerializableGraphNode {
     Unit(SerializableUnit),
     Input(SerializableCompilationInput),
+}
+
+impl SerializableGraphNode {
+    /// Get the [`GraphNodeId`] of this [`SerializableGraphNode`].
+    pub fn id(&self) -> GraphNodeId {
+        match self {
+            Self::Unit(unit) => unit.id,
+            Self::Input(input) => input.id,
+        }
+    }
+
+    /// Get a copy of this [`SerializableGraphNode`], but with a fixed, dummy
+    /// [`GraphNodeId`].
+    ///
+    /// `graph_checks` should depend on the exact IDs, so for comparison we override them.
+    pub fn with_dummy_id(&self) -> Self {
+        match self {
+            Self::Unit(unit) => Self::Unit(unit.with_dummy_id()),
+            Self::Input(input) => Self::Input(input.with_dummy_id()),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
@@ -51,12 +66,47 @@ pub enum SerializableGraphNodeData {
 pub struct SerializableUnit {
     pub identity: Identity,
     pub unit_type: UnitType,
+    pub id: GraphNodeId,
+}
+
+impl SerializableUnit {
+    /// Get a copy of this [`SerializableUnit`], but with a fixed, dummy
+    /// [`GraphNodeId`].
+    ///
+    /// `graph_checks` should depend on the exact IDs, so for comparison we override them.
+    pub fn with_dummy_id(&self) -> Self {
+        Self {
+            id: DUMMY_ID,
+            ..*self
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`CompilationInput`].
-pub enum SerializableCompilationInput {
+pub struct SerializableCompilationInput {
+    pub data: SerializableCompilationInputData,
+    pub id: GraphNodeId,
+}
+
+impl SerializableCompilationInput {
+    /// Get a copy of this [`SerializableCompilationInput`], but with a fixed, dummy
+    /// [`GraphNodeId`].
+    ///
+    /// `graph_checks` should depend on the exact IDs, so for comparison we override them.
+    pub fn with_dummy_id(&self) -> Self {
+        Self {
+            id: DUMMY_ID,
+            ..*self
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+#[serde(rename_all = "kebab-case")]
+/// A simplified, easily serializable version of [`CompilationInput`].
+pub enum SerializableCompilationInputData {
     /// Source code of a package.
     PackageSourceCode(Identity),
 }
@@ -72,13 +122,13 @@ pub struct SerializablePackageData {
     pub version: Version,
 }
 
-impl SerializableGraphNodeData {
+impl SerializableGraphNode {
     /// Get the [`Identity`] of the underlying package.
     pub fn identity(&self) -> Identity {
         match self {
             Self::Input(input) => {
-                let SerializableCompilationInput::PackageSourceCode(identity) = input;
-                *identity
+                let SerializableCompilationInputData::PackageSourceCode(identity) = input.data;
+                identity
             }
             Self::Unit(unit) => unit.identity,
         }
@@ -102,18 +152,9 @@ impl From<&UnitGraph> for SerializableUnitGraph {
 
 impl From<&UnitGraphNode> for SerializableGraphNode {
     fn from(value: &UnitGraphNode) -> Self {
-        Self {
-            id: value.id(),
-            node: value.into(),
-        }
-    }
-}
-
-impl From<&UnitGraphNode> for SerializableGraphNodeData {
-    fn from(value: &UnitGraphNode) -> Self {
         match value {
             UnitGraphNode::Unit(unit) => Self::Unit(unit.into()),
-            UnitGraphNode::Input(input) => Self::Input((*input).into()),
+            UnitGraphNode::Input(input) => Self::Input(input.into()),
         }
     }
 }
@@ -123,14 +164,19 @@ impl From<&Unit> for SerializableUnit {
         Self {
             identity: value.identity(),
             unit_type: value.unit_type(),
+            id: value.id(),
         }
     }
 }
 
-impl From<CompilationInput> for SerializableCompilationInput {
-    fn from(value: CompilationInput) -> Self {
-        let CompilationInputData::PackageSourceCode(identity) = value.into_data();
-        Self::PackageSourceCode(identity)
+impl From<&CompilationInput> for SerializableCompilationInput {
+    fn from(value: &CompilationInput) -> Self {
+        let id = value.id();
+        let CompilationInputData::PackageSourceCode(identity) = *value.data();
+        Self {
+            data: SerializableCompilationInputData::PackageSourceCode(identity),
+            id,
+        }
     }
 }
 

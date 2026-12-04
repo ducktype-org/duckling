@@ -122,8 +122,11 @@ impl UnitGraph {
 }
 
 #[derive(Clone, Debug)]
+/// A node in the [`UnitGraphNode`].
 pub enum UnitGraphNode {
+    /// A [`Unit`]: represents a process of compiling a package.
     Unit(Unit),
+    /// An external input: makes tracking dependencies easier.
     Input(CompilationInput),
 }
 
@@ -131,6 +134,9 @@ pub enum UnitGraphNode {
 pub type GraphNodeId = u32;
 
 #[derive(Clone, Debug, Copy, PartialEq, Eq)]
+/// Input on which [`Unit`] can depend.
+///
+/// Most of the time represents a source code.
 pub struct CompilationInput {
     data: CompilationInputData,
     id: GraphNodeId,
@@ -158,8 +164,8 @@ impl CompilationInput {
     }
 }
 
-/// Input on which [`Unit`] can depend.
 #[derive(Clone, Debug, Copy, PartialEq, Eq)]
+/// A data of [`CompilationInput`].
 pub enum CompilationInputData {
     /// Source code of a package.
     PackageSourceCode(Identity),

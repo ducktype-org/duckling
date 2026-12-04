@@ -39,6 +39,9 @@ const DVM_SUFFIX: &str = ".dbc";
 
 #[derive(Clone, Debug)]
 /// A single action to be performed during the compilation process.
+///
+/// [`Unit`]s are internally linked to the [`UnitGraph`] and they should not be mixed, as it could
+/// lead to weird results.
 pub struct Unit {
     /// Necessary information about the package for which this [`Unit`] is constructed.
     package_data: Arc<PackageData>,

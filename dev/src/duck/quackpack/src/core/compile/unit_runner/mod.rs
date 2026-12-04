@@ -189,7 +189,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
         Ok(())
     }
 
-    #[instrument(skip_all, fields(name = %unit.package().name(), version = %unit.package().version(), identity = %unit.identity()))]
+    #[instrument(skip_all, fields(name = %unit.package().name(), id = %unit.id(), version = %unit.package().version(), identity = %unit.identity()))]
     /// Compile a single [`Unit`].
     fn compile_unit(&self, unit: &Unit) -> QuackResult<()> {
         debug!("starting compilation of the unit");
