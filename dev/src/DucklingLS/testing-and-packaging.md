@@ -11,13 +11,16 @@ NVM is an easy way to manage node versions that also allows to install vsce in u
 .
 ├── client // Language Client
 │   ├── src
-│   │   └── extension.ts // Language Client entry point, starts duck_ls
+│   │   ├── extension.ts   // Entry point, starts duck_ls and registers the debugger
+│   │   ├── debugger.ts    // Run/Debug: compiles with duckc, launches `VM debug_adapter`
+│   │   └── executables.ts // Resolves the configured binary paths
 ├── package.json // The extension manifest.
 └── syntaxes // The TextMate grammar, used with or without a server
 ```
 
-The language server is `duck_ls`, built from `dev/src/compiler/lsp_interface`. The extension
-only launches it, so there is no TypeScript server to build here.
+The language server is `duck_ls`, built from `dev/src/compiler/lsp_interface`. The debug adapter
+is `VM debug_adapter`, built from `dev/src/vm`. The extension only launches them, so there is no
+TypeScript server or adapter to build here.
 
 ## Running the Language Server
 
@@ -44,6 +47,9 @@ directory to this directory, which is a root folder of the extension.
 - Switch to the Run and Debug View in the Sidebar (Ctrl+Shift+D).
 - Select `Launch Client` from the drop down (if it is not already).
 - Press ▷ to run the launch config (F5). In the new VS Code window that opens up, open a document with `.duckling` extension.
+- To try Run/Debug, set `DucklingLanguageSupport.vmExecutablePath` and
+  `DucklingLanguageSupport.compilerExecutablePath` to `dev/<build-dir>/bin/VM` and
+  `dev/<build-dir>/bin/duckc` (`ninja VM duckc` builds them).
 - To allow logging see the section below.
 
 ## Logging
@@ -51,6 +57,9 @@ directory to this directory, which is a root folder of the extension.
 `duck_ls` writes its own diagnostics to stderr. Both that and the LSP traffic show up in the
 `Duckling Language Server` output channel; set `DucklingLanguageSupport.trace.server` to
 `verbose` to see every message.
+
+The debug adapter traffic goes to the `DuckVM Debug Protocol` output channel once
+`DucklingLanguageSupport.trace.debugAdapter` is on.
 
 ## Packaging The Extension
 
@@ -82,7 +91,8 @@ To generate a `.vsix` file for your extension, follow these steps:
     code --install-extension duckling-language-support-<version>.vsix
     ```
 
-The package does not contain `duck_ls`. Users have to install it separately (see `DucklingLanguageSupport.executablePath`).
+The package does not contain `duck_ls`, `VM` or `duckc`. Users have to install them separately (see
+`DucklingLanguageSupport.executablePath`, `vmExecutablePath` and `compilerExecutablePath`).
 
 ## Publishing Your Extension
 
