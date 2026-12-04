@@ -161,8 +161,8 @@
                 "DucklingLanguageSupport.executablePath": {
                     "scope": "machine",
                     "type": "string",
-                    "default": "~/.local/bin/duck_ls",
-                    "markdownDescription": "Path to the `duck_ls` binary. Supports `~` for the home directory. Defaults to `~/.local/bin/duck_ls`. Run `comp-copy.py` to install the binary there, or set this to a custom path if you installed it elsewhere."
+                    "default": "~/.local/share/duckling/bin/duck_ls",
+                    "markdownDescription": "Path to the `duck_ls` binary. Supports `~` for the home directory. Defaults to `~/.local/share/duckling/bin/duck_ls`."
                 },
                 "DucklingLanguageSupport.vmExecutablePath": {
                     "scope": "machine",

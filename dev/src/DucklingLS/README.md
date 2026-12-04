@@ -13,14 +13,15 @@ It runs and debugs `.dk` and `.dbc` files too: see [Run and debug](#run-and-debu
 
 ## Configuration
 
-The extension looks for the `duck_ls` binary at `~/.local/bin/duck_ls` by default.
+The extension looks for the `duck_ls` binary at `~/.local/share/duckling/bin/duck_ls` by default,
+where the `install.py` of the Duckling release package installs it.
 
 Open VS Code Settings (`Ctrl+,`) and search for **Duckling**, or edit `settings.json`:
 
 | Setting | Description | Default |
 |---|---|---|
 | `DucklingLanguageSupport.enable` | Run the language server. Turn off to keep only syntax highlighting. | `true` |
-| `DucklingLanguageSupport.executablePath` | Path to the `duck_ls` binary. Supports `~`. | `~/.local/bin/duck_ls` |
+| `DucklingLanguageSupport.executablePath` | Path to the `duck_ls` binary. Supports `~`. | `~/.local/share/duckling/bin/duck_ls` |
 | `DucklingLanguageSupport.trace.server` | Traces the communication with the server. | `messages` |
 | `DucklingLanguageSupport.vmExecutablePath` | Path to the `VM` binary that runs and debugs programs. | `VM` |
 | `DucklingLanguageSupport.compilerExecutablePath` | Path to the `duckc` binary that compiles a `.dk` file before a run. | `duckc` |

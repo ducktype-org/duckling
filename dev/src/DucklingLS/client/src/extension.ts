@@ -11,7 +11,7 @@ import { registerDebugger } from "./debugger";
 import { isMissingPath, resolveExecutablePath } from "./executables";
 import { SECTION } from "./settings";
 
-const DEFAULT_EXECUTABLE_PATH = "~/.local/bin/duck_ls";
+const DEFAULT_EXECUTABLE_PATH = "~/.local/share/duckling/bin/duck_ls";
 
 let client: LanguageClient | undefined;
 
