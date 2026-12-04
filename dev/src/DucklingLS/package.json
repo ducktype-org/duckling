@@ -2,7 +2,7 @@
     "name": "duckling-language-support",
     "displayName": "Duckling",
     "description": "Duckling Language Support: syntax highlighting, language server and debugger",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "icon": "images/icon.png",
     "author": "DuckType",
     "publisher": "DuckType",
