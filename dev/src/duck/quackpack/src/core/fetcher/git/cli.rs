@@ -6,17 +6,17 @@
 
 //! CLI based git client.
 
-use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use duck_core::error::add_path_hint_for_a_missing_binary;
 use tracing::{debug, trace, warn};
 use url::Url;
 
 use super::{GitClient, GitRepository, GitSubmoduleOptions, can_shallow_clone};
 use crate::core::GitReference;
 use crate::util::command_ext::CommandExt;
-use crate::{QuackError, QuackResult, QuackResultContext, StrId, qp_bail};
+use crate::{QuackResult, QuackResultContext, StrId, qp_bail};
 
 #[derive(Debug)]
 /// A git repository rooted at the given path.
@@ -81,7 +81,8 @@ impl GitRepository for GitCliRepository {
 fn check_git_binary_exists() -> QuackResult<()> {
     let mut command = git_cmd();
     command.arg("--version");
-    let output = get_git_output(&mut command).map_err(add_path_hint_to_missing_git)?;
+    let output = get_git_output(&mut command)
+        .map_err(|err| add_path_hint_for_a_missing_binary(err, "git"))?;
     debug!(version = %String::from_utf8_lossy(&output.stdout), "git binary version");
     Ok(())
 }
@@ -221,16 +222,4 @@ fn get_git_output(command: &mut Command) -> QuackResult<Output> {
         )
     }
     Ok(output)
-}
-
-/// Add a hint to add `git` to the `$PATH`, if it was not found.
-fn add_path_hint_to_missing_git(mut error: QuackError) -> QuackError {
-    if let Some(io_err) = error.downcast_ref_in_chain::<io::Error>()
-        && io_err.kind() == io::ErrorKind::NotFound
-    {
-        error.add_hint("try adding `git` to the $PATH");
-        error
-    } else {
-        error
-    }
 }

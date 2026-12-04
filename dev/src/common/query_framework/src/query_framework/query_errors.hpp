@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include <base/config/build_type.hpp>
 #include <base/except/exceptions.hpp>
 
 namespace query {

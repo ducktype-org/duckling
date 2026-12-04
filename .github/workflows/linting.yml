@@ -42,7 +42,7 @@ jobs:
     if: github.event.pull_request.draft == false
     uses: ./.github/workflows/determine-runners.yml
     with:
-      self-hosted-labels: '["ubuntu-24.04", "ubuntu-24.04"]'
+      self-hosted-labels: '["small", "small"]'
       github-labels: '["ubuntu-24.04", "ubuntu-24.04"]'
     secrets: inherit
 
@@ -65,10 +65,14 @@ jobs:
       - name: Update apt
         uses: ./.github/actions/apt-get/
 
-      - name: Install gvc, LLVM and nlohmann_json
+      # libicu-dev is needed because without a system ICU the build falls back to building it as
+      # an external project (dev/dependencies/ICU.cmake), whose headers only exist once that
+      # project is built. This job does not build it, so every file that includes
+      # `unicode/unistr.h` would fail to parse and clang-tidy would report false positives on it.
+      - name: Install gvc, LLVM, ICU and nlohmann_json
         uses: ./.github/actions/apt-get/
         with:
-          packages: libgraphviz-dev llvm-19 llvm-19-dev ${{ env.CLANG_PACKAGE }} clang-tools-${{ env.TIDY_VERSION }} pkg-config libffi-dev xxd ninja-build
+          packages: libgraphviz-dev llvm-19 llvm-19-dev libclang-19-dev ${{ env.CLANG_PACKAGE }} clang-tools-${{ env.TIDY_VERSION }} pkg-config libffi-dev xxd ninja-build libicu-dev
 
       - name: Install click and PyYAML
         run: sudo pip install click pyyaml --break-system-packages --no-input
@@ -113,7 +117,7 @@ jobs:
           version: ${{ env.TIDY_VERSION }}
           lines-changed-only: true
           database: "dev/build"
-          ignore: "**/*.c"
+          ignore: "**/*.c|dev/integration_tests/tools/duckbind"
           extra-args: "-Wno-unknown-warning-option"
 
           # Note that tidy-checks: '', means it uses .clang-tidy file
@@ -195,10 +199,12 @@ jobs:
       - name: Update apt
         uses: ./.github/actions/apt-get/
 
+      # duckfmt links Base, which needs ICU. libicu-dev lets the build use the system ICU instead
+      # of building it from source, which takes about 3 minutes.
       - name: Install the build dependencies
         uses: ./.github/actions/apt-get/
         with:
-          packages: libgraphviz-dev llvm-19 llvm-19-dev ${{ env.CLANG_PACKAGE }} clang-tools-${{ env.TIDY_VERSION }} pkg-config libffi-dev xxd ninja-build
+          packages: libgraphviz-dev llvm-19 llvm-19-dev libclang-19-dev ${{ env.CLANG_PACKAGE }} clang-tools-${{ env.TIDY_VERSION }} pkg-config libffi-dev xxd ninja-build libicu-dev
 
       - name: Initialize project
         working-directory: ${{ env.WORKSPACE }}

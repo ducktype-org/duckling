@@ -96,8 +96,9 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
         build_data.set_end_timestamp(end);
         if let Err(e) = guard.write_build_data(build_data) {
             self.ctx().warning(format!(
-                "failed to update fingerprint at `{}`: {e}",
-                guard.fingerprint_path().display()
+                "failed to update fingerprint at `{}`: {}",
+                guard.fingerprint_path().display(),
+                e.display(),
             ))?;
         }
         Ok(output)
@@ -149,8 +150,9 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
             Err(e) => {
                 // Previous fingerprint was malformed, so return empty result.
                 self.ctx().warning(format!(
-                    "previous fingerprint at {} is malformed: {e}",
-                    fprint_path.display()
+                    "previous fingerprint at {} is malformed: {}",
+                    fprint_path.display(),
+                    e.display(),
                 ))?;
                 IncrementalData::default()
             }
