@@ -81,8 +81,11 @@ namespace query::external {
 		// A graph with a query cycle can't be reused (see `QueryState::wasCycleDetected`). An empty
 		// graph is saved instead, also replacing the graph of an earlier compilation, so the next
 		// compilation starts from scratch. The compilation with the cycle has failed anyway.
-		if (state->wasCycleDetected())
-			return ::query::internal::QueryGraph::serializeReducedGraph({});
+		if (state->wasCycleDetected()) {
+			std::vector<byte> bytes;
+			::ser::writeOrPanic(bytes, ::query::internal::QueryGraph::ReducedGraphData{});
+			return bytes;
+		}
 
 		auto reduced_graph = state->reduceOptimizeGraph(state->getGraph());
 		CORE_ASSERT(reduced_graph.isConsistent(), "Reduced graph data is inconsistent");
