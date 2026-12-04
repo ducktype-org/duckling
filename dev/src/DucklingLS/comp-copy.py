@@ -15,8 +15,9 @@ def compile_and_copy_binary(build_dir_name="build"):
     build_dir = os.path.abspath(os.path.join("..", "..", build_dir_name))
     binary_name = "duck_ls"
     source_binary_path = os.path.join(build_dir, "bin", binary_name)
-    # Install to the XDG user binary directory — no sudo required, on PATH in modern distros
-    destination_dir = os.path.expanduser("~/.local/bin")
+    # Install into the bin directory of the release package install (install.py), no sudo required
+    data_home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    destination_dir = os.path.join(data_home, "duckling", "bin")
     destination_binary_path = os.path.join(destination_dir, binary_name)
 
     # Step 1: Go to build_dir and execute "ninja duck_ls"
@@ -32,14 +33,14 @@ def compile_and_copy_binary(build_dir_name="build"):
         print(f"Removing existing binary: {destination_binary_path}")
         os.remove(destination_binary_path)
 
-    # Step 3: Copy the binary file from build_dir/bin to ~/.local/bin
+    # Step 3: Copy the binary file from build_dir/bin to the package bin directory
     print(f"Copying binary from {source_binary_path} to {destination_binary_path}...")
     os.makedirs(destination_dir, exist_ok=True)
     shutil.copy2(source_binary_path, destination_binary_path)
 
     print(f"Binary successfully installed to {destination_binary_path}.")
-    print("Make sure ~/.local/bin is on your PATH. If not, add this to your shell profile:")
-    print('  export PATH="$HOME/.local/bin:$PATH"')
+    print("This is the default DucklingLanguageSupport.executablePath of the VS Code extension.")
+    print(f'To use it from the shell, add it to your PATH: export PATH="{destination_dir}:$PATH"')
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Compile and copy duck_ls from build directory.")

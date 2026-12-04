@@ -10,7 +10,7 @@
 * [src/base](src/base/) - our custom standard library, should be preferred over `std::`
 * [src/common](src/common/) - modules shared across the entire codebase,
 * [src/compiler](src/compiler/) - implementation of the main Duckling language compiler,
-* [src/DucklingLS](src/DucklingLS/) - implementation of the Duckling language server and VS Code client,
+* [src/DucklingLS](src/DucklingLS/) - the Duckling VS Code extension: language server client and debugger,
 * [src/playground](src/playground/) - a space for trying out new ideas and experiments,
 * [src/VM](src/vm/) - implementation of the Duckling Virtual Machine,
 
