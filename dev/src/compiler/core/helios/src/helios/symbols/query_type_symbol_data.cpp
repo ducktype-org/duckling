@@ -180,6 +180,24 @@ namespace compiler::helios {
 			return tsh::MemberSpecialKind::None;
 		}
 
+		/**
+		 * @brief Whether @p sym is a method that takes nothing but `self` and returns
+		 * @p result_type. That is the shape of a user-defined method replacing a generated one
+		 * that takes no arguments, like `toString` or `toHash`.
+		 */
+		static bool isNoArgMethodReturning(
+			query::Context& ctx, SymID sym, const tsh::ValueType<>& result_type
+		) {
+			const auto method_type
+				= ctx.query<QueryTypeOfSymbol>(sym)->valueOrThrow().getValueType().getType();
+			if (method_type.getKind() != tsh::Kind::Function) return false;
+
+			const auto fn_type = method_type.as<tsh::FunctionAbstractType>();
+			// A single parameter means the method has no parameters except `self`.
+			return fn_type.getParameterTypes().size() == 1
+			    && fn_type.getResultType() == result_type;
+		}
+
 		static tsh::MemberSpecialKind specialKind(query::Context& ctx, SymID sym) {
 			switch (kind(sym)) {
 			case SymbolKind::Destructor:
@@ -192,36 +210,22 @@ namespace compiler::helios {
 				return tsh::MemberSpecialKind::CopyConstructor;
 			}
 			case SymbolKind::Method: {
-				if (name(sym) == "toString") {
-					const auto method_type = ctx.query<helios::QueryTypeOfSymbol>(sym)
-					                             ->valueOrThrow()
-					                             .getValueType()
-					                             .getType();
-					if (method_type.getKind() == tsh::Kind::Function) {
-						const auto fn_type = method_type.as<tsh::FunctionAbstractType>();
-						// parameterTypes.size() == 1 means method has no params except self.
-						if (fn_type.getParameterTypes().size() == 1
-						    && fn_type.getResultType()
-						           == tsh::ValueType<>::direct(tsh::getStringType(ctx)))
-							return tsh::MemberSpecialKind::ToString;
-					}
-				}
-				if (name(sym) == "toHash") {
-					const auto method_type = ctx.query<helios::QueryTypeOfSymbol>(sym)
-					                             ->valueOrThrow()
-					                             .getValueType()
-					                             .getType();
-					if (method_type.getKind() == tsh::Kind::Function) {
-						const auto fn_type = method_type.as<tsh::FunctionAbstractType>();
-						// parameterTypes.size() == 1 means method has no params except self.
-						if (fn_type.getParameterTypes().size() == 1
-						    && fn_type.getResultType()
-						           == tsh::ValueType<>::direct(tsh::getIntegralType(
-									   ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned
-								   )))
-							return tsh::MemberSpecialKind::ToHash;
-					}
-				}
+				// The name is checked first, so that the result type is only resolved when needed:
+				// `String` does not exist in no-std builds.
+				if (name(sym) == "toString"
+				    && isNoArgMethodReturning(
+						ctx, sym, tsh::ValueType<>::direct(tsh::getStringType(ctx))
+					))
+					return tsh::MemberSpecialKind::ToString;
+				if (name(sym) == "toHash"
+				    && isNoArgMethodReturning(
+						ctx,
+						sym,
+						tsh::ValueType<>::direct(tsh::getIntegralType(
+							ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned
+						))
+					))
+					return tsh::MemberSpecialKind::ToHash;
 				const auto* const comparison = std::ranges::find(
 					defgen::COMPARISON_METHODS,
 					name(sym).strView(),

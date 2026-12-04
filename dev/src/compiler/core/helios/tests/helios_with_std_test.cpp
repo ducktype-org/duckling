@@ -20,6 +20,7 @@
 #include <helios/hout/elements.hpp>
 #include <helios/hout/elements/stmt.hpp>
 #include <helios/hout/hout.hpp>
+#include <helios/mangler/mangler.hpp>
 #include <helios/queries/function_queries.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
@@ -31,6 +32,7 @@
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
+#include <helios_private/hout_creation/definition_generation/to_hash_methods.hpp>
 #include <helios_private/hout_creation/shorthands/shorthands.hpp>
 #include <helios_private/lookup/lookup_result.hpp>
 #include <helios_private/scopes/scopes.hpp>
@@ -67,6 +69,7 @@ public:
 		TESTER_ADD_TEST(testBuiltinDefinitionInModuleHOUT);
 		TESTER_ADD_TEST(testTemplatedBuiltinDefinitionsInModuleHOUT);
 		TESTER_ADD_TEST(testStrings);
+		TESTER_ADD_TEST(testHashes);
 		TESTER_ADD_TEST(testStringClassProperties);
 		TESTER_ADD_TEST(testDefaultInitializers);
 		TESTER_ADD_TEST(testCompTimeStrings);
@@ -91,6 +94,7 @@ protected:
 		std::vector<compiler::driver::test_utils::PackagePathAndName> packages{
 			{ fs::FilePath(path("test_modules/builtins")), "builtins" },
 			{ fs::FilePath(path("test_modules/strings")), "strings" },
+			{ fs::FilePath(path("test_modules/hashes")), "hashes" },
 			{ fs::FilePath(path("test_modules/comp_time_strings")), "comp_time_strings" },
 			{ fs::FilePath(path("test_modules/constants")), "constants" },
 			{ fs::FilePath(path("test_modules/comp_time_output")), "comp_time_output" }
@@ -721,6 +725,122 @@ private:
 				);
 			});
 		}
+	}
+
+	/**
+	 * Every kind of type has a `toHash` returning a `u64`. As `testStrings` does for `toString`,
+	 * each call has to resolve to a `toHash` whose body the compiler really generates. A class
+	 * that declares its own `toHash` gets that one instead of the generated one.
+	 */
+	void testHashes() {
+		auto  module = compiler::driver::test_utils::getModuleIdFromPath("hashes");
+		auto  scope  = getModuleScope(module);
+		auto& hout
+			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		using namespace compiler::helios::code;
+		using compiler::helios::mangler::KeyOf_MangledSymbol;
+		using compiler::helios::mangler::QueryMangledSymbol;
+
+		const compiler::helios::HOUTFunction* main_fn = nullptr;
+		for (const auto& fun: hout.functions)
+			if (fun->declaration->original_name == "main") main_fn = &*fun;
+		ASSERT_TRUE(main_fn != nullptr);
+		const auto& statements = main_fn->body->statements;
+
+		const auto fun_sym        = getChain("main", scope).back();
+		const auto fun_body_scope = getFunctionBodyScope(fun_sym);
+		const auto u64_type       = getIntegralTypeNoContext(64, Unsigned);
+
+		static constexpr std::array VARS
+			= { "unit_hash",     "bool_hash",         "char_hash",    "integral_hash",
+			    "unsigned_hash", "float_hash",        "slice_hash",   "class_hash",
+			    "ptr_hash",      "cptr_hash",         "manyptr_hash", "int_slice_hash",
+			    "array_hash",    "nested_array_hash", "tuple_hash",   "variant_hash",
+			    "list_hash",     "string_hash",       "custom_hash" };
+
+		for (const char* hashed: VARS)
+			assertEqual(
+				u64_type,
+				getTypeOf(hashed, fun_body_scope),
+				base::strConcat("`", hashed, "` should be a `u64`")
+			);
+
+		// `getChain` runs its own entry point, so it cannot be called from within the context.
+		const auto custom_sym = getChain("Custom", scope).back();
+		query::utils::withContextDo([&](query::Context& ctx) {
+			const auto custom_type    = ctx.query<compiler::tsh::QueryClassType>(custom_sym);
+			const auto custom_to_hash = custom_type.getInterface(ctx)->getSpecialElement(
+				compiler::tsh::MemberSpecialKind::ToHash
+			);
+			ASSERT_HAS_VALUE(custom_to_hash);
+
+			usize checked = 0;
+			for (const auto& stmt: statements) {
+				const auto* var_stmt = dynamic_cast<const VariableStmt*>(stmt.get());
+				if (var_stmt == nullptr) continue;
+
+				const auto var_name = compiler::helios::name(var_stmt->helios_symbol);
+				if (not std::ranges::contains(VARS, var_name.strView())) continue;
+
+				const auto* call
+					= dynamic_cast<const CallExpr*>(stripImplicitMove(var_stmt->initial_value.get())
+				    );
+				assertTrue(
+					call != nullptr,
+					base::strConcat("`", var_name, "` should be initialized with a call")
+				);
+
+				const auto to_hash_sym
+					= compiler::helios::getIdentifierExprSymID(call->callee.ref()).value();
+				assertEqual(
+					base::StrID("toHash"),
+					compiler::helios::name(to_hash_sym),
+					base::strConcat("`", var_name, "` should call `toHash`")
+				);
+				assertTrue(
+					compiler::helios::implementsQueryCodeOfFun(to_hash_sym),
+					base::strConcat("`", var_name, "`'s `toHash` should be implemented")
+				);
+
+				const auto& to_hash_fun
+					= ctx.query<compiler::helios::QueryCodeOfFun>(to_hash_sym)->valueOrThrow();
+				assertTrue(
+					not to_hash_fun.body->statements.empty(),
+					base::strConcat("`", var_name, "`'s `toHash` should have a body")
+				);
+
+				// A generated `toHash` is mangled as a special symbol. `List`, `String` and
+				// `Custom` declare their own, which are mangled like any other method.
+				static constexpr std::array USER_DEFINED
+					= { "list_hash", "string_hash", "custom_hash" };
+				const bool is_user_defined
+					= std::ranges::contains(USER_DEFINED, var_name.strView());
+				const auto mangled
+					= ctx.query<QueryMangledSymbol>(KeyOf_MangledSymbol{ .symbol_key = to_hash_sym })
+				          .str();
+				assertEqual(
+					not is_user_defined,
+					mangled.contains("HtoHash"),
+					base::strConcat("`", var_name, "`'s `toHash` is mangled as `", mangled, "`")
+				);
+
+				if (var_name == "custom_hash") {
+					// The user-defined `toHash` replaces the generated one.
+					assertEqual(
+						custom_to_hash.value()->getSymbol(),
+						to_hash_sym,
+						"`custom_hash` should call the `toHash` declared in `Custom`"
+					);
+					assertTrue(
+						to_hash_sym
+							!= compiler::helios::defgen::generatedToHashSymForType(ctx, custom_type),
+						"`custom_hash` should not call the generated `toHash`"
+					);
+				}
+				++checked;
+			}
+			assertEqual(VARS.size(), checked, "Every hashed variable should have been checked");
+		});
 	}
 
 	/**

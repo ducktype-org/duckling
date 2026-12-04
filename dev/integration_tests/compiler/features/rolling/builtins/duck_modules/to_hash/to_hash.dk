@@ -73,6 +73,11 @@ fun main() -> i64 = {
 	l.push(2i32);
 	l.push(3i32);
 	print(l.pointer.toHash() == l.pointer.toHash());
+	print(" ");
+	# Default-initialized pointers are null, which the DVM hashes without taking the pointer apart.
+	var np: ptr i64;
+	var mp: manyptr i64;
+	print(np.toHash() == mp.toHash());
 	print("\n");
 
 	# Aggregates

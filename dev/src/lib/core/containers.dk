@@ -648,8 +648,8 @@ namespace hashing {
 
 	template(T: type)
 	namespace manyptr_hashing {
-	    # The distinction between manyptr and ptr is not supported on the DVM,
-    	# as taking a pointer from manyptr throws when manyptr is null.
+		# The distinction between manyptr and ptr is not supported on the DVM,
+		# as taking a pointer from manyptr throws when manyptr is null.
 		@backend_dependent
 		fundecl hashManyPtr(pointer: manyptr T) -> u64;
 
