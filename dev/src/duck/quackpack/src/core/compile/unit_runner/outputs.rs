@@ -11,7 +11,7 @@ use tracing::{debug, trace};
 use super::UnitRunner;
 use crate::QuackResult;
 use crate::core::compile::duckc::multipackage_schema;
-use crate::core::compile::unit::graph::{CompilationInputData, GraphNodeId};
+use crate::core::compile::unit::graph::CompilationInputData;
 use crate::core::compile::unit::{Unit, UnitType};
 use crate::core::compile::unit_runner::CompilationOutput;
 use crate::core::compile::unit_runner::external_libs::ExternalLibrary;
@@ -59,12 +59,9 @@ impl UnitRunner<'_, '_> {
     /// Each dependency is present exactly once.
     ///
     /// We currently do this by looking at unit's dependencies which are source code inputs.
-    pub fn collect_packages(
-        &self,
-        unit_id_in_graph: GraphNodeId,
-    ) -> QuackResult<Vec<multipackage_schema::Package>> {
+    pub fn collect_packages(&self, unit: &Unit) -> QuackResult<Vec<multipackage_schema::Package>> {
         let mut packages = vec![];
-        for dep in self.graph.deps_for(unit_id_in_graph) {
+        for dep in self.graph.deps_for(unit.id()) {
             let dep = self.graph.node_for(*dep);
             let Some(input) = dep.as_input() else {
                 continue;
@@ -85,10 +82,10 @@ impl UnitRunner<'_, '_> {
     ///    [`UnitType::Dependency`] dependencies (which _should_ be only `.a` files).
     pub fn get_linker_options(
         &self,
-        unit_id_in_graph: GraphNodeId,
+        unit: &Unit,
     ) -> QuackResult<Option<multipackage_schema::LinkerOptions>> {
-        let outputs = self.get_deps_outputs(unit_id_in_graph)?;
-        let external_libs = self.gather_external_libraries(unit_id_in_graph);
+        let outputs = self.get_deps_outputs(unit)?;
+        let external_libs = self.gather_external_libraries(unit);
         let args = outputs
             .into_iter()
             .map(|output| output.display().to_string())
@@ -117,9 +114,9 @@ impl UnitRunner<'_, '_> {
     /// Get DVM linking options for the given node.
     pub fn get_dvm_linking_options(
         &self,
-        unit_id_in_graph: GraphNodeId,
+        unit: &Unit,
     ) -> QuackResult<Option<multipackage_schema::DvmLinkingOptions>> {
-        let bytecode_dependencies = self.get_deps_outputs(unit_id_in_graph)?;
+        let bytecode_dependencies = self.get_deps_outputs(unit)?;
         if bytecode_dependencies.is_empty() {
             return Ok(None);
         }
@@ -133,9 +130,9 @@ impl UnitRunner<'_, '_> {
     /// Note:
     /// -----
     /// This collects outputs of only [`UnitType::Dependency`] dependencies.
-    fn get_deps_outputs(&self, unit_id_in_graph: GraphNodeId) -> QuackResult<Vec<PathBuf>> {
+    fn get_deps_outputs(&self, unit: &Unit) -> QuackResult<Vec<PathBuf>> {
         let mut outputs = vec![];
-        for dep_id in self.graph.deps_for(unit_id_in_graph) {
+        for dep_id in self.graph.deps_for(unit.id()) {
             let Some(dep) = self.graph.node_for(*dep_id).as_unit() else {
                 continue;
             };

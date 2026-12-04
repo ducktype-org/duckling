@@ -207,7 +207,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
         tasks: Vec<multipackage_schema::Task>,
     ) -> QuackResult<()> {
         trace!(?tasks);
-        let packages = self.collect_packages(unit.id())?;
+        let packages = self.collect_packages(unit)?;
         let schema = multipackage_schema::MultiPackage { packages, tasks };
         trace!(?schema);
         self.compile_unit_with_schema(unit, schema)

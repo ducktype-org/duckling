@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use tracing::debug;
 
 use super::UnitRunner;
-use crate::core::compile::unit::graph::{GraphNodeId, UnitGraphNode};
+use crate::core::compile::unit::graph::UnitGraphNode;
 use crate::core::compile::unit::graph_visitor::GraphVisitor;
 use crate::core::compile::unit::{STATIC_LIB_SUFFIX, Unit};
 use crate::{QuackResult, StrId, qp_bail};
@@ -44,10 +44,7 @@ impl UnitRunner<'_, '_> {
     /// This function returns _any_ [`Unit`] with external library, if there is one.
     ///
     /// In case there are multiple such [`Unit`]s, it's not guaranteed which one is returned.
-    pub fn has_external_libraries(
-        &self,
-        unit_graph_id: GraphNodeId,
-    ) -> Option<ExternalLibrariesFound> {
+    pub fn has_external_libraries(&self, unit: &Unit) -> Option<ExternalLibrariesFound> {
         struct ExternalLibsVisitor;
 
         impl GraphVisitor for ExternalLibsVisitor {
@@ -68,13 +65,13 @@ impl UnitRunner<'_, '_> {
             }
         }
         self.graph
-            .node_for(unit_graph_id)
+            .node_for(unit.id())
             .accept(&mut ExternalLibsVisitor {}, &self.graph)
     }
 
     /// Validate external libraries against which we are linking.
     /// Right now this checks for duplicates of the same library.
-    pub fn validate_external_libraries(&self, unit_graph_id: GraphNodeId) -> QuackResult<()> {
+    pub fn validate_external_libraries(&self, unit: &Unit) -> QuackResult<()> {
         #[derive(Default)]
         /// Map external lib -> Unit linking with it.
         struct DuplicateLibsVisitor(HashMap<StrId, Unit>);
@@ -98,7 +95,7 @@ impl UnitRunner<'_, '_> {
                 ControlFlow::Continue(())
             }
         }
-        let unit = self.graph.node_for(unit_graph_id);
+        let unit = self.graph.node_for(unit.id());
         let Some((dup_a, dup_b, lib)) =
             unit.accept(&mut DuplicateLibsVisitor::default(), &self.graph)
         else {
@@ -115,7 +112,7 @@ impl UnitRunner<'_, '_> {
     /// See [`resolve_external_library`] for how a single library is resolved.
     ///
     /// This touches the filesystem, but it is only called once per build, for the root's task.
-    pub fn gather_external_libraries(&self, unit_graph_id: GraphNodeId) -> Vec<ExternalLibrary> {
+    pub fn gather_external_libraries(&self, unit: &Unit) -> Vec<ExternalLibrary> {
         #[derive(Default)]
         struct ExternalLibsCollector(Vec<ExternalLibrary>);
 
@@ -141,7 +138,7 @@ impl UnitRunner<'_, '_> {
             }
         }
         let mut visitor = ExternalLibsCollector::default();
-        let node = self.graph.node_for(unit_graph_id);
+        let node = self.graph.node_for(unit.id());
         node.accept(&mut visitor, &self.graph);
         visitor.0
     }

@@ -12,7 +12,8 @@ use crate::core::compile::early_graph::tests::{
     mock_local_identity, mock_local_pkg, mock_registry_pkg,
 };
 use crate::core::compile::profiles::Profile;
-use crate::core::compile::unit::graph::{GraphNodeId, lower_early_graph};
+use crate::core::compile::unit::Unit;
+use crate::core::compile::unit::graph::lower_early_graph;
 use crate::core::compile::unit_runner::UnitRunner;
 use crate::core::fetcher::Fetcher;
 use crate::core::storage::load_deps::load_packages_in_freeze as load_packages;
@@ -64,7 +65,7 @@ fn collects_packages() {
             "baz" => &["baz"],
             _ => unreachable!(),
         };
-        assert_packages_names(node.id(), &runner, expected);
+        assert_packages_names(unit, &runner, expected);
     }
 }
 
@@ -113,17 +114,13 @@ fn collects_packages_cycle() {
             "bar" => &["bar"],
             _ => unreachable!(),
         };
-        assert_packages_names(node.id(), &runner, expected);
+        assert_packages_names(unit, &runner, expected);
     }
 }
 
-fn assert_packages_names(
-    unit_id_in_graph: GraphNodeId,
-    runner: &UnitRunner<'_, '_>,
-    expected: &[&str],
-) {
+fn assert_packages_names(unit: &Unit, runner: &UnitRunner<'_, '_>, expected: &[&str]) {
     let mut names = runner
-        .collect_packages(unit_id_in_graph)
+        .collect_packages(unit)
         .unwrap()
         .into_iter()
         .map(|package| package.import_name)

@@ -27,7 +27,7 @@ impl UnitTaskGenerator for DefaultTaskGenerator {
             "debug executor supports only compiling to the binary; got {:?}",
             root.unit_type(),
         );
-        runner.validate_external_libraries(runner.graph.root_id())?;
+        runner.validate_external_libraries(runner.graph.root_unit())?;
         Ok(())
     }
 
@@ -51,20 +51,13 @@ fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> QuackResult<multipac
             );
             multipackage_schema::PackageCompilationStrategy::Binary {
                 output_file: runner.unit_output(unit)?,
-                linking_options: runner.get_linker_options(unit.id())?,
+                linking_options: runner.get_linker_options(unit)?,
             }
         }
-        UnitType::Dependency => {
-            let layout = runner
-                .profile_layout
-                .for_dependency(unit.id(), &runner.graph)?;
-            multipackage_schema::PackageCompilationStrategy::Lib {
-                output_file: layout
-                    .root_directory()
-                    .join(unit.output_file_name(runner.bcx)),
-                archive_options: None,
-            }
-        }
+        UnitType::Dependency => multipackage_schema::PackageCompilationStrategy::Lib {
+            output_file: runner.unit_output(unit)?,
+            archive_options: None,
+        },
         UnitType::Library => unreachable!("library tasks are unsupported"),
     };
     Ok(multipackage_schema::Task {
