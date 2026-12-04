@@ -239,13 +239,11 @@ namespace compiler::helios::code {
 
 		// Layer 1: anything the implicit coercion covers (from bool or to bool for example). It
 		// handles references on its own, e.g. `ref i32 as i64`.
+		// @TODO: #3853 go back to this once defined
 		const tsh::coercions::Coercion coercion = coercions::coercionOf(ctx, value.ref(), to);
 		if (coercion.isValid()) {
 			auto coerced = coercions::applyCoercion(ctx, coercion, std::move(value));
-
-			// @TODO: #3853 go back to this once defined
-			if (coerced->expression_type.getValueType() != to)
-				return makeBox<CastExpr>(ctx, pstOrigin(stmt), std::move(coerced), to);
+			CORE_ASSERT(coerced->expression_type.getValueType() == to, "Coercion did not produce the expected type");
 			return coerced;
 		}
 
