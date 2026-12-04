@@ -17,7 +17,6 @@ use super::duckc::multipackage_schema;
 use super::unit::Unit;
 use super::unit_runner::UnitRunner;
 use crate::QuackResult;
-use crate::core::compile::unit::graph::GraphNodeId;
 
 /// A generic duckc driver.
 pub trait UnitTaskGenerator: Debug {
@@ -37,7 +36,6 @@ pub trait UnitTaskGenerator: Debug {
     fn create_tasks(
         &self,
         unit: &Unit,
-        unit_id_in_graph: GraphNodeId,
         runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<Vec<multipackage_schema::Task>>;
 }

@@ -68,11 +68,7 @@ impl UnitGraphNode {
             }
             Self::Unit(unit) => {
                 meets_trivial_green_preconditions(incremental_data, node_id, &runner.graph)
-                    && unit.node_specific_check(
-                        incremental_data.prev_build_end(),
-                        node_id,
-                        runner,
-                    )?
+                    && unit.node_specific_check(incremental_data.prev_build_end(), runner)?
             }
         };
 
@@ -172,10 +168,9 @@ impl Unit {
     fn node_specific_check(
         &self,
         previous_timestamp: SystemTime,
-        unit_id_in_graph: GraphNodeId,
         runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<bool> {
-        let artifacts_file = runner.unit_output(self, unit_id_in_graph)?;
+        let artifacts_file = runner.unit_output(self)?;
         if artifacts_file.exists() {
             let mtime = modification_time(&artifacts_file)?;
             let ctime = change_time(artifacts_file)?;

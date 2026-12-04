@@ -25,7 +25,7 @@ impl UnitRunner<'_, '_> {
     /// [`run`]: super::UnitRunner::run
     pub fn get_compiler_output(&self) -> QuackResult<CompilationOutput> {
         let root = self.graph.root_unit();
-        let path = self.unit_output(root, self.graph.root_id())?;
+        let path = self.unit_output(root)?;
         Ok(CompilationOutput {
             root: (root.clone(), path),
             target: self.bcx.compilation_target(),
@@ -33,16 +33,14 @@ impl UnitRunner<'_, '_> {
     }
 
     /// Get a path to the output artifact of this [`Unit`].
-    pub fn unit_output(&self, unit: &Unit, unit_id_in_graph: GraphNodeId) -> QuackResult<PathBuf> {
+    pub fn unit_output(&self, unit: &Unit) -> QuackResult<PathBuf> {
         let is_root = self.graph.is_root(unit);
         let out = if is_root {
             self.profile_layout
                 .root_directory()
                 .join(unit.output_file_name(self.bcx))
         } else {
-            let layout = self
-                .profile_layout
-                .for_dependency(unit_id_in_graph, &self.graph)?;
+            let layout = self.profile_layout.for_dependency(unit.id(), &self.graph)?;
             layout
                 .root_directory()
                 .join(unit.output_file_name(self.bcx))
@@ -144,7 +142,7 @@ impl UnitRunner<'_, '_> {
             if !matches!(dep.unit_type(), UnitType::Dependency) {
                 continue;
             }
-            outputs.push(self.unit_output(dep, *dep_id)?);
+            outputs.push(self.unit_output(dep)?);
         }
         trace!(?outputs);
         Ok(outputs)

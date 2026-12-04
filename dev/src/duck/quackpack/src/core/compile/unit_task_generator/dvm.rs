@@ -8,7 +8,6 @@
 //! `dvm_lib`, and the root package into a `dvm_exe` that links them.
 
 use crate::core::compile::duckc::multipackage_schema;
-use crate::core::compile::unit::graph::GraphNodeId;
 use crate::core::compile::unit::{Unit, UnitType};
 use crate::core::compile::unit_runner::UnitRunner;
 use crate::core::compile::unit_runner::external_libs::ExternalLibrariesFound;
@@ -43,27 +42,22 @@ impl UnitTaskGenerator for DvmTaskGenerator {
     fn create_tasks(
         &self,
         unit: &Unit,
-        unit_id_in_graph: GraphNodeId,
         runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<Vec<multipackage_schema::Task>> {
-        let task = create_task(unit, unit_id_in_graph, runner)?;
+        let task = create_task(unit, runner)?;
         Ok(vec![task])
     }
 }
 
 /// Create a task for a single [`Unit`].
-fn create_task(
-    unit: &Unit,
-    unit_id_in_graph: GraphNodeId,
-    runner: &UnitRunner<'_, '_>,
-) -> QuackResult<multipackage_schema::Task> {
+fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> QuackResult<multipackage_schema::Task> {
     let strategy = match unit.unit_type() {
         UnitType::Binary => multipackage_schema::PackageCompilationStrategy::DvmExe {
-            output_file: runner.unit_output(unit, unit_id_in_graph)?,
-            dvm_linking_options: runner.get_dvm_linking_options(unit_id_in_graph)?,
+            output_file: runner.unit_output(unit)?,
+            dvm_linking_options: runner.get_dvm_linking_options(unit.id())?,
         },
         UnitType::Dependency => multipackage_schema::PackageCompilationStrategy::DvmLib {
-            output_file: runner.unit_output(unit, unit_id_in_graph)?,
+            output_file: runner.unit_output(unit)?,
             // The executable links every dependency.
             dvm_linking_options: None,
         },

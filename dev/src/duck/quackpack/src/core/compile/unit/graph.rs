@@ -56,6 +56,24 @@ impl UnitGraph {
         &self.nodes[id as usize]
     }
 
+    /// Get the [`Unit`] for the given [`GraphNodeId`].
+    ///
+    /// Panics, if `id` is not for [`Unit`].
+    pub fn unit_for(&self, id: GraphNodeId) -> &Unit {
+        let node = self.node_for(id);
+        node.as_unit()
+            .unwrap_or_else(|| panic!("expected a Unit for id {id}, but got {node:?}"))
+    }
+
+    /// Get the [`CompilationInput`] for the given [`GraphNodeId`].
+    ///
+    /// Panics, if `id` is not for [`CompilationInput`].
+    pub fn input_for(&self, id: GraphNodeId) -> &CompilationInput {
+        let node = self.node_for(id);
+        node.as_input()
+            .unwrap_or_else(|| panic!("expected a CompilationInput for id {id}, but got {node:?}"))
+    }
+
     /// Get the dependencies of the node specified by [`GraphNodeId`].
     pub fn deps_for(&self, id: GraphNodeId) -> &[GraphNodeId] {
         &self.dependencies[id as usize]
@@ -75,9 +93,7 @@ impl UnitGraph {
     /// Panics when root node is not a unit.
     /// This cannot be reached through the [`UnitGraphBuilder`] interface.
     pub fn root_unit(&self) -> &Unit {
-        self.node_for(self.root_id)
-            .as_unit()
-            .expect("root node is always a unit")
+        self.unit_for(self.root_id)
     }
 
     /// Get the [`GraphNodeId`] of the root node of this graph.

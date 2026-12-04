@@ -8,7 +8,6 @@
 
 use crate::QuackResult;
 use crate::core::compile::duckc::multipackage_schema;
-use crate::core::compile::unit::graph::GraphNodeId;
 use crate::core::compile::unit::{Unit, UnitType};
 use crate::core::compile::unit_runner::UnitRunner;
 use crate::core::compile::unit_task_generator::UnitTaskGenerator;
@@ -35,20 +34,15 @@ impl UnitTaskGenerator for DefaultTaskGenerator {
     fn create_tasks(
         &self,
         unit: &Unit,
-        unit_id_in_graph: GraphNodeId,
         runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<Vec<multipackage_schema::Task>> {
-        let task = create_task(unit, unit_id_in_graph, runner)?;
+        let task = create_task(unit, runner)?;
         Ok(vec![task])
     }
 }
 
 /// Create a task for a single [`Unit`].
-fn create_task(
-    unit: &Unit,
-    unit_id_in_graph: GraphNodeId,
-    runner: &UnitRunner<'_, '_>,
-) -> QuackResult<multipackage_schema::Task> {
+fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> QuackResult<multipackage_schema::Task> {
     let strategy = match unit.unit_type() {
         UnitType::Binary => {
             assert!(
@@ -56,14 +50,14 @@ fn create_task(
                 "only root should be compiled to binary"
             );
             multipackage_schema::PackageCompilationStrategy::Binary {
-                output_file: runner.unit_output(unit, unit_id_in_graph)?,
-                linking_options: runner.get_linker_options(unit_id_in_graph)?,
+                output_file: runner.unit_output(unit)?,
+                linking_options: runner.get_linker_options(unit.id())?,
             }
         }
         UnitType::Dependency => {
             let layout = runner
                 .profile_layout
-                .for_dependency(unit_id_in_graph, &runner.graph)?;
+                .for_dependency(unit.id(), &runner.graph)?;
             multipackage_schema::PackageCompilationStrategy::Lib {
                 output_file: layout
                     .root_directory()
