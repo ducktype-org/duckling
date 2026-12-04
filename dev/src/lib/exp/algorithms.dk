@@ -15,7 +15,7 @@ import core.containers as containers;
     Elements are moved, never copied.
 #}
 template(T: type)
-fun sort(list: ref containers.List[T]) -> () = {
+fun sort(list: ref mut containers.List[T]) -> () = {
 	let len = list.length();
 	if (len < 2i64) return;
 
@@ -53,7 +53,7 @@ fun sort(list: ref containers.List[T]) -> () = {
     tie the element from the left run goes first, which keeps the sort stable.
 #}
 template(T: type)
-fun mergeRuns(source: manyptr T, target: manyptr T, lo: i64, mid: i64, hi: i64) -> () = {
+fun mergeRuns(source: manyptr mut T, target: manyptr mut T, lo: i64, mid: i64, hi: i64) -> () = {
 	var left = lo;
 	var right = mid;
 	var k = lo;
@@ -77,7 +77,7 @@ fun mergeRuns(source: manyptr T, target: manyptr T, lo: i64, mid: i64, hi: i64) 
     Moves `count` elements from `source[from..]` into the empty slots `target[to..]`.
 #}
 template(T: type)
-fun moveElements(source: manyptr T, from: i64, target: manyptr T, to: i64, count: i64) -> () = {
+fun moveElements(source: manyptr mut T, from: i64, target: manyptr mut T, to: i64, count: i64) -> () = {
 	var i = 0i64;
 	while (i < count) {
 		builtins.move_in[T](ptrof target[to + i], builtins.move_out[T](ptrof source[from + i]));

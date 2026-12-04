@@ -155,13 +155,13 @@ namespace compiler::helios::desugaring {
 			}
 
 			return ForDesugarCtx{
-				.ctx                   = ctx,
-				.stmt                  = stmt,
-				.loop_origin           = code::pstOrigin(stmt),
-				.iterable_origin       = code::pstOrigin(iterable_pst),
-				.iterator_origin       = code::pstOrigin(iteration->getIteratorIdentifier().unlock(ctx)),
-				.iterable_type         = iterable_type,
-				.iterable_info         = iterable_info.value(),
+				.ctx             = ctx,
+				.stmt            = stmt,
+				.loop_origin     = code::pstOrigin(stmt),
+				.iterable_origin = code::pstOrigin(iterable_pst),
+				.iterator_origin = code::pstOrigin(iteration->getIteratorIdentifier().unlock(ctx)),
+				.iterable_type   = iterable_type,
+				.iterable_info   = iterable_info.value(),
 				.collection_is_l_value = not iterable_is_r_value,
 				.iterable_hout         = std::move(iterable_hout),
 			};
@@ -359,7 +359,11 @@ namespace compiler::helios::desugaring {
 			const BodyProcessor& process_body
 		) {
 			// The iterator is a copy of the element, so changing it doesn't change the iterable.
-			auto iter_pst_pos     = ctx.stmt->getIteration().unlock(ctx.ctx)->getIterable().unlock(ctx.ctx)->getStablePosition();
+			auto iter_pst_pos = ctx.stmt->getIteration()
+			                        .unlock(ctx.ctx)
+			                        ->getIterable()
+			                        .unlock(ctx.ctx)
+			                        ->getStablePosition();
 			auto element_sym_type = raw_element->expression_type.getValueType();
 			auto element_expr     = coercions::coerceFromBox(
                 ctx.ctx,

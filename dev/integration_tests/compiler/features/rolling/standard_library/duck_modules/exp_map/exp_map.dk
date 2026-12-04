@@ -203,7 +203,7 @@ fun customLessTest() -> () = {
     `fifty` points into `map`. Every node has its own allocation, so the reference survives
     other inserts and removes.
 #}
-fun churnAndAppend(map: ref Map[i64, String], fifty: ref String) -> () = {
+fun churnAndAppend(map: ref mut Map[i64, String], fifty: ref mut String) -> () = {
 	var i = 0i64;
 	while (i < 100i64) {
 		if (i != 50i64) map.insert(i, f"x");

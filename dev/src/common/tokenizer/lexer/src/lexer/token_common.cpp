@@ -91,12 +91,12 @@ namespace lexer {
 	i64 Operator::getGenBinOpPrecedence() const {
 		using namespace lang_def;
 		static const std::unordered_map<lang_def::NamedOperator, i64> precedences
-			= { { NamedOperator::RightShift, 510 }, { NamedOperator::LeftShift, 510 },
-			    { NamedOperator::Ampersand, 520 },  { NamedOperator::BitXor, 530 },
-			    { NamedOperator::Pipe, 540 },       { NamedOperator::Exponentiate, 550 },
-			    { NamedOperator::Multiply, 560 },   { NamedOperator::Divide, 560 },
-			    { NamedOperator::Remainder, 560 },  { NamedOperator::Plus, 570 },
-			    { NamedOperator::Minus, 570 },      { NamedOperator::Range, 580 },
+			= { { NamedOperator::RightShift, 510 },  { NamedOperator::LeftShift, 510 },
+			    { NamedOperator::Ampersand, 520 },   { NamedOperator::BitXor, 530 },
+			    { NamedOperator::Pipe, 540 },        { NamedOperator::Exponentiate, 550 },
+			    { NamedOperator::Multiply, 560 },    { NamedOperator::Divide, 560 },
+			    { NamedOperator::Remainder, 560 },   { NamedOperator::Plus, 570 },
+			    { NamedOperator::Minus, 570 },       { NamedOperator::Range, 580 },
 			    { NamedOperator::SingleArrow, 580 }, { NamedOperator::As, 400 } };
 		// Identifier operators (e.g. `a contains b`) bind looser than every general binary operator.
 		static constexpr i64 IDENTIFIER_OPERATOR_PRECEDENCE = 600;
