@@ -104,6 +104,18 @@
             "output_file": "lib_c.a"
         },
         {
+            "package": "app4",
+            "strategy": "lib",
+            "output_file": "app4_standalone.a",
+            "archive_options": {
+                "bundle": [
+                    "build/lib_a.a",
+                    "build/lib_b.a",
+                    "build/lib_c.a"
+                ]
+            }
+        },
+        {
             "package": "lib_a",
             "strategy": "dvm_lib",
             "output_file": "lib_a_dvm.dbc"
