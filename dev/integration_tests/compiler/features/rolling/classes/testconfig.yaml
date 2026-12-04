@@ -19,3 +19,13 @@ Tests:
       all:
         Output:
           String: "42\n69\n"
+  # A global method has no `self`, so it cannot use a non-global field.
+  # Compiling must fail with a diagnostic, not crash the compiler.
+  global_method_uses_field:
+    PreCase: "@{copy_std_artifacts}"
+    Run: "@{expect_output} --expect-exit 1
+      --err-regex 'Symbol .self. not found'
+      -- @{compile_dvm_only_cmd}"
+    Cases:
+      dvm:
+        ExitCode: 0

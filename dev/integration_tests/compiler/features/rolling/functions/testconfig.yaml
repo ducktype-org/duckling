@@ -64,3 +64,14 @@ Tests:
         Output:
           String: "1\n2\n"
         ExitCode: 0
+
+  # A default argument is evaluated by the caller, so it cannot use a parameter of its function.
+  # Compiling must fail with a diagnostic, not crash the compiler.
+  default_arg_uses_parameter:
+    PreCase: "@{copy_std_artifacts}"
+    Run: "@{expect_output} --expect-exit 1
+      --err-regex 'A default argument cannot use the parameter .a.'
+      -- @{compile_dvm_only_cmd}"
+    Cases:
+      dvm:
+        ExitCode: 0

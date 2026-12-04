@@ -10,6 +10,7 @@
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
 #include <helios/errors/control_flow_leaves_initializer.hpp>
+#include <helios/errors/default_argument_uses_parameter.hpp>
 #include <helios/mangler/mangler.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
@@ -47,6 +48,8 @@ public:
 		TESTER_ADD_TEST(testErrorLogging);
 		TESTER_ADD_TEST(testMutabilityErrors);
 		TESTER_ADD_TEST(testBlockExprOutsideFunctionBody);
+		TESTER_ADD_TEST(testDefaultArgumentUsesParameter);
+		TESTER_ADD_TEST(testGlobalMethodHasNoSelf);
 		TESTER_ADD_TEST(testMainReturnErrors);
 		TESTER_ADD_TEST(testCopyabilityErrors);
 		TESTER_ADD_TEST(testFunctionValueErrors);
@@ -205,6 +208,78 @@ private:
 		checkForErrorOnCompileModule(
 			R"(const C: i64 = { return 3i64; 1i64 }; fun foo() -> i64 = C;)",
 			{ "`return` cannot jump out of a const initializer." },
+			1
+		);
+	}
+
+	void testDefaultArgumentUsesParameter() {
+		// An earlier parameter.
+		checkForErrorOnCompileModule(
+			R"(fun f(a: i64, b: i64 = a) -> i64 = b; fun g() -> i64 = f(1i64);)",
+			{ "A default argument cannot use the parameter `a`." },
+			1
+		);
+		// A later parameter.
+		checkForErrorOnCompileModule(
+			R"(fun f(a: i64 = b, b: i64 = 2i64) -> i64 = a;)",
+			{ "A default argument cannot use the parameter `b`." },
+			1
+		);
+		// Inside a block expression.
+		checkForErrorOnCompileModule(
+			R"(fun f(a: i64, b: i64 = { var t: i64 = a; t + 1i64 }) -> i64 = b;)",
+			{ "A default argument cannot use the parameter `a`." },
+			1
+		);
+		// A parameter of a method.
+		checkForErrorOnCompileModule(
+			R"(class K { var v: i64 = 3i64; fun m(a: i64, b: i64 = a) -> i64 = b; })",
+			{ "A default argument cannot use the parameter `a`." },
+			1
+		);
+		// A field reaches the implicit `self` of the method.
+		checkForErrorOnCompileModule(
+			R"(class K { var v: i64 = 3i64; fun m(b: i64 = v) -> i64 = b; })",
+			{ "A default argument cannot use the parameter `self`." },
+			1
+		);
+		// Locals of the default argument and globals are fine.
+		checkForErrorOnCompileModule(
+			R"(var g: i64 = 2i64;
+			   fun f(a: i64, b: i64 = { var t: i64 = g; t + 1i64 }) -> i64 = a + b;
+			   fun h() -> i64 = f(1i64);)",
+			{},
+			0,
+			false
+		);
+	}
+
+	void testGlobalMethodHasNoSelf() {
+		// A global method has no `self`, so it cannot reach a non-global field.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return self.g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		// Nor call a non-global method without an object.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   fun inst() -> u32 = { return g; }
+				   global fun next() -> u32 = { return inst(); }
+			   })",
+			{ "Method call without `self` argument." },
 			1
 		);
 	}
@@ -3166,6 +3241,9 @@ private:
 
 		testDiagnosticMessage<ControlFlowLeavesInitializerError>(
 			ss, dia::StablePosition::fakePosition(), "return", "a default argument"
+		);
+		testDiagnosticMessage<DefaultArgumentUsesParameterError>(
+			ss, dia::StablePosition::fakePosition(), "a"
 		);
 
 		query::utils::withContextDo([&](query::Context& ctx) {

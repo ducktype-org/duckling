@@ -18,6 +18,7 @@
 #include <frontend/pst_parser/elements/hierarchy/statements/expr_stmt.hpp>
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
 #include <helios/errors/control_flow_leaves_initializer.hpp>
+#include <helios/errors/default_argument_uses_parameter.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/mangler/mangler.hpp>
@@ -499,6 +500,9 @@ namespace compiler::helios {
 						          .valueOrThrow();
 						refuseControlFlowLeavingInitializer(
 							ctx, *initial_value, "a default argument"
+						);
+						refuseParameterInDefaultArgument(
+							ctx, *initial_value, value.value().unlock(ctx)->getStablePosition()
 						);
 
 						parameters.emplace_back(
