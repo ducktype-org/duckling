@@ -81,6 +81,7 @@ public:
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
+		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
 	}
 
@@ -3632,6 +3633,16 @@ private:
 			"fun f() -> i64 = 1;\n"
 			"1 + 2;"
 			"\nfun main() -> i64 = { return f(); }\n",
+			{ "Only declarations are allowed at module level." },
+			1
+		);
+	}
+
+	void testExpressionsOutsideFunctions() {
+		checkForErrorOnCompileModule(
+			"fun f() -> i32 | f32 = 5i32;\n"
+			"match (f()) { case x: i32 = 1i64; case _ = 0i64; };\n"
+			"fun main() -> i64 = 0i64;\n",
 			{ "Only declarations are allowed at module level." },
 			1
 		);
