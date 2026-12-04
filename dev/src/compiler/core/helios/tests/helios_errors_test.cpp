@@ -81,7 +81,7 @@ public:
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
-		TESTER_ADD_TEST(testMatchWithBindingOutsideFunctions);
+		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
 	}
 
@@ -3638,11 +3638,7 @@ private:
 		);
 	}
 
-	/**
-	 * A named binding of a `match` at module level is local to its case, not a global variable,
-	 * so only the module-level statement is reported.
-	 */
-	void testMatchWithBindingOutsideFunctions() {
+	void testExpressionsOutsideFunctions() {
 		checkForErrorOnCompileModule(
 			"fun f() -> i32 | f32 = 5i32;\n"
 			"match (f()) { case x: i32 = 1i64; case _ = 0i64; };\n"
