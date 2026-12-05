@@ -128,8 +128,8 @@ compile. A member is found by member lookup, so it is honoured however the call 
 Only the object passed to the qualified call is affected. The library's own recursion into
 members and elements is unqualified, so a friend hook on a field is still found.
 
-`base::StrID` is the reason the member arm exists: it exposes `begin`/`end`/`data`/`size`, so the
-automatic range path used to claim it and its own hook never ran.
+This matters for a type that also looks like a range or a tuple, such as `base::StrID`, which
+exposes `begin`/`end`/`data`/`size`: its own hook runs before any automatic path.
 
 Adding type to `addToHash()` template fallback
 ----------------------------------------------
@@ -190,11 +190,11 @@ length is fixed by its type anyway.
 **A composite carries its member count**, as a single byte in front. `hashDecompose` and the
 tuple-like path both add it. This makes the hash describe an *object* - how many parts it has -
 and not only its flattened content: without it `{int, int, float}` and `{float, std::string}`
-both flatten to twelve zero bytes when default constructed. It is a step towards the object
-based hashing asked for in #1357. One byte, not eight - the count is a compile-time constant and
-tiny, while a small object is only a handful of bytes of payload. A composite with more than 255
-members is refused at compile time; if one is ever needed, widen the count. A type hashed by its
-representation (`HASHING_CAN_HASH_BY_REPRESENTATION`) and a hand-written hook get no count.
+both flatten to twelve zero bytes when default constructed. One byte, not eight - the count is a
+compile-time constant and tiny, while a small object is only a handful of bytes of payload. A
+composite with more than 255 members is refused at compile time; if one is ever needed, widen the
+count. A type hashed by its representation (`HASHING_CAN_HASH_BY_REPRESENTATION`) and a
+hand-written hook get no count.
 
 Note the asymmetry: SHA-256 covers the total stream length, so a **single** unprefixed
 variable-length field is pinned by it - a fixed-size field after a string is safe. It is **two or

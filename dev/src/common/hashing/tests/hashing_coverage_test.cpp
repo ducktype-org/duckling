@@ -37,7 +37,7 @@ struct WithMemberHook final {
 	void addToHash(hash_algorithm auto& h) const { hashing::addToHash(h, usize{ 0xAB'CD }); }
 };
 
-/** @brief Two adjacent variable-length fields - the shape that used to collide. */
+/** @brief Two adjacent variable-length fields - they need a length prefix not to collide. */
 struct TwoStrings final {
 	std::string a;
 	std::string b;
@@ -411,7 +411,7 @@ private:
 		const ComponentHash ab_c{ ComponentHash{ base::StrID("ab") }, base::StrID("c") };
 		assertTrue(a_bc.hash != ab_c.hash, "ComponentHash a/bc must not collide with ab/c");
 
-		// The same through the string_view constructor, where "un" + "ordered" used to be
+		// The same through the string_view constructor: "un" + "ordered" must not be
 		// indistinguishable from "unordered".
 		const ComponentHash one{ ComponentHash{}, "unordered" };
 		const ComponentHash two{ ComponentHash{ ComponentHash{}, "un" }, "ordered" };
@@ -445,8 +445,8 @@ private:
 			"a qualified call must reach the member hook as well"
 		);
 
-		// base::StrID has one. It used to be dead code: StrID exposes begin/end/data/size, so
-		// the automatic range path claimed it first.
+		// base::StrID has one, and it must win even though StrID exposes begin/end/data/size,
+		// which the automatic range path would otherwise take.
 		static_assert(internal::has_member_addToHash<SHA256, base::StrID>);
 	}
 
