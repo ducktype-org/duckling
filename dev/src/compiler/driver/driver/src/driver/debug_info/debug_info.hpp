@@ -23,7 +23,7 @@
 
 namespace compiler::driver {
 
-	constexpr std::string_view DEBUG_INFO_STABLE_EXTENSION = ".stable.di.json";
+	constexpr std::string_view DEBUG_INFO_STABLE_EXTENSION = ".stable.di";
 
 	/**
 	 * @brief Changes a PST-hash based debug info position into a file/line/column based one, using
