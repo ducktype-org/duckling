@@ -86,7 +86,7 @@ impl UnitRunner<'_, '_> {
     ) -> QuackResult<Option<multipackage_schema::LinkerOptions>> {
         let outputs = self.get_deps_outputs(unit)?;
         let external_libs = self.gather_external_libraries(unit);
-        let args = outputs
+        let mut args = outputs
             .into_iter()
             .map(|output| output.display().to_string())
             .chain(
@@ -95,19 +95,28 @@ impl UnitRunner<'_, '_> {
                     .flat_map(ExternalLibrary::native_linker_args),
             )
             .collect::<Vec<_>>();
-        debug!(?args, "raw linker args");
-        if args.is_empty() && self.bcx.profile.c_std {
-            return Ok(None);
+        debug!(?args, ?self.build_config, "linker args and configuration");
+        if self.can_short_circuit_linker_config() {
+            if args.is_empty() {
+                return Ok(None);
+            }
+            return Ok(Some(multipackage_schema::LinkerOptions::RawLinkerArgs(
+                args,
+            )));
         }
-        let linker_options = if self.bcx.profile.c_std {
-            multipackage_schema::LinkerOptions::RawLinkerArgs(args)
+        let link_cstd = if self.bcx.profile.c_std {
+            None
         } else {
-            multipackage_schema::LinkerOptions::Complex(multipackage_schema::ComplexLinkerOptions {
-                linker: None,
-                additional_linking_options: Some(args),
-                link_cstd: Some(false),
-            })
+            Some(false)
         };
+        args.extend(self.build_config.linkerflags.iter().flatten().cloned());
+        let linker_options = multipackage_schema::LinkerOptions::Complex(
+            multipackage_schema::ComplexLinkerOptions {
+                linker: self.build_config.linker.clone(),
+                additional_linking_options: Some(args),
+                link_cstd,
+            },
+        );
         Ok(Some(linker_options))
     }
 
@@ -143,5 +152,20 @@ impl UnitRunner<'_, '_> {
         }
         trace!(?outputs);
         Ok(outputs)
+    }
+
+    /// Check whether we can short circuit linker configuration.
+    fn can_short_circuit_linker_config(&self) -> bool {
+        // Check whether we use defaults, i.e.:
+        // * link libc,
+        // * use default linker,
+        // * don't pass any linker flags.
+        self.bcx.profile.c_std
+            && self.build_config.linker.is_none()
+            && self
+                .build_config
+                .linkerflags
+                .as_ref()
+                .is_none_or(Vec::is_empty)
     }
 }

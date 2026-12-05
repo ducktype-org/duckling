@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::time::SystemTime;
 
+use duck_core::schemas::config::BuildConfig;
 use tracing::{debug, instrument, trace};
 
 use self::incremental::ExclusiveFingerprintGuard;
@@ -50,23 +51,31 @@ pub struct UnitRunner<'duck, 'ctx> {
     pub bcx: &'ctx BuildContext<'duck, 'ctx>,
     pub artifacts_layout: Box<dyn ArtifactsLayout>,
     pub profile_layout: Box<dyn ProfileLayout>,
+    pub build_config: &'ctx BuildConfig,
 }
 
 impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
     /// Create a new [`UnitRunner`].
-    pub fn new(graph: UnitGraph, bcx: &'ctx BuildContext<'duck, 'ctx>) -> Self {
+    pub fn new(graph: UnitGraph, bcx: &'ctx BuildContext<'duck, 'ctx>) -> QuackResult<Self> {
+        let build_config = bcx
+            .pcx
+            .ctx()
+            .duck_cfg()
+            .build()
+            .context("failed to acquire build config")?;
         let task_generator = bcx.task_generator();
         let unit_statuses = RefCell::new(build_initial_unit_statuses(&graph));
         let artifacts_layout = bcx.artifacts_layout(&graph);
         let profile_layout = artifacts_layout.for_profile(bcx.profile);
-        Self {
+        Ok(Self {
             graph,
             task_generator,
             unit_statuses,
             bcx,
             artifacts_layout,
             profile_layout,
-        }
+            build_config,
+        })
     }
 
     /// Get the underlying [`DuckContext`].
@@ -255,7 +264,8 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
             .set_artifacts_dir(&layout.compiler_artifacts())
             .set_opt_level(profile.opt_level)
             .set_incremental(profile.incremental)
-            .set_workers_count(self.bcx.jobs);
+            .set_workers_count(self.bcx.jobs)
+            .args(self.build_config.duckcflags.iter().flatten());
         builder
     }
 

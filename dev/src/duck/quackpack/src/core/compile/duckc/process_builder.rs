@@ -7,6 +7,7 @@
 //! [`Command`]-based backend communicating with the compiler.
 
 use std::convert::Infallible;
+use std::ffi::OsStr;
 use std::fmt;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Output};
@@ -133,6 +134,25 @@ impl DuckcProcessBuilder {
     /// Ask for the version of `duckc`.
     pub fn ask_for_verbose_version(&mut self) -> &mut Self {
         self.inner.arg("--version-verbose");
+        self
+    }
+
+    /// Add additional argument to the `duckc`.
+    pub fn arg<S>(&mut self, arg: S) -> &mut Self
+    where
+        S: AsRef<OsStr>,
+    {
+        self.inner.arg(arg);
+        self
+    }
+
+    /// Add additional arguments to the `duckc`.
+    pub fn args<I, S>(&mut self, args: I) -> &mut Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        self.inner.args(args);
         self
     }
 
