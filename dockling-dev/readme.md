@@ -81,6 +81,17 @@ ninja all
 
 ## Good To Know
 
+### CMake in VS Code
+
+`toolbox setup-build` owns the configuration of a build directory. Besides configuring it, it records
+exactly how as a configure preset in `dev/CMakeUserPresets.json` (gitignored, yours only), one preset
+per build directory (`build`, `build-clang`, ...).
+
+CMake Tools uses those presets instead of kits: run **CMake: Select Configure Preset** once and pick
+the build directory. Its *Configure* and *Delete Cache and Reconfigure* then configure it the same way
+`setup-build` did, and its targets, launch targets and tests (Test Explorer) come from that
+directory. To change the configuration, run `toolbox setup-build` again; it updates the preset.
+
 ### Toolbox command
 
 `toolbox` always runs `toolbox.py` in `/duckling/dev`.
