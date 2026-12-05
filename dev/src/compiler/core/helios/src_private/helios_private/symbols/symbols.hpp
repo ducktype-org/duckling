@@ -47,6 +47,9 @@ namespace compiler::helios {
 	 * @TODO: #2791 One statement should give one symbol per selector. Until then a list of
 	 * several selectors is reported as not supported when the symbol is created and only the
 	 * first one is used.
+	 *
+	 * Fails the calling query when the statement has no selector. The parser keeps none after a
+	 * syntax error in it (e.g. `import exp exp.io.*;`), and it has reported that error already.
 	 */
 	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt);
 

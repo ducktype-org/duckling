@@ -80,6 +80,7 @@ public:
 		TESTER_ADD_TEST(testWildcardNamesInSelectorPaths);
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
+		TESTER_ADD_TEST(testImportWithoutSelector);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
 		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
@@ -3633,6 +3634,11 @@ private:
 	 */
 	void testParseErrorsFailModule() {
 		checkForErrorOnCompileModule("fun main() -> i64 = { return 0; }\nimport", {}, 0);
+	}
+
+	void testImportWithoutSelector() {
+		// The parser reports the missing `;` and keeps no selector for this `import`.
+		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
 	}
 
 	void testStatementsOutsideFunctions() {
