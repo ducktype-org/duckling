@@ -7,6 +7,21 @@ PreCase: |+
   @{duck-exe} init root
   @{duck-exe} -C root add --local ../dep1/dep --alias dep1 dep
   @{duck-exe} -C root add --local ../dep2/dep --alias dep2 dep
+  cat <<'DK' > dep1/dep/src/src.dk
+  fun value() -> i64 = 10;
+  DK
+  cat <<'DK' > dep2/dep/src/src.dk
+  fun value() -> i64 = 20;
+  DK
+  cat <<'DK' > root/src/src.dk
+  import dep1;
+  import dep2;
+
+  fun main() -> i64 = dep1.value() + dep2.value();
+  DK
+  echo "profiles:
+    dvm:
+      dvm-bytecode: true" >> root/quackconfig.yaml
 Tests:
   package-names:
     Description: Checks that dependencies with same names but different sources and effective names are ok
@@ -17,3 +32,12 @@ Tests:
           String: |+
             info: loaded source codes of 3 packages, 0 were downloaded, 3 were already present
             info: successfully synchronized venv \`root\`
+  same-named-deps-build:
+    Description: Both same-named dependencies are compiled, linked and called (their symbols do not clash)
+    Cases:
+      native:
+        test-cmd: duck -C root run
+        ExitCode: 30
+      dvm:
+        test-cmd: duck -C root run --profile=dvm
+        ExitCode: 30

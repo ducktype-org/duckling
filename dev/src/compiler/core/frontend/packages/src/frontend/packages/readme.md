@@ -61,8 +61,10 @@ driver (or the language server) collects the inputs of a new build.
 1. Driver reads the manifest JSON.
 2. `RawPackageInfo::fromJson` produces a `RawPackageInfo` (validates the
    shape, reports diagnostics). The driver then verifies the whole manifest
-   (`PackageCompilationManifest::verify`): unique ids and names, known
-   dependencies, and unique dependency aliases within a package.
+   (`PackageCompilationManifest::verify`): unique ids, known dependencies,
+   and unique dependency aliases within a package. Names may repeat across
+   the manifest (e.g. two dependencies called the same from different
+   sources, imported under different aliases).
 3. `createPackageInfo(raw, all_package, report)` validates the package id,
    loads the module tree under `package_path` and constructs a `PackageInfo`.
 4. The `PackageInfo` is stored in global state and looked up by id from
