@@ -7,6 +7,7 @@
 //! Schemas used by the user configuration file.
 
 use std::ops::{Deref, DerefMut};
+use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -48,6 +49,20 @@ pub struct NetworkConfig {
 pub struct StorageConfig {
     /// Maximal allowed lifetime of temporary venvs.
     pub temporary_lifetime: Option<HumanDeserializableDuration>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+/// A struct for the `build:` config map.
+pub struct BuildConfig {
+    /// Additional flags passed to the `duckc`.
+    /// Will be *appended*.
+    pub duckcflags: Option<Vec<String>>,
+    /// Explicit linker to use.
+    pub linker: Option<PathBuf>,
+    /// Additional flags passed to the linker.
+    /// Will be *appended*.
+    pub linkerflags: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

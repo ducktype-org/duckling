@@ -53,7 +53,7 @@ fn collects_packages() {
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
     let unit_graph = lower_early_graph(graph).unwrap();
-    let runner = UnitRunner::new(unit_graph, &bcx);
+    let runner = UnitRunner::new(unit_graph, &bcx).unwrap();
     for node in runner.graph.compilation_order() {
         let Some(unit) = node.as_unit() else {
             continue;
@@ -103,7 +103,7 @@ fn collects_packages_cycle() {
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
     let unit_graph = lower_early_graph(graph).unwrap();
-    let runner = UnitRunner::new(unit_graph, &bcx);
+    let runner = UnitRunner::new(unit_graph, &bcx).unwrap();
     for node in runner.graph.compilation_order() {
         let Some(unit) = node.as_unit() else {
             continue;
