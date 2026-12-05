@@ -21,6 +21,11 @@ use std::fmt;
 #[derive(Debug)]
 /// An error used by [`NodeDeserializer`] and friends.
 ///
+/// The [`Source`] survives only while the error keeps this type. An error that goes through
+/// [`SerdeError::custom`] (e.g. because a `Deserialize` impl erases the error type, like the `seq`
+/// and `map` arms of `serde_untagged`) keeps only its message, with the source already printed in
+/// it.
+///
 /// [`NodeDeserializer`]: super::de::NodeDeserializer
 pub struct DeserializerError {
     error: QuackError,

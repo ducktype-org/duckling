@@ -118,13 +118,10 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
             Node::Integer(i64, _) => visitor.visit_i64(*i64),
             Node::Boolean(bool, _) => visitor.visit_bool(*bool),
             Node::String(str, _) => visitor.visit_str(str),
-            Node::Seq(seq, _) => visitor
-                .visit_seq(NodeSeqAccess::new(seq))
-                .map_err(|err: DeserializerError| err.with_source(self.node.source().clone())),
-            Node::Map(map, _) => visitor
-                .visit_map(NodeMapAccess::new(map))
-                .map_err(|err: DeserializerError| err.with_source(self.node.source().clone())),
+            Node::Seq(seq, _) => visitor.visit_seq(NodeSeqAccess::new(seq)),
+            Node::Map(map, _) => visitor.visit_map(NodeMapAccess::new(map)),
         }
+        .map_err(|err: DeserializerError| err.with_source(self.node.source().clone()))
     }
 
     fn deserialize_struct<V>(
