@@ -79,7 +79,7 @@ namespace compiler::helios::code {
 	using CallFailure
 		= std::variant<PositionalAfterNamedArgument, RepeatedNamedArgument, FunctionMatchFailure>;
 
-	class AmbiguousMatchesError final: public dia::MessageWithCodeFragmentAndCause {
+	class OverloadCandidatesMatchError final: public dia::MessageWithCodeFragmentAndCause {
 		/**
 		 * @brief No candidate matched at all
 		 */
@@ -95,7 +95,7 @@ namespace compiler::helios::code {
 		}
 
 	public:
-		AmbiguousMatchesError(dia::StablePosition source_position, bool none_matched = false):
+		OverloadCandidatesMatchError(dia::StablePosition source_position, bool none_matched = false):
 			  MessageWithCodeFragmentAndCause(source_position),
 			  none_matched(none_matched) {}
 
