@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 #include "../../meta.hpp"
 #include "analysis_pattern.hpp"
@@ -13,13 +19,13 @@ namespace pst {
 	protected:
 		NAMED_CHILD(pattern, AnalysisPattern);
 		NAMED_CHILD_OPT(as_identifier, IdentifierWrapper);
-		NAMED_CHILD_OPT(type_constraint, UniversalExprHolder);
+		NAMED_CHILD_OPT(type_constraint, UniversalNoBlockExprHolder);
 
 	protected:
 		HashAlg& addElementDataToStableHash(HashAlg&) const override;
 
 	public:
-		explicit FlowPattern(const LangParserState& state): NotStmt(state) {
+		explicit FlowPattern(LangElementConstructionData state): NotStmt(state) {
 			this->element_kind = ElementKind::FlowPattern;
 		}
 
@@ -35,7 +41,8 @@ namespace pst {
 			return as_identifier.map([](const auto& acc) { return acc.give(); });
 		}
 
-		[[nodiscard]] base::Optional<AccessLocked<UniversalExprHolder>> getTypeConstraint() const;
+		[[nodiscard]] base::Optional<AccessLocked<UniversalNoBlockExprHolder>> getTypeConstraint(
+		) const;
 
 		static MBox<FlowPattern> parse(LangParserState& state);
 		void                     dprint(std::ostream& out) const final;

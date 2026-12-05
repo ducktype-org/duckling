@@ -1,6 +1,12 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/value_type.hpp>
 
 #include <diagnostic/message.hpp>
 #include <diagnostic/stable_position.hpp>
@@ -30,7 +36,7 @@ namespace compiler::helios {
 			query::Context&     ctx,
 			dia::StablePosition source_position,
 			std::string         field_name,
-			tsh::SymbolType<>   field_type,
+			tsh::ValueType<>    field_type,
 			std::string         reason
 		);
 	};

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "elements.hpp"
@@ -11,6 +17,8 @@ namespace compiler::helios::code {
 		ExprStmt,
 		IfStmt,
 		WhileStmt,
+		BreakStmt,
+		ContinueStmt,
 		VariableStmt,
 		AssignmentStmt,
 		BlockStmt
@@ -30,6 +38,8 @@ namespace compiler::helios::code {
 		ChainComparisonExpr,
 		TupleExpr,
 		VariantTypeConstructorExpr,
+		FunctionTypeExpr,
+		OptionalTypeConstructorExpr,
 		VariantConstructExpr,
 		MatchExpr,
 		CallExpr,

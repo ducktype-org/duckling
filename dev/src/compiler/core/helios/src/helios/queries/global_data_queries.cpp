@@ -1,5 +1,12 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "global_data_queries.hpp"
 
+#include <frontend/pst_parser/elements/hierarchy/class_elements/field.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/includes/basic.hpp>
 #include <helios/attributes/builtins.hpp>
@@ -16,6 +23,56 @@
 
 namespace compiler::helios {
 	struct IMPLEMENT_QUERY(QueryHOUTGlobalData, query::QResult<HOUTGlobalData>) {
+		/**
+		 * @brief Whether the field symbol is a static one, that is one that is stored once for
+		 * the whole program instead of once per instance of its class.
+		 */
+		static bool isStaticField(Context& ctx, SymID symbol) {
+			auto element = typeMemberOwner(symbol).getInterface(ctx)->getElementBySym(symbol);
+			return element.has_value() and element.value()->isStaticField();
+		}
+
+		/**
+		 * @brief The parts of a declaration of a global that its HOUT is built from.
+		 *
+		 * A global is declared either as a variable or as a static field of a class, and both are
+		 * built the same way, only their PST elements differ.
+		 */
+		struct GlobalDeclaration final {
+			/**
+			 * @brief The initializing value of the declaration, if it has one.
+			 */
+			base::Optional<pst::AccessLocked<pst::ExprHolder>> initial_value;
+
+			/**
+			 * @brief Position of the declared name, reported for a bad initializing value.
+			 */
+			dia::StablePosition name_position;
+
+			/**
+			 * @brief Position of the whole declaration, reported for a type that cannot be
+			 * default initialized.
+			 */
+			dia::StablePosition position;
+		};
+
+		static GlobalDeclaration globalDeclarationOf(Context& ctx, SymID symbol) {
+			auto pst_declaration = stmt(ctx, symbol).value();
+
+			if (auto variable = pst_declaration.dynamicCast<pst::Variable>())
+				return { .initial_value = variable.value()->getValue(),
+					     .name_position
+					     = variable.value()->getName().unlock(ctx)->getStablePosition(),
+					     .position = variable.value()->getStablePosition() };
+
+			if (auto field = pst_declaration.dynamicCast<pst::Field>())
+				return { .initial_value = field.value()->getInit(),
+					     .name_position = field.value()->getName().unlock(ctx)->getStablePosition(),
+					     .position      = field.value()->getStablePosition() };
+
+			CORE_PANIC("A global is declared either as a variable or as a static field.");
+		}
+
 		static auto provide(Context& ctx, QKey symbol) -> PResult {
 			auto symbol_kind = kind(symbol);
 
@@ -23,9 +80,9 @@ namespace compiler::helios {
 			// stands for, except for the initial value. It shares the same symbol as for the
 			// original variable, to have the same mangling.
 			if (auto empty_variable
-			    = std::get_if<defgen::ReplEmptyVariable>(&getSymRef(symbol)->other)) {
+			    = getSymRef(symbol)->getGeneratedDataOpt<defgen::ReplEmptyVariable>()) {
 				const auto& original
-					= ctx.query<QueryHOUTGlobalData>(empty_variable->original_variable)
+					= ctx.query<QueryHOUTGlobalData>(empty_variable.value()->original_variable)
 				          ->valueOrThrow();
 				CORE_ASSERT(
 					original.data_type == HOUTGlobalDataType::Variable,
@@ -48,14 +105,18 @@ namespace compiler::helios {
 
 			CORE_ASSERT(
 				symbol_kind == SymbolKind::Const
-					|| (symbol_kind == SymbolKind::Variable && isGlobalVar(ctx, symbol)),
-				"QueryHOUTGlobalData expects a global const/variable symbol"
+					|| (symbol_kind == SymbolKind::Variable && isGlobalVar(ctx, symbol))
+					|| (symbol_kind == SymbolKind::Field && isStaticField(ctx, symbol)),
+				"QueryHOUTGlobalData expects a global const, a global variable or a static field"
 			);
 
+			// A static field is stored the same way a global variable is, as the only data that
+			// lives in the program instead of in an instance of its class.
 			auto data_type = symbol_kind == SymbolKind::Const ? HOUTGlobalDataType::Constant
 			                                                  : HOUTGlobalDataType::Variable;
 
-			const auto symbol_type = ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow();
+			const auto symbol_type
+				= ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow().getValueType();
 
 			auto maybe_pst_decl = maybeSymbolPst(symbol);
 			auto origin         = [&]() -> code::ElementOrigin {
@@ -78,23 +139,19 @@ namespace compiler::helios {
 						"in QueryHOUTGlobalData"
 					);
 
-					auto var_decl = stmt(ctx, symbol)->dynamicCast<pst::Variable>().value();
+					auto declaration = globalDeclarationOf(ctx, symbol);
 
 					auto get_initial_value = [&]() -> BoxOrCRef<code::Expr> {
-						if (auto maybe_initial_pst = var_decl->getValue()) {
-							auto initial_value_pst
-								= maybe_initial_pst.value().unlock(ctx)->getExpr();
+						if_opt_some(declaration.initial_value, initial_value_holder) {
+							auto initial_value_pst = initial_value_holder.unlock(ctx)->getExpr();
 							return getHoutOfExprWithExpectedType(
-									   ctx,
-									   initial_value_pst,
-									   symbol_type,
-									   var_decl->getName().unlock(ctx)->getStablePosition()
+									   ctx, initial_value_pst, symbol_type, declaration.name_position
 							)
 							    .valueOrThrow();
 						}
 
 						return defgen::getDefaultInitializerExpr(
-								   ctx, symbol_type, var_decl->getStablePosition()
+								   ctx, symbol_type, declaration.position
 						)
 						    .valueOrThrow();
 					};
@@ -135,6 +192,14 @@ namespace compiler::helios {
 
 		CRef<code::Expr> initial_value_expr
 			= v_get(global_data->value, HOUTGlobalVariable).initial_value.ref();
+
+		// A global that carries no information has no storage, so it has no address to move the
+		// value into. Only the initial value is evaluated, for its side effects.
+		// @TODO: #1956 we might want to change the above, but this code will probably stay as is.
+		// @TODO: #4261 such globals are dropped from modules in `mir_unit.cpp` together with their
+		// initializer, so these side effects only happen in scripts.
+		if (not global_data->type.getType().carriesInformation(ctx))
+			return initial_value_expr->clone();
 
 		auto move_in_symbol = moveInSymForType(ctx, global_data->type);
 		return s.call(

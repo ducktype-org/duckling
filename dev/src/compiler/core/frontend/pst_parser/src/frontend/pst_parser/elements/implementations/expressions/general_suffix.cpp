@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "../../hierarchy/expressions/general_suffix.hpp"
 
 #include "../../hierarchy/expressions/general_prefix.hpp"  // IWYU pragma: keep
@@ -27,7 +33,7 @@ namespace pst::expr {
 		i64 fwd            = 0;
 		i64 reduced_length = base::safeIntConv<i64>(length);
 		// Here this should include the prefix word operators in the future
-		PST_WHILE(fwd < length && state[fwd].isPrefixOperator()) fwd++;
+		PST_WHILE(fwd < length && isPrefixOperatorPart(state, fwd)) fwd++;
 		PST_WHILE(fwd < reduced_length && state[reduced_length - 1].isOperatorSymbol())
 		reduced_length--;
 		if (fwd == reduced_length) {}  // Error

@@ -1,17 +1,29 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include <query_framework/entry/query_entry_point.hpp>
 #include <query_framework/external/api.hpp>
 #include <query_framework/input_query/query_input.hpp>
 #include <query_framework/input_query/query_input_impl.hpp>
 #include <query_framework/internal/context_access.hpp>
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <query_framework/internal/query_graph/node_making.hpp>
 #include <query_framework/internal/query_graph/query_graph.hpp>
 #include <query_framework/internal/query_graph/query_state.hpp>
 #include <query_framework/module_flags/module_flags.hpp>
 #include <query_framework/query_int.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
+#include <ser/base/all.hpp>
+#include <ser/ser.hpp>
+#include <ser/std/all.hpp>
 #include <tester/tester.hpp>
 
+#include <cstddef>
 #include <set>
+#include <vector>
 
 // A side input the disk-cached query depends on, so it can be invalidated.
 struct KeyOf_DiskSideInput {
@@ -164,14 +176,21 @@ private:
 		ImplementationOf_DiskQuery::fake_disk.insert(orphan_hash);
 		ImplementationOf_DiskQuery::fake_disk.insert(live_hash);
 
-		// Build a previous graph holding all three nodes and install it.
-		auto prev_bytes = query::internal::QueryGraph::serializeReducedGraph(
+		// Build a previous graph holding all three nodes and install it. The serialized form is
+		// plain data, so it goes through `ser` and comes back as itself.
+		std::vector<std::byte> prev_bytes;
+		ser::orThrow(ser::write(
+			prev_bytes,
 			query::internal::QueryGraph::ReducedGraphData{
 				.nodes     = { orphan_node, live_node, plain_node },
 				.adjacency = { {}, {}, {} },
 			}
+		));
+		auto prev_graph = query::internal::QueryGraph::fromReducedGraphData(
+			ser::readOrPanicForce<query::internal::QueryGraph::ReducedGraphData>(prev_bytes)
 		);
-		state->setPreviousGraph(query::internal::QueryGraph::deserialize(prev_bytes));
+		ASSERT_TRUE(prev_graph.has_value());
+		state->setPreviousGraph(std::move(prev_graph).value());
 
 		state->cleanupOrphanedDiskCaches();
 

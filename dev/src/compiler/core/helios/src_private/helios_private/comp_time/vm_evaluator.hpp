@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include <ctv/ctv.hpp>
@@ -13,7 +19,9 @@ namespace compiler::helios {
 		enum class Kind {
 			VmInitializationFailed,
 			CodeLoadFailed,
+			QueryContextInitFailed,
 			ArgConversionFailed,
+			ArgFreeFailed,
 			FunctionRunFailed,
 			VmJoinFailed,
 			GetExitValueFailed,
@@ -46,7 +54,7 @@ namespace compiler::helios {
 		const std::string&                        func_name,
 		const lir::LIRUnit&                       lir_unit,
 		const std::vector<ctv::CompileTimeValue>& args,
-		const tsh::SymbolType<>&                  return_type
+		const tsh::ValueType<>&                   return_type
 	);
 
 }

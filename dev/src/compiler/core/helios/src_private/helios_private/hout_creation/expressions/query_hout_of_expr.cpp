@@ -1,8 +1,13 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "query_hout_of_expr.hpp"
 
 #include "coercions/coercions.hpp"
 #include "coercions/errors.hpp"
-#include "function_calls/call_processing.hpp"
 #include "hout_of_subexpr.hpp"
 #include "numeric_literals.hpp"
 
@@ -10,28 +15,33 @@
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/format_string_sub_elements/format_sub_expression.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/format_string_sub_elements/format_sub_string.hpp>
-#include <frontend/pst_parser/pst_expr_visitor.hpp>
+#include <frontend/pst_parser/visitors/pst_expr_visitor.hpp>
 #include <helios/attributes/builtins.hpp>
 #include <helios/hout/elements/expr.hpp>
 #include <helios/queries/function_queries.hpp>
 #include <helios/symbols/lang_primitives.hpp>
 #include <helios/tsh/queries.hpp>
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/queries/types.hpp>
+#include <helios/tsh/value_category.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/errors/dia_interactive_elements.hpp>
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/hout_creation/desugaring/match.hpp>
-#include <helios_private/hout_creation/expressions/builtin_operators.hpp>
 #include <helios_private/hout_creation/expressions/casts.hpp>
 #include <helios_private/hout_creation/expressions/chain_expr.hpp>
+#include <helios_private/hout_creation/expressions/operators.hpp>
+#include <helios_private/hout_creation/hout_stmt_compilation.hpp>
 #include <helios_private/hout_creation/shorthands/shorthands.hpp>
 #include <helios_private/lookup/interface.hpp>
+#include <helios_private/pst_layer/unlock_or_fail.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
+#include <base/extend_cpp/variant_match.hpp>
 #include <base/extend_cpp/vector_utils.hpp>
 #include <base/pointers/box.hpp>
 
@@ -116,27 +126,39 @@ namespace compiler::helios::code {
 		 * This flattens PST `a | b | c` expression (only if there are no parenthesis).
 		 */
 		std::vector<pst::AccessLocked<pst::ExprElement>> getVariantSubExprs(
-			query::Context& ctx, pst::AccessLocked<pst::expr::BinaryOperator> expr
+			query::Context& ctx, pst::Access<pst::expr::BinaryOperator> expr
 		) {
 			CORE_ASSERT(
-				expr.unlock(ctx)->getOperator().unlock(ctx)->unwrap()
-					== lang_def::NamedOperator::Pipe,
+				expr->getOperator().unlock(ctx)->unwrap() == lang_def::NamedOperator::Pipe,
 				"Not a variant operator"
 			);
 			std::vector<pst::AccessLocked<pst::ExprElement>> sub_exprs;
-			getVariantSubExprsInPlace(ctx, expr.unlock(ctx)->getLeftOperand(), sub_exprs);
-			getVariantSubExprsInPlace(ctx, expr.unlock(ctx)->getRightOperand(), sub_exprs);
+			getVariantSubExprsInPlace(ctx, expr->getLeftOperand(), sub_exprs);
+			getVariantSubExprsInPlace(ctx, expr->getRightOperand(), sub_exprs);
 			return sub_exprs;
 		}
 
-		void filterFunctionsByOperatoriness(
-			query::Context&                              ctx,
-			std::vector<SymID>&                          function_syms,
-			const HOUTFunctionDeclaration::Operatoriness opiness
+		/**
+		 * @brief Extracts the parameter type expressions of a function type from its PST
+		 * parameters expression. A round group is the list of parameters (`()` has none, `(a)`
+		 * has `a`, `(a, b)` has `a` and `b`), anything else is the only parameter.
+		 */
+		std::vector<pst::AccessLocked<pst::ExprElement>> getFunctionTypeParameterExprs(
+			query::Context& ctx, pst::AccessLocked<pst::ExprElement> expr
 		) {
-			base::filterVectorInPlace(function_syms, [&](const SymID& sym) {
-				return ctx.query<QueryDeclOfFun>(sym)->valueOrThrow().operatoriness == opiness;
-			});
+			const auto unlocked = expr.unlock(ctx);
+			if (unlocked.dynamicCast<pst::expr::UnitExpr>()) return {};
+			auto round = unlocked.dynamicCast<pst::expr::RoundExpr>();
+			if (!round.has_value()) return { expr };
+
+			const auto inner = round.value()->getInner();
+			auto       comma = inner.unlock(ctx).dynamicCast<pst::expr::Comma>();
+			if (!comma.has_value()) return { inner };
+
+			std::vector<pst::AccessLocked<pst::ExprElement>> parameters;
+			for (auto parameter: comma.value()->getExpressions())
+				parameters.emplace_back(parameter);
+			return parameters;
 		}
 
 		/**
@@ -156,17 +178,28 @@ namespace compiler::helios::code {
 				node = makeBox<LiteralUnitExpr>(ctx, pstOrigin(elem));
 			}
 
-			void visitExprNumericValue(pst::Access<pst::expr::ExprNumericValue> stmt) override {
-				auto parsed_numeric_value = fromExprNumericValue(ctx, stmt);
+			/**
+			 * @brief Creates the numeric @p literal, which may be negative if @p sign says so.
+			 * For a negative literal, @p origin and @p position also cover the `-`.
+			 */
+			void createNumericLiteral(
+				pst::Access<pst::expr::ExprNumericValue> literal,
+				const ElementOrigin&                     origin,
+				const dia::StablePosition&               position,
+				const LiteralSign                        sign
+			) {
+				auto parsed_numeric_value = fromExprNumericValue(ctx, literal, position, sign);
 
-				if (parsed_numeric_value.has_value()) {
-					node = makeBox<LiteralNumericExpr>(
-						ctx, pstOrigin(stmt), parsed_numeric_value.value()
-					);
-				} else {
-					// Error was logged in fromExprNumericValue.
-					return;
-				}
+				// Error was logged in fromExprNumericValue.
+				if (not parsed_numeric_value.has_value()) return;
+
+				node = makeBox<LiteralNumericExpr>(ctx, origin, parsed_numeric_value.value());
+			}
+
+			void visitExprNumericValue(pst::Access<pst::expr::ExprNumericValue> stmt) override {
+				createNumericLiteral(
+					stmt, pstOrigin(stmt), stmt->getStablePosition(), LiteralSign::Positive
+				);
 			}
 
 			void visitExprCharValue(pst::Access<pst::expr::ExprCharValue> stmt) override {
@@ -178,15 +211,11 @@ namespace compiler::helios::code {
 							node
 								= makeBox<LiteralCharExpr>(ctx, pstOrigin(stmt), result.value.at(0));
 						} else {
-							ctx.logInt(
-								makeBox<InvalidCharacterLiteralError>(stmt->getStablePosition())
-							);
+							ctx.log<InvalidCharacterLiteralError>(stmt->getStablePosition());
 						}
 					}
 					opt_err(error) {
-						ctx.logInt(makeBox<UnknownEscapeSequenceError>(
-							stmt->getStablePosition(), error.value
-						));
+						ctx.log<UnknownEscapeSequenceError>(stmt->getStablePosition(), error.value);
 					}
 				}
 			}
@@ -201,9 +230,7 @@ namespace compiler::helios::code {
 						);
 					}
 					opt_err(error) {
-						ctx.logInt(makeBox<UnknownEscapeSequenceError>(
-							stmt->getStablePosition(), error.value
-						));
+						ctx.log<UnknownEscapeSequenceError>(stmt->getStablePosition(), error.value);
 					}
 				}
 			}
@@ -234,16 +261,17 @@ namespace compiler::helios::code {
 								next_string = s.litStrObj(base::StrID(result.value));
 							}
 							opt_err(error) {
-								ctx.logInt(makeBox<UnknownEscapeSequenceError>(
+								ctx.log<UnknownEscapeSequenceError>(
 									stmt->getStablePosition(), error.value
-								));
+								);
 							}
 						}
 					} else if (const auto sub_expr = sub.dynamicCast<pst::FormatSubExpression>()) {
 						// - If it's an expression, use its toString() method
 						// - - Parse sub expression and gather data
 						auto sub_expr_hout_qresult = subExprFromPST(
-							ctx, sub_expr.value()->getExpr().unlock(ctx)->getExpr()
+							ctx,
+							unlockOrFail(ctx, sub_expr.value()->getExpr().unlock(ctx)->getExpr())
 						);
 						if (sub_expr_hout_qresult.hasFailed()) {
 							failed = true;
@@ -303,115 +331,17 @@ namespace compiler::helios::code {
 				node = std::move(result_expr);
 			}
 
-			static bool isNumericType(const tsh::AbstractType type) {
-				return type.getKind() == tsh::Kind::Integral or type.getKind() == tsh::Kind::Float;
-			}
-
-			static bool isNumericOperator(const lexer::Operator op) {
-				// Only operators which allow their arguments to undergo numeric promotion.
-				static const std::set<std::string> numeric_ops
-					= { "+", "-", "*", "/", "%", "**", "<", "<=", ">", ">=", "==", "!=" };
-				return numeric_ops.contains(op.str());
-			}
-
-			/**
-			 * @brief Finds the appropriate unary operator to call and constructs the corresponding
-			 * HOUT expression. Consumes the provided argument expression.
-			 * Some cases, such as the ampersand and asterisk for references are not handled here.
-			 * Perhaps they will be moved here later.
-			 * @param op The operator
-			 * @param inner The precomputed argument
-			 * @param scope The scope in which the operator call happens
-			 * @param operatoriness Whether the operator is prefix or suffix
-			 */
-			[[nodiscard]]
-			Box<Expr> resolveUnaryOperator(
-				const pst::Access<pst::OperatorWrapper>      op,
-				Box<Expr>                                    inner,
-				const ScopeID                                scope,
-				const HOUTFunctionDeclaration::Operatoriness operatoriness
-			) const {
-				CORE_ASSERT(
-					operatoriness == HOUTFunctionDeclaration::Operatoriness::Prefix
-						|| operatoriness == HOUTFunctionDeclaration::Operatoriness::Suffix,
-					"resolveUnaryOperator should only filter for prefix or suffix operators"
-				);
-				// Unary operator resolution happens in two steps:
-				// 1. If the argument is numeric (integral or float) and the operator is a built-in
-				//    numeric operator, we perform any needed coercion and emit a UnaryOperatorExpr.
-				// 2. Otherwise, we perform "regular" lookup. This includes lookups in two places:
-				//    a. The calling scope (a user can define a standalone function named `+`).
-				//    b. The type of the only argument (for an operator method).
-				// Next, we perform typical overload resolution.
-
-				// Step 1. — special path for numeric promotions
-				if (isNumericType(inner->expression_type.getType())
-				    && isNumericOperator(op->unwrap())) {
-					auto numeric_builtin_opt
-						= findNumericUnaryBuiltin(ctx, op->unwrap(), inner.ref());
-					auto new_origin
-						= operatoriness == HOUTFunctionDeclaration::Operatoriness::Prefix
-					        ? elementOriginOrdered(pstOrigin(op), inner->origin)
-					        : elementOriginOrdered(inner->origin, pstOrigin(op));
-
-					if_opt_some(numeric_builtin_opt, numeric_builtin) {
-						auto [operation, coercion] = numeric_builtin;
-						auto coerced_inner         = coercion.coerce(ctx, std::move(inner));
-						return makeBox<UnaryOperatorExpr>(
-							ctx, new_origin, operation, std::move(coerced_inner)
-						);
-					}
-				}
-
-				// Step 2. — Regular lookup and overload resolution
-				const auto lookup_result
-					= HInterface::ofScopeWithParents(scope).lookup(ctx, op->unwrap().value);
-				// @TODO: #1412 fix dealias
-				auto all_candidates = lookup_result->valueOrThrow().leaves;
-				for (const auto [builtin_operator_sym, _]:
-				     *ctx.query<QueryRegularBuiltinOperatorSymbols>({})) {
-					if (name(builtin_operator_sym) == op->unwrap().value)
-						all_candidates.push_back(builtin_operator_sym);
-				}
-				filterFunctionsByOperatoriness(ctx, all_candidates, operatoriness);
-
-				// Step 2b. — If nothing was found in the calling scope or among builtins, fall
-				// back to an operator method declared on the operand's own type.
-				// @TODO: #3133 This should be unified.
-				if (all_candidates.empty()) {
-					const auto inner_type = inner->expression_type.getType();
-					const auto method_lookup_result
-						= HInterface::ofTypeInstance(inner_type).lookup(ctx, op->unwrap().value);
-					auto method_candidates = method_lookup_result->valueOrThrow().leaves;
-					filterFunctionsByOperatoriness(ctx, method_candidates, operatoriness);
-					if (!method_candidates.empty()) {
-						auto self_expr = Shorthand{ ctx }.prepToPassSelf(std::move(inner));
-						return processUnaryOperatorCall(
-								   ctx,
-								   method_candidates,
-								   std::move(self_expr),
-								   pstOrigin(op),
-								   operatoriness
-						)
-						    .valueOrThrow();
-					}
-				}
-
-				return processUnaryOperatorCall(
-						   ctx, all_candidates, std::move(inner), pstOrigin(op), operatoriness
-				)
-				    .valueOrThrow();
-			}
-
 			void visitSuffixOperator(pst::Access<pst::expr::SuffixOperator> stmt) override {
-				const auto op    = stmt->getOperator().unlock(ctx);
-				auto       inner = subExprFromPST(ctx, stmt->getExpr()).valueOrThrow();
+				const auto op = stmt->getOperator().unlock(ctx);
+				auto inner = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getExpr())).valueOrThrow();
 				// If necessary, this is the place to handle any particularly tricky cases.
 				// Currently, there are none.
 
 				// After the tricky cases have been handled, execute standard procedures.
 				node = resolveUnaryOperator(
-					op,
+					ctx,
+					op->unwrap(),
+					pstOrigin(op),
 					std::move(inner),
 					ctx.query<QueryPrimaryCodeScopeFor>({ stmt }),
 					HOUTFunctionDeclaration::Operatoriness::Suffix
@@ -419,9 +349,36 @@ namespace compiler::helios::code {
 			}
 
 			void visitPrefixOperator(pst::Access<pst::expr::PrefixOperator> stmt) override {
-				const auto op         = stmt->getOperator().unlock(ctx);
-				auto       inner      = subExprFromPST(ctx, stmt->getExpr()).valueOrThrow();
-				auto       inner_type = inner->expression_type.getSymbolType();
+				const auto op = stmt->getOperator().unlock(ctx);
+
+				if (op->unwrap() == lang_def::keywordToStr(lang_def::Keyword::FunPtr)) {
+					ctx.log<dia::PlaceholderError>(
+						"`funptr` must be followed by `-> <result type>`, for example "
+						"`funptr(i64) -> ()`.",
+						stmt->getStablePosition()
+					);
+					return;
+				}
+
+				// A `-` before a numeric literal is a part of the literal. If not for that values
+				// like `-128i8` couldn't be parsed since `128` does not fit into `i8` (same for
+				// other INT_MIN flavours).
+				if (op->unwrap() == lang_def::NamedOperator::Minus) {
+					const auto literal
+						= stmt->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprNumericValue>();
+					if (literal.has_value() && canBeNegative(literal.value())) {
+						createNumericLiteral(
+							literal.value(),
+							pstOrigin(stmt),
+							stmt->getStablePosition(),
+							LiteralSign::Negative
+						);
+						return;
+					}
+				}
+
+				auto inner = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getExpr())).valueOrThrow();
+				auto inner_type = inner->expression_type.getValueType();
 
 				// Handle taking references
 				if (op->unwrap() == lang_def::NamedOperator::Ampersand) {
@@ -429,21 +386,40 @@ namespace compiler::helios::code {
 					// This is a temporary check to prevent us from taking reference of types that
 					// do not carry information.
 					if (not inner_type.getType().carriesInformation(ctx)) {
-						ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
+						ctx.log<dia::NotYetImplementedCodeError>(
 							"Taking reference of type that does not carry information is not "
 							"supported yet.",
 							stmt->getStablePosition()
-						));
+						);
 						return;  // failed
 					}
 					// @TODO: #3109 Take `unique`/`leaking` specifiers into consideration.
 					if (not inner->expression_type.getValueCategory().addressable()) {
-						ctx.logInt(makeBox<dia::PlaceholderError>(
-							"Tried to reference a temporary", stmt->getStablePosition()
-						));
+						// E.g. `&words.at(0)`: `at` already returns a `ref`, which is passed on
+						// as it is.
+						const bool is_reference
+							= inner_type.getRefKind() != tsh::ReferenceKind::Direct;
+						ctx.log<dia::PlaceholderError>(
+							"Tried to reference a temporary",
+							stmt->getStablePosition(),
+							is_reference ? base::strConcat(
+											   "The value is a `",
+											   inner_type.sourceTypeName(ctx),
+											   "` already, so it can be passed without the `&`."
+										   )
+										 : ""
+						);
 						return;
 					}
 					node = makeBox<RefOfExpr>(ctx, pstOrigin(stmt), std::move(inner));
+					return;
+				}
+
+				if (op->unwrap() == lang_def::NamedOperator::QuestionMark
+				    and inner_type.getType().getKind() == tsh::Kind::Meta) {
+					node = makeBox<OptionalTypeConstructorExpr>(
+						ctx, pstOrigin(stmt), std::move(inner)
+					);
 					return;
 				}
 
@@ -454,17 +430,17 @@ namespace compiler::helios::code {
 					// This is a temporary check to prevent us from taking the address of types that
 					// do not carry information.
 					if (not inner_type.getType().carriesInformation(ctx)) {
-						ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
+						ctx.log<dia::NotYetImplementedCodeError>(
 							"Taking a pointer to a type that does not carry information is not "
 							"supported yet.",
 							stmt->getStablePosition()
-						));
+						);
 						return;  // failed
 					}
 					if (not inner->expression_type.getValueCategory().addressable()) {
-						ctx.logInt(makeBox<dia::PlaceholderError>(
+						ctx.log<dia::PlaceholderError>(
 							"Tried to take a pointer to a temporary", stmt->getStablePosition()
-						));
+						);
 						return;
 					}
 					node = makeBox<PtrOfExpr>(ctx, pstOrigin(stmt), std::move(inner));
@@ -473,10 +449,11 @@ namespace compiler::helios::code {
 
 				// Handle dereferencing
 				if (op->unwrap() == lang_def::NamedOperator::Multiply) {
-					if (not tsh::isPointerKind(inner_type.getType().getKind())) {
-						ctx.logInt(makeBox<dia::PlaceholderError>(
-							"Tried to dereference a non-pointer type", stmt->getStablePosition()
-						));
+					if (not(tsh::isPointerKind(inner_type.getType().getKind())
+					        or inner_type.getRefKind() != tsh::ReferenceKind::Direct)) {
+						ctx.log<dia::PlaceholderError>(
+							"Tried to dereference an invalid type", stmt->getStablePosition()
+						);
 						return;
 					}
 					node = makeBox<DerefExpr>(ctx, pstOrigin(stmt), std::move(inner));
@@ -486,30 +463,38 @@ namespace compiler::helios::code {
 				if (op->unwrap() == lang_def::keywordToStr(lang_def::Keyword::Move)) {
 					// `move x` is only valid on an owned lvalue (a local variable).
 					if (not inner->expression_type.getValueCategory().isMovableFrom()) {
-						ctx.logInt(makeBox<dia::PlaceholderError>(
+						ctx.log<dia::PlaceholderError>(
 							"`move` can only be applied to an owned local variable.",
 							stmt->getStablePosition()
-						));
+						);
 						return;
 					}
+
+					if (inner->expression_type.getValueCategory().getCategory()
+					    == tsh::PrimaryCategory::Temporary) {
+						// The move is not needed, and should be discouraged.
+						ctx.log<dia::PlaceholderError>(
+							"A temporary is moved out of implicitly, `move` is not needed here.",
+							stmt->getStablePosition()
+						);
+						return;
+					}
+
 					node = makeBox<MoveExpr>(ctx, pstOrigin(stmt), std::move(inner));
 					return;
 				}
 
 				// Box creation
 				if (op->unwrap() == lang_def::keywordToStr(lang_def::Keyword::New)) {
-					const auto origin = inner->origin.generatedFrom();
-					const auto direct_type
-						= inner->expression_type.getSymbolType().withReferenceKind(
-							tsh::ReferenceKind::Direct
-						);
+					const auto origin      = inner->origin.generatedFrom();
+					const auto direct_type = inner->expression_type.getValueType().toDirect();
 
-					auto value = coerceFromBox(
+					auto value = coercions::coerceFromBox(
 						ctx, std::move(inner), direct_type, stmt->getStablePosition(), {}
 					);
 
-					if (value.has_value())
-						node = makeBoxAllocCall(ctx, origin, std::move(value.value()));
+					if (value.hasValue())
+						node = makeBoxAllocCall(ctx, origin, std::move(value.valueOrPanic()));
 					return;
 				}
 
@@ -522,19 +507,19 @@ namespace compiler::helios::code {
 					// copy: ref T -> T
 					// copy: box T -> T
 					const bool is_indirect = inner_type.getRefKind() != tsh::ReferenceKind::Direct;
-					const tsh::SymbolType<> copied_type
-						= is_indirect ? inner_type.getPointeeSymbolType() : inner_type;
+					const tsh::ValueType<> copied_type
+						= is_indirect ? inner_type.getPointeeValueType() : inner_type;
 
 					if (copied_type.isTriviallyCopyable(ctx)) {
-						ctx.logInt(makeBox<dia::PlaceholderWarning>(
+						ctx.log<dia::PlaceholderWarning>(
 							base::strConcat(
 								"Type `",
-								copied_type.toString(),
+								copied_type.sourceTypeName(ctx),
 								"` is trivially copyable. No need to use the explicit `copy` "
 								"keyword."
 							),
 							stmt->getStablePosition()
-						));
+						);
 						// Trivially copyable, so we just deref.
 						if (is_indirect)
 							node = s.deref(std::move(inner));
@@ -543,10 +528,12 @@ namespace compiler::helios::code {
 						return;
 					}
 					if (not copied_type.getType().isCopyable(ctx)) {
-						ctx.logInt(makeBox<dia::PlaceholderError>(
-							base::strConcat("Type `", copied_type.toString(), "` cannot be copied."),
+						ctx.log<dia::PlaceholderError>(
+							base::strConcat(
+								"Type `", copied_type.sourceTypeName(ctx), "` cannot be copied."
+							),
 							stmt->getStablePosition()
-						));
+						);
 						return;
 					}
 
@@ -558,9 +545,9 @@ namespace compiler::helios::code {
 						"Tried to call a copy constructor of a type which shouldn't need one"
 					);
 
-					// The copy constructor takes a `const ref` and returns a direct value. `refOf`
-					// turns every type into a reference (including ref/box because of reference
-					// kind collapsing).
+					// The copy constructor takes a read-only `ref` and returns a direct value.
+					// `refOf` turns every type into a reference (including ref/box because of
+					// reference kind collapsing).
 					node = s.call(
 						s.ident(defgen::copyConstructorSymForType(ctx, abstract_type)),
 						s.refOf(std::move(inner))
@@ -568,20 +555,22 @@ namespace compiler::helios::code {
 					return;
 				}
 
-				// `copyof x` copies `x` while keeping its full symbol type (including reference kind).
+				// `copyof x` copies `x` while keeping its full ValueType (including reference kind).
 				if (op->unwrap() == lang_def::keywordToStr(lang_def::Keyword::Copyof)) {
 					const Shorthand s{ ctx };
 
 					// copyof: T -> T
 					// copyof: ref T -> ref T
 					// copyof: box T -> box T
-					// `SymbolType::isCopyable` answers this for the value as a whole: a `ref` is
+					// `ValueType::isCopyable` answers this for the value as a whole: a `ref` is
 					// always copyable (the reference is copied), while a `box` follows its pointee.
 					if (not inner_type.isCopyable(ctx)) {
-						ctx.logInt(makeBox<dia::PlaceholderError>(
-							base::strConcat("Type `", inner_type.toString(), "` cannot be copied."),
+						ctx.log<dia::PlaceholderError>(
+							base::strConcat(
+								"Type `", inner_type.sourceTypeName(ctx), "` cannot be copied."
+							),
 							stmt->getStablePosition()
-						));
+						);
 						return;
 					}
 
@@ -591,99 +580,19 @@ namespace compiler::helios::code {
 
 				// After the tricky cases have been handled, execute standard procedures.
 				node = resolveUnaryOperator(
-					op,
+					ctx,
+					op->unwrap(),
+					pstOrigin(op),
 					std::move(inner),
 					ctx.query<QueryPrimaryCodeScopeFor>({ stmt }),
 					HOUTFunctionDeclaration::Operatoriness::Prefix
 				);
 			}
 
-			/**
-			 * @brief Finds the appropriate binary operator to call and constructs the corresponding
-			 * HOUT expression. Consumes the provided expressions of the arguments.
-			 * Currently used for all operators other than `As` (type cast) and `Pipe` (variant type
-			 * construction). Perhaps they will be moved here later.
-			 * @param op The operator
-			 * @param lhs The precomputed left-hand side argument
-			 * @param rhs The precomputed right-hand side argument
-			 * @param scope The scope in which the operator call happens
-			 */
-			[[nodiscard]]
-			Box<Expr> resolveBinaryOperator(
-				pst::Access<pst::OperatorWrapper> op, Box<Expr> lhs, Box<Expr> rhs, ScopeID scope
-			) const {
-				const auto lhs_type = lhs->expression_type.getSymbolType();
-				const auto rhs_type = rhs->expression_type.getSymbolType();
-				Shorthand  s{ ctx };
-
-				// Binary operator resolution now happens in two steps:
-				// 1. If the arguments are both numeric (integral or float) and the operator is a
-				// built-in arithmetic operator, we look for promotions from left to right and from
-				// right to left, and then use the built-in operator on the promoted-to type.
-				// 2. Otherwise, we perform "regular" lookup. This includes lookups in two places:
-				//    a. The calling scope (a user can define a standalone function named `+`).
-				//    b. The type of the left-hand side argument (for an operator method).
-				// Next, we perform typical overload resolution.
-
-				// Step 1. — special path for numeric promotions
-				if (isNumericType(lhs_type.getType()) && isNumericType(rhs_type.getType())
-				    && isNumericOperator(op->unwrap())) {
-					auto numeric_builtin_opt
-						= findNumericBinaryBuiltin(ctx, op->unwrap(), lhs.ref(), rhs.ref());
-					auto new_origin = elementOriginOrdered(lhs->origin, rhs->origin);
-
-					if_opt_some(numeric_builtin_opt, numeric_builtin) {
-						auto [operation, lhs_coercion, rhs_coercion] = numeric_builtin;
-						auto coerced_lhs = lhs_coercion.coerce(ctx, std::move(lhs));
-						auto coerced_rhs = rhs_coercion.coerce(ctx, std::move(rhs));
-						return makeBox<BinaryOperatorExpr>(
-							ctx, new_origin, operation, std::move(coerced_lhs), std::move(coerced_rhs)
-						);
-					}
-				}
-
-				// Step 2. — Regular lookup and overload resolution
-				const auto lookup_result
-					= HInterface::ofScopeWithParents(scope).lookup(ctx, op->unwrap().value);
-				// @TODO: #1412 fix dealias
-				auto all_candidates = lookup_result->valueOrThrow().leaves;
-				for (const auto [builtin_operator_sym, _]:
-				     *ctx.query<QueryRegularBuiltinOperatorSymbols>({})) {
-					if (name(builtin_operator_sym) == op->unwrap().value)
-						all_candidates.push_back(builtin_operator_sym);
-				}
-				filterFunctionsByOperatoriness(
-					ctx, all_candidates, HOUTFunctionDeclaration::Operatoriness::Infix
-				);
-
-				// Step 2b. — if nothing was found in the calling scope or among builtins, fall
-				// back to an operator method declared on the left-hand side's own type.
-				// @TODO: #3133 This should be unified.
-				if (all_candidates.empty()) {
-					const auto lhs_abstract_type    = lhs_type.getType();
-					const auto method_lookup_result = HInterface::ofTypeInstance(lhs_abstract_type)
-					                                      .lookup(ctx, op->unwrap().value);
-					auto method_candidates = method_lookup_result->valueOrThrow().leaves;
-					filterFunctionsByOperatoriness(
-						ctx, method_candidates, HOUTFunctionDeclaration::Operatoriness::Infix
-					);
-					if (!method_candidates.empty()) {
-						auto self_expr = s.prepToPassSelf(std::move(lhs));
-						return processBinaryOperatorCall(
-								   ctx,
-								   method_candidates,
-								   std::move(self_expr),
-								   std::move(rhs),
-								   pstOrigin(op)
-						)
-						    .valueOrThrow();
-					}
-				}
-
-				return processBinaryOperatorCall(
-						   ctx, all_candidates, std::move(lhs), std::move(rhs), pstOrigin(op)
-				)
-				    .valueOrThrow();
+			void visitBlockExpr(pst::Access<pst::expr::BlockExpr> stmt) override {
+				auto compiled = compileBlockExpr(ctx, stmt);
+				if (compiled.hasFailed()) return;
+				node = std::move(compiled).valueOrThrow();
 			}
 
 			void visitMatchExpr(pst::Access<pst::expr::MatchExpr> stmt) override {
@@ -695,36 +604,37 @@ namespace compiler::helios::code {
 			void visitBinaryOperator(pst::Access<pst::expr::BinaryOperator> stmt) override {
 				// Handle explicit type conversions
 				const auto op = stmt->getOperator().unlock(ctx);
+				if (op->unwrap() == lang_def::NamedOperator::SingleArrow) {
+					createFunctionType(stmt);
+					return;
+				}
 				if (op->unwrap() == lang_def::NamedOperator::As) {
-					auto value_expr  = subExprFromPST(ctx, stmt->getLeftOperand()).valueOrThrow();
-					auto type_ctv    = getTypeCTVFromPST(ctx, stmt->getRightOperand());
-					auto symbol_type = type_ctv.valueOrThrow().get<tsh::SymbolType<>>().value();
+					auto value_expr = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getLeftOperand()))
+					                      .valueOrThrow();
+					auto type_ctv   = getTypeCTVFromPST(ctx, stmt->getRightOperand());
+					auto value_type = type_ctv.valueOrThrow().get<tsh::ValueType<>>().value();
 
-					node = castAs(ctx, std::move(value_expr), symbol_type, stmt);
+					node = castAs(ctx, std::move(value_expr), value_type, stmt);
 					return;
 				}
 
+				auto lhs_res = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getLeftOperand()));
+				if (lhs_res.hasFailed()) return;
+				auto lhs = std::move(lhs_res).valueOrThrow();
+
 				// Handle variant type construction
-				if (op->unwrap() == lang_def::NamedOperator::Pipe) {
+				if (op->unwrap() == lang_def::NamedOperator::Pipe
+				    && lhs->expression_type.getType().getKind() == tsh::Kind::Meta) {
 					auto                   sub_exprs = getVariantSubExprs(ctx, stmt);
 					std::vector<Box<Expr>> all_subtypes;
 
-					// Expect all subexpressions in variant constructor to be Meta types or try to
-					// lift them if they aren't.
-					const auto meta_type = tsh::SymbolType<>{
-						tsh::getMetaType(),
-						tsh::ReferenceKind::Direct,
-						tsh::Mutability::Mutable,
-					};
+					const auto meta_type = tsh::ValueType<>::direct(tsh::getMetaType());
 
 					for (auto sub_expr: sub_exprs) {
 						auto sub_expr_hout = subExprFromPSTWithType(
-							ctx, sub_expr, meta_type, op->getStablePosition()
+							ctx, unlockOrFail(ctx, sub_expr), meta_type, op->getStablePosition()
 						);
-						if (sub_expr_hout.hasFailed()) {
-							// Error has occurred.
-							return;
-						}
+						if (sub_expr_hout.hasFailed()) return;
 						all_subtypes.emplace_back(std::move(sub_expr_hout).valueOrThrow());
 					}
 					node = makeBox<VariantTypeConstructorExpr>(
@@ -733,20 +643,60 @@ namespace compiler::helios::code {
 					return;
 				}
 
-				// Default case (typical operators, built-in or user-defined)
-				auto lhs_res = subExprFromPST(ctx, stmt->getLeftOperand());
-				auto rhs_res = subExprFromPST(ctx, stmt->getRightOperand());
-
-				auto lhs = std::move(lhs_res).valueOrThrow();
+				auto rhs_res = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getRightOperand()));
+				if (rhs_res.hasFailed()) return;
 				auto rhs = std::move(rhs_res).valueOrThrow();
 
 				node = resolveBinaryOperator(
-					op, std::move(lhs), std::move(rhs), ctx.query<QueryPrimaryCodeScopeFor>({ stmt })
+					ctx,
+					op->unwrap(),
+					pstOrigin(op),
+					std::move(lhs),
+					std::move(rhs),
+					ctx.query<QueryPrimaryCodeScopeFor>({ stmt })
 				);
 			}
 
 			void visitChainExpr(pst::Access<pst::expr::ChainExpr> chain_expr) override {
 				node = fromChainExpr(ctx, chain_expr).valueOrThrow();
+			}
+
+			/**
+			 * @brief Creates the function type `<parameters> -> <result>` of @p arrow. It is a raw
+			 * function when the parameters are prefixed with `funptr`, otherwise a closure.
+			 */
+			void createFunctionType(pst::Access<pst::expr::BinaryOperator> arrow) {
+				auto parameters_expr = arrow->getLeftOperand();
+				auto kind            = tsh::FunctionKind::Closure;
+
+				if (auto prefix
+				    = parameters_expr.unlock(ctx).dynamicCast<pst::expr::PrefixOperator>();
+				    prefix.has_value()
+				    && prefix.value()->getOperator().unlock(ctx)->unwrap()
+				           == lang_def::keywordToStr(lang_def::Keyword::FunPtr)) {
+					parameters_expr = prefix.value()->getExpr();
+					kind            = tsh::FunctionKind::Raw;
+				}
+
+				const ElementOrigin origin    = pstOrigin(arrow);
+				const auto          meta_type = tsh::ValueType<>::direct(tsh::getMetaType());
+
+				std::vector<Box<Expr>> parameters;
+				for (auto parameter: getFunctionTypeParameterExprs(ctx, parameters_expr)) {
+					auto parameter_hout
+						= subExprFromPSTWithType(ctx, unlockOrFail(ctx, parameter), meta_type);
+					if (parameter_hout.hasFailed()) return;
+					parameters.emplace_back(std::move(parameter_hout).valueOrThrow());
+				}
+
+				auto result = subExprFromPSTWithType(
+					ctx, unlockOrFail(ctx, arrow->getRightOperand()), meta_type
+				);
+				if (result.hasFailed()) return;
+
+				node = makeBox<FunctionTypeExpr>(
+					ctx, origin, std::move(parameters), std::move(result).valueOrThrow(), kind
+				);
 			}
 
 			void visitRoundExpr(pst::Access<pst::expr::RoundExpr> round_expr) override {
@@ -785,6 +735,10 @@ namespace compiler::helios::code {
 
 				case pst::Keyword::Type:
 					node = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getMetaType());
+					break;
+
+				case pst::Keyword::Void:
+					node = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getVoidType());
 					break;
 
 				case pst::Keyword::i128:
@@ -860,22 +814,10 @@ namespace compiler::helios::code {
 					node
 						= makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 16));
 					break;
-				case pst::Keyword::Self: {
-					auto scope = ctx.query<QueryPrimaryCodeScopeFor>({ stmt });
-
-					const auto& sym_list = HInterface::ofScopeWithParents(scope).lookupExpectUnique(
-						stmt->getStablePosition(), ctx, base::StrID("self")
-					);
-
-					node = makeBox<IdentifierExpr>(
-						ctx, pstOrigin(stmt), sym_list.valueOrThrow().back()
-					);
-					break;
-				}
 				default:
-					ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
+					ctx.log<dia::NotYetImplementedCodeError>(
 						"Keyword not yet handled.", stmt->getStablePosition()
-					));
+					);
 					return;  // failed
 				}
 			}
@@ -883,7 +825,7 @@ namespace compiler::helios::code {
 			void visitComma(pst::Access<pst::expr::Comma> stmt) override {
 				std::vector<Box<Expr>> expressions;
 				for (auto ex: stmt->getExpressions()) {
-					auto res = subExprFromPST(ctx, ex);
+					auto res = subExprFromPST(ctx, unlockOrFail(ctx, ex));
 					if (res.hasFailed()) {
 						// Error has occurred.
 						return;
@@ -893,11 +835,37 @@ namespace compiler::helios::code {
 				node = makeBox<TupleExpr>(ctx, pstOrigin(stmt), std::move(expressions));
 			}
 
+			/**
+			 * @brief Compiles `if const condition then if_true else if_false`, evaluating the
+			 * condition at compile time and compiling only the taken branch.
+			 *
+			 * The branch that is not taken is never lowered to HOUT, so it may contain code that
+			 * would not compile for the current instantiation.
+			 */
+			void compileConstTernary(pst::Access<pst::expr::Ternary> stmt) {
+				auto condition = unlockOrFail(ctx, stmt->getCondition());
+				auto taken     = getBoolCTVFromPST(ctx, condition);
+				if (taken.hasFailed()) return;
+
+				auto branch = taken.valueOrThrow() ? stmt->getIfTrue() : stmt->getIfFalse();
+				auto result = subExprFromPST(ctx, unlockOrFail(ctx, branch));
+				if (result.hasFailed()) return;
+
+				node = std::move(result).valueOrThrow();
+			}
+
 			void visitTernary(pst::Access<pst::expr::Ternary> stmt) override {
-				const auto bool_type = tsh::SymbolType<>::withDefaults(tsh::getBoolType());
-				auto condition_res   = subExprFromPSTWithType(ctx, stmt->getCondition(), bool_type);
-				auto if_true_res     = subExprFromPST(ctx, stmt->getIfTrue());
-				auto if_false_res    = subExprFromPST(ctx, stmt->getIfFalse());
+				if (stmt->isConst()) {
+					compileConstTernary(stmt);
+					return;
+				}
+
+				const auto bool_type     = tsh::ValueType<>::direct(tsh::getBoolType());
+				auto       condition_res = subExprFromPSTWithType(
+                    ctx, unlockOrFail(ctx, stmt->getCondition()), bool_type
+                );
+				auto if_true_res  = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getIfTrue()));
+				auto if_false_res = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getIfFalse()));
 
 				if (condition_res.hasFailed() or if_true_res.hasFailed() or if_false_res.hasFailed())
 					return;
@@ -906,8 +874,53 @@ namespace compiler::helios::code {
 				auto if_true   = std::move(if_true_res).valueOrThrow();
 				auto if_false  = std::move(if_false_res).valueOrThrow();
 
+				// Both if-else-then branches must produce the same type (note that backend may
+				// assume this). For now we just enforce it here by an error.
+				// @TODO: #4029 In the future we might want to introduce some kind of common-type
+				// and coerce all branches to common type.
+				auto       true_type  = if_true->expression_type.getValueType();
+				auto       false_type = if_false->expression_type.getValueType();
+				const bool true_void  = true_type.getType().getKind() == tsh::Kind::Void;
+				const bool false_void = false_type.getType().getKind() == tsh::Kind::Void;
+
+				// @TODO: #4029 Proper common type logic.
+				if (true_type != false_type and true_type.getRefKind() == tsh::ReferenceKind::Ref
+				    and false_type.getRefKind() == tsh::ReferenceKind::Ref
+				    and true_type.getType() == false_type.getType()) {
+					const auto read_only     = true_type.toRef(tsh::ViewAccess::ReadOnly);
+					auto       coerce_branch = [&](Box<Expr>& branch) {
+                        auto coerced = coercions::coerceFromBox(
+                            ctx, std::move(branch), read_only, stmt->getStablePosition()
+                        );
+                        if (coerced.hasFailed()) return false;
+                        branch = std::move(coerced).valueOrThrow();
+                        return true;
+					};
+					if (not coerce_branch(if_true) or not coerce_branch(if_false)) return;
+					true_type  = read_only;
+					false_type = read_only;
+				}
+				if (!true_void and !false_void and true_type != false_type) {
+					ctx.log<dia::PlaceholderError>(
+						base::strConcat(
+							"Both branches of an `if ... then ... else ...` expression have to be "
+							"of the same type, but the `then` branch is `",
+							true_type.sourceTypeName(ctx),
+							"` and the `else` branch is `",
+							false_type.sourceTypeName(ctx),
+							"`."
+						),
+						stmt->getStablePosition(),
+						"Make both branches the same type, for example with an `as` cast or a "
+						"typed literal like `1i64`."
+					);
+					return;
+				}
+
+				const auto result_type
+					= true_void ? if_false->expression_type : if_true->expression_type;
 				node = makeBox<TernaryOperatorExpr>(
-					ctx,
+					result_type,
 					pstOrigin(stmt),
 					std::move(condition),
 					std::move(if_true),
@@ -924,7 +937,7 @@ namespace compiler::helios::code {
 				std::vector<Box<Expr>> result_exprs;
 				result_exprs.reserve(expr_count);
 				for (usize i = 0; i < expr_count; ++i) {
-					auto result = subExprFromPST(ctx, stmt->getSubExpr(i));
+					auto result = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getSubExpr(i)));
 					if (result.hasFailed()) return;
 					result_exprs.push_back(std::move(result.valueOrThrow()));
 				}
@@ -952,9 +965,9 @@ namespace compiler::helios::code {
 					auto rhs = makeBox<ReusableExpr>(ctx, std::move(result_exprs.at(op_idx + 1)));
 					auto next_lhs = rhs->nextUse();
 
-					comparisons.emplace_back(
-						resolveBinaryOperator(op, std::move(lhs), std::move(rhs), scope)
-					);
+					comparisons.emplace_back(resolveBinaryOperator(
+						ctx, op->unwrap(), pstOrigin(op), std::move(lhs), std::move(rhs), scope
+					));
 					lhs = std::move(next_lhs);
 				}
 
@@ -966,46 +979,86 @@ namespace compiler::helios::code {
 
 				auto var = stmt->getVariables();
 
-				auto location_expr_qresult = subExprFromPST(ctx, var);
+				auto location_expr_qresult = subExprFromPST(ctx, unlockOrFail(ctx, var));
 				if (location_expr_qresult.hasFailed()) return;
 				auto location_expr = std::move(location_expr_qresult).valueOrThrow();
 
 				// If left side of the assignment is a ref/box, dereference it first.
-				auto location_type = location_expr->expression_type.getSymbolType();
+				auto location_type = location_expr->expression_type.getValueType();
 				if (location_type.getRefKind() != tsh::ReferenceKind::Direct)
 					location_expr = makeBox<DerefExpr>(
 						ctx, location_expr->origin.generatedFrom(), std::move(location_expr)
 					);
 
-				auto location_mutability = location_type.getMutability();
-				if (location_mutability == tsh::Mutability::Immutable) {
-					ctx.logInt(makeBox<dia::PlaceholderError>(
+				if (location_expr->expression_type.getValueCategory().getPlaceAccess()
+				    == tsh::PlaceAccess::Immutable) {
+					ctx.log<dia::PlaceholderError>(
 						"Left side of assignment can't be immutable.", stmt->getStablePosition()
-					));
+					);
 					return;
 				}
 
-				ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
+				ctx.log<dia::NotYetImplementedCodeError>(
 					base::strConcat(
-						"'", op.str(), "' assignment for type: '", location_type.toString(), "'."
+						"'",
+						op.str(),
+						"' assignment for type: '",
+						location_type.sourceTypeName(ctx),
+						"'."
 					),
 					stmt->getStablePosition()
-				));
+				);
+			}
+
+			void visitArrayLiteral(pst::Access<pst::expr::ArrayLiteral> stmt) override {
+				auto                   list_unlocked = stmt->getList().unlock(ctx);
+				std::vector<Box<Expr>> elems;
+				elems.reserve(list_unlocked->size());
+				base::Optional<tsh::ValueType<>> elem_type;
+
+				for (auto elem_holder: *list_unlocked) {
+					auto elem_pst_expr = elem_holder.unlock(ctx)->getExpr();
+					auto elem          = subExprFromPST(ctx, unlockOrFail(ctx, elem_pst_expr));
+					if (elem.hasFailed()) return;
+
+					if (auto curr_elem_type = elem.valueOrThrow()->expression_type.getValueType();
+					    elem_type && curr_elem_type != *elem_type) {
+						ctx.log<dia::PlaceholderError>(
+							base::strConcat(
+								"Invalid array element type. Expected `",
+								elem_type->sourceTypeName(ctx),
+								"`, but got `",
+								curr_elem_type.sourceTypeName(ctx),
+								"`. All array elements must be of the same type."
+							),
+							elem_pst_expr.unlock(ctx)->getStablePosition()
+						);
+						return;
+					}
+
+					elems.emplace_back(std::move(elem).valueOrThrow());
+					if (!elem_type) elem_type = elems.back()->expression_type.getValueType();
+				}
+
+				// Some type had to be chosen. `void` would perhaps make more sense,
+				// but it seemed to break some assumptions of the compiler and cause panics.
+				// @TODO: #3707 When fixed, think about making this `void`.
+				auto elem_type_of_empty_array = tsh::ValueType<>::direct(tsh::getUnitType());
+
+				auto type = ctx.query<tsh::QueryStaticArrayType>(
+					{ .element_type = elem_type.copyValueOr(elem_type_of_empty_array),
+				      .size         = elems.size() }
+				);
+				node = makeBox<CreateAggregateExpr>(ctx, pstOrigin(stmt), type, std::move(elems));
 			}
 		};
 	}
 
 	ExprConstructionResult subExprFromPST(
-		query::Context& ctx, pst::AccessLocked<pst::ExprElement> element
+		query::Context& ctx, pst::Access<pst::ExprElement> element
 	) {
-		auto element_unlocked = element.unlockOpt(ctx);
-		if (element_unlocked.empty()) {
-			// PST should have reported parsing error for this, so we just return failure here.
-			return query::Failed();
-		}
-
 		PstExprToHoutExprVisitor visitor(ctx);
-		element_unlocked.value()->acceptExprVisitor(visitor);
+		element->acceptExprVisitor(visitor);
 
 		if_opt_some(visitor.node, expr) return std::move(expr);
 		return query::Failed();
@@ -1016,7 +1069,12 @@ namespace compiler::helios {
 	struct IMPLEMENT_QUERY(QueryHoutOfExpr, ExprConstructionResult) {
 		static auto provide(Context& ctx, QKey key) -> PResult {
 			// @TODO static assert this is top-expr
-			return code::subExprFromPST(ctx, key.element);
+			auto element = key.element.unlockOpt(ctx);
+			if (element.empty()) {
+				// PST should have reported parsing error for this, so we just return failure here.
+				return query::Failed();
+			}
+			return code::subExprFromPST(ctx, element.value());
 		}
 
 		QUERY_AUTO_CACHE_CREF
@@ -1027,31 +1085,32 @@ namespace compiler::helios {
 	query::QResult<BoxOrCRef<code::Expr>> getHoutOfExprWithExpectedType(
 		query::Context&                                  ctx,
 		const pst::GenericPSTQueryKey<pst::ExprElement>& pst_expr,
-		const tsh::SymbolType<>                          expected_type,
+		const tsh::ValueType<>                           expected_type,
 		base::Optional<dia::StablePosition>              coercion_expects_pos,
-		CoercionErrorOverrides                           error_overrides
+		const coercions::CoercionErrorOverrides&         error_overrides
 	) {
 		auto expr_hout_qresult = ctx.query<QueryHoutOfExpr>({ pst_expr.element });
 
 		UNPACK_QRESULT_CREF_TO_BOX(CRef<code::Expr> expr_hout =, expr_hout_qresult);
 
-		const auto source_position = pst_expr.element.unlock(ctx)->getStablePosition();
 		UNPACK_QRESULT(
-			auto coercion_result =, canCoerce(ctx, expr_hout->expression_type, expected_type)
+			const coercions::Coercion coercion =,
+			coercions::validCoercionOf(
+				ctx,
+				expr_hout,
+				expected_type,
+				pst_expr.element.unlock(ctx)->getStablePosition(),
+				coercion_expects_pos,
+				error_overrides
+			)
 		);
-
-		if (coercion_result.isValid()) return coercion_result.coerceFromRef(ctx, expr_hout);
-
-		logCoercionFailure(
-			ctx, coercion_result, source_position, coercion_expects_pos, std::move(error_overrides)
-		);
-		return query::Failed();
+		return coercions::applyCoercionFromRef(ctx, coercion, expr_hout);
 	}
 
 	query::QResult<BoxOrCRef<code::Expr>> getHoutOfExprWithExpectedTypes(
 		query::Context&                                  ctx,
 		const pst::GenericPSTQueryKey<pst::ExprElement>& pst_expr,
-		const std::vector<tsh::SymbolType<>>&            expected_types
+		const std::vector<tsh::ValueType<>>&             expected_types
 	) {
 		CORE_ASSERT(!expected_types.empty(), "At least one expected type has to be provided.");
 		if (expected_types.size() == 1)
@@ -1061,45 +1120,42 @@ namespace compiler::helios {
 
 		UNPACK_QRESULT_CREF_TO_BOX(CRef<code::Expr> expr_hout =, expr_hout_qresult);
 
-		std::vector<Coercion> failures;
+		std::vector<tsh::coercions::Coercion> failures;
 		failures.reserve(expected_types.size());
 
-		for (const tsh::SymbolType<>& expected_type: expected_types) {
-			const auto coercion_qresult = canCoerce(ctx, expr_hout->expression_type, expected_type);
-			if (coercion_qresult.hasFailed()) return query::Failed();
+		for (const tsh::ValueType<>& expected_type: expected_types) {
+			tsh::coercions::Coercion coercion
+				= coercions::coercionOf(ctx, expr_hout, expected_type);
+			if (coercion.isValid())
+				return coercions::applyCoercionFromRef(ctx, coercion, expr_hout);
 
-			const auto& coercion_result = coercion_qresult.valueOrThrow();
-			if (coercion_result.isValid()) return coercion_result.coerceFromRef(ctx, expr_hout);
-
-			failures.push_back(coercion_result);
+			failures.push_back(std::move(coercion));
 		}
 
-		logNoMatchingExpectedTypeFailure(
+		coercions::logNoMatchingExpectedTypeFailure(
 			ctx, failures, pst_expr.element.unlock(ctx)->getStablePosition()
 		);
 		return query::Failed();
 	}
 
 	query::QResult<Box<code::Expr>> code::subExprFromPSTWithType(
-		query::Context&                     ctx,
-		pst::AccessLocked<pst::ExprElement> element,
-		tsh::SymbolType<>                   expected_type,
-		base::Optional<dia::StablePosition> coercion_expects_pos,
-		helios::CoercionErrorOverrides      error_overrides
+		query::Context&                          ctx,
+		pst::Access<pst::ExprElement>            element,
+		tsh::ValueType<>                         expected_type,
+		base::Optional<dia::StablePosition>      coercion_expects_pos,
+		const coercions::CoercionErrorOverrides& error_overrides
 	) {
 		auto expr_hout_qresult = code::subExprFromPST(ctx, element);
 		UNPACK_QRESULT_MOVE(auto expr_hout =, expr_hout_qresult);
-		const auto source_position = element.unlock(ctx)->getStablePosition();
+		const auto source_position = element->getStablePosition();
 
-		auto maybe_coerced = coerceFromBox(
+		return coercions::coerceFromBox(
 			ctx,
 			std::move(expr_hout),
 			expected_type,
 			source_position,
 			coercion_expects_pos,
-			std::move(error_overrides)
+			error_overrides
 		);
-		if (maybe_coerced.has_value()) return std::move(maybe_coerced.value());
-		return query::Failed();
 	}
 }

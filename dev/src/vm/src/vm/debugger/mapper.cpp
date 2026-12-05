@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "mapper.hpp"
 
 #include <base/extend_cpp/variant_match.hpp>
@@ -44,7 +50,8 @@ namespace {
 
 namespace vm::debugger {
 	std::expected<void, std::string> Mapper::loadMapping(const fs::File& mapping_file) {
-		std::fstream stream(mapping_file.getFilePath().getPath());
+		// binary: a .di is raw bytes, which Windows text mode would rewrite (\r\n, 0x1A)
+		std::ifstream stream(mapping_file.getFilePath().getPath(), std::ios::binary);
 		if (!stream.is_open()) return std::unexpected("Failed to open provided mapping file.");
 
 		auto maybe_debug_info = debug_info::loadFromStream(stream);

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "access.hpp"
 
 #include "packages.hpp"
@@ -37,72 +43,6 @@ namespace compiler::frontend::packages {
 		hashing::addToHash(hasher, target_package_id.has_value());
 		if (target_package_id.has_value()) hashing::addToHash(hasher, target_package_id.value());
 		return hasher.finalize();
-	}
-
-	std::vector<std::byte> KeyOf_PackageDependencyAliasSideInput::serialize() const {
-		std::vector<std::byte> data;
-		auto                   hash_ptr = reinterpret_cast<const std::byte*>(&package_hash);
-		data.insert(data.end(), hash_ptr, hash_ptr + sizeof(hashing::ComponentHash::HashType));
-
-		auto append_str = [&](base::StrID s) {
-			auto size     = s.size();
-			auto size_ptr = reinterpret_cast<const std::byte*>(&size);
-			data.insert(data.end(), size_ptr, size_ptr + sizeof(size));
-			auto str_ptr = reinterpret_cast<const std::byte*>(s.data());
-			data.insert(data.end(), str_ptr, str_ptr + s.size());
-		};
-		append_str(alias);
-		data.emplace_back(std::byte(target_package_id.has_value()));
-		if (target_package_id.has_value()) append_str(target_package_id.value());
-		return data;
-	}
-
-	KeyOf_PackageDependencyAliasSideInput KeyOf_PackageDependencyAliasSideInput::deserialize(
-		std::span<const std::byte> data
-	) {
-		KeyOf_PackageDependencyAliasSideInput out;
-		usize                                 offset = 0;
-
-		CORE_ASSERT(
-			data.size() >= sizeof(hashing::ComponentHash::HashType),
-			"KeyOf_PackageDependencyAliasSideInput::deserialize: buffer too small for header"
-		);
-		std::memcpy(&out.package_hash, data.data(), sizeof(hashing::ComponentHash::HashType));
-		offset += sizeof(hashing::ComponentHash::HashType);
-
-		auto read_str = [&](base::StrID& dst) {
-			CORE_ASSERT(
-				data.size() >= offset + sizeof(usize),
-				"KeyOf_PackageDependencyAliasSideInput::deserialize: buffer too small for str size"
-			);
-			usize len = 0;
-			std::memcpy(&len, data.data() + offset, sizeof(usize));
-			offset += sizeof(usize);
-			CORE_ASSERT(
-				data.size() >= offset + len,
-				"KeyOf_PackageDependencyAliasSideInput::deserialize: buffer too small for str data"
-			);
-			auto* ptr = data.data() + offset;
-			dst       = base::StrID(base::RawView{ ptr, len });
-			offset += len;
-		};
-		read_str(out.alias);
-
-		CORE_ASSERT(
-			data.size() >= offset + sizeof(std::byte),
-			"KeyOf_PackageDependencyAliasSideInput::deserialize: buffer too small for found flag"
-		);
-		auto found_byte = std::byte(0);
-		std::memcpy(&found_byte, data.data() + offset, sizeof(std::byte));
-		out.found = (found_byte != std::byte{ 0 });
-		offset += sizeof(std::byte);
-
-		if (out.found) {
-			base::StrID target_package_id;
-			read_str(target_package_id);
-			out.target_package_id = target_package_id;
-		}
-		return out;
 	}
 
 	void KeyOf_PackageDependencyAliasSideInput::prettyPrint(std::ostream& os) const {

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "dvm_operation.hpp"
 
 #include "../dvm_value.hpp"
@@ -18,8 +24,6 @@
 namespace {
 	using namespace compiler;
 
-	bool isMetaTypeOperation(lir::Operation op) { return op == lir::Operation::MetaTypeOperation; }
-
 	vm::code::builders::OpKind lirOperationToDVMOpKind(const lir::Operation& op) {
 		using enum lir::Operation;
 		using namespace vm::code::builders;
@@ -27,7 +31,8 @@ namespace {
 		switch (op) {
 		case IntegerNeg: 	return OpKind::neg;
 		case FloatNeg:   	return OpKind::fneg;
-		case BooleanNot: 	return OpKind::log_not;
+		case BooleanNot: 	return OpKind::logNot;
+		case IntegerBitNot: return OpKind::bitNot;
 		case IntegerAdd:  	return OpKind::add;
 		case IntegerSub:  	return OpKind::sub;
 		case IntegerMul:  	return OpKind::mul;
@@ -35,12 +40,17 @@ namespace {
 		case IntegerSMod: 	return OpKind::mod;
 		case IntegerUDiv: 	return OpKind::udiv;
 		case IntegerUMod: 	return OpKind::umod;
+		case IntegerBitAnd: return OpKind::bitAnd;
+        case IntegerBitOr:  return OpKind::bitOr;
+        case IntegerBitXor: return OpKind::bitXor;
+        case IntegerShl:    return OpKind::shl;
+        case IntegerShr:    return OpKind::shr;
 		case FloatAdd:    	return OpKind::fadd;
 		case FloatSub:    	return OpKind::fsub;
 		case FloatMul:    	return OpKind::fmul;
 		case FloatDiv:    	return OpKind::fdiv;
-		case BooleanAnd:  	return OpKind::log_and;
-		case BooleanOr:   	return OpKind::log_or;
+		case BooleanAnd:  	return OpKind::logAnd;
+		case BooleanOr:   	return OpKind::logOr;
 		case IntegerEq:    	return OpKind::cmpEq;
 		case IntegerNeq:   	return OpKind::cmpNeq;
 		case IntegerSLt:   	return OpKind::cmpLt;
@@ -61,31 +71,56 @@ namespace {
 		}
 		// clang-format on
 	}
+
+	compiler::backend_vm::internal::FunctionCallInfo makeFunctionCallInfo(
+		compiler::backend_vm::internal::DVMCallable             call_target,
+		const std::vector<CRef<tsl::TypeLayout>>&               parameter_layouts,
+		CRef<tsl::TypeLayout>                                   return_type_layout,
+		compiler::backend_vm::internal::ProgramLoweringContext& program_context
+	) {
+		base::Optional<vm::code::TypeOfData> called_result_type
+			= program_context.lowerAndKeepReturnTslType(return_type_layout)
+		          .map([](CRef<vm::code::TypeOfData> ref) { return *ref; });
+
+		std::vector<vm::code::TypeOfData> param_types
+			= parameter_layouts | std::views::transform([&](const auto& layout) {
+				  return *program_context.lowerAndKeepTslType(layout);
+			  })
+		    | std::ranges::to<std::vector>();
+
+		return { .call_target = std::move(call_target),
+			     .return_type = std::move(called_result_type),
+			     .param_types = std::move(param_types) };
+	}
 }
 
 namespace compiler::backend_vm::internal {
 	FunctionCallInfo FunctionCallInfo::fromLirFunction(
 		const lir::FunctionLiteral& func_literal, ProgramLoweringContext& program_context
 	) {
-		base::Optional<vm::code::TypeOfData> called_result_type
-			= program_context.lowerAndKeepTslType(func_literal.return_type_layout)
-		          .map([](CRef<vm::code::TypeOfData> ref) { return *ref; });
-
-		std::vector<vm::code::TypeOfData> param_types
-			= *func_literal.parameter_layouts | std::views::transform([&](const auto& layout) {
-				  return **program_context.lowerAndKeepTslType(layout);
-			  })
-		    | std::ranges::to<std::vector>();
-
-		FunctionCallInfo call_info{ .call_target
-			                        = DVMFunctionName{ .name = func_literal.mangled_name },
-			                        .return_type = called_result_type,
-			                        .param_types = param_types };
-
+		DVMCallable call_target = DVMFunctionName{ .name = func_literal.mangled_name };
 		if (v_matches(func_literal.abi.value, lir::LIRAbi::CAbi))
-			call_info.call_target = DVMFFIFunctionName{ .name = func_literal.mangled_name };
+			call_target = DVMFFIFunctionName{ .name = func_literal.mangled_name };
 
-		return call_info;
+		return makeFunctionCallInfo(
+			std::move(call_target),
+			*func_literal.parameter_layouts,
+			func_literal.return_type_layout,
+			program_context
+		);
+	}
+
+	FunctionCallInfo FunctionCallInfo::fromIndirectCall(
+		const lir::IndirectCallParameters& call_params,
+		DVMPlace                           callee,
+		ProgramLoweringContext&            program_context
+	) {
+		return makeFunctionCallInfo(
+			std::move(callee),
+			*call_params.parameter_layouts,
+			call_params.return_type_layout,
+			program_context
+		);
 	}
 
 	FunctionCallInfo FunctionCallInfo::fromExternCFunction(
@@ -146,7 +181,12 @@ namespace compiler::backend_vm::internal {
 			return {};
 		};
 
-		if (isMetaTypeOperation(operation)) {
+		switch (operation) {
+		/// Special operations ///
+		case MetaTypeOperation: {
+			// If we are not in the comp time lowering context ignore the instruction,
+			// same behaviour as on LLVM backend.
+			if (not ctx.program_context.isCompTimeLowering()) return NoOperation{};
 			const auto* meta_params = std::get_if<lir::MetaParameters>(&instr.extra_params);
 			CORE_ASSERT(meta_params, "Meta operation without MetaParameters");
 			return MetaOperation{
@@ -155,10 +195,6 @@ namespace compiler::backend_vm::internal {
 				.dest      = lower_opt_dest(),
 			};
 		}
-
-
-		switch (operation) {
-		/// Special operations ///
 		case ZeroInitialize:
 			// Data in DVM is zeroinitialized by default, so this is a NoOp.
 			return NoOperation{};
@@ -190,7 +226,7 @@ namespace compiler::backend_vm::internal {
 
 			if_opt_some(func_literal.builtin_kind_opt, builtin) {
 				base::Optional<vm::code::TypeOfData> return_type
-					= ctx.program_context.lowerAndKeepTslType(func_literal.return_type_layout)
+					= ctx.program_context.lowerAndKeepReturnTslType(func_literal.return_type_layout)
 				          .map([](CRef<vm::code::TypeOfData> ref) { return *ref; });
 				return BuiltinCallOperation{
 					.kind        = builtin,
@@ -208,6 +244,27 @@ namespace compiler::backend_vm::internal {
 				.dest      = std::move(dest),
 			};
 		}
+		case IndirectCall: {
+			CORE_ASSERT(
+				!instr.arguments.empty(), "IndirectCall expects at least 1 argument (the callee)"
+			);
+			const auto* call_params = std::get_if<lir::IndirectCallParameters>(&instr.extra_params);
+			CORE_ASSERT(call_params != nullptr, "IndirectCall instruction without parameters");
+
+			auto callee    = ctx.lowerLirValue(instr.arguments[0]).get<DVMPlace>();
+			auto call_args = instr.arguments | std::views::drop(1)
+			               | std::views::transform([&](const auto& lir_arg) {
+								 return ctx.lowerLirValue(lir_arg);
+							 })
+			               | std::ranges::to<std::deque>();
+
+			return CallOperation{
+				.call_info
+				= FunctionCallInfo::fromIndirectCall(*call_params, callee, ctx.program_context),
+				.args = std::move(call_args),
+				.dest = lower_opt_dest(),
+			};
+		}
 		case AddressOf: {
 			CORE_ASSERT(
 				instr.arguments.size() == 1,
@@ -222,9 +279,12 @@ namespace compiler::backend_vm::internal {
 			// creates a copy of the value we try to reference on the stack. We have to lower it to
 			// a place and if it's direct, take a pointer to it, but if it's not, the resulting
 			// address is the pointer returned by `resolveLirPlace`.
+			const auto& src_place = instr.arguments[0].get<lir::LIRPlace>();
 			return AddressOfOperation{
-				.src  = ctx.resolveLirPlace(instr.arguments[0].get<lir::LIRPlace>()),
-				.dest = lower_opt_dest(),
+				.src         = ctx.resolveLirPlace(src_place),
+				.src_layout  = src_place.layout,
+				.dest        = lower_opt_dest(),
+				.dest_layout = instr.output.map(&lir::LIRPlace::layout),
 			};
 		}
 		case Assign: {
@@ -241,6 +301,7 @@ namespace compiler::backend_vm::internal {
 
 		/// Unary operations ///
 		case IntegerNeg:
+		case IntegerBitNot:
 		case FloatNeg:
 		case BooleanNot: {
 			CORE_ASSERT(
@@ -263,6 +324,11 @@ namespace compiler::backend_vm::internal {
 		case IntegerSMod:
 		case IntegerUDiv:
 		case IntegerUMod:
+		case IntegerBitAnd:
+		case IntegerBitOr:
+		case IntegerBitXor:
+		case IntegerShl:
+		case IntegerShr:
 		case FloatAdd:
 		case FloatSub:
 		case FloatMul:
@@ -316,16 +382,20 @@ namespace compiler::backend_vm::internal {
 
 		/// Variant operations ///
 		case VariantConstruct: {
+			// An alternative carrying no information (e.g. `()`) has its payload argument
+			// discarded in LIR, so there is nothing left to store.
 			CORE_ASSERT(
-				instr.arguments.size() == 1,
-				"VariantConstruct expects 1 argument, got: ",
+				instr.arguments.size() <= 1,
+				"VariantConstruct expects at most 1 argument, got: ",
 				instr.arguments.size()
 			);
 			const auto variant_params = std::get_if<lir::VariantParameters>(&instr.extra_params);
 			CORE_ASSERT(variant_params != nullptr, "VariantConstruct without parameters");
 			return VariantConstructOperation{
 				.variant_params = *variant_params,
-				.payload        = lower_arg(instr.arguments[0]),
+				.payload        = instr.arguments.empty()
+				                    ? base::Optional<DVMValue>()
+				                    : base::Optional<DVMValue>(lower_arg(instr.arguments[0])),
 				.dest           = lower_dest(),
 			};
 		}
@@ -397,6 +467,11 @@ namespace compiler::backend_vm::internal {
 			return ReturnOperation{
 				.value       = instr.arguments.size() == 1 ? lower_arg(instr.arguments[0])
 				                                           : base::Optional<DVMValue>(),
+				.scope_flags = instr.scope_flags,
+			};
+		}
+		case Unreachable: {
+			return UnreachableOperation{
 				.scope_flags = instr.scope_flags,
 			};
 		}

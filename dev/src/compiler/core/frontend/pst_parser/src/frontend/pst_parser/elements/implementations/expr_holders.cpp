@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "../hierarchy/expr_holders.hpp"
 
 #include "../hierarchy/expressions/assignment.hpp"
@@ -32,22 +38,22 @@ namespace pst {
 		}
 	}
 
-	bool ExprParserHelper::untilUniversalEnd(const TokenStream& state, i64 fwd) {
+	bool ExprParserHelper::untilUniversalNoBlockEnd(const TokenStream& state, i64 fwd) {
 		return state[fwd].is(Special::Comma) || state[fwd].is(Special::Semicolon)
 		    || ExprClassify::isAssignment(state, fwd) || blockEndsExpression(state, fwd);
 	}
 
-	bool ExprParserHelper::untilUniversalAllowBlockEnd(const TokenStream& state, i64 fwd) {
+	bool ExprParserHelper::untilUniversalEnd(const TokenStream& state, i64 fwd) {
 		return state[fwd].is(Special::Comma) || state[fwd].is(Special::Semicolon)
 		    || ExprClassify::isAssignment(state, fwd);
 	}
 
-	bool ExprParserHelper::untilUniversalAllowCommaEnd(const TokenStream& state, i64 fwd) {
+	bool ExprParserHelper::untilUniversalAllowCommaNoBlockEnd(const TokenStream& state, i64 fwd) {
 		return state[fwd].is(Special::Semicolon) || ExprClassify::isAssignment(state, fwd)
 		    || blockEndsExpression(state, fwd);
 	}
 
-	bool ExprParserHelper::untilUniversalAllowCommaAndBlockEnd(const TokenStream& state, i64 fwd) {
+	bool ExprParserHelper::untilUniversalAllowCommaEnd(const TokenStream& state, i64 fwd) {
 		return state[fwd].is(Special::Semicolon) || ExprClassify::isAssignment(state, fwd);
 	}
 

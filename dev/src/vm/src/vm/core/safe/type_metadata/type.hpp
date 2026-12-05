@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "kinds.hpp"
@@ -154,6 +160,12 @@ namespace vm {
 		base::Optional<TypeCRef> getInnerType() const;
 
 		bool isTriviallyCopyable() const;
+
+		/**
+		 * @brief Whether a value of this type has to live in a memory block, i.e. whether it holds
+		 * a variant. A variant's set alternative is kept in a child view block of its block.
+		 */
+		[[nodiscard]] bool needsBlock() const;
 
 		// data
 		[[nodiscard]]

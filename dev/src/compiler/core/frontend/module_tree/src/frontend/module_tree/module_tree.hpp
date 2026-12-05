@@ -1,9 +1,16 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "access.hpp"
 #include "module_id.hpp"
 #include "source_file.hpp"
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/collections/optional.hpp>
 #include <base/pointers/box.hpp>
@@ -13,10 +20,12 @@
 #include <filesystem/file.hpp>
 #include <hashing/component_hash.hpp>
 
+#include <functional>
 #include <mutex>
 #include <regex>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace compiler::frontend::packages {
 	class PackageAccessLocked;
@@ -25,48 +34,96 @@ namespace compiler::frontend::packages {
 namespace compiler::frontend {
 	/**
 	 * If a file's extension is equal to this constant, then it is assumed
-	 * it is a single file module.
+	 * it is a module file.
 	 */
 	constexpr std::string_view LANG_MODULE_FILE = ".dk";
 
 	/**
 	 * If a file's extension is equal to this constant, then it is assumed
-	 * it is a single file script.
+	 * it is a script file.
 	 */
 	constexpr std::string_view LANG_SCRIPT_FILE = ".dks";
+
+	/**
+	 * @brief Turns a file found while walking the disk into the file the compiler should read.
+	 *
+	 * The default hands back the file itself; the language server substitutes an editor buffer
+	 * for the files it holds open.
+	 */
+	using FileResolver = std::function<fs::File(const fs::File& disk_file)>;
+
+	/**
+	 * @brief The resolver that simply reads what is on disk.
+	 */
+	const FileResolver& identityFileResolver();
 
 	// Regexes to reject files/directories starting with '.' or '$'
 	const std::regex DEFAULT_REJECT_FILE_REGEX      = std::regex(R"((\$.*|\..*))");
 	const std::regex DEFAULT_REJECT_DIRECTORY_REGEX = std::regex(R"((\$.*|\..*))");
 
-	class ModuleTreeBuilder;
-	class ModuleTreeModifier;
+	class ModuleTreeBuilderCommon;
+	class StandardModuleTreeBuilder;
+	class ScriptModuleTreeBuilder;
+	class SyntheticReplChainModuleTreeBuilder;
+	class ModuleTreeModifierCommon;
+	class StandardModuleTreeModifier;
+	class ScriptModuleTreeModifier;
+	class SyntheticReplChainModuleTreeModifier;
 	struct GetModuleID_Functor;
 
 	/**
-	 * @brief REPL-specific data structure.
-	 *
-	 * Only used for repl modules.
+	 * @brief Enumerates the different kinds of module tree nodes.
 	 */
-	struct ReplData final {
+	enum class ModuleKind {
 		/**
-		 * Parent REPL module in chronological order.
-		 * Optional - only empty for first REPL module.
+		 * Uninitialized state.
 		 */
-		base::Optional<ModuleID> m_repl_module_parent;
+		Invalid,
+
+		/**
+		 * Standard module.
+		 */
+		Module,
+
+		/**
+		 * Script module.
+		 */
+		Script,
+
+		/**
+		 * Synthetic REPL chain module.
+		 */
+		ReplChain
 	};
 
 	/**
-	 * @brief Represents a single module in the Duckling project tree.
+	 * @brief Represents a single module tree node in the Duckling project tree.
+	 *
+	 * @note Each module is a standard module, a script module (created from a script file), or a
+	 * synthetic REPL chain module (one statement of a REPL session or script).
+	 *
+	 * @note This is an abstract class, the instances include:
+	 * - StandardModuleTreeNode: Represents a standard module.
+	 * - ScriptModuleTreeNode / SyntheticReplChainModuleTreeNode: script and REPL nodes.
+	 *
+	 * @note Parent structure (m_parent):
+	 * - a standard module or a script module has a standard module as parent, or none (root);
+	 *   it is one of the parent's submodules.
+	 * - a synthetic REPL chain module has the previous chain module or the script module that
+	 *   starts the chain as parent, or none (first statement of a REPL session); it is the
+	 *   parent's REPL child.
+	 * Each node is built with the builder of its kind (StandardModuleTreeBuilder,
+	 * ScriptModuleTreeBuilder, SyntheticReplChainModuleTreeBuilder) and modified with the
+	 * matching modifier.
 	 *
 	 * ModuleTree provides a hierarchical, in-memory representation of a module,
-	 * including its source files, submodules, and other files.
+	 * including its main source file, submodules, and other files.
 	 * The ModuleTree is the first instance of module in duckling compiling process
 	 * the main use case is to build a module tree form existing folder, and then
 	 * extract the pst from source files
 	 * But module tree can be also created manually.
 	 *
-	 * - Tracks main source file, additional source files, submodules, and other files.
+	 * - Tracks main source file, submodules, and other files.
 	 * - Supports pretty-printing for debugging and inspection.
 	 * - Immutable after construction; use ModuleTreeModifier for changes.
 	 * - Submodules form a tree structure, each with a parent reference.
@@ -79,13 +136,21 @@ namespace compiler::frontend {
 	 * component hash. Lazy writes can race
 	 * under concurrency.
 	 */
-	class ModuleTree final {
-		friend class ModuleTreeBuilder;
-		friend class ModuleTreeModifier;
+	class ModuleTree {
+		friend class ModuleTreeBuilderCommon;
+		friend class StandardModuleTreeBuilder;
+		friend class ScriptModuleTreeBuilder;
+		friend class SyntheticReplChainModuleTreeBuilder;
+		friend class ModuleTreeModifierCommon;
+		friend class StandardModuleTreeModifier;
+		friend class ScriptModuleTreeModifier;
+		friend class SyntheticReplChainModuleTreeModifier;
 		friend struct GetModuleID_Functor;
 		friend struct ModuleID;
 
 	public:
+		virtual ~ModuleTree();
+
 		ModuleID getModuleID() const;
 
 		/**
@@ -98,6 +163,9 @@ namespace compiler::frontend {
 
 		/**
 		 * Checks if a module contains main source file.
+		 * For a standard module this is StandardModuleTreeNode::m_main_source_file, for a synthetic
+		 * REPL chain module it is SyntheticReplChainModuleTreeNode::m_synthetic_source_file.
+		 * A script module never has one.
 		 * @return True if the main source file exists, false otherwise.
 		 */
 		[[nodiscard]]
@@ -112,32 +180,20 @@ namespace compiler::frontend {
 		FileAccessLocked getMainSourceFile() const;
 
 		/**
-		 * Accesses the submodules located in this module.
-		 * @note Use this only if you need all submodules. For single submodule access, use
-		 * getSubmoduleByName().
-		 * @return A lazy view that can be unlocked within a query context or accessed illegally
-		 * (outside queries).
+		 * @brief Looks up the submodule `name` of this module.
+		 * Registers the same dependency as StandardModuleTreeNode::getSubmoduleByName().
+		 * @return Empty if there is no such submodule, or if this module cannot have submodules
+		 * (script and REPL chain modules).
 		 */
 		[[nodiscard]]
-		SubmodulesAccessLocked getSubmodules() const;
+		base::Optional<ModuleID> findSubmodule(query::Context& ctx, base::StrID name) const;
 
 		/**
-		 * Access a single submodule edge by name.
-		 * Registers dependency via QueryModuleChildSideInput when unlocked.
-		 * Use this function in lookups when you need only a submodule with some name.
-		 * @param name Name of the submodule to access.
-		 * @return AccessLocked wrapper that may contain the submodule if it exists.
+		 * @brief The number of submodules of this module, 0 for a script or REPL chain module.
+		 * @note This registers no query dependency. Use it outside queries only.
 		 */
 		[[nodiscard]]
-		ModuleChildAccessLocked getSubmoduleByName(base::StrID name) const;
-
-		/**
-		 * Accesses all the other files that are located inside the module.
-		 * @return A base::HashMap that maps a file extension to a vector
-		 * with files with this extension.
-		 */
-		[[nodiscard]]
-		const base::HashMap<base::StrID, std::vector<fs::File>>& getOtherFiles() const;
+		usize getSubmoduleCount() const;
 
 		/**
 		 * Parses the name of the module.
@@ -154,27 +210,18 @@ namespace compiler::frontend {
 		 */
 		[[nodiscard]] packages::PackageAccessLocked getPackage() const;
 
+		[[nodiscard]]
+		ModuleKind getKind() const;
+
 		/**
 		 * Check if this module is a REPL-generated module.
 		 * REPL modules have special cross-module lookup behavior.
+		 * @TODO: #2762 remove this if possible
 		 * @return true if this is a REPL module, false otherwise
 		 */
 		[[nodiscard]]
 		bool isReplModule() const {
-			return m_repl_data.has_value();
-		}
-
-		/**
-		 * Get the parent REPL module.
-		 * Only valid for REPL modules.
-		 * @return ModuleID of the parent REPL module, or empty if this is the first REPL module
-		 */
-		[[nodiscard]]
-		base::Optional<ModuleID> getReplModuleParent() const {
-			CORE_ASSERT(
-				m_repl_data.has_value(), "repl data of a node with parent should have value!"
-			);
-			return m_repl_data->m_repl_module_parent;
+			return getKind() == ModuleKind::ReplChain;
 		}
 
 		/**
@@ -201,19 +248,119 @@ namespace compiler::frontend {
 		static const hashing::ComponentHash::HashType& getModuleHash(ModuleID module_id);
 
 		/**
+		 * Builds a dotted, human-readable identification of this module, walking up from the
+		 * package ID at the root down to this module.
+		 * For a module tree like:
+		 * /root
+		 *   /sub1
+		 *     /sub2
+		 * belonging to package `pkg`, `sub2` identifies as `pkg.root.sub1.sub2`.
+		 * @note This is meant for logging and diagnostics only, but it's a stable identifier.
+		 * @param ctx Query context, used to unlock the access to the parent module.
+		 */
+		[[nodiscard]]
+		std::string humanReadableID(query::Context& ctx) const;
+
+		/**
 		 * Creates a nice, human-readable representation of this module tree.
 		 * @param indentation For regular printing, leave 0.
 		 * @return std::string with the representation.
 		 */
 		std::string prettyPrint(u32 indentation = 0) const;
 
-		ModuleTree(const ModuleTree&)            = delete;
-		ModuleTree& operator=(const ModuleTree&) = delete;
-		ModuleTree(ModuleTree&&) noexcept        = default;
+		/**
+		 * @brief Downcasts this module to the node class of its kind.
+		 * @note Panics if the module is not a T. Check the module kind before calling this.
+		 */
+		template<class T>
+		Ref<T> as() {
+			auto* node = dynamic_cast<T*>(this);
+			CORE_ASSERT(node != nullptr, "ModuleTree::as<T>() called on a module of another kind");
+			return node;
+		}
 
-	private:
+		/**
+		 * @brief Downcasts this module to the node class of its kind.
+		 * @note Panics if the module is not a T. Check the module kind before calling this.
+		 */
+		template<class T>
+		CRef<T> as() const {
+			const auto* node = dynamic_cast<const T*>(this);
+			CORE_ASSERT(node != nullptr, "ModuleTree::as<T>() called on a module of another kind");
+			return node;
+		}
+
+		/**
+		 * @brief Downcasts this module to the node class T, if it is one.
+		 * @return The node as a T, or an empty optional when the module is of another kind.
+		 */
+		template<class T>
+		base::Optional<Ref<T>> tryAs() {
+			if (auto* node = dynamic_cast<T*>(this)) return Ref<T>(node);
+			return {};
+		}
+
+		/**
+		 * @brief Downcasts this module to the node class T, if it is one.
+		 * @return The node as a T, or an empty optional when the module is of another kind.
+		 */
+		template<class T>
+		base::Optional<CRef<T>> tryAs() const {
+			if (const auto* node = dynamic_cast<const T*>(this)) return CRef<T>(node);
+			return {};
+		}
+
+		/**
+		 * @brief Collects all child modules of this module.
+		 * @return A vector containing references to all child modules.
+		 *
+		 * @important Submodules and child modules are not the same thing.
+		 * Submodules reflect the high-level Duckling module structure,
+		 * whereas child modules include all modules that are direct children in the module tree
+		 * structure (i.e. whose parent is this module): the submodules of a standard module, and
+		 * the REPL child of a script or a REPL chain module.
+		 *
+		 * @TODO: #4253 This registers no query dependency, but probably should.
+		 * It is used inside module tree creation, so we want to be able to call it from inside a
+		 * query (currenlty only script/repl pipeline does it, but we can refactor them so they
+		 * don't), so we can generate module treies lazily as needed. There are two ways to go about
+		 * it:
+		 * 1. Refactor the repl/script pipeline and assume this will only be called outside queries.
+		 * 2. Extend related sideinputs and modify this function to register query dependencies
+		 * properly, allowing it to be called from within queries.
+		 */
+		[[nodiscard]]
+		virtual std::vector<base::Ref<ModuleTree>> collectChildrenModules() const
+			= 0;
+
+		ModuleTree(const ModuleTree&)                = delete;
+		ModuleTree& operator=(const ModuleTree&)     = delete;
+		ModuleTree(ModuleTree&&) noexcept            = delete;
+		ModuleTree& operator=(ModuleTree&&) noexcept = delete;
+
+	protected:
 		ModuleTree();
 
+		/**
+		 * @brief Collects all source files owned by this module.
+		 * @return A vector containing references to the owned source files.
+		 *
+		 * @note as of now, its always 0 or 1 owned source file per module,
+		 * but the interface returns a vector for ease of use and future extensibility.
+		 */
+		virtual std::vector<base::Ref<SourceFile>> collectOwnedSourceFiles() const = 0;
+
+		/**
+		 * @brief Adds the data of this module kind to the module hash.
+		 *
+		 * The module hash is computed from the root down (a parent's hash is always ready
+		 * before its children's) and invalidateHash() only goes down to the children. So only
+		 * data of this module or of its ancestors may be hashed here, never data of a child.
+		 * Data that can change after finalize() must call invalidateHash() when it changes.
+		 * Source file contents and submodules must not be hashed, they have their own side
+		 * inputs.
+		 */
+		virtual void addKindSpecificDataToHash(hashing::ComponentHash::HashAlg& partial) const = 0;
 
 		/**
 		 * Invalidate current module hash and component hash, used when module structure changes
@@ -239,6 +386,13 @@ namespace compiler::frontend {
 		void updateModuleHashFromRootToThis();
 
 		/**
+		 * @brief Add ModuleTree to static storage.
+		 * @note In principle it should only be used in ModuleTreeBuilder::finalize.
+		 * @return Reference to the stored ModuleTree, with its storage handle set.
+		 */
+		static base::Ref<ModuleTree> addModuleToStorage(base::Box<ModuleTree> module);
+
+		/**
 		 * @brief Remove ModuleTree from static storage.
 		 * @note This will invalidate all references!
 		 * In principle it should only be used in ModuleTreeModifier in pair with query invalidations.
@@ -251,33 +405,23 @@ namespace compiler::frontend {
 		 */
 		static void checkDanglingReference(const base::Ref<ModuleTree>& candidate);
 
-		// this is a self pointer, it is necessary to get the ModuleID from the const ModuleTree
-		base::Optional<ModuleID> m_id;
-
-		base::StrID m_name;
-
-		base::Optional<base::Ref<ModuleTree>> m_parent;
-
-		base::Optional<base::Ref<SourceFile>>             m_main_source_file;
-		base::HashMap<base::StrID, base::Ref<ModuleTree>> m_submodules;
-		base::HashMap<base::StrID, std::vector<fs::File>>
-			m_other_files;  //< Other files in the module (not SourceFiles) currently nothing is
-		                    // happening with them. Do not use this in query unless AccessLocked is
-		                    // implemented for this
-
-		base::Optional<usize> m_storage_handle;  //< Key to support removal from static storage
-
-		base::Optional<hashing::ComponentHash>
-			m_path_component_hash;  //< ComponentHash of the module's logical path: eg
-		                            // package_name/root/submodule1/sub2
-		base::Optional<hashing::ComponentHash::HashType>
-			m_hash;                 //< This is the actual hash for the Module used in SideInput
 		/**
-		 * @brief Synchronizes lazy module hash/path-hash recomputation for this module.
-		 * @note Hold this lock while reading/writing m_path_component_hash or m_hash during lazy
-		 * recomputation flow (updateModuleHashFromRootToThis/updateModuleHash).
+		 * @brief Returns the module registered under the given module hash.
+		 * A module is registered every time its hash is computed; entries are never removed, so a
+		 * hash of a removed module that was not rebuilt resolves to a dangling reference.
 		 */
-		mutable base::Box<std::mutex> m_hash_recompute_mutex;
+		static base::Ref<ModuleTree> getRegisteredModule(const base::Bit256& hash);
+
+		/* * * * * * * * * * * * * * *\
+		|  Universal data members:   *|
+		\* * * * * * * * * * * * * * */
+
+		ModuleKind kind = ModuleKind::Invalid;
+
+		/**
+		 * this is a self pointer, it is necessary to get the ModuleID from the const ModuleTree
+		 */
+		base::Optional<base::Ref<ModuleTree>> m_self;
 
 		/**
 		 * Package ID associated with this module tree.
@@ -286,262 +430,40 @@ namespace compiler::frontend {
 		base::StrID m_package_id;
 
 		/**
-		 * REPL-specific data.
-		 * Optional - only set for modules created in REPL sessions.
-		 * Presence of this optional indicates the module is a REPL module.
+		 * Name of the module.
 		 */
-		base::Optional<ReplData> m_repl_data;
-	};
-
-	/**
-	 * ModuleTreeBuilder - Builder class for constructing ModuleTree instances.
-	 *
-	 * Allows step-by-step construction of module trees with assertions that check the correctness
-	 * of module creation.
-	 */
-	class ModuleTreeBuilder final {
-	public:
-		/**
-		 * Creates a new builder instance.
-		 * @return Boxed ModuleTreeBuilder.
-		 */
-		static base::Box<ModuleTreeBuilder> create();
-
-		/**
-		 * Creates a new builder instance with a random package ID.
-		 * This is used for testing purposes.
-		 * @return Boxed ModuleTreeBuilder.
-		 */
-		static base::Box<ModuleTreeBuilder> createWithRandomPackageID();
-
-		/**
-		 * Factory method to create ModuleTree from filesystem tree.
-		 * @param root Pre-constructed fs::File with a module structure.
-		 * @param file_reject Regex for rejecting files.
-		 * @param dir_reject Regex for rejecting directories.
-		 * @return A valid pointer with the root.
-		 */
-		static Ref<ModuleTree> create(
-			const fs::File&   root,
-			base::StrID       package_id,
-			const std::regex& file_reject = DEFAULT_REJECT_FILE_REGEX,
-			const std::regex& dir_reject  = DEFAULT_REJECT_DIRECTORY_REGEX
-		);
-
-		/**
-		 * Factory method to create ModuleTree from filesystem tree with random package ID.
-		 * This is used for testing purposes.
-		 * @param root Pre-constructed fs::File with a module structure.
-		 * @param file_reject Regex for rejecting files.
-		 * @param dir_reject Regex for rejecting directories.
-		 * @return A valid pointer with the root.
-		 */
-		static Ref<ModuleTree> createWithRandomPackageID(
-			const fs::File&   root,
-			const std::regex& file_reject = DEFAULT_REJECT_FILE_REGEX,
-			const std::regex& dir_reject  = DEFAULT_REJECT_DIRECTORY_REGEX
-		);
-
-		/**
-		 * Sets the main source file for the module.
-		 * @param file The main source file.
-		 */
-		void setMainSourceFile(const fs::File& file);
-
-		/**
-		 * Adds a submodule to the module being built.
-		 * @param submodule The submodule to add.
-		 */
-		void addSubmodule(base::Ref<ModuleTree> submodule);
-
-		/**
-		 * Adds an other file to the module being built.
-		 * @param file The file to add.
-		 */
-		void addOtherFile(const fs::File& file);
-
-		/**
-		 * Sets the name of the module.
-		 * @param name The name to set.
-		 */
-		void setName(base::StrID name);
-
-		/**
-		 * Sets the package ID for the module tree.
-		 * The package ID must be set for every module tree
-		 * @param package_id The package ID to set.
-		 */
-		void setPackageID(base::StrID package_id);
-
-		/**
-		 * Sets the parent module.
-		 * @param parent The parent module.
-		 */
-		void setParent(base::Ref<ModuleTree> parent);
-
-		/**
-		 * Sets REPL-specific module data.
-		 * @param repl_data The ReplData struct.
-		 */
-		void setReplModule(const ReplData& repl_data);
-
-		/**
-		 * Builds the module tree from a single file (single-file module).
-		 * @param file The file to build from.
-		 */
-		void buildFromSingleFile(const fs::File& file, base::StrID package_id);
-
-		/**
-		 * Checks if the builder is finalized.
-		 * @return True if finalized, false otherwise.
-		 */
-		[[nodiscard]]
-		bool isFinalized() const;
-
-		/**
-		 * Finalizes the construction and returns the built ModuleTree.
-		 * After calling this, the builder becomes invalid.
-		 * @return The constructed ModuleTree.
-		 */
-		base::Ref<ModuleTree> finalize();
-
-	private:
-		/**
-		 * Constructs a ModuleTreeBuilder.
-		 */
-		ModuleTreeBuilder();
-
-		/**
-		 * Builds the module tree from a directory structure.
-		 * This will recursively traverse the directory and build the module tree.
-		 * @param directory The root directory to build the module tree from.
-		 * @param file_reject Regex for rejecting files.
-		 * @param dir_reject Regex for rejecting directories.
-		 */
-		void buildFromDirectory(
-			const fs::File&   directory,
-			base::StrID       package_id,
-			const std::regex& file_reject = DEFAULT_REJECT_FILE_REGEX,
-			const std::regex& dir_reject  = DEFAULT_REJECT_DIRECTORY_REGEX
-		);
-
-		/**
-		 * Handles a new file found during directory traversal.
-		 * This is a helper function used when creating module tree from fs::File.
-		 * @param file The file to handle.
-		 */
-		void handleNewFile(const fs::File& file);
-
-		base::Optional<base::Ref<ModuleTree>>             m_parent;
-		base::Optional<fs::File>                          m_main_source_file_path;
-		base::StrID                                       m_package_id;
-		base::HashMap<base::StrID, base::Ref<ModuleTree>> m_submodules;
-		base::HashMap<base::StrID, std::vector<fs::File>> m_other_files;
-
 		base::StrID m_name;
-		bool        m_finalized;
-
-		base::Optional<ReplData> m_repl_data;
-	};
-
-	/**
-	 * @brief Modifier class for making changes to ModuleTree instances.
-	 *
-	 * ModuleTreeModifier provides static methods to add, remove, and update source files,
-	 * submodules, parent relationships, and other files within a ModuleTree.
-	 * All modifications are performed in-place and require a query context.
-	 * This class cannot be instantiated.
-	 * If you are using this class you should know what you are doing.
-	 */
-	class ModuleTreeModifier final {
-	public:
-		/**
-		 * Sets the main source file for the given module.
-		 * @param module The module to modify.
-		 * @param file The file to set as main source file.
-		 */
-		static void setMainSourceFile(base::Ref<ModuleTree> module, const fs::File& file);
 
 		/**
-		 * Removes the main source file from the given module.
-		 * @param module The module to modify.
+		 * Parent module, if any.
+		 * @note empty if this is a root module. See the class doc for which kinds can be parents.
 		 */
-		static void removeMainSourceFile(base::Ref<ModuleTree> module);
-
-		/**
-		 * Adds a submodule to the given module.
-		 * @param module The module to modify.
-		 * @param submodule The submodule to add.
-		 */
-		static void addSubmodule(base::Ref<ModuleTree> module, base::Ref<ModuleTree> submodule);
-
-		/**
-		 * Adds an "other" file to the given module.
-		 * @param module The module to modify.
-		 * @param file The file to add.
-		 */
-		static void addOtherFile(base::Ref<ModuleTree> module, const fs::File& file);
-
-		/**
-		 * Removes an "other" file from the given module.
-		 * @param module The module to modify.
-		 * @param file The file to remove.
-		 */
-		static void removeOtherFile(base::Ref<ModuleTree> module, const fs::File& file);
-
-		/**
-		 * Sets the parent of the given module.
-		 * If parent is set, adds this module as a submodule to the parent.
-		 * If parent is not set, removes the current parent.
-		 * @param module The module to modify.
-		 * @param parent The new parent module (optional).
-		 */
-		static void setParent(
-			base::Ref<ModuleTree> module, base::Optional<base::Ref<ModuleTree>> parent
-		);
-
-		/**
-		 * Removes the parent from the given module.
-		 * @param module The module to modify.
-		 */
-		static void removeParent(base::Ref<ModuleTree> module);
-
-		/**
-		 * Changes the package ID of the given module and ALL its submodules recursively.
-		 * All modules in the same module tree must have the same package ID.
-		 * @note This can only be done on root modules (modules without a parent).
-		 * @param module The module to modify.
-		 * @param new_package_id The new package ID to set.
-		 */
-		static void changePackageID(base::Ref<ModuleTree> module, base::StrID new_package_id);
-
-		/**
-		 * Removes the module with the given ModuleID from the module map.
-		 * Also removes it from its parent's submodules and deletes associated source files.
-		 * @param module_id The ModuleID to remove.
-		 * This will set the parent of all submodules to the parent of the removed module.
-		 */
-		static void removeSingleModule(base::Ref<ModuleTree> module);
-
-		/**
-		 * Removes the given module and all of its submodules recursively.
-		 * Parent hashes are updated once after the entire subtree is removed.
-		 * @param module_id The ModuleID to remove.
-		 */
-		static void removeModuleRecursive(base::Ref<ModuleTree> module);
+		base::Optional<base::Ref<ModuleTree>> m_parent;
 
 
 		/**
-		 * Notifies that a file has been modified and updates its SourceFile.
-		 * @param file The file that was modified.
+		 * Key to support removal from static storage
 		 */
-		static void fileModified(const fs::File& file);
+		base::Optional<usize> m_storage_handle;
 
-	private:
 		/**
-		 * Private constructor to prevent instantiation.
+		 * ComponentHash of the module's logical path: eg
+		 * package_name/root/submodule1/sub2
 		 */
-		ModuleTreeModifier() = default;
+		base::Optional<hashing::ComponentHash> m_path_component_hash;
+
+		/**
+		 * This is the actual hash for the Module used in SideInput
+		 */
+		base::Optional<hashing::ComponentHash::HashType> m_hash;
+
+
+		/**
+		 * @brief Synchronizes lazy module hash/path-hash recomputation for this module.
+		 * @note Hold this lock while reading/writing m_path_component_hash or m_hash during lazy
+		 * recomputation flow (updateModuleHashFromRootToThis/updateModuleHash).
+		 */
+		mutable base::Box<std::mutex> m_hash_recompute_mutex;
 	};
 
 	/*

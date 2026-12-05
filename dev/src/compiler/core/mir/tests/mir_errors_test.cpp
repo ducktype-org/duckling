@@ -1,20 +1,31 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "utils/test_utils.hpp"
 
 #include <frontend/module_tree/module_id.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <mir/mir_lowering/errors.hpp>
 #include <mir/mir_lowering/mir_queries.hpp>
 #include <mir/mir_lowering/mir_unit.hpp>
 
 #include <base/collections/optional.hpp>
 #include <base/pointers/box.hpp>
 
+#include <diagnostic/logger.hpp>
+#include <diagnostic/stable_position.hpp>
 #include <filesystem/file.hpp>
 #include <query_framework/context/context.hpp>
 #include <query_framework/entry/with_context_do.hpp>
 #include <query_framework/query_result.hpp>
 #include <tester/tester.hpp>
+
+#include <sstream>
 
 using namespace compiler;
 
@@ -27,9 +38,94 @@ public:
 		TESTER_ADD_TEST(testErrorLogging);
 		TESTER_ADD_TEST(testMoveErrors);
 		TESTER_ADD_TEST(testUseBeforeInit);
+		TESTER_ADD_TEST(testShortCircuitMoveState);
+		TESTER_ADD_TEST(testMaybeUninitialized);
+		TESTER_ADD_TEST(testControlFlowTargetErrors);
+		TESTER_ADD_TEST(testReturnFromBlockExpr);
+		TESTER_ADD_TEST(testBlockExprInGlobal);
+		TESTER_ADD_TEST(testDiagnosticErrorsCorrectness);
 	}
 
 private:
+	void testControlFlowTargetErrors() {
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(fun foo() = { if (true) break; })",
+			{ "`break` has no enclosing loop.", "innermost enclosing `while` or `for`" },
+			1
+		);
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(fun foo() = { block { continue; } })",
+			{ "`continue` has no enclosing loop.", "innermost enclosing `while` or `for`" },
+			1
+		);
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(fun foo() = { while (true) { break missing; } })",
+			{ "No enclosing control-flow target named `missing` for `break`." },
+			1
+		);
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(fun foo() = { if (true) { continue while; } })",
+			{ "No enclosing `while` target for `continue`." },
+			1
+		);
+		// A kind target must match that exact construct, not just any enclosing loop.
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(fun foo() = { while (true) { break for; } })",
+			{ "No enclosing `for` target for `break`." },
+			1
+		);
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(fun foo() = { let a = { if (true) break; 1 }; })",
+			{ "`break` has no enclosing loop." },
+			1
+		);
+	}
+
+	void testReturnFromBlockExpr() {
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(fun foo() -> i64 = { let a = { return 5i32; }; return 1i64; })",
+			{ "Returned value of type `i32` does not match the result type `i64`" },
+			1
+		);
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(fun foo() -> i64 = { let a = { return; }; return 1i64; })",
+			{ "Returned value of type `()` does not match the result type `i64`" },
+			1
+		);
+	}
+
+	void testBlockExprInGlobal() {
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(let g: i64 = { if (true) return; 1i64 };)",
+			{ "`return` cannot jump out of a global initializer." },
+			1
+		);
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(let g: i64 = { var i: i64 = 0; while (i < 3) { i = i + 1; } break; i };)",
+			{ "`break` cannot jump out of a global initializer." },
+			1
+		);
+	}
+
+	void testDiagnosticErrorsCorrectness() {
+		using dia::testDiagnosticMessage;
+
+		std::stringstream ss;
+
+		testDiagnosticMessage<mir::NoEnclosingLoopError>(
+			ss, dia::StablePosition::fakePosition(), "break"
+		);
+		testDiagnosticMessage<mir::NoNamedControlFlowTargetError>(
+			ss, dia::StablePosition::fakePosition(), "continue", "missing"
+		);
+		testDiagnosticMessage<mir::NoControlFlowKindTargetError>(
+			ss, dia::StablePosition::fakePosition(), "break", "for"
+		);
+		testDiagnosticMessage<mir::ReturnTypeMismatchError>(
+			ss, dia::StablePosition::fakePosition(), "i32", "i64"
+		);
+	}
+
 	void testErrorLogging() {
 		// ============================ Unused shadowed variable ============================
 		compiler::mir::test_utils::checkForErrorOnCompileModule(
@@ -68,6 +164,42 @@ private:
                })",
 			{ "is used after it has been moved out of.", "Value moved here." },
 			1
+		);
+	}
+
+	/**
+	 * @brief The right-hand side of a lazily evaluated `or` runs on only one of the paths, so a
+	 * move performed there reaches the later use on some paths only.
+	 */
+	void testShortCircuitMoveState() {
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(fun eat(x: i64) = x;
+               fun movedInRhs(a: bool, x: i64) -> bool = {
+                   let c = a or eat(move x) == 0;
+                   eat(x);
+                   return c;
+               })",
+			{ "may have been moved out of on some", "Value moved here." },
+			1
+		);
+	}
+
+	/**
+	 * @brief A local that is initialized on one branch only is reported as uninitialized on some
+	 * paths, not as possibly moved: nothing ever moved it, so there is no move site to point at.
+	 */
+	void testMaybeUninitialized() {
+		compiler::mir::test_utils::checkForErrorOnCompileModule(
+			R"(fun maybeUninit(x: i64) -> i64 = {
+                   if (x > 0) { c = 1; }
+                   let y = c;
+                   var c: i64 = 20;
+                   return c + y;
+               })",
+			{ "is used before it is initialized",
+		      "is not initialized on some control-flow paths reaching this use.",
+		      "Variable declared here." },
+			2
 		);
 	}
 

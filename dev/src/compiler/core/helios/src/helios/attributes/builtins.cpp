@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include <frontend/pst_parser/elements/hierarchy/expressions/string_value.hpp>
 #include <frontend/pst_parser/elements/includes/basic.hpp>
 #include <helios/attributes/builtins.hpp>
@@ -5,13 +11,16 @@
 #include <helios/hout/elements/stmt.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/queries/function_queries.hpp>
+#include <helios/symbols/lang_primitives.hpp>
 #include <helios/symbols/query_type_symbol_data.hpp>
+#include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/types.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
 #include <helios_private/hout_creation/shorthands/shorthands.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/except/exceptions.hpp>
 #include <base/str/str_utils.hpp>
@@ -43,6 +52,13 @@ namespace compiler::helios {
 				{ "dvm_nullptr", BuiltinKind::DvmNullptr },
 			};
 			return mapping;
+		}
+
+		/**
+		 * @brief Map a builtin name to its BuiltinKind, empty when the name is unknown.
+		 */
+		base::Optional<BuiltinKind> builtinKindFromStr(base::StrID name) {
+			return builtinNameMapping().atMaybeCopy(name.strView());
 		}
 	}
 
@@ -76,31 +92,18 @@ namespace compiler::helios {
 			return base::StrID("dvm_is_nullptr");
 		case BuiltinKind::DvmNullptr:
 			return base::StrID("dvm_nullptr");
-		case BuiltinKind::BoxAlloc:
-			return base::StrID("box_alloc");
-		case BuiltinKind::BoxFree:
-			return base::StrID("box_free");
-		case BuiltinKind::BoxDestructor:
-			return base::StrID("box_destructor");
 		}
 		CORE_UNREACHABLE();
-	}
-
-	/**
-	 * @brief Map a builtin name to its BuiltinKind, empty when the name is unknown.
-	 */
-	base::Optional<BuiltinKind> builtinKindFromStr(base::StrID name) {
-		return builtinNameMapping().atMaybeCopy(name.strView());
 	}
 
 	BuiltinKind parseBuiltinAttr(
 		query::Context& ctx, base::Optional<pst::AccessLocked<pst::AtrArgList>> args
 	) {
 		if_opt_none(args) {
-			ctx.logInt(makeBox<dia::PlaceholderError>(
+			ctx.log<dia::PlaceholderError>(
 				"Attribute 'builtin' expects exactly one argument, got 0.",
 				base::Optional<dia::StablePosition>{}
-			));
+			);
 			query::throwFailed();
 		}
 
@@ -109,31 +112,31 @@ namespace compiler::helios {
 			                                                              arg_list->end() };
 
 		if (holders.size() != 1) {
-			ctx.logInt(makeBox<dia::PlaceholderError>(
+			ctx.log<dia::PlaceholderError>(
 				base::strConcat(
 					"Attribute 'builtin' expects exactly one argument, got ", holders.size(), "."
 				),
 				arg_list->getStablePosition()
-			));
+			);
 			query::throwFailed();
 		}
 
 		auto holder  = holders.front().unlock(ctx);
 		auto str_lit = holder->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprStrValue>();
 		if_opt_none(str_lit) {
-			ctx.logInt(makeBox<dia::PlaceholderError>(
+			ctx.log<dia::PlaceholderError>(
 				"Attribute 'builtin' expects a string literal naming the builtin.",
 				holder->getStablePosition()
-			));
+			);
 			query::throwFailed();
 		}
 
 		auto builtin = builtinKindFromStr(str_lit.value()->getValue().value);
 		if_opt_none(builtin) {
-			ctx.logInt(makeBox<dia::PlaceholderError>(
+			ctx.log<dia::PlaceholderError>(
 				base::strConcat("Unknown builtin '", str_lit.value()->getValue().value.str(), "'."),
 				holder->getStablePosition()
-			));
+			);
 			query::throwFailed();
 		}
 
@@ -162,10 +165,10 @@ namespace compiler::helios {
 			};
 		}
 		case BuiltinKind::SliceFromPtrLen: {
-			auto&      decl            = ctx.query<QueryDeclOfFun>(symbol)->valueOrThrow();
-			const auto result_sym_type = decl.return_type;
-			auto       slice_type      = result_sym_type.getType().as<tsh::SliceAbstractType>();
-			auto       slice_fields    = ctx.query<QuerySliceTypeData>(slice_type);
+			auto&      decl              = ctx.query<QueryDeclOfFun>(symbol)->valueOrThrow();
+			const auto result_value_type = decl.return_type;
+			auto       slice_type        = result_value_type.getType().as<tsh::SliceAbstractType>();
+			auto       slice_fields      = ctx.query<QuerySliceTypeData>(slice_type);
 
 			using Variable = defgen::GeneratedFunctionVariable;
 
@@ -174,13 +177,13 @@ namespace compiler::helios {
 				.name                  = base::StrID("__result"),
 				.generated_symbol_data = Variable{ .function_symbol = symbol,
 			                                       .variable_index  = 0,
-			                                       .type            = result_sym_type },
+			                                       .type = tsh::SymbolType::var(result_value_type) },
 			});
 
 			auto body = StmtPack{
 				// var __result: slice T = <default>;
 				s.var(
-					result_symbol, result_sym_type, s.defaultValue(result_sym_type.getType())
+					result_symbol, result_value_type, s.defaultValue(result_value_type.getType())
 				),
 				// __result.ptr = p;
 				s.assign(
@@ -232,13 +235,6 @@ namespace compiler::helios {
 				})
 			);
 		}
-		case BuiltinKind::BoxDestructor: {
-			// `box_destructor(b: box T)` destroys the pointee, then frees the box storage. The
-			// pointee type `T` is the pointee of the `box T` parameter.
-			auto&      decl         = ctx.query<QueryDeclOfFun>(symbol)->valueOrThrow();
-			const auto pointee_type = decl.parameters.at(0).type.getType();
-			return defgen::buildBoxDestructor(ctx, pointee_type);
-		}
 		default: {
 			CORE_PANIC(
 				base::strConcat("Builtin `", builtinKindToStr(type), "` is not implemented in HOUT")
@@ -269,44 +265,12 @@ namespace compiler::helios {
 		case BuiltinKind::MoveOut:
 		case BuiltinKind::MoveIn:
 			return BuiltinOrigin::LIR;
-		case BuiltinKind::BoxAlloc:
-		case BuiltinKind::BoxFree:
-			return BuiltinOrigin::DVMBackend | BuiltinOrigin::NativeBackend;
-		case BuiltinKind::BoxDestructor:
-			return BuiltinOrigin::HOUT;
 		}
 
 		CORE_UNREACHABLE();
 	}
 
-	SymID boxAllocSymForType(query::Context& ctx, tsh::AbstractType pointee_type) {
-		return ctx.query<defgen::QueryGeneratedSymbol>({
-			.name = builtinKindToStr(BuiltinKind::BoxAlloc),
-			.generated_symbol_data
-			= defgen::BuiltinTemplatedSymbol{ tsh::SymbolType<>::withDefaults(pointee_type),
-		                                      defgen::BuiltinTemplatedSymbol::Kind::BoxAlloc },
-		});
-	}
-
-	SymID boxFreeSymForType(query::Context& ctx, tsh::AbstractType pointee_type) {
-		return ctx.query<defgen::QueryGeneratedSymbol>({
-			.name = builtinKindToStr(BuiltinKind::BoxFree),
-			.generated_symbol_data
-			= defgen::BuiltinTemplatedSymbol{ tsh::SymbolType<>::withDefaults(pointee_type),
-		                                      defgen::BuiltinTemplatedSymbol::Kind::BoxFree },
-		});
-	}
-
-	SymID boxDestructorSymForType(query::Context& ctx, tsh::AbstractType pointee_type) {
-		return ctx.query<defgen::QueryGeneratedSymbol>({
-			.name = builtinKindToStr(BuiltinKind::BoxDestructor),
-			.generated_symbol_data
-			= defgen::BuiltinTemplatedSymbol{ tsh::SymbolType<>::withDefaults(pointee_type),
-		                                      defgen::BuiltinTemplatedSymbol::Kind::BoxDestructor },
-		});
-	}
-
-	SymID moveInSymForType(query::Context& ctx, tsh::SymbolType<> element_type) {
+	SymID moveInSymForType(query::Context& ctx, tsh::ValueType<> element_type) {
 		return ctx.query<defgen::QueryGeneratedSymbol>({
 			.name = builtinKindToStr(BuiltinKind::MoveIn),
 			.generated_symbol_data
@@ -320,12 +284,18 @@ namespace compiler::helios {
 	) {
 		using namespace code::shorthands;
 		const Shorthand s{ ctx };
-		const auto      pointee_type = inner->expression_type.getSymbolType().getType();
+		const auto      pointee_type
+			= tsh::ValueType<>::direct(inner->expression_type.getValueType().getType());
+		const SymID alloc_symbol
+			= bakeLanguagePrimitiveWithTypes(ctx, LanguagePrimitive::BoxAlloc, { pointee_type });
 
 		// This helper preserves the caller-supplied `origin` rather than the builders' default
-		// `generatedOrigin()`, so both the callee identifier and the call itself carry it.
-		auto callee = withOrigin(origin, s.ident(boxAllocSymForType(ctx, pointee_type)));
-		return withOrigin(origin, s.call(std::move(callee), std::move(inner)));
-	}
+		// `generatedOrigin()`, so the callee identifier, the call and the cast all carry it.
+		auto callee = withOrigin(origin, s.ident(alloc_symbol));
+		auto call   = withOrigin(origin, s.call(std::move(callee), std::move(inner)));
 
+		// `boxAlloc` returns the storage as a `ptr T`; the box is that same pointer. The cast is
+		// representation-free and is the only way to spell a box from a pointer.
+		return withOrigin(origin, s.cast(std::move(call), pointee_type.toBox()));
+	}
 }

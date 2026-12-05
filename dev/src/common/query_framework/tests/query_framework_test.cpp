@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include <base/except/exceptions.hpp>
 #include <base/extend_cpp/variant_match.hpp>
 #include <base/misc/anycast.hpp>
@@ -8,6 +14,7 @@
 #include <query_framework/input_query/query_input.hpp>
 #include <query_framework/input_query/query_input_impl.hpp>
 #include <query_framework/internal/query_graph/node_id.hpp>
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <query_framework/internal/query_graph/query_graph.hpp>
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
 #include <query_framework/query_errors.hpp>
@@ -17,10 +24,31 @@
 #include <query_framework/standard_query/query_cache_macros.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 #include <query_framework/utils/simple_keys.hpp>
+#include <ser/macros.hpp>
+#include <ser/ser.hpp>
 #include <tester/tester.hpp>
 
+#include <span>
 #include <sstream>
 #include <type_traits>
+#include <vector>
+
+/** @brief Test helper: serializes the graph's reduced form with `ser::write`. */
+std::vector<std::byte> writeGraph(const query::internal::QueryGraph& graph) {
+	std::vector<std::byte> bytes;
+	ser::orThrow(ser::write(bytes, graph.toReducedGraphData()));
+	return bytes;
+}
+
+/**
+ * @brief Test helper: the inverse of writeGraph - reads the reduced form and rebuilds the graph
+ * from it.
+ */
+query::internal::QueryGraph readGraph(std::span<const std::byte> bytes) {
+	auto reduced = ser::readOrPanicForce<query::internal::QueryGraph::ReducedGraphData>(bytes);
+	return query::internal::QueryGraph::fromReducedGraphData(std::move(reduced))
+	    .expect("A graph written by writeGraph has to read back");
+}
 
 struct Key1 {
 	u64            v;
@@ -271,6 +299,7 @@ namespace context_leak {
 	// detection actually took place, and that other
 	// assertions did not prevent it
 	bool use_leaked_query_happened = false;
+	bool leak_detected             = false;
 
 	DECLARE_QUERY(IdentityQuery, query::U64Key, u64, ({ .uses_qresult = false }));
 	DECLARE_QUERY(LeakQuery, query::U64Key, u64, ({ .uses_qresult = false }));
@@ -299,7 +328,14 @@ namespace context_leak {
 	struct IMPLEMENT_QUERY(UseLeakedContext, u64) {
 		static auto provide(Context&, QKey key) -> PResult {
 			use_leaked_query_happened = true;
-			leaked_context->query<IdentityQuery>({ 1 });
+			// The inactive-context assert fires before any query state is touched,
+			// so it is safe to catch the panic here, inside the worker thread.
+			try {
+				leaked_context->query<IdentityQuery>({ 1 });
+			} catch (const base::Panic& panic) {
+				leak_detected = std::string_view(panic.what()).contains("Context is inactive.");
+			}
+
 			return key.value;
 		}
 
@@ -534,6 +570,8 @@ namespace metadata_tests {
 
 	/**
 	 * @brief Simple serializable type for testing DECLARE_METADATA macro.
+	 * @note SER_DESCRIBE rather than nothing at all: the constructors make this a
+	 * non-aggregate, so the automatic member walk cannot reach the fields.
 	 */
 	struct SerializableData {
 		u64         value1 = 0;
@@ -543,42 +581,11 @@ namespace metadata_tests {
 
 		SerializableData(u64 v1, std::string v2): value1(v1), value2(std::move(v2)) {}
 
-		[[nodiscard]]
-		std::vector<std::byte> serialize() const {
-			std::vector<std::byte> result;
-			// Simple serialization: value1 (8 bytes) + string length (8 bytes) + string data
-			auto* v1_ptr = reinterpret_cast<const std::byte*>(&value1);
-			result.insert(result.end(), v1_ptr, v1_ptr + sizeof(u64));
-
-			u64   str_len = value2.size();
-			auto* len_ptr = reinterpret_cast<const std::byte*>(&str_len);
-			result.insert(result.end(), len_ptr, len_ptr + sizeof(u64));
-
-			auto* str_ptr = reinterpret_cast<const std::byte*>(value2.data());
-			result.insert(result.end(), str_ptr, str_ptr + value2.size());
-
-			return result;
-		}
-
-		[[nodiscard]]
-		static SerializableData deserialize(std::span<const std::byte> data) {
-			SerializableData result;
-
-			auto* v1_ptr  = reinterpret_cast<const u64*>(data.data());
-			result.value1 = *v1_ptr;
-
-			auto* len_ptr = reinterpret_cast<const u64*>(data.data() + sizeof(u64));
-			u64   str_len = *len_ptr;
-
-			result.value2
-				= std::string(reinterpret_cast<const char*>(data.data() + 2 * sizeof(u64)), str_len);
-
-			return result;
-		}
-
 		bool operator==(const SerializableData& other) const {
 			return value1 == other.value1 && value2 == other.value2;
 		}
+
+		SER_DESCRIBE(value1, value2)
 	};
 
 	/**
@@ -591,34 +598,14 @@ namespace metadata_tests {
 
 		explicit StringWrapper(std::string v): value(std::move(v)) {}
 
-		[[nodiscard]]
-		std::vector<std::byte> serialize() const {
-			std::vector<std::byte> result;
-			u64                    str_len = value.size();
-			auto*                  len_ptr = reinterpret_cast<const std::byte*>(&str_len);
-			result.insert(result.end(), len_ptr, len_ptr + sizeof(u64));
-
-			auto* str_ptr = reinterpret_cast<const std::byte*>(value.data());
-			result.insert(result.end(), str_ptr, str_ptr + value.size());
-			return result;
-		}
-
-		[[nodiscard]]
-		static StringWrapper deserialize(std::span<const std::byte> data) {
-			StringWrapper result;
-			auto*         len_ptr = reinterpret_cast<const u64*>(data.data());
-			u64           str_len = *len_ptr;
-			result.value
-				= std::string(reinterpret_cast<const char*>(data.data() + sizeof(u64)), str_len);
-			return result;
-		}
+		SER_DESCRIBE(value)
 	};
 
 	// Declare metadata types using the macro
 	DECLARE_METADATA(TestMeta, SerializableData);
 
-	// SimpleMeta wraps u64 - trivially copyable, use DECLARE_METADATA_SIMPLE
-	DECLARE_METADATA_SIMPLE(SimpleMeta, u64);
+	// SimpleMeta wraps a u64: a scalar needs no more from the macro than a struct does
+	DECLARE_METADATA(SimpleMeta, u64);
 
 	// AnotherMeta wraps a string with serialization
 	DECLARE_METADATA(AnotherMeta, StringWrapper);
@@ -665,9 +652,14 @@ DECLARE_QUERY(
 );
 
 struct IMPLEMENT_QUERY(NonPreservedQuery, u64) {
+	inline static bool metadata_rejected = false;
+
 	static auto provide(Context& ctx, QKey key) -> PResult {
-		// This should panic because preserve_in_graph = false
-		ctx.addMetadata<metadata_tests::metadata_SimpleMeta>(key.value);
+		// The preserve_in_graph assert fires before any state is touched,
+		// so it is safe to catch the panic here, inside the worker thread.
+		try {
+			ctx.addMetadata<metadata_tests::metadata_SimpleMeta>(key.value);
+		} catch (const base::Panic&) { metadata_rejected = true; }
 		return key.value;
 	}
 
@@ -710,6 +702,7 @@ class QueryTest: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(simpleTest);
+		TESTER_ADD_TEST(inconsistentGraphIsRejectedTest);
 		TESTER_ADD_TEST(autoCacheTest);
 		TESTER_ADD_TEST(testConstructCache);
 		TESTER_ADD_TEST(testConstructFromCRefCache);
@@ -772,12 +765,10 @@ private:
 #if defined(BUILD_TYPE_DEV)
 		const auto& graph = query::Context::getState().getGraph();
 
-		// @TODO: #2138 Change this to proper check, like "doesNodeExist"
-		// assertThrows<base::Panic>(
-		// 	[&]() { graph.getNodeDeps<EmptyQuery>({ 1 }); }, "Query deps present before query call."
-		// );
+		ASSERT_TRUE(!graph.nodeExists(query::internal::makeNodeID<EmptyQuery>({ 1 })));
 
 		query::entryPoint<EmptyQuery>({ 1 });
+		ASSERT_TRUE(graph.nodeExists(query::internal::makeNodeID<EmptyQuery>({ 1 })));
 		auto deps = graph.getNodeDeps<EmptyQuery>({ 1 });
 		ASSERT_EQUAL(deps.size(), 1);
 
@@ -982,20 +973,49 @@ private:
 	}
 
 	void testContextSanityCheck() {
-		// @TODO: #2138 This tests will be hard to bring back, but maybe we can explicitly test
-		// contexts active flags here.
-		return;
-
 #if defined(BUILD_TYPE_DEV)
-		assertThrows<base::Panic>(
-			[&]() { query::entryPoint<context_leak::LeakQuery>({ 1 }); },
-			"Bad context usage not detected"
-		);
+		query::entryPoint<context_leak::LeakQuery>({ 1 });
 		assertTrue(
 			context_leak::use_leaked_query_happened,
 			"Something else happened, the test is inconclusive"
 		);
+		assertTrue(context_leak::leak_detected, "Bad context usage not detected");
 #endif
+	}
+
+	/**
+	 * @brief A graph read from disk that is not one graph is dropped, not fatal - including
+	 * a NodeID that appears twice, in the data or only after remapping.
+	 */
+	void inconsistentGraphIsRejectedTest() {
+		using query::internal::KeyHash;
+		using query::internal::NodeID;
+		using query::internal::QueryGraph;
+		using RGD = QueryGraph::ReducedGraphData;
+
+		const NodeID a{ Fibonacci::getID(), KeyHash{ 1 } };
+		const NodeID b{ Fibonacci::getID(), KeyHash{ 2 } };
+
+		ASSERT_TRUE(QueryGraph::fromReducedGraphData(
+						RGD{ .nodes = { a, b }, .adjacency = { { 1 }, {} } }
+		).has_value());
+
+		// one adjacency list too few
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, b }, .adjacency = { {} } }
+		).has_value());
+		// an index past the nodes
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(
+						 RGD{ .nodes = { a, b }, .adjacency = { { 2 }, {} } }
+		).has_value());
+		// the same NodeID twice in the data
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(
+						 RGD{ .nodes = { a, a }, .adjacency = { {}, {} } }
+		).has_value());
+		// two distinct NodeIDs that the mapper sends to the same one
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(
+						 RGD{ .nodes = { a, b }, .adjacency = { {}, {} } },
+						 [&a](NodeID) { return a; }
+		).has_value());
 	}
 
 	void serializeDeserializeGraphTest() {
@@ -1003,14 +1023,14 @@ private:
 		query::entryPoint<Fibonacci>(Key1{ 10 });
 
 		const auto& graph = query::Context::getState().getGraph();
-		// Serialize the graph
-		auto serialized_data = graph.serialize();
+		// Serialize the graph - the serialized form is plain data, so `ser` needs nothing else
+		auto serialized_data = writeGraph(graph);
 
-		auto deserialized_graph = query::internal::QueryGraph::deserialize(serialized_data);
+		auto deserialized_graph = readGraph(serialized_data);
 
-		auto serialized_data2 = deserialized_graph.serialize();
+		auto serialized_data2 = writeGraph(deserialized_graph);
 
-		auto deserialized_graph2 = query::internal::QueryGraph::deserialize(serialized_data2);
+		auto deserialized_graph2 = readGraph(serialized_data2);
 
 		ASSERT_EQUAL(serialized_data.size(), serialized_data2.size());
 
@@ -1021,8 +1041,8 @@ private:
 
 		const auto& graph2 = query::Context::getState().getGraph();
 
-		auto serialized_data3    = graph2.serialize();
-		auto deserialized_graph3 = query::internal::QueryGraph::deserialize(serialized_data3);
+		auto serialized_data3    = writeGraph(graph2);
+		auto deserialized_graph3 = readGraph(serialized_data3);
 
 		ASSERT_TRUE(serialized_data3.size() != serialized_data2.size());
 		ASSERT_TRUE(graph2.compare(deserialized_graph3));
@@ -1086,18 +1106,21 @@ private:
 		auto result = query::entryPoint<UsesQResultTest>({ 1 });
 		assertTrue(result.hasFailed(), "Expected error in UsesQResultTest");
 
-		// @TODO: #2138 decide what to do with commented parts of this test, likely remove them, as
-		// they test inner query entry panics.
+#if defined(BUILD_TYPE_DEV)
+		// Panics on worker threads cannot be caught, so the query entry is run on this thread.
+		// It is safe as long as provide() does not call other queries.
+		assertThrows<base::Panic>(
+			[] {
+				query::internal::standardQueryEntry<ImplementationOf_UsesQResultNoCatchTest>({ 1 });
+			},
+			"QueryFailedException not turned into panic"
+		);
 
-		// assertThrows<base::Panic>(
-		// 	[] { query::entryPoint<UsesQResultNoCatchTest>({ 1 }); },
-		// 	"QueryFailedException not thrown as expected"
-		// );
-
-		// assertThrows<base::Panic>(
-		// 	[] { query::entryPoint<NoQResultTest>({ 1 }); },
-		// 	"QueryFailedException not thrown as expected"
-		// );
+		assertThrows<base::Panic>(
+			[] { query::internal::standardQueryEntry<ImplementationOf_NoQResultTest>({ 1 }); },
+			"QueryFailedException not turned into panic"
+		);
+#endif
 
 		assertThrows<query::internal::QueryFailedException>(
 			[] {
@@ -1196,14 +1219,10 @@ private:
 	}
 
 	void testMetadataPreserveInGraphCheck() {
-		// @TODO: #2138 Figure out if we can re-enable this test in some form.
-		return;
-
 #if defined(BUILD_TYPE_DEV)
-		// Calling NonPreservedQuery should panic because it tries to add metadata
-		// to a query without preserve_in_graph = true
-		assertThrows<base::Panic>(
-			[] { query::entryPoint<NonPreservedQuery>({ 1 }); },
+		query::entryPoint<NonPreservedQuery>({ 1 });
+		assertTrue(
+			ImplementationOf_NonPreservedQuery::metadata_rejected,
 			"Adding metadata to non-preserved query should panic"
 		);
 #endif
@@ -1213,17 +1232,25 @@ private:
 		using namespace metadata_tests;
 
 		// Test SerializableData serialization/deserialization
-		SerializableData original{ 123, "hello world" };
-		auto             serialized   = original.serialize();
-		auto             deserialized = SerializableData::deserialize(serialized);
+		SerializableData       original{ 123, "hello world" };
+		std::vector<std::byte> serialized;
+		ASSERT_TRUE(ser::write(serialized, original).has_value());
+		auto deserialized = ser::read<SerializableData>(serialized);
+		ASSERT_TRUE(deserialized.has_value());
 
-		ASSERT_EQUAL(original.value1, deserialized.value1);
-		ASSERT_EQUAL(original.value2, deserialized.value2);
+		ASSERT_EQUAL(original.value1, deserialized->value.value1);
+		ASSERT_EQUAL(original.value2, deserialized->value.value2);
 
-		// Test metadata_TestMeta serialization
-		metadata_TestMeta meta{ original };
-		auto              meta_serialized   = meta.serialize();
-		auto              meta_deserialized = metadata_TestMeta::deserialize(meta_serialized);
+		// Test metadata_TestMeta, which writes and reads through the metadata archive pair
+		metadata_TestMeta      meta{ original };
+		std::vector<std::byte> meta_serialized;
+		{
+			query::internal::MetadataOut out{ meta_serialized };
+			ASSERT_TRUE(meta.serWrite(out) == ser::Errc::Ok);
+			ASSERT_TRUE(out.finish() == ser::Errc::Ok);
+		}
+		query::internal::MetadataIn in{ meta_serialized };
+		const metadata_TestMeta     meta_deserialized = metadata_TestMeta::serMake(in);
 
 		ASSERT_EQUAL(meta.value.value1, meta_deserialized.value.value1);
 		ASSERT_EQUAL(meta.value.value2, meta_deserialized.value.value2);
@@ -1282,11 +1309,14 @@ private:
 		);
 
 		// Serialize the entire storage
-		auto serialized_storage = storage2.serialize();
+		std::vector<std::byte> serialized_storage;
+		ASSERT_TRUE(ser::write(serialized_storage, storage2).has_value());
 		ASSERT_TRUE(serialized_storage.size() > 0);
 
 		// Deserialize into a new storage
-		auto restored = query::internal::MetadataStorage::deserialize(serialized_storage);
+		auto restored_result = ser::read<query::internal::MetadataStorage>(serialized_storage);
+		ASSERT_TRUE(restored_result.has_value());
+		auto restored = std::move(*restored_result).take();
 
 		// Verify SimpleMeta on node1
 		auto restored_simple1 = restored.getMetadata<metadata_SimpleMeta>(node1);

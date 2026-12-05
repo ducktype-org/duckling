@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "../../meta.hpp"
@@ -27,8 +33,13 @@ namespace pst {
 		 * function definition).
 		 *
 		 * @TODO: #3119 This will probably end up being a separate subclass here.
+		 *
+		 * @param allow_bracket_operators Whether the name may be a bracket operator, `()` or `[]`,
+		 * which only methods can declare.
 		 */
-		static MBox<IdentifierWrapper> parseFunctionName(LangParserState& state);
+		static MBox<IdentifierWrapper> parseFunctionName(
+			LangParserState& state, bool allow_bracket_operators
+		);
 		~IdentifierWrapper() final = default;
 
 		void     dprint(std::ostream& out) const final;
@@ -43,8 +54,5 @@ namespace pst {
 		std::string elementType() const override {
 			return "Identifier Wrapper";
 		}
-
-		// @TODO: #2782 Remove this.
-		void acceptVisitor(PstVisitor& visitor) const final;
 	};
 }

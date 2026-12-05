@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file token_stream.cpp
  */
@@ -65,6 +71,13 @@ namespace tpc {
 				? sentinel_end
 				: tokens[base::safeIntConv<u64>(base::safeIntConv<i64>(where) + fwd)]
 		);
+	}
+
+	std::string TokenStream::describe(i64 fwd) const {
+		const i64 at = base::safeIntConv<i64>(where) + fwd;
+		if (at == base::safeIntConv<i64>(to) && to < tokens.size() && tokens[to].isKeyword())
+			return tokens[to].describe();
+		return peek(fwd).describe();
 	}
 
 	void TokenStream::skip(i64 n) {

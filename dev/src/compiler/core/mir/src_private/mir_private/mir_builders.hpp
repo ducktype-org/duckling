@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include <helios/hout/elements/expr.hpp>
@@ -5,9 +11,11 @@
 #include <mir/mir_structure/mir_local_ref.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 
+#include <string_view>
 #include <vector>
 
 namespace compiler::mir {
@@ -26,6 +34,11 @@ namespace compiler::mir {
 	struct BlockBuilder final {
 	private:
 		BlockID id;
+
+		/**
+		 * @brief Debug-only name of the block, see @ref Block::debug_name.
+		 */
+		base::Optional<base::StrID> debug_name;
 
 		/**
 		 * @brief List of instructions kept in revered order.
@@ -57,7 +70,13 @@ namespace compiler::mir {
 			friend struct BlockBuilder;
 		};
 
-		BlockBuilder(usize vector_index);
+		/**
+		 * @brief Creates a builder of a block with the given index.
+		 * @param vector_index index the block has in the function, it becomes its @ref BlockID.
+		 * @param debug_name human readable name of the block, used only when printing the MIR.
+		 * An empty name means the block stays unnamed.
+		 */
+		BlockBuilder(usize vector_index, std::string_view debug_name = {});
 
 		[[nodiscard]]
 		Block build() const;
@@ -89,12 +108,15 @@ namespace compiler::mir {
 	 */
 	struct FunctionBuilder final {
 	private:
-		base::Optional<base::StrID>                                   name;
-		base::StableVector<BlockBuilder>                              blocks;
-		base::Optional<BlockBuilderRef>                               entry_block;
-		base::StableVector<MIRLocal>                                  local_list;
-		base::StableHashMap<helios::code::HOUTExprID, MIRLocalMutRef> reusable_expr_locals;
-		tsh::FunctionAbstractType                                     function_type;
+		base::Optional<base::StrID>                             name;
+		base::StableVector<BlockBuilder>                        blocks;
+		base::Optional<BlockBuilderRef>                         entry_block;
+		base::StableVector<MIRLocal>                            local_list;
+		base::HashMap<helios::code::HOUTExprID, MIRLocalMutRef> reusable_expr_locals;
+		/// The locals visible by their HELIoS symbol, one frame per open lexical scope.
+		std::vector<base::HashMap<helios::SymID, MIRLocalMutRef>> local_frames
+			= std::vector<base::HashMap<helios::SymID, MIRLocalMutRef>>(1);
+		tsh::FunctionAbstractType function_type;
 
 		/// Local id does not use global counter, since we want to keep the same id's
 		/// in tests and in single run of the compiler (and in tests if global counter
@@ -130,7 +152,25 @@ namespace compiler::mir {
 		using HSymID = std::variant<FunctionSymID, GlobalVariableCtorDtor>;
 		HSymID helios_symbol;
 
+		/** @brief Makes `local` visible by its HELIoS symbol in the innermost local frame. */
+		MIRLocalMutRef makeVisible(MIRLocalMutRef local);
+
 	public:
+		/**
+		 * @brief Keeps a frame of locals open while it lives; the locals added meanwhile are
+		 * visible to `findLocal` only until it is destroyed.
+		 */
+		class [[nodiscard]] LocalFrame final {
+			FunctionBuilder& function;
+
+		public:
+			explicit LocalFrame(FunctionBuilder& function);
+			~LocalFrame();
+
+			LocalFrame(const LocalFrame&)            = delete;
+			LocalFrame& operator=(const LocalFrame&) = delete;
+		};
+
 		FunctionBuilder(query::Context& ctx, const HSymID helios_symbol);
 
 		FunctionBuilder(
@@ -143,14 +183,25 @@ namespace compiler::mir {
 		void setName(base::StrID name);
 
 		/**
-		 * Adds a local variable to MIR function, from helios_id representing it.
+		 * Adds a local variable to MIR function, from helios_id representing it, and makes it
+		 * visible in the innermost local frame.
 		 */
 		MIRLocalMutRef addLocal(helios::SymID helios_id);
 
 		/**
-		 * Adds a local parameter variable to MIR function from helios_id representing it.
+		 * Adds a local parameter variable to MIR function from helios_id representing it, and
+		 * makes it visible in the innermost local frame.
 		 */
 		MIRLocalMutRef addParameter(helios::SymID helios_id, u64 parameter_index);
+
+		/**
+		 * @brief Opens a frame for the locals of a new lexical scope.
+		 *
+		 * Each lowered copy of a declaration gets a local of its own: the same HOUT declaration
+		 * can appear more than once in a function, e.g. a default argument is copied into
+		 * every call.
+		 */
+		LocalFrame openLocalFrame();
 
 		/**
 		 * Creates a temporary local value, identified by the reusable HOUT expression it
@@ -168,7 +219,7 @@ namespace compiler::mir {
 		 * Also sets its lifetime scope.
 		 */
 		[[nodiscard]]
-		MIRLocalMutRef addTmp(tsh::SymbolType<> type, ScopeRef scope);
+		MIRLocalMutRef addTmp(tsh::ValueType<> type, ScopeRef scope);
 
 		/**
 		 * Creates an anonymous temporary local value.
@@ -177,7 +228,7 @@ namespace compiler::mir {
 		 * should not have destructors nor scope flags.
 		 */
 		[[nodiscard]]
-		MIRLocalMutRef addReturnTmp(tsh::SymbolType<> type);
+		MIRLocalMutRef addReturnTmp(tsh::ValueType<> type);
 
 		/**
 		 * Add a temporary local value of type bool
@@ -190,15 +241,26 @@ namespace compiler::mir {
 		MIRLocalMutRef addConditionTmp(ScopeRef scope);
 
 		/**
-		 * Finds the location of a local variable in the function. Does not check the global scope.
+		 * Finds the local variable visible in the open local frames, innermost first. Does not
+		 * check the global scope.
 		 * @param helios_id The HELIoS symbol ID of the local variable.
 		 * @return The local variable reference, if found.
 		 */
 		[[nodiscard]]
-		base::Optional<MIRLocalMutRef> findLocal(const helios::SymID helios_id);
+		base::Optional<MIRLocalMutRef> findLocal(const helios::SymID helios_id) const;
 
+		/** @brief Like `findLocal`, but the local must be visible. */
 		[[nodiscard]]
-		BlockBuilderRef newBlock();
+		MIRLocalMutRef getLocal(const helios::SymID helios_id) const;
+
+		/**
+		 * @brief Adds a new empty block to the function.
+		 * @param debug_name human readable name telling what the block is generated for
+		 * (for example `if.then`). It is only used when printing the MIR, so an empty name is
+		 * fine, but naming the block makes the printed MIR much easier to follow.
+		 */
+		[[nodiscard]]
+		BlockBuilderRef newBlock(std::string_view debug_name = {});
 
 		void setEntry(BlockBuilderRef block);
 
@@ -213,6 +275,9 @@ namespace compiler::mir {
 
 		[[nodiscard]]
 		query::Context& getContext();
+
+		[[nodiscard]]
+		tsh::ValueType<> getResultType() const;
 
 		/**
 		 * This is needed only for some assertins.

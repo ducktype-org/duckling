@@ -8,6 +8,9 @@ either in the scheme or it's implementation, they should be reflected here.
 <mangled-symbol-name> ::= <language-prefix> <scheme-version> <encoding> <opt-metadata>
                         | <no-mangling>                     // C linkage (builtins, extern C, special e.g. main)
 
+// <no-mangling> is the plain declared name, except for an extern("C") symbol carrying
+// `@c_symbol_name("<name>")`, which links under <name> instead.
+
 // note: global identifiers starting with underscore and a capital letter are reserved in C
 // Q seems to be free and stands for both query and quack
 <language-prefix> ::= "_Q"
@@ -19,8 +22,13 @@ either in the scheme or it's implementation, they should be reflected here.
              | <repl-input-wrapper>                         // REPL/script input statements
 
 // Wrappers of REPL/script input statements (expressions, instructions and global variable
-// initializers) use simplified mangling for now. @TODO: #1768 decide if it's correct.
-<repl-input-wrapper> ::= "__repl_input_wrapper_" <base-10-number>
+// initializers) and of comp-time evaluated expressions use simplified mangling for now.
+// @TODO: #1768 decide if it's correct.
+<repl-input-wrapper> ::= <wrapper-name> "_" <base-10-number> "_" <type>
+// the number is the REPL/script input counter, or the ID of the wrapped comp-time expression
+// <type> is the return type of the wrapper
+<wrapper-name> ::= "__repl_input_wrapper"                   // REPL/script input statements
+                 | "__comp_time_expr_wrapper"               // comp-time evaluated expressions
 
 <path> ::= <path-prefix> <symbol-name>
          | <back-reference>
@@ -34,6 +42,9 @@ either in the scheme or it's implementation, they should be reflected here.
 <module-name> ::= <identifier>                                      // module name
                 | <identifier> "I" <templ-arg>* "E"                 // templated module instantiation
 <script-name> ::= <identifier>                                      // script name
+// The <module-name>+ of a module path skips the REPL chain modules above the symbol's module:
+// a REPL statement keeps the names of the modules enclosing its chain and its own name, but not
+// the names of the earlier statements of the chain.
 
 // note that function symbols nad function types are different
 <function> ::= <function-type> <parameter-name>* "E"
@@ -74,15 +85,14 @@ either in the scheme or it's implementation, they should be reflected here.
          | <class-type>
          | <function-type>
          | <unnamed-type-name>
-         | <type-modifier>* <type>
+         | <type-modifier> <type>
          | <back-reference>
-// there could possibly be more qualifiers
-// should not repeat
-<type-modifier> ::= "N"                                     // const
-                  | "M"                                     // unique
-                  | "L"                                     // leaking
-                  | "R"                                     // reference
+<type-modifier> ::= "R" <view-access>                       // `ref` or `ref mut`
                   | "X"                                     // box
+
+// the write access of a view type 
+<view-access> ::= ""                                        // read-only
+                | "W"                                       // may write (`mut`)
 
 // more types could be added in the future
 <builtin-type> ::= "u"                                      // unit
@@ -96,12 +106,14 @@ either in the scheme or it's implementation, they should be reflected here.
                  | "s"                                      // string
                  | "t"                                      // meta (type type)
 
-<pointer-type> ::= "P"                                      // raw pointer
-                 | "P" <type> "E"                           // pointer
-                 | "MP" <type> "E"                          // many pointer
-                 | "CP" <type> "E"                          // c pointer
+<pointer-type> ::= "p"                                      // raw pointer
+                 | "P" <view-access> <type> "E"             // pointer: `ptr` or `ptr mut`
+                 | "MP" <view-access> <type> "E"            // many pointer: `manyptr` or `manyptr mut`
+                 | "CP" <view-access> <type> "E"            // c pointer: `cptr` or `cptr mut`
+                 | "S" <view-access> <type> "E"             // slice: `slice` or `slice mut`
 
 <variant-type> ::= "V" <type>* "E"                          // variant type
+                 | "Q" <type> "E"                           // optional type (?T)
 
 <tuple-type> ::= "T" <type>* "E"                            // tuple type
 
@@ -123,7 +135,7 @@ either in the scheme or it's implementation, they should be reflected here.
                         | "V"                               // virtual function
 
 <unnamed-type-name> ::= "Y" <path> "E" <disambiguator>      // unnamed type
-                      | "W" <captures> "G" <return-type> <type>* "E" <disambiguator>  // closure type
+                      | "K" <captures> "G" <return-type> <type>* "E" <disambiguator>  // closure type (Klołrzer)
 <captures> ::= <type>*                                      // types of captured variables
 // first unnamed symbol in the scope uses no disambiguator, second gets "_"
 // subsequent ones get "(n-2)_" represented in base 62
@@ -138,7 +150,9 @@ either in the scheme or it's implementation, they should be reflected here.
               | "T" <value-arg>* "E"                        // tuple
               | <function-type> <hex-value> "_"             // function
               | <pointer-type> <hex-value> "_"              // pointer
-              | <enum-type> <base-10-number> "_")           // enum
+              | <enum-type> <base-10-number> "_"            // enum
+              | "M" <type> <base-10-number> "_" <hex-value>) // value computed by the compile-time DVM (class, array, ...): its type, its byte size and its raw bytes
+                                                            // @TODO: #2990 pointers inside are mangled by their address, not by the data they point to
               | <back-reference>
 
 <unscoped-name> ::= <identifier>                            // actual name of a (typical) symbol
@@ -179,6 +193,11 @@ either in the scheme or it's implementation, they should be reflected here.
 // be complete. A compound operator is just the concatenation of its characters' tags, e.g.
 // `+*` -> "plml", `==` -> "eqeq", `<=` -> "lteq" -- no per-combination table needed.
 //
+// Only operators whose names are not identifiers use <operator-name>. Identifier operators
+// declared with `infix` (e.g. `fun infix contains(...)`) are mangled as a plain <identifier>, like
+// any function: they remain callable with ordinary call syntax, so they must collide with a
+// non-`infix` function of the same name and signature.
+//
 // <operatoriness> is required (not inferred from operand count) because e.g. a unary prefix
 // `++a` and a unary suffix `a++` have identical arity/types and would otherwise mangle identically.
 <operator-name> ::= "O" <operatoriness> <base-10-number> <op-translit-unit>*
@@ -187,6 +206,7 @@ either in the scheme or it's implementation, they should be reflected here.
 <operatoriness> ::= "i"                                     // infix (binary)
                   | "p"                                     // prefix (unary)
                   | "s"                                      // suffix (unary, postfix)
+                  | "b"                                     // bracket (`()` or `[]` method)
 
 <op-translit-unit> ::= <fixed-operator-tag>                    // one recognized operator character
                   | "x" <hex-codepoint> "_"                 // escape for any other codepoint
@@ -199,6 +219,8 @@ either in the scheme or it's implementation, they should be reflected here.
 <fixed-operator-tag> ::= "nt"                               // !
                        | "rm"                                // %
                        | "an"                                // &
+                       | "lp"                                // (
+                       | "rp"                                // )
                        | "ml"                                // *
                        | "pl"                                // +
                        | "mi"                                // -
@@ -209,7 +231,9 @@ either in the scheme or it's implementation, they should be reflected here.
                        | "eq"                                // =
                        | "gt"                                // >
                        | "qm"                                // ?
+                       | "ls"                                // [
                        | "bs"                                // \
+                       | "rs"                                // ]
                        | "eo"                                // ^
                        | "bt"                                // `
                        | "or"                                // |

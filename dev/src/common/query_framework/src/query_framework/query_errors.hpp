@@ -1,6 +1,11 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
-#include <base/config/build_type.hpp>
 #include <base/except/exceptions.hpp>
 
 namespace query {
@@ -25,5 +30,5 @@ namespace query {
 	/**
 	 * A simple wrapper to throw QueryFailedException that can be caught by the query framework.
 	 */
-	void throwFailed(std::string_view reason = "Query failure");
+	[[noreturn]] void throwFailed(std::string_view reason = "Query failure");
 }

@@ -1,8 +1,15 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "hout.hpp"
 
 #include "elements.hpp"
 
 #include <frontend/pst_parser/elements/includes/basic.hpp>
+#include <helios/symbols/query_type_of_symbol.hpp>
 
 #include <query_framework/context/context.hpp>
 
@@ -25,7 +32,7 @@ namespace compiler::helios {
 	HOUTFunctionDeclaration::HOUTFunctionDeclaration(
 		const SymID                  symbol,
 		const Operatoriness          operatoriness,
-		const tsh::SymbolType<>      ret_type,
+		const tsh::ValueType<>       ret_type,
 		std::vector<code::Parameter> parameters,
 		code::ElementOrigin          origin
 	):
@@ -92,7 +99,9 @@ namespace compiler::helios {
 					<< " = " << const_value.value.toString() << '\n';
 			}
 			variant_case(HOUTGlobalVariable, val) {
-				out << (type.getMutability() == tsh::Mutability::Mutable ? "var   " : "let   ");
+				const auto place_access
+					= ctx.query<QueryTypeOfSymbol>(helios_symbol)->valueOrThrow().getPlaceAccess();
+				out << (place_access == tsh::PlaceAccess::Mutable ? "var   " : "let   ");
 				out << prettyDebugPrint(helios_symbol, ctx) << " : " << type.toString() << " = ";
 				val.initial_value.ref()->debugPrint(out);
 				out << '\n';

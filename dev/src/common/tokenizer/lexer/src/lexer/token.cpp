@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file token.hpp
  * @author Kacper Chętkowski (kacper.chetkowski@gmail.com)
@@ -319,6 +325,13 @@ namespace lexer {
 
 	bool Token::isIdentifier() const { return type == Type::Identifier; }
 
+	bool Token::isIdentifierLike() const {
+		return isIdentifier()
+		    || (isKeyword()
+		        && lang_def::keywordFlags(asKeyword())
+		               .contains(lang_def::KeywordFlagsOptions::IsIdentifierLike));
+	}
+
 	bool Token::isNumLiteral() const { return type == Type::NumLiteral; }
 
 	bool Token::isNumLiteralGroup() const { return type == Type::NumLiteralGroup; }
@@ -335,18 +348,48 @@ namespace lexer {
 
 	bool Token::isStr(base::StrID str) const { return getValue() == str; }
 
+	bool Token::isLiteralText() const {
+		return type == Type::String || type == Type::Char || type == Type::FormatStringSubString
+		    || type == Type::Comment;
+	}
+
 	bool Token::is(Type qtype) const { return type == qtype; }
 
-	bool Token::is(Operator op) const { return op == getValue(); }
+	// These compare the token's text, so without the `isLiteralText()` guard the string literal
+	// `"match"` would read as the keyword `match` and `";"` as a semicolon.
+	bool Token::is(Operator op) const { return not isLiteralText() && op == getValue(); }
 
-	bool Token::is(Special spc) const { return lang_def::strAsSpecial(str_id) == spc; }
+	bool Token::is(Special spc) const {
+		return not isLiteralText() && lang_def::strAsSpecial(str_id) == spc;
+	}
 
-	bool Token::is(Keyword key) const { return lang_def::strAsKeyword(str_id) == key; }
+	bool Token::is(Keyword key) const {
+		return not isLiteralText() && lang_def::strAsKeyword(str_id) == key;
+	}
 
 	dia::SourcePosition Token::getPosition() const { return source_position; }
 
 	std::string Token::describe() const {
-		return base::strConcat(typeToStr(type), " '", getStrValue(), "'");
+		// Group tokens are an internal representation; describe their contents in user-facing
+		// terms instead of leaking names like `NumLiteralGroup` or `BracketGroup`.
+		switch (type) {
+		case Type::NumLiteralGroup:
+			return base::strConcat("number literal '", getStrValue(), "'");
+		case Type::BracketGroup:
+			return base::strConcat("brackets '", getStrValue(), "'");
+		default:
+			break;
+		}
+
+		if (type != Type::Sentinel)
+			return base::strConcat(typeToStr(type), " '", getStrValue(), "'");
+
+		// A sentinel names a boundary in the token stream, not source text.
+		const std::string_view value = getStrValue();
+		if (value.empty()) return "the end of the statement";
+		if (value == "EOF") return "EOF";
+		if (value == "BOF") return "BOF";
+		return base::strConcat("the end of the '", value, "' group");
 	}
 
 	TokenData::TokenData(Tokens&& tokens, Token&& bof_sentinel, Token&& eof_sentinel):

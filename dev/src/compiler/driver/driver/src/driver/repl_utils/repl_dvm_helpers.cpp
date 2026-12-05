@@ -1,6 +1,12 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "repl_dvm_helpers.hpp"
 
-#include <backends/dvm/repl_lowering.hpp>
+#include <backends/dvm/incremental_dvm_code_builder.hpp>
 #include <driver_private/backend_operations/compile_dvm.hpp>
 #include <driver_private/lir_unit_with_name.hpp>
 #include <driver_private/operations.hpp>
@@ -12,6 +18,7 @@
 #include <mir/mir_lowering/mir_queries.hpp>
 
 #include <base/extend_cpp/variant_match.hpp>
+#include <base/extend_cpp/vector_utils.hpp>
 #include <base/str/str_utils.hpp>
 
 #include <logger/logger.hpp>
@@ -21,6 +28,7 @@
 #include <vm/bytecode/bytecode.hpp>
 
 #include <functional>
+#include <sstream>
 #include <variant>
 #include <vector>
 
@@ -30,16 +38,16 @@ namespace compiler::repl {
 	static_assert(sizeof(bool) == 1, "bool must be 1 byte for DVM compatibility");
 
 	std::expected<vm::code::CodeCollection, std::string> compileHOUTUnitToDVMCode(
-		query::Context&                 ctx,
-		const helios::HOUTUnit&         hout_unit,
-		std::string_view                module_name,
-		backend_vm::ReplDVMCodeBuilder& lowering_context
+		query::Context&                        ctx,
+		const helios::HOUTUnit&                hout_unit,
+		std::string_view                       module_name,
+		backend_vm::IncrementalDVMCodeBuilder& lowering_context
 	) {
 		auto active_ctx = lowering_context.getActiveContext();
 		CORE_ASSERT(
 			active_ctx.has_value() && active_ctx.value().get() == &ctx,
-			"ReplDVMCodeBuilder's active query context must match the ctx parameter passed to "
-			"compileHOUTUnitToDVMCode()"
+			"IncrementalDVMCodeBuilder's active query context must match the ctx parameter "
+			"passed to compileHOUTUnitToDVMCode()"
 		);
 
 		for (const auto& hout_func: hout_unit.functions) {
@@ -56,15 +64,16 @@ namespace compiler::repl {
 		auto module_unique_name = base::StrID(std::string(module_name.data(), module_name.size()));
 		CORE_DEV_LOG(REPL, "Using module name: ", module_unique_name.strView(), "\n");
 
-		auto lir_data_qr
-			= driver::compileHOUTUnitToLIRModuleData(ctx, hout_unit, module_unique_name);
+		auto lir_data_qr = driver::compileHOUTUnitToLIRModuleData(
+			ctx, hout_unit, module_unique_name, module_unique_name
+		);
 		if (lir_data_qr.hasFailed())
 			return std::unexpected("Failed to compile HOUTUnit to LIRModuleData");
 		auto lir_data = std::move(lir_data_qr.valueOrPanic());
 
 		if (logger::isCategoryEnabled(logger::DevLogCategories::REPL)) {
 			std::stringstream lir_unit_print;
-			lir_data.lir_unit.debugPrint(ctx, lir_unit_print);
+			lir_data.lir_unit.debugPrint(lir_unit_print, Ref{ &ctx });
 			CORE_DEV_LOG(REPL, "LIR unit:\n", lir_unit_print.str());
 		}
 
@@ -111,11 +120,11 @@ namespace compiler::repl {
 	}
 
 	std::expected<void, std::string> compileAndLoad(
-		query::Context&                 ctx,
-		const helios::HOUTUnit&         hout_unit,
-		std::string_view                module_name,
-		vm::PID                         pid,
-		backend_vm::ReplDVMCodeBuilder& lowering_context
+		query::Context&                        ctx,
+		const helios::HOUTUnit&                hout_unit,
+		std::string_view                       module_name,
+		vm::PID                                pid,
+		backend_vm::IncrementalDVMCodeBuilder& lowering_context
 	) {
 		return compileHOUTUnitToDVMCode(ctx, hout_unit, module_name, lowering_context)
 		    .and_then([&](const vm::code::CodeCollection& code) {
@@ -124,7 +133,7 @@ namespace compiler::repl {
 	}
 
 	std::expected<void, std::string> preloadStandardLibrary(
-		query::Context& ctx, vm::PID pid, backend_vm::ReplDVMCodeBuilder& lowering_context
+		query::Context& ctx, vm::PID pid, backend_vm::IncrementalDVMCodeBuilder& lowering_context
 	) {
 		const auto root_modules = frontend::packages::standardLibraryRootModules(ctx);
 		if (root_modules.empty()) return {};  // No standard library registered: nothing to load.
@@ -135,7 +144,7 @@ namespace compiler::repl {
 			= [&](frontend::ModuleID module_id) {
 				  modules.push_back(module_id);
 				  auto submodules = ctx.query<frontend::QuerySubmodules>(module_id);
-				  for (const auto& submodule: *submodules) collect_modules(submodule.second);
+				  for (const auto& submodule: *submodules) collect_modules(submodule.value);
 			  };
 		for (const auto root_module: root_modules) collect_modules(root_module);
 
@@ -152,6 +161,12 @@ namespace compiler::repl {
 			));
 		}
 
+		// The REPL never goes through the DVM linker, which is the only other place declaring the
+		// shared libraries the standard library needs for its `ffi object` symbols, so they are
+		// declared straight on the preloaded batch.
+		for (const auto& package: frontend::packages::standardLibraryPackages())
+			base::appendToVector(preload_code.object_files, package.getSharedLibsAsStr());
+
 		return vm::api::loadCode(pid, preload_code).transform_error(vm::api::errorToString);
 	}
 
@@ -159,7 +174,7 @@ namespace compiler::repl {
 	// Instead of extracting the exit value manually based on type,
 	// print would be called inside the DVM execution.
 	std::expected<std::string, std::string> executeFunctionAndCaptureResult(
-		vm::PID pid, std::string_view func_name, const tsh::SymbolType<>& return_type
+		vm::PID pid, std::string_view func_name, const tsh::ValueType<>& return_type
 	) {
 		if (return_type.getRefKind() != tsh::ReferenceKind::Direct)
 			return std::unexpected("Unsupported return type for REPL: " + return_type.toString());
@@ -170,7 +185,6 @@ namespace compiler::repl {
 
 		return vm::api::runFunction(pid, std::string(func_name), {})
 		    .and_then([&](auto) { return vm::api::join(pid); })
-		    .and_then([&] { return vm::api::getExitValue(pid); })
 		    .transform_error(vm::api::errorToString)
 		    .and_then(
 				[type_view](vm::api::ExitValue exit_values

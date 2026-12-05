@@ -9,7 +9,21 @@ if (ENABLE_COVERAGE AND BUILD_TYPE_IS_OPTIMISED)
 endif()
 
 if(ENABLE_COVERAGE)
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0 --coverage")
+	# --coverage -fprofile-update=atomic is needed,
+	# since the compiler, the VM and many tests are multithreaded.
+	# -fprofile-exclude-files skips counters in system headers (std, LLVM): the coverage report
+	# drops them anyway, and their shared atomic counters make the instrumented binaries much slower.
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0 --coverage -fprofile-update=atomic")
+	if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+		# ccache rejects -fprofile-exclude-files but hashes specs files. ';' since '|' is a pipe in specs.
+		set(COVERAGE_SPECS_FILE "${CMAKE_BINARY_DIR}/coverage.specs")
+		file(CONFIGURE OUTPUT "${COVERAGE_SPECS_FILE}"
+			CONTENT "*cc1plus:\n+ -fprofile-exclude-files=^/usr/;^${CMAKE_BINARY_DIR}/\n" @ONLY
+		)
+		add_compile_options("-specs=${COVERAGE_SPECS_FILE}")
+	else()
+		add_compile_options("-fprofile-exclude-files=^/usr/|^${CMAKE_BINARY_DIR}/")
+	endif()
 
 	find_program(FASTCOV fastcov REQUIRED)
 
@@ -50,7 +64,7 @@ if(ENABLE_COVERAGE)
 endif()
 
 # The "--fair-sched=yes" option is used in VM debugger tests to speed up the tests,
-# for more info see dev/VM/tests/debugger/debugger_infinite_tests.cpp
+# for more info see dev/src/vm/tests/api/debug/debugger_infinite_test.cpp
 set(MEMORYCHECK_COMMAND_OPTIONS "--error-exitcode=1 --leak-check=full --fair-sched=yes")
 
 include(CTest)
@@ -89,13 +103,6 @@ function(duck_add_test_custom test_pack test_name test_source)
 
 	set_target_properties(${test_name} PROPERTIES EXCLUDE_FROM_ALL true)
 	add_to_coverage(${test_name})
-
-	if(JIT_ENABLED)
-		string(FIND "${test_name}" "debugger" vm_tc_pos)
-		if (vm_tc_pos EQUAL 6)
-            set_property(TEST ${test_name} PROPERTY DISABLED TRUE)
-		endif()
-	endif()
 endfunction()
 
 function(duck_add_test test_pack test_base_name test_user_source)
@@ -116,6 +123,10 @@ function(add_custom_test_pack NAME)
 	add_custom_target("${BUILD_PACK_TARGET}")
 	add_test(NAME ${BUILD_PACK_TARGET} COMMAND "${CMAKE_COMMAND}" --build ${CMAKE_BINARY_DIR} --target ${BUILD_PACK_TARGET} -j ${CMAKE_BUILD_PARALLEL_LEVEL})
 	set_property(TEST ${BUILD_PACK_TARGET} PROPERTY LABELS "${NAME}")
+	# Every build pack drives the build tool in ${CMAKE_BINARY_DIR}. Two build
+	# tools in one build tree race on the generated files and on the dependency
+	# log, so ask ctest to run at most one build pack at a time.
+	set_property(TEST ${BUILD_PACK_TARGET} PROPERTY RESOURCE_LOCK "duckling_build_tree")
 
 	add_dependencies(build_all_tests ${BUILD_PACK_TARGET})
 endfunction()

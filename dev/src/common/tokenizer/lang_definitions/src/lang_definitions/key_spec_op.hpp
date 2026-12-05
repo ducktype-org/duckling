@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file keywords.hpp
  * @brief
@@ -11,6 +17,7 @@
  */
 #pragma once
 
+#include <base/collections/optional.hpp>
 #include <base/extend_cpp/flag.hpp>
 
 #include <init/init.hpp>
@@ -37,7 +44,6 @@ namespace lang_def {
 		Import,
 		Hides,
 		Using,
-		Alias,
 		In,
 		Lambda,
 
@@ -114,6 +120,7 @@ namespace lang_def {
 		Bool,
 		Str,
 		Type,  // ...
+		Void,
 
 		// @TODO: do we need all of them?
 		Set,
@@ -121,7 +128,6 @@ namespace lang_def {
 		Array,
 
 		// Const values:
-		None,
 		True,
 		False,
 
@@ -134,6 +140,9 @@ namespace lang_def {
 		Or,
 		Xor,
 
+		// Only a part of a view (`{ref, ptr, manyptr, cptr, slice} mut T`) and of a `mut fun`.
+		Mut,
+
 		// General text prefix operators (Not doesn't count)
 		Ref,
 		Box,
@@ -141,12 +150,13 @@ namespace lang_def {
 		Ptr,
 		CPtr,
 		ManyPtr,
+		FunPtr,
 		Slice,
 		Copy,
 		Copyof,
 		Move,
-		Refof,
 		Ptrof,
+		FRef,
 
 		Destroy,
 
@@ -154,13 +164,14 @@ namespace lang_def {
 		Public,
 		Private,
 		Protected,
-		Static,
+		Global,
 		Self,
 		Extends,
 		Implements,
 
 		// Stmt specifiers:
 		Extern,
+		Export,
 
 		// Misc:
 
@@ -229,6 +240,7 @@ namespace lang_def {
 
 		Pipe,       // | for variants and bitwise or.
 		Ampersand,  // & for references and bitwise and.
+		BitNot,
 		BitXor,
 
 		LeftShift,
@@ -249,6 +261,19 @@ namespace lang_def {
 		Divide,
 		Remainder,
 		Exponentiate,
+
+		EqPlus,
+		EqMinus,
+		EqMultiply,
+		EqDivide,
+		EqRemainder,
+		EqExponentiate,
+
+		EqPipe,       // | for variants and bitwise or.
+		EqAmpersand,  // & for references and bitwise and.
+		EqBitXor,
+		EqLeftShift,
+		EqRightShift,
 	};
 
 	enum class NumericLiteralTypeSpecifier {
@@ -273,7 +298,7 @@ namespace lang_def {
 	};
 }
 
-MAKE_FLAG_TYPE(lang_def, KeywordFlagsOptions, KeywordFlags, IsAction, IsGenPrefixOp, IsStmtStart, IsSpecifier)
+MAKE_FLAG_TYPE(lang_def, KeywordFlagsOptions, KeywordFlags, IsAction, IsGenPrefixOp, IsStmtStart, IsSpecifier, IsType, IsIdentifierLike)
 
 namespace lang_def {
 	namespace key_spec_op {
@@ -317,6 +342,13 @@ namespace lang_def {
 	base::StrID numericLiteralTypeSpecifierToStr(NumericLiteralTypeSpecifier oper);
 
 	KeywordFlags keywordFlags(Keyword key);
+
+	/**
+	 * @brief The operator of a writable view (`ref mut`, `ptr mut`, `manyptr mut`, `cptr mut` and
+	 * `slice mut`).
+	 * @return Nothing when @p view is not one of `ref`, `ptr`, `manyptr`, `cptr` and `slice`.
+	 */
+	base::Optional<base::StrID> writableViewOperator(Keyword view);
 
 	std::vector<Keyword>                     getKeywords();
 	std::vector<Special>                     getSpecials();

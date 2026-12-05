@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "valid_program.hpp"
 
 #include "errors.hpp"
@@ -57,7 +63,8 @@ const vm::ObjIdNameMap<vm::code::valid_function::ValidFunction>& vm::code::Valid
 void vm::code::ValidProgram::insertCode(
 	const CodeCollection& collection, api::ExecutionConfig config
 ) {
-	for (const auto& func: collection.functions) function_signatures.put(func.name, func.signature);
+	for (const auto& func: collection.functions)
+		function_signatures.maybePut(base::StrID(func.name), func.signature);
 	insertTypes(collection.types);
 	insertGlobals(collection.global_data);
 	insertExternalCFunctions(collection.external_c_functions);
@@ -99,6 +106,20 @@ void vm::code::ValidProgram::insertGlobals(const std::vector<GlobalData>& new_gl
 			throw MissingGlobalCtorDtorError(true, global.ctor_name.value(), global.name);
 		if (global.dtor_name.has_value() && !function_signatures.contains(global.dtor_name.value()))
 			throw MissingGlobalCtorDtorError(false, global.dtor_name.value(), global.name);
+		if (global.ctor_name.has_value()) {
+			const auto& signature = *function_signatures.atMaybe(global.ctor_name.value()).value();
+			if (!signature.parameters.empty() || !signature.result_types.empty())
+				throw InvalidConstructorDestructorSignature(
+					true, global.ctor_name.value(), global.name
+				);
+		}
+		if (global.dtor_name.has_value()) {
+			const auto& signature = *function_signatures.atMaybe(global.dtor_name.value()).value();
+			if (!signature.parameters.empty() || !signature.result_types.empty())
+				throw InvalidConstructorDestructorSignature(
+					false, global.dtor_name.value(), global.name
+				);
+		}
 		if (global.initial_value.has_value()) {
 			auto type_it = types.at(global.type);
 			detail::validateInitialValue(

@@ -1,8 +1,14 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include <helios/hout/hout.hpp>
-#include <helios/tsh/symbol_type.hpp>
 #include <helios/tsh/types.hpp>
+#include <helios/tsh/value_type.hpp>
 
 #include <query_framework/query_int.hpp>
 #include <query_framework/query_result.hpp>
@@ -13,26 +19,19 @@ namespace compiler::helios::defgen {
 	 * This function always returns SymID, even if the requested type is trivially destructible,
 	 * in which case the SymID might be non-usable.
 	 */
-	SymID destructSymForType(query::Context& ctx, tsh::AbstractType type);
+	SymID generatedDestructSymForType(query::Context& ctx, tsh::AbstractType type);
 
 
 	/**
-	 * @brief Get the symbol of the proper destructor for a given symbol type (not the optional user
+	 * @brief Get the symbol of the proper destructor for a given ValueType (not the optional user
 	 * one). Returns empty value when the type doesn't have a destructor (trivial destructor).
 	 */
-	base::Optional<SymID> destructSymForSymbolType(query::Context& ctx, tsh::SymbolType<> type);
+	base::Optional<SymID> destructSymForValueType(query::Context& ctx, tsh::ValueType<> type);
 
 	/**
 	 * @brief Whether the given symbol is a user-defined destructor.
 	 */
 	bool isUserDefinedDestructor(query::Context& ctx, SymID sym);
-
-	/**
-	 * @brief Finds the user-defined destructor of a class, if it declares one.
-	 * @param class_sym The symbol of the class.
-	 * @return The destructor symbol, or an empty optional if the class doesn't declare one.
-	 */
-	base::Optional<SymID> userDestructorOf(query::Context& ctx, SymID class_sym);
 
 	/**
 	 * @brief Get the compiler-generated HOUT representation of a type's destructor.
@@ -45,14 +44,4 @@ namespace compiler::helios::defgen {
 	DECLARE_QUERY(
 		QueryDefaultDestructor, tsh::AbstractType, CRef<query::QResult<HOUTFunction>>, ({})
 	);
-
-	/**
-	 * @brief Build the compiler-generated HOUT representation of the `box T` destructor.
-	 *
-	 * Takes a `self: box T` parameter and returns unit. Destroys the pointee (via its own
-	 * destructor) and then frees the box storage with the `box_free` builtin.
-	 *
-	 * @param pointee_type The pointee type `T`.
-	 */
-	HOUTFunction buildBoxDestructor(query::Context& ctx, tsh::AbstractType pointee_type);
 }

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "mir_unit.hpp"
 
 #include "mir_queries.hpp"
@@ -22,6 +28,7 @@ namespace compiler::mir {
 
 		for (const auto& hout_global: hout_unit->glob_data) {
 			// Discard information-less globals.
+			// @TODO: #4261 this also discards their initializer, so its side effects never happen.
 			if (not hout_global->type.getType().carriesInformation(ctx)) continue;
 			auto mir_data_result = ctx.query<LowerGlobalData>({ hout_global });
 			if (mir_data_result->hasFailed())

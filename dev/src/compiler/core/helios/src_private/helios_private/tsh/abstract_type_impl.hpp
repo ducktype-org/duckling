@@ -1,12 +1,20 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/abstract_type.hpp>
 #include <helios/tsh/kind.hpp>
-#include <helios/tsh/mutability.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/tsh/types.hpp>
+#include <helios/tsh/view_access.hpp>
 
+#include <base/collections/optional.hpp>
+#include <base/except/exceptions.hpp>
 #include <base/extend_cpp/variant_match.hpp>
 #include <base/pointers/box.hpp>
 
@@ -14,6 +22,11 @@
 
 #include <utility>
 #include <vector>
+
+namespace compiler::helios {
+	// Forwards:
+	struct ClassSymbolData;
+}
 
 namespace compiler::tsh {
 	/**
@@ -55,6 +68,13 @@ namespace compiler::tsh {
 		CRef<TypeInterface> getInterface(query::Context& ctx) const;
 
 		/**
+		 * Same as @ref getInterface, but gives the caller the failure instead of throwing it, for
+		 * the queries that cannot let a query-failure exception escape their `provide`.
+		 */
+		[[nodiscard]]
+		CRef<query::QResult<TypeInterface>> getInterfaceResult(query::Context& ctx) const;
+
+		/**
 		 * @brief Check if the type is a simple type, which correlates heavily with the type being
 		 * more efficient to be passed by copy instead of by reference.
 		 * @return Whether the type is a simple type.
@@ -64,7 +84,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a trivial destructor.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 *
 		 * @return true if the type has a trivial destructor, false otherwise.
 		 */
@@ -74,7 +94,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a default constructor.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 *
 		 * @return true if the type has a default constructor, false otherwise.
 		 */
@@ -84,7 +104,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a trivial zero constructor.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 *
 		 * @return true if the type can be default initialized by zeros, false otherwise
 		 */
@@ -94,7 +114,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Checks if a value of this type can be copied.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 *
 		 * @return True if the type is copyable, false otherwise.
 		 */
@@ -105,7 +125,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief Checks if a value of this type can be copied trivially by just copying the values
 		 * bytes.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 *
 		 * @return True if the symbol is trivially copyable, false otherwise.
 		 */
@@ -122,38 +142,6 @@ namespace compiler::tsh {
 			// @TODO: this is just a draft, in the future this method may
 			// have verbosity / depth given as parameter
 			return representation;
-		}
-
-		/**
-		 * @brief Determine whether it is legal to consider an implicit coercion
-		 * from a value described by this ExpressionType to one described by target.
-		 *
-		 * An implicit coercion is when, for example, a boolean is expected, but
-		 * and integer is given. A desirable (and common) behaviour may be to
-		 * convert the integer value to true if and only if it is non-zero.
-		 *
-		 * Another context in which implicit coercions are desirable is when
-		 * casting from subclass to superclass.
-		 *
-		 * This method does not determine how to perform a coercion.
-		 * It only determines whether one should be considered.
-		 * A coercion may thus be allowed but not implemented, or implemented
-		 * but not allowed to be used implicitly by the compiler, so the user
-		 * may define a coercion from class A to class B, but not want it
-		 * to ever be used implicitly (in C++ that is achieved by annotating a
-		 * single-argument constructor with the `explicit` keyword).
-		 *
-		 * This is typically determined by rules specific for the Kind of the source type.
-		 *
-		 * @param target The target of a hypothetical implicit coercion.
-		 * @param context The query context necessary for checking user defined coercions.
-		 * @return Whether the implicit coercion is allowed or not.
-		 */
-		[[nodiscard]]
-		virtual bool isImplicitlyCoercible(
-			[[maybe_unused]] const AbstractType target, [[maybe_unused]] query::Context& context
-		) const {
-			return false;
 		}
 
 		/**
@@ -210,9 +198,6 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Unit;
 
 		UnitAbstractTypeImpl() { representation = "()"; }
-
-		[[nodiscard]] bool isImplicitlyCoercible(AbstractType target, query::Context& context)
-			const override;
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
 
@@ -277,12 +262,6 @@ namespace compiler::tsh {
 
 		explicit ByteAbstractTypeImpl() { representation = "byte"; }
 
-		[[nodiscard]]
-		bool isImplicitlyCoercible(const AbstractType target, query::Context&) const override {
-			// Implicit coercions allow checking against null bytes.
-			return target.getKind() == Kind::Bool;
-		}
-
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
 
 		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
@@ -313,12 +292,6 @@ namespace compiler::tsh {
 
 		explicit BoolAbstractTypeImpl() { representation = "bool"; }
 
-		[[nodiscard]]
-		bool isImplicitlyCoercible(const AbstractType target, query::Context&) const override {
-			// Implicit coercions allow adding to an integral counter.
-			return target.getKind() == Kind::Integral;
-		}
-
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
 
 		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
@@ -348,12 +321,6 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Char;
 
 		explicit CharAbstractTypeImpl() { representation = "char"; }
-
-		[[nodiscard]]
-		bool isImplicitlyCoercible(const AbstractType target, query::Context&) const override {
-			// Implicit coercions allow checking against null chars.
-			return target.getKind() == Kind::Bool;
-		}
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
 
@@ -407,23 +374,6 @@ namespace compiler::tsh {
 			return signedness;
 		}
 
-		[[nodiscard]]
-		bool isImplicitlyCoercible(const AbstractType target, query::Context&) const override {
-			// Implicit coercions allow checking against zero,
-			// as well as promoting to greater sizes
-			// signed to unsigned coercions are not allowed
-			auto bool_coercion = (target.getKind() == Kind::Bool);
-			auto int_coercion  = (target.getKind() == Kind::Integral);
-			auto upsize_coercion
-				= (int_coercion && (IntegralAbstractType(target).getSize() > size));
-			auto drop_sign_coercion
-				= (int_coercion && signedness == IntegralAbstractType::Signedness::Signed
-			       && IntegralAbstractType(target).getSignedness()
-			              == IntegralAbstractType::Signedness::Unsigned);
-
-			return bool_coercion || (upsize_coercion && !drop_sign_coercion);
-		}
-
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
 
 		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
@@ -463,12 +413,6 @@ namespace compiler::tsh {
 			representation = base::strConcat("f", size);
 		}
 
-		[[nodiscard]]
-		bool isImplicitlyCoercible(const AbstractType target, query::Context&) const override {
-			// Implicit coercions allow promoting to greater sizes
-			return target.getKind() == Kind::Float && FloatAbstractType(target).getSize() > size;
-		}
-
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
 
 		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
@@ -497,24 +441,13 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::RawPointer;
 
-		explicit RawPointerAbstractTypeImpl(const Mutability mutability): mutability(mutability) {
+		explicit RawPointerAbstractTypeImpl(const ViewAccess access): access(access) {
 			representation = "raw_pointer";
 		}
 
 		[[nodiscard]]
-		bool isMutable() const {
-			return mutability == Mutability::Mutable;
-		}
-
-		[[nodiscard]]
-		bool isImplicitlyCoercible(const AbstractType target, query::Context&) const override {
-			// Implicit coercions allow checking against null pointer and dropping mutability.
-			// We do not allow casting to a typed pointer,
-			// because we forbid implicit type specification in this context.
-			return target.getKind() == Kind::Bool
-			    || (target.getKind() == Kind::RawPointer
-			        && (mutability == Mutability::Mutable
-			            || !RawPointerAbstractType(target).isMutable()));
+		ViewAccess getAccess() const {
+			return access;
 		}
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
@@ -533,11 +466,12 @@ namespace compiler::tsh {
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 
 	private:
-		Mutability mutability;
+		ViewAccess access;
 	};
 
 	class PointerAbstractTypeImpl: public AbstractTypeImpl {
-		SymbolType<> pointee;
+		ValueType<> pointee;
+		ViewAccess  access;
 
 	public:
 		[[nodiscard]]
@@ -551,7 +485,7 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Pointer;
 
 		[[nodiscard]]
-		SymbolType<> getPointee() const {
+		ValueType<> getPointee() const {
 			return pointee;
 		}
 
@@ -560,12 +494,18 @@ namespace compiler::tsh {
 			return pointee.getType();
 		}
 
-		explicit PointerAbstractTypeImpl(const SymbolType<> component): pointee(component) {
-			representation = base::strConcat("ptr ", component.toString());
+		[[nodiscard]]
+		ViewAccess getAccess() const {
+			return access;
 		}
 
-		[[nodiscard]]
-		bool isImplicitlyCoercible(AbstractType target, query::Context& ctx) const override;
+		explicit PointerAbstractTypeImpl(const ValueType<> component, const ViewAccess access):
+			  pointee(component),
+			  access(access) {
+			representation = base::strConcat(
+				viewOperator(lang_def::Keyword::Ptr, access), component.toString()
+			);
+		}
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
 
@@ -595,9 +535,11 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::ManyPointer;
 
-		explicit ManyPointerAbstractTypeImpl(const SymbolType<> component):
-			  PointerAbstractTypeImpl(component) {
-			representation = base::strConcat("manyptr ", component.toString());
+		explicit ManyPointerAbstractTypeImpl(const ValueType<> component, const ViewAccess access):
+			  PointerAbstractTypeImpl(component, access) {
+			representation = base::strConcat(
+				viewOperator(lang_def::Keyword::ManyPtr, access), component.toString()
+			);
 		}
 
 		[[nodiscard]]
@@ -616,9 +558,11 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::CPointer;
 
-		explicit CPointerAbstractTypeImpl(const SymbolType<> component):
-			  PointerAbstractTypeImpl(component) {
-			representation = base::strConcat("cptr ", component.toString());
+		explicit CPointerAbstractTypeImpl(const ValueType<> component, const ViewAccess access):
+			  PointerAbstractTypeImpl(component, access) {
+			representation = base::strConcat(
+				viewOperator(lang_def::Keyword::CPtr, access), component.toString()
+			);
 		}
 
 		[[nodiscard]]
@@ -626,7 +570,8 @@ namespace compiler::tsh {
 	};
 
 	class SliceAbstractTypeImpl final: public AbstractTypeImpl {
-		SymbolType<> element;
+		ValueType<> element;
+		ViewAccess  access;
 
 	public:
 		[[nodiscard]]
@@ -635,8 +580,16 @@ namespace compiler::tsh {
 		}
 
 		[[nodiscard]]
-		SymbolType<> getElementType() const {
+		ValueType<> getElementType() const {
 			return element;
+		}
+
+		/**
+		 * @brief Whether the elements may be written through the slice.
+		 */
+		[[nodiscard]]
+		ViewAccess getAccess() const {
+			return access;
 		}
 
 		/**
@@ -644,12 +597,13 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::Slice;
 
-		explicit SliceAbstractTypeImpl(const SymbolType<> element): element(element) {
-			representation = base::strConcat("slice ", element.toString());
+		explicit SliceAbstractTypeImpl(const ValueType<> element, const ViewAccess access):
+			  element(element),
+			  access(access) {
+			representation = base::strConcat(
+				viewOperator(lang_def::Keyword::Slice, access), element.toString()
+			);
 		}
-
-		[[nodiscard]]
-		bool isImplicitlyCoercible(AbstractType target, query::Context& ctx) const override;
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
 
@@ -668,8 +622,8 @@ namespace compiler::tsh {
 	};
 
 	class StaticArrayAbstractTypeImpl final: public AbstractTypeImpl {
-		SymbolType<> element_type;
-		usize        size;  // Number of elements in the array.
+		ValueType<> element_type;
+		usize       size;  // Number of elements in the array.
 
 	public:
 		[[nodiscard]]
@@ -682,14 +636,14 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::StaticArray;
 
-		StaticArrayAbstractTypeImpl(const SymbolType<> element, const usize size):
+		StaticArrayAbstractTypeImpl(const ValueType<> element, const usize size):
 			  element_type(element),
 			  size(size) {
 			representation = base::strConcat(element.toString(), "[", base::toString(size), "]");
 		}
 
 		[[nodiscard]]
-		SymbolType<> getElementType() const {
+		ValueType<> getElementType() const {
 			return element_type;
 		}
 
@@ -702,8 +656,6 @@ namespace compiler::tsh {
 			return size;
 		}
 
-		[[nodiscard]]
-		bool isImplicitlyCoercible(AbstractType target, query::Context&) const override;
 		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
 		[[nodiscard]] bool isDefaultConstructible(query::Context& ctx) const override;
 		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context& ctx) const override;
@@ -716,7 +668,7 @@ namespace compiler::tsh {
 	};
 
 	class TupleAbstractTypeImpl final: public AbstractTypeImpl {
-		std::vector<SymbolType<>> components;
+		std::vector<ValueType<>> components;
 
 	public:
 		[[nodiscard]]
@@ -730,14 +682,11 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Tuple;
 
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getComponents() const {
+		const std::vector<ValueType<>>& getComponents() const {
 			return components;
 		}
 
-		[[nodiscard]]
-		bool isImplicitlyCoercible(AbstractType target, query::Context& ctx) const override;
-
-		TupleAbstractTypeImpl(std::vector<SymbolType<>> components);
+		TupleAbstractTypeImpl(std::vector<ValueType<>> components);
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
 		[[nodiscard]] bool isDefaultConstructible(query::Context& ctx) const override;
@@ -745,14 +694,22 @@ namespace compiler::tsh {
 		[[nodiscard]] bool isCopyable(query::Context& ctx) const override;
 		[[nodiscard]] bool isTriviallyCopyable(query::Context& ctx) const override;
 
+		/**
+		 * @brief A tuple carries information when at least one of its components does. A
+		 * reference or a box component always does, as it is stored as a pointer. So `((), ())`
+		 * carries no information, like `()`, while `((), i32)` and `(ref (), ())` do.
+		 */
+		[[nodiscard]] bool carriesInformation(query::Context& ctx) const override;
+
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
 
 	class FunctionAbstractTypeImpl final: public AbstractTypeImpl {
-		std::vector<SymbolType<>> parameter_types;
-		SymbolType<>              result_type;
-		bool                      pure, free;
+		std::vector<ValueType<>> parameter_types;
+		ValueType<>              result_type;
+		bool                     pure;
+		FunctionKind             function_kind;
 
 	public:
 		[[nodiscard]]
@@ -766,12 +723,12 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Function;
 
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getParameterTypes() const {
+		const std::vector<ValueType<>>& getParameterTypes() const {
 			return parameter_types;
 		}
 
 		[[nodiscard]]
-		SymbolType<> getResult() const {
+		ValueType<> getResult() const {
 			return result_type;
 		}
 
@@ -781,24 +738,22 @@ namespace compiler::tsh {
 		}
 
 		[[nodiscard]]
-		bool isFree() const {
-			return free;
+		FunctionKind getFunctionKind() const {
+			return function_kind;
 		}
-
-		[[nodiscard]]
-		bool isImplicitlyCoercible(AbstractType target, query::Context& context) const override;
 
 		FunctionAbstractTypeImpl(
-			std::vector<SymbolType<>> parameter_types,
-			SymbolType<>              result_type,
-			bool                      pure = false,
-			bool                      free = false
+			std::vector<ValueType<>> parameter_types,
+			ValueType<>              result_type,
+			bool                     pure          = false,
+			FunctionKind             function_kind = FunctionKind::Raw
 		);
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override {
-			// @TODO: #1273 this is a placeholder, implement proper logic
-			return false;
-		}
+		/**
+		 * @brief Function values are only pointers to the code of a function, so destroying them is
+		 * a no-op.
+		 */
+		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
 
 		/**
 		 * @brief Function types are not default constructible, cause what even is a default function?
@@ -815,12 +770,10 @@ namespace compiler::tsh {
 		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
 
 		/**
-		 * @brief Function types are trivially copyable if they are not bound to any closure, this
-		 * is just a pointer copy then. Otherwise it's not trivially copyable.
+		 * @brief Function values are only pointers to the code of a function, so copying them is a
+		 * pointer copy.
 		 */
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override {
-			throw base::NotYetImplemented("isTriviallyCopyable for FunctionAbstractType");
-		}
+		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -832,7 +785,12 @@ namespace compiler::tsh {
 	 * Sort variant types, so that var(A, B) = var(B, A)?
 	 */
 	class VariantAbstractTypeImpl final: public AbstractTypeImpl {
-		std::vector<SymbolType<>> underlying_types;
+		std::vector<ValueType<>> underlying_types;
+		/**
+		 * @brief If true then this variant is a different type and is visible to the user as an
+		 * optional. This doesn't change the lower layers in any way.
+		 */
+		bool represents_optional;
 
 	public:
 		[[nodiscard]]
@@ -845,15 +803,40 @@ namespace compiler::tsh {
 		 */
 		static constexpr Kind STATIC_KIND = Kind::Variant;
 
-		explicit VariantAbstractTypeImpl(const std::vector<SymbolType<>>& variant_types);
+		/**
+		 * @brief Creates a variant of the given alternatives.
+		 * @param represents_optional Marks the variant as the optional `?T`, in which case
+		 * @p variant_types have to be exactly the value type `T` followed by the `None` type. The
+		 * alternatives of an optional keep this order, so `None` is always the second one.
+		 */
+		VariantAbstractTypeImpl(
+			query::Context&                 ctx,
+			const std::vector<ValueType<>>& variant_types,
+			bool                            represents_optional
+		);
 
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getUnderlyingTypes() const {
+		const std::vector<ValueType<>>& getUnderlyingTypes() const {
 			return underlying_types;
 		}
 
 		[[nodiscard]]
-		SymbolType<> getMember(const usize idx) const {
+		bool representsOptionalType() const {
+			return represents_optional;
+		}
+
+		/**
+		 * @brief The type `T` held by the optional `?T`, which is always its first alternative.
+		 * @pre representsOptionalType()
+		 */
+		[[nodiscard]]
+		const ValueType<>& getOptionalValueType() const {
+			CORE_ASSERT(represents_optional, "Only an optional type holds an optional value type.");
+			return underlying_types.front();
+		}
+
+		[[nodiscard]]
+		ValueType<> getMember(const usize idx) const {
 			return underlying_types[idx];
 		}
 
@@ -912,29 +895,20 @@ namespace compiler::tsh {
 		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(query::Context& ctx
 		) const;
 
-		[[nodiscard]]
-		SymbolType<> getMemberType(compiler::helios::SymID sym, query::Context& ctx) const {
-			const auto& elements_with_same_name
-				= getDeclaredInterface(ctx)->getElementsByName().at(name(sym));
-			for (const auto& element: elements_with_same_name)
-				if (element.getSymbol() == sym) return element.getType(ctx);
-			CORE_PANIC("Element not found.");
-		}
-
 		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
-
 		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override;
 		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override;
 		[[nodiscard]] bool isCopyable(query::Context&) const override;
 		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override;
+		[[nodiscard]] bool carriesInformation(query::Context& ctx) const override;
 
-		[[nodiscard]] bool carriesInformation(query::Context& ctx) const override {
-			// this should probably be changed/expanded in the future:
-			u64 fields_count = 0;
-			for (const auto& element: getDeclaredInterface(ctx)->getElements())
-				if (element.isField()) fields_count++;
-			return fields_count != 0;
-		}
+	private:
+		/**
+		 * @brief The data of the class the type describes, holding its interface and the
+		 * properties precomputed from it.
+		 */
+		[[nodiscard]]
+		CRef<compiler::helios::ClassSymbolData> classSymbolData(query::Context& ctx) const;
 	};
 
 	class NamespaceAbstractTypeImpl final: public AbstractTypeImpl {
@@ -981,10 +955,10 @@ namespace compiler::tsh {
 
 		ModuleAbstractTypeImpl() = default;
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override {
-			// @TODO: #1275 this is a placeholder, implement proper logic
-			return false;
-		}
+		/**
+		 * @brief Panics: no one calls it currently.
+		 */
+		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
 
 		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return false; }
 

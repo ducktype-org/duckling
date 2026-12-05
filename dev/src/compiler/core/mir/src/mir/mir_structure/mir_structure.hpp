@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "mir_lifetime_scope.hpp"
@@ -7,9 +13,9 @@
 #include <ctv/ctv.hpp>
 #include <helios/tsh/types.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/optional.hpp>
 #include <base/collections/stable_container.hpp>
-#include <base/collections/stable_hashmap.hpp>
 #include <base/extend_cpp/stringifyable_enum.hpp>
 #include <base/extend_cpp/strongly_typed_id.hpp>
 #include <base/extend_cpp/variant_match.hpp>
@@ -32,6 +38,8 @@ MAKE_STRINGIFYABLE_ENUM(compiler::mir, u64, Operation,
 
 	Call,
 	VCall,
+	/** Call through a function value: [callee, args...], the callee is a value of a function type */
+	IndirectCall,
 
 	/** Simple byte by byte assignment */
 	Assign,
@@ -50,6 +58,13 @@ MAKE_STRINGIFYABLE_ENUM(compiler::mir, u64, Operation,
 	IntegerMul,
 	IntegerDiv,
 	IntegerMod,
+
+	IntegerBitAnd,
+    IntegerBitOr,
+    IntegerBitXor,
+    IntegerBitNot,
+    IntegerShl,
+    IntegerShr,
 
 	IntegerLt,    // Less than
 	IntegerGt,    // Greater than
@@ -107,6 +122,11 @@ MAKE_STRINGIFYABLE_ENUM(compiler::mir, u64, Operation,
 
 	ReturnVoid,
 	ReturnValue,
+	/**
+		Terminator: control flow that can never be reached, i.e. the block ends with a call to a
+		function returning `void`. Has no successors.
+	*/
+	Unreachable,
 	Jump,
 	Branch,
 	/**
@@ -133,13 +153,18 @@ MAKE_STRINGIFYABLE_ENUM(compiler::mir, u64, Operation,
 MAKE_STRINGIFYABLE_ENUM(compiler::mir, u32, MetaKind,
 	CreateBox,
 	CreateRef,
-	CreateConst,
+	CreateRefMut,
 	CreatePtr,
+	CreatePtrMut,
 	CreateManyPtr,
+	CreateManyPtrMut,
 	CreateCPtr,
+	CreateCPtrMut,
 	CreateSlice,
+	CreateSliceMut,
 	CreateTuple,
 	CreateVariant,
+	CreateOptional,
 	Eq,
 	Neq,
 	SizeOf,
@@ -183,7 +208,11 @@ MAKE_FLAG_TYPE(compiler::mir, LifetimeFlag, LifetimeFlags,
 
 	/// Do not run the use-before-initialization check 
 	// and use-after-free check for this local.
-	NoMoveStatusValidation
+	NoMoveStatusValidation,
+
+	/// Ignore the variable shadowing errors on this local.
+	/// Used in the match cases for the binding variable.
+	NoShadowingValidation
 )
 
 namespace compiler::mir {
@@ -223,7 +252,7 @@ namespace compiler::mir {
 		 * Locals without a helios_id are locals created for temporary values.
 		 */
 		base::Optional<helios::SymID> helios_id;
-		tsh::SymbolType<>             type;
+		tsh::ValueType<>              type;
 
 		/**
 		 * Lifetime scopes of this local.
@@ -257,7 +286,7 @@ namespace compiler::mir {
 		 * @brief Constructor for a local variables with a HELIOS SymID.
 		 */
 		MIRLocal(
-			LocalID id, helios::SymID helios_id, tsh::SymbolType<> type, LifetimeFlags lifetime_flags
+			LocalID id, helios::SymID helios_id, tsh::ValueType<> type, LifetimeFlags lifetime_flags
 		):
 			  id(id),
 			  helios_id(helios_id),
@@ -269,11 +298,11 @@ namespace compiler::mir {
 		 * parameters.
 		 */
 		MIRLocal(
-			LocalID           id,
-			helios::SymID     helios_id,
-			tsh::SymbolType<> type,
-			LifetimeFlags     lifetime_flags,
-			u64               parameter_index
+			LocalID          id,
+			helios::SymID    helios_id,
+			tsh::ValueType<> type,
+			LifetimeFlags    lifetime_flags,
+			u64              parameter_index
 		):
 			  id(id),
 			  helios_id(helios_id),
@@ -284,7 +313,7 @@ namespace compiler::mir {
 		/**
 		 * @brief Constructor for temporary values.
 		 */
-		MIRLocal(LocalID id, tsh::SymbolType<> type): id(id), helios_id({}), type(type) {}
+		MIRLocal(LocalID id, tsh::ValueType<> type): id(id), helios_id({}), type(type) {}
 
 		friend struct Function;
 		friend struct FunctionBuilder;
@@ -348,11 +377,11 @@ namespace compiler::mir {
 		/**
 		 * @brief Type of the global variable.
 		 */
-		tsh::SymbolType<> type;
+		tsh::ValueType<> type;
 
 		Kind kind;
 
-		MIRGlobal(helios::SymID helios_id, tsh::SymbolType<> type, Kind kind):
+		MIRGlobal(helios::SymID helios_id, tsh::ValueType<> type, Kind kind):
 			  helios_id(helios_id),
 			  type(type),
 			  kind(kind) {}
@@ -445,7 +474,7 @@ namespace compiler::mir {
 		/**
 		 * @brief Get the type of the base variable.
 		 */
-		tsh::SymbolType<> getBaseType() {
+		tsh::ValueType<> getBaseType() {
 			variant_match(base) {
 				variant_case(MIRLocalRef, local) { return local->type; }
 				variant_case(MIRGlobal, global) { return global.type; }
@@ -468,7 +497,7 @@ namespace compiler::mir {
 		 * @note If the projection chain is empty, this type will be equal to the base type. It
 		 * may differ from the base type if the projection chain is not empty.
 		 */
-		tsh::SymbolType<> type;
+		tsh::ValueType<> type;
 
 		/**
 		 * Construct a MIRPlace from a local or global variable.
@@ -663,11 +692,11 @@ namespace compiler::mir {
 		/**
 		 * @brief The source type of the cast operation.
 		 */
-		tsh::SymbolType<> source_type;
+		tsh::ValueType<> source_type;
 		/**
 		 * @brief The target type of the cast operation.
 		 */
-		tsh::SymbolType<> target_type;
+		tsh::ValueType<> target_type;
 	};
 
 	/**
@@ -676,8 +705,8 @@ namespace compiler::mir {
 	 * the interned variant type's alternatives.
 	 */
 	struct VariantParameters final {
-		usize             alternative_index;
-		tsh::SymbolType<> alternative_type;
+		usize            alternative_index;
+		tsh::ValueType<> alternative_type;
 	};
 
 	/**
@@ -781,6 +810,14 @@ namespace compiler::mir {
 		 */
 		Instruction terminator;
 
+		/**
+		 * @brief Human readable name telling what the block was generated for,
+		 * for example `if.then` or `while.cond`.
+		 * @note It is only used for debugging (it is printed by @ref Function::debugPrint) and
+		 * it is empty for blocks that were not given a name.
+		 */
+		base::Optional<base::StrID> debug_name;
+
 		[[nodiscard]]
 		ScopeRef beginScope() const;
 
@@ -831,8 +868,8 @@ namespace compiler::mir {
 		 */
 		base::StrID name;
 
-		tsh::SymbolType<>              return_type;
-		std::vector<tsh::SymbolType<>> parameter_types;
+		tsh::ValueType<>              return_type;
+		std::vector<tsh::ValueType<>> parameter_types;
 
 		/**
 		 * @brief Map from BlockID to the Block.
@@ -840,7 +877,7 @@ namespace compiler::mir {
 		 * @note Block with ID "0" should always be the one with FunctionEnd (@p
 		 * finalizeFunctionEnd)
 		 */
-		base::StableHashMap<BlockID, Block> blocks;
+		base::HashMap<BlockID, Block> blocks;
 
 		/**
 		 * @brief The generated order of blocks in the function.
@@ -890,16 +927,16 @@ namespace compiler::mir {
 		Function& operator=(Function&&) = delete;
 
 		Function(
-			base::StrID                         name,
-			tsh::SymbolType<>                   return_type,
-			std::vector<tsh::SymbolType<>>      parameter_types,
-			base::StableHashMap<BlockID, Block> blocks,
-			std::vector<BlockID>                block_order,
-			base::StableVector<const MIRLocal>  local_list,
-			u64                                 next_local_id,
-			LifetimeScopeTree                   lifetime_scope_tree,
-			ScopeRef                            no_lifetime_scope,
-			HSymID                              helios_id
+			base::StrID                        name,
+			tsh::ValueType<>                   return_type,
+			std::vector<tsh::ValueType<>>      parameter_types,
+			base::HashMap<BlockID, Block>      blocks,
+			std::vector<BlockID>               block_order,
+			base::StableVector<const MIRLocal> local_list,
+			u64                                next_local_id,
+			LifetimeScopeTree                  lifetime_scope_tree,
+			ScopeRef                           no_lifetime_scope,
+			HSymID                             helios_id
 		);
 
 		[[nodiscard]]
@@ -909,7 +946,7 @@ namespace compiler::mir {
 		 * @brief Adds a compiler generated local to an already built function and returns it. Used
 		 * when adding lifetime flags in `AddLifetimeFlagsLocalsPass`.
 		 */
-		MIRLocalRef addGeneratedLocal(tsh::SymbolType<> type, ScopeRef scope, LifetimeFlags flags);
+		MIRLocalRef addGeneratedLocal(tsh::ValueType<> type, ScopeRef scope, LifetimeFlags flags);
 
 		void debugPrint(std::ostream& os) const;
 

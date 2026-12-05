@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "incremental_metadata_test_common.hpp"
 #include "test_utils.hpp"
 
@@ -6,6 +12,7 @@
 #include <driver/operations/generic_operations.hpp>
 #include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/module_tree.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
 #include <global_state/backend_options.hpp>
 
 #include <artifacts/artifacts.hpp>
@@ -71,11 +78,12 @@ private:
 		// graph in the second test Thanks to that we know that driver correctly marks non-existing
 		// submodules as green
 		auto sub_module_locked = frontend::getModuleRef(module)
+		                             ->as<frontend::StandardModuleTreeNode>()
 		                             ->getSubmoduleByName(base::StrID{ "submodule" })
 		                             .illegalAccess();
 
 		// First check is sumbodule exists
-		assertTrue(sub_module_locked.has_value(), "Submodule should exist");
+		ASSERT_HAS_VALUE(sub_module_locked, "Submodule should exist");
 
 		auto submodule_id = sub_module_locked.value().illegalAccess().getID();
 

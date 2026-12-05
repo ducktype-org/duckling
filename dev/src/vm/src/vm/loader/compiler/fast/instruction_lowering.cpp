@@ -1,5 +1,12 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "instruction_lowering.hpp"
 
+#include <base/collections/hashmap.hpp>
 #include <base/preproc/equal.hpp>
 #include <base/preproc/for_each.hpp>
 
@@ -15,11 +22,11 @@ using namespace vm::loader::compiler;
 using namespace vm::fast::reloc;
 
 namespace {
-	static usize getByteSize(const vm::code::valid_type::TypeSize& size) {
+	usize getByteSize(const vm::code::valid_type::TypeSize& size) {
 		return static_cast<usize>(size.assumePointerSize(Bytes(8)));
 	}
 
-	struct Context {
+	struct Context final {
 		const vm::code::ValidProgram&       high_program;
 		const vm::fast::ProgramBase&        program;
 		const detail::FunctionStackContext& stack_ctx;
@@ -58,8 +65,8 @@ namespace {
 	 * @brief Converts a label argument into a label ID
 	 */
 	arg::JumpDestination makeJumpDestination(Context& ctx, const vm::opargs::Label& label) {
-		auto [key_val, _] = ctx.label_ids.put(label.label_name, ctx.label_ids.size());
-		return key_val->second;
+		ctx.label_ids.maybePut(label.label_name, ctx.label_ids.size());
+		return ctx.label_ids.at(label.label_name);
 	}
 
 #define PUSH_HELPER_ARG(tp, name)      auto &&name,
@@ -83,7 +90,7 @@ namespace {
 
 #define DEF_INSTR(name, ...) HANDLE_INSTR_ARGS(INSTR_NAME(name, __VA_ARGS__), __VA_ARGS__)
 
-#include <vm/core/fast/program/instructions/instruction_definitions.hpp>
+#include <vm/core/fast/program/instructions/instruction_definitions.def.hpp>
 #undef HANDLE_INSTR_ARGS
 
 	/**
@@ -132,7 +139,7 @@ namespace {
 // only for instructions carrying a JumpDestination argument, so every other instruction is left
 // untouched and falls through to the `default` case below.
 #define HANDLE_INSTR_ARGS(NAME, ...) IF(COND(__VA_ARGS__))(BODY(NAME, __VA_ARGS__))
-#include <vm/core/fast/program/instructions/instruction_definitions.hpp>
+#include <vm/core/fast/program/instructions/instruction_definitions.def.hpp>
 #undef HANDLE_INSTR_ARGS
 
 			default:

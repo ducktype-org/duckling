@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "dvm_operation.hpp"
@@ -38,6 +44,7 @@ namespace compiler::backend_vm::internal {
 		void lower(const BranchOperation& op);
 		void lower(const BranchIfNullOperation& op);
 		void lower(const ReturnOperation& op);
+		void lower(const UnreachableOperation& op);
 
 		/**
 		 * @brief Makes sure deinits for the current instruction are only pushed once.

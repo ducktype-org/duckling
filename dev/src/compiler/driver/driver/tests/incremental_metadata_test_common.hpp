@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file incremental_metadata_test_common.hpp
  * @brief Common declarations for metadata persistence tests.
@@ -15,7 +21,7 @@
 namespace metadata_persistence_test {
 
 	// Simple u64 metadata
-	DECLARE_METADATA_SIMPLE(TestCounter, u64);
+	DECLARE_METADATA(TestCounter, u64);
 
 	// StrID metadata (uses string table optimization)
 	DECLARE_METADATA_STRID(TestSourceFile);

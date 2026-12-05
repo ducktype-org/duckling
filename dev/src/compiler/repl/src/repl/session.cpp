@@ -1,13 +1,20 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "session.hpp"
 
 #include <driver/repl_utils/repl_dvm_helpers.hpp>
 #include <driver/repl_utils/repl_split_helpers.hpp>
 #include <driver/repl_utils/repl_statement_helpers.hpp>
 #include <frontend/module_tree/module_tree.hpp>
+#include <frontend/module_tree/module_tree_modifier.hpp>
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/assignment.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expr_stmt.hpp>
-#include <frontend/pst_parser/utility.hpp>
+#include <frontend/pst_parser/repl_utils/extractors.hpp>
 #include <helios/queries/function_queries.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/repl_utils/repl_symbols.hpp>
@@ -432,13 +439,26 @@ namespace compiler::repl {
 		std::cout << "\n";
 	}
 
-	ReplSession::ReplSession(bool completions_enabled, bool bracketed_paste_enabled):
+	ReplSession::ReplSession(
+		bool completions_enabled, bool bracketed_paste_enabled, bool decorative_output
+	):
 		  m_should_exit(false),
 		  m_line_counter(0),
+		  m_session_id(ReplSessionID::next()),
 		  m_dvm_pid(0),
-		  m_frontend(completions_enabled, bracketed_paste_enabled),
+		  m_frontend(completions_enabled, bracketed_paste_enabled, decorative_output),
+		  m_decorative_output(decorative_output),
 		  m_lowering_context() {
 		initDVM();
+	}
+
+	ReplSession::~ReplSession() {
+		const auto teardown = vm::api::deinitOrKill(m_dvm_pid);
+		if (!teardown.has_value())
+			std::cerr << "Failed to teardown the DVM process: "
+					  << vm::api::errorToString(teardown.error()) << "\n";
+		else if (teardown->has_value())
+			std::cerr << teardown->value().toString();
 	}
 
 	ReplResult ReplSession::loadScriptFile(std::string_view file_path) {
@@ -476,7 +496,7 @@ namespace compiler::repl {
 		if (silent) m_suppress_repl = true;
 		defer(m_suppress_repl = false);
 		for (usize i = 0; i < replay_count; ++i) {
-			if (!silent) {
+			if (!silent && m_decorative_output) {
 				std::istringstream lines(entries[i]);
 				std::string        line;
 				bool               first_line = true;
@@ -749,10 +769,12 @@ namespace compiler::repl {
 					= executeFunctionAndCaptureResult(m_dvm_pid, wrapper_func_name, return_type);
 				if (run_result.has_value()) {
 					if (!m_suppress_repl) {
-						if (return_type.toString() == "()")
-							std::cout << "Function executed.\n";
-						else
-							std::cout << "=> " << run_result.value() << "\n";
+						if (return_type.toString() == "()") {
+							if (m_decorative_output) std::cout << "Function executed.\n";
+						} else {
+							if (m_decorative_output) std::cout << "=> ";
+							std::cout << run_result.value() << "\n";
+						}
 					}
 				} else {
 					error_message = "Runtime error: " + run_result.error();
@@ -930,15 +952,16 @@ namespace compiler::repl {
 						CORE_DEV_LOG(
 							REPL,
 							"Setting REPL parent to module #",
-							m_session_history.back().module_id.queryUnstablePerfectHash(),
+							m_session_history.back().module_id.queryUnstablePerfectHash().toStringHex(
+							),
 							"\n"
 						);
 					} else {
 						CORE_DEV_LOG(REPL, "First REPL module, no parent\n");
 					}
 
-					auto module_ref = createEphemeralChainedStatementModule(
-						stmt_source, parent_module_id, m_line_counter, "repl_"
+					auto module_ref = createSyntheticChainedStatementModule(
+						stmt_source, parent_module_id, m_line_counter, "repl_", m_session_id
 					);
 					auto module_id = module_ref->getModuleID();
 
@@ -946,18 +969,22 @@ namespace compiler::repl {
 					CORE_DEV_LOG(
 						REPL,
 						"Module created: #",
-						module_id.queryUnstablePerfectHash(),
-						", isRepl=",
-						module_ref->isReplModule(),
+						module_id.queryUnstablePerfectHash().toStringHex(),
 						", hasParent=",
-						module_ref->getReplModuleParent().has_value(),
+						module_ref->getParentModule().has_value(),
 						"\n"
+					);
+					CORE_ASSERT(
+						module_ref->isReplModule(), "A REPL statement must be a REPL chain module"
 					);
 					m_session_history.emplace_back(stmt_source, module_id);
 					++m_line_counter;
 					last_result = executeSingleStatement(module_id);
 					if (last_result.status == ReplResult::Status::Error) {
 						m_session_history.pop_back();
+						// The next statement continues the chain from the last good statement.
+						if (module_ref->getParentModule().has_value())
+							frontend::ModuleTreeModifierCommon::removeParent(module_ref);
 						return last_result;
 					}
 				}
@@ -974,7 +1001,7 @@ namespace compiler::repl {
 			std::string line = m_frontend.readLine();
 
 			if (line.empty() && std::cin.eof()) {
-				std::cout << "\nGoodbye!\n";
+				if (m_decorative_output) std::cout << "\nGoodbye!\n";
 				return ReplResult::exit();
 			}
 
@@ -988,12 +1015,14 @@ namespace compiler::repl {
 				std::cout << result.message << "\n";
 
 			if (result.status == ReplResult::Status::Reset) {
-				if (!result.message.empty()) std::cout << result.message << "\n";
+				if (m_decorative_output && !result.message.empty())
+					std::cout << result.message << "\n";
 				return result;
 			}
 
 			if (result.status == ReplResult::Status::Exit) {
-				std::cout << result.message << "\n";
+				if (m_decorative_output && !result.message.empty())
+					std::cout << result.message << "\n";
 				return result;
 			}
 		}

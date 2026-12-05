@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "../dvm_value.hpp"
@@ -31,6 +37,16 @@ namespace compiler::backend_vm::internal {
 		 */
 		static FunctionCallInfo fromLirFunction(
 			const lir::FunctionLiteral& func_literal, ProgramLoweringContext& program_context
+		);
+
+		/**
+		 * @brief Creates call info for a call through the function value held in @p callee, with
+		 * the signature from @p call_params.
+		 */
+		static FunctionCallInfo fromIndirectCall(
+			const lir::IndirectCallParameters& call_params,
+			DVMPlace                           callee,
+			ProgramLoweringContext&            program_context
 		);
 
 		/**
@@ -109,10 +125,15 @@ namespace compiler::backend_vm::internal {
 
 	/**
 	 * @brief Represents an AddressOf DVM operation.
+	 *
+	 * When `dest_layout` is a `cptr`, the address is converted into it, whatever pointer the
+	 * place is reached through.
 	 */
 	struct AddressOfOperation {
-		DVMPlace                 src;
-		base::Optional<DVMPlace> dest;
+		DVMPlace                              src;
+		CRef<tsl::TypeLayout>                 src_layout;
+		base::Optional<DVMPlace>              dest;
+		base::Optional<CRef<tsl::TypeLayout>> dest_layout;
 	};
 
 	/**
@@ -143,8 +164,12 @@ namespace compiler::backend_vm::internal {
 	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): always aggregate-initialized
 	struct VariantConstructOperation {
 		lir::VariantParameters variant_params;
-		DVMValue               payload;
-		DVMPlace               dest;  ///< The variant place; always present.
+		/*
+		 * Empty when the chosen alternative carries no information (e.g. `()`), as then only
+		 * the alternative itself has to be activated.
+		 */
+		base::Optional<DVMValue> payload;
+		DVMPlace                 dest;  ///< The variant place; always present.
 	};
 
 	/**
@@ -198,6 +223,13 @@ namespace compiler::backend_vm::internal {
 	};
 
 	/**
+	 * @brief Represents an unreachable terminator.
+	 */
+	struct UnreachableOperation {
+		std::vector<lir::ScopeFlag> scope_flags;
+	};
+
+	/**
 	 * @brief DVMOperation is a more generalised abstraction over lir::Instruction which allows to
 	 * bundle up the instruction lowering logic for similar instructions.
 	 *
@@ -219,7 +251,8 @@ namespace compiler::backend_vm::internal {
 		JumpOperation,
 		BranchOperation,
 		BranchIfNullOperation,
-		ReturnOperation>;
+		ReturnOperation,
+		UnreachableOperation>;
 
 
 	/**

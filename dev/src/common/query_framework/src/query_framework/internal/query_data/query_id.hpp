@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file query_id.hpp
  * @brief Definition of query id type.
@@ -16,6 +22,14 @@ namespace query::external {
 
 namespace query::internal {
 	class MetadataStorage;  // Forward declaration for friend access
+	struct QueryID;
+}
+
+// The serializer lives in node_id_ser.hpp, so this header stays free of ser; it only has to
+// be named as a friend here, to reach the private constructor.
+namespace ser {
+	template<class T>
+	struct Serializer;
 }
 
 namespace query::internal {
@@ -34,6 +48,7 @@ namespace query::internal {
 		friend class QueryState;
 		friend class MetadataStorage;
 		friend void markPreviousGraphNodesInputs(std::vector<query::external::InputData> inputs);
+		friend struct ::ser::Serializer<QueryID>;
 
 		/**
 		 * @note Unregistered queries occurs only during the deserialisation of previous graph

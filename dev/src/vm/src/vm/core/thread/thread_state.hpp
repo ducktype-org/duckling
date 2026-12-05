@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @brief All states and events available for a single VMThread and `applyThreadEvent` which is a
  * single source of truth about the legality of state transitions.
@@ -23,9 +29,10 @@
  *  Paused     ->	Finish    	-> 	Completed
  *  Paused     ->	Panic     	-> 	Panicked
  *  Paused     ->	Kill      	-> 	Stopped
- *  Completed  ->	Spawn     	-> 	Running     (reuse)
- *  Stopped    ->	Spawn     	-> 	Running     (reuse)
- *  Panicked   ->	Spawn     	-> 	Running     (reuse)
+ *  Completed  ->	Join      	-> 	Joined
+ *  Stopped    ->	Join      	-> 	Joined
+ *  Panicked   ->	Join      	-> 	Joined
+ *  Joined     ->	Spawn     	-> 	Running     (reuse)
  *
  * All other state transitions are not allowed.
  */
@@ -33,6 +40,7 @@
 #pragma once
 
 
+#include <base/collections/optional.hpp>
 #include <base/extend_cpp/variant_match.hpp>
 
 #include <vm/api/data/status.hpp>
@@ -43,32 +51,68 @@
 #include <type_traits>
 #include <variant>
 
-namespace vm::thread_sm {
+namespace vm {
 	namespace thread_state {
 
-		struct NotStarted {};  ///< The thread object exists but its exec-thread was never spawned.
+		struct NotStarted final {
+		};  ///< The thread object exists but its exec-thread was never spawned.
 
-		struct Running {};     ///< The interpreter loop is actively executing.
+		struct Running final {};   ///< The interpreter loop is actively executing.
 
-		struct Sleeping {};    ///< The thread is sleeping i.e. waiting on IO.
+		struct Sleeping final {};  ///< The thread is sleeping i.e. waiting on IO.
 
-		struct Paused {};      ///< Thread is paused by the debugger.
+		struct Paused final {};    ///< Thread is paused by the debugger.
 
-		struct Stopped {};     ///< Terminated by an explicit Stop/Kill before completing normally.
+		struct Stopped final {
+		};  ///< Terminated by an explicit Stop/Kill before completing normally.
 
-		struct Completed {     ///< Finished executing normally.
+		struct Completed final {  ///< Finished executing normally.
 			api::ExitValue exit_value;
 		};
 
-		struct Panicked {  ///< Finished by an unrecoverable runtime error.
+		struct Panicked final {  ///< Finished by an unrecoverable runtime error.
 			std::string err;
 		};
 
+		/// How a finished run ended. Used by the `Joined` state.
+		using TerminalOutcome = std::variant<Completed, Stopped, Panicked>;
+
+		/**
+		 * @brief The thread finished and its execution thread was already joined.
+		 *
+		 * This is the only finished state a VMThread may be deinitialized from, and the only
+		 * finished state a reused VMThread may be spawned from.
+		 */
+		struct Joined final {
+			/// The terminal state at the moment `join` was called.
+			TerminalOutcome outcome;
+		};
+
 		using ThreadState
-			= std::variant<NotStarted, Running, Sleeping, Paused, Stopped, Completed, Panicked>;
+			= std::variant<NotStarted, Running, Sleeping, Paused, Stopped, Completed, Panicked, Joined>;
 
 		[[nodiscard]] inline bool isTerminal(const ThreadState& state) {
-			return v_matches(state, Completed, Stopped, Panicked);
+			return v_matches(state, Completed, Stopped, Panicked, Joined);
+		}
+
+		[[nodiscard]] inline bool isJoined(const ThreadState& state) {
+			return v_matches(state, Joined);
+		}
+
+		/**
+		 * @brief How a finished thread ended.
+		 * @return The terminal outcome, or nothing when the thread has not finished yet.
+		 */
+		[[nodiscard]] inline base::Optional<TerminalOutcome> terminalOutcome(const ThreadState& state
+		) {
+			variant_match(state) {
+				variant_case(Completed, completed) return TerminalOutcome{ completed };
+				variant_case(Stopped, stopped) return TerminalOutcome{ stopped };
+				variant_case(Panicked, panicked) return TerminalOutcome{ panicked };
+				variant_case(Joined, joined) return joined.outcome;
+				variant_default {}
+			}
+			return std::nullopt;
 		}
 
 		[[nodiscard]] inline bool hasStarted(const ThreadState& state) {
@@ -81,96 +125,108 @@ namespace vm::thread_sm {
 	}
 
 	namespace thread_event {
-		struct Spawn {};
+		struct Spawn final {};
 
-		struct Pause {};
+		struct Pause final {};
 
-		struct Resume {};
+		struct Resume final {};
 
-		struct EnterSleep {};
+		struct EnterSleep final {};
 
-		struct WakeUp {};
+		struct WakeUp final {};
 
-		struct Finish {
+		struct Finish final {
 			api::ExitValue exit_value;
 		};
 
-		struct Panic {
+		struct Panic final {
 			std::string msg;
 		};
 
-		struct Kill {};
+		struct Kill final {};
+
+		/// The execution thread of a finished VMThread was joined, see `IVMThread::join`.
+		struct Join final {};
 
 		using ThreadEvent
-			= std::variant<Spawn, Pause, Resume, EnterSleep, WakeUp, Finish, Kill, Panic>;
-	}
+			= std::variant<Spawn, Pause, Resume, EnterSleep, WakeUp, Finish, Kill, Panic, Join>;
 
-	/**
-	 * @brief The transition function of the VMThread state machine.
-	 *
-	 * @return The new state if the `(state, event)` transition is allowed, `std::nullopt`
-	 * otherwise.
-	 */
-	[[nodiscard]] inline base::Optional<thread_state::ThreadState> applyThreadEvent(
-		const thread_state::ThreadState& state, const thread_event::ThreadEvent& event
-	) {
-		namespace st = thread_state;
-		namespace ev = thread_event;
-		using R      = base::Optional<st::ThreadState>;
+		/**
+		 * @brief The transition function of the VMThread state machine.
+		 *
+		 * @return The new state if the `(state, event)` transition is allowed, `std::nullopt`
+		 * otherwise.
+		 */
+		[[nodiscard]] inline base::Optional<thread_state::ThreadState> applyThreadEvent(
+			const thread_state::ThreadState& state, const ThreadEvent& event
+		) {
+			namespace ts = thread_state;
+			namespace te = thread_event;
+			using R      = base::Optional<ts::ThreadState>;
 
-		variant_match(event) {
-			variant_case_novalue(ev::Spawn) {
-				if (v_matches(state, st::NotStarted, st::Completed, st::Stopped, st::Panicked))
-					return R{ st::Running{} };
+			variant_match(event) {
+				variant_case_novalue(te::Spawn) {
+					// A VMThread may only be re-spawned when a thread doesn't have an execution
+					// thread (i.e. it never started or was joined).
+					if (v_matches(state, ts::NotStarted, ts::Joined)) return R{ ts::Running{} };
+				}
+				variant_case_novalue(te::Pause) {
+					if (v_matches(state, ts::Running)) return R{ ts::Paused{} };
+				}
+				variant_case_novalue(te::Resume) {
+					if (v_matches(state, ts::Paused)) return R{ ts::Running{} };
+				}
+				variant_case_novalue(te::EnterSleep) {
+					if (v_matches(state, ts::Running)) return R{ ts::Sleeping{} };
+				}
+				variant_case_novalue(te::WakeUp) {
+					if (v_matches(state, ts::Sleeping)) return R{ ts::Running{} };
+				}
+				variant_case(te::Finish, finish) {
+					if (v_matches(state, ts::Running, ts::Paused))
+						return R{ ts::Completed{ finish.exit_value } };
+				}
+				variant_case(te::Panic, panic) {
+					if (v_matches(state, ts::Running, ts::Sleeping, ts::Paused))
+						return R{ ts::Panicked{ panic.msg } };
+				}
+				variant_case_novalue(te::Kill) {
+					if (v_matches(state, ts::NotStarted, ts::Running, ts::Sleeping, ts::Paused))
+						return R{ ts::Stopped{} };
+				}
+				variant_case_novalue(te::Join) {
+					// Only a finished and not yet `joined` thread can be joined.
+					if (!ts::isJoined(state))
+						if_opt_some(ts::terminalOutcome(state), outcome) return R{ ts::Joined{
+							outcome } };
+				}
 			}
-			variant_case_novalue(ev::Pause) {
-				if (v_matches(state, st::Running)) return R{ st::Paused{} };
-			}
-			variant_case_novalue(ev::Resume) {
-				if (v_matches(state, st::Paused)) return R{ st::Running{} };
-			}
-			variant_case_novalue(ev::EnterSleep) {
-				if (v_matches(state, st::Running)) return R{ st::Sleeping{} };
-			}
-			variant_case_novalue(ev::WakeUp) {
-				if (v_matches(state, st::Sleeping)) return R{ st::Running{} };
-			}
-			variant_case(ev::Finish, finish) {
-				if (v_matches(state, st::Running, st::Paused))
-					return R{ st::Completed{ finish.exit_value } };
-			}
-			variant_case(ev::Panic, panic) {
-				if (v_matches(state, st::Running, st::Sleeping, st::Paused))
-					return R{ st::Panicked{ panic.msg } };
-			}
-			variant_case_novalue(ev::Kill) {
-				if (v_matches(state, st::NotStarted, st::Running, st::Sleeping, st::Paused))
-					return R{ st::Stopped{} };
-			}
+			return std::nullopt;
 		}
-		return std::nullopt;
 	}
 
 }
 
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_state::NotStarted, "NotStarted")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_state::Running, "Running")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_state::Sleeping, "Sleeping")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_state::Paused, "Paused")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_state::Stopped, "Stopped")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_state::Completed, "Completed")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_state::Panicked, "Panicked")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_state::NotStarted, "NotStarted")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_state::Running, "Running")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_state::Sleeping, "Sleeping")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_state::Paused, "Paused")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_state::Stopped, "Stopped")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_state::Completed, "Completed")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_state::Panicked, "Panicked")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_state::Joined, "Joined")
 
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_event::Spawn, "Spawn")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_event::Pause, "Pause")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_event::Resume, "Resume")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_event::EnterSleep, "EnterSleep")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_event::WakeUp, "WakeUp")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_event::Finish, "Finish")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_event::Kill, "Kill")
-JSON_REGISTER_TYPE_WITH_NAME(vm::thread_sm::thread_event::Panic, "Panic")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_event::Spawn, "Spawn")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_event::Pause, "Pause")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_event::Resume, "Resume")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_event::EnterSleep, "EnterSleep")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_event::WakeUp, "WakeUp")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_event::Finish, "Finish")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_event::Kill, "Kill")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_event::Panic, "Panic")
+JSON_REGISTER_TYPE_WITH_NAME(vm::thread_event::Join, "Join")
 
-namespace vm::thread_sm {
+namespace vm {
 	namespace thread_state {
 		[[nodiscard]] inline std::string_view threadStateName(const ThreadState& state) {
 			return VISIT(state, held, return js::typeName<std::remove_cvref_t<decltype(held)>>());

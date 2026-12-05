@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file c_abi_converter.hpp
  *
@@ -14,7 +20,7 @@
 #pragma once
 
 #include <abi/type_system/type.hpp>
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/value_type.hpp>
 
 #include <query_framework/query_int.hpp>
 #include <query_framework/query_result.hpp>
@@ -36,7 +42,5 @@ namespace compiler::tsl {
 	 * Returns `Failed` on query cycles (e.g. mutually recursive value-type
 	 * classes).
 	 */
-	DECLARE_QUERY(
-		QueryCAbiTypeOf, tsh::SymbolType<>, CRef<query::QResult<CAbiConversionResult>>, ({})
-	)
+	DECLARE_QUERY(QueryCAbiTypeOf, tsh::ValueType<>, CRef<query::QResult<CAbiConversionResult>>, ({}))
 }

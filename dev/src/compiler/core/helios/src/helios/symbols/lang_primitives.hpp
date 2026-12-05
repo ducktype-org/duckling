@@ -1,8 +1,15 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include <ctv/ctv.hpp>
 #include <helios/symbols/symbol_id.hpp>
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/types.hpp>
+#include <helios/tsh/value_type.hpp>
 
 #include <base/extend_cpp/stringifyable_enum.hpp>
 
@@ -11,6 +18,13 @@
 
 MAKE_STRINGIFYABLE_ENUM(compiler::helios, u32, LanguagePrimitive,
     Panic,
+
+	// Power `**` operator
+	PowInt,
+	PowF32,
+	PowF64,
+	
+	// String
 	String,
 	StringifyStr,
 	StringifyChar,
@@ -22,7 +36,19 @@ MAKE_STRINGIFYABLE_ENUM(compiler::helios, u32, LanguagePrimitive,
 	StringifyManyPtr,
 	StringifyCPtr,
 	StringifySlice,
-	StringifyStaticArray
+	StringifyStaticArray,
+	
+	BoxAlloc,
+	BoxFree,
+
+	OptionalNone,
+	OptionalValue,
+	OptionalValueRef,
+	OptionalValueOr,
+	OptionalValueOrRef,
+	OptionalNonEmpty,
+	OptionalIsEmpty,
+	OptionalReset
 	// List
 	// PanicOutOfBounds
 )
@@ -76,11 +102,21 @@ namespace compiler::helios {
 	);
 
 	/**
-	 * @brief Helper overload tha accepts the symbol types.
+	 * @brief Helper overload tha accepts the ValueTypes.
 	 */
 	SymID bakeLanguagePrimitiveWithTypes(
-		query::Context&                ctx,
-		LanguagePrimitive              primitive,
-		std::vector<tsh::SymbolType<>> type_arguments
+		query::Context&               ctx,
+		LanguagePrimitive             primitive,
+		std::vector<tsh::ValueType<>> type_arguments
 	);
+
+	/**
+	 * @brief The `None` class type, which is the empty alternative of every optional.
+	 */
+	tsh::ValueType<> getOptionalNoneType(query::Context& ctx);
+
+	/**
+	 * @brief The optional type `?T`, i.e. the variant `T | None` marked as an optional.
+	 */
+	tsh::VariantAbstractType getOptionalType(query::Context& ctx, tsh::ValueType<> value_type);
 }

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file type_traits.hpp
  *
@@ -35,6 +41,7 @@
  */
 #pragma once
 
+#include <base/config/target_info.hpp>
 #include <base/types/ints.hpp>
 
 #include <limits>
@@ -103,6 +110,21 @@ namespace base {
 
 		// }
 	}
+
+	/**
+	 * @brief Always false, but only once a template is instantiated.
+	 * @details The way to write a `static_assert` in the `else` of an `if constexpr` chain that
+	 * fires for the types that reach it and not while the template is merely parsed.
+	 */
+	template<typename... Ts>
+	inline constexpr bool DEPENDENT_FALSE_V = internal::DEPENDENT_FALSE_V<Ts...>;
+
+	/**
+	 * @brief Carries a type as a value, for passing one to a function or through overload
+	 * resolution without ever instantiating it.
+	 */
+	template<typename T>
+	using Tag = internal::Tag<T>;
 
 	/**
 	 * @brief Checks if type `T` is an instantiation of template `Template`.
@@ -255,17 +277,17 @@ namespace base {
 	constexpr auto typeName() {
 		std::string_view name, prefix, suffix;
 
-#ifdef __clang__
+#if BASE_TARGET_COMPILER_CLANG
 		name   = __PRETTY_FUNCTION__;
 		prefix = "auto base::typeName() [T = ";
 		suffix = "]";
-#elif defined(__GNUC__)
+#elif BASE_TARGET_COMPILER_GCC
 		name   = __PRETTY_FUNCTION__;
 		prefix = "constexpr auto base::typeName() [with T = ";
 		suffix = "]";
-#elif defined(_MSC_VER)
+#elif BASE_TARGET_COMPILER_MSVC
 		name   = __FUNCSIG__;
-		prefix = "auto __cdecl base::type_name<";
+		prefix = "auto __cdecl base::typeName<";
 		suffix = ">(void)";
 #endif
 

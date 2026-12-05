@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file errors.hpp
  * @brief Errors and error messages related to helios expression processing.
@@ -31,6 +37,46 @@ namespace compiler::helios::code {
 			addArgument<dia::TextArgument>("operator", std::move(op));
 			addArgument<dia::InteractiveArgument>("lhs_type", std::move(lhs_type));
 			addArgument<dia::InteractiveArgument>("rhs_type", std::move(rhs_type));
+		}
+	};
+
+	/**
+	 * @brief An identifier was used as an infix operator (`a foo b`), but none of the functions it
+	 * names is declared `infix`.
+	 */
+	class OperatorNotDeclaredInfixError final: public dia::MessageWithCodeFragmentAndCause {
+		[[nodiscard]]
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+				     .type          = "error",
+				     .family        = "type_check",
+				     .name          = "operator_not_declared_infix" };
+		}
+
+	public:
+		OperatorNotDeclaredInfixError(dia::StablePosition source_position, std::string op):
+			  MessageWithCodeFragmentAndCause(source_position) {
+			addArgument<dia::TextArgument>("operator", std::move(op));
+		}
+	};
+
+	/**
+	 * @brief Attached to `OperatorNotDeclaredInfixError`: points at the name of a function that
+	 * would match, if it were declared `infix`.
+	 */
+	class OperatorDeclaredWithoutInfixNote final: public dia::MessageWithCodeFragmentAndCause {
+		[[nodiscard]]
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+				     .type          = "note",
+				     .family        = "type_check",
+				     .name          = "operator_declared_without_infix" };
+		}
+
+	public:
+		OperatorDeclaredWithoutInfixNote(dia::StablePosition name_position, std::string op):
+			  MessageWithCodeFragmentAndCause(name_position) {
+			addArgument<dia::TextArgument>("operator", std::move(op));
 		}
 	};
 

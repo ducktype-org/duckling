@@ -1,3 +1,8 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
 #include <query_framework/query_int.hpp>
@@ -37,9 +42,9 @@ struct IMPLEMENT_QUERY(DummyQuery3, u64) {
 QUERY_IMPLEMENTATION_BOILERPLATE(DummyQuery3);
 
 
-DECLARE_METADATA_SIMPLE(DummyMetadata1, u64);
-DECLARE_METADATA_SIMPLE(DummyMetadata2, u64);
-DECLARE_METADATA_SIMPLE(DummyMetadata3, u64);
+DECLARE_METADATA(DummyMetadata1, u64);
+DECLARE_METADATA(DummyMetadata2, u64);
+DECLARE_METADATA(DummyMetadata3, u64);
 
 class MetadataStorageTest: public tester::TestSuite {
 #undef TESTER_CLASS

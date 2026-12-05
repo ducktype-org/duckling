@@ -1,33 +1,41 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "symbols.hpp"
 
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/pst_parser/elements/hierarchy/class_elements/all_class_elements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
+#include <frontend/pst_parser/elements/hierarchy/expressions/block_expr.hpp>
+#include <frontend/pst_parser/elements/hierarchy/lists/selector_list.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/all_statements.hpp>
-#include <frontend/pst_parser/pst_visitor.hpp>
+#include <frontend/pst_parser/visitors/pst_visitor.hpp>
+#include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/hout/visitors.hpp>
 #include <helios/queries/function_queries.hpp>
-#include <helios/symbols/query_class_of_member.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/tsh/abstract_type.hpp>
 #include <helios/tsh/queries/types.hpp>
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <helios/utils/hout_walkers.hpp>
 #include <helios_private/attributes/backend_dependent.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
+#include <helios_private/errors/errors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
-#include <helios_private/hout_creation/expressions/coercions/coercions.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/lookup/interface.hpp>
 #include <helios_private/lookup/lookup_chain.hpp>
 #include <helios_private/pst_layer/pst_parent.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/generated_symbol_data.hpp>
-#include <helios_private/symbols/pst_symbol_data.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
+#include <helios_private/templates/templates.hpp>
 #include <mir/mir_lowering/mir_queries.hpp>
 
 #include <base/collections/optional.hpp>
@@ -46,57 +54,31 @@ namespace compiler::helios {
 	bool implementsQueryCodeOfFun(SymID id) {
 		if (not isFunctionLike(kind(id))) return false;
 
-		variant_match(getSymRef(id)->other) {
-			variant_case_novalue(PstImplementedSemantics) {
-				return kind(id) != SymbolKind::FunctionDeclaration;
-			}
-			variant_case(BuiltinSemantics, data) {
-				// Only if implemented in HOUT, then it can be called with code of fun.
-				return getBuiltinOrigins(data.builtin).contains(BuiltinOrigin::HOUT);
-			}
-			variant_case_novalue(GENERATED_SYMBOL_SEMANTICS_LIST) {
-				return kind(id) != SymbolKind::FunctionDeclaration;
-			}
-			variant_default { CORE_PANIC("Not implemented."); }
+		// Only if implemented in HOUT, then it can be called with code of fun.
+		if_opt_some(getSymRef(id)->maybe_builtin_data, builtin_data) {
+			return getBuiltinOrigins(builtin_data.builtin).contains(BuiltinOrigin::HOUT);
 		}
-		CORE_UNREACHABLE();
+		return kind(id) != SymbolKind::FunctionDeclaration;
 	}
 
-	EmissionPolicy emissionPolicy(query::Context& ctx, SymID id) {
-		variant_match(getSymRef(id)->other) {
-			variant_case(PstImplementedSemantics, pst_data) {
-				// This is a very simple, and very suboptimal heuristic for now, we can improve it
-				// later if needed.
-				// @TODO: #2996 change it to a better implementation.
-				// Symbol should just know this!
-				auto pst_element_ancestor
-					= getPSTElementParent(ctx, pst_data.getElement().unlock(ctx));
-				while (pst_element_ancestor.isLangElement()) {
-					auto element = pst_element_ancestor.getAsLangElement().unlock(ctx);
-					if (element->getElementKind() == pst::ElementKind::TemplateStmt) {
-						// Symbols from within templates, are (probably) replicated
-						return EmissionPolicy::Replicated;
-					}
-					pst_element_ancestor = getPSTElementParent(ctx, element);
-				}
+	EmissionPolicy emissionPolicy(SymID id) {
+		const auto& sym_ref = getSymRef(id);
+		if_opt_some(sym_ref->maybe_builtin_data, builtin_data) {
+			// Only if HOUT implements the builtin we want to replicate it.
+			return getBuiltinOrigins(builtin_data.builtin).contains(BuiltinOrigin::HOUT)
+			         ? EmissionPolicy::Replicated
+			         : EmissionPolicy::OwnerOnly;
+		}
+		if (sym_ref->maybe_pst_data.has_value()) {
+			return sym_ref->maybe_template_instance_data.has_value() ? EmissionPolicy::Replicated
+			                                                         : EmissionPolicy::OwnerOnly;
+		}
 
-				return EmissionPolicy::OwnerOnly;
-			}
-			variant_case(BuiltinSemantics, data) {
-				// Only if HOUT implements the builtin we want to replicate it.
-				return getBuiltinOrigins(data.builtin).contains(BuiltinOrigin::HOUT)
-				         ? EmissionPolicy::Replicated
-				         : EmissionPolicy::OwnerOnly;
-			}
+		variant_match(sym_ref->maybe_generated_data.value()) {
 			variant_case_novalue(
 				defgen::BuiltinOperator, defgen::ScriptMainWrapper, defgen::ReplEmptyVariable
 			) {
 				return EmissionPolicy::OwnerOnly;
-			}
-			variant_case(defgen::BuiltinTemplatedSymbol, data) {
-				return getBuiltinOrigins(data.getBuiltinKind()).contains(BuiltinOrigin::HOUT)
-				         ? EmissionPolicy::Replicated
-				         : EmissionPolicy::OwnerOnly;
 			}
 			variant_case_novalue(
 				defgen::Constructor,
@@ -111,43 +93,37 @@ namespace compiler::helios {
 			) {
 				return EmissionPolicy::Replicated;
 			}
-			variant_default { CORE_PANIC("Unhandled symbol semantics"); }
+			variant_default { CORE_PANIC("Unhandled generated symbol data"); }
 		}
 		CORE_UNREACHABLE();
 	}
 
-	/**
-	 * @brief Query "linked-scope", that is scope
-	 * that "lookup in" operation will perform lookup.
-	 *
-	 * @note For HELIOS internal use only
-	 * @note It is a partial-Query. It won't work for all symbol
-	 *
-	 * \query_thread_safe_if_cache
-	 */
-	DECLARE_QUERY(QueryLinkedScope, SymID, query::QResult<ScopeID>, ({}));
+	bool isIgnoredByLookup(SymID id) { return getSymRef(id)->common_data.is_ignored_by_lookup; }
 
-	bool isWildcard(SymID id) { return getSymRef(id)->common.is_wildcard; }
+	base::StrID name(SymID id) { return getSymRef(id)->common_data.name; }
 
-	bool isAlias(SymID id) { return getSymRef(id)->common.is_alias; }
-
-	bool isIgnoredByLookup(SymID id) { return getSymRef(id)->common.is_ignored_by_lookup; }
-
-	base::StrID name(SymID id) { return getSymRef(id)->common.name; }
-
-	// @TODO: #895 Reevaluate this helper when entry points become explicit.
 	bool isGlobalFun(SymID id) {
 		CORE_ASSERT(
-			getSymRef(id)->common.kind == SymbolKind::FunctionDeclaration
-				|| getSymRef(id)->common.kind == SymbolKind::Function,
+			getSymRef(id)->common_data.kind == SymbolKind::FunctionDeclaration
+				|| getSymRef(id)->common_data.kind == SymbolKind::Function,
 			"Not a function."
 		);
 
 		return scopeDepth(scope(id)) == 1;
 	}
 
+	// @TODO: #895 Reevaluate this helper when entry points become explicit.
+	bool isGlobalMain(SymID id) {
+		const SymbolKind symbol_kind = kind(id);
+
+		if (symbol_kind != SymbolKind::Function && symbol_kind != SymbolKind::FunctionDeclaration)
+			return false;
+
+		return name(id) == "main" && isGlobalFun(id);
+	}
+
 	bool isGlobalVar(query::Context& ctx, SymID id) {
-		CORE_ASSERT(getSymRef(id)->common.kind == SymbolKind::Variable, "Not a variable.");
+		CORE_ASSERT(getSymRef(id)->common_data.kind == SymbolKind::Variable, "Not a variable.");
 
 		// For now if the symbol doesn't have a PST element it is not global,
 		// Maybe be not true if we have generated globals in the future.
@@ -172,7 +148,14 @@ namespace compiler::helios {
 				case pst::ElementKind::If:
 				case pst::ElementKind::While:
 				case pst::ElementKind::For:
+				case pst::ElementKind::Match:
+				case pst::ElementKind::MatchCase:
+				case pst::ElementKind::Const:
 					return false;
+
+				case pst::ElementKind::ExprElement:
+					if (el.dynamicCast<pst::expr::BlockExpr>().has_value()) return false;
+					[[fallthrough]];
 
 				// For other elements we go up the PST tree:
 				case pst::ElementKind::CodeBlock:
@@ -182,15 +165,14 @@ namespace compiler::helios {
 				case pst::ElementKind::StmtSpecifier:
 				case pst::ElementKind::SpecifierBlock:
 				case pst::ElementKind::Block:
-				case pst::ElementKind::ExprElement:
 				case pst::ElementKind::ExprHolder:
 				case pst::ElementKind::ExprStmt:
+				case pst::ElementKind::ForIteration:
 				case pst::ElementKind::RoundGroupExpr:
+				case pst::ElementKind::ArrayLiteralList:
 				case pst::ElementKind::CallList:
 				case pst::ElementKind::CallArgument:
 				case pst::ElementKind::Action:
-				case pst::ElementKind::Match:
-				case pst::ElementKind::MatchCase:
 				case pst::ElementKind::FlowPattern:
 				case pst::ElementKind::BindingPattern:
 				case pst::ElementKind::IdentifierWrapper: {
@@ -203,14 +185,14 @@ namespace compiler::helios {
 					return self(pst_parent.getAsLangElement().unlock(ctx));
 				}
 				default:
-					ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
+					ctx.log<dia::NotYetImplementedCodeError>(
 						base::strConcat(
 							"Global variable detection is not implemented for variables inside "
 							"elements of kind: ",
 							el->elementType()
 						),
 						el->getStablePosition()
-					));
+					);
 					query::throwFailed();
 					CORE_UNREACHABLE();
 				}
@@ -220,15 +202,12 @@ namespace compiler::helios {
 	}
 
 	base::Optional<BuiltinKind> isBuiltin(SymID id) {
-		if (const auto builtin = getSymRef(id)->getDataOpt<BuiltinSemantics>())
-			return builtin.value()->builtin;
-
-		if (const auto templated = getSymRef(id)->getDataOpt<defgen::BuiltinTemplatedSymbol>())
-			return templated.value()->getBuiltinKind();
-		return {};
+		return getSymRef(id)->maybe_builtin_data.map([](const BuiltinData& data) {
+			return data.builtin;
+		});
 	}
 
-	SymbolKind kind(SymID id) { return getSymRef(id)->common.kind; }
+	SymbolKind kind(SymID id) { return getSymRef(id)->common_data.kind; }
 
 	ScopeID scope(SymID id) { return getSymRef(id)->getScope().value(); }
 
@@ -244,7 +223,7 @@ namespace compiler::helios {
 
 	template<typename Attribute>
 	bool hasAttribute(SymID id) {
-		return std::ranges::any_of(getSymRef(id)->common.attributes, [](auto a) {
+		return std::ranges::any_of(getSymRef(id)->common_data.attributes, [](auto a) {
 			return base::holds<Attribute>(a);
 		});
 	}
@@ -254,7 +233,7 @@ namespace compiler::helios {
 
 	template<typename Attribute>
 	base::Optional<CRef<Attribute>> getAttribute(SymID id) {
-		return getAttrInVector<Attribute>(getSymRef(id)->common.attributes);
+		return getAttrInVector<Attribute>(getSymRef(id)->common_data.attributes);
 	}
 
 #define MAKE_GET_ATTR_INSTANCE(attr) \
@@ -297,479 +276,536 @@ namespace compiler::helios {
 		return out;
 	}
 
-	std::vector<Attribute> attributesFromPSTStatement(
-		query::Context& ctx, pst::Access<pst::Stmt> stmt
-	) {
-		std::vector<Attribute> result;
-		for (auto attr_locked: stmt->getAttributes()) {
-			auto pst_attr       = attr_locked.unlock(ctx);
-			auto pst_attr_value = pst_attr->getName().unlock(ctx);
+	namespace {
+		std::vector<Attribute> attributesFromPSTStatement(
+			query::Context& ctx, pst::Access<pst::Stmt> stmt
+		) {
+			std::vector<Attribute> result;
+			for (auto attr_locked: stmt->getAttributes()) {
+				auto pst_attr       = attr_locked.unlock(ctx);
+				auto pst_attr_value = pst_attr->getName().unlock(ctx);
 
-			if (pst_attr_value->numberOfNames() != 1) {
-				ctx.logInt(makeBox<dia::PlaceholderError>(
-					"Attribute is not supported", pst_attr_value->getStablePosition()
-				));
-				query::throwFailed();
-			}
-			auto ident = pst_attr_value->getNameByIndex(0);
-			auto name  = ident.unlock(ctx)->unwrap();
-
-			// Pass the attribute argument list (e.g. the "ptr_from_slice" in
-			// @builtin("ptr_from_slice")) to the per-attribute parser, empty when there is no
-			// `(...)`. Each parser validates and consumes the PST arguments itself.
-			base::Optional<pst::AccessLocked<pst::AtrArgList>> args;
-			if (pst_attr->hasArgs()) args = pst_attr->getArgs();
-
-			auto attr_opt = attrFromStr(ctx, name, args);
-			if_opt_none(attr_opt) {
-				ctx.logInt(makeBox<dia::PlaceholderError>(
-					base::strConcat("Attribute name '", name, "' is not recognized"),
-					pst_attr_value->getStablePosition()
-				));
-				query::throwFailed();
-			}
-
-			auto attr = attr_opt.value();
-
-			if (not isValidForStmt(attr, stmt->getStmtKind())) {
-				ctx.logInt(makeBox<dia::PlaceholderError>(
-					"Attribute is not supported on this type of statement.",
-					pst_attr_value->getStablePosition()
-				));
-				query::throwFailed();
-			}
-
-			result.emplace_back(attr);
-		}
-
-		auto validation_result = validateAttributes(result);
-		if (not validation_result.has_value()) {
-			ctx.logInt(
-				makeBox<dia::PlaceholderError>(validation_result.error(), stmt->getStablePosition())
-			);
-		}
-
-		return result;
-	}
-
-	/**
-	 * @brief SymbolData Factory.
-	 * Make symbols from PST statements.
-	 * @todo in the future this function should not use dynamic_casts,
-	 * and should be merged with makeSymbolFromPSTElement.
-	 * It should use a visitor, or only depend on StmtKind and virtual methods.
-	 *
-	 * @param scope
-	 * @param stmt
-	 * @return Ref<SymbolData>
-	 */
-	query::QResult<SymbolData> makeSymbolFromStatement(
-		query::Context& ctx, ScopeID scope, pst::Access<pst::Stmt> stmt
-	) {
-		// @TODO: change this function to visitor to avoid dynamic_casts
-
-
-		// Attribute handling
-		auto attributes           = attributesFromPSTStatement(ctx, stmt);
-		bool is_ignored_by_lookup = std::ranges::any_of(attributes, &disablesLookup);
-
-		// Check if it is a builtin.
-		if_opt_some(getAttrInVector<attributes::Builtin>(attributes), builtin_data) {
-			auto function = stmt.dynamicCast<pst::FunDecl>().value();
-			return SymbolData::makeBuiltinSymbolData(
-				{
-					.name                 = function->getName().unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::FunctionDeclaration,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-
-				},
-				BuiltinSemantics{
-					scope,
-					stmt->getHash(),
-					builtin_data->builtin,
+				if (pst_attr_value->numberOfNames() != 1) {
+					ctx.log<dia::PlaceholderError>(
+						"Attribute is not supported", pst_attr_value->getStablePosition()
+					);
+					query::throwFailed();
 				}
-			);
-		}
+				auto ident = pst_attr_value->getNameByIndex(0);
+				auto name  = ident.unlock(ctx)->unwrap();
 
-		PstImplementedSemantics pst_data(scope, stmt->getHash());
+				// Pass the attribute argument list (e.g. the "ptr_from_slice" in
+				// @builtin("ptr_from_slice")) to the per-attribute parser, empty when there is no
+				// `(...)`. Each parser validates and consumes the PST arguments itself.
+				base::Optional<pst::AccessLocked<pst::AtrArgList>> args;
+				if (pst_attr->hasArgs()) args = pst_attr->getArgs();
 
-		switch (stmt->getStmtKind()) {
-		case pst::StmtKind::Fun: {
-			auto function = stmt.dynamicCast<pst::Fun>().value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = function->getName().unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::Function,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::FunDecl: {
-			auto function = stmt.dynamicCast<pst::FunDecl>().value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = function->getName().unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::FunctionDeclaration,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::Namespace: {
-			auto namespace_stmt = stmt.dynamicCast<pst::Namespace>().value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = namespace_stmt->getName().unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::Namespace,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::Const: {
-			auto const_stmt = stmt.dynamicCast<pst::Const>().value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = const_stmt->getName().unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::Const,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::Class: {
-			auto class_stmt = stmt.dynamicCast<pst::Class>().value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = class_stmt->getName().unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::Class,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::Alias: {
-			auto alias = stmt.dynamicCast<pst::Alias>().value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = alias->getName().unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::Alias,
-					.is_alias             = true,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::Using: {
-			auto  using_stmt  = stmt.dynamicCast<pst::Using>().value();
-			auto  pointed     = using_stmt->getPointed().unlock(ctx);
-			bool  is_wildcard = pointed->getStar();
-			usize size        = pointed->numberOfNames();
-
-			std::vector<tpc::Identifier> target(size);
-			for (usize i = 0; i < size; i++)
-				target[i] = { .value = pointed->getNameByIndex(i).unlock(ctx)->unwrap() };
-
-			return SymbolData::makePSTSymbolData(
-				{
-					.name
-					= is_wildcard
-			            ? base::StrID(
-							  base::strConcat("<WILDCARD USING> ", target.front().value).c_str()
-						  )
-			            : target.back().value,
-					.kind                 = SymbolKind::Using,
-					.is_wildcard          = is_wildcard,
-					.is_alias             = true,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::Variable: {
-			auto variable = stmt.dynamicCast<pst::Variable>().value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = variable->getName().unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::Variable,
-					.is_wildcard          = false,
-					.is_alias             = false,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::Import: {
-			// @TODO: #2791 finish this, note that this may require bigger refactor to unify the
-			// logic with other similar constructs (e.g. usings), and because imports may introduce
-			// multiple names now. We could extend wildcard machinery to keep the general assumption
-			// of one-stmt=one-symbol while handling the above.
-			auto import       = stmt.dynamicCast<pst::Import>().value();
-			auto import_chain = import->getImportChain().unlock(ctx);
-			if (auto import_as = import_chain.dynamicCast<pst::ImportIdentifierAs>()) {
-				base::StrID name;
-				if (import_as.value()->isImportAs())
-					name = import_as.value()->asWhat().value().unlock(ctx)->unwrap();
-				else {
-					usize count = import_as.value()->numberOfNames();
-					name = import_as.value()->getNameByIndex(count - 1).unlock(ctx)->unwrap();
+				auto attr_opt = attrFromStr(ctx, name, args);
+				if_opt_none(attr_opt) {
+					ctx.log<dia::PlaceholderError>(
+						base::strConcat("Attribute name '", name, "' is not recognized"),
+						pst_attr_value->getStablePosition()
+					);
+					query::throwFailed();
 				}
 
-				return SymbolData::makePSTSymbolData(
-					{
-						.name                 = name,
-						.kind                 = SymbolKind::Import,
-						.is_wildcard          = false,
-						.is_alias             = false,
-						.is_ignored_by_lookup = is_ignored_by_lookup,
-						.attributes           = std::move(attributes),
-					},
-					pst_data
-				);
-			} else if (auto import_star = import_chain.dynamicCast<pst::ImportStarHides>()) {
-				// import a.b.c.*;
-				usize count = import_star.value()->numberOfNames();
-				auto  name  = import_star.value()->getNameByIndex(count - 1).unlock(ctx)->unwrap();
-				if (import_star.value()->isImportHides()) {
-					ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
-						"Import chains of type `ImportStarHides` are not yet supported in "
-						"makeSymbolFromStatement",
-						import_star.value()->getStablePosition()
-					));
+				auto attr = attr_opt.value();
+
+				if (not isValidForStmt(attr, stmt->getStmtKind())) {
+					ctx.log<dia::PlaceholderError>(
+						"Attribute is not supported on this type of statement.",
+						pst_attr_value->getStablePosition()
+					);
+					query::throwFailed();
 				}
-				return SymbolData::makePSTSymbolData(
-					{
-						.name                 = name,
-						.kind                 = SymbolKind::Import,
-						.is_wildcard          = true,
-						.is_alias             = false,
-						.is_ignored_by_lookup = is_ignored_by_lookup,
-						.attributes           = std::move(attributes),
-					},
-					pst_data
-				);
-			} else if (auto import_nested = import_chain.dynamicCast<pst::ImportNested>()) {
-				// import a.b.c(...);
-				ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
-					"Import chains of type `ImportNested` are not yet supported in "
-					"makeSymbolFromStatement",
-					import_nested.value()->getStablePosition()
-				));
-				usize count = import_nested.value()->numberOfNames();
-				auto  name = import_nested.value()->getNameByIndex(count - 1).unlock(ctx)->unwrap();
-				return SymbolData::makePSTSymbolData(
-					{
-						.name                 = name,
-						.kind                 = SymbolKind::Import,
-						.is_wildcard          = false,
-						.is_alias             = false,
-						.is_ignored_by_lookup = is_ignored_by_lookup,
-						.attributes           = std::move(attributes),
-					},
-					pst_data
-				);
-			} else {
-				throw base::NotYetImplemented(
-					"Not handled type of import chain in makeSymbolFromStatement"
-				);
-			}
-		}
-		case pst::StmtKind::Method: {
-			auto method = stmt.dynamicCast<pst::Method>().value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = method->getName().unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::Method,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::Field: {
-			auto field = stmt.dynamicCast<pst::Field>().value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = field->getName().unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::Field,
-					.dependent            = true,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::Constructor: {
-			auto constructor = stmt.dynamicCast<pst::Constructor>().value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = constructor->getIdentifier()
-			                                  ? constructor->getIdentifier()->unlock(ctx)->unwrap()
-			                                  : base::StrID("create"),
-					.kind                 = SymbolKind::Constructor,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::CopyConstructor: {
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = lang_def::keywordToStr(lang_def::Keyword::Copy),
-					.kind                 = SymbolKind::Constructor,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::Destructor: {
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = base::StrID("destroy"),
-					.kind                 = SymbolKind::Destructor,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::CodeDecl: {
-			// CodeDecl include things like named ifs, whiles, fors and code blocks.
-			// Note that this function should only be called if the statement creates a symbol, so
-			// we can assume that it is only named ones.
-			return SymbolData::makePSTSymbolData(
-				{
-					.name                 = stmt->getDeclSymbolIdentifier()->unlock(ctx)->unwrap(),
-					.kind                 = SymbolKind::NamedCodeElement,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		case pst::StmtKind::TemplateStmt: {
-			auto template_decl   = stmt.dynamicCast<pst::TemplateStmt>().value();
-			auto inner_statement = template_decl->getInnerStatement().unlock(ctx);
 
-			auto inner_statement_kind = inner_statement->getStmtKind();
-			if (inner_statement_kind != pst::StmtKind::Fun
-			    && inner_statement_kind != pst::StmtKind::FunDecl
-			    && inner_statement_kind != pst::StmtKind::Class
-			    && inner_statement_kind != pst::StmtKind::Namespace
-			    && inner_statement_kind != pst::StmtKind::Const) {
-				ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
-					"Templates are only supported for functions, classes, namespaces and "
-					"consts",
-					template_decl->getStablePosition()
-				));
-				return query::Failed();
+				result.emplace_back(attr);
 			}
 
-			return SymbolData::makePSTSymbolData(
-				{
+			auto validation_result = validateAttributes(result);
+			if (not validation_result.has_value())
+				ctx.log<dia::PlaceholderError>(validation_result.error(), stmt->getStablePosition());
+
+			return result;
+		}
+
+		/**
+		 * @brief Return the class element that the given class member statement is declared in,
+		 * or nothing when the statement is not declared inside a class.
+		 *
+		 * Class members are not necessarily direct children of the class body, since they may be
+		 * nested in class specifier blocks (e.g. `pub { ... }`). Those blocks are transparent here,
+		 * we only classify the statement, the content of the specifiers is irrelevant.
+		 *
+		 * @note This has to be consistent with QuerySpecifiersOfSymbol and getScopeKind,
+		 * which treat the same elements as transparent.
+		 */
+		base::Optional<pst::AccessLocked<pst::LangElement>> maybeOwnerClassElement(
+			query::Context& ctx, pst::Access<pst::Stmt> stmt
+		) {
+			return std::invoke(
+				[&ctx](
+					this auto self, const pst::Access<pst::LangElement>& element
+				) -> base::Optional<pst::AccessLocked<pst::LangElement>> {
+					auto parent = getPSTElementParent(ctx, element);
+					if (!parent.isLangElement()) return {};
+
+					auto parent_element = parent.getAsLangElement().unlock(ctx);
+					switch (parent_element->getElementKind()) {
+					case pst::ElementKind::Class:
+						return parent.getAsLangElement();
+
+					case pst::ElementKind::CodeBlock:
+					case pst::ElementKind::CodeBlockOrStmt:
+					case pst::ElementKind::ClassSpecifierBlock:
+					case pst::ElementKind::SpecifierBlock:
+					case pst::ElementKind::Expand:
+						return self(parent_element);
+
+					default:
+						return {};
+					}
+				},
+				stmt
+			);
+		}
+
+		/**
+		 * @brief The nearest template instance enclosing @p element, found through the nearest
+		 * ancestor of @p element that declares a symbol. The walk stops at unbaked templates.
+		 */
+		base::Optional<SymID> enclosingTemplateInstance(
+			query::Context& ctx, const pst::Access<pst::LangElement>& element
+		) {
+			return std::invoke(
+				[&ctx](
+					this auto self, const pst::Access<pst::LangElement>& current
+				) -> base::Optional<SymID> {
+					auto parent = getPSTElementParent(ctx, current);
+					if (!parent.isLangElement()) return {};
+
+					auto parent_element = parent.getAsLangElement().unlock(ctx);
+					switch (parent_element->getElementKind()) {
+					case pst::ElementKind::Fun:
+					case pst::ElementKind::Class:
+					case pst::ElementKind::Namespace:
+					case pst::ElementKind::ClassMethod:
+					case pst::ElementKind::ClassSpecial: {
+						const auto parent_symbol
+							= ctx.query<QuerySymbolFromPST>(parent.getAsLangElement());
+						if (parent_symbol.hasFailed()) return {};
+
+						const auto  parent_sym = parent_symbol.valueOrPanic();
+						const auto& parent_data
+							= getSymRef(parent_sym)->maybe_template_instance_data;
+						if (not parent_data.has_value()) return {};
+						if (parent_data->maybe_unbaked_template_symbol.has_value())
+							return parent_sym;
+						return parent_data->maybe_enclosing_instance;
+					}
+
+					case pst::ElementKind::TemplateStmt:
+						return {};
+
+					default:
+						return self(parent_element);
+					}
+				},
+				element
+			);
+		}
+
+		/**
+		 * @brief The template instance data of the symbols declared in @p element that are not
+		 * template instances themselves.
+		 */
+		base::Optional<TemplateInstanceData> inheritedTemplateInstanceData(
+			query::Context& ctx, const pst::Access<pst::LangElement>& element
+		) {
+			auto enclosing = enclosingTemplateInstance(ctx, element);
+			if (not enclosing.has_value()) return {};
+			return TemplateInstanceData{ .maybe_enclosing_instance = enclosing };
+		}
+
+		/**
+		 * @brief Logs that a `using`/`import` form parses but is not compiled yet.
+		 */
+		void logSelectorNotSupported(
+			query::Context& ctx, pst::Access<pst::Selector> selector, std::string_view what
+		) {
+			ctx.log<dia::NotYetImplementedCodeError>(
+				base::strConcat(what, " is not supported yet."), selector->getStablePosition()
+			);
+		}
+
+		/**
+		 * @brief The selector list of a `using`/`import` statement.
+		 */
+		pst::AccessLocked<pst::SelectorList> selectorsOf(pst::Access<pst::Stmt> stmt) {
+			if (auto using_stmt = stmt.dynamicCast<pst::Using>())
+				return using_stmt.value()->getSelectors();
+			return stmt.dynamicCast<pst::Import>().value()->getSelectors();
+		}
+
+		/**
+		 * @brief The selector of a `using`/`import`, logs when the statement has more of them.
+		 */
+		pst::Access<pst::Selector> firstSelector(
+			query::Context& ctx, pst::Access<pst::Stmt> stmt, std::string_view keyword
+		) {
+			auto first = usingImportSelector(ctx, stmt);
+			if (selectorsOf(stmt).unlock(ctx)->size() > 1)
+				logSelectorNotSupported(
+					ctx, first, base::strConcat("More than one selector in `", keyword, "`")
+				);
+			return first;
+		}
+
+		/**
+		 * @brief Return the name, kind and lookup flags of the symbol declared by the given
+		 * statement, that is everything about the symbol that depends on the kind of the statement.
+		 * It should use a visitor, or only depend on StmtKind and virtual methods.
+		 */
+		query::QResult<CommonSymbolData> commonSymbolDataFromStatement(
+			query::Context& ctx, pst::Access<pst::Stmt> stmt
+		) {
+			switch (stmt->getStmtKind()) {
+			case pst::StmtKind::Fun: {
+				auto function = stmt.dynamicCast<pst::Fun>().value();
+				return CommonSymbolData{
+					.name = function->getName().unlock(ctx)->unwrap(),
+					.kind = SymbolKind::Function,
+				};
+			}
+			case pst::StmtKind::FunDecl: {
+				auto function = stmt.dynamicCast<pst::FunDecl>().value();
+				return CommonSymbolData{
+					.name = function->getName().unlock(ctx)->unwrap(),
+					.kind = SymbolKind::FunctionDeclaration,
+				};
+			}
+			case pst::StmtKind::Namespace: {
+				auto namespace_stmt = stmt.dynamicCast<pst::Namespace>().value();
+				return CommonSymbolData{
+					.name = namespace_stmt->getName().unlock(ctx)->unwrap(),
+					.kind = SymbolKind::Namespace,
+				};
+			}
+			case pst::StmtKind::Const: {
+				auto const_stmt = stmt.dynamicCast<pst::Const>().value();
+				return CommonSymbolData{
+					.name = const_stmt->getName().unlock(ctx)->unwrap(),
+					.kind = SymbolKind::Const,
+				};
+			}
+			case pst::StmtKind::Class: {
+				auto class_stmt = stmt.dynamicCast<pst::Class>().value();
+				return CommonSymbolData{
+					.name = class_stmt->getName().unlock(ctx)->unwrap(),
+					.kind = SymbolKind::Class,
+				};
+			}
+			case pst::StmtKind::Using: {
+				auto selector   = firstSelector(ctx, stmt, "using");
+				auto first_name = selector->getNameByIndex(0).unlock(ctx)->unwrap();
+				auto last_name
+					= selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
+
+				switch (selector->getTailKind()) {
+				case pst::SelectorTail::Star:
+					if (selector->numberOfHides() > 0)
+						logSelectorNotSupported(ctx, selector, "`hides` in `using`");
+					return CommonSymbolData{
+						.name
+						= base::StrID(base::strConcat("<WILDCARD USING> ", first_name).c_str()),
+						.kind = SymbolKind::Using,
+					};
+				case pst::SelectorTail::As:
+					// `using a.b as c;` gives `a.b` a new name.
+					return CommonSymbolData{
+						.name = selector->getAsName().value().unlock(ctx)->unwrap(),
+						.kind = SymbolKind::Using,
+					};
+				case pst::SelectorTail::Nested:
+					logSelectorNotSupported(ctx, selector, "A nested selector list in `using`");
+					[[fallthrough]];
+				case pst::SelectorTail::None:
+					return CommonSymbolData{
+						.name = last_name,
+						.kind = SymbolKind::Using,
+					};
+				}
+				CORE_PANIC("Unhandled selector tail kind");
+			}
+			case pst::StmtKind::Variable: {
+				auto variable = stmt.dynamicCast<pst::Variable>().value();
+				return CommonSymbolData{
+					.name = variable->getName().unlock(ctx)->unwrap(),
+					.kind = SymbolKind::Variable,
+				};
+			}
+			case pst::StmtKind::Import: {
+				// @TODO: #2791 finish this, note that this may require bigger refactor to unify the
+				// logic with other similar constructs (e.g. usings), and because imports may
+				// introduce multiple names now. We could extend wildcard machinery to keep the
+				// general assumption of one-stmt=one-symbol while handling the above.
+				auto selector = firstSelector(ctx, stmt, "import");
+				auto last_name
+					= selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
+
+				switch (selector->getTailKind()) {
+				case pst::SelectorTail::None:
+				case pst::SelectorTail::As:
+					return CommonSymbolData{
+						.name = selector->getDeclaredName().value().unlock(ctx)->unwrap(),
+						.kind = SymbolKind::Import,
+					};
+				case pst::SelectorTail::Star:
+					// import a.b.c.*;
+					if (selector->numberOfHides() > 0)
+						logSelectorNotSupported(ctx, selector, "`hides` in `import`");
+					return CommonSymbolData{
+						.name = last_name,
+						.kind = SymbolKind::Import,
+					};
+				case pst::SelectorTail::Nested:
+					// import a.b.c.{...};
+					logSelectorNotSupported(ctx, selector, "A nested selector list in `import`");
+					return CommonSymbolData{
+						.name = last_name,
+						.kind = SymbolKind::Import,
+					};
+				}
+				CORE_PANIC("Unhandled selector tail kind");
+			}
+			case pst::StmtKind::Method: {
+				auto method = stmt.dynamicCast<pst::Method>().value();
+				return CommonSymbolData{
+					.name = method->getName().unlock(ctx)->unwrap(),
+					.kind = SymbolKind::Method,
+				};
+			}
+			case pst::StmtKind::Field: {
+				auto field = stmt.dynamicCast<pst::Field>().value();
+				return CommonSymbolData{
+					.name      = field->getName().unlock(ctx)->unwrap(),
+					.kind      = SymbolKind::Field,
+					.dependent = true,
+				};
+			}
+			case pst::StmtKind::Constructor: {
+				auto constructor = stmt.dynamicCast<pst::Constructor>().value();
+				return CommonSymbolData{
+					.name = constructor->getIdentifier()
+					          ? constructor->getIdentifier()->unlock(ctx)->unwrap()
+					          : base::StrID("create"),
+					.kind = SymbolKind::Constructor,
+				};
+			}
+			case pst::StmtKind::CopyConstructor: {
+				return CommonSymbolData{
+					.name = lang_def::keywordToStr(lang_def::Keyword::Copy),
+					.kind = SymbolKind::Constructor,
+				};
+			}
+			case pst::StmtKind::Destructor: {
+				return CommonSymbolData{
+					.name = base::StrID("destroy"),
+					.kind = SymbolKind::Destructor,
+				};
+			}
+			case pst::StmtKind::CodeDecl: {
+				// CodeDecl include things like named ifs, whiles, fors and code blocks.
+				// Note that this function should only be called if the statement creates a symbol,
+				// so we can assume that it is only named ones.
+				return CommonSymbolData{
+					.name = stmt->getDeclSymbolIdentifier()->unlock(ctx)->unwrap(),
+					.kind = SymbolKind::NamedCodeElement,
+				};
+			}
+			case pst::StmtKind::TemplateStmt: {
+				auto template_decl   = stmt.dynamicCast<pst::TemplateStmt>().value();
+				auto inner_statement = template_decl->getInnerStatement().unlock(ctx);
+
+				auto inner_statement_kind = inner_statement->getStmtKind();
+				if (inner_statement_kind != pst::StmtKind::Fun
+				    && inner_statement_kind != pst::StmtKind::FunDecl
+				    && inner_statement_kind != pst::StmtKind::Class
+				    && inner_statement_kind != pst::StmtKind::Namespace
+				    && inner_statement_kind != pst::StmtKind::Const) {
+					ctx.log<dia::NotYetImplementedCodeError>(
+						"Templates are only supported for functions, classes, namespaces and "
+						"consts",
+						template_decl->getStablePosition()
+					);
+					return query::Failed();
+				}
+
+				return CommonSymbolData{
 					.name = template_decl->getDeclSymbolIdentifier()->unlock(ctx)->unwrap(),
 					.kind = SymbolKind::Template,
-					.is_ignored_by_lookup = is_ignored_by_lookup,
-					.attributes           = std::move(attributes),
-				},
-				pst_data
-			);
-		}
-		default:
-			break;
-		}
-		[[maybe_unused]] auto stmt_ptr = &*stmt;
-		CORE_PANIC(base::strConcat(
-			"makeSymbolFromStatement bad symbol kind, stmt: ", typeid(*stmt_ptr).name()
-		));
-	}
-
-	/**
-	 * @brief SymbolData Factory,
-	 * Make symbols from PST elements other then statements.
-	 * @todo in the future this function should not use dynamic_casts,
-	 * and should be merged with makeSymbolFromStatement.
-	 */
-	SymbolData makeSymbolFromPSTElement(
-		ScopeID scope, pst::Access<pst::LangElement> element, query::Context& ctx
-	) {
-		if (auto parameter_opt = element.dynamicCast<pst::Param>()) {
-			auto parameter = parameter_opt.value();
-			return SymbolData::makePSTSymbolData(
-				{
-					.name = parameter->getName().unlock(ctx)->unwrap(),
-					.kind = SymbolKind::Parameter,
-				},
-				PstImplementedSemantics(scope, element->getHash())
-			);
+				};
+			}
+			default:
+				break;
+			}
+			[[maybe_unused]] auto stmt_ptr = &*stmt;
+			CORE_PANIC(base::strConcat(
+				"commonSymbolDataFromStatement bad symbol kind, stmt: ", typeid(*stmt_ptr).name()
+			));
 		}
 
-		if (auto ident_wrapper_opt = element.dynamicCast<pst::IdentifierWrapper>()) {
-			auto ident_wrapper = ident_wrapper_opt.value();
-			auto parent_opt    = ident_wrapper->getParent();
-			CORE_ASSERT(parent_opt.has_value(), "IdentifierWrapper without parent");
+		/**
+		 * @brief SymbolData Factory.
+		 * Make symbols from PST statements.
+		 *
+		 * @param scope
+		 * @param stmt
+		 * @return Ref<SymbolData>
+		 */
+		query::QResult<SymbolData> makeSymbolFromStatement(
+			query::Context& ctx, ScopeID scope, pst::Access<pst::Stmt> stmt
+		) {
+			UNPACK_QRESULT_MOVE(CommonSymbolData common =, commonSymbolDataFromStatement(ctx, stmt));
+			common.attributes           = attributesFromPSTStatement(ctx, stmt);
+			common.is_ignored_by_lookup = std::ranges::any_of(common.attributes, &disablesLookup);
 
-			auto parent_elem = parent_opt.value().unlock(ctx);
-			if (parent_elem.dynamicCast<pst::For>().has_value()
-			    || parent_elem.dynamicCast<pst::BindingPattern>().has_value()) {
-				return SymbolData::makePSTSymbolData(
-					{
-						.name = ident_wrapper->unwrap(),
+			SymbolData data{
+				.common_data = std::move(common),
+				.maybe_pst_data
+				= PstSymbolData{ .scope = scope, .pst_element_hash = stmt->getHash() },
+			};
+
+			if_opt_some(getAttrInVector<attributes::Builtin>(data.common_data.attributes), builtin) {
+				data.maybe_builtin_data = BuiltinData{ builtin->builtin };
+			}
+
+			if (isClassMember(data.common_data.kind)) {
+				auto owner_class_element = maybeOwnerClassElement(ctx, stmt);
+				if_opt_none(owner_class_element) {
+					ctx.log<dia::PlaceholderError>(
+						"Class member declared outside of a class.", stmt->getStablePosition()
+					);
+					return query::Failed();
+				}
+
+				data.maybe_type_member_data = TypeMemberData{ ctx.query<tsh::QueryClassType>(
+					ctx.query<QuerySymbolFromPST>(owner_class_element.value()).valueOrThrow()
+				) };
+			}
+
+			const auto instance = templates::getTemplateInstanceData(ctx, stmt);
+			if (instance.has_value()) {
+				data.maybe_template_instance_data = TemplateInstanceData{
+					.maybe_unbaked_template_symbol = instance->unbaked_template_symbol,
+					.template_arguments_symbols    = instance->template_arguments_symbols,
+					.maybe_enclosing_instance      = enclosingTemplateInstance(
+                        ctx, getPSTElementParent(ctx, stmt).getAsLangElement().unlock(ctx)
+                    ),
+				};
+			} else {
+				data.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, stmt);
+			}
+			return data;
+		}
+
+		class PstVisitor_GetSymbolOfNonStmt final: public pst::PstVisitorPanicky {
+			query::Context& ctx;
+			ScopeID         scope;
+
+		public:
+			PstVisitor_GetSymbolOfNonStmt(query::Context& ctx, ScopeID scope):
+				  ctx(ctx),
+				  scope(scope) {}
+
+			base::Optional<SymbolData> out = {};
+
+			void visitParam(pst::Access<pst::Param> param) override {
+				out = {
+					.common_data = {
+						.name = param->getName().unlock(ctx)->unwrap(),
+						.kind = SymbolKind::Parameter,
+					},
+					.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = param->getHash() },
+					.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, param),
+				};
+			}
+
+			void visitForIteration(pst::Access<pst::ForIteration> for_iter) override {
+				out = {
+					.common_data = {
+						.name = for_iter->getIteratorIdentifier().unlock(ctx)->unwrap(),
 						.kind = SymbolKind::Variable,
 					},
-					PstImplementedSemantics(scope, element->getHash())
-				);
-			} else {
-				CORE_PANIC("IdentifierWrapper in QuerySymbolOfStmt with unsupported parent");
+					.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = for_iter->getHash() },
+					.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, for_iter),
+				};
 			}
-		}
 
-		CORE_PANIC("Not handled PST element in makeSymbolFromPSTElement");
+			void visitBindingPattern(pst::Access<pst::BindingPattern> binding_pattern) override {
+				out = {
+					.common_data = {
+						.name = binding_pattern->getName().unlock(ctx)->unwrap(),
+						.kind = SymbolKind::Variable,
+					},
+					.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = binding_pattern->getHash() },
+					.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, binding_pattern),
+				};
+			}
+		};
+
+		/**
+		 * @brief SymbolData Factory,
+		 * Make symbols from PST elements other then statements.
+		 * @future in the future this function should be merged with makeSymbolFromStatement.
+		 */
+		SymbolData makeSymbolFromPSTElement(
+			ScopeID scope, pst::Access<pst::LangElement> element, query::Context& ctx
+		) {
+			PstVisitor_GetSymbolOfNonStmt visitor(ctx, scope);
+			element->acceptVisitor(visitor);
+			CORE_ASSERT(visitor.out.has_value(), "PST element does not declare a symbol.");
+			return visitor.out.value();
+		}
 	}
 
-	struct IMPLEMENT_QUERY(QuerySymbolOfSTMT, query::QResult<SymbolData>) {
+	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
+		auto selectors = selectorsOf(stmt).unlock(ctx);
+		if (selectors->size() == 0) query::throwFailed();
+		return (*selectors->begin()).unlock(ctx);
+	}
+
+	struct IMPLEMENT_QUERY(QuerySymbolFromPST, query::QResult<SymbolData>) {
 		/**
 		 * @brief Return the scope, that symbol created from given PST element
 		 * Should be in.
 		 * @note This has to be consistent with QuerySymbolsInScope
-		 * @TODO: #2407 this could take unlocked Access
 		 */
 		static ScopeID getPSTElementParentScope(
-			query::Context& ctx, pst::AccessLocked<pst::LangElement> element
+			query::Context& ctx, pst::Access<pst::LangElement> element
 		) {
 			// Note: This has to be consistent with QuerySymbolsInScope logic.
 			// @TODO: #2397 maybe move it into a single place
 
-			auto unlocked = element.unlock(ctx);
-			auto parent   = getPSTElementParent(ctx, unlocked);
+			auto parent = getPSTElementParent(ctx, element);
 
 			// We should never hit an element without PST parent here,
 			// since it would be a non-expand root element (i.e. TopLevel element), and those don't
 			// have symbols.
 			CORE_ASSERT(
-				parent.isLangElement(), "PST element without LangElement parent in QuerySymbolOfSTMT"
+				parent.isLangElement(),
+				"PST element without LangElement parent in QuerySymbolFromPST"
 			);
 			return ctx.query<QueryPrimaryCodeScopeFor>(parent.getAsLangElement());
 		}
 
 		static auto provide(Context& ctx, QKey key) -> PResult {
-			auto scope = getPSTElementParentScope(ctx, key.element);
-			if (auto stmt = key.element.unlock(ctx).dynamicCast<pst::Stmt>())
+			auto element = key.element.unlock(ctx);
+			auto scope   = getPSTElementParentScope(ctx, element);
+			if (auto stmt = element.dynamicCast<pst::Stmt>())
 				return PResult{ makeSymbolFromStatement(ctx, scope, stmt.value()).valueOrThrow() };
 			else
-				return PResult{ makeSymbolFromPSTElement(scope, key.element.unlock(ctx), ctx) };
+				return PResult{ makeSymbolFromPSTElement(scope, element, ctx) };
 		}
 
 		QUERY_AUTO_CACHE_CONSTRUCT_BY_LAMBDA([](CRef<query::QResult<SymbolData>> presult) -> QResult {
@@ -801,215 +837,7 @@ namespace compiler::helios {
 		friend std::vector<SymID> compiler::helios::getAllHeliosSymbols();
 	};
 
-	QUERY_IMPLEMENTATION_BOILERPLATE(QuerySymbolOfSTMT);
-
-	struct IMPLEMENT_QUERY(QueryLookupInSymbol, query::QResult<LookupResult>) {
-		static auto provide(Context& ctx, QKey key) -> PResult {
-			switch (key.symbol.ref->common.kind) {
-			case SymbolKind::Using:
-			case SymbolKind::Namespace:
-			case SymbolKind::Import: {
-				// @NOTE: for now imports are done via linked scope that looks at root
-				// module scope, but in the future it might be changed to custom code
-
-				// @note: this will probably brake for usings,
-				// when they look at a symbol without linked scope.
-				// We might just delete QueryLinkedScope at some point,
-				// when QueryLookupInSymbol will get more and more
-				// per-symbol-kind cases.
-
-				UNPACK_QRESULT(auto linked_scope =, ctx.query<QueryLinkedScope>(key.symbol));
-				return *HInterface::ofScope(linked_scope)
-				            .lookup(ctx, key.name, { key.follow_wildcards });
-			}
-
-			// @note: here case for variables will be calling TS
-			case SymbolKind::Template:
-				ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
-					"Lookup in template requires an explicit template parameter."
-				));
-				return query::Failed();
-			default:
-				throw base::NotYetImplemented(
-					base::strConcat("Lookup in symbol: ", key.symbol.ref->common.name)
-				);
-			}
-		}
-
-		QUERY_AUTO_CACHE_CREF
-	};
-
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLookupInSymbol);
-
-	struct IMPLEMENT_QUERY(QueryLinkedScope, query::QResult<ScopeID>) {
-		struct QueryLinkedScopeVisitor final: pst::PstVisitorEmpty {
-			query::Context& ctx;
-			QKey            key;
-
-			QueryLinkedScopeVisitor(query::Context& ctx, QKey key): ctx(ctx), key(key) {}
-
-			base::Optional<query::QResult<ScopeID>> result_scope;
-
-			void output(query::QResult<ScopeID> out) {
-				CORE_ASSERT(result_scope.empty(), "Output already set");
-				result_scope.emplace(out);
-			}
-
-			void visitUsing(pst::Access<pst::Using> using_stmt) final {
-				auto                         pointed = using_stmt->getPointed().unlock(ctx);
-				usize                        size    = pointed->numberOfNames();
-				std::vector<tpc::Identifier> pointed_to_names(size);
-				for (usize i = 0; i < size; i++)
-					pointed_to_names[i]
-						= { .value = pointed->getNameByIndex(i).unlock(ctx)->unwrap() };
-
-				auto lookup_res = lookupChain(
-					ctx,
-					LookupChainKey{ .names       = pointed_to_names,
-				                    .begin_scope = scope(key),
-				                    .params      = { .with_wildcards = false } }
-				);
-				CORE_ASSERT(
-					lookup_res.hasValue() && not lookup_res.valueOrThrow().empty(),
-					"Using points to something that does not exists or is empty"
-				);
-				auto ret = ctx.query<QueryLinkedScope>({ lookup_res.valueOrThrow().back() });
-				output(ret);
-			}
-
-			void visitImport(pst::Access<pst::Import> import_stmt) final {
-				// @TODO: proper error handling
-
-				auto import_stmt_ptr = import_stmt.dynamicCast<pst::Import>().value();
-				auto import_chain    = import_stmt_ptr->getImportChain().unlock(ctx);
-
-				std::vector<base::StrID> module_path;
-
-				auto unlock_all_names = [&](auto import_chain_casted) {
-					usize                    size = import_chain_casted->numberOfNames();
-					std::vector<base::StrID> names(size);
-					for (usize i = 0; i < size; i++)
-						names[i] = import_chain_casted->getNameByIndex(i).unlock(ctx)->unwrap();
-					return names;
-				};
-
-				// Handle different import chain types
-				if (auto import_as = import_chain.dynamicCast<pst::ImportIdentifierAs>()) {
-					auto names  = unlock_all_names(import_as.value());
-					module_path = std::vector<base::StrID>{ names.begin(), names.end() };
-				} else if (auto import_star = import_chain.dynamicCast<pst::ImportStarHides>()) {
-					auto names  = unlock_all_names(import_star.value());
-					module_path = std::vector<base::StrID>{ names.begin(), names.end() };
-				} else {
-					ctx.logInt(makeBox<dia::PlaceholderError>(
-						"Unknown import chain type.", import_stmt->getStablePosition()
-					));
-					output(query::Failed());
-					return;
-				}
-
-				auto maybe_imported_module
-					= frontend::getRelativeModule(ctx, module(scope(key)), module_path);
-
-				if (!maybe_imported_module.has_value()) {
-					ctx.logInt(makeBox<dia::PlaceholderError>(
-						"Module not found.", import_stmt->getStablePosition()
-					));
-					output(query::Failed());
-					return;
-				}
-
-				// Here we don't access just root scope, because root scopes are currently empty:
-				auto linked_scope
-					= queryRootScopeOfMainModuleFile(ctx, maybe_imported_module.value());
-
-				output(linked_scope);
-			}
-		};
-
-		static auto provide(Context& ctx, QKey key) -> PResult {
-			switch (key.ref->common.kind) {
-			case SymbolKind::Namespace:
-				return queryBodyCodeScopeFor(ctx, key.ref->stmtCast(ctx).value());
-
-
-			// Special cases for "wildcards":
-			case SymbolKind::Using:
-			case SymbolKind::Import: {
-				QueryLinkedScopeVisitor visitor(ctx, key);
-				key.ref->maybePstElement().value().unlock(ctx)->acceptVisitor(visitor);
-				return visitor.result_scope.value();
-			}
-			default: {
-				ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
-					base::strConcat(
-						"Linked scope for this symbol kind is not implemented yet: ",
-						key.ref->common.kind
-					),
-					stmt(ctx, key.ref).value()->getStablePosition()
-				));
-				return query::Failed();
-			}
-			}
-		}
-
-		QUERY_AUTO_CACHE_COPY
-	};
-
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLinkedScope);
-
-	base::Bit256 KeyOf_LookupInSymbol::queryUnstablePerfectHash() const {
-		auto hash_1 = symbol.queryUnstablePerfectHash();
-		auto hash_2 = std::hash<base::StrID>()(name);
-
-		return { hash_1, hash_2, static_cast<u64>(follow_wildcards) };
-	}
-
-	struct IMPLEMENT_QUERY(QueryDealias, QueryDealias_Result) {
-		static auto provide(Context& ctx, QKey key) -> PResult {
-			std::vector<tpc::Identifier> pointed_chain;
-			if (kind(key) == SymbolKind::Using) {
-				auto dotted = getSymRef(key)
-				                  ->maybePstElement()
-				                  .value()
-				                  .unlock(ctx)
-				                  .dynamicCast<pst::Using>()
-				                  .value()
-				                  ->getPointed()
-				                  .unlock(ctx);
-				pointed_chain.resize(dotted->numberOfNames());
-				for (usize i = 0; i < dotted->numberOfNames(); i++)
-					pointed_chain[i] = { .value = dotted->getNameByIndex(i).unlock(ctx)->unwrap() };
-			} else if (kind(key) == SymbolKind::Alias) {
-				auto dotted = getSymRef(key)
-				                  ->maybePstElement()
-				                  .value()
-				                  .unlock(ctx)
-				                  .dynamicCast<pst::Alias>()
-				                  .value()
-				                  ->getPointed()
-				                  .unlock(ctx);
-				pointed_chain.resize(dotted->numberOfNames());
-				for (usize i = 0; i < dotted->numberOfNames(); i++)
-					pointed_chain[i] = { .value = dotted->getNameByIndex(i).unlock(ctx)->unwrap() };
-			} else {
-				return SymbolList{ { key } };
-			}
-
-			UNPACK_QRESULT_MOVE(
-				auto lookup_chain =,
-				lookupChain(
-					ctx, LookupChainKey{ pointed_chain, scope(key), { .with_wildcards = false } }
-				)
-			);
-
-			return lookup_chain;
-		}
-
-		QUERY_AUTO_CACHE_CREF
-	};
-
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryDealias);
+	QUERY_IMPLEMENTATION_BOILERPLATE(QuerySymbolFromPST);
 
 	struct IMPLEMENT_QUERY(QueryConstValueOf, query::QResult<ctv::CompileTimeValue>) {
 		static auto provide(Context& ctx, QKey key) -> PResult {
@@ -1017,37 +845,40 @@ namespace compiler::helios {
 
 			// Get the const's data
 
-			variant_match(getSymRef(key)->other) {
-				variant_case(defgen::GeneratedConstant, const_data) { return const_data.value; }
-
-				variant_case(PstImplementedSemantics, pst_data) {
-					const auto pst
-						= pst_data.getElement().unlock(ctx).dynamicCast<pst::Const>().value();
-					const auto type = ctx.query<QueryTypeOfSymbol>(key)->valueOrThrow();
-
-					// Get the coerced HOUT expression
-					const auto hout_qresult = getHoutOfExprWithExpectedType(
-						ctx,
-						pst->getValue().value().unlock(ctx)->getExpr(),
-						type,
-						pst->getName().unlock(ctx)->getStablePosition()
-					);
-					if (hout_qresult.hasFailed()) return query::Failed();
-
-					// Evaluate the HOUT expression at compile-time
-					auto ctv = ctx.query<QueryEvaluateHOUTExpression>(
-						{ hout_qresult.valueOrThrow().ref() }
-					);
-					if (ctv.hasFailed()) return query::Failed();
-					return ctv.valueOrThrow();
-				}
-
-				variant_default {
-					CORE_PANIC("Unexpected SymbolData::other type in QueryConstValueOf");
-				}
+			if (const auto const_data
+			    = getSymRef(key)->getGeneratedDataOpt<defgen::GeneratedConstant>()) {
+				return const_data.value()->value;
 			}
 
-			CORE_UNREACHABLE();
+			CORE_ASSERT(getSymRef(key)->isPstImplemented(), "Unexpected const symbol data.");
+			const auto pst
+				= maybeSymbolPst(key).value().unlock(ctx).dynamicCast<pst::Const>().value();
+			// The parser accepts `const x: T;`, but a const needs a value.
+			const auto value_holder = pst->getValue();
+			if (!value_holder.has_value()) {
+				ctx.log<ConstWithoutValueError>(pst->getStablePosition());
+				return query::Failed();
+			}
+
+			const auto type = ctx.query<QueryTypeOfSymbol>(key)->valueOrThrow().getValueType();
+
+			// Get the coerced HOUT expression
+			const auto hout_qresult = getHoutOfExprWithExpectedType(
+				ctx,
+				value_holder.value().unlock(ctx)->getExpr(),
+				type,
+				pst->getName().unlock(ctx)->getStablePosition()
+			);
+			if (hout_qresult.hasFailed()) return query::Failed();
+			refuseControlFlowLeavingInitializer(
+				ctx, *hout_qresult.valueOrThrow(), "a const initializer"
+			);
+
+			// Evaluate the HOUT expression at compile-time
+			auto ctv
+				= ctx.query<QueryEvaluateHOUTExpression>({ hout_qresult.valueOrThrow().ref() });
+			if (ctv.hasFailed()) return query::Failed();
+			return ctv.valueOrThrow();
 		}
 
 		QUERY_AUTO_CACHE_COPY
@@ -1094,7 +925,7 @@ namespace compiler::helios {
 
 		static auto provide(Context& ctx, QKey key) -> PResult {
 			std::vector<pst::AccessLocked<pst::StmtSpecifier>> specifiers;
-			if (!std::holds_alternative<PstImplementedSemantics>(getSymRef(key)->other)) {
+			if (!getSymRef(key)->isPstImplemented()) {
 				// Generated symbols have no specifiers (for now)
 				return {};
 			}
@@ -1116,15 +947,18 @@ namespace compiler::helios {
 						std::make_move_iterator(to_add.end())
 					);
 				}
-				if (auto result_stmt = getAncestor(
-						ctx, pst_element, pst::ElementKind::CodeBlock, pst::ElementKind::SpecifierBlock
-					))
-					pst_element = *std::move(result_stmt);
-				else if (auto second_result_stmt = getAncestor(
-							 ctx, pst_element, pst::ElementKind::CodeBlock, pst::ElementKind::Namespace
-						 ))
-					pst_element = *std::move(second_result_stmt);
-				else
+				// We go up through: CodeBlock -> SpecifierBlock or CodeBlock -> Namespace.
+				// (unlocking each of the ancestors only once)
+				auto code_block = getAncestor(ctx, pst_element, pst::ElementKind::CodeBlock);
+				if_opt_none(code_block) break;
+
+				auto code_block_parent = code_block.value()->getParent();
+				if_opt_none(code_block_parent) break;
+
+				pst_element      = code_block_parent.value().unlock(ctx);
+				auto parent_kind = pst_element->getElementKind();
+				if (parent_kind != pst::ElementKind::SpecifierBlock
+				    && parent_kind != pst::ElementKind::Namespace)
 					break;
 			}
 
@@ -1177,7 +1011,7 @@ namespace compiler::helios {
 		static auto provide(Context& ctx, QKey key) -> PResult {
 			CORE_ASSERT(
 				isFunctionLike(kind(key)) || kind(key) == SymbolKind::Const
-					|| kind(key) == SymbolKind::Variable,
+					|| kind(key) == SymbolKind::Variable || isStaticField(ctx, key),
 				"Invalid call, this function can only be called with functions and globals."
 			);
 
@@ -1186,7 +1020,8 @@ namespace compiler::helios {
 				mir_used_symbols = mir::getMIRUsedSymbolsByFunction(ctx, key);
 			else if (hasAttribute<attributes::BackendDependent>(key))
 				mir_used_symbols.used_functions = getBackendDependentImplementations(ctx, key);
-			else if (kind(key) == SymbolKind::Const || kind(key) == SymbolKind::Variable)
+			else if (kind(key) == SymbolKind::Const || kind(key) == SymbolKind::Variable
+			         || isStaticField(ctx, key))
 				mir_used_symbols = mir::getMIRUsedSymbolsByGlobal(ctx, key);
 
 			return UsedSymbols{
@@ -1252,7 +1087,7 @@ namespace compiler::helios {
 			!query::Context::areWeInsideQuery(), "getAllHeliosSymbols called from within query!"
 		);
 
-		auto pst_symbols = ImplementationOf_QuerySymbolOfSTMT::getAllCachedSymbols();
+		auto pst_symbols = ImplementationOf_QuerySymbolFromPST::getAllCachedSymbols();
 		auto generated_symbols
 			= defgen::ImplementationOf_QueryGeneratedSymbol::getAllCachedSymbols();
 

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "../meta.hpp"
@@ -8,14 +14,14 @@ namespace pst {
 	 * @brief Class field element.
 	 */
 	class Field final: public Stmt {
-		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(Field, Stmt, is_mutable);
+		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(Field, Stmt, is_let);
 		CLONE_SUBELEMENTS();
 
 	protected:
-		bool is_mutable = true;
 		NAMED_CHILD(name, IdentifierWrapper);
-		NAMED_CHILD(type, CommaExprHolder);
+		NAMED_CHILD(type, CommaNoBlockExprHolder);
 		NAMED_CHILD_OPT(init, CommaExprHolder);
+		bool is_let = false;
 
 		HashAlg& addElementDataToStableHash(HashAlg& partial_hash) const override;
 
@@ -32,11 +38,6 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		bool isMutable() const {
-			return is_mutable;
-		}
-
-		[[nodiscard]]
 		AccessLocked<IdentifierWrapper> getName() const {
 			return name.give();
 		}
@@ -44,6 +45,14 @@ namespace pst {
 		[[nodiscard]]
 		AccessLocked<ExprHolder> getType() const {
 			return type.give();
+		}
+
+		/**
+		 * @brief Whether the field is declared with `let`.
+		 */
+		[[nodiscard]]
+		bool isLet() const {
+			return is_let;
 		}
 
 		[[nodiscard]]

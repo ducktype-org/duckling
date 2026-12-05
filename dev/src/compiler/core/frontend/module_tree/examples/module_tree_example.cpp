@@ -1,5 +1,13 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/module_tree.hpp>
+#include <frontend/module_tree/module_tree_builder.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
 
 #include <init/init.hpp>
 #include <query_framework/entry/with_context_do.hpp>
@@ -14,12 +22,11 @@ int main() {
 
 	// First argument is some kind of a path to a module we want to parse.
 	// It returns a std::shared_ptr.
-	Ref<ModuleTree> module_tree = compiler::frontend::ModuleTreeBuilder::create(
-		fs::File("../tests/test_module"), "test_package_id"
+	Ref<ModuleTree> module_tree = compiler::frontend::StandardModuleTreeBuilder::create(
+		fs::File("../tests/test_module"), base::StrID("test_package_id")
 	);
 
 	base::Optional<base::CRef<compiler::frontend::SourceFile>> main_source;
-	std::vector<base::CRef<compiler::frontend::SourceFile>>    other_sources;
 	std::vector<base::CRef<ModuleTree>>                        submodules;
 
 	// Use a query context so that unlock() can register SideInputs in the dependency graph.
@@ -29,14 +36,11 @@ int main() {
 			main_source                 = getFileRef(main_file_access.getID());
 		}
 
-		// Record QueryFileSideInput dependencies for every additional source file.
-		for (const auto& file_locked: module_tree->getSourceFiles().unlock(ctx)) {
-			const auto file_access = file_locked.unlock(ctx);
-			other_sources.emplace_back(getFileRef(file_access.getID()));
-		}
-
 		// Each unlock(ctx) emits a QueryModuleSideInput edge so incremental rebuilds know what changed.
-		for (const auto& submodule_locked: module_tree->getSubmodules().unlock(ctx)) {
+		for (const auto& submodule_locked:
+		     module_tree->as<compiler::frontend::StandardModuleTreeNode>()->getSubmodules().unlock(
+				 ctx
+			 )) {
 			const auto submodule_access = submodule_locked.unlock(ctx);
 			submodules.emplace_back(getModuleRef(submodule_access.getID()));
 		}
@@ -47,11 +51,18 @@ int main() {
 		std::cout << main_source.value()->getFileIllegalAccess().getContent().view().stringView()
 				  << '\n';
 
-	for (const auto& file_ref: other_sources)
-		std::cout << file_ref->getFileIllegalAccess().getContent().view().stringView() << '\n';
+	// Everything that is not the module's own source is kept by extension, outside the query
+	// graph, so it needs no context to be read.
+	for (const auto& [extension, files]:
+	     module_tree->as<compiler::frontend::StandardModuleTreeNode>()->getOtherFiles())
+		for (const auto& file: files)
+			std::cout << extension.strView() << ": " << file.getContent().view().stringView()
+					  << '\n';
 
 	for (const auto& submodule_ref: submodules)
 		std::cout << submodule_ref->getName().strView() << " has "
-				  << submodule_ref->getSourceFiles().illegalAccess().size() << " source file(s)"
-				  << '\n';
+				  << submodule_ref->as<compiler::frontend::StandardModuleTreeNode>()
+						 ->getOtherFiles()
+						 .size()
+				  << " kind(s) of other file" << '\n';
 }

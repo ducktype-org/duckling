@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file abstract_type.hpp
  * @brief Interface of the AbstractType class.
@@ -15,6 +21,7 @@
 
 #include <hashing/add_to_hash.hpp>
 #include <query_framework/context/context_fd.hpp>
+#include <query_framework/query_result.hpp>
 
 #include <string>
 
@@ -106,6 +113,15 @@ namespace compiler::tsh {
 		CRef<TypeInterface> getInterface(query::Context& ctx) const;
 
 		/**
+		 * @brief Same as @ref getInterface, but returns the failure of the interface creation
+		 * instead of throwing it.
+		 * @param ctx The Query Context necessary to deduce interfaces.
+		 * @return The TypeInterface of the type described by this object, or a failure.
+		 */
+		[[nodiscard]]
+		CRef<query::QResult<TypeInterface>> getInterfaceResult(query::Context& ctx) const;
+
+		/**
 		 * @brief Check if the type is a simple type, which correlates heavily with the type being
 		 * more efficient to be passed by copy instead of by reference.
 		 * @return Whether the type is a simple type.
@@ -115,7 +131,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a trivial destructor.
-		 * For more information look in `symbol_type.hpp`
+		 * For more information look in `value_type.hpp`
 		 *
 		 * @return true if the type has a trivial destructor, false otherwise.
 		 */
@@ -124,7 +140,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a default constructor.
-		 * For more information look in `symbol_type.hpp`
+		 * For more information look in `value_type.hpp`
 		 *
 		 * @return true if the type has a default constructor, false otherwise.
 		 */
@@ -132,14 +148,14 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a trivial zero constructor.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 * @return true if the type can be default initialized by zeros, false otherwise
 		 */
 		bool isTriviallyZeroInitializable(query::Context& ctx) const;
 
 		/**
 		 * @brief Checks if a value of this type can be copied.
-		 * For more information look in `symbol_type.hpp`
+		 * For more information look in `value_type.hpp`
 		 *
 		 * @return True if the type is copyable, false otherwise.
 		 */
@@ -148,12 +164,20 @@ namespace compiler::tsh {
 		/**
 		 * @brief Checks if a value of this type can be copied trivially by just copying the values
 		 * bytes. This is not true for types like Lists, Strings or aggregate types storing them.
-		 * For more information look in `symbol_type.hpp`
+		 * For more information look in `value_type.hpp`
 		 *
 		 * @return True if the symbol is trivially copyable, false otherwise.
 		 */
 		bool isTriviallyCopyable(query::Context& ctx) const;
 
+		/**
+		 * @brief Check if the type is a numeric type.
+		 * @return Whether the type is numeric.
+		 */
+		[[nodiscard]]
+		bool isNumeric() const {
+			return getKind() == tsh::Kind::Integral or getKind() == tsh::Kind::Float;
+		}
 
 		/**
 		 * @brief The default constructor is deleted.
@@ -211,34 +235,6 @@ namespace compiler::tsh {
 		}
 
 		/**
-		 * @brief Determine whether it is legal to consider and implicit coercion
-		 * from a value described by this ExpressionType to one described by target.
-		 *
-		 * An implicit coercion is when, for example, a boolean is expected, but
-		 * and integer is given. A desirable (and common) behaviour may be to
-		 * convert the integer value to true if and only if it is non-zero.
-		 *
-		 * Another context in which implicit coercions are desirable is when
-		 * casting from subclass to superclass.
-		 *
-		 * This method does not determine how to perform a coercion.
-		 * It only determines whether one should be considered.
-		 * A coercion may thus be allowed but not implemented, or implemented
-		 * but not allowed to be used implicitly by the compiler, so the user
-		 * may define a coercion from class A to class B, but not want it
-		 * to ever be used implicitly (in C++ that is achieved by annotating a
-		 * single-argument constructor with the `explicit` keyword).
-		 *
-		 * This is typically determined by rules specific for the Kind of the source type.
-		 *
-		 * @param target The target of a hypothetical implicit coercion.
-		 * @param context Context needed fo the query call.
-		 * @return Whether the implicit coercion is allowed or not.
-		 */
-		[[nodiscard]]
-		bool isImplicitlyCoercible(AbstractType target, query::Context& context) const;
-
-		/**
 		 * @brief Whether the type carries any information, in an information-theoretic sense. For
 		 * example, the unit and void types does not carry any information, while other types do.
 		 * @param ctx Query context needed to process complex types, esp. classes.
@@ -253,6 +249,25 @@ namespace compiler::tsh {
 		 */
 		[[nodiscard]]
 		const std::string& toString() const;
+
+		/**
+		 * @brief Returns a source-oriented representation of this abstract type.
+		 *
+		 * Unlike @ref toString, whose output may contain internal type-system terminology, the
+		 * returned representation follows canonical Duckling source syntax whenever the type has a
+		 * type-expression spelling, for example `funptr(i64) -> bool | i64` or `(i64) -> bool`.
+		 * Compiler-level types which cannot currently be written as type expressions use a
+		 * human-readable representation instead, for example `Type template: Boxed`. Class and
+		 * template names include enclosing namespaces and
+		 * classes, but omit module paths and import aliases. Names therefore need not be unique
+		 * across modules or directly resolvable from the caller's scope.
+		 *
+		 * @param ctx Query context used to resolve namespace-qualified class names and baked
+		 * template arguments.
+		 * @return A string containing the source-oriented representation of this type.
+		 */
+		[[nodiscard]]
+		std::string sourceTypeName(query::Context& ctx) const;
 
 		[[nodiscard]]
 		u64 queryUnstablePerfectHash() const;

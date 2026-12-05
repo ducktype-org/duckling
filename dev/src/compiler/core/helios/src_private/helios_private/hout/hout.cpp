@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "hout.hpp"
 
 #include <helios/hout/elements.hpp>
@@ -26,9 +32,9 @@ namespace compiler::helios {
 				auto err = makeBox<dia::PlaceholderError>(
 					base::strConcat(
 						"Return type `",
-						a.return_type.toString(),
+						a.return_type.sourceTypeName(ctx),
 						"` does not match `",
-						b.return_type.toString(),
+						b.return_type.sourceTypeName(ctx),
 						"`."
 					),
 					a.origin.getStablePosition(),
@@ -37,9 +43,9 @@ namespace compiler::helios {
 				err->addAttachedMessage(makeBox<dia::PlaceholderNote>(
 					"Other function declared here",
 					b.origin.getStablePosition(),
-					base::strConcat("Return type is `", b.return_type.toString(), "`.")
+					base::strConcat("Return type is `", b.return_type.sourceTypeName(ctx), "`.")
 				));
-				ctx.logInt(std::move(err));
+				ctx.log(std::move(err));
 			}
 			return false;
 		}
@@ -60,7 +66,7 @@ namespace compiler::helios {
 					base::strConcat("Other function has ", b.parameters.size(), " parameter(s)."),
 					b.origin.getStablePosition()
 				));
-				ctx.logInt(std::move(err));
+				ctx.log(std::move(err));
 			}
 			return false;
 		}
@@ -74,9 +80,9 @@ namespace compiler::helios {
 					auto err = makeBox<dia::PlaceholderError>(
 						base::strConcat(
 							"Parameter type `",
-							pa.type.toString(),
+							pa.type.sourceTypeName(ctx),
 							"` does not match `",
-							pb.type.toString(),
+							pb.type.sourceTypeName(ctx),
 							"`."
 						),
 						pa.origin.getStablePosition(),
@@ -85,9 +91,9 @@ namespace compiler::helios {
 					err->addAttachedMessage(makeBox<dia::PlaceholderNote>(
 						"Corresponding parameter declared here",
 						pb.origin.getStablePosition(),
-						base::strConcat("Parameter type is `", pb.type.toString(), "`.")
+						base::strConcat("Parameter type is `", pb.type.sourceTypeName(ctx), "`.")
 					));
-					ctx.logInt(std::move(err));
+					ctx.log(std::move(err));
 				}
 				return false;
 			}
@@ -106,7 +112,7 @@ namespace compiler::helios {
 						pb.origin.getStablePosition(),
 						base::strConcat("Parameter is named `", pb.name, "`.")
 					));
-					ctx.logInt(std::move(err));
+					ctx.log(std::move(err));
 				}
 				return false;
 			}
@@ -124,7 +130,7 @@ namespace compiler::helios {
 					base::strConcat("Initial value is not allowed here. ", reason),
 					expr->origin.getStablePosition()
 				);
-				ctx.logInt(std::move(err));
+				ctx.log(std::move(err));
 				return base::BAD;
 			}
 		}

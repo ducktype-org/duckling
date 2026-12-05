@@ -1,12 +1,21 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "access.hpp"
 #include "file_id.hpp"
 #include "module_id.hpp"
 
-#include <frontend/pst_parser/pst.hpp>
+#include <frontend/packages/access.hpp>
+#include <frontend/pst_parser/pst/parsed_pst.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
+#include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 #include <base/types/bit256.hpp>
 
@@ -29,22 +38,20 @@ namespace compiler::frontend {
 	DECLARE_QUERY(QueryParentModule, ModuleID, base::Optional<ModuleID>, ({ .uses_qresult = false }))
 
 	/**
+	 * @brief Query parent package of a module.
+	 * @return AccesLocked of a parent package.
+	 * On unlock PackageAccessLocked registers QueryPackageSideInput dependency on the owning package.
+	 */
+	DECLARE_QUERY(
+		QueryPackageOfModule, ModuleID, packages::PackageAccessLocked, ({ .uses_qresult = false })
+	);
+
+	/**
 	 * @brief Query whether the module was produced by the REPL pipeline.
 	 *
 	 * \query_thread_safe
 	 */
 	DECLARE_QUERY(QueryIsReplModule, ModuleID, bool, ({ .uses_qresult = false }))
-
-	/**
-	 * @brief Query parent link in the REPL module chain (if any).
-	 *
-	 * Returns empty optional for non-REPL modules as well as for the first REPL module.
-	 *
-	 * \query_thread_safe
-	 */
-	DECLARE_QUERY(
-		QueryReplModuleParent, ModuleID, base::Optional<ModuleID>, ({ .uses_qresult = false })
-	)
 
 	/**
 	 * @brief Query main source file of a module.
@@ -110,7 +117,7 @@ namespace compiler::frontend {
 	 * @brief Returns the parse tree of a source file.
 	 * \parallel reads file content and creates PST; PST creation must be thread-safe;
 	 */
-	CRef<pst::PST<>> getFilePST(::query::Context& ctx, FileID file_id);
+	CRef<pst::ParsedPST<>> getFilePST(::query::Context& ctx, FileID file_id);
 
 
 	/**

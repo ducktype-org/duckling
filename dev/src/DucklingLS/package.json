@@ -1,26 +1,34 @@
 {
     "name": "duckling-language-support",
     "displayName": "Duckling",
-    "description": "Duckling Language Support",
-    "version": "0.0.1",
+    "description": "Duckling Language Support: syntax highlighting, language server and debugger",
+    "version": "0.4.0",
     "icon": "images/icon.png",
     "author": "DuckType",
     "publisher": "DuckType",
+    "license": "SEE LICENSE IN LICENSE.md",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/ducktype-org/duckling.git",
+        "directory": "dev/src/DucklingLS"
+    },
     "categories": [
-        "Programming Languages"
+        "Programming Languages",
+        "Debuggers"
     ],
     "engines": {
         "vscode": "^1.84.0"
     },
     "main": "./client/out/extension",
     "activationEvents": [
-        "onLanguage:duckling"
+        "onLanguage:duckling",
+        "onLanguage:ducklingbytecode",
+        "onDebugResolve:ducklingdebug",
+        "onDebugDynamicConfigurations:ducklingdebug"
     ],
     "files": [
         "client/out/",
         "client/node_modules/",
-        "server/out/",
-        "server/node_modules/",
         "images/",
         "syntaxes/",
         "language-configuration.json",
@@ -31,8 +39,32 @@
             {
                 "command": "duckling.restartServer",
                 "title": "Duckling: Restart language server"
+            },
+            {
+                "command": "ducklingdebug.runFile",
+                "title": "Duckling: Run File",
+                "icon": "$(play)"
+            },
+            {
+                "command": "ducklingdebug.debugFile",
+                "title": "Duckling: Debug File",
+                "icon": "$(debug-alt)"
             }
         ],
+        "menus": {
+            "editor/title/run": [
+                {
+                    "command": "ducklingdebug.runFile",
+                    "when": "resourceLangId == duckling || resourceLangId == ducklingbytecode",
+                    "group": "navigation@1"
+                },
+                {
+                    "command": "ducklingdebug.debugFile",
+                    "when": "resourceLangId == duckling || resourceLangId == ducklingbytecode",
+                    "group": "navigation@2"
+                }
+            ]
+        },
         "languages": [
             {
                 "id": "duckling",
@@ -47,6 +79,20 @@
                     ".dk",
                     ".dks"
                 ],
+                "icon": {
+                    "light": "./images/file-icon-light.svg",
+                    "dark": "./images/file-icon.svg"
+                },
+                "configuration": "./language-configuration.json"
+            },
+            {
+                "id": "ducklingbytecode",
+                "aliases": [
+                    "Duckling Bytecode"
+                ],
+                "extensions": [
+                    ".dbc"
+                ],
                 "configuration": "./language-configuration.json"
             }
         ],
@@ -55,23 +101,80 @@
                 "language": "duckling",
                 "scopeName": "source.duckling",
                 "path": "./syntaxes/duckling.tmLanguage.json"
+            },
+            {
+                "language": "ducklingbytecode",
+                "scopeName": "source.ducklingbytecode",
+                "path": "./syntaxes/ducklingbytecode.tmLanguage.json"
+            }
+        ],
+        "breakpoints": [
+            {
+                "language": "duckling"
+            },
+            {
+                "language": "ducklingbytecode"
+            }
+        ],
+        "debuggers": [
+            {
+                "type": "ducklingdebug",
+                "label": "Duckling Debugger",
+                "languages": [
+                    "duckling",
+                    "ducklingbytecode"
+                ],
+                "configurationAttributes": {
+                    "launch": {
+                        "required": [
+                            "program"
+                        ],
+                        "properties": {
+                            "program": {
+                                "type": "string",
+                                "description": "The program to run: a `.dk` file, compiled with duckc first, or a Duckling bytecode `.dbc` file.",
+                                "default": "${file}"
+                            }
+                        }
+                    }
+                },
+                "initialConfigurations": [
+                    {
+                        "type": "ducklingdebug",
+                        "request": "launch",
+                        "name": "Duckling: Launch Current File",
+                        "program": "${file}"
+                    }
+                ]
             }
         ],
         "configuration": {
             "type": "object",
-            "title": "Duckling Language Configuration",
+            "title": "Duckling",
             "properties": {
-                "DucklingLanguageSupport.maxNumberOfProblems": {
-                    "scope": "resource",
-                    "type": "number",
-                    "default": 100,
-                    "description": "Controls the maximum number of problems produced by the server."
+                "DucklingLanguageSupport.enable": {
+                    "scope": "window",
+                    "type": "boolean",
+                    "default": true,
+                    "markdownDescription": "Run the `duck_ls` language server. Turn this off to keep syntax highlighting, bracket matching and the other editor features the extension contributes on its own, without starting a server."
                 },
                 "DucklingLanguageSupport.executablePath": {
                     "scope": "machine",
                     "type": "string",
-                    "default": "~/.local/bin/duck_ls",
-                    "markdownDescription": "Path to the `duck_ls` binary. Supports `~` for the home directory. Defaults to `~/.local/bin/duck_ls`. Run `comp-copy.py` to install the binary there, or set this to a custom path if you installed it elsewhere."
+                    "default": "~/.local/share/duckling/bin/duck_ls",
+                    "markdownDescription": "Path to the `duck_ls` binary. Supports `~` for the home directory. Defaults to `~/.local/share/duckling/bin/duck_ls`."
+                },
+                "DucklingLanguageSupport.vmExecutablePath": {
+                    "scope": "machine",
+                    "type": "string",
+                    "default": "VM",
+                    "markdownDescription": "Path to the `VM` binary that runs and debugs Duckling programs (`VM debug_adapter`). Supports `~` for the home directory. A bare name, like the default `VM`, is looked up on the `PATH`. In a repository checkout this is `dev/<build-dir>/bin/VM`."
+                },
+                "DucklingLanguageSupport.compilerExecutablePath": {
+                    "scope": "machine",
+                    "type": "string",
+                    "default": "duckc",
+                    "markdownDescription": "Path to the `duckc` binary that compiles a `.dk` file before it is run or debugged. Supports `~` for the home directory. A bare name, like the default `duckc`, is looked up on the `PATH`. In a repository checkout this is `dev/<build-dir>/bin/duckc`."
                 },
                 "DucklingLanguageSupport.trace.server": {
                     "scope": "window",
@@ -83,6 +186,12 @@
                     ],
                     "default": "messages",
                     "description": "Traces the communication between VS Code and the Duckling language server."
+                },
+                "DucklingLanguageSupport.trace.debugAdapter": {
+                    "scope": "window",
+                    "type": "boolean",
+                    "default": false,
+                    "markdownDescription": "Log every Debug Adapter Protocol message between VS Code and `VM debug_adapter` to the `DuckVM Debug Protocol` output channel. Applies to the next debug session."
                 }
             }
         },
@@ -96,18 +205,14 @@
         "vscode:prepublish": "npm run compile",
         "compile": "tsc -b",
         "watch": "tsc -b -w",
-        "lint": "eslint ./client/src ./server/src --ext .ts,.tsx",
-        "postinstall": "cd client && npm install && cd ../server && npm install && cd ..",
-        "test": "sh ./scripts/e2e.sh"
+        "lint": "eslint ./client/src --ext .ts,.tsx",
+        "postinstall": "cd client && npm install && cd .."
     },
     "devDependencies": {
-        "@types/mocha": "^9.1.0",
         "@types/node": "^16.18.34",
-        "@types/webpack-env": "^1.18.4",
         "@typescript-eslint/eslint-plugin": "^6.7.0",
         "@typescript-eslint/parser": "^6.7.0",
         "eslint": "^8.35.0",
-        "mocha": "^11.7.2",
         "typescript": "^5.2.2"
     },
     "keywords": [
@@ -115,7 +220,8 @@
         "language server",
         "programming language",
         "lsp",
-        "syntax highlighting"
+        "syntax highlighting",
+        "debugger"
     ],
     "dependencies": {}
 }

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "../meta.hpp"
@@ -7,16 +13,17 @@ namespace pst {
 	 * @brief Declaration of a single function or pattern argument.
 	 */
 	class Param final: public NotStmt {
-		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(Param, NotStmt);
+		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(Param, NotStmt, is_let);
 		CLONE_SUBELEMENTS();
 
 	protected:
 		NAMED_CHILD(name, IdentifierWrapper);
-		NAMED_CHILD(type, UniversalExprHolder);
+		NAMED_CHILD(type, UniversalNoBlockExprHolder);
 		NAMED_CHILD_OPT(initial, UniversalExprHolder);
+		bool is_let = false;
 
 	public:
-		explicit Param(const LangParserState& state): NotStmt(state) {
+		explicit Param(LangElementConstructionData state): NotStmt(state) {
 			this->element_kind = ElementKind::Param;
 		}
 
@@ -38,6 +45,14 @@ namespace pst {
 		[[nodiscard]]
 		AccessLocked<IdentifierWrapper> getName() const {
 			return name.give();
+		}
+
+		/**
+		 * @brief Whether the parameter is declared with `let`.
+		 */
+		[[nodiscard]]
+		bool isLet() const {
+			return is_let;
 		}
 
 		[[nodiscard]]

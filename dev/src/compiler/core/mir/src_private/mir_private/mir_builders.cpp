@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "mir_builders.hpp"
 
 #include <helios/symbols/query_type_of_symbol.hpp>
@@ -6,9 +12,12 @@
 #include <mir/mir_structure/mir_local_ref.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/extend_cpp/variant_match.hpp>
 
 #include <query_framework/standard_query/query_impl.hpp>
+
+#include <ranges>
 
 namespace compiler::mir {
 	[[nodiscard]]
@@ -39,7 +48,10 @@ namespace compiler::mir {
 		});
 	}
 
-	BlockBuilder::BlockBuilder(usize vector_index): id(vector_index) {}
+	BlockBuilder::BlockBuilder(usize vector_index, const std::string_view debug_name):
+		  id(vector_index) {
+		if (not debug_name.empty()) this->debug_name.emplace(base::StrID(debug_name));
+	}
 
 	[[nodiscard]]
 	Block BlockBuilder::build() const {
@@ -52,6 +64,7 @@ namespace compiler::mir {
 			.id           = id,
 			.instructions = std::move(instructions),
 			.terminator   = terminator.value(),
+			.debug_name   = debug_name,
 		};
 	}
 
@@ -101,6 +114,7 @@ namespace compiler::mir {
 				  variant_case(FunctionSymID, fun_sym) {
 					  return ctx.query<helios::QueryTypeOfSymbol>(fun_sym.id)
 				          ->valueOrThrow()
+				          .getValueType()
 				          .getType();
 				  }
 				  variant_default {
@@ -127,6 +141,10 @@ namespace compiler::mir {
 		  ctx(ctx),
 		  helios_symbol(helios_symbol) {}
 
+	tsh::ValueType<> FunctionBuilder::getResultType() const {
+		return function_type.getResultType();
+	}
+
 	[[nodiscard]]
 	Function FunctionBuilder::build() {
 		CORE_ASSERT(entry_block.has_value(), "Entry block not set");
@@ -135,7 +153,7 @@ namespace compiler::mir {
 		std::vector<BlockID> block_order;
 		block_order.reserve(this->blocks.size());
 
-		base::StableHashMap<BlockID, Block> function_blocks;
+		base::HashMap<BlockID, Block> function_blocks;
 
 		// First element in block order is the entry block
 		block_order.push_back(entry_block_id);
@@ -179,9 +197,9 @@ namespace compiler::mir {
 		local_list.emplaceBack(MIRLocal{
 			LocalID(next_local_id++),
 			helios_id,
-			ctx.query<helios::QueryTypeOfSymbol>(helios_id)->valueOrThrow(),
+			ctx.query<helios::QueryTypeOfSymbol>(helios_id)->valueOrThrow().getValueType(),
 			{} });
-		return local_list.last();
+		return makeVisible(local_list.last());
 	}
 
 	/**
@@ -192,12 +210,27 @@ namespace compiler::mir {
 		local_list.emplaceBack(MIRLocal{
 			LocalID(next_local_id++),
 			helios_id,
-			ctx.query<helios::QueryTypeOfSymbol>(helios_id)->valueOrThrow(),
+			ctx.query<helios::QueryTypeOfSymbol>(helios_id)->valueOrThrow().getValueType(),
 			LifetimeFlag::NoScopeFlags,
 			parameter_index,
 		});
-		return local_list.last();
+		return makeVisible(local_list.last());
 	}
+
+	MIRLocalMutRef FunctionBuilder::makeVisible(const MIRLocalMutRef local) {
+		const bool inserted
+			= static_cast<bool>(local_frames.back().maybePut(local->helios_id.value(), local));
+		CORE_ASSERT(inserted, "The local is already declared in this frame.");
+		return local;
+	}
+
+	FunctionBuilder::LocalFrame::LocalFrame(FunctionBuilder& function): function(function) {
+		function.local_frames.emplace_back();
+	}
+
+	FunctionBuilder::LocalFrame::~LocalFrame() { function.local_frames.pop_back(); }
+
+	FunctionBuilder::LocalFrame FunctionBuilder::openLocalFrame() { return LocalFrame{ *this }; }
 
 	MIRLocalMutRef FunctionBuilder::getTmpForReusableExpr(
 		const helios::code::ReusableExpr& reusable_expr, const ScopeRef scope
@@ -214,14 +247,14 @@ namespace compiler::mir {
 			return tmp;
 		}
 
-		const auto symbol_type = reusable_expr.expression_type.getSymbolType();
-		auto       tmp         = addTmp(symbol_type, scope);
+		const auto value_type = reusable_expr.expression_type.getValueType();
+		auto       tmp        = addTmp(value_type, scope);
 		reusable_expr_locals.put(expr_id, tmp);
 		return tmp;
 	}
 
 	[[nodiscard]]
-	MIRLocalMutRef FunctionBuilder::addTmp(const tsh::SymbolType<> type, const ScopeRef scope) {
+	MIRLocalMutRef FunctionBuilder::addTmp(const tsh::ValueType<> type, const ScopeRef scope) {
 		local_list.emplaceBack(MIRLocal{ LocalID(next_local_id++), type });
 		auto tmp = local_list.last();
 		tmp->setLifetimeScope(scope);
@@ -234,7 +267,7 @@ namespace compiler::mir {
 	 * Sets its lifetime scope to no_lifetime_scope.
 	 */
 	[[nodiscard]]
-	MIRLocalMutRef FunctionBuilder::addReturnTmp(const tsh::SymbolType<> type) {
+	MIRLocalMutRef FunctionBuilder::addReturnTmp(const tsh::ValueType<> type) {
 		auto tmp = addTmp(type, no_lifetime_scope);
 		tmp->lifetime_flags |= LifetimeFlag::ReturnTmpValue | LifetimeFlag::NoScopeFlags
 		                     | LifetimeFlag::NoDestructor;
@@ -249,31 +282,30 @@ namespace compiler::mir {
 	 */
 	[[nodiscard]]
 	MIRLocalMutRef FunctionBuilder::addConditionTmp(ScopeRef scope) {
-		auto type = tsh::SymbolType<>(
-			tsh::getBoolType(), tsh::ReferenceKind::Direct, tsh::Mutability::Immutable
-		);
-		auto tmp = addTmp(type, scope);
+		auto type = tsh::ValueType<>::direct(tsh::getBoolType());
+		auto tmp  = addTmp(type, scope);
 		tmp->lifetime_flags |= LifetimeFlag::ConditionTmpValue | LifetimeFlag::NoDestructor;
 		return tmp;
 	}
 
-	/**
-	 * Finds the location of a local variable in the function. Does not check the global scope.
-	 * @param helios_id The HELIoS symbol ID of the local variable.
-	 * @return The local variable reference, if found.
-	 */
 	[[nodiscard]]
-	base::Optional<MIRLocalMutRef> FunctionBuilder::findLocal(const helios::SymID helios_id) {
-		// @TODO: Optimize into a hashmap.
-		for (auto& local: local_list)
-			if (local.helios_id == helios_id) return &local;
+	base::Optional<MIRLocalMutRef> FunctionBuilder::findLocal(const helios::SymID helios_id) const {
+		for (const auto& frame: local_frames | std::views::reverse)
+			if (auto local = frame.atMaybeCopy(helios_id); local.has_value()) return local;
 		return {};
 	}
 
 	[[nodiscard]]
-	BlockBuilderRef FunctionBuilder::newBlock() {
+	MIRLocalMutRef FunctionBuilder::getLocal(const helios::SymID helios_id) const {
+		auto local = findLocal(helios_id);
+		CORE_ASSERT(local.has_value(), "The local variable is not declared in an open scope.");
+		return local.value();
+	}
+
+	[[nodiscard]]
+	BlockBuilderRef FunctionBuilder::newBlock(const std::string_view debug_name) {
 		auto vector_index = blocks.size();
-		blocks.emplaceBack(BlockBuilder{ vector_index });
+		blocks.emplaceBack(BlockBuilder{ vector_index, debug_name });
 		CORE_ASSERT(u64(blocks.last()->getID()) == blocks.lastIndex(), "Bad block id");
 		return blocks.last();
 	}

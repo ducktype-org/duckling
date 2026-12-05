@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 #include "../meta.hpp"
 #include "patterns/flow_pattern.hpp"
@@ -16,7 +22,7 @@ namespace pst {
 	private:
 		struct CaseBranch {
 			NAMED_CHILD_OPT(condition, UniversalExprHolder);
-			NAMED_CHILD(result, UniversalAllowBlockExprHolder);
+			NAMED_CHILD(result, UniversalExprHolder);
 
 			/**
 			 * @note This method doesn't add all the data from CaseBranch, just the readable data
@@ -33,7 +39,7 @@ namespace pst {
 
 		struct CaseBranchView {
 			base::Optional<AccessLocked<UniversalExprHolder>> condition;
-			AccessLocked<UniversalAllowBlockExprHolder>       result;
+			AccessLocked<UniversalExprHolder>                 result;
 		};
 
 		NAMED_CHILD(pattern, FlowPattern);

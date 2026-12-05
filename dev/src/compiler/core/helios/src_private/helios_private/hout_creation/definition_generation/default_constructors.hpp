@@ -1,7 +1,13 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 
-#include <frontend/pst_parser/source_position_locked.hpp>
+#include <frontend/pst_parser/access/source_position_locked.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/tsh/types.hpp>
 
@@ -79,7 +85,7 @@ namespace compiler::helios::defgen {
 	 * \query_thread_safe_if_cache
 	 */
 	DECLARE_QUERY(
-		QueryDefaultInitializerExpr, tsh::SymbolType<>, CRef<query::QResult<Box<code::Expr>>>, ({})
+		QueryDefaultInitializerExpr, tsh::ValueType<>, CRef<query::QResult<Box<code::Expr>>>, ({})
 	);
 
 
@@ -90,6 +96,6 @@ namespace compiler::helios::defgen {
 	 * default constructible.
 	 */
 	query::QResult<CRef<code::Expr>> getDefaultInitializerExpr(
-		query::Context& ctx, const tsh::SymbolType<>& type, dia::StablePosition pos
+		query::Context& ctx, const tsh::ValueType<>& type, dia::StablePosition pos
 	);
 }

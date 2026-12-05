@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include <backends/llvm/llvm_backend.hpp>
 #include <driver/test_utils.hpp>
 #include <frontend/module_tree/module_tree.hpp>
@@ -8,6 +14,7 @@
 #include <mir/mir_lowering/mir_unit.hpp>
 
 #include <base/except/exceptions.hpp>
+#include <base/extend_cpp/defer.hpp>
 #include <base/extend_cpp/variant_match.hpp>
 
 #include <diagnostic/module_flags/module_flags.hpp>
@@ -34,6 +41,7 @@ public:
 		TESTER_ADD_TEST(functionCalls);
 		TESTER_ADD_TEST(castsLoweringTest);
 		TESTER_ADD_TEST(parseFromIRCodeTest);
+		TESTER_ADD_TEST(optimizedDumpPreservesObjectCodeTest);
 		TESTER_ADD_TEST(doesNotParseIncorrectIRCode);
 		TESTER_ADD_TEST(globalVariablesTest);
 		TESTER_ADD_TEST(unitsTest);
@@ -46,18 +54,26 @@ public:
 		TESTER_ADD_TEST(ffiTest);
 		TESTER_ADD_TEST(tuplesTest);
 		TESTER_ADD_TEST(pointersTest);
+		TESTER_ADD_TEST(functionPointersTest);
 		TESTER_ADD_TEST(backendDependentTest);
+		TESTER_ADD_TEST(noReturnTest);
+		TESTER_ADD_TEST(scalarCopyTest);
+		TESTER_ADD_TEST(arrayAlignmentTest);
 	}
 
 protected:
 	void beforeAll() override {
 		// Initialize the compiler so the standard library is loaded and select the LLVM backend.
 		fs::FilePath artifacts_path = fs::FileManager::createRandomTempDirectory().getFilePath();
+		// O2 for the whole suite: optimizedDumpPreservesObjectCodeTest needs real passes; the
+		// IR-text tests read IR before compile().
 		auto         init_result    = compiler::driver::test_utils::initializeCompilerForTests(
             {},
             artifacts_path,
-            { compiler::driver::options_types::StdLibOptions::DefaultStd{} },
-            { .llvm_backend = global_state::BackendOptions::LLVMBackend{} }
+            { .std_lib_type=compiler::driver::options_types::StdLibOptions::DefaultStd{} },
+            { .llvm_backend = global_state::BackendOptions::LLVMBackend{
+                .llvm_optimization_level = global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
+            } }
         );
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 
@@ -65,14 +81,56 @@ protected:
 	}
 
 private:
+	void optimizedDumpPreservesObjectCodeTest() {
+		using namespace compiler;
+		// With optimization disabled, dumping before or after the passes would look the same.
+		assertTrue(
+			global_state::getBackendOptions()->llvm_backend->llvm_optimization_level
+				== global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
+			"This test requires LLVM optimization level O2"
+		);
+
+		const auto directory = fs::FileManager::createRandomTempDirectory().getFilePath().getPath();
+		defer(std::filesystem::remove_all(directory););
+		auto module       = backend_llvm::Module::fromIRCode(R"(
+define i64 @saved(i64 %value) {
+entry:
+  %slot = alloca i64
+  store i64 %value, ptr %slot
+  %loaded = load i64, ptr %slot
+  ret i64 %loaded
+}
+)");
+		auto without_dump = module.clone();
+		auto with_dump    = module.clone();
+		without_dump.compile(
+			directory / "without_dump.o", backend_llvm::CompilationOutputType::Object
+		);
+		with_dump.compile(
+			directory / "with_dump.o",
+			backend_llvm::CompilationOutputType::Object,
+			directory / "saved.opt.ll"
+		);
+
+		const auto optimized = fs::File(directory / "saved.opt.ll").getContent();
+		ASSERT_TRUE(optimized.view().stringView().find("ret i64") != std::string::npos);
+		ASSERT_TRUE(optimized.view().stringView().find("alloca") == std::string::npos);
+		const auto original_object = fs::File(directory / "without_dump.o").getContent();
+		const auto dumped_object   = fs::File(directory / "with_dump.o").getContent();
+		assertTrue(
+			original_object.view().stringView() == dumped_object.view().stringView(),
+			"Optimized LLVM dump changed object code"
+		);
+	}
+
 	compiler::backend_llvm::Module getLLVMModuleFromPath(std::string module_path) {
 		using namespace compiler;
 
 		base::Optional<backend_llvm::Module> llvm_module_opt;
 
+		auto module = frontend::createModuleTreeWithRandomPackageID(fs::File(path(module_path)));
+
 		query::utils::withContextDo([&](query::Context& ctx) {
-			auto module
-				= frontend::createModuleTreeWithRandomPackageID(fs::File(path(module_path)));
 			auto& module_hout = ctx.query<helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			auto mir_result = mir::lowerToMIRUnit(ctx, &module_hout).valueOrPanic();
@@ -84,13 +142,23 @@ private:
 		});
 
 		// debug print for coverage only:
-		llvm_module_opt->debugPrint();
+		auto llvm_module_dprint = llvm_module_opt->dumpLLVMToString();
+
+		// clone for coverage:
+		auto cloned        = llvm_module_opt->clone();
+		auto cloned_dprint = cloned.dumpLLVMToString();
+
+		ASSERT_EQUAL(llvm_module_dprint, cloned_dprint);
 
 		// verify integrity, then return for further checks.
 		assertTrue(
 			llvm_module_opt->verify().isOk(),
 			"LLVM module verification failed (enable Backend dev logs to see details)"
 		);
+
+		assertTrue(cloned.verify().isOk(), "Cloned LLVM module verification failed");
+
+
 		return std::move(llvm_module_opt.value());
 	}
 
@@ -163,7 +231,7 @@ private:
 		runTestForModule("modules/units/unit_simple_multiple_modules", 1, 2);
 	}
 
-	void classTest() { runTestForModule("modules/classes/records", 7, 8); }
+	void classTest() { runTestForModule("modules/classes/records", 7, 9); }
 
 	void ffiTest() { runTestForModule("modules/ffi", 1, 1); }
 
@@ -199,17 +267,34 @@ private:
 			return count;
 		};
 
-		std::regex alloc_re(R"(call ptr @builtin_alloc\(i64 4\))");
+		// The storage of a box comes from `core.containers`: `new` calls the `boxAlloc` language
+		// primitive, which on a native target ends up in libc `malloc`. Every step of that chain
+		// is emitted into this module, so both ends are visible here.
 		assertTrue(
-			std::regex_search(ir, alloc_re), "Expected @builtin_alloc with size 4 for 'box i32'"
+			count_matches(R"(define linkonce_odr ptr @\S*8boxAlloc)") == 1,
+			"Expected the baked 'boxAlloc' primitive to be emitted for 'box i32'"
 		);
-		std::regex store_re(R"(store i32 42, ptr)");
-		assertTrue(std::regex_search(ir, store_re), "Expected 'store i32 42' for box init");
-		std::regex dealloc_re(R"(call void @builtin_dealloc\(ptr)");
-		assertTrue(std::regex_search(ir, dealloc_re), "Expected @builtin_dealloc");
+		assertTrue(
+			count_matches(R"(define linkonce_odr void @\S*7boxFree)") == 1,
+			"Expected the baked 'boxFree' primitive to be emitted for 'box i32'"
+		);
 
-		int alloc_count   = count_matches(R"(call ptr @builtin_alloc)");
-		int dealloc_count = count_matches(R"(call void @builtin_dealloc)");
+		// `new 42` hands the boxed value to `boxAlloc`, which moves it into the fresh storage -
+		// so the literal shows up as a call argument now, not as a store here.
+		assertTrue(
+			std::regex_search(ir, std::regex{ R"(call ptr @\S+\(i32 42\))" }),
+			"Expected the boxed value 42 to be passed to the box allocation"
+		);
+		// `box i32` asks for 4 bytes, which the primitive reads off this baked constant.
+		assertTrue(
+			std::regex_search(
+				ir, std::regex{ R"(@\S*LLVM_OBJECT_SIZE\S* = linkonce_odr constant i64 4)" }
+			),
+			"Expected the allocation size baked for 'box i32' to be 4"
+		);
+
+		int alloc_count   = count_matches(R"(call ptr @malloc\()");
+		int dealloc_count = count_matches(R"(call void @free\(ptr)");
 		ASSERT_EQUAL_PRINT(alloc_count, dealloc_count);
 		ASSERT_EQUAL_PRINT(alloc_count, 1);
 	}
@@ -218,20 +303,42 @@ private:
 		auto        llvm_module = getLLVMModuleFromPath("modules/static_arrays");
 		std::string ir          = llvm_module.dumpLLVMToString();
 
+		auto function_ir = [&](const std::string& name) -> std::string {
+			std::smatch      header_match;
+			const std::regex header_regex{ "define[^\\n]*" + name + "[^\\n]*\\{" };
+			if (not std::regex_search(ir, header_match, header_regex)) {
+				assertTrue(false, "Expected LLVM definition of " + name);
+				return {};
+			}
+
+			const auto begin = static_cast<std::string::size_type>(header_match.position());
+			const auto end   = ir.find("\n}", begin);
+			assertTrue(end != std::string::npos, "Expected end of LLVM definition of " + name);
+			return ir.substr(begin, end == std::string::npos ? 0 : end - begin + 2);
+		};
+
 		// Was [10 x i32] type found.
 		assertTrue(
-			std::regex_search(ir, std::regex{ R"(\[10\s+x\s+i32\])" }),
-			"Expected array type [10 x i32]"
+			std::regex_search(ir, std::regex{ R"(alloca\s+\[99000\s+x\s+i64\])" }),
+			"Expected array type [99000 x i64]"
 		);
 		assertTrue(
-			std::regex_search(ir, std::regex{ R"(store\s+\[10\s+x\s+i32\]\s+zeroinitializer)" }),
-			"Expected zero-initialization of i32[10]"
+			std::regex_search(
+				ir,
+				std::regex{
+					R"(define[^\n]*large_array_test[\s\S]*?call\s+void\s+@llvm\.memset[^\n]*i8\s+0,\s+i64\s+792000,\s+i1\s+false)" }
+			),
+			"Expected zero-initialization of i64[99000] with memset"
+		);
+		assertFalse(
+			std::regex_search(ir, std::regex{ R"(store\s+\[99000\s+x\s+i64\]\s+zeroinitializer)" }),
+			"Large array must not be zero-initialized with an aggregate store"
 		);
 
 		// arr[3]
 		assertTrue(
 			std::regex_search(
-				ir, std::regex{ R"(getelementptr.*\[10\s+x\s+i32\].*i32\s+0,\s+i64\s+%)" }
+				ir, std::regex{ R"(getelementptr.*\[11\s+x\s+i32\].*i32\s+0,\s+i64\s+%)" }
 			),
 			"Expected GEP instruction for array indexing arr[3]"
 		);
@@ -258,6 +365,80 @@ private:
 				ir, std::regex{ R"(getelementptr.*i32\s+0,\s+i64\s+%\w+,\s+i32\s+1)" }
 			),
 			"Expected GEP for struct field access in array: points[1].y"
+		);
+
+		const std::string large_copy_ir = function_ir("large_array_copy_test");
+		assertTrue(
+			std::regex_search(
+				large_copy_ir,
+				std::regex{ R"(call\s+void\s+@llvm\.memmove[^\n]*i64\s+792000,\s+i1\s+false)" }
+			),
+			"Expected the 99000-element array copy to use a 792000-byte memmove"
+		);
+		assertFalse(
+			std::regex_search(large_copy_ir, std::regex{ R"((load|store)\s+\[99000\s+x\s+i64\])" }),
+			"Large array copy must not use a whole-aggregate load or store"
+		);
+
+		const std::string large_sink_ir = function_ir("large_array_sink");
+		assertTrue(
+			std::regex_search(
+				large_sink_ir,
+				std::regex{
+					R"(define[^\n]*large_array_sink[^\n]*\(ptr[^,\n]*byval\(\[99000\s+x\s+i64\]\))" }
+			),
+			"Expected a large array parameter to use ptr byval([99000 x i64])"
+		);
+		assertFalse(
+			std::regex_search(large_sink_ir, std::regex{ R"(load\s+\[99000\s+x\s+i64\])" }),
+			"A byval array parameter must not be loaded as one aggregate"
+		);
+
+		const std::string large_identity_ir = function_ir("large_array_identity");
+		assertTrue(
+			std::regex_search(
+				large_identity_ir,
+				std::regex{
+					R"(define\s+void[^\n]*large_array_identity[^\n]*\(ptr[^,\n]*sret\(\[99000\s+x\s+i64\]\)[^,\n]*,\s*ptr[^,\n]*byval\(\[99000\s+x\s+i64\]\))" }
+			),
+			"Expected a hidden sret result followed by a byval array parameter"
+		);
+		assertTrue(
+			std::regex_search(
+				large_identity_ir,
+				std::regex{ R"(call\s+void\s+@llvm\.memmove[^\n]*i64\s+792000,\s+i1\s+false)" }
+			),
+			"Expected a large returned array to be copied into sret storage"
+		);
+		assertFalse(
+			std::regex_search(
+				large_identity_ir, std::regex{ R"((load|store)\s+\[99000\s+x\s+i64\])" }
+			),
+			"A large returned array must stay in memory"
+		);
+
+		const std::string large_forward_ir = function_ir("large_array_forward");
+		assertTrue(
+			std::regex_search(
+				large_forward_ir,
+				std::regex{
+					R"(define\s+void[^\n]*large_array_forward[^\n]*\(\s*ptr[^,\n]*sret\(\[99000\s+x\s+i64\]\)[^,%\n]*(%[-A-Za-z0-9$._]+),[^\n]*\)[^{]*\{[\s\S]*?call\s+void[^\n]*large_array_identity[^\n]*\(\s*ptr[^,\n]*sret\(\[99000\s+x\s+i64\]\)[^,%\n]*\1,\s*ptr[^,\n]*byval\(\[99000\s+x\s+i64\]\))" }
+			),
+			"Expected the nested call to receive the outer function's sret destination directly"
+		);
+		assertFalse(
+			std::regex_search(large_forward_ir, std::regex{ R"(alloca\s+\[99000\s+x\s+i64\])" }),
+			"Forwarding a large call result must not allocate an intermediate array"
+		);
+		assertFalse(
+			std::regex_search(
+				large_forward_ir, std::regex{ R"((load|store)\s+\[99000\s+x\s+i64\])" }
+			),
+			"A forwarded large result must not become an aggregate LLVM value"
+		);
+		assertFalse(
+			std::regex_search(large_forward_ir, std::regex{ R"(@llvm\.(memcpy|memmove))" }),
+			"Forwarding an sret destination must not copy the aggregate"
 		);
 	}
 
@@ -287,18 +468,22 @@ private:
 			"Expected default initialization of f64 with 0.000000e+00"
 		);
 
-		// Point = zeroinitializer @class.point
-		assertTrue(
-			std::regex_search(ir, std::regex{ R"(store\s+%.+\s+zeroinitializer,\s+ptr\s+%\w+)" }),
-			"Expected default initialization of Point with zeroinitializer"
-		);
-
-		// i32[5] = zeroinitializer [5 x i32]
+		// Point occupies 8 bytes.
 		assertTrue(
 			std::regex_search(
-				ir, std::regex{ R"(store\s+\[5\s+x\s+i32\]\s+zeroinitializer,\s+ptr\s+%\w+)" }
+				ir,
+				std::regex{ R"(call\s+void\s+@llvm\.memset[^\n]*i8\s+0,\s+i64\s+8,\s+i1\s+false)" }
 			),
-			"Expected default initialization of i32[5] with zeroinitializer"
+			"Expected default initialization of Point with memset"
+		);
+
+		// i32[5] occupies 20 bytes.
+		assertTrue(
+			std::regex_search(
+				ir,
+				std::regex{ R"(call\s+void\s+@llvm\.memset[^\n]*i8\s+0,\s+i64\s+20,\s+i1\s+false)" }
+			),
+			"Expected default initialization of i32[5] with memset"
 		);
 	}
 
@@ -369,8 +554,8 @@ private:
 			"Expected 'fcmp oeq' for f64 =="
 		);
 		assertTrue(
-			std::regex_search(ir, std::regex{ R"(fcmp\s+one\s+double)" }),
-			"Expected 'fcmp one' for f64 !="
+			std::regex_search(ir, std::regex{ R"(fcmp\s+une\s+double)" }),
+			"Expected 'fcmp une' for f64 !=, true when an operand is NaN"
 		);
 	}
 
@@ -424,6 +609,27 @@ private:
 		std::string ir          = llvm_module.dumpLLVMToString();
 	}
 
+	void functionPointersTest() {
+		auto        llvm_module = getLLVMModuleFromPath("modules/function_pointers");
+		std::string ir          = llvm_module.dumpLLVMToString();
+
+		assertTrue(
+			std::regex_search(ir, std::regex{ R"(store ptr @\S+add\S*, ptr %)" }),
+			"Expected the address of `add` to be stored in a local"
+		);
+		assertTrue(
+			std::regex_search(ir, std::regex{ R"(call i64 %\S+\(i64 %\S+, i64 %\S+\))" }),
+			"Expected an indirect call returning i64"
+		);
+		assertTrue(
+			std::regex_search(
+				ir,
+				std::regex{ R"(call void %\S+\(ptr sret\(%\S+\) %\S+, ptr byval\(%\S+\) %\S+\))" }
+			),
+			"Expected an indirect call passing and returning an aggregate in memory"
+		);
+	}
+
 	void backendDependentTest() {
 		auto        llvm_module = getLLVMModuleFromPath("modules/backend_dependent");
 		std::string ir          = llvm_module.dumpLLVMToString();
@@ -437,6 +643,114 @@ private:
 		assertTrue(
 			not std::regex_search(ir, std::regex{ R"(ret i32 10)" }),
 			"dvm_only_impl 'ret i32 10' must not be compiled into the LLVM module"
+		);
+	}
+
+	void noReturnTest() {
+		auto        llvm_module = getLLVMModuleFromPath("modules/noreturn");
+		std::string ir          = llvm_module.dumpLLVMToString();
+
+		// Returns the attributes of the function whose `define`/`declare` line contains @p name.
+		auto function_attributes = [&](const std::string& name) -> std::string {
+			std::smatch header_match;
+			if (not std::regex_search(
+					ir,
+					header_match,
+					std::regex{ R"((define|declare)[^\n]*)" + name + R"([^\n]*#([0-9]+))" }
+				)) {
+				assertTrue(false, "Expected an LLVM function with attributes named " + name);
+				return {};
+			}
+			std::smatch      attributes_match;
+			const std::regex attributes_regex{ "attributes #" + header_match[2].str()
+				                               + R"( = \{([^\n]*)\})" };
+			assertTrue(
+				std::regex_search(ir, attributes_match, attributes_regex),
+				"Expected the attribute group of " + name
+			);
+			return attributes_match[1].str();
+		};
+		auto has_attributes = [&](const std::string& name) {
+			return std::regex_search(
+				ir, std::regex{ R"((define|declare)[^\n]*)" + name + R"([^\n]*#[0-9]+)" }
+			);
+		};
+
+		// `void` is the result type of a function that never returns. LLVM learns it from the
+		// `noreturn` attribute, both on a definition and on a declaration from another package.
+		assertTrue(
+			function_attributes("fails").find("noreturn") != std::string::npos,
+			"Expected 'fails' (returning void) to be noreturn"
+		);
+		assertTrue(
+			function_attributes("panic").find("noreturn") != std::string::npos,
+			"Expected the declaration of 'panic' to be noreturn"
+		);
+		// `()` carries no information, but the function does return.
+		assertTrue(
+			not has_attributes("returnsUnit")
+				or function_attributes("returnsUnit").find("noreturn") == std::string::npos,
+			"'returnsUnit' (returning ()) must not be noreturn"
+		);
+	}
+
+	void scalarCopyTest() {
+		auto        llvm_module = getLLVMModuleFromPath("modules/scalar_copies");
+		std::string ir          = llvm_module.dumpLLVMToString();
+
+		// Returns the body of the function whose `define` line contains @p name.
+		auto function_body = [&](const std::string& name) -> std::string {
+			std::smatch body_match;
+			assertTrue(
+				std::regex_search(
+					ir, body_match, std::regex{ R"(define[^\n]*)" + name + R"([^\n]*\{([^}]*)\})" }
+				),
+				"Expected an LLVM function named " + name
+			);
+			return body_match[1].str();
+		};
+
+		// A `bool` copied with a 1-byte `memmove` cannot be promoted to a register by SROA. It
+		// stays on the stack and blocks the optimization of conditions like bounds checks.
+		const std::string scalar_body = function_body("isOutOfRange");
+		assertTrue(
+			scalar_body.find("llvm.memmove") == std::string::npos,
+			"Expected scalar copies in 'isOutOfRange' to not use memmove"
+		);
+		assertTrue(
+			std::regex_search(scalar_body, std::regex{ R"(store i1 %[0-9]+, ptr %tmp_)" }),
+			"Expected the copied bool in 'isOutOfRange' to be stored as i1"
+		);
+		// Aggregates still go through `memmove`, so a large one never becomes a huge
+		// first-class load/store.
+		assertTrue(
+			function_body("copyPair").find("llvm.memmove") != std::string::npos,
+			"Expected the copy of 'Pair' in 'copyPair' to use memmove"
+		);
+	}
+
+	void arrayAlignmentTest() {
+		auto        llvm_module = getLLVMModuleFromPath("modules/array_alignment");
+		std::string ir          = llvm_module.dumpLLVMToString();
+
+		// An `i64` array is only 8-byte aligned by the data layout. Then the 16-byte vector loads
+		// of a vectorized loop over it are misaligned, so its storage is raised to 16 bytes.
+		assertTrue(
+			std::regex_search(ir, std::regex{ R"(alloca \[1000 x i64\], align 16)" }),
+			"Expected the local i64[1000] to be 16-byte aligned"
+		);
+		assertTrue(
+			std::regex_search(ir, std::regex{ R"(global_array[^\n]*\[4 x i64\][^\n]*align 16)" }),
+			"Expected the global i64[4] to be 16-byte aligned"
+		);
+		// Below 16 bytes, and for classes, the natural alignment is kept.
+		assertTrue(
+			std::regex_search(ir, std::regex{ R"(alloca \[2 x i32\], align 4)" }),
+			"Expected the local i32[2] to keep its 4-byte alignment"
+		);
+		assertTrue(
+			std::regex_search(ir, std::regex{ R"(alloca %[^\n]*Pair[^\n]*, align 8)" }),
+			"Expected the local Pair to keep its 8-byte alignment"
 		);
 	}
 };

@@ -1,10 +1,16 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file helios_shorthands_test.cpp
  * @brief Tests for the HOUT construction shorthands (@ref shorthands.hpp).
  */
 
 #include <driver/test_utils.hpp>
-#include <frontend/pst_parser/lang_parser_element.hpp>
+#include <frontend/pst_parser/base_element/lang_parser_element.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
@@ -55,7 +61,6 @@ public:
 		TESTER_ADD_TEST(testStatements);
 		TESTER_ADD_TEST(testCoerce);
 		TESTER_ADD_TEST(testPrepToPassSelf);
-		TESTER_ADD_TEST(testCopy);
 		TESTER_ADD_TEST(testGeneratedOrigins);
 		TESTER_ADD_TEST(testWithOrigin);
 	}
@@ -254,7 +259,7 @@ public:
 
 			const auto i32_type
 				= tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
-			const auto i64_sym_type = tsh::SymbolType<>::withDefaults(
+			const auto i64_sym_type = tsh::ValueType<>::direct(
 				tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
 			);
 
@@ -269,12 +274,12 @@ public:
 			// `refof x` has reference type; s.dereferencing it recovers the (direct) pointee.
 			const auto ref = s.refOf(s.litNum(5));
 			ASSERT_EQUAL(dprint(ref), std::string("refof(5)"));
-			ASSERT_EQUAL(ref->expression_type.getSymbolType().getRefKind(), tsh::ReferenceKind::Ref);
+			ASSERT_EQUAL(ref->expression_type.getValueType().getRefKind(), tsh::ReferenceKind::Ref);
 
 			const auto derefed = s.deref(s.refOf(s.litNum(5)));
 			ASSERT_EQUAL(dprint(derefed), std::string("deref(refof(5))"));
 			ASSERT_EQUAL(
-				derefed->expression_type.getSymbolType().getRefKind(), tsh::ReferenceKind::Direct
+				derefed->expression_type.getValueType().getRefKind(), tsh::ReferenceKind::Direct
 			);
 			ASSERT_EQUAL(derefed->expression_type.getType().getKind(), tsh::Kind::Integral);
 
@@ -300,7 +305,7 @@ public:
 			// A default value carries the given type.
 			const auto zero = s.defaultValue(i64_type);
 			ASSERT_EQUAL(zero->expression_type.getType().getKind(), tsh::Kind::Integral);
-			ASSERT_EQUAL(dprint(zero), std::string("default_value(const i64)"));
+			ASSERT_EQUAL(dprint(zero), std::string("default_value(i64)"));
 			ASSERT_TRUE(dynamic_cast<const DefaultValueExpr*>(zero.get()) != nullptr);
 
 			// Lifting a value to a type produces a `meta` value.
@@ -330,6 +335,7 @@ public:
 			// Resolve the `x` field of `point`'s struct type through its type interface.
 			const auto x_field = ctx.query<helios::QueryTypeOfSymbol>(point_var)
 			                         ->valueOrThrow()
+			                         .getValueType()
 			                         .getType()
 			                         .getInterface(ctx)
 			                         ->getElementsWithName(base::StrID("x"))
@@ -364,7 +370,7 @@ public:
 
 			const auto i64_type
 				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
-			const auto i64_sym_type = tsh::SymbolType<>::withDefaults(i64_type);
+			const auto i64_sym_type = tsh::ValueType<>::direct(i64_type);
 
 			// Simple statements wrap their expression operand.
 			const auto decl = s.var(dummy_symbol, i64_sym_type, s.litNum(0, i64_type));
@@ -439,7 +445,7 @@ public:
 
 			const auto i32_type
 				= tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
-			const auto i64_sym_type = tsh::SymbolType<>::withDefaults(
+			const auto i64_sym_type = tsh::ValueType<>::direct(
 				tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
 			);
 
@@ -455,7 +461,7 @@ public:
 			// Coercing to the operand's own type is an identity coercion: the operand is returned
 			// unwrapped (no cast node is introduced).
 			const auto literal   = s.litNum(5, i32_type);
-			const auto self_type = literal->expression_type.getSymbolType();
+			const auto self_type = literal->expression_type.getValueType();
 			const auto unchanged = s.coerce(s.litNum(5, i32_type), self_type);
 			ASSERT_TRUE(dynamic_cast<const LiteralNumericExpr*>(unchanged.get()) != nullptr);
 			ASSERT_EQUAL(dprint(unchanged), std::string("5"));
@@ -499,51 +505,6 @@ public:
 		});
 	}
 
-	/**
-	 * `copy` produces a HOUT expression yielding a copy of its source, dispatching on the source
-	 * type: trivially-copyable sources are returned untouched (a byte copy needs no HOUT node),
-	 * `box T` is deep-copied into a fresh allocation, and other non-trivial aggregates go through
-	 * their copy constructor.
-	 * A module supplies a class (`HasBox`) that owns a `box` — hence non-trivially-copyable.
-	 */
-	void testCopy() {
-		const auto [module, scope] = getModule(fs::File(path("test_modules/shorthands/copy")));
-		const auto holder_var      = getChain("holder", scope).back();
-
-		query::utils::withContextDo([&](query::Context& ctx) {
-			const Shorthand s{ ctx };
-
-			// 1. Trivially-copyable primitive: returned as-is, no wrapping node.
-			const auto trivial = s.copyValue(s.litNum(5));
-			ASSERT_TRUE(dynamic_cast<const LiteralNumericExpr*>(trivial.get()) != nullptr);
-
-			// 2. A non-trivially-copyable class: copied via a call to its copy constructor, taking
-			//    a reference to the source.
-			const auto class_copy = s.copyValue(s.ident(holder_var));
-			ASSERT_EQUAL(class_copy->expression_type.getType().getKind(), tsh::Kind::Class);
-			const auto* class_call = dynamic_cast<const CallExpr*>(class_copy.get());
-			ASSERT_TRUE(class_call != nullptr);
-			ASSERT_EQUAL(class_call->arguments.size(), 1UL);
-			const auto* ref_arg = dynamic_cast<const RefOfExpr*>(class_call->arguments.at(0).get());
-			ASSERT_TRUE(ref_arg != nullptr);
-
-			// 3. A `box T` field is deep-copied into a fresh heap allocation (a `box`-typed call to
-			//    the box-alloc builtin), not returned as-is.
-			const auto boxed_field = ctx.query<helios::QueryTypeOfSymbol>(holder_var)
-			                             ->valueOrThrow()
-			                             .getType()
-			                             .getInterface(ctx)
-			                             ->getElementsWithName(base::StrID("boxed"))
-			                             .back()
-			                             .getSymbol();
-			const auto box_copy = s.copyValue(s.access(s.ident(holder_var), boxed_field));
-			ASSERT_EQUAL(
-				box_copy->expression_type.getSymbolType().getRefKind(), tsh::ReferenceKind::Box
-			);
-			ASSERT_TRUE(dynamic_cast<const CallExpr*>(box_copy.get()) != nullptr);
-		});
-	}
-
 	/** Trees built purely from shorthands carry generated origins. */
 	void testGeneratedOrigins() {
 		query::utils::withContextDo([&](query::Context& ctx) {
@@ -578,7 +539,7 @@ public:
 			const auto pst_origin
 				= pstOrigin(compiler::helios::maybeSymbolPst(dummy_symbol).value().unlock(ctx));
 			ASSERT_TRUE(!pst_origin.isGenerated());
-			ASSERT_TRUE(pst_origin.getStablePosition().has_value());
+			ASSERT_HAS_VALUE(pst_origin.getStablePosition());
 
 			// Check that origin is generated before override.
 			ASSERT_TRUE(dummy_ident->origin.isGenerated());
@@ -589,7 +550,7 @@ public:
 
 			// The HOUT Expr now carries the specified origin.
 			ASSERT_TRUE(!dummy_ident->origin.isGenerated());
-			ASSERT_TRUE(dummy_ident->origin.getStablePosition().has_value());
+			ASSERT_HAS_VALUE(dummy_ident->origin.getStablePosition());
 		});
 	}
 };

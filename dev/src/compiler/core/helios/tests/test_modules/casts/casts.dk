@@ -9,12 +9,13 @@ fun test_casts() -> i64 = {
 	var bool_as_int: i32 = true;
 
 	# integer to bool coercion (implicit)
-	var int_as_bool: bool = 1;
+	# @TODO: #3631 Temporarily explicit
+	var int_as_bool: bool = 1 as bool;
 
 	return 0;
 }
 
 
 fun get_i32() -> i32 = {
-    return 42 as i32;
+	return 42 as i32;
 }

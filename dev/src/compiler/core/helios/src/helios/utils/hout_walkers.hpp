@@ -1,5 +1,19 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
+#pragma once
+
 #include <helios/hout/hout.hpp>
 #include <helios/symbols/symbol_id.hpp>
+
+#include <base/collections/optional.hpp>
+#include <base/pointers/ref.hpp>
+
+#include <string_view>
+#include <vector>
 
 namespace compiler::helios::code {
 	/**
@@ -18,4 +32,23 @@ namespace compiler::helios::code {
 	 */
 	[[nodiscard]]
 	std::vector<SymID> collectCalledSymbolsFromHOUT(const Expr& expr);
+
+	/**
+	 * @brief A `return`, `break` or `continue` statement whose destination is outside of the
+	 * walked expression.
+	 */
+	struct LeavingControlFlow {
+		CRef<Stmt> stmt;
+		/** The keyword of the statement: `return`, `break` or `continue`. */
+		std::string_view keyword;
+	};
+
+	/**
+	 * @brief Find the first statement inside `expr` that jumps out of it.
+	 *
+	 * Every `return` jumps out. A `break` / `continue` jumps out when its target is not a loop,
+	 * `if` or named block inside `expr`; the targets are matched like MIR lowering matches them.
+	 */
+	[[nodiscard]]
+	base::Optional<LeavingControlFlow> findControlFlowLeavingExpr(const Expr& expr);
 }

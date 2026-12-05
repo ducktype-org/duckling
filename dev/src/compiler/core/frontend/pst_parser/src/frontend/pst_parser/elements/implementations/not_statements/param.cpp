@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "../../hierarchy/not_statements/param.hpp"
 
 #include "preamble.hpp"
@@ -7,6 +13,8 @@ namespace pst {
 
 	MBox<Param> Param::parse(LangParserState& state) {
 		auto out = makeBox<Param>(state);
+
+		out->is_let = parseLetPrefix(state);
 
 		PARSE().all(&out->name, NamedOperator::Colon);
 
@@ -24,6 +32,7 @@ namespace pst {
 	void Param::dprint(std::ostream& out) const {
 		out << "{\"Parameter\": {";
 
+		if (is_let) out << R"("is_let": true,)";
 		out << R"("name": )";
 		nullAwareDprint(name, out);
 		out << R"(,"type": )";
@@ -38,6 +47,7 @@ namespace pst {
 
 	HashAlg& Param::addElementDataToStableHash(HashAlg& partial_hash) const {
 		addToHash(partial_hash, initial.has_value());
+		addToHash(partial_hash, is_let);
 		return partial_hash;
 	}
 

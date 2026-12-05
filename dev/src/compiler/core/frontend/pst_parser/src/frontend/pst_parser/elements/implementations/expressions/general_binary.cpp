@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "../../hierarchy/expressions/general_binary.hpp"
 
 #include "../../hierarchy/expressions/general_suffix.hpp"  // IWYU pragma: keep
@@ -14,10 +20,7 @@ namespace pst::expr {
 		if (state[fwd].isIdentifier()) { fwd++; }  // Ignores first identifier
 		PST_WHILE(
 			fwd < length
-			&& !(
-				state[fwd].isOperatorSymbol()
-				&& state[fwd].asBinaryOperator().value().isNotReserved()
-			)
+			&& !(state[fwd].isOperatorSymbol() && state[fwd].asBinaryOperator().value().isGenBinOp())
 			&& !(
 				state[fwd].isIdentifier()
 				&& !state[fwd - 1].asBinaryOperator().map([](auto x) { return x.isAccessOp(); }
@@ -61,20 +64,35 @@ namespace pst::expr {
 		i64 fwd            = 0;
 		i64 reduced_length = length;
 		// Here this should include the prefix word operators in the future
-		PST_WHILE(fwd < length && state[fwd].isPrefixOperator()) { fwd++; }
+		PST_WHILE(fwd < length && isPrefixOperatorPart(state, fwd)) { fwd++; }
 		PST_WHILE(fwd < reduced_length && state[reduced_length - 1].isOperatorSymbol()) {
 			reduced_length--;
 		}
-		if (fwd == reduced_length) state.logInt(makeBox<OnlyPrefixError>(pos));
+		if (fwd == reduced_length && !isStandaloneKeywordOperator(state))
+			state.logInt(makeBox<OnlyPrefixError>(pos));
 
 		std::vector<i64> operators;
 		i64              next = 0;
 		PST_WHILE(fwd < reduced_length) {
 			next = skipAtom(state, fwd, reduced_length);
-			if (fwd == next)
-				state.logInt(
-					makeBox<tpc::NoIdentifierError>(state.getPosition(fwd), state[fwd].describe())
-				);
+			if (fwd == next) {
+				// E.g. `x * -1`: the operand after `*` starts with an operator. Only an operand at
+				// the start of the expression may have prefix operators, so this says to put it
+				// in parentheses.
+				const bool prefix_after_binary = not operators.empty()
+				                              && state[operators.back()].isOperatorSymbol()
+				                              && state[fwd].isPrefixOperator();
+				if (prefix_after_binary)
+					state.logInt(makeBox<PrefixAfterBinaryOperatorError>(
+						state.getPosition(fwd),
+						state[operators.back()].asBinaryOperator().value().str(),
+						state[fwd].asBinaryOperator().value().str()
+					));
+				else
+					state.logInt(makeBox<tpc::NoIdentifierError>(
+						state.getPosition(fwd), state[fwd].describe()
+					));
+			}
 			if (next < reduced_length - 1)  // Not a suffix operator or end of expression
 				operators.push_back(next);
 			fwd = std::min(next + 1, reduced_length);
@@ -94,9 +112,14 @@ namespace pst::expr {
 
 		for (u64 i = 1; i < operators.size(); i++) {
 			fwd                   = operators[i];
-			i64         curr_prec = state[fwd].asBinaryOperator().value().getGenBinOpPrecedence();
+			const auto  curr_op   = state[fwd].asBinaryOperator().value();
+			i64         curr_prec = curr_op.getGenBinOpPrecedence();
 			BuilderExpr lhs       = operators[i] - operators[i - 1] - 1;
-			PST_WHILE(!stack.empty() && stack.top().op_prec <= curr_prec) {
+			PST_WHILE(
+				!stack.empty()
+				&& (stack.top().op_prec < curr_prec
+			        || (stack.top().op_prec == curr_prec && !curr_op.isGenBinOpRightAssociative()))
+			) {
 				Partial partial = std::move(stack.top());
 				stack.pop();
 				lhs = makeBox<OperatorBuilder>(

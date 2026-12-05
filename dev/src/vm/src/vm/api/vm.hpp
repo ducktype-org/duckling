@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 /**
  * @file vm.hpp
  * @brief Main API for the VM clients (CLI, Server, etc.)
@@ -7,8 +13,10 @@
 
 #include <vm/api/api.hpp>
 #include <vm/api/data/execution_config.hpp>
+#include <vm/api/data/function_source_info.hpp>
 #include <vm/api/data/process_options.hpp>
 #include <vm/api/data/response.hpp>
+#include <vm/api/data/thread_id.hpp>
 #include <vm/bytecode/bytecode.hpp>
 #include <vm/core/process/interface_types.hpp>
 #include <vm/core/vmvalue/ivmvalue.hpp>
@@ -41,6 +49,16 @@ namespace vm::api {
 	std::expected<void, ApiError> setExecutionConfig(PID pid, ExecutionConfig config);
 
 	/**
+	 * @brief Gives a process what the Duckling source says about its functions (their names and
+	 * source lines), e.g. read from debug info. The stack trace of a panic then prints a function's
+	 * source name instead of its mangled name, and the Duckling file and line of each frame.
+	 * Functions without an entry keep their mangled name and bytecode position.
+	 * @note Replaces the info set by an earlier call. Allowed in any state.
+	 * @return Nothing if the info was set successfully or an API error otherwise.
+	 */
+	std::expected<void, ApiError> setFunctionSourceInfo(PID pid, FunctionSourceInfos infos);
+
+	/**
 	 * @brief Load the code from given files into a specified process on DVM.
 	 * @note This endpoint can be called multiple times and used to load code in separate requests.
 	 * @return Nothing if the code was loaded successfully or an API error otherwise (ex. syntax
@@ -59,15 +77,22 @@ namespace vm::api {
 	/**
 	 * @brief Run a program on DVM. It is expected that a 'main' function was loaded into the
 	 * process before this endpoint is called.
-	 * @note The exit value of the program can be retrieved by the `getExitValue` endpoint.
+	 * @note The exit value of the program is returned by the `join` endpoint.
 	 *
 	 * @return Nothing if the program was run successfully or an API error otherwise.
 	 */
 	std::expected<void, ApiError> run(PID pid, const ProgramRunArguments& args = {});
 
 	/**
+	 * @brief Same as `run`, but executes the program synchronously on the caller's thread and
+	 * returns its exit value.
+	 * @return The return value of the program if it was ran successfully or an API error otherwise.
+	 */
+	std::expected<ExitValue, ApiError> runAwait(PID pid, const ProgramRunArguments& args = {});
+
+	/**
 	 * @brief Run a function with a given name on DVM.
-	 * @note The exit value of the called function can be retrieved by the `getExitValue` endpoint.
+	 * @note The exit value of the called function is returned by the `join` endpoint.
 	 *
 	 * @return ThreadID if the function was run successfully or an API error otherwise.
 	 */
@@ -85,21 +110,20 @@ namespace vm::api {
 	);
 
 	/**
-	 * @brief Get a VMValue containing the return value of the last ran function on DVM.
-	 * @note The returned VMValue is owned by the process and shouldn't be freed by the caller. It
-	 * will be automatically freed when the process is destroyed.
-	 * @return The VMValue containing the return value of the last called function or an API error
-	 * if no function was run or the execution didn't complete yet.
+	 * @brief Wait for the given execution thread of the given process to stop and get its exit
+	 * value.
+	 * @note When the exit value holds VMValues, they are owned by the process and shouldn't be
+	 * freed by the caller. They are automatically freed when the process is destroyed.
+	 * @note Every result other than `JoinError` means the execution thread was joined by this
+	 * call. `JoinError` means the thread was either already joined, never started or not found.
+	 * @note `api::stop` already joins every execution thread, so a `join` after a `stop` answers
+	 * `JoinError`. A `StateError` only comes back when the `join` races a `stop`.
+	 *
+	 * @return The exit value of the thread if it completed normally, or an API error otherwise
+	 * (`JoinError` as described above, `Panicked` when the thread panicked, or `StateError` when it
+	 * was stopped while this call was waiting for it).
 	 */
-	std::expected<ExitValue, ApiError> getExitValue(PID pid);
-
-	/**
-	 * @brief Wait for the execution thread of the given process to stop.
-	 * @return Nothing if the thread successfully stopped or an API error otherwise, in which case
-	 * the state is undefined.
-	 */
-	std::expected<void, ApiError> join(PID pid, ThreadID thread_id);
-	std::expected<void, ApiError> join(PID pid);
+	std::expected<ExitValue, ApiError> join(PID pid, ThreadID thread_id = api::MAIN_THREAD_ID);
 
 	/**
 	 * @brief Request the main execution thread of the given process to stop running, kill the
@@ -110,11 +134,35 @@ namespace vm::api {
 
 	/**
 	 * @brief Deinitialize and validate processes memory state.
-	 * Also, remove the process from the internal structures.
-	 * @TODO: #1354 After 1354 it should be required that the process is stopped/finished
-	 * when this endpoint is called.
+	 *
+	 * @note Legal only when a process never started or completed successfully without being stopped
+	 * or panicked. Still executing process or one that was stopped or panicked will be refused with
+	 * a `StateError`. Such process should be killed.
+	 *
+	 * @note Every thread started through the API (`run`, `runFunction`) must be joined before
+	 * executing `deinitAndValidate`. A process which still owns an unjoined execution thread
+	 * is refused with a `StateError`. Threads the user program started itself
+	 * (`builtin_start_thread`) are joined by the DVM, they never refuse the deinit.
+	 *
+	 * @note The process is removed from the internal structures whenever the deinitialization
+	 * actually ran. This includes a successful deinit and when a global destructor panicked during
+	 * execution.
+	 *
+	 * @return What errors the deinit found (either memory leaks or unjoined program threads). The
+	 * program threads that were left unjoined are joined by this endpoint. Returns an `ApiError`
+	 * if the deinit was refused (`StateError`) or a global destructor panicked (`Panicked`).
 	 */
-	std::expected<response::Boolean, ApiError> deinitAndValidate(PID pid);
+	std::expected<response::ValidationResult, ApiError> deinitAndValidate(PID pid);
+
+	/**
+	 * @brief Tears down the process. If it's possible, we tear it down gracefully with
+	 * `deinitAndValidate`, otherwise (still running, stopped or panicked) we force `kill` it. In
+	 * both cases, the process is gone.
+	 *
+	 * @return The validation result if the process was deinitialized, an empty optional if it had
+	 * to be killed, or an API error if neither could be done.
+	 */
+	std::expected<base::Optional<response::ValidationResult>, ApiError> deinitOrKill(PID pid);
 
 	/// DEBUGGER REQUESTS ///
 	/**
@@ -124,23 +172,37 @@ namespace vm::api {
 	 * @return Code position of the next instruction to execute after the program is paused or an
 	 * error in which case the state is undefined.
 	 */
-	std::expected<response::CodePosition, ApiError> pause(PID pid, ThreadID thread_id);
-	std::expected<response::CodePosition, ApiError> pause(PID pid);
+	std::expected<response::CodePosition, ApiError> pause(
+		PID pid, ThreadID thread_id = api::MAIN_THREAD_ID
+	);
+
+	/**
+	 * @brief Asks every running thread to pause and waits for them to be paused.
+	 *
+	 * Blocks until every asked thread parked. A thread sleeping on IO pauses once it wakes up
+	 * from the IO.
+	 *
+	 * A thread is skipped when another control request is still in progress, or when it
+	 * finishes first. Skipped threads are not included in the result.
+	 *
+	 * @return The threads that are actually paused.
+	 */
+	std::expected<response::ThreadIDs, ApiError> pauseAll(PID pid);
 
 	/**
 	 * @brief Resume the execution of the program.
 	 * @return Nothing if the program successfully resumed or an API error otherwise, in which case
 	 * the state is undefined.
 	 */
-	std::expected<void, ApiError> resume(PID pid, ThreadID thread_id);
-	std::expected<void, ApiError> resume(PID pid);
+	std::expected<void, ApiError> resume(PID pid, ThreadID thread_id = api::MAIN_THREAD_ID);
 
 	/**
-	 * @brief Perform one instruction of the program and pause.
-	 * @return Nothing if the program successfully stepped and paused or an API error otherwise, in
-	 * which case the state is undefined.
+	 * @brief Perform one instruction of the given (paused) thread and pause again.
+	 *
+	 * @return Nothing if the thread successfully stepped (and paused again or terminated) or an API
+	 * error otherwise.
 	 */
-	std::expected<void, ApiError> step(PID pid);
+	std::expected<void, ApiError> step(PID pid, ThreadID thread_id = api::MAIN_THREAD_ID);
 
 	/**
 	 * @brief Force the main execution thread of the given process to stop running and kill the
@@ -153,7 +215,9 @@ namespace vm::api {
 	/**
 	 * @brief Wait for breakpoint hit. Used by tests.
 	 */
-	std::expected<response::CodePosition, ApiError> waitForBreakpoint(PID pid);
+	std::expected<response::CodePosition, ApiError> waitForBreakpoint(
+		PID pid, ThreadID thread_id = api::MAIN_THREAD_ID
+	);
 
 	/**
 	 * @brief Returns the code position in the specified stack frame.
@@ -202,11 +266,27 @@ namespace vm::api {
 	/**
 	 * @brief Get an empty VMValue (initialized by zero bytes) of the given type.
 	 * @note This endpoint returns a VMValue which is owned by the caller. It's the callers
-	 * responsibility to call `VMValue::freeData()` on the VMValue. For more information
-	 * on why this is necessary, see documentation of `vm::IVMValue::freeData()`.
+	 * responsibility to free it with the `freeVMValue` endpoint.
 	 * @return Response containing a Box containing the newly allocated VMValue of the specified type.
 	 */
 	std::expected<response::VMValue, ApiError> getVMValue(PID pid, const std::string& type_name);
+
+	/**
+	 * @brief Free the data of a VMValue returned by `getVMValue`.
+	 *
+	 * @note Freeing touches the memory module, so it has to be synchronized with other
+	 * endpoints and refused when the program is running.
+	 *
+	 * @note The caller keeps the ownership of the Box, which can be destroyed once the value was
+	 * freed. A value passed to `runFunction` must not be freed before the function finishes.
+	 *
+	 * @note Only the VMValue owned by the caller can be freed (the one returned by `api::getVMValue`)
+	 * The values owned by the process (i.e. function/program return values) are rejected here.
+	 *
+	 * @return Nothing if the value was freed or an API error otherwise (the process is running, the
+	 * value belongs to a different process, it is owned by the process or it was already freed).
+	 */
+	std::expected<void, ApiError> freeVMValue(PID pid, Ref<IVMValue> vm_value);
 
 	/**
 	 * @brief Get the number of current stack frames.

@@ -1,45 +1,25 @@
-#pragma once
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-#ifndef _WIN32
-	#include <termios.h>
-#else
-	#include <windows.h>
-#endif
+#pragma once
 
 #include <base/types/ints.hpp>
 
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
-
-/**
- * @brief RawTerminalMode
- *
- * Changes the operating mode of the terminal. Uses RAII to ensure terminal settings are untouched
- * upon exiting repl.
- */
-namespace {
-	class RawTerminalMode {
-	public:
-		RawTerminalMode();
-		~RawTerminalMode();
-
-	private:
-#ifndef _WIN32
-		struct termios m_orig_term{};
-#else
-		DWORD m_orig_in_mode{};
-		DWORD m_orig_out_mode{};
-#endif
-		bool m_raw_mode_set = false;
-	};
-}
 
 namespace compiler::repl {
 	class FrontendMinImplementation final {
 	public:
 		explicit FrontendMinImplementation(
-			bool completions_enabled = false, bool bracketed_paste_enabled = false
+			bool completions_enabled     = false,
+			bool bracketed_paste_enabled = false,
+			bool decorative_output       = true
 		);
 		~FrontendMinImplementation() = default;
 
@@ -50,6 +30,7 @@ namespace compiler::repl {
 		void        clearHistory();
 		void        clearScreen();
 		void        printHelp() const;
+		void        printCompletions(std::string_view prefix) const;
 
 	private:
 		struct EditorState {
@@ -58,8 +39,16 @@ namespace compiler::repl {
 			std::vector<u64>         prev_state_lengths = { 0 };
 			u64                      prev_state_row{}, prev_state_col{};
 
-			EditorState()                         = default;
-			EditorState(const EditorState& other) = default;
+			EditorState()                             = default;
+			EditorState(const EditorState& other)     = default;
+			EditorState(EditorState&& other) noexcept = default;
+
+			/**
+			 * @brief Copies `other` and records the current row/col/line lengths as the previous
+			 * state, so the screen can be redrawn over the old content.
+			 * @note There is deliberately no move assignment: a defaulted one would skip recording
+			 * the previous state, so rvalues also go through this operator.
+			 */
 			EditorState& operator=(const EditorState& other);
 
 			void                      reset();
@@ -67,6 +56,9 @@ namespace compiler::repl {
 			[[nodiscard]] std::string contentFromRow(const u64 from_row) const;
 			[[nodiscard]] std::string rawContent() const;
 		};
+
+		// `m_history` grows with every entry; a throwing move would make it copy on reallocation.
+		static_assert(std::is_nothrow_move_constructible_v<EditorState>);
 
 		void moveCursorLeft() const;
 		void moveCursorRight() const;
@@ -104,6 +96,7 @@ namespace compiler::repl {
 		EditorState              m_stashed_editor_state;
 		const std::string        m_sequence_to_align_cursor_to_multiline_start;
 		bool                     m_bracketed_paste_enabled;
+		bool                     m_decorative_output;
 		bool                     m_in_bracketed_paste = false;
 	};
 }

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "../../hierarchy/class_elements/field.hpp"
 
 #include "preamble.hpp"
@@ -8,11 +14,7 @@ namespace pst {
 	MBox<Field> Field::parse(LangParserState& state) {
 		auto out = makeBox<Field>(state);
 
-		if (state[0].is(Keyword::Let)) {
-			out->is_mutable = false;
-			PARSE().one(Keyword::Let);
-		} else
-			PARSE().tryEat(Keyword::Var);
+		out->is_let = parseLetPrefix(state);
 
 		PARSE().all(&out->name, NamedOperator::Colon);
 		PARSE().one(&out->type);
@@ -25,13 +27,8 @@ namespace pst {
 	void Field::dprint(std::ostream& out) const {
 		out << "{";
 
-		out << R"("is mutable": )";
-		if (is_mutable)
-			out << R"("true")";
-		else
-			out << R"("false")";
-
-		out << R"(,"name": )";
+		if (is_let) out << R"("is_let": true, )";
+		out << R"("name": )";
 		nullAwareDprint(name, out);
 		out << R"(, "type": )";
 		nullAwareDprint(type, out);
@@ -45,7 +42,7 @@ namespace pst {
 	}
 
 	HashAlg& Field::addElementDataToStableHash(HashAlg& partial_hash) const {
-		addToHash(partial_hash, is_mutable);
+		addToHash(partial_hash, is_let);
 		return partial_hash;
 	}
 

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include <base/collections/optional.hpp>
@@ -43,7 +49,7 @@ namespace vm {
 	constexpr u64 STACK_LENGTH = ThreadStack::STACK_LENGTH;
 
 	/**
-	 * @brief This structure holds pointers to `frame_stack`, `local_stack`, `block_ref_stack`
+	 * @brief This structure holds pointers to `frame_stack`, `local_stack`, `slot_stack`
 	 * and global buffer vectors for fast access during runtime.
 	 *
 	 * Note that these pointers are non-owning and just for easier access (less dereferencing)
@@ -55,30 +61,28 @@ namespace vm {
 	 * own chunk. It also behaves like a stack, but can be moved forward by many bytes, so
 	 * `local_stack_top` is kept to remember where the top of the stack currently is.
 	 */
-	struct RuntimeData {
-		Frame* frame_stack_base;       /// Pointer to the first frame from `frame_stack` vector.
-		Frame* frame_stack_end;        /// Pointer to the first value not allocated.
-		Frame* frame_stack_current;    /// Pointer to the current frame - used only when debugging.
+	struct RuntimeData final {
+		Frame* frame_stack_base;     /// Pointer to the first frame from `frame_stack` vector.
+		Frame* frame_stack_end;      /// Pointer to the first value not allocated.
+		Frame* frame_stack_current;  /// Pointer to the current frame - used only when debugging.
 
-		std::byte* local_stack_base;   /// Pointer to the start of `local_stack_reserved`.
-		std::byte* local_stack_end;    /// Pointer to the first value not allocated.
+		byte* local_stack_base;      /// Pointer to the start of `local_stack_reserved`.
+		byte* local_stack_end;       /// Pointer to the first value not allocated.
 
-		Block** block_ref_stack_base;  /// Pointer to the start of `block_ref_stack_reserved`.
-		Block** block_ref_stack_end;   /// Pointer to the first value not allocated.
+		LocalSlot* slot_stack_base;  /// Pointer to the start of the local variable slot stack.
+		LocalSlot* slot_stack_end;   /// Pointer to the first value not allocated.
 
-		std::byte* global_data_buffer_base;    /// Pointer to the start of global data buffer.
+		byte*   global_data_buffer_base;       /// Pointer to the start of global data buffer.
 		Block** global_block_ref_buffer_base;  /// Pointer to the start of global block ref buffer.
 
-		RuntimeData(Ref<ThreadStack> stack, GlobalBufferPointers global_buffer_pointers):
+		RuntimeData(Ref<ThreadStack> stack, GlobalBufferPointersByte global_buffer_pointers):
 			  frame_stack_base(stack->getFrameStack()->data()),
 			  frame_stack_end(stack->getFrameStack()->data() + stack->getFrameStack()->size()),
 			  frame_stack_current(stack->getFrameStack()->data()),
 			  local_stack_base(stack->getLocalStack()->data()),
 			  local_stack_end(stack->getLocalStack()->data() + stack->getLocalStack()->size()),
-			  block_ref_stack_base(stack->getBlockRefStack()->data()),
-			  block_ref_stack_end(
-				  stack->getBlockRefStack()->data() + stack->getBlockRefStack()->size()
-			  ),
+			  slot_stack_base(stack->getSlotStack()->data()),
+			  slot_stack_end(stack->getSlotStack()->data() + stack->getSlotStack()->size()),
 			  global_data_buffer_base(global_buffer_pointers.data_buffer_base),
 			  global_block_ref_buffer_base(global_buffer_pointers.blocks_buffer_base) {}
 	};
@@ -129,17 +133,30 @@ namespace vm {
 		 */
 		std::string thread_ctx;
 
-#ifdef ENABLE_JIT
-		jit::JitData jit_data;
-#endif
-
 		/**
 		 * @brief RAII object guaranteeing the release of the GIL lock.
 		 */
-		struct ScopedGilGuard {
+		struct ScopedGilGuard final {
 			SafeVMThread& thread;
-			ScopedGilGuard(SafeVMThread& t);
+			explicit ScopedGilGuard(SafeVMThread& t);
+			ScopedGilGuard(const ScopedGilGuard&)            = delete;
+			ScopedGilGuard& operator=(const ScopedGilGuard&) = delete;
 			~ScopedGilGuard();
+		};
+
+		/**
+		 * @brief RAII guard for a blocking wait (IO, mutex, a condition variable):
+		 * reports the thread as sleeping and releases the GIL on construction, then reacquires the
+		 * GIL and reports the thread as running again when the scope ends.
+		 *
+		 * @note The thread must be `Running` when the guard is created.
+		 */
+		struct ScopedBlockingWait final {
+			SafeVMThread& thread;
+			explicit ScopedBlockingWait(SafeVMThread& t);
+			ScopedBlockingWait(const ScopedBlockingWait&)            = delete;
+			ScopedBlockingWait& operator=(const ScopedBlockingWait&) = delete;
+			~ScopedBlockingWait();
 		};
 
 		/**
@@ -172,12 +189,48 @@ namespace vm {
 			const low::LowFuncData& start_function, const low::LowFuncData& func
 		);
 
+		/**
+		 * @brief The DVM call stack above `start_frame`, most recent call first. Used when a
+		 * runtime error escapes the interpreter.
+		 * @details In tail-call mode the current frame lives only in registers, so the stack is
+		 * read from the frames themselves: `ret` resets every frame it pops, which makes the live
+		 * frames exactly those with a function set. A very deep stack (a stack overflow) keeps
+		 * only its two ends. Each frame is filled in by `getStackFrame`.
+		 */
+		[[nodiscard]] api::StackTrace getVMStackTrace(const Frame* start_frame) const;
+
+		/**
+		 * @brief What the process knows about `frame`, which is `depth` calls away from the most
+		 * recent one: its function's mangled and Duckling names, where the function is defined,
+		 * and its call site. A caller frame resumes after its call, so its call site is the
+		 * instruction before its saved position: its Duckling file and line when the process has
+		 * debug info for it, else its position in the bytecode file. The innermost frame
+		 * (`depth == 0`) has no saved position, so it has no call site.
+		 */
+		[[nodiscard]] api::StackFrame getStackFrame(const Frame& frame, u64 depth) const;
+
+		/**
+		 * @brief Clears the frames which a runtime error left above `start_frame`.
+		 * @details A normal return (`ret`) clears each frame it leaves, but an exception skips
+		 * it, so these frames keep their function. `getVMStackTrace` takes every frame with a
+		 * function as live. Without this, the next error on this thread would also list the
+		 * frames of the old one. This happens e.g. when the main thread panicked: the global
+		 * destructors then run on the same thread, and one of them can panic too.
+		 */
+		void resetFramesAbove(Frame* start_frame);
+
 		void execGlobalDestructors() override;
 
-		void handleKillProcessException(const KillProcessException& e);
+		/**
+		 * @brief Opcode of the instruction the thread would execute next. `breakpoint`
+		 * gets resolved to the instruction it replaced.
+		 */
+		[[nodiscard]] low::MicroOpcode getCurrentOpcode() const;
 
 	protected:
 		void executeOneStep() override;
+
+		[[nodiscard]] bool isAtExecutionEnd() const override;
 
 	public:
 		SafeVMThread(api::ThreadID thread_id, SafeVMProcess& process);
@@ -204,6 +257,16 @@ namespace vm {
 		 *   -> otherwise does nothing.
 		 */
 		void stepGil();
+
+		/**
+		 * @brief Releases the GIL if it's taken.
+		 */
+		void releaseGilIfHeld() override;
+
+		/**
+		 * @brief Reacquires the GIL if it's not taken already.
+		 */
+		void acquireGilIfNotHeld() override;
 
 		/**
 		 * @brief Releases GIL.
@@ -241,7 +304,7 @@ namespace vm {
 		 * For now only the VMProcess calls this function after the global data memory is
 		 * reallocated and the pointers change.
 		 */
-		void updateGlobalDataBufferPointers(GlobalBufferPointers global_buffer_pointers);
+		void updateGlobalDataBufferPointers(GlobalBufferPointersByte global_buffer_pointers);
 	};
 
 	/**
@@ -251,6 +314,6 @@ namespace vm {
 	 * @param instr - the first instruction that to be executed
 	 */
 	void runInterpreter(
-		const MicroInstruction* instr, std::byte*& local_stack, Frame*& frame, SafeVMThread& thread
+		const MicroInstruction* instr, byte*& local_stack, Frame*& frame, SafeVMThread& thread
 	);
 }

@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include "../jit_compiler.hpp"
@@ -12,6 +18,7 @@
 #include <vm/core/safe/opcode_functions/opcodes_functions.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 #include <string>
 #include <unordered_set>
@@ -35,7 +42,7 @@ LLVM_INCLUDE_END()
 
 namespace vm::jit {
 
-	struct LLVMBuilder {
+	struct LLVMBuilder final {
 		llvm::LLVMContext& llvm_ctx;
 		llvm::Module*      module;
 
@@ -46,13 +53,12 @@ namespace vm::jit {
 		llvm::Value* frame_arg;
 		llvm::Value* thread_arg;
 
-		vm::low::cf::ControlFlowGraph  cfg;
 		std::vector<llvm::BasicBlock*> llvm_blocks;
 
 		LLVMBuilder(llvm::Module* module, llvm::LLVMContext& ctx): llvm_ctx(ctx), module(module) {
 			auto& llvm_data   = llvmData();
 			user_func_wrapper = llvm::Function::Create(
-				llvm_data.types.opfun.get(),
+				llvm_data.types.compiled.get(),
 				llvm::Function::ExternalLinkage,
 				module->getName(),
 				module
@@ -168,7 +174,22 @@ namespace vm::jit {
 			builder.CreateStore(bc_ptr, instr_arg);
 		}
 
-		void lowerBasicBlock(
+		/**
+		 * @brief Sets the instruction argument to the address of instruction `idx` in `bc` itself.
+		 * @details `bc` is the function's pristine bytecode (`LowFuncData::orig_bc`), which lives
+		 * as long as the function, so the address stays valid. It already has the format of this
+		 * interpreter variant (SC or TC).
+		 */
+		void setInstructionPtrToBytecode(
+			const low::MicroBytecode& bc, llvm::IRBuilder<>& builder, usize idx
+		) {
+			llvm::Value* address = builder.CreateIntToPtr(
+				builder.getInt64(std::bit_cast<u64>(&bc.at(idx))), builder.getPtrTy()
+			);
+			builder.CreateStore(address, instr_arg);
+		}
+
+		void lowerBlockBody(
 			const low::MicroBytecode&        bc,
 			llvm::IRBuilder<>&               ir_builder,
 			usize                            start,
@@ -181,16 +202,18 @@ namespace vm::jit {
 				const vm::MicroInstruction& mi     = bc.at(instr_idx);
 				auto                        opcode = vm::getInstructionOpcode(mi);
 				switch (opcode) {
-				case vm::low::MicroOpcode::jitEntrypoint:
+				case vm::low::MicroOpcode::jitFuncEntrypoint:
+					[[fallthrough]];
+				case vm::low::MicroOpcode::jitLoopEntrypoint:
+					CORE_PANIC("We should always compile the original code, without entrypoints.");
 					continue;
-				case vm::low::MicroOpcode::call_func:
-				case vm::low::MicroOpcode::virtual_call_pptr_method: {
-					// Trampoline uses VM functions, instructions have to have correct type.
-#ifdef USE_SWITCH_CASE
-					setInstructionPtr<true>(bc, ir_builder, instr_idx, func_or_loop_name);
-#else
-					setInstructionPtr<false>(bc, ir_builder, instr_idx, func_or_loop_name);
-#endif
+				case vm::low::MicroOpcode::call_func_off:
+				case vm::low::MicroOpcode::call_p64_off:
+				case vm::low::MicroOpcode::virtualCall_pptr_method: {
+					// The trampoline runs the call in the interpreter, so it needs the call's own
+					// slot in the function's bytecode, not a copy: when a runtime error escapes the
+					// call, it uses that address to give the caller frame its call site back.
+					setInstructionPtrToBytecode(bc, ir_builder, instr_idx);
 					ir_builder.CreateCall(
 						llvm_data.types.opfun.get(),
 						getOrCreateOpcodeFunction("trampoline"),
@@ -252,7 +275,7 @@ namespace vm::jit {
 			std::unordered_set<std::string>& used_opfuns
 		) {
 			llvm::IRBuilder<> ir_builder(llvm_blocks[block.id]);
-			lowerBasicBlock(bc, ir_builder, block.start, block.end, func_or_loop_name, used_opfuns);
+			lowerBlockBody(bc, ir_builder, block.start, block.end, func_or_loop_name, used_opfuns);
 
 			switch (block.edgeKind()) {
 			case vm::low::cf::OutEdges::Kind::Default: {
@@ -266,10 +289,28 @@ namespace vm::jit {
 			}
 			case vm::low::cf::OutEdges::Kind::End:
 			default: {
-				ir_builder.CreateRetVoid();
+				// We return the offset the interpreter needs to move its instruction pointer by.
+				// This is necessary, because we made instr arguments to each opcode constant to
+				// allow for compiler to make better optimizations.
+				i64 final_offset = block.ret_value;
+				ir_builder.CreateRet(ir_builder.getInt64(final_offset));
 				break;
 			}
 			}
+		}
+
+		void emitEntryBlock(llvm::BasicBlock* first_cfg_block) {
+			llvm::BasicBlock* entry_block
+				= llvm::BasicBlock::Create(llvm_ctx, "entry", user_func_wrapper);
+
+			llvm::IRBuilder<> entry_builder(entry_block);
+
+			// Empty CFGs never reach here: JitFuncData construction only stores non-empty CFGs
+			// at entrypoint offsets, and createFuncCFG always keeps at least the entry block.
+			if (first_cfg_block == nullptr) CORE_PANIC("Empty CFG should never reach JIT lowering");
+
+			entry_block->moveBefore(first_cfg_block);
+			entry_builder.CreateBr(first_cfg_block);
 		}
 
 		void lowerCFG(
@@ -287,13 +328,12 @@ namespace vm::jit {
 				llvm_blocks.push_back(block);
 			}
 
-			// Helper structure to track called opfuns.
+			emitEntryBlock(llvm_blocks.empty() ? nullptr : llvm_blocks[0]);
+
 			std::unordered_set<std::string> used_opfuns;
 
 			for (usize block_idx = 0; block_idx < llvm_blocks.size(); ++block_idx)
-				lowerBlock(
-					func_or_loop_name, bc, cfg.getBlock(block_idx), used_opfuns
-				);  // lowerBlock(function_to_compile, block_idx, used_opfuns);
+				lowerBlock(func_or_loop_name, bc, cfg.getBlock(block_idx), used_opfuns);
 
 			auto used_opfuns_filter = [&](const llvm::GlobalValue* gv) -> bool {
 				return used_opfuns.contains(gv->getName().str());

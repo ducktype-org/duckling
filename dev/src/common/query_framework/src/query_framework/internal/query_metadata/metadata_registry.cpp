@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #include "metadata_registry.hpp"
 
 namespace query::internal {
@@ -6,7 +12,7 @@ namespace query::internal {
 		return inst;
 	}
 
-	bool MetadataRegistry::registerType(TypeID type_id, BytesDeserializeFunc deserialize_func) {
+	bool MetadataRegistry::registerType(TypeID type_id, ArchiveDeserializeFunc deserialize_func) {
 		CORE_ASSERT(
 			!registry.contains(type_id), "Metadata type already registered:", type_id.strView()
 		);

@@ -1,10 +1,16 @@
-#include "file.hpp"
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-#include <filesystem_private/vfs.hpp>
+#include "file.hpp"
 
 #include <base/except/exceptions.hpp>
 #include <base/misc/shared_view.hpp>
 #include <base/pointers/ref.hpp>
+
+#include <filesystem/vfs.hpp>
 
 #include <algorithm>
 #include <filesystem>
@@ -12,7 +18,10 @@
 #include <random>
 
 namespace {
-	Ref<fs::VFS> vfs = fs::VFS::getInstance();
+	/**
+	 * @brief Returns the VFS a virtual path resolves against.
+	 */
+	Ref<fs::VFS> vfsOf(const fs::FilePath& path) { return path.getVfs().value(); }
 
 	// Validation functions
 	void requireDirectory(const fs::File& directory) {
@@ -29,10 +38,6 @@ namespace {
 
 	void requireVirtualPath(const fs::FilePath& path) {
 		if (!path.isVirtual()) CORE_PANIC("Path is not a virtual path: " + path.string());
-	}
-
-	void requireTempPath(const fs::FilePath& path) {
-		if (!path.isTemporary()) CORE_PANIC("Path is not a temporary path: " + path.string());
 	}
 
 	fs::FilePath randomName(const fs::FilePath& prefix_path, const size_t name_len = 16) {
@@ -73,7 +78,7 @@ namespace {
 		} else {
 			auto candidate = dir_path / custom_name;
 
-			if ((type == fs::FileType::Virtual && vfs->exists(candidate.getPath()))
+			if ((type == fs::FileType::Virtual && vfsOf(candidate)->exists(candidate.getPath()))
 			    || (type != fs::FileType::Virtual && exists(candidate.getPath())))
 				CORE_PANIC(base::strConcat(
 					"Cannot create a file/dir with name \"",
@@ -97,11 +102,12 @@ namespace fs {
 			);
 
 		if (path.isVirtual()) {
-			this->type     = FileType::Virtual;
-			this->category = vfs->isDirectory(path) ? FileCategory::Directory : FileCategory::File;
+			this->type = FileType::Virtual;
+			this->category
+				= vfsOf(path)->isDirectory(path) ? FileCategory::Directory : FileCategory::File;
 		} else {
 			this->path     = path.canonical();
-			this->type     = path.isTemporary() ? FileType::Temporary : FileType::Physical;
+			this->type     = FileType::Physical;
 			this->category = std::filesystem::is_directory(path.getPath()) ? FileCategory::Directory
 			                                                               : FileCategory::File;
 		}
@@ -143,6 +149,8 @@ namespace fs {
 	) {
 		requireVirtualPath(path);
 
+		auto vfs = vfsOf(path);
+
 		if (vfs->exists(path.getPath())) {
 			if (!allow_overwrite) CORE_PANIC("Virtual file already exists: " + path.string());
 			if (!vfs->isFile(path.getPath()))
@@ -157,6 +165,8 @@ namespace fs {
 	File FileManager::createVirtualFolder(const FilePath& path, bool allow_overwrite) {
 		requireVirtualPath(path);
 
+		auto vfs = vfsOf(path);
+
 		if (vfs->exists(path.getPath())) {
 			if (!allow_overwrite) CORE_PANIC("Virtual folder already exists: " + path.string());
 			if (!vfs->isDirectory(path.getPath()))
@@ -167,69 +177,43 @@ namespace fs {
 		return path;
 	}
 
-	File FileManager::createTempFile(
-		const FilePath& path, std::string_view content, bool allow_overwrite
-	) {
-		requireTempPath(path);
-
-		if (std::filesystem::exists(path.getPath())) {
-			if (!allow_overwrite) CORE_PANIC("Temp file already exists: " + path.string());
-		}
-		std::ofstream ofs(path.getPath(), allow_overwrite ? std::ios::trunc : std::ios::out);
-		if (!ofs) CORE_PANIC("Failed to create temp file: " + path.string());
-		ofs << content;
-		ofs.close();
-		return path;
-	}
-
-	File FileManager::createTempFolder(const FilePath& path, bool allow_overwrite) {
-		requireTempPath(path);
-
-		if (std::filesystem::exists(path.getPath())) {
-			if (!allow_overwrite) CORE_PANIC("Temp folder already exists: " + path.string());
-			std::filesystem::remove_all(path.getPath());
-		}
-		std::filesystem::create_directories(path.getPath());
-		return path;
-	}
-
 	File FileManager::createRandomTempDirectory() {
-		FilePath tmp_dir   = std::filesystem::temp_directory_path();
+		FilePath tmp_dir   = FilePath::getDefaultTempDirectoryPath();
 		auto     rand_path = randomName(tmp_dir);
-		std::filesystem::create_directory(rand_path.getPath());
-		return rand_path;
+		return createPhysicalFolder(rand_path);
 	}
 
-	File FileManager::createRandomVirtualDirectory() {
-		FilePath root      = vfs->getRootPath();
+	File FileManager::createRandomVirtualDirectory(base::Ref<VFS> vfs) {
+		FilePath root(vfs->getRootPath(), vfs);
 		auto     rand_path = randomName(root);
 		vfs->createDirectory(rand_path.getPath());
 		return rand_path;
 	}
 
 	File FileManager::createRandomVirtualFile(
-		std::string_view content, base::Optional<std::string_view> suffix
+		std::string_view content, base::Optional<std::string_view> suffix, base::Ref<VFS> vfs
 	) {
-		FilePath root      = vfs->getRootPath();
+		FilePath root(vfs->getRootPath(), vfs);
 		auto     rand_path = randomName(root);
 		if (suffix.has_value())
-			rand_path = FilePath(base::strConcat(rand_path.string(), suffix.value()));
+			rand_path = FilePath(base::strConcat(rand_path.string(), suffix.value()), vfs);
 		return createVirtualFile(rand_path, content);
 	}
 
 	File FileManager::createRandomTempFile(std::string_view content) {
-		FilePath tmp_dir   = std::filesystem::temp_directory_path();
+		FilePath tmp_dir   = FilePath::getDefaultTempDirectoryPath();
 		auto     rand_path = randomName(tmp_dir);
-		return createTempFile(rand_path, content);
+		return createPhysicalFile(rand_path, content);
 	}
 
 	bool FileManager::deleteFile(const File& file) {
-		if (file.type == FileType::Virtual) return vfs->deleteFile(file.path);
+		if (file.type == FileType::Virtual) return vfsOf(file.path)->deleteFile(file.path);
 		return std::filesystem::remove(file.path);
 	}
 
 	bool FileManager::deleteFolder(const File& folder, bool force) {
-		if (folder.type == FileType::Virtual) return vfs->deleteDirectory(folder.path, force);
+		if (folder.type == FileType::Virtual)
+			return vfsOf(folder.path)->deleteDirectory(folder.path, force);
 		if (force) {
 			std::error_code ec;
 			std::filesystem::remove_all(folder.path, ec);
@@ -242,8 +226,12 @@ namespace fs {
 	// --- File methods (non-static, formerly FilePath) ---
 
 	base::SharedView File::getContent() const {
+		// A directory opens fine as a stream, but has no content to read.
+		if (isDirectory())
+			CORE_PANIC(base::strConcat("Cannot read `", path.string(), "`: it is a directory"));
+
 		if (type == FileType::Virtual) {
-			auto content = vfs->readFile(path);
+			auto content = vfsOf(path)->readFile(path);
 
 			auto r_array = new byte[content.size()];
 			std::ranges::copy(content, reinterpret_cast<char*>(r_array));
@@ -251,7 +239,7 @@ namespace fs {
 			return { r_array, content.size() };
 		} else {
 			std::ifstream file(path.getPath(), std::ios::in | std::ios::binary);
-			if (file.fail()) CORE_PANIC("Failed to open file: " + path.string() + ", error: ");
+			if (file.fail()) CORE_PANIC("Failed to open file: " + path.string());
 
 			file.unsetf(std::ios::skipws);
 
@@ -276,6 +264,11 @@ namespace fs {
 				"Error: cannot get content of file `", path.native(), "` - file does not exist"
 			));
 		}
+		if (isDirectory()) {
+			return std::unexpected(base::strConcat(
+				"Error: cannot get content of file `", path.native(), "` - it is a directory"
+			));
+		}
 		return getContent();
 	}
 
@@ -284,6 +277,8 @@ namespace fs {
 	std::string File::name() const { return path.name(); }
 
 	std::string File::stem() const { return path.stem(); }
+
+	bool File::isTemporary() const { return path.isTemporary(); }
 
 	bool File::isDirectory() const noexcept { return category == FileCategory::Directory; }
 
@@ -295,10 +290,10 @@ namespace fs {
 		requireFile(*this);
 
 		if (type == FileType::Virtual) {
-			if (!vfs->exists(path)) CORE_PANIC("Virtual file does not exist: " + path.string());
-			vfs->writeFile(path, new_content, append);
+			if (!vfsOf(path)->exists(path))
+				CORE_PANIC("Virtual file does not exist: " + path.string());
+			vfsOf(path)->writeFile(path, new_content, append);
 		} else {
-			// Physical or Temporary file
 			std::ios::openmode mode = append ? (std::ios::out | std::ios::app) : std::ios::out;
 			std::ofstream      ofs(path.getPath(), mode);
 			if (!ofs) CORE_PANIC("Failed to open file for writing: " + path.string());
@@ -314,9 +309,6 @@ namespace fs {
 		switch (type) {
 		case FileType::Virtual:
 			FileManager::createVirtualFile(file_path, new_file_content);
-			break;
-		case FileType::Temporary:
-			FileManager::createTempFile(file_path, new_file_content);
 			break;
 		case FileType::Physical:
 			FileManager::createPhysicalFile(file_path, new_file_content);
@@ -335,9 +327,6 @@ namespace fs {
 		case FileType::Virtual:
 			FileManager::createVirtualFolder(dir_path);
 			break;
-		case FileType::Temporary:
-			FileManager::createTempFolder(dir_path);
-			break;
 		case FileType::Physical:
 			FileManager::createPhysicalFolder(dir_path);
 			break;
@@ -355,16 +344,13 @@ namespace fs {
 
 		if (type == FileType::Virtual) {
 			// Virtual filesystem
-			auto entries = vfs->listDirectory(path);
+			auto entries = vfsOf(path)->listDirectory(path);
 			for (const auto& entry: entries) result.emplace_back(path / entry);
 		} else {
-			// Physical or Temporary filesystem
 			for (const auto& entry: std::filesystem::directory_iterator(path.getPath()))
 				result.emplace_back(entry.path());
 		}
 
 		return result;
 	}
-
-	File FileManager::getVirtualRootDirectory() { return { vfs->getRootPath() }; }
 }

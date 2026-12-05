@@ -1,3 +1,9 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
 #pragma once
 
 #include <helios/hout/hout.hpp>
@@ -8,26 +14,22 @@
 
 namespace compiler::helios::defgen {
 	/**
-	 * @brief Get the symbol of the default copy constructor for a given type.
+	 * @brief Get the symbol of the compiler-generated copy constructor for a given type.
+	 * This function always returns a SymID, even if the requested type is trivially copyable,
+	 * in which case the SymID might be non-usable.
+	 */
+	SymID generatedCopyConstructorSymForType(query::Context& ctx, tsh::AbstractType type);
+
+	/**
+	 * @brief Get the symbol of the copy constructor of a type, which is the user-defined one when
+	 * the type declares it, and the compiler-generated one otherwise.
 	 */
 	SymID copyConstructorSymForType(query::Context& ctx, tsh::AbstractType type);
 
 	/**
-	 * @brief Whether the given symbol is a user-defined copy constructor.
-	 */
-	bool isUserDefinedCopyConstructor(query::Context& ctx, SymID sym);
-
-	/**
-	 * @brief Finds the user-defined copy constructor of a class, if it declares one.
-	 * @param class_sym The symbol of the class.
-	 * @return The copy constructor symbol, or an empty optional if the class doesn't declare one.
-	 */
-	base::Optional<SymID> userCopyConstructorOf(query::Context& ctx, SymID class_sym);
-
-	/**
 	 * @brief Get the compiler-generated HOUT representation of a type's default copy constructor.
 	 *
-	 * The default copy constructor takes a `const ref T` to the source object and returns a new
+	 * The default copy constructor takes a read-only `ref T` to the source object and returns a new
 	 * copied `T`. Trivially-copyable members are byte-copied by the surrounding assignment
 	 * Non-trivially-copyable members are copied by recursively invoking their own copy
 	 * constructor.
