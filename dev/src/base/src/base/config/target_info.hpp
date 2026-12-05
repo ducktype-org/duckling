@@ -77,6 +77,14 @@ namespace base {
 #endif
 	constexpr bool IS_TARGET_COMPILER_CLANG = BASE_TARGET_COMPILER_CLANG;
 
+	// clang-cl: Clang in MSVC-compatibility mode, which also follows the MSVC ABI.
+#if defined(__clang__) && defined(_MSC_VER)
+	#define BASE_TARGET_COMPILER_CLANG_CL 1
+#else
+	#define BASE_TARGET_COMPILER_CLANG_CL 0
+#endif
+	constexpr bool IS_TARGET_COMPILER_CLANG_CL = BASE_TARGET_COMPILER_CLANG_CL;
+
 	// When using Clang on Windows in MSVC-compatibility mode (clang-cl),
 	// Clang defines _MSC_VER in addition to __clang__
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -136,6 +144,8 @@ namespace base {
 	// --- Sanity Checks ---
 
 	// Compilers
+	// note: BASE_TARGET_COMPILER_CLANG_CL is deliberately left out as it is also
+	// BASE_TARGET_COMPILER_CLANG
 #if (BASE_TARGET_COMPILER_CLANG + BASE_TARGET_COMPILER_MSVC + BASE_TARGET_COMPILER_GCC) == 0
 	#error "Unknown or unsupported compiler."
 #elif (BASE_TARGET_COMPILER_CLANG + BASE_TARGET_COMPILER_MSVC + BASE_TARGET_COMPILER_GCC) > 1
