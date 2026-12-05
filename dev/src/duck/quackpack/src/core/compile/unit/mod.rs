@@ -227,19 +227,3 @@ impl PackageData {
         })
     }
 }
-
-impl PartialEq for Unit {
-    fn eq(&self, other: &Self) -> bool {
-        self.unit_type == other.unit_type && Arc::ptr_eq(&self.package_data, &other.package_data)
-    }
-}
-
-impl Eq for Unit {}
-
-impl Hash for Unit {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        let ptr = Arc::as_ptr(&self.package_data);
-        std::ptr::hash(ptr, state);
-        self.unit_type.hash(state);
-    }
-}

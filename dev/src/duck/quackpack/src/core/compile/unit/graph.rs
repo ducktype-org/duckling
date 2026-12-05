@@ -103,7 +103,7 @@ impl UnitGraph {
 
     /// Check if a given [`Unit`] is the root node of this graph.
     pub fn is_root(&self, unit: &Unit) -> bool {
-        self.root_unit() == unit
+        self.root_id() == unit.id()
     }
 
     /// Get the [`PackageData`] for a package specified by an [`Identity`].

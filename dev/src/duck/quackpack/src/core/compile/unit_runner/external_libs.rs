@@ -87,7 +87,9 @@ impl UnitRunner<'_, '_> {
                 for &lib in &unit.package().manifest().build_options().external_libs {
                     let maybe_previous = self.0.insert(lib, unit.clone());
                     // Duplicates are allowed in the same package.
-                    let Some(previous) = maybe_previous.filter(|previous| previous != unit) else {
+                    let Some(previous) =
+                        maybe_previous.filter(|previous| previous.id() != unit.id())
+                    else {
                         continue;
                     };
                     return ControlFlow::Break((previous, unit.clone(), lib));
