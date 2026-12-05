@@ -49,7 +49,6 @@ public:
 		TESTER_ADD_TEST(testMutabilityErrors);
 		TESTER_ADD_TEST(testBlockExprOutsideFunctionBody);
 		TESTER_ADD_TEST(testDefaultArgumentUsesParameter);
-		TESTER_ADD_TEST(testGlobalMethodHasNoSelf);
 		TESTER_ADD_TEST(testMainReturnErrors);
 		TESTER_ADD_TEST(testCopyabilityErrors);
 		TESTER_ADD_TEST(testFunctionValueErrors);
@@ -251,36 +250,6 @@ private:
 			{},
 			0,
 			false
-		);
-	}
-
-	void testGlobalMethodHasNoSelf() {
-		// A global method has no `self`, so it cannot reach a non-global field.
-		checkForErrorOnCompileModule(
-			R"(class G {
-				   var g: u32 = 0u32;
-				   global fun next() -> u32 = { return g; }
-			   })",
-			{ "Symbol 'self' not found in lookup" },
-			1
-		);
-		checkForErrorOnCompileModule(
-			R"(class G {
-				   var g: u32 = 0u32;
-				   global fun next() -> u32 = { return self.g; }
-			   })",
-			{ "Symbol 'self' not found in lookup" },
-			1
-		);
-		// Nor call a non-global method without an object.
-		checkForErrorOnCompileModule(
-			R"(class G {
-				   var g: u32 = 0u32;
-				   fun inst() -> u32 = { return g; }
-				   global fun next() -> u32 = { return inst(); }
-			   })",
-			{ "Method call without `self` argument." },
-			1
 		);
 	}
 

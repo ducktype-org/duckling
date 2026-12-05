@@ -19,7 +19,6 @@
 #include <frontend/pst_parser/elements/hierarchy/statements/specifier_block.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/using.hpp>
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
-#include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios_private/hout_creation/desugaring/for.hpp>
 #include <helios_private/hout_creation/desugaring/match.hpp>
@@ -433,15 +432,13 @@ namespace compiler::helios {
 				for (auto params: *meth->getParams().unlock(ctx))
 					out.emplace_back(ctx.query<QuerySymbolFromPST>(params).valueOrThrow());
 
-				// A `global` method has no `self` parameter (see `QueryDeclOfFun`), so it must not
-				// have a `self` in its scope either.
-				const SymID method_symbol = ctx.query<QuerySymbolFromPST>(meth).valueOrThrow();
-				if (not getClassMemberSpecifiers(ctx, method_symbol).is_static)
-					out.emplace_back(ctx.query<defgen::QueryGeneratedSymbol>({
-						.name = base::StrID("self"),
-						.generated_symbol_data
-						= defgen::SelfParameter{ .method_symbol = method_symbol, .scope = key },
-					}));
+				out.emplace_back(ctx.query<defgen::QueryGeneratedSymbol>({
+					.name = base::StrID("self"),
+					.generated_symbol_data
+					= defgen::SelfParameter{ .method_symbol
+				                             = ctx.query<QuerySymbolFromPST>(meth).valueOrThrow(),
+				                             .scope = key },
+				}));
 
 				output(std::move(out));
 			}
