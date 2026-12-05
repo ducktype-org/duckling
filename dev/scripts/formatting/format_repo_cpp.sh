@@ -45,7 +45,7 @@ if [[ ${#files[@]} -eq 0 ]]; then
 fi
 
 # Find binary
-clang_format=clang-format-19
+clang_format=clang-format-23
 if [[ $1 ]]; then
     clang_format=$1
 fi

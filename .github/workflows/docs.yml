@@ -35,8 +35,11 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           submodules: true
 
+      - name: Add apt.llvm.org repository
+        uses: ./.github/actions/add-llvm-apt-repo/
+
       - name: Install dependencies
-        run: sudo apt -y install doxygen graphviz llvm-19 llvm-19-dev libclang-19-dev clang-19
+        run: sudo apt-get update && sudo apt -y install doxygen graphviz llvm-23 llvm-23-dev libclang-23-dev clang-23
 
       - name: Create Python virtual environment
         working-directory: ${{ env.DEV_DIR }}
@@ -54,8 +57,8 @@ jobs:
            -B ${{ env.BUILD_DIR }} \
            -D BUILD_DOCS=ON \
            -D CMAKE_BUILD_TYPE=Debug \
-           -D CMAKE_CXX_COMPILER=clang++-19 \
-           -D CMAKE_C_COMPILER=clang-19
+           -D CMAKE_CXX_COMPILER=clang++-23 \
+           -D CMAKE_C_COMPILER=clang-23
 
       - name: Build docs
         working-directory: ${{ env.DEV_DIR }}

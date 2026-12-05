@@ -70,7 +70,7 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL
 	message("-- ${CMAKE_CXX_COMPILER_ID} compiler")
 
 	if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-		check_minimum_compiler_version("Clang" 19)
+		check_minimum_compiler_version("Clang" 23)
 	elseif (CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
 		check_minimum_compiler_version("Apple Clang" 17.0)
 	else()
@@ -94,6 +94,29 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL
 	)
 
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${ADDITIONAL_CLANG_FLAGS}" )
+
+	# Clang 20+ rejects `range | std::ranges::to<...>()` with libstdc++ older than 14.3 (e.g. 14.2 of
+	# Ubuntu 24.04): its range adaptors use deducing this through std::forward_like, whose deduced
+	# return type Clang refuses there. Fixed in libstdc++ by r14-10654 (GCC 14.3, 15). Without the
+	# feature-test macro, libstdc++ uses its pre-C++23 adaptor overloads, which Clang accepts.
+	include(CheckCXXSourceCompiles)
+	set(CMAKE_REQUIRED_FLAGS "-std=c++23")
+	check_cxx_source_compiles([[
+		#include <ranges>
+		#include <vector>
+		int main() {
+			std::vector<int> v;
+			auto w = v | std::views::transform([](int x) { return x; }) | std::ranges::to<std::vector<int>>();
+			return static_cast<int>(w.size());
+		}
+	]] DUCK_STDLIB_RANGES_TO_PIPE_WORKS)
+	unset(CMAKE_REQUIRED_FLAGS)
+	if (NOT DUCK_STDLIB_RANGES_TO_PIPE_WORKS)
+		message(STATUS "Standard library range adaptors do not work with this Clang, "
+			"undefining __cpp_explicit_this_parameter (update libstdc++ to 14.3+ to avoid it)")
+		set(CMAKE_CXX_FLAGS
+			"${CMAKE_CXX_FLAGS} -U__cpp_explicit_this_parameter -Wno-builtin-macro-redefined")
+	endif()
 
 	if(APPLE)
 		# Homebrew's clang is not the Apple one, so it does not find the macOS SDK on

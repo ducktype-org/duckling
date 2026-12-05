@@ -64,7 +64,7 @@ jobs:
             compiler-name: gcc
             linker: mold
             
-            llvm-config: llvm-config-19
+            llvm-config: llvm-config-23
 
           - platform: macos
             
@@ -73,7 +73,7 @@ jobs:
             # Intentionally pinned to macOS 15, and deployment-target set to 15.0.
             # The package runs on macOS deployment-target and newer.
             # Keep the runner on the same macOS as deployment-target: Homebrew's bottles linked
-            # into the binaries (llvm@19, zstd) are built for the macOS they are installed on.
+            # into the binaries (llvm@23, zstd) are built for the macOS they are installed on.
             deployment-target: "15.0"
             runner: macos-15
             
@@ -83,8 +83,8 @@ jobs:
             compiler-name: clang-23-macos
             linker: lld
 
-            # Homebrew's llvm@19, which setup-build-env points CMake at (CMAKE_PREFIX_PATH).
-            llvm-config: /opt/homebrew/opt/llvm@19/bin/llvm-config
+            # Homebrew's llvm@23, which setup-build-env points CMake at (CMAKE_PREFIX_PATH).
+            llvm-config: /opt/homebrew/opt/llvm@23/bin/llvm-config
 
     runs-on: ${{ matrix.runner }}
     # This may take a long time, since a clean build might compile
@@ -112,18 +112,6 @@ jobs:
           path: _packaging
           persist-credentials: false
 
-      # The release must link the exact LLVM version pinned in packaging's catalog 19.1.7;
-      # We really rely on apt.llvm.org repository here, system LLVM would also be ok, but might
-      # require change in the packaging scripts.
-      # Added before setup-build-env, so that its `apt install llvm-19` takes the newer version.
-      - name: Add apt.llvm.org repository
-        if: matrix.platform == 'linux'
-        run: |
-          codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
-          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
-          echo "deb https://apt.llvm.org/${codename}/ llvm-toolchain-${codename}-19 main" \
-            | sudo tee /etc/apt/sources.list.d/llvm-19.list
-
       # Read by default by CMake, clang, rustc and the cc crate,
       # so it configures the whole build for this deployment target.
       - name: Set macOS deployment target
@@ -132,6 +120,9 @@ jobs:
 
       # On the GitHub-hosted macOS runner, setup-build-env and setup-rust first install the
       # toolchain that the test CI mac has.
+      # On Linux the LLVM comes from apt.llvm.org (setup-linux-build-env adds it). The release must
+      # link the exact LLVM version pinned in packaging's catalog (data/tpa/components.toml), so
+      # when apt.llvm.org moves to a new 23.1.x, the catalog has to follow.
       - name: Setup build environment
         uses: ./.github/actions/setup-build-env/
         with:

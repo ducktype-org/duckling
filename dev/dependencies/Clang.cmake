@@ -15,8 +15,8 @@ find_path(DUCK_LIBCLANG_INCLUDE_DIR
 if (NOT DUCK_LIBCLANG_LIBRARY OR NOT DUCK_LIBCLANG_INCLUDE_DIR)
 	message(FATAL_ERROR
 		"libclang was not found next to LLVM (${LLVM_LIBRARY_DIR}). "
-		"On Debian/Ubuntu install `libclang-19-dev`, on Arch `clang`; the LLVM from "
-		"`toolbox.py download-llvm`/`install-llvm` and Homebrew's `llvm@19` already include it."
+		"On Debian/Ubuntu install `libclang-23-dev`, on Arch `clang`; the LLVM from "
+		"`toolbox.py download-llvm`/`install-llvm` and Homebrew's `llvm@23` already include it."
 	)
 endif ()
 message(STATUS "Using libclang: ${DUCK_LIBCLANG_LIBRARY}")

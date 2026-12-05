@@ -42,13 +42,19 @@ namespace vm::jit {
 		for (auto& fun: m) {
 			if (fun.isDeclaration()) continue;
 
+			// Opfuns from a -O0 build come with optnone, which is valid only together with noinline.
+			fun.removeFnAttr(llvm::Attribute::OptimizeNone);
 			fun.removeFnAttr(llvm::Attribute::NoInline);
 			fun.addFnAttr(llvm::Attribute::AlwaysInline);
 
 			for (auto& arg: fun.args()) {
 				if (arg.getType()->isPointerTy()) {
 					arg.addAttr(llvm::Attribute::NoAlias);
-					arg.addAttr(llvm::Attribute::NoCapture);
+					arg.addAttr(
+						llvm::Attribute::getWithCaptureInfo(
+							fun.getContext(), llvm::CaptureInfo::none()
+						)
+					);
 					arg.addAttr(llvm::Attribute::NonNull);
 				}
 			}
@@ -100,36 +106,39 @@ namespace vm::jit {
 		static u64 compile_serial = 0;
 
 		const std::string symbol_name = name.str() + "." + std::to_string(compile_serial++);
-		std::unique_ptr<llvm::Module> new_module;
 
-		llvm::LLVMContext& ctx = *tsctx.getContext();
+		// The context may be used only under its lock (ThreadSafeContext::withContextDo), so the
+		// module is built and optimized inside, and handed to the JIT after the lock is released.
+		std::unique_ptr<llvm::Module> new_module = tsctx.withContextDo([&](llvm::LLVMContext* ctx) {
+			std::unique_ptr<llvm::Module> module = setupModule(symbol_name, *ctx);
 
-		new_module = setupModule(symbol_name, ctx);
+			LLVMBuilder(module.get(), *ctx).lowerCFG(cfg, bc, name);
 
-		LLVMBuilder(new_module.get(), ctx).lowerCFG(cfg, bc, name);
+			// Deliberately inside CORE_ASSERT: verification runs only in DEV builds, so the JIT
+			// hot path in release builds doesn't pay for it.
+			CORE_ASSERT(
+				!llvm::verifyModule(*module, &llvm::errs()), "Module invalid BEFORE optimization"
+			);
 
-		// Deliberately inside CORE_ASSERT: verification runs only in DEV builds, so the JIT
-		// hot path in release builds doesn't pay for it.
-		CORE_ASSERT(
-			!llvm::verifyModule(*new_module, &llvm::errs()), "Module invalid BEFORE optimization"
-		);
+			CORE_DEV_LOG(
+				DVMDetails,
+				(printModule(module.get(), symbol_name + "-before.llvm"), "Compiled function dumped")
+			);
 
-		CORE_DEV_LOG(
-			DVMDetails,
-			(printModule(new_module.get(), symbol_name + "-before.llvm"), "Compiled function dumped")
-		);
+			optimizeModule(*module);
 
-		optimizeModule(*new_module);
+			// Same as above: verification is deliberately dev-only.
+			CORE_ASSERT(
+				!llvm::verifyModule(*module, &llvm::errs()), "Module invalid AFTER optimization"
+			);
 
-		// Same as above: verification is deliberately dev-only.
-		CORE_ASSERT(
-			!llvm::verifyModule(*new_module, &llvm::errs()), "Module invalid AFTER optimization"
-		);
+			CORE_DEV_LOG(
+				DVMDetails,
+				(printModule(module.get(), symbol_name + "-after.llvm"), "Compiled function dumped")
+			);
 
-		CORE_DEV_LOG(
-			DVMDetails,
-			(printModule(new_module.get(), symbol_name + "-after.llvm"), "Compiled function dumped")
-		);
+			return module;
+		});
 
 		auto&                       lljit = *llvm_data.lljit_instance;
 		llvm::orc::ThreadSafeModule tsm(std::move(new_module), tsctx);
