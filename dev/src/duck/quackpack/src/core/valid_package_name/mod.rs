@@ -62,16 +62,18 @@ pub fn sanitize_duckc_package_id(raw: &str) -> String {
     let id: String = raw
         .chars()
         .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' {
+            if is_valid_duckc_package_id_char(c) {
                 c
             } else {
                 '_'
             }
         })
         .collect();
-    match id.chars().next() {
-        Some(c) if c.is_ascii_alphabetic() || c == '_' => id,
-        _ => format!("_{id}"),
+    // Every character is valid now, so only an empty id or a leading digit breaks the first one.
+    if id.is_empty() || id.starts_with(|c: char| c.is_ascii_digit()) {
+        format!("_{id}")
+    } else {
+        id
     }
 }
 
@@ -93,7 +95,17 @@ pub fn is_duckling_keyword(name: &str) -> bool {
 /// - `-` ASCII char,
 /// - `_` ASCII char.
 fn is_valid_package_character(char: char) -> bool {
-    char.is_ascii_alphanumeric() || char == '-' || char == '_'
+    is_valid_duckc_package_id_char(char) || char == '-'
+}
+
+/// Check if a given char is a valid duckc package id character.
+/// Allowed values are:
+/// - lowercase ASCII letters,
+/// - uppercase ASCII letters,
+/// - ASCII digits,
+/// - `_` ASCII char.
+fn is_valid_duckc_package_id_char(char: char) -> bool {
+    char.is_ascii_alphanumeric() || char == '_'
 }
 
 /// Check if a given char is a valid __first__ package name character.
