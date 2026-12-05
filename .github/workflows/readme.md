@@ -16,6 +16,8 @@ Current workflow files:
 * `add-run-all-workflows-label.yml` -- puts the `Run All Workflows` label on an approved PR, which
   is what re-triggers `tests.yml` with the full matrix
 * `copilot-setup-steps.yml` -- the environment GitHub Copilot's agent gets
+* `duckling_ls_publish.yml` -- packages the DucklingLS VS Code extension and, when asked, publishes it to
+  the Visual Studio Marketplace (see also `dev/src/DucklingLS/testing-and-packaging.md`)
 
 Two helpers live here as well, next to the workflows that call them: `setup-build-matrix.py` and
 `prune-caches.py`.

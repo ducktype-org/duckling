@@ -1,0 +1,114 @@
+# Publishes the DucklingLS VS Code extension (dev/src/DucklingLS) to the Visual Studio Marketplace,
+# under the `DuckType` publisher, in the version from its package.json.
+#
+# Uses the Visual Studio Marketplace trusted publishing (OIDC).
+# Certain changes to this file may need a corresponding change in the trusted publishing policy first.
+
+name: duckling_ls_publish
+
+on:
+  # Manual dispatch only!
+  # A Marketplace version can be published once, so proceed with caution.
+  # First bump and double check `version` in dev/src/DucklingLS/package.json on main, then run this workflow on main.
+  
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the Marketplace (otherwise only build the .vsix as a workflow artifact)
+        type: boolean
+        default: false
+
+
+concurrency:
+  group: duckling_ls_publish
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  EXTENSION_DIR: dev/src/DucklingLS
+  NODE_VERSION: 22
+  VSCE_VERSION: 4.1.1
+
+jobs:
+  package:
+    if: github.repository == 'ducktype-org/duckling'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      vsix: ${{ steps.package.outputs.vsix }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # No lock file in the extension, so `npm ci` cannot be used. The postinstall script also
+      # installs the client's dependencies, which the package ships in client/node_modules.
+      - name: Install dependencies
+        working-directory: ${{ env.EXTENSION_DIR }}
+        run: npm install --no-audit --no-fund
+
+      # `vsce package` runs the vscode:prepublish script, which compiles the client.
+      - name: Package the extension
+        id: package
+        working-directory: ${{ env.EXTENSION_DIR }}
+        run: |
+          set -euo pipefail
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          vsix="$name-$version.vsix"
+          npx --yes "@vscode/vsce@$VSCE_VERSION" package --out "$vsix"
+          npx --yes "@vscode/vsce@$VSCE_VERSION" ls --tree
+          echo "vsix=$vsix" >> "$GITHUB_OUTPUT"
+
+      # Kept with the run, so the package can be installed by hand (code --install-extension)
+      # before or without publishing.
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: duckling-ls-vsix
+          path: ${{ env.EXTENSION_DIR }}/${{ steps.package.outputs.vsix }}
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: package
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    
+    permissions:
+      id-token: write # The OIDC token for the Marketplace.
+
+    steps:
+    
+      - name: Check the branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Publish only from main, this run is on $GITHUB_REF"
+          exit 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Download the package
+        uses: actions/download-artifact@v8
+        with:
+          name: duckling-ls-vsix
+
+      # Fails if this version is already on the Marketplace: bump the version and run again.
+      - name: Publish to the Visual Studio Marketplace
+        env:
+          VSIX: ${{ needs.package.outputs.vsix }}
+        run: npx --yes "@vscode/vsce@$VSCE_VERSION" publish --oidc --packagePath "$VSIX"
