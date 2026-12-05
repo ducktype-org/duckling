@@ -67,7 +67,8 @@ use std::{fmt, slice};
 use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, forward_to_deserialize_any};
 
-use super::{Node, Source, error::DeserializerError};
+use super::error::DeserializerError;
+use super::{Node, Source};
 use crate::error::InternalError;
 
 // -----------------------------------------------------------------------------
@@ -136,9 +137,7 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
         if name == SOURCED_NAME && fields == SOURCED_FIELDS {
             visitor.visit_map(SourcedMapAccess::new(self.node))
         } else {
-            let source = self.node.source().clone();
             self.deserialize_any(visitor)
-                .map_err(move |err: DeserializerError| err.with_source(source))
         }
     }
 

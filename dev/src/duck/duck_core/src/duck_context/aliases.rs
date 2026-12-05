@@ -27,12 +27,6 @@ impl Alias {
     }
 }
 
-/// A hand-written visitor rather than `serde_untagged`.
-///
-/// `serde_untagged` erases the error type of a `SeqAccess` and turns it back into the
-/// deserializer's error with [`de::Error::custom`]. That keeps only the message of the error, so a
-/// structured error (like the one of the config's `NodeDeserializer`, which knows the file of the
-/// bad value) would lose everything but its text.
 struct AliasVisitor;
 
 impl<'de> de::Visitor<'de> for AliasVisitor {
