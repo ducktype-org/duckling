@@ -95,6 +95,11 @@ ENV LLVM_DIR=/usr/lib/llvm-19
 ENV PATH=/home/ubuntu/.local/bin:/root/.cargo/bin:/usr/lib/llvm-19/bin:$PATH
 ENV HOME=/home/ubuntu
 
+# ssh reads keys from the passwd home (/root for root), not from $HOME, so point root at the
+# mounted /home/ubuntu/.ssh as well. Under rootless docker the container runs as root
+# (`run.sh`, the rootless devcontainer) whatever DEFAULT_USER the image was built with.
+RUN rm -rf /root/.ssh && ln -s /home/ubuntu/.ssh /root/.ssh
+
 ARG UID=1000
 ARG GID
 ARG DEFAULT_USER=ubuntu
@@ -106,10 +111,6 @@ ARG DEFAULT_USER=ubuntu
 RUN echo gid ${GID} uid ${UID} expr ${GID:-${UID}}       && \
     ( groupmod -g ${GID:-${UID}} ubuntu || [ $? == 4 ] ) && \
     usermod -u ${UID} -g ${GID:-${UID}} ubuntu
-
-RUN if [ "$DEFAULT_USER" = "root" ]; then \
-        rm -rf /root/.ssh && ln -s /home/ubuntu/.ssh /root/.ssh; \
-    fi
 
 USER ${DEFAULT_USER}
 

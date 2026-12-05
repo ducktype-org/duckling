@@ -87,6 +87,10 @@ ninja all
 
 This mean can use `toolbox` comand like `toolbox test -b build` no matter what directory are you in as long as `/duckling/dev/build` exists
 
+### Container user
+
+With [rootless Docker](https://docs.docker.com/engine/security/rootless/) the container's `root` is mapped to your host user, so `build.sh`, `run.sh` and the *Rootless* devcontainer run as `root` -- files created in mounted directories stay owned by you. With standard (rootful) Docker they run as `ubuntu`, whose UID/GID match your host user. `HOME` is `/home/ubuntu` either way.
+
 ### Mounts
 
 By default, *the dev container configuration* and *`run.sh` script* mount three directories:
