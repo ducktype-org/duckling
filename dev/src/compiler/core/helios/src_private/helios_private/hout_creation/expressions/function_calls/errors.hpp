@@ -15,7 +15,7 @@
 #include <helios/hout/origin.hpp>
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/coercions/coercion.hpp>
-#include <helios/tsh/value_type.hpp>
+#include <helios/tsh/symbol_type.hpp>
 
 #include <diagnostic/message.hpp>
 #include <diagnostic/source_position.hpp>
@@ -80,16 +80,24 @@ namespace compiler::helios::code {
 		= std::variant<PositionalAfterNamedArgument, RepeatedNamedArgument, FunctionMatchFailure>;
 
 	class AmbiguousMatchesError final: public dia::MessageWithCodeFragmentAndCause {
+		/**
+		 * @brief No candidate matched at all
+		 */
+		bool none_matched;
+
+		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 				     .type          = "error",
 				     .family        = "type_check",
-				     .name          = "call_ambiguous_matches" };
+				     .name
+				     = none_matched ? "call_no_matching_candidate" : "call_ambiguous_matches" };
 		}
 
 	public:
-		AmbiguousMatchesError(dia::StablePosition source_position):
-			  MessageWithCodeFragmentAndCause(source_position) {}
+		AmbiguousMatchesError(dia::StablePosition source_position, bool none_matched = false):
+			  MessageWithCodeFragmentAndCause(source_position),
+			  none_matched(none_matched) {}
 
 		// void addExplore
 
