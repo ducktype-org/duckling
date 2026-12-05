@@ -53,13 +53,15 @@ namespace compiler::repl {
 		 * @note: This is similar to createReplModule, but without parent and history.
 		 */
 		base::Ref<frontend::ModuleTree> createProbeReplModule(std::string_view input) {
-			auto builder = frontend::ModuleTreeBuilder::create();
+			// @TODO: #2762 build the probe below a script module node, inside a package (a
+			// synthetic one if needed), instead of as a root module of a fake package.
+			auto builder = frontend::SyntheticReplChainModuleTreeBuilder::create();
 			builder->setPackageID(base::StrID("repl_session"));
-			builder->setMainSourceFile(fs::FileManager::createRandomVirtualFile(input));
+			builder->setSyntheticSourceFile(fs::FileManager::createRandomVirtualFile(input));
 			builder->setName(base::StrID(
 				base::strConcat("repl_probe_", std::to_string(ReplSessionID::next().asInt()))
 			));
-			builder->setReplModule(frontend::ReplData{});
+
 			return builder->finalize();
 		}
 	}
@@ -79,11 +81,7 @@ namespace compiler::repl {
 			std::cout << "\n\n";
 		}
 
-		if (pst->getLogger()->bad()) {
-			std::cerr << "Parse errors:\n";
-			pst->getLogger()->dumpLog(false, std::cerr);
-			return std::unexpected(std::string("Parse error"));
-		}
+		if (pst->getLogger()->bad()) return std::unexpected(std::string("Parse error"));
 
 		auto root = pst->getRootElement().unlock(ctx);
 		return extractStatementSources(ctx, *root);

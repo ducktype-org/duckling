@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #define ESC "\x1b"
 
@@ -197,7 +198,7 @@ namespace compiler::repl {
 		state.prev_state_row = state.row;
 		state.prev_state_col = state.col;
 
-		m_history.push_back(state);
+		m_history.push_back(std::move(state));
 		m_hist_idx = m_history.size();
 	}
 

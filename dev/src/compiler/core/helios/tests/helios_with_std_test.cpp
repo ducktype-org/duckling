@@ -16,7 +16,6 @@
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/function.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
-#include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_expr.hpp>
 #include <frontend/pst_parser/test_utils/pst_test_utils.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/hout/elements/stmt.hpp>
@@ -25,7 +24,6 @@
 #include <helios/queries/queries.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
-#include <helios/tsh/mutability.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/utils/get_expr_symid.hpp>
@@ -104,7 +102,6 @@ protected:
 
 private:
 	using enum compiler::tsh::IntegralAbstractType::Signedness;
-	using enum compiler::tsh::Mutability;
 
 	/**
 	 * WithContextCompute helper wrapper to avoid boilerplate.
@@ -129,24 +126,18 @@ private:
 	}
 
 	/**
-	 * Shorthand to create a mutable symbol type from an abstract type.
+	 * Shorthand to create a mutable ValueType from an abstract type.
 	 */
-	static compiler::tsh::SymbolType<> st(const compiler::tsh::AbstractType abstract_type) {
-		return compiler::tsh::SymbolType{
-			abstract_type,
-			compiler::tsh::ReferenceKind::Direct,
-			compiler::tsh::Mutability::Mutable,
-		};
+	static compiler::tsh::ValueType<> vt(const compiler::tsh::AbstractType abstract_type) {
+		return compiler::tsh::ValueType<>::direct(abstract_type);
 	}
 
-	static compiler::tsh::SymbolType<> stConst(const compiler::tsh::AbstractType abstract_type) {
-		return st(abstract_type).withMutability(compiler::tsh::Mutability::Immutable);
-	}
-
-	auto getSliceTypeNoContext(compiler::tsh::SymbolType<> element_type) {
+	auto getSliceTypeNoContext(compiler::tsh::ValueType<> element_type) {
 		return std::any_cast<compiler::tsh::SliceAbstractType>(
 			query::utils::withContextCompute([&](query::Context& ctx) {
-				return ctx.query<compiler::tsh::QuerySliceType>(element_type);
+				return ctx.query<compiler::tsh::QuerySliceType>(
+					{ .pointee = element_type, .access = compiler::tsh::ViewAccess::ReadOnly }
+				);
 			})
 		);
 	}
@@ -199,32 +190,32 @@ private:
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto get_class_type = [&](SymID sym_id) {
-				return compiler::tsh::SymbolType<>::withDefaults(
+				return compiler::tsh::ValueType<>::direct(
 					ctx.query<compiler::tsh::QueryClassType>(sym_id)
 				);
 			};
 
-			auto i32_st = st(compiler::tsh::getIntegralType(
+			auto i32_vt = vt(compiler::tsh::getIntegralType(
 				ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
 			));
 
 			// Primitives should be zero initialized.
 			{
-				const auto& expr = ctx.query<QueryDefaultInitializerExpr>(i32_st)->valueOrThrow();
+				const auto& expr = ctx.query<QueryDefaultInitializerExpr>(i32_vt)->valueOrThrow();
 				ASSERT_TRUE(dynamic_cast<const DefaultValueExpr*>(expr.get()) != nullptr);
 			}
 
 			// Unit type should be initialized with a unit literal.
 			{
-				auto        unit_st = st(compiler::tsh::getUnitType());
-				const auto& expr = ctx.query<QueryDefaultInitializerExpr>(unit_st)->valueOrThrow();
+				auto        unit_vt = vt(compiler::tsh::getUnitType());
+				const auto& expr = ctx.query<QueryDefaultInitializerExpr>(unit_vt)->valueOrThrow();
 				ASSERT_TRUE(dynamic_cast<const LiteralUnitExpr*>(expr.get()) != nullptr);
 			}
 
 			// Meta type should be initialized with a type literal (void by default).
 			{
-				auto        meta_st = st(compiler::tsh::getMetaType());
-				const auto& expr = ctx.query<QueryDefaultInitializerExpr>(meta_st)->valueOrThrow();
+				auto        meta_vt = vt(compiler::tsh::getMetaType());
+				const auto& expr = ctx.query<QueryDefaultInitializerExpr>(meta_vt)->valueOrThrow();
 				auto        type_lit = dynamic_cast<const LiteralTypeExpr*>(expr.get());
 				ASSERT_TRUE(type_lit != nullptr);
 				ASSERT_EQUAL(compiler::tsh::getVoidType(), type_lit->value_type.getType());
@@ -232,17 +223,17 @@ private:
 
 			// Trivial class should be zero initialized.
 			{
-				auto        trivial_st = get_class_type(trivial_sym);
+				auto        trivial_vt = get_class_type(trivial_sym);
 				const auto& expr
-					= ctx.query<QueryDefaultInitializerExpr>(trivial_st)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(trivial_vt)->valueOrThrow();
 				ASSERT_TRUE(dynamic_cast<const DefaultValueExpr*>(expr.get()) != nullptr);
 			}
 
 			// Class with an initial value provided for field should emit a call to a ctor.
 			{
-				auto        with_init_st = get_class_type(with_init_sym);
+				auto        with_init_vt = get_class_type(with_init_sym);
 				const auto& expr
-					= ctx.query<QueryDefaultInitializerExpr>(with_init_st)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(with_init_vt)->valueOrThrow();
 
 				auto call = dynamic_cast<const CallExpr*>(expr.get());
 				ASSERT_TRUE(call != nullptr);
@@ -259,9 +250,9 @@ private:
 			// Class with a class field which is non zero-initializable should emit a ctor call.
 			// This ctor should call a ctor of the inner non zero-initializable field.
 			{
-				auto        nested_st = get_class_type(nested_sym);
+				auto        nested_vt = get_class_type(nested_sym);
 				const auto& expr
-					= ctx.query<QueryDefaultInitializerExpr>(nested_st)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(nested_vt)->valueOrThrow();
 
 				auto call     = dynamic_cast<const CallExpr*>(expr.get());
 				auto ctor_sym = getIdentifierExprSymID(call->callee.ref()).value();
@@ -272,18 +263,18 @@ private:
 				// function: a default ctor of `WithInit`.
 				ASSERT_EQUAL_PRINT(1, deps.size());
 
-				const auto* dep_ctor = std::get_if<Constructor>(&getSymRef(deps[0])->other);
-				ASSERT_TRUE(dep_ctor != nullptr);
-				ASSERT_EQUAL(dep_ctor->kind, Constructor::Kind::Default);
-				ASSERT_EQUAL(dep_ctor->type.getKind(), compiler::tsh::Kind::Class);
+				const auto dep_ctor = getSymRef(deps[0])->getGeneratedDataOpt<Constructor>();
+				ASSERT_TRUE(dep_ctor.has_value());
+				ASSERT_EQUAL(dep_ctor.value()->kind, Constructor::Kind::Default);
+				ASSERT_EQUAL(dep_ctor.value()->type.getKind(), compiler::tsh::Kind::Class);
 			}
 
 			// ArrayHolder ctor should call a ctor of static array field, which calls a ctor of the
 			// inner element.
 			{
-				auto        arr_holder_st = get_class_type(arr_holder_sym);
+				auto        arr_holder_vt = get_class_type(arr_holder_sym);
 				const auto& expr
-					= ctx.query<QueryDefaultInitializerExpr>(arr_holder_st)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(arr_holder_vt)->valueOrThrow();
 
 				auto call     = dynamic_cast<const CallExpr*>(expr.get());
 				auto ctor_sym = getIdentifierExprSymID(call->callee.ref()).value();
@@ -294,9 +285,9 @@ private:
 
 				bool found_array_ctor = false;
 				for (auto d: deps) {
-					const auto* ctor = std::get_if<Constructor>(&getSymRef(d)->other);
-					if (ctor != nullptr && ctor->kind == Constructor::Kind::Default
-					    && ctor->type.getKind() == compiler::tsh::Kind::StaticArray)
+					const auto ctor = getSymRef(d)->getGeneratedDataOpt<Constructor>();
+					if (ctor.has_value() && ctor.value()->kind == Constructor::Kind::Default
+					    && ctor.value()->type.getKind() == compiler::tsh::Kind::StaticArray)
 						found_array_ctor = true;
 				}
 				ASSERT_TRUE(found_array_ctor);
@@ -305,9 +296,9 @@ private:
 			// TupleHolder ctor should call a ctor of the tuple field, which calls a ctor of the
 			// inner element.
 			{
-				auto        tup_holder_st = get_class_type(tup_holder_sym);
+				auto        tup_holder_vt = get_class_type(tup_holder_sym);
 				const auto& expr
-					= ctx.query<QueryDefaultInitializerExpr>(tup_holder_st)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(tup_holder_vt)->valueOrThrow();
 
 				auto call     = dynamic_cast<const CallExpr*>(expr.get());
 				auto ctor_sym = getIdentifierExprSymID(call->callee.ref()).value();
@@ -320,9 +311,9 @@ private:
 
 				bool found_tup_ctor = false;
 				for (auto d: deps) {
-					const auto* ctor = std::get_if<Constructor>(&getSymRef(d)->other);
-					if (ctor != nullptr && ctor->kind == Constructor::Kind::Default
-					    && ctor->type.getKind() == compiler::tsh::Kind::Tuple)
+					const auto ctor = getSymRef(d)->getGeneratedDataOpt<Constructor>();
+					if (ctor.has_value() && ctor.value()->kind == Constructor::Kind::Default
+					    && ctor.value()->type.getKind() == compiler::tsh::Kind::Tuple)
 						found_tup_ctor = true;
 				}
 				ASSERT_TRUE(found_tup_ctor);
@@ -331,8 +322,8 @@ private:
 			// `DeepStack` ctor should call a ctor of the `Nested` field, which calls a ctor of
 			// `WithInit`
 			{
-				auto        deep_st = get_class_type(deep_sym);
-				const auto& expr = ctx.query<QueryDefaultInitializerExpr>(deep_st)->valueOrThrow();
+				auto        deep_vt = get_class_type(deep_sym);
+				const auto& expr = ctx.query<QueryDefaultInitializerExpr>(deep_vt)->valueOrThrow();
 
 				auto call     = dynamic_cast<const CallExpr*>(expr.get());
 				auto ctor_sym = getIdentifierExprSymID(call->callee.ref()).value();
@@ -347,9 +338,9 @@ private:
 			// a static array of trivially zero-initializable types which can be zero initialized,
 			// thus its zero-initializable.
 			{
-				auto        deep_trivial_st = get_class_type(deep_trivial_sym);
+				auto        deep_trivial_vt = get_class_type(deep_trivial_sym);
 				const auto& expr
-					= ctx.query<QueryDefaultInitializerExpr>(deep_trivial_st)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(deep_trivial_vt)->valueOrThrow();
 				ASSERT_TRUE(dynamic_cast<const DefaultValueExpr*>(expr.get()) != nullptr);
 			}
 
@@ -357,23 +348,26 @@ private:
 			// a tuple of trivially zero-initializable types which can be zero initialized,
 			// thus its zero-initializable.
 			{
-				auto        tup_trivial_st = get_class_type(tup_trivial_sym);
+				auto        tup_trivial_vt = get_class_type(tup_trivial_sym);
 				const auto& expr
-					= ctx.query<QueryDefaultInitializerExpr>(tup_trivial_st)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(tup_trivial_vt)->valueOrThrow();
 				ASSERT_TRUE(dynamic_cast<const DefaultValueExpr*>(expr.get()) != nullptr);
 			}
 		});
 	}
 
-	// The implicit prelude brings `core.builtins` symbols into scope of every non-stdlib module
+	// The implicit prelude brings `core.builtins` symbols into scope of every module
 	// without an explicit import. The `builtins` module has no import statements at all, yet an
 	// unqualified `builtin_output_i64` must resolve — that resolution is the prelude at work.
 	void testImplicitPrelude() {
 		auto module_id = compiler::driver::test_utils::getModuleIdFromPath("builtins");
 		auto scope     = getModuleScope(module_id);
 
-		auto result = query::entryPoint<compiler::helios::QueryLookupInScopeAndParents>(
-			{ scope, base::StrID("builtin_output_i64"), true }
+		auto result = query::entryPoint<compiler::helios::QueryLookupFromScope>(
+			{ .scope          = scope,
+		      .name           = base::StrID("builtin_output_i64"),
+		      .with_wildcards = true,
+		      .with_parents   = true }
 		);
 		assertFalse(
 			result->valueOrThrow().isEmpty(),
@@ -422,9 +416,9 @@ private:
 				if (!takes_slice && name != base::StrID("slice_from_ptr_len")) continue;
 
 				// `ptr_from_slice` takes the slice, `slice_from_ptr_len` returns it.
-				const auto slice_st   = takes_slice ? fun->declaration->parameters.at(0).type
+				const auto slice_vt   = takes_slice ? fun->declaration->parameters.at(0).type
 				                                    : fun->declaration->return_type;
-				const auto slice_type = slice_st.getType().as<compiler::tsh::SliceAbstractType>();
+				const auto slice_type = slice_vt.getType().as<compiler::tsh::SliceAbstractType>();
 				baked_element_types[name].push_back(slice_type.getElementType().getType());
 			}
 
@@ -466,18 +460,18 @@ private:
 				"String should not be trivially destructible: it defines one to free its buffer."
 			);
 
-			const auto string_st = st(string_type);
+			const auto string_vt = vt(string_type);
 
 			assertTrue(
-				string_st.isDefaultConstructible(ctx), "String should be default constructible."
+				string_vt.isDefaultConstructible(ctx), "String should be default constructible."
 			);
 			assertTrue(
-				string_st.isTriviallyZeroInitializable(ctx),
+				string_vt.isTriviallyZeroInitializable(ctx),
 				"String should be trivially zero-initializable (the empty string is all-zero)."
 			);
-			assertTrue(string_st.isCopyable(ctx), "String should be copyable.");
+			assertTrue(string_vt.isCopyable(ctx), "String should be copyable.");
 			assertFalse(
-				string_st.isTriviallyCopyable(ctx),
+				string_vt.isTriviallyCopyable(ctx),
 				"String should not be trivially copyable: it has a user-defined `copy`."
 			);
 		});
@@ -552,6 +546,21 @@ private:
 		ASSERT_EQUAL(60, getConstValueAs<i64>("REF_ARRAY_SUM", root_scope));
 		ASSERT_EQUAL(20, getConstValueAs<i64>("ARRAY_ELEM", root_scope));
 		ASSERT_EQUAL(30, getConstValueAs<i64>("ARRAY_ELEM_OF_CALL", root_scope));
+
+		// Casts to and from `char`, which behaves as an unsigned 8-bit integer.
+		ASSERT_EQUAL(',', getConstValueAs<char>("CHAR_FROM_U8", root_scope));
+		ASSERT_EQUAL('A', getConstValueAs<char>("CHAR_FROM_F64", root_scope));
+		ASSERT_EQUAL(',', getConstValueAs<char>("CHAR_WRAPPED", root_scope));
+		ASSERT_EQUAL('\xFF', getConstValueAs<char>("CHAR_NEGATIVE", root_scope));
+		ASSERT_EQUAL(200, getConstValueAs<i64>("CHAR_TO_I64", root_scope));
+		ASSERT_EQUAL(65.0f, getConstValueAs<f32>("CHAR_TO_F32", root_scope));
+
+		// A `bool` source is read as 0 or 1. A cast to `bool` is a check against zero.
+		ASSERT_EQUAL(1, getConstValueAs<i64>("BOOL_TO_I64", root_scope));
+		ASSERT_EQUAL(0, getConstValueAs<i32>("BOOL_TO_I32", root_scope));
+		ASSERT_EQUAL(true, getConstValueAs<bool>("I64_TO_BOOL", root_scope));
+		ASSERT_EQUAL(false, getConstValueAs<bool>("F64_TO_BOOL", root_scope));
+		ASSERT_EQUAL(true, getConstValueAs<bool>("CHAR_TO_BOOL", root_scope));
 	}
 
 	/**
@@ -644,7 +653,7 @@ private:
 			const auto char_type       = compiler::tsh::getCharType();
 			const auto str_type        = getStringTypeNoContext();
 			const auto i64_type        = getIntegralTypeNoContext(64, Signed);
-			const auto char_slice_type = getSliceTypeNoContext(st(char_type));
+			const auto char_slice_type = getSliceTypeNoContext(vt(char_type));
 
 			auto fun_body_scope = getFunctionBodyScope(fun_sym);
 
@@ -969,8 +978,8 @@ private:
 
 		auto i32_type
 			= getIntegralTypeNoContext(32, compiler::tsh::IntegralAbstractType::Signedness::Signed);
-		auto ref_i32 = st(i32_type).withReferenceKind(compiler::tsh::ReferenceKind::Ref);
-		auto box_i32 = st(i32_type).withReferenceKind(compiler::tsh::ReferenceKind::Box);
+		auto ref_i32 = vt(i32_type).toRef(compiler::tsh::ViewAccess::ReadOnly);
+		auto box_i32 = vt(i32_type).toBox();
 
 		auto get_var_stmt = [&](usize index) -> const VariableStmt& {
 			auto* var_stmt = dynamic_cast<const VariableStmt*>(body.statements[index].get());
@@ -1054,9 +1063,9 @@ private:
 			};
 
 			auto assert_generated_copy = [&](const Expr* expr) {
-				const auto* ctor = std::get_if<Constructor>(&getSymRef(callee_of(expr))->other);
-				ASSERT_TRUE(ctor != nullptr);
-				ASSERT_EQUAL(ctor->kind, Constructor::Kind::Copy);
+				const auto ctor = getSymRef(callee_of(expr))->getGeneratedDataOpt<Constructor>();
+				ASSERT_TRUE(ctor.has_value());
+				ASSERT_EQUAL(ctor.value()->kind, Constructor::Kind::Copy);
 			};
 
 			// For a trivially-copyable class, the copy constructor copies each field with byte
@@ -1066,11 +1075,10 @@ private:
 				const auto& cctor
 					= ctx.query<QueryDefaultCopyConstructor>(trivial_type)->valueOrThrow();
 
-				// `(const ref Trivial) -> Trivial`.
+				// `(ref Trivial) -> Trivial`.
 				ASSERT_EQUAL_PRINT(1, cctor.declaration->parameters.size());
 				const auto param_type = cctor.declaration->parameters.at(0).type;
 				ASSERT_EQUAL(compiler::tsh::ReferenceKind::Ref, param_type.getRefKind());
-				ASSERT_EQUAL(compiler::tsh::Mutability::Immutable, param_type.getMutability());
 				ASSERT_EQUAL(trivial_type, param_type.getType());
 				ASSERT_EQUAL(trivial_type, cctor.declaration->return_type.getType());
 
@@ -1104,9 +1112,9 @@ private:
 				auto i32_type = compiler::tsh::getIntegralType(
 					ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
 				);
-				auto has_box_st = st(get_class_type(has_box_sym));
+				auto has_box_vt = vt(get_class_type(has_box_sym));
 				auto tuple_type
-					= ctx.query<compiler::tsh::QueryTupleType>({ { st(i32_type), has_box_st } });
+					= ctx.query<compiler::tsh::QueryTupleType>({ { vt(i32_type), has_box_vt } });
 
 				const auto& cctor
 					= ctx.query<QueryDefaultCopyConstructor>(tuple_type)->valueOrThrow();
@@ -1174,13 +1182,17 @@ private:
 
 			// A field whose class defines a user copy constructor calls the user code, not a
 			// generated one.
-			ASSERT_MATCHES(getSymRef(callee_of(rhs_of("nested_user")))->other, ClassMemberSemantics);
+			ASSERT_TRUE(getSymRef(callee_of(rhs_of("nested_user")))->isPstImplemented());
+			ASSERT_TRUE(
+				getSymRef(callee_of(rhs_of("nested_user")))->maybe_type_member_data.has_value()
+			);
 
 			// `box UserCopied` - deep copy whose inner pointee copy runs the user constructor.
 			{
 				auto boxed = boxAllocArg(rhs_of("deep"));
 				ASSERT_TRUE(boxed != nullptr);
-				ASSERT_MATCHES(getSymRef(callee_of(boxed))->other, ClassMemberSemantics);
+				ASSERT_TRUE(getSymRef(callee_of(boxed))->isPstImplemented());
+				ASSERT_TRUE(getSymRef(callee_of(boxed))->maybe_type_member_data.has_value());
 			}
 
 			auto field_abstract_type = [&](std::string_view field_name) {
@@ -1251,16 +1263,15 @@ private:
 					ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
 				);
 				auto variant_type = ctx.query<compiler::tsh::QueryVariantType>({
-					{ st(i32_type), st(get_class_type(has_box_sym)) },
+					{ vt(i32_type), vt(get_class_type(has_box_sym)) },
 				});
 
 				const auto& cctor = dump_cctor("i32 | HasBox", variant_type);
 
-				// `(const ref V) -> V`.
+				// `(ref V) -> V`.
 				ASSERT_EQUAL_PRINT(1, cctor.declaration->parameters.size());
 				const auto param_type = cctor.declaration->parameters.at(0).type;
 				ASSERT_EQUAL(compiler::tsh::ReferenceKind::Ref, param_type.getRefKind());
-				ASSERT_EQUAL(compiler::tsh::Mutability::Immutable, param_type.getMutability());
 				ASSERT_EQUAL(variant_type, param_type.getType());
 				ASSERT_EQUAL(variant_type, cctor.declaration->return_type.getType());
 
@@ -1293,9 +1304,7 @@ private:
 					// bound with: a mutable reference to the alternative.
 					ASSERT_TRUE(match_case.constraint_type.has_value());
 					ASSERT_EQUAL(
-						alternatives.at(i)
-							.withReferenceKind(compiler::tsh::ReferenceKind::Ref)
-							.withMutability(compiler::tsh::Mutability::Mutable),
+						alternatives.at(i).toRef(compiler::tsh::ViewAccess::ReadOnly),
 						match_case.constraint_type.value()
 					);
 					ASSERT_TRUE(cloned->cases.at(i).constraint_type.has_value());
@@ -1348,8 +1357,8 @@ private:
 				if (call == nullptr) return false;
 				auto callee = getIdentifierExprSymID(call->callee.ref());
 				if (!callee.has_value()) return false;
-				const auto* method = std::get_if<Method>(&getSymRef(callee.value())->other);
-				return method != nullptr && method->kind == kind;
+				const auto method = getSymRef(callee.value())->getGeneratedDataOpt<Method>();
+				return method.has_value() && method.value()->kind == kind;
 			};
 
 			auto is_method_call = [&](const Stmt* stmt, Method::Kind kind) -> bool {
@@ -1384,7 +1393,6 @@ private:
 				ASSERT_EQUAL_PRINT(1, dtor.declaration->parameters.size());
 				const auto self_type = dtor.declaration->parameters.at(0).type;
 				ASSERT_EQUAL(compiler::tsh::ReferenceKind::Ref, self_type.getRefKind());
-				ASSERT_EQUAL(compiler::tsh::Mutability::Mutable, self_type.getMutability());
 				ASSERT_EQUAL(type, self_type.getType());
 				ASSERT_EQUAL(
 					compiler::tsh::Kind::Unit, dtor.declaration->return_type.getType().getKind()
@@ -1473,7 +1481,7 @@ private:
 					ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
 				);
 				const auto variant_type = ctx.query<compiler::tsh::QueryVariantType>({
-					{ st(i32_type), st(get_class_type(has_box_sym)) },
+					{ vt(i32_type), vt(get_class_type(has_box_sym)) },
 				});
 				ASSERT_TRUE(!variant_type.isTriviallyDestructible(ctx));
 
@@ -1497,10 +1505,9 @@ private:
 				// The payload is destroyed in place, so it is bound as a mutable reference.
 				ASSERT_TRUE(owning_case.constraint_type.has_value());
 				ASSERT_EQUAL(
-					variant_type.getUnderlyingTypes()
-						.at(0)
-						.withReferenceKind(compiler::tsh::ReferenceKind::Ref)
-						.withMutability(compiler::tsh::Mutability::Mutable),
+					variant_type.getUnderlyingTypes().at(0).toRef(
+						compiler::tsh::ViewAccess::ReadWrite
+					),
 					owning_case.constraint_type.value()
 				);
 				ASSERT_TRUE(
@@ -1648,20 +1655,20 @@ private:
 		ASSERT_TRUE(dynamic_cast<const CallExpr*>(stripImplicitMove(ca_init)) != nullptr);
 		ASSERT_EQUAL(
 			compiler::tsh::ReferenceKind::Direct,
-			ca_init->expression_type.getSymbolType().getRefKind()
+			ca_init->expression_type.getValueType().getRefKind()
 		);
 
 		// `copyof r` keeps the `ref`: the reference itself is copied, so there is no node.
 		const auto* cr_init = init_of(2);
 		ASSERT_TRUE(dynamic_cast<const IdentifierExpr*>(cr_init) != nullptr);
 		ASSERT_EQUAL(
-			compiler::tsh::ReferenceKind::Ref, cr_init->expression_type.getSymbolType().getRefKind()
+			compiler::tsh::ReferenceKind::Ref, cr_init->expression_type.getValueType().getRefKind()
 		);
 
 		// `copyof bx` keeps the `box`: a fresh allocation holding a copy-constructed pointee.
 		const auto* cb_init = init_of(3);
 		ASSERT_EQUAL(
-			compiler::tsh::ReferenceKind::Box, cb_init->expression_type.getSymbolType().getRefKind()
+			compiler::tsh::ReferenceKind::Box, cb_init->expression_type.getValueType().getRefKind()
 		);
 		const auto* boxed = boxAllocArg(cb_init);
 		ASSERT_TRUE(boxed != nullptr);
@@ -1738,67 +1745,80 @@ private:
 		auto body_scope        = getFunctionBodyScope(test_pointers_sym);
 
 		auto i32_type = getIntegralTypeNoContext(32, Signed);
-		auto i32_st   = st(i32_type);
+		auto i32_vt   = vt(i32_type);
 
-		// Get all symbol types before entering query context
-		const auto p_type         = getSymbolTypeOf("p", body_scope);
-		const auto from_ref_type  = getSymbolTypeOf("from_ref", body_scope);
-		const auto from_addr_type = getSymbolTypeOf("from_addr", body_scope);
-		const auto from_box_type  = getSymbolTypeOf("from_box", body_scope);
-		const auto c_type         = getSymbolTypeOf("c", body_scope);
-		const auto m_type         = getSymbolTypeOf("m", body_scope);
-		const auto pp_type        = getSymbolTypeOf("pp", body_scope);
-		const auto inner_type     = getSymbolTypeOf("inner", body_scope);
-		const auto deref_val_type = getSymbolTypeOf("deref_val", body_scope);
-		const auto sum_type       = getSymbolTypeOf("sum", body_scope);
-		const auto c_elem_type    = getSymbolTypeOf("c_elem", body_scope);
+		// Get all ValueTypes before entering query context
+		const auto p_type         = getValueTypeOf("p", body_scope);
+		const auto from_ref_type  = getValueTypeOf("from_ref", body_scope);
+		const auto from_addr_type = getValueTypeOf("from_addr", body_scope);
+		const auto from_box_type  = getValueTypeOf("from_box", body_scope);
+		const auto c_type         = getValueTypeOf("c", body_scope);
+		const auto m_type         = getValueTypeOf("m", body_scope);
+		const auto pp_type        = getValueTypeOf("pp", body_scope);
+		const auto inner_type     = getValueTypeOf("inner", body_scope);
+		const auto deref_val_type = getValueTypeOf("deref_val", body_scope);
+		const auto sum_type       = getValueTypeOf("sum", body_scope);
+		const auto c_elem_type    = getValueTypeOf("c_elem", body_scope);
 
-		const auto pof_direct_type = getSymbolTypeOf("pof_direct", body_scope);
-		const auto pof_box_type    = getSymbolTypeOf("pof_box", body_scope);
-		const auto pof_ref_type    = getSymbolTypeOf("pof_ref", body_scope);
-		const auto pof_elem_type   = getSymbolTypeOf("pof_elem", body_scope);
+		const auto pof_direct_type = getValueTypeOf("pof_direct", body_scope);
+		const auto pof_box_type    = getValueTypeOf("pof_box", body_scope);
+		const auto pof_ref_type    = getValueTypeOf("pof_ref", body_scope);
+		const auto pof_elem_type   = getValueTypeOf("pof_elem", body_scope);
 
 		query::utils::withContextDo([&](query::Context& ctx) {
-			const auto ptr_i32     = ctx.query<compiler::tsh::QueryPointerType>({ i32_st });
-			const auto ptr_ptr_i32 = ctx.query<compiler::tsh::QueryPointerType>({ st(ptr_i32) });
-			const auto manyptr_i32 = ctx.query<compiler::tsh::QueryManyPointerType>({ i32_st });
-			const auto cptr_i32    = ctx.query<compiler::tsh::QueryCPointerType>({ i32_st });
+			const auto ptr_i32 = ctx.query<compiler::tsh::QueryPointerType>(
+				{ .pointee = i32_vt, .access = compiler::tsh::ViewAccess::ReadOnly }
+			);
+			const auto ptr_ptr_i32 = ctx.query<compiler::tsh::QueryPointerType>(
+				{ .pointee = vt(ptr_i32), .access = compiler::tsh::ViewAccess::ReadOnly }
+			);
+			const auto manyptr_i32 = ctx.query<compiler::tsh::QueryManyPointerType>(
+				{ .pointee = i32_vt, .access = compiler::tsh::ViewAccess::ReadOnly }
+			);
+			const auto cptr_i32 = ctx.query<compiler::tsh::QueryCPointerType>(
+				{ .pointee = i32_vt, .access = compiler::tsh::ViewAccess::ReadOnly }
+			);
 
-			const auto ptr_i32_st     = st(ptr_i32);
-			const auto ptr_ptr_i32_st = st(ptr_ptr_i32);
-			const auto manyptr_i32_st = st(manyptr_i32);
-			const auto cptr_i32_st    = st(cptr_i32);
+			const auto ptr_i32_vt     = vt(ptr_i32);
+			const auto ptr_ptr_i32_vt = vt(ptr_ptr_i32);
+			const auto manyptr_i32_vt = vt(manyptr_i32);
+			const auto cptr_i32_vt    = vt(cptr_i32);
 
-			ASSERT_EQUAL(ptr_i32_st, p_type);
-			ASSERT_EQUAL(ptr_i32_st, from_ref_type);
-			ASSERT_EQUAL(ptr_i32_st, from_addr_type);
-			ASSERT_EQUAL(ptr_i32_st, from_box_type);
-			ASSERT_EQUAL(cptr_i32_st, c_type);
-			ASSERT_EQUAL(manyptr_i32_st, m_type);
-			ASSERT_EQUAL(ptr_ptr_i32_st, pp_type);
-			ASSERT_EQUAL(ptr_i32_st, inner_type);
-			ASSERT_EQUAL(i32_st, deref_val_type);
-			ASSERT_EQUAL(i32_st, sum_type);
-			ASSERT_EQUAL(i32_st, c_elem_type);
+			ASSERT_EQUAL(ptr_i32_vt, p_type);
+			ASSERT_EQUAL(ptr_i32_vt, from_ref_type);
+			ASSERT_EQUAL(ptr_i32_vt, from_addr_type);
+			ASSERT_EQUAL(ptr_i32_vt, from_box_type);
+			ASSERT_EQUAL(cptr_i32_vt, c_type);
+			ASSERT_EQUAL(manyptr_i32_vt, m_type);
+			ASSERT_EQUAL(ptr_ptr_i32_vt, pp_type);
+			ASSERT_EQUAL(ptr_i32_vt, inner_type);
+			ASSERT_EQUAL(i32_vt, deref_val_type);
+			ASSERT_EQUAL(i32_vt, sum_type);
+			ASSERT_EQUAL(i32_vt, c_elem_type);
 
-			// `ptrof x` is `ptr S` for the whole symbol type `S` of `x`: unlike `&x`, a `box`/`ref`
+			// `ptrof x` is `ptr S` for the whole ValueType `S` of `x`: unlike `&x`, a `box`/`ref`
 			// operand is not collapsed, the pointer addresses the box/reference itself.
 			using compiler::tsh::ReferenceKind;
-			ASSERT_EQUAL(ptr_i32_st, pof_direct_type);
+			using compiler::tsh::ViewAccess;
 			ASSERT_EQUAL(
-				st(ctx.query<compiler::tsh::QueryPointerType>(
-					{ i32_st.withReferenceKind(ReferenceKind::Box) }
-				)),
+				vt(ctx.query<compiler::tsh::QueryPointerType>({ .pointee = i32_vt,
+			                                                    .access = ViewAccess::ReadWrite })),
+				pof_direct_type
+			);
+			ASSERT_EQUAL(
+				vt(ctx.query<compiler::tsh::QueryPointerType>({ .pointee = i32_vt.toBox(),
+			                                                    .access = ViewAccess::ReadWrite })),
 				pof_box_type
 			);
 			ASSERT_EQUAL(
-				st(ctx.query<compiler::tsh::QueryPointerType>(
-					{ i32_st.withReferenceKind(ReferenceKind::Ref) }
-				)),
+				vt(ctx.query<compiler::tsh::QueryPointerType>({ .pointee
+			                                                    = i32_vt.toRef(ViewAccess::ReadOnly),
+			                                                    .access = ViewAccess::ReadWrite })),
 				pof_ref_type
 			);
-			// Indexing a `manyptr i32` gives an `i32` place, so its address is a plain `ptr i32`.
-			ASSERT_EQUAL(ptr_i32_st, pof_elem_type);
+			// Indexing a `manyptr i32` gives an `i32` place that may only be read through it, so
+			// its address is a plain `ptr i32`.
+			ASSERT_EQUAL(ptr_i32_vt, pof_elem_type);
 		});
 
 		auto& function = hout.functions.at(0);
@@ -1849,14 +1869,14 @@ private:
 			ASSERT_EQUAL(
 				compiler::tsh::Kind::CPointer, index_ptr->base->expression_type.getType().getKind()
 			);
-			ASSERT_EQUAL(i32_st, index_ptr->expression_type.getSymbolType().withMutability(Mutable));
+			ASSERT_EQUAL(i32_vt, index_ptr->expression_type.getValueType());
 		}
 
 		{
 			auto expr_ptr  = get_var_init_expr(base::StrID("deref_val"));
 			auto deref_ptr = dynamic_cast<const compiler::helios::code::DerefExpr*>(expr_ptr.get());
 			ASSERT_TRUE(deref_ptr != nullptr);
-			ASSERT_EQUAL(i32_st, deref_ptr->expression_type.getSymbolType().withMutability(Mutable));
+			ASSERT_EQUAL(i32_vt, deref_ptr->expression_type.getValueType());
 		}
 
 		{
@@ -1867,7 +1887,7 @@ private:
 			auto deref_lhs
 				= dynamic_cast<const compiler::helios::code::DerefExpr*>(bin_ptr->lhs.get());
 			ASSERT_TRUE(deref_lhs != nullptr);
-			ASSERT_EQUAL(i32_st, deref_lhs->expression_type.getSymbolType().withMutability(Mutable));
+			ASSERT_EQUAL(i32_vt, deref_lhs->expression_type.getValueType());
 		}
 
 		{
@@ -1922,6 +1942,7 @@ private:
 			//    read back as a box), not returned as-is.
 			const auto boxed_field = ctx.query<helios::QueryTypeOfSymbol>(holder_var)
 			                             ->valueOrThrow()
+			                             .getValueType()
 			                             .getType()
 			                             .getInterface(ctx)
 			                             ->getElementsWithName(base::StrID("boxed"))
@@ -1929,7 +1950,7 @@ private:
 			                             .getSymbol();
 			const auto box_copy = s.copyValue(s.access(s.ident(holder_var), boxed_field));
 			ASSERT_EQUAL(
-				box_copy->expression_type.getSymbolType().getRefKind(), tsh::ReferenceKind::Box
+				box_copy->expression_type.getValueType().getRefKind(), tsh::ReferenceKind::Box
 			);
 			ASSERT_TRUE(boxAllocArg(box_copy.get()) != nullptr);
 		});
@@ -1965,7 +1986,7 @@ private:
 		ASSERT_EQUAL(optional_type.getKind(), compiler::tsh::Kind::Variant);
 		const auto optional_variant = compiler::tsh::VariantAbstractType(optional_type);
 		ASSERT_TRUE(optional_variant.representsOptionalType());
-		ASSERT_EQUAL(optional_variant.getOptionalValueType(), st(i64_type));
+		ASSERT_EQUAL(optional_variant.getOptionalValueType(), vt(i64_type));
 
 		ASSERT_EQUAL(variant_type.getKind(), compiler::tsh::Kind::Variant);
 		ASSERT_TRUE(not compiler::tsh::VariantAbstractType(variant_type).representsOptionalType());

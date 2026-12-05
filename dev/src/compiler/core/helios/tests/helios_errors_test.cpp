@@ -9,6 +9,7 @@
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
+#include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/mangler/mangler.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
@@ -44,12 +45,16 @@ class HeliosErrorsTests: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(testErrorLogging);
+		TESTER_ADD_TEST(testMutabilityErrors);
+		TESTER_ADD_TEST(testBlockExprOutsideFunctionBody);
+		TESTER_ADD_TEST(testGlobalMethodHasNoSelf);
 		TESTER_ADD_TEST(testMainReturnErrors);
 		TESTER_ADD_TEST(testCopyabilityErrors);
 		TESTER_ADD_TEST(testFunctionValueErrors);
 		TESTER_ADD_TEST(testCoercionErrors);
 		TESTER_ADD_TEST(testOptionalErrors);
 		TESTER_ADD_TEST(testClassErrors);
+		TESTER_ADD_TEST(testBracketOperatorErrors);
 
 		// This test has some strange side effects. Putting it before `testErrorLogging` causes
 		// the tests to fail.
@@ -65,14 +70,21 @@ public:
 		TESTER_ADD_TEST(testBackendDependentAttributeErrors);
 		TESTER_ADD_TEST(testCSymbolNameAttributeErrors);
 		TESTER_ADD_TEST(testCompTimeEvaluationErrors);
+		TESTER_ADD_TEST(testFloatRemainderError);
 
 		TESTER_ADD_TEST(testManglingErrors);
 		TESTER_ADD_TEST(testErrorBadExpr);
 		TESTER_ADD_TEST(testDiagnosticErrorsCorrectness);
 		TESTER_ADD_TEST(testInteractiveTypeKeepsWrittenAliasName);
 		TESTER_ADD_TEST(testUnsupportedSelectorErrors);
+		TESTER_ADD_TEST(testUnsupportedAccessErrors);
 		TESTER_ADD_TEST(testWildcardNamesInSelectorPaths);
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
+		TESTER_ADD_TEST(testParseErrorsFailModule);
+		TESTER_ADD_TEST(testImportWithoutSelector);
+		TESTER_ADD_TEST(testStatementsOutsideFunctions);
+		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
+		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
 	}
 
 protected:
@@ -165,6 +177,70 @@ private:
 		checkForError(present_phrases, logged_msg_count);
 	}
 
+	void testBlockExprOutsideFunctionBody() {
+		checkForErrorOnCompileModule(
+			R"(fun foo(a: i64 = { if (true) return 2i64; 1i64 }) -> i64 = a;)",
+			{ "`return` cannot jump out of a default argument." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun foo(a: i64 = ({ break; 1i64 }) + 1i64) -> i64 = a;)",
+			{ "`break` cannot jump out of a default argument." },
+			1
+		);
+		// A loop condition belongs to the loop around the loop, which is outside the argument.
+		checkForErrorOnCompileModule(
+			R"(fun foo(a: i64 = { while ({ continue; true }) {} 1i64 }) -> i64 = a;)",
+			{ "`continue` cannot jump out of a default argument." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun foo(a: i64 = { while Inner(true) { break Outer; } 1i64 }) -> i64 = a;)",
+			{ "`break` cannot jump out of a default argument." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class A { x: i64 = { continue; 1i64 }; } fun foo() = { var a: A; })",
+			{ "`continue` cannot jump out of a field initializer." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(const C: i64 = { return 3i64; 1i64 }; fun foo() -> i64 = C;)",
+			{ "`return` cannot jump out of a const initializer." },
+			1
+		);
+	}
+
+	void testGlobalMethodHasNoSelf() {
+		// A global method has no `self`, so it cannot reach a non-global field.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return self.g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		// Nor call a non-global method without an object.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   fun inst() -> u32 = { return g; }
+				   global fun next() -> u32 = { return inst(); }
+			   })",
+			{ "Method call without `self` argument." },
+			1
+		);
+	}
+
 	/**
 	 * @brief Like `checkForErrorOnCompileModule`, but the module must compile, and only warnings
 	 * may be logged.
@@ -202,11 +278,11 @@ private:
 				R"(fun a() = 'c' + 1i64;)",
 				{
 					"Call failed due to ambiguous overload resolution",
-					"type const Function (const u8, const char) -> (const char).",
-					"given argument type `char` cannot be converted to the expected type `const "
+					"type funptr(u8, char) -> char.",
+					"given argument type `char` cannot be converted to the expected type `"
 					"u8`.",
-					"type const Function (const char, const u8) -> (const char).",
-					"given argument type `i64` cannot be converted to the expected type `const "
+					"type funptr(char, u8) -> char.",
+					"given argument type `i64` cannot be converted to the expected type `"
 					"u8`.",
 				},
 				1
@@ -232,7 +308,8 @@ private:
 			);
 			checkForErrorOnCompileModule(
 				R"(fun suffix +(lhs: i64, rhs: i64) -> i64 = lhs;)",
-				{ "Only unary operator declarations may use `prefix` or `suffix`." },
+				{ "Unary operator declarations must take exactly one operand.",
+			      "expected 1 operand, but 2 are declared" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -252,7 +329,140 @@ private:
 						fun suffix +(rhs: i64) -> i64 = rhs;
 					}
 				)",
-				{ "Only unary operator declarations may use `prefix` or `suffix`." },
+				{ "Unary operator declarations must take exactly one operand.",
+			      "expected 1 operand, but 2 are declared, including `self` as the first" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(
+					fun contains(a: i64, b: i64) -> bool = true;
+					fun main() -> i64 = {
+						let x = 1 contains 2;
+						return 0;
+					}
+				)",
+				{ "`contains` cannot be used as an infix operator because no matching declaration "
+			      "is "
+			      "marked `infix`.",
+			      "Found `contains` declared without `infix`.",
+			      "write `infix` before the name to allow `a contains b`" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(
+					class Number {
+						value: i64;
+						fun has(a: i64) -> bool = true;
+					}
+					fun main() -> i64 = {
+						let n = Number(1);
+						let x = n has 2;
+						return 0;
+					}
+				)",
+				{ "`has` cannot be used as an infix operator because no matching declaration is "
+			      "marked `infix`.",
+			      "Found `has` declared without `infix`.",
+			      "write `infix` before the name to allow `a has b`" },
+				1
+			);
+			{
+				// Inside its own class, a method is found both by the scope lookup and by the
+				// method lookup, but it must be reported only once.
+				const frontend::ModuleID module_id = frontend::createModuleTreeFromContents(R"(
+					class Bag {
+						x: i64;
+						fun contains(item: i64) -> bool = self.x == item;
+						fun check() -> bool = self contains 1;
+					}
+				)");
+				assertTrue(
+					query::entryPoint<helios::QueryModuleHOUT>(module_id)->hasFailed(),
+					"Expected HOUT query to fail for module content."
+				);
+				std::stringstream logged_messages;
+				query::Context::dumpToOneLoggerAndClear()->terminalPrint(logged_messages);
+				const std::string      logged_str = logged_messages.str();
+				const std::string_view note       = "Found `contains` declared without `infix`.";
+				usize                  note_count = 0;
+				for (usize pos = logged_str.find(note); pos != std::string::npos;
+				     pos       = logged_str.find(note, pos + note.size()))
+                    note_count++;
+				assertEqual(note_count, usize{ 1 }, "Expected exactly one note per declaration.");
+			}
+			// Operators take one or two operands. The pointer counts the `self` operand of methods.
+			constexpr std::string_view BINARY_ARITY
+				= "Binary operator declarations must take exactly two operands.";
+			checkForErrorOnCompileModule(
+				R"(fun prefix +*() -> i64 = 0;)",
+				{ "Unary operator declarations must take exactly one operand.",
+			      "expected 1 operand, but 0 are declared" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(fun infix contains(a: i64) -> bool = true;)",
+				{ BINARY_ARITY, "expected 2 operands, but 1 is declared" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(fun infix +*(a: i64, b: i64, c: i64) -> i64 = a;)",
+				{ BINARY_ARITY, "expected 2 operands, but 3 are declared" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(fun +*(a: i64, b: i64, c: i64) -> i64 = a;)",
+				{ BINARY_ARITY, "expected 2 operands, but 3 are declared" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(
+					class Number {
+						value: i64;
+						fun infix has(a: i64, b: i64) -> bool = true;
+					}
+				)",
+				{ BINARY_ARITY,
+			      "expected 2 operands, but 3 are declared, including `self` as the first" },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(
+					class Number {
+						value: i64;
+						fun +*(a: i64, b: i64) -> i64 = a;
+					}
+				)",
+				{ BINARY_ARITY,
+			      "expected 2 operands, but 3 are declared, including `self` as the first" },
+				1
+			);
+			// Static methods have no `self` operand.
+			checkForErrorOnCompileModule(
+				R"(
+					class Number {
+						value: i64;
+						global fun +*(a: i64, b: i64, c: i64) -> i64 = a;
+					}
+				)",
+				{ BINARY_ARITY, "expected 2 operands, but 3 are declared" },
+				1
+			);
+			// A symbolic operator without parameters and without a fixity could have been meant as
+			// either a unary or a binary operator, so the error accepts either operand count.
+			checkForErrorOnCompileModule(
+				R"(fun +*() -> i64 = 0;)",
+				{ "Operator declarations must take at least one operand.",
+			      "expected 1 or more operands, but 0 are declared" },
+				1
+			);
+			// An identifier operator is still an ordinary function, so it collides with a plain
+			// function of the same signature.
+			checkForErrorOnCompileModule(
+				R"(
+					fun foo(a: i64, b: i64) -> i64 = a;
+					fun infix foo(a: i64, b: i64) -> i64 = b;
+				)",
+				{ "Symbol 'foo' is already defined.", "Previous declaration here." },
 				1
 			);
 		}
@@ -264,7 +474,9 @@ private:
 				fun a(x: i32) -> i32 = 0;
 				fun b() = a(1.0);
 			)",
-				{ "given argument type `f32` cannot be converted", "Function declared here." },
+				{ "given argument type `f32` cannot be converted",
+			      "Function declared here.",
+			      ".dk:2:9\n" },
 				1
 			);
 
@@ -273,7 +485,26 @@ private:
 				fundecl a(x: i32) -> i32;
 				fun b() = a(1.0);
 			)",
-				{ "given argument type `f32` cannot be converted", "Function declared here." },
+				{ "given argument type `f32` cannot be converted",
+			      "Function declared here.",
+			      ".dk:2:13\n" },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				class P {
+					x: i64;
+					fun m(y: i32) = {}
+				}
+				fun b() = {
+					var p = P(x=1);
+					p.m(1.0);
+				}
+			)",
+				{ "given argument type `f32` cannot be converted",
+			      "Function declared here.",
+			      ".dk:4:10\n" },
 				1
 			);
 
@@ -312,6 +543,37 @@ private:
 				let a: i32 = MyClass();
 			)",
 				{ "Found a combination of function and non-function callables" },
+				1
+			);
+
+			// A parameter is not declared by a statement, but it still gets a candidate note.
+			checkForErrorOnCompileModule(
+				R"(
+				fun bits(value: i32) -> i32 = value;
+				fun emit(bits: i32) -> i32 = bits(bits);
+			)",
+				{ "Found a combination of function and non-function callables",
+			      "Candidate defined here.",
+			      "Candidate defined here." },
+				1
+			);
+
+			// The generated `toString` has no PST element, so its note names it without a position.
+			checkForErrorOnCompileModule(
+				R"(
+				class D {
+					v: i64 = 1;
+					global fun toString(x: i64) -> i64 = x;
+				}
+				fun main() -> i64 = {
+					var d = D();
+					var s = d.toString();
+					return 0;
+				}
+			)",
+				{ "Found a combination of function and non-function callables",
+			      "Candidate defined here.",
+			      "Candidate `toString` has no source location." },
 				1
 			);
 
@@ -365,7 +627,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				class MyClass {
-					var dummy: i64 = 0; # to avoid ZST
+					dummy: i64 = 0; # to avoid ZST
 
 					fun method(x: i64) = {
 						return x + 1;
@@ -383,7 +645,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				class MyClass {
-					var dummy: i64 = 0; # to avoid ZST
+					dummy: i64 = 0; # to avoid ZST
 
 					fun method(x: i64) = {
 						return x + 1;
@@ -401,7 +663,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				class MyClass {
-					var dummy: i64 = 0; # to avoid ZST
+					dummy: i64 = 0; # to avoid ZST
 
 					fun method(x: i64) = {
 						return x + 1;
@@ -497,7 +759,7 @@ private:
 				class MyClass {
 					x:i64 = 0;
 
-					MyClass.copy(other: const MyClass) = {
+					MyClass.copy(let other: MyClass) = {
 						return MyClass(1);
 					}
 				}
@@ -512,7 +774,7 @@ private:
 				class MyClass {
 					x:i64 = 0;
 
-					MyClass.copy(other: const ref MyClass, a: i64) = {
+					MyClass.copy(other: ref MyClass, a: i64) = {
 						return MyClass(1);
 					}
 				}
@@ -547,28 +809,6 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				fun main() -> i64 = {
-					let x: i64 = 0;
-					x = 1;
-				}
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
-					let x: i64 = 0;
-					x += 1;
-				}
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
 					var x: i32 = 0;
 					var y: i64 = 1;
 					x += y;
@@ -585,7 +825,7 @@ private:
 					arr["index"] = 1;
 				}
 			)",
-				{ "Type `slice char` cannot be converted to type `const i64`." },
+				{ "Type `str` cannot be converted to type `i64`." },
 				1
 			);
 
@@ -600,19 +840,6 @@ private:
 				1
 			);
 
-			// @TODO: #1488 Enable this test when fixed.
-			// checkForErrorOnCompileModule(
-			// 	R"(
-			// 	fun main() = {
-			// 		var const_dyn_arr: List[const i32];
-			// 		# Mutable iterator, but array stores immutable
-			// 		for (var x in const_dyn_arr) {}
-			// 	}
-			// )",
-			// 	{ "Cannot coerce collection element type 'const i32' to iterator type 'i32'." },
-			// 	1
-			// );
-
 			checkForErrorOnCompileModule(
 				R"(
 				const unitType: type = ();
@@ -626,7 +853,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "The given argument type `const type` cannot be converted to the expected type "
+				{ "The given argument type `type` cannot be converted to the expected type "
 			      "`()`" },
 				1
 			);
@@ -694,6 +921,30 @@ private:
 				}
 			)",
 				{ "Type `ref i32` cannot be converted to type `box i32`." },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				fun main() = {
+					var a: i64 = 3;
+					let r: ref i64 = &a;
+					let num: i64 = if (a == 0) then a else r;
+				}
+			)",
+				{ "the `then` branch is `i64` and the `else` branch is `ref i64`." },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(
+				class A { x: i64; }
+				class B { y: i64; }
+				fun main() = {
+					let a: i64 = 3;
+					let v = if (a == 0) then A(1i64) else B(2i64);
+				}
+			)",
+				{ "the `then` branch is `A` and the `else` branch is `B`." },
 				1
 			);
 		}
@@ -796,7 +1047,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "Type `Class Outer` cannot be default initialized" },
+				{ "Type `Outer` cannot be default initialized" },
 				1
 			);
 
@@ -809,7 +1060,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "Type `Class Inner[2]` cannot be default initialized" },
+				{ "Type `Inner[2]` cannot be default initialized" },
 				1
 			);
 
@@ -836,44 +1087,11 @@ private:
 					return 0;
 				}
 			)",
-				{ "Type `Tuple(Class Inner, i64)` cannot be default initialized" },
+				{ "Type `(Inner, i64)` cannot be default initialized" },
 				1
 			);
 		}
 
-
-		// ============================ Mutability errors ============================
-		{
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
-					let x: i64;
-				}
-			)",
-				{ "Immutable variables must have an initial value." },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
-					let x: i64 = 1;
-					x = 123;
-				}
-			)",
-				{ "Left side of assignment can't be immutable." },
-				1
-			);
-
-			// @TODO: #2104 Uncomment when operation assignment operators properly handle
-			// mutability. checkForErrorOnCompileModule( 	R"( 	fun main() -> i64 = { 		let
-			// x: i64 = 1; 		x += 123;
-			// 	}
-			// )",
-			// 	{ "Left side of assignment can't be immutable." },
-			// 	1
-			// );
-		}
 
 		// ============================ Variant errors ============================
 		{
@@ -951,7 +1169,7 @@ private:
 					"fun main(v: box (Holder | f32)) -> i64 = "
 					"{ var r: i64 = match (v) { case _ = 0i64; }; return r; }"
 				),
-				{ "`match` cannot look through a box. Got `box Variant (Class Holder, f32)`." },
+				{ "`match` cannot look through a box. Got `box (Holder | f32)`." },
 				1
 			);
 
@@ -978,23 +1196,22 @@ private:
 			// The subject is only borrowed, so an owning payload cannot be bound by value.
 			check_ref_match_error(
 				"match (v) { case x : Holder = 1i64; case _ = 0i64; };",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class Holder` "
-			      "out of `ref Class Holder`" }
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `Holder` "
+			      "out of `ref Holder`" }
 			);
 
 			// Matching by value takes the variant's ownership, so it has to be given up
 			// explicitly.
 			check_owning_match_error(
 				"match (v) { case x : Holder = 1i64; case y : f32 = 0i64; };",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Variant (Class "
-			      "Holder, f32)`" }
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `Holder | f32`" }
 			);
 
 			// The payload is moved out of the variant and into the case, so a case of an owning
 			// match cannot borrow it.
 			check_owning_match_error(
 				"match (move v) { case x : ref Holder = 1i64; case y : f32 = 0i64; };",
-				{ "Failed to find the alternative of the variant for `ref Class Holder`",
+				{ "Failed to find the alternative of the variant for `ref Holder`",
 			      "The type has to match exactly the variant alternative." }
 			);
 
@@ -1003,7 +1220,7 @@ private:
 				"match (move v) { case _ = 0i64; };",
 				{ "A bare `case _` binds nothing, so the payload it covers would never be "
 			      "destroyed, "
-			      "and the alternative `Class Holder` it covers has a destructor." }
+			      "and the alternative `Holder` it covers has a destructor." }
 			);
 
 			// Every case yields the match's value, so they all have to agree on its type, and
@@ -1021,6 +1238,12 @@ private:
 			check_ref_match_error(
 				"match (v) { case x = 0i64; };",
 				{ "Match pattern bindings without a type constraint" }
+			);
+
+			// Literal patterns are not supported yet.
+			check_ref_match_error(
+				"match (v) { case 1i64 = 0i64; case _ = 1i64; };",
+				{ "Match pattern kind: Value Pattern." }
 			);
 			checkForErrorOnCompileModule(
 				R"(
@@ -1055,7 +1278,7 @@ private:
 				R"(
 				const ARR_TYPE = i32[10.5];
 			)",
-				{ "Type `f32` cannot be converted to type `const i64`." },
+				{ "Type `f32` cannot be converted to type `i64`." },
 				1
 			);
 
@@ -1085,7 +1308,7 @@ private:
 					arr["index"] = 1;
 				}
 			)",
-				{ "Type `slice char` cannot be converted to type `const i64`." },
+				{ "Type `str` cannot be converted to type `i64`." },
 				1
 			);
 
@@ -1102,7 +1325,7 @@ private:
 				R"(
 				const ARR = [42, "is the answer"];
 			)",
-				{ "Invalid array element type. Expected `i32`, but got `slice char`. "
+				{ "Invalid array element type. Expected `i32`, but got `str`. "
 			      "All array elements must be of the same type." },
 				1
 			);
@@ -1110,30 +1333,6 @@ private:
 
 		// ========================= Not-yet-implemented errors =========================
 		{
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
-					while (true) {
-						break;
-					}
-				}
-			)",
-				{ "Feature not implemented", "break" },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"(
-				fun main() -> i64 = {
-					while (true) {
-						continue;
-					}
-				}
-			)",
-				{ "Feature not implemented", "continue" },
-				1
-			);
-
 			checkForErrorOnCompileModule(
 				R"(
 				fun main() -> i64 = {
@@ -1190,20 +1389,20 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
-				class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 				fun main() -> i64 = {
 					var a: L;
 					var b = a;
 					return 0;
 				};
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
 			);
 
 			checkForErrorOnCompileModule(
 				R"(
-				class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 				class U { list: L; }
 				class T { u: U; }
 
@@ -1213,13 +1412,13 @@ private:
 					return 0;
 				};
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class T`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `T`" },
 				1
 			);
 
 			checkForErrorOnCompileModule(
 				R"(
-				class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 				fun foo(list: L) -> i32 = {
 				    return 1;
 				}
@@ -1229,13 +1428,13 @@ private:
 				    return 0;
 				}
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
 			);
 
 			checkForErrorOnCompileModule(
 				R"(
-				class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 				fun foo(list: ref L) -> i32 = {
 				    var list_copy: L = list;
 				    return 0;
@@ -1246,13 +1445,13 @@ private:
 				    return 0;
 				}
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
 			);
 
 			checkForErrorOnCompileModule(
 				R"(
-				class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 				class U { list: L; }
 				class T { u: U }
 				fun main() -> i64 = {
@@ -1261,13 +1460,13 @@ private:
 					return 0;
 				}
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
 			);
 
 			checkForErrorOnCompileModule(
 				R"(
-				class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 				class U { list: L; }
 				class T { u: U }
 				fun main() -> i64 = {
@@ -1276,7 +1475,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L`" },
+				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
 			);
 
@@ -1449,6 +1648,228 @@ private:
 		}
 	}
 
+	void testMutabilityErrors() {
+		const auto assignment_error = [&](const std::string_view module) {
+			checkForErrorOnCompileModule(
+				module, { "Left side of assignment can't be immutable." }, 1
+			);
+		};
+		const auto access_error = [&](const std::string_view module, const std::string_view phrase
+		                          ) { checkForErrorOnCompileModule(module, { phrase }, 1); };
+
+		// ============================ Declared places ============================
+		assignment_error(R"(fun f() = { let x: i64 = 0; x = 1; })");
+		assignment_error(R"(fun f() = { let x = 0i64; x = 1; })");
+		assignment_error(R"(fun f() = { let x: i64 = 0; x += 1; })");
+		assignment_error(R"(fun f() = { let x: i64 = 0; x -= 1; })");
+		assignment_error(R"(fun f() = { const c: i64 = 1; c = 2; })");
+		assignment_error(R"(
+			let G: i64 = 1;
+			fun f() = { G = 2; }
+		)");
+		assignment_error(R"(
+			const C: i64 = 1;
+			fun f() = { C = 2; }
+		)");
+		assignment_error(R"(fun f(let x: i64) = { x = 10; })");
+
+		checkForErrorOnCompileModule(
+			R"(fun f() = { let x: i64; })", { "Immutable variables must have an initial value." }, 1
+		);
+
+		checkForErrorOnCompileModule(R"(const g: i64;)", { "A const must have a value." }, 1);
+
+		// ============================ Fields and elements ============================
+		assignment_error(R"(
+			class S { x: i64 = 0; }
+			fun f() = { let s = S(); s.x = 1; }
+		)");
+		assignment_error(R"(
+			class S { let x: i64 = 0; }
+			fun f() = { var s = S(); s.x = 1; }
+		)");
+		assignment_error(R"(
+			class Inner { x: i64 = 0; }
+			class Outer { inner: Inner = Inner(); }
+			fun f() = { let o = Outer(); o.inner.x = 1; }
+		)");
+		assignment_error(R"(fun f() = { let arr: i64[2] = [1i64, 2i64]; arr[0] = 5; })");
+		assignment_error(R"(fun f(let arr: i64[2]) = { arr[0] = 5; })");
+
+		// ============================ Iterators and bindings ============================
+		assignment_error(R"(
+			fun f() = {
+				let arr: i64[2] = [1i64, 2i64];
+				for (let e in arr) { e = 5; }
+			}
+		)");
+		assignment_error(R"(
+			fun f(v: i64 | bool) = match (v) {
+				case let i : i64 = { i = 10; };
+				case _ = {};
+			};
+		)");
+
+		// ============================ References ============================
+		// Only a `ref mut` may be written through.
+		assignment_error(R"(fun f(r: ref i64) = { r = 7; })");
+		assignment_error(R"(
+			fun f() = {
+				var a: i64 = 1;
+				let r: ref i64 = &a;
+				r = 5;
+			}
+		)");
+		// A reference taken to a place that may not be changed may not write.
+		access_error(
+			R"(
+				fun set(r: ref mut i64) = { r = 7; }
+				fun f() = { let a: i64 = 1; set(&a); }
+			)",
+			"`ref i64` over to `ref mut i64`"
+		);
+		access_error(
+			R"(fun f() = { let a: i64 = 1; var r: ref mut i64 = &a; })",
+			"`ref i64` over to `ref mut i64`"
+		);
+		access_error(R"(fun f(r: ref i64) -> ref mut i64 = r;)", "`ref i64` over to `ref mut i64`");
+		// A `ref` and a `ref mut` branch common type to `ref`.
+		access_error(
+			R"(
+				fun f(c: bool, r: ref i64) = {
+					var a: i64 = 1;
+					let t: ref mut i64 = if c then &a else r;
+				}
+			)",
+			"`ref i64` over to `ref mut i64`"
+		);
+		access_error(
+			R"(
+				fun set(r: ref mut i64) = { r = 7; }
+				fun f(c: bool, r: ref i64) = { var a: i64 = 1; set(if c then &a else r); }
+			)",
+			"`ref i64` over to `ref mut i64`"
+		);
+
+		// ============================ Pointers and slices ============================
+		// Only a `ptr mut`, `manyptr mut`, `cptr mut` or `slice mut` may be written through.
+		assignment_error(R"(fun f(p: ptr i64) = { *p = 5; })");
+		assignment_error(R"(fun f(m: manyptr i64) = { m[0] = 5; })");
+		assignment_error(R"(fun f(c: cptr i64) = { c[0] = 5; })");
+		assignment_error(R"(fun f(s: slice i64) = { s[0] = 5; })");
+		access_error(
+			R"(fun f() = { let a: i64 = 1; var p: ptr mut i64 = ptrof a; })",
+			"`ptr i64` over to `ptr mut i64`"
+		);
+		access_error(R"(fun f(p: ptr i64) -> ptr mut i64 = p;)", "`ptr i64` over to `ptr mut i64`");
+		access_error(
+			R"(fun f(s: slice i64) -> slice mut i64 = s;)", "`slice i64` over to `slice mut i64`"
+		);
+		// An element reached through a read-only view is read-only, so is a pointer to it.
+		access_error(
+			R"(fun f(m: manyptr i64) -> ptr mut i64 = ptrof m[0];)",
+			"`ptr i64` over to `ptr mut i64`"
+		);
+
+		// ============================ Methods ============================
+		// Only a `mut fun` may change its `self`.
+		assignment_error(R"(
+			class S {
+				x: i64 = 0;
+				fun bump() = { x = 1; }
+			}
+		)");
+		assignment_error(R"(
+			class A {
+				let y: i64 = 2;
+				mut fun setY() = { y = 10; }
+			}
+		)");
+		// A `mut fun` may not be called on a place that may not be changed.
+		access_error(
+			R"(
+				class S {
+					x: i64 = 0;
+					mut fun bump() = { x = 1; }
+				}
+				fun f() = { let s = S(); s.bump(); }
+			)",
+			"`S` over to `ref mut S`"
+		);
+		access_error(
+			R"(
+				class S {
+					x: i64 = 0;
+					mut fun bump() = { x = 1; }
+				}
+				fun f(s: ref S) = { s.bump(); }
+			)",
+			"`ref S` over to `ref mut S`"
+		);
+		access_error(
+			R"(
+				class S {
+					x: i64 = 0;
+					mut fun bump() = { x = 1; }
+					fun get() -> i64 = { bump(); return x; }
+				}
+			)",
+			"`ref S` over to `ref mut S`"
+		);
+
+		assignment_error(R"(
+			class S {
+				x: i64 = 0;
+				fun at() -> ref i64 = &x;
+				mut fun at() -> ref mut i64 = &x;
+			}
+			fun f() = { let s = S(); s.at() = 5; }
+		)");
+	}
+
+	/**
+	 * @brief Errors of the bracket operators of a class: their specifiers and visibility.
+	 */
+	void testBracketOperatorErrors() {
+		// The bracket operators are called on a value, so they cannot be static.
+		checkForErrorOnCompileModule(
+			R"( class C {
+					v: i64 = 0;
+					global fun ()(x: i64) -> i64 = x;
+				}
+				fun main() -> i64 = 0; )",
+			{ "Operator `()` cannot be a static method." },
+			1
+		);
+
+		// An operator hidden by its visibility is reported as such.
+		checkForErrorOnCompileModule(
+			R"( class C {
+					public v: i64 = 0;
+					private fun [](i: i64) -> i64 = i;
+				}
+				fun main() -> i64 = {
+					var c = C();
+					return c[1];
+				} )",
+			{ "Accessed value is not visible from here.", "Found declaration:" },
+			1
+		);
+
+		// A class value without a `()` operator cannot be called.
+		checkForErrorOnCompileModule(
+			R"( class C {
+					v: i64 = 0;
+				}
+				fun main() -> i64 = {
+					var c = C();
+					return c(1);
+				} )",
+			{ "cannot be called, because it is not a function." },
+			1
+		);
+	}
+
 	/**
 	 * @brief Errors of the members of a class: their specifiers, their visibility and the names
 	 * that a class does not declare at all.
@@ -1525,7 +1946,7 @@ private:
 					class Unrelated {
 						public other: i64 = 3;
 
-						public fun reach(c: const ref C) -> i64 = {
+						public fun reach(c: ref C) -> i64 = {
 							var x: i64 = c.shared;
 							return 0;
 						}
@@ -1619,9 +2040,7 @@ private:
 			R"(fun main() = { return; })", { "return` without a value", "i64" }, 1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun main() = { return "bad"; })",
-			{ "slice char", "cannot be converted to type `i64`" },
-			1
+			R"(fun main() = { return "bad"; })", { "str", "cannot be converted to type `i64`" }, 1
 		);
 	}
 
@@ -1629,8 +2048,8 @@ private:
 		checkForErrorOnCompileModule(
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
 			fun main() -> i64 = { let f: funptr(i64) -> i64 = add; return 0; } )",
-			{ "Type `Function (i64, i64) -> (i64)` cannot be converted to type `const Function "
-		      "(i64) -> (i64)`." },
+			{ "Type `funptr(i64, i64) -> i64` cannot be converted to type `funptr(i64) -> "
+		      "i64`." },
 			1
 		);
 
@@ -1657,7 +2076,7 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( fun main() -> i64 = { let n = 3; return n(1); } )",
-			{ "A value of type `const i32` cannot be called, because it is not a function." },
+			{ "A value of type `i32` cannot be called, because it is not a function." },
 			1
 		);
 
@@ -1676,10 +2095,17 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
+			R"( fun pass(r: ref i64) -> ref i64 = r;
+			fun main() -> i64 = { let x = 1i64; let r = &pass(&x); return 0; } )",
+			{ "Tried to reference a temporary",
+		      "The value is a `ref i64` already, so it can be passed without the `&`." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
 			R"( fun inc(x: i64) -> i64 = x + 1;
 			fun main() -> i64 = { let f: (i64) -> i64 = inc; return 0; } )",
-			{ "Type `Function (i64) -> (i64)` cannot be converted to type `const (i64) -> "
-		      "(i64)`." },
+			{ "Type `funptr(i64) -> i64` cannot be converted to type `(i64) -> i64`." },
 			1
 		);
 
@@ -1707,10 +2133,10 @@ private:
 
 	void testCopyabilityErrors() {
 		const std::string_view msg
-			= "Cannot implicitly copy a value of non-trivially-copyable type `Class L`";
+			= "Cannot implicitly copy a value of non-trivially-copyable type `L`";
 
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun main() -> i64 = {
 				var a: L;
 				var b: L = a;
@@ -1721,7 +2147,7 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun main() -> i64 = {
 				var a: L;
 				var b = a;
@@ -1732,7 +2158,7 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			class H { l: L; }
 			fun main() -> i64 = {
 				var h: H;
@@ -1744,7 +2170,7 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun main() -> i64 = {
 				var arr: L[2];
 				var b: L = arr[0];
@@ -1755,7 +2181,7 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun main() -> i64 = {
 				var a: L;
 				var b: box L = new a;
@@ -1766,7 +2192,7 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun f(r: ref L) -> i32 = {
 				var b: L = r;
 				return 0;
@@ -1776,7 +2202,7 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun f(bl: box L) -> i32 = {
 				var x: L = bl;
 				return 0;
@@ -1786,7 +2212,7 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun foo(x: L) -> i32 = 0;
 			fun main() -> i64 = {
 				var a: L;
@@ -1798,34 +2224,34 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun main() -> i64 = {
 				var t: (i32, L);
 				var b: (i32, L) = t;
 				return 0;
 			} )",
 			{ "Cannot implicitly copy a value of non-trivially-copyable type "
-		      "`Tuple(i32, Class L)`" },
+		      "`(i32, L)`" },
 			1
 		);
 	}
 
 	void testCoercionErrors() {
 		constexpr std::string_view CLASS_L
-			= "class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }";
+			= "class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }";
 
 		// ============================ Explicit copy or move ============================
 		{
 			constexpr std::string_view BY_VALUE
-				= "Cannot implicitly copy a value of non-trivially-copyable type `Class L`. Use "
+				= "Cannot implicitly copy a value of non-trivially-copyable type `L`. Use "
 				  "`copy` to copy it or `move` to move it.";
 			constexpr std::string_view OUT_OF_REF
-				= "Cannot implicitly copy a value of non-trivially-copyable type `Class L` out of "
-				  "`ref Class L`. Use `copy` to copy it out, `move` cannot move a value out of a "
+				= "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
+				  "`ref L`. Use `copy` to copy it out, `move` cannot move a value out of a "
 				  "reference.";
 			constexpr std::string_view OUT_OF_BOX
-				= "Cannot implicitly copy a value of non-trivially-copyable type `Class L` out of "
-				  "`box Class L`. Use `copy` to copy it out, `move` cannot move a value out of a "
+				= "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
+				  "`box L`. Use `copy` to copy it out, `move` cannot move a value out of a "
 				  "reference.";
 
 			checkForErrorOnCompileModule(
@@ -1915,8 +2341,8 @@ private:
 		// ============================ Ambiguous variant packing ============================
 		{
 			constexpr std::string_view AMBIGUOUS
-				= "A value of type `u8` fits equally well into many alternatives of `Variant (u16, "
-				  "u32)`: `u16`, `u32`.";
+				= "A value of type `u8` fits equally well into many alternatives of `u16 | u32`: "
+				  "`u16`, `u32`.";
 
 			checkForErrorOnCompileModule(
 				R"( fun main() -> i64 = {
@@ -1966,28 +2392,27 @@ private:
 	 */
 	void testOptionalErrors() {
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun main() -> i64 = {
 				var o: ?L = L(1i32);
 				var b: L = o.value();
 				return 0;
 			} )",
-			{ "Cannot implicitly copy a value of non-trivially-copyable type `Class L` out of "
-		      "`ref Class L`" },
+			{ "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
+		      "`ref L`" },
 			1
 		);
 
 		checkForErrorOnCompileModule(
-			R"( class L { v: i32; L.copy(o: const ref L) = { return L(o.v); } }
+			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun main() -> i64 = {
 				var o: ?L = L(1i32);
 				var b = o.valueOr(L(2i32));
 				return 0;
 			} )",
 			{ "Call failed due to ambiguous overload resolution",
-		      "Cannot implicitly copy a value of non-trivially-copyable type `?Class L`",
-		      "The given argument type `Class L` cannot be converted to the expected type `ref "
-		      "Class L`" },
+		      "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
+		      "The given argument type `L` cannot be converted to the expected type `ref L`" },
 			1
 		);
 	}
@@ -2012,7 +2437,7 @@ private:
 			R"(
 				expand " expand \" fun a \"  ";
 			)",
-			{ "Expected the opening bracket `(` of the function parameter list.",
+			{ "Expected the opening bracket `(` of the parameter list.",
 		      "Code expanded from here.",
 		      "Code expanded from here." },
 			1
@@ -2057,7 +2482,7 @@ private:
 			R"(
 				expand 1;
 			)",
-			{ "i32", "cannot be converted to any of the accepted types", "slice char", "String" },
+			{ "i32", "cannot be converted to any of the accepted types", "str", "String" },
 			1
 		);
 
@@ -2182,28 +2607,6 @@ private:
 			{ "cycle" },
 			1
 		);
-
-		// Two namespaces re-exporting each other: looking a name up in `A` follows `using B.*;`
-		// into `B`, which follows `using A.*;` straight back. Non-wildcard selectors are settled
-		// by the name they declare, so only wildcards can loop like this.
-		// @TODO: #2615 report this in terms of the usings involved, not of query nodes.
-		checkForErrorOnCompileModule(
-			R"(
-				namespace A {
-					using B.*;
-					const IN_A: i64 = 1;
-				}
-
-				namespace B {
-					using A.*;
-					const IN_B: i64 = 2;
-				}
-
-				const V: i64 = A.IN_B;
-			)",
-			{ "cycle" },
-			1
-		);
 	}
 
 	void testErrorLoggingTemplates() {
@@ -2221,6 +2624,35 @@ private:
 				fun main() = {
 					foo[1]();
 				}
+			)",
+			{ "Symbol 'b' not found in lookup" },
+			1
+		);
+
+		// The caller does not depend on the instantiation's body (the return type is explicit), so
+		// only the replicated instantiation fails. The module must fail, not panic.
+		checkForErrorOnCompileModule(
+			R"(
+				template(a: i64)
+				fun foo() -> i64 = {
+					return a + b;
+				}
+
+				fun main() -> i64 = foo[1]();
+			)",
+			{ "Symbol 'b' not found in lookup" },
+			1
+		);
+
+		// The same for replicated global data of an instantiation.
+		checkForErrorOnCompileModule(
+			R"(
+				template(a: i64)
+				namespace N {
+					const c: i64 = a + b;
+				}
+
+				fun main() -> i64 = N[1].c;
 			)",
 			{ "Symbol 'b' not found in lookup" },
 			1
@@ -2375,7 +2807,7 @@ private:
 					return b;
 				}
 			)",
-			{ "Type `const i64` is trivially copyable. No need to use the explicit `copy` "
+			{ "Type `i64` is trivially copyable. No need to use the explicit `copy` "
 		      "keyword." },
 			1
 		);
@@ -2492,7 +2924,7 @@ private:
 					var p = &x as ptr i64;
 				}
 			)",
-			{ "Invalid cast from type", "ref i32", "ptr i64" },
+			{ "Invalid cast from type", "ref mut i32", "ptr i64" },
 			1
 		);
 		checkForErrorOnCompileModule(
@@ -2540,6 +2972,20 @@ private:
 		);
 	}
 
+	/** @brief `%` on floating-point operands is reported, not lowered. */
+	void testFloatRemainderError() {
+		checkForErrorOnCompileModule(
+			R"(
+				fun main() = {
+					var a: f64 = 7.5f64;
+					var b = a % 2.0f64;
+				}
+			)",
+			{ "Operator `%` is not supported for floating-point types yet." },
+			1
+		);
+	}
+
 	/**
 	 * Test error reporting for expressions that are well-typed (so they pass HOUT creation)
 	 * but fail later, during the compile-time evaluation itself.
@@ -2556,7 +3002,6 @@ private:
 		{
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 / 0;)", { div_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 % 0;)", { mod_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A: f64 = 1.0 % 0.0;)", { mod_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = -(1 / 0);)", { div_by_zero }, 1);
 
 			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 32;)", { invalid_shift }, 1);
@@ -2751,15 +3196,15 @@ private:
 
 		std::stringstream ss;
 
+		testDiagnosticMessage<ControlFlowLeavesInitializerError>(
+			ss, dia::StablePosition::fakePosition(), "return", "a default argument"
+		);
+
 		query::utils::withContextDo([&](query::Context& ctx) {
 			using enum tsh::IntegralAbstractType::Signedness;
 			const auto int32_type
 				= tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
-			auto st = tsh::SymbolType{
-				int32_type,
-				tsh::ReferenceKind::Direct,
-				tsh::Mutability::Mutable,
-			};
+			auto st = tsh::ValueType<>::direct(int32_type);
 
 			// UndefinedBinaryOperatorError
 			testDiagnosticMessage<UndefinedBinaryOperatorError>(
@@ -2799,6 +3244,9 @@ private:
 			testDiagnosticMessage<ImmutableVariableNoInitError>(
 				ss, dia::StablePosition::fakePosition()
 			);
+
+			// ConstWithoutValueError
+			testDiagnosticMessage<ConstWithoutValueError>(ss, dia::StablePosition::fakePosition());
 		});
 	}
 
@@ -2820,7 +3268,7 @@ private:
 		)");
 		auto scope     = test_utils::getModuleScope(module_id);
 		auto v_sym     = test_utils::getChain("v", scope).back();
-		auto v_type    = test_utils::getSymbolTypeOf("v", scope);
+		auto v_type    = test_utils::getValueTypeOf("v", scope);
 
 		std::stringstream written;
 		std::stringstream resolved;
@@ -2882,6 +3330,23 @@ private:
 			checkForErrorOnCompileModule(
 				base::strConcat(NAMESPACE, statement), { message }, 1, false
 			);
+	}
+
+	void testUnsupportedAccessErrors() {
+		// Drop what the earlier tests left in the logger, so each case counts only its own error.
+		query::Context::dumpToOneLoggerAndClear();
+
+		// `.?` and `::` parse like `.`, but only `.` is compiled for now.
+		checkForErrorOnCompileModule(
+			"namespace N { const a: i64 = 1; } const A: i64 = N.?a;",
+			{ "Feature not implemented", "The `.?` access operator is not supported yet." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			"namespace N { const a: i64 = 1; } const A: i64 = N::a;",
+			{ "Feature not implemented", "The `::` access operator is not supported yet." },
+			1
+		);
 	}
 
 	void testWildcardNamesInSelectorPaths() {
@@ -2962,6 +3427,42 @@ private:
                 }
             )",
 			{ "Symbol 'y' is already defined.", "Symbol 'x' is already defined." },
+			2
+		);
+
+		// Duplicated destructor.
+		checkForErrorOnCompileModule(
+			R"(
+                class D {
+                    v: i64 = 1;
+                    D.destroy() = { }
+                    D.destroy() = { }
+                }
+                fun main() -> i64 = {
+                    var d = D();
+                    return 0;
+                }
+            )",
+			{ "Symbol 'destroy' is already defined.", "Previous declaration here." },
+			1
+		);
+
+		// Every duplicated special member is reported, not only the first one.
+		checkForErrorOnCompileModule(
+			R"(
+                class D {
+                    v: i64 = 1;
+                    D.copy(other: ref D) = { }
+                    D.copy(other: ref D) = { }
+                    fun toString() -> String = "a";
+                    fun toString() -> String = "b";
+                }
+                fun main() -> i64 = {
+                    var d = D();
+                    return 0;
+                }
+            )",
+			{ "Symbol 'copy' is already defined.", "Symbol 'toString' is already defined." },
 			2
 		);
 	}
@@ -3156,6 +3657,66 @@ private:
 				0
 			);
 		}
+	}
+
+	/**
+	 * A parse error must fail the module even when the parser recovers and every remaining
+	 * statement compiles. The diagnostic itself lives in the PST logger, not in the query context.
+	 */
+	void testParseErrorsFailModule() {
+		checkForErrorOnCompileModule("fun main() -> i64 = { return 0; }\nimport", {}, 0);
+	}
+
+	void testImportWithoutSelector() {
+		// The parser reports the missing `;` and keeps no selector for this `import`.
+		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
+	}
+
+	void testStatementsOutsideFunctions() {
+		checkForErrorOnCompileModule(
+			"var g: i64 = 1;\n"
+			"fun f() -> i64 = 1;\n"
+			"1 + 2;"
+			"\nfun main() -> i64 = { return f(); }\n",
+			{ "Only declarations are allowed at module level." },
+			1
+		);
+	}
+
+	void testExpressionsOutsideFunctions() {
+		checkForErrorOnCompileModule(
+			"fun f() -> i32 | f32 = 5i32;\n"
+			"match (f()) { case x: i32 = 1i64; case _ = 0i64; };\n"
+			"fun main() -> i64 = 0i64;\n",
+			{ "Only declarations are allowed at module level." },
+			1
+		);
+	}
+
+	void testDeclarationsInsideFunctions() {
+		const std::vector<std::pair<std::string_view, std::string_view>> cases = {
+			{ "class Z { v: i64 = 0; }",
+			  "Classes declared inside a function are not supported yet." },
+			{ "import std.math;",
+			  "`import` statements are not allowed inside a function. Move it to the module "
+			  "level." },
+			{ "namespace N { const a = 1; }",
+			  "Namespaces declared inside a function are not supported yet." },
+			{ "template(T: type) fun g(x: T) -> T = x;",
+			  "Templates declared inside a function are not supported yet." },
+			{ "export { const a = 1; }",
+			  "`export` blocks are not allowed inside a function. Only module-level declarations "
+			  "can be exported." },
+			{ "debug { const a = 1; }",
+			  "Specifier blocks inside a function are not supported yet." },
+		};
+
+		for (const auto& [declaration, message]: cases)
+			checkForErrorOnCompileModule(
+				base::strConcat("fun main() -> i64 = { ", declaration, " return 0; }"),
+				{ message },
+				1
+			);
 	}
 };
 

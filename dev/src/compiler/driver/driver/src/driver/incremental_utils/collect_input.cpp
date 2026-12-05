@@ -10,12 +10,13 @@
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/module_tree/source_file.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
 #include <frontend/packages/packages.hpp>
 #include <frontend/pst_parser/pst_query/pst_access_side_input.hpp>
 #include <frontend/pst_parser/test_utils/pst_test_utils.hpp>
 #include <global_state/packages.hpp>
 
-#include <base/collections/stable_hashmap.hpp>
+#include <base/collections/hashmap.hpp>
 #include <base/except/exceptions.hpp>
 #include <base/pointers/ref.hpp>
 
@@ -46,7 +47,7 @@ namespace compiler::driver {
 		// depends on, and we want to quickly find all lookups related to a module when we process
 		// it during input collection.
 		using ModulesLookupsMap
-			= base::StableHashMap<hashing::ComponentHash::HashType, std::vector<LookupValue>>;
+			= base::HashMap<hashing::ComponentHash::HashType, std::vector<LookupValue>>;
 
 		/**
 		 * @brief Create a lookups map from module lookup metadata.
@@ -103,21 +104,24 @@ namespace compiler::driver {
 			// Collect module side input
 			out->emplace_back(QueryModuleSideInput::getID(), ModuleTree::getModuleHash(module_id));
 
-			auto submodules_count = module_ref->getSubmodules().illegalAccess().size();
 			out->emplace_back(
 				QuerySubmoduleCountSideInput::getID(),
-				KeyOf_SubmoduleCountSideInput::computeHash(module_id, submodules_count)
+				KeyOf_SubmoduleCountSideInput::computeHash(
+					module_id, module_ref->getSubmoduleCount()
+				)
 					.queryStablePerfectHash()
 			);
 
-			// Collect ModuleChildSideInput for all lookups done on this module
-			auto module_hash = ModuleTree::getModuleHash(module_id);
-			auto lookup_res  = lookups_map.atMaybe(module_hash);
-			if (lookup_res.has_value()) {
+			// Collect ModuleChildSideInput for all lookups done on this module.
+			// Only standard modules have submodules, so only they are looked up.
+			const auto module_node = module_ref->tryAs<StandardModuleTreeNode>();
+			auto       module_hash = ModuleTree::getModuleHash(module_id);
+			auto       lookup_res  = lookups_map.atMaybe(module_hash);
+			if (module_node.has_value() and lookup_res.has_value()) {
 				for (const auto& lookup: *lookup_res.value()) {
 					// Check if the lookup is still valid
 					auto child_ref
-						= module_ref->getSubmoduleByName(lookup.child_name).illegalAccess();
+						= module_node.value()->getSubmoduleByName(lookup.child_name).illegalAccess();
 					bool found = child_ref.has_value();
 
 					// If the lookup result is the same as before, we can reuse the stored InputData
@@ -144,9 +148,9 @@ namespace compiler::driver {
 				collectQueryInputsFromPst(pst, *out);
 			}
 
-			// Recurse into submodules
-			for (const auto& submodule: module_ref->getSubmodules().illegalAccess())
-				collectFromModule(lookups_map, submodule.illegalAccess().getID(), out);
+			// Recurse into all child modules, not just submodules.
+			for (const auto& child: module_ref->collectChildrenModules())
+				collectFromModule(lookups_map, child->getModuleID(), out);
 		}
 
 		std::vector<query::external::InputData> collectInputDataFromGlobalPackagesImpl(
@@ -187,10 +191,9 @@ namespace compiler::driver {
 		CRef<pst::ParsedPST<>> pst_ref, std::vector<query::external::InputData>& out
 	) {
 		auto root = pst_ref->getRootElement();
-		if (auto maybe_root = root.illegalAccess()) {
-			auto root_unlocked = maybe_root.value();
-			out.emplace_back(pst::internal::PSTAccessSideInput::getID(), root_unlocked->getHash());
-		}
+		out.emplace_back(
+			pst::internal::PSTAccessSideInput::getID(), root.illegalAccess().value()->getHash()
+		);
 
 		auto elems = pst::viewAllSubTreeElements(root);
 		for (auto& el: elems)

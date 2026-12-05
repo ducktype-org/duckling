@@ -15,6 +15,7 @@ coverage.info
 # builds
 /out/*build*/
 /*build*/
+node_modules
 
 # bin:
 bin/
@@ -27,4 +28,5 @@ bin/
 !.clang-format
 !.clang-tidy
 !.editorconfig
+!.gitattributes
 CLAUDE.local.md

@@ -11,8 +11,9 @@
 #include "module_id.hpp"
 
 #include <frontend/packages/access.hpp>
-#include <frontend/pst_parser/parsed_pst.hpp>
+#include <frontend/pst_parser/pst/parsed_pst.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
@@ -51,17 +52,6 @@ namespace compiler::frontend {
 	 * \query_thread_safe
 	 */
 	DECLARE_QUERY(QueryIsReplModule, ModuleID, bool, ({ .uses_qresult = false }))
-
-	/**
-	 * @brief Query parent link in the REPL module chain (if any).
-	 *
-	 * Returns empty optional for non-REPL modules as well as for the first REPL module.
-	 *
-	 * \query_thread_safe
-	 */
-	DECLARE_QUERY(
-		QueryReplModuleParent, ModuleID, base::Optional<ModuleID>, ({ .uses_qresult = false })
-	)
 
 	/**
 	 * @brief Query main source file of a module.

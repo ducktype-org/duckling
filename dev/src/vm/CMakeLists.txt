@@ -1,12 +1,9 @@
 add_custom_test_pack(vm)
 
-function(add_files)
-  math(EXPR indices "${ARGC} - 1")
-
-  foreach(index RANGE ${indices})
-    set(tmp ${tmp} "${CMAKE_CURRENT_LIST_DIR}/${ARGV${index}}")
-  endforeach()
-
+# Sets `files` in the caller's scope to the given paths, relative to the calling CMakeLists.txt.
+# The previous value of `files` is replaced.
+function(set_files)
+  list(TRANSFORM ARGN PREPEND "${CMAKE_CURRENT_LIST_DIR}/" OUTPUT_VARIABLE tmp)
   set(files ${tmp} PARENT_SCOPE)
 endfunction()
 
@@ -94,7 +91,7 @@ if (JIT_ENABLED) # Setup JitDep - opcode definitions and all of its dependencies
     endif()
 
     # Link llvm it will be ONLY used by JitDep.
-    llvm_map_components_to_libnames(llvm_libs
+    duck_llvm_libs(llvm_libs
         Core
         ExecutionEngine
         Interpreter
@@ -254,15 +251,8 @@ if (JIT_ENABLED)
     )
     set(common_sc_bc ${CMAKE_CURRENT_BINARY_DIR}/common_sc.bc)
 
-    # ccache 4.9.1's direct mode does not hash files used by #embed, so it could return an
-    # object containing stale bytes. OBJECT_DEPENDS is a safety net for compilers whose depfile
-    # does not list the embedded bitcode.
+    # For compilers whose depfile does not list the #embed-ed bitcode.
     set_property(SOURCE ${opcodes_bitcode_source} APPEND PROPERTY OBJECT_DEPENDS ${common_sc_bc})
-    if (USE_CCACHE)
-        set_property(TARGET JitDep APPEND PROPERTY CXX_COMPILER_LAUNCHER
-            "extra_files_to_hash=${common_sc_bc}"
-        )
-    endif()
 endif()
 
 # Default alias to "sc"

@@ -49,6 +49,7 @@ namespace lang_def {
 			{ Keyword::Using, "using", KeywordFlagsOptions::IsStmtStart },
 			{ Keyword::Var, "var", KeywordFlagsOptions::IsStmtStart },
 			{ Keyword::Let, "let", KeywordFlagsOptions::IsStmtStart },
+			{ Keyword::Const, "const", KeywordFlagsOptions::IsStmtStart },
 			{ Keyword::While, "while", KeywordFlagsOptions::IsStmtStart },
 			{ Keyword::For, "for", KeywordFlagsOptions::IsStmtStart },
 			{ Keyword::Loop, "loop", KeywordFlagsOptions::IsStmtStart },
@@ -96,8 +97,10 @@ namespace lang_def {
 			{ Keyword::Then, "then", KeywordFlags() },
 			{ Keyword::Else, "else", KeywordFlags() },
 
+			// `mut` only follows a view keyword (`ref mut T`) or starts a `mut fun`.
+			{ Keyword::Mut, "mut", KeywordFlags() },
+
 			// This is the list of keywords that are general prefix operators
-			{ Keyword::Const, "const", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Ref, "ref", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Box, "box", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::New, "new", KeywordFlagsOptions::IsGenPrefixOp },
@@ -109,8 +112,10 @@ namespace lang_def {
 			{ Keyword::Copy, "copy", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Copyof, "copyof", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Move, "move", KeywordFlagsOptions::IsGenPrefixOp },
-			{ Keyword::Refof, "refof", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Ptrof, "ptrof", KeywordFlagsOptions::IsGenPrefixOp },
+			{ Keyword::FRef,
+	          "fref",
+	          KeywordFlagsOptions::IsGenPrefixOp | KeywordFlagsOptions::IsIdentifierLike },
 
 			// `not` isn't a general prefix operator,
 			// it has specific handling together with the other boolean operators
@@ -169,7 +174,7 @@ namespace lang_def {
 
 			{ Keyword::Extends, "extends", KeywordFlags() },
 			{ Keyword::Implements, "implements", KeywordFlags() },
-			{ Keyword::Self, "self", KeywordFlags() },
+			{ Keyword::Self, "self", KeywordFlagsOptions::IsIdentifierLike },
 
 			{ Keyword::Destroy, "destroy", KeywordFlags() },
 		});
@@ -426,6 +431,23 @@ namespace lang_def {
 	}
 
 	KeywordFlags keywordFlags(Keyword key) { return keyword_flags[key]; }
+
+	base::Optional<base::StrID> writableViewOperator(const Keyword view) {
+		switch (view) {
+		case Keyword::Ref:
+			return base::StrID("ref mut");
+		case Keyword::Ptr:
+			return base::StrID("ptr mut");
+		case Keyword::ManyPtr:
+			return base::StrID("manyptr mut");
+		case Keyword::CPtr:
+			return base::StrID("cptr mut");
+		case Keyword::Slice:
+			return base::StrID("slice mut");
+		default:
+			return {};
+		}
+	}
 
 	std::vector<Keyword> getKeywords() {
 		std::vector<Keyword> result;

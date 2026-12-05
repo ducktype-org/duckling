@@ -12,6 +12,7 @@
 
 #include <vm/api/data/api_error.hpp>
 #include <vm/api/data/request.hpp>
+#include <vm/api/data/response.hpp>
 #include <vm/api/data/status.hpp>
 #include <vm/core/process/interface_types.hpp>
 #include <vm/core/process/ivmprocess.hpp>
@@ -260,10 +261,10 @@ namespace vm {
 		Ref<SafeVMValue> createVMValue(TypeCRef type);
 
 		/**
-		 * @brief Creates a process-owned SafeVMValue from safe type metadata, filled with the
-		 * bytes pointed to by `src`. Safe-VM-internal only.
+		 * @brief Creates a process-owned SafeVMValue holding a copy of the local variable in
+		 * `slot`, without giving the variable a block. Safe-VM-internal only.
 		 */
-		Ref<SafeVMValue> createVMValue(TypeCRef type, Pointer src);
+		Ref<SafeVMValue> createVMValue(const LocalSlot& slot);
 
 		/**
 		 * @brief Creates an empty, caller-owned SafeVMValue from safe type metadata.
@@ -272,12 +273,29 @@ namespace vm {
 		Box<SafeVMValue> createOwnedVMValue(TypeCRef type);
 
 		/**
-		 * @brief Creates a caller-owned SafeVMValue from safe type metadata, filled with the
-		 * bytes pointed to by `src`. Safe-VM-internal only.
+		 * @brief Creates a caller-owned SafeVMValue holding a copy of the local variable in
+		 * `slot`, without giving the variable a block. Safe-VM-internal only.
 		 */
-		Box<SafeVMValue> createOwnedVMValue(TypeCRef type, Pointer src);
+		Box<SafeVMValue> createOwnedVMValue(const LocalSlot& slot);
 
 		CRef<low::ILowVMProgram> getLoadedProgram() const { return loaded_program; }
+
+		/**
+		 * @brief Maps a position in the low program to the function name, the instruction index in
+		 * the loaded code and, when the code has debug info, the source position.
+		 */
+		[[nodiscard]] api::response::CodePosition mapToCodePosition(
+			const low::LowCodePosition& low_position
+		) const;
+
+		/**
+		 * @brief Maps a position in the low program to the index of its instruction in the loaded
+		 * code, which is the index debug info uses.
+		 * @return Nothing when the position cannot be mapped.
+		 */
+		[[nodiscard]] base::Optional<u64> mapToCodeCollectionIndex(
+			const low::LowCodePosition& low_position
+		) const;
 
 		/**
 		 * @brief Get the GIL of the process.

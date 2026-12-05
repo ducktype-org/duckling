@@ -300,18 +300,18 @@ dependencies = [
 
 [[package]]
 name = "clap"
-version = "4.6.4"
+version = "4.6.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d91e0c145792ef73a6ad36d27c75ac09f1832222a3c209689d90f534685ee5b7"
+checksum = "ac230478587d0269d8d6998b82ae69ea51509d55df66d9e92edd1f986904cd4a"
 dependencies = [
  "clap_builder",
 ]
 
 [[package]]
 name = "clap_builder"
-version = "4.6.2"
+version = "4.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f09628afdcc538b57f3c6341e9c8e9970f18e4a481690a64974d7023bd33548b"
+checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 dependencies = [
  "anstream",
  "anstyle",
@@ -522,43 +522,46 @@ dependencies = [
 
 [[package]]
 name = "duck"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
- "chrono",
  "clap",
  "clap_complete",
  "console",
  "curl",
- "dialoguer",
- "flate2",
- "futures",
+ "duck_core",
  "git2",
- "http",
- "httpmock",
  "itertools 0.15.0",
- "libc",
  "libgit2-sys",
  "openssl",
  "openssl-sys",
- "percent-encoding",
- "regex",
+ "quackpack",
  "rusqlite",
  "russcip",
  "scip-sys",
  "serde",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "duck_core"
+version = "0.4.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "console",
+ "dialoguer",
+ "itertools 0.15.0",
+ "libc",
+ "serde",
  "serde-untagged",
- "serde_ignored",
- "serde_json",
  "serde_yaml_ng",
  "sha2 0.11.0",
- "tar",
  "tempfile",
- "thiserror 2.0.19",
  "tracing",
  "tracing-subscriber",
  "url",
  "windows-sys 0.61.2",
- "yaml-edit",
 ]
 
 [[package]]
@@ -1535,6 +1538,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "quackpack"
+version = "0.4.0"
+dependencies = [
+ "base64",
+ "chrono",
+ "clap",
+ "curl",
+ "duck_core",
+ "flate2",
+ "futures",
+ "git2",
+ "hmac",
+ "http",
+ "httpmock",
+ "itertools 0.15.0",
+ "libc",
+ "percent-encoding",
+ "regex",
+ "rusqlite",
+ "russcip",
+ "serde",
+ "serde-untagged",
+ "serde_ignored",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha1",
+ "sha2 0.11.0",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.19",
+ "tracing",
+ "url",
+ "yaml-edit",
 ]
 
 [[package]]
