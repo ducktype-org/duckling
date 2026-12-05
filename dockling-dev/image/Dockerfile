@@ -93,11 +93,24 @@ RUN pip3 install --no-input --no-cache-dir --break-system-packages fastcov
 
 # install rust
 ENV RUSTUP_HOME=/var/rustup
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-# Set only after the install: with both in the environment rustup-init intermittently fails to
-# fetch the channel manifest ("received corrupt message of type InvalidContentType").
-ENV RUSTUP_TOOLCHAIN=stable
+# rustup's own TLS client intermittently fails to reach static.rust-lang.org ("received corrupt
+# message of type InvalidContentType") while curl to the same host works, so its network steps retry.
+RUN for attempt in 1 2 3 4 5; do \
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && exit 0; \
+        sleep 5; \
+    done; exit 1
+# The toolchain dev/rust-toolchain.toml pins, the one CI's clippy and rustfmt run, preinstalled so
+# cargo under dev/ needs no download. Keep in sync with that file. Do NOT set RUSTUP_TOOLCHAIN: it
+# overrides the toolchain file, which put every container on stable instead of CI's version.
+ARG DUCK_RUST_TOOLCHAIN=1.90.0
+RUN for attempt in 1 2 3 4 5; do \
+        /root/.cargo/bin/rustup toolchain install "$DUCK_RUST_TOOLCHAIN" --profile default \
+            --no-self-update --component clippy,rustfmt,rust-src,rust-analyzer && exit 0; \
+        sleep 5; \
+    done; exit 1
+# World-writable, so a bumped toolchain file auto-installs whichever user the container runs as.
 ENV RUSTUP_AUTO_INSTALL=1
+RUN chmod -R a+rwX /var/rustup
 RUN chmod o+rx /root
 RUN chmod -R o+r /root/.cargo
 
