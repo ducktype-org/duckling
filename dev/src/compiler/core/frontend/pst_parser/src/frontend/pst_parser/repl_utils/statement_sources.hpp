@@ -20,18 +20,6 @@ namespace pst {
 	class TopLevel;
 
 	/**
-	 * @brief Extracts the source text of each top-level statement of an already-parsed root.
-	 *
-	 * Iterates the root statements in parser-established order and slices the original source
-	 * text using each statement's SourcePosition.
-	 *
-	 * @param ctx Active query context used to unlock the PST statement elements.
-	 * @param root Parsed PST top-level element to extract statements from.
-	 * @return One string per top-level statement, in source order.
-	 */
-	std::vector<std::string> extractStatementSources(query::Context& ctx, const TopLevel& root);
-
-	/**
 	 * @brief Parses @p contents as a script and splits it into the source text of each top-level
 	 * statement, in source order.
 	 *

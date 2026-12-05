@@ -19,15 +19,6 @@ namespace pst {
 		}
 	}
 
-	std::vector<std::string> extractStatementSources(query::Context& ctx, const TopLevel& root) {
-		std::vector<std::string> sources;
-		for (auto stmt_locked: root.getStatements()) {
-			auto stmt = stmt_locked.unlock(ctx);
-			sources.emplace_back(sourceTextAt(stmt->getSourcePosition().unlock(ctx)));
-		}
-		return sources;
-	}
-
 	base::Optional<std::vector<std::string>> splitScriptIntoStatements(std::string_view contents) {
 		auto parsed = ParsedPST<>::fromContents(contents, PSTType::Script);
 		if (parsed->getLogger()->bad()) return {};
