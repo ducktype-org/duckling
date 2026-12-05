@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::StrId;
 use crate::core::compile::unit::graph::{
-    CompilationInput, GraphNodeId, UnitGraph, UnitGraphNode, UnitGraphNodeData,
+    CompilationInput, CompilationInputData, GraphNodeId, UnitGraph, UnitGraphNode,
 };
 use crate::core::compile::unit::{PackageData, Unit, UnitType};
 use crate::core::identity::Identity;
@@ -29,34 +29,87 @@ pub struct SerializableUnitGraph {
     pub packages: HashMap<Identity, SerializablePackageData>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
-#[serde(rename_all = "kebab-case")]
-/// A simplified, easily serializable version of [`UnitGraphNode`].
-pub struct SerializableGraphNode {
-    pub id: GraphNodeId,
-    pub node: SerializableGraphNodeData,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+// NOTE: This type can have derived {Partial,}{Eq,Ord}, as it forwards.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialOrd, Ord, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`UnitGraphNodeData`].
-pub enum SerializableGraphNodeData {
+pub enum SerializableGraphNode {
     Unit(SerializableUnit),
     Input(SerializableCompilationInput),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+impl SerializableGraphNode {
+    /// Get the [`GraphNodeId`] of this [`SerializableGraphNode`].
+    pub fn id(&self) -> GraphNodeId {
+        match self {
+            Self::Unit(unit) => unit.id,
+            Self::Input(input) => input.id,
+        }
+    }
+}
+
+// NOTE: This type cannot have derived {Partial,}{Eq,Ord}, as it discards id. Also, it can't derive `Hash`.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`Unit`].
 pub struct SerializableUnit {
     pub identity: Identity,
     pub unit_type: UnitType,
+    pub id: GraphNodeId,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+impl PartialOrd for SerializableUnit {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for SerializableUnit {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        (&self.identity, self.unit_type).cmp(&(&other.identity, other.unit_type))
+    }
+}
+
+impl PartialEq for SerializableUnit {
+    fn eq(&self, other: &Self) -> bool {
+        self.identity == other.identity && self.unit_type == other.unit_type
+    }
+}
+impl Eq for SerializableUnit {}
+
+// NOTE: This type cannot have derived {Partial,}{Eq,Ord}, as it discards id. Also, it can't derive `Hash`.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`CompilationInput`].
-pub enum SerializableCompilationInput {
+pub struct SerializableCompilationInput {
+    pub data: SerializableCompilationInputData,
+    pub id: GraphNodeId,
+}
+
+impl Ord for SerializableCompilationInput {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.data.cmp(&other.data)
+    }
+}
+
+impl PartialOrd for SerializableCompilationInput {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for SerializableCompilationInput {
+    fn eq(&self, other: &Self) -> bool {
+        self.data == other.data
+    }
+}
+
+impl Eq for SerializableCompilationInput {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, PartialOrd, Ord)]
+#[serde(rename_all = "kebab-case")]
+/// A simplified, easily serializable version of [`CompilationInput`].
+pub enum SerializableCompilationInputData {
     /// Source code of a package.
     PackageSourceCode(Identity),
 }
@@ -72,13 +125,13 @@ pub struct SerializablePackageData {
     pub version: Version,
 }
 
-impl SerializableGraphNodeData {
+impl SerializableGraphNode {
     /// Get the [`Identity`] of the underlying package.
     pub fn identity(&self) -> Identity {
         match self {
             Self::Input(input) => {
-                let SerializableCompilationInput::PackageSourceCode(identity) = input;
-                *identity
+                let SerializableCompilationInputData::PackageSourceCode(identity) = input.data;
+                identity
             }
             Self::Unit(unit) => unit.identity,
         }
@@ -102,18 +155,9 @@ impl From<&UnitGraph> for SerializableUnitGraph {
 
 impl From<&UnitGraphNode> for SerializableGraphNode {
     fn from(value: &UnitGraphNode) -> Self {
-        Self {
-            id: value.id(),
-            node: value.node().into(),
-        }
-    }
-}
-
-impl From<&UnitGraphNodeData> for SerializableGraphNodeData {
-    fn from(value: &UnitGraphNodeData) -> Self {
         match value {
-            UnitGraphNodeData::Unit(unit) => Self::Unit(unit.into()),
-            UnitGraphNodeData::Input(input) => Self::Input((*input).into()),
+            UnitGraphNode::Unit(unit) => Self::Unit(unit.into()),
+            UnitGraphNode::Input(input) => Self::Input(input.into()),
         }
     }
 }
@@ -123,14 +167,19 @@ impl From<&Unit> for SerializableUnit {
         Self {
             identity: value.identity(),
             unit_type: value.unit_type(),
+            id: value.id(),
         }
     }
 }
 
-impl From<CompilationInput> for SerializableCompilationInput {
-    fn from(value: CompilationInput) -> Self {
-        let CompilationInput::PackageSourceCode(identity) = value;
-        Self::PackageSourceCode(identity)
+impl From<&CompilationInput> for SerializableCompilationInput {
+    fn from(value: &CompilationInput) -> Self {
+        let id = value.id();
+        let CompilationInputData::PackageSourceCode(identity) = *value.data();
+        Self {
+            data: SerializableCompilationInputData::PackageSourceCode(identity),
+            id,
+        }
     }
 }
 

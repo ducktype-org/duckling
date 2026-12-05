@@ -771,7 +771,6 @@ namespace compiler::helios {
 
 	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
 		auto selectors = selectorsOf(stmt).unlock(ctx);
-		// E.g. `import exp exp.io.*;`: the parser has reported the error and kept no selector.
 		if (selectors->size() == 0) query::throwFailed();
 		return (*selectors->begin()).unlock(ctx);
 	}

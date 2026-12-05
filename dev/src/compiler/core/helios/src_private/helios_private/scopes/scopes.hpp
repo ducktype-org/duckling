@@ -25,11 +25,13 @@
 #pragma once
 
 #include <frontend/module_tree/module_id.hpp>
+#include <frontend/pst_parser/elements/common/elements_list.hpp>
 #include <frontend/pst_parser/elements/includes/basic.hpp>
 #include <frontend/pst_parser/pst_query/generic_pst_query_key.hpp>
 #include <helios/scope_id.hpp>
 #include <helios_private/lookup/lookup_result.hpp>
 
+#include <base/collections/optional.hpp>
 #include <base/types/bit256.hpp>
 
 #include <query_framework/query_int.hpp>
@@ -165,6 +167,19 @@ namespace compiler::helios {
 	 * \query_thread_safe_if_cache
 	 */
 	DECLARE_QUERY(QuerySymbolsInScope, ScopeID, CRef<query::QResult<std::vector<SymID>>>, ({}));
+
+	/**
+	 * @brief The implicit `self` parameter of a method, or nothing for a `global` method.
+	 *
+	 * The only place that decides whether a method has a `self`: `QuerySymbolsInScope` puts it in
+	 * the method's scope and `QueryDeclOfFun` makes it the first parameter, so the two agree.
+	 */
+	base::Optional<SymID> querySelfParameterOf(query::Context&, pst::Access<pst::Method> method);
+
+	/**
+	 * @brief The implicit `self` parameter of a destructor. A destructor always has one.
+	 */
+	SymID querySelfParameterOf(query::Context&, pst::Access<pst::Destructor> destructor);
 
 
 	/**

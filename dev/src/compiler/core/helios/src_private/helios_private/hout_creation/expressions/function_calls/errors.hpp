@@ -15,7 +15,7 @@
 #include <helios/hout/origin.hpp>
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/coercions/coercion.hpp>
-#include <helios/tsh/value_type.hpp>
+#include <helios/tsh/symbol_type.hpp>
 
 #include <diagnostic/message.hpp>
 #include <diagnostic/source_position.hpp>
@@ -79,22 +79,33 @@ namespace compiler::helios::code {
 	using CallFailure
 		= std::variant<PositionalAfterNamedArgument, RepeatedNamedArgument, FunctionMatchFailure>;
 
-	class AmbiguousMatchesError final: public dia::MessageWithCodeFragmentAndCause {
-		/** No candidate matched at all, so the call is not ambiguous, just wrong. */
-		bool none_matched;
+	class OverloadCandidatesMatchError final: public dia::MessageWithCodeFragmentAndCause {
+	public:
+		enum class OverloadFailureKind { Ambiguous, NoneMatched };
 
+	private:
+		/**
+		 * @brief No candidate matched at all
+		 */
+		OverloadFailureKind overload_failure_kind;
+
+		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 				     .type          = "error",
 				     .family        = "type_check",
-				     .name
-				     = none_matched ? "call_no_matching_candidate" : "call_ambiguous_matches" };
+				     .name          = overload_failure_kind == OverloadFailureKind::NoneMatched
+				                        ? "call_no_matching_candidate"
+				                        : "call_ambiguous_matches" };
 		}
 
 	public:
-		AmbiguousMatchesError(dia::StablePosition source_position, bool none_matched = false):
+		OverloadCandidatesMatchError(
+			dia::StablePosition source_position,
+			OverloadFailureKind overload_failure_kind = OverloadFailureKind::Ambiguous
+		):
 			  MessageWithCodeFragmentAndCause(source_position),
-			  none_matched(none_matched) {}
+			  overload_failure_kind(overload_failure_kind) {}
 
 		// void addExplore
 
