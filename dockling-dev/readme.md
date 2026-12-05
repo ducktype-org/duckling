@@ -88,9 +88,10 @@ exactly how as a configure preset in `dev/CMakeUserPresets.json` (gitignored, yo
 per build directory (`build`, `build-clang`, ...).
 
 CMake Tools uses those presets instead of kits: run **CMake: Select Configure Preset** once and pick
-the build directory. Its *Configure* and *Delete Cache and Reconfigure* then configure it the same way
-`setup-build` did, and its targets, launch targets and tests (Test Explorer) come from that
-directory. To change the configuration, run `toolbox setup-build` again; it updates the preset.
+the build directory, then **CMake: Configure** once (selecting a preset does not load the targets of
+the directory yet; later starts do). Its *Configure* and *Delete Cache and Reconfigure* configure it
+the same way `setup-build` did, and its targets, launch targets and tests (Test Explorer) come from
+that directory. To change the configuration, run `toolbox setup-build` again; it updates the preset.
 
 ### Toolbox command
 
