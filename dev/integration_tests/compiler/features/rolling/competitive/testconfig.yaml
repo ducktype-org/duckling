@@ -43,7 +43,7 @@ Tests:
           String: "before\n"
         ExitCode: 134
 
-  cp_tuples_from_let: # Used to crash LLVM verification or to fail with "does not match the result type".
+  cp_tuples_from_let:
     Cases:
       all:
         Output:

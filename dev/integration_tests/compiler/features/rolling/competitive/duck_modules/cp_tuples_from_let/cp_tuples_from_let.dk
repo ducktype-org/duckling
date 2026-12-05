@@ -1,7 +1,7 @@
 import exp.containers.*;
 
-# A tuple built out of `let` values is a `(imm i64, ...)`. It is used everywhere a `(i64, ...)`
-# is expected: passed, stored, returned and copied.
+# A tuple built out of `let` values is used everywhere a `(i64, ...)` is expected:
+# passed, stored, returned and copied.
 
 class Edge {
 	ends: (i64, i64);
