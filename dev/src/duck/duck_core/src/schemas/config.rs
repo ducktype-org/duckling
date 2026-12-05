@@ -55,7 +55,7 @@ pub struct StorageConfig {
 #[serde(rename_all = "kebab-case")]
 /// A struct for the `build:` config map.
 pub struct BuildConfig {
-    /// Additional flags passed to the `duckc`.
+    /// Additional flags passed to the `duckc compile_packages`.
     /// Will be *appended*.
     pub duckcflags: Option<Vec<String>>,
     /// Explicit linker to use.

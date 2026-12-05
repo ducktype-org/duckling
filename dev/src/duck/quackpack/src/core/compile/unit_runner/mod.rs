@@ -62,7 +62,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
             .ctx()
             .duck_cfg()
             .build()
-            .context("failed to acquire build config")?;
+            .context("failed to read the build configuration")?;
         let task_generator = bcx.task_generator();
         let unit_statuses = RefCell::new(build_initial_unit_statuses(&graph));
         let artifacts_layout = bcx.artifacts_layout(&graph);

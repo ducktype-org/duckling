@@ -137,15 +137,6 @@ impl DuckcProcessBuilder {
         self
     }
 
-    /// Add additional argument to the `duckc`.
-    pub fn arg<S>(&mut self, arg: S) -> &mut Self
-    where
-        S: AsRef<OsStr>,
-    {
-        self.inner.arg(arg);
-        self
-    }
-
     /// Add additional arguments to the `duckc`.
     pub fn args<I, S>(&mut self, args: I) -> &mut Self
     where
