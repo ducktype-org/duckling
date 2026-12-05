@@ -34,3 +34,4 @@ SubDirs:
   - bracket_operators
   - standard_library
   - conditional_compilation
+  - competitive
