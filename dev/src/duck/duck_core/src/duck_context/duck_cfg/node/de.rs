@@ -265,7 +265,6 @@ impl<'de> MapAccess<'de> for SourcedMapAccess<'de> {
             SourcedMapAccessState::Field => {
                 self.state = SourcedMapAccessState::Source;
                 seed.deserialize(NodeDeserializer { node: self.node })
-                // .map_err(|err| err.source_context(self.node.source().clone()))
             }
             SourcedMapAccessState::Source => {
                 self.state = SourcedMapAccessState::Finished;

@@ -34,32 +34,12 @@ impl DeserializerError {
         }
     }
 
-    /// Create a new [`DeserializerError`], with a given [`Source`].
-    pub fn new_with_source<E: Into<QuackError>>(error: E, source: Source) -> Self {
-        Self {
-            error: error.into(),
-            source: Some(source),
-        }
-    }
-
     /// Register another error in [`Source`].
     pub fn with_source(mut self, source: Source) -> Self {
         if self.source.is_none() {
             self.source = Some(source);
-            return self;
         }
-        // If we have the same source, don't attach anything.
-        if self
-            .source
-            .as_ref()
-            .is_some_and(|my_source| *my_source == source)
-        {
-            return self;
-        }
-        Self {
-            error: self.into(),
-            source: Some(source),
-        }
+        self
     }
 
     // -----------------------------------------------------------------------------
@@ -76,7 +56,7 @@ impl DeserializerError {
 
 impl fmt::Display for DeserializerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let error = self.error.display_with("\n  Caused by:\n    ");
+        let error = self.error.display();
         match self.source {
             Some(ref source) => write!(f, "failed to deserialize a key from the {source}: {error}"),
             None => error.fmt(f),
