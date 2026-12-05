@@ -9,11 +9,11 @@
 - **Graphviz** is dependency used for generating diagrams by the compiler.
 - **CMake** and **Ninja** are used for building the project.
 - **g++** with version 14 or higher is required for building the project.
-- [alternatively to g++] **clang++** with version 19 or higher is required for building the project.
+- [alternatively to g++] **clang++** with version 23 or higher is required for building the project.
 - **lcov** is used for generating coverage reports.
-- **LLVM** with version 19 is required for building the project.
+- **LLVM** with version 23 is required for building the project.
 - **pkg-config** and **libffi** (development headers) are required for the dynamic foreign function interface.
-- **libclang** (development headers, same version as LLVM) is required for `duckbind`, which generates Duckling packages from C headers. It ships with LLVM from `toolbox.py download-llvm`/`install-llvm`, with Homebrew's `llvm@19` and with Arch's `clang`; on Debian/Ubuntu install `libclang-dev`.
+- **libclang** (development headers, same version as LLVM) is required for `duckbind`, which generates Duckling packages from C headers. It ships with LLVM from `toolbox.py download-llvm`/`install-llvm`, with Homebrew's `llvm@23` and with Arch's `clang`; on Debian/Ubuntu install `libclang-23-dev`.
 
 
 #### Debian/Ubuntu
@@ -25,6 +25,11 @@ Note that the dependencies listed below are listed without versions. Update the 
 sudo apt update -y && \
 sudo apt install python3 python3-click doxygen graphviz-dev cmake ninja-build g++-14 lcov llvm-dev clang-tidy libzstd-dev zlib1g-dev pkg-config libffi-dev libclang-dev -y
 ```
+
+LLVM 23 is newer than what most distributions ship (Ubuntu 24.04 has LLVM 18). Take it from
+[apt.llvm.org](https://apt.llvm.org), as the CI does: add the `llvm-toolchain-<codename>-23`
+repository and install the versioned packages (`llvm-23-dev`, `libclang-23-dev`, `clang-23`,
+`clang-tidy-23`, `clang-format-23`).
 
 
 #### Arch linux
@@ -42,7 +47,7 @@ sudo pacman -S python python-pip gcc clang lld mold python-click python-requests
 The project is designed around **libstdc++** (for example it links `-lstdc++exp` for `<stacktrace>`),
 so on macOS it is built with **Homebrew GCC**, not Apple clang or Homebrew's clang (those use
 libc++, whose ABI is incompatible). The supported toolchain is `g++-15` + libstdc++ together with a
-copy of LLVM 19 built from source with the same compiler (see the [install-llvm](#optional-but-recommended-installing-custom-llvm-library)
+copy of LLVM 23 built from source with the same compiler (see the [install-llvm](#optional-but-recommended-installing-custom-llvm-library)
 step below), so its libraries share the libstdc++ ABI. Xcode's command line tools are still needed
 for the macOS SDK and the system linker (`ld64`).
 
@@ -52,8 +57,8 @@ xcode-select --install
 # GCC (provides g++-15 / gcc-15), the build tools, ICU and libffi.
 brew install gcc@15 cmake ninja graphviz lcov doxygen python pkg-config libffi icu4c
 
-# clang-format / clang-tidy 19 are only used for linting (pr-validate / cpp-linter).
-brew install llvm@19
+# clang-format / clang-tidy 23 are only used for linting (pr-validate / cpp-linter).
+brew install llvm@23
 ```
 
 Pass GCC explicitly to the toolbox commands that build — `-x g++-15 -c gcc-15` on `install-llvm` and
@@ -72,16 +77,14 @@ pip3 install click -r requirements.txt
 #### MacOS (clang)
 
 If you want to use the clang instead of the **Homebrew GCC**, it's perfectly fine, but you don't get the stack-traces on errors. 
-The minimal clang version that supports the compilation is the 23 from the LLVM 23. 
-But we still need LLVM 19, if we want to use a system-wide precompiled LLVM version
-and for the `clang-format` and `clang-tidy`.
+The minimal clang version that supports the compilation is the 23 from the LLVM 23.
+The same Homebrew LLVM 23 also provides the precompiled LLVM libraries, `clang-format` and `clang-tidy`.
 You can install it using:
 
 ```bash
 brew install llvm@23
-brew install llvm@19
-# The linker. Homebrew keeps it in its own formula, so neither llvm above provides one.
-brew install lld
+# The linker. Homebrew keeps it in its own formula, so llvm above does not provide it.
+brew install lld@23
 ```
 
 Installing using Homebrew doesn't expose the aliases visible from the terminal session 
@@ -90,11 +93,11 @@ or create some aliases.
 
 When compiling the repo with clang, we don't have to compile the LLVM manually, but we can use the 
 compiled version downloaded from Homebrew.
-To make the LLVM@19 visible from the CMake
+To make the LLVM@23 visible from the CMake
 in our project add this export:
 
 ```bash
-export CMAKE_PREFIX_PATH="/opt/homebrew/opt/llvm@19${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+export CMAKE_PREFIX_PATH="/opt/homebrew/opt/llvm@23${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 ```
 
 lld supports Mach-O these days, and `setup-build` picks it on macOS on its own - see the linker note
@@ -159,7 +162,7 @@ to install the latest supported version of LLVM for your system
 But the most reliable way is to download the LLVM locally using toolbox with this command.
 
 After using this command, LLVM is **NOT installed system-wide**, but only for this project.
-Using version `19.1.7` should work for most platforms.
+Using version `23.1.7` should work for most platforms.
 
 The installed library is placed in the `scripts/downloads` directory.
 
@@ -180,7 +183,7 @@ Advanced options like unity compilation, LTO, and symbol stripping are available
 
 #### MacOS caveats
 
-On macOS the `install-llvm` step above is **required** (Homebrew's `llvm@19` is built against libc++,
+On macOS the `install-llvm` step above is **required** (Homebrew's `llvm@23` is built against libc++,
 which is ABI-incompatible with the libstdc++ this project uses). Run it — and `setup-build` — with GCC:
 
 ```bash

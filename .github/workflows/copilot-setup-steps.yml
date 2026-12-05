@@ -24,6 +24,9 @@ jobs:
         with:
           submodules: false  # handled by toolbox init below
 
+      - name: Add apt.llvm.org repository
+        uses: ./.github/actions/add-llvm-apt-repo/
+
       - name: Install system dependencies
         run: |
           sudo apt-get update -y
@@ -33,9 +36,9 @@ jobs:
             cmake ninja-build \
             g++-14 gcc-14 \
             lcov \
-            llvm-19 llvm-19-dev libclang-19-dev \
-            clang-19 clang++-19 \
-            clang-tidy-19 clang-format-19 \
+            llvm-23 llvm-23-dev libclang-23-dev \
+            clang-23 clang++-23 \
+            clang-tidy-23 clang-format-23 \
             libzstd-dev zlib1g-dev \
             pkg-config libffi-dev \
             mold

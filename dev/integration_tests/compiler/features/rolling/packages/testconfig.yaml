@@ -14,7 +14,7 @@
 # artifact-cache clean (which wipes @{case_build}) cannot delete them.
 
 case_build_c: "$DIT_TMP_DIR/build_c"
-c_compiler: "$(command -v clang-19 || command -v clang)"
+c_compiler: "$(command -v clang-23 || command -v clang)"
 compile_c_object: "@{c_compiler} -O3 -c -o @{case_build_c}/c_helper.o c_helper.c"
 compile_c_shared: "@{c_compiler} -O3 -shared -fPIC -o @{case_build_c}/libc_helper.so c_helper.c"
 

@@ -75,8 +75,8 @@ def clang_format(*args, **kwargs):
         "clang_format_path",
         prompt="clang-format path",
         type=str,
-        help="Path to clang-format, ex. /usr/bin/clang-format-19 or clang-format",
-        default="clang-format-19",
+        help="Path to clang-format, ex. /usr/bin/clang-format-23 or clang-format",
+        default="clang-format-23",
     )(*args, **kwargs)
 
 
@@ -87,8 +87,8 @@ def clang_tidy(*args, **kwargs):
         "clang_tidy_path",
         prompt="clang-tidy path",
         type=str,
-        help="Path to clang-tidy, ex. /usr/bin/clang-tidy-19 or clang-tidy",
-        default="clang-tidy-19",
+        help="Path to clang-tidy, ex. /usr/bin/clang-tidy-23 or clang-tidy",
+        default="clang-tidy-23",
     )(*args, **kwargs)
 
 
@@ -153,7 +153,7 @@ def llvm_version(*args, **kwargs):
         "llvm_version",
         prompt="LLVM Version",
         type=str,
-        default="19.1.7",
+        default="23.1.7",
     )(*args, **kwargs)
 
 
