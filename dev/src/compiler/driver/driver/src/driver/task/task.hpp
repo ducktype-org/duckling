@@ -143,13 +143,6 @@ namespace compiler::driver {
 		 * @TODO: #3158 Solving this would remove the need for this option.
 		 */
 		base::Optional<Ref<artifacts::ArtifactCollection>> custom_art_collection = {};
-
-		/**
-		 * @brief Also bundle the standard library archives into the output (unless the standard
-		 * library is disabled). Resolved into `archiving_options.bundled_archives` by
-		 * `convertRawTaskToTask`.
-		 */
-		bool bundle_standard_library = false;
 	};
 
 	/**

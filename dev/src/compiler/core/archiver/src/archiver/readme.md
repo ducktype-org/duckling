@@ -5,17 +5,11 @@ Used by the driver when a task selects `strategy: "lib"`, and for the
 standard library archives.
 
 By default `createArchive` writes the archive **in-process** with LLVM's
-archive writer (`llvm::writeArchive`): the host's archive format, a symbol
-table, and deterministic members (zeroed timestamps, uid and gid), so the
-same objects always give the same bytes. Members are stored under their file
-name only.
+archive writer (`llvm::writeArchive`).
 
 `ArchivingOptions::bundled_archives` lists other static libraries whose
 **members** are copied into the output, so the result does not need to be
-linked against them. Duplicate member names are kept, which linkers accept.
-In a `compile_packages` manifest this is `archive_options.bundle`; it also
-bundles the standard library archives unless the standard library is
-disabled.
+linked against them.
 
 When `ArchivingOptions::archiver_path` is set, an external tool is used
 instead:

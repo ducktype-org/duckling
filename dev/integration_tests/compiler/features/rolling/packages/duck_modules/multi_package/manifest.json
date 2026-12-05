@@ -111,7 +111,10 @@
                 "bundle": [
                     "build/lib_a.a",
                     "build/lib_b.a",
-                    "build/lib_c.a"
+                    "build/lib_c.a",
+                    "std_artifacts/core.a",
+                    "std_artifacts/std.a",
+                    "std_artifacts/exp.a"
                 ]
             }
         },
