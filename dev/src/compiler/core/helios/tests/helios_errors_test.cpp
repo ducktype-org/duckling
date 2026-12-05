@@ -82,6 +82,7 @@ public:
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
 		TESTER_ADD_TEST(testImportWithoutSelector);
+		TESTER_ADD_TEST(testNameUsedAsOperator);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
 		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
@@ -3670,6 +3671,15 @@ private:
 	void testImportWithoutSelector() {
 		// The parser reports the missing `;` and keeps no selector for this `import`.
 		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
+	}
+
+	void testNameUsedAsOperator() {
+		// `b` stands where an operator is expected, but it is a variable.
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { var a = 1; var b = 2; var c = a b; return 0; }",
+			{ "`b` is used as an operator here, but it is not a function." },
+			1
+		);
 	}
 
 	void testStatementsOutsideFunctions() {
