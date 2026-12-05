@@ -69,10 +69,15 @@ def setup_build_impl(
         except FileNotFoundError:
             pass
 
-    # This is needed for CMake File API.
-    # Used by e.g. `./toolbox.py test`.
+    # Shared CMake File API queries, answered on every configure of this build dir.
+    # codemodel: `./toolbox.py test` lists the build_*_tests targets from it.
+    # cache, toolchains, cmakeFiles: what VS Code CMake Tools reads besides the code model. The
+    # devcontainers set `cmake.skipConfigureIfCachePresent`, so CMake Tools never configures (and
+    # never adds its own query) here; without these it fails with "No cache object found" and shows
+    # no build/launch targets and no tests.
     bash_command(f"mkdir -p {build_dir}/.cmake/api/v1/query/")
-    bash_command(f"touch {build_dir}/.cmake/api/v1/query/codemodel-v2")
+    for query in ("codemodel-v2", "cache-v2", "toolchains-v1", "cmakeFiles-v1"):
+        bash_command(f"touch {build_dir}/.cmake/api/v1/query/{query}")
 
     cmd_parts = [
         f"cmake",

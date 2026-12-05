@@ -27,6 +27,7 @@ exec docker run "${TTY_FLAGS[@]}" --rm \
 	--hostname dockling \
 	--user "$CONTAINER_USER" \
 	--cap-add=SYS_PTRACE \
+	--cap-add=PERFMON \
 	-v "$PROJECT_DIR:/duckling/" \
 	-v "$HOME_DIR:/home/ubuntu/" \
 	-v "$HOME/.ssh/:/home/ubuntu/.ssh/" dockling-dev "$@"

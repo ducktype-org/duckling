@@ -1,4 +1,7 @@
-FROM ubuntu:24.04
+# Same release as the self-hosted runners (ducktype-org/gh-runner-config): Ubuntu 26.04. The
+# versioned toolchain below is what CI asks for by name (g++-14, clang/llvm 19), so builds in here
+# match the runners even though 26.04's defaults are newer (gcc 15, clang 21).
+FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -25,9 +28,11 @@ RUN apt-get update -y && \
     python3-yaml \
     python3-requests \
     # g++ & clang
+    gcc-14 \
     g++-14 \
     clang-19 \
     clang++-19 \
+    clang-tools-19 \
     clang-format-19 \
     clang-tidy-19 \
     clangd-19 \
@@ -36,6 +41,9 @@ RUN apt-get update -y && \
     # Build tools
     cmake \
     ninja-build \
+    ccache \
+    # Embeds LLVM bitcode into duckc sources
+    xxd \
     # LLVM
     llvm-19 \
     llvm-19-dev \
@@ -47,6 +55,9 @@ RUN apt-get update -y && \
     libgraphviz-dev \
     # Coverage deps
     lcov \
+    # Linters (format_repo_py.sh, linting workflow)
+    black \
+    cppcheck \
     # Libraries
     libzstd-dev \
     zlib1g-dev \
@@ -55,7 +66,7 @@ RUN apt-get update -y && \
     build-essential \
     libssl-dev \
     libffi-dev \
-    libicu74 \
+    libicu78 \
     valgrind \
     libsqlite3-dev \
     libgfortran5 \
@@ -64,6 +75,12 @@ RUN apt-get update -y && \
     nlohmann-json3-dev \
     nano \
     gdb \
+    # Profiling & diagnostics. Since 26.04 perf is its own package: a real /usr/bin/perf that runs
+    # on any host kernel (linux-tools-* no longer ship it, nor the version-checking wrapper).
+    linux-perf \
+    heaptrack \
+    strace \
+    htop \
     && \
     # Make g++-14 default
     update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100 && \
@@ -71,11 +88,16 @@ RUN apt-get update -y && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
+# Coverage builds require fastcov (ConfigureTests.cmake); it is not packaged, the runners pip it too.
+RUN pip3 install --no-input --no-cache-dir --break-system-packages fastcov
+
 # install rust
 ENV RUSTUP_HOME=/var/rustup
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+# Set only after the install: with both in the environment rustup-init intermittently fails to
+# fetch the channel manifest ("received corrupt message of type InvalidContentType").
 ENV RUSTUP_TOOLCHAIN=stable
 ENV RUSTUP_AUTO_INSTALL=1
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 RUN chmod o+rx /root
 RUN chmod -R o+r /root/.cargo
 
