@@ -26,5 +26,23 @@ Tests:
         test-cmd: duck not-a-command
         ExitCode: 1
         Err:
-          String: |+
-            error: invalid type: string \"ala\", expected an integer
+          Run: |+
+            echo "error: failed to deserialize a key from the file at \`${DUCK_HOME}/config.yaml\`: invalid type: string \"ala\", expected an integer"
+      deserialization-errors:
+        PreCase: |+
+          mkdir -p ${DIT_TMP_DIR}/.duck/
+          mkdir -p ${DIT_TMP_DIR}/foo/.duck/
+          echo "aliases:
+            bu: [build]" > ${DIT_TMP_DIR}/.duck/config.yaml
+
+          echo "aliases:
+            bu: [1]" > ${DIT_TMP_DIR}/foo/.duck/config.yaml
+        test-cmd: duck -C foo bu
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to get the alias expansion of \`bu\`
+
+              Caused by:
+                failed to deserialize a key from the file at \`${DIT_TMP_DIR}/foo/.duck/config.yaml\`: invalid type: integer \`1\`, expected a string"
+
