@@ -8,7 +8,7 @@
 
 #include <frontend/module_tree/module_id.hpp>
 #include <frontend/module_tree/module_tree.hpp>
-#include <frontend/pst_parser/access.hpp>
+#include <frontend/pst_parser/access/access_pst.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expr_stmt.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/repl_utils/repl_queries.hpp>
@@ -143,7 +143,7 @@ namespace compiler::repl {
 	);
 
 	/**
-	 * @brief Create a synthetic REPL/script-style statement module with optional parent linkage.
+	 * @brief Creates a synthetic REPL/script-style statement module with optional parent linkage.
 	 *
 	 * This is the shared module-construction primitive used for top-level sequential
 	 * statement execution semantics in REPL and script compilation.

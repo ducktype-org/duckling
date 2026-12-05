@@ -17,8 +17,14 @@
 
 #include <map>
 #include <type_traits>
-#include <unordered_map>
 #include <vector>
+
+// The one thing base needs from ser: VectorMap befriends its Serializer. base cannot include ser
+// (the dependency goes the other way), so it is declared here.
+namespace ser {
+	template<class T>
+	struct Serializer;
+}
 
 namespace base {
 	/**
@@ -110,12 +116,6 @@ namespace base {
 	using Map = MapWrapper<std::map<KEY_T, DATA_T>>;
 
 	/**
-	 * @brief Wrapped std::unordered_map for use in our code.
-	 */
-	template<typename KEY_T, typename DATA_T, class HashT = std::hash<KEY_T>>
-	using HashMap = MapWrapper<std::unordered_map<KEY_T, DATA_T, HashT>>;
-
-	/**
 	 * @brief Vector based map that keeps O(max_used_key) memory but has constant time access.
 	 *
 	 * @tparam is_move Can be used to forbid operations that require to move a value.
@@ -136,6 +136,8 @@ namespace base {
 		usize                         element_count{};
 
 	public:
+		template<class T>
+		friend struct ::ser::Serializer;
 		using SelfType = VectorMap;
 		using IDType   = KEY_T;
 		using DataType = DATA_T;

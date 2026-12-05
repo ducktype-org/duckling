@@ -36,13 +36,15 @@ public:
 		TESTER_ADD_TEST(typeCoercionErrors);
 		TESTER_ADD_TEST(ownership);
 		TESTER_ADD_TEST(tupleLiterals);
+		TESTER_ADD_TEST(implicitRefOf);
+		TESTER_ADD_TEST(lastUse);
 	}
 
 private:
-	const SymbolType<> boolean           = direct(getBoolType());
-	const SymbolType<> byte_type         = direct(getByteType());
-	const SymbolType<> mutable_pointer   = direct(getRawPointerType(true));
-	const SymbolType<> immutable_pointer = direct(getRawPointerType(false));
+	const ValueType<> boolean           = direct(getBoolType());
+	const ValueType<> byte_type         = direct(getByteType());
+	const ValueType<> mutable_pointer   = direct(getRawPointerType(ViewAccess::ReadWrite));
+	const ValueType<> immutable_pointer = direct(getRawPointerType(ViewAccess::ReadOnly));
 
 	void referenceKinds() {
 		using enum ReferenceKind;
@@ -55,35 +57,42 @@ private:
 		};
 
 		const std::vector<Case> table{
-			{ .from = Direct,
-			  .into = Direct,
-			  .expected
-			  = { .adjustment = None, .creates_new_value = true, .points_to_source = false } },
+			{ .from     = Direct,
+			  .into     = Direct,
+			  .expected = { .adjustment = None, .creates_new_value = true } },
 			{ .from = Direct, .into = Ref, .expected = ReferenceCoercion::illegal() },
 			{ .from = Direct, .into = Box, .expected = ReferenceCoercion::illegal() },
-			{ .from = Ref,
-			  .into = Direct,
-			  .expected
-			  = { .adjustment = Deref, .creates_new_value = true, .points_to_source = false } },
-			{ .from = Ref,
-			  .into = Ref,
-			  .expected
-			  = { .adjustment = None, .creates_new_value = false, .points_to_source = true } },
+			{ .from     = Ref,
+			  .into     = Direct,
+			  .expected = { .adjustment = Deref, .creates_new_value = true } },
+			{ .from     = Ref,
+			  .into     = Ref,
+			  .expected = { .adjustment = None, .creates_new_value = false } },
 			{ .from = Ref, .into = Box, .expected = ReferenceCoercion::illegal() },
-			{ .from = Box,
-			  .into = Direct,
-			  .expected
-			  = { .adjustment = Deref, .creates_new_value = true, .points_to_source = false } },
+			{ .from     = Box,
+			  .into     = Direct,
+			  .expected = { .adjustment = Deref, .creates_new_value = true } },
 			{ .from = Box, .into = Ref, .expected = ReferenceCoercion::illegal() },
-			{ .from = Box,
-			  .into = Box,
-			  .expected
-			  = { .adjustment = None, .creates_new_value = true, .points_to_source = false } },
+			{ .from     = Box,
+			  .into     = Box,
+			  .expected = { .adjustment = None, .creates_new_value = true } },
 		};
 		for (usize i = 0; i < table.size(); i++) {
 			const ReferenceCoercion found = referenceCoercionRule(table[i].from, table[i].into);
 			assertEqual(
 				table[i].expected, found, base::strConcat("Row ", i, " is `", found.toString(), "`.")
+			);
+		}
+
+		const ReferenceCoercion ref_of{ .adjustment = RefOf, .creates_new_value = false };
+		for (const auto& [from, into, expected]: table) {
+			const ReferenceCoercion found
+				= referenceCoercionRule(from, into, CoercionMode::ImplicitRefOf);
+			const bool takes_ref = from != Ref && into == Ref;
+			assertEqual(
+				takes_ref ? ref_of : expected,
+				found,
+				base::strConcat("Implicit ref of is `", found.toString(), "`.")
 			);
 		}
 
@@ -103,14 +112,21 @@ private:
 			referenceCoercionRule(Box, Box),
 			plan("box i32", "box i32").succeeds().get().referenceCoercion()
 		);
+		ASSERT_EQUAL(
+			ref_of,
+			plan("box i32", "ref i32", CoercionMode::ImplicitRefOf)
+				.succeeds()
+				.get()
+				.referenceCoercion()
+		);
 	}
 
 	void coercionRanks() {
 		using enum Rank;
 
 		const std::vector<Rank> best_to_worst{
-			Identity,   MutabilityChange, Deref,     Numeric,    VariantPack,
-			LiftToType, UserConversion,   ZeroCheck, RetypeVoid,
+			Identity,    RefOf,      ViewAccessRelax, Deref,     Numeric,
+			VariantPack, LiftToType, UserConversion,  ZeroCheck, RetypeVoid,
 		};
 		for (usize i = 1; i < best_to_worst.size(); i++) {
 			const CoercionRank better = CoercionRank::of(best_to_worst[i - 1]);
@@ -128,12 +144,13 @@ private:
 			);
 		}
 		ASSERT_EQUAL(true, CoercionRank::identity().isIdentity());
-		ASSERT_EQUAL(false, CoercionRank::of(MutabilityChange).isIdentity());
+		ASSERT_EQUAL(false, CoercionRank::of(ViewAccessRelax).isIdentity());
 
 		plan("i32", "i32").succeeds().ranks(Identity);
 		plan("box i32", "box i32").succeeds().ranks(Identity);
-		plan("(const i32, i32)", "(i32, i32)").succeeds().ranks(MutabilityChange);
-		plan(mutable_pointer, immutable_pointer).succeeds().ranks(MutabilityChange);
+		plan(mutable_pointer, immutable_pointer).succeeds().ranks(ViewAccessRelax);
+		plan("i32", "ref mut i32", CoercionMode::ImplicitRefOf).succeeds().ranks(RefOf);
+		plan("i32", "ref i32", CoercionMode::ImplicitRefOf).succeeds().ranks(ViewAccessRelax);
 		plan("box i32", "i32").succeeds().ranks(Deref);
 		plan("ref i32", "i64").succeeds().ranks(Numeric);
 		plan("(i32, i32)", "(i64, i64)").succeeds().ranks(Numeric);
@@ -183,7 +200,7 @@ private:
 		plan(byte_type, variantOf({ boolean, type("u8") })).succeeds().packsInto("bool");
 		plan(mutable_pointer, variantOf({ immutable_pointer, boolean }))
 			.succeeds()
-			.steps({ MUTABILITY_CHANGE, VARIANT_PACK });
+			.steps({ VIEW_ACCESS_RELAX, VARIANT_PACK });
 
 		// An alternative may keep the reference, so the value is offered to the alternatives
 		// before its pointee is read out.
@@ -264,12 +281,21 @@ private:
 		plan("char", "bool").succeeds().steps({ ZERO_CHECK });
 		plan(byte_type, boolean).succeeds().steps({ ZERO_CHECK });
 		plan(mutable_pointer, boolean).succeeds().steps({ ZERO_CHECK });
-		plan(mutable_pointer, immutable_pointer)
-			.succeeds()
-			.doesNothing()
-			.steps({ MUTABILITY_CHANGE });
+		plan(mutable_pointer, immutable_pointer).succeeds().steps({ VIEW_ACCESS_RELAX });
 		plan("()", "type").succeeds().steps({ LIFT_TO_TYPE });
 		plan("((), ())", "type").succeeds().steps({ LIFT_TO_TYPE });
+		plan("ref ((), type)", "type").succeeds().steps({ DEREF, LIFT_TO_TYPE });
+
+		// A tuple is a type when every component can be coerces into a type.
+		const NodeCheck referenced
+			= plan("(ref type, ())", "type").succeeds().steps({ ELEMENTWISE, LIFT_TO_TYPE });
+		referenced.ranks(Rank::LiftToType);
+		referenced.part(0).steps({ DEREF });
+		referenced.part(1).steps({ LIFT_TO_TYPE });
+		const NodeCheck nested
+			= plan("((), (ref type, ()))", "type").succeeds().steps({ ELEMENTWISE, LIFT_TO_TYPE });
+		nested.part(0).steps({ LIFT_TO_TYPE });
+		nested.part(1).steps({ ELEMENTWISE, LIFT_TO_TYPE }).part(0).steps({ DEREF });
 
 		// Void has no value, so it is retyped into anything and nothing is handed over.
 		plan("void", "void").succeeds().steps({});
@@ -279,17 +305,23 @@ private:
 		plan("void", "ref i32").succeeds().steps({ RETYPE_VOID });
 		plan("void", "box i32").succeeds().steps({ RETYPE_VOID });
 
-		// A value copied into a location of its own keeps no mutability, and a reference is only
-		// rebound, while a box is handed over.
-		plan(immutable(type("i32")), type("i32")).succeeds().steps({});
+		// A reference is only rebound, while a box is handed over.
+		plan("i32", "i32").succeeds().steps({});
 		plan("ref i32", "i32").succeeds().steps({ DEREF });
 		plan("box i32", "i32").succeeds().steps({ DEREF });
 		plan("ref i32", "i64").succeeds().steps({ DEREF, NUMERIC });
 		plan("ref i32", "ref i32").succeeds().steps({});
-		plan(type("ref i32"), immutable(type("ref i32")))
-			.succeeds()
-			.doesNothing()
-			.steps({ MUTABILITY_CHANGE });
+
+		// A `ref mut` may be seen as a `ref`, but not the other way.
+		plan("ref mut i32", "ref i32").succeeds().steps({ VIEW_ACCESS_RELAX });
+		plan("ref i32", "ref mut i32").refuses().because<coercion_error::ViewAccessMismatch>();
+
+		// The same holds for pointers and slices, and nothing converts behind them.
+		plan("ptr mut i32", "ptr i32").succeeds().steps({ VIEW_ACCESS_RELAX });
+		plan("ptr i32", "ptr mut i32").refuses().because<coercion_error::ViewAccessMismatch>();
+		plan("slice mut i32", "slice i32").succeeds().steps({ VIEW_ACCESS_RELAX });
+		plan("slice i32", "slice mut i32").refuses().because<coercion_error::ViewAccessMismatch>();
+		plan("ptr mut i32", "ptr i64").refuses().because<coercion_error::IncompatibleTypes>();
 		plan("box i32", "box i32").succeeds().steps({ HAND_OVER });
 		plan("Owner", "Owner").succeeds().steps({ HAND_OVER });
 
@@ -313,12 +345,6 @@ private:
 			.steps({ DEREF, ELEMENTWISE })
 			.part(0)
 			.steps({ HAND_OVER });
-
-		// A tuple none of whose parts does anything is not taken apart.
-		plan("(const i32, i32)", "(i32, i32)").succeeds().doesNothing().steps({ MUTABILITY_CHANGE });
-		plan("(box i32, const i32)", "(box i32, i32)")
-			.succeeds()
-			.steps({ HAND_OVER, MUTABILITY_CHANGE });
 	}
 
 	void typeCoercionErrors() {
@@ -336,7 +362,13 @@ private:
 		plan(byte_type, type("u8")).refuses().because<IncompatibleTypes>();
 		plan(immutable_pointer, mutable_pointer).refuses().because<IncompatibleTypes>();
 		plan("()", "i32").refuses().because<IncompatibleTypes>();
-		plan("(i32, i32)", "type").refuses().because<IncompatibleTypes>();
+		plan("(ref type, i32)", "type")
+			.refuses()
+			.because<SubPartRefused>()
+			.aboutTheWholeCoercion()
+			.causes(1)
+			.component(1)
+			.because<IncompatibleTypes>();
 		plan("i32 | bool", "i32").refuses().because<IncompatibleTypes>();
 		plan("i32 | bool", "bool").refuses().because<IncompatibleTypes>();
 		plan(functionOf(type("i32"), type("i32")), type("i32"))
@@ -345,6 +377,8 @@ private:
 		plan(functionOf(type("i32"), type("i32")), functionOf(type("i32"), type("i64")))
 			.refuses()
 			.because<NotImplemented>();
+		plan("funptr(i32) -> i32", "(i32) -> i32").refuses().because<IncompatibleTypes>();
+		plan("(i32) -> i32", "funptr(i32) -> i32").refuses().because<IncompatibleTypes>();
 
 		// A reference is never taken implicitly, and nothing converts behind one.
 		plan("i32", "ref i32").refuses().because<IncompatibleTypes>();
@@ -352,13 +386,6 @@ private:
 		plan("ref i32", "box i32").refuses().because<IncompatibleTypes>();
 		plan("box i32", "ref i32").refuses().because<IncompatibleTypes>();
 		plan("ref i32", "ref i64").refuses().because<IncompatibleTypes>();
-		plan("ref (i32, i32)", "ref (const i32, i32)").refuses().because<IncompatibleTypes>();
-		plan(immutable(type("ref i32")), type("ref i32")).refuses().because<MutabilityMismatch>();
-		plan("(const box i32, i32)", "(box i32, i32)")
-			.refuses()
-			.because<SubPartRefused>()
-			.component(0)
-			.because<MutabilityMismatch>();
 
 		// Every component that refuses is a cause, as deep as the types go.
 		plan("(i32, i32)", "(i64, f64)")
@@ -369,6 +396,20 @@ private:
 			.because<IncompatibleTypes>()
 			.about("i32", "f64");
 		plan("(i32, i32)", "(bool, f64)").refuses().because<SubPartRefused>().causes(2);
+		plan("(i32, i32)", "type")
+			.refuses()
+			.because<SubPartRefused>()
+			.aboutTheWholeCoercion()
+			.causes(2);
+		plan("((), (i32, ()))", "type")
+			.refuses()
+			.because<SubPartRefused>()
+			.causes(1)
+			.component(1)
+			.because<SubPartRefused>()
+			.causes(1)
+			.component(0)
+			.because<IncompatibleTypes>();
 		plan("((i32, i32), i32)", "((i64, f64), i64)")
 			.refuses()
 			.because<SubPartRefused>()
@@ -443,15 +484,6 @@ private:
 			.component(0)
 			.because<RequiresExplicitCopyMove>();
 
-		// A tuple that only changes mutability is not taken apart, so it is handed over whole.
-		coerce("makeBoxAndConstInt()", "(box i32, i32)")
-			.succeeds()
-			.steps({ IMPLICIT_MOVE, MUTABILITY_CHANGE });
-		coerce("c", "(box i32, i32)")
-			.refuses()
-			.because<RequiresExplicitCopyMove>()
-			.aboutTheWholeCoercion();
-
 		// A value is handed over right before it is packed, and a refusal names what was asked.
 		coerce("makeBoxAndInt()", "bool | (box i32, i32)")
 			.succeeds()
@@ -494,11 +526,6 @@ private:
 			= coerce("(makeBox(), 1i64)", "(box i32, i64)").succeeds().steps({ ELEMENTWISE });
 		built.part(0).steps({ IMPLICIT_MOVE });
 		built.part(1).steps({});
-		coerce("(makeBox(), 1i64)", "(box i32, const i64)")
-			.succeeds()
-			.steps({ ELEMENTWISE, MUTABILITY_CHANGE })
-			.part(0)
-			.steps({ IMPLICIT_MOVE });
 		coerce("(move b, 1i64)", "(box i32, i64)").succeeds().part(0).steps({});
 
 		const NodeCheck mixed
@@ -513,6 +540,76 @@ private:
 		nested.part(1).part(1).steps({});
 
 		coerce("(1i32, x)", "(i32, i32)").succeeds().steps({});
+	}
+
+	void implicitRefOf() {
+		using namespace coercion_error;
+		using enum CoercionMode;
+
+		// Only the mode allows taking a value by `ref`.
+		plan("i32", "ref i32").refuses().because<IncompatibleTypes>();
+		plan("box i32", "ref i32").refuses().because<IncompatibleTypes>();
+		plan("i32", "ref mut i32", ImplicitRefOf).succeeds().steps({ REF_OF });
+		plan("box i32", "ref mut i32", ImplicitRefOf).succeeds().steps({ REF_OF });
+		plan("Owner", "ref mut Owner", ImplicitRefOf).succeeds().steps({ REF_OF });
+
+		plan("i32", "ref i32", ImplicitRefOf).succeeds().steps({ REF_OF, VIEW_ACCESS_RELAX });
+		plan("i32", "ref i32", ImplicitReadOnlyRefOf).succeeds().steps({ REF_OF });
+		plan("i32", "ref mut i32", ImplicitReadOnlyRefOf).refuses().because<ViewAccessMismatch>();
+
+		// A `ref` is kept as it is.
+		plan("ref i32", "ref i32", ImplicitRefOf).succeeds().steps({});
+
+		// The mode only allows more, every other coercion stays the same.
+		plan("i32", "i64", ImplicitRefOf).succeeds().steps({ NUMERIC });
+		plan("box i32", "i32", ImplicitRefOf).succeeds().steps({ DEREF });
+		plan("box i32", "box i32", ImplicitRefOf).succeeds().steps({ HAND_OVER });
+
+		// Nothing converts behind the reference that was taken.
+		plan("i32", "ref i64", ImplicitRefOf)
+			.refuses()
+			.because<IncompatibleTypes>()
+			.aboutTheWholeCoercion();
+		plan("(i32, i32)", "(ref i32, i32)", ImplicitRefOf)
+			.refuses()
+			.because<SubPartRefused>()
+			.component(0)
+			.because<IncompatibleTypes>();
+
+		// The value is not handed over, so no ownership is needed for it.
+		coerce("x", "ref mut i32", ImplicitRefOf).succeeds().steps({ REF_OF });
+		coerce("b", "ref mut i32", ImplicitRefOf).succeeds().steps({ REF_OF });
+		coerce("o", "ref mut Owner", ImplicitRefOf).succeeds().steps({ REF_OF });
+		coerce("global_box", "ref mut i32", ImplicitRefOf).succeeds().steps({ REF_OF });
+		coerce("makeOwner()", "ref mut Owner", ImplicitRefOf).succeeds().steps({ REF_OF });
+		coerce("r", "ref (box i32, i32)", ImplicitRefOf).succeeds().steps({});
+	}
+
+	void lastUse() {
+		using namespace coercion_error;
+		using enum CoercionMode;
+		using enum HandOverKind;
+
+		// A local dies right after its last use, so it is moved out of implicitly.
+		coerce("o", "Owner", Default, LastUse).succeeds().steps({ IMPLICIT_MOVE });
+		coerce("b", "box i32", Default, LastUse).succeeds().steps({ IMPLICIT_MOVE });
+		coerce("t", "(box i32, i32)", Default, LastUse).succeeds().steps({ IMPLICIT_MOVE });
+		coerce("x", "i64", Default, LastUse).succeeds().steps({ NUMERIC });
+
+		// Only a local the function owns may be moved out of. A global, the pointee of a local
+		// reference and a part of a literal still have to be copied or moved explicitly.
+		coerce("global_box", "box i32", Default, LastUse)
+			.refuses()
+			.because<RequiresExplicitCopyMove>();
+		coerce("r", "(box i32, i32)", Default, LastUse).refuses().because<RequiresExplicitCopyMove>();
+		coerce("(b, 1i64)", "(box i32, i64)", Default, LastUse)
+			.refuses()
+			.because<SubPartRefused>()
+			.component(0)
+			.because<RequiresExplicitCopyMove>();
+
+		// The last use changes nothing about the types, so a value is never taken by `ref`.
+		coerce("x", "ref i32", Default, LastUse).refuses().because<IncompatibleTypes>();
 	}
 };
 

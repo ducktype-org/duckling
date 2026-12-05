@@ -8,6 +8,7 @@
 
 #include <frontend/module_tree/queries.hpp>
 #include <helios/symbols/symbol_id.hpp>
+#include <helios/tsh/queries/types.hpp>
 #include <helios_private/lookup/interface.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/templates/templates.hpp>
@@ -23,7 +24,7 @@ namespace compiler::helios {
 		 * @brief The standard-library location of a language primitive: the package id, the module
 		 * path within it, the namespace path inside the file, and the name of the element to look up.
 		 */
-		struct PrimitivePath {
+		struct PrimitivePath final {
 			std::string              package_id;
 			std::vector<std::string> path;
 			std::vector<std::string> namespaces;
@@ -122,6 +123,46 @@ namespace compiler::helios {
 				    .path       = { "containers" },
 				    .namespaces = {},
 				    .element    = "boxFree" } },
+				{ LanguagePrimitive::OptionalNone,
+				  { .package_id = "core",
+				    .path       = { "optional" },
+				    .namespaces = { "optional_primitives" },
+				    .element    = "None" } },
+				{ LanguagePrimitive::OptionalValue,
+				  { .package_id = "core",
+				    .path       = { "optional" },
+				    .namespaces = { "optional_primitives", "by_value" },
+				    .element    = "value" } },
+				{ LanguagePrimitive::OptionalValueRef,
+				  { .package_id = "core",
+				    .path       = { "optional" },
+				    .namespaces = { "optional_primitives", "by_ref" },
+				    .element    = "value" } },
+				{ LanguagePrimitive::OptionalValueOr,
+				  { .package_id = "core",
+				    .path       = { "optional" },
+				    .namespaces = { "optional_primitives", "by_value" },
+				    .element    = "valueOr" } },
+				{ LanguagePrimitive::OptionalValueOrRef,
+				  { .package_id = "core",
+				    .path       = { "optional" },
+				    .namespaces = { "optional_primitives", "by_ref" },
+				    .element    = "valueOr" } },
+				{ LanguagePrimitive::OptionalNonEmpty,
+				  { .package_id = "core",
+				    .path       = { "optional" },
+				    .namespaces = { "optional_primitives" },
+				    .element    = "nonEmpty" } },
+				{ LanguagePrimitive::OptionalIsEmpty,
+				  { .package_id = "core",
+				    .path       = { "optional" },
+				    .namespaces = { "optional_primitives" },
+				    .element    = "isEmpty" } },
+				{ LanguagePrimitive::OptionalReset,
+				  { .package_id = "core",
+				    .path       = { "optional" },
+				    .namespaces = { "optional_primitives" },
+				    .element    = "reset" } },
 			};
 			return paths;
 		}
@@ -188,15 +229,15 @@ namespace compiler::helios {
 		query::QResult<SymID> lookupPrimitiveThrow(query::Context& ctx, LanguagePrimitive primitive) {
 			const auto leaves = lookupPrimitiveSymbols(ctx, primitive);
 			if (leaves.empty()) {
-				ctx.logInt(makeBox<dia::PlaceholderError>(
+				ctx.log<dia::PlaceholderError>(
 					base::strConcat("Can't find symbol for language primitive '", primitive, "'")
-				));
+				);
 				return query::Failed();
 			}
 			if (leaves.size() > 1) {
-				ctx.logInt(makeBox<dia::PlaceholderError>(base::strConcat(
+				ctx.log<dia::PlaceholderError>(base::strConcat(
 					"Found multiple primitives with the symbol name '", primitive, "'"
-				)));
+				));
 				return query::Failed();
 			}
 			return leaves.back();
@@ -233,14 +274,25 @@ namespace compiler::helios {
 	}
 
 	SymID bakeLanguagePrimitiveWithTypes(
-		query::Context&                ctx,
-		LanguagePrimitive              primitive,
-		std::vector<tsh::SymbolType<>> type_arguments
+		query::Context&               ctx,
+		LanguagePrimitive             primitive,
+		std::vector<tsh::ValueType<>> type_arguments
 	) {
 		std::vector ctv_args
 			= type_arguments
 		    | std::views::transform([](auto& type) { return ctv::CompileTimeValue(type); })
 		    | std::ranges::to<std::vector>();
 		return bakeLanguagePrimitive(ctx, primitive, std::move(ctv_args));
+	}
+
+	tsh::ValueType<> getOptionalNoneType(query::Context& ctx) {
+		const SymID none_sym
+			= ctx.query<QueryLanguagePrimitiveSymID>({ LanguagePrimitive::OptionalNone })
+		          ->valueOrThrow();
+		return tsh::ValueType<>::direct(ctx.query<tsh::QueryClassType>(none_sym));
+	}
+
+	tsh::VariantAbstractType getOptionalType(query::Context& ctx, tsh::ValueType<> value_type) {
+		return ctx.query<tsh::QueryOptionalType>({ value_type });
 	}
 }

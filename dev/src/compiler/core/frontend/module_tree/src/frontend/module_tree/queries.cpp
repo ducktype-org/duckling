@@ -35,10 +35,9 @@ namespace compiler::frontend {
 		// * check ancestors
 		// * check package dependencies
 
-		base::Optional<ModuleID> current_module;
+		auto from_module_ref = getModuleRef(from);
 
-		auto maybe_child = getModuleRef(from)->getSubmoduleByName(path.at(0)).unlock(ctx);
-		if (maybe_child.has_value()) current_module = maybe_child.value().unlock(ctx).getID();
+		base::Optional<ModuleID> current_module = from_module_ref->findSubmodule(ctx, path.at(0));
 
 		if (not current_module.has_value()) {
 			base::Optional<ModuleID> ancestor = ctx.query<QueryParentModule>(from);
@@ -55,11 +54,11 @@ namespace compiler::frontend {
 			// Look up the dependency by alias in the current module's package.
 			// Uses getPackageDependencyByAlias so we register a dependency only on this specific
 			// (package, alias) edge instead of on every dependency of the package.
-			auto owner_pkg_id  = getModuleRef(from)->getPackage().unlock(ctx).getID();
-			auto owner_pkg_opt = global_state::getPackageRefOpt(owner_pkg_id);
-			// The only situation where owner_pkg_opt would not have value is in the tests.
-			if (not owner_pkg_opt.has_value()) return {};
-			auto owner_pkg = owner_pkg_opt.value();
+			auto owner_pkg_id     = from_module_ref->getPackage().unlock(ctx).getID();
+			auto owner_locked_opt = global_state::getPackageLookup(owner_pkg_id).unlock(ctx);
+			// The only situation where the owner package is not registered is in the tests.
+			if (not owner_locked_opt.has_value()) return {};
+			auto owner_pkg = global_state::getPackageInfo(owner_locked_opt.value().unlock(ctx));
 
 			if (owner_pkg->getName().unlock(ctx) == path.at(0)) {
 				current_module = owner_pkg->getRootModule().unlock(ctx).getID();
@@ -67,22 +66,15 @@ namespace compiler::frontend {
 				auto dep_locked_opt
 					= owner_pkg->getPackageDependencyByAlias(path.at(0)).unlock(ctx);
 				if_opt_some(dep_locked_opt, dep_locked) {
-					auto dep_pkg_id       = dep_locked.unlock(ctx).getID();
-					auto dep_package_info = global_state::getPackageRef(dep_pkg_id);
+					auto dep_package_info = global_state::getPackageInfo(dep_locked.unlock(ctx));
 					current_module        = dep_package_info->getRootModule().unlock(ctx).getID();
 				}
 			}
 		}
 
-		// second step: follow children
-		for (usize i = 1; i < path.size() and current_module.has_value(); i++) {
-			auto maybe_child2
-				= getModuleRef(current_module.value())->getSubmoduleByName(path.at(i)).unlock(ctx);
-			if (maybe_child2.has_value())
-				current_module = maybe_child2.value().unlock(ctx).getID();
-			else
-				current_module.reset();
-		}
+		// second step: follow submodules
+		for (usize i = 1; i < path.size() and current_module.has_value(); i++)
+			current_module = getModuleRef(current_module.value())->findSubmodule(ctx, path.at(i));
 
 		return current_module;
 	}
@@ -90,21 +82,17 @@ namespace compiler::frontend {
 	base::Optional<ModuleID> getModuleByAbsolutePath(
 		query::Context& ctx, base::StrID package_id, const std::vector<base::StrID>& path
 	) {
-		// The lookup registers a dependency also when the package is missing, so that a package
-		// appearing later (e.g. switching from --no-std to std) invalidates the result.
 		auto package_locked = global_state::getPackageLookup(package_id).unlock(ctx);
 		if_opt_none(package_locked) return {};
 
-		auto package_info = global_state::getPackageRef(package_locked.value().unlock(ctx).getID());
+		auto package_info   = global_state::getPackageInfo(package_locked.value().unlock(ctx));
 		auto current_module = package_info->getRootModule().unlock(ctx).getID();
 
+		// follow submodules
 		for (const auto& component: path) {
-			auto maybe_child
-				= getModuleRef(current_module)->getSubmoduleByName(component).unlock(ctx);
-			if (maybe_child.has_value())
-				current_module = maybe_child.value().unlock(ctx).getID();
-			else
-				return {};
+			auto maybe_child = getModuleRef(current_module)->findSubmodule(ctx, component);
+			if (not maybe_child.has_value()) return {};
+			current_module = maybe_child.value();
 		}
 
 		return current_module;

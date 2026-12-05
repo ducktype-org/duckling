@@ -8,7 +8,8 @@
 
 #include <ctv/ctv.hpp>
 #include <helios/symbols/symbol_id.hpp>
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/types.hpp>
+#include <helios/tsh/value_type.hpp>
 
 #include <base/extend_cpp/stringifyable_enum.hpp>
 
@@ -36,8 +37,18 @@ MAKE_STRINGIFYABLE_ENUM(compiler::helios, u32, LanguagePrimitive,
 	StringifyCPtr,
 	StringifySlice,
 	StringifyStaticArray,
+	
 	BoxAlloc,
-	BoxFree
+	BoxFree,
+
+	OptionalNone,
+	OptionalValue,
+	OptionalValueRef,
+	OptionalValueOr,
+	OptionalValueOrRef,
+	OptionalNonEmpty,
+	OptionalIsEmpty,
+	OptionalReset
 	// List
 	// PanicOutOfBounds
 )
@@ -91,11 +102,21 @@ namespace compiler::helios {
 	);
 
 	/**
-	 * @brief Helper overload tha accepts the symbol types.
+	 * @brief Helper overload tha accepts the ValueTypes.
 	 */
 	SymID bakeLanguagePrimitiveWithTypes(
-		query::Context&                ctx,
-		LanguagePrimitive              primitive,
-		std::vector<tsh::SymbolType<>> type_arguments
+		query::Context&               ctx,
+		LanguagePrimitive             primitive,
+		std::vector<tsh::ValueType<>> type_arguments
 	);
+
+	/**
+	 * @brief The `None` class type, which is the empty alternative of every optional.
+	 */
+	tsh::ValueType<> getOptionalNoneType(query::Context& ctx);
+
+	/**
+	 * @brief The optional type `?T`, i.e. the variant `T | None` marked as an optional.
+	 */
+	tsh::VariantAbstractType getOptionalType(query::Context& ctx, tsh::ValueType<> value_type);
 }

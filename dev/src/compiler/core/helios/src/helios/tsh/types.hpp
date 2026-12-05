@@ -13,8 +13,11 @@
  */
 
 #pragma once
+
 #include "abstract_type.hpp"
-#include "symbol_type.hpp"
+#include "function_kind.hpp"
+#include "value_type.hpp"
+#include "view_access.hpp"
 
 #include <helios/symbols/symbol_abi.hpp>
 #include <helios/symbols/symbol_id.hpp>
@@ -194,8 +197,10 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(RawPointerAbstractType, AbstractType)
 
-		[[nodiscard]]
-		bool isMutable() const;
+		/**
+		 * @brief Whether the memory may be written through the pointer.
+		 */
+		[[nodiscard]] ViewAccess getAccess() const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(RawPointerAbstractType)
 
@@ -213,11 +218,16 @@ namespace compiler::tsh {
 		SETUP_TYPE_WITH_BASE(PointerAbstractType, AbstractType)
 
 		/**
-		 * @brief Gets the underlying symbol type of the Pointer type.
-		 * @return The underlying symbol type of the Pointer type.
+		 * @brief Gets the underlying ValueType of the Pointer type.
+		 * @return The underlying ValueType of the Pointer type.
 		 */
 		[[nodiscard]]
-		SymbolType<> getPointee() const;
+		ValueType<> getPointee() const;
+
+		/**
+		 * @brief Whether the pointee may be written through this view.
+		 */
+		[[nodiscard]] ViewAccess getAccess() const;
 
 		/**
 		 * @brief Gets the underlying type of the Pointer type.
@@ -249,7 +259,12 @@ namespace compiler::tsh {
 		 * It is statically known what the type of the pointee is.
 		 */
 		[[nodiscard]]
-		SymbolType<> getPointee() const;
+		ValueType<> getPointee() const;
+
+		/**
+		 * @brief Whether the pointee may be written through this view.
+		 */
+		[[nodiscard]] ViewAccess getAccess() const;
 
 		/**
 		 * @brief Gets the underlying type of the Pointer type.
@@ -279,7 +294,12 @@ namespace compiler::tsh {
 		 *
 		 * A value of this type is simply a memory address.
 		 * It is statically known what the type of the pointee is.*/
-		[[nodiscard]] SymbolType<> getPointee() const;
+		[[nodiscard]] ValueType<> getPointee() const;
+
+		/**
+		 * @brief Whether the pointee may be written through this view.
+		 */
+		[[nodiscard]] ViewAccess getAccess() const;
 
 		/**
 		 * @brief Gets the underlying type of the Pointer type.
@@ -300,7 +320,12 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(SliceAbstractType, AbstractType)
 
-		[[nodiscard]] SymbolType<> getElementType() const;
+		[[nodiscard]] ValueType<> getElementType() const;
+
+		/**
+		 * @brief Whether the pointee may be written through this view.
+		 */
+		[[nodiscard]] ViewAccess getAccess() const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(SliceAbstractType)
 
@@ -325,10 +350,16 @@ namespace compiler::tsh {
 		SETUP_TYPE_WITH_BASE(TupleAbstractType, AbstractType)
 
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getComponents() const;
+		const std::vector<ValueType<>>& getComponents() const;
 
 		[[nodiscard]]
 		std::vector<AbstractType> getComponentAbstractTypes() const;
+
+		/**
+		 * @brief Whether every component is a direct `type`, `()` or a tuple which `isTupleOfTypes`.
+		 */
+		[[nodiscard]]
+		bool isTupleOfTypes() const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(TupleAbstractType)
 
@@ -339,10 +370,10 @@ namespace compiler::tsh {
 	 * @brief The Function types.
 	 *
 	 * Each function type has a list of parameter types and a return type.
-	 * Additionally, it may be a pure function and it may be a free function.
+	 * Additionally, it may be a pure function and it has a FunctionKind.
 	 *
 	 * While function parameter types and return types are rather self explanatory,
-	 * purity and freedom are not.
+	 * purity and the kind are not.
 	 *
 	 * A function is **pure** if it has no side effects. That means, that calling it
 	 * multiple times with the same arguments will always yield the same result
@@ -357,26 +388,15 @@ namespace compiler::tsh {
 	 * language and use of global values and shared states is expected. Also, it's
 	 * easier to introduce a `pure` annotation than a `nonpure` annotation.
 	 *
-	 * A function is **free** if it is not associated with any object. This object
-	 * may be an instance of a class, where the function is a method of said class,
-	 * or it can be a structure with captures and bindings.
+	 * A **raw** function (`funptr(A) -> R`) is not associated with any object. It is, in
+	 * effect, a C-like function pointer: the address of the code of the function.
 	 *
-	 * A function that is free is, in effect, a C-like function pointer, while a
-	 * non-free function can be thought of as a function object, like a lambda with
-	 * captures or a partially applied function.
+	 * A **closure** (`(A) -> R`) can be thought of as a function object, like a lambda
+	 * with captures or a partially applied function. It carries, besides the code, an
+	 * environment with captures and bindings. A closure cannot be converted to a raw
+	 * function, but a raw function can be converted to a closure with an empty environment.
 	 *
-	 * A non-free (bound? [to an object]) function can be represented as two pointers:
-	 * one to the executable code, and another to a structure with captures and bindings.
-	 * A non-free function cannot be converted to a free function, but a free function can
-	 * be trivially converted to a function object by supplying it with a pointer to an empty
-	 * structure.
-	 *
-	 * A non-free function introduces overhead when being called or passed to higher order
-	 * functions. Yet we expect that if a function is expected, then a lambda with captures
-	 * will work in that context. Thus, a function is by default non-free, and can be marked
-	 * as free in order to constrict expressive power, but enable optimisations.
-	 *
-	 * A function can be non-free and pure if it does not change its captures.
+	 * A closure can be pure if it does not change its captures.
 	 */
 	class FunctionAbstractType: public AbstractType {
 	public:
@@ -387,14 +407,14 @@ namespace compiler::tsh {
 		 * @return The parameter types of the function type.
 		 */
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getParameterTypes() const;
+		const std::vector<ValueType<>>& getParameterTypes() const;
 
 		/**
 		 * @brief Gets the result type of the function type.
 		 * @return The result type of the function type.
 		 */
 		[[nodiscard]]
-		SymbolType<> getResultType() const;
+		ValueType<> getResultType() const;
 
 		/**
 		 * @brief Check whether the function type is pure or not.
@@ -404,11 +424,10 @@ namespace compiler::tsh {
 		bool isPure() const;
 
 		/**
-		 * @brief Check whether the function type is free or not.
-		 * @return Whether the function type is free or not.
+		 * @brief Gets whether the function type is a raw function or a closure.
 		 */
 		[[nodiscard]]
-		bool isFree() const;
+		FunctionKind getFunctionKind() const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(FunctionAbstractType)
 
@@ -424,7 +443,7 @@ namespace compiler::tsh {
 		 * @return The type of the elements of the dynamic array.
 		 */
 		[[nodiscard]]
-		SymbolType<> getElementType() const;
+		ValueType<> getElementType() const;
 
 		/**
 		 * @brief Gets the element count of the static array.
@@ -450,10 +469,25 @@ namespace compiler::tsh {
 		SETUP_TYPE_WITH_BASE(VariantAbstractType, AbstractType)
 
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getUnderlyingTypes() const;
+		const std::vector<ValueType<>>& getUnderlyingTypes() const;
 
 		[[nodiscard]]
-		SymbolType<> getMember(usize index) const;
+		ValueType<> getMember(usize index) const;
+
+		/**
+		 * @brief Whether this variant is the optional `?T`, i.e. `T | None` printed and exposing
+		 * its interface as an optional.
+		 */
+		[[nodiscard]]
+		bool representsOptionalType() const;
+
+		/**
+		 * @brief The type `T` held by the optional `?T`. It is always the first alternative, and
+		 * `None` the second one.
+		 * @pre representsOptionalType()
+		 */
+		[[nodiscard]]
+		ValueType<> getOptionalValueType() const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(VariantAbstractType)
 
@@ -601,4 +635,10 @@ namespace compiler::tsh {
 
 		CONSTRUCT_FROM_IMPLEMENTATION(TypeTemplateAbstractType)
 	};
+
+	/**
+	 * @brief Whether the pointee may be written through a pointer-like type.
+	 * @return The ViewAccess for a pointer-like type, nothing for any other type.
+	 */
+	[[nodiscard]] base::Optional<ViewAccess> pointerViewAccess(AbstractType type);
 }

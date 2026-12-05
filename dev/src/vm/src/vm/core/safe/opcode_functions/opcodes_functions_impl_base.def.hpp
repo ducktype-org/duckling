@@ -300,6 +300,18 @@ namespace vm {
 		FUNCTION_CONT(1);
 	}
 
+#define DEFINE_POINTER_COMPARISON_OP(NAME, OP)                            \
+	RETURN_TYPE OpFuns::OPCODE_NAME(NAME##_pptr_pptr)(FUNCTION_ARGS) {    \
+		{                                                                 \
+			frame->flags.flag = READ_FROM_PLACE_ARG(Pointer, instr->arg0) \
+				OP READ_FROM_PLACE_ARG(Pointer, instr->arg1);             \
+		}                                                                 \
+		FUNCTION_CONT(1);                                                 \
+	}
+
+	DEFINE_POINTER_COMPARISON_OP(cmpEq, ==)
+	DEFINE_POINTER_COMPARISON_OP(cmpNeq, !=)
+
 	RETURN_TYPE OpFuns::OPCODE_NAME(jmp_label)(FUNCTION_ARGS) {
 		{ instr += instr->arg0; }
 		FUNCTION_CONT(1);
@@ -334,6 +346,15 @@ namespace vm {
 		// instructions. For future returns, the first instruction that should be executed after
 		// call is saved on frame so that `op_ret`s have to move forward zero instructions after
 		// restoring `instr` from frame.
+		FUNCTION_CONT(0);
+	}
+
+	RETURN_TYPE OpFuns::OPCODE_NAME(call_p64_off)(FUNCTION_ARGS) {
+		{
+			const auto function_id = static_cast<usize>(READ_FROM_PLACE_ARG(u64, instr->arg0));
+			checkCallee(thread, function_id);
+			performFunctionCall(instr, local_stack, frame, thread, function_id, instr->arg1, 1);
+		}
 		FUNCTION_CONT(0);
 	}
 
@@ -542,16 +563,16 @@ namespace vm {
 			auto arg_count          = function_signature->parameters.size();
 
 			std::vector<Box<SafeVMValue>> args;
-			auto                          slot_stack_count
+			args.reserve(arg_count);
+			auto slot_stack_count
 				= usize(frame->local_slot_stack_end - frame->local_slot_stack_base);
 			u64 first_arg_idx = slot_stack_count - arg_count;
 
-			// Create VMValue objects from local arguments. The argument's actual block type is
-			// used (verification guarantees it matches what the builtin expects).
+			// Verification guarantees each argument's type matches what the builtin expects.
 			for (u64 i = 0; i < arg_count; i++) {
-				auto     block     = OpFuns::readBlockRefFromArg(frame, thread, first_arg_idx + i);
-				TypeCRef real_type = Memory::getBlockType(block);
-				args.push_back(thread.safe_process.createOwnedVMValue(real_type, Pointer(block, 0)));
+				args.push_back(thread.safe_process.createOwnedVMValue(
+					frame->local_slot_stack_base[first_arg_idx + i]
+				));
 			}
 
 			std::vector<TypeCRef> result_types = {};
@@ -569,16 +590,13 @@ namespace vm {
 
 			if (return_value.has_value()) {
 				auto value = std::move(return_value.value());
-				value->exportData(
-					Pointer(OpFuns::readBlockRefFromArg(frame, thread, first_arg_idx - 1), 0)
-				);
+				value->exportToSlot(frame->local_slot_stack_base[first_arg_idx - 1]);
 				value->freeData();
 			}
 			for (auto& vm_value: args) vm_value->freeData();
 
-			// Similar as in call_func_off, but we deinit the arguments blocks as well,
-			// but without the return value.
-			for (u64 i = 0; i < arg_count; i++) performDeinit(frame, thread);
+			// The builtin consumes its arguments, but not the return value.
+			for (u64 i = 0; i < arg_count; i++) performDeinitDtor(frame, thread);
 		}
 
 		FUNCTION_CONT(1);
@@ -788,18 +806,7 @@ namespace vm {
 	}
 
 	RETURN_TYPE OpFuns::OPCODE_NAME(deinitDtor)(FUNCTION_ARGS) {
-		{
-			if (frame->local_slot_stack_end[-1].block == nullptr) {
-				// Without a block there is nothing to run the destructors off, so they are run
-				// over the variable's bytes directly.
-				const LocalSlot& slot = topLocalSlot(frame);
-				thread.process_memory.runDataDestructors(
-					{ slot.data, slot.type->getSize().asInt() }, slot.type
-				);
-			}
-
-			performDeinit(frame, thread);
-		}
+		{ performDeinitDtor(frame, thread); }
 		FUNCTION_CONT(1);
 	}
 
@@ -1527,7 +1534,7 @@ namespace vm {
 		FUNCTION_CONT(1);
 	}
 
-	RETURN_TYPE OpFuns::OPCODE_NAME(initFromVMValue)(FUNCTION_ARGS) {
+	RETURN_TYPE OpFuns::OPCODE_NAME(initFromVMValue_imm_off)(FUNCTION_ARGS) {
 		{
 			const auto& safe_vm_value = *std::bit_cast<const SafeVMValue*>(instr->arg0);
 			performInit(local_stack, frame, thread, instr->arg1, safe_vm_value.type);

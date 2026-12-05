@@ -10,15 +10,16 @@
 
 #include <queries.hpp>
 
-#include <base/collections/stable_hashmap.hpp>
+#include <base/collections/hashmap.hpp>
 
 #include <hashing/add_to_hash.hpp>
 #include <hashing/component_hash.hpp>
+#include <hashing/hash.hpp>
+#include <hashing/hashing_algorithms.hpp>
 #include <query_framework/input_query/query_input_impl.hpp>
+#include <query_framework/query_metadata/declare_metadata.hpp>
 #include <query_framework/standard_query/query_cache_macros.hpp>
 
-#include <cstring>
-#include <string_view>
 #include <unordered_set>
 
 namespace compiler::frontend::packages {
@@ -34,10 +35,9 @@ namespace compiler::frontend::packages {
 	KeyOf_PackageDependencyCountSideInput KeyOf_PackageDependencyCountSideInput::computeHash(
 		base::StrID package_id, usize count
 	) {
-		hashing::ComponentHash::HashAlg hasher;
-		hashing::addToHash(hasher, package_id);
-		hashing::addToHash(hasher, static_cast<u64>(count));
-		return KeyOf_PackageDependencyCountSideInput{ hasher.finalize() };
+		return KeyOf_PackageDependencyCountSideInput{
+			hashing::justHash<hashing::SHA256>(package_id, static_cast<u64>(count))
+		};
 	}
 
 	query::QueryStableHash KeyOf_PackageNameSideInput::queryStablePerfectHash() const {
@@ -47,51 +47,7 @@ namespace compiler::frontend::packages {
 	KeyOf_PackageNameSideInput KeyOf_PackageNameSideInput::computeHash(
 		base::StrID package_id, base::StrID name
 	) {
-		hashing::ComponentHash::HashAlg hasher;
-		hashing::addToHash(hasher, package_id);
-		hashing::addToHash(hasher, name);
-		return KeyOf_PackageNameSideInput{ hasher.finalize() };
-	}
-
-	namespace {
-		void appendStr(std::vector<std::byte>& data, base::StrID s) {
-			auto size     = s.size();
-			auto size_ptr = reinterpret_cast<const std::byte*>(&size);
-			data.insert(data.end(), size_ptr, size_ptr + sizeof(size));
-			auto str_ptr = reinterpret_cast<const std::byte*>(s.data());
-			data.insert(data.end(), str_ptr, str_ptr + s.size());
-		}
-
-		base::StrID readStr(
-			std::span<const std::byte> data, usize& offset, std::string_view key_name
-		) {
-			CORE_ASSERT(
-				data.size() >= offset + sizeof(usize),
-				key_name,
-				"::deserialize: buffer too small for str size"
-			);
-			usize len = 0;
-			std::memcpy(&len, data.data() + offset, sizeof(usize));
-			offset += sizeof(usize);
-			CORE_ASSERT(
-				data.size() >= offset + len, key_name, "::deserialize: buffer too small for str data"
-			);
-			auto* ptr = data.data() + offset;
-			offset += len;
-			return base::StrID(base::RawView{ ptr, len });
-		}
-
-		bool readFlag(std::span<const std::byte> data, usize& offset, std::string_view key_name) {
-			CORE_ASSERT(
-				data.size() >= offset + sizeof(std::byte),
-				key_name,
-				"::deserialize: buffer too small for found flag"
-			);
-			auto flag_byte = std::byte(0);
-			std::memcpy(&flag_byte, data.data() + offset, sizeof(std::byte));
-			offset += sizeof(std::byte);
-			return flag_byte != std::byte{ 0 };
-		}
+		return KeyOf_PackageNameSideInput{ hashing::justHash<hashing::SHA256>(package_id, name) };
 	}
 
 	query::QueryStableHash KeyOf_PackageDependencyAliasSideInput::queryStablePerfectHash() const {
@@ -103,63 +59,8 @@ namespace compiler::frontend::packages {
 		return hasher.finalize();
 	}
 
-	std::vector<std::byte> KeyOf_PackageDependencyAliasSideInput::serialize() const {
-		std::vector<std::byte> data;
-		auto                   hash_ptr = reinterpret_cast<const std::byte*>(&package_hash);
-		data.insert(data.end(), hash_ptr, hash_ptr + sizeof(hashing::ComponentHash::HashType));
-
-		appendStr(data, alias);
-		data.emplace_back(std::byte(target_package_id.has_value()));
-		if (target_package_id.has_value()) appendStr(data, target_package_id.value());
-		return data;
-	}
-
-	KeyOf_PackageDependencyAliasSideInput KeyOf_PackageDependencyAliasSideInput::deserialize(
-		std::span<const std::byte> data
-	) {
-		constexpr std::string_view KEY_NAME = "KeyOf_PackageDependencyAliasSideInput";
-
-		KeyOf_PackageDependencyAliasSideInput out;
-		usize                                 offset = 0;
-
-		CORE_ASSERT(
-			data.size() >= sizeof(hashing::ComponentHash::HashType),
-			KEY_NAME,
-			"::deserialize: buffer too small for header"
-		);
-		std::memcpy(&out.package_hash, data.data(), sizeof(hashing::ComponentHash::HashType));
-		offset += sizeof(hashing::ComponentHash::HashType);
-
-		out.alias = readStr(data, offset, KEY_NAME);
-		out.found = readFlag(data, offset, KEY_NAME);
-		if (out.found) out.target_package_id = readStr(data, offset, KEY_NAME);
-		return out;
-	}
-
 	query::QueryStableHash KeyOf_PackageLookupSideInput::queryStablePerfectHash() const {
-		hashing::ComponentHash::HashAlg hasher;
-		hashing::addToHash(hasher, package_id);
-		hashing::addToHash(hasher, found);
-		return hasher.finalize();
-	}
-
-	std::vector<std::byte> KeyOf_PackageLookupSideInput::serialize() const {
-		std::vector<std::byte> data;
-		appendStr(data, package_id);
-		data.emplace_back(std::byte(found));
-		return data;
-	}
-
-	KeyOf_PackageLookupSideInput KeyOf_PackageLookupSideInput::deserialize(
-		std::span<const std::byte> data
-	) {
-		constexpr std::string_view KEY_NAME = "KeyOf_PackageLookupSideInput";
-
-		KeyOf_PackageLookupSideInput out;
-		usize                        offset = 0;
-		out.package_id                      = readStr(data, offset, KEY_NAME);
-		out.found                           = readFlag(data, offset, KEY_NAME);
-		return out;
+		return hashing::justHash<hashing::SHA256>(package_id, found);
 	}
 
 	void KeyOf_PackageLookupSideInput::prettyPrint(std::ostream& os) const {
@@ -187,6 +88,12 @@ namespace compiler::frontend::packages {
 	});
 
 	IMPLEMENT_QUERY_SIDE_INPUT(QueryPackageNameSideInput);
+
+	/**
+	 * @brief Metadata storing KeyOf_PackageLookupSideInput for incremental driver init.
+	 * Added during the provide call of QueryPackageLookupSideInput.
+	 */
+	DECLARE_METADATA(PackageLookup, KeyOf_PackageLookupSideInput);
 
 	IMPLEMENT_QUERY_SIDE_INPUT_WITH_LOGIC(QueryPackageLookupSideInput, ctx, key, {
 		ctx.addMetadataIfNotExists<metadata_PackageLookup>(key);
@@ -291,8 +198,8 @@ namespace compiler::frontend::packages {
 		bool                                     from_previous_metadata,
 		std::vector<query::external::InputData>& out
 	) {
-		base::StableHashMap<hashing::ComponentHash::HashType, const PackageInfo*> by_hash;
-		std::unordered_set<base::StrID>                                           ids;
+		base::HashMap<hashing::ComponentHash::HashType, const PackageInfo*> by_hash;
+		std::unordered_set<base::StrID>                                     ids;
 
 		for (const auto& package: packages) {
 			by_hash.put(package.getPackageHash(), &package);

@@ -11,6 +11,7 @@
 #include <helios/hout/origin.hpp>
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/expression_type.hpp>
+#include <helios/tsh/function_kind.hpp>
 
 #include <base/collections/optional.hpp>
 #include <base/pointers/box.hpp>
@@ -25,6 +26,7 @@
 namespace compiler::helios::code {
 	class HoutExprVisitor;
 	struct Stmt;
+	struct BlockStmt;
 
 	/**
 	 * @brief A block of statements, defined together with the statements in `stmt.hpp`, which
@@ -204,7 +206,7 @@ namespace compiler::helios::code {
 	 * @brief Represents a type literal value written in the expression (e.g. i32, i64, bool, void).
 	 */
 	struct LiteralTypeExpr final: public Expr {
-		tsh::SymbolType<> value_type;
+		tsh::ValueType<> value_type;
 
 		LiteralTypeExpr(query::Context& ctx, ElementOrigin origin, tsh::AbstractType type);
 
@@ -217,12 +219,13 @@ namespace compiler::helios::code {
 		FRIEND_MAKEBOX
 
 		LiteralTypeExpr(
-			tsh::ExpressionType<> expression_type, ElementOrigin origin, tsh::SymbolType<> value_type
+			tsh::ExpressionType<> expression_type, ElementOrigin origin, tsh::ValueType<> value_type
 		);
 	};
 
 	/**
-	 * @brief Represents expression made of a single identifier in HOUT.
+	 * @brief Represents expression made of a single identifier in HOUT. An identifier naming a
+	 * function is a function value, the address of the function.
 	 * @note: This will have to be improved,
 	 * when more complex expressions involving "." operator, local variables, etc
 	 * will be introduced.
@@ -370,12 +373,16 @@ namespace compiler::helios::code {
 		BooleanNot,
 		IntegerBitNot,
 		Ref,
+		RefMut,
 		Ptr,
+		PtrMut,
 		ManyPtr,
+		ManyPtrMut,
 		CPtr,
+		CPtrMut,
 		Slice,
+		SliceMut,
 		Box,
-		Const,
 		SizeOf,
 		AlignOf
 	};
@@ -493,6 +500,66 @@ namespace compiler::helios::code {
 	};
 
 	/**
+	 * @brief Function type constructor inside an expression, for example `funptr(i32) -> bool` (a
+	 * raw function) or `(i32) -> bool` (a closure).
+	 *
+	 * Every parameter and the result are expressions of the meta type.
+	 */
+	struct FunctionTypeExpr final: public Expr {
+		std::vector<base::Box<Expr>> parameters;
+		base::Box<Expr>              result;
+		tsh::FunctionKind            kind;
+
+		FunctionTypeExpr(
+			query::Context&              ctx,
+			ElementOrigin                origin,
+			std::vector<base::Box<Expr>> parameters,
+			base::Box<Expr>              result,
+			tsh::FunctionKind            kind
+		);
+
+		void debugPrint(std::ostream& out) const final;
+		void acceptVisitor(HoutExprVisitor&) const final;
+
+		[[nodiscard]] Box<Expr> clone() const final;
+
+	private:
+		FRIEND_MAKEBOX
+
+		FunctionTypeExpr(
+			tsh::ExpressionType<>        expression_type,
+			ElementOrigin                origin,
+			std::vector<base::Box<Expr>> parameters,
+			base::Box<Expr>              result,
+			tsh::FunctionKind            kind
+		);
+	};
+
+	/**
+	 * @brief Optional type constructor `?T` inside an expression. It creates the optional type
+	 * holding @p value_type, which is a special variant of `T` and `None`.
+	 */
+	struct OptionalTypeConstructorExpr final: public Expr {
+		base::Box<Expr> value_type;
+
+		OptionalTypeConstructorExpr(
+			query::Context& ctx, ElementOrigin origin, base::Box<Expr> value_type
+		);
+
+		void debugPrint(std::ostream& out) const final;
+		void acceptVisitor(HoutExprVisitor&) const final;
+
+		[[nodiscard]] Box<Expr> clone() const final;
+
+	private:
+		FRIEND_MAKEBOX
+
+		OptionalTypeConstructorExpr(
+			tsh::ExpressionType<> expression_type, ElementOrigin origin, base::Box<Expr> value_type
+		);
+	};
+
+	/**
 	 * @brief Constructs a variant value from a value of one of its alternatives.
 	 *
 	 * Created on implicit coercion to a variant type. The inner expression's type must be
@@ -503,11 +570,11 @@ namespace compiler::helios::code {
 		usize     alternative_index;
 
 		VariantConstructExpr(
-			query::Context&   ctx,
-			ElementOrigin     origin,
-			Box<Expr>         inner,
-			tsh::SymbolType<> variant_type,
-			usize             alternative_index
+			query::Context&  ctx,
+			ElementOrigin    origin,
+			Box<Expr>        inner,
+			tsh::ValueType<> variant_type,
+			usize            alternative_index
 		);
 
 		void debugPrint(std::ostream& out) const final;
@@ -551,7 +618,7 @@ namespace compiler::helios::code {
 			base::Optional<usize> alternative_index;
 			/** Type of the constraint, if provided. The constraint is not provided when wildcard
 			 * pattern (matches everything). */
-			base::Optional<tsh::SymbolType<>> constraint_type;
+			base::Optional<tsh::ValueType<>> constraint_type;
 			/** This is a variable that is used by the expression,
 			  where the alternative value of the same type as constraint should land.*/
 			base::Optional<SymID> binding;
@@ -740,35 +807,47 @@ namespace compiler::helios::code {
 	};
 
 	/**
-	 * @brief Represents a type cast expression for builtin types, such as "i64(..)".
+	 * @brief Represents a type cast expression for builtin types, such as "<source_expr> as i64".
 	 *
 	 * CastExpr performs a conversion of the source expression to the specified target type.
 	 * The result is an expression of the target type.
 	 */
 	struct CastExpr final: public Expr {
-		Box<Expr>         source_expr;
-		tsh::SymbolType<> target_type;
+		Box<Expr>        source_expr;
+		tsh::ValueType<> target_type;
 
 		CastExpr(
-			query::Context&   ctx,
-			ElementOrigin     origin,
-			Box<Expr>         source_expr,
-			tsh::SymbolType<> target_type
+			query::Context&  ctx,
+			ElementOrigin    origin,
+			Box<Expr>        source_expr,
+			tsh::ValueType<> target_type
 		);
 
 		void debugPrint(std::ostream& out) const final;
 		void acceptVisitor(HoutExprVisitor&) const final;
+
+		/**
+		 * @brief Some casts create temporary for example `i32 -> i64`,
+		 * but some doesn't, for example `i32 -> const i32` or `ref i32 -> ptr i32`.
+		 * This function answers this question, used in MIR lowering.
+		 * When there is no temporary created the cast is basically transparent for the lower layers.
+		 * The empty Cast node is still needed to change the type of the expression
+		 * (for example in the `ref i32 -> ptr i32`).
+		 */
+		[[nodiscard]] bool castCreatesTemporary() const;
 
 		[[nodiscard]] Box<Expr> clone() const final;
 
 	private:
 		FRIEND_MAKEBOX
 
+		static bool castCreatesTemporary(tsh::ValueType<> source, tsh::ValueType<> dst);
+
 		CastExpr(
 			tsh::ExpressionType<> expression_type,
 			ElementOrigin         origin,
 			Box<Expr>             source_expr,
-			tsh::SymbolType<>     target_type
+			tsh::ValueType<>      target_type
 		);
 	};
 
@@ -780,6 +859,12 @@ namespace compiler::helios::code {
 		Box<Expr> inner;
 
 		RefOfExpr(query::Context& ctx, ElementOrigin origin, Box<Expr> inner);
+
+		/**
+		 * @brief The type of a `RefOfExpr` taking a reference to a value of type @p inner_type.
+		 */
+		static tsh::ExpressionType<> typeOfRefTo(const tsh::ExpressionType<>& inner_type);
+
 		void debugPrint(std::ostream& out) const final;
 		void acceptVisitor(HoutExprVisitor&) const final;
 
@@ -793,7 +878,7 @@ namespace compiler::helios::code {
 
 	/**
 	 * @brief Represents a pointer creation expression (`ptrof`).
-	 * It takes a place holding a value of symbol type `S` and produces a value of type `ptr S`.
+	 * It takes a place holding a value of ValueType `S` and produces a value of type `ptr S`.
 	 *
 	 * Unlike `RefOfExpr`, the reference kind of the operand is kept instead of being collapsed into
 	 * `Ref`: `ptrof` on a place of type `box T` yields `ptr box T`, the address of the box itself,
@@ -984,13 +1069,20 @@ namespace compiler::helios::code {
 
 	/**
 	 * @brief Represents a block of statements that evaluates to a single value.
+	 *
+	 * Without a `tail` the block evaluates to a unit.
 	 */
 	struct BlockExpr final: public Expr {
-		// @TODO: #3292 Refactor once we figure out how a user should be able to use blocks in
-		// expressions.
-		Box<Stmt> block;
+		Box<BlockStmt> block;
 
-		BlockExpr(query::Context& ctx, ElementOrigin origin, Box<Stmt> block);
+		/**
+		 * @brief The trailing expression `{ ...; tail }` that gives the block its value. It is
+		 * evaluated in the scope of `block`.
+		 */
+		base::Optional<Box<Expr>> tail;
+
+		BlockExpr(ElementOrigin origin, Box<BlockStmt> block, base::Optional<Box<Expr>> tail = {});
+		~BlockExpr() override;
 
 		void debugPrint(std::ostream& out) const final;
 		void acceptVisitor(HoutExprVisitor&) const final;
@@ -1000,7 +1092,12 @@ namespace compiler::helios::code {
 	private:
 		FRIEND_MAKEBOX
 
-		BlockExpr(tsh::ExpressionType<> expression_type, ElementOrigin origin, Box<Stmt> block);
+		BlockExpr(
+			tsh::ExpressionType<>     expression_type,
+			ElementOrigin             origin,
+			Box<BlockStmt>            block,
+			base::Optional<Box<Expr>> tail
+		);
 	};
 }
 

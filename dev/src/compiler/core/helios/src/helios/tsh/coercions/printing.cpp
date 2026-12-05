@@ -48,8 +48,11 @@ namespace compiler::tsh::coercions {
 			case Rank::Identity:
 				out << "Identity";
 				return;
-			case Rank::MutabilityChange:
-				out << "MutabilityChange";
+			case Rank::ViewAccessRelax:
+				out << "ViewAccessRelax";
+				return;
+			case Rank::RefOf:
+				out << "RefOf";
 				return;
 			case Rank::Deref:
 				out << "Deref";
@@ -89,7 +92,7 @@ namespace compiler::tsh::coercions {
 
 			variant_match(failure) {
 				variant_case_novalue(IncompatibleTypes) { out << "incompatible types"; }
-				variant_case_novalue(MutabilityMismatch) { out << "mutability mismatch"; }
+				variant_case_novalue(ViewAccessMismatch) { out << "view access mismatch"; }
 				variant_case_novalue(SubPartRefused) { out << "a part does not fit"; }
 				variant_case_novalue(NotImplemented) { out << "not implemented"; }
 				variant_case(AmbiguousCoercion, ambiguous) {
@@ -102,9 +105,13 @@ namespace compiler::tsh::coercions {
 							   ", "
 						   );
 				}
-				variant_case_novalue(TypeNotCopyable) { out << "type not copyable"; }
-				variant_case_novalue(RequiresExplicitCopyMove) {
-					out << "requires explicit copy or move";
+				variant_case(TypeNotCopyable, not_copyable) {
+					out << "type not copyable, copies " << not_copyable.copied.type.toString();
+				}
+				variant_case(RequiresExplicitCopyMove, explicit_copy) {
+					out << "requires explicit copy or move, copies "
+						<< explicit_copy.copied.type.toString();
+					if (explicit_copy.copied.is_pointee) out << " out of a reference";
 				}
 			}
 		}
@@ -128,10 +135,10 @@ namespace compiler::tsh::coercions {
 			CORE_UNREACHABLE();
 		}
 
-		void print(std::ostream& out, const SymbolType<>& source) { out << source.toString(); }
+		void print(std::ostream& out, const ValueType<>& source) { out << source.toString(); }
 
 		void print(std::ostream& out, const ExpressionType<>& source) {
-			out << source.getSymbolType().toString() << " [" << source.getValueCategory().toString()
+			out << source.getValueType().toString() << " [" << source.getValueCategory().toString()
 				<< "]";
 		}
 
@@ -216,6 +223,6 @@ namespace compiler::tsh::coercions {
 
 	// `debugPrint` is the only member of a tree that is not written in the header, so it is the
 	// only one instantiated here.
-	template void CoercionTree<SymbolType<>>::debugPrint(std::ostream&, std::string_view) const;
+	template void CoercionTree<ValueType<>>::debugPrint(std::ostream&, std::string_view) const;
 	template void CoercionTree<ExpressionType<>>::debugPrint(std::ostream&, std::string_view) const;
 }

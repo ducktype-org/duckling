@@ -10,7 +10,7 @@ the two layers, the shape of their answers, and how ranks work.
 the logic of `ownership.cpp`.
 
 All the trees below are real `debugPrint` output. To print one yourself, call `debugPrint` on a
-`SymbolTypeCoercion` or a `Coercion`.
+`ValueTypeCoercion` or a `Coercion`.
 
 ---
 
@@ -21,9 +21,8 @@ All the trees below are real `debugPrint` output. To print one yourself, call `d
 To coerce a value into a location, the compiler has to answer two different kinds of questions:
 
 1. **What happens to the type?** Is `ref i32 -> i64` possible, and how: deref first, then widen?
-   Which alternative of `i32 | f64` does an `i16` go into? Can an immutable value go into a mutable
-   slot? Which coercions create a need of materializing a value in a new place (hand it over)? 
-   These questions depend only on the two `SymbolType`s.
+   Which alternative of `i32 | f64` does an `i16` go into? Which coercions create a need of materializing a value in a new place (hand it over)? 
+   These questions depend only on the two `ValueType`s.
 2. **Who owns the value?** Is a `box i32` passed by moving it out of a temporary? Does the user
    have to write `copy`/`move`? Is the type not copyable at all? These questions depend on where
    the value came from, which is its `ValueCategory`. The type and the category together form an
@@ -31,10 +30,10 @@ To coerce a value into a location, the compiler has to answer two different kind
 
 The design follows this split. `queries.hpp` declares both layers:
 
-- `QuerySymbolTypeCoercion` (implemented in `rules.cpp`) answers question 1. It is a real query,
-  cached on a `(source, target)` pair of `SymbolType`s. That pair is a good cache key: the same
+- `QueryValueTypeCoercion` (implemented in `rules.cpp`) answers question 1. It is a real query,
+  cached on a `(source, target)` pair of `ValueType`s. That pair is a good cache key: the same
   pairs come up over and over, and the rules call the query recursively for subparts, so every
-  sub-plan is memoized too. Its answer is called a **plan** (`SymbolTypeCoercion`).
+  sub-plan is memoized too. Its answer is called a **plan** (`ValueTypeCoercion`).
 - `coercionOf` (implemented in `ownership.cpp`) answers question 2. It is a plain function. It
   takes the plan for the value's type and decides every ownership question in it for one concrete
   value, which gives a **coercion** (`Coercion`). Its input, a `ValueSource`, is too varied to be
@@ -48,7 +47,7 @@ about the value".
 
 Both layers answer with the same structure, `CoercionTree<Source>` (`coercion.hpp`). It is either
 a successful tree rooted in a `CoercionNode`, or a `CoercionError`, and it also stores the
-`Source` it was asked about. The two aliases are `SymbolTypeCoercion = CoercionTree<SymbolType<>>`
+`Source` it was asked about. The two aliases are `ValueTypeCoercion = CoercionTree<ValueType<>>`
 and `Coercion = CoercionTree<ExpressionType<>>`.
 
 ```
@@ -56,14 +55,14 @@ CoercionTree<Source>
 ├─ source: Source                      what was asked about
 └─ outcome: one of
    ├─ CoercionNode                     the coercion succeeded
-   │  ├─ source, target: SymbolType
+   │  ├─ source, target: ValueType
    │  ├─ rank: CoercionRank            the worst thing done in this node, parts included
    │  └─ steps: [CoercionStep]         in the order they happen
    │     ├─ kind: Deref | HandOver | ... | Elementwise { parts: [CoercionNode] }
-   │     └─ result: SymbolType         the type of the value once the step is done
+   │     └─ result: ValueType          the type of the value once the step is done
    └─ CoercionError                    the coercion was refused
       ├─ reason: IncompatibleTypes | SubPartRefused | ...
-      ├─ source, target: SymbolType
+      ├─ source, target: ValueType
       └─ causes: [Cause { at: CoercionPath, error: CoercionError }]
 ```
 
@@ -76,19 +75,20 @@ A `CoercionNode` (`coercion_node.hpp`) describes **one value**. It holds the val
 carries a `static constexpr` `RANK` and `NAME`, which is what the printer and the ranking read.
 They are declared in the order of their ranks:
 
-| Step               | Printed as              | Rank                   | Produced by                                                                   |
-| ------------------ | ----------------------- | ---------------------- | ----------------------------------------------------------------------------- |
-| `HandOver`         | `hand over`             | `Identity`             | `SymbolType` coercions only, `handOver()` in `rules.cpp`                      |
-| `ImplicitMove`     | `implicit move`         | `Identity`             | `ExpressionType` coercions only, replaces a `HandOver` in `ownership.cpp`     |
-| `MutabilityChange` | `mutability change`     | `MutabilityChange`     | `keepReference`, raw pointers, and a tuple whose parts only change mutability |
-| `Deref`            | `deref`                 | `Deref`                | `readThroughReference`                                                        |
-| `Numeric`          | `numeric`               | `Numeric`              | `convertValue`: a wider integer or float, `bool` into an integer              |
-| `VariantPack`      | `pack as alternative N` | `VariantPack`          | `packIntoVariant`                                                             |
-| `LiftToType`       | `lift to type`          | `LiftToType`           | `convertValue`: `()` or a tuple of types into `type`                          |
-| `UserConversion`   | `user conversion`       | `UserConversion`       | nothing yet                                                                   |
-| `ZeroCheck`        | `zero check`            | `ZeroCheck`            | `convertValue`: `byte`, `char` or a raw pointer into `bool`                   |
-| `RetypeVoid`       | `retype void`           | `RetypeVoid`           | `retypeVoid`                                                                  |
-| `Elementwise`      | `elementwise`           | the worst of its parts | `coerceElementwise`, and `ownership.cpp` for a value built out of parts       |
+| Step              | Printed as              | Rank                   | Produced by                                                                                                             |
+| ----------------- | ----------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `HandOver`        | `hand over`             | `Identity`             | `ValueType` coercions only, `handOver()` in `rules.cpp`                                                                 |
+| `ImplicitMove`    | `implicit move`         | `Identity`             | `ExpressionType` coercions only, replaces a `HandOver` in `ownership.cpp`                                               |
+| `ViewAccessRelax` | `view access relax`     | `ViewAccessRelax`      | `keepReference` and `relaxView`: a `ref mut T -> ref T` change, also for tuples whose components only relax view access |
+| `RefOf`           | `ref of`                | `RefOf`                | `takeByRef`, only in the `CoercionMode::ImplicitRefOf` mode                                                             |
+| `Deref`           | `deref`                 | `Deref`                | `readThroughReference`                                                                                                  |
+| `Numeric`         | `numeric`               | `Numeric`              | `convertValue`: a wider integer or float, `bool` into an integer                                                        |
+| `VariantPack`     | `pack as alternative N` | `VariantPack`          | `packIntoVariant`                                                                                                       |
+| `LiftToType`      | `lift to type`          | `LiftToType`           | `convertValue`: `()` or a tuple of types into `type`                                                                    |
+| `UserConversion`  | `user conversion`       | `UserConversion`       | nothing yet                                                                                                             |
+| `ZeroCheck`       | `zero check`            | `ZeroCheck`            | `convertValue`: `byte`, `char` or a raw pointer into `bool`                                                             |
+| `RetypeVoid`      | `retype void`           | `RetypeVoid`           | `retypeVoid`                                                                                                            |
+| `Elementwise`     | `elementwise`           | the worst of its parts | `coerceElementwise`, and `ownership.cpp` for a value built out of parts                                                 |
 
 `HandOver` and `ImplicitMove` never meet in one tree. `CoercionTree::successfulCoercion` asserts
 that a plan has no `ImplicitMove` and a coercion has no `HandOver`, in its parts too.
@@ -98,7 +98,7 @@ tuple) apart and gives each component a child `CoercionNode` of its own, in `par
 of a child is simply its index in `parts`.
 
 Here is a tuple literal `(makeBox(), &x, 1i32)`, where `x` is a local `i32`, coerced into
-`(box i32, i64 | bool, i64)`. First the plan, which `QuerySymbolTypeCoercion` builds from the
+`(box i32, i64 | bool, i64)`. First the plan, which `QueryValueTypeCoercion` builds from the
 types alone:
 
 ```
@@ -158,15 +158,15 @@ How to read it:
 A refusal has the same tree shape. A `CoercionError` (`coercion_error.hpp`) holds a `reason`, the
 `source`/`target` at its level, and a list of `causes`:
 
-| Reason                     | Printed as                       | When                                                                 |
-| -------------------------- | -------------------------------- | -------------------------------------------------------------------- |
-| `IncompatibleTypes`        | `incompatible types`             | no rule fits, or no variant alternative fits                         |
-| `MutabilityMismatch`       | `mutability mismatch`            | an immutable value into a mutable location behind a `ref`/`box`      |
-| `SubPartRefused`           | `a part does not fit`            | this level would fit, but some of its components do not              |
-| `NotImplemented`           | `not implemented`                | meant to work one day, like function subtyping                       |
-| `AmbiguousCoercion`        | `ambiguous, alternatives 0, 1`   | several variant alternatives fit equally well                        |
-| `RequiresExplicitCopyMove` | `requires explicit copy or move` | layer two: the user has to write `copy` or `move`                    |
-| `TypeNotCopyable`          | `type not copyable`              | layer two: the value would have to be copied, but its type cannot be |
+| Reason                     | Printed as                       | When                                                                                            |
+| -------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `IncompatibleTypes`        | `incompatible types`             | no rule fits, or no variant alternative fits                                                    |
+| `ViewAccessMismatch`       | `view access mismatch`           | a read-only view, or a `ref` taken to a place that may only be read, into a view that may write |
+| `SubPartRefused`           | `a part does not fit`            | this level would fit, but some of its components do not                                         |
+| `NotImplemented`           | `not implemented`                | meant to work one day, like function subtyping                                                  |
+| `AmbiguousCoercion`        | `ambiguous, alternatives 0, 1`   | several variant alternatives fit equally well                                                   |
+| `RequiresExplicitCopyMove` | `requires explicit copy or move` | layer two: the user has to write `copy` or `move`                                               |
+| `TypeNotCopyable`          | `type not copyable`              | layer two: the value would have to be copied, but its type cannot be                            |
 
 A cause is a child error together with a `CoercionPath` (`coercion_path.hpp`) that says where the
 child sits: which component, which variant alternative, and so on. The path is stored on the edge
@@ -227,17 +227,18 @@ like the alternatives of a variant or the overloads of a function.
 
 `Rank` (`coercion_rank.hpp`) is an enum ordered from the best to the worst:
 
-| `Rank`             | Meaning                                                                     |
-| ------------------ | --------------------------------------------------------------------------- |
-| `Identity`         | nothing happens to the value (`HandOver` and `ImplicitMove` have this rank) |
-| `MutabilityChange` | only the mutability the value is seen with changes                          |
-| `Deref`            | the pointee is read out of a `ref`/`box`                                    |
-| `Numeric`          | a widening numeric conversion                                               |
-| `VariantPack`      | the value is packed into a variant                                          |
-| `LiftToType`       | the value is read as a type                                                 |
-| `UserConversion`   | a user defined conversion                                                   |
-| `ZeroCheck`        | the value is compared against zero, which turns it into a `bool`            |
-| `RetypeVoid`       | a `void` value is seen as a value of another type                           |
+| `Rank`            | Meaning                                                                     |
+| ----------------- | --------------------------------------------------------------------------- |
+| `Identity`        | nothing happens to the value (`HandOver` and `ImplicitMove` have this rank) |
+| `ViewAccessRelax` | a view that may write is only seen as a read-only one                       |
+| `RefOf`           | the value is implicitly taken by `ref`                                      |
+| `Deref`           | the pointee is read out of a `ref`/`box`                                    |
+| `Numeric`         | a widening numeric conversion                                               |
+| `VariantPack`     | the value is packed into a variant                                          |
+| `LiftToType`      | the value is read as a type                                                 |
+| `UserConversion`  | a user defined conversion                                                   |
+| `ZeroCheck`       | the value is compared against zero, which turns it into a `bool`            |
+| `RetypeVoid`      | a `void` value is seen as a value of another type                           |
 
 Every rank except `Identity` belongs to exactly one step of the same name.
 
@@ -306,17 +307,22 @@ plan  i32  ->  Variant (Variant (bool, i32), i64)
 `planCoercion` is a short ladder of cases, tried in order:
 
 1. A `void` source is retyped into anything (`RetypeVoid`).
-2. A `ref`/`box` target keeps the reference (`keepReference`). Which reference-kind transitions
+2. In the `CoercionMode::ImplicitRefOf` mode a direct or `box` source with a `ref` target is
+   implicitly taken by `ref` (`takeByRef`). The rule plans `ref` of the source into the target and
+   puts a `RefOf` in front of its steps, in the same node. This is how the receiver of a method call
+   is passed as its `self`. The mode is a part of the query key and only applies to the root, so
+   the sub-plans never take a value by `ref`.
+3. A `ref`/`box` target keeps the reference (`keepReference`). Which reference-kind transitions
    are legal is a small table in `reference_coercion.hpp`/`.cpp` (`referenceCoercionRule`).
-   Behind a reference nothing converts, and only mutability may relax.
-3. A variant target means packing into a variant (`packIntoVariant`). The rule plans the source
+   Behind a reference nothing converts.
+4. A variant target means packing into a variant (`packIntoVariant`). The rule plans the source
    into *every* alternative, ranks the plans that succeed with `bestCoercion`, and either extends
    the winning plan with a `VariantPack` step or refuses with `AmbiguousCoercion` or with the
    collected per-alternative refusals.
-4. A `ref`/`box` source with a direct target is read through the reference
+5. A `ref`/`box` source with a direct target is read through the reference
    (`readThroughReference`). The rule plans the pointee into the target and puts a `Deref` in
    front of the pointee's steps, in the same node.
-5. Everything else is a plain value conversion (`convertValue`): numeric widening, zero checks,
+6. Everything else is a plain value conversion (`convertValue`): numeric widening, zero checks,
    lifting to `type`, and tuples. A tuple is handled by `coerceElementwise`, which plans each
    component and builds an `Elementwise` step from the results.
 
@@ -326,7 +332,7 @@ destructible, see `passing.hpp`), because copying their bytes needs no ownership
 
 ### Layer two: deciding ownership (`ownership.cpp`)
 
-`coercionOf` takes the cached plan for `value.getSymbolType() → target`. A refused plan is
+`coercionOf` takes the cached plan for `value.getValueType() → target`. A refused plan is
 returned as it is, so type errors are never hidden behind ownership errors. A successful plan is
 walked by `decideNode`. That walk never asks what a step *does*. It only keeps track of *which
 value* the next step operates on, and keeps that value as a `ValueSource` (`value_source.hpp`).
@@ -392,7 +398,7 @@ nested  ((box i32, i32), (box i32, i32), (box i32, i64), ref i32)  [Temporary]
 
 #### Step 2: layer one plans the types
 
-`coercionOf` asks `QuerySymbolTypeCoercion` for the coercion plan only based on the `SymbolType`s of the root types. In this example those would be `((box i32, i32), (box i32, i32), (box i32, i64), ref i32)` coerced into `((box i32, i64), (box i32, i64 | bool), (box i32, i64), i64)`. This would be the output tree of `QuerySymbolTypeCoercion`:
+`coercionOf` asks `QueryValueTypeCoercion` for the coercion plan only based on the `ValueType`s of the root types. In this example those would be `((box i32, i32), (box i32, i32), (box i32, i64), ref i32)` coerced into `((box i32, i64), (box i32, i64 | bool), (box i32, i64), i64)`. This would be the output tree of `QueryValueTypeCoercion`:
 ```
 plan  Tuple(Tuple(box i32, i32), Tuple(box i32, i32), Tuple(box i32, i64), ref i32)  ->  Tuple(Tuple(box i32, i64), Tuple(box i32, Variant (bool, i64)), Tuple(box i32, i64), i64)
   rank        VariantPack
@@ -438,7 +444,7 @@ plan  Tuple(Tuple(box i32, i32), Tuple(box i32, i32), Tuple(box i32, i64), ref i
 Now we know how to perform the coercion and where the value is passed to another location (it's handed over). We don't know HOW exactly the hand over should be performed. Thats what the second layer decides.
 
 #### Step 3: layer two walks the plan with the value
-Now for the more complex part. After `coercionOf` gets the `SymbolType` plan, it uses the plan together with `ValueSource` and enriches it with ownership information. This essentially means each `HandOver` node is replaced with the correct way to pass the value. The `HandOver` node can be replaced in four different ways:
+Now for the more complex part. After `coercionOf` gets the `ValueType` plan, it uses the plan together with `ValueSource` and enriches it with ownership information. This essentially means each `HandOver` node is replaced with the correct way to pass the value. The `HandOver` node can be replaced in four different ways:
 - by nothing — when copying by bytes is enough (e.g. user wrote a `move`, for a
 literal, an lvalue of a trivially copyable type and without a destructor)
 - by an `ImplicitMove` — when the value is a temporary
@@ -536,10 +542,10 @@ coercion  Tuple(Tuple(box i32, i32), Tuple(box i32, i32), Tuple(box i32, i64), r
   `Tuple(box i32, i32) -> Tuple(box i32, Variant (bool, i64))`, and not the types of the value.
 
 ## FAQ
-### Why do both trees hold only `SymbolType`s, even inside a `Coercion`?
+### Why do both trees hold only `ValueType`s, even inside a `Coercion`?
 
 `CoercionTree` is templated on `Source`, but `CoercionNode`, `CoercionStep::result` and
-`CoercionError` are all written in terms of `SymbolType` only. The `ExpressionType` of a
+`CoercionError` are all written in terms of `ValueType` only. The `ExpressionType` of a
 `Coercion` appears **only once, at the root** (`getSource()`).
 
 The short answer is that no consumer needs anything else. The longer answer has three parts:

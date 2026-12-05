@@ -11,7 +11,8 @@
 
 #pragma once
 
-#include "../symbol_type.hpp"
+#include "../value_type.hpp"
+#include "coercion_mode.hpp"
 
 #include <cstdint>
 #include <string>
@@ -25,6 +26,8 @@ namespace compiler::tsh::coercions {
 		None,
 		/// `ref`/`box` -> `direct`. Deref.
 		Deref,
+		/// `direct`/`box` -> `ref`. Implicitly taken by `ref`, only in CoercionMode::ImplicitRefOf.
+		RefOf,
 		/// `direct` -> `ref`/`box`, `ref` -> `box`, `box`-> `ref`. Needs `&` or `new`.
 		Illegal,
 	};
@@ -38,7 +41,6 @@ namespace compiler::tsh::coercions {
 			return ReferenceCoercion{
 				.adjustment        = ReferenceAdjustment::Illegal,
 				.creates_new_value = false,
-				.points_to_source  = false,
 			};
 		}
 
@@ -48,14 +50,6 @@ namespace compiler::tsh::coercions {
 		 * @brief Whether this coercion a new value, which then has to be copied or moved out.
 		 */
 		bool creates_new_value;
-
-		/**
-		 * @brief Whether the resulting value points at the source's storage, so that writing
-		 * through the result writes to the original.
-		 *
-		 * @TODO: #1488 Make use of it.
-		 */
-		bool points_to_source;
 
 		[[nodiscard]]
 		bool isLegal() const noexcept {
@@ -83,6 +77,9 @@ namespace compiler::tsh::coercions {
 	 *  TO  Ref     |   No   | Yes | No
 	 *      Box     |   No   | No  | Yes
 	 * ```
+	 * In the CoercionMode::ImplicitRefOf mode `Direct` -> `Ref` and `Box` -> `Ref` are legal too.
 	 */
-	[[nodiscard]] ReferenceCoercion referenceCoercionRule(ReferenceKind from, ReferenceKind to);
+	[[nodiscard]] ReferenceCoercion referenceCoercionRule(
+		ReferenceKind from, ReferenceKind to, CoercionMode mode = CoercionMode::Default
+	);
 }

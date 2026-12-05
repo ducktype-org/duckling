@@ -22,6 +22,9 @@ namespace compiler::tsh {
 			return compiler::helios::isGlobalVar(ctx, symbol) ? PrimaryCategory::Global
 			                                                  : PrimaryCategory::Local;
 
+		// A function names its address, a value written in the code.
+		if (compiler::helios::isFunctionLike(symbol_kind)) return PrimaryCategory::Literal;
+
 		// Everything else is a global.
 		return PrimaryCategory::Global;
 	}
@@ -34,6 +37,8 @@ namespace compiler::tsh {
 			out += base::strConcat(", allows ", allows_semantic.toString());
 		if (not force_semantic.toString().empty())
 			out += base::strConcat(", forces ", force_semantic.toString());
+		if (place_access != PlaceAccess::Mutable)
+			out += base::strConcat(", ", base::enumToStr(place_access));
 
 		return out;
 	}

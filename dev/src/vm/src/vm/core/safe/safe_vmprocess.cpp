@@ -273,23 +273,26 @@ namespace vm {
 	}
 
 	Ref<SafeVMValue> SafeVMProcess::createVMValue(TypeCRef type) {
-		auto value = Box<SafeVMValue>::fromPointer(new SafeVMValue(*this, type));
+		auto value              = Box<SafeVMValue>::fromPointer(new SafeVMValue(*this, type));
+		value->owned_by_process = true;
 		owned_vm_values.emplace_back(std::move(value));
 		return owned_vm_values.back().refMut();
 	}
 
-	Ref<SafeVMValue> SafeVMProcess::createVMValue(TypeCRef type, Pointer src) {
-		auto value = Box<SafeVMValue>::fromPointer(new SafeVMValue(*this, type, src));
-		owned_vm_values.emplace_back(std::move(value));
-		return owned_vm_values.back().refMut();
+	Ref<SafeVMValue> SafeVMProcess::createVMValue(const LocalSlot& slot) {
+		auto value = createVMValue(TypeCRef(slot.type));
+		value->importFromSlot(slot);
+		return value;
 	}
 
 	Box<SafeVMValue> SafeVMProcess::createOwnedVMValue(TypeCRef type) {
 		return Box<SafeVMValue>::fromPointer(new SafeVMValue(*this, type));
 	}
 
-	Box<SafeVMValue> SafeVMProcess::createOwnedVMValue(TypeCRef type, Pointer src) {
-		return Box<SafeVMValue>::fromPointer(new SafeVMValue(*this, type, src));
+	Box<SafeVMValue> SafeVMProcess::createOwnedVMValue(const LocalSlot& slot) {
+		auto value = createOwnedVMValue(TypeCRef(slot.type));
+		value->importFromSlot(slot);
+		return value;
 	}
 
 	SafeVMProcess::SafeVMProcess(
@@ -477,8 +480,20 @@ namespace vm {
 		// Try to obtain low position
 		auto maybe_lp = thread->getCurrentPosition(frame_idx);
 		if (!maybe_lp) return std::unexpected(maybe_lp.error());
-		auto low_position = maybe_lp.value();
+		return mapToCodePosition(maybe_lp.value());
+	}
 
+	base::Optional<u64> SafeVMProcess::mapToCodeCollectionIndex(
+		const low::LowCodePosition& low_position
+	) const {
+		auto high_position = compiler.mapLowVMProgramPositionToCodeCollectionPosition(low_position);
+		if (!high_position) return {};
+		return high_position->instruction_index;
+	}
+
+	api::response::CodePosition SafeVMProcess::mapToCodePosition(
+		const low::LowCodePosition& low_position
+	) const {
 		api::response::CodePosition code_position = {
 			.function_name   = low_position.function->name,
 			.instr_number    = 0,
@@ -572,13 +587,12 @@ namespace vm {
 
 				std::vector<api::response::StackFrameData::FrameVar> frame_vars;
 				for (u64 slot_index = 0; slot_index < slot_count; slot_index++) {
-					const LocalSlot& slot = frame.local_slot_stack_base[slot_index];
+					LocalSlot& slot = frame.local_slot_stack_base[slot_index];
 
 					// Variables are initialized without a block, and a value can only be read
 					// through one, so it is created here exactly as the executor does.
-					Ref<Block> block = slot.block != nullptr
-					                     ? Ref(slot.block)
-					                     : createLocalSlotBlock(frame, memory, slot_index);
+					Ref<Block> block = slot.block != nullptr ? Ref(slot.block)
+					                                         : createLocalSlotBlock(slot, memory);
 
 					frame_vars.push_back(api::response::StackFrameData::FrameVar{
 						.offset = base::safeIntConv<u64>(slot.data - frame.local_stack),
@@ -655,6 +669,38 @@ namespace vm {
 						return std::unexpected(api::ApiError{ api::OtherError{ "Type not found" } });
 					}
 				}
+			}
+		}
+		CORE_UNREACHABLE();
+	}
+
+	std::expected<api::Response, api::ApiError> SafeVMProcess::freeVMValue(Ref<IVMValue> vm_value) {
+		// Freeing a VMValue deallocates its block in memory, so it must be synchronized against
+		// every other memory-touching endpoint.
+		std::unique_lock lock(api_lock);
+		match_optional(assertProcessCanRespond()) {
+			opt_err(error) return std::unexpected(error);
+			opt_some() {
+				auto* safe_value = dynamic_cast<SafeVMValue*>(vm_value.get());
+				if (safe_value == nullptr)
+					return std::unexpected(api::ApiError{
+						api::OtherError{ "VMValue is not a SafeVMValue" } });
+
+				if (safe_value->my_process.get() != this)
+					return std::unexpected(api::ApiError{
+						api::OtherError{ "VMValue comes from a different process" } });
+
+				// The VMValue is owned by the process, not the user, so we can't just free it.
+				if (safe_value->owned_by_process)
+					return std::unexpected(api::ApiError{
+						api::OtherError{ "VMValue is owned by the process" } });
+
+				if (safe_value->pointer.isNull())
+					return std::unexpected(api::ApiError{
+						api::OtherError{ "VMValue was already freed" } });
+
+				safe_value->freeData();
+				return api::Response(api::response::Empty());
 			}
 		}
 		CORE_UNREACHABLE();

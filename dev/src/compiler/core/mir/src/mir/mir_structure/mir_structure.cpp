@@ -8,6 +8,7 @@
 
 #include <helios/symbols/query_type_of_symbol.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/optional.hpp>
 #include <base/extend_cpp/variant_match.hpp>
 
@@ -20,9 +21,9 @@
 namespace compiler::mir {
 	Function::Function(
 		base::StrID                                         name,
-		tsh::SymbolType<>                                   return_type,
-		std::vector<tsh::SymbolType<>>                      parameter_types,
-		base::StableHashMap<BlockID, Block>                 blocks,
+		tsh::ValueType<>                                    return_type,
+		std::vector<tsh::ValueType<>>                       parameter_types,
+		base::HashMap<BlockID, Block>                       blocks,
 		std::vector<BlockID>                                block_order,
 		base::StableVector<const MIRLocal>                  local_list,
 		u64                                                 next_local_id,
@@ -59,7 +60,7 @@ namespace compiler::mir {
 	}
 
 	MIRLocalRef Function::addGeneratedLocal(
-		tsh::SymbolType<> type, ScopeRef scope, LifetimeFlags flags
+		tsh::ValueType<> type, ScopeRef scope, LifetimeFlags flags
 	) {
 		MIRLocal local{ LocalID(next_local_id++), type };
 		local.scope          = scope;
@@ -152,20 +153,22 @@ namespace compiler::mir {
 		os << "}\n";
 	}
 
-	void debugPrintInstrParameters(std::ostream& os, const InstrParameters& instr_params) {
-		os << " Params{";
-		variant_match(instr_params) {
-			variant_case_novalue(NoInstrParameters) { /* nothing */ }
-			variant_case(CastParameters, params) {
-				os << "from:" << params.source_type.toString()
-				   << ", to:" << params.target_type.toString();
+	namespace {
+		void debugPrintInstrParameters(std::ostream& os, const InstrParameters& instr_params) {
+			os << " Params{";
+			variant_match(instr_params) {
+				variant_case_novalue(NoInstrParameters) { /* nothing */ }
+				variant_case(CastParameters, params) {
+					os << "from:" << params.source_type.toString()
+					   << ", to:" << params.target_type.toString();
+				}
+				variant_case(VariantParameters, params) {
+					os << "alt:" << params.alternative_index << " ("
+					   << params.alternative_type.toString() << ")";
+				}
 			}
-			variant_case(VariantParameters, params) {
-				os << "alt:" << params.alternative_index << " ("
-				   << params.alternative_type.toString() << ")";
-			}
+			os << "}";
 		}
-		os << "}";
 	}
 
 	void Instruction::debugPrint(std::ostream& os) const {
@@ -251,7 +254,7 @@ namespace compiler::mir {
 		result.projection_chain.push_back(Projection::deref());
 		// New type after deref is the one which was referenced by the ref/box, without the
 		// reference specifier.
-		result.type = result.type.getPointeeSymbolType();
+		result.type = result.type.getPointeeValueType();
 		return result;
 	}
 
@@ -262,7 +265,7 @@ namespace compiler::mir {
 			"Field access on ref/box type. A proper DerefExpr should be inserted in HOUT"
 		);
 		result.projection_chain.push_back(Projection::field(field));
-		result.type = ctx.query<helios::QueryTypeOfSymbol>(field)->valueOrThrow();
+		result.type = ctx.query<helios::QueryTypeOfSymbol>(field)->valueOrThrow().getValueType();
 		return result;
 	}
 
@@ -271,7 +274,7 @@ namespace compiler::mir {
 
 		auto base_type = type.getType();
 
-		auto element_type = [&]() -> tsh::SymbolType<> {
+		auto element_type = [&]() -> tsh::ValueType<> {
 			switch (base_type.getKind()) {
 			case tsh::Kind::StaticArray:
 				return base_type.as<tsh::StaticArrayAbstractType>().getElementType();

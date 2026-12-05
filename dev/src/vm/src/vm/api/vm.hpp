@@ -13,6 +13,7 @@
 
 #include <vm/api/api.hpp>
 #include <vm/api/data/execution_config.hpp>
+#include <vm/api/data/function_source_info.hpp>
 #include <vm/api/data/process_options.hpp>
 #include <vm/api/data/response.hpp>
 #include <vm/api/data/thread_id.hpp>
@@ -46,6 +47,16 @@ namespace vm::api {
 	 * @return Nothing if the config was set successfully or an API error otherwise.
 	 */
 	std::expected<void, ApiError> setExecutionConfig(PID pid, ExecutionConfig config);
+
+	/**
+	 * @brief Gives a process what the Duckling source says about its functions (their names and
+	 * source lines), e.g. read from debug info. The stack trace of a panic then prints a function's
+	 * source name instead of its mangled name, and the Duckling file and line of each frame.
+	 * Functions without an entry keep their mangled name and bytecode position.
+	 * @note Replaces the info set by an earlier call. Allowed in any state.
+	 * @return Nothing if the info was set successfully or an API error otherwise.
+	 */
+	std::expected<void, ApiError> setFunctionSourceInfo(PID pid, FunctionSourceInfos infos);
 
 	/**
 	 * @brief Load the code from given files into a specified process on DVM.
@@ -255,11 +266,27 @@ namespace vm::api {
 	/**
 	 * @brief Get an empty VMValue (initialized by zero bytes) of the given type.
 	 * @note This endpoint returns a VMValue which is owned by the caller. It's the callers
-	 * responsibility to call `VMValue::freeData()` on the VMValue. For more information
-	 * on why this is necessary, see documentation of `vm::IVMValue::freeData()`.
+	 * responsibility to free it with the `freeVMValue` endpoint.
 	 * @return Response containing a Box containing the newly allocated VMValue of the specified type.
 	 */
 	std::expected<response::VMValue, ApiError> getVMValue(PID pid, const std::string& type_name);
+
+	/**
+	 * @brief Free the data of a VMValue returned by `getVMValue`.
+	 *
+	 * @note Freeing touches the memory module, so it has to be synchronized with other
+	 * endpoints and refused when the program is running.
+	 *
+	 * @note The caller keeps the ownership of the Box, which can be destroyed once the value was
+	 * freed. A value passed to `runFunction` must not be freed before the function finishes.
+	 *
+	 * @note Only the VMValue owned by the caller can be freed (the one returned by `api::getVMValue`)
+	 * The values owned by the process (i.e. function/program return values) are rejected here.
+	 *
+	 * @return Nothing if the value was freed or an API error otherwise (the process is running, the
+	 * value belongs to a different process, it is owned by the process or it was already freed).
+	 */
+	std::expected<void, ApiError> freeVMValue(PID pid, Ref<IVMValue> vm_value);
 
 	/**
 	 * @brief Get the number of current stack frames.

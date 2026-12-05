@@ -156,7 +156,7 @@ namespace vm {
 		CORE_ASSERT(state == State::Declared, "Bad type define");
 		state = State::Defined;
 
-		size      = POINTER_SIZE;
+		size      = TypeSize(Bytes(8));
 		kind_type = Kind::Function;
 		kind      = kind::Function{ .parameters   = std::move(parameters),
 			                        .result_types = std::move(result) };
@@ -361,6 +361,30 @@ namespace vm {
 			variant_case(kind::CPointer, cpointer) { return true; }
 			variant_case(kind::Opaque, opaque) { return true; }
 			variant_case(kind::Primitive, primitive) { return true; }
+			variant_default { CORE_PANIC("This should never happen"); }
+		}
+		CORE_UNREACHABLE();
+	}
+
+	bool Type::needsBlock() const {
+		variant_match(kind) {
+			variant_case(kind::Data, data) {
+				return std::ranges::any_of(data.fields, [](const kind::FieldDesc& field) {
+					return field.type->needsBlock();
+				});
+			}
+			variant_case(kind::FixedSizeTable, table) { return table.inner_type->needsBlock(); }
+			variant_case_novalue(kind::Variant) { return true; }
+			variant_case_novalue(
+				kind::DynamicTable,
+				kind::Function,
+				kind::Pointer,
+				kind::CPointer,
+				kind::Opaque,
+				kind::Primitive
+			) {
+				return false;
+			}
 			variant_default { CORE_PANIC("This should never happen"); }
 		}
 		CORE_UNREACHABLE();

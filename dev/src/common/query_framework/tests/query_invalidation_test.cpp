@@ -17,7 +17,7 @@
 #include <tester/tester.hpp>
 
 
-DECLARE_METADATA_SIMPLE(SimpleMeta, u64);
+DECLARE_METADATA(SimpleMeta, u64);
 
 // Those queries are used just to get dummy QueryIDs for NodeID generation.
 DECLARE_QUERY(DummyQuery1, query::U64Key, CRef<u64>, ({ .uses_qresult = false }));
@@ -41,7 +41,7 @@ DECLARE_QUERY_SIDE_INPUT(SideInput, KeyOf_SideInput);
 
 struct IMPLEMENT_QUERY(DummyQuery1, u64) {
 	static auto provide(Context& ctx, QKey key) -> PResult {
-		ctx.logInt(makeBox<dia::PlaceholderError>("...", ""));
+		ctx.log<dia::PlaceholderError>("...", "");
 
 		if (key.value == 1) {
 			ctx.query<DummyQuery2>({ 1 });

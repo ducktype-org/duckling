@@ -9,8 +9,8 @@
  * @brief The queries that decide coercions.
  *
  * There are two layers here:
- * - `QuerySymbolTypeCoercion`:
- * Builds the `SymbolTypeCoercion` from the two types alone. Which
+ * - `QueryValueTypeCoercion`:
+ * Builds the `ValueTypeCoercion` from the two types alone. Which
  * includes the type conversions, reference kinds and mutability. The ownership is left undecided.
  * @see rules.cpp
  *
@@ -26,6 +26,7 @@
 #pragma once
 
 #include "coercion.hpp"
+#include "coercion_mode.hpp"
 #include "value_source.hpp"
 
 #include <hashing/hash.hpp>
@@ -33,30 +34,40 @@
 
 namespace compiler::tsh::coercions {
 	/**
-	 * @brief Key for QuerySymbolTypeCoercion.
+	 * @brief Key for QueryValueTypeCoercion.
 	 */
-	struct KeyFor_QuerySymbolTypeCoercion final {
+	struct KeyFor_QueryValueTypeCoercion final {
 		/**
 		 * @brief The type of the value being coerced.
 		 */
-		SymbolType<> source;
+		ValueType<> source;
 
 		/**
 		 * @brief The type of the location the value is handed to.
 		 */
-		SymbolType<> target;
+		ValueType<> target;
 
-		KeyFor_QuerySymbolTypeCoercion(const SymbolType<>& source, const SymbolType<>& target):
+		/**
+		 * @brief Which coercions are allowed at the root of the coercion.
+		 */
+		CoercionMode mode;
+
+		KeyFor_QueryValueTypeCoercion(
+			const ValueType<>& source,
+			const ValueType<>& target,
+			const CoercionMode mode = CoercionMode::Default
+		):
 			  source(source),
-			  target(target) {}
+			  target(target),
+			  mode(mode) {}
 
 		[[nodiscard]]
-		auto operator<=>(const KeyFor_QuerySymbolTypeCoercion&) const
+		auto operator<=>(const KeyFor_QueryValueTypeCoercion&) const
 			= default;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {
-			return hashing::justHash<hashing::SHA256>(source, target);
+			return hashing::justHash<hashing::SHA256>(source, target, mode);
 		}
 	};
 
@@ -70,22 +81,26 @@ namespace compiler::tsh::coercions {
 	 * \query_thread_safe_if_cache
 	 */
 	DECLARE_QUERY(
-		QuerySymbolTypeCoercion,
-		KeyFor_QuerySymbolTypeCoercion,
-		CRef<SymbolTypeCoercion>,
+		QueryValueTypeCoercion,
+		KeyFor_QueryValueTypeCoercion,
+		CRef<ValueTypeCoercion>,
 		({ .uses_qresult = false })
 	)
 
 	/**
 	 * @brief Everything the type system decides about handing one value over to a
-	 * location of the target type. Queries the coercion plan from `QuerySymbolTypeCoercion` and
+	 * location of the target type. Queries the coercion plan from `QueryValueTypeCoercion` and
 	 * decides every `HandOver` of it for @p source.
 	 *
-	 * @TODO: #1920 Convert array literals into ValueSource when performing coercions.
+	 * In the CoercionMode::ImplicitRefOf mode a direct or boxed value may also be taken by `ref`
+	 * when the target is a `ref`.
 	 *
 	 * @return A full coercion that can be performed by HELIoS.
 	 */
 	[[nodiscard]] Coercion coercionOf(
-		query::Context& ctx, const ValueSource& source, const SymbolType<>& target
+		query::Context&    ctx,
+		const ValueSource& source,
+		const ValueType<>& target,
+		CoercionMode       mode = CoercionMode::Default
 	);
 }

@@ -1,0 +1,46 @@
+distance: ""
+
+PreCase: |+
+  @{cd-tmp-dir}
+  mkdir -p .duck/
+  echo "security:
+    typos:
+      max-distance: @{distance}
+      enabled: true" > .duck/config.yaml
+
+Tests:
+  typos-fixing:
+    Description: Various typos fixing related
+    Cases:
+      simple:
+        distance: 1
+        test-cmd: duck buil
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
+      multiple-targets:
+        distance: 100
+        test-cmd: duck inaa
+        ExitCode: 1
+        Err:
+          String: |
+            error: no such command as \`inaa\`; did you mean:
+                   - \`init\`
+                   - \`info\`?
+      single-closest-target:
+        distance: 100
+        test-cmd: duck ini f
+        ExitCode: 0
+        Err:
+          Run: |+
+            echo "info: successfully created a new project \`f\` at \`$DIT_TMP_DIR/f\`"
+      tries-to-fix-to-builtin-alias:
+        distance: 1
+        test-cmd: duck a
+        ExitCode: 1
+        Err:
+          String: |
+            error: no such command as \`a\`; did you mean:
+                   - \`b\`
+                   - \`r\`?

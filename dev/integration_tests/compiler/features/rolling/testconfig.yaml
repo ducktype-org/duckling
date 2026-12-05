@@ -8,6 +8,7 @@ SubDirs:
   - samples
   - statements
   - functions
+  - function_pointers
   - constants
   - classes
   - extern_c
@@ -16,11 +17,13 @@ SubDirs:
   - dynamic_arrays
   - optimisations
   - references
+  - mutability
   - boxes
   - variants
   - pointers
   - globals
   - tuples
+  - coercions
   - templates
   - imports
   - macros
@@ -28,5 +31,7 @@ SubDirs:
   - packages
   - packages_incremental
   - custom_operators
+  - generated_comparisons
+  - bracket_operators
   - standard_library
   - conditional_compilation

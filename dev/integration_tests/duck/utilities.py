@@ -5,7 +5,6 @@
 # of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 import hashlib
-import re
 import os
 import subprocess
 import sys
@@ -15,15 +14,19 @@ import json
 from typing import Any, Iterable, Final
 
 
-DEFAULT_SRC: Final[str] = """import core.builtins.*;
-
-fun main() = {
+DEFAULT_SRC: Final[str] = """fun main() = {
     return 0;
 }
 """
 
 DEFAULT_GITIGNORE: Final[str] = """.duck_build
 """
+
+
+def check_file_does_not_exist(file: Path) -> None:
+    if file.exists():
+        print(f"file {file} exists")
+        sys.exit(1)
 
 
 def check_file_exists(file: Path) -> None:
@@ -105,6 +108,10 @@ def check_empty_files(files: Iterable[Path]) -> None:
 def check_files_exist(files: Iterable[Path]) -> None:
     for file in files:
         check_file_exists(file)
+
+def check_files_dont_exist(files: Iterable[Path]) -> None:
+    for file in files:
+        check_file_does_not_exist(file)
 
 
 def check_empty_dirs(dirs: Iterable[Path]) -> None:
@@ -190,17 +197,6 @@ def unit_dir_name_for(name: str, version: str, source: Path | str) -> str:
         source = f"local+file://{source}"
     hash = hashlib.sha256(source.encode()).hexdigest()
     return f"{name}-{version}-{hash}"
-
-
-def duckc_package_id(unit_dir_name: str) -> str:
-    """
-    The package id duck passes to duckc for a unit: its directory name restricted to the
-    characters allowed in duckc package ids (mirrors `to_duckc_package_id` in duck).
-    """
-    package_id = re.sub(r"[^A-Za-z0-9_]", "_", unit_dir_name)
-    if not re.match(r"[A-Za-z_]", package_id):
-        package_id = "_" + package_id
-    return package_id
 
 
 def deps_json_path_for_dep(dir: Path) -> Path:

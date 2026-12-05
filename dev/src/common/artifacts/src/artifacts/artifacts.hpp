@@ -8,6 +8,7 @@
 
 #include <concurrent/base/locks/atomic_flag_spinlock.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/optional.hpp>
 #include <base/misc/raw_view.hpp>
 #include <base/pointers/box.hpp>
@@ -15,31 +16,12 @@
 #include <filesystem/file.hpp>
 #include <string_id/string_id.hpp>
 
-#include <cstring>
+#include <span>
 #include <sstream>
 #include <type_traits>
+#include <vector>
 
 namespace artifacts {
-	/**
-	 * @brief Represents a type, that is trivially interpretable as simple bytes.
-	 * @note In the future this might be improved to feature custom serialization and
-	 * deserialization as well.
-	 */
-	template<class T>
-	concept SerdeType
-		= std::is_standard_layout_v<T> && std::is_trivial_v<T> && std::is_trivially_copyable_v<T>;
-
-	/**
-	 * @brief Constructs type `T` from bytes.
-	 */
-	template<SerdeType T>
-	T deserialize(base::RawView view) {
-		CORE_ASSERT(view.size() == sizeof(T), "View\'s size does not match T\'s size");
-		alignas(T) std::array<std::byte, sizeof(T)> buffer;
-		std::memcpy(buffer.data(), view.getBegin(), sizeof(T));
-		return *std::launder(reinterpret_cast<T*>(buffer.data()));
-	}
-
 	/**
 	 * @brief A collection of bytes.
 	 * @note `byte` cannot be read-only, because `std::vector<const byte>` does not compile.
@@ -95,28 +77,12 @@ namespace artifacts {
 		void setData(const byte* ptr, usize n_bytes);
 
 		/**
-		 * @brief Sets blob's data from serializable type `T`.
-		 * @note Invalidates current blob's data pointers.
-		 */
-		template<SerdeType T>
-		void setData(const T& data) {
-			setData(reinterpret_cast<const byte*>(&data), sizeof(data));
-		}
-
-		/**
 		 * @brief Gets blob's data.
 		 * @note Data pointers can be invalidated by calls to `setData`.
+		 * @note To read the bytes back as an object, see artifacts::getData in
+		 * <artifacts/typed_data.hpp>.
 		 */
 		[[nodiscard]] base::RawView getDataView() const;
-
-		/**
-		 * @brief Gets blob's data and interprets them as a `T` object.
-		 * @note Data pointers can be invalidated by calls to `setData`.
-		 */
-		template<SerdeType T>
-		const T getData() const {
-			return deserialize<T>(getDataView());
-		}
 	};
 
 	/**
@@ -189,19 +155,7 @@ namespace artifacts {
 
 		void setBlobData(const BlobArtifact& blob, const byte* ptr, usize n_bytes);
 
-		template<SerdeType T>
-		void setBlobData(const BlobArtifact& blob, const T& data) {
-			// lock will happen in the call bellow:
-			setBlobData(blob, reinterpret_cast<const byte*>(&data), sizeof(data));
-		}
-
 		base::RawView getBlobDataView(const BlobArtifact& blob) const;
-
-		template<SerdeType T>
-		const T getBlobData(const BlobArtifact& blob) const {
-			// lock will happen in the call bellow:
-			return deserialize<T>(getBlobDataView(blob));
-		}
 
 		/////////////////////////// PRIVATE /////////////////////////
 
@@ -244,17 +198,7 @@ namespace artifacts {
 
 		void setBlobDataNoLock(const BlobArtifact& blob, const byte* ptr, usize n_bytes);
 
-		template<SerdeType T>
-		void setBlobDataNoLock(const BlobArtifact& blob, const T& data) {
-			setBlobDataNoLock(blob, reinterpret_cast<const byte*>(&data), sizeof(data));
-		}
-
 		base::RawView getBlobDataViewNoLock(const BlobArtifact& blob) const;
-
-		template<SerdeType T>
-		const T getBlobDataNoLock(const BlobArtifact& blob) const {
-			return deserialize<T>(getBlobDataViewNoLock(blob));
-		}
 
 		///////////////////////// OBJECT STATE //////////////////////
 
@@ -289,7 +233,7 @@ namespace artifacts {
 		base::HashMap<base::StrID, Box<Bytes>>   blob_data;
 
 		/**
-		 * Box, because we may need stable refs. Cannot be base::StableHashMap, because we are using
+		 * Box, because we may need stable refs. Cannot be base::HashMap, because we are using
 		 * a private constructor of collection.
 		 */
 		base::HashMap<base::StrID, Box<ArtifactCollection>> sub_collections;
