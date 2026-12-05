@@ -116,7 +116,14 @@ This strategy takes **no extra fields** (`output_file`, `linking_options`,
 | field             | required | description |
 |-------------------|----------|-------------|
 | `output_file`     | yes      | Output file name. |
-| `archive_options` | no       | A string (= `archiver`) **or** an object with an `archiver` field (path to `ar`). |
+| `archive_options` | no       | A string (= `archiver`) **or** an object: |
+
+`archive_options` as an object:
+- `archiver` (string, optional) — path to an external `ar`. When set, the archive
+  is built with `<archiver> rcs` instead of the in-process writer.
+- `bundle` (string[], optional) — paths to other static libraries (`.a`).
+  Their **members** are copied into the output archive.
+  Cannot be combined with `archiver`.
 
 ## Example — single package, DVM target
 
@@ -206,6 +213,42 @@ that links the resulting `.a` file.
           "/abs/path/to/build/libmathlib.a"
         ],
         "link_c_standard_library": true
+      }
+    }
+  ]
+}
+```
+
+## Example — standalone static library (`bundle`)
+
+Build `mathlib` as a static library, then `app` as a static library that
+contains `mathlib` and the standard library. A consumer then does not need to
+link `libmathlib.a` or the standard library archives separately.
+
+```json
+{
+  "packages": [
+    { "id": "mathlib", "name": "mathlib", "path": "libs/mathlib" },
+    {
+      "id": "app",
+      "name": "app",
+      "path": "src/app",
+      "dependencies": [ { "id": "mathlib", "alias": "math" } ]
+    }
+  ],
+  "tasks": [
+    { "package": "mathlib", "strategy": "lib", "output_file": "libmathlib.a" },
+    {
+      "package": "app",
+      "strategy": "lib",
+      "output_file": "libapp_standalone.a",
+      "archive_options": {
+        "bundle": [
+          "/abs/path/to/build/libmathlib.a",
+          "/abs/path/to/std/core.a",
+          "/abs/path/to/std/std.a",
+          "/abs/path/to/std/exp.a"
+        ]
       }
     }
   ]
