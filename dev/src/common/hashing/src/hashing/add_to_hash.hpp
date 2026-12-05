@@ -56,9 +56,18 @@ namespace hashing {
 		// members). This can be done easily by defining `hashDecompose` friend function that lists
 		// subobjects in an order in which we want to hash them
 		else if constexpr (internal::can_hashDecompose<T>) {
+			// The member count goes in front, so the object is hashed as an object, not
+			// only as its flattened content: {int, int, float} and {float, std::string}
+			// would otherwise both be twelve zero bytes when default constructed. One
+			// byte, as the count is a tiny compile-time constant - see the readme
 			std::apply(
 				[&](auto&&... args) {
-					internal::hashCompositeArity<sizeof...(args)>(hash_alg);
+					static_assert(
+						sizeof...(args) <= 0xFF,
+						"A composite with more than 255 hashed members: hash the member count in "
+						"more than one byte if this is ever needed, and change this assert"
+					);
+					internal::hashAsBytes(hash_alg, static_cast<unsigned char>(sizeof...(args)));
 					(addToHash(hash_alg, args), ...);
 				},
 				hashDecompose(t)
@@ -99,14 +108,21 @@ namespace hashing {
 		// members
 		else if constexpr (internal::supports_std_get<T>) {
 			[&]<std::size_t... I>(std::index_sequence<I...>) {
-				internal::hashCompositeArity<sizeof...(I)>(hash_alg);
+				// The member count goes in front, as in the hashDecompose arm above
+				static_assert(
+					sizeof...(I) <= 0xFF,
+					"A tuple-like type with more than 255 members: hash the member count in more "
+					"than one byte if this is ever needed, and change this assert"
+				);
+				internal::hashAsBytes(hash_alg, static_cast<unsigned char>(sizeof...(I)));
 				(addToHash(hash_alg, std::get<I>(t)), ...);
 			}(std::make_index_sequence<std::tuple_size_v<T>>{});
 		}
 		// Other overloads for ranges
 		// Overload if range is contiguous
 		else if constexpr (std::ranges::contiguous_range<T>) {
-			internal::hashRangeLengthPrefix(hash_alg, std::ranges::size(t));
+			// The element count goes in front, as in hashRangeAsBytes - see there
+			internal::hashAsBytes(hash_alg, static_cast<u64>(std::ranges::size(t)));
 			for (const auto& elem: t) addToHash(hash_alg, elem);
 		} else {
 			static_assert(

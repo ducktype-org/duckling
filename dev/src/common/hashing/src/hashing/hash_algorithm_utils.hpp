@@ -150,42 +150,6 @@ namespace hashing {
 		                            && requires(HashAlgorithm& h, const T& t) { t.addToHash(h); };
 
 		/**
-		 * @brief Adds a composite's member count to the hash.
-		 *
-		 * The length prefix below makes a variable-length field self-delimiting, but a
-		 * composite still is not: {int, int, float} and {float, std::string} both flatten to
-		 * twelve zero bytes when default constructed, so two unrelated types would share a
-		 * hash. The member count in front separates them.
-		 *
-		 * One byte, not eight: the count is known at compile time and tiny, while a small
-		 * object is only a handful of bytes of payload - a wider prefix would be most of what
-		 * the algorithm ever sees.
-		 *
-		 * This does not make the hash type-aware. See the readme: equal arity and equal field
-		 * widths still agree, and a hand-written hook that does not go through
-		 * `hashDecompose` gets no count at all.
-		 */
-		template<std::size_t MEMBERS, hash_algorithm HashAlgorithm>
-		constexpr void hashCompositeArity(HashAlgorithm& h) {
-			static_assert(MEMBERS <= 0xFF, "a composite with more than 255 hashed members");
-			hashAsBytes(h, static_cast<unsigned char>(MEMBERS));
-		}
-
-		/**
-		 * @brief Adds a range's element count to the hash.
-		 *
-		 * Without it the byte stream is not self-delimiting: two variable-length fields
-		 * hashed one after another cannot be told from the same bytes split differently, so
-		 * ("ab", "c") and ("a", "bc") collide.
-		 */
-		template<hash_algorithm HashAlgorithm>
-		constexpr void hashRangeLengthPrefix(HashAlgorithm& h, std::size_t size) {
-			// u64 on purpose, not std::size_t - the hash must not depend on the platform's
-			// pointer width.
-			hashAsBytes(h, static_cast<u64>(size));
-		}
-
-		/**
 		 * Hashes a range as a contiguous sequence of memory
 		 * (requires that its elements are in a contiguous memory block, have unique object
 		 * representations and size is known)
@@ -197,10 +161,13 @@ namespace hashing {
 			const std::size_t     r_size      = std::ranges::size(r);
 			const std::size_t     buffer_size = r_size * ELEM_SIZE;
 
-			hashRangeLengthPrefix(h, r_size);
+			// The element count goes in front, so that two variable-length fields hashed one
+			// after another cannot be confused with the same bytes split differently. u64 on
+			// purpose, not std::size_t - the hash must not depend on the platform's pointer width.
+			hashAsBytes(h, static_cast<u64>(r_size));
 
 			if consteval {
-				// In a constant expression the only way to read an object's memory
+				// In a constant expression, in C++23, the only way to read an object's memory
 				// representation is std::bit_cast, so the elements are copied one by one into
 				// a buffer. Since C++20 an allocation freed in the same expression it was
 				// allocated in is allowed in a constant expression.
@@ -222,10 +189,10 @@ namespace hashing {
 
 				delete[] buffer;
 			} else {
-				// At run time the buffer is pure overhead - the concept above already requires
-				// a contiguous range, so the bytes can be handed over in place. Measured: the
-				// buffer cost one heap allocation and one full copy per call, at -O0 and -O2
-				// alike, despite the copy elision the old comment here hoped for.
+				// At run time the buffer used in the compile-time branch is pure overhead - the
+				// concept above already requires a contiguous range, so the bytes can be handed
+				// over in place. This brings a measurable speedup: the compiler does not optimise
+				// the buffer away, even at -O3.
 				h(std::as_bytes(std::span{ std::ranges::data(r), r_size }));
 			}
 		}
