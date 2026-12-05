@@ -1,4 +1,6 @@
 #!/bin/bash
 
 cd /duckling/dev
-./toolbox.py $@
+# The system Python: it has what toolbox.py itself imports (click, yaml, requests), which the
+# python3 of an activated .venv may not, e.g. one created by an older Python.
+exec /usr/bin/python3 ./toolbox.py "$@"

@@ -81,11 +81,27 @@ ninja all
 
 ## Good To Know
 
+### CMake in VS Code
+
+`toolbox setup-build` owns the configuration of a build directory. Besides configuring it, it records
+exactly how as a configure preset in `dev/CMakeUserPresets.json` (gitignored, yours only), one preset
+per build directory (`build`, `build-clang`, ...).
+
+CMake Tools uses those presets instead of kits: run **CMake: Select Configure Preset** once and pick
+the build directory, then **CMake: Configure** once (selecting a preset does not load the targets of
+the directory yet; later starts do). Its *Configure* and *Delete Cache and Reconfigure* configure it
+the same way `setup-build` did, and its targets, launch targets and tests (Test Explorer) come from
+that directory. To change the configuration, run `toolbox setup-build` again; it updates the preset.
+
 ### Toolbox command
 
 `toolbox` always runs `toolbox.py` in `/duckling/dev`.
 
 This mean can use `toolbox` comand like `toolbox test -b build` no matter what directory are you in as long as `/duckling/dev/build` exists
+
+### Container user
+
+With [rootless Docker](https://docs.docker.com/engine/security/rootless/) the container's `root` is mapped to your host user, so `build.sh`, `run.sh` and the *Rootless* devcontainer run as `root` -- files created in mounted directories stay owned by you. With standard (rootful) Docker they run as `ubuntu`, whose UID/GID match your host user. `HOME` is `/home/ubuntu` either way.
 
 ### Mounts
 
