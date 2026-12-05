@@ -44,12 +44,12 @@ mod tests;
 #[derive(Debug)]
 /// A runner of [`Unit`]s.
 pub struct UnitRunner<'duck, 'ctx> {
-    graph: UnitGraph,
-    task_generator: Box<dyn UnitTaskGenerator>,
+    pub graph: UnitGraph,
+    pub task_generator: Box<dyn UnitTaskGenerator>,
     unit_statuses: RefCell<HashMap<GraphNodeId, UnitStatus>>,
-    bcx: &'ctx BuildContext<'duck, 'ctx>,
-    artifacts_layout: Box<dyn ArtifactsLayout>,
-    profile_layout: Box<dyn ProfileLayout>,
+    pub bcx: &'ctx BuildContext<'duck, 'ctx>,
+    pub artifacts_layout: Box<dyn ArtifactsLayout>,
+    pub profile_layout: Box<dyn ProfileLayout>,
 }
 
 impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
@@ -88,10 +88,10 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
         guard: ExclusiveFingerprintGuard<'_>,
     ) -> QuackResult<CompilationOutput> {
         let (mut build_data, mut incremental_data) = self.manage_fingerprint(&guard)?;
-        self.task_generator.pre_compilation(&self.graph, self.bcx)?;
+        self.task_generator.pre_compilation(&self)?;
         self.run_all_needed_units(&mut incremental_data, &mut build_data)?;
         let end = SystemTime::now();
-        let output = outputs::get_compiler_output(&self.graph, &*self.profile_layout, self.bcx)?;
+        let output = self.get_compiler_output()?;
         // Update timestamp, so all produced artifacts have earlier modification time that the timestamp.
         build_data.set_end_timestamp(end);
         if let Err(e) = guard.write_build_data(build_data) {
@@ -168,15 +168,8 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
         current_build_data: &mut BuildData,
     ) -> QuackResult<()> {
         for node in self.graph.compilation_order() {
-            let node_id = node.id();
             // The order is important, we want to run `is_green` for all nodes, since it updates `current_build_data`.
-            let is_green = node.is_green(
-                &self.graph,
-                &*self.profile_layout,
-                self.bcx,
-                incremental_data,
-                current_build_data,
-            )?;
+            let is_green = node.is_green(self, incremental_data, current_build_data)?;
             let Some(unit) = node.as_unit() else {
                 continue;
             };
@@ -189,27 +182,21 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
             }
             match unit.unit_type() {
                 UnitType::Binary | UnitType::Library | UnitType::Dependency => {
-                    self.compile_unit(unit, node_id)?;
+                    self.compile_unit(unit)?;
                 }
             }
         }
         Ok(())
     }
 
-    #[instrument(skip_all, fields(id = %id_in_graph, name = %unit.package().name(), version = %unit.package().version(), identity = %unit.identity()))]
+    #[instrument(skip_all, fields(name = %unit.package().name(), id = %unit.id(), version = %unit.package().version(), identity = %unit.identity()))]
     /// Compile a single [`Unit`].
-    fn compile_unit(&self, unit: &Unit, id_in_graph: GraphNodeId) -> QuackResult<()> {
+    fn compile_unit(&self, unit: &Unit) -> QuackResult<()> {
         debug!("starting compilation of the unit");
-        self.set_unit_status(id_in_graph, unit, UnitStatus::InProgress);
-        let tasks = self.task_generator.create_tasks(
-            unit,
-            id_in_graph,
-            &self.graph,
-            &*self.profile_layout,
-            self.bcx,
-        )?;
-        self.compile_unit_with_tasks(unit, id_in_graph, tasks)?;
-        self.set_unit_status(id_in_graph, unit, UnitStatus::Finished);
+        self.set_unit_status(unit, UnitStatus::InProgress);
+        let tasks = self.task_generator.create_tasks(unit, self)?;
+        self.compile_unit_with_tasks(unit, tasks)?;
+        self.set_unit_status(unit, UnitStatus::Finished);
         Ok(())
     }
 
@@ -217,28 +204,24 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
     fn compile_unit_with_tasks(
         &self,
         unit: &Unit,
-        unit_id_in_graph: GraphNodeId,
         tasks: Vec<multipackage_schema::Task>,
     ) -> QuackResult<()> {
         trace!(?tasks);
-        let packages = outputs::collect_packages(unit_id_in_graph, &self.graph)?;
+        let packages = self.collect_packages(unit)?;
         let schema = multipackage_schema::MultiPackage { packages, tasks };
         trace!(?schema);
-        self.compile_unit_with_schema(unit, unit_id_in_graph, schema)
+        self.compile_unit_with_schema(unit, schema)
     }
 
     /// Compile a single [`Unit`] with its finished schema.
     fn compile_unit_with_schema(
         &self,
         unit: &Unit,
-        unit_id_in_graph: GraphNodeId,
         schema: multipackage_schema::MultiPackage,
     ) -> QuackResult<()> {
         let name = unit.package().name();
         let status = (|| {
-            let unit_layout = self
-                .profile_layout
-                .for_dependency(unit_id_in_graph, &self.graph)?;
+            let unit_layout = self.profile_layout.for_dependency(unit.id(), &self.graph)?;
             let builder =
                 self.finished_builder_for_layout_and_profile(&*unit_layout, self.bcx.profile);
             let _lock = unit_layout.acquire_lock(self.ctx())?;
@@ -288,14 +271,13 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
     }
 
     /// Set a [`UnitStatus`] for the given [`Unit`].
-    fn set_unit_status(&self, unit_id_in_graph: GraphNodeId, unit: &Unit, status: UnitStatus) {
+    fn set_unit_status(&self, unit: &Unit, status: UnitStatus) {
+        let id = unit.id();
         debug_assert!(
-            self.unit_statuses.borrow().contains_key(&unit_id_in_graph),
+            self.unit_statuses.borrow().contains_key(&id),
             "missing status for unit {unit:?}, but we set an initial status for every unit"
         );
-        self.unit_statuses
-            .borrow_mut()
-            .insert(unit_id_in_graph, status);
+        self.unit_statuses.borrow_mut().insert(id, status);
     }
 }
 

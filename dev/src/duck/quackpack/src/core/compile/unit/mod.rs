@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use self::graph::GraphNodeId;
 use super::duckc::multipackage_schema;
 use crate::core::compile::BuildContext;
 use crate::core::compile::unit::graph::UnitGraph;
@@ -38,14 +39,19 @@ const DVM_SUFFIX: &str = ".dbc";
 
 #[derive(Clone, Debug)]
 /// A single action to be performed during the compilation process.
+///
+/// [`Unit`]s are internally linked to the [`UnitGraph`] and they should not be mixed, as it could
+/// lead to weird results.
 pub struct Unit {
     /// Necessary information about the package for which this [`Unit`] is constructed.
     package_data: Arc<PackageData>,
     /// Type of the task to perform.
     unit_type: UnitType,
+    /// Id of this [`Unit`] in a [`UnitGraph`].
+    id: GraphNodeId,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize, PartialOrd, Ord)]
 /// What task to perform this [`Unit`] represents.
 ///
 /// Note: Mapping to the [`Strategy`] is done by [`UnitTaskGenerator`].
@@ -68,10 +74,11 @@ pub enum UnitType {
 
 impl Unit {
     /// Create a new [`Unit`].
-    pub fn new(package: Arc<PackageData>, unit_type: UnitType) -> Self {
+    pub fn new(package: Arc<PackageData>, unit_type: UnitType, id: GraphNodeId) -> Self {
         Self {
             package_data: package,
             unit_type,
+            id,
         }
     }
 
@@ -136,6 +143,11 @@ impl Unit {
                 format!("{}{}", self.pkg_unique_name(), DVM_SUFFIX)
             }
         }
+    }
+
+    /// Get the [`GraphNodeId`] of this [`Unit`].
+    pub fn id(&self) -> GraphNodeId {
+        self.id
     }
 }
 
@@ -213,21 +225,5 @@ impl PackageData {
             path_to_the_src_directory: source_directory.to_path_buf(),
             dependencies,
         })
-    }
-}
-
-impl PartialEq for Unit {
-    fn eq(&self, other: &Self) -> bool {
-        self.unit_type == other.unit_type && Arc::ptr_eq(&self.package_data, &other.package_data)
-    }
-}
-
-impl Eq for Unit {}
-
-impl Hash for Unit {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        let ptr = Arc::as_ptr(&self.package_data);
-        std::ptr::hash(ptr, state);
-        self.unit_type.hash(state);
     }
 }
