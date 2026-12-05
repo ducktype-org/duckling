@@ -14,7 +14,9 @@
 
 	"runArgs": [ "--cap-add=SYS_PTRACE", "--cap-add=PERFMON", "--hostname", "dockling"],
 
-	"initializeCommand": "mkdir -p ${localWorkspaceFolder}/dockling-dev/home",
+	// Creates dockling-dev/home, and makes VS Code re-apply this file to it when it changed.
+	"initializeCommand": ["bash", "${localWorkspaceFolder}/dockling-dev/devcontainer-init.sh",
+		"${localWorkspaceFolder}/.devcontainer/rootless/devcontainer.json"],
 
 	"mounts": [
 		"source=${localWorkspaceFolder}/dockling-dev/home/,target=/home/ubuntu/,type=bind",
