@@ -82,8 +82,8 @@ namespace compiler::helios::code {
 	class OverloadCandidatesMatchError final: public dia::MessageWithCodeFragmentAndCause {
 	public:
 		enum class OverloadFailureKind { Ambiguous, NoneMatched };
-	private:
 
+	private:
 		/**
 		 * @brief No candidate matched at all
 		 */
@@ -94,13 +94,16 @@ namespace compiler::helios::code {
 			return { .template_type = "message",
 				     .type          = "error",
 				     .family        = "type_check",
-				     .name
-				     = overload_failure_kind == OverloadFailureKind::NoneMatched ? "call_no_matching_candidate" : "call_ambiguous_matches" };
+				     .name          = overload_failure_kind == OverloadFailureKind::NoneMatched
+				                        ? "call_no_matching_candidate"
+				                        : "call_ambiguous_matches" };
 		}
 
 	public:
-
-		OverloadCandidatesMatchError(dia::StablePosition source_position, OverloadFailureKind overload_failure_kind = OverloadFailureKind::Ambiguous):
+		OverloadCandidatesMatchError(
+			dia::StablePosition source_position,
+			OverloadFailureKind overload_failure_kind = OverloadFailureKind::Ambiguous
+		):
 			  MessageWithCodeFragmentAndCause(source_position),
 			  overload_failure_kind(overload_failure_kind) {}
 

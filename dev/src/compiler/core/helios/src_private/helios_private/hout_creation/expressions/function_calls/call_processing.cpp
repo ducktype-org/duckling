@@ -713,7 +713,8 @@ namespace compiler::helios::code {
 				));
 			} else {
 				auto main_msg = makeBox<OverloadCandidatesMatchError>(
-					pst_origin.whole_call_origin.getStablePosition().value(), OverloadCandidatesMatchError::OverloadFailureKind::NoneMatched
+					pst_origin.whole_call_origin.getStablePosition().value(),
+					OverloadCandidatesMatchError::OverloadFailureKind::NoneMatched
 				);
 				appendFailedMatchesErrors(ctx, main_msg, pst_origin, no_match, false);
 				ctx.log(std::move(main_msg));
