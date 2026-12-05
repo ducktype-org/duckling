@@ -47,6 +47,7 @@ public:
 		TESTER_ADD_TEST(testErrorLogging);
 		TESTER_ADD_TEST(testMutabilityErrors);
 		TESTER_ADD_TEST(testBlockExprOutsideFunctionBody);
+		TESTER_ADD_TEST(testGlobalMethodHasNoSelf);
 		TESTER_ADD_TEST(testMainReturnErrors);
 		TESTER_ADD_TEST(testCopyabilityErrors);
 		TESTER_ADD_TEST(testFunctionValueErrors);
@@ -69,6 +70,7 @@ public:
 		TESTER_ADD_TEST(testBackendDependentAttributeErrors);
 		TESTER_ADD_TEST(testCSymbolNameAttributeErrors);
 		TESTER_ADD_TEST(testCompTimeEvaluationErrors);
+		TESTER_ADD_TEST(testFloatRemainderError);
 
 		TESTER_ADD_TEST(testManglingErrors);
 		TESTER_ADD_TEST(testErrorBadExpr);
@@ -79,7 +81,9 @@ public:
 		TESTER_ADD_TEST(testWildcardNamesInSelectorPaths);
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
+		TESTER_ADD_TEST(testImportWithoutSelector);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
+		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
 	}
 
@@ -207,6 +211,36 @@ private:
 		);
 	}
 
+	void testGlobalMethodHasNoSelf() {
+		// A global method has no `self`, so it cannot reach a non-global field.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return self.g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		// Nor call a non-global method without an object.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   fun inst() -> u32 = { return g; }
+				   global fun next() -> u32 = { return inst(); }
+			   })",
+			{ "Method call without `self` argument." },
+			1
+		);
+	}
+
 	/**
 	 * @brief Like `checkForErrorOnCompileModule`, but the module must compile, and only warnings
 	 * may be logged.
@@ -237,13 +271,13 @@ private:
 		{
 			checkForErrorOnCompileModule(
 				R"(fun a() = true + false;)",
-				{ "Call failed due to ambiguous overload resolution" },
+				{ "Call failed because none of the candidates accepts the given arguments" },
 				1
 			);
 			checkForErrorOnCompileModule(
 				R"(fun a() = 'c' + 1i64;)",
 				{
-					"Call failed due to ambiguous overload resolution",
+					"Call failed because none of the candidates accepts the given arguments",
 					"type funptr(u8, char) -> char.",
 					"given argument type `char` cannot be converted to the expected type `"
 					"u8`.",
@@ -644,7 +678,7 @@ private:
 					return obj.method("abc");
 				}
 			)",
-				{ "Call failed due to ambiguous overload resolution." },
+				{ "Call failed because none of the candidates accepts the given arguments." },
 				1
 			);
 
@@ -2061,6 +2095,14 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
+			R"( fun pass(r: ref i64) -> ref i64 = r;
+			fun main() -> i64 = { let x = 1i64; let r = &pass(&x); return 0; } )",
+			{ "Tried to reference a temporary",
+		      "The value is a `ref i64` already, so it can be passed without the `&`." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
 			R"( fun inc(x: i64) -> i64 = x + 1;
 			fun main() -> i64 = { let f: (i64) -> i64 = inc; return 0; } )",
 			{ "Type `funptr(i64) -> i64` cannot be converted to type `(i64) -> i64`." },
@@ -2368,7 +2410,7 @@ private:
 				var b = o.valueOr(L(2i32));
 				return 0;
 			} )",
-			{ "Call failed due to ambiguous overload resolution",
+			{ "Call failed because none of the candidates accepts the given arguments",
 		      "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
 		      "The given argument type `L` cannot be converted to the expected type `ref L`" },
 			1
@@ -2930,6 +2972,20 @@ private:
 		);
 	}
 
+	/** @brief `%` on floating-point operands is reported, not lowered. */
+	void testFloatRemainderError() {
+		checkForErrorOnCompileModule(
+			R"(
+				fun main() = {
+					var a: f64 = 7.5f64;
+					var b = a % 2.0f64;
+				}
+			)",
+			{ "Operator `%` is not supported for floating-point types yet." },
+			1
+		);
+	}
+
 	/**
 	 * Test error reporting for expressions that are well-typed (so they pass HOUT creation)
 	 * but fail later, during the compile-time evaluation itself.
@@ -2946,7 +3002,6 @@ private:
 		{
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 / 0;)", { div_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 % 0;)", { mod_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A: f64 = 1.0 % 0.0;)", { mod_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = -(1 / 0);)", { div_by_zero }, 1);
 
 			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 32;)", { invalid_shift }, 1);
@@ -3612,12 +3667,27 @@ private:
 		checkForErrorOnCompileModule("fun main() -> i64 = { return 0; }\nimport", {}, 0);
 	}
 
+	void testImportWithoutSelector() {
+		// The parser reports the missing `;` and keeps no selector for this `import`.
+		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
+	}
+
 	void testStatementsOutsideFunctions() {
 		checkForErrorOnCompileModule(
 			"var g: i64 = 1;\n"
 			"fun f() -> i64 = 1;\n"
 			"1 + 2;"
 			"\nfun main() -> i64 = { return f(); }\n",
+			{ "Only declarations are allowed at module level." },
+			1
+		);
+	}
+
+	void testExpressionsOutsideFunctions() {
+		checkForErrorOnCompileModule(
+			"fun f() -> i32 | f32 = 5i32;\n"
+			"match (f()) { case x: i32 = 1i64; case _ = 0i64; };\n"
+			"fun main() -> i64 = 0i64;\n",
 			{ "Only declarations are allowed at module level." },
 			1
 		);

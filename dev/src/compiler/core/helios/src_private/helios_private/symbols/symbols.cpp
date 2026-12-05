@@ -148,6 +148,8 @@ namespace compiler::helios {
 				case pst::ElementKind::If:
 				case pst::ElementKind::While:
 				case pst::ElementKind::For:
+				case pst::ElementKind::Match:
+				case pst::ElementKind::MatchCase:
 				case pst::ElementKind::Const:
 					return false;
 
@@ -171,8 +173,6 @@ namespace compiler::helios {
 				case pst::ElementKind::CallList:
 				case pst::ElementKind::CallArgument:
 				case pst::ElementKind::Action:
-				case pst::ElementKind::Match:
-				case pst::ElementKind::MatchCase:
 				case pst::ElementKind::FlowPattern:
 				case pst::ElementKind::BindingPattern:
 				case pst::ElementKind::IdentifierWrapper: {
@@ -770,7 +770,9 @@ namespace compiler::helios {
 	}
 
 	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
-		return (*selectorsOf(stmt).unlock(ctx)->begin()).unlock(ctx);
+		auto selectors = selectorsOf(stmt).unlock(ctx);
+		if (selectors->size() == 0) query::throwFailed();
+		return (*selectors->begin()).unlock(ctx);
 	}
 
 	struct IMPLEMENT_QUERY(QuerySymbolFromPST, query::QResult<SymbolData>) {

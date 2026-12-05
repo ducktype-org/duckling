@@ -440,10 +440,10 @@ namespace compiler::helios::code {
 		}
 
 		void appendExactMatchesErrors(
-			query::Context&             ctx,
-			Box<AmbiguousMatchesError>& main_msg,
-			const std::vector<Match>&   exact_matches,
-			bool                        as_a_link = false
+			query::Context&                    ctx,
+			Box<OverloadCandidatesMatchError>& main_msg,
+			const std::vector<Match>&          exact_matches,
+			bool                               as_a_link = false
 		) {
 			if (exact_matches.empty()) return;
 			// We have to differentiate between first candidate because all the other candidates
@@ -484,10 +484,10 @@ namespace compiler::helios::code {
 		}
 
 		void appendCoercibleMatchesErrors(
-			query::Context&             ctx,
-			Box<AmbiguousMatchesError>& main_msg,
-			const std::vector<Match>&   coercible_matches,
-			bool                        as_a_link
+			query::Context&                    ctx,
+			Box<OverloadCandidatesMatchError>& main_msg,
+			const std::vector<Match>&          coercible_matches,
+			bool                               as_a_link
 		) {
 			if (coercible_matches.empty()) return;
 			// We have to differentiate between first candidate because all the other candidates
@@ -547,11 +547,11 @@ namespace compiler::helios::code {
 		}
 
 		void appendFailedMatchesErrors(
-			query::Context&             ctx,
-			Box<AmbiguousMatchesError>& main_msg,
-			const CallPstOrigin&        call_pst_origin,
-			const std::vector<NoMatch>& failed_matches,
-			bool                        as_a_link
+			query::Context&                    ctx,
+			Box<OverloadCandidatesMatchError>& main_msg,
+			const CallPstOrigin&               call_pst_origin,
+			const std::vector<NoMatch>&        failed_matches,
+			bool                               as_a_link
 		) {
 			if (failed_matches.empty()) return;
 			// We have to differentiate between first candidate because all the other candidates
@@ -686,7 +686,7 @@ namespace compiler::helios::code {
 					else
 						coercible.push_back(std::move(matches.at(i)));
 
-				auto main_msg = makeBox<AmbiguousMatchesError>(
+				auto main_msg = makeBox<OverloadCandidatesMatchError>(
 					pst_origin.whole_call_origin.getStablePosition().value()
 				);
 
@@ -712,8 +712,9 @@ namespace compiler::helios::code {
 					false
 				));
 			} else {
-				auto main_msg = makeBox<AmbiguousMatchesError>(
-					pst_origin.whole_call_origin.getStablePosition().value()
+				auto main_msg = makeBox<OverloadCandidatesMatchError>(
+					pst_origin.whole_call_origin.getStablePosition().value(),
+					OverloadCandidatesMatchError::OverloadFailureKind::NoneMatched
 				);
 				appendFailedMatchesErrors(ctx, main_msg, pst_origin, no_match, false);
 				ctx.log(std::move(main_msg));

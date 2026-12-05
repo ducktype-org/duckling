@@ -1,7 +1,3 @@
-import * as fs from "fs";
-import * as os from "os";
-import * as path from "path";
-
 import { ExtensionContext, commands, window, workspace } from "vscode";
 
 import {
@@ -11,22 +7,13 @@ import {
 	TransportKind
 } from "vscode-languageclient/node";
 
-/** The settings section, and the id the client derives `trace.server` from. */
-const SECTION = "DucklingLanguageSupport";
+import { registerDebugger } from "./debugger";
+import { isMissingPath, resolveExecutablePath } from "./executables";
+import { SECTION } from "./settings";
 
-const DEFAULT_EXECUTABLE_PATH = "~/.local/bin/duck_ls";
+const DEFAULT_EXECUTABLE_PATH = "~/.local/share/duckling/bin/duck_ls";
 
 let client: LanguageClient | undefined;
-
-/**
- * Expands a leading `~`, which VS Code does not do for configuration values.
- */
-function resolveExecutablePath(configured: string): string {
-	const trimmed = configured.trim();
-	if (trimmed === "~") return os.homedir();
-	if (trimmed.startsWith("~/")) return path.join(os.homedir(), trimmed.slice(2));
-	return trimmed;
-}
 
 /**
  * Starts duck_ls and connects to it over stdio, doing nothing when the server is turned off.
@@ -44,11 +31,7 @@ async function startClient(): Promise<void> {
 		configuration.get<string>("executablePath", DEFAULT_EXECUTABLE_PATH)
 	);
 
-	// A bare name is looked up on the PATH, where existsSync cannot find it; let the spawn
-	// report the failure in that case.
-	const isPath = executable.includes(path.sep) || executable.includes("/");
-
-	if (isPath && !fs.existsSync(executable)) {
+	if (isMissingPath(executable)) {
 		window.showErrorMessage(
 			`Duckling: no duck_ls binary at ${executable}. Point ${SECTION}.executablePath at it, ` +
 			`or set ${SECTION}.enable to false to use the extension without a language server.`
@@ -87,6 +70,10 @@ async function restartClient(): Promise<void> {
 }
 
 export async function activate(context: ExtensionContext): Promise<void> {
+	// Before the server: Run/Debug does not need duck_ls, so a server that fails to start must
+	// not take it down.
+	registerDebugger(context);
+
 	context.subscriptions.push(
 		commands.registerCommand("duckling.restartServer", restartClient)
 	);

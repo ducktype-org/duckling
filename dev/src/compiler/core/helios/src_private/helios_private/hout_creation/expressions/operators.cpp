@@ -344,6 +344,16 @@ namespace compiler::helios::code {
 				Shorthand s{ ctx };
 
 				auto [operation, lhs_coercion, rhs_coercion] = numeric_builtin;
+
+				// The backends cannot lower a floating-point remainder yet.
+				if (operation == BuiltinBinaryOperation{ BuiltinBinary::FloatMod }) {
+					ctx.log<dia::PlaceholderError>(
+						"Operator `%` is not supported for floating-point types yet.",
+						op_origin.getStablePosition()
+					);
+					query::throwFailed();
+				}
+
 				auto coerced_lhs = coercions::applyCoercion(ctx, lhs_coercion, std::move(lhs));
 				auto coerced_rhs = coercions::applyCoercion(ctx, rhs_coercion, std::move(rhs));
 

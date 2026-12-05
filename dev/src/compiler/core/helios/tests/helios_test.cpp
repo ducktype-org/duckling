@@ -9,6 +9,8 @@
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/module_tree/standard_module_tree.hpp>
+#include <frontend/pst_parser/elements/hierarchy/class_elements/destructor.hpp>
+#include <frontend/pst_parser/elements/hierarchy/class_elements/method.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/function.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/binary_operator.hpp>
@@ -134,6 +136,7 @@ public:
 		// so we test all the scopes created in helios tests:
 		TESTER_ADD_TEST(testScopeParentsAndDepth);
 		TESTER_ADD_TEST(testScopeSymbolsConsistency);
+		TESTER_ADD_TEST(testSelfParameterConsistency);
 	}
 
 private:
@@ -3445,6 +3448,26 @@ private:
 			// A cast to the source's own type is a no-op: the value is returned untouched.
 			auto same = cast(i64_t, i64_t);
 			ASSERT_TRUE(dynamic_cast<const LiteralNumericExpr*>(same.get()) != nullptr);
+
+			// A `ref` source: a cast to a plain value reads the value first, while a cast of the
+			// reference itself (here to a `cptr`) uses the reference as it is.
+			auto ref_to = [&](const compiler::tsh::ValueType<> to) {
+				return castAs(
+					ctx, makeBox<RefOfExpr>(ctx, generatedOrigin(), literal(i64_t)), to, as_stmt
+				);
+			};
+			auto read_through = ref_to(vt(i32_t));
+			auto read_cast    = dynamic_cast<const CastExpr*>(read_through.get());
+			ASSERT_TRUE(read_cast != nullptr);
+			ASSERT_EQUAL(i32_t, read_cast->target_type.getType());
+			ASSERT_TRUE(dynamic_cast<const DerefExpr*>(read_cast->source_expr.get()) != nullptr);
+
+			const auto cptr_t       = ctx.query<compiler::tsh::QueryCPointerType>({ vt(i32_t) });
+			auto       as_reference = ref_to(vt(cptr_t));
+			auto       ref_cast     = dynamic_cast<const CastExpr*>(as_reference.get());
+			ASSERT_TRUE(ref_cast != nullptr);
+			ASSERT_EQUAL(cptr_t, ref_cast->target_type.getType());
+			ASSERT_TRUE(dynamic_cast<const RefOfExpr*>(ref_cast->source_expr.get()) != nullptr);
 		});
 	}
 
@@ -4131,6 +4154,56 @@ private:
 					+ compiler::helios::name(symbol).str()
 			);
 		}
+	}
+
+	/**
+	 * A method or destructor has a `self` in its scope exactly when its declaration has a `self`
+	 * parameter, and both are the same symbol. A `global` method has neither.
+	 */
+	void testSelfParameterConsistency() {
+		using namespace compiler::helios;
+		auto [module_id, root_scope] = getModule(fs::File(path("test_modules/classes")));
+		query::entryPoint<QueryModuleHOUT>(module_id)->valueOrPanic();
+
+		const auto self_name    = base::StrID("self");
+		u64        with_self    = 0;
+		u64        without_self = 0;
+		const auto all_symbols  = getAllHeliosSymbols();
+		query::utils::withContextDo([&](query::Context& ctx) {
+			for (auto symbol: all_symbols) {
+				auto element = maybeSymbolPst(symbol);
+				if (element.empty()) continue;
+				auto unlocked = element.value().unlock(ctx);
+				if (unlocked.dynamicCast<pst::Method>().empty()
+				    and unlocked.dynamicCast<pst::Destructor>().empty())
+					continue;
+
+				std::vector<SymID> in_declaration;
+				const auto&        declaration = ctx.query<QueryDeclOfFun>(symbol)->valueOrThrow();
+				for (const auto& param: declaration.parameters)
+					if (param.name == self_name) in_declaration.push_back(param.helios_symbol);
+
+				std::vector<SymID> in_scope;
+				const auto         scope = ctx.query<QueryPrimaryCodeScopeFor>(element.value());
+				for (auto scope_symbol: ctx.query<QuerySymbolsInScope>(scope)->valueOrThrow())
+					if (compiler::helios::name(scope_symbol) == self_name)
+						in_scope.push_back(scope_symbol);
+
+				assertTrue(
+					in_declaration == in_scope,
+					base::strConcat(
+						"`self` differs between scope and declaration of ",
+						compiler::helios::name(symbol)
+					)
+				);
+				ASSERT_TRUE(in_declaration.size() <= 1);
+				(in_declaration.empty() ? without_self : with_self) += 1;
+			}
+		});
+
+		// Both kinds were checked: `Base.make` is a global method, `Base.getPub` is not.
+		ASSERT_TRUE(with_self > 0);
+		ASSERT_TRUE(without_self > 0);
 	}
 
 	void testBitwiseOperators() {
