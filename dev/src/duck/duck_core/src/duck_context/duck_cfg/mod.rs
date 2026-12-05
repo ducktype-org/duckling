@@ -4,6 +4,8 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, OnceLock};
 use std::time::Duration;
 
@@ -50,18 +52,24 @@ const DEFAULT_MAXIMAL_AUTOFIX_DISTANCE: u64 = 3;
 const DEFAULT_NUMBER_OF_OPEN_CONNECTIONS: usize = 64;
 
 impl DuckCfg {
-    /// Create a new [`DuckCfg`] using config file from the given [`DuckHome`].
-    pub fn new(home: &DuckHome) -> QuackResult<DuckCfg> {
-        let inner = Node::from_path(home.user_config())?;
-        let Some(inner) = inner else {
-            return Ok(Self::default());
-        };
-        trace!(?inner, "parsed the user config");
-        Ok(Self {
-            inner,
+    /// Create a new, empty [`DuckCfg`].
+    pub fn new() -> Self {
+        Self {
+            inner: Node::default(),
             security: OnceLock::new(),
             network: OnceLock::new(),
             storage: OnceLock::new(),
+        }
+    }
+
+    /// Load configs from the `cwd` and given [`DuckHome`].
+    pub fn load_from(&mut self, cwd: &Path, duck_home: &DuckHome) -> QuackResult<()> {
+        walk_config_files(cwd, duck_home, |path| {
+            if let Some(node) = Node::from_path(path.to_path_buf())? {
+                trace!(?node, "parsed user config");
+                self.inner.merge(node)?;
+            }
+            Ok(())
         })
     }
 
@@ -136,4 +144,28 @@ impl DuckCfg {
         // NOTE: Leaving this as a helper, so that in a future user can configure it.
         DEFAULT_NUMBER_OF_OPEN_CONNECTIONS
     }
+}
+
+/// Walk user config files from `start`, invoking a callback for every relative duck config.
+///
+/// Will visit [`DuckHome::user_config`] last if hasn't been visited before.
+fn walk_config_files<F>(start: &Path, duck_home: &DuckHome, mut f: F) -> QuackResult<()>
+where
+    F: FnMut(&Path) -> QuackResult<()>,
+{
+    let mut visited = HashSet::new();
+    for path in start.ancestors() {
+        let config = local_config_file_for_path(path);
+        f(&config)?;
+        visited.insert(config);
+    }
+    let user_config = duck_home.user_config();
+    if !visited.contains(&user_config) {
+        f(&user_config)?;
+    }
+    Ok(())
+}
+
+fn local_config_file_for_path(path: &Path) -> PathBuf {
+    path.join(".duck").join("config.yaml")
 }

@@ -68,7 +68,7 @@ namespace compiler::helios {
 	static base::Optional<SymID> getControlFlowID(query::Context& ctx, pst::Access<T> stmt) {
 		if (!stmt->getDeclSymbolIdentifier().has_value()) return {};
 
-		return ctx.query<QuerySymbolOfSTMT>(stmt).valueOrThrow();
+		return ctx.query<QuerySymbolFromPST>(stmt).valueOrThrow();
 	}
 
 	static base::Optional<code::ControlFlowKind> controlFlowKind(lang_def::Keyword keyword) {
@@ -435,7 +435,7 @@ namespace compiler::helios {
 		}
 
 		void visitVariable(pst::Access<pst::Variable> stmt) override {
-			auto symbol = ctx.query<QuerySymbolOfSTMT>(stmt).valueOrThrow();
+			auto symbol = ctx.query<QuerySymbolFromPST>(stmt).valueOrThrow();
 
 			const tsh::SymbolType& symbol_type
 				= ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow();

@@ -27,6 +27,7 @@ fn main() {
 
 /// Main pipeline of `duck-fmt`.
 fn run(ctx: &mut DuckContext) -> QuackResult<()> {
+    ctx.load_config()?;
     let cli = cli::cli();
     let matches = cli.try_get_matches()?;
     let options = FormatOptions::from_matches(&matches);

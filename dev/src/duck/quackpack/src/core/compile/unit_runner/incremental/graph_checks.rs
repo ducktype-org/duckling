@@ -444,7 +444,7 @@ mod test {
         let graph = serde_json::from_str::<SerializableUnitGraph>(MALFORMED_GRAPH).unwrap();
         let err = graph.check_correctness().unwrap_err();
         assert_eq!(
-            err.to_string(),
+            err.display().to_string(),
             "dependencies of the node 3 are not sorted in the previous build unit graph"
         )
     }

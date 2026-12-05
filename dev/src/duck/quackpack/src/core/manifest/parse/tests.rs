@@ -4,9 +4,10 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::env::home_dir;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use duck_core::util::test_utils::duck_context_for_tests;
 use tempfile::{TempDir, tempdir};
@@ -15,8 +16,8 @@ use super::parse_manifest;
 use crate::StrId;
 use crate::core::lints::{Lint, LintLevel};
 use crate::core::manifest::parse::frontmatter::parse_frontmatter;
-use crate::core::script::Script;
-use crate::core::{GitReference, OptLevel, Profile, Version, capture_frontmatter};
+use crate::core::script::{FrontMatter, Script};
+use crate::core::{GitReference, Manifest, OptLevel, Profile, Version, capture_frontmatter};
 use crate::util::filesystem::{normalize, touch, try_fsync_dir, write_file};
 use crate::util::to_path_buf::ToPathBuf;
 use crate::util::to_url::ToUrl;
@@ -43,20 +44,51 @@ fn prepare_frontmatter(contents: &str) -> (TempDir, PathBuf) {
     (dir, frontmatter)
 }
 
-fn make_errors_message<const N: usize>(root: &TempDir, errors: [&str; N]) -> String {
+fn frontmatter(contents: &str) -> FrontMatter {
+    let (_dir, frontmatter_path) = prepare_frontmatter(contents);
+    let ctx = duck_context_for_tests();
+    parse_frontmatter(&frontmatter_path, &ctx).unwrap().0
+}
+
+fn frontmatter_err(contents: &str) -> (String, PathBuf) {
+    let (_dir, frontmatter_path) = prepare_frontmatter(contents);
+    let ctx = duck_context_for_tests();
+    let err = parse_frontmatter(&frontmatter_path, &ctx).unwrap_err();
+    (err.display().to_string(), frontmatter_path)
+}
+
+fn ok(contents: &str) -> Manifest {
+    ok_with_dir(contents).0
+}
+
+fn ok_with_dir(contents: &str) -> (Manifest, PathBuf) {
+    let (dir, manifest_path) = prepare_manifest(contents);
+    let ctx = duck_context_for_tests();
+    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
+    (*manifest.into_manifest(), dir.path().to_path_buf())
+}
+
+fn err(contents: &str) -> (String, PathBuf) {
+    let (dir, manifest_path) = prepare_manifest(contents);
+    let ctx = duck_context_for_tests();
+    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+    (err.display().to_string(), dir.path().to_path_buf())
+}
+
+fn make_errors_message<const N: usize>(root: &Path, errors: [&str; N]) -> String {
     let mut vec = [format!(
         "failed to parse the user manifest at `{}`",
-        root.path().join("x").display()
+        root.join("x").display()
     )]
     .to_vec();
     vec.extend(errors.iter().map(|&x| String::from(x)));
     vec.join("\n")
 }
 
-fn make_errors_message_frontmatter<const N: usize>(root: &TempDir, errors: [&str; N]) -> String {
+fn make_errors_message_frontmatter<const N: usize>(root: &Path, errors: [&str; N]) -> String {
     let mut vec = [format!(
         "failed to parse the frontmatter of the script at `{}`",
-        root.path().join("x").display(),
+        root.join("x").display(),
     )]
     .to_vec();
     vec.extend(errors.iter().map(|&x| String::from(x)));
@@ -65,31 +97,26 @@ fn make_errors_message_frontmatter<const N: usize>(root: &TempDir, errors: [&str
 
 #[test]
 fn parse_metadata() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.1'
-"#,
-    );
+"#);
     let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    assert_eq!(summary.name(), "xd");
-    assert!(summary.dependencies().all_dependencies().is_empty());
-    assert!(summary.features().all_features().is_empty());
-    assert!(!summary.venv().ephemeral());
-    assert!(summary.venv().expose_freezefile());
+    assert_eq!(manifest.name(), "xd");
+    assert!(manifest.dependencies().all_dependencies().is_empty());
+    assert!(manifest.features().all_features().is_empty());
+    assert!(!manifest.venv().ephemeral());
+    assert!(manifest.venv().expose_freezefile());
     assert_eq!(
-        summary.venv().storage_path(),
+        manifest.venv().storage_path(),
         ctx.default_storage_root().not_locked_path()
     );
 }
 
 #[test]
 fn fail_duplicate_fields_in_maps() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -98,14 +125,9 @@ dependencies:
     version: '0.1'
   dx:
     version: '0.1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let result = parse_manifest(&manifest_path, &ctx);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             ["dependencies: duplicate entry with key \"dx\" at line 6 column 3",]
@@ -115,8 +137,7 @@ dependencies:
 
 #[test]
 fn parse_with_deps() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -124,25 +145,22 @@ metadata:
 dependencies:
   a:
     version: '0.1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    assert_eq!(summary.dependencies().all_dependencies().len(), 1);
-    assert!(summary.dependencies().has_by_name(StrId::new("a")));
-    let a = summary.dependencies().get_by_name(StrId::new("a")).unwrap();
-    assert_eq!(a.versions().len(), 1);
-    assert_eq!(a.versions()[0].to_string(), "0.1.0");
+"#);
+    assert_eq!(manifest.dependencies().all_dependencies().len(), 1);
+    assert!(manifest.dependencies().has_by_name(StrId::new("a")));
+    let a = manifest
+        .dependencies()
+        .get_by_name(StrId::new("a"))
+        .unwrap();
+    assert_eq!(a.versions(), [Version::new(0, 1, 0)]);
     assert!(a.source().is_registry());
     assert!(a.features().is_empty());
-    assert!(summary.features().all_features().is_empty());
+    assert!(manifest.features().all_features().is_empty());
 }
 
 #[test]
 fn parse_with_integer_dep_version() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -150,25 +168,22 @@ metadata:
 dependencies:
   a:
     version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    assert_eq!(summary.dependencies().all_dependencies().len(), 1);
-    assert!(summary.dependencies().has_by_name(StrId::new("a")));
-    let a = summary.dependencies().get_by_name(StrId::new("a")).unwrap();
-    assert_eq!(a.versions().len(), 1);
-    assert_eq!(a.versions()[0].to_string(), "1.0.0");
+"#);
+    assert_eq!(manifest.dependencies().all_dependencies().len(), 1);
+    assert!(manifest.dependencies().has_by_name(StrId::new("a")));
+    let a = manifest
+        .dependencies()
+        .get_by_name(StrId::new("a"))
+        .unwrap();
+    assert_eq!(a.versions(), [Version::new(1, 0, 0)]);
     assert!(a.source().is_registry());
     assert!(a.features().is_empty());
-    assert!(summary.features().all_features().is_empty());
+    assert!(manifest.features().all_features().is_empty());
 }
 
 #[test]
 fn parse_with_negative_dep_version() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -176,12 +191,9 @@ metadata:
 dependencies:
   a:
     version: '-1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             ["dependencies.a.version: invalid digit found in string at line 8 column 14"]
@@ -191,8 +203,7 @@ dependencies:
 
 #[test]
 fn parse_with_dep_or_versions() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -200,26 +211,21 @@ metadata:
 dependencies:
   a:
     version: 0.1 or 2 # Here it's not needed, because `or` makes it implicitly a string...
-"#,
-    );
-    let ctx = duck_context_for_tests();
-
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    assert_eq!(summary.dependencies().all_dependencies().len(), 1);
-    let a = summary.dependencies().get_by_name(StrId::new("a")).unwrap();
-    assert_eq!(a.versions().len(), 2);
-    assert_eq!(a.versions()[0].to_string(), "0.1.0");
-    assert_eq!(a.versions()[1].to_string(), "2.0.0");
+"#);
+    assert_eq!(manifest.dependencies().all_dependencies().len(), 1);
+    let a = manifest
+        .dependencies()
+        .get_by_name(StrId::new("a"))
+        .unwrap();
+    assert_eq!(a.versions(), [Version::new(0, 1, 0), Version::new(2, 0, 0)]);
     assert!(a.source().is_registry());
     assert!(a.features().is_empty());
-    assert!(summary.features().all_features().is_empty());
+    assert!(manifest.features().all_features().is_empty());
 }
 
 #[test]
 fn parse_with_git_dep() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -229,25 +235,21 @@ dependencies:
     version: 0.1 or 2
     source:
       git-url: https://google.com
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    assert_eq!(summary.dependencies().all_dependencies().len(), 1);
-    let a = summary.dependencies().get_by_name(StrId::new("a")).unwrap();
-    assert_eq!(a.versions().len(), 2);
-    assert_eq!(a.versions()[0].to_string(), "0.1.0");
-    assert_eq!(a.versions()[1].to_string(), "2.0.0");
+"#);
+    assert_eq!(manifest.dependencies().all_dependencies().len(), 1);
+    let a = manifest
+        .dependencies()
+        .get_by_name(StrId::new("a"))
+        .unwrap();
+    assert_eq!(a.versions(), [Version::new(0, 1, 0), Version::new(2, 0, 0)]);
     assert!(a.source().is_git());
     assert_eq!(a.source().url().as_str(), "https://google.com/");
-    assert!(summary.features().all_features().is_empty());
+    assert!(manifest.features().all_features().is_empty());
 }
 
 #[test]
 fn parse_with_extra_fields_fail() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -257,14 +259,9 @@ dependencies:
     version: 0.1 or 2
     source:
       tag: xd
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let result = parse_manifest(&manifest_path, &ctx);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -277,8 +274,7 @@ dependencies:
 
 #[test]
 fn fail_registry_without_version() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -287,14 +283,9 @@ dependencies:
   a:
     source:
       registry-url: https://google.com
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let result = parse_manifest(&manifest_path, &ctx);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -307,8 +298,7 @@ dependencies:
 
 #[test]
 fn parse_local_dep_with_versions() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -318,14 +308,9 @@ dependencies:
     version: '0.1'
     source:
       path: xd
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let result = parse_manifest(&manifest_path, &ctx);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -338,28 +323,21 @@ remove one of the fields `dependencies.a.version` or `dependencies.a.source.path
 
 #[test]
 fn fail_no_metadata() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 dependencies:
   a:
     source:
       path: xd
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let result = parse_manifest(&manifest_path, &ctx);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(&dir, ["missing the obligatory section `metadata`"])
     )
 }
 
 #[test]
 fn fail_no_metadata_name() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   version: '0.1'
 
@@ -367,22 +345,16 @@ dependencies:
   a:
     source:
       path: xd
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let result = parse_manifest(&manifest_path, &ctx);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(&dir, ["missing the obligatory key `metadata.name`"])
     )
 }
 
 #[test]
 fn fail_no_metadata_version() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
 
@@ -390,21 +362,16 @@ dependencies:
   a:
     source:
       path: xd
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let result = parse_manifest(&manifest_path, &ctx);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(&dir, ["missing the obligatory key `metadata.version`"])
     )
 }
 
 #[test]
 fn parse_deps_sources() {
-    let (_dir, manifest_path) = prepare_manifest(
+    let (manifest, dir) = ok_with_dir(
         r#"
 metadata:
   name: xd
@@ -454,12 +421,14 @@ dependencies:
       git-url: https://google.com
 "#,
     );
+    let manifest_path = dir.join("x");
+    assert_eq!(manifest.dependencies().all_dependencies().len(), 11);
     let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    assert_eq!(summary.dependencies().all_dependencies().len(), 11);
 
-    let a = summary.dependencies().get_by_name(StrId::new("a")).unwrap();
+    let a = manifest
+        .dependencies()
+        .get_by_name(StrId::new("a"))
+        .unwrap();
     assert!(a.source().is_local());
     let path = a.source().url().to_path_buf().unwrap();
     assert_eq!(path, normalize(manifest_path.parent().unwrap()).join("xd"));
@@ -467,7 +436,7 @@ dependencies:
     assert_eq!(a.name(), a.effective_name());
     assert!(a.alias().is_none());
 
-    let a1 = summary
+    let a1 = manifest
         .dependencies()
         .get_by_name(StrId::new("a1"))
         .unwrap();
@@ -480,7 +449,7 @@ dependencies:
     );
     assert!(a1.alias().is_none());
 
-    let a2 = summary
+    let a2 = manifest
         .dependencies()
         .get_by_name(StrId::new("a2"))
         .unwrap();
@@ -490,7 +459,7 @@ dependencies:
     assert_eq!(path, home_dir.join("xd"));
     assert!(a2.alias().is_none());
 
-    let a3 = summary
+    let a3 = manifest
         .dependencies()
         .get_by_name(StrId::new("a3"))
         .unwrap();
@@ -503,37 +472,42 @@ dependencies:
     assert_eq!(path, PathBuf::from("/xd"));
     assert!(a3.alias().is_none());
 
-    let b = summary.dependencies().get_by_name(StrId::new("b")).unwrap();
+    let b = manifest
+        .dependencies()
+        .get_by_name(StrId::new("b"))
+        .unwrap();
     assert!(b.source().is_registry());
     let default_registry = ctx.duck_cfg().registry_url().unwrap();
     assert_eq!(b.source().url(), default_registry);
-    assert_eq!(b.versions().len(), 1);
-    assert_eq!(b.versions()[0].to_string(), "0.1.0");
+    assert_eq!(b.versions(), [Version::new(0, 1, 0)]);
     assert_eq!(b.name(), b.effective_name());
     assert!(b.alias().is_none());
 
-    let c = summary
+    let c = manifest
         .dependencies()
         .get_by_alias(StrId::new("c"))
         .unwrap();
     assert!(c.source().is_registry());
-    assert_eq!(c.versions().len(), 1);
+    assert_eq!(c.versions(), [Version::new(0, 1, 0)]);
     assert_eq!(c.name(), "alias");
     assert_eq!(c.alias(), Some("c".into()));
     assert_ne!(c.name(), c.effective_name());
 
-    let d = summary
+    let d = manifest
         .dependencies()
         .get_by_alias(StrId::new("d"))
         .unwrap();
     assert!(d.source().is_registry());
     assert_eq!(d.source().url().as_str(), "https://google.com/");
-    assert_eq!(d.versions().len(), 1);
+    assert_eq!(c.versions(), [Version::new(0, 1, 0)]);
     assert_eq!(d.name(), "alias2");
     assert_eq!(d.alias(), Some("d".into()));
     assert_ne!(d.name(), d.effective_name());
 
-    let e = summary.dependencies().get_by_name(StrId::new("e")).unwrap();
+    let e = manifest
+        .dependencies()
+        .get_by_name(StrId::new("e"))
+        .unwrap();
     assert!(e.source().is_git());
     assert_eq!(e.source().url().as_str(), "https://google.com/");
     let reference = e.source().maybe_reference().unwrap();
@@ -541,7 +515,10 @@ dependencies:
     assert!(e.versions().is_empty());
     assert_eq!(e.name(), e.effective_name());
 
-    let f = summary.dependencies().get_by_name(StrId::new("f")).unwrap();
+    let f = manifest
+        .dependencies()
+        .get_by_name(StrId::new("f"))
+        .unwrap();
     assert!(f.source().is_git());
     assert_eq!(f.source().url().as_str(), "https://google.com/");
     let reference = f.source().maybe_reference().unwrap();
@@ -549,7 +526,10 @@ dependencies:
     assert!(f.versions().is_empty());
     assert_eq!(f.name(), f.effective_name());
 
-    let g = summary.dependencies().get_by_name(StrId::new("g")).unwrap();
+    let g = manifest
+        .dependencies()
+        .get_by_name(StrId::new("g"))
+        .unwrap();
     assert!(g.source().is_git());
     assert_eq!(g.source().url().as_str(), "https://google.com/");
     let reference = g.source().maybe_reference().unwrap();
@@ -557,7 +537,10 @@ dependencies:
     assert!(g.versions().is_empty());
     assert_eq!(g.name(), g.effective_name());
 
-    let h = summary.dependencies().get_by_name(StrId::new("h")).unwrap();
+    let h = manifest
+        .dependencies()
+        .get_by_name(StrId::new("h"))
+        .unwrap();
     assert!(h.source().is_git());
     assert_eq!(h.source().url().as_str(), "https://google.com/");
     let reference = h.source().maybe_reference().unwrap();
@@ -570,8 +553,7 @@ dependencies:
 
 #[test]
 fn fail_exclusive_git_fields() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -583,14 +565,9 @@ dependencies:
       git-url: git
       tag: tag
       branch: branch
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let result = parse_manifest(&manifest_path, &ctx);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -603,21 +580,16 @@ dependencies:
 
 #[test]
 fn features() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.1'
 
 features:
   a: []
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    assert_eq!(summary.features().all_features().len(), 1);
-    let a_feature = summary
+"#);
+    assert_eq!(manifest.features().all_features().len(), 1);
+    let a_feature = manifest
         .features()
         .all_features()
         .iter()
@@ -628,8 +600,7 @@ features:
 
 #[test]
 fn features_expansion() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -639,63 +610,51 @@ features:
   b: [c, d]
   c: []
   d: []
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    assert_eq!(summary.features().all_features().len(), 4);
+"#);
+    assert_eq!(manifest.features().all_features().len(), 4);
 
     // Find feature IDs
-    let a = summary
+    let a = manifest
         .features()
         .all_features()
         .keys()
         .find(|id| *id == "a")
         .unwrap();
-    let b = summary
+    let b = manifest
         .features()
         .all_features()
         .keys()
         .find(|id| *id == "b")
         .unwrap();
-    let c = summary
+    let c = manifest
         .features()
         .all_features()
         .keys()
         .find(|id| *id == "c")
         .unwrap();
-    let d = summary
+    let d = manifest
         .features()
         .all_features()
         .keys()
         .find(|id| *id == "d")
         .unwrap();
 
-    assert_eq!(summary.features().all_features()[a].len(), 1);
-    assert_eq!(summary.features().all_features()[b].len(), 2);
-    assert!(summary.features().all_features()[c].is_empty());
-    assert!(summary.features().all_features()[d].is_empty());
+    assert_eq!(manifest.features().all_features()[a].len(), 1);
+    assert_eq!(manifest.features().all_features()[b].len(), 2);
+    assert!(manifest.features().all_features()[c].is_empty());
+    assert!(manifest.features().all_features()[d].is_empty());
 
     // Test feature expansion
-    let expanded_a = summary.features().expand_features([*a]).unwrap();
-    assert_eq!(expanded_a.len(), 4);
-    assert!(expanded_a.contains(a));
-    assert!(expanded_a.contains(b));
-    assert!(expanded_a.contains(c));
-    assert!(expanded_a.contains(d));
+    let expanded_a = manifest.features().expand_features([*a]).unwrap();
+    assert_eq!(expanded_a, HashSet::from([*a, *b, *c, *d]));
 
-    let expanded_b = summary.features().expand_features([*b]).unwrap();
-    assert_eq!(expanded_b.len(), 3);
-    assert!(expanded_b.contains(b));
-    assert!(expanded_b.contains(c));
-    assert!(expanded_b.contains(d));
+    let expanded_b = manifest.features().expand_features([*b]).unwrap();
+    assert_eq!(expanded_b, HashSet::from([*b, *c, *d]));
 }
 
 #[test]
 fn dep_features() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -704,31 +663,26 @@ dependencies:
   a:
     version: '0.1'
     features: [a, b]
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    let dep = summary.dependencies().get_by_name(StrId::new("a")).unwrap();
+"#);
+    let dep = manifest
+        .dependencies()
+        .get_by_name(StrId::new("a"))
+        .unwrap();
 
-    assert_eq!(dep.features().len(), 2);
     let feature_names: Vec<String> = dep
         .features()
         .iter()
         .map(|f| f.name().to_string())
         .collect();
-    assert!(feature_names.contains(&"a".to_string()));
-    assert!(feature_names.contains(&"b".to_string()));
+    assert_eq!(feature_names, ["a", "b"]);
 
     let enabled = dep.enabled_features(&[].into());
-    assert_eq!(enabled.len(), 2);
+    assert_eq!(enabled, [StrId::new("a"), StrId::new("b")]);
 }
 
 #[test]
-// cSpell:disable-next-line
 fn dep_features_with_conds() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -743,33 +697,26 @@ dependencies:
           package-features:
             - a
       - c
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    let dep = summary.dependencies().get_by_name(StrId::new("a")).unwrap();
+"#);
+    let dep = manifest
+        .dependencies()
+        .get_by_name(StrId::new("a"))
+        .unwrap();
 
-    assert_eq!(dep.features().len(), 3);
     let feature_names: Vec<String> = dep
         .features()
         .iter()
         .map(|f| f.name().to_string())
         .collect();
-    assert!(feature_names.contains(&"a".to_string()));
-    assert!(feature_names.contains(&"b".to_string()));
-    assert!(feature_names.contains(&"c".to_string()));
+    assert_eq!(feature_names, ["a", "b", "c"]);
 
     let enabled_features = dep.enabled_features(&[].into());
-
-    assert!(enabled_features.contains(&StrId::new("a")));
+    assert_eq!(enabled_features, [StrId::new("a"), StrId::new("c")]);
 }
 
 #[test]
-// cSpell:disable-next-line
 fn dep_features_with_invalid_conds() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (error, dir) = err(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -783,12 +730,9 @@ dependencies:
           package-features:
             - a
         c:
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        error,
         make_errors_message(
             &dir,
             [
@@ -797,8 +741,7 @@ dependencies:
         )
     );
 
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -808,12 +751,9 @@ dependencies:
     version: '0.1'
     features:
       - {}
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -826,7 +766,7 @@ dependencies:
 #[test]
 fn git_url_points_to_local_dir() {
     let root_dir = TempDir::new().unwrap();
-    let (dir, manifest_path) = prepare_manifest(&format!(
+    let manifest = format!(
         r#"
 metadata:
   name: xd
@@ -838,17 +778,15 @@ dependencies:
       git-url: {}
 "#,
         root_dir.path().display()
-    ));
-    let ctx = duck_context_for_tests();
-
+    );
     // Unfortunately, `C:\xd` is a valid URL, so on Windows `parse_manifest returns `Ok`.
     if cfg!(windows) {
-        let _manifest = parse_manifest(&manifest_path, &ctx).unwrap();
+        ok(&manifest);
     } else {
-        let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+        let (err, dir) = err(&manifest);
         let file_url = root_dir.path().to_url().unwrap();
         assert_eq!(
-            err.to_string(),
+            err,
             make_errors_message(
                 &dir,
                 [
@@ -868,7 +806,7 @@ dependencies:
 #[test]
 fn valid_git_url_points_to_local_dir() {
     let root_dir = TempDir::new().unwrap();
-    let (_dir, manifest_path) = prepare_manifest(&format!(
+    let _ = ok(&format!(
         r#"
 metadata:
   name: xd
@@ -881,16 +819,11 @@ dependencies:
 "#,
         root_dir.path().display()
     ));
-    let ctx = duck_context_for_tests();
-
-    assert!(parse_manifest(&manifest_path, &ctx).is_ok());
 }
 
 #[test]
-// cSpell:disable-next-line
 fn floats_explicit_string_dont_work() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.10'
@@ -900,12 +833,9 @@ dependencies:
     version: '0.10'
   b:
     version: ['0.10', 0.10]
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -916,10 +846,8 @@ dependencies:
 }
 
 #[test]
-// cSpell:disable-next-line
 fn floats_dont_parse() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.10'
@@ -927,12 +855,9 @@ metadata:
 dependencies:
   a:
     version: 0.10
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -944,23 +869,17 @@ dependencies:
 
 #[test]
 fn floats_root_version_parses() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.10'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    assert_eq!(summary.version(), Version::new(0, 10, 0));
+"#);
+    assert_eq!(manifest.version(), Version::new(0, 10, 0));
 }
 
 #[test]
 fn profiles_parse() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.10'
@@ -971,43 +890,38 @@ profiles:
     dvm-bytecode: true
   prof2:
     inherits: prof1
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    let profiles = summary.profiles();
-    assert!(
-        *profiles.get_profiles()
-            == HashMap::from([
-                (
-                    "prof1".into(),
-                    Profile {
-                        opt_level: Some(OptLevel::S),
-                        dvm_bytecode: Some(true),
-                        incremental: None,
-                        c_std: None,
-                        inherits: None
-                    }
-                ),
-                (
-                    "prof2".into(),
-                    Profile {
-                        opt_level: None,
-                        dvm_bytecode: None,
-                        incremental: None,
-                        c_std: None,
-                        inherits: Some("prof1".into())
-                    }
-                )
-            ])
+"#);
+    let profiles = manifest.profiles();
+    assert_eq!(
+        *profiles.get_profiles(),
+        HashMap::from([
+            (
+                "prof1".into(),
+                Profile {
+                    opt_level: Some(OptLevel::S),
+                    dvm_bytecode: Some(true),
+                    incremental: None,
+                    c_std: None,
+                    inherits: None
+                }
+            ),
+            (
+                "prof2".into(),
+                Profile {
+                    opt_level: None,
+                    dvm_bytecode: None,
+                    incremental: None,
+                    c_std: None,
+                    inherits: Some("prof1".into())
+                }
+            )
+        ])
     )
 }
 
 #[test]
 fn unknown_opt_level() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.10'
@@ -1015,12 +929,9 @@ metadata:
 profiles:
   prof1:
     opt-level: x
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1034,8 +945,7 @@ profiles:
 
 #[test]
 fn duplicated_effective_names() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.10'
@@ -1046,12 +956,9 @@ dependencies:
 dev-dependencies:
   a:
     version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             ["dev dependency `a` has the same name as a dependency"]
@@ -1061,8 +968,7 @@ dev-dependencies:
 
 #[test]
 fn duplicated_identities_registry() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.10'
@@ -1075,12 +981,9 @@ dev-dependencies:
     version: '2'
     source:
       name: a
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             ["dev dependency `b` has the same source as dependency `a`"]
@@ -1090,8 +993,7 @@ dev-dependencies:
 
 #[test]
 fn branch_and_tag_are_mutually_exclusive() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.10'
@@ -1102,12 +1004,9 @@ dependencies:
       git-url: https://google.com
       branch: branch
       tag: tag
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1119,8 +1018,7 @@ dependencies:
 
 #[test]
 fn branch_and_commit_are_mutually_exclusive() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.10'
@@ -1131,12 +1029,9 @@ dependencies:
       git-url: https://google.com
       branch: branch
       commit: commit
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1148,8 +1043,7 @@ dependencies:
 
 #[test]
 fn tag_and_commit_are_mutually_exclusive() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.10'
@@ -1160,12 +1054,9 @@ dependencies:
       git-url: https://google.com
       tag: tag
       commit: commit
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1177,8 +1068,7 @@ dependencies:
 
 #[test]
 fn branch_tag_and_commit_are_mutually_exclusive() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.10'
@@ -1190,12 +1080,9 @@ dependencies:
       branch: branch
       tag: tag
       commit: commit
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1206,16 +1093,14 @@ dependencies:
 }
 
 #[test]
-fn frontmatter() {
-    let (_dir, frontmatter_path) = prepare_frontmatter(
+fn basic_frontmatter() {
+    let frontmatter = frontmatter(
         r#"
 dependencies:
   a:
     version: '1'
 "#,
     );
-    let ctx = duck_context_for_tests();
-    let frontmatter = parse_frontmatter(&frontmatter_path, &ctx).unwrap().0;
     assert!(frontmatter.dependencies().has_by_name(StrId::new("a")));
     assert_eq!(frontmatter.dependencies().all_dependencies().len(), 1);
     assert_eq!(frontmatter.profiles().get_profiles().len(), 0);
@@ -1223,7 +1108,7 @@ dependencies:
 
 #[test]
 fn fails_frontmatter_with_import_and_other_fields() {
-    let (dir, frontmatter_path) = prepare_frontmatter(
+    let (err, frontmatter_path) = frontmatter_err(
         r#"
 import: xd
 dependencies:
@@ -1231,12 +1116,10 @@ dependencies:
     version: '1'
 "#,
     );
-    let ctx = duck_context_for_tests();
-    let err = parse_frontmatter(&frontmatter_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message_frontmatter(
-            &dir,
+            frontmatter_path.parent().unwrap(),
             [
                 &format!(
                     "script at `{}` imports a frontmatter but also specifies some of the frontmatter fields",
@@ -1283,25 +1166,24 @@ dependencies:
 
 #[test]
 fn fails_frontmatter_import_not_existing() {
-    let (dir, frontmatter_path) = prepare_frontmatter(
+    let (err, frontmatter_path) = frontmatter_err(
         r#"
 import: y
 "#,
     );
-    let ctx = duck_context_for_tests();
-    let err = parse_frontmatter(&frontmatter_path, &ctx).unwrap_err();
-    let no_file_err = std::io::Error::from_raw_os_error(libc::ENOENT);
+    let dir = frontmatter_path.parent().unwrap();
+    let no_file_err = io::Error::from_raw_os_error(libc::ENOENT);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message_frontmatter(
-            &dir,
+            dir,
             [
                 &format!(
                     "failed to read the file imported by `{}` at `{}`",
                     frontmatter_path.display(),
-                    dir.path().join("y").display(),
+                    dir.join("y").display(),
                 ),
-                &format!("failed to read `{}`", dir.path().join("y").display()),
+                &format!("failed to read `{}`", dir.join("y").display()),
                 &no_file_err.to_string(),
             ]
         )
@@ -1346,14 +1228,14 @@ import: y
     let ctx = duck_context_for_tests();
     let err = parse_frontmatter(&script, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
-        make_errors_message_frontmatter(&dir, ["frontmatter begins but does not end"])
+        err.display().to_string(),
+        make_errors_message_frontmatter(dir.path(), ["frontmatter begins but does not end"])
     );
 }
 
 #[test]
 fn fail_frontmatter_with_illegal_fields() {
-    let (dir, frontmatter_path) = prepare_frontmatter(
+    let (err, frontmatter_path) = frontmatter_err(
         r#"
 metadata:
   description: "Bad frontmatter"
@@ -1363,12 +1245,10 @@ dependencies:
     version: '1'
 "#,
     );
-    let ctx = duck_context_for_tests();
-    let err = parse_frontmatter(&frontmatter_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message_frontmatter(
-            &dir,
+            frontmatter_path.parent().unwrap(),
             [
                 &format!(
                     "illegal fields `metadata`, `features` in the frontmatter at `{}`",
@@ -1382,7 +1262,7 @@ dependencies:
 
 #[test]
 fn custom_venv_with_relative_path() {
-    let (dir, manifest_path) = prepare_manifest(
+    let (manifest, dir) = ok_with_dir(
         r#"
 metadata:
   name: xd
@@ -1394,79 +1274,59 @@ venv:
   ephemeral: true
 "#,
     );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-    assert!(summary.venv().ephemeral());
-    assert!(!summary.venv().expose_freezefile());
+    assert!(manifest.venv().ephemeral());
+    assert!(!manifest.venv().expose_freezefile());
     assert_eq!(
-        summary.venv().storage_path(),
-        normalize(dir.path().join("storage"))
+        manifest.venv().storage_path(),
+        normalize(dir.join("storage"))
     );
 }
 
 #[test]
 fn custom_venv_with_absolute_path() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.10'
 
 venv:
   storage-path: /storage
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
+"#);
     #[cfg(windows)]
     let desired_path = PathBuf::from("C:\\storage");
     #[cfg(not(windows))]
     let desired_path = PathBuf::from("/storage");
-    assert_eq!(summary.venv().storage_path(), desired_path,);
+    assert_eq!(manifest.venv().storage_path(), desired_path,);
 }
 
 #[test]
 fn custom_venv_with_home_path() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: xd
   version: '0.10'
 
 venv:
   storage-path: ~/storage
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let summary = manifest.manifest();
-
+"#);
     let home_dir = home_dir().unwrap();
-    assert_eq!(summary.venv().storage_path(), home_dir.join("storage"));
+    assert_eq!(manifest.venv().storage_path(), home_dir.join("storage"));
 }
 
 #[test]
 fn empty_frontmatter_works() {
-    let (_dir, frontmatter_path) = prepare_frontmatter("");
-    let ctx = duck_context_for_tests();
-    let _ = parse_frontmatter(&frontmatter_path, &ctx).unwrap();
+    frontmatter("");
 }
 
 #[test]
 fn empty_package_name() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: ''
   version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1480,17 +1340,13 @@ metadata:
 
 #[test]
 fn package_name_starts_with_a_dash() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: '-a'
   version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1504,17 +1360,13 @@ metadata:
 
 #[test]
 fn package_name_starts_with_an_illegal_char() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: '!a'
   version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1528,17 +1380,13 @@ metadata:
 
 #[test]
 fn package_name_contains_an_illegal_char() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: 'an~'
   version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1552,8 +1400,7 @@ metadata:
 
 #[test]
 fn empty_dependency_name() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: foo
   version: '1'
@@ -1561,12 +1408,9 @@ metadata:
 dependencies:
   '':
     version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1580,8 +1424,7 @@ dependencies:
 
 #[test]
 fn dependency_name_starts_with_a_dash() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: foo
   version: '1'
@@ -1589,12 +1432,9 @@ metadata:
 dependencies:
   '-a':
     version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1608,8 +1448,7 @@ dependencies:
 
 #[test]
 fn dependency_name_starts_with_an_illegal_char() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: foo
   version: '1'
@@ -1617,12 +1456,9 @@ metadata:
 dependencies:
   '!a':
     version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1636,8 +1472,7 @@ dependencies:
 
 #[test]
 fn dependency_name_contains_an_illegal_char() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: foo
   version: '1'
@@ -1645,12 +1480,9 @@ metadata:
 dependencies:
   'an~':
     version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1664,8 +1496,7 @@ dependencies:
 
 #[test]
 fn dependency_name_contains_an_illegal_char_and_so_does_alias() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: foo
   version: '1'
@@ -1675,12 +1506,9 @@ dependencies:
     version: '1'
     source:
       name: '!foo'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1694,8 +1522,7 @@ dependencies:
 
 #[test]
 fn dependency_name_contains_an_illegal_alias_name() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: foo
   version: '1'
@@ -1705,12 +1532,9 @@ dependencies:
     version: '1'
     source:
       name: '!foo'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1724,8 +1548,7 @@ dependencies:
 
 #[test]
 fn dependency_name_contains_an_illegal_char_and_but_not_alias() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: foo
   version: '1'
@@ -1735,12 +1558,9 @@ dependencies:
     version: '1'
     source:
       name: foo
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1754,8 +1574,7 @@ dependencies:
 
 #[test]
 fn two_deps_can_share_name_if_aliased() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: foo
   version: '1'
@@ -1766,11 +1585,8 @@ dependencies:
     source:
       name: a
       path: ../a
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let package = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let deps = package.manifest().dependencies();
+"#);
+    let deps = manifest.dependencies();
     assert_eq!(deps.all_dependencies().len(), 2);
     let a = deps.get_by_effective_name("a".into()).unwrap();
     let ab = deps.get_by_effective_name("b".into()).unwrap();
@@ -1780,8 +1596,7 @@ dependencies:
 
 #[test]
 fn valid_lint_levels() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: foo
   version: '1'
@@ -1790,9 +1605,7 @@ lints:
     a: error
     b: warning
     c: allow
-"#,
-    );
-    let ctx = duck_context_for_tests();
+"#);
     let a_lint = Lint {
         name: "a",
         description: "",
@@ -1816,10 +1629,6 @@ lints:
         description: "",
         level: LintLevel::Error,
     };
-    let manifest = parse_manifest(&manifest_path, &ctx)
-        .unwrap()
-        .0
-        .into_manifest();
     let lints = manifest.lints();
     let duck_lints = &lints.duck_lints;
     assert_eq!(duck_lints.len(), 3);
@@ -1839,8 +1648,7 @@ lints:
 
 #[test]
 fn invalid_lint_levels() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: foo
   version: '1'
@@ -1848,13 +1656,9 @@ metadata:
 lints:
   duck:
     a: invalid
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
-
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1867,18 +1671,14 @@ lints:
 
 #[test]
 fn external_libs_and_paths() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: foo
   version: '1'
   external-libs: [sqlite3, python3.12, sqlite3]
   external-lib-paths: [libs, /opt/foo/lib]
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let build_options = manifest.manifest().build_options();
+"#);
+    let build_options = manifest.build_options();
     assert_eq!(
         build_options.external_libs,
         [
@@ -1895,34 +1695,26 @@ metadata:
 
 #[test]
 fn external_libs_default_to_empty() {
-    let (_dir, manifest_path) = prepare_manifest(
-        r#"
+    let manifest = ok(r#"
 metadata:
   name: foo
   version: '1'
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let manifest = parse_manifest(&manifest_path, &ctx).unwrap().0;
-    let build_options = manifest.manifest().build_options();
+"#);
+    let build_options = manifest.build_options();
     assert!(build_options.external_libs.is_empty());
     assert!(build_options.external_lib_paths.is_empty());
 }
 
 #[test]
 fn old_links_field_is_an_error() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: foo
   version: '1'
   links: sqlite3
-"#,
-    );
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -1937,7 +1729,7 @@ metadata:
 
 /// Parse a manifest whose `external-libs` is `['<name>']`, and check that it fails with `note`.
 fn check_invalid_external_lib_name(name: &str, note: &str) {
-    let (dir, manifest_path) = prepare_manifest(&format!(
+    let (err, dir) = err(&format!(
         r#"
 metadata:
   name: foo
@@ -1945,10 +1737,8 @@ metadata:
   external-libs: ['{name}']
 "#
     ));
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -2009,8 +1799,7 @@ fn external_lib_name_with_dll_extension() {
 
 #[test]
 fn invalid_explicit_url() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -2019,14 +1808,10 @@ dependencies:
   a:
     source:
       registry-url: http://[invalid]
-"#,
-    );
-
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
 
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [
@@ -2040,8 +1825,7 @@ dependencies:
 
 #[test]
 fn invalid_implicit_url() {
-    let (dir, manifest_path) = prepare_manifest(
-        r#"
+    let (err, dir) = err(r#"
 metadata:
   name: xd
   version: '0.1'
@@ -2049,14 +1833,10 @@ metadata:
 dependencies:
   a:
     source: http://[invalid]
-"#,
-    );
-
-    let ctx = duck_context_for_tests();
-    let err = parse_manifest(&manifest_path, &ctx).unwrap_err();
+"#);
 
     assert_eq!(
-        err.to_string(),
+        err,
         make_errors_message(
             &dir,
             [

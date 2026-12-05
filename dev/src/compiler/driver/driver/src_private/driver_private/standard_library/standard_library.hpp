@@ -51,7 +51,7 @@ namespace compiler::driver {
 	std::vector<artifacts::FileArtifact> getStdLibDVMArtifacts();
 
 	/**
-	 * @brief The existing debug info (`.di.json`) artifacts of the compiled standard library.
+	 * @brief The existing debug info (`.di`) artifacts of the compiled standard library.
 	 */
 	std::vector<artifacts::FileArtifact> getStdLibDebugInfoArtifacts();
 

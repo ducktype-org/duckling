@@ -167,9 +167,14 @@ namespace compiler::helios::coercions {
 		}
 
 		Box<Expr> applyStep(
-			query::Context&, const step::MutabilityChange&, const tsh::ValueType<>&, Box<Expr> from
+			query::Context&,
+			const step::ViewAccessRelax&,
+			const tsh::ValueType<>& result,
+			Box<Expr>               from
 		) {
 			// Only what may be done with the value changes, the value itself does not.
+			from->expression_type
+				= tsh::ExpressionType<>(result, from->expression_type.getValueCategory());
 			return from;
 		}
 
@@ -332,7 +337,12 @@ namespace compiler::helios::coercions {
 			)
 		);
 
-		return applyNode(ctx, coercion.getRoot(), std::move(from));
+		auto result = applyNode(ctx, coercion.getRoot(), std::move(from));
+		CORE_ASSERT(
+			result->expression_type.getValueType() == coercion.getTarget(),
+			"Coercion did not produce the expected target type"
+		);
+		return result;
 	}
 
 	BoxOrCRef<Expr> applyCoercionFromRef(

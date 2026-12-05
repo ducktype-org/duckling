@@ -4,7 +4,7 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-use std::fmt::{self, Display};
+use std::fmt;
 use std::io::{Read, Write};
 use std::str::FromStr;
 
@@ -12,7 +12,7 @@ use console::{Term, WithoutAnsi, colors_enabled_stderr, style};
 use dialoguer::{Input, Password};
 
 use crate::util::indent::indent;
-use crate::{QuackResult, QuackResultContext};
+use crate::{QuackError, QuackResult, QuackResultContext};
 
 /// A struct which is responsible for printing.
 pub struct Terminal {
@@ -111,7 +111,7 @@ impl Terminal {
     /// Print a generic message to the terminal.
     ///
     /// If [`Verbosity`] is [`Quiet`](Verbosity::Quiet), this has no effect.
-    pub fn print(&self, text: impl Display) -> QuackResult<()> {
+    pub fn print(&self, text: impl fmt::Display) -> QuackResult<()> {
         if self.verbosity.is_quiet() {
             return Ok(());
         }
@@ -129,7 +129,7 @@ impl Terminal {
     /// Print a generic verbose message to the terminal.
     ///
     /// If [`Verbosity`] is not [`Verbose`](Verbosity::Verbose), this has no effect.
-    pub fn print_verbose(&self, text: impl Display) -> QuackResult<()> {
+    pub fn print_verbose(&self, text: impl fmt::Display) -> QuackResult<()> {
         if !self.verbosity.is_verbose() {
             return Ok(());
         }
@@ -218,15 +218,14 @@ impl Terminal {
     /// Prompt user for an input until it can be correctly deserialized.
     pub fn prompt_until_valid<T>(&self, prompt: impl Into<String> + Clone) -> T
     where
-        T: ToString + FromStr + Clone,
-        <T as std::str::FromStr>::Err: std::fmt::Display,
+        T: fmt::Display + FromStr<Err = QuackError> + Clone,
     {
         loop {
-            let input = Input::<'_, T>::new()
+            let input = Input::<'_, ParseProxy<T>>::new()
                 .with_prompt(prompt.clone())
                 .interact_text_on(&self.term);
             if let Ok(t) = input {
-                return t;
+                return t.0;
             }
         }
     }
@@ -238,18 +237,41 @@ impl Terminal {
         default: T,
     ) -> T
     where
-        T: ToString + FromStr + Clone,
-        <T as std::str::FromStr>::Err: std::fmt::Display,
+        T: fmt::Display + FromStr<Err = QuackError> + Clone,
     {
+        let default = ParseProxy(default);
         loop {
-            let input = Input::<'_, T>::new()
+            let input = Input::<'_, ParseProxy<T>>::new()
                 .with_prompt(prompt.clone())
                 .default(default.clone())
                 .interact_text_on(self.term());
             if let Ok(t) = input {
-                return t;
+                return t.0;
             }
         }
+    }
+}
+
+#[derive(Clone)]
+/// A proxy wrapper, which turns [`FromStr<Err = QuackError>`] into [`FromStr<Err = String>`].
+///
+/// Since [`Term`] requires `FromStr::Err: ToString`, and we're removing `QuackError: Display`,
+/// we introduce this proxy which reduces changes in codebase.
+struct ParseProxy<T>(T);
+
+impl<T: fmt::Display> fmt::Display for ParseProxy<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl<T: FromStr<Err = QuackError>> FromStr for ParseProxy<T> {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        T::from_str(s)
+            .map_err(|err| err.display().to_string())
+            .map(Self)
     }
 }
 
