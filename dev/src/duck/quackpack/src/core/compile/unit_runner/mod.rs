@@ -130,12 +130,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
     ) -> QuackResult<(BuildData, IncrementalData)> {
         let fprint_path = guard.fingerprint_path();
         let prev_fingerprint_exists = fprint_path.exists();
-        let cur_build_data = BuildData::for_current_build(
-            self.ctx(),
-            &self.graph,
-            self.bcx.profile,
-            &*self.artifacts_layout,
-        )?;
+        let cur_build_data = BuildData::for_current_build(self)?;
         trace!(?cur_build_data);
         if !self.bcx.profile.incremental {
             debug!("the profile disables incremental compilation, rebuilding everything");
