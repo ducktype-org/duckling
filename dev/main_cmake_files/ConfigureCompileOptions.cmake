@@ -99,6 +99,7 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL
 	# Ubuntu 24.04): its range adaptors use deducing this through std::forward_like, whose deduced
 	# return type Clang refuses there. Fixed in libstdc++ by r14-10654 (GCC 14.3, 15). Without the
 	# feature-test macro, libstdc++ uses its pre-C++23 adaptor overloads, which Clang accepts.
+	# @TODO: #761 remove this check and the workaround once the build moves to GCC 15 (libstdc++ 15).
 	include(CheckCXXSourceCompiles)
 	set(CMAKE_REQUIRED_FLAGS "-std=c++23")
 	check_cxx_source_compiles([[
