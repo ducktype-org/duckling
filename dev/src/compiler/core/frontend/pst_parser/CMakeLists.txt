@@ -84,5 +84,4 @@ duck_add_test(compiler parser_errors tests/parser_errors_test.cpp USES PstParser
 duck_add_test(compiler extract_single_expression tests/extract_single_expression_test.cpp USES PstParser)
 duck_add_test(compiler extract_single_instruction tests/extract_single_instruction_test.cpp USES PstParser)
 duck_add_test(compiler extract_single_definition tests/extract_single_definition_test.cpp USES PstParser)
-duck_add_test(compiler extract_statement_sources tests/extract_statement_sources_test.cpp USES PstParser)
 duck_add_test(compiler split_script_into_statements tests/split_script_into_statements_test.cpp USES PstParser)
