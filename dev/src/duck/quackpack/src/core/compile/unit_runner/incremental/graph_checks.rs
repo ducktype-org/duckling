@@ -98,6 +98,9 @@ impl SerializableUnitGraph {
         common_packages: &HashSet<Identity>,
     ) -> HashSet<GraphNodeId> {
         let mut result = HashSet::new();
+        // We want to find nodes with the same data in `self` and `other`. Because
+        // `{Partial,}{Eq,Ord}` on nodes discards ID, we create a “BTreeMap (other node, other id)”
+        // and then index it with “self node,” to get corresponding ID of the other node.
         let other_nodes = other
             .nodes
             .iter()
@@ -107,8 +110,7 @@ impl SerializableUnitGraph {
             let Some(other_id) = other_nodes.get(&node).copied() else {
                 continue;
             };
-            let other_node = node.with_id(other_id);
-            if self.nodes_are_the_same(other, node, &other_node, &result, common_packages) {
+            if self.nodes_are_the_same(other, node, other_id, &result, common_packages) {
                 result.insert(node.id());
             }
         }
@@ -134,24 +136,21 @@ impl SerializableUnitGraph {
     fn nodes_are_the_same(
         &self,
         other: &Self,
-        self_node: &SerializableGraphNode,
-        other_node: &SerializableGraphNode,
+        node: &SerializableGraphNode,
+        other_node_id: GraphNodeId,
         current_common_nodes: &HashSet<GraphNodeId>,
         common_packages: &HashSet<Identity>,
     ) -> bool {
-        // The tasks and packages should be equal at this point.
-        debug_assert_eq!(self_node.with_id(0), other_node.with_id(0));
-
         // If the package's data changed between compilations, return false.
-        if !common_packages.contains(&self_node.identity()) {
+        if !common_packages.contains(&node.identity()) {
             return false;
         }
         // Since the way `UnitGraphs` are built does not generally change,
         // if two nodes have the same dependencies, those dependencies should follow the same order.
         // So we check that the number of dependencies agree and that dependency at index `i` in the current graph
         // is the same as the dependency at index `i` in the previous graph.
-        let self_node_deps = &self.dependencies[self_node.id() as usize];
-        let other_node_deps = &other.dependencies[other_node.id() as usize];
+        let self_node_deps = &self.dependencies[node.id() as usize];
+        let other_node_deps = &other.dependencies[other_node_id as usize];
         if self_node_deps.len() != other_node_deps.len() {
             return false;
         }

@@ -46,14 +46,6 @@ impl SerializableGraphNode {
             Self::Input(input) => input.id,
         }
     }
-
-    /// Get a copy of this [`SerializableUnit`], but with another [`GraphNodeId`].
-    pub fn with_id(&self, id: GraphNodeId) -> Self {
-        match self {
-            Self::Unit(unit) => Self::Unit(unit.with_id(id)),
-            Self::Input(input) => Self::Input(input.with_id(id)),
-        }
-    }
 }
 
 // NOTE: This type cannot have derived {Partial,}{Eq,Ord}, as it discards id. Also, it can't derive `Hash`.
@@ -64,14 +56,6 @@ pub struct SerializableUnit {
     pub identity: Identity,
     pub unit_type: UnitType,
     pub id: GraphNodeId,
-}
-
-impl SerializableUnit {
-    /// Get a copy of this [`SerializableUnit`], but with another [`GraphNodeId`].
-    /// [`GraphNodeId`].
-    pub fn with_id(&self, id: GraphNodeId) -> Self {
-        Self { id, ..*self }
-    }
 }
 
 impl PartialOrd for SerializableUnit {
@@ -100,13 +84,6 @@ impl Eq for SerializableUnit {}
 pub struct SerializableCompilationInput {
     pub data: SerializableCompilationInputData,
     pub id: GraphNodeId,
-}
-
-impl SerializableCompilationInput {
-    /// Get a copy of this [`SerializableUnit`], but with another [`GraphNodeId`].
-    pub fn with_id(&self, id: GraphNodeId) -> Self {
-        Self { id, ..*self }
-    }
 }
 
 impl Ord for SerializableCompilationInput {
