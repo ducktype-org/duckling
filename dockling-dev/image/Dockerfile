@@ -67,6 +67,8 @@ RUN apt-get update -y && \
     libssl-dev \
     libffi-dev \
     libicu78 \
+    # ICU headers: 24.04 pulled them in through llvm-19-dev, 26.04 does not (CI installs it too)
+    libicu-dev \
     valgrind \
     libsqlite3-dev \
     libgfortran5 \

@@ -59,9 +59,12 @@
 				"cmake.showConfigureWithDebuggerNotification": false,
 
 				// clangd finds `dev/build/compile_commands.json` on its own; other build dirs
-				// are deliberately not picked up.
+				// are deliberately not picked up. --query-driver gives it the headers the compiler
+				// really uses (g++-14: libstdc++ 14). Left alone it picks 26.04's newest, libstdc++ 15,
+				// on which clangd 19 crashes (SIGSEGV in constraint checking) once a file has errors.
 				"clangd.path": "/usr/lib/llvm-19/bin/clangd",
 				"clangd.arguments": [
+					"--query-driver=/usr/bin/g++*,/usr/bin/gcc*",
 					"--header-insertion=never",
 					"--header-insertion-decorators=0",
 					"--background-index",
