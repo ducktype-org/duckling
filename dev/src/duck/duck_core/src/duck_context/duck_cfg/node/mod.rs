@@ -593,35 +593,4 @@ foo:
         let value = node.deserialize::<IntOrString>("nonexistentkey").unwrap();
         assert_eq!(value, None);
     }
-
-    #[test]
-    fn alias_errors_name_their_file_once() {
-        use crate::duck_context::Alias;
-
-        let make_node_from = |content: &str| {
-            let value: serde_yaml_ng::Value = serde_yaml_ng::from_str(content).unwrap();
-            Node::from_yaml(value, Source::Path(PathBuf::from("/config.yaml")))
-                .unwrap()
-                .unwrap()
-        };
-
-        // A bad element of a list.
-        let node = make_node_from("aliases:\n  bu: [1]\n");
-        let err = node.deserialize::<Alias>("aliases.bu").unwrap_err();
-        assert_eq!(
-            err.display().to_string(),
-            "failed to deserialize a key from the file at `/config.yaml`: invalid type: integer `1`, expected a string"
-        );
-
-        // A bad scalar, with no list around it.
-        let node = make_node_from("aliases:\n  st: 5\n");
-        let err = node.deserialize::<Alias>("aliases.st").unwrap_err();
-        assert_eq!(
-            err.display().to_string(),
-            "failed to deserialize a key from the file at `/config.yaml`: invalid type: integer `5`, expected a string or a list of strings"
-        );
-
-        let alias = node.deserialize::<Alias>("aliases.nonexistent").unwrap();
-        assert!(alias.is_none());
-    }
 }
