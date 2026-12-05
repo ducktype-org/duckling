@@ -51,4 +51,11 @@ namespace compiler::helios::code {
 	 */
 	[[nodiscard]]
 	base::Optional<LeavingControlFlow> findControlFlowLeavingExpr(const Expr& expr);
+
+	/**
+	 * @brief Find the first identifier inside `expr` that refers to a function parameter,
+	 * the implicit `self` included.
+	 */
+	[[nodiscard]]
+	base::Optional<CRef<IdentifierExpr>> findParameterUseInExpr(const Expr& expr);
 }
