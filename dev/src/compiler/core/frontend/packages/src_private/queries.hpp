@@ -54,10 +54,4 @@ namespace compiler::frontend::packages {
 	 */
 	DECLARE_QUERY_SIDE_INPUT(QueryPackageLookupSideInput, KeyOf_PackageLookupSideInput)
 
-	/**
-	 * @brief Metadata storing KeyOf_PackageLookupSideInput for incremental driver init.
-	 * Added during the provide call of QueryPackageLookupSideInput.
-	 */
-	DECLARE_METADATA(PackageLookup, KeyOf_PackageLookupSideInput);
-
 }  // namespace compiler::frontend::packages

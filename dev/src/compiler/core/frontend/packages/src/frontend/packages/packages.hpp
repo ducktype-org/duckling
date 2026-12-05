@@ -67,8 +67,6 @@ namespace compiler::frontend::packages {
 
 		/**
 		 * @brief Package name — the default import name for this package.
-		 * Unlock registers QueryPackageNameSideInput, so queries comparing against the name are
-		 * invalidated when it changes; outside queries use illegalAccess.
 		 */
 		[[nodiscard]] PackageNameAccessLocked getName() const;
 

@@ -28,22 +28,24 @@ namespace global_state {
 		return std_art_collection.map([](auto& box) { return box.refMut(); });
 	}
 
-	base::CRef<PackageInfo> getPackageRef(base::StrID package_id) {
-		for (const auto& pkg: packages)
-			if (pkg.getPackageID() == package_id) return &pkg;
-		CORE_PANIC("Package with ID ", package_id, " not found in global state!");
-		CORE_UNREACHABLE();
+	namespace {
+		base::Optional<base::CRef<PackageInfo>> findPackage(base::StrID package_id) {
+			for (const auto& pkg: packages)
+				if (pkg.getPackageID() == package_id) return &pkg;
+			return {};
+		}
 	}
 
-	base::Optional<base::CRef<PackageInfo>> getPackageRefOpt(base::StrID package_id) {
-		for (const auto& pkg: packages)
-			if (pkg.getPackageID() == package_id) return &pkg;
-		return {};
+	base::CRef<PackageInfo> getPackageInfo(const compiler::frontend::packages::PackageAccess& package
+	) {
+		if (auto package_ref = findPackage(package.getID())) return package_ref.value();
+		CORE_PANIC("Package with ID ", package.getID(), " not found in global state!");
+		CORE_UNREACHABLE();
 	}
 
 	compiler::frontend::packages::PackageLookupAccessLocked getPackageLookup(base::StrID package_id
 	) {
-		return { package_id, getPackageRefOpt(package_id).has_value() };
+		return { package_id, findPackage(package_id).has_value() };
 	}
 
 	namespace setters {

@@ -64,7 +64,7 @@ namespace compiler::frontend::packages {
 	 * the full dependency list of a package are invalidated when that count changes.
 	 */
 	struct KeyOf_PackageDependencyCountSideInput final {
-		hashing::ComponentHash::HashType stable_hash;
+		query::QueryStableHash stable_hash;  //< SHA-256 of (package id, count)
 
 		[[nodiscard]] query::QueryStableHash queryStablePerfectHash() const;
 		bool operator==(const KeyOf_PackageDependencyCountSideInput&) const = default;
@@ -81,7 +81,7 @@ namespace compiler::frontend::packages {
 	 * invalidated when the name changes while the id stays the same.
 	 */
 	struct KeyOf_PackageNameSideInput final {
-		hashing::ComponentHash::HashType stable_hash;
+		query::QueryStableHash stable_hash;  //< SHA-256 of (package id, name)
 
 		[[nodiscard]] query::QueryStableHash queryStablePerfectHash() const;
 		bool operator==(const KeyOf_PackageNameSideInput&) const = default;
@@ -96,8 +96,14 @@ namespace compiler::frontend::packages {
 	 * @brief Key for package-by-id lookup side input query.
 	 * Identifies a lookup of a package by its id among all loaded packages. The @c found field
 	 * is part of the key so that both outcomes (package missing / present) are tracked as
-	 * independent dependencies - a package appearing later must invalidate a failed lookup.
+	 * independent dependencies - a package appearing later (e.g. switching from --no-std to std)
+	 * must invalidate a failed lookup.
 	 * Stored as metadata so it can be re-created during driver initialization.
+	 *
+	 * @note Unlike the name and dependency-count keys, this one keeps the looked-up id itself, not
+	 * only its hash: when the inputs of the next build are collected (collectPackageInputData),
+	 * the lookup is repeated to check whether a package with this id exists now, and that cannot
+	 * be done from a hash.
 	 */
 	struct KeyOf_PackageLookupSideInput final {
 		base::StrID package_id;  //< id being looked up
@@ -105,9 +111,6 @@ namespace compiler::frontend::packages {
 
 		[[nodiscard]] query::QueryStableHash queryStablePerfectHash() const;
 		bool operator==(const KeyOf_PackageLookupSideInput&) const = default;
-
-		[[nodiscard]] std::vector<std::byte> serialize() const;
-		static KeyOf_PackageLookupSideInput  deserialize(std::span<const std::byte> data);
 
 		void prettyPrint(std::ostream& os) const;
 	};
@@ -263,6 +266,9 @@ namespace compiler::frontend::packages {
 	 * @brief AccessLocked for a lookup of a package by its id among all loaded packages.
 	 * Unlocking registers QueryPackageLookupSideInput recording whether such a package exists.
 	 * Returns an Optional<PackageAccessLocked> - the caller decides whether to unlock further.
+	 *
+	 * @note This registers a dependency on the lookup outcome, also when no such package exists
+	 * (essentially a side input with a negative capability).
 	 */
 	class PackageLookupAccessLocked final {
 		base::StrID m_package_id;

@@ -50,6 +50,31 @@ pub fn normalise_package_name(name: &str) -> String {
     name.replace('-', "_")
 }
 
+/// Turn any string (such as `name-version-hash`) into a valid duckc package id:
+/// `[A-Za-z_][A-Za-z0-9_]*`. Every character other than an ASCII letter, a digit or `_` becomes
+/// `_`, and `_` is prepended when the result would not start with a letter or `_`.
+///
+/// Unlike [`normalise_package_name`], which turns an already validated package name into a
+/// Duckling identifier (only `-` needs replacing there), this accepts any string, e.g. one with a
+/// version containing `.` and `+`. duckc checks package ids the same way (`isValidPackageID`),
+/// because it mangles them into symbol names.
+pub fn sanitize_duckc_package_id(raw: &str) -> String {
+    let id: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    match id.chars().next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => id,
+        _ => format!("_{id}"),
+    }
+}
+
 /// Check if a name is a Duckling std package name.
 pub fn is_duckling_std_name(name: &str) -> bool {
     DUCKLING_STD_PACKAGES.contains(&name)
@@ -83,6 +108,23 @@ fn is_valid_first_package_character(char: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duckc_package_ids_are_valid_identifiers() {
+        let hash = "7a2344d81bcc8af19079401bbdf3db452a371ace17798f014d2dbc2db6046b60";
+        assert_eq!(
+            sanitize_duckc_package_id(&format!("my-cool-dep-1.0.0-{hash}")),
+            format!("my_cool_dep_1_0_0_{hash}")
+        );
+        assert_eq!(
+            sanitize_duckc_package_id("foo-1.0.0-rc.1+build"),
+            "foo_1_0_0_rc_1_build"
+        );
+        assert_eq!(sanitize_duckc_package_id("_foo"), "_foo");
+        assert_eq!(sanitize_duckc_package_id("1foo"), "_1foo");
+        assert_eq!(sanitize_duckc_package_id("ą"), "_");
+        assert_eq!(sanitize_duckc_package_id(""), "_");
+    }
 
     #[test]
     fn valid_package_names() {

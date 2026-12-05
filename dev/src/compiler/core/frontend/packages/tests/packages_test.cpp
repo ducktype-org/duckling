@@ -400,8 +400,11 @@ private:
 	void packageLookupKeyRoundTrip() {
 		for (bool found: { true, false }) {
 			KeyOf_PackageLookupSideInput key{ .package_id = base::StrID("core"), .found = found };
-			auto decoded = KeyOf_PackageLookupSideInput::deserialize(key.serialize());
-			ASSERT_TRUE(decoded == key);
+			std::vector<std::byte>       bytes;
+			ASSERT_TRUE(ser::write(bytes, key).has_value());
+			auto decoded = ser::read<KeyOf_PackageLookupSideInput>(bytes);
+			ASSERT_TRUE(decoded.has_value());
+			ASSERT_TRUE(decoded->value == key);
 
 			std::ostringstream os;
 			key.prettyPrint(os);

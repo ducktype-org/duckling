@@ -11,6 +11,7 @@
 #include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 
+#include <base/except/exceptions.hpp>
 #include <base/str/str_utils.hpp>
 
 #include <hashing/add_to_hash.hpp>
@@ -20,7 +21,6 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <cctype>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -197,13 +197,13 @@ namespace compiler::frontend::packages {
 	}
 
 	namespace {
-		bool isPackageIDChar(char c) {
-			return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+		// Plain ASCII ranges, not std::isalpha / std::isalnum: those depend on the C locale, and
+		// ids have to match duck's `[A-Za-z_][A-Za-z0-9_]*` whatever the locale is.
+		bool isPackageIDStartChar(char c) {
+			return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 		}
 
-		bool isPackageIDStartChar(char c) {
-			return std::isalpha(static_cast<unsigned char>(c)) != 0 || c == '_';
-		}
+		bool isPackageIDChar(char c) { return isPackageIDStartChar(c) || (c >= '0' && c <= '9'); }
 	}
 
 	bool isValidPackageID(std::string_view package_id) {
@@ -216,6 +216,7 @@ namespace compiler::frontend::packages {
 		id.reserve(raw.size() + 1);
 		if (raw.empty() || !isPackageIDStartChar(raw.front())) id += '_';
 		for (const char c: raw) id += isPackageIDChar(c) ? c : '_';
+		CORE_ASSERT(isValidPackageID(id), "sanitizePackageID produced an invalid id: ", id);
 		return base::StrID(id);
 	}
 

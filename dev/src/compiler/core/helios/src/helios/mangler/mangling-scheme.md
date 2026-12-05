@@ -38,9 +38,7 @@ either in the scheme or it's implementation, they should be reflected here.
                 | "M" <module-name>                                 // standalone module
                 | "R" <package-id> <module-name>+ <script-name>     // script in a package
                 | <back-reference>
-<package-id> ::= <identifier>                                       // package id (not its name, so
-                                                                    // renaming does not change symbols),
-                                                                    // restricted to [A-Za-z_][A-Za-z0-9_]*
+<package-id> ::= <identifier>                                       // unique package id
 <module-name> ::= <identifier>                                      // module name
                 | <identifier> "I" <templ-arg>* "E"                 // templated module instantiation
 <script-name> ::= <identifier>                                      // script name
