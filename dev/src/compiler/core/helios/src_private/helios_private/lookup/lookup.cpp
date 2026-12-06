@@ -265,7 +265,7 @@ namespace compiler::helios {
 		};
 
 		/**
-		 * @brief The `symbols` of the paths already found by the lookup.
+		 * @brief The `symbols` of the paths already found by the lookup, accessible or not.
 		 *
 		 * Paths with the same `symbols` give the same access, so only the first found one is kept.
 		 * The `via` is not compared: reaching a symbol through another `using`/`import` does not
@@ -289,7 +289,8 @@ namespace compiler::helios {
 		 * @brief Searches @p start and all the scopes its `using`/`import` symbols lead to,
 		 * skipping the scopes in @p visited and the paths whose `symbols` are in @p seen. Returns
 		 * the paths found there, the `using`/`import` symbols they were found through being their
-		 * `via`. The `symbols` of all the returned paths are added to @p seen.
+		 * `via`. The `symbols` of all the returned paths, the inaccessible ones too, are added to
+		 * @p seen.
 		 */
 		static query::QResult<LookupResult> searchScope(
 			Context&                     ctx,
@@ -301,9 +302,9 @@ namespace compiler::helios {
 			LookupResult found;
 			if (not visited.insert(start).second) return found;
 
-			const auto add_path = [&ctx, &found, &seen](LookupPath path) {
+			const auto add_unseen = [&ctx, &seen](std::vector<LookupPath>& into, LookupPath path) {
 				CORE_ASSERT(isNormalizedPathForm(ctx, path), "Lookup path has invalid form.");
-				if (seen.insert(path.symbols).second) found.paths.push_back(std::move(path));
+				if (seen.insert(path.symbols).second) into.push_back(std::move(path));
 			};
 
 			UNPACK_QRESULT_CREF(
@@ -313,7 +314,7 @@ namespace compiler::helios {
 
 			for (const SymID sym: *symbols) {
 				if (kind(sym) != SymbolKind::Using and kind(sym) != SymbolKind::Import) {
-					add_path(LookupPath{ .symbols = { sym } });
+					add_unseen(found.paths, LookupPath{ .symbols = { sym } });
 					continue;
 				}
 
@@ -337,7 +338,10 @@ namespace compiler::helios {
 						}
 					}
 					variant_case(TargetExpr, target_expr) {
-						add_path(throughUsingImport(ctx, sym, LookupPath{}, target_expr.chain));
+						add_unseen(
+							found.paths,
+							throughUsingImport(ctx, sym, LookupPath{}, target_expr.chain)
+						);
 					}
 					variant_case(WildcardExpr, wildcard) {
 						UNPACK_QRESULT_CREF(
@@ -345,10 +349,14 @@ namespace compiler::helios {
 							HInterface::ofSymbol(ctx, wildcard.chain.leaf())
 								.lookup(ctx, key.name, { .with_wildcards = key.with_wildcards })
 						);
-						for (const LookupPath& inner_path: inner->paths)
-							add_path(throughUsingImport(ctx, sym, wildcard.chain, inner_path));
+						for (const LookupPath& inner_path: inner->paths) {
+							add_unseen(
+								found.paths, throughUsingImport(ctx, sym, wildcard.chain, inner_path)
+							);
+						}
 						for (const LookupPath& hidden: inner->inaccessible) {
-							found.inaccessible.push_back(
+							add_unseen(
+								found.inaccessible,
 								throughUsingImport(ctx, sym, wildcard.chain, hidden)
 							);
 						}
