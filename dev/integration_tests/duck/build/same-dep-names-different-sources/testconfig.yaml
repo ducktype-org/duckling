@@ -1,20 +1,22 @@
-PreCase: |+
-  @{cd-tmp-dir}
-  mkdir dep1
-  mkdir dep2
-  @{duck-exe} -C dep1 init dep
-  @{duck-exe} -C dep2 init dep
-  @{duck-exe} init root
-  @{duck-exe} -C root add --local ../dep1/dep --alias dep1 dep
-  @{duck-exe} -C root add --local ../dep2/dep --alias dep2 dep
+tmp_env_files: "dep1 dep2 root"
+PreCase: "@{make_tmp_env}"
+
 Tests:
   package-names:
     Description: Checks that dependencies with same names but different sources and effective names are ok
     Cases:
       basic:
-        Enabled: "false" # @TODO: #3505 reenable when landed
         test-cmd: duck -C root sync
         Err:
           String: |+
             info: loaded source codes of 3 packages, 0 were downloaded, 3 were already present
             info: successfully synchronized venv \`root\`
+  same-named-deps-build:
+    Description: Both same-named dependencies are compiled, linked and called (their symbols do not clash)
+    Cases:
+      native:
+        test-cmd: duck -C root run
+        ExitCode: 30
+      dvm:
+        test-cmd: duck -C root run --profile=dvm
+        ExitCode: 30

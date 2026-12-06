@@ -36,14 +36,12 @@ use std::time::SystemTime;
 use duck_core::util::filesystem::{TryFileVisitor, visit_duckling_source_files};
 
 use crate::QuackResult;
-use crate::core::compile::BuildContext;
-use crate::core::compile::artifacts_layout::ProfileLayout;
 use crate::core::compile::unit::Unit;
 use crate::core::compile::unit::graph::{
-    CompilationInput, GraphNodeId, UnitGraph, UnitGraphNode, UnitGraphNodeData,
+    CompilationInput, CompilationInputData, GraphNodeId, UnitGraph, UnitGraphNode,
 };
+use crate::core::compile::unit_runner::UnitRunner;
 use crate::core::compile::unit_runner::incremental::{BuildData, IncrementalData};
-use crate::core::compile::unit_runner::outputs::unit_output;
 use crate::util::filesystem::{change_time, modification_time};
 
 impl UnitGraphNode {
@@ -54,9 +52,7 @@ impl UnitGraphNode {
     /// This function also updates `current_build_data` with the number of Duckling source code files for the appropriate packages.
     pub fn is_green(
         &self,
-        graph: &UnitGraph,
-        layout: &dyn ProfileLayout,
-        bcx: &BuildContext<'_, '_>,
+        runner: &UnitRunner<'_, '_>,
         incremental_data: &mut IncrementalData,
         current_build_data: &mut BuildData,
     ) -> QuackResult<bool> {
@@ -65,20 +61,14 @@ impl UnitGraphNode {
         // For source code inputs we first do the local check
         // (to update `current_build_data` with the number of Duckling files for all packages).
         // For units we first do basic checks, which are probably faster than the local check and realistically fail far more often.
-        let is_green = match self.node() {
-            UnitGraphNodeData::Input(input) => {
-                input.node_specific_check(incremental_data, graph, current_build_data)?
-                    && meets_trivial_green_preconditions(incremental_data, node_id, graph)
+        let is_green = match self {
+            Self::Input(input) => {
+                input.node_specific_check(incremental_data, &runner.graph, current_build_data)?
+                    && meets_trivial_green_preconditions(incremental_data, node_id, &runner.graph)
             }
-            UnitGraphNodeData::Unit(unit) => {
-                meets_trivial_green_preconditions(incremental_data, node_id, graph)
-                    && unit.node_specific_check(
-                        incremental_data.prev_build_end(),
-                        node_id,
-                        graph,
-                        layout,
-                        bcx,
-                    )?
+            Self::Unit(unit) => {
+                meets_trivial_green_preconditions(incremental_data, node_id, &runner.graph)
+                    && unit.node_specific_check(incremental_data.prev_build_end(), runner)?
             }
         };
 
@@ -121,7 +111,7 @@ impl CompilationInput {
         graph: &UnitGraph,
         current_build_data: &mut BuildData,
     ) -> QuackResult<bool> {
-        let CompilationInput::PackageSourceCode(identity) = self;
+        let CompilationInputData::PackageSourceCode(identity) = self.data();
         let mut check_visitor = InputCheckVisitor::new(incremental_data.prev_build_start());
         let src_path = graph
             .package_data(*identity)
@@ -178,12 +168,9 @@ impl Unit {
     fn node_specific_check(
         &self,
         previous_timestamp: SystemTime,
-        unit_id_in_graph: GraphNodeId,
-        graph: &UnitGraph,
-        layout: &dyn ProfileLayout,
-        bcx: &BuildContext<'_, '_>,
+        runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<bool> {
-        let artifacts_file = unit_output(self, unit_id_in_graph, graph, layout, bcx)?;
+        let artifacts_file = runner.unit_output(self)?;
         if artifacts_file.exists() {
             let mtime = modification_time(&artifacts_file)?;
             let ctime = change_time(artifacts_file)?;

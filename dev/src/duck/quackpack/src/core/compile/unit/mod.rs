@@ -15,10 +15,12 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use self::graph::GraphNodeId;
 use super::duckc::multipackage_schema;
 use crate::core::compile::unit::graph::UnitGraph;
 use crate::core::compile::{BuildContext, CompilationBackend};
 use crate::core::identity::Identity;
+use crate::core::valid_package_name::sanitize_duckc_package_id;
 use crate::core::{AnyPackage, FeatureName};
 use crate::util::hash::sha256_string;
 use crate::{QuackResult, StrId, qp_bail_internal};
@@ -37,14 +39,19 @@ const DVM_SUFFIX: &str = ".dbc";
 
 #[derive(Clone, Debug)]
 /// A single action to be performed during the compilation process.
+///
+/// [`Unit`]s are internally linked to the [`UnitGraph`] and they should not be mixed, as it could
+/// lead to weird results.
 pub struct Unit {
     /// Necessary information about the package for which this [`Unit`] is constructed.
     package_data: Arc<PackageData>,
     /// Type of the task to perform.
     unit_type: UnitType,
+    /// Id of this [`Unit`] in a [`UnitGraph`].
+    id: GraphNodeId,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize, PartialOrd, Ord)]
 /// What task to perform this [`Unit`] represents.
 ///
 /// Note: Mapping to the [`Strategy`] is done by [`UnitTaskGenerator`].
@@ -68,10 +75,11 @@ pub enum UnitType {
 
 impl Unit {
     /// Create a new [`Unit`].
-    pub fn new(package: Arc<PackageData>, unit_type: UnitType) -> Self {
+    pub fn new(package: Arc<PackageData>, unit_type: UnitType, id: GraphNodeId) -> Self {
         Self {
             package_data: package,
             unit_type,
+            id,
         }
     }
 
@@ -101,7 +109,7 @@ impl Unit {
     }
 
     /// Get a unique (in terms of the current compilation graph) name of the underlying package.
-    /// It can be used as a directory name for storing artifacts.
+    /// See [`PackageData::unique_name`].
     pub fn pkg_unique_name(&self) -> String {
         self.package_data().unique_name()
     }
@@ -143,6 +151,11 @@ impl Unit {
             }
         }
     }
+
+    /// Get the [`GraphNodeId`] of this [`Unit`].
+    pub fn id(&self) -> GraphNodeId {
+        self.id
+    }
 }
 
 /// All compilation-necessary information about a singular package.
@@ -176,13 +189,19 @@ impl PackageData {
         self.identity
     }
 
-    /// Get a unique (in terms of the current compilation graph) name of the package.
-    /// It can be used as a directory name for storing artifacts.
+    /// Get a unique (in terms of the current compilation graph) name of the package. It is the
+    /// package id passed to duckc and the name of the directory with the package's artifacts.
+    ///
+    /// duckc mangles the id into symbol names, so it is restricted to the characters allowed
+    /// there (see [`sanitize_duckc_package_id`]). It stays unique, as the hash of the origin of
+    /// the package is a part of it.
+    // @TODO: #4312 For a local package the origin is its absolute path, so the same project gets
+    // different symbol names in different folders.
     pub fn unique_name(&self) -> String {
         let id = sha256_string(self.identity.origin().to_string());
         let name = self.package.name();
         let version = self.package.version();
-        format!("{}-{}-{}", name, version, id)
+        sanitize_duckc_package_id(&format!("{}-{}-{}", name, version, id))
     }
 
     /// Get a single [`multipackage_schema::Package`] for this package.
@@ -219,21 +238,5 @@ impl PackageData {
             path_to_the_src_directory: source_directory.to_path_buf(),
             dependencies,
         })
-    }
-}
-
-impl PartialEq for Unit {
-    fn eq(&self, other: &Self) -> bool {
-        self.unit_type == other.unit_type && Arc::ptr_eq(&self.package_data, &other.package_data)
-    }
-}
-
-impl Eq for Unit {}
-
-impl Hash for Unit {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        let ptr = Arc::as_ptr(&self.package_data);
-        std::ptr::hash(ptr, state);
-        self.unit_type.hash(state);
     }
 }

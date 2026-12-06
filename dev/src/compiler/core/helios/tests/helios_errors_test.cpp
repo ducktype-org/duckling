@@ -47,6 +47,7 @@ public:
 		TESTER_ADD_TEST(testErrorLogging);
 		TESTER_ADD_TEST(testMutabilityErrors);
 		TESTER_ADD_TEST(testBlockExprOutsideFunctionBody);
+		TESTER_ADD_TEST(testGlobalMethodHasNoSelf);
 		TESTER_ADD_TEST(testMainReturnErrors);
 		TESTER_ADD_TEST(testCopyabilityErrors);
 		TESTER_ADD_TEST(testFunctionValueErrors);
@@ -80,6 +81,7 @@ public:
 		TESTER_ADD_TEST(testWildcardNamesInSelectorPaths);
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
+		TESTER_ADD_TEST(testImportWithoutSelector);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
 		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
@@ -209,6 +211,36 @@ private:
 		);
 	}
 
+	void testGlobalMethodHasNoSelf() {
+		// A global method has no `self`, so it cannot reach a non-global field.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return self.g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		// Nor call a non-global method without an object.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   fun inst() -> u32 = { return g; }
+				   global fun next() -> u32 = { return inst(); }
+			   })",
+			{ "Method call without `self` argument." },
+			1
+		);
+	}
+
 	/**
 	 * @brief Like `checkForErrorOnCompileModule`, but the module must compile, and only warnings
 	 * may be logged.
@@ -239,13 +271,13 @@ private:
 		{
 			checkForErrorOnCompileModule(
 				R"(fun a() = true + false;)",
-				{ "Call failed due to ambiguous overload resolution" },
+				{ "Call failed because none of the candidates accepts the given arguments" },
 				1
 			);
 			checkForErrorOnCompileModule(
 				R"(fun a() = 'c' + 1i64;)",
 				{
-					"Call failed due to ambiguous overload resolution",
+					"Call failed because none of the candidates accepts the given arguments",
 					"type funptr(u8, char) -> char.",
 					"given argument type `char` cannot be converted to the expected type `"
 					"u8`.",
@@ -646,7 +678,7 @@ private:
 					return obj.method("abc");
 				}
 			)",
-				{ "Call failed due to ambiguous overload resolution." },
+				{ "Call failed because none of the candidates accepts the given arguments." },
 				1
 			);
 
@@ -2378,7 +2410,7 @@ private:
 				var b = o.valueOr(L(2i32));
 				return 0;
 			} )",
-			{ "Call failed due to ambiguous overload resolution",
+			{ "Call failed because none of the candidates accepts the given arguments",
 		      "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
 		      "The given argument type `L` cannot be converted to the expected type `ref L`" },
 			1
@@ -3633,6 +3665,11 @@ private:
 	 */
 	void testParseErrorsFailModule() {
 		checkForErrorOnCompileModule("fun main() -> i64 = { return 0; }\nimport", {}, 0);
+	}
+
+	void testImportWithoutSelector() {
+		// The parser reports the missing `;` and keeps no selector for this `import`.
+		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
 	}
 
 	void testStatementsOutsideFunctions() {

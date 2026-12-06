@@ -19,6 +19,7 @@
 #include <frontend/pst_parser/elements/hierarchy/statements/specifier_block.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/using.hpp>
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
+#include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios_private/hout_creation/desugaring/for.hpp>
 #include <helios_private/hout_creation/desugaring/match.hpp>
@@ -432,13 +433,7 @@ namespace compiler::helios {
 				for (auto params: *meth->getParams().unlock(ctx))
 					out.emplace_back(ctx.query<QuerySymbolFromPST>(params).valueOrThrow());
 
-				out.emplace_back(ctx.query<defgen::QueryGeneratedSymbol>({
-					.name = base::StrID("self"),
-					.generated_symbol_data
-					= defgen::SelfParameter{ .method_symbol
-				                             = ctx.query<QuerySymbolFromPST>(meth).valueOrThrow(),
-				                             .scope = key },
-				}));
+				if (auto self = querySelfParameterOf(ctx, meth)) out.emplace_back(*self);
 
 				output(std::move(out));
 			}
@@ -447,13 +442,7 @@ namespace compiler::helios {
 				// Scope of "T.destroy →()← = {}". A destructor has no parameters, only an
 				// implicit `self`.
 				std::vector<SymID> out;
-				out.emplace_back(ctx.query<defgen::QueryGeneratedSymbol>({
-					.name = base::StrID("self"),
-					.generated_symbol_data
-					= defgen::SelfParameter{ .method_symbol
-				                             = ctx.query<QuerySymbolFromPST>(dtor).valueOrThrow(),
-				                             .scope = key },
-				}));
+				out.emplace_back(querySelfParameterOf(ctx, dtor));
 
 				output(std::move(out));
 			}
@@ -659,12 +648,42 @@ namespace compiler::helios {
 
 	namespace {
 		/**
-		 * @brief A module implicitly imported (as if by `import <package>.<path>.*;`) into every
+		 * @brief The generated `self` of the function `function_symbol`, which lives in the
+		 * primary scope of `function`.
+		 */
+		SymID querySelfSymbol(
+			query::Context& ctx, pst::GenericPSTQueryKey<> function, SymID function_symbol
+		) {
+			return ctx.query<defgen::QueryGeneratedSymbol>({
+				.name                  = base::StrID("self"),
+				.generated_symbol_data = defgen::SelfParameter{
+					.method_symbol = function_symbol,
+					.scope         = ctx.query<QueryPrimaryCodeScopeFor>(function),
+				},
+			});
+		}
+	}
+
+	base::Optional<SymID> querySelfParameterOf(query::Context& ctx, pst::Access<pst::Method> meth) {
+		const SymID method_symbol = ctx.query<QuerySymbolFromPST>(meth).valueOrThrow();
+		if (getClassMemberSpecifiers(ctx, method_symbol).is_static) return std::nullopt;
+		return querySelfSymbol(ctx, meth, method_symbol);
+	}
+
+	SymID querySelfParameterOf(query::Context& ctx, pst::Access<pst::Destructor> destructor) {
+		return querySelfSymbol(
+			ctx, destructor, ctx.query<QuerySymbolFromPST>(destructor).valueOrThrow()
+		);
+	}
+
+	namespace {
+		/**
+		 * @brief A module implicitly imported (as if by `import <package_id>.<path>.*;`) into every
 		 * module. Re-exports are not supported yet, so the prelude is emulated by importing the
 		 * original source modules directly rather than through a dedicated `prelude` module.
 		 */
 		struct PreludeImport final {
-			base::StrID              package;
+			base::StrID              package_id;
 			std::vector<base::StrID> path;
 		};
 
@@ -673,10 +692,10 @@ namespace compiler::helios {
 		 */
 		const std::vector<PreludeImport>& preludeImports() {
 			static const std::vector<PreludeImport> imports{
-				{ .package = base::StrID("core"), .path = { base::StrID("builtins") } },
-				{ .package = base::StrID("core"), .path = { base::StrID("containers") } },
-				{ .package = base::StrID("core"), .path = { base::StrID("prints") } },
-				{ .package = base::StrID("core"), .path = { base::StrID("optional") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("builtins") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("containers") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("prints") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("optional") } },
 			};
 			return imports;
 		}
@@ -732,7 +751,7 @@ namespace compiler::helios {
 			std::vector<ScopeID> scopes;
 			for (const auto& prelude_import: preludeImports()) {
 				auto module_opt = frontend::getModuleByAbsolutePath(
-					ctx, prelude_import.package, prelude_import.path
+					ctx, prelude_import.package_id, prelude_import.path
 				);
 				if (module_opt.empty()) continue;
 				scopes.push_back(queryRootScopeOfMainModuleFile(ctx, module_opt.value()));

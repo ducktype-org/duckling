@@ -7,13 +7,9 @@
 //! An implementation of [`UnitTaskGenerator`], which creates a single task per package.
 
 use crate::QuackResult;
-use crate::core::compile::BuildContext;
-use crate::core::compile::artifacts_layout::ProfileLayout;
 use crate::core::compile::duckc::multipackage_schema;
-use crate::core::compile::unit::graph::{GraphNodeId, UnitGraph};
 use crate::core::compile::unit::{Unit, UnitType};
-use crate::core::compile::unit_runner::external_libs::validate_external_libraries;
-use crate::core::compile::unit_runner::outputs;
+use crate::core::compile::unit_runner::UnitRunner;
 use crate::core::compile::unit_task_generator::UnitTaskGenerator;
 
 /// Default task generator for LLVM.
@@ -23,63 +19,46 @@ pub struct DefaultTaskGenerator;
 
 impl UnitTaskGenerator for DefaultTaskGenerator {
     #[track_caller]
-    fn pre_compilation(&self, graph: &UnitGraph, _bcx: &BuildContext<'_, '_>) -> QuackResult<()> {
-        validate_external_libraries(graph.root_id(), graph)?;
+    fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()> {
+        runner.validate_external_libraries(runner.graph.root_unit())?;
         Ok(())
     }
 
     fn create_tasks(
         &self,
         unit: &Unit,
-        unit_id_in_graph: GraphNodeId,
-        graph: &UnitGraph,
-        layout: &dyn ProfileLayout,
-        bcx: &BuildContext<'_, '_>,
+        runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<Vec<multipackage_schema::Task>> {
-        let task = create_task(unit, unit_id_in_graph, graph, layout, bcx)?;
+        let task = create_task(unit, runner)?;
         Ok(vec![task])
     }
 }
 
 /// Create a task for a single [`Unit`].
-fn create_task(
-    unit: &Unit,
-    unit_id_in_graph: GraphNodeId,
-    graph: &UnitGraph,
-    layout: &dyn ProfileLayout,
-    bcx: &BuildContext<'_, '_>,
-) -> QuackResult<multipackage_schema::Task> {
+fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> QuackResult<multipackage_schema::Task> {
     let strategy = match unit.unit_type() {
         UnitType::Binary => {
             assert!(
-                graph.is_root(unit),
+                runner.graph.is_root(unit),
                 "only root should be compiled to binary"
             );
             multipackage_schema::PackageCompilationStrategy::Binary {
-                output_file: outputs::unit_output(unit, unit_id_in_graph, graph, layout, bcx)?,
-                linking_options: outputs::get_linker_options(unit_id_in_graph, graph, layout, bcx)?,
+                output_file: runner.unit_output(unit)?,
+                linking_options: runner.get_linker_options(unit)?,
             }
         }
-        UnitType::Dependency => {
-            let layout = layout.for_dependency(unit_id_in_graph, graph)?;
-            multipackage_schema::PackageCompilationStrategy::Lib {
-                output_file: layout.root_directory().join(unit.output_file_name(bcx)),
-                archive_options: None,
-            }
-        }
+        UnitType::Dependency => multipackage_schema::PackageCompilationStrategy::Lib {
+            output_file: runner.unit_output(unit)?,
+            archive_options: None,
+        },
         UnitType::StaticLib => {
             assert!(
-                graph.is_root(unit),
+                runner.graph.is_root(unit),
                 "only the root should be compiled to static library"
             );
             multipackage_schema::PackageCompilationStrategy::Lib {
-                output_file: outputs::unit_output(unit, unit_id_in_graph, graph, layout, bcx)?,
-                archive_options: outputs::get_archiver_options(
-                    unit_id_in_graph,
-                    graph,
-                    layout,
-                    bcx,
-                )?,
+                output_file: runner.unit_output(unit)?,
+                archive_options: runner.get_archiver_options(unit)?,
             }
         }
         UnitType::SharedLib => {

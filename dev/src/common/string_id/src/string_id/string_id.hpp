@@ -186,8 +186,15 @@ namespace base {
 			return this->id;
 		}
 
+		/**
+		 * @brief Hashes the string this id stands for, not the interned id itself.
+		 *
+		 * The id depends on interning order, so hashing it would make the hash differ between
+		 * runs over the same input.
+		 *
+		 * @note The string length is hashed automatically in `hashing`, so it is not repeated here.
+		 */
 		void addToHash(hashing::hash_algorithm auto& hash_alg) const {
-			hashing::addToHash(hash_alg, strView().size());
 			hashing::addToHash(hash_alg, strView());
 		}
 

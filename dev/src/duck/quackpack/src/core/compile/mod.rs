@@ -98,7 +98,7 @@ pub fn compile(
     trace!(early_graph = ?graph, "created EarlyGraph");
     let unit_graph = lower_early_graph(graph, &bcx)?;
     trace!(?unit_graph, "created UnitGraph");
-    let runner = UnitRunner::new(unit_graph, &bcx);
+    let runner = UnitRunner::new(unit_graph, &bcx)?;
     runner.run()
 }
 

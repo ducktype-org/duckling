@@ -229,22 +229,31 @@ private:
 		ASSERT_TRUE(!packages.empty());
 		const auto existing_id = packages.front().getPackageID();
 
-		auto found = global_state::getPackageRefOpt(existing_id);
+		auto found = global_state::getPackageLookup(existing_id).illegalAccess();
 		ASSERT_HAS_VALUE(found);
-		ASSERT_EQUAL(found.value()->getPackageID(), existing_id);
+		ASSERT_EQUAL(
+			global_state::getPackageInfo(found.value().illegalAccess())->getPackageID(), existing_id
+		);
 
-		auto missing = global_state::getPackageRefOpt(base::StrID("definitely_missing"));
+		auto missing
+			= global_state::getPackageLookup(base::StrID("definitely_missing")).illegalAccess();
 		ASSERT_NO_VALUE(missing);
 
 		assertThrows<base::Panic>(
-			[&]() { std::ignore = global_state::getPackageRef(base::StrID("definitely_missing")); },
+			[&]() {
+				std::ignore
+					= global_state::getPackageInfo(compiler::frontend::packages::PackageAccessLocked(
+													   base::StrID("definitely_missing")
+					)
+			                                           .illegalAccess());
+			},
 			"Expected panic for missing package"
 		);
 
 		auto removed_id  = packages.back().getPackageID();
 		auto root_module = packages.back().getRootModule().illegalAccess().getID();
 		global_state::setters::removePackage(root_module);
-		auto removed = global_state::getPackageRefOpt(removed_id);
+		auto removed = global_state::getPackageLookup(removed_id).illegalAccess();
 		ASSERT_NO_VALUE(removed);
 	}
 
