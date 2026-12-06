@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use crate::core::compile::profiles::PREDEFINED_PROFILES;
 use crate::schemas::registry;
 use crate::util::interning::QpJoin;
-use crate::{QuackError, QuackResult, StrId, qp_bail, qp_bail_internal, qp_err};
+use crate::{QuackError, QuackResult, StrId, qp_bail, qp_err};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// List of specific options which should be passed to the compiler.
@@ -134,9 +134,7 @@ impl Profiles {
         counter: usize,
     ) -> QuackResult<()> {
         let Some(profile) = self.0.get(&profile_name) else {
-            qp_bail_internal!(
-                "no profile `{profile_name}`, but already checked, that it exists? {self:#?}"
-            );
+            panic!("no profile `{profile_name}`, but already checked, that it exists? {self:#?}");
         };
         if let Some(previous_occurrence) = current_visit.get(&profile_name) {
             return Err(create_cycle_error_msg(

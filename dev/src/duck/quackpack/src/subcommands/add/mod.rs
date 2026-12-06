@@ -82,7 +82,7 @@ fn add_dep(
     pkg_name: StrId,
     pkg_root: &Path,
 ) -> QuackResult<()> {
-    match editable_manifest.add_dependency(ename, dep, kind)? {
+    match editable_manifest.add_dependency(ename, dep, kind) {
         DependencyAdded::Yes => Ok(()),
         DependencyAdded::AlreadyExists(other_kind) => {
             // If no alias, add hint to use them.

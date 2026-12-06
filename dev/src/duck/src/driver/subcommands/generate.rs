@@ -11,7 +11,7 @@ use clap_complete::{Generator, Shell, generate};
 
 use crate::cli::subcommand;
 use crate::driver::cli;
-use crate::{DuckContext, QuackResult, qp_bail_internal};
+use crate::{DuckContext, QuackResult};
 
 /// Creates parser for the `generate` subcommand.
 pub fn get_parser() -> Command {
@@ -29,7 +29,7 @@ pub fn get_parser() -> Command {
 /// Logic for executing the `generate` subcommand.
 pub fn execute(_ctx: &DuckContext, matches: &ArgMatches) -> QuackResult<()> {
     let Some(generator) = matches.get_one::<Shell>("generator").cloned() else {
-        qp_bail_internal!("no generator; this should be guarded by the parser")
+        panic!("no generator; this should be guarded by the parser")
     };
     print_completions(generator, cli());
     Ok(())

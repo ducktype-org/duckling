@@ -26,7 +26,7 @@ use crate::util::Pluralize;
 use crate::util::filesystem::try_fsync_dir;
 use crate::util::interning::InternedUrl;
 use crate::util::to_path_buf::ToPathBuf;
-use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail, qp_bail_internal};
+use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail};
 
 // We want at most 3 calls, therefore we retry 2 times.
 /// The maximal number of retries when trying to download a package blob from registry.
@@ -219,7 +219,7 @@ fn fetch_git(
 /// Mark a cloned git as stored.
 fn mark_cloned_git_as_stored(pkg: PackageId, storage: &Storage) -> QuackResult<()> {
     if !matches!(pkg.kind(), FullKind::Git { commit: _ }) {
-        qp_bail_internal!("attempted to store not a git package: {pkg:?}")
+        panic!("attempted to store not a git package: {pkg:?}")
     };
 
     storage.mark_as_stored(pkg)?;

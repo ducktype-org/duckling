@@ -73,7 +73,7 @@ fn hash_subgraph_and_profile(
             let package = self
                 .graph
                 .package_data(*identity)
-                .multipackage_schema_package(self.graph)?;
+                .multipackage_schema_package(self.graph);
             self.hasher.update(serde_json::to_string(&package)?);
             Ok(ControlFlow::Continue(()))
         }
