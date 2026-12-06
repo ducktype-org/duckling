@@ -59,7 +59,7 @@ impl UnitRunner<'_, '_> {
     /// Each dependency is present exactly once.
     ///
     /// We currently do this by looking at unit's dependencies which are source code inputs.
-    pub fn collect_packages(&self, unit: &Unit) -> QuackResult<Vec<multipackage_schema::Package>> {
+    pub fn collect_packages(&self, unit: &Unit) -> Vec<multipackage_schema::Package> {
         let mut packages = vec![];
         for dep in self.graph.deps_for(unit.id()) {
             let dep = self.graph.node_for(*dep);
@@ -68,10 +68,10 @@ impl UnitRunner<'_, '_> {
             };
             let CompilationInputData::PackageSourceCode(identity) = input.data();
             let pkg = self.graph.package_data(*identity);
-            packages.push(pkg.multipackage_schema_package(&self.graph)?);
+            packages.push(pkg.multipackage_schema_package(&self.graph));
         }
         trace!(?packages);
-        Ok(packages)
+        packages
     }
 
     /// Get linker options appropriate for the given `unit`.

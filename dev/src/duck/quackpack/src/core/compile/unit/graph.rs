@@ -16,7 +16,6 @@ use crate::core::compile::unit::graph_visitor::{GraphVisitor, TryGraphVisitor};
 use crate::core::compile::unit::{PackageData, Unit, UnitType};
 use crate::core::identity::Identity;
 use crate::core::valid_package_name::normalise_package_name;
-use crate::{QuackResult, QuackResultContext};
 
 /// Graph encapsulating dependencies between different tasks to be done in the compilation workflow.
 /// It has two types of nodes:
@@ -376,15 +375,15 @@ impl UnitGraphBuilder {
         &mut self,
         identity: Identity,
         all_deps: HashSet<Identity>,
-    ) -> QuackResult<GraphNodeId> {
+    ) -> GraphNodeId {
         let mut src_deps = all_deps
             .into_iter()
             .map(|dep| {
                 self.nodes_for_identity_mut(dep)
                     .source_code_input
-                    .with_context_internal(|| format!("no source code input for {dep}"))
+                    .unwrap_or_else(|| panic!("no source code input for {dep}"))
             })
-            .collect::<QuackResult<Vec<GraphNodeId>>>()?;
+            .collect::<Vec<_>>();
         src_deps.sort();
         let new_node = self.add_new_unit(
             self.get_package_data(identity),
@@ -392,7 +391,7 @@ impl UnitGraphBuilder {
             src_deps,
         );
         self.nodes_for_identity_mut(identity).compile_dependency = Some(new_node);
-        Ok(new_node)
+        new_node
     }
 
     /// Add to the graph a unit for compiling a package to binary artifacts.
@@ -404,15 +403,15 @@ impl UnitGraphBuilder {
         &mut self,
         identity: Identity,
         all_deps: HashSet<Identity>,
-    ) -> QuackResult<GraphNodeId> {
+    ) -> GraphNodeId {
         let src_deps: Vec<GraphNodeId> = all_deps
             .iter()
             .map(|dep| {
                 self.nodes_for_identity_mut(*dep)
                     .source_code_input
-                    .with_context_internal(|| format!("no source code input for {dep}"))
+                    .unwrap_or_else(|| panic!("no source code input for {dep}"))
             })
-            .collect::<QuackResult<Vec<GraphNodeId>>>()?;
+            .collect::<Vec<_>>();
         let compilation_deps: Vec<GraphNodeId> = all_deps
             .into_iter()
             .filter_map(|dep| {
@@ -420,15 +419,13 @@ impl UnitGraphBuilder {
                     Some(
                         self.nodes_for_identity_mut(dep)
                             .compile_dependency
-                            .with_context_internal(|| {
-                                format!("no compile dependency unit for {dep}")
-                            }),
+                            .unwrap_or_else(|| panic!("no compile dependency unit for {dep}")),
                     )
                 } else {
                     None
                 }
             })
-            .collect::<QuackResult<Vec<GraphNodeId>>>()?;
+            .collect::<Vec<_>>();
         let mut all_deps = [&src_deps[..], &compilation_deps[..]].concat();
         all_deps.sort();
         let root_id =
@@ -437,7 +434,7 @@ impl UnitGraphBuilder {
             .set(root_id)
             .expect("UnitGraphBuilder supports only one root package");
         self.nodes_for_identity_mut(identity).compile_binary = Some(root_id);
-        Ok(root_id)
+        root_id
     }
 
     /// Finish constructing the [`UnitGraph`].
@@ -460,7 +457,7 @@ impl UnitGraphBuilder {
 }
 
 /// Create a [`UnitGraph`] from [`EarlyGraph`], using the [`UnitGraphBuilder`] API.
-pub fn lower_early_graph(graph: EarlyGraph) -> QuackResult<UnitGraph> {
+pub fn lower_early_graph(graph: EarlyGraph) -> UnitGraph {
     let mut builder = UnitGraphBuilder::new();
     let (pkgs, graph) = graph.into_inner();
     let mut pkgs = pkgs.into_inner();
@@ -477,12 +474,12 @@ pub fn lower_early_graph(graph: EarlyGraph) -> QuackResult<UnitGraph> {
     for identity in sorted_identities {
         if identity != graph.root() {
             let all_package_deps = graph.reachable_subgraph_nodes(identity);
-            builder.add_compile_dependency_unit(identity, all_package_deps)?;
+            builder.add_compile_dependency_unit(identity, all_package_deps);
         }
     }
     let root_deps = graph.reachable_subgraph_nodes(graph.root());
-    builder.add_compile_binary_unit(graph.root(), root_deps)?;
-    Ok(builder.build())
+    builder.add_compile_binary_unit(graph.root(), root_deps);
+    builder.build()
 }
 
 /// Construct [`PackageData`] from [`CompilerPackage`].

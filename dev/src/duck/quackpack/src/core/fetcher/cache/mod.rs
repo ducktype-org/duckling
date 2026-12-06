@@ -149,7 +149,7 @@ impl ManifestCache {
             .context(SQL_ERROR_MESSAGE)?;
         maybe_json
             .map(|json| {
-                serde_json::from_str(&json).with_context_internal(|| {
+                serde_json::from_str(&json).with_context(|| {
                     format!("failed to deserialize previously serialized manifest json: `{json}`")
                 })
             })
@@ -173,7 +173,7 @@ impl ManifestCache {
         jsons
             .into_iter()
             .map(|json| {
-                serde_json::from_str(&json).with_context_internal(|| {
+                serde_json::from_str(&json).with_context(|| {
                     format!("failed to deserialize previously serialized manifest json: `{json}`")
                 })
             })
@@ -188,7 +188,7 @@ impl ManifestCache {
         package: types::PackageWithUrl,
         manifest: registry::Manifest,
     ) -> QuackResult<()> {
-        let json = serde_json::to_string(&manifest).with_context_internal(|| {
+        let json = serde_json::to_string(&manifest).with_context(|| {
             format!("failed to serialize registry schema to JSON: {manifest:#?}")
         })?;
         self.connection
@@ -212,7 +212,7 @@ impl ManifestCache {
         let package_manifest_pairs = multi_manifest
             .into_iter()
             .map(|manifest| {
-                let json = serde_json::to_string(&manifest).with_context_internal(|| {
+                let json = serde_json::to_string(&manifest).with_context(|| {
                     format!("failed to serialize registry schema to JSON: {manifest:#?}")
                 })?;
                 let package = types::PackageWithUrl {

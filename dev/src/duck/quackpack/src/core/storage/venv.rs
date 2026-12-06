@@ -458,9 +458,9 @@ impl Venv {
         let metadata = storage.venv_metadata(self.id);
         let backup_metadata = storage.venv_backup_metadata(self.id);
         let existed = metadata.exists();
-        let parent = metadata.parent().with_context_internal(|| {
-            format!("path `{}` does not have a parent?", metadata.display())
-        })?;
+        let parent = metadata
+            .parent()
+            .unwrap_or_else(|| panic!("path `{}` does not have a parent?", metadata.display()));
         if !parent.exists() {
             mkdir(parent, MkdirOptions::WithParents)?;
         }

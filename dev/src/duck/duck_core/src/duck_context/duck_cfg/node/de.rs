@@ -69,7 +69,6 @@ use serde::{Deserialize, Deserializer, forward_to_deserialize_any};
 
 use super::error::DeserializerError;
 use super::{Node, Source};
-use crate::error::InternalError;
 
 // -----------------------------------------------------------------------------
 // Deserializers
@@ -271,9 +270,9 @@ impl<'de> MapAccess<'de> for SourcedMapAccess<'de> {
                 let helper = self.node.source().as_deserialize_helper();
                 seed.deserialize(TupleDeserializer(helper.0, helper.1))
             }
-            SourcedMapAccessState::Finished => Err(de::Error::custom(InternalError::new(
-                "asked for more than 2 values for `Sourced`",
-            ))),
+            SourcedMapAccessState::Finished => {
+                panic!("asked for more than 2 values for `Sourced`",)
+            }
         }
     }
 }
@@ -412,11 +411,10 @@ impl<'de> MapAccess<'de> for NodeMapAccess<'de> {
     where
         V: DeserializeSeed<'de>,
     {
-        let node = self.value.take().ok_or_else(|| {
-            de::Error::custom(InternalError::new(
-                "`next_value_seed` without `next_key_seed`",
-            ))
-        })?;
+        let node = self
+            .value
+            .take()
+            .unwrap_or_else(|| panic!("`next_value_seed` without `next_key_seed`",));
 
         seed.deserialize(NodeDeserializer { node })
     }
@@ -454,18 +452,13 @@ impl Source {
         }
     }
 
-    /// Try to construct [`Source`] from the [`SourceDeserializeHelper`].
-    ///
     /// Keep in sync with [`Self::as_deserialize_helper`] (i.e. roundtripping should not result in
-    /// an error).
-    fn from_deserialize_helper(helper: SourceDeserializeHelper) -> Result<Self, InternalError> {
+    /// a panic).
+    fn from_deserialize_helper(helper: SourceDeserializeHelper) -> Self {
         match helper.0.as_str() {
-            "builtin" => Ok(Self::Builtin),
-            "path" => Ok(Self::Path(PathBuf::from(helper.1))),
-            _ => Err(InternalError::new(format!(
-                "invalid type `{}` for `Source::deserialize`",
-                helper.0
-            ))),
+            "builtin" => Self::Builtin,
+            "path" => Self::Path(PathBuf::from(helper.1)),
+            _ => panic!("invalid type `{}` for `Source::deserialize`", helper.0),
         }
     }
 }
@@ -476,7 +469,7 @@ impl<'de> Deserialize<'de> for Source {
         D: Deserializer<'de>,
     {
         let helper = SourceDeserializeHelper::deserialize(deserializer)?;
-        Source::from_deserialize_helper(helper).map_err(serde::de::Error::custom)
+        Ok(Source::from_deserialize_helper(helper))
     }
 }
 

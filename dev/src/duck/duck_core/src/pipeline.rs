@@ -7,7 +7,6 @@
 //! The common entry point of a duck tool: logger setup, [`DuckContext`] creation and printing of
 //! the returned [`QuackError`] with the matching exit code.
 use std::backtrace::Backtrace;
-use std::error::Error;
 use std::panic::{self, PanicHookInfo};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -15,7 +14,7 @@ use chrono::Local;
 use tracing::info;
 
 use crate::duck_context::Terminal;
-use crate::error::{ErrorExt, ErrorType, InternalError};
+use crate::error::{ErrorExt, ErrorType};
 use crate::util::indent::indent;
 use crate::{DuckContext, QuackError, QuackResult};
 
@@ -72,7 +71,6 @@ fn print_error_and_exit(error: QuackError, term: &Terminal) -> ! {
 /// Print [`QuackError`] as an error.
 fn print_error(error: &QuackError, term: &Terminal) {
     print_errors_stack(error, term);
-    print_internals(error, term);
 }
 
 /// Print stack of [`QuackError`]s.
@@ -122,11 +120,6 @@ fn print_errors_stack(error: &QuackError, term: &Terminal) {
                     let _ = term.print(indent("Caused by:", 2));
                     let _ = term.print(indent(msg.as_str(), 4));
                 }
-                ErrorType::Internal => {
-                    should_follow_with_newline = true;
-                    let _ = term.print(indent("Caused by:", 2));
-                    let _ = term.print(indent(msg.as_str(), 4));
-                }
             }
         }
     }
@@ -170,41 +163,5 @@ fn payload_as_str<'a>(info: &'a PanicHookInfo<'_>) -> Option<&'a str> {
         Some(s)
     } else {
         None
-    }
-}
-
-/// Print all internal errors in the [`QuackError`] stack.
-///
-/// This is done at the end, so URL shows at the bottom of the user's terminal.
-fn print_internals(error: &QuackError, term: &Terminal) {
-    let errors = error
-        .sources()
-        .filter_map(<dyn Error>::downcast_ref::<InternalError>)
-        .collect::<Vec<_>>();
-    if errors.is_empty() {
-        return;
-    }
-    for e in errors.iter() {
-        let _ = term.print("");
-        let _ = term.critical(format!("got the internal error: {}", e));
-    }
-    print_backtraces(errors.iter().map(|error| error.backtrace()), term);
-    let _ =
-        term.note("Please file a bug report at: https://github.com/ducktype-org/duckling/issues/");
-}
-
-/// Print captured [`Backtrace`](std::backtrace::Backtrace)s of captured [`InternalError`]s.
-fn print_backtraces<'a>(backtraces: impl IntoIterator<Item = &'a Backtrace>, term: &Terminal) {
-    if std::env::var("DUCK_BACKTRACE").as_deref() != Ok("1") {
-        let _ = term.note("run with `DUCK_BACKTRACE=1` to see backtraces");
-        return;
-    }
-    for (i, bt) in backtraces.into_iter().enumerate() {
-        if i != 0 {
-            // Print a newline.
-            let _ = term.print("");
-        }
-        let _ = term.print(format!("Backtrace #{i}:"));
-        let _ = term.print(bt);
     }
 }

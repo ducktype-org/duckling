@@ -16,7 +16,7 @@ use serde::Deserialize;
 use tracing::{debug, trace};
 
 use crate::util::filesystem::read_from_path_to_string;
-use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_bail_internal, qp_err};
+use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 pub mod de;
 mod error;
@@ -216,7 +216,7 @@ impl Node {
     fn get(&self, key: &str) -> QuackResult<Option<&Node>> {
         trace!(%key, ?self);
         if key.is_empty() {
-            qp_bail_internal!("empty key in `get`")
+            panic!("empty key in `get`")
         }
         let parts = key.split('.').collect::<Vec<_>>();
         let [ref parts @ .., last] = parts[..] else {
