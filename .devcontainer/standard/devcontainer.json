@@ -14,9 +14,11 @@
 	"workspaceMount": "source=${localWorkspaceFolder},target=/duckling,type=bind,consistency=cached",
 	"workspaceFolder": "/duckling",
 
-	"runArgs": [ "--cap-add=SYS_PTRACE", "--hostname", "dockling"],
+	"runArgs": [ "--cap-add=SYS_PTRACE", "--cap-add=PERFMON", "--hostname", "dockling"],
 
-	"initializeCommand": "mkdir -p ${localWorkspaceFolder}/dockling-dev/home",
+	// Creates dockling-dev/home, and makes VS Code re-apply this file to it when it changed.
+	"initializeCommand": ["bash", "${localWorkspaceFolder}/dockling-dev/devcontainer-init.sh",
+		"${localWorkspaceFolder}/.devcontainer/standard/devcontainer.json"],
 
 	"mounts": [
 		"source=${localWorkspaceFolder}/dockling-dev/home/,target=/home/ubuntu/,type=bind",
@@ -35,7 +37,10 @@
 				"ms-python.python",
 				"ms-python.vscode-pylance",
 				"ms-python.debugpy",
-				"github.vscode-github-actions"
+				"github.vscode-github-actions",
+				"rust-lang.rust-analyzer",
+				// Our own: .dk/.duck/.dks/.dbc highlighting, `duck_ls`, Run/Debug of a Duckling file.
+				"DuckType.duckling-language-support"
 			],
 
 			// Container-scoped, so a fresh clone works without anyone hand-editing their
@@ -43,12 +48,97 @@
 			"settings": {
 				"cmake.sourceDirectory": "${containerWorkspaceFolder}/dev",
 				"cmake.buildDirectory": "${containerWorkspaceFolder}/dev/build",
+
+				// `./toolbox.py setup-build` owns the CMake cache; CMake Tools must only read it,
+				// otherwise it reconfigures `dev/build` with its own arguments.
+				"cmake.skipConfigureIfCachePresent": true,
+				"cmake.configureOnOpen": false,
+				"cmake.configureOnEdit": false,
+				"cmake.automaticReconfigure": false,
+				"cmake.buildBeforeRun": true,
+				"cmake.ctest.testExplorerIntegrationEnabled": true,
+				"cmake.parallelJobs": 0,
+				"cmake.clearOutputBeforeBuild": true,
+				"cmake.options.statusBarVisibility": "compact",
+				"cmake.showConfigureWithDebuggerNotification": false,
+
+				// clangd finds `dev/build/compile_commands.json` on its own; other build dirs
+				// are deliberately not picked up. --query-driver gives it the headers the compiler
+				// really uses (g++-14: libstdc++ 14). Left alone it picks 26.04's newest, libstdc++ 15,
+				// on which clangd 19 crashes (SIGSEGV in constraint checking) once a file has errors.
 				"clangd.path": "/usr/lib/llvm-19/bin/clangd",
 				"clangd.arguments": [
+					"--query-driver=/usr/bin/g++*,/usr/bin/gcc*",
 					"--header-insertion=never",
-					"--header-insertion-decorators=0"
+					"--header-insertion-decorators=0",
+					"--background-index",
+					"--background-index-priority=low",
+					"--all-scopes-completion",
+					"--completion-style=detailed",
+					"--pch-storage=memory",
+					"-j=8"
 				],
-				"C_Cpp.intelliSenseEngine": "disabled"
+				"clangd.onConfigChanged": "restart",
+				"clangd.checkUpdates": false,
+
+				// cpptools stays only for the gdb debugger (`cppdbg`).
+				"C_Cpp.intelliSenseEngine": "disabled",
+				"C_Cpp.autocomplete": "disabled",
+				"C_Cpp.errorSquiggles": "disabled",
+				"C_Cpp.formatting": "disabled",
+
+				// Matches `dev/.clang-format`; formats only modified lines to avoid noisy diffs.
+				// Tabs as in `dev/.editorconfig` (VS Code ignores it without an extension).
+				"[cpp]": {
+					"editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
+					"editor.formatOnSave": true,
+					"editor.formatOnSaveMode": "modifications",
+					"editor.insertSpaces": false,
+					"editor.tabSize": 4,
+					"editor.detectIndentation": false,
+					"editor.rulers": [100]
+				},
+				"files.insertFinalNewline": true,
+				"files.eol": "\n",
+
+				// The Duckling extension runs what `dev/build` builds (`ninja duck_ls VM duckc`);
+				// after the first build: "Duckling: Restart language server".
+				"DucklingLanguageSupport.executablePath": "${containerWorkspaceFolder}/dev/build/bin/duck_ls",
+				"DucklingLanguageSupport.vmExecutablePath": "${containerWorkspaceFolder}/dev/build/bin/VM",
+				"DucklingLanguageSupport.compilerExecutablePath": "${containerWorkspaceFolder}/dev/build/bin/duckc",
+
+				// The Cargo projects are not at the repository root, so rust-analyzer would not find
+				// them. Checks with clippy and formats on save, like the rust workflow does.
+				"rust-analyzer.linkedProjects": [
+					"${containerWorkspaceFolder}/dev/src/duck/Cargo.toml",
+					"${containerWorkspaceFolder}/dev/src/tools/formatter/duck-fmt/Cargo.toml"
+				],
+				"rust-analyzer.check.command": "clippy",
+				"[rust]": {
+					"editor.defaultFormatter": "rust-lang.rust-analyzer",
+					"editor.formatOnSave": true
+				},
+
+				// The venv `./toolbox.py init` creates; toolbox modules import as `scripts.py...`
+				// from `dev/`.
+				"python.defaultInterpreterPath": "${containerWorkspaceFolder}/dev/.venv/bin/python",
+				"python.analysis.extraPaths": ["${containerWorkspaceFolder}/dev"],
+
+				// Build trees (every `dev/build*`), ccache and the bind-mounted container $HOME are huge.
+				"files.watcherExclude": {
+					"**/dev/build*/**": true,
+					"**/dev/.ccache/**": true,
+					"**/dev/scripts/downloads/**": true,
+					"**/node_modules/**": true,
+					"**/dockling-dev/home/**": true
+				},
+				"search.exclude": {
+					"**/dev/build*/**": true,
+					"**/dev/.ccache/**": true,
+					"**/dev/coverage/**": true,
+					"**/dev/scripts/downloads/**": true,
+					"**/dockling-dev/home/**": true
+				}
 			}
 		}
 	}
