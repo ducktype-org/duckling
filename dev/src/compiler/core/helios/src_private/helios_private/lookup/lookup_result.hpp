@@ -30,12 +30,14 @@ namespace compiler::helios {
 	 * `using`/`import` symbols it was found through.
 	 */
 	struct LookupPath final {
+		// @TODO: #4319 Use a short vector for `symbols` and `via`.
 		/**
 		 * @brief The symbols that are actually needed for the expression from the path.
 		 * For example:
 		 * `ns1.ns2.value` -> [value]
-		 * `Cls.f1 (static field).f2 (non-static field) -> [f1, f2]
-		 * `module1.var1.foo (non-static method) -> [var1, foo]
+		 * `Cls.f1 (static field).f2 (non-static field)` -> [f1, f2]
+		 * `module1.var1.foo (non-static method)` -> [var1, foo]
+		 *
 		 */
 		std::vector<SymID> symbols;
 
@@ -91,14 +93,14 @@ namespace compiler::helios {
 		std::vector<LookupPath> inaccessible;
 
 		/**
-		 * Check if lookup hasn't found anything.
+		 * Check if lookup hasn't found anything (inaccessible are ignored)
 		 * @return True if empty, false otherwise.
 		 */
 		[[nodiscard]]
 		bool isEmpty() const;
 
 		/**
-		 * Check if lookup has found exactly one symbol.
+		 * Check if lookup has found exactly one symbol (inaccessible are ignored).
 		 * @return True if exactly one, false otherwise.
 		 */
 		[[nodiscard]]
@@ -142,13 +144,8 @@ namespace compiler::helios {
 	/**
 	 * @brief The path to the leaf of @p inner, which was found in what @p outer leads to.
 	 *
-	 * The symbols of @p outer are kept only when the first symbol of @p inner is a non-static
-	 * field or method, which needs them as its object, like the `v` of `v.x`. Otherwise they only
-	 * qualify @p inner and are dropped, like the `v` of `v.static_field`. The `via` of @p outer
-	 * comes before the `via` of @p inner.
-	 *
-	 * Given paths holding only their access, the result holds only its access too: its first
-	 * symbol is the root of the access and all the others are non-static fields or methods.
+	 * Keeps the minimal information required to construct an expression in the merged path,
+	 * so it is stripped down. It is only used in the LookupFromScope.
 	 */
 	LookupPath joinPaths(query::Context& ctx, LookupPath outer, const LookupPath& inner);
 }

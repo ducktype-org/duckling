@@ -58,9 +58,9 @@ namespace compiler::helios {
 		 * @brief Keep the whole chains named by the selector. When false, the chains keep only
 		 * the symbols taking part in the access to their leaf. For example the chain of
 		 * a `TargetScope` is empty. True useful for Language Server.
-		 * Example: `using ns1.ns2`.
+		 * Example: `using ns1.ns2.*`.
 		 * With this false this evaluates to `TargetScope{scope = ns2, chain = {}}`, with this true
-		 * it evaluates to `TargetScope{scope = ns2, chain = {ns1}}`.
+		 * it evaluates to `TargetScope{scope = ns2, chain = {ns1, ns2}}`.
 		 */
 		bool keep_whole_chains{};
 
@@ -117,9 +117,8 @@ namespace compiler::helios {
 	/**
 	 * @brief Performs lookup of single name starting from given scope.
 	 *
-	 * Each scope is searched together with everything its `using`/`import` symbols bring in.
-	 * The found `using`/`import` symbols are resolved, the result holds only the symbols they
-	 * point at.
+	 * Follows the using/imports based on the query key and builds the LookupResult.
+	 * Goes through the parents of the scopes.
 	 *
 	 * \query_thread_safe_if_cache
 	 */
