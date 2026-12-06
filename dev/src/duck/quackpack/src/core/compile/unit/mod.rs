@@ -124,7 +124,10 @@ impl Unit {
             (UnitType::SharedLib, CompilationBackend::LLVM) => {
                 format!("{}{}{}", DLL_PREFIX, name, DLL_SUFFIX)
             }
-            (UnitType::StaticLib | UnitType::Dependency, CompilationBackend::LLVM) => {
+            (UnitType::StaticLib, CompilationBackend::LLVM) => {
+                format!("{}{}", name, STATIC_LIB_SUFFIX)
+            }
+            (UnitType::Dependency, CompilationBackend::LLVM) => {
                 format!("{}{}", self.pkg_unique_name(), STATIC_LIB_SUFFIX)
             }
 
