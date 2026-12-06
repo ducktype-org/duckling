@@ -15,14 +15,12 @@
 //! - [`process_builder`][]: [`Command`](std::process::Command) backed backend for fork&exec
 //!   communication with the compiler.
 
-mod compilation_type;
 pub mod multipackage_schema;
 pub mod process_builder;
 mod version;
 
 use std::convert::Infallible;
 
-pub use compilation_type::CompilationType;
 use tempfile::TempDir;
 
 use crate::{DuckContext, QuackResult, QuackResultContext, StrId};

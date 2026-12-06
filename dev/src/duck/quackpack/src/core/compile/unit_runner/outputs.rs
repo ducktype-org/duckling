@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use duck_core::qp_bail;
 use tracing::{debug, trace};
 
 use crate::QuackResult;
@@ -34,7 +35,7 @@ pub fn get_compiler_output(
     let path = unit_output(root, graph.root_id(), graph, layout, bcx)?;
     Ok(CompilationOutput {
         root: (root.clone(), path),
-        target: bcx.compilation_target(),
+        backend: bcx.backend(),
     })
 }
 
@@ -122,6 +123,34 @@ pub fn get_linker_options(
         })
     };
     Ok(Some(linker_options))
+}
+
+pub fn get_archiver_options(
+    unit_id_in_graph: GraphNodeId,
+    graph: &UnitGraph,
+    layout: &dyn ProfileLayout,
+    bcx: &BuildContext<'_, '_>,
+) -> QuackResult<Option<multipackage_schema::ArchiverOptions>> {
+    let outputs = get_deps_outputs(unit_id_in_graph, graph, layout, bcx)?;
+    let external_libs = gather_external_libraries(unit_id_in_graph, graph);
+    if !external_libs.is_empty() {
+        qp_bail!("linking external libraries is unsupported for static library targets")
+    }
+    let bundle = outputs
+        .into_iter()
+        .map(|output| output.display().to_string())
+        .collect::<Vec<_>>();
+    debug!(?bundle, "additional archives to bundle");
+    if bundle.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(multipackage_schema::ArchiverOptions::Complex(
+            multipackage_schema::ComplexArchiverOptions {
+                archiver: None,
+                bundle: Some(bundle),
+            },
+        )))
+    }
 }
 
 /// Get DVM linking options for the given node.

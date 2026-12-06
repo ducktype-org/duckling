@@ -7,6 +7,8 @@
 //! An implementation of [`UnitTaskGenerator`] for DVM builds: every dependency is compiled into a
 //! `dvm_lib`, and the root package into a `dvm_exe` that links them.
 
+use duck_core::qp_err;
+
 use crate::core::compile::BuildContext;
 use crate::core::compile::artifacts_layout::ProfileLayout;
 use crate::core::compile::duckc::multipackage_schema;
@@ -80,7 +82,20 @@ fn create_task(
             // The executable links every dependency.
             dvm_linking_options: None,
         },
-        UnitType::Library => unreachable!("library tasks are unsupported"),
+        UnitType::StaticLib => {
+            let mut err = qp_err!("cannot build a static library on DVM");
+            err.add_hint("to build a DVM library use `duck build --lib` instead");
+            qp_bail!(err);
+        }
+        UnitType::SharedLib => multipackage_schema::PackageCompilationStrategy::DvmLib {
+            output_file: outputs::unit_output(unit, unit_id_in_graph, graph, layout, bcx)?,
+            dvm_linking_options: outputs::get_dvm_linking_options(
+                unit_id_in_graph,
+                graph,
+                layout,
+                bcx,
+            )?,
+        },
     };
     Ok(multipackage_schema::Task {
         package_id: unit.pkg_unique_name().into(),

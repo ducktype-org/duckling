@@ -9,7 +9,6 @@ use std::ops::ControlFlow;
 use super::UnitType;
 use super::graph::{CompilationInput, lower_early_graph};
 use crate::core::PackageLoader;
-use crate::core::compile::BuildContext;
 use crate::core::compile::early_graph::creating_graph::create_early_graph_from_bcx;
 use crate::core::compile::early_graph::tests::cycling::setup::*;
 use crate::core::compile::early_graph::tests::{
@@ -18,6 +17,7 @@ use crate::core::compile::early_graph::tests::{
 use crate::core::compile::profiles::Profile;
 use crate::core::compile::unit::graph::{GraphNodeId, UnitGraphNode};
 use crate::core::compile::unit::graph_visitor::GraphVisitor;
+use crate::core::compile::{BuildContext, CompilationTarget};
 use crate::core::fetcher::Fetcher;
 use crate::core::storage::load_deps::load_packages_in_freeze as load_packages;
 use crate::core::storage::paths::Storage;
@@ -69,12 +69,13 @@ fn lowers_early_graph() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["full".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
-    let unit_graph = lower_early_graph(graph).unwrap();
+    let unit_graph = lower_early_graph(graph, &bcx).unwrap();
 
     // src - source code input
     // dep - compile to dependency artifacts unit
@@ -176,12 +177,13 @@ fn lowers_early_graph_with_cycle() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["cycle".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
-    let unit_graph = lower_early_graph(graph).unwrap();
+    let unit_graph = lower_early_graph(graph, &bcx).unwrap();
 
     // src - source code input
     // dep - compile to dependency artifacts unit
@@ -285,12 +287,13 @@ fn basic_visitor_order() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["full".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
-    let unit_graph = lower_early_graph(graph).unwrap();
+    let unit_graph = lower_early_graph(graph, &bcx).unwrap();
 
     // src - source code input
     // dep - compile to dependency artifacts unit

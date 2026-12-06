@@ -74,7 +74,24 @@ fn create_task(
                 archive_options: None,
             }
         }
-        UnitType::Library => unreachable!("library tasks are unsupported"),
+        UnitType::StaticLib => {
+            assert!(
+                graph.is_root(unit),
+                "only the root should be compiled to static library"
+            );
+            multipackage_schema::PackageCompilationStrategy::Lib {
+                output_file: outputs::unit_output(unit, unit_id_in_graph, graph, layout, bcx)?,
+                archive_options: outputs::get_archiver_options(
+                    unit_id_in_graph,
+                    graph,
+                    layout,
+                    bcx,
+                )?,
+            }
+        }
+        UnitType::SharedLib => {
+            todo!("@TODO: #4279 implement this")
+        }
     };
     Ok(multipackage_schema::Task {
         package_id: unit.pkg_unique_name().into(),

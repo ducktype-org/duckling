@@ -6,7 +6,6 @@
 
 use super::outputs;
 use crate::core::PackageLoader;
-use crate::core::compile::BuildContext;
 use crate::core::compile::early_graph::creating_graph::create_early_graph_from_bcx;
 use crate::core::compile::early_graph::tests::cycling::setup::*;
 use crate::core::compile::early_graph::tests::{
@@ -14,6 +13,7 @@ use crate::core::compile::early_graph::tests::{
 };
 use crate::core::compile::profiles::Profile;
 use crate::core::compile::unit::graph::{GraphNodeId, UnitGraph, lower_early_graph};
+use crate::core::compile::{BuildContext, CompilationTarget};
 use crate::core::fetcher::Fetcher;
 use crate::core::storage::load_deps::load_packages_in_freeze as load_packages;
 use crate::core::storage::paths::Storage;
@@ -46,12 +46,13 @@ fn collects_packages() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["full".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
-    let unit_graph = lower_early_graph(graph).unwrap();
+    let unit_graph = lower_early_graph(graph, &bcx).unwrap();
     for node in unit_graph.compilation_order() {
         let Some(unit) = node.as_unit() else {
             continue;
@@ -95,12 +96,13 @@ fn collects_packages_cycle() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["cycle".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
-    let unit_graph = lower_early_graph(graph).unwrap();
+    let unit_graph = lower_early_graph(graph, &bcx).unwrap();
     for node in unit_graph.compilation_order() {
         let Some(unit) = node.as_unit() else {
             continue;

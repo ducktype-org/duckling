@@ -10,12 +10,12 @@ use std::collections::{HashMap, HashSet};
 use setup::*;
 
 use crate::core::PackageLoader;
-use crate::core::compile::BuildContext;
 use crate::core::compile::early_graph::tests::{
     mock_local_identity, mock_local_pkg, mock_registry_identity, mock_registry_pkg,
 };
 use crate::core::compile::early_graph::{DependencyNode, EarlyGraph};
 use crate::core::compile::profiles::Profile;
+use crate::core::compile::{BuildContext, CompilationTarget};
 use crate::core::fetcher::Fetcher;
 use crate::core::storage::load_deps::load_packages_in_freeze as load_packages;
 use crate::core::storage::paths::Storage;
@@ -47,6 +47,7 @@ fn creates_valid_initial_graph() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec![],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
@@ -103,6 +104,7 @@ fn expands_valid_features1() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["use_bar".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
@@ -161,6 +163,7 @@ fn expands_valid_features2() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["full".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
@@ -225,6 +228,7 @@ fn expands_valid_features3() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["baz_without_bar".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
@@ -286,6 +290,7 @@ fn errors_with_nonexistent_features() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["nonexistent".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
@@ -326,6 +331,7 @@ fn removes_inactive_deps1() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec![],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
@@ -391,6 +397,7 @@ fn removes_inactive_deps2() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["use_bar".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
@@ -466,6 +473,7 @@ fn removes_inactive_deps3() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["full".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,
@@ -551,6 +559,7 @@ fn removes_inactive_deps4() {
         freeze: freeze(root.path()),
         storage: Storage::new(ctx.default_storage_root().into_not_locked_path()),
         used_features: vec!["baz_without_bar".into()],
+        targets: vec![CompilationTarget::Executable],
         profile,
         shared: false,
         jobs: 1,

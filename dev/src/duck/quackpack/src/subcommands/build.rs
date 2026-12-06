@@ -7,7 +7,7 @@
 //! `build` subcommand execution logic.
 use crate::core::compile::profiles::Profile;
 use crate::core::compile::unit_runner::CompilationOutput;
-use crate::core::compile::{self, BuildContext};
+use crate::core::compile::{self, BuildContext, CompilationTarget};
 use crate::core::storage::{StorageSyncOptions, SyncOutput, sync};
 use crate::core::{FeatureName, PackageContext};
 use crate::{QuackResult, StrId};
@@ -23,6 +23,8 @@ pub struct BuildOptions<'duck> {
     pub profile: StrId,
     /// Whether to compile all dependencies into single folder (`false`) or compile each one where its code is located (`true`).
     pub shared: bool,
+    /// List of targets to compile.
+    pub targets: Vec<CompilationTarget>,
     /// Artefact from [`StorageSyncOptions`].
     pub overwrite: bool,
     /// Artefact from [`StorageSyncOptions`].
@@ -40,6 +42,7 @@ pub fn compile(options: BuildOptions<'_>) -> QuackResult<CompilationOutput> {
         used_features,
         profile,
         shared,
+        targets,
         overwrite,
         frozen,
         strict_errors,
@@ -68,6 +71,7 @@ pub fn compile(options: BuildOptions<'_>) -> QuackResult<CompilationOutput> {
         freeze: new_freeze,
         storage,
         used_features,
+        targets,
         profile,
         shared,
         jobs,
