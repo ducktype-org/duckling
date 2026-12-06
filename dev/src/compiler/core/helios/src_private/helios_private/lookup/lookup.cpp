@@ -90,14 +90,19 @@ namespace compiler::helios {
 		 * @brief The chain of @p names, looked up one after another starting from @p start.
 		 *
 		 * Every name has to be found uniquely. When @p start is a symbol, it is the root of the
-		 * chain.
+		 * chain. The `using`/`import` symbols the names are found through make up its `via`.
+		 * Unless @p keep_whole_chains, the chain holds only the access to its leaf (@see
+		 * joinPaths).
 		 *
 		 * The names are looked up without wildcards: a wildcard cannot be part of what another
 		 * wildcard points at, and following them here would make resolving a `using N.*;` ask the
 		 * very scope it lives in for `N` again.
 		 */
 		static query::QResult<LookupPath> resolveChain(
-			Context& ctx, std::variant<ScopeID, SymID> start, const SelectorPath& names
+			Context&                     ctx,
+			std::variant<ScopeID, SymID> start,
+			const SelectorPath&          names,
+			bool                         keep_whole_chains
 		) {
 			LookupPath chain;
 			if (v_matches(start, SymID)) chain.symbols.push_back(v_get(start, SymID));
@@ -115,7 +120,12 @@ namespace compiler::helios {
 						name->getStablePosition(), ctx, name->unwrap(), { .with_wildcards = false }
 					)
 				);
-				base::appendToVector(chain.symbols, step->symbols);
+				if (keep_whole_chains) {
+					base::appendToVector(chain.symbols, step->symbols);
+					base::appendToVector(chain.via, step->via);
+				} else {
+					chain = joinPaths(ctx, std::move(chain), *step);
+				}
 				start = step->leaf();
 			}
 			return chain;
@@ -125,9 +135,9 @@ namespace compiler::helios {
 		 * @brief The chain of a `using` selector, looked up from the scope the `using` is in.
 		 */
 		static query::QResult<LookupPath> resolveUsingPath(
-			Context& ctx, SymID symbol, pst::Access<pst::Selector> selector
+			Context& ctx, SymID symbol, pst::Access<pst::Selector> selector, bool keep_whole_chains
 		) {
-			return resolveChain(ctx, scope(symbol), selectorPath(selector));
+			return resolveChain(ctx, scope(symbol), selectorPath(selector), keep_whole_chains);
 		}
 
 		/**
@@ -137,7 +147,7 @@ namespace compiler::helios {
 		 * of that module.
 		 */
 		static query::QResult<LookupPath> resolveImportPath(
-			Context& ctx, SymID symbol, pst::Access<pst::Selector> selector
+			Context& ctx, SymID symbol, pst::Access<pst::Selector> selector, bool keep_whole_chains
 		) {
 			auto path_idents = selectorPath(selector);
 
@@ -168,7 +178,8 @@ namespace compiler::helios {
 				symOfModule(ctx, current_module),
 				SelectorPath(
 					path_idents.begin() + base::safeIntConv<int>(names_taken), path_idents.end()
-				)
+				),
+				keep_whole_chains
 			);
 		}
 
@@ -181,11 +192,11 @@ namespace compiler::helios {
 			auto selector = selectorOf(ctx, key.symbol);
 			UNPACK_QRESULT_MOVE(
 				LookupPath chain =,
-				symbol_kind == SymbolKind::Using ? resolveUsingPath(ctx, key.symbol, selector)
-												 : resolveImportPath(ctx, key.symbol, selector)
+				symbol_kind == SymbolKind::Using
+					? resolveUsingPath(ctx, key.symbol, selector, key.keep_whole_chains)
+					: resolveImportPath(ctx, key.symbol, selector, key.keep_whole_chains)
 			);
 			auto pointed = chain.leaf();
-			if (not key.keep_whole_chains) chain = stripQualifiers(ctx, std::move(chain), true);
 
 			if (selector->getTailKind() != pst::SelectorTail::Star)
 				return UsingImportTarget{ TargetExpr{ std::move(chain) } };
@@ -215,4 +226,8 @@ namespace compiler::helios {
 	};
 
 	QUERY_IMPLEMENTATION_BOILERPLATE(QueryResolveUsingImport);
+
+	base::Bit256 KeyOf_ResolveUsingImport::queryUnstablePerfectHash() const {
+		return { symbol.queryUnstablePerfectHash(), static_cast<u64>(keep_whole_chains), 0, 0 };
+	}
 }

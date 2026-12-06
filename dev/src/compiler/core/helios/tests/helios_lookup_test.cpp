@@ -28,6 +28,8 @@
 #include <query_framework/entry/with_context_do.hpp>
 #include <tester/tester.hpp>
 
+#include <algorithm>
+
 using namespace compiler::helios;
 using namespace compiler::helios::test_utils;
 using compiler::tsh::AbstractType;
@@ -49,7 +51,7 @@ public:
 		TESTER_ADD_TEST(testThroughHInterface);
 		TESTER_ADD_TEST(testScopeLookupPaths);
 		TESTER_ADD_TEST(testResolveUsingImport);
-		TESTER_ADD_TEST(testStripQualifiers);
+		TESTER_ADD_TEST(testJoinPaths);
 	}
 
 private:
@@ -125,6 +127,12 @@ private:
 		for (const SymID symbol: path.symbols)
 			result.emplace_back(compiler::helios::name(symbol).strView());
 		return result;
+	}
+
+	static bool allUsings(const std::vector<SymID>& symbols) {
+		return std::ranges::all_of(symbols, [](SymID symbol) {
+			return kind(symbol) == SymbolKind::Using;
+		});
 	}
 
 	static std::vector<SymID> usingsIn(query::Context& ctx, ScopeID scope) {
@@ -237,7 +245,7 @@ private:
 			ASSERT_EQUAL(1u, hidden->inaccessible.size());
 			ASSERT_TRUE(hidden->hasInaccessible());
 			ASSERT_EQUAL(
-				"priv_field", compiler::helios::name(hidden->inaccessible.front()).strView()
+				"priv_field", compiler::helios::name(hidden->inaccessible.front().leaf()).strView()
 			);
 
 			CRef missing = lookupInType(
@@ -296,6 +304,8 @@ private:
 		const SymID inner            = getChain("Values.Inner", root_scope).back();
 		const SymID aliased          = getChain("Aliased", root_scope).back();
 		const SymID other            = getChain("TwoValues.Other", root_scope).back();
+		const SymID nested           = getChain("Nested", root_scope).back();
+		const SymID sees_hidden      = getChain("SeesHidden", root_scope).back();
 
 		withContextDo([&](query::Context& ctx) {
 			auto lookup = [&](ScopeID scope, std::string_view name) -> const LookupResult& {
@@ -311,24 +321,55 @@ private:
 			ASSERT_TRUE(c.isSingle());
 			ASSERT_TRUE(not c.paths.front().constructsAccessExpr());
 
+			ASSERT_TRUE(c.paths.front().via.size() == 1 and allUsings(c.paths.front().via));
+
 			const auto& only_wild = lookup(root_scope, "only_wild");
 			ASSERT_TRUE(only_wild.isSingle());
-			ASSERT_EQUAL(2u, only_wild.paths.front().symbols.size());
-			ASSERT_TRUE(kind(only_wild.paths.front().symbols.front()) == SymbolKind::Using);
+			ASSERT_EQUAL((std::vector<std::string>{ "only_wild" }), names(only_wild.paths.front()));
+			ASSERT_TRUE(usingsIn(ctx, root_scope).at(0) == only_wild.paths.front().via.at(0));
+			ASSERT_EQUAL(1u, only_wild.paths.front().via.size());
 			ASSERT_TRUE(not only_wild.paths.front().constructsAccessExpr());
 
 			const auto& x = in_namespace(values, "x");
 			ASSERT_TRUE(x.isSingle());
 			ASSERT_EQUAL((std::vector<std::string>{ "v", "x" }), names(x.paths.front()));
+			ASSERT_TRUE(x.paths.front().via.size() == 1 and allUsings(x.paths.front().via));
 			ASSERT_TRUE(x.paths.front().constructsAccessExpr());
 
-			ASSERT_EQUAL(
-				(std::vector<std::string>{ "sf" }), names(in_namespace(values, "sf").paths.at(0))
+			const auto& sf = in_namespace(values, "sf");
+			ASSERT_TRUE(sf.isSingle());
+			ASSERT_EQUAL((std::vector<std::string>{ "sf" }), names(sf.paths.front()));
+			ASSERT_TRUE(sf.paths.front().via.size() == 1 and allUsings(sf.paths.front().via));
+
+			const auto& aliased_x = in_namespace(aliased, "x");
+			ASSERT_TRUE(aliased_x.isSingle());
+			ASSERT_EQUAL((std::vector<std::string>{ "v", "x" }), names(aliased_x.paths.front()));
+			ASSERT_TRUE(not aliased_x.paths.front().via.empty());
+			ASSERT_TRUE(allUsings(aliased_x.paths.front().via));
+
+			const auto& nested_x = in_namespace(nested, "x");
+			ASSERT_TRUE(nested_x.isSingle());
+			ASSERT_EQUAL((std::vector<std::string>{ "v", "x" }), names(nested_x.paths.front()));
+			ASSERT_EQUAL(2u, nested_x.paths.front().via.size());
+			ASSERT_TRUE(
+				usingsIn(ctx, scopeOfNamespaceLike(ctx, nested)).at(0)
+				== nested_x.paths.front().via.front()
 			);
-			ASSERT_TRUE(in_namespace(values, "sf").isSingle());
+			ASSERT_TRUE(allUsings(nested_x.paths.front().via));
+
+			const auto& secret = in_namespace(sees_hidden, "secret");
+			ASSERT_TRUE(secret.isEmpty());
+			ASSERT_EQUAL(1u, secret.inaccessible.size());
+			ASSERT_EQUAL(
+				(std::vector<std::string>{ "h", "secret" }), names(secret.inaccessible.front())
+			);
+			ASSERT_TRUE(
+				usingsIn(ctx, scopeOfNamespaceLike(ctx, sees_hidden))
+				== secret.inaccessible.front().via
+			);
+
 			ASSERT_TRUE(in_namespace(values, "sm").isSingle());
 			ASSERT_TRUE(in_namespace(inner, "x").isSingle());
-			ASSERT_TRUE(in_namespace(aliased, "x").isSingle());
 			ASSERT_EQUAL(2u, in_namespace(other, "x").paths.size());
 		});
 	}
@@ -383,43 +424,45 @@ private:
 	}
 
 	/**
-	 * @brief Only the symbols needed to access the leaf of a path are kept, and the `using`
-	 * symbols are kept on request.
+	 * @brief A joined path keeps the outer symbols only when the inner path needs them as its
+	 * object, and its `via` is the outer one followed by the inner one.
 	 */
-	void testStripQualifiers() {
+	void testJoinPaths() {
 		auto [module_id, root_scope] = getModule(fs::File(path("test_modules/lookup_paths")));
-		const SymID n_namespace      = getChain("N", root_scope).back();
 		const SymID c                = getChain("N.c", root_scope).back();
-		const SymID holder           = getChain("Holder", root_scope).back();
 		const SymID hv               = getChain("Holder.hv", root_scope).back();
 		const SymID x                = getChain("v.x", root_scope).back();
 		const SymID v                = getChain("v", root_scope).back();
-		const SymID s                = getChain("S", root_scope).back();
 		const SymID sf               = getChain("S.sf", root_scope).back();
 		const SymID sm               = getChain("S.sm", root_scope).back();
 
 		withContextDo([&](query::Context& ctx) {
-			const SymID using_symbol = usingsIn(ctx, root_scope).at(0);
-			auto        strip        = [&](std::vector<SymID> symbols, bool keep_using_imports) {
-                return names(stripQualifiers(
-                    ctx, LookupPath{ .symbols = std::move(symbols) }, keep_using_imports
-                ));
+			auto join = [&](std::vector<SymID> outer, std::vector<SymID> inner) {
+				return names(joinPaths(
+					ctx,
+					LookupPath{ .symbols = std::move(outer) },
+					LookupPath{ .symbols = std::move(inner) }
+				));
 			};
 			using Names = std::vector<std::string>;
 
-			ASSERT_EQUAL((Names{ "c" }), strip({ n_namespace, c }, true));
-			ASSERT_EQUAL((Names{ "hv", "x" }), strip({ holder, hv, x }, true));
-			ASSERT_EQUAL((Names{ "sf" }), strip({ v, sf }, true));
-			ASSERT_EQUAL((Names{ "sm" }), strip({ s, sm }, true));
-			ASSERT_EQUAL((Names{ "x" }), strip({ x }, true));
-			ASSERT_EQUAL(
-				(Names{ compiler::helios::name(using_symbol).str(), "c" }),
-				strip({ using_symbol, n_namespace, c }, true)
-			);
-			ASSERT_EQUAL((Names{ "c" }), strip({ using_symbol, n_namespace, c }, false));
+			ASSERT_EQUAL((Names{ "v", "x" }), join({ v }, { x }));
+			ASSERT_EQUAL((Names{ "hv", "x" }), join({ hv }, { x }));
+			ASSERT_EQUAL((Names{ "sf" }), join({ v }, { sf }));
+			ASSERT_EQUAL((Names{ "sm" }), join({ v }, { sm }));
+			ASSERT_EQUAL((Names{ "c" }), join({}, { c }));
+			ASSERT_EQUAL((Names{ "x" }), join({}, { x }));
+
+			const std::vector<SymID> usings = usingsIn(ctx, root_scope);
+			const LookupPath         joined = joinPaths(
+                ctx,
+                LookupPath{ .symbols = { v }, .via = { usings.at(0) } },
+                LookupPath{ .symbols = { x }, .via = { usings.at(1) } }
+            );
+			ASSERT_TRUE(usings == joined.via);
 
 			ASSERT_TRUE((LookupPath{ .symbols = { hv, x } }.constructsAccessExpr()));
-			ASSERT_TRUE((not LookupPath{ .symbols = { using_symbol, c } }.constructsAccessExpr()));
+			ASSERT_TRUE((not LookupPath{ .symbols = { c }, .via = usings }.constructsAccessExpr()));
 		});
 	}
 

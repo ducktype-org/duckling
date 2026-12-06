@@ -122,7 +122,7 @@ namespace compiler::helios {
 				if (isVisible(ctx, element, accessing_class))
 					result.paths.push_back(LookupPath{ .symbols = { element.getSymbol() } });
 				else
-					result.inaccessible.emplace_back(element.getSymbol());
+					result.inaccessible.push_back(LookupPath{ .symbols = { element.getSymbol() } });
 			}
 
 			return result;

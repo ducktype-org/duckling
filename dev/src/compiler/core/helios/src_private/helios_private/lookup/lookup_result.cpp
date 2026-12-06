@@ -10,6 +10,7 @@
 #include <helios/symbols/symbol_kind.hpp>
 
 #include <base/except/exceptions.hpp>
+#include <base/extend_cpp/vector_utils.hpp>
 #include <base/str/str_utils.hpp>
 
 #include <diagnostic/placeholder.hpp>
@@ -19,31 +20,16 @@
 #include <ranges>
 
 namespace compiler::helios {
-	namespace {
-		bool isUsingOrImport(SymID symbol) {
-			return kind(symbol) == SymbolKind::Using or kind(symbol) == SymbolKind::Import;
-		}
-
-		auto accessedSymbols(const LookupPath& path) {
-			return path.symbols
-			     | std::views::filter([](SymID symbol) { return not isUsingOrImport(symbol); });
-		}
-
-	}
-
 	SymID LookupPath::leaf() const {
 		CORE_ASSERT(not symbols.empty(), "Lookup path has no symbols");
 		return symbols.back();
 	}
 
-	bool LookupPath::constructsAccessExpr() const {
-		return std::ranges::distance(accessedSymbols(*this)) > 1;
-	}
+	bool LookupPath::constructsAccessExpr() const { return symbols.size() > 1; }
 
 	query::QResult<Box<code::Expr>> LookupPath::asExpression(
 		query::Context& ctx, code::ElementOrigin origin
 	) const {
-		auto symbols = stripQualifiers(ctx, *this, false).symbols;
 		if (isInstanceMember(ctx, symbols.front())) {
 			ctx.log<dia::NotYetImplementedCodeError>(
 				base::strConcat("Expression of the looked-up symbol '", name(leaf()), "'"),
@@ -100,24 +86,11 @@ namespace compiler::helios {
 		return expressions;
 	}
 
-	LookupPath stripQualifiers(query::Context& ctx, LookupPath path, bool keep_using_imports) {
-		usize start = path.symbols.size();
-		while (
-			start > 0
-			and (isUsingOrImport(path.symbols.at(start - 1)) or isInstanceMember(ctx, path.symbols.at(start - 1)))
-		)
-			start--;
-		const usize first_kept = start == 0 ? 0 : start - 1;
-
-		LookupPath result;
-		for (usize i = 0; i < path.symbols.size(); i++) {
-			const SymID symbol = path.symbols.at(i);
-			if (isUsingOrImport(symbol)) {
-				if (keep_using_imports) result.symbols.push_back(symbol);
-			} else if (i >= first_kept) {
-				result.symbols.push_back(symbol);
-			}
-		}
-		return result;
+	LookupPath joinPaths(query::Context& ctx, LookupPath outer, const LookupPath& inner) {
+		if (inner.symbols.empty() or not isInstanceMember(ctx, inner.symbols.front()))
+			outer.symbols.clear();
+		base::appendToVector(outer.symbols, inner.symbols);
+		base::appendToVector(outer.via, inner.via);
+		return outer;
 	}
 }

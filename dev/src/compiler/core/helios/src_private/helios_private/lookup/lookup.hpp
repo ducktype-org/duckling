@@ -22,37 +22,32 @@
 #include <vector>
 
 namespace compiler::helios {
-	/**
-	 * @brief A wildcard `using`/`import` of a module or namespace. The chain is what its selector
-	 * names, like the `a.N` of `using a.N.*;`, and @p scope holds the contents of its leaf.
-	 */
 	struct TargetScope final {
-		ScopeID    scope;
+		/// The scope the using points to.
+		ScopeID scope;
+		/// The lookup path that we went through to get to the scope.
 		LookupPath chain;
 	};
 
-	/**
-	 * @brief A `using`/`import` without a wildcard. The chain is what its selector names, like the
-	 * `a.b` of `using a.b;`, and its leaf is the provided symbol.
-	 */
 	struct TargetExpr final {
+		/// The path that should build the expression.
 		LookupPath chain;
 	};
 
-	/**
-	 * @brief A wildcard `using`/`import` of a symbol that is not namespace-like. The chain is what
-	 * its selector names, like the `v` of `using v.*;`, and the wildcard looks into its leaf.
-	 */
 	struct WildcardExpr final {
+		/// The path that should build the expression.
 		LookupPath chain;
 	};
 
 	/**
-	 * @brief What a `using`/`import` points at:
-	 * * `TargetScope` -- the module or namespace named by a wildcard selector.
-	 * * `TargetExpr` -- the chain named by a non-wildcard selector.
-	 * * `WildcardExpr` -- the chain of a symbol, that is not namespace-like, named by a wildcard
-	 *   selector.
+	 * @brief A compiled `using`/`import`.
+	 * They differ based on the symbol they point to (ex. a module or a variable)
+	 * and if they have a wildcard at the end (ex. `using a.*` vs `using a.b`).
+	 * * `TargetScope` -- the module or namespace followed by a wildcard selector, ex. `using
+	 * ns1.ns2.*`.
+	 * * `TargetExpr` -- the path that points to some symbol or expression that is not followed by a
+	 * wildcard, ex. `using var1.var2;` or `using ns1.ns2`
+	 * * `WildcardExpr` -- when we use a wildcard on a expression-value, for example `using var1.*;`
 	 */
 	using UsingImportTarget = std::variant<TargetScope, TargetExpr, WildcardExpr>;
 
@@ -63,13 +58,14 @@ namespace compiler::helios {
 		 * @brief Keep the whole chains named by the selector. When false, the chains keep only
 		 * the symbols taking part in the access to their leaf. For example the chain of
 		 * a `TargetScope` is empty. True useful for Language Server.
+		 * Example: `using ns1.ns2`.
+		 * With this false this evaluates to `TargetScope{scope = ns2, chain = {}}`, with this true
+		 * it evaluates to `TargetScope{scope = ns2, chain = {ns1}}`.
 		 */
 		bool keep_whole_chains{};
 
 		[[nodiscard]]
-		base::Bit256 queryUnstablePerfectHash() const {
-			return { symbol.queryUnstablePerfectHash(), static_cast<u64>(keep_whole_chains), 0, 0 };
-		}
+		base::Bit256 queryUnstablePerfectHash() const;
 	};
 
 	/**

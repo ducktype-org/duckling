@@ -49,6 +49,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <ranges>
 #include <unordered_set>
 #include <variant>
 
@@ -783,69 +784,65 @@ namespace compiler::helios {
 
 	struct IMPLEMENT_QUERY(QueryLookupFromScope, query::QResult<LookupResult>) {
 		/**
-		 * @brief Hash of a path, skipping the symbols above its leaf that do not change what the
-		 * path gives access to: the `using`/`import` symbols and the modules, namespaces and
-		 * classes qualifying it.
-		 *
-		 * We want to not insert any duplicates, ignoring the usings and namespaces, but keeping
-		 * the values that would construct the access, and their order.
+		 * @brief Whether @p path holds only the symbols of its access: all its symbols but the
+		 * first are non-static fields or methods (@see joinPaths).
 		 */
-		struct SeenPathsHash final {
-			std::size_t operator()(const LookupPath& path) const {
+		static bool isNormalizedPathForm(Context& ctx, const LookupPath& path) {
+			return std::ranges::all_of(path.symbols | std::views::drop(1), [&ctx](SymID symbol) {
+				return isInstanceMember(ctx, symbol);
+			});
+		}
+
+		struct SymbolsHash final {
+			std::size_t operator()(const std::vector<SymID>& symbols) const {
 				std::size_t hash = 0;
-				for (usize i = 0; i < path.symbols.size(); i++) {
-					const SymID symbol = path.symbols.at(i);
-					if (i + 1 < path.symbols.size() and isSkippedAboveLeaf(symbol)) continue;
+				for (const SymID symbol: symbols)
 					hash ^= std::hash<SymID>()(symbol) + 0x9e'37'79'b9'7f'4a'7c'15 + (hash << 6)
 					      + (hash >> 2);
-				}
 				return hash;
-			}
-
-		private:
-			static bool isSkippedAboveLeaf(SymID symbol) {
-				switch (kind(symbol)) {
-				case SymbolKind::Using:
-				case SymbolKind::Import:
-				case SymbolKind::Module:
-				case SymbolKind::Namespace:
-				case SymbolKind::Class:
-					return true;
-				default:
-					return false;
-				}
 			}
 		};
 
 		/**
-		 * @brief Paths giving the same access, compared by their @ref SeenPathsHash.
+		 * @brief The `symbols` of the paths already found by the lookup.
+		 *
+		 * Paths with the same `symbols` give the same access, so only the first found one is kept.
+		 * The `via` is not compared: reaching a symbol through another `using`/`import` does not
+		 * make it another result.
 		 */
-		struct SeenPathsEqual final {
-			bool operator()(const LookupPath& lhs, const LookupPath& rhs) const {
-				return SeenPathsHash()(lhs) == SeenPathsHash()(rhs);
-			}
-		};
+		using SeenAccesses = std::unordered_set<std::vector<SymID>, SymbolsHash>;
 
-		using SeenPaths = std::unordered_set<LookupPath, SeenPathsHash, SeenPathsEqual>;
+		/**
+		 * @brief @p inner, found through the `using`/`import` @p using_import, whose resolved
+		 * chain is @p chain (@see joinPaths).
+		 */
+		static LookupPath throughUsingImport(
+			Context& ctx, SymID using_import, const LookupPath& chain, const LookupPath& inner
+		) {
+			LookupPath path = joinPaths(ctx, chain, inner);
+			path.via.insert(path.via.begin(), using_import);
+			return path;
+		}
 
 		/**
 		 * @brief Searches @p start and all the scopes its `using`/`import` symbols lead to,
-		 * skipping the scopes in @p visited and the paths in @p seen. Returns the symbols found
-		 * there, the ones found through a wildcard of a module or namespace being preceded by the
-		 * `using`/`import` symbol.
+		 * skipping the scopes in @p visited and the paths whose `symbols` are in @p seen. Returns
+		 * the paths found there, the `using`/`import` symbols they were found through being their
+		 * `via`. The `symbols` of all the returned paths are added to @p seen.
 		 */
 		static query::QResult<LookupResult> searchScope(
 			Context&                     ctx,
-			const QKey&                  key,
+			const KeyOf_LookupFromScope& key,
 			ScopeID                      start,
 			std::unordered_set<ScopeID>& visited,
-			SeenPaths&                   seen
+			SeenAccesses&                seen
 		) {
 			LookupResult found;
 			if (not visited.insert(start).second) return found;
 
-			const auto add_path = [&found, &seen](LookupPath path) {
-				if (seen.insert(path).second) found.paths.push_back(std::move(path));
+			const auto add_path = [&ctx, &found, &seen](LookupPath path) {
+				CORE_ASSERT(isNormalizedPathForm(ctx, path), "Lookup path has invalid form.");
+				if (seen.insert(path.symbols).second) found.paths.push_back(std::move(path));
 			};
 
 			UNPACK_QRESULT_CREF(
@@ -870,24 +867,30 @@ namespace compiler::helios {
 							searchScope(ctx, key, target_scope.scope, visited, seen)
 						);
 						for (LookupPath& in_scope_path: in_scope.paths) {
-							in_scope_path.symbols.insert(in_scope_path.symbols.begin(), sym);
+							in_scope_path.via.insert(in_scope_path.via.begin(), sym);
 							found.paths.push_back(std::move(in_scope_path));
 						}
-						base::appendToVector(found.inaccessible, in_scope.inaccessible);
+						for (LookupPath& hidden: in_scope.inaccessible) {
+							hidden.via.insert(hidden.via.begin(), sym);
+							found.inaccessible.push_back(std::move(hidden));
+						}
 					}
-					variant_case(TargetExpr, target_expr) { add_path(target_expr.chain); }
+					variant_case(TargetExpr, target_expr) {
+						add_path(throughUsingImport(ctx, sym, LookupPath{}, target_expr.chain));
+					}
 					variant_case(WildcardExpr, wildcard) {
 						UNPACK_QRESULT_CREF(
 							CRef<LookupResult> inner = &,
 							HInterface::ofSymbol(ctx, wildcard.chain.leaf())
 								.lookup(ctx, key.name, { .with_wildcards = key.with_wildcards })
 						);
-						for (const LookupPath& inner_path: inner->paths) {
-							LookupPath path = wildcard.chain;
-							base::appendToVector(path.symbols, inner_path.symbols);
-							add_path(stripQualifiers(ctx, std::move(path), true));
+						for (const LookupPath& inner_path: inner->paths)
+							add_path(throughUsingImport(ctx, sym, wildcard.chain, inner_path));
+						for (const LookupPath& hidden: inner->inaccessible) {
+							found.inaccessible.push_back(
+								throughUsingImport(ctx, sym, wildcard.chain, hidden)
+							);
 						}
-						base::appendToVector(found.inaccessible, inner->inaccessible);
 					}
 				}
 			}
@@ -897,7 +900,7 @@ namespace compiler::helios {
 
 		static auto provide(Context& ctx, const QKey& key) -> PResult {
 			std::unordered_set<ScopeID> visited;
-			SeenPaths                   seen;
+			SeenAccesses                seen;
 			LookupResult                result;
 
 			const auto search = [&](ScopeID scope) -> query::QResult<std::monostate> {

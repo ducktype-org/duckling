@@ -47,3 +47,17 @@ namespace TwoValues {
 namespace Qualified {
 	using Holder.hv.*;
 }
+
+namespace Nested {
+	using Values.*;
+}
+
+class Hidden {
+	private secret: i64;
+}
+
+var h: Hidden;
+
+namespace SeesHidden {
+	using h.*;
+}

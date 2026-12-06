@@ -107,8 +107,8 @@ namespace compiler::helios {
 
 			if (result.isEmpty() and result.hasInaccessible()) {
 				auto msg = makeBox<InaccessibleSymbolLookupError>(error_args.error_position);
-				for (auto& hidden: result.inaccessible) {
-					if_opt_some(getSymRef(hidden)->maybePstElement(), pst_elem) {
+				for (const LookupPath& hidden: result.inaccessible) {
+					if_opt_some(getSymRef(hidden.leaf())->maybePstElement(), pst_elem) {
 						auto decl_pos = pst_elem.unlock(ctx)->getStablePosition();
 						msg->addAttachedMessage(makeBox<InaccessibleDeclarationNote>(decl_pos));
 					}
