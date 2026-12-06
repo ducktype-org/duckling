@@ -7,6 +7,7 @@
 use std::fmt;
 use std::io::{Read, Write};
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use console::{Term, WithoutAnsi, colors_enabled_stderr, style};
 use dialoguer::{Input, Password};
@@ -17,8 +18,8 @@ use crate::{QuackError, QuackResult, QuackResultContext};
 /// A struct which is responsible for printing.
 pub struct Terminal {
     term: Term,
-    verbosity: Verbosity,
-    colors_enabled: bool,
+    verbosity: AtomicVerbosity,
+    colors_enabled: AtomicBool,
 }
 
 impl fmt::Debug for Terminal {
@@ -30,13 +31,58 @@ impl fmt::Debug for Terminal {
     }
 }
 
-#[derive(Debug, Default, Clone, Copy)]
-/// A verbosity of a [`Terminal`].
-pub enum Verbosity {
-    Quiet,
-    #[default]
-    Default,
-    Verbose,
+/// Atomic version of [`Verbosity`].
+pub struct AtomicVerbosity {
+    inner: AtomicU8,
+}
+
+impl fmt::Debug for AtomicVerbosity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = match self.inner.load(Ordering::Acquire) {
+            atomic_verbosity::QUIET => "quiet",
+            atomic_verbosity::DEFAULT => "default",
+            atomic_verbosity::VERBOSE => "verbose",
+            _ => "unknown",
+        };
+        f.debug_tuple("AtomicVerbosity").field(&text).finish()
+    }
+}
+
+impl AtomicVerbosity {
+    /// Returns `true` if this verbosity is quiet.
+    pub fn is_quiet(&self) -> bool {
+        self.inner.load(Ordering::Acquire) == atomic_verbosity::QUIET
+    }
+
+    /// Returns `true` if this verbosity is verbose.
+    pub fn is_verbose(&self) -> bool {
+        self.inner.load(Ordering::Acquire) == atomic_verbosity::VERBOSE
+    }
+
+    /// Set this `verbosity` as quiet.
+    pub fn set_quiet(&self) {
+        self.inner.store(atomic_verbosity::QUIET, Ordering::Release);
+    }
+
+    /// Set this `verbosity` as verbose.
+    pub fn set_verbose(&self) {
+        self.inner
+            .store(atomic_verbosity::VERBOSE, Ordering::Release);
+    }
+}
+
+impl Default for AtomicVerbosity {
+    fn default() -> Self {
+        Self {
+            inner: AtomicU8::new(atomic_verbosity::DEFAULT),
+        }
+    }
+}
+
+mod atomic_verbosity {
+    pub(super) const QUIET: u8 = 0;
+    pub(super) const DEFAULT: u8 = 1;
+    pub(super) const VERBOSE: u8 = 2;
 }
 
 macro_rules! delegate_styles {
@@ -68,6 +114,14 @@ macro_rules! delegate_styles {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy)]
+pub enum Verbosity {
+    Quiet,
+    #[default]
+    Default,
+    Verbose,
+}
+
 impl Verbosity {
     #[inline]
     /// Check, if this verbosity is quiet.
@@ -93,19 +147,23 @@ impl Terminal {
     pub fn new() -> Terminal {
         Terminal {
             term: Term::stderr(),
-            verbosity: Verbosity::Default,
-            colors_enabled: colors_enabled_stderr(),
+            verbosity: AtomicVerbosity::default(),
+            colors_enabled: AtomicBool::new(colors_enabled_stderr()),
         }
     }
 
     /// Set [`Verbosity`] on this [`Terminal`].
-    pub fn set_verbosity(&mut self, verbosity: Verbosity) {
-        self.verbosity = verbosity;
+    pub fn set_verbosity(&self, verbosity: Verbosity) {
+        match verbosity {
+            Verbosity::Quiet => self.verbosity.set_quiet(),
+            Verbosity::Default => {}
+            Verbosity::Verbose => self.verbosity.set_verbose(),
+        }
     }
 
     /// Set whether colors are enabled on this terminal.
-    pub fn set_color(&mut self, colors_enabled: bool) {
-        self.colors_enabled = colors_enabled;
+    pub fn set_color(&self, colors_enabled: bool) {
+        self.colors_enabled.store(colors_enabled, Ordering::Release);
     }
 
     /// Print a generic message to the terminal.
@@ -117,7 +175,7 @@ impl Terminal {
         }
 
         let text = text.to_string();
-        if !self.colors_enabled {
+        if !self.colors_enabled.load(Ordering::Acquire) {
             self.term.write_line(&WithoutAnsi::new(&text).to_string())
         } else {
             self.term.write_line(&text)
@@ -179,8 +237,8 @@ impl Terminal {
     }
 
     /// Get the [`Verbosity`] of this [`Terminal`].
-    pub fn verbosity(&self) -> Verbosity {
-        self.verbosity
+    pub fn verbosity(&self) -> &AtomicVerbosity {
+        &self.verbosity
     }
 
     /// Get the underlying [`Term`] used for printing.

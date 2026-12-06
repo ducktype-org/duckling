@@ -20,6 +20,7 @@ pub use env::Env;
 pub use terminal::{Terminal, Verbosity};
 use tracing::trace;
 
+use self::terminal::AtomicVerbosity;
 use crate::duck_context::duck_home::duck_home_path;
 use crate::util::filesystem::FileLockManager;
 use crate::{QuackError, QuackResult, QuackResultContext};
@@ -216,7 +217,7 @@ impl DuckContext {
     }
 
     /// Get the verbosity of the stderr handler.
-    pub fn verbosity(&self) -> Verbosity {
+    pub fn verbosity(&self) -> &AtomicVerbosity {
         self.term.verbosity()
     }
 }
