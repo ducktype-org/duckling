@@ -24,13 +24,6 @@ pub struct DefaultTaskGenerator;
 impl UnitTaskGenerator for DefaultTaskGenerator {
     #[track_caller]
     fn pre_compilation(&self, graph: &UnitGraph, _bcx: &BuildContext<'_, '_>) -> QuackResult<()> {
-        let root = graph.root_unit();
-        assert_eq!(
-            root.unit_type(),
-            UnitType::Binary,
-            "debug executor supports only compiling to the binary; got {:?}",
-            root.unit_type(),
-        );
         validate_external_libraries(graph.root_id(), graph)?;
         Ok(())
     }

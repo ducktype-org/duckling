@@ -28,13 +28,6 @@ pub struct DvmTaskGenerator;
 impl UnitTaskGenerator for DvmTaskGenerator {
     #[track_caller]
     fn pre_compilation(&self, graph: &UnitGraph, _bcx: &BuildContext<'_, '_>) -> QuackResult<()> {
-        let root = graph.root_unit();
-        assert_eq!(
-            root.unit_type(),
-            UnitType::Binary,
-            "dvm executor should only compile binary packages; got {:?}",
-            root.unit_type()
-        );
         if let Some(ExternalLibrariesFound { unit, lib }) =
             has_external_libraries(graph.root_id(), graph)
         {

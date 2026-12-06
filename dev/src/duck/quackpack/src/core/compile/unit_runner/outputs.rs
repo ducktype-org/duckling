@@ -20,6 +20,10 @@ use crate::core::compile::unit_runner::external_libs::{
     ExternalLibrary, gather_external_libraries,
 };
 
+const STD_ARCHIVE: &str = "std.a";
+const CORE_ARCHIVE: &str = "core.a";
+const EXP_ARCHIVE: &str = "exp.a";
+
 /// Get the output of this [`run`] pass.
 ///
 /// Right now, this is deterministic (i.e. can be determined from the [`UnitGraph`] and
@@ -136,21 +140,34 @@ pub fn get_archiver_options(
     if !external_libs.is_empty() {
         qp_bail!("linking external libraries is unsupported for static library targets")
     }
-    let bundle = outputs
+    let mut bundle = outputs
         .into_iter()
         .map(|output| output.display().to_string())
         .collect::<Vec<_>>();
+    bundle.extend(
+        get_std_archives(graph, layout)?
+            .into_iter()
+            .map(|p| p.display().to_string()),
+    );
     debug!(?bundle, "additional archives to bundle");
-    if bundle.is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(multipackage_schema::ArchiverOptions::Complex(
-            multipackage_schema::ComplexArchiverOptions {
-                archiver: None,
-                bundle: Some(bundle),
-            },
-        )))
-    }
+    Ok(Some(multipackage_schema::ArchiverOptions::Complex(
+        multipackage_schema::ComplexArchiverOptions {
+            archiver: None,
+            // Always nonempty because of std artifacts.
+            bundle: Some(bundle),
+        },
+    )))
+}
+
+/// Paths to the archives of `core`, `std` and `exp`.
+fn get_std_archives(graph: &UnitGraph, layout: &dyn ProfileLayout) -> QuackResult<Vec<PathBuf>> {
+    let root_id = graph.root_id();
+    let artifacts = layout.for_dependency(root_id, graph)?.compiler_artifacts();
+    Ok(vec![
+        artifacts.join(STD_ARCHIVE),
+        artifacts.join(CORE_ARCHIVE),
+        artifacts.join(EXP_ARCHIVE),
+    ])
 }
 
 /// Get DVM linking options for the given node.
