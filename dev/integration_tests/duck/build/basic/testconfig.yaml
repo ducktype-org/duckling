@@ -1,5 +1,6 @@
 profile-name: ""
-PostCase: python3 check.py @{profile-name} && @{cleanup_tmp_env}
+static-lib: false
+PostCase: python3 check.py @{profile-name} @{static-lib} && @{cleanup_tmp_env}
 
 PreCase: |+
   @{cd-tmp-dir}
@@ -55,3 +56,7 @@ Tests:
         test-cmd: duck -C foo build --profile release --verbose
         profile-name: release
         Enabled: "false"
+      static-lib:
+        test-cmd: duck -C foo build --static-lib
+        profile-name: debug
+        static-lib: true

@@ -19,6 +19,9 @@ version = "1.0.0"
 profile = sys.argv[1]
 is_dvm = (profile == "my-profile") or (profile == "my-profile2")
 
+is_static_lib_flag = sys.argv[2]
+is_static_lib = (is_static_lib_flag == "true")
+
 layout = artifacts_dir_for_root(foo_path)
 
 layout = artifacts_for_profile(layout, profile)
@@ -35,7 +38,32 @@ assert foo_deps.exists()
 
 text = foo_deps.read_text()
 
-if not is_dvm:
+if is_static_lib:
+    expected = f"""{{
+      "packages": [
+        {{
+          "id": "{foo_name}",
+          "name": "foo",
+          "version": "1.0.0",
+          "features": [],
+          "path": "{str(foo_path)}/src",
+          "dependencies": []
+        }}
+      ],
+      "tasks": [
+        {{
+          "package": "{foo_name}",
+          "strategy": "lib",
+          "output_file": "{str(layout / "foo")}"
+          "archive_options": [
+            "{str(layout) / foo_name}/artifacts/std.a",
+            "{str(layout) / foo_name}/artifacts/core.a",
+            "{str(layout) / foo_name}/artifacts/exp.a",
+          ]
+        }}
+      ]
+    }}"""
+elif not is_dvm:
     expected = f"""{{
   "packages": [
     {{
