@@ -9,12 +9,14 @@
 #include <driver/options.hpp>
 #include <frontend/module_tree/module_id.hpp>
 #include <frontend/module_tree/module_tree.hpp>
+#include <frontend/module_tree/source_file.hpp>
 #include <frontend/packages/packages.hpp>
 #include <lsp/types.h>
 #include <lsp/uri.h>
 #include <lsp_interface/files_cache.hpp>
 #include <lsp_interface/server_session.hpp>
 
+#include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 #include <base/types/ok_bad.hpp>
 
@@ -121,7 +123,27 @@ namespace duck_ls {
 			const lsp::Uri& uri, const lsp::Position& position
 		);
 
+		/**
+		 * @brief The inlay hints for `range` of the document at `uri`: the types of the variables
+		 * declared there without one, like `: i64` after the `x` of `var x = 3i64;`.
+		 *
+		 * @return Null when there is nothing to show, including for a URI the server cannot name a
+		 * file with and for a file that belongs to no loaded package.
+		 * Also returns Null when the file is not open.
+		 */
+		virtual lsp::TextDocumentInlayHintResult inlayHints(
+			const lsp::Uri& uri, const lsp::Range& range
+		);
+
 	private:
+		/**
+		 * @brief The source file of the open document at `uri`, as the compiler parsed it.
+		 *
+		 * @return Empty when the document is not open or belongs to no loaded package.
+		 */
+		base::Optional<base::Ref<compiler::frontend::SourceFile>> openedSourceFile(const lsp::Uri& uri
+		);
+
 		friend class ::LspCompilerTest;
 
 		/**
