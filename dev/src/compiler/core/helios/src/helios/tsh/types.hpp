@@ -13,9 +13,11 @@
  */
 
 #pragma once
+
 #include "abstract_type.hpp"
 #include "function_kind.hpp"
-#include "symbol_type.hpp"
+#include "value_type.hpp"
+#include "view_access.hpp"
 
 #include <helios/symbols/symbol_abi.hpp>
 #include <helios/symbols/symbol_id.hpp>
@@ -195,8 +197,10 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(RawPointerAbstractType, AbstractType)
 
-		[[nodiscard]]
-		bool isMutable() const;
+		/**
+		 * @brief Whether the memory may be written through the pointer.
+		 */
+		[[nodiscard]] ViewAccess getAccess() const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(RawPointerAbstractType)
 
@@ -214,11 +218,16 @@ namespace compiler::tsh {
 		SETUP_TYPE_WITH_BASE(PointerAbstractType, AbstractType)
 
 		/**
-		 * @brief Gets the underlying symbol type of the Pointer type.
-		 * @return The underlying symbol type of the Pointer type.
+		 * @brief Gets the underlying ValueType of the Pointer type.
+		 * @return The underlying ValueType of the Pointer type.
 		 */
 		[[nodiscard]]
-		SymbolType<> getPointee() const;
+		ValueType<> getPointee() const;
+
+		/**
+		 * @brief Whether the pointee may be written through this view.
+		 */
+		[[nodiscard]] ViewAccess getAccess() const;
 
 		/**
 		 * @brief Gets the underlying type of the Pointer type.
@@ -250,7 +259,12 @@ namespace compiler::tsh {
 		 * It is statically known what the type of the pointee is.
 		 */
 		[[nodiscard]]
-		SymbolType<> getPointee() const;
+		ValueType<> getPointee() const;
+
+		/**
+		 * @brief Whether the pointee may be written through this view.
+		 */
+		[[nodiscard]] ViewAccess getAccess() const;
 
 		/**
 		 * @brief Gets the underlying type of the Pointer type.
@@ -280,7 +294,12 @@ namespace compiler::tsh {
 		 *
 		 * A value of this type is simply a memory address.
 		 * It is statically known what the type of the pointee is.*/
-		[[nodiscard]] SymbolType<> getPointee() const;
+		[[nodiscard]] ValueType<> getPointee() const;
+
+		/**
+		 * @brief Whether the pointee may be written through this view.
+		 */
+		[[nodiscard]] ViewAccess getAccess() const;
 
 		/**
 		 * @brief Gets the underlying type of the Pointer type.
@@ -301,7 +320,12 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(SliceAbstractType, AbstractType)
 
-		[[nodiscard]] SymbolType<> getElementType() const;
+		[[nodiscard]] ValueType<> getElementType() const;
+
+		/**
+		 * @brief Whether the pointee may be written through this view.
+		 */
+		[[nodiscard]] ViewAccess getAccess() const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(SliceAbstractType)
 
@@ -326,7 +350,7 @@ namespace compiler::tsh {
 		SETUP_TYPE_WITH_BASE(TupleAbstractType, AbstractType)
 
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getComponents() const;
+		const std::vector<ValueType<>>& getComponents() const;
 
 		[[nodiscard]]
 		std::vector<AbstractType> getComponentAbstractTypes() const;
@@ -383,14 +407,14 @@ namespace compiler::tsh {
 		 * @return The parameter types of the function type.
 		 */
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getParameterTypes() const;
+		const std::vector<ValueType<>>& getParameterTypes() const;
 
 		/**
 		 * @brief Gets the result type of the function type.
 		 * @return The result type of the function type.
 		 */
 		[[nodiscard]]
-		SymbolType<> getResultType() const;
+		ValueType<> getResultType() const;
 
 		/**
 		 * @brief Check whether the function type is pure or not.
@@ -419,7 +443,7 @@ namespace compiler::tsh {
 		 * @return The type of the elements of the dynamic array.
 		 */
 		[[nodiscard]]
-		SymbolType<> getElementType() const;
+		ValueType<> getElementType() const;
 
 		/**
 		 * @brief Gets the element count of the static array.
@@ -445,10 +469,10 @@ namespace compiler::tsh {
 		SETUP_TYPE_WITH_BASE(VariantAbstractType, AbstractType)
 
 		[[nodiscard]]
-		const std::vector<SymbolType<>>& getUnderlyingTypes() const;
+		const std::vector<ValueType<>>& getUnderlyingTypes() const;
 
 		[[nodiscard]]
-		SymbolType<> getMember(usize index) const;
+		ValueType<> getMember(usize index) const;
 
 		/**
 		 * @brief Whether this variant is the optional `?T`, i.e. `T | None` printed and exposing
@@ -463,7 +487,7 @@ namespace compiler::tsh {
 		 * @pre representsOptionalType()
 		 */
 		[[nodiscard]]
-		SymbolType<> getOptionalValueType() const;
+		ValueType<> getOptionalValueType() const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(VariantAbstractType)
 
@@ -611,4 +635,10 @@ namespace compiler::tsh {
 
 		CONSTRUCT_FROM_IMPLEMENTATION(TypeTemplateAbstractType)
 	};
+
+	/**
+	 * @brief Whether the pointee may be written through a pointer-like type.
+	 * @return The ViewAccess for a pointer-like type, nothing for any other type.
+	 */
+	[[nodiscard]] base::Optional<ViewAccess> pointerViewAccess(AbstractType type);
 }

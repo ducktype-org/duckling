@@ -79,17 +79,33 @@ namespace compiler::helios::code {
 	using CallFailure
 		= std::variant<PositionalAfterNamedArgument, RepeatedNamedArgument, FunctionMatchFailure>;
 
-	class AmbiguousMatchesError final: public dia::MessageWithCodeFragmentAndCause {
+	class OverloadCandidatesMatchError final: public dia::MessageWithCodeFragmentAndCause {
+	public:
+		enum class OverloadFailureKind { Ambiguous, NoneMatched };
+
+	private:
+		/**
+		 * @brief No candidate matched at all
+		 */
+		OverloadFailureKind overload_failure_kind;
+
+		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 				     .type          = "error",
 				     .family        = "type_check",
-				     .name          = "call_ambiguous_matches" };
+				     .name          = overload_failure_kind == OverloadFailureKind::NoneMatched
+				                        ? "call_no_matching_candidate"
+				                        : "call_ambiguous_matches" };
 		}
 
 	public:
-		AmbiguousMatchesError(dia::StablePosition source_position):
-			  MessageWithCodeFragmentAndCause(source_position) {}
+		OverloadCandidatesMatchError(
+			dia::StablePosition source_position,
+			OverloadFailureKind overload_failure_kind = OverloadFailureKind::Ambiguous
+		):
+			  MessageWithCodeFragmentAndCause(source_position),
+			  overload_failure_kind(overload_failure_kind) {}
 
 		// void addExplore
 

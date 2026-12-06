@@ -6,6 +6,7 @@
 
 #include <frontend/pst_parser/elements/common/elements_common.hpp>
 #include <frontend/pst_parser/elements/common/parser_common_errors.hpp>
+#include <frontend/pst_parser/elements/hierarchy/actions/all_actions.hpp>
 #include <frontend/pst_parser/elements/hierarchy/class_elements/all_class_elements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/all_expr.hpp>
@@ -24,9 +25,11 @@
 #include <frontend/pst_parser/pst/parsed_pst.hpp>
 #include <frontend/pst_parser/test_utils/pst_test_utils.hpp>
 
+#include <diagnostic/core/diagnostic_arguments.hpp>
 #include <diagnostic/source_position.hpp>
 #include <tester/tester.hpp>
 
+#include <array>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -161,6 +164,10 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::Variable, true>  simple_var{ "var x: i32 = 5" };
 	Example<pst::Variable, true>  let_var{ "let x: i32 = 5" };
 	Example<pst::Variable, true>  ref_var{ "var x: ref i32 = 5" };
+	Example<pst::Variable, true>  ref_op_type_var{ "var a: ref = foo()" };
+	Example<pst::Variable, true>  ptr_op_type_let{ "let a: ptr = foo()" };
+	Example<pst::Variable, false> mut_op_type_let{ "let a: mut = foo()" };
+	Example<pst::Stmt, true>      ref_op_type_var_stmt{ "var a : ref = foo();" };
 	Example<pst::Variable, true>  type_var{ "var x: i32" };
 	Example<pst::Variable, true>  value_var{ "var x = 5" };
 	Example<pst::Variable, false> no_name_var{ "var: i32 = 5" };
@@ -179,19 +186,34 @@ class PSTErrorTests: public tester::TestSuite {
 
 	Example<pst::Const, false> bad_stmt_choice{ "block {}" };
 
-	Example<pst::ExprHolder, true, pst::UniversalExprHolder>           simple_expr{ "x + y" };
-	Example<pst::ExprHolder, true, pst::UniversalAllowBlockExprHolder> block_expr{
-		"x + {return 2 * x;}"
-	};
+	Example<pst::ExprHolder, true, pst::UniversalExprHolder>  simple_expr{ "x + y" };
+	Example<pst::ExprHolder, true, pst::UniversalExprHolder>  block_expr{ "x + {return 2 * x;}" };
 	Example<pst::ExprHolder, true, pst::UniversalExprHolder>  unit_expr{ "()" };
 	Example<pst::ExprHolder, false, pst::UniversalExprHolder> bad_token_expr{ "\"" };
 
-	Example<pst::Fun, true>      simple_function1{ "fun foo(x: i32, y: i32) -> (i32, i32) = {}" };
-	Example<pst::Fun, true>      simple_function2{ "fun foo(x: i32, y: i32 = 1) = {}" };
-	Example<pst::Fun, true>      simple_function3{ "fun foo(x: i32, y: i32 = 1,) = {}" };
-	Example<pst::Fun, false>     bad_function{ "fun foo(x: i32, y) = {}" };
-	Example<pst::Fun, false>     bad_fun_expr{ "fun foo(t: type) -> type = return t;" };
-	Example<pst::Fun, true>      good_fun_expr{ "fun foo(t: type) -> type = ref t;" };
+	Example<pst::ExprHolder, true, pst::UniversalExprHolder>  standalone_keyword_op{ "ref" };
+	Example<pst::ExprHolder, true, pst::UniversalExprHolder>  fref_prefix{ "fref List[u64]" };
+	Example<pst::ExprHolder, true, pst::UniversalExprHolder>  standalone_fref{ "fref" };
+	Example<pst::ExprHolder, false, pst::UniversalExprHolder> standalone_symbol_op{ "-" };
+	Example<pst::ExprHolder, false, pst::UniversalExprHolder> only_prefix_ops{ "ref mut" };
+	Example<pst::ExprHolder, true, pst::UniversalExprHolder> keyword_ops_as_args{ "foo(ref, ptr)" };
+	Example<pst::ExprHolder, false, pst::UniversalExprHolder> mut_as_arg{ "foo(ref, mut)" };
+	Example<pst::ExprHolder, true, pst::UniversalExprHolder>  nested_fref{ "fref ref i64" };
+
+	Example<pst::Fun, true>  simple_function1{ "fun foo(x: i32, y: i32) -> (i32, i32) = {}" };
+	Example<pst::Fun, true>  simple_function2{ "fun foo(x: i32, y: i32 = 1) = {}" };
+	Example<pst::Fun, true>  simple_function3{ "fun foo(x: i32, y: i32 = 1,) = {}" };
+	Example<pst::Fun, false> bad_function{ "fun foo(x: i32, y) = {}" };
+	Example<pst::Fun, false> bad_fun_expr{ "fun foo(t: type) -> type = return t;" };
+	Example<pst::Fun, true>  good_fun_expr{ "fun foo(t: type) -> type = ref t;" };
+	Example<pst::Fun, true>  let_param{ "fun foo(let x: i32, y: i32) = {}" };
+	Example<pst::Fun, true>  var_param{ "fun foo(var x: i32) = {}" };
+	Example<pst::Fun, true>  writable_views{
+        "fun foo(a: ref mut i32, b: ptr mut i32, c: manyptr mut i32, d: cptr mut i32, "
+		 "e: slice mut i32) = {}"
+	};
+	Example<pst::Fun, false>     mut_before_view{ "fun foo(a: mut ref i32) = {}" };
+	Example<pst::Fun, false>     mut_alone{ "fun foo(a: mut i32) = {}" };
 	Example<pst::FunDecl, true>  simple_fundecl1{ "fundecl foo(x: i32, y:i32) -> (i32, i32)" };
 	Example<pst::FunDecl, true>  simple_fundecl2{ "fundecl foo()" };
 	Example<pst::FunDecl, false> bad_fundecl1{ "fundecl foo(a)" };
@@ -214,10 +236,38 @@ class PSTErrorTests: public tester::TestSuite {
         "class Foo { fun >=(rhs: Foo) -> bool = {} }"
 	};
 
+	Example<pst::Class, true> bracket_operator_methods{
+		"class Foo { fun ()(a: i64) -> i64 = a; fun []() -> i64 = 0; }"
+	};
+	Example<pst::Class, false> prefix_bracket_operator_method{
+		"class Foo { fun prefix ()(a: i64) -> i64 = a; }"
+	};
+	Example<pst::Class, false> infix_bracket_operator_method{
+		"class Foo { fun infix [](a: i64) -> i64 = a; }"
+	};
+	Example<pst::Class, false> not_empty_bracket_operator_name{
+		"class Foo { fun [a: i64]() -> i64 = a; }"
+	};
+	Example<pst::Fun, false>     bracket_operator_function{ "fun ()(a: i64) -> i64 = a;" };
+	Example<pst::FunDecl, false> bracket_operator_fundecl{ "fundecl [](a: i64) -> i64" };
+
 	Example<pst::Fun, false> assignment_operator_function1{ "fun +*=(a: i64) = {}" };
 	Example<pst::Fun, false> bare_assign_operator_function{ "fun =(a: i64) = {}" };
 	Example<pst::Fun, false> special_operator_function1{ "fun ->(a: i64) = {}" };
 	Example<pst::Fun, false> special_operator_function2{ "fun .?(a: i64) = {}" };
+
+	Example<pst::Fun, true> infix_identifier_function{
+		"fun infix contains(a: i64, b: i64) -> bool = {}"
+	};
+	Example<pst::Fun, true> infix_symbolic_function{ "fun infix +*(a: i64, b: i64) -> i64 = {}" };
+	Example<pst::FunDecl, true> infix_identifier_fundecl{
+		"fundecl infix contains(a: i64, b: i64) -> bool"
+	};
+	Example<pst::Class, true> infix_identifier_method{
+		"class Foo { fun infix contains(a: u64) -> bool = {} }"
+	};
+	Example<pst::Fun, true>  contextual_infix_name{ "fun infix(infix: i64) -> i64 = infix;" };
+	Example<pst::Fun, false> suffix_on_plain_name{ "fun suffix square(n: i64) -> i64 = n;" };
 
 	Example<pst::Fun, true> ternary_simple_expr{
 		"fun foo(t: type) -> type = if x then {return b;} else 2;"
@@ -282,6 +332,30 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::Stmt, true> simple_stmt_implicit_return{ "x = a + b" };
 	Example<pst::Stmt, true> expand_stmt{ "expand \"return 0;\";" };
 
+	Example<pst::Stmt, true>          return_block_value{ "return { foo(); x };" };
+	Example<pst::Stmt, true>          return_block_value_implicit{ "return {1}" };
+	Example<pst::Stmt, true>          let_block_value{ "let x = { foo(); 5 } + 1;" };
+	Example<pst::Stmt, true>          var_block_value{ "var x: i32 = {1};" };
+	Example<pst::Stmt, true>          const_block_value{ "const x = {1};" };
+	Example<pst::Stmt, false>         return_assignment{ "return a = 1;" };
+	Example<pst::Stmt, false>         let_two_blocks{ "let x = {1} {2};" };
+	ClassStmtExample<pst::Stmt, true> field_block_value{ "x: i32 = {1};" };
+	Example<pst::Stmt, true>          call_arg_block_value{ "foo({ bar(); 1 }, 2);" };
+	Example<pst::Stmt, true>          array_item_block_value{ "x = [{1}, 2];" };
+	Example<pst::Stmt, true>          match_value_block{ "x = match ({ y }) { case _ = 1; };" };
+	Example<pst::Stmt, true>          match_let_binding{
+        "x = match (v) { case let i : i32 = i; case _ = 0; };"
+	};
+	Example<pst::Stmt, true> match_var_binding{
+		"x = match (v) { case var i : i32 = i; case _ = 0; };"
+	};
+	Example<pst::Stmt, true>  for_iterable_block{ "for (i in { xs }) {}" };
+	Example<pst::Stmt, true>  for_let_iterator{ "for (let i: i32 in xs) {}" };
+	Example<pst::Stmt, true>  for_var_iterator{ "for (var i in xs) {}" };
+	Example<pst::Stmt, false> for_const_iterator{ "for (const i in xs) {}" };
+	Example<pst::Stmt, true>  param_default_block{ "fun f(a: i64 = {1}) = {}" };
+	Example<pst::Stmt, false> fun_missing_assign{ "fun f() -> i64 { return 1; }" };
+
 	Example<pst::TopLevel, true> simple_top_level{ "fun foo() = {}" };
 	Example<pst::TopLevel, true> template_expr_fun_then_stmt{
 		"template(T: type) fun f(x: T) -> T = x;\nfun g() = {}"
@@ -297,6 +371,12 @@ class PSTErrorTests: public tester::TestSuite {
 	};
 	Example<pst::TopLevel, true> nested_template{
 		"template(A: type) template(B: type) class P {}\nfun g() = {}"
+	};
+	Example<pst::TopLevel, false> template_without_decl_at_end{ "template(T: type)" };
+	Example<pst::TopLevel, false> template_with_prefix_at_end{ "template(T: type) public" };
+	Example<pst::TopLevel, false> template_before_expr_stmt{ "template(T: type)\nprint(1i64);" };
+	Example<pst::TopLevel, false> template_before_unnamed_block{
+		"template(T: type) {}\nfun g() = {}"
 	};
 	Example<pst::Class, true> class_with_template_method{
 		"class C { template(T: type) fun m(x: T) = {} fun n() = {} }"
@@ -371,24 +451,29 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::TemplateStmt, true>  simple_template{ "template () class C {}" };
 	Example<pst::TemplateStmt, false> no_template_list{ "template class C {}" };
 	Example<pst::TemplateStmt, false> no_statement{ "template ()" };
+	Example<pst::TemplateStmt, true>  identifier_like_template_param{
+        "template (fref: funptr(type) -> type) fun a(x: fref List[u64]) -> fref u64 = x;"
+	};
+	Example<pst::TemplateStmt, true> self_template_param{
+		"template (self: type) fun b(x: self) -> self = x;"
+	};
+	Example<pst::TemplateStmt, false> keyword_template_param{ "template (ref: type) class C {}" };
 
 	ClassStmtExample<pst::Stmt, true> class_using{ "using std.math;" };
 	ClassStmtExample<pst::Stmt, true> class_using_as{ "using std.math.sqrt as sqrt;" };
 
-	ClassStmtExample<pst::Stmt, true>  public_access_block{ "public {}" };
-	ClassStmtExample<pst::Stmt, true>  private_access_block{ "private {}" };
-	ClassStmtExample<pst::Stmt, true>  protected_access_block{ "protected {}" };
-	ClassStmtExample<pst::Stmt, true>  multi_specifier_block{ "public private {}" };
-	ClassStmtExample<pst::Stmt, true>  simple_specified_field{ "public global x: i32 = 5;" };
-	ClassStmtExample<pst::Stmt, true>  global_imm_field{ "global x: imm i32 = 5;" };
-	ClassStmtExample<pst::Stmt, false> global_var_field{ "global var x: i32 = 5;" };
-	ClassStmtExample<pst::Stmt, false> global_let_field{ "global let x: i32 = 5;" };
+	ClassStmtExample<pst::Stmt, true> public_access_block{ "public {}" };
+	ClassStmtExample<pst::Stmt, true> private_access_block{ "private {}" };
+	ClassStmtExample<pst::Stmt, true> protected_access_block{ "protected {}" };
+	ClassStmtExample<pst::Stmt, true> multi_specifier_block{ "public private {}" };
+	ClassStmtExample<pst::Stmt, true> simple_specified_field{ "public global x: i32 = 5;" };
+	ClassStmtExample<pst::Stmt, true> global_var_field{ "global var x: i32 = 5;" };
+	ClassStmtExample<pst::Stmt, true> global_let_field{ "global let x: i32 = 5;" };
 
 	ClassStmtExample<pst::Field, true>  simple_field{ "x: i32 = 5" };
-	ClassStmtExample<pst::Field, false> var_field{ "var x: i32 = 5" };
-	ClassStmtExample<pst::Field, false> let_field{ "let x: i32 = 5" };
-	ClassStmtExample<pst::Field, false> let_field_without_init{ "let x: i32" };
-	ClassStmtExample<pst::Field, true>  imm_field{ "x: imm i32" };
+	ClassStmtExample<pst::Field, true>  var_field{ "var x: i32 = 5" };
+	ClassStmtExample<pst::Field, true>  let_field{ "let x: i32 = 5" };
+	ClassStmtExample<pst::Field, true>  let_field_without_init{ "let x: i32" };
 	ClassStmtExample<pst::Field, false> bad_field{ "x = 5" };
 	ClassStmtExample<pst::Field, false> bad_field2{ "x : = 5" };
 
@@ -449,6 +534,9 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::ExprStmt, true>  simple_string_assign{ "x = \"left\"" };
 	Example<pst::ExprStmt, false> bad_assign{ "x = y = z" };
 	Example<pst::ExprStmt, false> bad_operator{ "x = y z + 3" };
+	// A prefix operator only starts the whole expression, otherwise it needs parentheses.
+	Example<pst::UniversalExprHolder, false> prefix_right_after_binary{ "x * -1" };
+	Example<pst::UniversalExprHolder, true>  prefix_after_binary_in_parentheses{ "x * (-1)" };
 
 	Example<pst::UniversalExprHolder, true> simple_operators{ "++ ++ 3 + 5 ++" };
 	Example<pst::UniversalExprHolder, true> text_operator{ "++ ++ 3 + 5 kg ++" };
@@ -460,9 +548,7 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::UniversalExprHolder, true>  prefix_named{ "ref const T.Y" };
 	Example<pst::UniversalExprHolder, false> bad_operators{ "++ ++ ++ ++" };
 
-	Example<pst::UniversalAllowBlockExprHolder, true> simple_block_expr{
-		"x::size() + {return 2;}"
-	};
+	Example<pst::UniversalExprHolder, true> simple_block_expr{ "x::size() + {return 2;}" };
 
 	Example<pst::UniversalExprHolder, true> simple_round_expr{ "x.?y + (x, y)" };
 
@@ -550,6 +636,130 @@ class PSTErrorTests: public tester::TestSuite {
 		}
 	}
 
+	/** Reject invalid targets in the parser and resume at the following statement. */
+	void testActionTargetErrors() {
+		const auto check = [&](const std::string& code,
+		                       std::string_view   diagnostic_name,
+		                       std::string_view   phrase,
+		                       std::string_view   invalid_token,
+		                       pst::ElementKind   following_kind) {
+			auto parsed = pst::ParsedPST<>::fromContents(code, pst::PSTType::Program);
+			ASSERT_EQUAL(u64{ 1 }, parsed->getLogger()->errorCount());
+			ASSERT_EQUAL(u64{ 1 }, parsed->getLogger()->messageCount());
+			std::stringstream output;
+			parsed->getLogger()->terminalPrint(output);
+			assertTrue(output.str().find(phrase) != std::string::npos, code + "\n" + output.str());
+
+			std::vector<base::CRef<dia::dia_args::Diagnostic>> diagnostics;
+			parsed->getLogger()->collectDiagnostics(diagnostics);
+			ASSERT_EQUAL(usize{ 1 }, diagnostics.size());
+			ASSERT_EQUAL(diagnostic_name, diagnostics[0]->main_message.metadata.name);
+			if (!invalid_token.empty()) {
+				const auto* location = dynamic_cast<const dia::dia_args::CodeLocationComponent*>(
+					&*diagnostics[0]->main_message.arguments.at("code_location")
+				);
+				ASSERT_TRUE(location != nullptr);
+				ASSERT_EQUAL(u64{ 1 }, location->location.line);
+				ASSERT_EQUAL(code.find(invalid_token) + 1, location->location.column);
+			}
+
+			auto statements = parsed->getRootElement().illegalAccess().value()->getStatements();
+			ASSERT_TRUE(!statements.empty());
+			ASSERT_EQUAL(
+				following_kind, statements.back().illegalAccess().value()->getElementKind()
+			);
+			if (following_kind == pst::ElementKind::Action) {
+				ASSERT_HAS_VALUE(statements.back().illegalAccess().value().dynamicCast<pst::Return>(
+				));
+			}
+		};
+
+		struct Case {
+			std::string_view target;
+			std::string_view diagnostic;
+			std::string_view phrase;
+			std::string_view invalid_token;
+		};
+
+		const std::array cases = {
+			Case{ .target        = "42",
+			      .diagnostic    = "invalid_control_flow_target",
+			      .phrase        = "Expected a control-flow target",
+			      .invalid_token = "42" },
+			Case{ .target        = "\"while\"",
+			      .diagnostic    = "invalid_control_flow_target",
+			      .phrase        = "Expected a control-flow target",
+			      .invalid_token = "\"while\"" },
+			Case{ .target        = "true",
+			      .diagnostic    = "invalid_control_flow_target",
+			      .phrase        = "Expected a control-flow target",
+			      .invalid_token = "true" },
+			Case{ .target        = "while[i32]",
+			      .diagnostic    = "control_flow_target_arguments",
+			      .phrase        = "cannot have arguments or indexing",
+			      .invalid_token = "[" },
+			Case{ .target        = "target[i32]",
+			      .diagnostic    = "control_flow_target_arguments",
+			      .phrase        = "cannot have arguments or indexing",
+			      .invalid_token = "[" },
+			Case{ .target        = "while[A[B]]",
+			      .diagnostic    = "control_flow_target_arguments",
+			      .phrase        = "cannot have arguments or indexing",
+			      .invalid_token = "[" },
+			Case{ .target        = "target(A())",
+			      .diagnostic    = "control_flow_target_arguments",
+			      .phrase        = "cannot have arguments or indexing",
+			      .invalid_token = "(" },
+			Case{ .target        = "target.member",
+			      .diagnostic    = "unexpected_control_flow_target_tokens",
+			      .phrase        = "Unexpected tokens after",
+			      .invalid_token = "." },
+			Case{ .target        = "target extra",
+			      .diagnostic    = "unexpected_control_flow_target_tokens",
+			      .phrase        = "Unexpected tokens after",
+			      .invalid_token = "extra" },
+			Case{ .target        = "target + 1",
+			      .diagnostic    = "unexpected_control_flow_target_tokens",
+			      .phrase        = "Unexpected tokens after",
+			      .invalid_token = "+" },
+			Case{ .target        = "while:{i32}",
+			      .diagnostic    = "unexpected_control_flow_target_tokens",
+			      .phrase        = "Unexpected tokens after",
+			      .invalid_token = ":" },
+		};
+		for (const auto action: { "break", "continue" }) {
+			for (const auto& test_case: cases) {
+				check(
+					base::strConcat(action, " ", test_case.target, "; return 7;"),
+					test_case.diagnostic,
+					test_case.phrase,
+					test_case.invalid_token,
+					pst::ElementKind::Action
+				);
+			}
+			for (const auto& [next_statement, kind]: {
+					 std::pair{ "return 7;", pst::ElementKind::Action },
+					 std::pair{ "var value = 7;", pst::ElementKind::Variable },
+					 std::pair{ "while (true) {}", pst::ElementKind::While },
+				 }) {
+				check(
+					base::strConcat(action, " while[i32]; ", next_statement),
+					"control_flow_target_arguments",
+					"cannot have arguments or indexing",
+					"[",
+					kind
+				);
+				check(
+					base::strConcat(action, " while ", next_statement),
+					"missing_control_flow_target_semicolon",
+					"after the control-flow target",
+					"",
+					kind
+				);
+			}
+		}
+	}
+
 	void diagnosticTests() {
 		using dia::testDiagnosticMessage;
 		std::stringstream ss;
@@ -557,6 +767,12 @@ class PSTErrorTests: public tester::TestSuite {
 		testDiagnosticMessage<pst::error::BlockStartError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::error::DuplicateSemicolon>(
 			ss, dia::SourcePosition::fakePosition()
+		);
+		testDiagnosticMessage<pst::error::MisplacedMutError>(
+			ss, dia::SourcePosition::fakePosition()
+		);
+		testDiagnosticMessage<pst::error::MutBeforeViewError>(
+			ss, dia::SourcePosition::fakePosition(), "ref"
 		);
 		testDiagnosticMessage<pst::BadStatementChoice<pst::Using>>(
 			ss, dia::SourcePosition::fakePosition()
@@ -568,6 +784,9 @@ class PSTErrorTests: public tester::TestSuite {
 		);
 		testDiagnosticMessage<pst::PatternBracketError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::ForBracketError>(ss, dia::SourcePosition::fakePosition());
+		testDiagnosticMessage<pst::TemplateNotDeclarationError>(
+			ss, dia::SourcePosition::fakePosition()
+		);
 		testDiagnosticMessage<pst::VariableNoTypeAndValueError>(
 			ss, dia::SourcePosition::fakePosition()
 		);
@@ -584,6 +803,9 @@ class PSTErrorTests: public tester::TestSuite {
 		testDiagnosticMessage<pst::NotACaseExpression>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::MatchCurlyBracketError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::OnlyPrefixError>(ss, dia::SourcePosition::fakePosition());
+		testDiagnosticMessage<pst::PrefixAfterBinaryOperatorError>(
+			ss, dia::SourcePosition::fakePosition(), "*", "-"
+		);
 		testDiagnosticMessage<pst::BadCharValueError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::MoreThanCharValueError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::BadChainExprError>(ss, dia::SourcePosition::fakePosition());
@@ -607,9 +829,23 @@ class PSTErrorTests: public tester::TestSuite {
 			ss, dia::SourcePosition::fakePosition()
 		);
 		testDiagnosticMessage<pst::AttrStarError>(ss, dia::SourcePosition::fakePosition());
-		testDiagnosticMessage<pst::EmptyExprError>(ss, dia::SourcePosition::fakePosition());
+		testDiagnosticMessage<pst::EmptyExprError>(
+			ss, dia::SourcePosition::fakePosition(), "DUMMY TOKEN"
+		);
 		testDiagnosticMessage<pst::BadSelectorError>(ss, dia::SourcePosition::fakePosition());
 		testDiagnosticMessage<pst::BadSpecifierCallError>(ss, dia::SourcePosition::fakePosition());
+		testDiagnosticMessage<pst::InvalidControlFlowTargetError>(
+			ss, dia::SourcePosition::fakePosition()
+		);
+		testDiagnosticMessage<pst::ControlFlowTargetArgumentsError>(
+			ss, dia::SourcePosition::fakePosition()
+		);
+		testDiagnosticMessage<pst::UnexpectedControlFlowTargetTokensError>(
+			ss, dia::SourcePosition::fakePosition()
+		);
+		testDiagnosticMessage<pst::MissingControlFlowTargetSemicolonError>(
+			ss, dia::SourcePosition::fakePosition()
+		);
 		testDiagnosticMessage<pst::InvalidExternContentWarning>(
 			ss, dia::SourcePosition::fakePosition()
 		);
@@ -619,6 +855,15 @@ class PSTErrorTests: public tester::TestSuite {
 		);
 		testDiagnosticMessage<pst::AssignmentOperatorFunNameError>(
 			ss, dia::SourcePosition::fakePosition(), std::string("+*=")
+		);
+		testDiagnosticMessage<pst::BracketOperatorOutsideClassError>(
+			ss, dia::SourcePosition::fakePosition(), std::string("()")
+		);
+		testDiagnosticMessage<pst::BracketOperatorNameNotEmptyError>(
+			ss, dia::SourcePosition::fakePosition()
+		);
+		testDiagnosticMessage<pst::error::BracketOperatorFixityError>(
+			ss, dia::SourcePosition::fakePosition()
 		);
 
 		testDiagnosticMessage<
@@ -659,7 +904,7 @@ class PSTErrorTests: public tester::TestSuite {
 		// Tests regarding the end of a fallback window.
 		{
 			auto parsed = pst::ParsedPST<>::fromContents(
-				"fun main() = {\n    var var = 10;\n}\n", pst::PSTType::Program
+				"fun main() = {\n    var\n}\n", pst::PSTType::Program
 			);
 			const std::string text = renderedDiagnostics(parsed.ref());
 
@@ -669,21 +914,16 @@ class PSTErrorTests: public tester::TestSuite {
 			);
 			assertTrue(
 				text.find("the end of the statement") != std::string::npos,
-				base::strConcat("`var var = 10;` should describe the boundary, got:\n", text)
+				base::strConcat("a trailing `var` should describe the boundary, got:\n", text)
 			);
 			assertTrue(
 				text.find("''") == std::string::npos,
 				base::strConcat("an empty quoted payload was printed, got:\n", text)
 			);
-			// The next token is real, so its diagnostic must keep its informative rendering.
+			// The caret must point at the boundary, not leak a later token.
 			assertTrue(
-				text.find("Operator '='") != std::string::npos,
-				base::strConcat("the second diagnostic lost its token text, got:\n", text)
-			);
-			// The caret must keep pointing at the offending token: line 2, column 9.
-			assertTrue(
-				text.find(":2:9") != std::string::npos,
-				base::strConcat("the caret moved away from the offending token, got:\n", text)
+				text.find(":3:1") != std::string::npos,
+				base::strConcat("the caret moved away from the boundary, got:\n", text)
 			);
 		}
 
@@ -845,6 +1085,7 @@ class PSTErrorTests: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(exampleTests);
+		TESTER_ADD_TEST(testActionTargetErrors);
 		TESTER_ADD_TEST(diagnosticTests);
 		TESTER_ADD_TEST(sentinelMessageTests);
 		TESTER_ADD_TEST(classWithoutNameTests);

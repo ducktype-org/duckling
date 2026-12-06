@@ -11,7 +11,7 @@
 
 #pragma once
 
-#include "../symbol_type.hpp"
+#include "../value_type.hpp"
 #include "coercion_mode.hpp"
 
 #include <cstdint>
@@ -41,7 +41,6 @@ namespace compiler::tsh::coercions {
 			return ReferenceCoercion{
 				.adjustment        = ReferenceAdjustment::Illegal,
 				.creates_new_value = false,
-				.points_to_source  = false,
 			};
 		}
 
@@ -51,14 +50,6 @@ namespace compiler::tsh::coercions {
 		 * @brief Whether this coercion a new value, which then has to be copied or moved out.
 		 */
 		bool creates_new_value;
-
-		/**
-		 * @brief Whether the resulting value points at the source's storage, so that writing
-		 * through the result writes to the original.
-		 *
-		 * @TODO: #1488 Make use of it.
-		 */
-		bool points_to_source;
 
 		[[nodiscard]]
 		bool isLegal() const noexcept {

@@ -13,7 +13,7 @@
 #include <helios/symbols/lang_primitives.hpp>
 #include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/tsh/queries/types.hpp>
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <helios_private/hout_creation/definition_generation/length_methods.hpp>
 #include <helios_private/hout_creation/shorthands/shorthands.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
@@ -32,7 +32,7 @@ namespace compiler::helios::defgen {
 		 */
 		SymID boxFreeSymFor(query::Context& ctx, const tsh::AbstractType pointee_type) {
 			return bakeLanguagePrimitiveWithTypes(
-				ctx, LanguagePrimitive::BoxFree, { tsh::SymbolType<>::withDefaultsMut(pointee_type) }
+				ctx, LanguagePrimitive::BoxFree, { tsh::ValueType<>::direct(pointee_type) }
 			);
 		}
 	}
@@ -45,7 +45,7 @@ namespace compiler::helios::defgen {
 		});
 	}
 
-	base::Optional<SymID> destructSymForSymbolType(query::Context& ctx, tsh::SymbolType<> type) {
+	base::Optional<SymID> destructSymForValueType(query::Context& ctx, tsh::ValueType<> type) {
 		if (type.isTriviallyDestructible(ctx)) return {};
 		// A `box T` is released by the `boxFree` primitive of `core.containers`, which destroys
 		// the pointee and frees the storage. It takes a `ptr T`, which is what a box is
@@ -71,7 +71,7 @@ namespace compiler::helios::defgen {
 		void appendDestruction(
 			query::Context& ctx, std::vector<Box<code::Stmt>>& body, Box<code::Expr> location
 		) {
-			const tsh::SymbolType<> type = location->expression_type.getSymbolType();
+			const tsh::ValueType<> type = location->expression_type.getValueType();
 
 			if (type.isTriviallyDestructible(ctx)) return;
 
@@ -80,10 +80,10 @@ namespace compiler::helios::defgen {
 			// A `box T` owns its pointee and its heap storage. `boxFree` destroys the pointee and
 			// then frees the memory, so the box itself is all it needs.
 			if (type.getRefKind() == tsh::ReferenceKind::Box) {
-				const auto pointee_type = tsh::SymbolType<>::withDefaultsMut(type.getType());
-				const auto storage_type = tsh::SymbolType<>::withDefaultsMut(
-					ctx.query<tsh::QueryPointerType>({ pointee_type })
-				);
+				const auto pointee_type = tsh::ValueType<>::direct(type.getType());
+				const auto storage_type = tsh::ValueType<>::direct(ctx.query<tsh::QueryPointerType>(
+					{ .pointee = pointee_type, .access = tsh::ViewAccess::ReadWrite }
+				));
 
 				body.emplace_back(s.expr(s.call(
 					s.ident(boxFreeSymFor(ctx, type.getType())),
@@ -173,14 +173,13 @@ namespace compiler::helios::defgen {
 			for (usize i = 0; i < alternatives.size(); i++) {
 				if (alternatives[i].isTriviallyDestructible(ctx)) continue;
 
-				const auto payload_type
-					= alternatives[i].toRef().withMutability(tsh::Mutability::Mutable);
+				const auto payload_type = alternatives[i].toRef(tsh::ViewAccess::ReadWrite);
 
 				const SymID payload_sym = ctx.query<QueryGeneratedSymbol>({
 					.name                  = base::StrID(base::strConcat("__alternative_", i)),
 					.generated_symbol_data = Variable{ .function_symbol = dtor_sym,
 				                                       .variable_index  = i,
-				                                       .type            = payload_type },
+				                                       .type = tsh::SymbolType::var(payload_type) },
 				});
 
 				// The binding already is the reference the destructor wants. Going through
@@ -190,7 +189,7 @@ namespace compiler::helios::defgen {
 				// A `box T` alternative stores the box itself, so the binding holds that box and
 				// the box destructor - which takes it as a `ref T` - is the one to call.
 				const SymID alternative_dtor
-					= destructSymForSymbolType(ctx, alternatives[i]).value();
+					= destructSymForValueType(ctx, alternatives[i]).value();
 
 				cases.emplace_back(Shorthand::matchCase(
 					i,
@@ -223,12 +222,13 @@ namespace compiler::helios::defgen {
 
 			const auto i64_abs_type
 				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
-			const auto i64_type = tsh::SymbolType<>::withDefaultsMut(i64_abs_type);
+			const auto i64_type = tsh::ValueType<>::direct(i64_abs_type);
 
 			const SymID i_sym    = ctx.query<QueryGeneratedSymbol>({
-				   .name = base::StrID("__i"),
-				   .generated_symbol_data
-                = Variable{ .function_symbol = dtor_sym, .variable_index = 0, .type = i64_type },
+				   .name                  = base::StrID("__i"),
+				   .generated_symbol_data = Variable{ .function_symbol = dtor_sym,
+			                                          .variable_index  = 0,
+			                                          .type = tsh::SymbolType::var(i64_type) },
             });
 			auto        zero_val = numeric_value::NumericValue::createOfType(i64_abs_type)
 			                    .expect("i64 creation failed");

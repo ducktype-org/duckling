@@ -8,6 +8,8 @@
 
 #include "exceptions.hpp"
 
+#include <cctype>
+
 /**
  * Basic helper functions.
  */
@@ -40,73 +42,70 @@ namespace {
 	std::vector<std::string> fromDirectString(const std::string& args) {
 		std::vector<std::string> result;
 		std::string              current_arg;
-		bool                     in_quotes = false;
+		bool                     in_quotes        = false;
+		bool                     argument_started = false;
 		for (char c: args) {
 			if (c == '"') {
-				in_quotes = !in_quotes;
-			} else if (std::isspace(c) && not in_quotes) {
-				if (!current_arg.empty()) {
+				argument_started = argument_started || in_quotes;
+				in_quotes        = !in_quotes;
+			} else if (std::isspace(static_cast<unsigned char>(c)) && not in_quotes) {
+				if (argument_started) {
 					result.push_back(current_arg);
 					current_arg.clear();
+					argument_started = false;
 				}
 			} else {
 				current_arg += c;
+				argument_started = true;
 			}
 		}
-		if (!current_arg.empty()) result.push_back(current_arg);
+		if (argument_started) result.push_back(current_arg);
 		return result;
-	}
-
-	std::string withQuotes(std::string str) {
-		if (str.find(' ') != std::string::npos)
-			return "\"" + str + "\"";
-		else
-			return str;
-	}
-
-	/**
-	 * @brief Get the merged view of the arguments. Used for error messages.
-	 */
-	std::string mergedArguments(const std::vector<std::string>& words) {
-		std::string args;
-		for (usize i = 0; i < words.size(); ++i) {
-			args += withQuotes(words[i]);
-			if (i + 1 < words.size()) args += ' ';
-		}
-		return args;
-	}
-
-	usize calculatePositionInMerged(
-		const std::vector<std::string>& words, usize word_index, usize inside_word_position
-	) {
-		if (word_index >= words.size()) return mergedArguments(words).size() - 1;
-
-		usize position = 0;
-		for (usize i = 0; i < word_index; ++i)
-			position += withQuotes(words[i]).size() + 1;  // +1 for the space between arguments
-		// If the last word has quotes, we add 1 for the opening quote
-		position += withQuotes(words[word_index]).size() - (words[word_index].size()) / 2;
-		position += inside_word_position;
-
-		return position;
 	}
 }
 
 namespace clah {
 	ParsingState::ParsingState(const std::string& args):
 		  words(fromDirectString(args)),
-		  merged_view(mergedArguments(words)),
+		  merged_view(buildMergedView(words)),
 		  result("", args) {}
 
-	ParsingState::ParsingState(usize argc, const char* const* argv) {
-		words       = fromArgcv(argc, argv);
-		merged_view = mergedArguments(words);
-
+	ParsingState::ParsingState(usize argc, const char* const* argv):
+		  words(fromArgcv(argc, argv)),
+		  merged_view(buildMergedView(words)) {
 		// Check if program is invoked using "./" or by name.
 		std::string program_name = argv[0];
 		if (program_name.starts_with("./")) program_name = program_name.substr(2);
 
-		result = clah::ParsingResult(program_name, merged_view);
+		result = clah::ParsingResult(program_name, merged_view.text);
+	}
+
+	ParsingState::MergedView ParsingState::buildMergedView(const std::vector<std::string>& arguments
+	) {
+		MergedView view;
+		view.offsets.reserve(arguments.size());
+		for (const auto& word: arguments) {
+			if (!view.offsets.empty()) view.text += ' ';
+
+			const usize begin  = view.text.size();
+			const bool  quoted = word.empty() || word.contains(' ');
+			if (quoted) view.text += '"';
+			view.offsets.push_back({ .begin = begin, .content_begin = view.text.size() });
+			view.text += word;
+			if (quoted) view.text += '"';
+		}
+		return view;
+	}
+
+	usize ParsingState::currentArgumentStart() const {
+		return isEnd() ? merged_view.text.size() : merged_view.offsets.at(current_word).begin;
+	}
+
+	const std::string& ParsingState::getMergedView() const { return merged_view.text; }
+
+	usize ParsingState::currentPositionInMerged() const {
+		if (isEnd()) return merged_view.text.empty() ? 0 : merged_view.text.size() - 1;
+		return merged_view.offsets.at(current_word).content_begin + inside_word_position;
 	}
 
 	void ParsingState::parsePositional(const clah::ValueParser& parser) {
@@ -120,67 +119,90 @@ namespace clah {
 	}
 
 	void ParsingState::parseParameter(const std::vector<clah::Parameter>& params) {
-		auto [param_name, name_type] = parseName();
-		if (name_type == NameType::EmptyName)
-			throw clah::exceptions::ExpectedParameterIdentifier(position_in_merged, merged_view);
-
-		if (name_type == NameType::LongName) {
-			if (!findParameterAndParse(params, param_name, name_type))
-				throw clah::exceptions::InvalidParameterName(param_name);
-		} else {
-			for (char c: param_name)
-				if (!findParameterAndParse(params, { c }, name_type))
-					throw clah::exceptions::InvalidParameterName(param_name);
-		}
-	}
-
-	bool ParsingState::isEnd() const {
-		bool is_inside
-			= current_word < words.size() && inside_word_position < words[current_word].size();
-		return not is_inside;
-	}
-
-	std::pair<std::string, NameType> ParsingState::parseName() {
-		CORE_ASSERT(frontChar() == '-', "parseName expected '-'");
+		CORE_ASSERT(frontChar() == '-', "parseParameter expected '-'");
 		usize hyphen_count = advanceUntilInWord([](char c) { return c != '-'; });
-		if (isEnd()) {
+		if (not hasFrontChar()) {
 			// We reached the end of arguments while parsing the name, which means that there is no
 			// name after dashes, which is invalid.
-			throw clah::exceptions::ExpectedParameterIdentifier(position_in_merged, merged_view);
+			throw clah::exceptions::ExpectedParameterIdentifier(
+				currentPositionInMerged(), merged_view.text
+			);
 		}
 
-		std::string name       = frontWord();
-		usize       name_count = advanceUntilInWord([](char c) { return c == '='; });
-		name                   = name.substr(0, name_count);
-
-		if (not isEnd() && frontChar() == '=') advanceChar();
-
-		if (name.empty()) return { "", NameType::EmptyName };
-		return { name, hyphen_count == 1 ? NameType::ShortName : NameType::LongName };
+		if (hyphen_count == 1)
+			parseShortParameters(params);
+		else
+			parseLongParameter(params);
 	}
 
-	bool ParsingState::findParameterAndParse(
+	void ParsingState::parseLongParameter(const std::vector<clah::Parameter>& params) {
+		std::string name       = frontWord();
+		usize       name_count = advanceUntilInWord([](char c) { return c == '='; });
+		name.resize(name_count);
+
+		if (hasFrontChar() && frontChar() == '=') advanceChar();
+
+		if (name.empty())
+			throw clah::exceptions::ExpectedParameterIdentifier(
+				currentPositionInMerged(), merged_view.text
+			);
+
+		const auto parameter = findParameter(params, name, NameType::LongName);
+		if (!parameter) throw clah::exceptions::InvalidParameterName(name);
+		parseWithParameter(*parameter.value(), name);
+	}
+
+	void ParsingState::parseShortParameters(const std::vector<clah::Parameter>& params) {
+		const usize group_word = current_word;
+		while (hasFrontChar() && current_word == group_word) {
+			const std::string name(1, frontChar());
+			if (name == "=")
+				throw exceptions::ExpectedParameterIdentifier(
+					currentPositionInMerged(), merged_view.text
+				);
+
+			const auto maybe_parameter = findParameter(params, name, NameType::ShortName);
+			if (!maybe_parameter) throw clah::exceptions::InvalidParameterName(name);
+			const CRef<clah::Parameter> parameter = maybe_parameter.value();
+			advanceChar();
+
+			if (parameter->getValueParser() == nullptr) {
+				parseWithParameter(*parameter, name);
+				if (result.isFlag(HELP_LONG_NAME.data())) return;
+				continue;
+			}
+
+			// A value parameter ends the group: its value is the rest of the word (`-O3`, `-O=3`)
+			// or, when the word ends right after the name, the next word (`-O 3`).
+			if (hasFrontChar() && frontChar() == '=') advanceChar();
+			parseWithParameter(*parameter, name);
+			return;
+		}
+	}
+
+	bool ParsingState::isEnd() const { return current_word >= words.size(); }
+
+	bool ParsingState::hasFrontChar() const {
+		return not isEnd() && inside_word_position < words.at(current_word).size();
+	}
+
+	base::Optional<CRef<clah::Parameter>> ParsingState::findParameter(
 		const std::vector<clah::Parameter>& parameters,
 		const std::string&                  param_name,
 		NameType                            name_type
 	) {
-		for (auto& parameter: parameters) {
-			bool found_parameter = false;
+		for (const auto& parameter: parameters) {
 			if (name_type == NameType::LongName) {
 				if_opt_some(parameter.getLongName(), name) {
-					if (name == param_name.c_str()) found_parameter = true;
+					if (name == param_name.c_str()) return &parameter;
 				}
 			} else {
 				if_opt_some(parameter.getShortName(), name) {
-					if (name == param_name[0]) found_parameter = true;
+					if (name == param_name[0]) return &parameter;
 				}
 			}
-			if (found_parameter) {
-				parseWithParameter(parameter, param_name);
-				return true;
-			}
 		}
-		return false;
+		return {};
 	}
 
 	void ParsingState::parseWithParameter(const clah::Parameter& parameter, const std::string& name) {
@@ -210,25 +232,18 @@ namespace clah {
 
 	void ParsingState::advanceChar() {
 		inside_word_position++;
-		if (inside_word_position >= words[current_word].size()) {
-			current_word++;
-			inside_word_position = 0;
-		}
-
-		position_in_merged = calculatePositionInMerged(words, current_word, inside_word_position);
+		if (inside_word_position >= words.at(current_word).size()) advanceWord();
 	}
 
 	void ParsingState::advanceWord() {
 		current_word++;
 		inside_word_position = 0;
-
-		position_in_merged = calculatePositionInMerged(words, current_word, inside_word_position);
 	}
 
 	char ParsingState::frontChar() const {
-		if (isEnd()) {
+		if (not hasFrontChar()) {
 			throw exceptions::ClahException(
-				"Parser error: frontChar() called with no more arguments"
+				"Parser error: frontChar() called with no character available"
 			);
 		}
 		return words[current_word][inside_word_position];

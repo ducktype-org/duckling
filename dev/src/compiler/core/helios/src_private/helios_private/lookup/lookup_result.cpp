@@ -49,7 +49,7 @@ namespace compiler::helios {
 				return query::Failed();
 			}
 
-			if (expr->expression_type.getSymbolType().getRefKind() != tsh::ReferenceKind::Direct)
+			if (expr->expression_type.getValueType().getRefKind() != tsh::ReferenceKind::Direct)
 				expr = makeBox<code::DerefExpr>(ctx, origin.generatedFrom(), std::move(expr));
 			expr = makeBox<code::AccessExpr>(ctx, origin, std::move(expr), field);
 		}

@@ -17,7 +17,7 @@
 #include <helios/scope_id.hpp>
 #include <helios/symbols/attributes.hpp>
 #include <helios/symbols/symbol_kind.hpp>
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/value_type.hpp>
 
 #include <base/collections/hashmap.hpp>
 #include <base/pointers/ref.hpp>
@@ -59,7 +59,7 @@ namespace compiler::helios {
 
 		SymID(const CRef<SymbolData> ref): ref(ref) {}
 		friend struct GetSymRef_Functor;
-		friend struct ImplementationOf_QuerySymbolOfSTMT;
+		friend struct ImplementationOf_QuerySymbolFromPST;
 		friend struct defgen::ImplementationOf_QueryGeneratedSymbol;
 		friend struct ImplementationOf_QueryClassSymbolData;
 	};
@@ -155,12 +155,14 @@ namespace compiler::helios {
 	 * be inserted into every module, or we should keep the definition to
 	 * the module where the definition is located.
 	 * This also translates to LLVM weak/strong linkage.
+	 * Symbols declared inside template instances and the builtins implemented in HOUT are
+	 * replicated.
 	 */
 	enum class EmissionPolicy {
 		OwnerOnly,
 		Replicated,
 	};
-	EmissionPolicy emissionPolicy(query::Context& ctx, SymID id);
+	EmissionPolicy emissionPolicy(SymID id);
 
 	/**
 	 * @brief Whether the symbol can be called

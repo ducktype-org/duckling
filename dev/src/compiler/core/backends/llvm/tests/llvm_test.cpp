@@ -128,9 +128,9 @@ entry:
 
 		base::Optional<backend_llvm::Module> llvm_module_opt;
 
+		auto module = frontend::createModuleTreeWithRandomPackageID(fs::File(path(module_path)));
+
 		query::utils::withContextDo([&](query::Context& ctx) {
-			auto module
-				= frontend::createModuleTreeWithRandomPackageID(fs::File(path(module_path)));
 			auto& module_hout = ctx.query<helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			auto mir_result = mir::lowerToMIRUnit(ctx, &module_hout).valueOrPanic();
@@ -554,8 +554,8 @@ entry:
 			"Expected 'fcmp oeq' for f64 =="
 		);
 		assertTrue(
-			std::regex_search(ir, std::regex{ R"(fcmp\s+one\s+double)" }),
-			"Expected 'fcmp one' for f64 !="
+			std::regex_search(ir, std::regex{ R"(fcmp\s+une\s+double)" }),
+			"Expected 'fcmp une' for f64 !=, true when an operand is NaN"
 		);
 	}
 

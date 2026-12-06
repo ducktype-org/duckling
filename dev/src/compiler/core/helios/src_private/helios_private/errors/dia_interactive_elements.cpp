@@ -13,7 +13,6 @@
 #include <frontend/pst_parser/elements/hierarchy/expressions/identifier_literal.hpp>
 #include <frontend/pst_parser/elements/hierarchy/lists/selector_list.hpp>
 #include <helios_private/scopes/scopes.hpp>
-#include <helios_private/symbols/pst_symbol_data.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 
 #include <base/collections/hashmap.hpp>
@@ -75,17 +74,17 @@ namespace compiler::helios {
 	}
 
 	InteractiveType::InteractiveType(
-		[[maybe_unused]] query::Context&              ctx,
-		tsh::SymbolType<>                             symbol_type,
+		query::Context&                               ctx,
+		tsh::ValueType<>                              value_type,
 		base::Optional<pst::Access<pst::LangElement>> pst_expr
 	):
-		  symbol_type(symbol_type),
+		  value_type(value_type),
 		  pst_expr(std::move(pst_expr)) {
 		if (pst_expr.has_value()) {
 			this->displayed_name = pst_expr.value()->getSourcePosition().illegalAccess().content(
 			);  // Here we should use illegalAccess, maybe serialize the PST
 		} else
-			this->displayed_name = symbol_type.toString();
+			this->displayed_name = value_type.sourceTypeName(ctx);
 	}
 
 	Box<dia_args::Component> InteractiveType::getValue(MessageBase& msg) {

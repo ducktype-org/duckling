@@ -77,16 +77,20 @@ namespace compiler::helios::test_utils {
 		return query::entryPoint<QueryConstValueOf>(getChain(chain, scope).back()).valueOrThrow();
 	}
 
-	tsh::SymbolType<> getSymbolTypeOf(const std::string_view chain, ScopeID scope) {
+	tsh::SymbolType getSymbolTypeOf(const std::string_view chain, ScopeID scope) {
 		return query::entryPoint<QueryTypeOfSymbol>(getChain(chain, scope).back())->valueOrThrow();
 	}
 
-	tsh::AbstractType getTypeOf(const std::string_view chain, ScopeID scope) {
-		return getSymbolTypeOf(chain, scope).getType();
+	tsh::ValueType<> getValueTypeOf(const std::string_view chain, ScopeID scope) {
+		return getSymbolTypeOf(chain, scope).getValueType();
 	}
 
-	tsh::SymbolType<> getTypeFromDefinition(const std::string_view chain, ScopeID scope) {
-		return tsh::SymbolType<>::withDefaultsMut(
+	tsh::AbstractType getTypeOf(const std::string_view chain, ScopeID scope) {
+		return getValueTypeOf(chain, scope).getType();
+	}
+
+	tsh::ValueType<> getTypeFromDefinition(const std::string_view chain, ScopeID scope) {
+		return tsh::ValueType<>::direct(
 			query::entryPoint<tsh::QueryClassType>(getChain(chain, scope).back())
 		);
 	}

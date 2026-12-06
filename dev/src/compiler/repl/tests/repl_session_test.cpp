@@ -4,7 +4,6 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-#include <driver/repl_utils/repl_split_helpers.hpp>
 #include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
@@ -290,7 +289,7 @@ namespace compiler::repl {
 				"/symbols should list `using ... as` declarations"
 			);
 			assertTrue(
-				output.find("[history #3] const symbol_const : imm i64") != std::string::npos,
+				output.find("[history #3] const symbol_const : i64") != std::string::npos,
 				"/symbols should list const declarations with their type"
 			);
 			assertTrue(

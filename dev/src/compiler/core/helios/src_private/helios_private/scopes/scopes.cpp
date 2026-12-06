@@ -19,6 +19,7 @@
 #include <frontend/pst_parser/elements/hierarchy/statements/specifier_block.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/using.hpp>
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
+#include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios_private/hout_creation/desugaring/for.hpp>
 #include <helios_private/hout_creation/desugaring/match.hpp>
@@ -46,8 +47,6 @@
 #include <query_framework/utils/simple_keys.hpp>
 #include <string_id/string_id.hpp>
 
-#include <algorithm>
-#include <iterator>
 #include <variant>
 
 namespace compiler::helios {
@@ -113,6 +112,7 @@ namespace compiler::helios {
 		case pst::ElementKind::ClassField:
 		case pst::ElementKind::CallArgument:
 		case pst::ElementKind::Attribute:
+		case pst::ElementKind::ForIteration:
 			// this is transparent, since we don't need this scope:
 			return ElementScopeKind::Transparent;
 
@@ -139,6 +139,7 @@ namespace compiler::helios {
 		case pst::ElementKind::FlowPattern:
 		case pst::ElementKind::BindingPattern:
 		case pst::ElementKind::WildcardPattern:
+		case pst::ElementKind::ValuePattern:
 			return ElementScopeKind::Transparent;
 
 		case pst::ElementKind::ClassConstructor:
@@ -343,7 +344,7 @@ namespace compiler::helios {
 				switch (stmt->isDeclaration()) {
 				case pst::DeclKind::Symbol: {
 					// @TODO: #1753 Maybe we should skip the symbol if compiling the symbol failed.
-					auto sym_id = ctx.query<QuerySymbolOfSTMT>(stmt).valueOrThrow();
+					auto sym_id = ctx.query<QuerySymbolFromPST>(stmt).valueOrThrow();
 					symbols.emplace_back(sym_id);
 					break;
 				}
@@ -360,12 +361,12 @@ namespace compiler::helios {
 					} else if (auto using_opt = stmt.template dynamicCast<pst::Using>()) {
 						// Using has DeclType::Transparent if it ends in .*
 						// This is currently handled the same way as DeclType::Symbol.
-						auto sym_id = ctx.query<QuerySymbolOfSTMT>(stmt).valueOrThrow();
+						auto sym_id = ctx.query<QuerySymbolFromPST>(stmt).valueOrThrow();
 						symbols.emplace_back(sym_id);
 					} else if (auto import_opt = stmt.template dynamicCast<pst::Import>()) {
 						// Import has DeclType::Transparent as it can intrude many different
 						// symbols. This is currently handled the same way as DeclType::Symbol.
-						auto sym_id = ctx.query<QuerySymbolOfSTMT>(stmt).valueOrThrow();
+						auto sym_id = ctx.query<QuerySymbolFromPST>(stmt).valueOrThrow();
 						symbols.emplace_back(sym_id);
 					} else {
 						CORE_PANIC(
@@ -412,7 +413,7 @@ namespace compiler::helios {
 
 				std::vector<SymID> out;
 				for (auto params: *fun->getParams().unlock(ctx))
-					out.emplace_back(ctx.query<QuerySymbolOfSTMT>(params).valueOrThrow());
+					out.emplace_back(ctx.query<QuerySymbolFromPST>(params).valueOrThrow());
 
 				output(std::move(out));
 			}
@@ -420,7 +421,7 @@ namespace compiler::helios {
 			void visitFunDecl(pst::Access<pst::FunDecl> fun_decl) override {
 				std::vector<SymID> out;
 				for (auto param: *fun_decl->getParams().unlock(ctx))
-					out.emplace_back(ctx.query<QuerySymbolOfSTMT>(param).valueOrThrow());
+					out.emplace_back(ctx.query<QuerySymbolFromPST>(param).valueOrThrow());
 				output(std::move(out));
 			}
 
@@ -429,15 +430,9 @@ namespace compiler::helios {
 
 				std::vector<SymID> out;
 				for (auto params: *meth->getParams().unlock(ctx))
-					out.emplace_back(ctx.query<QuerySymbolOfSTMT>(params).valueOrThrow());
+					out.emplace_back(ctx.query<QuerySymbolFromPST>(params).valueOrThrow());
 
-				out.emplace_back(ctx.query<defgen::QueryGeneratedSymbol>({
-					.name = base::StrID("self"),
-					.generated_symbol_data
-					= defgen::SelfParameter{ .method_symbol
-				                             = ctx.query<QuerySymbolOfSTMT>(meth).valueOrThrow(),
-				                             .scope = key },
-				}));
+				if (auto self = querySelfParameterOf(ctx, meth)) out.emplace_back(*self);
 
 				output(std::move(out));
 			}
@@ -446,13 +441,7 @@ namespace compiler::helios {
 				// Scope of "T.destroy →()← = {}". A destructor has no parameters, only an
 				// implicit `self`.
 				std::vector<SymID> out;
-				out.emplace_back(ctx.query<defgen::QueryGeneratedSymbol>({
-					.name = base::StrID("self"),
-					.generated_symbol_data
-					= defgen::SelfParameter{ .method_symbol
-				                             = ctx.query<QuerySymbolOfSTMT>(dtor).valueOrThrow(),
-				                             .scope = key },
-				}));
+				out.emplace_back(querySelfParameterOf(ctx, dtor));
 
 				output(std::move(out));
 			}
@@ -473,7 +462,7 @@ namespace compiler::helios {
 				// Scope of "T.copy →(other)← = {}".
 				std::vector<SymID> out;
 				for (auto params: *cctor->getParams().unlock(ctx))
-					out.emplace_back(ctx.query<QuerySymbolOfSTMT>(params).valueOrThrow());
+					out.emplace_back(ctx.query<QuerySymbolFromPST>(params).valueOrThrow());
 
 				output(std::move(out));
 			}
@@ -539,7 +528,10 @@ namespace compiler::helios {
 
 						for (const auto& param: postponed_data->template_arguments_symbols)
 							out.emplace_back(param);
-						out.emplace_back(postponed_data->baked_symbol);
+						out.emplace_back(
+							ctx.query<QuerySymbolFromPST>(template_stmt->getInnerStatement())
+								.valueOrThrow()
+						);
 					}
 					variant_default {
 						CORE_PANIC(
@@ -579,7 +571,7 @@ namespace compiler::helios {
 				if (auto binding
 				    = flow->getPattern().unlock(ctx).dynamicCast<pst::BindingPattern>()) {
 					out.emplace_back(
-						ctx.query<QuerySymbolOfSTMT>({ binding.value()->getName() }).valueOrThrow()
+						ctx.query<QuerySymbolFromPST>({ binding.value() }).valueOrThrow()
 					);
 				}
 				return out;
@@ -622,7 +614,7 @@ namespace compiler::helios {
 					CORE_ASSERT(
 						scope(sym) == key,
 						base::strConcat(
-							"Scope mismatch in QuerySymbolsInScope and QuerySymbolOfSTMT\n",
+							"Scope mismatch in QuerySymbolsInScope and QuerySymbolFromPST\n",
 							" for symbol: ",
 							name(sym),
 							"\n\n"
@@ -655,12 +647,42 @@ namespace compiler::helios {
 
 	namespace {
 		/**
-		 * @brief A module implicitly imported (as if by `import <package>.<path>.*;`) into every
+		 * @brief The generated `self` of the function `function_symbol`, which lives in the
+		 * primary scope of `function`.
+		 */
+		SymID querySelfSymbol(
+			query::Context& ctx, pst::GenericPSTQueryKey<> function, SymID function_symbol
+		) {
+			return ctx.query<defgen::QueryGeneratedSymbol>({
+				.name                  = base::StrID("self"),
+				.generated_symbol_data = defgen::SelfParameter{
+					.method_symbol = function_symbol,
+					.scope         = ctx.query<QueryPrimaryCodeScopeFor>(function),
+				},
+			});
+		}
+	}
+
+	base::Optional<SymID> querySelfParameterOf(query::Context& ctx, pst::Access<pst::Method> meth) {
+		const SymID method_symbol = ctx.query<QuerySymbolFromPST>(meth).valueOrThrow();
+		if (getClassMemberSpecifiers(ctx, method_symbol).is_static) return std::nullopt;
+		return querySelfSymbol(ctx, meth, method_symbol);
+	}
+
+	SymID querySelfParameterOf(query::Context& ctx, pst::Access<pst::Destructor> destructor) {
+		return querySelfSymbol(
+			ctx, destructor, ctx.query<QuerySymbolFromPST>(destructor).valueOrThrow()
+		);
+	}
+
+	namespace {
+		/**
+		 * @brief A module implicitly imported (as if by `import <package_id>.<path>.*;`) into every
 		 * module. Re-exports are not supported yet, so the prelude is emulated by importing the
 		 * original source modules directly rather than through a dedicated `prelude` module.
 		 */
 		struct PreludeImport final {
-			base::StrID              package;
+			base::StrID              package_id;
 			std::vector<base::StrID> path;
 		};
 
@@ -669,10 +691,10 @@ namespace compiler::helios {
 		 */
 		const std::vector<PreludeImport>& preludeImports() {
 			static const std::vector<PreludeImport> imports{
-				{ .package = base::StrID("core"), .path = { base::StrID("builtins") } },
-				{ .package = base::StrID("core"), .path = { base::StrID("containers") } },
-				{ .package = base::StrID("core"), .path = { base::StrID("prints") } },
-				{ .package = base::StrID("core"), .path = { base::StrID("optional") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("builtins") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("containers") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("prints") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("optional") } },
 			};
 			return imports;
 		}
@@ -685,7 +707,12 @@ namespace compiler::helios {
 		auto current_module_id = module(scope);
 		if (not ctx.query<frontend::QueryIsReplModule>(current_module_id)) return {};
 
-		auto repl_parent_opt = ctx.query<frontend::QueryReplModuleParent>(current_module_id);
+		// The previous REPL statement is the parent module. The chain starts at a module whose
+		// parent is missing or is not a REPL module (e.g. the script that started the chain).
+		auto repl_parent_opt = ctx.query<frontend::QueryParentModule>(current_module_id);
+		if (repl_parent_opt.has_value()
+		    and not ctx.query<frontend::QueryIsReplModule>(repl_parent_opt.value()))
+			repl_parent_opt = {};
 
 		CORE_DEV_LOG(
 			REPL,
@@ -705,7 +732,7 @@ namespace compiler::helios {
 			std::vector<ScopeID> scopes;
 			for (const auto& prelude_import: preludeImports()) {
 				auto module_opt = frontend::getModuleByAbsolutePath(
-					ctx, prelude_import.package, prelude_import.path
+					ctx, prelude_import.package_id, prelude_import.path
 				);
 				if (module_opt.empty()) continue;
 				scopes.push_back(queryRootScopeOfMainModuleFile(ctx, module_opt.value()));

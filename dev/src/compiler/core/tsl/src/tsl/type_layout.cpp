@@ -38,18 +38,105 @@ using base::bytes2bits;
 namespace compiler::tsl {
 	namespace {
 		/**
-		 * @brief Get a vector of TypeLayouts for a vector of SymbolType.
-		 * @param types The input SymbolType vector.
+		 * @brief The type @p type with every view in it read-only. Removes the view access of refs,
+		 * pointers and slices, also inside tuples, variants, optionals, static arrays and function
+		 * types.
+		 *
+		 * @note The ViewAccess does not change the layout of the value. If not for that a `slice
+		 * mut T` and a `slice T` would be different structs (because of different mangled names) in
+		 * LLVM and DVM and would fail the LLVM and DVM type check. The same holds for a tuple, a
+		 * variant or an array holding a view, like `(ptr mut i64, i64)` seen as `(ptr i64, i64)`.
+		 * @note Functions are still mangled with the mutability in consideration. This
+		 * normalization is only used for creating layouts.
+		 */
+		tsh::ValueType<> removeViewAccess(query::Context& ctx, const tsh::ValueType<>& type) {
+			using namespace tsh;
+			const auto strip = [&](const ValueType<>& part) { return removeViewAccess(ctx, part); };
+			const auto strip_all = [&](const std::vector<ValueType<>>& parts) {
+				std::vector<ValueType<>> stripped;
+				stripped.reserve(parts.size());
+				for (const auto& part: parts) stripped.push_back(strip(part));
+				return stripped;
+			};
+			constexpr auto READ_ONLY = ViewAccess::ReadOnly;
+
+			const AbstractType abstract_type = [&]() -> AbstractType {
+				const AbstractType of = type.getType();
+				switch (of.getKind()) {
+				case Kind::RawPointer:
+					return getRawPointerType(READ_ONLY);
+				case Kind::Pointer:
+					return ctx.query<QueryPointerType>(
+						{ .pointee = strip(of.as<PointerAbstractType>().getPointee()),
+					      .access  = READ_ONLY }
+					);
+				case Kind::ManyPointer:
+					return ctx.query<QueryManyPointerType>({
+						.pointee = strip(of.as<ManyPointerAbstractType>().getPointee()),
+						.access  = READ_ONLY,
+					});
+				case Kind::CPointer:
+					return ctx.query<QueryCPointerType>({
+						.pointee = strip(of.as<CPointerAbstractType>().getPointee()),
+						.access  = READ_ONLY,
+					});
+				case Kind::Slice:
+					return ctx.query<QuerySliceType>({
+						.pointee = strip(of.as<SliceAbstractType>().getElementType()),
+						.access  = READ_ONLY,
+					});
+				case Kind::StaticArray: {
+					const auto array = of.as<StaticArrayAbstractType>();
+					return ctx.query<QueryStaticArrayType>(
+						{ .element_type = strip(array.getElementType()), .size = array.getSize() }
+					);
+				}
+				case Kind::Tuple:
+					return ctx.query<QueryTupleType>(
+						{ .components = strip_all(of.as<TupleAbstractType>().getComponents()) }
+					);
+				case Kind::Variant: {
+					const auto variant = of.as<VariantAbstractType>();
+					if (variant.representsOptionalType())
+						return ctx.query<QueryOptionalType>(
+							{ .value_type = strip(variant.getOptionalValueType()) }
+						);
+					return ctx.query<QueryVariantType>(
+						{ .underlying_types = strip_all(variant.getUnderlyingTypes()) }
+					);
+				}
+				case Kind::Function: {
+					const auto function = of.as<FunctionAbstractType>();
+					return ctx.query<QueryFunctionType>({
+						.parameter_types = strip_all(function.getParameterTypes()),
+						.result_type     = strip(function.getResultType()),
+						.pure            = function.isPure(),
+						.kind            = function.getFunctionKind(),
+					});
+				}
+				default:
+					return of;
+				}
+			}();
+
+			if (type.getRefKind() == ReferenceKind::Ref)
+				return ValueType<>::ref(abstract_type, READ_ONLY);
+			return type.withType(abstract_type);
+		}
+
+		/**
+		 * @brief Get a vector of TypeLayouts for a vector of ValueTypes.
+		 * @param types The input ValueType vector.
 		 * @param ctx The query context.
 		 * @return The output TypeLayout vector.
 		 */
 		std::vector<CRef<TypeLayout>> getLayoutVector(
-			const std::vector<tsh::SymbolType<>>& types, query::Context& ctx
+			const std::vector<tsh::ValueType<>>& types, query::Context& ctx
 		) {
 			std::vector<CRef<TypeLayout>> layouts;
 			layouts.reserve(types.size());
 			for (const auto& type: types)
-				layouts.emplace_back(&ctx.query<QuerySymbolTypeLayout>(type)->valueOrThrow());
+				layouts.emplace_back(&ctx.query<QueryValueTypeLayout>(type)->valueOrThrow());
 			return layouts;
 		}
 
@@ -70,7 +157,7 @@ namespace compiler::tsl {
 		 * @param ctx The Query Context necessary to deduce composite type sizes.
 		 * @return The maximum size of a type in the vector.
 		 */
-		Bits maxTypeSizeInVector(const std::vector<tsh::SymbolType<>>& types, query::Context& ctx) {
+		Bits maxTypeSizeInVector(const std::vector<tsh::ValueType<>>& types, query::Context& ctx) {
 			return maxTypeLayoutSizeInVector(getLayoutVector(types, ctx));
 		}
 
@@ -346,37 +433,49 @@ namespace compiler::tsl {
 	}
 
 	TypeLayoutABC::TypeLayoutABC(
-		const Bits size, const tsh::SymbolType<> source_type, query::Context& ctx
+		const Bits size, const tsh::ValueType<> source_type, query::Context& ctx
 	):
 		  size(size),
 		  alignment(computeDefaultAlignment(size)),
 		  source_type(source_type),
-		  mangled_name(ctx.query<helios::mangler::QueryMangledType>(source_type)->valueOrThrow()) {}
+		  mangled_name(
+			  ctx.query<helios::mangler::QueryMangledType>(removeViewAccess(ctx, source_type))
+				  ->valueOrThrow()
+		  ) {}
 
 	TypeLayoutABC::TypeLayoutABC(
-		Bits size, Bytes alignment, tsh::SymbolType<> source_type, query::Context& ctx
+		Bits size, Bytes alignment, tsh::ValueType<> source_type, query::Context& ctx
 	):
 		  size(size),
 		  alignment(alignment),
 		  source_type(source_type),
-		  mangled_name(ctx.query<helios::mangler::QueryMangledType>(source_type)->valueOrThrow()) {}
+		  mangled_name(
+			  ctx.query<helios::mangler::QueryMangledType>(removeViewAccess(ctx, source_type))
+				  ->valueOrThrow()
+		  ) {}
+
+	Bits TypeLayoutABC::roundUpToDefaultAlignment(const Bits size_in_bits) {
+		return bytes2bits(base::bytesRoundTo(
+			base::bits2bytesRoundUp(size_in_bits), computeDefaultAlignment(size_in_bits)
+		));
+	}
 
 	StaticArrayTypeLayout::StaticArrayTypeLayout(
 		const tsh::StaticArrayAbstractType static_array_type, query::Context& ctx
 	):
 		  TypeLayoutABC(
-			  ctx.query<QuerySymbolTypeLayout>(static_array_type.getElementType())
+			  ctx.query<QueryValueTypeLayout>(static_array_type.getElementType())
 					  ->valueOrThrow()
 					  .getSize()
 				  * static_array_type.getSize(),
-			  ctx.query<QuerySymbolTypeLayout>(static_array_type.getElementType())
+			  ctx.query<QueryValueTypeLayout>(static_array_type.getElementType())
 				  ->valueOrThrow()
 				  .getAlignment(),
-			  tsh::SymbolType<>::withDefaultsMut(static_array_type),
+			  tsh::ValueType<>::direct(static_array_type),
 			  ctx
 		  ),
 		  element_layout(
-			  &ctx.query<QuerySymbolTypeLayout>(static_array_type.getElementType())->valueOrThrow()
+			  &ctx.query<QueryValueTypeLayout>(static_array_type.getElementType())->valueOrThrow()
 		  ),
 		  element_count(static_array_type.getSize()) {}
 
@@ -426,8 +525,8 @@ namespace compiler::tsl {
 		const VariantTypeLayoutConstructionHelper& helper, query::Context& ctx
 	):
 		  TypeLayoutABC(
-			  bytes2bits(helper.offsets[1]) + helper.max_component_size,
-			  tsh::SymbolType<>::withDefaultsMut(helper.variant_type),
+			  roundUpToDefaultAlignment(bytes2bits(helper.offsets[1]) + helper.max_component_size),
+			  tsh::ValueType<>::direct(helper.variant_type),
 			  ctx
 		  ),
 		  tag_offset{ 0 },  // 0 bytes
@@ -437,7 +536,7 @@ namespace compiler::tsl {
 		u32 i = 0;
 		for (auto type: helper.variant_type.getUnderlyingTypes()) {
 			type_to_index.put(type, i);
-			index_to_layout.emplace_back(&ctx.query<QuerySymbolTypeLayout>(type)->valueOrThrow());
+			index_to_layout.emplace_back(&ctx.query<QueryValueTypeLayout>(type)->valueOrThrow());
 			i++;
 		}
 	}
@@ -508,10 +607,10 @@ namespace compiler::tsl {
 			return fields;
 		}
 
-		static std::vector<tsh::SymbolType<>> getElementTypes(
+		static std::vector<tsh::ValueType<>> getElementTypes(
 			const std::vector<tsh::InterfaceElement>& elements, query::Context& ctx
 		) {
-			std::vector<tsh::SymbolType<>> types;
+			std::vector<tsh::ValueType<>> types;
 			types.reserve(elements.size());
 			for (const auto& element: elements) types.push_back(element.getType(ctx));
 			return types;
@@ -573,10 +672,7 @@ namespace compiler::tsl {
 
 	ClassTypeLayout::ClassTypeLayout(ClassTypeLayoutConstructionHelper&& helper, query::Context& ctx):
 		  TypeLayoutABC(
-			  helper.total_size,
-			  helper.max_alignment,
-			  tsh::SymbolType<>::withDefaultsMut(helper.type),
-			  ctx
+			  helper.total_size, helper.max_alignment, tsh::ValueType<>::direct(helper.type), ctx
 		  ),
 		  num_sub_layouts(helper.layout_idx_to_field_idx.size()),
 		  layout_idx_to_sym_id(std::move(helper).layout_idx_to_sym_id) {
@@ -614,17 +710,17 @@ namespace compiler::tsl {
 	std::string ClassTypeLayout::toStringDefinition(
 		query::Context& ctx, const bool recursive, const u32 indent
 	) const {
-		const tsh::SymbolType<> class_type = getSourceType();
-		std::stringstream       ss{};
+		const tsh::ValueType<> class_type = getSourceType();
+		std::stringstream      ss{};
 
 		// Display the class header and components
 		ss << getIndent(indent) << class_type.toString() << " {\n";
 		for (const auto field_sym_id: layout_idx_to_sym_id) {
 			const base::Optional<Bytes> field_offset = getOffsetOfFieldSymbol(field_sym_id);
-			const tsh::SymbolType<>     field_type
-				= ctx.query<helios::QueryTypeOfSymbol>(field_sym_id)->valueOrThrow();
+			const tsh::ValueType<>      field_type
+				= ctx.query<helios::QueryTypeOfSymbol>(field_sym_id)->valueOrThrow().getValueType();
 			const auto field_layout
-				= CRef<TypeLayout>(&ctx.query<QuerySymbolTypeLayout>(field_type)->valueOrThrow());
+				= CRef<TypeLayout>(&ctx.query<QueryValueTypeLayout>(field_type)->valueOrThrow());
 			if (recursive)
 				ss << field_layout->toStringDefinition(ctx, recursive, indent + 1);
 			else
@@ -643,21 +739,21 @@ namespace compiler::tsl {
 	PointerTypeLayout::PointerTypeLayout(
 		const tsh::PointerAbstractType pointer_type, query::Context& ctx
 	):
-		  TypeLayoutABC(POINTER_SIZE, tsh::SymbolType<>::withDefaultsMut(pointer_type), ctx),
+		  TypeLayoutABC(POINTER_SIZE, tsh::ValueType<>::direct(pointer_type), ctx),
 		  pointee_type(pointer_type.getPointee()),
 		  pointer_kind(PointerKind::SinglePointer) {}
 
 	PointerTypeLayout::PointerTypeLayout(
 		const tsh::ManyPointerAbstractType pointer_type, query::Context& ctx
 	):
-		  TypeLayoutABC(POINTER_SIZE, tsh::SymbolType<>::withDefaultsMut(pointer_type), ctx),
+		  TypeLayoutABC(POINTER_SIZE, tsh::ValueType<>::direct(pointer_type), ctx),
 		  pointee_type(pointer_type.getPointee()),
 		  pointer_kind(PointerKind::ManyPointer) {}
 
 	PointerTypeLayout::PointerTypeLayout(
 		const tsh::CPointerAbstractType pointer_type, query::Context& ctx
 	):
-		  TypeLayoutABC(POINTER_SIZE, tsh::SymbolType<>::withDefaultsMut(pointer_type), ctx),
+		  TypeLayoutABC(POINTER_SIZE, tsh::ValueType<>::direct(pointer_type), ctx),
 		  pointee_type(pointer_type.getPointee()),
 		  pointer_kind(PointerKind::CPointer) {
 		auto& pointee_cabi_type
@@ -668,31 +764,31 @@ namespace compiler::tsl {
 		}
 	}
 
-	PointerTypeLayout::PointerTypeLayout(const tsh::SymbolType<> symbol_type, query::Context& ctx):
-		  TypeLayoutABC(POINTER_SIZE, symbol_type, ctx),
-		  pointee_type(tsh::SymbolType<>::withDefaultsMut(symbol_type.getType())),
+	PointerTypeLayout::PointerTypeLayout(const tsh::ValueType<> value_type, query::Context& ctx):
+		  TypeLayoutABC(POINTER_SIZE, value_type, ctx),
+		  pointee_type(tsh::ValueType<>::direct(value_type.getType())),
 		  pointer_kind(PointerKind::SinglePointer) {
 		CORE_ASSERT(
-			symbol_type.getRefKind() != tsh::ReferenceKind::Direct,
-			"Construction of pointer layout from symbol type "
+			value_type.getRefKind() != tsh::ReferenceKind::Direct,
+			"Construction of pointer layout from ValueType "
 			"without reference indirection is forbidden."
 		);
 	}
 
 	CRef<TypeLayout> PointerTypeLayout::getPointee(query::Context& ctx) const {
 		CORE_ASSERT(pointee_type.has_value(), "Untyped pointer layout has no pointee.");
-		return &ctx.query<QuerySymbolTypeLayout>(*pointee_type)->valueOrThrow();
+		return &ctx.query<QueryValueTypeLayout>(*pointee_type)->valueOrThrow();
 	}
 
 	FunctionalTypeLayout::FunctionalTypeLayout(
 		const tsh::FunctionAbstractType function_type, query::Context& ctx
 	):
-		  TypeLayoutABC(POINTER_SIZE, tsh::SymbolType<>::withDefaultsMut(function_type), ctx) {
+		  TypeLayoutABC(POINTER_SIZE, tsh::ValueType<>::direct(function_type), ctx) {
 		if (function_type.getFunctionKind() == tsh::FunctionKind::Closure) {
 			ctx.log<dia::NotYetImplementedCodeError>(
 				base::strConcat(
 					"Lowering of the closure function type `",
-					function_type.toString(),
+					function_type.sourceTypeName(ctx),
 					"` is not supported yet."
 				),
 				"Use a raw function type, for example `funptr(i64) -> i64` instead of `(i64) -> "
@@ -711,7 +807,7 @@ namespace compiler::tsl {
 		for (const auto& parameter: function_type.getParameterTypes())
 			if (parameter.getType().carriesInformation(ctx))
 				parameter_layouts.emplace_back(
-					&ctx.query<QuerySymbolTypeLayout>(parameter)->valueOrThrow()
+					&ctx.query<QueryValueTypeLayout>(parameter)->valueOrThrow()
 				);
 		return parameter_layouts;
 	}
@@ -721,7 +817,7 @@ namespace compiler::tsl {
 
 		const auto result_type = function_type.getResultType();
 		if (result_type.getType().carriesInformation(ctx))
-			return &ctx.query<QuerySymbolTypeLayout>(result_type)->valueOrThrow();
+			return &ctx.query<QueryValueTypeLayout>(result_type)->valueOrThrow();
 		return &ctx.query<QueryAbstractTypeLayout>(tsh::getUnitType())->valueOrThrow();
 	}
 
@@ -729,7 +825,7 @@ namespace compiler::tsl {
 
 	Bytes TypeLayout::getAlignment() const { return VISIT(variant, l, return l.getAlignment()); }
 
-	tsh::SymbolType<> TypeLayout::getSourceType() const {
+	tsh::ValueType<> TypeLayout::getSourceType() const {
 		return VISIT(variant, l, return l.getSourceType());
 	}
 
