@@ -7,13 +7,14 @@
 //! The common entry point of a duck tool: logger setup, [`DuckContext`] creation and printing of
 //! the returned [`QuackError`] with the matching exit code.
 use std::backtrace::Backtrace;
-use std::error::Error;
+use std::panic::{self, PanicHookInfo};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::Local;
 use tracing::info;
 
 use crate::duck_context::Terminal;
-use crate::error::{ErrorExt, ErrorType, InternalError};
+use crate::error::{ErrorExt, ErrorType};
 use crate::util::indent::indent;
 use crate::{DuckContext, QuackError, QuackResult};
 
@@ -28,6 +29,11 @@ pub fn main(run: impl FnOnce(&mut DuckContext) -> QuackResult<()>) {
         Ok(ctx) => ctx,
         Err(err) => print_error_and_exit(err, &Terminal::default()),
     };
+    let term = ctx.term().clone();
+    let captures_backtrace_in_panics = ctx.captures_backtrace_in_panics();
+    panic::set_hook(Box::new(move |info| {
+        panic_hook(info, &term, captures_backtrace_in_panics)
+    }));
     if let Err(e) = run(&mut ctx) {
         print_error_and_exit(e, ctx.term())
     }
@@ -65,7 +71,6 @@ fn print_error_and_exit(error: QuackError, term: &Terminal) -> ! {
 /// Print [`QuackError`] as an error.
 fn print_error(error: &QuackError, term: &Terminal) {
     print_errors_stack(error, term);
-    print_internals(error, term);
 }
 
 /// Print stack of [`QuackError`]s.
@@ -115,48 +120,48 @@ fn print_errors_stack(error: &QuackError, term: &Terminal) {
                     let _ = term.print(indent("Caused by:", 2));
                     let _ = term.print(indent(msg.as_str(), 4));
                 }
-                ErrorType::Internal => {
-                    should_follow_with_newline = true;
-                    let _ = term.print(indent("Caused by:", 2));
-                    let _ = term.print(indent(msg.as_str(), 4));
-                }
             }
         }
     }
 }
 
-/// Print all internal errors in the [`QuackError`] stack.
-///
-/// This is done at the end, so URL shows at the bottom of the user's terminal.
-fn print_internals(error: &QuackError, term: &Terminal) {
-    let errors = error
-        .sources()
-        .filter_map(<dyn Error>::downcast_ref::<InternalError>)
-        .collect::<Vec<_>>();
-    if errors.is_empty() {
+fn panic_hook(info: &PanicHookInfo<'_>, term: &Terminal, captures_backtrace_in_panics: bool) {
+    static PANICKED: AtomicBool = AtomicBool::new(false);
+    // Don't report panics twice.
+    if PANICKED.swap(true, Ordering::AcqRel) {
         return;
     }
-    for e in errors.iter() {
-        let _ = term.print("");
-        let _ = term.critical(format!("got the internal error: {}", e));
+    if let Some(location) = info.location() {
+        let _ = term.critical_ignoring_verbosity(format!(
+            "duck unexpectadly panicked at {}; this is an error",
+            location
+        ));
+    } else {
+        let _ = term.critical_ignoring_verbosity("duck unexpectadly panicked; this is an error");
     }
-    print_backtraces(errors.iter().map(|error| error.backtrace()), term);
-    let _ =
-        term.note("Please file a bug report at: https://github.com/ducktype-org/duckling/issues/");
+    let _ = term.note_ignoring_verbosity(
+        "please file a bug report at: https://github.com/ducktype-org/duckling/issues/",
+    );
+    if let Some(text) = payload_as_str(info) {
+        let _ = term.print_ignoring_verbosity(format!("duck panicked with: {text}"));
+    }
+    if !captures_backtrace_in_panics {
+        let _ = term.note_ignoring_verbosity("run with `DUCK_BACKTRACE=1` to see backtraces");
+        return;
+    }
+    let backtrace = Backtrace::force_capture();
+    let _ = term.print_ignoring_verbosity("Backtrace:");
+    let _ = term.print_ignoring_verbosity(backtrace);
 }
 
-/// Print captured [`Backtrace`](std::backtrace::Backtrace)s of captured [`InternalError`]s.
-fn print_backtraces<'a>(backtraces: impl IntoIterator<Item = &'a Backtrace>, term: &Terminal) {
-    if std::env::var("DUCK_BACKTRACE").as_deref() != Ok("1") {
-        let _ = term.note("run with `DUCK_BACKTRACE=1` to see backtraces");
-        return;
-    }
-    for (i, bt) in backtraces.into_iter().enumerate() {
-        if i != 0 {
-            // Print a newline.
-            let _ = term.print("");
-        }
-        let _ = term.print(format!("Backtrace #{i}:"));
-        let _ = term.print(bt);
+/// A version of [`PanicHookInfo::payload_as_str`] which works in `1.90` :).
+// @TODO: #3318 Remove this and use `payload_as_str` from rust 1.91.
+fn payload_as_str<'a>(info: &'a PanicHookInfo<'_>) -> Option<&'a str> {
+    if let Some(s) = info.payload().downcast_ref::<&str>() {
+        Some(s)
+    } else if let Some(s) = info.payload().downcast_ref::<String>() {
+        Some(s)
+    } else {
+        None
     }
 }

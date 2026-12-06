@@ -6,8 +6,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::StrId;
 use crate::core::{FeatureName, Manifest, PackageId, Source, Version};
-use crate::{QuackResult, QuackResultContext, StrId, qp_bail_internal};
 
 /// Type representing a request to get manifests for a single/multiple packages.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,17 +106,17 @@ pub enum FetchSuccess {
 
 impl FetchSuccess {
     /// Returns the latest version found in the response.
-    pub fn latest_version(&self) -> QuackResult<Version> {
+    pub fn latest_version(&self) -> Version {
         match self {
             Self::NotPinned(not_pinned) => not_pinned
                 .fetched_manifests
                 .iter()
                 .map(|m| m.0.version())
                 .max()
-                .with_context_internal(|| {
-                    format!("response `{not_pinned:?}` to fetch without any manifests")
+                .unwrap_or_else(|| {
+                    panic!("response `{not_pinned:?}` to fetch without any manifests")
                 }),
-            Self::Pinned(pinned) => Ok(pinned.fetched_manifest.version()),
+            Self::Pinned(pinned) => pinned.fetched_manifest.version(),
         }
     }
 }
@@ -168,12 +168,12 @@ pub enum RequestAction {
 
 impl RequestAction {
     /// Get the requests or bail internally if in [`Self::Fetch`] version.
-    pub fn unwrap_requests(self) -> QuackResult<Vec<ManifestsRequest>> {
+    pub fn unwrap_requests(self) -> Vec<ManifestsRequest> {
         match self {
             RequestAction::Fetch => {
-                qp_bail_internal!("called for manifests requests on a fetch request")
+                panic!("called for manifests requests on a fetch request")
             }
-            RequestAction::More { requests } => Ok(requests),
+            RequestAction::More { requests } => requests,
         }
     }
 }
