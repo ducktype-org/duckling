@@ -28,11 +28,14 @@
 #include <frontend/pst_parser/elements/includes/basic.hpp>
 #include <frontend/pst_parser/pst_query/generic_pst_query_key.hpp>
 #include <helios/scope_id.hpp>
-#include <helios_private/lookup/lookup_result.hpp>
+#include <helios/symbols/symbol_id.hpp>
 
+#include <base/collections/optional.hpp>
 #include <base/types/bit256.hpp>
 
 #include <query_framework/query_int.hpp>
+#include <query_framework/query_result.hpp>
+#include <query_framework/utils/simple_keys.hpp>
 #include <string_id/string_id.hpp>
 
 namespace compiler::helios {
@@ -123,41 +126,6 @@ namespace compiler::helios {
 		QueryLookupInScope, KeyOf_LookupInScope, CRef<query::QResult<std::vector<SymID>>>, ({})
 	);
 
-	struct KeyOf_LookupFromScope final {
-		ScopeID     scope;
-		base::StrID name;
-
-		/**
-		 * @brief Include the wildcard usings and imports (`using a.*`). Disabled for the lookup
-		 * of the using target - the `a` in the example above - otherwise it would cycle.
-		 */
-		bool with_wildcards;
-
-		/**
-		 * @brief Continue the lookup in the enclosing scopes, the REPL history and the prelude.
-		 */
-		bool with_parents;
-
-		[[nodiscard]]
-		base::Bit256 queryUnstablePerfectHash() const;
-	};
-
-	/**
-	 * @brief Performs lookup of single name starting from given scope.
-	 *
-	 * Each scope is searched together with everything its `using`/`import` symbols bring in,
-	 * every scope is searched at most once, so recursive `using`/`import` are fine. The enclosing
-	 * scopes are walked in a loop: the parent scopes, then the root scopes of the parent REPL
-	 * modules and finally the implicit prelude, the symbols of the name are collected from all of
-	 * them. The found `using`/`import` symbols are resolved, the result holds only the symbols they
-	 * point at.
-	 *
-	 * \query_thread_safe_if_cache
-	 */
-	DECLARE_QUERY(
-		QueryLookupFromScope, KeyOf_LookupFromScope, CRef<query::QResult<LookupResult>>, ({})
-	);
-
 	/**
 	 * @brief Query all symbols that are directly inside given scope.
 	 * Also: dictates what symbols are contained in what scopes.
@@ -177,6 +145,26 @@ namespace compiler::helios {
 	 * @return ScopeID
 	 */
 	ScopeID queryRootScopeOfMainModuleFile(query::Context&, frontend::ModuleID module);
+
+	/**
+	 * @brief The scope a lookup continues in after @p scope: its parent, or for a root scope of a
+	 * REPL module, the root scope of the parent REPL module.
+	 */
+	base::Optional<ScopeID> enclosingScope(query::Context& ctx, ScopeID scope);
+
+	/**
+	 * @brief Root scopes of the implicit prelude modules, searched by every lookup that continues
+	 * into the enclosing scopes, as if every module wrote `import <module>.*;` for each of them.
+	 * Prelude modules missing from the build (e.g. `--no-std`) are skipped.
+	 *
+	 * \query_thread_safe_if_cache
+	 */
+	DECLARE_QUERY(
+		QueryImplicitPreludeScopes,
+		query::EmptyKey,
+		CRef<std::vector<ScopeID>>,
+		({ .uses_qresult = false })
+	);
 
 	/**
 	 * @brief A way helios creates scope for given pst element.

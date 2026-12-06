@@ -94,4 +94,36 @@ namespace compiler::helios {
 	 * @brief Scope holding the contents of the module or namespace @p symbol.
 	 */
 	ScopeID scopeOfNamespaceLike(query::Context& ctx, SymID symbol);
+
+	struct KeyOf_LookupFromScope final {
+		ScopeID     scope;
+		base::StrID name;
+
+		/**
+		 * @brief Include the wildcard usings and imports (`using a.*`). Disabled for the lookup
+		 * of the using target - the `a` in the example above - otherwise it would cycle.
+		 */
+		bool with_wildcards;
+
+		/**
+		 * @brief Continue the lookup in the enclosing scopes, the REPL history and the prelude.
+		 */
+		bool with_parents;
+
+		[[nodiscard]]
+		base::Bit256 queryUnstablePerfectHash() const;
+	};
+
+	/**
+	 * @brief Performs lookup of single name starting from given scope.
+	 *
+	 * Each scope is searched together with everything its `using`/`import` symbols bring in.
+	 * The found `using`/`import` symbols are resolved, the result holds only the symbols they
+	 * point at.
+	 *
+	 * \query_thread_safe_if_cache
+	 */
+	DECLARE_QUERY(
+		QueryLookupFromScope, KeyOf_LookupFromScope, CRef<query::QResult<LookupResult>>, ({})
+	);
 }

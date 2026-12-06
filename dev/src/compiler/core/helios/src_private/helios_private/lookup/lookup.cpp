@@ -21,6 +21,11 @@
 #include <query_framework/query_result.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 
+#include <algorithm>
+#include <iterator>
+#include <ranges>
+#include <unordered_set>
+
 namespace compiler::helios {
 	ScopeID scopeOfNamespaceLike(query::Context& ctx, SymID symbol) {
 		if (kind(symbol) == SymbolKind::Module) {
@@ -230,4 +235,164 @@ namespace compiler::helios {
 	base::Bit256 KeyOf_ResolveUsingImport::queryUnstablePerfectHash() const {
 		return { symbol.queryUnstablePerfectHash(), static_cast<u64>(keep_whole_chains), 0, 0 };
 	}
+
+	base::Bit256 KeyOf_LookupFromScope::queryUnstablePerfectHash() const {
+		return { scope.queryUnstablePerfectHash(),
+			     std::hash<base::StrID>()(name),
+			     static_cast<u64>(with_wildcards),
+			     static_cast<u64>(with_parents) };
+	}
+
+	struct IMPLEMENT_QUERY(QueryLookupFromScope, query::QResult<LookupResult>) {
+		/**
+		 * @brief Whether @p path holds only the symbols of its access: all its symbols but the
+		 * first are non-static fields or methods (@see joinPaths).
+		 */
+		static bool isNormalizedPathForm(Context& ctx, const LookupPath& path) {
+			return std::ranges::all_of(path.symbols | std::views::drop(1), [&ctx](SymID symbol) {
+				return isInstanceMember(ctx, symbol);
+			});
+		}
+
+		struct SymbolsHash final {
+			std::size_t operator()(const std::vector<SymID>& symbols) const {
+				std::size_t hash = 0;
+				for (const SymID symbol: symbols)
+					hash ^= std::hash<SymID>()(symbol) + 0x9e'37'79'b9'7f'4a'7c'15 + (hash << 6)
+					      + (hash >> 2);
+				return hash;
+			}
+		};
+
+		/**
+		 * @brief The `symbols` of the paths already found by the lookup.
+		 *
+		 * Paths with the same `symbols` give the same access, so only the first found one is kept.
+		 * The `via` is not compared: reaching a symbol through another `using`/`import` does not
+		 * make it another result.
+		 */
+		using SeenAccesses = std::unordered_set<std::vector<SymID>, SymbolsHash>;
+
+		/**
+		 * @brief @p inner, found through the `using`/`import` @p using_import, whose resolved
+		 * chain is @p chain (@see joinPaths).
+		 */
+		static LookupPath throughUsingImport(
+			Context& ctx, SymID using_import, const LookupPath& chain, const LookupPath& inner
+		) {
+			LookupPath path = joinPaths(ctx, chain, inner);
+			path.via.insert(path.via.begin(), using_import);
+			return path;
+		}
+
+		/**
+		 * @brief Searches @p start and all the scopes its `using`/`import` symbols lead to,
+		 * skipping the scopes in @p visited and the paths whose `symbols` are in @p seen. Returns
+		 * the paths found there, the `using`/`import` symbols they were found through being their
+		 * `via`. The `symbols` of all the returned paths are added to @p seen.
+		 */
+		static query::QResult<LookupResult> searchScope(
+			Context&                     ctx,
+			const KeyOf_LookupFromScope& key,
+			ScopeID                      start,
+			std::unordered_set<ScopeID>& visited,
+			SeenAccesses&                seen
+		) {
+			LookupResult found;
+			if (not visited.insert(start).second) return found;
+
+			const auto add_path = [&ctx, &found, &seen](LookupPath path) {
+				CORE_ASSERT(isNormalizedPathForm(ctx, path), "Lookup path has invalid form.");
+				if (seen.insert(path.symbols).second) found.paths.push_back(std::move(path));
+			};
+
+			UNPACK_QRESULT_CREF(
+				CRef<std::vector<SymID>> symbols = &,
+				ctx.query<QueryLookupInScope>({ start, key.name, key.with_wildcards })
+			);
+
+			for (const SymID sym: *symbols) {
+				if (kind(sym) != SymbolKind::Using and kind(sym) != SymbolKind::Import) {
+					add_path(LookupPath{ .symbols = { sym } });
+					continue;
+				}
+
+				UNPACK_QRESULT_CREF(
+					const UsingImportTarget& target =,
+					ctx.query<QueryResolveUsingImport>({ .symbol = sym, .keep_whole_chains = false })
+				);
+				variant_match(target) {
+					variant_case(TargetScope, target_scope) {
+						UNPACK_QRESULT_MOVE(
+							LookupResult in_scope =,
+							searchScope(ctx, key, target_scope.scope, visited, seen)
+						);
+						for (LookupPath& in_scope_path: in_scope.paths) {
+							in_scope_path.via.insert(in_scope_path.via.begin(), sym);
+							found.paths.push_back(std::move(in_scope_path));
+						}
+						for (LookupPath& hidden: in_scope.inaccessible) {
+							hidden.via.insert(hidden.via.begin(), sym);
+							found.inaccessible.push_back(std::move(hidden));
+						}
+					}
+					variant_case(TargetExpr, target_expr) {
+						add_path(throughUsingImport(ctx, sym, LookupPath{}, target_expr.chain));
+					}
+					variant_case(WildcardExpr, wildcard) {
+						UNPACK_QRESULT_CREF(
+							CRef<LookupResult> inner = &,
+							HInterface::ofSymbol(ctx, wildcard.chain.leaf())
+								.lookup(ctx, key.name, { .with_wildcards = key.with_wildcards })
+						);
+						for (const LookupPath& inner_path: inner->paths)
+							add_path(throughUsingImport(ctx, sym, wildcard.chain, inner_path));
+						for (const LookupPath& hidden: inner->inaccessible) {
+							found.inaccessible.push_back(
+								throughUsingImport(ctx, sym, wildcard.chain, hidden)
+							);
+						}
+					}
+				}
+			}
+
+			return found;
+		}
+
+		static auto provide(Context& ctx, const QKey& key) -> PResult {
+			std::unordered_set<ScopeID> visited;
+			SeenAccesses                seen;
+			LookupResult                result;
+
+			const auto search = [&](ScopeID scope) -> query::QResult<std::monostate> {
+				UNPACK_QRESULT_MOVE(auto found =, searchScope(ctx, key, scope, visited, seen));
+				std::ranges::move(found.paths, std::back_inserter(result.paths));
+				base::appendToVector(result.inaccessible, found.inaccessible);
+				return std::monostate{};
+			};
+
+			base::Optional<ScopeID> current = key.scope;
+
+			while (current.has_value()) {
+				if (search(current.value()).hasFailed()) return query::Failed();
+
+				if (not key.with_parents) break;
+
+				current = enclosingScope(ctx, current.value());
+			}
+
+			// Bring the default prelude modules into scope, as if every module wrote
+			// `import <module>.*;`. A no-op under --no-std.
+			if (key.with_parents) {
+				for (const ScopeID prelude_scope: *ctx.query<QueryImplicitPreludeScopes>({}))
+					if (search(prelude_scope).hasFailed()) return query::Failed();
+			}
+
+			return result;
+		}
+
+		QUERY_AUTO_CACHE_CREF
+	};
+
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLookupFromScope);
 }
