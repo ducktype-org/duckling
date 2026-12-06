@@ -8,6 +8,7 @@
 //! configuration and the duck home layout.
 
 use std::env::{current_dir, home_dir};
+use std::ffi::OsStr;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -215,6 +216,11 @@ impl DuckContext {
     /// Get the verbosity of the stderr handler.
     pub fn verbosity(&self) -> &AtomicVerbosity {
         self.term.verbosity()
+    }
+
+    /// Returns `true` if capturing a panic should print a backtrace.
+    pub fn captures_backtrace_in_panics(&self) -> bool {
+        self.env.get_os("DUCK_BACKTRACE") == Some(OsStr::new("1"))
     }
 }
 

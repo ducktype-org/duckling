@@ -87,30 +87,42 @@ mod atomic_verbosity {
 
 macro_rules! delegate_styles {
     (
-        FunctionName: $name:ident,
-        VerboseName: $verbose:ident,
-        Prefix: $value:literal,
+        FunctionName: $name:ident $(,)?
+        VerboseName: $verbose:ident $(,)?
+        IgnoringVerbosity: $ignoring:ident $(,)?
+        Prefix: $value:literal $(,)?
         OptionalStyles: $( $opt:ident $(+)? )* $(,)?
     ) => {
         #[inline]
         /// Print a
         #[doc = stringify!($name)]
         /// message to the terminal.
-       pub fn $name(&self, text: impl ::std::fmt::Display) -> QuackResult<()> {
-           let full_text = format!("{} {}", style($value)$(.$opt())*, text);
-           let full_text = indent_without_first_line(full_text, $value.len() + 1);
-           self.print(full_text)
-       }
+        pub fn $name(&self, text: impl ::std::fmt::Display) -> QuackResult<()> {
+            let full_text = format!("{} {}", style($value)$(.$opt())*, text);
+            let full_text = indent_without_first_line(full_text, $value.len() + 1);
+            self.print(full_text)
+        }
 
-       #[inline]
+        #[inline]
+        /// Print a
+        #[doc = stringify!($name)]
+        /// message to the terminal.
+        #[allow(dead_code)]
+        pub(crate) fn $ignoring(&self, text: impl ::std::fmt::Display) -> QuackResult<()> {
+            let full_text = format!("{} {}", style($value)$(.$opt())*, text);
+            let full_text = indent_without_first_line(full_text, $value.len() + 1);
+            self.print_ignoring_verbosity(full_text)
+        }
+
+        #[inline]
         /// Print a verbose
         #[doc = stringify!($name)]
         /// message to the terminal.
-       pub fn $verbose(&self, text: impl ::std::fmt::Display) -> QuackResult<()> {
-           let full_text = format!("{} {}", style($value)$(.$opt())*, text);
-           let full_text = indent_without_first_line(full_text, $value.len() + 1);
-           self.print_verbose(full_text)
-       }
+        pub fn $verbose(&self, text: impl ::std::fmt::Display) -> QuackResult<()> {
+            let full_text = format!("{} {}", style($value)$(.$opt())*, text);
+            let full_text = indent_without_first_line(full_text, $value.len() + 1);
+            self.print_verbose(full_text)
+        }
     }
 }
 
@@ -174,6 +186,13 @@ impl Terminal {
             return Ok(());
         }
 
+        self.print_ignoring_verbosity(text)
+    }
+
+    /// Print a generic message to the terminal, ignoring [`Verbosity`].
+    ///
+    /// Only used by panic hook.
+    pub(crate) fn print_ignoring_verbosity(&self, text: impl fmt::Display) -> QuackResult<()> {
         let text = text.to_string();
         if !self.colors_enabled.load(Ordering::Acquire) {
             self.term.write_line(&WithoutAnsi::new(&text).to_string())
@@ -195,45 +214,51 @@ impl Terminal {
     }
 
     delegate_styles! {
-        FunctionName: error,
-        VerboseName: error_verbose,
-        Prefix: "error:",
-        OptionalStyles: red + bold,
+        FunctionName: error
+        VerboseName: error_verbose
+        IgnoringVerbosity: error_ignoring_verbosity
+        Prefix: "error:"
+        OptionalStyles: red + bold
     }
 
     delegate_styles! {
-        FunctionName: warning,
-        VerboseName: warning_verbose,
-        Prefix: "warning:",
-        OptionalStyles: yellow + bold,
+        FunctionName: warning
+        VerboseName: warning_verbose
+        IgnoringVerbosity: warning_ignoring_verbosity
+        Prefix: "warning:"
+        OptionalStyles: yellow + bold
     }
 
     delegate_styles! {
-        FunctionName: info,
-        VerboseName: info_verbose,
-        Prefix: "info:",
-        OptionalStyles: cyan + bold,
+        FunctionName: info
+        VerboseName: info_verbose
+        IgnoringVerbosity: info_ignoring_verbosity
+        Prefix: "info:"
+        OptionalStyles: cyan + bold
     }
 
     delegate_styles! {
-        FunctionName: note,
-        VerboseName: note_verbose,
-        Prefix: "note:",
-        OptionalStyles: cyan + bold,
+        FunctionName: note
+        VerboseName: note_verbose
+        IgnoringVerbosity: note_ignoring_verbosity
+        Prefix: "note:"
+        OptionalStyles: cyan + bold
     }
 
     delegate_styles! {
-        FunctionName: hint,
-        VerboseName: hint_verbose,
-        Prefix: "hint:",
-        OptionalStyles: cyan + bold,
+        FunctionName: hint
+        VerboseName: hint_verbose
+        IgnoringVerbosity: hint_ignoring_verbosity
+        Prefix: "hint:"
+        OptionalStyles: cyan + bold
     }
 
     delegate_styles! {
-        FunctionName: critical,
-        VerboseName: critical_verbose,
-        Prefix: "critical:",
-        OptionalStyles: red + bold + reverse,
+        FunctionName: critical
+        VerboseName: critical_verbose
+        IgnoringVerbosity: critical_ignoring_verbosity
+        Prefix: "critical:"
+        OptionalStyles: red + bold + reverse
     }
 
     /// Get the [`Verbosity`] of this [`Terminal`].

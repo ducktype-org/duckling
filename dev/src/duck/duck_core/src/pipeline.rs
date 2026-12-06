@@ -8,6 +8,8 @@
 //! the returned [`QuackError`] with the matching exit code.
 use std::backtrace::Backtrace;
 use std::error::Error;
+use std::panic::{self, PanicHookInfo};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::Local;
 use tracing::info;
@@ -28,6 +30,11 @@ pub fn main(run: impl FnOnce(&mut DuckContext) -> QuackResult<()>) {
         Ok(ctx) => ctx,
         Err(err) => print_error_and_exit(err, &Terminal::default()),
     };
+    let term = ctx.term().clone();
+    let captures_backtrace_in_panics = ctx.captures_backtrace_in_panics();
+    panic::set_hook(Box::new(move |info| {
+        panic_hook(info, &term, captures_backtrace_in_panics)
+    }));
     if let Err(e) = run(&mut ctx) {
         print_error_and_exit(e, ctx.term())
     }
@@ -122,6 +129,47 @@ fn print_errors_stack(error: &QuackError, term: &Terminal) {
                 }
             }
         }
+    }
+}
+
+fn panic_hook(info: &PanicHookInfo<'_>, term: &Terminal, captures_backtrace_in_panics: bool) {
+    static PANICKED: AtomicBool = AtomicBool::new(false);
+    // Don't report panics twice.
+    if PANICKED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    if let Some(location) = info.location() {
+        let _ = term.critical_ignoring_verbosity(format!(
+            "duck unexpectadly panicked at {}; this is a bug",
+            location
+        ));
+    } else {
+        let _ = term.critical_ignoring_verbosity("duck unexpectadly panicked; this is a bug");
+    }
+    let _ = term.note_ignoring_verbosity(
+        "please file a bug report at: https://github.com/ducktype-org/duckling/issues/",
+    );
+    if let Some(text) = payload_as_str(info) {
+        let _ = term.print_ignoring_verbosity(format!("panicked with: {text}"));
+    }
+    if !captures_backtrace_in_panics {
+        let _ = term.note_ignoring_verbosity("run with `DUCK_BACKTRACE=1` to see backtraces");
+        return;
+    }
+    let backtrace = Backtrace::force_capture();
+    let _ = term.print_ignoring_verbosity("Backtrace:");
+    let _ = term.print_ignoring_verbosity(backtrace);
+}
+
+/// A version of [`PanicHookInfo::payload_as_str`] which works in `1.90` :).
+// @TODO: #3318 Remove this and use `payload_as_str` from rust 1.91.
+fn payload_as_str<'a>(info: &'a PanicHookInfo<'_>) -> Option<&'a str> {
+    if let Some(s) = info.payload().downcast_ref::<&str>() {
+        Some(s)
+    } else if let Some(s) = info.payload().downcast_ref::<String>() {
+        Some(s)
+    } else {
+        None
     }
 }
 
