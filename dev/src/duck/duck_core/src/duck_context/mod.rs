@@ -11,6 +11,7 @@ use std::env::{current_dir, home_dir};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::Arc;
 
 pub use aliases::Alias;
 pub use duck_cfg::node::*;
@@ -33,7 +34,7 @@ mod terminal;
 
 #[derive(Debug)]
 pub struct DuckContext {
-    term: Terminal,
+    term: Arc<Terminal>,
     duck_cfg: DuckCfg,
     cwd: PathBuf,
     user_home: PathBuf,
@@ -73,7 +74,7 @@ impl DuckContext {
         let config = DuckCfg::new();
         let cwd = current_dir().context("failed to get the current working directory")?;
         Ok(Self {
-            term,
+            term: Arc::new(term),
             duck_cfg: config,
             cwd,
             user_home,
@@ -84,7 +85,7 @@ impl DuckContext {
     }
 
     /// Get the [`Terminal`] for printing.
-    pub fn term(&self) -> &Terminal {
+    pub fn term(&self) -> &Arc<Terminal> {
         &self.term
     }
 
