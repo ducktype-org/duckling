@@ -164,7 +164,7 @@ namespace {
 
 	/**
 	 * @brief Filters a list of function symbols based on their operatoriness.
-	 * @note This throws when a given symbol cannot be associated with a function declaration.
+	 * @note Symbols that are not functions (e.g. variables) are dropped.
 	 * @param ctx The context of the query
 	 * @param function_syms The list of function symbols to filter
 	 * @param opiness The operatoriness to filter by
@@ -175,8 +175,46 @@ namespace {
 		const HOUTFunctionDeclaration::Operatoriness opiness
 	) {
 		base::filterVectorInPlace(function_syms, [&](const SymID& sym) {
+			if (not isFunctionLike(kind(sym))) return false;
 			return ctx.query<QueryDeclOfFun>(sym)->valueOrThrow().operatoriness == opiness;
 		});
+	}
+
+	/**
+	 * @brief Fails when the name used as an operator (@p op) finds only symbols that are not
+	 * functions, e.g. `b` in `a b` or `MOD` in `res MOD`. Such code most likely misses an operator,
+	 * a `,` or a `;`. A template is reported separately, it cannot be an operator yet.
+	 */
+	void failOnNonFunctionOperator(
+		query::Context&           ctx,
+		const lexer::Operator&    op,
+		const ElementOrigin&      op_origin,
+		const std::vector<SymID>& candidates
+	) {
+		if (candidates.empty()
+		    or std::ranges::any_of(candidates, [](SymID sym) { return isFunctionLike(kind(sym)); }))
+			return;
+
+		const auto name        = op.value.strView();
+		const auto position    = op_origin.getStablePosition();
+		const auto is_template = [](SymID sym) { return kind(sym) == SymbolKind::Template; };
+		if (std::ranges::any_of(candidates, is_template)) {
+			ctx.log<dia::PlaceholderError>(
+				base::strConcat("`", name, "` is a template, it cannot be used as an operator yet."),
+				position
+			);
+		} else {
+			ctx.log<dia::PlaceholderError>(
+				base::strConcat(
+					"`",
+					name,
+					"` is used as an operator here, but it is not a function. "
+					"Is an operator, a `,` or a `;` missing next to it?"
+				),
+				position
+			);
+		}
+		query::throwFailed();
 	}
 
 	/**
@@ -374,8 +412,8 @@ namespace compiler::helios::code {
 			if (name(builtin_operator_sym) == op.value)
 				all_candidates.push_back(builtin_operator_sym);
 		}
+		failOnNonFunctionOperator(ctx, op, op_origin, all_candidates);
 		// All candidates before the filters below, to explain a missing `infix` modifier.
-		// @TODO: #4093 This panics if the "alphanumeric operator" is a variable or template.
 		std::vector<SymID> non_infix_candidates = all_candidates;
 		filterFunctionsByOperatoriness(
 			ctx, all_candidates, HOUTFunctionDeclaration::Operatoriness::Infix
@@ -463,6 +501,7 @@ namespace compiler::helios::code {
 			if (name(builtin_operator_sym) == op.value)
 				all_candidates.push_back(builtin_operator_sym);
 		}
+		failOnNonFunctionOperator(ctx, op, op_origin, all_candidates);
 		filterFunctionsByOperatoriness(ctx, all_candidates, operatoriness);
 
 		// Step 2b. — Look for operator methods declared on the operand's own type (classes only)
