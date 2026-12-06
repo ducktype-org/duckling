@@ -88,11 +88,6 @@ impl DuckContext {
         &self.term
     }
 
-    /// Get the mutable [`Terminal`] for printing.
-    pub fn term_mut(&mut self) -> &mut Terminal {
-        &mut self.term
-    }
-
     /// Get the [`DuckCfg`].
     pub fn duck_cfg(&self) -> &DuckCfg {
         &self.duck_cfg
