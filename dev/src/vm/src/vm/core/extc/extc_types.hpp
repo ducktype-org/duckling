@@ -25,6 +25,7 @@ namespace vm {
 
 	/** @brief Why an external C function failed. The VM turns it into a panic. */
 	struct ExtCError final {
+		/// Shown in the panic.
 		std::string message;
 	};
 
@@ -34,6 +35,7 @@ namespace vm {
 	/// Value convention: results, in the order of the function's result types.
 	using ExtCValueResults = std::vector<Box<IVMValue>>;
 
+	/// Value convention: the results, or why the function failed.
 	using ExtCValueReturn = std::expected<ExtCValueResults, ExtCError>;
 
 	/// An external C function using the value convention, see `vm/core/extc/extc.hpp`.

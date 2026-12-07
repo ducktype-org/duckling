@@ -12,8 +12,8 @@
 
 namespace vm {
 	/**
-	 * @brief Runs `call`, a call of an external C function. Any exception it throws becomes an
-	 * `ExtCError` given to `on_error`, whose result is returned instead. Only
+	 * @brief For VM implementations: runs `call`, a call of an external C function. Any exception
+	 * it throws becomes an `ExtCError` given to `on_error`, whose result is returned instead. Only
 	 * `KillProcessException` passes through.
 	 */
 	template<class CALL, class ON_ERROR>

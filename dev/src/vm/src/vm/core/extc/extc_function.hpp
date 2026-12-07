@@ -29,6 +29,8 @@
  *
  * @note An overloaded function needs a name and a cast to a function reference:
  * `VM_EXT_C_FUNC_AS("name", static_cast<R (&)(ARGS...)>(f))`.
+ *
+ * Guide: `vm/core/extc/readme.md`.
  */
 #pragma once
 
@@ -46,7 +48,11 @@
 #include <utility>
 
 namespace vm::extc {
-	/** @brief A parameter of any VM type `NAME`, passed as the VMValue itself. */
+	/**
+	 * @brief A parameter of any VM type `NAME`, passed as the VMValue itself.
+	 * @note Borrowed: the VM frees it after the call, and writing into it does not change the
+	 * caller's variable.
+	 */
 	template<base::TemplateStringLiteral NAME>
 	struct Value final {
 		const IVMValue& value;
@@ -385,7 +391,8 @@ namespace vm::extc {
 	/**
 	 * @brief Makes an external C function from the C++ function `F`, registered as `name`. It uses
 	 * the raw convention, unless a parameter is a `Value`.
-	 * @param user_data What `ExtCContext::userData` returns during the calls.
+	 * @param user_data What `ExtCContext::userData` returns during the calls. It must stay valid
+	 * while the function is loaded.
 	 */
 	template<auto F>
 	code::ExternalCFunction function(base::StrID name, void* user_data = nullptr) {
