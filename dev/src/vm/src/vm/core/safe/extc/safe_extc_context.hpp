@@ -31,7 +31,7 @@ namespace vm {
 		const low::LowExternCFunction& function;
 		/// Whether the function uses the raw convention, which has no result values.
 		bool raw;
-		/// What a raw-convention function failed with, see `fail`.
+		/// The error given to `fail`, in either convention.
 		base::Optional<ExtCError> raw_error;
 
 		SafeExtCContext(ExtCCallSite site, const low::LowExternCFunction& function, bool raw);
