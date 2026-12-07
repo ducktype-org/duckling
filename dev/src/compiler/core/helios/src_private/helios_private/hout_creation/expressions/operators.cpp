@@ -181,17 +181,11 @@ namespace {
 	}
 
 	/**
-	 * @brief Moves the symbols that are not functions (e.g. variables, fields, templates) out of
-	 * @p candidates and returns them. They cannot be an operator.
+	 * @brief Moves the symbols that are not functions/operators (e.g. variables, fields, templates) out of
+	 * @p candidates and returns them.
 	 */
 	std::vector<SymID> takeNonFunctions(std::vector<SymID>& candidates) {
-		std::vector<SymID> non_functions;
-		std::erase_if(candidates, [&](const SymID sym) {
-			if (isFunctionLike(kind(sym))) return false;
-			non_functions.push_back(sym);
-			return true;
-		});
-		return non_functions;
+		return base::takeOutIf(candidates, [](const SymID sym) { return !isFunctionLike(kind(sym)); });
 	}
 
 	/**
@@ -248,7 +242,7 @@ namespace {
 				base::strConcat(
 					"`",
 					name,
-					"` is used as an operator here, but it is not a function. "
+					"` is used as an operator here, but it is not an operator. "
 					"Is an operator, a `,` or a `;` missing next to it?"
 				),
 				position

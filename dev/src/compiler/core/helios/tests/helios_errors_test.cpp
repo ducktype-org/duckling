@@ -3706,7 +3706,7 @@ private:
 		// `b` stands where an operator is expected, but it is a variable.
 		checkForErrorOnCompileModule(
 			"fun main() -> i64 = { var a = 1; var b = 2; var c = a b; return 0; }",
-			{ "`b` is used as an operator here, but it is not a function." },
+			{ "`b` is used as an operator here, but it is not an operator." },
 			1
 		);
 
@@ -3714,7 +3714,7 @@ private:
 		checkForErrorOnCompileModule(
 			"class T { var A: i64; }\n"
 			"fun main() -> i64 = { var x = T(1); var y = T(2); var r = x A y; return 0; }",
-			{ "`A` is used as an operator here, but it is not a function." },
+			{ "`A` is used as an operator here, but it is not an operator." },
 			1
 		);
 
