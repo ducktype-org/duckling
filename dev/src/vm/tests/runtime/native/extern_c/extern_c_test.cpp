@@ -289,6 +289,13 @@ namespace reentrant {
 		return vm::extc::call<i64>(ctx, "explode", x);
 	}
 
+	/// Value convention: passes a nested panic to `fail` and still returns a result.
+	i64 failWithNestedPanic(vm::ExtCContext& ctx, vm::extc::Value<"i64"> x) {
+		auto exploded = vm::extc::call<i64>(ctx, "explode", x);
+		if (!exploded.has_value()) std::ignore = ctx.fail(std::move(exploded.error()));
+		return 0;
+	}
+
 	i64 handleExplode(vm::ExtCContext& ctx, i64 x) {
 		auto result = vm::extc::call<i64>(ctx, "explode", x);
 		return result.has_value() ? result.value() : 7;
@@ -374,6 +381,7 @@ namespace reentrant {
 			VM_EXT_C_FUNC_AS("apply_fn_value", applyFnValue),
 			VM_EXT_C_FUNC_AS("fib_native", fibNative),
 			VM_EXT_C_FUNC_AS("call_explode", callExplode),
+			VM_EXT_C_FUNC_AS("fail_with_nested_panic", failWithNestedPanic),
 			VM_EXT_C_FUNC_AS("handle_explode", handleExplode),
 			VM_EXT_C_FUNC_AS("deep", deep),
 			VM_EXT_C_FUNC_AS("wrong_arg_type", wrongArgType),
@@ -546,6 +554,7 @@ public:
 		TESTER_ADD_TEST(recursiveNativeVm);
 		TESTER_ADD_TEST(nestedPanicForwarded);
 		TESTER_ADD_TEST(nestedPanicHandled);
+		TESTER_ADD_TEST(nestedPanicThroughFail);
 		TESTER_ADD_TEST(nestedPanicTrace);
 		TESTER_ADD_TEST(maxNativeDepthIsError);
 		TESTER_ADD_TEST(callErrors);
@@ -1122,6 +1131,18 @@ private:
 			runTestOnVmGetResult(loadReentrant("call_explode", { 1 })),
 			vm::exceptions::VMZeroDivisionException::ERR_MSG
 		);
+	}
+
+	/// A nested panic given to `fail` in the value convention passes on as the original panic,
+	/// without the native's name in front of its message.
+	void nestedPanicThroughFail() {
+		const auto run    = runTestOnVmGetResult(loadReentrant("fail_with_nested_panic", { 1 }));
+		const auto status = vm::api::getExecutionStatus(run.pid);
+		assertSucceeded(vm::api::kill(run.pid), "kill");
+		assertSucceeded(status, "getExecutionStatus");
+		const auto* panicked = std::get_if<vm::api::ExecutionPanicked>(&status.value());
+		ASSERT_TRUE(panicked != nullptr);
+		ASSERT_EQUAL(panicked->error_message, vm::exceptions::VMZeroDivisionException::ERR_MSG);
 	}
 
 	/// A native can handle such a panic and go on; the frames of the failed call are released.
