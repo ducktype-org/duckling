@@ -21,10 +21,10 @@ impl DottedKey {
     ///
     /// # Panics
     ///
-    /// Panics if `key` is empty.
+    /// Panics if `key` is empty or contains two consecutive dots.
     pub fn split(key: &str) -> Self {
         if key.is_empty() {
-            panic!("empty key in `DottedKey::new`");
+            panic!("empty key in `DottedKey::split`");
         }
         Self::from_parts(key.split('.'))
     }
@@ -46,7 +46,11 @@ impl DottedKey {
 
     /// Get environment key corresponding to this [`DottedKey`].
     pub fn as_env_key(&self) -> String {
-        let suffix = self.parts.iter().map(|s| s.to_uppercase()).join("_");
+        let suffix = self
+            .parts
+            .iter()
+            .map(|s| s.replace('-', "_").to_uppercase())
+            .join("_");
         format!("{ENV_PREFIX}_{suffix}")
     }
 
@@ -63,13 +67,22 @@ impl DottedKey {
     ///
     /// # Panics
     ///
-    /// Panics if the iterators yields no items.
+    /// Panics if the iterators yields no items or any item is empty.
     pub fn from_parts<I, S>(iter: I) -> Self
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
     {
-        let parts = iter.into_iter().map(Into::into).collect::<Vec<_>>();
+        let parts = iter
+            .into_iter()
+            .map(|s| {
+                let s = Into::into(s);
+                if s.is_empty() {
+                    panic!("empty element in `from_parts`")
+                }
+                s
+            })
+            .collect::<Vec<_>>();
         if parts.is_empty() {
             panic!("empty iterator in `from_parts`");
         }
