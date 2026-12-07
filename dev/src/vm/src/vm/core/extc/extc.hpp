@@ -43,6 +43,8 @@
  *
  * @note The interface is the same for every VM implementation, so a function must not assume a
  * concrete VMValue class.
+ *
+ * Guide: `vm/core/extc/readme.md`.
  */
 #pragma once
 
@@ -59,7 +61,7 @@
 namespace vm {
 	/**
 	 * @brief What an external C function can do with the VM during its call.
-	 * @note Only valid during the call it was passed to.
+	 * @note Only valid during the call it was passed to, on the thread of that call.
 	 */
 	class ExtCContext {
 	public:
@@ -79,25 +81,27 @@ namespace vm {
 		/** @brief The user data the function was registered with. */
 		[[nodiscard]] virtual void* userData() const = 0;
 
+		/// The user data, which must have been registered as a `T*`.
 		template<class T>
 		[[nodiscard]] T& userData() const {
 			return *static_cast<T*>(userData());
 		}
 
 		/**
-		 * @brief Creates a zeroed value for the `index`-th result of the called function. Only in
-		 * the value convention.
+		 * @brief Creates a zeroed value for the `index`-th result of the called function. Fails in
+		 * the raw convention and for an `index` past the last result.
 		 * @note The value belongs to the function until it is returned or freed with `freeValue`.
 		 */
 		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createResult(usize index) = 0;
 
 		/**
 		 * @brief Ends a raw-convention call with `error`: `return ctx.fail(error);`.
+		 * @note A value-convention function returns its error instead.
 		 */
 		virtual ExtCRawReturn fail(ExtCError error) = 0;
 
 		/**
-		 * @brief Creates a zeroed value of the VM type named `vm_type`.
+		 * @brief Creates a zeroed value of the VM type named `vm_type`. Fails for an unknown type.
 		 * @note The value belongs to the function until it is returned or freed with `freeValue`.
 		 */
 		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createValue(base::StrID vm_type
@@ -106,7 +110,7 @@ namespace vm {
 		/**
 		 * @brief Frees a value created with `createResult`, `createValue` or returned by `call`.
 		 * @note A created value that is neither returned nor freed leaks, also when the function
-		 * throws.
+		 * throws. Throws for a value of another process or one already freed.
 		 */
 		virtual void freeValue(Box<IVMValue>&& value) = 0;
 
@@ -128,6 +132,7 @@ namespace vm {
 		 * @return Its results, which belong to the caller (free them with `freeValue`), or why
 		 * the call failed: the panic it ended with, or an invalid handle or argument, too deeply
 		 * nested calls or a VM stack overflow, in which case it did not run.
+		 * @note The VM code it runs can let other VM threads of the process run before it returns.
 		 */
 		[[nodiscard]] virtual std::expected<ExtCValueResults, ExtCError> call(
 			ExtCFunctionHandle function, ExtCValueArgs args
