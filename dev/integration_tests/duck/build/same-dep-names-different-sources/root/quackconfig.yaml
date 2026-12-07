@@ -1,0 +1,15 @@
+metadata:
+  name: root
+  version: '1.0.0'
+dependencies:
+  dep1:
+    source:
+      name: dep
+      path: ../dep1/dep
+  dep2:
+    source:
+      name: dep
+      path: ../dep2/dep
+profiles:
+  dvm:
+    dvm-bytecode: true

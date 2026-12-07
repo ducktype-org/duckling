@@ -7,7 +7,6 @@
 #include "session.hpp"
 
 #include <driver/repl_utils/repl_dvm_helpers.hpp>
-#include <driver/repl_utils/repl_split_helpers.hpp>
 #include <driver/repl_utils/repl_statement_helpers.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/module_tree_modifier.hpp>
@@ -15,6 +14,7 @@
 #include <frontend/pst_parser/elements/hierarchy/expressions/assignment.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expr_stmt.hpp>
 #include <frontend/pst_parser/repl_utils/extractors.hpp>
+#include <frontend/pst_parser/repl_utils/statement_sources.hpp>
 #include <helios/queries/function_queries.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/repl_utils/repl_symbols.hpp>
@@ -931,7 +931,7 @@ namespace compiler::repl {
 
 		CORE_DEV_LOG(REPL, "Parsing input for statement extraction\n");
 
-		match_optional(splitInputIntoStatements(input)) {
+		match_optional(pst::splitScriptIntoStatements(input)) {
 			opt_some(statement_sources) {
 				if (statement_sources.empty()) return ReplResult::success();
 
@@ -944,6 +944,8 @@ namespace compiler::repl {
 				CORE_DEV_LOG(REPL, "Executing ", statement_sources.size(), " statement(s)\n");
 
 				ReplResult last_result = ReplResult::success();
+				// @TODO: #4280 move the chain building below into ScriptModuleTreeModifier, with a
+				// REPL entry point like `appendModule`.
 				for (const auto& stmt_source: statement_sources) {
 					CORE_DEV_LOG(REPL, "Executing statement: \"", stmt_source, "\"\n");
 					base::Optional<frontend::ModuleID> parent_module_id;
@@ -990,7 +992,7 @@ namespace compiler::repl {
 				}
 				return last_result;
 			}
-			opt_err(err) { return ReplResult::error(err); }
+			opt_none { return ReplResult::error("Parse error"); }
 		}
 		CORE_UNREACHABLE();
 	}

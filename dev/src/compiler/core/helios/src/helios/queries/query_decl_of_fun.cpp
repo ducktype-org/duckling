@@ -556,12 +556,13 @@ namespace compiler::helios {
 				// We can't use the interface directly because the interface
 				// can use the declaration of function query, and we could get a cycle.
 				auto       specifiers    = getClassMemberSpecifiers(ctx, original_symbol);
+				const auto self          = querySelfParameterOf(ctx, stmt);
 				const auto params        = stmt->getParams().unlock(ctx);
 				const auto operatoriness = operatorinessFromDeclaration(
 					ctx,
 					name(original_symbol),
 					{ .count    = params->size(),
-				      .has_self = !specifiers.is_static,
+				      .has_self = self.has_value(),
 				      .position = params->getStablePosition() },
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
@@ -572,15 +573,8 @@ namespace compiler::helios {
 						stmt->getStablePosition(), name(original_symbol).str()
 					);
 				emplaceDeclaration(params, stmt->getRet(), operatoriness);
-				if (specifiers.is_static) return;
-
-				const auto  self_scope  = ctx.query<QueryPrimaryCodeScopeFor>(stmt);
-				const SymID self_symbol = ctx.query<defgen::QueryGeneratedSymbol>({
-					.name = base::StrID("self"),
-					.generated_symbol_data
-					= defgen::SelfParameter{ .method_symbol = this->original_symbol,
-				                             .scope         = self_scope },
-				});
+				if (not self) return;
+				const SymID self_symbol = *self;
 
 				this->out->parameters.insert(
 					this->out->parameters.begin(),
@@ -605,13 +599,7 @@ namespace compiler::helios {
 
 			void visitDestructor(pst::Access<pst::Destructor> stmt) final {
 				// A destructor takes an implicit `ref T` and returns unit
-				const auto  self_scope  = ctx.query<QueryPrimaryCodeScopeFor>(stmt);
-				const SymID self_symbol = ctx.query<defgen::QueryGeneratedSymbol>({
-					.name = base::StrID("self"),
-					.generated_symbol_data
-					= defgen::SelfParameter{ .method_symbol = this->original_symbol,
-				                             .scope         = self_scope },
-				});
+				const SymID self_symbol = querySelfParameterOf(ctx, stmt);
 
 				std::vector<code::Parameter> parameters;
 				parameters.emplace_back(

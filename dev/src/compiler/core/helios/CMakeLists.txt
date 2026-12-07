@@ -13,7 +13,6 @@ add_library(HELIOS STATIC
 	src_private/helios_private/lookup/lookup_result.cpp
 	src_private/helios_private/lookup/interface.cpp
 	src_private/helios_private/lookup/lookup_in_type_interface.cpp
-	src_private/helios_private/lookup/lookup_chain.cpp
 	src_private/helios_private/lookup/lookup.cpp
 	src_private/helios_private/hout_creation/expressions/function_calls/call_processing.cpp
 	src_private/helios_private/hout_creation/expressions/function_calls/square_call_processing.cpp
@@ -36,6 +35,7 @@ add_library(HELIOS STATIC
 	src_private/helios_private/hout_creation/definition_generation/default_destructors.cpp
 	src_private/helios_private/hout_creation/definition_generation/length_methods.cpp
 	src_private/helios_private/hout_creation/definition_generation/to_string_methods.cpp
+	src_private/helios_private/hout_creation/definition_generation/to_hash_methods.cpp
 	src_private/helios_private/hout_creation/desugaring/for.cpp
 	src_private/helios_private/hout_creation/desugaring/match.cpp
 	src_private/helios_private/hout_creation/hout_stmt_compilation.cpp

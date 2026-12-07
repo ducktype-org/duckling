@@ -79,8 +79,11 @@ fn parse_inner(path: &Path, ctx: &DuckContext) -> QuackResult<(FrontMatter, Warn
         &mut errors,
         ctx,
     )?;
-    FrontMatter::new(path.to_path_buf(), schema, Box::new(frontmatter))
-        .map(|frontmatter| (frontmatter, warnings, errors))
+    Ok((
+        FrontMatter::new(path.to_path_buf(), schema, Box::new(frontmatter)),
+        warnings,
+        errors,
+    ))
 }
 
 /// Try to capture a frontmatter from the given contents.

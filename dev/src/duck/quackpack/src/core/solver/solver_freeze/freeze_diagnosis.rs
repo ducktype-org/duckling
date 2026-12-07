@@ -44,7 +44,7 @@ use crate::core::solver::git_access::GitAccess;
 use crate::core::solver::solver_freeze::{SolverFreeze, SolverPackageFreeze};
 use crate::core::{FeatureName, Manifest, PackageId, Selector};
 use crate::error::ErrorsLogger;
-use crate::{QuackResult, QuackResultContext, StrId, qp_bail_internal};
+use crate::{QuackResult, StrId};
 
 impl SolverFreeze {
     /// Fetches manifests of the packages mentioned in the freeze (but not the root package),
@@ -59,9 +59,8 @@ impl SolverFreeze {
             if *pkg == self.main_pkg {
                 continue;
             }
-            if let Ok(request) = pkg.create_manifest_request() {
-                results.push(gatherer.fetch(request, &errors).await);
-            }
+            let request = pkg.create_manifest_request();
+            results.push(gatherer.fetch(request, &errors).await);
         }
         let mut manifests = HashMap::new();
         for fetch_response in results {
@@ -92,23 +91,22 @@ impl SolverFreeze {
         manifests: &HashMap<PackageId, Box<Manifest>>,
         fetcher: &Fetcher<'_>,
     ) -> QuackResult<(Self, bool)> {
-        self.substitute_root_features(main_features)?;
+        self.substitute_root_features(main_features);
         self.remove_immediatelly_flawed_packages(manifests);
         self.remove_bad_realizations(manifests, fetcher).await?;
-        let mut not_immediatelly_flawed = self.pkgs_with_all_deps_satisfied(manifests)?;
-        self.retain_not_flawed_pkgs(&mut not_immediatelly_flawed)?;
+        let mut not_immediatelly_flawed = self.pkgs_with_all_deps_satisfied(manifests);
+        self.retain_not_flawed_pkgs(&mut not_immediatelly_flawed);
         let root_satisfied = not_immediatelly_flawed.contains(&self.main_pkg);
         Ok((self, root_satisfied))
     }
 
     /// Helper for [`Self::retain_valid_fragment`].
     /// Change main package features to `main_features`.
-    fn substitute_root_features(&mut self, main_features: HashSet<FeatureName>) -> QuackResult<()> {
+    fn substitute_root_features(&mut self, main_features: HashSet<FeatureName>) {
         let Some(main_freeze) = self.package_freezes.get_mut(&self.main_pkg) else {
-            qp_bail_internal!("main package was not put into package freezes: {self:#?}")
+            panic!("main package was not put into package freezes: {self:#?}")
         };
         main_freeze.features = main_features;
-        Ok(())
     }
 
     /// Helper for [`Self::retain_valid_fragment`].
@@ -163,7 +161,7 @@ impl SolverFreeze {
         for (pkg, freeze) in self.package_freezes.iter() {
             let manifest = manifests
                 .get(pkg)
-                .with_context_internal(|| format!("package {pkg:?} without manifest"))?;
+                .unwrap_or_else(|| panic!("package {pkg:?} without manifest"));
             let mut good_realizations_for_pkg = HashSet::new();
             for (ename, realization) in freeze.dependencies_realization.iter() {
                 let Some(realization_freeze) = self.package_freezes.get(realization) else {
@@ -243,12 +241,12 @@ impl SolverFreeze {
     fn pkgs_with_all_deps_satisfied(
         &self,
         manifests: &HashMap<PackageId, Box<Manifest>>,
-    ) -> QuackResult<HashSet<PackageId>> {
+    ) -> HashSet<PackageId> {
         let mut result = HashSet::new();
         for (pkg, freeze) in self.package_freezes.iter() {
             let manifest = manifests
                 .get(pkg)
-                .with_context_internal(|| format!("package {pkg:?} without manifest"))?;
+                .unwrap_or_else(|| panic!("package {pkg:?} without manifest"));
             let mut all_satisfied = true;
             for dep in manifest
                 .dependencies()
@@ -266,15 +264,12 @@ impl SolverFreeze {
                 result.insert(*pkg);
             }
         }
-        Ok(result)
+        result
     }
 
     /// Helper for [`Self::retain_valid_fragment`].
     /// Removes flawed non-main packages and flawed realizations of the main package.
-    fn retain_not_flawed_pkgs(
-        &mut self,
-        still_satisfied_pkgs: &mut HashSet<PackageId>,
-    ) -> QuackResult<()> {
+    fn retain_not_flawed_pkgs(&mut self, still_satisfied_pkgs: &mut HashSet<PackageId>) {
         let reversed_graph = self.reversed_dependency_graph();
         let mut visited = HashSet::new();
         for pkg in reversed_graph.keys() {
@@ -293,7 +288,6 @@ impl SolverFreeze {
             trace!(?pkg, %is_root_package, %is_satisfied);
             is_satisfied || is_root_package
         });
-        Ok(())
     }
 
     /// Helper for [`Self::retain_not_flawed_pkgs`].

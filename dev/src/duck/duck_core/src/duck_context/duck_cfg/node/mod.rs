@@ -16,9 +16,10 @@ use serde::Deserialize;
 use tracing::{debug, trace};
 
 use crate::util::filesystem::read_from_path_to_string;
-use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_bail_internal, qp_err};
+use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 pub mod de;
+mod error;
 pub use de::Sourced;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Default)]
@@ -34,8 +35,8 @@ pub enum Source {
 impl fmt::Display for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Builtin => write!(f, "builtin source"),
-            Self::Path(path_buf) => write!(f, "file at `{}`", path_buf.display()),
+            Self::Builtin => write!(f, "builtin configuration"),
+            Self::Path(path_buf) => write!(f, "`{}`", path_buf.display()),
         }
     }
 }
@@ -215,7 +216,7 @@ impl Node {
     fn get(&self, key: &str) -> QuackResult<Option<&Node>> {
         trace!(%key, ?self);
         if key.is_empty() {
-            qp_bail_internal!("empty key in `get`")
+            panic!("empty key in `get`")
         }
         let parts = key.split('.').collect::<Vec<_>>();
         let [ref parts @ .., last] = parts[..] else {
@@ -547,7 +548,7 @@ foo:
         let err = node.deserialize::<FooWithA>("a").unwrap_err();
         assert_eq!(
             err.display().to_string(),
-            "invalid type: integer `1`, expected struct FooWithA"
+            "failed to deserialize a key from the builtin configuration: invalid type: integer `1`, expected struct FooWithA"
         );
 
         #[derive(Eq, PartialEq, Debug)]
@@ -586,7 +587,7 @@ foo:
         let err = node.deserialize::<IntOrString>("foo").unwrap_err();
         assert_eq!(
             err.display().to_string(),
-            "invalid type: map, expected an int or a string"
+            "failed to deserialize a key from the builtin configuration: invalid type: map, expected an int or a string"
         );
 
         let value = node.deserialize::<IntOrString>("nonexistentkey").unwrap();

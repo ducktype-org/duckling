@@ -35,6 +35,7 @@ fun main() -> i64 = {
 	builtin_output_i64(parts[1i64] as i64); # 0
 	builtin_output_i64(dvm_is_nullptr[i32](first) as i64); # 0
 	builtin_output_i64(dvm_is_nullptr[i32](dvm_nullptr[i32]()) as i64); # 1
+	builtin_output_i64(dvm_is_nullptr[i32](dvm_nullptr_mut[i32]()) as i64); # 1
 
 	dvm_free_arr[i32](table);
 

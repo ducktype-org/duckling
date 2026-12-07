@@ -49,6 +49,7 @@ public:
 		TESTER_ADD_TEST(testMutabilityErrors);
 		TESTER_ADD_TEST(testBlockExprOutsideFunctionBody);
 		TESTER_ADD_TEST(testDefaultArgumentUsesParameter);
+		TESTER_ADD_TEST(testGlobalMethodHasNoSelf);
 		TESTER_ADD_TEST(testMainReturnErrors);
 		TESTER_ADD_TEST(testCopyabilityErrors);
 		TESTER_ADD_TEST(testFunctionValueErrors);
@@ -82,6 +83,9 @@ public:
 		TESTER_ADD_TEST(testWildcardNamesInSelectorPaths);
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
+		TESTER_ADD_TEST(testImportWithoutSelector);
+		TESTER_ADD_TEST(testNameUsedAsOperator);
+		TESTER_ADD_TEST(testNameUsedAsUnaryOperator);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
 		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
@@ -253,6 +257,36 @@ private:
 		);
 	}
 
+	void testGlobalMethodHasNoSelf() {
+		// A global method has no `self`, so it cannot reach a non-global field.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return self.g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		// Nor call a non-global method without an object.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   fun inst() -> u32 = { return g; }
+				   global fun next() -> u32 = { return inst(); }
+			   })",
+			{ "Method call without `self` argument." },
+			1
+		);
+	}
+
 	/**
 	 * @brief Like `checkForErrorOnCompileModule`, but the module must compile, and only warnings
 	 * may be logged.
@@ -283,13 +317,13 @@ private:
 		{
 			checkForErrorOnCompileModule(
 				R"(fun a() = true + false;)",
-				{ "Call failed due to ambiguous overload resolution" },
+				{ "Call failed because none of the candidates accepts the given arguments" },
 				1
 			);
 			checkForErrorOnCompileModule(
 				R"(fun a() = 'c' + 1i64;)",
 				{
-					"Call failed due to ambiguous overload resolution",
+					"Call failed because none of the candidates accepts the given arguments",
 					"type funptr(u8, char) -> char.",
 					"given argument type `char` cannot be converted to the expected type `"
 					"u8`.",
@@ -690,7 +724,7 @@ private:
 					return obj.method("abc");
 				}
 			)",
-				{ "Call failed due to ambiguous overload resolution." },
+				{ "Call failed because none of the candidates accepts the given arguments." },
 				1
 			);
 
@@ -1943,8 +1977,7 @@ private:
 						var x: i64 = c.hidden;
 						return 0;
 					} )",
-				// The access through a value does not point at the declaration yet.
-				{ "Accessed value is not visible from here." },
+				{ "Accessed value is not visible from here.", "Found declaration:" },
 				1
 			);
 
@@ -1984,6 +2017,36 @@ private:
 						return 0;
 					} )",
 				{ "Accessed value not found." },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"( class C {
+						v: i64 = 1;
+						fun m() -> i64 = { return 1; }
+						fun m(a: i64) -> i64 = { return a; }
+					}
+					fun main() -> i64 = {
+						var c: C = C(1);
+						c.m;
+						return 0;
+					} )",
+				{ "Variable name is ambiguous" },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"( class C {
+						v: i64 = 1;
+					}
+					var c: C;
+					namespace N {
+						using c.*;
+					}
+					fun main() -> i64 = {
+						return N.v;
+					} )",
+				{ "Symbol 'v' accessed through a value used as a symbol" },
 				1
 			);
 
@@ -2422,7 +2485,7 @@ private:
 				var b = o.valueOr(L(2i32));
 				return 0;
 			} )",
-			{ "Call failed due to ambiguous overload resolution",
+			{ "Call failed because none of the candidates accepts the given arguments",
 		      "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
 		      "The given argument type `L` cannot be converted to the expected type `ref L`" },
 			1
@@ -3680,6 +3743,125 @@ private:
 	 */
 	void testParseErrorsFailModule() {
 		checkForErrorOnCompileModule("fun main() -> i64 = { return 0; }\nimport", {}, 0);
+	}
+
+	void testImportWithoutSelector() {
+		// The parser reports the missing `;` and keeps no selector for this `import`.
+		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
+	}
+
+	void testNameUsedAsOperator() {
+		// `b` stands where an operator is expected, but it is a variable.
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { var a = 1; var b = 2; var c = a b; return 0; }",
+			{ "`b` is used as an operator here, but it is not an operator." },
+			1
+		);
+
+		// A field of the left operand's type is not an operator method either.
+		checkForErrorOnCompileModule(
+			"class T { var A: i64; }\n"
+			"fun main() -> i64 = { var x = T(1); var y = T(2); var r = x A y; return 0; }",
+			{ "`A` is used as an operator here, but it is not an operator." },
+			1
+		);
+
+		// The scope lookup finds a variable and an `infix` function of the same name.
+		checkForErrorOnCompileModule(
+			"class T { var v: i64; }\n"
+			"fun infix A(a: T, b: T) -> i64 = a.v + b.v;\n"
+			"fun main() -> i64 = {\n"
+			"  var A = 1; var x = T(1); var y = T(2); var r = x A y; return r;\n"
+			"}",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A variable in scope and an `infix` method of the left operand's type, of the same name.
+		checkForErrorOnCompileModule(
+			"class T {\n"
+			"  var v: i64;\n"
+			"  fun infix A(other: T) -> i64 = self.v + other.v;\n"
+			"}\n"
+			"fun main() -> i64 = {\n"
+			"  var A = 1; var x = T(1); var y = T(2); var r = x A y; return r;\n"
+			"}",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A field of the left operand's type and an `infix` function of the same name.
+		checkForErrorOnCompileModule(
+			"class T { var A: i64; }\n"
+			"fun infix A(a: T, b: T) -> i64 = a.A + b.A;\n"
+			"fun main() -> i64 = { var x = T(1); var y = T(2); var r = x A y; return r; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A function template cannot be used as an operator without instantiating.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun infix A(a: T, b: T) -> T = a;\n"
+			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			{ "`A` is a template, it cannot be used as an operator without instantiating." },
+			1
+		);
+
+		// A function template next to a plain overload of the same name.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun infix A(a: T, b: T) -> T = a;\n"
+			"fun infix A(a: i64, b: i64) -> i64 = a;\n"
+			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+	}
+
+	void testNameUsedAsUnaryOperator() {
+		// `MOD` stands after the operand, where a suffix operator is expected.
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { var MOD = 2; var res = 1; res MOD; return 0; }",
+			{ "`MOD` is used as an operator here, but it is not an operator." },
+			1
+		);
+
+		// A field of the operand's type is not an operator method either.
+		checkForErrorOnCompileModule(
+			"class T { var A: i64; }\n"
+			"fun main() -> i64 = { var x = T(1); x A; return 0; }",
+			{ "`A` is used as an operator here, but it is not an operator." },
+			1
+		);
+
+		// A variable in scope and a function of the same name.
+		checkForErrorOnCompileModule(
+			"fun A(a: i64) -> i64 = a;\n"
+			"fun main() -> i64 = { var A = 2; var res = 1; res A; return 0; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A variable in scope and a method of the operand's type, of the same name.
+		checkForErrorOnCompileModule(
+			"class T {\n"
+			"  var v: i64;\n"
+			"  fun A() -> i64 = self.v;\n"
+			"}\n"
+			"fun main() -> i64 = { var A = 2; var x = T(1); x A; return 0; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A function template cannot be used as an operator without instantiating.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun A(a: T) -> T = a;\n"
+			"fun main() -> i64 = { var res = 1; res A; return 0; }",
+			{ "`A` is a template, it cannot be used as an operator without instantiating." },
+			1
+		);
 	}
 
 	void testStatementsOutsideFunctions() {
