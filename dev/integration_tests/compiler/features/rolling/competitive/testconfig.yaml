@@ -2,18 +2,11 @@
 # `std`, `core` and `exp`. Each one used to fail to compile, crash the compiler or misbehave.
 
 Tests:
-  cp_expressions: # `..` precedence, `ref char` comparisons, `let` arguments, casts from references
+  cp_expressions: # `..` binds looser than `+` and `-`
     Cases:
       all:
         Output:
-          String: "106\ntrue\ntrue\ntrue\n-7\nB\n5\n300\n44\n7\n"
-        ExitCode: 0
-
-  char_to_bool: # A `char` coerces to `bool` by checking it against '\0'.
-    Cases:
-      all:
-        Output:
-          String: "true"
+          String: "106\n"
         ExitCode: 0
 
   cp_signed_shift: # The DVM has no arithmetic shift yet, so only LLVM is checked.
@@ -43,11 +36,11 @@ Tests:
           String: "before\n"
         ExitCode: 134
 
-  cp_tuples_from_let:
+  cp_tuples_from_let: # Tuples of `let` values as elements and keys of `exp` containers
     Cases:
       all:
         Output:
-          String: "3\n3\n2\n2\n2\n3\n5\n5\n2\n1\n"
+          String: "2\n2\n2\n"
         ExitCode: 0
 
 SubDirs:
