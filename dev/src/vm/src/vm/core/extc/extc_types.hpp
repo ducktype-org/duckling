@@ -11,6 +11,7 @@
 #include <base/pointers/ref.hpp>
 #include <base/types/ints.hpp>
 
+#include <vm/api/data/process_info.hpp>
 #include <vm/api/data/stack_trace.hpp>
 
 #include <cstdint>
@@ -43,6 +44,8 @@ namespace vm {
 	struct ExtCFunctionHandle final {
 		/// What it means depends on the VM implementation.
 		u64 raw = 0;
+		/// Only this process can call it.
+		PID process;
 	};
 
 	/// Value convention: arguments, copies owned by the VM for the call's duration.
