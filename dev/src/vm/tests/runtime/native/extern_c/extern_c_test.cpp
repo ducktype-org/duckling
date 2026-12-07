@@ -299,8 +299,9 @@ namespace reentrant {
 		return std::get<0>(results);
 	}
 
-	std::expected<i32, vm::ExtCError> wrongResultType(vm::ExtCContext& ctx, i64 x) {
-		return vm::extc::call<i32>(ctx, "double", x);
+	Result wrongResultType(vm::ExtCContext& ctx, i64 x) {
+		EXTC_TRY(result, vm::extc::call<i32>(ctx, "double", x));
+		return i64{ result };
 	}
 
 	Result invalidFunctionValue(vm::ExtCContext& ctx, i64 x) {
