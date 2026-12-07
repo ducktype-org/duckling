@@ -1,0 +1,29 @@
+type primitive: i8 1
+type variant: num_or_flag { i64, i8 }
+
+function make_num { i64 } -> { num_or_flag } {
+    variantSetInner_pvnt_type ret0, i64;
+    init_pany_type ptr, ptr_i64;
+    variantGetInner_pptr_pvnt_type ptr, ret0, i64;
+    store_pptr_pany ptr, arg0;
+    deinit;
+    deinit;
+    ret;
+}
+
+function inc_num { num_or_flag } -> { num_or_flag } {
+    init_pany_type in_ptr, ptr_i64;
+    variantGetInner_pptr_pvnt_type in_ptr, arg0, i64;
+    init_pany_type n, i64;
+    load_pany_pptr n, in_ptr;
+    add_p64_imm n, 1;
+    variantSetInner_pvnt_type ret0, i64;
+    init_pany_type out_ptr, ptr_i64;
+    variantGetInner_pptr_pvnt_type out_ptr, ret0, i64;
+    store_pptr_pany out_ptr, n;
+    deinit;
+    deinit;
+    deinit;
+    deinit;
+    ret;
+}

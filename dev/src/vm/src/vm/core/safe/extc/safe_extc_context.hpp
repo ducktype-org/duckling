@@ -80,8 +80,8 @@ namespace vm {
 		[[nodiscard]] std::expected<ExtCFunctionHandle, ExtCError> functionFromBytes(const byte* value
 		) override;
 
-		[[nodiscard]] std::expected<ExtCResults, ExtCError> call(
-			ExtCFunctionHandle function, ExtCArgs args
+		[[nodiscard]] std::expected<ExtCValueResults, ExtCError> call(
+			ExtCFunctionHandle function, ExtCValueArgs args
 		) override;
 	};
 }

@@ -722,7 +722,7 @@ namespace vm {
 			               ? error.getVMStackTrace().value()
 			               : getVMStackTrace(runtime_data.frame_stack_base);
 			release_frames();
-			return std::unexpected(ExtCError{ .message = error.what(), .vm_stack_trace = trace });
+			return std::unexpected(ExtCError(error.what(), trace));
 		} catch (...) {
 			release_frames();
 			throw;
