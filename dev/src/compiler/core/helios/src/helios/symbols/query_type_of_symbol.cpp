@@ -313,6 +313,11 @@ namespace compiler::helios {
 						case defgen::Method::Kind::ToString:
 							return { { read_only_self },
 								     tsh::ValueType<>::direct(tsh::getStringType(ctx)) };
+						case defgen::Method::Kind::ToHash:
+							return { { read_only_self },
+								     tsh::ValueType<>::direct(tsh::getIntegralType(
+										 ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned
+									 )) };
 						case defgen::Method::Kind::LengthMethod:
 							return { { read_only_self },
 								     tsh::ValueType<>::direct(tsh::getIntegralType(

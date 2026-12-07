@@ -94,8 +94,8 @@ protected:
 
 private:
 	static inline const std::vector<std::string> ALL_CORE_MODULES{
-		"core/builtins", "core/primitive_io", "core/containers",
-		"core/runtime",  "core/panicking",    "core/clib",
+		"core/builtins", "core/primitive_io", "core/containers", "core/stringification",
+		"core/hashing",  "core/runtime",      "core/panicking",  "core/clib",
 	};
 
 	auto getModuleFromPath(

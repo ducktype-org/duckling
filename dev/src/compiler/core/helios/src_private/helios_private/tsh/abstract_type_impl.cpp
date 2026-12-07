@@ -18,6 +18,7 @@
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
 #include <helios_private/hout_creation/definition_generation/length_methods.hpp>
+#include <helios_private/hout_creation/definition_generation/to_hash_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/symbols/generated_symbol_data.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
@@ -135,28 +136,45 @@ namespace compiler::tsh {
 			using helios::defgen::generatedComparisonSymForType;
 			using helios::defgen::generatedCopyConstructorSymForType;
 			using helios::defgen::generatedDestructSymForType;
+			using helios::defgen::generatedToHashSymForType;
 			using helios::defgen::generatedToStringSymForType;
+			using helios::defgen::isHashingPresent;
 
 			// The generated `toString` returns a `String`, which lives in `core.containers`. It
 			// only exists when a standard library is available, so skip it otherwise (e.g. no-std
 			// builds) — resolving its type would fail to find the `String` language primitive.
 			const bool string_type_present = isStringTypePresent(ctx);
+			// Likewise, the generated `toHash` is built from the hashing primitives of the
+			// standard library, so it only exists when they are available.
+			const bool hashing_present = isHashingPresent(ctx);
 
 			// @TODO: #1956 Methods don't work for zero-sized types yet, due to taking ref to self
 			if (not type.carriesInformation(ctx)) {
-				if (type.getKind() == Kind::Unit && string_type_present) {
-					// The unit type has a `toString` method, even though it doesn't carry
-					// information, because it is a simple type and it's passed by value.
-					return TypeInterface{ std::vector{ InterfaceElement{
+				if (type.getKind() != Kind::Unit) return {};
+				// The unit type has `toString` and `toHash` methods, even though it doesn't carry
+				// information, because it is a simple type and it's passed by value.
+				std::vector<InterfaceElement> unit_elements;
+				if (string_type_present) {
+					unit_elements.emplace_back(
 						generatedToStringSymForType(ctx, type),
 						type,
 						0,
 						InterfaceElement::InterfaceElementKind::Method,
 						MemberVisibility::Public,
-						MemberSpecialKind::ToString,
-					} } };
+						MemberSpecialKind::ToString
+					);
 				}
-				return {};
+				if (hashing_present) {
+					unit_elements.emplace_back(
+						generatedToHashSymForType(ctx, type),
+						type,
+						0,
+						InterfaceElement::InterfaceElementKind::Method,
+						MemberVisibility::Public,
+						MemberSpecialKind::ToHash
+					);
+				}
+				return TypeInterface(unit_elements);
 			}
 
 			std::vector<InterfaceElement> elements;
@@ -170,6 +188,19 @@ namespace compiler::tsh {
 					InterfaceElement::InterfaceElementKind::Method,
 					MemberVisibility::Public,
 					MemberSpecialKind::ToString
+				);
+			}
+
+			// Every type has a `toHash` method (when a standard library provides the hashing
+			// primitives).
+			if (hashing_present) {
+				elements.emplace_back(
+					generatedToHashSymForType(ctx, type),
+					type,
+					0,
+					InterfaceElement::InterfaceElementKind::Method,
+					MemberVisibility::Public,
+					MemberSpecialKind::ToHash
 				);
 			}
 

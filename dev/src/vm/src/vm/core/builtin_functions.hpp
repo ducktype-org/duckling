@@ -68,6 +68,7 @@ namespace vm::builtins {
 		FloatToString,
 		U64ToString,
 		I64ToString,
+		F64ToBits,
 		Stoi,
 		Strtod,
 		StartThread,
@@ -133,6 +134,12 @@ namespace vm::builtins {
 		);
 		static u64 builtinU64ToString(SafeVMThread& process, u64 value, Pointer ptr, u64 buffer_cap);
 		static u64 builtinI64ToString(SafeVMThread& process, i64 value, Pointer ptr, u64 buffer_cap);
+
+		/**
+		 * @brief The IEEE 754 bit pattern of `value`. Backs `core.runtime.f64_to_bits` on the DVM,
+		 * which the native backend implements with `memcpy`.
+		 */
+		static u64 builtinF64ToBits(SafeVMThread& process, f64 value);
 
 		static i64 builtinStoi(SafeVMThread& process, Pointer ptr);
 
