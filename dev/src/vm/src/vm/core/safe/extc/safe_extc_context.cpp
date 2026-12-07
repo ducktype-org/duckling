@@ -109,7 +109,7 @@ void vm::SafeExtCContext::callValue(ExtCCallSite site, const low::LowExternCFunc
 		if (safe != nullptr && safe->getPID() == process.getPID() && !safe->pointer.isNull())
 			safe->freeData();
 	});
-	if (ctx.raw_error.has_value()) panic(function, std::string_view(ctx.raw_error.value().message));
+	if (ctx.raw_error.has_value()) panic(function, std::move(ctx.raw_error.value()));
 	if (results.size() != result_count)
 		panic(
 			function,
