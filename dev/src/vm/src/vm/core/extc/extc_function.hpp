@@ -50,8 +50,8 @@
 namespace vm::extc {
 	/**
 	 * @brief A parameter of any VM type `NAME`, passed as the VMValue itself.
-	 * @note A copy of the caller's variable, which the VM frees after the call. A VM function it is
-	 * passed to gets its own copy. Data behind a pointer in it is shared, not copied.
+	 * @note A copy of the caller's variable, which the VM frees after the call. Data behind a
+	 * pointer in it is shared, not copied.
 	 */
 	template<base::TemplateStringLiteral NAME>
 	struct Value final {

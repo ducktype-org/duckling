@@ -192,19 +192,6 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 				if (!tp) throw UnknownTypeError(opargs::Type(type_name));
 
 				const usize cpp_size = cpp_sizes.empty() ? 0 : cpp_sizes[static_cast<usize>(i)];
-				if (cpp_size != 0
-				    && tp.value()->getSize() != valid_type::TypeSize(Bytes(cpp_size), 0))
-					throw ExtCSignatureError(
-						new_func.name,
-						base::strConcat(
-							"the C++ type of size ",
-							cpp_size,
-							" does not match the VM type '",
-							type_name.str,
-							"'"
-						)
-					);
-
 				// A C++ type is copied as bytes in both conventions.
 				const bool as_bytes = is_raw || cpp_size != 0;
 				if (as_bytes && ext_c_raw_type_check != nullptr
@@ -219,6 +206,19 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 							type_name.str,
 							"', which this VM cannot pass as bytes, so it must be a VMValue: ",
 							value_hint
+						)
+					);
+
+				if (cpp_size != 0
+				    && tp.value()->getSize() != valid_type::TypeSize(Bytes(cpp_size), 0))
+					throw ExtCSignatureError(
+						new_func.name,
+						base::strConcat(
+							"the C++ type of size ",
+							cpp_size,
+							" does not match the VM type '",
+							type_name.str,
+							"'"
 						)
 					);
 			}

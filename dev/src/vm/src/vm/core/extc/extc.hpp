@@ -90,7 +90,8 @@ namespace vm {
 
 		/**
 		 * @brief Ends a raw-convention call with `error`: `return ctx.fail(error);`.
-		 * @note A value-convention function returns its error instead.
+		 * @note A value-convention function returns its error instead; calling `fail` there fails
+		 * the call too.
 		 */
 		virtual ExtCRawReturn fail(ExtCError error) = 0;
 

@@ -132,6 +132,15 @@ namespace hybrid {
 		return vm::ExtCRawReturn::Failed;
 	}
 
+	vm::ExtCValueReturn failsThenReturns(vm::ExtCContext& ctx, vm::ExtCValueArgs /*args*/) {
+		[[maybe_unused]] auto ignored = ctx.fail(vm::ExtCError{ "not lost either" });
+		auto                  result  = ctx.createResult(0);
+		if (!result.has_value()) return std::unexpected(std::move(result.error()));
+		vm::ExtCValueResults results;
+		results.push_back(std::move(*result));
+		return results;
+	}
+
 	vm::ExtCRawReturn failsThenOk(vm::ExtCContext& ctx, const vm::ExtCRawCall& /*call*/) {
 		[[maybe_unused]] auto ignored = ctx.fail(vm::ExtCError{ "not lost" });
 		return vm::ExtCRawReturn::Ok;
@@ -256,6 +265,7 @@ public:
 		TESTER_ADD_TEST(rawRejectsNonTriviallyCopyable);
 		TESTER_ADD_TEST(valuePassesPointer);
 		TESTER_ADD_TEST(valuePassesVariant);
+		TESTER_ADD_TEST(valueRejectsPointerBytes);
 		TESTER_ADD_TEST(valueRejectsVariantBytes);
 		TESTER_ADD_TEST(sizeMismatchRejected);
 		TESTER_ADD_TEST(wrongResultCountPanics);
@@ -633,6 +643,16 @@ private:
 
 	/// C++ types are copied as bytes in the value convention too, so the backend's rule applies.
 	/// A variant has a size in bytes, so only the rule stops a C++ type of the same size.
+	/// A VM pointer never has a C++ size, so the byte rule must be checked first to name the fix.
+	void valueRejectsPointerBytes() {
+		const vm::code::Identifier pointer(base::StrID("ptr_i64"));
+		const vm::code::Identifier int64(base::StrID("i64"));
+		ASSERT_TRUE(
+			loadError(handWritten("as_bytes", &hybrid::copyArg, { pointer }, { int64 }, { 8 }, {}))
+				.contains("parameter 0 has the type 'ptr_i64', which this VM cannot pass as bytes")
+		);
+	}
+
 	void valueRejectsVariantBytes() {
 		const vm::code::Identifier variant(base::StrID("num_or_flag"));
 		const vm::code::Identifier int64(base::StrID("i64"));
@@ -709,6 +729,13 @@ private:
 				callProgram("fails_then_ok", 1, {})
 			)),
 			"'fails_then_ok': not lost"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadWith(
+				{ handWritten("fails_then_returns", &hybrid::failsThenReturns, {}) },
+				callProgram("fails_then_returns", 1, {})
+			)),
+			"'fails_then_returns': not lost either"
 		);
 	}
 
