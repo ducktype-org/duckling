@@ -10,6 +10,7 @@
 #include <base/pointers/ref.hpp>
 #include <base/types/ints.hpp>
 
+#include <cstdint>
 #include <cstring>
 #include <expected>
 #include <span>
@@ -45,16 +46,16 @@ namespace vm {
 	class ExtCPointerList final {
 	private:
 		const byte* first  = nullptr;
-		u32         stride = 0;
-		u32         count  = 0;
+		usize       stride = 0;
+		usize       count  = 0;
 
 	public:
 		constexpr ExtCPointerList() = default;
 
 		ExtCPointerList(const POINTER* first, usize stride, usize count):
 			  first(reinterpret_cast<const byte*>(first)),
-			  stride(static_cast<u32>(stride)),
-			  count(static_cast<u32>(count)) {}
+			  stride(stride),
+			  count(count) {}
 
 		ExtCPointerList(std::span<const POINTER> pointers):
 			  ExtCPointerList(pointers.data(), sizeof(POINTER), pointers.size()) {}
@@ -76,11 +77,23 @@ namespace vm {
 	/// Raw convention: where to write the bytes of each result.
 	using ExtCRawResults = ExtCPointerList<byte*>;
 
-	using ExtCRawReturn = std::expected<void, ExtCError>;
+	/// Raw convention: the arguments and results of one call.
+	struct ExtCRawCall final {
+		ExtCRawArgs    args;
+		ExtCRawResults results;
+	};
+
+	/**
+	 * @brief Raw convention: how the call ended. `{}` is success; a failure is returned with
+	 * `ExtCContext::fail`, which keeps its error.
+	 */
+	enum class [[nodiscard]] ExtCRawReturn : uint8_t {
+		Ok,
+		Failed,
+	};
 
 	/// An external C function using the raw convention, see `vm/core/extc/extc.hpp`.
-	using ExtCRawFunction
-		= ExtCRawReturn(ExtCContext& ctx, ExtCRawArgs args, ExtCRawResults results);
+	using ExtCRawFunction = ExtCRawReturn(ExtCContext& ctx, const ExtCRawCall& call);
 
 	/// An external C function in either convention.
 	using ExtCFunction = std::variant<Ref<ExtCRawFunction>, Ref<ExtCValueFunction>>;

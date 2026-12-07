@@ -7,16 +7,25 @@
 #pragma once
 
 #include <vm/core/extc/extc.hpp>
+#include <vm/core/safe/exceptions.hpp>
+#include <vm/core/thread/kill_process_exception.hpp>
 
 namespace vm {
 	/**
-	 * @brief Calls an external C function, turning any exception it throws into an `ExtCError`.
-	 * Only `KillProcessException` passes through.
+	 * @brief Runs `call`, a call of an external C function. Any exception it throws becomes an
+	 * `ExtCError` given to `on_error`, whose result is returned instead. Only
+	 * `KillProcessException` passes through.
 	 */
-	ExtCReturn invokeExtCFunction(Ref<ExtCValueFunction> function, ExtCContext& ctx, ExtCArgs args);
-
-	/** @copydoc invokeExtCFunction */
-	ExtCRawReturn invokeExtCFunction(
-		Ref<ExtCRawFunction> function, ExtCContext& ctx, ExtCRawArgs args, ExtCRawResults results
-	);
+	template<class CALL, class ON_ERROR>
+	auto invokeExtCFunction(const CALL& call, const ON_ERROR& on_error) -> decltype(call()) {
+		try {
+			return call();
+		} catch (const KillProcessException&) {
+			throw;
+		} catch (const exceptions::VMRuntimeException& error) {
+			return on_error(ExtCError{ error.what() });
+		} catch (const std::exception& error) {
+			return on_error(ExtCError{ base::strConcat("C++ exception: ", error.what()) });
+		} catch (...) { return on_error(ExtCError{ "unknown C++ exception" }); }
+	}
 }

@@ -20,13 +20,6 @@ namespace {
 	}
 }
 
-vm::SafeExtCContext::SafeExtCContext(
-	SafeVMProcess& process, const low::LowExternCFunction& function, bool raw
-):
-	  process(process),
-	  function(function),
-	  raw(raw) {}
-
 void vm::SafeExtCContext::callRaw(
 	SafeVMProcess& process, Frame* frame, const low::LowExternCFunction& function
 ) {
@@ -35,18 +28,25 @@ void vm::SafeExtCContext::callRaw(
 	LocalSlot*  first_arg    = frame->local_slot_stack_end - arg_count;
 	LocalSlot*  first_result = first_arg - result_count;
 
-	const ExtCRawArgs    args(&first_arg->data, sizeof(LocalSlot), arg_count);
-	const ExtCRawResults results(&first_result->data, sizeof(LocalSlot), result_count);
+	const ExtCRawCall call{
+		.args    = ExtCRawArgs(&first_arg->data, sizeof(LocalSlot), arg_count),
+		.results = ExtCRawResults(&first_result->data, sizeof(LocalSlot), result_count),
+	};
 
 	CORE_ASSERT(
 		std::holds_alternative<Ref<ExtCRawFunction>>(function.function),
 		"the lowering picked the raw convention"
 	);
+	const auto      raw_function = *std::get_if<Ref<ExtCRawFunction>>(&function.function);
 	SafeExtCContext ctx(process, function, true);
-	auto            returned = invokeExtCFunction(
-        *std::get_if<Ref<ExtCRawFunction>>(&function.function), ctx, args, results
+	const auto      returned = invokeExtCFunction(
+        [&] { return (*raw_function)(ctx, call); },
+        [&](ExtCError error) { return ctx.fail(std::move(error)); }
     );
-	if (!returned.has_value()) panic(function, returned.error().message);
+	if (returned != ExtCRawReturn::Ok) [[unlikely]] {
+		if (!ctx.raw_error.has_value()) panic(function, "failed without an error");
+		panic(function, std::string_view(ctx.raw_error.value().message));
+	}
 }
 
 void vm::SafeExtCContext::callValue(
@@ -73,9 +73,11 @@ void vm::SafeExtCContext::callValue(
 		arg_refs.emplace_back(args.back().get());
 	}
 
-	auto returned = invokeExtCFunction(
-		*std::get_if<Ref<ExtCValueFunction>>(&function.function), ctx, arg_refs
-	);
+	const auto value_function = *std::get_if<Ref<ExtCValueFunction>>(&function.function);
+	auto       returned       = invokeExtCFunction(
+        [&] { return (*value_function)(ctx, arg_refs); },
+        [](ExtCError error) -> ExtCReturn { return std::unexpected(std::move(error)); }
+    );
 	if (!returned.has_value()) panic(function, returned.error().message);
 
 	auto& results = returned.value();
@@ -115,6 +117,11 @@ void vm::SafeExtCContext::callValue(
 }
 
 vm::PID vm::SafeExtCContext::getPID() const { return process.getPID(); }
+
+vm::ExtCRawReturn vm::SafeExtCContext::fail(ExtCError error) {
+	raw_error = std::move(error);
+	return ExtCRawReturn::Failed;
+}
 
 base::StrID vm::SafeExtCContext::functionName() const { return function.name; }
 

@@ -296,14 +296,14 @@ namespace vm::extc {
 
 		/// Writes the C++ result into the result slots.
 		template<class R>
-		ExtCRawReturn encodeRawResults(ExtCRawResults results, R result) {
+		ExtCRawReturn encodeRawResults(ExtCContext& ctx, const ExtCRawResults& results, R result) {
 			using Plain = std::remove_cvref_t<R>;
 			if constexpr (IsExpected<Plain>::value) {
-				if (!result.has_value()) return std::unexpected(std::move(result.error()));
+				if (!result.has_value()) return ctx.fail(std::move(result.error()));
 				if constexpr (std::is_void_v<typename Plain::value_type>)
 					return {};
 				else
-					return encodeRawResults(results, std::move(*result));
+					return encodeRawResults(ctx, results, std::move(*result));
 			} else if constexpr (IsTuple<Plain>::value) {
 				std::apply(
 					[&](const auto&... values) {
@@ -330,15 +330,16 @@ namespace vm::extc {
 		}
 
 		template<auto F>
-		ExtCRawReturn rawWrapper(ExtCContext& ctx, ExtCRawArgs args, ExtCRawResults results) {
+		ExtCRawReturn rawWrapper(ExtCContext& ctx, const ExtCRawCall& raw_call) {
 			using Traits   = FunctionTraits<decltype(F)>;
 			using VmParams = typename ContextParam<typename Traits::Params>::VmParams;
 
 			auto call = [&]<usize... IS>(std::index_sequence<IS...>) -> decltype(auto) {
 				return callWithContext<F>(
 					ctx,
-					decodeRawArg<std::remove_cvref_t<std::tuple_element_t<IS, VmParams>>>(args[IS]
-				    )...
+					decodeRawArg<std::remove_cvref_t<std::tuple_element_t<IS, VmParams>>>(
+						raw_call.args[IS]
+					)...
 				);
 			};
 			auto indices = std::make_index_sequence<std::tuple_size_v<VmParams>>();
@@ -347,7 +348,7 @@ namespace vm::extc {
 				call(indices);
 				return {};
 			} else {
-				return encodeRawResults(results, call(indices));
+				return encodeRawResults(ctx, raw_call.results, call(indices));
 			}
 		}
 

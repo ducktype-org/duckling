@@ -21,9 +21,9 @@
  *   is allowed.
  *
  * ```cpp
- * vm::ExtCRawReturn add(vm::ExtCContext&, vm::ExtCRawArgs args, vm::ExtCRawResults results) {
- *     vm::safeWriteBytes(results[0], vm::safeReadPointerBytes<i64>(args[0])
- *                                    + vm::safeReadPointerBytes<i64>(args[1]));
+ * vm::ExtCRawReturn add(vm::ExtCContext&, const vm::ExtCRawCall& call) {
+ *     vm::safeWriteBytes(call.results[0], vm::safeReadPointerBytes<i64>(call.args[0])
+ *                                         + vm::safeReadPointerBytes<i64>(call.args[1]));
  *     return {};
  * }
  * ```
@@ -31,7 +31,8 @@
  * Most functions are written as plain C++ functions instead, and the convention is picked for
  * them, see `extc_function.hpp`.
  *
- * Returning an `ExtCError`, or throwing any exception, makes the calling VM thread panic. Only the
+ * Failing with an `ExtCError` (returned in the value convention, passed to `ExtCContext::fail` in
+ * the raw one), or throwing any exception, makes the calling VM thread panic. Only the
  * exceptions that end the process pass through unchanged.
  *
  * @note The interface is the same for every VM implementation, so a function must not assume a
@@ -83,6 +84,11 @@ namespace vm {
 		 * @note The value belongs to the function until it is returned or freed with `freeValue`.
 		 */
 		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createResult(usize index) = 0;
+
+		/**
+		 * @brief Ends a raw-convention call with `error`: `return ctx.fail(error);`.
+		 */
+		virtual ExtCRawReturn fail(ExtCError error) = 0;
 
 		/**
 		 * @brief Creates a zeroed value of the VM type named `vm_type`.

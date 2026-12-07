@@ -612,7 +612,7 @@ namespace vm {
 			const usize arg_count = ext_func.parameters.size();
 			SafeExtCContext::callRaw(thread.safe_process, frame, ext_func);
 			// Raw arguments are trivially copyable, so there is nothing to destruct.
-			for (usize i = 0; i < arg_count; i++) performDeinit(frame, thread);
+			performDeinitMany(frame, thread, arg_count);
 		}
 
 		FUNCTION_CONT(1);

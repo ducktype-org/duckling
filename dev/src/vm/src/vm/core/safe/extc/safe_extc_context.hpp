@@ -20,8 +20,13 @@ namespace vm {
 		const low::LowExternCFunction& function;
 		/// Whether the function uses the raw convention, which has no result values.
 		bool raw;
+		/// What a raw-convention function failed with, see `fail`.
+		base::Optional<ExtCError> raw_error;
 
-		SafeExtCContext(SafeVMProcess& process, const low::LowExternCFunction& function, bool raw);
+		SafeExtCContext(SafeVMProcess& process, const low::LowExternCFunction& function, bool raw):
+			  process(process),
+			  function(function),
+			  raw(raw) {}
 
 	public:
 		/**
@@ -44,6 +49,8 @@ namespace vm {
 		);
 
 		[[nodiscard]] PID getPID() const override;
+
+		ExtCRawReturn fail(ExtCError error) override;
 
 		[[nodiscard]] base::StrID functionName() const override;
 

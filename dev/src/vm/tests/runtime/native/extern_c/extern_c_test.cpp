@@ -122,10 +122,12 @@ namespace hybrid {
 		return results;
 	}
 
-	vm::ExtCRawReturn takesPointer(
-		vm::ExtCContext& /*ctx*/, vm::ExtCRawArgs /*args*/, vm::ExtCRawResults /*results*/
-	) {
+	vm::ExtCRawReturn takesPointer(vm::ExtCContext& /*ctx*/, const vm::ExtCRawCall& /*call*/) {
 		return {};
+	}
+
+	vm::ExtCRawReturn failsWithoutError(vm::ExtCContext& /*ctx*/, const vm::ExtCRawCall& /*call*/) {
+		return vm::ExtCRawReturn::Failed;
 	}
 }
 
@@ -153,6 +155,7 @@ public:
 		TESTER_ADD_TEST(cppExceptionBecomesPanic);
 		TESTER_ADD_TEST(wrongResultTypePanics);
 		TESTER_ADD_TEST(foreignResultPanics);
+		TESTER_ADD_TEST(rawFailureWithoutError);
 		TESTER_ADD_TEST(userData);
 		TESTER_ADD_TEST(rawRejectsNonTriviallyCopyable);
 	}
@@ -451,6 +454,16 @@ private:
 				{ handWritten("foreign", &hybrid::foreignResult, {}) }, callProgram("foreign", 1, {})
 			)),
 			"result 0 does not belong to this process"
+		);
+	}
+
+	/// A raw function that fails without `ExtCContext::fail` still panics.
+	void rawFailureWithoutError() {
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadWith(
+				{ handWritten("fails", &hybrid::failsWithoutError, {}) }, callProgram("fails", 1, {})
+			)),
+			"'fails': failed without an error"
 		);
 	}
 
