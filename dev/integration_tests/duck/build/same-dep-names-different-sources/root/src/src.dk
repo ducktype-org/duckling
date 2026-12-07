@@ -1,0 +1,4 @@
+import dep1;
+import dep2;
+
+fun main() -> i64 = dep1.value() + dep2.value();
