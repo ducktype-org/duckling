@@ -94,20 +94,29 @@ impl UnitRunner<'_, '_> {
                     .iter()
                     .flat_map(ExternalLibrary::native_linker_args),
             )
+            .chain(self.build_config.linkerflags.iter().flatten().cloned())
             .collect::<Vec<_>>();
-        debug!(?args, "raw linker args");
-        if args.is_empty() && self.bcx.profile.c_std {
-            return Ok(None);
+        debug!(?args, ?self.build_config, "linker args and configuration");
+        if self.can_use_simple_linker_options() {
+            if args.is_empty() {
+                return Ok(None);
+            }
+            return Ok(Some(multipackage_schema::LinkerOptions::RawLinkerArgs(
+                args,
+            )));
         }
-        let linker_options = if self.bcx.profile.c_std {
-            multipackage_schema::LinkerOptions::RawLinkerArgs(args)
+        let link_cstd = if self.bcx.profile.c_std {
+            None
         } else {
-            multipackage_schema::LinkerOptions::Complex(multipackage_schema::ComplexLinkerOptions {
-                linker: None,
-                additional_linking_options: Some(args),
-                link_cstd: Some(false),
-            })
+            Some(false)
         };
+        let linker_options = multipackage_schema::LinkerOptions::Complex(
+            multipackage_schema::ComplexLinkerOptions {
+                linker: self.build_config.linker.clone(),
+                additional_linking_options: Some(args),
+                link_cstd,
+            },
+        );
         Ok(Some(linker_options))
     }
 
@@ -143,5 +152,14 @@ impl UnitRunner<'_, '_> {
         }
         trace!(?outputs);
         Ok(outputs)
+    }
+
+    /// Check whether we can use [`LinkerOptions::RawLinkerArgs`].
+    ///
+    /// [`LinkerOptions::RawLinkerArgs`]: multipackage_schema::LinkerOptions::RawLinkerArgs
+    fn can_use_simple_linker_options(&self) -> bool {
+        // We don't need to check `linkerflags`, since they can be appended without any noticeable
+        // difference.
+        self.bcx.profile.c_std && self.build_config.linker.is_none()
     }
 }

@@ -395,9 +395,8 @@ namespace compiler::helios::code {
 		}
 
 		// Step 2. — Regular lookup and overload resolution
-		const auto lookup_result = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
-		// @TODO: #1412 fix dealias
-		auto               all_candidates = lookup_result->valueOrThrow().leaves;
+		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
+		auto       all_candidates = lookup_result->valueOrThrow().leaves();
 		std::vector<SymID> method_candidates;
 		for (const auto [builtin_operator_sym, _]:
 		     *ctx.query<QueryRegularBuiltinOperatorSymbols>({})) {
@@ -419,7 +418,7 @@ namespace compiler::helios::code {
 		    || lhs_abstract_type.getKind() == tsh::Kind::Tuple) {
 			const auto method_lookup_result
 				= HInterface::ofTypeInstance(lhs_abstract_type).lookup(ctx, op.value);
-			method_candidates = method_lookup_result->valueOrThrow().leaves;
+			method_candidates = method_lookup_result->valueOrThrow().leaves();
 			// A method can also be found by the scope lookup above, e.g. inside its own class.
 			// It needs deduplicating so that it doesn't appear twice in diagnostics.
 			for (const auto method_candidate: method_candidates)
@@ -485,9 +484,8 @@ namespace compiler::helios::code {
 		}
 
 		// Step 2. — Regular lookup and overload resolution
-		const auto lookup_result = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
-		// @TODO: #1412 fix dealias
-		auto               all_candidates = lookup_result->valueOrThrow().leaves;
+		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
+		auto       all_candidates = lookup_result->valueOrThrow().leaves();
 		std::vector<SymID> method_candidates;
 		for (const auto [builtin_operator_sym, _]:
 		     *ctx.query<QueryRegularBuiltinOperatorSymbols>({})) {
@@ -502,7 +500,7 @@ namespace compiler::helios::code {
 		if (inner_type.getKind() == tsh::Kind::Class) {
 			const auto method_lookup_result
 				= HInterface::ofTypeInstance(inner_type).lookup(ctx, op.value);
-			method_candidates = method_lookup_result->valueOrThrow().leaves;
+			method_candidates = method_lookup_result->valueOrThrow().leaves();
 			filterFunctionsByOperatoriness(ctx, method_candidates, operatoriness);
 
 			for (const auto method_candidate: method_candidates)

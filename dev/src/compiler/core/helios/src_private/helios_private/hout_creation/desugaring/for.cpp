@@ -83,7 +83,7 @@ namespace compiler::helios::desugaring {
 			auto leaves = HInterface::ofTypeInstance(type)
 			                  .lookup(ctx, base::StrID(method_name))
 			                  ->valueOrThrow()
-			                  .leaves;
+			                  .leaves();
 			base::filterVectorInPlace(leaves, [&](const SymID& sym) {
 				auto result_type = methodResultType(ctx, sym);
 				if_opt_none(result_type) return true;
