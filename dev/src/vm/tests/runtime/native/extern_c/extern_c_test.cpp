@@ -321,6 +321,28 @@ namespace reentrant {
 		return vm::extc::call<i64>(ctx, handle, x);
 	}
 
+	/// Calls `double` through a handle of `double` changed by `change`.
+	template<class CHANGE>
+	Result callChangedHandle(vm::ExtCContext& ctx, i64 x, CHANGE change) {
+		auto found = ctx.findFunction(base::StrID("double"));
+		if (!found.has_value()) return std::unexpected(vm::ExtCError("no VM function 'double'"));
+		vm::ExtCFunctionHandle handle = found.value();
+		change(handle);
+		return vm::extc::call<i64>(ctx, handle, x);
+	}
+
+	Result foreignHandle(vm::ExtCContext& ctx, i64 x) {
+		return callChangedHandle(ctx, x, [](vm::ExtCFunctionHandle& handle) {
+			handle.process = vm::PID::bad();
+		});
+	}
+
+	Result invalidHandle(vm::ExtCContext& ctx, i64 x) {
+		return callChangedHandle(ctx, x, [](vm::ExtCFunctionHandle& handle) {
+			handle.raw = 1'000'000;
+		});
+	}
+
 	/// Handles a panic in VM code that holds a variant, so blocks must be released.
 	i64 handleExplodeVariant(vm::ExtCContext& ctx, i64 x) {
 		auto result = vm::extc::call<i64>(ctx, "explode_variant", x);
@@ -359,6 +381,8 @@ namespace reentrant {
 			VM_EXT_C_FUNC_AS("wrong_result_count", wrongResultCount),
 			VM_EXT_C_FUNC_AS("wrong_result_type", wrongResultType),
 			VM_EXT_C_FUNC_AS("invalid_function_value", invalidFunctionValue),
+			VM_EXT_C_FUNC_AS("foreign_handle", foreignHandle),
+			VM_EXT_C_FUNC_AS("invalid_handle", invalidHandle),
 			VM_EXT_C_FUNC_AS("handle_explode_variant", handleExplodeVariant),
 			VM_EXT_C_FUNC_AS("explode_trace", explodeTrace),
 		};
@@ -766,6 +790,7 @@ private:
 			ASSERT_NO_VALUE(loaded);
 			const auto& why = std::get<vm::api::LoadProgramError>(loaded.error()).why;
 			assertTrue(why.find(flag) != std::string::npos, base::strConcat("Not found: ", flag));
+			assertSucceeded(vm::api::kill(pid), "Killing the process");
 		}
 	}
 
@@ -1165,6 +1190,14 @@ private:
 		assertExecutionPanickedWithAndKill(
 			runTestOnVmGetResult(loadReentrant("invalid_function_value", { 1 })),
 			"calling an invalid function value"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("foreign_handle", { 1 })),
+			"the function handle belongs to another process"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("invalid_handle", { 1 })),
+			"calling an invalid function handle"
 		);
 	}
 };
