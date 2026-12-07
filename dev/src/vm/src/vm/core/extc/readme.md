@@ -141,7 +141,7 @@ a `vm::extc::Owned<"T">`:
 std::expected<vm::extc::Owned<"shape">, vm::ExtCError> grow(
     vm::ExtCContext& ctx, vm::extc::Value<"shape"> shape
 ) {
-    EXTC_TRY(bigger, vm::extc::call<vm::extc::Owned<"shape">>(ctx, "scale", shape, 2.0));
+    EXTC_TRY(bigger, vm::extc::call<vm::extc::Owned<"shape">>(ctx, "scale", shape, f64{ 2.0 }));
     return bigger;
 }
 ```
