@@ -132,7 +132,7 @@ namespace vm {
 		u32 native_depth = 0;
 
 		/// Limit of `native_depth`; each level also uses the C++ stack.
-		static constexpr u32 MAX_NATIVE_DEPTH = 256;
+		static constexpr u32 MAX_NATIVE_DEPTH = 64;
 
 		/**
 		 * @brief Thread context - currently just the name of the function that will be used in
