@@ -3680,6 +3680,34 @@ private:
 			{ "`b` is used as an operator here, but it is not a function." },
 			1
 		);
+
+		// A field of the left operand's type is not an operator method either.
+		checkForErrorOnCompileModule(
+			"class T { var A: i64; }\n"
+			"fun main() -> i64 = { var x = T(1); var y = T(2); var r = x A y; return 0; }",
+			{ "`A` is used as an operator here, but it is not a function." },
+			1
+		);
+
+		// The scope lookup finds a variable and an `infix` function of the same name.
+		checkForErrorOnCompileModule(
+			"class T { var v: i64; }\n"
+			"fun infix A(a: T, b: T) -> i64 = a.v + b.v;\n"
+			"fun main() -> i64 = {\n"
+			"  var A = 1; var x = T(1); var y = T(2); var r = x A y; return r;\n"
+			"}",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A function template cannot be an operator yet.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun infix A(a: T, b: T) -> T = a;\n"
+			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			{ "`A` is a template, it cannot be an operator yet." },
+			1
+		);
 	}
 
 	void testStatementsOutsideFunctions() {

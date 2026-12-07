@@ -31,6 +31,7 @@
 #include <query_framework/standard_query/query_impl.hpp>
 
 #include <algorithm>
+#include <iterator>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -164,7 +165,7 @@ namespace {
 
 	/**
 	 * @brief Filters a list of function symbols based on their operatoriness.
-	 * @note Symbols that are not functions (e.g. variables) are dropped.
+	 * @note This throws when a given symbol cannot be associated with a function declaration.
 	 * @param ctx The context of the query
 	 * @param function_syms The list of function symbols to filter
 	 * @param opiness The operatoriness to filter by
@@ -175,32 +176,71 @@ namespace {
 		const HOUTFunctionDeclaration::Operatoriness opiness
 	) {
 		base::filterVectorInPlace(function_syms, [&](const SymID& sym) {
-			if (not isFunctionLike(kind(sym))) return false;
 			return ctx.query<QueryDeclOfFun>(sym)->valueOrThrow().operatoriness == opiness;
 		});
 	}
 
 	/**
-	 * @brief Fails when the name used as an operator (@p op) finds only symbols that are not
-	 * functions, e.g. `b` in `a b` or `MOD` in `res MOD`. Such code most likely misses an operator,
-	 * a `,` or a `;`. A template is reported separately, it cannot be an operator yet.
+	 * @brief Moves the symbols that are not functions (e.g. variables, fields, templates) out of
+	 * @p candidates and returns them. They cannot be an operator.
+	 */
+	std::vector<SymID> takeNonFunctions(std::vector<SymID>& candidates) {
+		std::vector<SymID> non_functions;
+		std::erase_if(candidates, [&](const SymID sym) {
+			if (isFunctionLike(kind(sym))) return false;
+			non_functions.push_back(sym);
+			return true;
+		});
+		return non_functions;
+	}
+
+	/**
+	 * @brief Fails when the scope lookup of the name used as an operator (@p op) finds functions
+	 * and symbols that are not functions together (e.g. a `fun infix A` and a `var A`). The name is
+	 * then ambiguous, like the callee of a call that finds such a mix.
+	 */
+	void failOnMixedOperatorCandidates(
+		query::Context&           ctx,
+		const lexer::Operator&    op,
+		const ElementOrigin&      op_origin,
+		const std::vector<SymID>& scope_candidates
+	) {
+		const auto is_function = [](const SymID sym) { return isFunctionLike(kind(sym)); };
+		if (std::ranges::all_of(scope_candidates, is_function)
+		    or std::ranges::none_of(scope_candidates, is_function))
+			return;
+		ctx.log<dia::PlaceholderError>(
+			base::strConcat(
+				"`",
+				op.value.strView(),
+				"` names both a function and something that is not a function here, "
+				"so it cannot be used as an operator."
+			),
+			op_origin.getStablePosition()
+		);
+		query::throwFailed();
+	}
+
+	/**
+	 * @brief Fails when the name used as an operator (@p op) found no function at all, only
+	 * symbols that are not functions (@p non_functions), e.g. `b` in `a b` or `MOD` in `res MOD`.
+	 * Such code most likely misses an operator, a `,` or a `;`. A template is reported
+	 * separately, it cannot be an operator yet. Does nothing when @p non_functions is empty.
 	 */
 	void failOnNonFunctionOperator(
 		query::Context&           ctx,
 		const lexer::Operator&    op,
 		const ElementOrigin&      op_origin,
-		const std::vector<SymID>& candidates
+		const std::vector<SymID>& non_functions
 	) {
-		if (candidates.empty()
-		    or std::ranges::any_of(candidates, [](SymID sym) { return isFunctionLike(kind(sym)); }))
-			return;
+		if (non_functions.empty()) return;
 
 		const auto name        = op.value.strView();
 		const auto position    = op_origin.getStablePosition();
 		const auto is_template = [](SymID sym) { return kind(sym) == SymbolKind::Template; };
-		if (std::ranges::any_of(candidates, is_template)) {
+		if (std::ranges::any_of(non_functions, is_template)) {
 			ctx.log<dia::PlaceholderError>(
-				base::strConcat("`", name, "` is a template, it cannot be used as an operator yet."),
+				base::strConcat("`", name, "` is a template, it cannot be an operator yet."),
 				position
 			);
 		} else {
@@ -412,7 +452,9 @@ namespace compiler::helios::code {
 			if (name(builtin_operator_sym) == op.value)
 				all_candidates.push_back(builtin_operator_sym);
 		}
-		failOnNonFunctionOperator(ctx, op, op_origin, all_candidates);
+		failOnMixedOperatorCandidates(ctx, op, op_origin, all_candidates);
+		// Kept only to explain why no operator was found (e.g. `b` in `a b c` is a variable).
+		std::vector<SymID> non_function_candidates = takeNonFunctions(all_candidates);
 		// All candidates before the filters below, to explain a missing `infix` modifier.
 		std::vector<SymID> non_infix_candidates = all_candidates;
 		filterFunctionsByOperatoriness(
@@ -427,6 +469,9 @@ namespace compiler::helios::code {
 			const auto method_lookup_result
 				= HInterface::ofTypeInstance(lhs_abstract_type).lookup(ctx, op.value);
 			method_candidates = method_lookup_result->valueOrThrow().leaves;
+			std::ranges::copy(
+				takeNonFunctions(method_candidates), std::back_inserter(non_function_candidates)
+			);
 			// A method can also be found by the scope lookup above, e.g. inside its own class.
 			// It needs deduplicating so that it doesn't appear twice in diagnostics.
 			for (const auto method_candidate: method_candidates)
@@ -448,6 +493,8 @@ namespace compiler::helios::code {
 			reportOperatorNotDeclaredInfix(ctx, op, op_origin, non_infix_candidates);
 			query::throwFailed();
 		}
+		if (all_candidates.empty())
+			failOnNonFunctionOperator(ctx, op, op_origin, non_function_candidates);
 
 		return processBinaryOperatorCall(
 				   ctx, all_candidates, method_candidates, std::move(lhs), std::move(rhs), op_origin
@@ -501,7 +548,9 @@ namespace compiler::helios::code {
 			if (name(builtin_operator_sym) == op.value)
 				all_candidates.push_back(builtin_operator_sym);
 		}
-		failOnNonFunctionOperator(ctx, op, op_origin, all_candidates);
+		failOnMixedOperatorCandidates(ctx, op, op_origin, all_candidates);
+		// Kept only to explain why no operator was found (e.g. `MOD` in `res MOD` is a variable).
+		std::vector<SymID> non_function_candidates = takeNonFunctions(all_candidates);
 		filterFunctionsByOperatoriness(ctx, all_candidates, operatoriness);
 
 		// Step 2b. — Look for operator methods declared on the operand's own type (classes only)
@@ -510,12 +559,17 @@ namespace compiler::helios::code {
 			const auto method_lookup_result
 				= HInterface::ofTypeInstance(inner_type).lookup(ctx, op.value);
 			method_candidates = method_lookup_result->valueOrThrow().leaves;
+			std::ranges::copy(
+				takeNonFunctions(method_candidates), std::back_inserter(non_function_candidates)
+			);
 			filterFunctionsByOperatoriness(ctx, method_candidates, operatoriness);
 
 			for (const auto method_candidate: method_candidates)
 				if (not std::ranges::contains(all_candidates, method_candidate))
 					all_candidates.push_back(method_candidate);
 		}
+		if (all_candidates.empty())
+			failOnNonFunctionOperator(ctx, op, op_origin, non_function_candidates);
 
 		return processUnaryOperatorCall(
 				   ctx, all_candidates, method_candidates, std::move(inner), op_origin, operatoriness
