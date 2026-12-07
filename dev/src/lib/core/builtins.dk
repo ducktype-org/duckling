@@ -77,10 +77,6 @@ template(T: type)
 @builtin("dvm_nullptr")
 fundecl dvm_nullptr() -> ptr T;
 
-template(T: type)
-@builtin("dvm_nullptr")
-fundecl dvm_nullptr_mut() -> ptr mut T;
-
 #{
     The `ptr mut` counterpart of `dvm_nullptr`.
 #}
