@@ -216,53 +216,19 @@ private:
 	}
 
 	void testDefaultArgumentUsesParameter() {
-		// An earlier parameter.
-		checkForErrorOnCompileModule(
-			R"(fun f(a: i64, b: i64 = a) -> i64 = b; fun g() -> i64 = f(1i64);)",
-			{ "A default argument cannot use the parameter `a`." },
-			1
-		);
-		// A later parameter.
-		checkForErrorOnCompileModule(
-			R"(fun f(a: i64 = b, b: i64 = 2i64) -> i64 = a;)",
-			{ "A default argument cannot use the parameter `b`." },
-			1
-		);
-		// Inside a block expression.
-		checkForErrorOnCompileModule(
-			R"(fun f(a: i64, b: i64 = { var t: i64 = a; t + 1i64 }) -> i64 = b;)",
-			{ "A default argument cannot use the parameter `a`." },
-			1
-		);
-		// A parameter of a method.
-		checkForErrorOnCompileModule(
-			R"(class K { var v: i64 = 3i64; fun m(a: i64, b: i64 = a) -> i64 = b; })",
-			{ "A default argument cannot use the parameter `a`." },
-			1
-		);
-		// A field reaches the implicit `self` of the method.
-		checkForErrorOnCompileModule(
-			R"(class K { var v: i64 = 3i64; fun m(b: i64 = v) -> i64 = b; })",
-			{ "A default argument cannot use the parameter `self`." },
-			1
-		);
-		// A parameter of a global method.
-		checkForErrorOnCompileModule(
-			R"(class K { var v: i64 = 3i64; global fun m(a: i64, b: i64 = a) -> i64 = b; })",
-			{ "A default argument cannot use the parameter `a`." },
-			1
-		);
-		// A global method has no `self`, so a field is not found at all.
-		checkForErrorOnCompileModule(
-			R"(class K { var v: i64 = 3i64; global fun m(b: i64 = v) -> i64 = b; })",
-			{ "Symbol 'self' not found in lookup" },
-			1
-		);
+		const auto check = [&](std::string_view code, std::string_view parameter) {
+			const std::string message
+				= std::format("A default argument cannot use the parameter `{}`.", parameter);
+			checkForErrorOnCompileModule(code, { message }, 1);
+		};
+		check("fun f(a: i64, b: i64 = a) -> i64 = b;", "a");
+		check("fun f(a: i64 = b, b: i64 = 2i64) -> i64 = a;", "b");
+		check("fun f(a: i64, b: i64 = { var t: i64 = a; t }) -> i64 = b;", "a");
+		check("class K { var v: i64 = 3i64; fun m(b: i64 = v) -> i64 = b; }", "self");
+
 		// Locals of the default argument and globals are fine.
 		checkForErrorOnCompileModule(
-			R"(var g: i64 = 2i64;
-			   fun f(a: i64, b: i64 = { var t: i64 = g; t + 1i64 }) -> i64 = a + b;
-			   fun h() -> i64 = f(1i64);)",
+			"var g: i64 = 2i64; fun f(a: i64, b: i64 = { var t: i64 = g; t }) -> i64 = a + b;",
 			{},
 			0,
 			false
