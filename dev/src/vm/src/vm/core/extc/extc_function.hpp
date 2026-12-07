@@ -59,7 +59,7 @@ namespace vm::extc {
 	 * @brief A VMValue of any VM type `NAME` owned by the external C function, e.g. a result of
 	 * `vm::extc::call`. It is freed when destroyed, unless the function returns it, which hands it
 	 * over to the VM.
-	 * @note It must not outlive the call of the external C function.
+	 * @note It must not outlive the call of the external C function, nor be used after a move.
 	 */
 	template<base::TemplateStringLiteral NAME>
 	class Owned final {
@@ -92,7 +92,11 @@ namespace vm::extc {
 
 	private:
 		void free() noexcept {
-			if (value.has_value()) ctx->freeValue(*value.take());
+			if (!value.has_value()) return;
+			try {
+				ctx->freeValue(*value.take());
+			} catch (...) {  // NOLINT(bugprone-empty-catch): a value that is not ours is dropped
+			}
 		}
 
 		ExtCContext*                  ctx;
@@ -498,6 +502,12 @@ namespace vm::extc {
 			static_assert(VmType<T>::SIZE == sizeof(T), "Only mapped C++ types can be passed.");
 			auto created = ctx.createValue(base::StrID(VmType<T>::NAME));
 			if (!created.has_value()) return created;
+			if ((*created)->getDataSize() != Bytes(sizeof(T))) {
+				ctx.freeValue(std::move(*created));
+				return std::unexpected(ExtCError(base::strConcat(
+					"the VM type '", VmType<T>::NAME, "' does not have the size of its C++ type"
+				)));
+			}
 			if constexpr (std::is_same_v<T, bool>)
 				(*created)->writeBytes<uint8_t>(value ? 1 : 0);
 			else
@@ -601,6 +611,10 @@ namespace vm::extc {
 				expected_types.size()
 			) });
 		}
+		// `Value` and `Owned` results are not decoded as bytes.
+		const std::array<usize, sizeof...(RS)> expected_sizes{
+			(detail::IS_VM_VALUE<RS> ? usize{ 0 } : sizeof(RS))...
+		};
 		for (usize i = 0; i < expected_types.size(); i++) {
 			const auto actual_type = (*results)[i]->getType()->getName();
 			if (actual_type != expected_types[i]) {
@@ -614,6 +628,12 @@ namespace vm::extc {
 					expected_types[i],
 					"'"
 				) });
+			}
+			if (expected_sizes[i] != 0 && (*results)[i]->getDataSize() != Bytes(expected_sizes[i])) {
+				detail::freeValues(ctx, *results);
+				return std::unexpected(ExtCError(base::strConcat(
+					"the VM type '", expected_types[i], "' does not have the size of its C++ type"
+				)));
 			}
 		}
 

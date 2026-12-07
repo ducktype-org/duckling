@@ -38,7 +38,8 @@
  * A function can call VM functions with `ExtCContext::call` (or `vm::extc::call`). The call runs to
  * completion on the calling thread. A panic in it comes back as an `ExtCError`, which the function
  * can return to pass the panic on (see `EXTC_TRY`) or handle. While VM code called this way runs, a
- * debugger pause waits until the function returns; stopping the process still works.
+ * debugger pause waits until the function returns and breakpoints in that code are ignored;
+ * stopping the process still works.
  *
  * @note The interface is the same for every VM implementation, so a function must not assume a
  * concrete VMValue class.
@@ -124,8 +125,9 @@ namespace vm {
 
 		/**
 		 * @brief Calls the VM function `function` with `args`, which must have its parameter types.
-		 * @return Its results, which belong to the caller (free them with `freeValue`), or the
-		 * panic it ended with.
+		 * @return Its results, which belong to the caller (free them with `freeValue`), or why
+		 * the call failed: the panic it ended with, or an invalid handle or argument, too deeply
+		 * nested calls or a VM stack overflow, in which case it did not run.
 		 */
 		[[nodiscard]] virtual std::expected<ExtCValueResults, ExtCError> call(
 			ExtCFunctionHandle function, ExtCValueArgs args

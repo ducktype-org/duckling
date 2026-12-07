@@ -294,6 +294,44 @@ namespace reentrant {
 		return vm::extc::call<i64>(ctx, "no_such_function", x);
 	}
 
+	Result wrongResultCount(vm::ExtCContext& ctx, i64 x) {
+		EXTC_TRY(results, (vm::extc::call<i64, i64>(ctx, "double", x)));
+		return std::get<0>(results);
+	}
+
+	std::expected<i32, vm::ExtCError> wrongResultType(vm::ExtCContext& ctx, i64 x) {
+		return vm::extc::call<i32>(ctx, "double", x);
+	}
+
+	Result invalidFunctionValue(vm::ExtCContext& ctx, i64 x) {
+		const u64 id = 1'000'000;
+		EXTC_TRY(handle, ctx.functionFromBytes(reinterpret_cast<const byte*>(&id)));
+		return vm::extc::call<i64>(ctx, handle, x);
+	}
+
+	/// Handles a panic in VM code that holds a variant, so blocks must be released.
+	i64 handleExplodeVariant(vm::ExtCContext& ctx, i64 x) {
+		auto result = vm::extc::call<i64>(ctx, "explode_variant", x);
+		return result.has_value() ? result.value() : 7;
+	}
+
+	/// 1 when the trace of a panic in `explode` shows it called from this native's frame.
+	i64 explodeTrace(vm::ExtCContext& ctx, i64 x) {
+		auto result = vm::extc::call<i64>(ctx, "explode", x);
+		if (result.has_value() || !result.error().vm_stack_trace.has_value()) return 0;
+		const auto& frames = result.error().vm_stack_trace.value().frames;
+		const auto  at     = [&](std::string_view name) {
+            return std::ranges::find_if(frames, [&](const auto& frame) {
+                return frame.function_name.str == name;
+            });
+		};
+		const auto callee   = at("explode");
+		const auto boundary = at("[native] explode_trace");
+		return static_cast<i64>(
+			callee != frames.end() && boundary != frames.end() && callee < boundary
+		);
+	}
+
 	std::vector<vm::code::ExternalCFunction> functions() {
 		return {
 			VM_EXT_C_FUNC_AS("call_double", callDouble),
@@ -306,11 +344,19 @@ namespace reentrant {
 			VM_EXT_C_FUNC_AS("deep", deep),
 			VM_EXT_C_FUNC_AS("wrong_arg_type", wrongArgType),
 			VM_EXT_C_FUNC_AS("unknown_name", unknownName),
+			VM_EXT_C_FUNC_AS("wrong_result_count", wrongResultCount),
+			VM_EXT_C_FUNC_AS("wrong_result_type", wrongResultType),
+			VM_EXT_C_FUNC_AS("invalid_function_value", invalidFunctionValue),
+			VM_EXT_C_FUNC_AS("handle_explode_variant", handleExplodeVariant),
+			VM_EXT_C_FUNC_AS("explode_trace", explodeTrace),
 		};
 	}
 
 	/// VM types the natives above use, loaded before the natives are registered.
-	constexpr std::string_view TYPES = "type fun: fn_i64 { i64 } { i64 }\n";
+	constexpr std::string_view TYPES
+		= "type fun: fn_i64 { i64 } { i64 }\n"
+		  "type primitive: i8 1\n"
+		  "type variant: num_or_flag { i64, i8 }\n";
 
 	/// VM functions the natives above call.
 	constexpr std::string_view PRELUDE = R"(
@@ -325,6 +371,16 @@ function double { i64 } -> { i64 } {
 function explode { i64 } -> { i64 } {
 	mov_p64_p64 ret0, arg0;
 	div_p64_imm ret0, 0;
+	deinit;
+	ret;
+}
+
+function explode_variant { i64 } -> { i64 } {
+	init_pany_type v, num_or_flag;
+	variantSetInner_pvnt_type v, i64;
+	mov_p64_p64 ret0, arg0;
+	div_p64_imm ret0, 0;
+	deinit;
 	deinit;
 	ret;
 }
@@ -451,6 +507,7 @@ public:
 		TESTER_ADD_TEST(recursiveNativeVm);
 		TESTER_ADD_TEST(nestedPanicForwarded);
 		TESTER_ADD_TEST(nestedPanicHandled);
+		TESTER_ADD_TEST(nestedPanicTrace);
 		TESTER_ADD_TEST(maxNativeDepthIsError);
 		TESTER_ADD_TEST(callErrors);
 		TESTER_ADD_TEST(variantFromVm);
@@ -944,7 +1001,13 @@ private:
 	}
 
 	/// A native can handle such a panic and go on; the frames of the failed call are released.
-	void nestedPanicHandled() { runTestOnVm(loadReentrant("handle_explode", { 1 }), {}, { "7" }); }
+	void nestedPanicHandled() {
+		runTestOnVm(loadReentrant("handle_explode", { 1 }), {}, { "7" });
+		runTestOnVm(loadReentrant("handle_explode_variant", { 1 }), {}, { "7" });
+	}
+
+	/// The trace of a nested panic has the called function above the native's boundary frame.
+	void nestedPanicTrace() { runTestOnVm(loadReentrant("explode_trace", { 1 }), {}, { "1" }); }
 
 	void maxNativeDepthIsError() {
 		assertExecutionPanickedWithAndKill(
@@ -991,6 +1054,18 @@ private:
 		assertExecutionPanickedWithAndKill(
 			runTestOnVmGetResult(loadReentrant("unknown_name", { 1 })),
 			"no VM function named 'no_such_function'"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("wrong_result_count", { 1 })),
+			"the VM function returned 1 results, expected 2"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("wrong_result_type", { 1 })),
+			"result 0 of the VM function has type 'i64', expected 'i32'"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("invalid_function_value", { 1 })),
+			"calling an invalid function value"
 		);
 	}
 };
