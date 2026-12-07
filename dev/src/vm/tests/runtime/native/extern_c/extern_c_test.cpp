@@ -133,6 +133,98 @@ namespace hybrid {
 	vm::ExtCRawReturn failsWithoutError(vm::ExtCContext& /*ctx*/, const vm::ExtCRawCall& /*call*/) {
 		return vm::ExtCRawReturn::Failed;
 	}
+
+	vm::ExtCRawReturn failsThenOk(vm::ExtCContext& ctx, const vm::ExtCRawCall& /*call*/) {
+		[[maybe_unused]] auto ignored = ctx.fail(vm::ExtCError{ "not lost" });
+		return vm::ExtCRawReturn::Ok;
+	}
+
+	/// Returns a copy of its only argument.
+	vm::ExtCValueReturn copyArg(vm::ExtCContext& ctx, vm::ExtCValueArgs args) {
+		auto result = ctx.createResult(0);
+		if (!result.has_value()) return std::unexpected(result.error());
+		(*result)->importDataFrom(*args[0]);
+		vm::ExtCValueResults results;
+		results.push_back(std::move(*result));
+		return results;
+	}
+
+	vm::ExtCValueReturn noResults(vm::ExtCContext& /*ctx*/, vm::ExtCValueArgs /*args*/) {
+		return vm::ExtCValueResults{};
+	}
+
+	i64 readThrough(vm::extc::Value<"ptr_i64"> pointer) {
+		const auto pointed
+			= pointer.value.readData<vm::interpreted_data_variant::Pointer>().value();
+		return static_cast<i64>(pointed.referenced.value()
+		                            ->readData<vm::interpreted_data_variant::Primitive>()
+		                            .value()
+		                            .value);
+	}
+
+	/// Passes a pointer to a local holding 42 to `native` and prints its result, or what the
+	/// result points to.
+	std::string pointerProgram(std::string_view native, std::string_view result_type) {
+		const bool returns_pointer = result_type == "ptr_i64";
+		return base::strConcat(
+			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"    init_pany_type x, i64;\n"
+			"    mov_p64_imm x, 42;\n"
+			"    init_pany_type res, ",
+			result_type,
+			";\n"
+			"    init_pany_type arg, ptr_i64;\n"
+			"    ref_pptr_pany arg, x;\n"
+			"    call_cfunc ",
+			native,
+			";\n",
+			returns_pointer ? "    init_pany_type out, i64;\n"
+							  "    load_pany_pptr out, res;\n"
+							  "    output_p64 out;\n"
+							  "    deinit;\n"
+							: "    output_p64 res;\n",
+			"    deinit;\n"
+			"    deinit;\n"
+			"    mov_p64_imm ret0, 0;\n"
+			"    deinit;\n"
+			"    deinit;\n"
+			"    ret;\n"
+			"}\n"
+		);
+	}
+
+	constexpr std::string_view VARIANT_TYPES
+		= "type primitive: i8 1\n"
+		  "type variant: num_or_flag { i64, i8 }\n";
+
+	/// Passes a variant holding 42 to `copy_variant` and prints the `i64` of its result.
+	constexpr std::string_view VARIANT_PROGRAM = R"(
+function main { i64, ptr_argv } -> { i64 } {
+    init_pany_type res, num_or_flag;
+    init_pany_type arg, num_or_flag;
+    variantSetInner_pvnt_type arg, i64;
+    init_pany_type ptr, ptr_i64;
+    variantGetInner_pptr_pvnt_type ptr, arg, i64;
+    init_pany_type x, i64;
+    mov_p64_imm x, 42;
+    store_pptr_pany ptr, x;
+    deinit;
+    deinit;
+    call_cfunc copy_variant;
+    init_pany_type out_ptr, ptr_i64;
+    variantGetInner_pptr_pvnt_type out_ptr, res, i64;
+    init_pany_type out, i64;
+    load_pany_pptr out, out_ptr;
+    output_p64 out;
+    deinit;
+    deinit;
+    deinit;
+    mov_p64_imm ret0, 0;
+    deinit;
+    deinit;
+    ret;
+}
+)";
 }
 
 namespace reentrant {
@@ -202,6 +294,44 @@ namespace reentrant {
 		return vm::extc::call<i64>(ctx, "no_such_function", x);
 	}
 
+	Result wrongResultCount(vm::ExtCContext& ctx, i64 x) {
+		EXTC_TRY(results, (vm::extc::call<i64, i64>(ctx, "double", x)));
+		return std::get<0>(results);
+	}
+
+	std::expected<i32, vm::ExtCError> wrongResultType(vm::ExtCContext& ctx, i64 x) {
+		return vm::extc::call<i32>(ctx, "double", x);
+	}
+
+	Result invalidFunctionValue(vm::ExtCContext& ctx, i64 x) {
+		const u64 id = 1'000'000;
+		EXTC_TRY(handle, ctx.functionFromBytes(reinterpret_cast<const byte*>(&id)));
+		return vm::extc::call<i64>(ctx, handle, x);
+	}
+
+	/// Handles a panic in VM code that holds a variant, so blocks must be released.
+	i64 handleExplodeVariant(vm::ExtCContext& ctx, i64 x) {
+		auto result = vm::extc::call<i64>(ctx, "explode_variant", x);
+		return result.has_value() ? result.value() : 7;
+	}
+
+	/// 1 when the trace of a panic in `explode` shows it called from this native's frame.
+	i64 explodeTrace(vm::ExtCContext& ctx, i64 x) {
+		auto result = vm::extc::call<i64>(ctx, "explode", x);
+		if (result.has_value() || !result.error().vm_stack_trace.has_value()) return 0;
+		const auto& frames = result.error().vm_stack_trace.value().frames;
+		const auto  at     = [&](std::string_view name) {
+            return std::ranges::find_if(frames, [&](const auto& frame) {
+                return frame.function_name.str == name;
+            });
+		};
+		const auto callee   = at("explode");
+		const auto boundary = at("[native] explode_trace");
+		return static_cast<i64>(
+			callee != frames.end() && boundary != frames.end() && callee < boundary
+		);
+	}
+
 	std::vector<vm::code::ExternalCFunction> functions() {
 		return {
 			VM_EXT_C_FUNC_AS("call_double", callDouble),
@@ -214,11 +344,19 @@ namespace reentrant {
 			VM_EXT_C_FUNC_AS("deep", deep),
 			VM_EXT_C_FUNC_AS("wrong_arg_type", wrongArgType),
 			VM_EXT_C_FUNC_AS("unknown_name", unknownName),
+			VM_EXT_C_FUNC_AS("wrong_result_count", wrongResultCount),
+			VM_EXT_C_FUNC_AS("wrong_result_type", wrongResultType),
+			VM_EXT_C_FUNC_AS("invalid_function_value", invalidFunctionValue),
+			VM_EXT_C_FUNC_AS("handle_explode_variant", handleExplodeVariant),
+			VM_EXT_C_FUNC_AS("explode_trace", explodeTrace),
 		};
 	}
 
 	/// VM types the natives above use, loaded before the natives are registered.
-	constexpr std::string_view TYPES = "type fun: fn_i64 { i64 } { i64 }\n";
+	constexpr std::string_view TYPES
+		= "type fun: fn_i64 { i64 } { i64 }\n"
+		  "type primitive: i8 1\n"
+		  "type variant: num_or_flag { i64, i8 }\n";
 
 	/// VM functions the natives above call.
 	constexpr std::string_view PRELUDE = R"(
@@ -233,6 +371,16 @@ function double { i64 } -> { i64 } {
 function explode { i64 } -> { i64 } {
 	mov_p64_p64 ret0, arg0;
 	div_p64_imm ret0, 0;
+	deinit;
+	ret;
+}
+
+function explode_variant { i64 } -> { i64 } {
+	init_pany_type v, num_or_flag;
+	variantSetInner_pvnt_type v, i64;
+	mov_p64_p64 ret0, arg0;
+	div_p64_imm ret0, 0;
+	deinit;
 	deinit;
 	ret;
 }
@@ -345,14 +493,21 @@ public:
 		TESTER_ADD_TEST(wrongResultTypePanics);
 		TESTER_ADD_TEST(foreignResultPanics);
 		TESTER_ADD_TEST(rawFailureWithoutError);
+		TESTER_ADD_TEST(rawFailureThenOk);
 		TESTER_ADD_TEST(userData);
 		TESTER_ADD_TEST(rawRejectsNonTriviallyCopyable);
+		TESTER_ADD_TEST(valuePassesPointer);
+		TESTER_ADD_TEST(valuePassesVariant);
+		TESTER_ADD_TEST(valueRejectsPointerBytes);
+		TESTER_ADD_TEST(sizeMismatchRejected);
+		TESTER_ADD_TEST(wrongResultCountPanics);
 		TESTER_ADD_TEST(callVmByName);
 		TESTER_ADD_TEST(callVmByHandleLoop);
 		TESTER_ADD_TEST(callVmByFunctionValue);
 		TESTER_ADD_TEST(recursiveNativeVm);
 		TESTER_ADD_TEST(nestedPanicForwarded);
 		TESTER_ADD_TEST(nestedPanicHandled);
+		TESTER_ADD_TEST(nestedPanicTrace);
 		TESTER_ADD_TEST(maxNativeDepthIsError);
 		TESTER_ADD_TEST(callErrors);
 		TESTER_ADD_TEST(variantFromVm);
@@ -638,15 +793,102 @@ private:
 	vm::code::ExternalCFunction handWritten(
 		std::string_view                  name,
 		vm::ExtCFunction                  function,
-		std::vector<vm::code::Identifier> parameters
+		std::vector<vm::code::Identifier> parameters,
+		std::vector<vm::code::Identifier> results         = { base::StrID("i64") },
+		std::vector<usize>                parameter_sizes = {},
+		std::vector<usize>                result_sizes    = {}
 	) {
 		return { .name      = vm::code::Identifier(base::StrID(std::string(name))),
 			     .function  = function,
 			     .user_data = nullptr,
 			     .signature
-			     = { .result_types = { base::StrID("i64") }, .parameters = std::move(parameters) },
-			     .parameter_sizes = {},
-			     .result_sizes    = {} };
+			     = { .result_types = std::move(results), .parameters = std::move(parameters) },
+			     .parameter_sizes = std::move(parameter_sizes),
+			     .result_sizes    = std::move(result_sizes) };
+	}
+
+	/// Loads `function` alone, which must fail, and returns why.
+	std::string loadError(vm::code::ExternalCFunction function) {
+		auto pid    = initProcess();
+		auto loaded = vm::api::loadCode(
+			pid,
+			{ .functions            = {},
+		      .types                = {},
+		      .global_data          = {},
+		      .external_c_functions = { std::move(function) },
+		      .ffi_functions        = {},
+		      .object_files         = {} }
+		);
+		assertSucceeded(vm::api::kill(pid), "Killing the process");
+		assertTrue(!loaded.has_value(), "Loading succeeded");
+		return vm::api::errorToString(loaded.error());
+	}
+
+	/// A VM pointer goes through the value convention as an argument and as a result.
+	void valuePassesPointer() {
+		const vm::code::Identifier ptr_i64(base::StrID("ptr_i64"));
+		runTestOnVm(
+			loadWith(
+				{ handWritten("copy_pointer", &hybrid::copyArg, { ptr_i64 }, { ptr_i64 }) },
+				inlineDbc("copy_pointer", hybrid::pointerProgram("copy_pointer", "ptr_i64"))
+			),
+			{},
+			{ "42" }
+		);
+		runTestOnVm(
+			loadWith(
+				{ VM_EXT_C_FUNC_AS("read_through", hybrid::readThrough) },
+				inlineDbc("read_through", hybrid::pointerProgram("read_through", "i64"))
+			),
+			{},
+			{ "42" }
+		);
+	}
+
+	/// A variant, whose payload lives in a child block, goes through the value convention.
+	void valuePassesVariant() {
+		const vm::code::Identifier num_or_flag(base::StrID("num_or_flag"));
+		runTestOnVm(
+			loadWith(
+				{ handWritten("copy_variant", &hybrid::copyArg, { num_or_flag }, { num_or_flag }) },
+				inlineDbc("copy_variant", hybrid::VARIANT_PROGRAM),
+				inlineDbc("variant_types", hybrid::VARIANT_TYPES)
+			),
+			{},
+			{ "42" }
+		);
+	}
+
+	/// C++ types are copied as bytes in the value convention too, so the backend's rule applies.
+	void valueRejectsPointerBytes() {
+		const vm::code::Identifier ptr_i64(base::StrID("ptr_i64"));
+		const vm::code::Identifier int64(base::StrID("i64"));
+		ASSERT_TRUE(
+			loadError(handWritten("as_bytes", &hybrid::copyArg, { ptr_i64 }, { int64 }, { 16 }, {}))
+				.contains("parameter 0 has the type 'ptr_i64', which this VM cannot pass as bytes")
+		);
+		ASSERT_TRUE(
+			loadError(handWritten("as_bytes", &hybrid::copyArg, { int64 }, { ptr_i64 }, {}, { 16 }))
+				.contains("result 0 has the type 'ptr_i64', which this VM cannot pass as bytes")
+		);
+	}
+
+	void sizeMismatchRejected() {
+		const vm::code::Identifier int64(base::StrID("i64"));
+		ASSERT_TRUE(
+			loadError(handWritten("small", &hybrid::takesPointer, { int64 }, { int64 }, { 4 }, {}))
+				.contains("the C++ type of size 4 does not match the VM type 'i64'")
+		);
+	}
+
+	void wrongResultCountPanics() {
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadWith(
+				{ handWritten("no_results", &hybrid::noResults, {}) },
+				callProgram("no_results", 1, {})
+			)),
+			"returned 0 results, expected 1"
+		);
 	}
 
 	void wrongResultTypePanics() {
@@ -679,6 +921,17 @@ private:
 		);
 	}
 
+	/// An error passed to `ExtCContext::fail` panics even if the function returns `Ok`.
+	void rawFailureThenOk() {
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadWith(
+				{ handWritten("fails_then_ok", &hybrid::failsThenOk, {}) },
+				callProgram("fails_then_ok", 1, {})
+			)),
+			"'fails_then_ok': not lost"
+		);
+	}
+
 	void userData() {
 		i64 value = 77;
 		runTestOnVm(
@@ -693,22 +946,10 @@ private:
 
 	/// The raw convention copies bytes, so it cannot take a VM pointer.
 	void rawRejectsNonTriviallyCopyable() {
-		auto pid    = initProcess();
-		auto loaded = vm::api::loadCode(
-			pid,
-			{ .functions   = {},
-		      .types       = {},
-		      .global_data = {},
-		      .external_c_functions
-		      = { handWritten("takes_pointer", &hybrid::takesPointer, { base::StrID("ptr_i64") }) },
-		      .ffi_functions = {},
-		      .object_files  = {} }
+		const auto error = loadError(
+			handWritten("takes_pointer", &hybrid::takesPointer, { base::StrID("ptr_i64") })
 		);
-		ASSERT_NO_VALUE(loaded);
-		ASSERT_TRUE(
-			vm::api::errorToString(loaded.error()).contains("cannot pass in the raw convention")
-		);
-		assertSucceeded(vm::api::kill(pid), "Killing the process");
+		ASSERT_TRUE(error.contains("which this VM cannot pass as bytes"));
 	}
 
 	static fs::File reentrantTypes() { return inlineDbc("reentrant_types", reentrant::TYPES); }
@@ -760,7 +1001,13 @@ private:
 	}
 
 	/// A native can handle such a panic and go on; the frames of the failed call are released.
-	void nestedPanicHandled() { runTestOnVm(loadReentrant("handle_explode", { 1 }), {}, { "7" }); }
+	void nestedPanicHandled() {
+		runTestOnVm(loadReentrant("handle_explode", { 1 }), {}, { "7" });
+		runTestOnVm(loadReentrant("handle_explode_variant", { 1 }), {}, { "7" });
+	}
+
+	/// The trace of a nested panic has the called function above the native's boundary frame.
+	void nestedPanicTrace() { runTestOnVm(loadReentrant("explode_trace", { 1 }), {}, { "1" }); }
 
 	void maxNativeDepthIsError() {
 		assertExecutionPanickedWithAndKill(
@@ -807,6 +1054,18 @@ private:
 		assertExecutionPanickedWithAndKill(
 			runTestOnVmGetResult(loadReentrant("unknown_name", { 1 })),
 			"no VM function named 'no_such_function'"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("wrong_result_count", { 1 })),
+			"the VM function returned 1 results, expected 2"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("wrong_result_type", { 1 })),
+			"result 0 of the VM function has type 'i64', expected 'i32'"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("invalid_function_value", { 1 })),
+			"calling an invalid function value"
 		);
 	}
 };

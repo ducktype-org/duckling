@@ -64,7 +64,7 @@ void vm::SafeExtCContext::callRaw(ExtCCallSite site, const low::LowExternCFuncti
         [&] { return (*raw_function)(ctx, call); },
         [&](ExtCError error) { return ctx.fail(std::move(error)); }
     );
-	if (returned != ExtCRawReturn::Ok) [[unlikely]] {
+	if (returned != ExtCRawReturn::Ok || ctx.raw_error.has_value()) [[unlikely]] {
 		if (!ctx.raw_error.has_value()) panic(function, "failed without an error");
 		panic(function, std::move(ctx.raw_error.value()));
 	}

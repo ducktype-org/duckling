@@ -7,6 +7,7 @@
 #pragma once
 
 #include <base/collections/optional.hpp>
+#include <base/except/exceptions.hpp>
 #include <base/pointers/box.hpp>
 #include <base/pointers/ref.hpp>
 #include <base/types/ints.hpp>
@@ -79,6 +80,7 @@ namespace vm {
 			  ExtCPointerList(pointers.data(), sizeof(POINTER), pointers.size()) {}
 
 		[[nodiscard]] POINTER operator[](usize index) const {
+			CORE_ASSERT(index < count, "ExtC pointer list index out of range");
 			POINTER pointer;
 			std::memcpy(&pointer, first + (index * stride), sizeof(POINTER));
 			return pointer;

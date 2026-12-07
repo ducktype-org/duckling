@@ -712,27 +712,40 @@ namespace vm {
 
 		native_depth++;
 		defer(native_depth--);
+		std::vector<Box<SafeVMValue>> results;
+		const auto                    drop_results = [&] {
+            for (auto& result: results) result->freeData();
+            results.clear();
+		};
+		base::Optional<ExtCError> panic;
 		try {
 			Frame* frame       = boundary;
 			byte*  local_stack = base;
 			runInterpreter(call_buffer.bc.data(), local_stack, frame, *this);
+			// Only the results are left in the boundary frame.
+			results.reserve(result_count);
+			for (usize i = 0; i < result_count; i++)
+				results.push_back(safe_process.createOwnedVMValue(first_slot[i]));
 		} catch (exceptions::VMRuntimeException& error) {
-			auto trace = error.getVMStackTrace().has_value()
-			               ? error.getVMStackTrace().value()
-			               : getVMStackTrace(runtime_data.frame_stack_base);
-			release_frames();
-			return std::unexpected(ExtCError(error.what(), trace));
+			try {
+				drop_results();
+				panic = ExtCError(
+					error.what(),
+					error.getVMStackTrace().has_value()
+						? error.getVMStackTrace().value()
+						: getVMStackTrace(runtime_data.frame_stack_base)
+				);
+			} catch (...) {
+				release_frames();
+				throw;
+			}
 		} catch (...) {
 			release_frames();
+			drop_results();
 			throw;
 		}
-
-		// Only the results are left in the boundary frame.
-		std::vector<Box<SafeVMValue>> results;
-		results.reserve(result_count);
-		for (usize i = 0; i < result_count; i++)
-			results.push_back(safe_process.createOwnedVMValue(first_slot[i]));
 		release_frames();
+		if (panic.has_value()) return std::unexpected(std::move(panic.value()));
 		return results;
 	}
 
