@@ -43,7 +43,7 @@ The VM type of each parameter and result comes from its C++ type through `vm::ex
 |---|---|
 | integers | the VM integer of the same size (`i8` ... `i64`) |
 | `bool` | `i8` |
-| `f32`, `f64` | `f32`, `f64` |
+| `f32`, `f64` | `f32`, `f64` (where `f64` is `std::float64_t`, a plain `double` is not mapped) |
 | `T*` | `opaque_ptr` |
 | `vm::extc::Value<"T">` | `T`, passed as a VMValue |
 | `vm::extc::Owned<"T">` | `T`, a VMValue the function owns (results only) |
@@ -141,7 +141,7 @@ a `vm::extc::Owned<"T">`:
 std::expected<vm::extc::Owned<"shape">, vm::ExtCError> grow(
     vm::ExtCContext& ctx, vm::extc::Value<"shape"> shape
 ) {
-    EXTC_TRY(bigger, vm::extc::call<vm::extc::Owned<"shape">>(ctx, "scale", shape, 2.0));
+    EXTC_TRY(bigger, vm::extc::call<vm::extc::Owned<"shape">>(ctx, "scale", shape, f64{ 2.0 }));
     return bigger;
 }
 ```
