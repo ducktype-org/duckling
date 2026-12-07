@@ -100,7 +100,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
         self.task_generator.pre_compilation(&self)?;
         self.run_all_needed_units(&mut incremental_data, &mut build_data)?;
         let end = SystemTime::now();
-        let output = self.get_compiler_output()?;
+        let output = self.get_compiler_output();
         // Update timestamp, so all produced artifacts have earlier modification time that the timestamp.
         build_data.set_end_timestamp(end);
         if let Err(e) = guard.write_build_data(build_data) {
@@ -198,7 +198,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
     fn compile_unit(&self, unit: &Unit) -> QuackResult<()> {
         debug!("starting compilation of the unit");
         self.set_unit_status(unit, UnitStatus::InProgress);
-        let tasks = self.task_generator.create_tasks(unit, self)?;
+        let tasks = self.task_generator.create_tasks(unit, self);
         self.compile_unit_with_tasks(unit, tasks)?;
         self.set_unit_status(unit, UnitStatus::Finished);
         Ok(())
@@ -211,7 +211,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
         tasks: Vec<multipackage_schema::Task>,
     ) -> QuackResult<()> {
         trace!(?tasks);
-        let packages = self.collect_packages(unit)?;
+        let packages = self.collect_packages(unit);
         let schema = multipackage_schema::MultiPackage { packages, tasks };
         trace!(?schema);
         self.compile_unit_with_schema(unit, schema)
@@ -225,7 +225,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
     ) -> QuackResult<()> {
         let name = unit.package().name();
         let status = (|| {
-            let unit_layout = self.profile_layout.for_dependency(unit.id(), &self.graph)?;
+            let unit_layout = self.profile_layout.for_dependency(unit.id(), &self.graph);
             let builder =
                 self.finished_builder_for_layout_and_profile(&*unit_layout, self.bcx.profile);
             let _lock = unit_layout.acquire_lock(self.ctx())?;
@@ -329,9 +329,9 @@ fn write_schema(
     schema: multipackage_schema::MultiPackage,
     locked_manifest_file: &LockedFile,
 ) -> QuackResult<()> {
-    let manifest_json = serde_json::to_string_pretty(&schema).with_context_internal(|| {
-        format!("failed to convert manifest into a JSON string: {schema:#?}")
-    })?;
+    let manifest_json = serde_json::to_string_pretty(&schema).unwrap_or_else(|e| {
+        panic!("failed to convert multipackage schema into a JSON string: {schema:#?} {e}")
+    });
     locked_manifest_file.file().set_len(0).with_context(|| {
         format!(
             "failed to truncate `{}`",

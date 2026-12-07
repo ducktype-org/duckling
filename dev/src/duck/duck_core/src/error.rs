@@ -7,7 +7,6 @@
 //! The home of [`QuackError`] struct and [`QuackResultContext`] trait, which are building blocks
 //! of error handling in duck and quackpack.
 
-use std::backtrace::Backtrace;
 // NOTE: In this file, we avoid generics as much as possible.
 //
 // On the first sight, `create_messages_errors!` could produce `$name<M>(pub M)`, and
@@ -34,7 +33,6 @@ type BoxError = Box<dyn Error + Send + Sync + 'static>;
 ///
 /// The underlying options represent:
 /// * [`Error`](ErrorType::Error) - error at the user side (wrong usage of the program).
-/// * [`Internal`](ErrorType::Internal) - program's internal logic error, means a critical bug is present.
 /// * [`Hint`](ErrorType::Hint) - a suggestion for the user how to fix the error.
 /// * [`Note`](ErrorType::Note) - any additional information that the user should know.
 /// * [`BareMessage`](ErrorType::BareMessage) - a non-error message, which does not classify as hint nor note.
@@ -42,7 +40,6 @@ type BoxError = Box<dyn Error + Send + Sync + 'static>;
 /// # Usage
 /// The errors are added on a stack, so when adding an error with a hint, the hint should be added before the error.
 pub enum ErrorType {
-    Internal,
     Error,
     Note,
     Hint,
@@ -184,43 +181,6 @@ macro_rules! create_messages_errors {
 
 create_messages_errors!(pub MessageError NoteMessage HintMessage);
 
-/// A message wrapped in an [`Error`]-like struct, which captures backtraces.
-pub struct InternalError {
-    message: Cow<'static, str>,
-    backtrace: Backtrace,
-}
-
-impl InternalError {
-    #[inline(always)] // Try not to mess up the backtrace.
-    #[track_caller]
-    /// Create a new [`InternalError`].
-    pub fn new(message: impl Into<Cow<'static, str>>) -> Self {
-        Self {
-            message: message.into(),
-            backtrace: Backtrace::force_capture(),
-        }
-    }
-
-    /// Get the captured [`Backtrace`] when creating this error.
-    pub fn backtrace(&self) -> &Backtrace {
-        &self.backtrace
-    }
-}
-
-impl fmt::Debug for InternalError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&self.message, f)
-    }
-}
-
-impl fmt::Display for InternalError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.message, f)
-    }
-}
-
-impl Error for InternalError {}
-
 pub trait SourcesExt {
     fn sources(&self) -> Sources<'_>;
 }
@@ -291,20 +251,6 @@ macro_rules! qp_bail {
     };
 }
 
-/// Returns with a single internal error message [`QuackError`] wrapped in [`Err`].
-#[macro_export]
-macro_rules! qp_bail_internal {
-    ($msg:literal $(,)?) => {
-        return Err($crate::qp_internal!($msg))
-    };
-    ($err:expr $(,)?) => {
-        return Err($crate::qp_internal!($err))
-    };
-    ($fmt:expr, $($args:tt)*) => {
-        return Err($crate::qp_internal!($fmt, $($args)*))
-    };
-}
-
 /// Creates a single error message [`QuackError`].
 #[macro_export]
 macro_rules! qp_err {
@@ -324,25 +270,6 @@ macro_rules! qp_err {
     };
 }
 
-/// Creates a single internal error message [`QuackError`].
-#[macro_export]
-macro_rules! qp_internal {
-    ($msg:literal $(,)?) => {{
-        let args = format_args!($msg);
-        if let Some(static_msg) = args.as_str() {
-            $crate::QuackError::from($crate::error::InternalError::new(static_msg))
-        } else {
-            $crate::QuackError::from($crate::error::InternalError::new(format!($msg)))
-        }
-    }};
-    ($err:expr $(,)?) => {
-        $crate::QuackError::from($err)
-    };
-    ($fmt:expr, $($args:tt)*) => {
-         $crate::QuackError::from($crate::error::InternalError::new(format!($fmt, $($args)*)))
-    };
-}
-
 /// A trait for adding contexts to results.
 pub trait QuackResultContext<T, E> {
     /// Transforms self into a [`QuackResult`] and adds context.
@@ -350,19 +277,8 @@ pub trait QuackResultContext<T, E> {
     where
         C: fmt::Display;
 
-    /// Transforms self into a [`QuackResult`] and adds internal error context.
-    fn context_internal<C>(self, ctx: C) -> QuackResult<T>
-    where
-        C: fmt::Display;
-
     /// Transforms self into a [`QuackResult`], computes and adds context.
     fn with_context<C, F>(self, ctx: F) -> QuackResult<T>
-    where
-        C: fmt::Display,
-        F: FnOnce() -> C;
-
-    /// Transforms self into a [`QuackResult`], computes and adds internal error context.
-    fn with_context_internal<C, F>(self, ctx: F) -> QuackResult<T>
     where
         C: fmt::Display,
         F: FnOnce() -> C;
@@ -385,18 +301,6 @@ where
     }
 
     #[inline]
-    fn context_internal<C>(self, ctx: C) -> QuackResult<T>
-    where
-        C: fmt::Display,
-    {
-        self.map_err(|e| {
-            let mut e = e.into();
-            e.context(InternalError::new(ctx.to_string()));
-            e
-        })
-    }
-
-    #[inline]
     fn with_context<C, F>(self, ctx: F) -> QuackResult<T>
     where
         C: fmt::Display,
@@ -405,19 +309,6 @@ where
         self.map_err(|e| {
             let mut e = e.into();
             e.context(MessageError::new(ctx().to_string()));
-            e
-        })
-    }
-
-    #[inline]
-    fn with_context_internal<C, F>(self, ctx: F) -> QuackResult<T>
-    where
-        C: fmt::Display,
-        F: FnOnce() -> C,
-    {
-        self.map_err(|e| {
-            let mut e = e.into();
-            e.context(InternalError::new(ctx().to_string()));
             e
         })
     }
@@ -433,29 +324,12 @@ impl<T> QuackResultContext<T, QuackError> for Option<T> {
     }
 
     #[inline]
-    fn context_internal<C>(self, ctx: C) -> QuackResult<T>
-    where
-        C: fmt::Display,
-    {
-        self.ok_or_else(|| InternalError::new(ctx.to_string()).into())
-    }
-
-    #[inline]
     fn with_context<C, F>(self, ctx: F) -> QuackResult<T>
     where
         C: fmt::Display,
         F: FnOnce() -> C,
     {
         self.ok_or_else(|| QuackError::message(ctx().to_string()))
-    }
-
-    #[inline]
-    fn with_context_internal<C, F>(self, ctx: F) -> QuackResult<T>
-    where
-        C: fmt::Display,
-        F: FnOnce() -> C,
-    {
-        self.ok_or_else(|| InternalError::new(ctx().to_string()).into())
     }
 }
 
@@ -487,9 +361,7 @@ pub trait ErrorExt {
 
 impl ErrorExt for dyn Error + 'static {
     fn error_type(&self) -> ErrorType {
-        if self.is::<InternalError>() {
-            ErrorType::Internal
-        } else if self.is::<NoteMessage>() {
+        if self.is::<NoteMessage>() {
             ErrorType::Note
         } else if self.is::<HintMessage>() {
             ErrorType::Hint
@@ -616,23 +488,15 @@ mod tests {
 
     #[test]
     fn context_downcasting() {
-        let error: QuackResult<()> = Err(QuackError::new(std::io::Error::other("my error")))
-            .context("my context")
-            .context_internal("my internal context");
+        let error: QuackResult<()> =
+            Err(QuackError::new(std::io::Error::other("my error"))).context("my context");
         let mut error = error.unwrap_err();
         error.add_note("my note").add_hint("my hint");
 
         assert_eq!(
             error.sources().map(ToString::to_string).collect::<Vec<_>>(),
-            [
-                "my internal context",
-                "my context",
-                "my error",
-                "my note",
-                "my hint",
-            ]
+            ["my context", "my error", "my note", "my hint",]
         );
-        assert!(error.has_in_chain::<InternalError>());
         assert!(error.has_in_chain::<MessageError>());
         assert!(error.has_in_chain::<std::io::Error>());
         assert!(error.has_in_chain::<NoteMessage>());
@@ -645,7 +509,6 @@ mod tests {
         assert_eq!(
             types,
             [
-                ErrorType::Internal,
                 ErrorType::Error,
                 ErrorType::Error,
                 ErrorType::Note,

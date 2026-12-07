@@ -8,12 +8,13 @@
 
 use std::sync::OnceLock;
 
+use duck_core::qp_bail;
 use tracing::debug;
 
 use super::Duckc;
 use crate::util::hash::sha256_string;
 use crate::util::once_ext::OnceExt;
-use crate::{DuckContext, QuackResult, qp_bail_internal};
+use crate::{DuckContext, QuackResult};
 
 /// Struct containing all information about duckc and its dependencies versions.
 #[derive(Debug, Clone)]
@@ -55,7 +56,7 @@ impl Duckc {
         if !status.success() {
             debug!(%status, "`duckc --version-verbose` failed");
             // We captured stderr, so print it with the error.
-            qp_bail_internal!("failed to run `duckc --version-verbose`: {output:?}")
+            qp_bail!("failed to run `duckc --version-verbose`: {output:?}")
         }
         Ok(String::from_utf8(output.stdout)
             .expect("`duckc --version-verbose` returned invalid utf8"))

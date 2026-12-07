@@ -37,5 +37,5 @@ pub trait UnitTaskGenerator: Debug {
         &self,
         unit: &Unit,
         runner: &UnitRunner<'_, '_>,
-    ) -> QuackResult<Vec<multipackage_schema::Task>>;
+    ) -> Vec<multipackage_schema::Task>;
 }
