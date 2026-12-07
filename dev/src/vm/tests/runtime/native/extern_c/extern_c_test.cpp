@@ -641,8 +641,6 @@ private:
 		);
 	}
 
-	/// C++ types are copied as bytes in the value convention too, so the backend's rule applies.
-	/// A variant has a size in bytes, so only the rule stops a C++ type of the same size.
 	/// A VM pointer never has a C++ size, so the byte rule must be checked first to name the fix.
 	void valueRejectsPointerBytes() {
 		const vm::code::Identifier pointer(base::StrID("ptr_i64"));
@@ -653,6 +651,8 @@ private:
 		);
 	}
 
+	/// C++ types are copied as bytes in the value convention too, so the backend's rule applies.
+	/// A variant has a size in bytes, so only the rule stops a C++ type of the same size.
 	void valueRejectsVariantBytes() {
 		const vm::code::Identifier variant(base::StrID("num_or_flag"));
 		const vm::code::Identifier int64(base::StrID("i64"));
