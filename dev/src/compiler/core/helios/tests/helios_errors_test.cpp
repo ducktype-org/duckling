@@ -246,6 +246,18 @@ private:
 			{ "A default argument cannot use the parameter `self`." },
 			1
 		);
+		// A parameter of a global method.
+		checkForErrorOnCompileModule(
+			R"(class K { var v: i64 = 3i64; global fun m(a: i64, b: i64 = a) -> i64 = b; })",
+			{ "A default argument cannot use the parameter `a`." },
+			1
+		);
+		// A global method has no `self`, so a field is not found at all.
+		checkForErrorOnCompileModule(
+			R"(class K { var v: i64 = 3i64; global fun m(b: i64 = v) -> i64 = b; })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
 		// Locals of the default argument and globals are fine.
 		checkForErrorOnCompileModule(
 			R"(var g: i64 = 2i64;
