@@ -188,9 +188,9 @@ impl ManifestCache {
         package: types::PackageWithUrl,
         manifest: registry::Manifest,
     ) -> QuackResult<()> {
-        let json = serde_json::to_string(&manifest).with_context(|| {
-            format!("failed to serialize registry schema to JSON: {manifest:#?}")
-        })?;
+        let json = serde_json::to_string(&manifest).unwrap_or_else(|e| {
+            panic!("failed to convert manifest schema into a JSON string: {manifest:#?} {e}")
+        });
         self.connection
             .add_or_replace_manifest_json(package, json)
             .context(SQL_ERROR_MESSAGE)?;
@@ -212,9 +212,11 @@ impl ManifestCache {
         let package_manifest_pairs = multi_manifest
             .into_iter()
             .map(|manifest| {
-                let json = serde_json::to_string(&manifest).with_context(|| {
-                    format!("failed to serialize registry schema to JSON: {manifest:#?}")
-                })?;
+                let json = serde_json::to_string(&manifest).unwrap_or_else(|e| {
+                    panic!(
+                        "failed to convert manifest schema into a JSON string: {manifest:#?} {e}"
+                    )
+                });
                 let package = types::PackageWithUrl {
                     name: manifest.metadata.name.into(),
                     version: manifest.metadata.version,

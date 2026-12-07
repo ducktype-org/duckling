@@ -167,7 +167,7 @@ pub enum RequestAction {
 }
 
 impl RequestAction {
-    /// Get the requests or bail internally if in [`Self::Fetch`] version.
+    /// Get the requests or panic if in [`Self::Fetch`] version.
     pub fn unwrap_requests(self) -> Vec<ManifestsRequest> {
         match self {
             RequestAction::Fetch => {

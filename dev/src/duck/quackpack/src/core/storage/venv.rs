@@ -178,7 +178,8 @@ impl VenvData {
     /// Save to the given path.
     fn save_to(&self, path: &Path) -> QuackResult<()> {
         trace!("saving venv data to `{}`", path.display());
-        let data = serde_json::to_string(self)?;
+        let data = serde_json::to_string(self)
+            .unwrap_or_else(|e| panic!("failed to convert venv into a JSON string: {self:#?} {e}"));
         let checksum = hash::sha256_string(&data);
         let mut file = touch(path)?;
         file.set_len(0)

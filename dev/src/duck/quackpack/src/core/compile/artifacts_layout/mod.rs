@@ -58,7 +58,7 @@ pub trait ProfileLayout: fmt::Debug {
         &self,
         unit_id_in_graph: GraphNodeId,
         graph: &UnitGraph,
-    ) -> QuackResult<Box<dyn DependencyLayout>>;
+    ) -> Box<dyn DependencyLayout>;
 
     /// Get the root directory [`Path`] for this layout.
     fn root_directory(&self) -> &Path {

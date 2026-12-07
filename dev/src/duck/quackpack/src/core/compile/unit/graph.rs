@@ -274,7 +274,7 @@ impl UnitGraphNode {
 ///
 /// Note:
 /// -----
-/// This struct currently has an API which throws an internal error if someone tries to add a [`Unit`] and some of its dependencies is not yet present.
+/// This struct currently has an API which panics if someone tries to add a [`Unit`] and some of its dependencies is not yet present.
 /// The other solution would be to add those dependencies units on the fly.
 /// The issue with that approach is cycle-detection.
 /// Adding build-scritps could introduce erronous situations (like two packages with build scripts depending on one another).
@@ -368,9 +368,9 @@ impl UnitGraphBuilder {
     }
 
     /// Ads to the graph a unit for compiling a package to dependency artifacts.
-    /// Errors:
-    /// -------
-    /// Returns internal error if any of this unit's dependencies (namely source-code inputs) were not added to the graph beforehand.
+    ///
+    /// # Panics
+    /// Panics if any of this unit's dependencies (namely source-code inputs) were not added to the graph beforehand.
     pub(crate) fn add_compile_dependency_unit(
         &mut self,
         identity: Identity,
@@ -395,9 +395,9 @@ impl UnitGraphBuilder {
     }
 
     /// Add to the graph a unit for compiling a package to binary artifacts.
-    /// Errors:
-    /// -------
-    /// Returns internal error if any of this unit's dependencies (namely source-code inputs and compilation to dependency artifacts units)
+    ///
+    /// # Panics
+    /// Panics if any of this unit's dependencies (namely source-code inputs and compilation to dependency artifacts units)
     /// were not added to the graph beforehand.
     pub(crate) fn add_compile_binary_unit(
         &mut self,

@@ -136,9 +136,9 @@ impl SolverInput {
     }
 
     /// Get the [`PackageData`] associated with the package.
-    /// Important:
-    /// ----------
-    /// Returns internal error if no data is found.
+    ///
+    /// # Panics
+    /// Panics if no data is found.
     pub fn package_data(&self, pkg: PackageId) -> &PackageData {
         self.packages_data.get(&pkg).unwrap_or_else(|| {
             panic!("package {pkg:?} not present in packages to package data map")

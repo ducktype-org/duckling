@@ -220,7 +220,10 @@ impl<'duck> EditableManifest<'duck> {
         self.dependencies_as_mapping(dependencies, kind)
     }
 
-    /// Cast a [`YamlNode`] representing an entry for dependencies into a [`Mapping`] or generate a meaningful error.
+    /// Cast a [`YamlNode`] representing an entry for dependencies into a [`Mapping`].
+    ///
+    /// # Panics
+    /// Panics if this is not a YAML mapping.
     fn dependencies_as_mapping(&self, mapping: YamlNode, kind: DependencyKind) -> Mapping {
         let YamlNode::Mapping(mapping) = mapping else {
             panic!(

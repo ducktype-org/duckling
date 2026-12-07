@@ -114,7 +114,10 @@ pub fn sync(pcx: &PackageContext<'_>, options: StorageSyncOptions) -> QuackResul
     venv.save_to(&storage, pcx.ctx())?;
 
     if expose_freezefile && !options.frozen {
-        let json = serde_json::to_string_pretty(venv.data().freeze())?;
+        let freeze = venv.data().freeze();
+        let json = serde_json::to_string_pretty(freeze).unwrap_or_else(|e| {
+            panic!("failed to convert freeze into a JSON string: {freeze:#?} {e}")
+        });
         write_file(freeze_name(pcx.package().get_package()), json)?;
     }
     make_success_message(pcx, id)?;
