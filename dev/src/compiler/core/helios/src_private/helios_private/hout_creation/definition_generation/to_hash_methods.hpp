@@ -34,7 +34,7 @@ namespace compiler::helios::defgen {
 	 * @brief Get the compiler-generated HOUT representation of the toHash method for a type.
 	 *
 	 * The generated method mirrors the generated `toString`: a scalar is hashed by a primitive of
-	 * `core.containers.hashing`, and a compound value combines the hashes of its parts with
+	 * `core.hashing`, and a compound value combines the hashes of its parts with
 	 * `hashing.combine` in place of concatenating their strings.
 	 * \query_thread_safe_if_cache
 	 */
