@@ -14,7 +14,8 @@ use std::path::PathBuf;
 
 use tracing::debug;
 
-use crate::core::compile::unit::graph::{GraphNodeId, UnitGraph, UnitGraphNode};
+use super::UnitRunner;
+use crate::core::compile::unit::graph::UnitGraphNode;
 use crate::core::compile::unit::graph_visitor::GraphVisitor;
 use crate::core::compile::unit::{STATIC_LIB_SUFFIX, Unit};
 use crate::{QuackResult, StrId, qp_bail};
@@ -37,77 +38,112 @@ pub struct ExternalLibrariesFound {
     pub lib: StrId,
 }
 
-/// Check whether subtree rooted at `unit` links against external libraries.
-///
-/// This function returns _any_ [`Unit`] with external library, if there is one.
-///
-/// In case there are multiple such [`Unit`]s, it's not guaranteed which one is returned.
-pub fn has_external_libraries(
-    unit_graph_id: GraphNodeId,
-    graph: &UnitGraph,
-) -> Option<ExternalLibrariesFound> {
-    struct ExternalLibsVisitor;
+impl UnitRunner<'_, '_> {
+    /// Check whether subtree rooted at `unit` links against external libraries.
+    ///
+    /// This function returns _any_ [`Unit`] with external library, if there is one.
+    ///
+    /// In case there are multiple such [`Unit`]s, it's not guaranteed which one is returned.
+    pub fn has_external_libraries(&self, unit: &Unit) -> Option<ExternalLibrariesFound> {
+        struct ExternalLibsVisitor;
 
-    impl GraphVisitor for ExternalLibsVisitor {
-        type Break = ExternalLibrariesFound;
+        impl GraphVisitor for ExternalLibsVisitor {
+            type Break = ExternalLibrariesFound;
 
-        fn visit(&mut self, node: &UnitGraphNode) -> ControlFlow<Self::Break> {
-            let Some(unit) = node.as_unit() else {
-                return ControlFlow::Continue(());
-            };
-            let external_libs = &unit.package().manifest().build_options().external_libs;
-            match external_libs.first() {
-                Some(&lib) => ControlFlow::Break(ExternalLibrariesFound {
-                    unit: unit.clone(),
-                    lib,
-                }),
-                None => ControlFlow::Continue(()),
-            }
-        }
-    }
-    graph
-        .node_for(unit_graph_id)
-        .accept(&mut ExternalLibsVisitor {}, graph)
-}
-
-/// Validate external libraries against which we are linking.
-/// Right now this checks for duplicates of the same library.
-pub fn validate_external_libraries(
-    unit_graph_id: GraphNodeId,
-    graph: &UnitGraph,
-) -> QuackResult<()> {
-    #[derive(Default)]
-    /// Map external lib -> Unit linking with it.
-    struct DuplicateLibsVisitor(HashMap<StrId, Unit>);
-
-    impl GraphVisitor for DuplicateLibsVisitor {
-        /// (Dup A, Dup B, What)
-        type Break = (Unit, Unit, StrId);
-
-        fn visit(&mut self, node: &UnitGraphNode) -> ControlFlow<Self::Break> {
-            let Some(unit) = node.as_unit() else {
-                return ControlFlow::Continue(());
-            };
-            for &lib in &unit.package().manifest().build_options().external_libs {
-                let maybe_previous = self.0.insert(lib, unit.clone());
-                // Duplicates are allowed in the same package.
-                let Some(previous) = maybe_previous.filter(|previous| previous != unit) else {
-                    continue;
+            fn visit(&mut self, node: &UnitGraphNode) -> ControlFlow<Self::Break> {
+                let Some(unit) = node.as_unit() else {
+                    return ControlFlow::Continue(());
                 };
-                return ControlFlow::Break((previous, unit.clone(), lib));
+                let external_libs = &unit.package().manifest().build_options().external_libs;
+                match external_libs.first() {
+                    Some(&lib) => ControlFlow::Break(ExternalLibrariesFound {
+                        unit: unit.clone(),
+                        lib,
+                    }),
+                    None => ControlFlow::Continue(()),
+                }
             }
-            ControlFlow::Continue(())
         }
+        self.graph
+            .node_for(unit.id())
+            .accept(&mut ExternalLibsVisitor {}, &self.graph)
     }
-    let unit = graph.node_for(unit_graph_id);
-    let Some((dup_a, dup_b, lib)) = unit.accept(&mut DuplicateLibsVisitor::default(), graph) else {
-        return Ok(());
-    };
-    qp_bail!(
-        "two different packages {} and {} both link against external library `{lib}`",
-        dup_a.pkg_descriptive_name(),
-        dup_b.pkg_descriptive_name()
-    )
+
+    /// Validate external libraries against which we are linking.
+    /// Right now this checks for duplicates of the same library.
+    pub fn validate_external_libraries(&self, unit: &Unit) -> QuackResult<()> {
+        #[derive(Default)]
+        /// Map external lib -> Unit linking with it.
+        struct DuplicateLibsVisitor(HashMap<StrId, Unit>);
+
+        impl GraphVisitor for DuplicateLibsVisitor {
+            /// (Dup A, Dup B, What)
+            type Break = (Unit, Unit, StrId);
+
+            fn visit(&mut self, node: &UnitGraphNode) -> ControlFlow<Self::Break> {
+                let Some(unit) = node.as_unit() else {
+                    return ControlFlow::Continue(());
+                };
+                for &lib in &unit.package().manifest().build_options().external_libs {
+                    let maybe_previous = self.0.insert(lib, unit.clone());
+                    // Duplicates are allowed in the same package.
+                    let Some(previous) =
+                        maybe_previous.filter(|previous| previous.id() != unit.id())
+                    else {
+                        continue;
+                    };
+                    return ControlFlow::Break((previous, unit.clone(), lib));
+                }
+                ControlFlow::Continue(())
+            }
+        }
+        let unit = self.graph.node_for(unit.id());
+        let Some((dup_a, dup_b, lib)) =
+            unit.accept(&mut DuplicateLibsVisitor::default(), &self.graph)
+        else {
+            return Ok(());
+        };
+        qp_bail!(
+            "two different packages {} and {} both link against external library `{lib}`",
+            dup_a.pkg_descriptive_name(),
+            dup_b.pkg_descriptive_name()
+        )
+    }
+
+    /// Gather all external libraries of the subgraph rooted at a given node in the [`UnitGraph`].
+    /// See [`resolve_external_library`] for how a single library is resolved.
+    ///
+    /// This touches the filesystem, but it is only called once per build, for the root's task.
+    pub fn gather_external_libraries(&self, unit: &Unit) -> Vec<ExternalLibrary> {
+        #[derive(Default)]
+        struct ExternalLibsCollector(Vec<ExternalLibrary>);
+
+        impl GraphVisitor for ExternalLibsCollector {
+            type Break = Infallible;
+
+            fn visit(&mut self, node: &UnitGraphNode) -> ControlFlow<Self::Break> {
+                let Some(unit) = node.as_unit() else {
+                    return ControlFlow::Continue(());
+                };
+                let external_libs = &unit.package().manifest().build_options().external_libs;
+                if external_libs.is_empty() {
+                    return ControlFlow::Continue(());
+                }
+                let search_dirs = search_dirs_for(unit);
+                self.0
+                    .extend(external_libs.iter().map(|&name| ExternalLibrary {
+                        name,
+                        unit: unit.clone(),
+                        kind: resolve_external_library(name, &search_dirs),
+                    }));
+                ControlFlow::Continue(())
+            }
+        }
+        let mut visitor = ExternalLibsCollector::default();
+        let node = self.graph.node_for(unit.id());
+        node.accept(&mut visitor, &self.graph);
+        visitor.0
+    }
 }
 
 /// What kind of file an [`ExternalLibrary`] was found as, if it was found at all.
@@ -202,44 +238,6 @@ fn search_dirs_for(unit: &Unit) -> Vec<PathBuf> {
         .map(|dir| root.join(dir))
         .chain(DEFAULT_EXTERNAL_LIB_PATHS.iter().map(PathBuf::from))
         .collect()
-}
-
-/// Gather all external libraries of the subgraph rooted at a given node in the [`UnitGraph`].
-/// See [`resolve_external_library`] for how a single library is resolved.
-///
-/// This touches the filesystem, but it is only called once per build, for the root's task.
-pub fn gather_external_libraries(
-    unit_graph_id: GraphNodeId,
-    graph: &UnitGraph,
-) -> Vec<ExternalLibrary> {
-    #[derive(Default)]
-    struct ExternalLibsCollector(Vec<ExternalLibrary>);
-
-    impl GraphVisitor for ExternalLibsCollector {
-        type Break = Infallible;
-
-        fn visit(&mut self, node: &UnitGraphNode) -> ControlFlow<Self::Break> {
-            let Some(unit) = node.as_unit() else {
-                return ControlFlow::Continue(());
-            };
-            let external_libs = &unit.package().manifest().build_options().external_libs;
-            if external_libs.is_empty() {
-                return ControlFlow::Continue(());
-            }
-            let search_dirs = search_dirs_for(unit);
-            self.0
-                .extend(external_libs.iter().map(|&name| ExternalLibrary {
-                    name,
-                    unit: unit.clone(),
-                    kind: resolve_external_library(name, &search_dirs),
-                }));
-            ControlFlow::Continue(())
-        }
-    }
-    let mut visitor = ExternalLibsCollector::default();
-    let node = graph.node_for(unit_graph_id);
-    node.accept(&mut visitor, graph);
-    visitor.0
 }
 
 /// File names under which the library `name` is searched for, in order of preference.

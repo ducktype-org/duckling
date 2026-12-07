@@ -11,6 +11,7 @@
 #include <base/collections/optional.hpp>
 #include <base/config/build_type.hpp>
 #include <base/misc/ignore.hpp>
+#include <base/misc/no_unique_address.hpp>
 #include <base/pointers/shared_box.hpp>
 
 #include <string_id/string_id.hpp>
@@ -57,7 +58,7 @@ namespace hashing {
 			base::Optional<base::CSharedBox<PathElement>>,
 			base::Ignore>;
 
-		[[no_unique_address]]
+		NO_UNIQUE_ADDRESS
 		LastElementType last_element;
 
 		// Default constructible so containers holding ComponentHash can be value-initialized

@@ -21,23 +21,28 @@ namespace global_state {
 
 	/**
 	 * @brief Returns the list of registered top-level packages.
+	 * @warning Not for use inside queries: it registers no dependency, so a query reading it is
+	 * not invalidated when packages are added, removed or changed. Inside queries use
+	 * getPackageLookup or a PackageAccessLocked.
 	 */
 	const std::vector<compiler::frontend::packages::PackageInfo>& getPackages();
 
 	/**
-	 * @brief Returns the PackageInfo for a given package ID.
-	 * @return The PackageInfo associated with the provided package ID or empty optional if no
-	 * such package exists.
+	 * @brief Returns the PackageInfo of an accessed package.
+	 * Taking a PackageAccess means a query has to unlock a PackageAccessLocked first, which
+	 * registers the dependency on that package; outside queries use its illegalAccess.
+	 * @note Panics if no package with that id is registered.
 	 */
-	base::Optional<base::CRef<compiler::frontend::packages::PackageInfo>> getPackageRefOpt(
-		base::StrID package_id
+	base::CRef<compiler::frontend::packages::PackageInfo> getPackageInfo(
+		const compiler::frontend::packages::PackageAccess& package
 	);
 
 	/**
-	 * @brief Returns the PackageInfo for a given package ID.
-	 * @note Panics if no package with the given name exists.
+	 * @brief Looks up a package by its ID among the registered packages.
+	 * Returns a result that has to be unlocked inside queries, so it can be safely used inside
+	 * queries.
 	 */
-	base::CRef<compiler::frontend::packages::PackageInfo> getPackageRef(base::StrID package_id);
+	compiler::frontend::packages::PackageLookupAccessLocked getPackageLookup(base::StrID package_id);
 
 	/**
 	 * @brief Returns the custom artifact collection used for the stdlib binaries, if one is set.

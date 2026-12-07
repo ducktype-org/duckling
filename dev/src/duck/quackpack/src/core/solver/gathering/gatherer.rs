@@ -273,7 +273,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
         let FetcherResponse::Some(registry_manifest) = fetcher_response else {
             return Ok(FetchResponse::failed_pinned(request.id, request.version));
         };
-        let manifest: QuackResult<Manifest> = (registry_manifest, self.fetcher.ctx()).try_into();
+        let manifest = Manifest::from_registry(registry_manifest, self.fetcher.ctx());
         match manifest
             .and_then(|manifest| manifest.bail_if_incoherent_with_request_pinned(&request))
         {
@@ -322,7 +322,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
         };
         for manifest in fetcher_response.packages_metadata {
             let version = manifest.metadata.version;
-            let manifest: QuackResult<Manifest> = (manifest, self.fetcher.ctx()).try_into()
+            let manifest = Manifest::from_registry(manifest, self.fetcher.ctx())
                 .with_context(|| {
                     format!("registry `{url}` has responded with an invalid JSON for the package multimetadata of `{real_name}` version `{version}")
                 });

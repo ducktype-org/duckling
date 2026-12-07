@@ -47,6 +47,7 @@ public:
 		TESTER_ADD_TEST(testErrorLogging);
 		TESTER_ADD_TEST(testMutabilityErrors);
 		TESTER_ADD_TEST(testBlockExprOutsideFunctionBody);
+		TESTER_ADD_TEST(testGlobalMethodHasNoSelf);
 		TESTER_ADD_TEST(testMainReturnErrors);
 		TESTER_ADD_TEST(testCopyabilityErrors);
 		TESTER_ADD_TEST(testFunctionValueErrors);
@@ -80,7 +81,9 @@ public:
 		TESTER_ADD_TEST(testWildcardNamesInSelectorPaths);
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
+		TESTER_ADD_TEST(testImportWithoutSelector);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
+		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
 	}
 
@@ -208,6 +211,36 @@ private:
 		);
 	}
 
+	void testGlobalMethodHasNoSelf() {
+		// A global method has no `self`, so it cannot reach a non-global field.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   global fun next() -> u32 = { return self.g; }
+			   })",
+			{ "Symbol 'self' not found in lookup" },
+			1
+		);
+		// Nor call a non-global method without an object.
+		checkForErrorOnCompileModule(
+			R"(class G {
+				   var g: u32 = 0u32;
+				   fun inst() -> u32 = { return g; }
+				   global fun next() -> u32 = { return inst(); }
+			   })",
+			{ "Method call without `self` argument." },
+			1
+		);
+	}
+
 	/**
 	 * @brief Like `checkForErrorOnCompileModule`, but the module must compile, and only warnings
 	 * may be logged.
@@ -238,13 +271,13 @@ private:
 		{
 			checkForErrorOnCompileModule(
 				R"(fun a() = true + false;)",
-				{ "Call failed due to ambiguous overload resolution" },
+				{ "Call failed because none of the candidates accepts the given arguments" },
 				1
 			);
 			checkForErrorOnCompileModule(
 				R"(fun a() = 'c' + 1i64;)",
 				{
-					"Call failed due to ambiguous overload resolution",
+					"Call failed because none of the candidates accepts the given arguments",
 					"type funptr(u8, char) -> char.",
 					"given argument type `char` cannot be converted to the expected type `"
 					"u8`.",
@@ -645,7 +678,7 @@ private:
 					return obj.method("abc");
 				}
 			)",
-				{ "Call failed due to ambiguous overload resolution." },
+				{ "Call failed because none of the candidates accepts the given arguments." },
 				1
 			);
 
@@ -1898,8 +1931,7 @@ private:
 						var x: i64 = c.hidden;
 						return 0;
 					} )",
-				// The access through a value does not point at the declaration yet.
-				{ "Accessed value is not visible from here." },
+				{ "Accessed value is not visible from here.", "Found declaration:" },
 				1
 			);
 
@@ -1939,6 +1971,36 @@ private:
 						return 0;
 					} )",
 				{ "Accessed value not found." },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"( class C {
+						v: i64 = 1;
+						fun m() -> i64 = { return 1; }
+						fun m(a: i64) -> i64 = { return a; }
+					}
+					fun main() -> i64 = {
+						var c: C = C(1);
+						c.m;
+						return 0;
+					} )",
+				{ "Variable name is ambiguous" },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"( class C {
+						v: i64 = 1;
+					}
+					var c: C;
+					namespace N {
+						using c.*;
+					}
+					fun main() -> i64 = {
+						return N.v;
+					} )",
+				{ "Symbol 'v' accessed through a value used as a symbol" },
 				1
 			);
 
@@ -2058,6 +2120,14 @@ private:
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
 			fun main() -> i64 = { let r = &add; return 0; } )",
 			{ "Tried to reference a temporary" },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"( fun pass(r: ref i64) -> ref i64 = r;
+			fun main() -> i64 = { let x = 1i64; let r = &pass(&x); return 0; } )",
+			{ "Tried to reference a temporary",
+		      "The value is a `ref i64` already, so it can be passed without the `&`." },
 			1
 		);
 
@@ -2369,7 +2439,7 @@ private:
 				var b = o.valueOr(L(2i32));
 				return 0;
 			} )",
-			{ "Call failed due to ambiguous overload resolution",
+			{ "Call failed because none of the candidates accepts the given arguments",
 		      "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
 		      "The given argument type `L` cannot be converted to the expected type `ref L`" },
 			1
@@ -3626,12 +3696,27 @@ private:
 		checkForErrorOnCompileModule("fun main() -> i64 = { return 0; }\nimport", {}, 0);
 	}
 
+	void testImportWithoutSelector() {
+		// The parser reports the missing `;` and keeps no selector for this `import`.
+		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
+	}
+
 	void testStatementsOutsideFunctions() {
 		checkForErrorOnCompileModule(
 			"var g: i64 = 1;\n"
 			"fun f() -> i64 = 1;\n"
 			"1 + 2;"
 			"\nfun main() -> i64 = { return f(); }\n",
+			{ "Only declarations are allowed at module level." },
+			1
+		);
+	}
+
+	void testExpressionsOutsideFunctions() {
+		checkForErrorOnCompileModule(
+			"fun f() -> i32 | f32 = 5i32;\n"
+			"match (f()) { case x: i32 = 1i64; case _ = 0i64; };\n"
+			"fun main() -> i64 = 0i64;\n",
 			{ "Only declarations are allowed at module level." },
 			1
 		);

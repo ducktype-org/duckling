@@ -337,7 +337,12 @@ namespace compiler::helios::coercions {
 			)
 		);
 
-		return applyNode(ctx, coercion.getRoot(), std::move(from));
+		auto result = applyNode(ctx, coercion.getRoot(), std::move(from));
+		CORE_ASSERT(
+			result->expression_type.getValueType() == coercion.getTarget(),
+			"Coercion did not produce the expected target type"
+		);
+		return result;
 	}
 
 	BoxOrCRef<Expr> applyCoercionFromRef(
