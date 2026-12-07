@@ -50,7 +50,8 @@ namespace vm {
 
 		/**
 		 * @brief Copies the data of `source` into this value.
-		 * @note `source` has to belong to the same VM implementation and process as this value.
+		 * @note `source` has to belong to the same VM implementation and process as this value
+		 * and have its type; neither may be freed.
 		 */
 		virtual void importDataFrom(const IVMValue& source) = 0;
 

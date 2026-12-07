@@ -90,7 +90,12 @@ namespace vm {
 		/** @brief Fills the value from a local variable, without giving the variable a block. */
 		void importFromSlot(const LocalSlot& slot);
 
-		/** @copydoc IVMValue::importDataFrom */
+		/**
+		 * @brief Copies the data of `source` into this value.
+		 * @throws exceptions::VMValueMismatchException when `source` belongs to another VM
+		 * implementation or process, or has another type.
+		 * @throws exceptions::VMUseAfterFreeException when either value was freed.
+		 */
 		void importDataFrom(const IVMValue& source) override;
 
 		[[nodiscard]] SafeVMValueRef asRef() const;
