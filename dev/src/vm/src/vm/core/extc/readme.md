@@ -84,8 +84,8 @@ function otherwise. A VM pointer or variant is therefore taken as a `Value`.
 i64 length(vm::extc::Value<"string"> text);
 ```
 
-A `Value` is only borrowed: the VM made it for this call and frees it afterwards. Writing into it
-does not change the caller's variable.
+A `Value` is a copy of the caller's variable that the VM frees after the call. Data behind a
+pointer in it is shared, not copied.
 
 ## Failing
 
@@ -125,7 +125,8 @@ std::expected<i64, vm::ExtCError> quadruple(vm::ExtCContext& ctx, i64 x) {
   returns `void`, the result, or a `std::tuple` of them. The arguments must have exactly the
   parameter types and the results the types in `RS`, otherwise the call returns an error.
 - Looking a function up by name happens on every call. For repeated calls, keep the handle from
-  `ctx.findFunction(name)` and pass it instead of the name.
+  `ctx.findFunction(name)` and pass it instead of the name. A handle only works in the process it
+  came from.
 - A function value is turned into a handle with `ctx.functionFromValue(value)`, or
   `ctx.functionFromBytes(call.args[i])` in the raw convention.
 - `EXTC_TRY(var, expr)` declares `var` as the value of `expr`, or returns its error from the
@@ -133,7 +134,10 @@ std::expected<i64, vm::ExtCError> quadruple(vm::ExtCContext& ctx, i64 x) {
 
 A panic in the called code comes back as an `ExtCError` with the VM stack trace. Returning it
 makes the caller panic with that error and trace, which shows the function as a
-`[native] <name>` frame. The function can also handle it and go on.
+`[native] <name>` frame. The function can also handle it and go on, but the VM state the failed
+code left is not rolled back: a mutex it locked stays locked, a global it was changing stays half
+changed. Handle a panic only when the called code cannot leave such state behind; otherwise return
+it.
 
 A `vm::extc::Value` argument can be passed on to a VM function. A result of any VM type is kept as
 a `vm::extc::Owned<"T">`:

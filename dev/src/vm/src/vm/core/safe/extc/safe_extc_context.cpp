@@ -183,7 +183,7 @@ void vm::SafeExtCContext::freeValue(Box<IVMValue>&& value) {
 base::Optional<vm::ExtCFunctionHandle> vm::SafeExtCContext::findFunction(base::StrID name) {
 	auto id = process.getLoadedProgram()->getFunctions().idOf(name);
 	if (!id.has_value()) return {};
-	return ExtCFunctionHandle{ .raw = static_cast<u64>(id.value()) };
+	return ExtCFunctionHandle{ .raw = static_cast<u64>(id.value()), .process = process.getPID() };
 }
 
 std::expected<vm::ExtCFunctionHandle, vm::ExtCError> vm::SafeExtCContext::functionFromValue(
@@ -208,12 +208,14 @@ std::expected<vm::ExtCFunctionHandle, vm::ExtCError> vm::SafeExtCContext::functi
 	if (id == 0) return std::unexpected(ExtCError{ "calling a null function value" });
 	if (!process.getLoadedProgram()->getFunctions().contains(id))
 		return std::unexpected(ExtCError{ "calling an invalid function value" });
-	return ExtCFunctionHandle{ .raw = id };
+	return ExtCFunctionHandle{ .raw = id, .process = process.getPID() };
 }
 
 std::expected<vm::ExtCValueResults, vm::ExtCError> vm::SafeExtCContext::call(
 	ExtCFunctionHandle function_handle, ExtCValueArgs args
 ) {
+	if (function_handle.process != process.getPID())
+		return std::unexpected(ExtCError{ "the function handle belongs to another process" });
 	const auto& functions = process.getLoadedProgram()->getFunctions();
 	if (!functions.contains(function_handle.raw))
 		return std::unexpected(ExtCError{ "calling an invalid function handle" });

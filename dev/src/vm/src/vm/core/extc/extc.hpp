@@ -37,8 +37,9 @@
  *
  * A function can call VM functions with `ExtCContext::call` (or `vm::extc::call`). The call runs to
  * completion on the calling thread. A panic in it comes back as an `ExtCError`, which the function
- * can return to pass the panic on (see `EXTC_TRY`) or handle. While VM code called this way runs, a
- * debugger pause waits until the function returns and breakpoints in that code are ignored;
+ * can return to pass the panic on (see `EXTC_TRY`) or handle. Handling it does not roll back the VM
+ * state the failed code left, e.g. a mutex it locked stays locked. While VM code called this way
+ * runs, a debugger pause waits until the function returns and breakpoints in that code are ignored;
  * stopping the process still works.
  *
  * @note The interface is the same for every VM implementation, so a function must not assume a
