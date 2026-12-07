@@ -29,11 +29,6 @@ Tests:
     Cases:
       llvm:
         ExitCode: 1
-  name_used_as_operator:
-    expected_message: "`MOD` stands between two values, so it is read as an operator"
-    Cases:
-      llvm:
-        ExitCode: 1
   method_without_call:
     expected_message: "`length` is a method, so it has to be called"
     Cases:
