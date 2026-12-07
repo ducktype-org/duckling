@@ -21,7 +21,7 @@ impl DottedKey {
     ///
     /// # Panics
     ///
-    /// Panics if `key` is empty or if it contains two consecutive dots.
+    /// Panics if `key` is empty.
     pub fn split(key: &str) -> Self {
         if key.is_empty() {
             panic!("empty key in `DottedKey::new`");
