@@ -237,7 +237,7 @@ namespace {
 			);
 		} else if (std::ranges::any_of(candidates, is_template)) {
 			ctx.log<dia::PlaceholderError>(
-				base::strConcat("`", name, "` is a template, it cannot be an operator yet."),
+				base::strConcat("`", name, "` is a template, it cannot be used as an operator without instantiating."),
 				position
 			);
 		} else {
@@ -246,7 +246,7 @@ namespace {
 					"`",
 					name,
 					"` is used as an operator here, but it is not an operator. "
-					"Is an operator, a `,` or a `;` missing next to it?"
+					"Maybe a `,`, a `;`, or another operator is missing next to it?"
 				),
 				position
 			);
