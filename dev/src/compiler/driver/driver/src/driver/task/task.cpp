@@ -278,7 +278,7 @@ namespace compiler::driver {
 						had_error = true;
 					} else {
 						js::checkForUnknownFields(
-							*archive_obj, {}, { "archiver" }, "archive_options", report
+							*archive_obj, {}, { "archiver", "bundle" }, "archive_options", report
 						);
 
 						if (archive_obj->contains("archiver")) {
@@ -292,6 +292,30 @@ namespace compiler::driver {
 								archiving_options.archiver_path = archiver_path->str();
 							else
 								had_error = true;
+						}
+
+						if (archive_obj->contains("bundle")) {
+							auto bundle = js::getArrayOfStrings(
+								*archive_obj,
+								"bundle",
+								"archive_options.bundle must be an array of strings",
+								report
+							);
+							if (bundle)
+								archiving_options.bundled_archives = std::move(*bundle);
+							else
+								had_error = true;
+
+							if (archiving_options.archiver_path.has_value()) {
+								report(
+									"archive_options.bundle cannot be used together with "
+									"archive_options.archiver",
+									"An external archiver cannot unpack other static libraries. "
+									"Remove archive_options.archiver to bundle them.",
+									true
+								);
+								had_error = true;
+							}
 						}
 					}
 				}

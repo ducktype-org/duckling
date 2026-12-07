@@ -70,6 +70,8 @@ public:
 		TESTER_ADD_TEST(taskMissingPackageFails);
 		TESTER_ADD_TEST(globalStatePackageLookup);
 		TESTER_ADD_TEST(archiverFailurePaths);
+		TESTER_ADD_TEST(archiverBundlesMembersOfOtherArchives);
+		TESTER_ADD_TEST(archiverBundlingFailurePaths);
 	}
 
 protected:
@@ -265,6 +267,84 @@ private:
 		archiver::ArchivingOptions bad_archiver_opts{ .archiver_path = std::string("/no/such/ar") };
 		auto command_result = archiver::createArchive(output, {}, bad_archiver_opts);
 		ASSERT_TRUE(command_result.isBad());
+
+		std::error_code remove_ec;
+		std::filesystem::remove_all(temp_path, remove_ec);
+	}
+
+	void archiverBundlesMembersOfOtherArchives() {
+		auto temp_dir  = fs::FileManager::createRandomTempDirectory();
+		auto temp_path = temp_dir.getFilePath().getPath();
+
+		auto collection = makeBox<artifacts::ArtifactCollection>(temp_path);
+		auto write_file = [&](std::string_view name, std::string_view content) {
+			auto artifact = collection->fileArtifactAtOrNew(base::StrID(name));
+			std::ofstream(artifact.file.getFilePath().native()) << content;
+			return artifact;
+		};
+		auto read_file = [](const artifacts::FileArtifact& artifact) {
+			std::ifstream stream(artifact.file.getFilePath().native(), std::ios::binary);
+			return std::string(std::istreambuf_iterator<char>(stream), {});
+		};
+
+		auto inner_input = write_file("inner_member", "inner content");
+		auto inner       = collection->fileArtifactAtOrNew(base::StrID("inner.a"));
+		ASSERT_TRUE(archiver::createArchive(inner, { inner_input }, {}).isOk());
+
+		auto                       outer_input = write_file("outer_member", "outer content");
+		auto                       outer = collection->fileArtifactAtOrNew(base::StrID("outer.a"));
+		archiver::ArchivingOptions bundle_opts{
+			.archiver_path    = {},
+			.bundled_archives = { inner.file.getFilePath().native() },
+		};
+		ASSERT_TRUE(archiver::createArchive(outer, { outer_input }, bundle_opts).isOk());
+
+		// The members of `inner.a` are copied, not `inner.a` itself; member names are stored
+		// without their directory.
+		auto content = read_file(outer);
+		ASSERT_TRUE(content.starts_with("!<arch>\n"));
+		ASSERT_TRUE(content.contains("outer_member"));
+		ASSERT_TRUE(content.contains("outer content"));
+		ASSERT_TRUE(content.contains("inner_member"));
+		ASSERT_TRUE(content.contains("inner content"));
+		ASSERT_TRUE(!content.contains("inner.a"));
+		ASSERT_TRUE(!content.contains(temp_path.string()));
+
+		// The archive is deterministic: writing it again gives the same bytes.
+		ASSERT_TRUE(archiver::createArchive(outer, { outer_input }, bundle_opts).isOk());
+		ASSERT_EQUAL(read_file(outer), content);
+
+		std::error_code remove_ec;
+		std::filesystem::remove_all(temp_path, remove_ec);
+	}
+
+	void archiverBundlingFailurePaths() {
+		auto temp_dir  = fs::FileManager::createRandomTempDirectory();
+		auto temp_path = temp_dir.getFilePath().getPath();
+
+		auto collection = makeBox<artifacts::ArtifactCollection>(temp_path);
+		auto output     = collection->fileArtifactAtOrNew(base::StrID("out.a"));
+
+		auto not_an_archive = collection->fileArtifactAtOrNew(base::StrID("not_an_archive.a"));
+		std::ofstream(not_an_archive.file.getFilePath().native()) << "plain text";
+
+		archiver::ArchivingOptions missing_opts{
+			.archiver_path    = {},
+			.bundled_archives = { (temp_path / "missing.a").string() },
+		};
+		ASSERT_TRUE(archiver::createArchive(output, {}, missing_opts).isBad());
+
+		archiver::ArchivingOptions invalid_opts{
+			.archiver_path    = {},
+			.bundled_archives = { not_an_archive.file.getFilePath().native() },
+		};
+		ASSERT_TRUE(archiver::createArchive(output, {}, invalid_opts).isBad());
+
+		archiver::ArchivingOptions external_opts{
+			.archiver_path    = std::string("ar"),
+			.bundled_archives = { not_an_archive.file.getFilePath().native() },
+		};
+		ASSERT_TRUE(archiver::createArchive(output, {}, external_opts).isBad());
 
 		std::error_code remove_ec;
 		std::filesystem::remove_all(temp_path, remove_ec);
