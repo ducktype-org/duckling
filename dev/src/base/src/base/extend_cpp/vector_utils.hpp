@@ -39,44 +39,6 @@ namespace base {
 		std::erase_if(vec, [&predicate](const T& item) { return !predicate(item); });
 	}
 
-
-	/**
-	* @brief Removes elements from a vector that satisfy the given predicate and returns them.
-	*
-	* Each element is tested exactly once, in order, and is moved
-	* into the returned vector or into its new position in @p vec,
-	* using move construction or move assignment.
-	* 
-	* The relative order of both the kept and the removed elements is preserved.
-	*
-	* @param vec The vector from which elements will be removed.
-	* @param pred A callable taking `const T&` and returning true if the element should be
-	*             removed, or false if it should be kept.
-	* @return The removed elements, in their original order.
-	* @tparam T The type of elements in the vector.
-	* @tparam Predicate The type of the predicate.
-	*/
-	template<typename T, typename Predicate>
-	std::vector<T> takeOutIf(std::vector<T>& vec, Predicate pred) {
-		std::vector<T> result;
-		auto write = vec.begin();
-
-		for (auto read = vec.begin(); read != vec.end(); ++read) {
-			const T& item = *read;
-			if (pred(item)) {
-				result.push_back(std::move(*read));
-			} else {
-				if (write != read) { // avoid self-move-assignment
-					*write = std::move(*read);
-				}
-				++write;
-			}
-		}
-
-		vec.erase(write, vec.end()); // drop the moved-from tail
-		return result;
-	}
-
 	template<typename T, typename KeyFunc>
 	requires std::invocable<KeyFunc, const T&>
 	void deduplicateBy(std::vector<T>& vec, KeyFunc key_func) {

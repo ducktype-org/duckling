@@ -83,6 +83,7 @@ public:
 		TESTER_ADD_TEST(testParseErrorsFailModule);
 		TESTER_ADD_TEST(testImportWithoutSelector);
 		TESTER_ADD_TEST(testNameUsedAsOperator);
+		TESTER_ADD_TEST(testNameUsedAsUnaryOperator);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
 		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
@@ -3729,11 +3730,88 @@ private:
 			1
 		);
 
+		// A variable in scope and an `infix` method of the left operand's type, of the same name.
+		checkForErrorOnCompileModule(
+			"class T {\n"
+			"  var v: i64;\n"
+			"  fun infix A(other: T) -> i64 = self.v + other.v;\n"
+			"}\n"
+			"fun main() -> i64 = {\n"
+			"  var A = 1; var x = T(1); var y = T(2); var r = x A y; return r;\n"
+			"}",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A field of the left operand's type and an `infix` function of the same name.
+		checkForErrorOnCompileModule(
+			"class T { var A: i64; }\n"
+			"fun infix A(a: T, b: T) -> i64 = a.A + b.A;\n"
+			"fun main() -> i64 = { var x = T(1); var y = T(2); var r = x A y; return r; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
 		// A function template cannot be an operator yet.
 		checkForErrorOnCompileModule(
 			"template(T: type)\n"
 			"fun infix A(a: T, b: T) -> T = a;\n"
 			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			{ "`A` is a template, it cannot be an operator yet." },
+			1
+		);
+
+		// A function template next to a plain overload of the same name.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun infix A(a: T, b: T) -> T = a;\n"
+			"fun infix A(a: i64, b: i64) -> i64 = a;\n"
+			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+	}
+
+	void testNameUsedAsUnaryOperator() {
+		// `MOD` stands after the operand, where a suffix operator is expected.
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { var MOD = 2; var res = 1; res MOD; return 0; }",
+			{ "`MOD` is used as an operator here, but it is not an operator." },
+			1
+		);
+
+		// A field of the operand's type is not an operator method either.
+		checkForErrorOnCompileModule(
+			"class T { var A: i64; }\n"
+			"fun main() -> i64 = { var x = T(1); x A; return 0; }",
+			{ "`A` is used as an operator here, but it is not an operator." },
+			1
+		);
+
+		// A variable in scope and a function of the same name.
+		checkForErrorOnCompileModule(
+			"fun A(a: i64) -> i64 = a;\n"
+			"fun main() -> i64 = { var A = 2; var res = 1; res A; return 0; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A variable in scope and a method of the operand's type, of the same name.
+		checkForErrorOnCompileModule(
+			"class T {\n"
+			"  var v: i64;\n"
+			"  fun A() -> i64 = self.v;\n"
+			"}\n"
+			"fun main() -> i64 = { var A = 2; var x = T(1); x A; return 0; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A function template cannot be an operator yet.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun A(a: T) -> T = a;\n"
+			"fun main() -> i64 = { var res = 1; res A; return 0; }",
 			{ "`A` is a template, it cannot be an operator yet." },
 			1
 		);
