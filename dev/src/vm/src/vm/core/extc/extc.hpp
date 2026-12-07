@@ -132,6 +132,7 @@ namespace vm {
 		 * @return Its results, which belong to the caller (free them with `freeValue`), or why
 		 * the call failed: the panic it ended with, or an invalid handle or argument, too deeply
 		 * nested calls or a VM stack overflow, in which case it did not run.
+		 * @note The VM code it runs can let other VM threads of the process run before it returns.
 		 */
 		[[nodiscard]] virtual std::expected<ExtCValueResults, ExtCError> call(
 			ExtCFunctionHandle function, ExtCValueArgs args
