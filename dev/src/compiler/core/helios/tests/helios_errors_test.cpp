@@ -3752,12 +3752,12 @@ private:
 			1
 		);
 
-		// A function template cannot be an operator yet.
+		// A function template cannot be used as an operator without instantiating.
 		checkForErrorOnCompileModule(
 			"template(T: type)\n"
 			"fun infix A(a: T, b: T) -> T = a;\n"
 			"fun main() -> i64 = { var r = 1 A 2; return r; }",
-			{ "`A` is a template, it cannot be an operator yet." },
+			{ "`A` is a template, it cannot be used as an operator without instantiating." },
 			1
 		);
 
@@ -3807,12 +3807,12 @@ private:
 			1
 		);
 
-		// A function template cannot be an operator yet.
+		// A function template cannot be used as an operator without instantiating.
 		checkForErrorOnCompileModule(
 			"template(T: type)\n"
 			"fun A(a: T) -> T = a;\n"
 			"fun main() -> i64 = { var res = 1; res A; return 0; }",
-			{ "`A` is a template, it cannot be an operator yet." },
+			{ "`A` is a template, it cannot be used as an operator without instantiating." },
 			1
 		);
 	}
