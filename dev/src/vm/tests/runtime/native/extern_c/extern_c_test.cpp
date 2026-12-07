@@ -490,6 +490,7 @@ public:
 		TESTER_ADD_TEST(voidNoArgsTest);
 		TESTER_ADD_TEST(conventionSelection);
 		TESTER_ADD_TEST(floatTypes);
+		TESTER_ADD_TEST(configRejectsNativeCalls);
 		TESTER_ADD_TEST(valueConvention);
 		TESTER_ADD_TEST(multiResult);
 		TESTER_ADD_TEST(errorBecomesPanic);
@@ -728,6 +729,34 @@ private:
 		);
 		assertSucceeded(vm::api::loadFiles(pid, { program }), "Loading the program");
 		return pid;
+	}
+
+	/// A program calling a native is rejected by the configs that forbid what VM calls can do.
+	void configRejectsNativeCalls() {
+		vm::api::ExecutionConfig read_only;
+		read_only.read_only = true;
+		vm::api::ExecutionConfig single_thread;
+		single_thread.single_thread = true;
+		for (const auto& [config, flag]:
+		     { std::pair{ read_only, "read_only" }, std::pair{ single_thread, "single_thread" } }) {
+			auto pid = initProcess(process_config, config);
+			assertSucceeded(
+				vm::api::loadCode(
+					pid,
+					{ .functions            = {},
+			          .types                = {},
+			          .global_data          = {},
+			          .external_c_functions = { VM_EXT_C_FUNC(simple::add) },
+			          .ffi_functions        = {},
+			          .object_files         = {} }
+				),
+				"Registering the C functions"
+			);
+			auto loaded = vm::api::loadFiles(pid, { callProgram("add", 1, { 1, 2 }) });
+			ASSERT_NO_VALUE(loaded);
+			const auto& why = std::get<vm::api::LoadProgramError>(loaded.error()).why;
+			assertTrue(why.find(flag) != std::string::npos, base::strConcat("Not found: ", flag));
+		}
 	}
 
 	/// `double` and `float` map to `f64` and `f32`.

@@ -722,7 +722,10 @@ namespace vm {
 			Frame* frame       = boundary;
 			byte*  local_stack = base;
 			runInterpreter(call_buffer.bc.data(), local_stack, frame, *this);
-			// Only the results are left in the boundary frame.
+			CORE_ASSERT(
+				frame == boundary && boundary->local_slot_stack_end == first_slot + result_count,
+				"A nested call ends in the boundary frame with only the results left on it"
+			);
 			results.reserve(result_count);
 			for (usize i = 0; i < result_count; i++)
 				results.push_back(safe_process.createOwnedVMValue(first_slot[i]));
