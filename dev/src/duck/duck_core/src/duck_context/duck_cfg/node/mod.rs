@@ -19,8 +19,11 @@ use crate::util::filesystem::read_from_path_to_string;
 use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 pub mod de;
+pub mod dotted_key;
 mod error;
 pub use de::Sourced;
+
+use self::dotted_key::DottedKey;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Default)]
 /// Source of the [`Node`].
@@ -214,24 +217,17 @@ impl Node {
     #[track_caller]
     /// Get the value from the dotted key.
     fn get(&self, key: &str) -> QuackResult<Option<&Node>> {
-        trace!(%key, ?self);
-        if key.is_empty() {
-            panic!("empty key in `get`")
-        }
-        let parts = key.split('.').collect::<Vec<_>>();
-        let [ref parts @ .., last] = parts[..] else {
-            unreachable!(
-                "we've just asserted that the key is not empty, so split should return at least one element"
-            )
+        let key = DottedKey::new(key);
+        trace!(?key, ?self);
+        let parts = key.parts();
+        let [ref parts @ .., ref last] = parts[..] else {
+            unreachable!("`DottedKey` is non-empty")
         };
         let mut current = match self {
             Node::Map(map, _) => map,
             _ => unreachable!("Node {self:?} is not a map"),
         };
-        for (i, &part) in parts.iter().enumerate() {
-            if part.is_empty() {
-                return Err(make_empty_key_fragment_error(i, key));
-            }
+        for (i, part) in parts.iter().enumerate() {
             let Some(next) = current.get(part) else {
                 debug!(
                     table = %part,
@@ -418,21 +414,6 @@ fn describe_node_with_article(node: &Node) -> &'static str {
         Node::Seq(..) => "a sequence",
         Node::Map(..) => "a map",
     }
-}
-
-/// Make an error message, if i-th part of the key is empty (there are two consecutive dots).
-fn make_empty_key_fragment_error(mut i: usize, key: &str) -> QuackError {
-    i += 1;
-    let last_two = i % 100;
-    let digit = last_two % 10;
-    let decimal = last_two - digit;
-    let suffix = match digit {
-        1 if decimal != 10 => "st",
-        2 if decimal != 10 => "nd",
-        3 if decimal != 10 => "rd",
-        _ => "th",
-    };
-    qp_err!("{i}{suffix} part of the key `{key}` is empty")
 }
 
 /// Add a note about source to the [`QuackError`].
