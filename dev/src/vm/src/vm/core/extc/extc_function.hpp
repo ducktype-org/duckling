@@ -25,10 +25,12 @@
  * the size of its C++ type.
  *
  * A function uses the raw convention, unless a parameter is a `vm::extc::Value` or a result is a
- * `vm::extc::Owned`, which need the value convention. The loader checks the raw convention's VM
- * types against the backend's rule, see `vm/core/extc/extc.hpp`.
+ * `vm::extc::Owned`, which need the value convention. Parameters and results of C++ types are
+ * copied as bytes in both conventions, so the loader checks their VM types against the backend's
+ * raw rule, see `vm/core/extc/extc.hpp`.
  *
- * @note Overloaded functions need an explicit cast to the wanted overload.
+ * @note An overloaded function needs a name and a cast to a function reference:
+ * `VM_EXT_C_FUNC_AS("name", static_cast<R (&)(ARGS...)>(f))`.
  */
 #pragma once
 
@@ -98,8 +100,8 @@ namespace vm::extc {
 	};
 
 	/**
-	 * @brief The VM type of a C++ type: `NAME` and the C++ `SIZE` the loader checks it against
-	 * (0 skips the check).
+	 * @brief The VM type of a C++ type: `NAME` and the C++ `SIZE` the loader checks it against.
+	 * Only `Value` and `Owned` have `SIZE` 0, as they are not copied as bytes.
 	 */
 	template<class T>
 	struct VmType final {
@@ -329,15 +331,20 @@ namespace vm::extc {
 				ExtCValueResults results;
 				ExtCError        error;
 				bool             encoded = true;
-				if constexpr (IsTuple<Plain>::value) {
-					std::apply(
-						[&](auto&... values) {
-							encoded = (encodeResult(ctx, values, results, error) && ...);
-						},
-						result
-					);
-				} else {
-					encoded = encodeResult(ctx, result, results, error);
+				try {
+					if constexpr (IsTuple<Plain>::value) {
+						std::apply(
+							[&](auto&... values) {
+								encoded = (encodeResult(ctx, values, results, error) && ...);
+							},
+							result
+						);
+					} else {
+						encoded = encodeResult(ctx, result, results, error);
+					}
+				} catch (...) {
+					freeResults(ctx, results);
+					throw;
 				}
 				if (!encoded) {
 					freeResults(ctx, results);

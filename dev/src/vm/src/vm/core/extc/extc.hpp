@@ -102,7 +102,11 @@ namespace vm {
 		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createValue(base::StrID vm_type
 		) = 0;
 
-		/** @brief Frees a value created with `createResult`, `createValue` or returned by `call`. */
+		/**
+		 * @brief Frees a value created with `createResult`, `createValue` or returned by `call`.
+		 * @note A created value that is neither returned nor freed leaks, also when the function
+		 * throws.
+		 */
 		virtual void freeValue(Box<IVMValue>&& value) = 0;
 
 		/** @brief The VM function named `name`, if there is one. */
