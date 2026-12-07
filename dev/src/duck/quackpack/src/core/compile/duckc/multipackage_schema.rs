@@ -226,6 +226,9 @@ pub struct ComplexArchiverOptions {
     /// Set an explicit archiver.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub archiver: Option<PathBuf>,
+    /// Additional static libraries to bundle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundle: Option<Vec<String>>,
 }
 
 #[cfg(test)]
@@ -440,6 +443,7 @@ mod tests {
                     output_file: PathBuf::from("out.so"),
                     archive_options: Some(ArchiverOptions::Complex(ComplexArchiverOptions {
                         archiver: Some("ar".into()),
+                        bundle: None,
                     })),
                 },
             },
@@ -449,6 +453,7 @@ mod tests {
                     output_file: PathBuf::from("out.so"),
                     archive_options: Some(ArchiverOptions::Complex(ComplexArchiverOptions {
                         archiver: None,
+                        bundle: None,
                     })),
                 },
             },

@@ -17,9 +17,8 @@ use serde::{Deserialize, Serialize};
 
 use self::graph::GraphNodeId;
 use super::duckc::multipackage_schema;
-use crate::core::compile::BuildContext;
 use crate::core::compile::unit::graph::UnitGraph;
-use crate::core::compile::unit_runner::CompilationTarget;
+use crate::core::compile::{BuildContext, CompilationBackend};
 use crate::core::identity::Identity;
 use crate::core::valid_package_name::sanitize_duckc_package_id;
 use crate::core::{AnyPackage, FeatureName};
@@ -63,9 +62,10 @@ pub enum UnitType {
     /// Compile to a binary.
     /// Maps to the `Native` or `DvmExe` strategy.
     Binary,
-    /// Compile to a library (`.dll`, `.so`, `.a`, etc).
-    /// This type is (still) unsupported.
-    Library,
+    /// Compile to a shared library (`.so`) or DVM library.
+    SharedLib,
+    /// Compile to a static library.
+    StaticLib,
     /// This [`Unit`] is a dependency and can produce only minimal artifacts.
     /// Maps to the `Lib` or `DvmLib` compilation strategy, and will produce only minimal archives:
     /// they might be incomplete, but linker will take care of this (when compiling the root package
@@ -126,22 +126,28 @@ impl Unit {
     /// Get the filename of the output of this [`Unit`].
     pub fn output_file_name(&self, bcx: &BuildContext<'_, '_>) -> String {
         let name = self.package().name();
-        match (self.unit_type(), bcx.compilation_target()) {
+        match (self.unit_type(), bcx.backend()) {
             // LLVM
-            (UnitType::Binary, CompilationTarget::LLVM) => format!("{}{}", name, EXE_SUFFIX),
-            (UnitType::Library, CompilationTarget::LLVM) => {
+            (UnitType::Binary, CompilationBackend::LLVM) => format!("{}{}", name, EXE_SUFFIX),
+            (UnitType::SharedLib, CompilationBackend::LLVM) => {
                 format!("{}{}{}", DLL_PREFIX, name, DLL_SUFFIX)
             }
-            (UnitType::Dependency, CompilationTarget::LLVM) => {
+            (UnitType::StaticLib, CompilationBackend::LLVM) => {
+                format!("{}{}", name, STATIC_LIB_SUFFIX)
+            }
+            (UnitType::Dependency, CompilationBackend::LLVM) => {
                 format!("{}{}", self.pkg_unique_name(), STATIC_LIB_SUFFIX)
             }
 
             // DVM
-            (UnitType::Binary | UnitType::Library, CompilationTarget::DVM) => {
+            (UnitType::Binary | UnitType::SharedLib, CompilationBackend::DVM) => {
                 format!("{}{}", name, DVM_SUFFIX)
             }
-            (UnitType::Dependency, CompilationTarget::DVM) => {
+            (UnitType::Dependency, CompilationBackend::DVM) => {
                 format!("{}{}", self.pkg_unique_name(), DVM_SUFFIX)
+            }
+            (UnitType::StaticLib, CompilationBackend::DVM) => {
+                unreachable!("DVM libs go through `UnitType::SharedLib`")
             }
         }
     }

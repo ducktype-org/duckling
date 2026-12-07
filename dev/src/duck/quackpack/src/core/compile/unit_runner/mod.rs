@@ -19,19 +19,19 @@ use duck_core::schemas::config::BuildConfig;
 use tracing::{debug, instrument, trace};
 
 use self::incremental::ExclusiveFingerprintGuard;
-use crate::core::compile::BuildContext;
 use crate::core::compile::artifacts_layout::shared::SharedArtifactsLayout;
 use crate::core::compile::artifacts_layout::standard::StandardArtifactsLayout;
 use crate::core::compile::artifacts_layout::{ArtifactsLayout, DependencyLayout, ProfileLayout};
 use crate::core::compile::duckc::process_builder::{self, DuckcSubcommand};
 use crate::core::compile::duckc::{Duckc, multipackage_schema};
 use crate::core::compile::profiles::Profile;
+use crate::core::compile::unit::Unit;
 use crate::core::compile::unit::graph::{GraphNodeId, UnitGraph};
-use crate::core::compile::unit::{Unit, UnitType};
 use crate::core::compile::unit_runner::incremental::{BuildData, IncrementalData};
 use crate::core::compile::unit_task_generator::UnitTaskGenerator;
 use crate::core::compile::unit_task_generator::default::DefaultTaskGenerator;
 use crate::core::compile::unit_task_generator::dvm::DvmTaskGenerator;
+use crate::core::compile::{BuildContext, CompilationBackend};
 use crate::util::filesystem::LockedFile;
 use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail};
 
@@ -184,11 +184,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
                 ))?;
                 continue;
             }
-            match unit.unit_type() {
-                UnitType::Binary | UnitType::Library | UnitType::Dependency => {
-                    self.compile_unit(unit)?;
-                }
-            }
+            self.compile_unit(unit)?;
         }
         Ok(())
     }
@@ -293,35 +289,8 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
 pub struct CompilationOutput {
     /// Root [`Unit`] and path to its output.
     pub root: (Unit, PathBuf),
-    /// To which target have we compiled.
-    pub target: CompilationTarget,
-}
-
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-/// Which compilation backend we target.
-pub enum CompilationTarget {
-    /// We have compiled to LLVM.
-    LLVM,
-    /// We have compiled to DVM.
-    DVM,
-}
-
-impl CompilationTarget {
-    /// Returns `true` if the compilation target is [`LLVM`].
-    ///
-    /// [`LLVM`]: CompilationTarget::LLVM
-    #[must_use]
-    pub fn is_llvm(self) -> bool {
-        matches!(self, Self::LLVM)
-    }
-
-    /// Returns `true` if the compilation target is [`DVM`].
-    ///
-    /// [`DVM`]: CompilationTarget::DVM
-    #[must_use]
-    pub fn is_dvm(self) -> bool {
-        matches!(self, Self::DVM)
-    }
+    /// To which backend we have compiled.
+    pub backend: CompilationBackend,
 }
 
 /// Write a manifest into a file.
@@ -353,7 +322,7 @@ fn write_schema(
 impl BuildContext<'_, '_> {
     /// Get an appropriate [`UnitTaskGenerator`].
     pub fn task_generator(&self) -> Box<dyn UnitTaskGenerator> {
-        if self.targets_dvm() {
+        if self.is_backend_dvm() {
             debug!("using `DvmTaskGenerator`");
             return Box::new(DvmTaskGenerator);
         }

@@ -9,12 +9,16 @@ use std::path::PathBuf;
 use tracing::{debug, trace};
 
 use super::UnitRunner;
-use crate::QuackResult;
 use crate::core::compile::duckc::multipackage_schema;
 use crate::core::compile::unit::graph::CompilationInputData;
 use crate::core::compile::unit::{Unit, UnitType};
 use crate::core::compile::unit_runner::CompilationOutput;
 use crate::core::compile::unit_runner::external_libs::ExternalLibrary;
+use crate::{QuackResult, qp_bail};
+
+const STD_ARCHIVE: &str = "std.a";
+const CORE_ARCHIVE: &str = "core.a";
+const EXP_ARCHIVE: &str = "exp.a";
 
 impl UnitRunner<'_, '_> {
     /// Get the output of this [`run`] pass.
@@ -28,7 +32,7 @@ impl UnitRunner<'_, '_> {
         let path = self.unit_output(root)?;
         Ok(CompilationOutput {
             root: (root.clone(), path),
-            target: self.bcx.compilation_target(),
+            backend: self.bcx.backend(),
         })
     }
 
@@ -118,6 +122,52 @@ impl UnitRunner<'_, '_> {
             },
         );
         Ok(Some(linker_options))
+    }
+
+    /// Get archiver options for the given static library `unit`.
+    ///
+    /// The archive bundles the outputs of all [`UnitType::Dependency`] dependencies and the
+    /// archives of `core`, `std` and `exp`, so it is standalone.
+    pub fn get_archiver_options(
+        &self,
+        unit: &Unit,
+    ) -> QuackResult<Option<multipackage_schema::ArchiverOptions>> {
+        let outputs = self.get_deps_outputs(unit)?;
+        let external_libs = self.gather_external_libraries(unit);
+        if !external_libs.is_empty() {
+            qp_bail!("linking external libraries is unsupported for static library targets")
+        }
+        let mut bundle = outputs
+            .into_iter()
+            .map(|output| output.display().to_string())
+            .collect::<Vec<_>>();
+        bundle.extend(
+            self.get_std_archives()?
+                .into_iter()
+                .map(|p| p.display().to_string()),
+        );
+        debug!(?bundle, "additional archives to bundle");
+        Ok(Some(multipackage_schema::ArchiverOptions::Complex(
+            multipackage_schema::ComplexArchiverOptions {
+                archiver: None,
+                // Always nonempty because of std artifacts.
+                bundle: Some(bundle),
+            },
+        )))
+    }
+
+    /// Paths to the archives of `core`, `std` and `exp`.
+    fn get_std_archives(&self) -> QuackResult<Vec<PathBuf>> {
+        let root_id = self.graph.root_id();
+        let artifacts = self
+            .profile_layout
+            .for_dependency(root_id, &self.graph)?
+            .compiler_artifacts();
+        Ok(vec![
+            artifacts.join(STD_ARCHIVE),
+            artifacts.join(CORE_ARCHIVE),
+            artifacts.join(EXP_ARCHIVE),
+        ])
     }
 
     /// Get DVM linking options for the given node.

@@ -12,7 +12,7 @@ use crate::core::compile::unit::{Unit, UnitType};
 use crate::core::compile::unit_runner::UnitRunner;
 use crate::core::compile::unit_runner::external_libs::ExternalLibrariesFound;
 use crate::core::compile::unit_task_generator::UnitTaskGenerator;
-use crate::{QuackResult, qp_bail};
+use crate::{QuackResult, qp_bail, qp_err};
 
 /// Task generator for DVM.
 #[derive(Debug, Clone, Copy)]
@@ -21,13 +21,6 @@ pub struct DvmTaskGenerator;
 impl UnitTaskGenerator for DvmTaskGenerator {
     #[track_caller]
     fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()> {
-        let root = runner.graph.root_unit();
-        assert_eq!(
-            root.unit_type(),
-            UnitType::Binary,
-            "dvm executor should only compile binary packages; got {:?}",
-            root.unit_type()
-        );
         if let Some(ExternalLibrariesFound { unit, lib }) =
             runner.has_external_libraries(runner.graph.root_unit())
         {
@@ -61,7 +54,15 @@ fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> QuackResult<multipac
             // The executable links every dependency.
             dvm_linking_options: None,
         },
-        UnitType::Library => unreachable!("library tasks are unsupported"),
+        UnitType::StaticLib => {
+            let mut err = qp_err!("cannot build a static library on DVM");
+            err.add_hint("to build a DVM library use `duck build --lib` instead");
+            qp_bail!(err);
+        }
+        UnitType::SharedLib => multipackage_schema::PackageCompilationStrategy::DvmLib {
+            output_file: runner.unit_output(unit)?,
+            dvm_linking_options: runner.get_dvm_linking_options(unit)?,
+        },
     };
     Ok(multipackage_schema::Task {
         package_id: unit.pkg_unique_name().into(),

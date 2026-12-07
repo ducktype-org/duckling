@@ -17,7 +17,7 @@ use tracing::trace;
 use self::early_graph::creating_graph::create_early_graph_from_bcx;
 use self::profiles::Profile;
 use self::unit::graph::lower_early_graph;
-use self::unit_runner::{CompilationOutput, CompilationTarget, UnitRunner};
+use self::unit_runner::{CompilationOutput, UnitRunner};
 use crate::core::identity::Identity;
 use crate::core::solver::solver_freeze::SolverFreeze;
 use crate::core::storage::paths::Storage;
@@ -59,22 +59,23 @@ pub struct BuildContext<'duck, 'ctx> {
     pub storage: Storage,
     pub used_features: Vec<FeatureName>,
     pub profile: Profile,
+    pub targets: Vec<CompilationTarget>,
     pub shared: bool,
     pub jobs: usize,
 }
 
 impl BuildContext<'_, '_> {
     /// Returns `true` if we should compile to DVM.
-    pub fn targets_dvm(&self) -> bool {
-        self.compilation_target().is_dvm()
+    pub fn is_backend_dvm(&self) -> bool {
+        self.backend().is_dvm()
     }
 
-    /// Returns [`CompilationTarget`] for this build.
-    pub fn compilation_target(&self) -> CompilationTarget {
+    /// Returns [`CompilationBackend`] for this build.
+    pub fn backend(&self) -> CompilationBackend {
         if self.profile.dvm_bytecode {
-            CompilationTarget::DVM
+            CompilationBackend::DVM
         } else {
-            CompilationTarget::LLVM
+            CompilationBackend::LLVM
         }
     }
 }
@@ -95,8 +96,46 @@ pub fn compile(
     }
     let graph = create_early_graph_from_bcx(&bcx, pkgs)?;
     trace!(early_graph = ?graph, "created EarlyGraph");
-    let unit_graph = lower_early_graph(graph)?;
+    let unit_graph = lower_early_graph(graph, &bcx)?;
     trace!(?unit_graph, "created UnitGraph");
     let runner = UnitRunner::new(unit_graph, &bcx)?;
     runner.run()
+}
+
+#[derive(Debug, Clone, Copy)]
+/// Target to be compiled.
+pub enum CompilationTarget {
+    /// Executable target.
+    Executable,
+    /// Static library.
+    StaticLib,
+    /// Shared/DVM library.
+    SharedLib,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+/// Which compilation backend we compile to.
+pub enum CompilationBackend {
+    /// We are compiling to LLVM.
+    LLVM,
+    /// We are compiling to DVM.
+    DVM,
+}
+
+impl CompilationBackend {
+    /// Returns `true` if the backend is [`LLVM`].
+    ///
+    /// [`LLVM`]: CompilationBackend::LLVM
+    #[must_use]
+    pub fn is_llvm(self) -> bool {
+        matches!(self, Self::LLVM)
+    }
+
+    /// Returns `true` if the backend is [`DVM`].
+    ///
+    /// [`DVM`]: CompilationBackend::DVM
+    #[must_use]
+    pub fn is_dvm(self) -> bool {
+        matches!(self, Self::DVM)
+    }
 }

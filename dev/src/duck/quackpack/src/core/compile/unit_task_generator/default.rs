@@ -20,13 +20,6 @@ pub struct DefaultTaskGenerator;
 impl UnitTaskGenerator for DefaultTaskGenerator {
     #[track_caller]
     fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()> {
-        let root = runner.graph.root_unit();
-        assert_eq!(
-            root.unit_type(),
-            UnitType::Binary,
-            "debug executor supports only compiling to the binary; got {:?}",
-            root.unit_type(),
-        );
         runner.validate_external_libraries(runner.graph.root_unit())?;
         Ok(())
     }
@@ -58,7 +51,19 @@ fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> QuackResult<multipac
             output_file: runner.unit_output(unit)?,
             archive_options: None,
         },
-        UnitType::Library => unreachable!("library tasks are unsupported"),
+        UnitType::StaticLib => {
+            assert!(
+                runner.graph.is_root(unit),
+                "only the root should be compiled to static library"
+            );
+            multipackage_schema::PackageCompilationStrategy::Lib {
+                output_file: runner.unit_output(unit)?,
+                archive_options: runner.get_archiver_options(unit)?,
+            }
+        }
+        UnitType::SharedLib => {
+            todo!("@TODO: #4279 implement this")
+        }
     };
     Ok(multipackage_schema::Task {
         package_id: unit.pkg_unique_name().into(),

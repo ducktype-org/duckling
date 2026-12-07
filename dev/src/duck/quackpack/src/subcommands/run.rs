@@ -8,6 +8,7 @@
 use std::convert::Infallible;
 use std::ffi::OsStr;
 
+use crate::core::compile::CompilationTarget;
 use crate::core::{FeatureName, PackageContext, run};
 use crate::subcommands::build::{self, BuildOptions};
 use crate::{QuackResult, StrId};
@@ -42,6 +43,7 @@ impl<'a, 'b> From<RunOptions<'a, 'b>> for (BuildOptions<'a>, Vec<&'b OsStr>) {
             used_features: val.used_features,
             profile: val.profile,
             shared: val.shared,
+            targets: vec![CompilationTarget::Executable],
             overwrite: val.overwrite,
             frozen: val.frozen,
             strict_errors: val.strict_errors,
