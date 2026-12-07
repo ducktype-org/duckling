@@ -193,7 +193,7 @@ impl Node {
     where
         T: Deserialize<'de>,
     {
-        let node = match self.get(key)? {
+        let node = match self.get(&DottedKey::split(key))? {
             Some(node) => node,
             None => return Ok(None),
         };
@@ -216,8 +216,7 @@ impl Node {
 
     #[track_caller]
     /// Get the value from the dotted key.
-    fn get(&self, key: &str) -> QuackResult<Option<&Node>> {
-        let key = DottedKey::new(key);
+    fn get(&self, key: &DottedKey) -> QuackResult<Option<&Node>> {
         trace!(?key, ?self);
         let parts = key.parts();
         let [ref parts @ .., ref last] = parts[..] else {
@@ -437,7 +436,7 @@ mod tests {
     #[test]
     fn test_empty() {
         let node = Node::default();
-        let value = node.get("a").unwrap();
+        let value = node.get(&DottedKey::split("a")).unwrap();
         assert_eq!(value, None);
     }
 
@@ -454,9 +453,12 @@ foo:
     a: 1
 "#,
         );
-        let a = node.get("foo.a.a").unwrap().unwrap();
+        let a = node
+            .get(&DottedKey::from_parts(["foo", "a", "a"]))
+            .unwrap()
+            .unwrap();
         assert_eq!(a, &Node::Integer(1, SOURCE));
-        let c = node.get("c").unwrap().unwrap();
+        let c = node.get(&DottedKey::split("c")).unwrap().unwrap();
         assert_eq!(c, &Node::String("xd".into(), SOURCE));
     }
 

@@ -4,6 +4,8 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+use std::fmt;
+
 use itertools::Itertools;
 
 const ENV_PREFIX: &str = "DUCK";
@@ -20,21 +22,11 @@ impl DottedKey {
     /// # Panics
     ///
     /// Panics if `key` is empty or if it contains two consecutive dots.
-    pub fn new(key: &str) -> Self {
+    pub fn split(key: &str) -> Self {
         if key.is_empty() {
             panic!("empty key in `DottedKey::new`");
         }
-        Self {
-            parts: key
-                .split('.')
-                .map(|str| {
-                    if str.is_empty() {
-                        panic!("`key` contains to consecutive dots");
-                    }
-                    str.to_string()
-                })
-                .collect(),
-        }
+        Self::from_parts(key.split('.'))
     }
 
     /// Get the parts of this [`DottedKey`].
@@ -43,17 +35,7 @@ impl DottedKey {
     }
 
     /// Push a part two this [`DottedKey`].
-    ///
-    /// # Panics
-    ///
-    /// Panics if `part` is empty or if it contains a dot.
     pub fn push(&mut self, part: String) {
-        if part.is_empty() {
-            panic!("empty part in `push`");
-        }
-        if part.contains('.') {
-            panic!("`{part}` passed to `push` contains a dot");
-        }
         self.parts.push(part);
     }
 
@@ -75,5 +57,34 @@ impl DottedKey {
             key.push('_');
         }
         key
+    }
+
+    /// Create a [`DottedKey`] from parts.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the iterators yields no items.
+    pub fn from_parts<I, S>(iter: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let parts = iter.into_iter().map(Into::into).collect::<Vec<_>>();
+        if parts.is_empty() {
+            panic!("empty iterator in `from_parts`");
+        }
+        Self { parts }
+    }
+}
+
+impl fmt::Display for DottedKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (i, part) in self.parts.iter().enumerate() {
+            if i > 0 {
+                f.write_str(".")?;
+            }
+            f.write_str(part)?;
+        }
+        Ok(())
     }
 }
