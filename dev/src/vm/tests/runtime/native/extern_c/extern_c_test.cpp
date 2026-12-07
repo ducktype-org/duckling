@@ -322,7 +322,7 @@ namespace reentrant {
 		const auto& frames = result.error().vm_stack_trace.value().frames;
 		const auto  at     = [&](std::string_view name) {
             return std::ranges::find_if(frames, [&](const auto& frame) {
-                return frame.function_name.str == name;
+                return frame.function_name.str() == name;
             });
 		};
 		const auto callee   = at("explode");
