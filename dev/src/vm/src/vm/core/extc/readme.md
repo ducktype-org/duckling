@@ -83,8 +83,8 @@ function otherwise. A VM pointer or variant is therefore taken as a `Value`.
 i64 length(vm::extc::Value<"string"> text);
 ```
 
-A `Value` is only borrowed: the VM made it for this call and frees it afterwards. Writing into it
-does not change the caller's variable.
+A `Value` is a copy of the caller's variable that the VM frees after the call. Data behind a
+pointer in it is shared, not copied.
 
 ## Failing
 
