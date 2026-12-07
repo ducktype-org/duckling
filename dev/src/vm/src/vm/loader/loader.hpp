@@ -51,6 +51,11 @@ namespace vm::loader {
 	public:
 		Loader() = default;
 
+		/** @brief A loader for a backend with its own `code::ExtCRawTypeCheck`. */
+		explicit Loader(code::ExtCRawTypeCheck ext_c_raw_type_check) {
+			validated_high_program.setExtCRawTypeCheck(ext_c_raw_type_check);
+		}
+
 		/**
 		 * @brief Injects new code from given file paths to the current program state.
 		 */

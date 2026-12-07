@@ -24,8 +24,8 @@
  * the size of its C++ type.
  *
  * A function uses the raw convention, unless a parameter is a `vm::extc::Value`, which needs the
- * value convention. The raw convention only allows trivially copyable VM types, which the loader
- * checks.
+ * value convention. The loader checks the raw convention's VM types against the backend's rule,
+ * see `vm/core/extc/extc.hpp`.
  *
  * @note Overloaded functions need an explicit cast to the wanted overload.
  */

@@ -26,6 +26,10 @@ vm::code::ValidProgram vm::code::ValidProgram::withBuiltins() {
 	return program;
 }
 
+void vm::code::ValidProgram::setExtCRawTypeCheck(ExtCRawTypeCheck check) {
+	ext_c_raw_type_check = check;
+}
+
 vm::code::CodeCollection vm::code::ValidProgram::produceValidCodeCollection() const {
 	return { .functions = function_map | std::views::transform([](const auto& valid_function) {
 							  return valid_function.toNormal();
@@ -193,7 +197,7 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 						)
 					);
 
-				if (is_raw && !tp.value()->isTriviallyCopyable())
+				if (is_raw && ext_c_raw_type_check != nullptr && !ext_c_raw_type_check(*tp.value()))
 					throw ExtCSignatureError(
 						new_func.name,
 						base::strConcat(
@@ -202,8 +206,8 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 							i,
 							" has the type '",
 							type_name.str,
-							"', which is not trivially copyable, so the function must use the "
-							"value convention (e.g. a `vm::extc::Value<\"",
+							"', which this VM cannot pass in the raw convention, so the "
+							"function must use the value convention (e.g. a `vm::extc::Value<\"",
 							type_name.str,
 							"\">` parameter)"
 						)

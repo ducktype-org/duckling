@@ -60,6 +60,14 @@ namespace vm::loader::compiler::safe {
 		}
 
 		/**
+		 * @brief The safe VM passes only trivially copyable values in the raw convention: VM
+		 * pointers and variants need their memory blocks, which raw functions never see.
+		 */
+		static bool isRawExtCType(const code::valid_type::ValidType& type) {
+			return type.isTriviallyCopyable();
+		}
+
+		/**
 		 * @brief Provides read-only access to the internally managed `LowVMProgram`.
 		 * @return A constant reference to the current, fully compiled low-level program.
 		 */

@@ -493,7 +493,9 @@ private:
 		      .object_files  = {} }
 		);
 		ASSERT_NO_VALUE(loaded);
-		ASSERT_TRUE(vm::api::errorToString(loaded.error()).contains("not trivially copyable"));
+		ASSERT_TRUE(
+			vm::api::errorToString(loaded.error()).contains("cannot pass in the raw convention")
+		);
 		assertSucceeded(vm::api::kill(pid), "Killing the process");
 	}
 };
