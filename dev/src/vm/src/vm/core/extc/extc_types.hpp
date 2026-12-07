@@ -28,15 +28,15 @@ namespace vm {
 	};
 
 	/// Value convention: arguments, copies owned by the VM for the call's duration.
-	using ExtCArgs = std::span<const CRef<IVMValue>>;
+	using ExtCValueArgs = std::span<const CRef<IVMValue>>;
 
 	/// Value convention: results, in the order of the function's result types.
-	using ExtCResults = std::vector<Box<IVMValue>>;
+	using ExtCValueResults = std::vector<Box<IVMValue>>;
 
-	using ExtCReturn = std::expected<ExtCResults, ExtCError>;
+	using ExtCValueReturn = std::expected<ExtCValueResults, ExtCError>;
 
 	/// An external C function using the value convention, see `vm/core/extc/extc.hpp`.
-	using ExtCValueFunction = ExtCReturn(ExtCContext& ctx, ExtCArgs args);
+	using ExtCValueFunction = ExtCValueReturn(ExtCContext& ctx, ExtCValueArgs args);
 
 	/**
 	 * @brief Read-only list of `count` pointers that are `stride` bytes apart, which lets the VM

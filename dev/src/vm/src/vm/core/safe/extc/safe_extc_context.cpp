@@ -76,7 +76,7 @@ void vm::SafeExtCContext::callValue(
 	const auto value_function = *std::get_if<Ref<ExtCValueFunction>>(&function.function);
 	auto       returned       = invokeExtCFunction(
         [&] { return (*value_function)(ctx, arg_refs); },
-        [](ExtCError error) -> ExtCReturn { return std::unexpected(std::move(error)); }
+        [](ExtCError error) -> ExtCValueReturn { return std::unexpected(std::move(error)); }
     );
 	if (!returned.has_value()) panic(function, returned.error().message);
 

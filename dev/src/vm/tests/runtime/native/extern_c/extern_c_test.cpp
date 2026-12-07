@@ -77,10 +77,10 @@ namespace hybrid {
 	i64 readUserData(vm::ExtCContext& ctx) { return ctx.userData<i64>(); }
 
 	/// Returns an `i32` value for its `i64` result.
-	vm::ExtCReturn wrongResultType(vm::ExtCContext& ctx, vm::ExtCArgs /*args*/) {
+	vm::ExtCValueReturn wrongResultType(vm::ExtCContext& ctx, vm::ExtCValueArgs /*args*/) {
 		auto value = ctx.createValue(base::StrID("i32"));
 		if (!value.has_value()) return std::unexpected(value.error());
-		vm::ExtCResults results;
+		vm::ExtCValueResults results;
 		results.push_back(std::move(*value));
 		return results;
 	}
@@ -116,8 +116,8 @@ namespace hybrid {
 		std::array<byte, 8> bytes{};
 	};
 
-	vm::ExtCReturn foreignResult(vm::ExtCContext& /*ctx*/, vm::ExtCArgs /*args*/) {
-		vm::ExtCResults results;
+	vm::ExtCValueReturn foreignResult(vm::ExtCContext& /*ctx*/, vm::ExtCValueArgs /*args*/) {
+		vm::ExtCValueResults results;
 		results.emplace_back(makeBox<ForeignValue>());
 		return results;
 	}

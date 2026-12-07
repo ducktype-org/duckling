@@ -225,13 +225,15 @@ namespace vm::extc {
 				return value.readBytes<T>();
 		}
 
-		inline void freeResults(ExtCContext& ctx, ExtCResults& results) {
+		inline void freeResults(ExtCContext& ctx, ExtCValueResults& results) {
 			for (auto& result: results) ctx.freeValue(std::move(result));
 			results.clear();
 		}
 
 		template<class T>
-		bool encodeResult(ExtCContext& ctx, const T& value, ExtCResults& results, ExtCError& error) {
+		bool encodeResult(
+			ExtCContext& ctx, const T& value, ExtCValueResults& results, ExtCError& error
+		) {
 			static_assert(!IsValue<T>::value, "`vm::extc::Value` can only be a parameter.");
 			auto result = ctx.createResult(results.size());
 			if (!result.has_value()) {
@@ -248,18 +250,18 @@ namespace vm::extc {
 
 		/// Turns the C++ result into VMValues, freeing the ones made so far on a failure.
 		template<class R>
-		ExtCReturn encodeResults(ExtCContext& ctx, R result) {
+		ExtCValueReturn encodeResults(ExtCContext& ctx, R result) {
 			using Plain = std::remove_cvref_t<R>;
 			if constexpr (IsExpected<Plain>::value) {
 				if (!result.has_value()) return std::unexpected(std::move(result.error()));
 				if constexpr (std::is_void_v<typename Plain::value_type>)
-					return ExtCResults{};
+					return ExtCValueResults{};
 				else
 					return encodeResults(ctx, std::move(*result));
 			} else {
-				ExtCResults results;
-				ExtCError   error;
-				bool        encoded = true;
+				ExtCValueResults results;
+				ExtCError        error;
+				bool             encoded = true;
 				if constexpr (IsTuple<Plain>::value) {
 					std::apply(
 						[&](const auto&... values) {
@@ -353,7 +355,7 @@ namespace vm::extc {
 		}
 
 		template<auto F>
-		ExtCReturn valueWrapper(ExtCContext& ctx, ExtCArgs args) {
+		ExtCValueReturn valueWrapper(ExtCContext& ctx, ExtCValueArgs args) {
 			using Traits   = FunctionTraits<decltype(F)>;
 			using VmParams = typename ContextParam<typename Traits::Params>::VmParams;
 
@@ -367,7 +369,7 @@ namespace vm::extc {
 
 			if constexpr (std::is_void_v<typename Traits::Result>) {
 				call(indices);
-				return ExtCResults{};
+				return ExtCValueResults{};
 			} else {
 				return encodeResults(ctx, call(indices));
 			}
