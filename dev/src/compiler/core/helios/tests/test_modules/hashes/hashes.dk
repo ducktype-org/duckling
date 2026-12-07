@@ -1,0 +1,52 @@
+import core.containers.*;
+
+class Point {
+	x: i32;
+	y: i32
+}
+
+#{
+    Replaces the generated `toHash`, so calls resolve to this method instead.
+#}
+class Custom {
+	x: i32;
+	fun toHash() -> u64 = 7u64;
+}
+
+fun main() = {
+	# Smoke test: every kind of type hashes. The results are all `u64`.
+	let unit_hash = ().toHash();
+	let bool_hash = true.toHash();
+	let char_hash = 'x'.toHash();
+	let integral_hash = (42).toHash();
+	let unsigned_hash = 42u64.toHash();
+	let float_hash = 3.5.toHash();
+	let slice_hash = "abc".toHash();
+
+	var point = Point(1, 2);
+	let class_hash = point.toHash();
+	let point_ptr = &point as ptr Point;
+	let ptr_hash = point_ptr.toHash();
+	let cptr_hash = (point_ptr as cptr Point).toHash();
+
+	var buffer = allocation[i32].many_alloc(2);
+	let manyptr_hash = buffer.toHash();
+	let int_slice_hash = builtins.slice_from_ptr_len[i32](buffer, 2).toHash();
+
+	var array: i32[3];
+	let array_hash = array.toHash();
+	var nested_array: i32[3][2];
+	let nested_array_hash = nested_array.toHash();
+
+	let tuple_hash = (1, 'b', 2.5).toHash();
+
+	var variant: (i32 | bool) = 1;
+	let variant_hash = variant.toHash();
+
+	var int_list: List[i32];
+	let list_hash = int_list.toHash();
+	let string_hash = "abc".toString().toHash();
+
+	var custom = Custom(1);
+	let custom_hash = custom.toHash();
+}

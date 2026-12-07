@@ -17,11 +17,11 @@ Note: This is mostly to list operations, see docs for details.
 * `QueryImplicitPreludeScopes` -- Root scopes of the implicit prelude modules (`core.builtins`, ...)
   that every module sees as if it wrote `import <module>.*;` (high-gain optimization).
 
-* `QueryLookupFromScope` -- Main scope-lookup logic. Searches a scope together with everything its
-  `using`/`import` symbols bring in (resolved with `QueryResolveUsingImport`), visiting every scope
-  at most once, so recursive usings and imports work. Walks the enclosing scopes in a loop: parent
-  scopes, then root scopes of parent REPL modules (symbol visibility across REPL statement history),
-  then the implicit prelude, collecting the symbols of the name from all of them.
+* `enclosingScope` -- The scope a lookup continues in: the parent scope, or for a root scope of a
+  REPL module the root scope of the parent REPL module (symbol visibility across REPL statement
+  history).
+
+The scope-lookup logic itself (`QueryLookupFromScope`) lives in `../lookup/lookup.hpp`.
 
 # Future todos
 
