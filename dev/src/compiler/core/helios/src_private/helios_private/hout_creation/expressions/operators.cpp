@@ -237,7 +237,11 @@ namespace {
 			);
 		} else if (std::ranges::any_of(candidates, is_template)) {
 			ctx.log<dia::PlaceholderError>(
-				base::strConcat("`", name, "` is a template, it cannot be used as an operator without instantiating."),
+				base::strConcat(
+					"`",
+					name,
+					"` is a template, it cannot be used as an operator without instantiating."
+				),
 				position
 			);
 		} else {
