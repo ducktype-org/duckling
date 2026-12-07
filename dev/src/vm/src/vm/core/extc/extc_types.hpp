@@ -35,6 +35,7 @@ namespace vm {
 			  message(std::move(message)),
 			  vm_stack_trace(std::move(vm_stack_trace)) {}
 
+		/// Shown in the panic.
 		std::string message;
 		/// The VM call stack of a panic in VM code the function called, if that is the cause.
 		base::Optional<api::StackTrace> vm_stack_trace;
@@ -52,6 +53,7 @@ namespace vm {
 	/// Value convention: results, in the order of the function's result types.
 	using ExtCValueResults = std::vector<Box<IVMValue>>;
 
+	/// Value convention: the results, or why the function failed.
 	using ExtCValueReturn = std::expected<ExtCValueResults, ExtCError>;
 
 	/// An external C function using the value convention, see `vm/core/extc/extc.hpp`.
