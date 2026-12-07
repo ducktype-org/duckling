@@ -613,7 +613,10 @@ namespace vm {
 			const auto& ext_func
 				= *READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
 			const usize arg_count = ext_func.parameters.size();
-			SafeExtCContext::callRaw({ thread, frame, local_stack, instr }, ext_func);
+			SafeExtCContext::callRaw(
+				{ .thread = thread, .frame = frame, .local_stack = local_stack, .instr = instr },
+				ext_func
+			);
 			// Raw arguments are trivially copyable, so there is nothing to destruct.
 			performDeinitMany(frame, thread, arg_count);
 		}
@@ -626,7 +629,10 @@ namespace vm {
 			const auto& ext_func
 				= *READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
 			const usize arg_count = ext_func.parameters.size();
-			SafeExtCContext::callValue({ thread, frame, local_stack, instr }, ext_func);
+			SafeExtCContext::callValue(
+				{ .thread = thread, .frame = frame, .local_stack = local_stack, .instr = instr },
+				ext_func
+			);
 			for (usize i = 0; i < arg_count; i++) performDeinitDtor(frame, thread);
 		}
 

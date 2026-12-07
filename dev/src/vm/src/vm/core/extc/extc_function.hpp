@@ -14,6 +14,7 @@
  * std::tuple<i64, i64> divMod(i64 a, i64 b);                  // several results
  * std::expected<i64, vm::ExtCError> parse(Text* text);        // failure becomes a VM panic
  * void show(vm::extc::Value<"string"> text);                  // any VM type, as a VMValue
+ * vm::extc::Owned<"shape"> make(vm::ExtCContext& ctx);       // any VM type, e.g. made by VM code
  *
  * .external_c_functions = { VM_EXT_C_FUNC(add), VM_EXT_C_FUNC_AS("div_mod", divMod) }
  * ```
@@ -23,9 +24,9 @@
  * Specialise `VmType` to map more types. The loader checks that each mapped VM type exists and has
  * the size of its C++ type.
  *
- * A function uses the raw convention, unless a parameter is a `vm::extc::Value`, which needs the
- * value convention. The loader checks the raw convention's VM types against the backend's rule,
- * see `vm/core/extc/extc.hpp`.
+ * A function uses the raw convention, unless a parameter is a `vm::extc::Value` or a result is a
+ * `vm::extc::Owned`, which need the value convention. The loader checks the raw convention's VM
+ * types against the backend's rule, see `vm/core/extc/extc.hpp`.
  *
  * @note Overloaded functions need an explicit cast to the wanted overload.
  */
@@ -50,6 +51,50 @@ namespace vm::extc {
 	template<base::TemplateStringLiteral NAME>
 	struct Value final {
 		const IVMValue& value;
+	};
+
+	/**
+	 * @brief A VMValue of any VM type `NAME` owned by the external C function, e.g. a result of
+	 * `vm::extc::call`. It is freed when destroyed, unless the function returns it, which hands it
+	 * over to the VM.
+	 * @note It must not outlive the call of the external C function.
+	 */
+	template<base::TemplateStringLiteral NAME>
+	class Owned final {
+	public:
+		/// `value` must have the VM type `NAME` and be freeable by `ctx`.
+		Owned(ExtCContext& ctx, Box<IVMValue> value): ctx(&ctx), value(std::move(value)) {}
+
+		Owned(const Owned&)            = delete;
+		Owned& operator=(const Owned&) = delete;
+
+		Owned(Owned&& other) noexcept: ctx(other.ctx), value(other.value.take()) {}
+
+		Owned& operator=(Owned&& other) noexcept {
+			if (this != &other) {
+				free();
+				ctx   = other.ctx;
+				value = other.value.take();
+			}
+			return *this;
+		}
+
+		~Owned() { free(); }
+
+		[[nodiscard]] const IVMValue& get() const { return **value; }
+
+		[[nodiscard]] IVMValue& get() { return **value; }
+
+		/// Gives up the ownership: the caller frees the value.
+		[[nodiscard]] Box<IVMValue> release() { return *value.take(); }
+
+	private:
+		void free() noexcept {
+			if (value.has_value()) ctx->freeValue(*value.take());
+		}
+
+		ExtCContext*                  ctx;
+		base::Optional<Box<IVMValue>> value;
 	};
 
 	/**
@@ -129,12 +174,28 @@ namespace vm::extc {
 		static constexpr usize       SIZE = 0;
 	};
 
+	template<base::TemplateStringLiteral NAME_LITERAL>
+	struct VmType<Owned<NAME_LITERAL>> final {
+		static constexpr const char* NAME = NAME_LITERAL.value;
+		static constexpr usize       SIZE = 0;
+	};
+
 	namespace detail {
 		template<class T>
 		struct IsValue final: std::false_type {};
 
 		template<base::TemplateStringLiteral NAME>
 		struct IsValue<Value<NAME>> final: std::true_type {};
+
+		template<class T>
+		struct IsOwned final: std::false_type {};
+
+		template<base::TemplateStringLiteral NAME>
+		struct IsOwned<Owned<NAME>> final: std::true_type {};
+
+		/// A `Value` or an `Owned`: a VMValue of any VM type, not bytes of a C++ type.
+		template<class T>
+		constexpr bool IS_VM_VALUE = IsValue<T>::value || IsOwned<T>::value;
 
 		template<class T>
 		struct IsExpected final: std::false_type {};
@@ -205,13 +266,16 @@ namespace vm::extc {
 				return { VmType<std::remove_cvref_t<TS>>::SIZE... };
 			}
 
-			/// Whether any element is a `Value`, which needs the value convention.
+			/// Whether any element is a `Value`.
 			static constexpr bool ANY_VALUE = (IsValue<std::remove_cvref_t<TS>>::value || ...);
 
-			/// Whether every non-`Value` element has the size its `VmType` declares, which the
+			/// Whether any element is an `Owned`.
+			static constexpr bool ANY_OWNED = (IsOwned<std::remove_cvref_t<TS>>::value || ...);
+
+			/// Whether every element of a C++ type has the size its `VmType` declares, which the
 			/// loader checks against the VM type.
 			static constexpr bool SIZES_MATCH
-				= ((IsValue<std::remove_cvref_t<TS>>::value
+				= ((IS_VM_VALUE<std::remove_cvref_t<TS>>
 			        || VmType<std::remove_cvref_t<TS>>::SIZE == sizeof(std::remove_cvref_t<TS>))
 			       && ...);
 		};
@@ -232,20 +296,22 @@ namespace vm::extc {
 		}
 
 		template<class T>
-		bool encodeResult(
-			ExtCContext& ctx, const T& value, ExtCValueResults& results, ExtCError& error
-		) {
+		bool encodeResult(ExtCContext& ctx, T& value, ExtCValueResults& results, ExtCError& error) {
 			static_assert(!IsValue<T>::value, "`vm::extc::Value` can only be a parameter.");
-			auto result = ctx.createResult(results.size());
-			if (!result.has_value()) {
-				error = std::move(result.error());
-				return false;
+			if constexpr (IsOwned<T>::value) {
+				results.push_back(value.release());
+			} else {
+				auto result = ctx.createResult(results.size());
+				if (!result.has_value()) {
+					error = std::move(result.error());
+					return false;
+				}
+				if constexpr (std::is_same_v<T, bool>)
+					(*result)->writeBytes<uint8_t>(value ? 1 : 0);
+				else
+					(*result)->writeBytes<T>(value);
+				results.push_back(std::move(*result));
 			}
-			if constexpr (std::is_same_v<T, bool>)
-				(*result)->writeBytes<uint8_t>(value ? 1 : 0);
-			else
-				(*result)->writeBytes<T>(value);
-			results.push_back(std::move(*result));
 			return true;
 		}
 
@@ -265,7 +331,7 @@ namespace vm::extc {
 				bool             encoded = true;
 				if constexpr (IsTuple<Plain>::value) {
 					std::apply(
-						[&](const auto&... values) {
+						[&](auto&... values) {
 							encoded = (encodeResult(ctx, values, results, error) && ...);
 						},
 						result
@@ -379,7 +445,7 @@ namespace vm::extc {
 
 	/**
 	 * @brief Makes an external C function from the C++ function `F`, registered as `name`. It uses
-	 * the raw convention, unless a parameter is a `Value`.
+	 * the raw convention, unless a parameter is a `Value` or a result is an `Owned`.
 	 * @param user_data What `ExtCContext::userData` returns during the calls.
 	 */
 	template<auto F>
@@ -395,9 +461,14 @@ namespace vm::extc {
 		static_assert(
 			!detail::TupleSignature<Results>::ANY_VALUE, "`vm::extc::Value` can only be a parameter."
 		);
+		static_assert(
+			!detail::TupleSignature<VmParams>::ANY_OWNED,
+			"`vm::extc::Owned` can only be a result, take a `vm::extc::Value`."
+		);
 
 		const auto pointer = [] -> ExtCFunction {
-			if constexpr (detail::TupleSignature<VmParams>::ANY_VALUE)
+			if constexpr (detail::TupleSignature<VmParams>::ANY_VALUE
+			              || detail::TupleSignature<Results>::ANY_OWNED)
 				return Ref<ExtCValueFunction>(&detail::valueWrapper<F>);
 			else
 				return Ref<ExtCRawFunction>(&detail::rawWrapper<F>);
@@ -435,7 +506,20 @@ namespace vm::extc {
 				return value.readBytes<T>();
 		}
 
-		inline void freeValues(ExtCContext& ctx, ExtCResults& values) {
+		/// An `Owned` keeps `value`, any other type decodes it and frees it.
+		template<class T>
+		T takeResult(ExtCContext& ctx, Box<IVMValue>& value) {
+			static_assert(!IsValue<T>::value, "Take a VM function's result as a `vm::extc::Owned`.");
+			if constexpr (IsOwned<T>::value) {
+				return T(ctx, std::move(value));
+			} else {
+				T decoded = decodeResult<T>(*value);
+				ctx.freeValue(std::move(value));
+				return decoded;
+			}
+		}
+
+		inline void freeValues(ExtCContext& ctx, ExtCValueResults& values) {
 			for (auto& value: values) ctx.freeValue(std::move(value));
 			values.clear();
 		}
@@ -459,37 +543,44 @@ namespace vm::extc {
 
 	/**
 	 * @brief Calls the VM function `function` with the C++ `args`. `RS` are the C++ types of its
-	 * results.
+	 * results. A `Value` or an `Owned` argument is passed as is; an `Owned` result keeps the VMValue.
 	 * @return Its results (`void`, the result, or a `std::tuple` of them), or why it failed.
 	 */
 	template<class... RS, class... ARGS>
 	std::expected<typename detail::CallResult<RS...>::Type, ExtCError> call(
 		ExtCContext& ctx, ExtCFunctionHandle function, const ARGS&... args
 	) {
-		ExtCResults arg_values;
-		arg_values.reserve(sizeof...(ARGS));
+		ExtCValueResults            created;
+		std::vector<CRef<IVMValue>> arg_refs;
+		created.reserve(sizeof...(ARGS));
+		arg_refs.reserve(sizeof...(ARGS));
 		base::Optional<ExtCError> error;
 		(
 			[&] {
 				if (error.has_value()) return;
-				auto value = detail::encodeArg(ctx, args);
-				if (value.has_value())
-					arg_values.push_back(std::move(*value));
-				else
-					error = std::move(value.error());
+				if constexpr (detail::IsValue<ARGS>::value) {
+					arg_refs.emplace_back(&args.value);
+				} else if constexpr (detail::IsOwned<ARGS>::value) {
+					arg_refs.emplace_back(&args.get());
+				} else {
+					auto value = detail::encodeArg(ctx, args);
+					if (!value.has_value()) {
+						error = std::move(value.error());
+						return;
+					}
+					created.push_back(std::move(*value));
+					arg_refs.emplace_back(created.back().get());
+				}
 			}(),
 			...
 		);
 		if (error.has_value()) {
-			detail::freeValues(ctx, arg_values);
+			detail::freeValues(ctx, created);
 			return std::unexpected(std::move(*error));
 		}
 
-		std::vector<CRef<IVMValue>> arg_refs;
-		arg_refs.reserve(arg_values.size());
-		for (const auto& value: arg_values) arg_refs.emplace_back(value.get());
 		auto results = ctx.call(function, arg_refs);
-		detail::freeValues(ctx, arg_values);
+		detail::freeValues(ctx, created);
 		if (!results.has_value()) return std::unexpected(std::move(results.error()));
 
 		const std::array<base::StrID, sizeof...(RS)> expected_types{ base::StrID(VmType<RS>::NAME
@@ -520,9 +611,8 @@ namespace vm::extc {
 		}
 
 		auto decoded = [&]<usize... IS>(std::index_sequence<IS...>) {
-			return std::tuple<RS...>{ detail::decodeResult<RS>(*(*results)[IS])... };
+			return std::tuple<RS...>{ detail::takeResult<RS>(ctx, (*results)[IS])... };
 		}(std::index_sequence_for<RS...>());
-		detail::freeValues(ctx, *results);
 
 		if constexpr (sizeof...(RS) == 0)
 			return {};

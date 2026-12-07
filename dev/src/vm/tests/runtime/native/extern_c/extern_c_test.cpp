@@ -284,6 +284,42 @@ function deep_vm { i64 } -> { i64 } {
 	}
 }
 
+namespace variant_roundtrip {
+	using NumOrFlag = vm::extc::Owned<"num_or_flag">;
+
+	std::expected<i64, vm::ExtCError> readNum(const vm::IVMValue& value) {
+		auto variant = value.readData<vm::interpreted_data_variant::Variant>();
+		if (!variant.has_value() || variant->alternative_index != 0)
+			return std::unexpected(vm::ExtCError{ "not an i64" });
+		auto inner = variant->referenced->readData<vm::interpreted_data_variant::Primitive>();
+		if (!inner.has_value()) return std::unexpected(vm::ExtCError{ "unreadable i64" });
+		return static_cast<i64>(inner->value);
+	}
+
+	/// Has the VM build a variant holding `x`, reads it, and returns it incremented by the VM.
+	std::expected<NumOrFlag, vm::ExtCError> bump(vm::ExtCContext& ctx, i64 x) {
+		EXTC_TRY(made, vm::extc::call<NumOrFlag>(ctx, "make_num", x));
+		EXTC_TRY(read, readNum(made.get()));
+		if (read != x) return std::unexpected(vm::ExtCError{ "make_num stored a wrong value" });
+		EXTC_TRY(bumped, vm::extc::call<NumOrFlag>(ctx, "inc_num", made));
+		EXTC_TRY(read_bumped, readNum(bumped.get()));
+		if (read_bumped != x + 1)
+			return std::unexpected(vm::ExtCError{ "inc_num stored a wrong value" });
+		return bumped;
+	}
+
+	/// Passes its argument on to a VM function; the argument stays valid.
+	std::expected<NumOrFlag, vm::ExtCError> forwardInc(
+		vm::ExtCContext& ctx, vm::extc::Value<"num_or_flag"> value
+	) {
+		EXTC_TRY(before, readNum(value.value));
+		EXTC_TRY(bumped, vm::extc::call<NumOrFlag>(ctx, "inc_num", value));
+		EXTC_TRY(after, readNum(value.value));
+		if (after != before) return std::unexpected(vm::ExtCError{ "the argument changed" });
+		return bumped;
+	}
+}
+
 /**
  * @brief What belongs here: calling C++ functions registered in the VM (`VM_EXT_C_FUNC`) from
  * a program, including void functions and opaque pointers to C++ objects.
@@ -319,6 +355,8 @@ public:
 		TESTER_ADD_TEST(nestedPanicHandled);
 		TESTER_ADD_TEST(maxNativeDepthIsError);
 		TESTER_ADD_TEST(callErrors);
+		TESTER_ADD_TEST(variantFromVm);
+		TESTER_ADD_TEST(forwardVariantArg);
 	}
 
 private:
@@ -728,6 +766,36 @@ private:
 		assertExecutionPanickedWithAndKill(
 			runTestOnVmGetResult(loadReentrant("deep", { 0 })),
 			"nested calls from external C functions"
+		);
+	}
+
+	/// A native gets a variant made by a VM function, reads it, passes it to another VM function
+	/// and returns that one's result.
+	void variantFromVm() {
+		ASSERT_TRUE(std::holds_alternative<Ref<vm::ExtCValueFunction>>(
+			VM_EXT_C_FUNC(variant_roundtrip::bump).function
+		));
+		runTestOnVm(
+			loadWith(
+				{ VM_EXT_C_FUNC(variant_roundtrip::bump) },
+				fs::File(path("variant_roundtrip.dbc")),
+				fs::File(path("variant_helpers.dbc"))
+			),
+			{ "41" },
+			{ "42" }
+		);
+	}
+
+	/// A native passes a variant it was given on to a VM function.
+	void forwardVariantArg() {
+		runTestOnVm(
+			loadWith(
+				{ VM_EXT_C_FUNC_AS("forward_inc", variant_roundtrip::forwardInc) },
+				fs::File(path("variant_forward.dbc")),
+				fs::File(path("variant_helpers.dbc"))
+			),
+			{ "41" },
+			{ "42" }
 		);
 	}
 

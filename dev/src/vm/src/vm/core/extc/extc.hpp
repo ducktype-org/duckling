@@ -123,8 +123,8 @@ namespace vm {
 		 * @return Its results, which belong to the caller (free them with `freeValue`), or the
 		 * panic it ended with.
 		 */
-		[[nodiscard]] virtual std::expected<ExtCResults, ExtCError> call(
-			ExtCFunctionHandle function, ExtCArgs args
+		[[nodiscard]] virtual std::expected<ExtCValueResults, ExtCError> call(
+			ExtCFunctionHandle function, ExtCValueArgs args
 		) = 0;
 	};
 }

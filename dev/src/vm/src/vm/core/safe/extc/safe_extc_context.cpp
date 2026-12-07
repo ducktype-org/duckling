@@ -211,8 +211,8 @@ std::expected<vm::ExtCFunctionHandle, vm::ExtCError> vm::SafeExtCContext::functi
 	return ExtCFunctionHandle{ .raw = id };
 }
 
-std::expected<vm::ExtCResults, vm::ExtCError> vm::SafeExtCContext::call(
-	ExtCFunctionHandle function_handle, ExtCArgs args
+std::expected<vm::ExtCValueResults, vm::ExtCError> vm::SafeExtCContext::call(
+	ExtCFunctionHandle function_handle, ExtCValueArgs args
 ) {
 	const auto& functions = process.getLoadedProgram()->getFunctions();
 	if (!functions.contains(function_handle.raw))
@@ -251,8 +251,8 @@ std::expected<vm::ExtCResults, vm::ExtCError> vm::SafeExtCContext::call(
 		site.frame, site.local_stack, site.instr + 1, function.boundary_name, called, run_args
 	);
 	if (!results.has_value()) return std::unexpected(std::move(results.error()));
-	ExtCResults owned;
+	ExtCValueResults owned;
 	owned.reserve(results->size());
-	for (auto& result: *results) owned.push_back(Box<IVMValue>(std::move(result)));
+	for (auto& result: *results) owned.emplace_back(std::move(result));
 	return owned;
 }
