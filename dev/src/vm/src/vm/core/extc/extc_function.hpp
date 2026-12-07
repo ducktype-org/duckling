@@ -88,6 +88,7 @@ namespace vm::extc {
 
 		~Owned() { free(); }
 
+		/// The owned value; valid until the `Owned` is destroyed or released.
 		[[nodiscard]] const IVMValue& get() const { return **value; }
 
 		[[nodiscard]] IVMValue& get() { return **value; }
@@ -661,7 +662,11 @@ namespace vm::extc {
 			return decoded;
 	}
 
-	/** @brief Like the other `call`, for the VM function named `name`. */
+	/**
+	 * @brief Like the other `call`, for the VM function named `name`.
+	 * @note Looks the function up on every call; for repeated calls keep a handle from
+	 * `ExtCContext::findFunction`.
+	 */
 	template<class... RS, class... ARGS>
 	std::expected<typename detail::CallResult<RS...>::Type, ExtCError> call(
 		ExtCContext& ctx, std::string_view name, const ARGS&... args
@@ -689,7 +694,7 @@ namespace vm::extc {
 
 /**
  * @brief Declares `VAR` as the value of the `std::expected` `EXPR`, or returns its error from the
- * enclosing external C function.
+ * enclosing external C function, which must return a `std::expected<..., vm::ExtCError>`.
  */
 #define EXTC_TRY(VAR, EXPR)                                                                     \
 	auto VAR##_or_error = (EXPR);                                                               \
