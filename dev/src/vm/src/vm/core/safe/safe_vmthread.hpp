@@ -251,7 +251,8 @@ namespace vm {
 		 * `caller`, from a frame named `boundary_name` right above it.
 		 * @param resume Where `caller` continues afterwards, shown in stack traces.
 		 * @return The results, which belong to the external C function, or the panic `func`
-		 * ended with. Its frames and local variables are released either way.
+		 * ended with, or why it could not start (too deeply nested calls, a VM stack overflow).
+		 * Its frames and local variables are released either way.
 		 */
 		std::expected<std::vector<Box<SafeVMValue>>, ExtCError> callFromNative(
 			Frame*                      caller,
