@@ -498,7 +498,7 @@ public:
 		TESTER_ADD_TEST(rawRejectsNonTriviallyCopyable);
 		TESTER_ADD_TEST(valuePassesPointer);
 		TESTER_ADD_TEST(valuePassesVariant);
-		TESTER_ADD_TEST(valueRejectsPointerBytes);
+		TESTER_ADD_TEST(valueRejectsVariantBytes);
 		TESTER_ADD_TEST(sizeMismatchRejected);
 		TESTER_ADD_TEST(wrongResultCountPanics);
 		TESTER_ADD_TEST(callVmByName);
@@ -807,9 +807,12 @@ private:
 			     .result_sizes    = std::move(result_sizes) };
 	}
 
-	/// Loads `function` alone, which must fail, and returns why.
-	std::string loadError(vm::code::ExternalCFunction function) {
-		auto pid    = initProcess();
+	/// Loads `function` alone, after `types`, which must fail, and returns why.
+	std::string loadError(vm::code::ExternalCFunction function, base::Optional<fs::File> types = {}) {
+		auto pid = initProcess();
+		if_opt_some(types, types_file) {
+			assertSucceeded(vm::api::loadFiles(pid, { types_file }), "Loading the types");
+		}
 		auto loaded = vm::api::loadCode(
 			pid,
 			{ .functions            = {},
@@ -860,16 +863,24 @@ private:
 	}
 
 	/// C++ types are copied as bytes in the value convention too, so the backend's rule applies.
-	void valueRejectsPointerBytes() {
-		const vm::code::Identifier ptr_i64(base::StrID("ptr_i64"));
+	/// A variant has a size in bytes, so only the rule stops a C++ type of the same size.
+	void valueRejectsVariantBytes() {
+		const vm::code::Identifier variant(base::StrID("num_or_flag"));
 		const vm::code::Identifier int64(base::StrID("i64"));
+		const auto                 types = inlineDbc("variant_types", hybrid::VARIANT_TYPES);
 		ASSERT_TRUE(
-			loadError(handWritten("as_bytes", &hybrid::copyArg, { ptr_i64 }, { int64 }, { 16 }, {}))
-				.contains("parameter 0 has the type 'ptr_i64', which this VM cannot pass as bytes")
+			loadError(
+				handWritten("as_bytes", &hybrid::copyArg, { variant }, { int64 }, { 9 }, {}), types
+			)
+				.contains(
+					"parameter 0 has the type 'num_or_flag', which this VM cannot pass as bytes"
+				)
 		);
 		ASSERT_TRUE(
-			loadError(handWritten("as_bytes", &hybrid::copyArg, { int64 }, { ptr_i64 }, {}, { 16 }))
-				.contains("result 0 has the type 'ptr_i64', which this VM cannot pass as bytes")
+			loadError(
+				handWritten("as_bytes", &hybrid::copyArg, { int64 }, { variant }, {}, { 9 }), types
+			)
+				.contains("result 0 has the type 'num_or_flag', which this VM cannot pass as bytes")
 		);
 	}
 
