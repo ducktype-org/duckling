@@ -602,13 +602,10 @@ namespace vm::extc {
 
 		const std::array<base::StrID, sizeof...(RS)> expected_types{ base::StrID(VmType<RS>::NAME
 		)... };
-		if (results->size() != expected_types.size()) {
+		if (const usize returned = results->size(); returned != expected_types.size()) {
 			detail::freeValues(ctx, *results);
 			return std::unexpected(ExtCError{ base::strConcat(
-				"the VM function returned ",
-				results->size(),
-				" results, expected ",
-				expected_types.size()
+				"the VM function returned ", returned, " results, expected ", expected_types.size()
 			) });
 		}
 		// `Value` and `Owned` results are not decoded as bytes.
