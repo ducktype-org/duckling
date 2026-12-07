@@ -180,6 +180,7 @@ namespace {
 		});
 	}
 
+
 	/**
 	 * @brief Moves the symbols that are not functions/operators (e.g. variables, fields, templates) out of
 	 * @p candidates and returns them.
@@ -189,20 +190,26 @@ namespace {
 	}
 
 	/**
-	 * @brief Fails when the scope lookup of the name used as an operator (@p op) finds functions
-	 * and symbols that are not functions together (e.g. a `fun infix A` and a `var A`). The name is
-	 * then ambiguous, like the callee of a call that finds such a mix.
+	 * @brief Fails with diagnostic if @p candidates mix function like and non-function
+	 * symbols together.
+	 * Used for validating operator candidates found by lookup.
+	 
+	 * @param op The operator being looked-up
+	 * @param op_origin The origin of the operator in the source code
+	 * @param candidates The list of candidate symbols for the operator
 	 */
 	void failOnMixedOperatorCandidates(
 		query::Context&           ctx,
 		const lexer::Operator&    op,
 		const ElementOrigin&      op_origin,
-		const std::vector<SymID>& scope_candidates
+		const std::vector<SymID>& candidates
 	) {
 		const auto is_function = [](const SymID sym) { return isFunctionLike(kind(sym)); };
-		if (std::ranges::all_of(scope_candidates, is_function)
-		    or std::ranges::none_of(scope_candidates, is_function))
+		
+		if (std::ranges::all_of(candidates, is_function)
+		    or std::ranges::none_of(candidates, is_function))
 			return;
+		
 		ctx.log<dia::PlaceholderError>(
 			base::strConcat(
 				"`",
@@ -216,10 +223,12 @@ namespace {
 	}
 
 	/**
-	 * @brief Fails when the name used as an operator (@p op) found no function at all, only
-	 * symbols that are not functions (@p non_functions), e.g. `b` in `a b` or `MOD` in `res MOD`.
-	 * Such code most likely misses an operator, a `,` or a `;`. A template is reported
-	 * separately, it cannot be an operator yet. Does nothing when @p non_functions is empty.
+	 * @brief Generates a diagnostic for the case when an operator name
+	 * finds some symbols, but none of them are functions-like.
+	 * 
+	 * @param op The operator being looked-up
+	 * @param op_origin The origin of the operator in the source code
+	 * @param non_functions The list of looked-up symbols that are not functions
 	 */
 	void failOnNonFunctionOperator(
 		query::Context&           ctx,
@@ -227,12 +236,11 @@ namespace {
 		const ElementOrigin&      op_origin,
 		const std::vector<SymID>& non_functions
 	) {
-		if (non_functions.empty()) return;
-
 		const auto name        = op.value.strView();
 		const auto position    = op_origin.getStablePosition();
 		const auto is_template = [](SymID sym) { return kind(sym) == SymbolKind::Template; };
 		if (std::ranges::any_of(non_functions, is_template)) {
+			// simple heuristic for diagnostic with templates
 			ctx.log<dia::PlaceholderError>(
 				base::strConcat("`", name, "` is a template, it cannot be an operator yet."),
 				position
@@ -382,6 +390,38 @@ namespace compiler::helios::code {
 		return {};
 	}
 
+
+	/**
+	 * Validates the set of binary operator candidates.
+	 * Reports diagnostic and throws query::Failed if the candidate set is invalid.
+	 */
+	void validateBinaryOperatorCandidateSet(
+		query::Context& ctx,
+		lexer::Operator op,
+		ElementOrigin op_origin,
+		const std::vector<SymID>& all_candidates,
+		const std::vector<SymID>& all_infix_candidates,
+		const std::vector<SymID>& all_method_candidates,
+		const std::vector<SymID>& method_infix_candidates,
+
+	) {
+		// PR: deal with this function properly, it does not compile
+
+		// An identifier operator (`a foo b`) only considers functions declared `infix`.
+		// If there are none, but there are functions of that name, the modifier is likely missing.
+		if (infix_candidates.empty() && lexer::isIdentifierString(op.value.strView())
+		    && !non_infix_candidates.empty()) {
+			reportOperatorNotDeclaredInfix(ctx, op, op_origin, non_infix_candidates);
+			query::throwFailed();
+		}
+		if (infix_candidates.empty())
+			failOnNonFunctionOperator(ctx, op, op_origin, non_function_candidates);
+
+		failOnMixedOperatorCandidates(ctx, op, op_origin, infix_candidates);
+
+
+	}
+
 	Box<Expr> resolveBinaryOperator(
 		query::Context& ctx,
 		lexer::Operator op,
@@ -438,59 +478,63 @@ namespace compiler::helios::code {
 
 		// Step 2. — Regular lookup and overload resolution
 		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
+		
 		auto       all_candidates = lookup_result->valueOrThrow().leaves();
-		std::vector<SymID> method_candidates;
+		std::vector<SymID> all_method_candidates;
+		
+		// Append builtin operator symbols to the list of all candidates.
 		for (const auto [builtin_operator_sym, _]:
 		     *ctx.query<QueryRegularBuiltinOperatorSymbols>({})) {
 			if (name(builtin_operator_sym) == op.value)
 				all_candidates.push_back(builtin_operator_sym);
 		}
-		failOnMixedOperatorCandidates(ctx, op, op_origin, all_candidates);
-		// Kept only to explain why no operator was found (e.g. `b` in `a b c` is a variable).
-		std::vector<SymID> non_function_candidates = takeNonFunctions(all_candidates);
-		// All candidates before the filters below, to explain a missing `infix` modifier.
-		std::vector<SymID> non_infix_candidates = all_candidates;
-		filterFunctionsByOperatoriness(
-			ctx, all_candidates, HOUTFunctionDeclaration::Operatoriness::Infix
-		);
+	
 
 		// Step 2b. — Look for operator methods declared on the left-hand side's type
 		// (classes and tuples only)
 		const auto lhs_abstract_type = lhs_type.getType();
 		if (lhs_abstract_type.getKind() == tsh::Kind::Class
 		    || lhs_abstract_type.getKind() == tsh::Kind::Tuple) {
+			
 			const auto method_lookup_result
 				= HInterface::ofTypeInstance(lhs_abstract_type).lookup(ctx, op.value);
-			method_candidates = method_lookup_result->valueOrThrow().leaves();
-			std::ranges::copy(
-				takeNonFunctions(method_candidates), std::back_inserter(non_function_candidates)
-			);
+			all_method_candidates = method_lookup_result->valueOrThrow().leaves();
+			
 			// A method can also be found by the scope lookup above, e.g. inside its own class.
 			// It needs deduplicating so that it doesn't appear twice in diagnostics.
-			for (const auto method_candidate: method_candidates)
-				if (not std::ranges::contains(non_infix_candidates, method_candidate))
-					non_infix_candidates.push_back(method_candidate);
-			filterFunctionsByOperatoriness(
-				ctx, method_candidates, HOUTFunctionDeclaration::Operatoriness::Infix
-			);
+			auto method_candidates_new = all_method_candidates;
+			base::filterVectorInPlace(method_candidates_new, [&](SymID sym) {
+				return not std::ranges::contains(all_candidates, sym);
+			});
 
-			for (const auto method_candidate: method_candidates)
-				if (not std::ranges::contains(all_candidates, method_candidate))
-					all_candidates.push_back(method_candidate);
+			base::appendToVector(all_candidates, method_candidates_new);
 		}
 
-		// An identifier operator (`a foo b`) only considers functions declared `infix`.
-		// If there are none, but there are functions of that name, the modifier is likely missing.
-		if (all_candidates.empty() && lexer::isIdentifierString(op.value.strView())
-		    && !non_infix_candidates.empty()) {
-			reportOperatorNotDeclaredInfix(ctx, op, op_origin, non_infix_candidates);
-			query::throwFailed();
-		}
-		if (all_candidates.empty())
-			failOnNonFunctionOperator(ctx, op, op_origin, non_function_candidates);
+
+		// now we filter all_candidates to only include infix functions
+		auto non_infix_candidates = base::takeOutIf(all_candidates, [&](SymID sym) {
+			return ctx.query<QueryDeclOfFun>(sym)->valueOrThrow().operatoriness != HOUTFunctionDeclaration::Operatoriness::Infix;
+		});
+
+		std::vector<SymID> infix_candidates = std::move(all_candidates);
+
+		auto method_infix_candidates = all_method_candidates;
+		base::filterVectorInPlace(method_infix_candidates, [&](SymID sym) {
+			return ctx.query<QueryDeclOfFun>(sym)->valueOrThrow().operatoriness == HOUTFunctionDeclaration::Operatoriness::Infix;
+		});
+
+		validateBinaryOperatorCandidateSet(
+			ctx,
+			op,
+			op_origin,
+			all_candidates,
+			all_method_candidates,
+			infix_candidates,
+			method_infix_candidates
+		);
 
 		return processBinaryOperatorCall(
-				   ctx, all_candidates, method_candidates, std::move(lhs), std::move(rhs), op_origin
+				   ctx, infix_candidates, method_infix_candidates, std::move(lhs), std::move(rhs), op_origin
 		)
 		    .valueOrThrow();
 	}
