@@ -171,12 +171,20 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 
 		const auto check_types = [&](const std::vector<Identifier>& type_names,
 		                             const std::vector<usize>&      cpp_sizes,
-		                             std::string_view               what) {
+		                             std::string_view               what,
+		                             std::string_view               value_hint) {
 			if (!cpp_sizes.empty() && cpp_sizes.size() != type_names.size())
 				throw ExtCSignatureError(
 					new_func.name,
 					base::strConcat(
-						cpp_sizes.size(), " C++ ", what, " sizes for ", type_names.size(), " ", what
+						cpp_sizes.size(),
+						" C++ ",
+						what,
+						" sizes for ",
+						type_names.size(),
+						" ",
+						what,
+						"s"
 					)
 				);
 			for (const auto& [i, type_name]: std::views::enumerate(type_names)) {
@@ -197,7 +205,10 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 						)
 					);
 
-				if (is_raw && ext_c_raw_type_check != nullptr && !ext_c_raw_type_check(*tp.value()))
+				// A C++ type is copied as bytes in both conventions.
+				const bool as_bytes = is_raw || cpp_size != 0;
+				if (as_bytes && ext_c_raw_type_check != nullptr
+				    && !ext_c_raw_type_check(*tp.value()))
 					throw ExtCSignatureError(
 						new_func.name,
 						base::strConcat(
@@ -206,16 +217,24 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 							i,
 							" has the type '",
 							type_name.str,
-							"', which this VM cannot pass in the raw convention, so the "
-							"function must use the value convention (e.g. a `vm::extc::Value<\"",
-							type_name.str,
-							"\">` parameter)"
+							"', which this VM cannot pass as bytes, so it must be a VMValue: ",
+							value_hint
 						)
 					);
 			}
 		};
-		check_types(new_func.signature.parameters, new_func.parameter_sizes, "parameter");
-		check_types(new_func.signature.result_types, new_func.result_sizes, "result");
+		check_types(
+			new_func.signature.parameters,
+			new_func.parameter_sizes,
+			"parameter",
+			"take a `vm::extc::Value<\"T\">`"
+		);
+		check_types(
+			new_func.signature.result_types,
+			new_func.result_sizes,
+			"result",
+			"return it from a function using the value convention, see `vm/core/extc/extc.hpp`"
+		);
 
 		ext_c_function_map.insert(new_func, new_func.name);
 	}
