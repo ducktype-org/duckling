@@ -312,7 +312,7 @@ private:
 	// results; the module then dereferences a null many-pointer, which must fail the process.
 	void pointersTest() {
 		runFailTest(
-			"pointers", "Accessing null pointer", {}, "11\n44\n22\n0\n0\n1\n", {}, ALL_CORE_MODULES
+			"pointers", "Accessing null pointer", {}, "11\n44\n22\n0\n0\n1\n1\n", {}, ALL_CORE_MODULES
 		);
 	}
 
