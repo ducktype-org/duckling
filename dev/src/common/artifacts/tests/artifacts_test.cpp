@@ -6,12 +6,15 @@
 
 #include <artifacts/artifacts.hpp>
 #include <artifacts/build_id.hpp>
+#include <artifacts/typed_data.hpp>
 #include <tester/tester.hpp>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 constexpr int VALUE = 42;
 
@@ -23,6 +26,7 @@ public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(simpleTest);
 		TESTER_ADD_TEST(buildIdMismatchWipesArtifacts);
+		TESTER_ADD_TEST(damagedBlobReadsAsEmpty);
 	}
 
 private:
@@ -48,12 +52,12 @@ private:
 
 			// Create a simple blob artifact
 			auto blob0 = collection.blobArtifactNew(b0);
-			blob0.setData<decltype(VALUE)>(VALUE);
-			ASSERT_TRUE(blob0.getData<decltype(VALUE)>() == VALUE);
+			artifacts::setData<decltype(VALUE)>(blob0, VALUE);
+			ASSERT_TRUE(artifacts::getData<decltype(VALUE)>(blob0).value() == VALUE);
 
 			// Save struct
 			auto blob1 = collection.blobArtifactNew(b1);
-			blob1.setData(simple_struct);
+			artifacts::setData(blob1, simple_struct);
 
 			// Create a file artifact
 			auto          file0 = collection.fileArtifactNew(f0);
@@ -63,7 +67,7 @@ private:
 
 			auto sub_collection = collection.subCollectionNew(s0);
 			auto sub_blob0      = sub_collection->blobArtifactNew(b0);
-			sub_blob0.setData(VALUE + 1);
+			artifacts::setData(sub_blob0, VALUE + 1);
 
 			// Flush the collection before removing the object to save the blobs.
 			collection.flush();
@@ -72,9 +76,15 @@ private:
 			// Restore a collection
 			artifacts::ArtifactCollection collection(root);
 
-			ASSERT_TRUE(collection.blobArtifactAtOrNew(b0).getData<decltype(VALUE)>() == VALUE);
+			ASSERT_TRUE(
+				artifacts::getData<decltype(VALUE)>(collection.blobArtifactAtOrNew(b0)).value()
+				== VALUE
+			);
 
-			ASSERT_TRUE(collection.blobArtifactAtOrNew(b1).getData<SimpleStruct>() == simple_struct);
+			ASSERT_TRUE(
+				artifacts::getData<SimpleStruct>(collection.blobArtifactAtOrNew(b1)).value()
+				== simple_struct
+			);
 
 			auto          file0 = collection.fileArtifactAt(f0);
 			std::ifstream file(file0.file.getFilePath().getPath());
@@ -84,8 +94,36 @@ private:
 			ASSERT_TRUE(data == "Hello!");
 
 			auto sub = collection.subCollectionAt(s0);
-			ASSERT_TRUE(sub->blobArtifactAt(b0).getData<decltype(VALUE)>() == VALUE + 1);
+			ASSERT_TRUE(
+				artifacts::getData<decltype(VALUE)>(sub->blobArtifactAt(b0)).value() == VALUE + 1
+			);
 		}
+	}
+
+	void damagedBlobReadsAsEmpty() {
+		fs::File              fs_root_path = fs::FileManager::createRandomTempDirectory();
+		std::filesystem::path root         = fs_root_path.getFilePath().getPath();
+
+		artifacts::ArtifactCollection collection(root);
+
+		// A blob holding a real SimpleStruct still reads back.
+		const SimpleStruct simple_struct{ .x = 10.5, .z = 50 };
+		auto               good = collection.blobArtifactNew(base::StrID("good"));
+		artifacts::setData(good, simple_struct);
+		ASSERT_TRUE(artifacts::getData<SimpleStruct>(good).value() == simple_struct);
+
+		// The same bytes, cut in half.
+		const auto        view = good.getDataView();
+		std::vector<byte> truncated(view.getBegin(), view.getBegin() + (view.size() / 2));
+		auto              cut = collection.blobArtifactNew(base::StrID("cut"));
+		cut.setData(truncated.data(), truncated.size());
+		ASSERT_TRUE(artifacts::getData<SimpleStruct>(cut).empty());
+
+		// A blob far too small to be a SimpleStruct at all.
+		const std::array<byte, 2> stub{ byte{ 0xAB }, byte{ 0xCD } };
+		auto                      tiny = collection.blobArtifactNew(base::StrID("tiny"));
+		tiny.setData(stub.data(), stub.size());
+		ASSERT_TRUE(artifacts::getData<SimpleStruct>(tiny).empty());
 	}
 
 	void buildIdMismatchWipesArtifacts() {

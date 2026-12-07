@@ -64,10 +64,10 @@ use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::{fmt, slice};
 
-use serde::de::value::Error;
 use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, forward_to_deserialize_any};
 
+use super::error::DeserializerError;
 use super::{Node, Source};
 use crate::error::InternalError;
 
@@ -93,24 +93,28 @@ macro_rules! forward_to_node {
             where
                 V: Visitor<'de>,
             {
-                // @TODO: #4243 Add source.
                 let value = self.node
                             .$cast()
-                            .ok_or_else(|| de::Error::invalid_type(self.node.unexpected(), &$expected))?;
-                visitor.$visit(value)
+                            .ok_or_else(|| {
+                                DeserializerError::invalid_type(
+                                    self.node.unexpected(),
+                                    &$expected,
+                                    self.node.source().clone()
+                                )
+                            })?;
+                visitor.$visit(value).map_err(|err: DeserializerError| err.with_source(self.node.source().clone()))
             }
         )*
     };
 }
 
 impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
-    type Error = de::value::Error;
+    type Error = DeserializerError;
 
     fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
     where
         V: Visitor<'de>,
     {
-        // @TODO: #4243 Add source.
         match self.node {
             Node::Integer(i64, _) => visitor.visit_i64(*i64),
             Node::Boolean(bool, _) => visitor.visit_bool(*bool),
@@ -118,6 +122,7 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
             Node::Seq(seq, _) => visitor.visit_seq(NodeSeqAccess::new(seq)),
             Node::Map(map, _) => visitor.visit_map(NodeMapAccess::new(map)),
         }
+        .map_err(|err: DeserializerError| err.with_source(self.node.source().clone()))
     }
 
     fn deserialize_struct<V>(
@@ -186,7 +191,11 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
                 let deserializer = de::value::MapAccessDeserializer::new(access);
                 visitor.visit_enum(deserializer)
             }
-            _ => Err(de::Error::invalid_type(self.node.unexpected(), &"an enum")),
+            _ => Err(DeserializerError::invalid_type(
+                self.node.unexpected(),
+                &"an enum",
+                self.node.source().clone(),
+            )),
         }
     }
 
@@ -233,7 +242,7 @@ impl<'a> SourcedMapAccess<'a> {
 }
 
 impl<'de> MapAccess<'de> for SourcedMapAccess<'de> {
-    type Error = Error;
+    type Error = DeserializerError;
 
     fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Self::Error>
     where
@@ -277,10 +286,10 @@ struct TupleDeserializer<T, U>(T, U);
 
 impl<'de, T, U> Deserializer<'de> for TupleDeserializer<T, U>
 where
-    T: IntoDeserializer<'de, Error>,
-    U: IntoDeserializer<'de, Error>,
+    T: IntoDeserializer<'de, DeserializerError>,
+    U: IntoDeserializer<'de, DeserializerError>,
 {
-    type Error = Error;
+    type Error = DeserializerError;
 
     fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
     where
@@ -320,10 +329,10 @@ impl<T, U> TupleSeqAccess<T, U> {
 
 impl<'de, T, U> SeqAccess<'de> for TupleSeqAccess<T, U>
 where
-    T: IntoDeserializer<'de, Error>,
-    U: IntoDeserializer<'de, Error>,
+    T: IntoDeserializer<'de, DeserializerError>,
+    U: IntoDeserializer<'de, DeserializerError>,
 {
-    type Error = Error;
+    type Error = DeserializerError;
 
     fn next_element_seed<V>(&mut self, seed: V) -> Result<Option<V::Value>, Self::Error>
     where
@@ -354,7 +363,7 @@ impl<'a> NodeSeqAccess<'a> {
 }
 
 impl<'de> SeqAccess<'de> for NodeSeqAccess<'de> {
-    type Error = Error;
+    type Error = DeserializerError;
 
     fn next_element_seed<T>(&mut self, seed: T) -> Result<Option<T::Value>, Self::Error>
     where
@@ -384,7 +393,7 @@ impl<'a> NodeMapAccess<'a> {
 }
 
 impl<'de> MapAccess<'de> for NodeMapAccess<'de> {
-    type Error = Error;
+    type Error = DeserializerError;
 
     fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Self::Error>
     where

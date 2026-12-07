@@ -14,7 +14,7 @@ use tracing::trace;
 use self::node::Node;
 use super::aliases::{Alias, Aliases};
 use super::duck_home::DuckHome;
-use crate::schemas::config::{NetworkConfig, SecurityConfig, StorageConfig};
+use crate::schemas::config::{BuildConfig, NetworkConfig, SecurityConfig, StorageConfig};
 use crate::util::interning::InternedUrl;
 use crate::util::once_ext::OnceExt;
 use crate::{QuackResult, QuackResultContext};
@@ -28,6 +28,7 @@ pub struct DuckCfg {
     security: OnceLock<SecurityConfig>,
     network: OnceLock<NetworkConfig>,
     storage: OnceLock<StorageConfig>,
+    build: OnceLock<BuildConfig>,
 }
 
 /// URL of the default Ducknest instance.
@@ -54,12 +55,7 @@ const DEFAULT_NUMBER_OF_OPEN_CONNECTIONS: usize = 64;
 impl DuckCfg {
     /// Create a new, empty [`DuckCfg`].
     pub fn new() -> Self {
-        Self {
-            inner: Node::default(),
-            security: OnceLock::new(),
-            network: OnceLock::new(),
-            storage: OnceLock::new(),
-        }
+        Self::default()
     }
 
     /// Load configs from the `cwd` and given [`DuckHome`].
@@ -91,6 +87,12 @@ impl DuckCfg {
             .try_init_with(|| self.inner.deserialize_or_default("storage"))
     }
 
+    /// Get the `build:` configuration table.
+    pub fn build(&self) -> QuackResult<&BuildConfig> {
+        self.build
+            .try_init_with(|| self.inner.deserialize_or_default("build"))
+    }
+
     /// Whether we should autofix unknown subcommands.
     pub fn fixes_enabled(&self) -> QuackResult<bool> {
         Ok(self
@@ -120,7 +122,7 @@ impl DuckCfg {
     pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
         self.inner
             .deserialize(&format!("aliases.{key}"))
-            .with_context(|| format!("failed to get the alias expansions of `{key}`"))
+            .with_context(|| format!("failed to get the alias expansion of `{key}`"))
     }
 
     /// Get the lifetime of temporary storage venvs.
