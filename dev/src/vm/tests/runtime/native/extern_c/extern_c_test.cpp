@@ -56,6 +56,8 @@ namespace global_opaque {
 }
 
 namespace hybrid {
+	i64 sumFloats(double a, float b) { return static_cast<i64>((a + b) * 10); }
+
 	i64 addValue(vm::extc::Value<"i64"> a, i64 b) { return a.value.readBytes<i64>() + b; }
 
 	std::tuple<i64, i64> divMod(i64 a, i64 b) { return { a / b, a % b }; }
@@ -241,6 +243,7 @@ public:
 		TESTER_ADD_TEST(voidTest);
 		TESTER_ADD_TEST(voidNoArgsTest);
 		TESTER_ADD_TEST(conventionSelection);
+		TESTER_ADD_TEST(floatTypes);
 		TESTER_ADD_TEST(valueConvention);
 		TESTER_ADD_TEST(multiResult);
 		TESTER_ADD_TEST(errorBecomesPanic);
@@ -462,6 +465,34 @@ private:
 		);
 		assertSucceeded(vm::api::loadFiles(pid, { program }), "Loading the program");
 		return pid;
+	}
+
+	/// `double` and `float` map to `f64` and `f32`.
+	void floatTypes() {
+		const auto types
+			= inlineDbc("float_types", "type primitive: f64 8\ntype primitive: f32 4\n");
+		const auto program = inlineDbc(
+			"sum_floats",
+			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"    init_pany_type r0, i64;\n"
+			"    init_pany_type a0, f64;\n"
+			"    mov_p64_imm a0, 2.5;\n"
+			"    init_pany_type a1, f32;\n"
+			"    mov_p32_imm a1, 1.5f32;\n"
+			"    call_cfunc sum_floats;\n"
+			"    output_p64 r0;\n"
+			"    deinit;\n"
+			"    mov_p64_imm ret0, 0;\n"
+			"    deinit;\n"
+			"    deinit;\n"
+			"    ret;\n"
+			"}\n"
+		);
+		runTestOnVm(
+			loadWith({ VM_EXT_C_FUNC_AS("sum_floats", hybrid::sumFloats) }, program, types),
+			{},
+			{ "40" }
+		);
 	}
 
 	/// Typed functions use the raw convention, unless a parameter is a `Value`.

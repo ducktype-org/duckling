@@ -19,7 +19,7 @@
  * ```
  *
  * The VM types come from the C++ types through `VmType`: integers map to the VM integer of the same
- * size, `bool` to `i8`, `f32`/`f64` to the types of the same names, any `T*` to `opaque_ptr`.
+ * size, `bool` to `i8`, `f32`/`float` to `f32`, `f64`/`double` to `f64`, any `T*` to `opaque_ptr`.
  * Specialise `VmType` to map more types. The loader checks that each mapped VM type exists and has
  * the size of its C++ type.
  *
@@ -121,6 +121,17 @@ namespace vm::extc {
 	struct VmType<f64> final {
 		static constexpr const char* NAME = "f64";
 		static constexpr usize       SIZE = sizeof(f64);
+	};
+
+	/// `float` and `double`, where they are not `f32` and `f64`.
+	template<class T>
+	requires(
+		(std::is_same_v<T, float> && !std::is_same_v<float, f32>)
+		|| (std::is_same_v<T, double> && !std::is_same_v<double, f64>)
+	)
+	struct VmType<T> final {
+		static constexpr const char* NAME = std::is_same_v<T, float> ? "f32" : "f64";
+		static constexpr usize       SIZE = sizeof(T);
 	};
 
 	template<class T>
