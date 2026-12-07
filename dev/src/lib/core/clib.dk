@@ -7,6 +7,7 @@ extern ("C") {
 	fundecl malloc(size: u64) -> cptr mut u8;
 	fundecl realloc(p: cptr mut u8, new_size: u64) -> cptr mut u8;
 	fundecl free(p: cptr mut u8);
+	fundecl memcpy(dest: cptr mut u8, src: cptr u8, n: u64) -> cptr mut u8;
 
 	fundecl getchar() -> i32;
 	fundecl putchar(c: i32) -> i32;
