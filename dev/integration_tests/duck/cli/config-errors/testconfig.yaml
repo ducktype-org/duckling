@@ -66,4 +66,4 @@ Tests:
         ExitCode: 1
         Err:
           Run: |+
-            echo "error: failed to deserialize the key \`security.typos\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: sequence, expected struct SecurityTyposConfig"
+            echo "error: failed to deserialize the key \`security.typos\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: sequence, expected a table"

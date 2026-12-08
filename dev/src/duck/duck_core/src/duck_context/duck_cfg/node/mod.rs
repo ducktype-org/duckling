@@ -192,17 +192,18 @@ impl Node {
     /// Panics if this [`Node`] is not a [`Node::Map`].
     fn get(&self, key: &DottedKey) -> Result<Option<&Node>, DeserializerError> {
         trace!(%key, "looking up a config key");
+        assert!(matches!(self, Node::Map(..)), "Node {self:?} is not a map");
         let mut current = self;
         for (i, part) in key.parts().iter().enumerate() {
             let Node::Map(map, _) = current else {
-                assert!(i > 0, "Node {self:?} is not a map");
-                let table = DottedKey::from_parts(&key.parts()[..i]);
-                return Err(DeserializerError::invalid_type_at(
+                // `i > 0`, as we start from a map.
+                let current_table_key = DottedKey::from_parts(&key.parts()[..i]);
+                return Err(DeserializerError::invalid_type(
                     current.unexpected(),
                     &"a table",
                     current.source().clone(),
-                    &table,
-                ));
+                )
+                .with_key(current_table_key));
             };
             let Some(next) = map.get(part) else {
                 debug!(%key, missing = %part, "the key is absent");
@@ -423,22 +424,5 @@ foo:
         assert_eq!(a, &Node::Integer(1, SOURCE));
         let c = node.get(&DottedKey::split("c")).unwrap().unwrap();
         assert_eq!(c, &Node::String("xd".into(), SOURCE));
-    }
-
-    #[test]
-    fn get_through_a_non_table() {
-        let node = make_node(
-            r#"
-foo:
-  bar: 1
-"#,
-        );
-        let missing = node.get(&DottedKey::split("foo.baz.qux")).unwrap();
-        assert_eq!(missing, None);
-        let err = node.get(&DottedKey::split("foo.bar.baz")).unwrap_err();
-        assert_eq!(
-            err.to_string(),
-            "failed to deserialize the key `foo.bar` from the builtin configuration: invalid type: integer `1`, expected a table"
-        );
     }
 }

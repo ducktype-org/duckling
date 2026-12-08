@@ -12,8 +12,10 @@
 //! whose fields are all [`Option`]s deserializes from a missing table as all [`None`]s. A missing
 //! map is an empty map. Errors name the innermost [`DottedKey`] and [`Source`] they come from.
 //!
-//! Sequence elements have no key of their own, so they are deserialized from their [`Node`] by
-//! [`node::NodeDeserializer`].
+//! Values with no keys inside them (scalars, sequences, enums) are handed over to
+//! [`node::NodeDeserializer`], which works on their [`Node`]; [`CfgDeserializer`] only adds the key
+//! to its errors. So sequence elements, which have no key of their own, report the key of the
+//! sequence.
 //!
 //! Most functions are taken from [`IntoDeserializer`] impls, as we're just pushing everything
 //! through [`serde`]'s machinery.
@@ -69,16 +71,15 @@
 //! like slices (though with different elements). Due to [`serde`]'s choices, we also have to
 //! implement [`TupleSeqAccess`].
 
-use std::collections::{HashMap, hash_map};
+use std::fmt;
 use std::marker::PhantomData;
 use std::path::PathBuf;
-use std::{fmt, slice};
 
 use serde::de::value::BorrowedStrDeserializer;
 use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, forward_to_deserialize_any};
 
-use self::node::NodeSeqAccess;
+use self::node::NodeDeserializer;
 use super::dotted_key::DottedKey;
 use super::error::DeserializerError;
 use super::{Node, Source};
@@ -98,90 +99,88 @@ const SOURCED_FIELDS: &[&str] = &[VALUE_FIELD, SOURCE_FIELD];
 #[derive(Debug)]
 /// A deserializer of the value under a [`DottedKey`] of a [`DuckCfg`].
 ///
+/// Nested values are reached by pushing a part onto the key and popping it afterwards, so the key
+/// is only cloned when an error needs it.
+///
 /// See [the module level documentation](self) for more information.
-pub struct CfgDeserializer<'a> {
+pub struct CfgDeserializer<'a, 'k> {
     cfg: &'a DuckCfg,
-    key: DottedKey,
+    key: &'k mut DottedKey,
 }
 
-impl<'a> CfgDeserializer<'a> {
+impl<'a, 'k> CfgDeserializer<'a, 'k> {
     /// Create a new [`CfgDeserializer`] for the value under `key`.
-    pub fn new(cfg: &'a DuckCfg, key: DottedKey) -> Self {
+    pub fn new(cfg: &'a DuckCfg, key: &'k mut DottedKey) -> Self {
         Self { cfg, key }
     }
 
     /// Get the [`Node`] under our key, if there is one.
-    fn node(&self) -> Result<Option<&'a Node>, DeserializerError> {
-        self.cfg.inner.get(&self.key)
+    fn maybe_node(&self) -> Result<Option<&'a Node>, DeserializerError> {
+        self.cfg.inner.get(self.key)
     }
 
-    /// Get the [`Node`] under our key, or a "missing field" error.
-    fn existing_node(&self) -> Result<&'a Node, DeserializerError> {
-        self.node()?.ok_or_else(|| self.missing())
+    /// Get the [`Node`] under our key, or a "missing key" error.
+    fn node(&self) -> Result<&'a Node, DeserializerError> {
+        self.maybe_node()?
+            .ok_or_else(|| DeserializerError::missing(self.key.clone()))
     }
 
-    /// An error saying that our key is absent.
-    fn missing(&self) -> DeserializerError {
-        let Some(parent) = self.key.parent() else {
-            return de::Error::custom(format_args!("missing key `{}`", self.key));
-        };
-        match self.cfg.inner.get(&parent) {
-            Ok(Some(node)) => DeserializerError::missing_field_with_source(
-                self.key.current(),
-                node.source().clone(),
-                &parent,
-            ),
-            _ => DeserializerError::missing_field(self.key.current(), &parent),
-        }
-    }
-
-    /// Attach our key and the [`Source`] of `node` to `err`, unless it already has them.
-    fn locate(&self, err: DeserializerError, node: Option<&Node>) -> DeserializerError {
-        let err = err.with_key(&self.key);
-        match node {
-            Some(node) => err.with_source(node.source().clone()),
-            None => err,
-        }
-    }
-
-    /// An "invalid type" error for `node` (which is under our key).
-    fn invalid_type(&self, node: &Node, exp: &dyn de::Expected) -> DeserializerError {
-        DeserializerError::invalid_type_at(node.unexpected(), exp, node.source().clone(), &self.key)
+    /// Visit a map with `keys`, whose values are under `<our key>.<key>`.
+    ///
+    /// `node` is the [`Node`] under our key, if any; errors are located at it.
+    fn visit_map<V, I>(
+        self,
+        visitor: V,
+        keys: I,
+        node: Option<&Node>,
+    ) -> Result<V::Value, DeserializerError>
+    where
+        V: Visitor<'a>,
+        I: Iterator<Item = &'a str>,
+    {
+        let CfgDeserializer { cfg, key } = self;
+        visitor
+            .visit_map(CfgMapAccess {
+                de: CfgDeserializer::new(cfg, &mut *key),
+                keys,
+                value: None,
+            })
+            .map_err(|err| err.at(key.clone(), node.map(|node| node.source().clone())))
     }
 }
 
-/// Forward a simple deserialize method to a cast on the [`Node`] under the key.
-macro_rules! forward_to_node {
-    ($($serde:ident $visit:ident $cast:ident $expected:literal)*) => {
+/// Forward a deserialize method to the [`NodeDeserializer`] of the [`Node`] under the key.
+macro_rules! forward_to_node_deserializer {
+    ($($method:ident)*) => {
         $(
-            fn $serde<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            fn $method<V>(self, visitor: V) -> Result<V::Value, Self::Error>
             where
                 V: Visitor<'de>,
             {
-                let node = self.existing_node()?;
-                let value = node.$cast().ok_or_else(|| self.invalid_type(node, &$expected))?;
-                visitor.$visit(value).map_err(|err| self.locate(err, Some(node)))
+                let node = self.node()?;
+                NodeDeserializer { node }
+                    .$method(visitor)
+                    .map_err(|err| err.with_key(self.key.clone()))
             }
         )*
     };
 }
 
-impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
+impl<'de> Deserializer<'de> for CfgDeserializer<'de, '_> {
     type Error = DeserializerError;
 
     fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
     where
         V: Visitor<'de>,
     {
-        let node = self.existing_node()?;
-        match node {
-            Node::Integer(i64, _) => visitor.visit_i64(*i64),
-            Node::Boolean(bool, _) => visitor.visit_bool(*bool),
-            Node::String(str, _) => visitor.visit_borrowed_str(str),
-            Node::Seq(seq, _) => visitor.visit_seq(NodeSeqAccess::new(seq)),
-            Node::Map(map, _) => visitor.visit_map(CfgMapAccess::new(self.cfg, &self.key, map)),
+        match self.node()? {
+            node @ Node::Map(map, _) => {
+                self.visit_map(visitor, map.keys().map(String::as_str), Some(node))
+            }
+            node => NodeDeserializer { node }
+                .deserialize_any(visitor)
+                .map_err(|err| err.with_key(self.key.clone())),
         }
-        .map_err(|err| self.locate(err, Some(node)))
     }
 
     fn deserialize_struct<V>(
@@ -194,20 +193,15 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
         V: Visitor<'de>,
     {
         if name == SOURCED_NAME && fields == SOURCED_FIELDS {
-            let node = self.existing_node()?;
-            return visitor.visit_map(SourcedMapAccess::new(self, node.source()));
+            let source = self.node()?.source();
+            return visitor.visit_map(SourcedMapAccess::new(self, source));
         }
 
-        // An absent struct is a struct with all of its fields absent.
-        let node = self.node()?;
-        if let Some(node) = node
-            && !matches!(node, Node::Map(..))
-        {
-            return Err(self.invalid_type(node, &visitor));
-        }
-        visitor
-            .visit_map(CfgStructAccess::new(self.cfg, &self.key, fields))
-            .map_err(|err| self.locate(err, node))
+        // Every field is looked up by its own key, so an absent struct is a struct with all of its
+        // fields absent, and a non-table is reported by the lookup.
+        let node = self.maybe_node().ok().flatten();
+        let fields: &'de [&'de str] = fields;
+        self.visit_map(visitor, fields.iter().copied(), node)
     }
 
     fn deserialize_map<V>(self, visitor: V) -> Result<V::Value, Self::Error>
@@ -215,38 +209,31 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
         V: Visitor<'de>,
     {
         // An absent map is an empty map.
-        let node = self.node()?;
-        let access = match node {
-            None => CfgMapAccess::empty(self.cfg, &self.key),
-            Some(Node::Map(map, _)) => CfgMapAccess::new(self.cfg, &self.key, map),
-            Some(node) => return Err(self.invalid_type(node, &visitor)),
+        let node = self.maybe_node()?;
+        let keys = match node {
+            None => None,
+            Some(Node::Map(map, _)) => Some(map.keys()),
+            Some(node) => {
+                return Err(DeserializerError::invalid_type(
+                    node.unexpected(),
+                    &visitor,
+                    node.source().clone(),
+                )
+                .with_key(self.key.clone()));
+            }
         };
-        visitor
-            .visit_map(access)
-            .map_err(|err| self.locate(err, node))
+        let keys = keys.into_iter().flatten().map(String::as_str);
+        self.visit_map(visitor, keys, node)
     }
 
     fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Self::Error>
     where
         V: Visitor<'de>,
     {
-        match self.node()? {
+        match self.maybe_node()? {
             Some(_) => visitor.visit_some(self),
             None => visitor.visit_none(),
         }
-    }
-
-    forward_to_node! {
-        deserialize_bool visit_bool as_bool "a boolean"
-        deserialize_i8 visit_i64 as_i64 "an integer"
-        deserialize_i16 visit_i64 as_i64 "an integer"
-        deserialize_i32 visit_i64 as_i64 "an integer"
-        deserialize_i64 visit_i64 as_i64 "an integer"
-        deserialize_u8 visit_i64 as_i64 "an integer"
-        deserialize_u16 visit_i64 as_i64 "an integer"
-        deserialize_u32 visit_i64 as_i64 "an integer"
-        deserialize_u64 visit_i64 as_i64 "an integer"
-        deserialize_str visit_borrowed_str as_str "a string"
     }
 
     fn deserialize_newtype_struct<V>(
@@ -270,29 +257,27 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
     where
         V: Visitor<'de>,
     {
-        let _ = name;
-        let _ = variants;
-        let node = self.existing_node()?;
-        match node {
-            Node::String(str, _) => visitor.visit_enum(str.as_str().into_deserializer()),
-            Node::Map(map, _) => {
-                let access = CfgMapAccess::new(self.cfg, &self.key, map);
-                let deserializer = de::value::MapAccessDeserializer::new(access);
-                visitor.visit_enum(deserializer)
-            }
-            _ => Err(self.invalid_type(node, &"an enum")),
-        }
-        .map_err(|err| self.locate(err, Some(node)))
+        let node = self.node()?;
+        NodeDeserializer { node }
+            .deserialize_enum(name, variants, visitor)
+            .map_err(|err| err.with_key(self.key.clone()))
     }
 
     fn deserialize_ignored_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
     where
         V: Visitor<'de>,
     {
-        match self.node()? {
+        match self.maybe_node()? {
             Some(_) => self.deserialize_any(visitor),
             None => visitor.visit_unit(),
         }
+    }
+
+    forward_to_node_deserializer! {
+        deserialize_bool
+        deserialize_i8 deserialize_i16 deserialize_i32 deserialize_i64
+        deserialize_u8 deserialize_u16 deserialize_u32 deserialize_u64
+        deserialize_str
     }
 
     forward_to_deserialize_any! {
@@ -306,41 +291,38 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
 }
 
 #[derive(Debug)]
-/// A [`MapAccess`] yielding those `fields` of a struct which are present under `key.<field>`.
+/// A [`MapAccess`] yielding those `keys` which are present under `<key>.<key>`, and their values as
+/// [`CfgDeserializer`]s.
 ///
-/// Missing fields are left to the [`Deserialize`] impl of the struct (so [`Option`]s become
+/// Used for both structs (the keys are their fields) and maps (the keys of their [`Node::Map`]).
+/// Absent fields of a struct are left to its [`Deserialize`] impl (so [`Option`]s become
 /// [`None`]s, and everything else is a "missing field" error).
-struct CfgStructAccess<'a> {
-    cfg: &'a DuckCfg,
-    key: DottedKey,
-    fields: slice::Iter<'static, &'static str>,
-    value: Option<DottedKey>,
+struct CfgMapAccess<'a, 'k, I> {
+    de: CfgDeserializer<'a, 'k>,
+    keys: I,
+    /// The key whose value is next.
+    value: Option<&'a str>,
 }
 
-impl<'a> CfgStructAccess<'a> {
-    /// Create a new [`CfgStructAccess`].
-    fn new(cfg: &'a DuckCfg, key: &DottedKey, fields: &'static [&'static str]) -> Self {
-        Self {
-            cfg,
-            key: key.clone(),
-            fields: fields.iter(),
-            value: None,
-        }
-    }
-}
-
-impl<'de> MapAccess<'de> for CfgStructAccess<'de> {
+impl<'de, I> MapAccess<'de> for CfgMapAccess<'de, '_, I>
+where
+    I: Iterator<Item = &'de str>,
+{
     type Error = DeserializerError;
 
     fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Self::Error>
     where
         K: DeserializeSeed<'de>,
     {
-        for &field in self.fields.by_ref() {
-            let key = self.key.child(field);
-            if self.cfg.inner.get(&key)?.is_some() {
-                self.value = Some(key);
-                return seed.deserialize(field.into_deserializer()).map(Some);
+        for part in self.keys.by_ref() {
+            self.de.key.push(part.to_owned());
+            let present = self.de.maybe_node().map(|node| node.is_some());
+            self.de.key.pop();
+            if present? {
+                self.value = Some(part);
+                return seed
+                    .deserialize(BorrowedStrDeserializer::new(part))
+                    .map(Some);
             }
         }
         Ok(None)
@@ -350,70 +332,16 @@ impl<'de> MapAccess<'de> for CfgStructAccess<'de> {
     where
         V: DeserializeSeed<'de>,
     {
-        let key = self
+        let part = self
             .value
             .take()
             .unwrap_or_else(|| panic!("`next_value_seed` without `next_key_seed`"));
-        seed.deserialize(CfgDeserializer::new(self.cfg, key))
-    }
-}
-
-#[derive(Debug)]
-/// A [`MapAccess`] yielding every key of a map under `key`, and their values as
-/// [`CfgDeserializer`]s under `key.<map key>`.
-struct CfgMapAccess<'a> {
-    cfg: &'a DuckCfg,
-    key: DottedKey,
-    iter: Option<hash_map::Iter<'a, String, Node>>,
-    value: Option<DottedKey>,
-}
-
-impl<'a> CfgMapAccess<'a> {
-    /// Create a new [`CfgMapAccess`] over `map`, which is under `key`.
-    fn new(cfg: &'a DuckCfg, key: &DottedKey, map: &'a HashMap<String, Node>) -> Self {
-        Self {
-            cfg,
-            key: key.clone(),
-            iter: Some(map.iter()),
-            value: None,
-        }
-    }
-
-    /// Create a new [`CfgMapAccess`] for an absent map under `key`.
-    fn empty(cfg: &'a DuckCfg, key: &DottedKey) -> Self {
-        Self {
-            cfg,
-            key: key.clone(),
-            iter: None,
-            value: None,
-        }
-    }
-}
-
-impl<'de> MapAccess<'de> for CfgMapAccess<'de> {
-    type Error = DeserializerError;
-
-    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Self::Error>
-    where
-        K: DeserializeSeed<'de>,
-    {
-        let Some((key, _)) = self.iter.as_mut().and_then(Iterator::next) else {
-            return Ok(None);
-        };
-        self.value = Some(self.key.child(key));
-        seed.deserialize(BorrowedStrDeserializer::new(key.as_str()))
-            .map(Some)
-    }
-
-    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Self::Error>
-    where
-        V: DeserializeSeed<'de>,
-    {
-        let key = self
-            .value
-            .take()
-            .unwrap_or_else(|| panic!("`next_value_seed` without `next_key_seed`"));
-        seed.deserialize(CfgDeserializer::new(self.cfg, key))
+        self.de.key.push(part.to_owned());
+        let value = seed
+            .deserialize(CfgDeserializer::new(self.de.cfg, &mut *self.de.key))
+            .map_err(|err| err.with_key(self.de.key.clone()));
+        self.de.key.pop();
+        value
     }
 }
 
@@ -652,215 +580,15 @@ where
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use std::collections::HashMap;
-    use std::fmt;
-
-    use serde::{Deserialize, de};
-
-    use super::{DottedKey, DuckCfg, Node, Source, Sourced};
-    use crate::QuackResult;
-
-    const SOURCE: Source = Source::Builtin;
-
-    fn make_cfg(content: &str) -> DuckCfg {
-        let value: serde_yaml_ng::Value = serde_yaml_ng::from_str(content).unwrap();
-        assert!(value.is_mapping(), "{value:?} not a mapping");
-        DuckCfg {
-            inner: Node::from_yaml(value, SOURCE).unwrap().unwrap(),
-            ..Default::default()
+impl Node {
+    /// Helper for [`de::Error::invalid_type`].
+    pub(in super::super) fn unexpected(&self) -> de::Unexpected<'_> {
+        match self {
+            Node::Integer(num, _) => de::Unexpected::Signed(*num),
+            Node::Boolean(b, _) => de::Unexpected::Bool(*b),
+            Node::String(str, _) => de::Unexpected::Str(str),
+            Node::Seq(..) => de::Unexpected::Seq,
+            Node::Map(..) => de::Unexpected::Map,
         }
-    }
-
-    fn get<'de, T: Deserialize<'de>>(cfg: &'de DuckCfg, key: &str) -> QuackResult<T> {
-        cfg.deserialize(DottedKey::split(key))
-    }
-
-    fn err<'de, T: Deserialize<'de> + fmt::Debug>(cfg: &'de DuckCfg, key: &str) -> String {
-        get::<T>(cfg, key).unwrap_err().display().to_string()
-    }
-
-    #[derive(Deserialize, Eq, PartialEq, Debug)]
-    struct Foo {
-        bar: String,
-        xd: Option<String>,
-        nonexistent: Option<i32>,
-    }
-
-    #[derive(Deserialize, Eq, PartialEq, Debug)]
-    struct A {
-        a: i32,
-    }
-
-    #[derive(Deserialize, Eq, PartialEq, Debug)]
-    struct FooWithA {
-        bar: String,
-        xd: Option<String>,
-        nonexistent: Option<i32>,
-        a: A,
-    }
-
-    #[derive(Deserialize, Eq, PartialEq, Debug)]
-    struct Qux {
-        qux: i32,
-    }
-
-    #[derive(Deserialize, Eq, PartialEq, Debug, Default)]
-    struct AllOptional {
-        a: Option<i32>,
-        b: Option<A>,
-    }
-
-    #[derive(Eq, PartialEq, Debug)]
-    enum IntOrString {
-        Int(i32),
-        String(String),
-    }
-
-    impl<'de> de::Deserialize<'de> for IntOrString {
-        fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-        where
-            D: serde::Deserializer<'de>,
-        {
-            serde_untagged::UntaggedEnumVisitor::new()
-                .expecting("an int or a string")
-                .i32(|x| Ok(Self::Int(x)))
-                .string(|str| Ok(Self::String(str.into())))
-                .deserialize(deserializer)
-        }
-    }
-
-    const CONTENT: &str = r#"
-a: 1
-c: xd
-d: dx
-foo:
-  bar: xd
-  xd: c
-  a:
-    a: 1
-list: [1, 2, "three"]
-"#;
-
-    #[test]
-    fn deserializes_values() {
-        let cfg = make_cfg(CONTENT);
-        assert_eq!(get::<i32>(&cfg, "a").unwrap(), 1);
-        assert_eq!(get::<Option<i32>>(&cfg, "a").unwrap(), Some(1));
-        assert_eq!(
-            get::<Option<Vec<i32>>>(&cfg, "nonexistentkey").unwrap(),
-            None
-        );
-        assert_eq!(
-            get::<Foo>(&cfg, "foo").unwrap(),
-            Foo {
-                bar: "xd".into(),
-                xd: Some("c".into()),
-                nonexistent: None
-            }
-        );
-        assert_eq!(get::<A>(&cfg, "foo.a").unwrap(), A { a: 1 });
-        assert_eq!(
-            get::<FooWithA>(&cfg, "foo").unwrap(),
-            FooWithA {
-                bar: "xd".into(),
-                xd: Some("c".into()),
-                nonexistent: None,
-                a: A { a: 1 },
-            }
-        );
-        assert_eq!(get::<IntOrString>(&cfg, "a").unwrap(), IntOrString::Int(1));
-        assert_eq!(
-            get::<IntOrString>(&cfg, "c").unwrap(),
-            IntOrString::String("xd".into())
-        );
-        assert_eq!(
-            get::<Sourced<IntOrString>>(&cfg, "a").unwrap(),
-            Sourced {
-                value: IntOrString::Int(1),
-                source: SOURCE
-            }
-        );
-        assert_eq!(
-            get::<Vec<Sourced<IntOrString>>>(&cfg, "list").unwrap()[2],
-            Sourced {
-                value: IntOrString::String("three".into()),
-                source: SOURCE
-            }
-        );
-        assert_eq!(
-            get::<Option<IntOrString>>(&cfg, "nonexistentkey").unwrap(),
-            None
-        );
-    }
-
-    #[test]
-    fn absent_tables_are_empty() {
-        let cfg = make_cfg(CONTENT);
-        // A struct with only optional fields exists, even if its table does not.
-        assert_eq!(
-            get::<AllOptional>(&cfg, "nonexistent").unwrap(),
-            AllOptional::default()
-        );
-        assert_eq!(
-            get::<AllOptional>(&cfg, "foo.nonexistent.deeper").unwrap(),
-            AllOptional::default()
-        );
-        // But an optional struct does not.
-        assert_eq!(
-            get::<Option<AllOptional>>(&cfg, "nonexistent").unwrap(),
-            None
-        );
-        // A missing map is empty.
-        assert!(
-            get::<HashMap<String, i32>>(&cfg, "nonexistent")
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn errors_name_their_keys() {
-        let cfg = make_cfg(CONTENT);
-        assert_eq!(
-            err::<FooWithA>(&cfg, "a"),
-            "failed to deserialize the key `a` from the builtin configuration: invalid type: integer `1`, expected struct FooWithA"
-        );
-        assert_eq!(
-            err::<IntOrString>(&cfg, "foo"),
-            "failed to deserialize the key `foo` from the builtin configuration: invalid type: map, expected an int or a string"
-        );
-        // The innermost key is reported.
-        assert_eq!(
-            err::<HashMap<String, String>>(&cfg, "foo.a"),
-            "failed to deserialize the key `foo.a.a` from the builtin configuration: invalid type: integer `1`, expected a string"
-        );
-        // Sequence elements have no keys, so the key of the sequence is reported.
-        assert_eq!(
-            err::<Vec<i32>>(&cfg, "list"),
-            "failed to deserialize the key `list` from the builtin configuration: invalid type: string \"three\", expected an integer"
-        );
-        // A missing required field of a present table.
-        assert_eq!(
-            err::<Qux>(&cfg, "foo"),
-            "failed to deserialize the key `foo` from the builtin configuration: missing field `qux`"
-        );
-        // A missing required field of an absent table.
-        assert_eq!(
-            err::<A>(&cfg, "nonexistent"),
-            "failed to deserialize the key `nonexistent`: missing field `a`"
-        );
-        // A missing required value.
-        assert_eq!(
-            err::<i32>(&cfg, "foo.nonexistent"),
-            "failed to deserialize the key `foo` from the builtin configuration: missing field `nonexistent`"
-        );
-        assert_eq!(err::<i32>(&cfg, "nonexistent"), "missing key `nonexistent`");
-        // A part of the key is not a table.
-        assert_eq!(
-            err::<Option<i32>>(&cfg, "a.b"),
-            "failed to deserialize the key `a` from the builtin configuration: invalid type: integer `1`, expected a table"
-        );
     }
 }

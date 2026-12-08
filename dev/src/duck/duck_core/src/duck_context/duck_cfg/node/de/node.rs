@@ -159,13 +159,13 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
 
 #[derive(Debug)]
 /// A [`SeqAccess`] yielding [`NodeDeserializer`]s.
-pub struct NodeSeqAccess<'a> {
+struct NodeSeqAccess<'a> {
     iter: slice::Iter<'a, Node>,
 }
 
 impl<'a> NodeSeqAccess<'a> {
     /// Create a new [`NodeSeqAccess`].
-    pub fn new(slice: &'a [Node]) -> Self {
+    fn new(slice: &'a [Node]) -> Self {
         Self { iter: slice.iter() }
     }
 }
@@ -227,18 +227,5 @@ impl<'de> MapAccess<'de> for NodeMapAccess<'de> {
             .unwrap_or_else(|| panic!("`next_value_seed` without `next_key_seed`"));
 
         seed.deserialize(NodeDeserializer { node })
-    }
-}
-
-impl Node {
-    /// Helper for [`de::Error::invalid_type`].
-    pub(in super::super) fn unexpected(&self) -> de::Unexpected<'_> {
-        match self {
-            Node::Integer(num, _) => de::Unexpected::Signed(*num),
-            Node::Boolean(b, _) => de::Unexpected::Bool(*b),
-            Node::String(str, _) => de::Unexpected::Str(str),
-            Node::Seq(..) => de::Unexpected::Seq,
-            Node::Map(..) => de::Unexpected::Map,
-        }
     }
 }

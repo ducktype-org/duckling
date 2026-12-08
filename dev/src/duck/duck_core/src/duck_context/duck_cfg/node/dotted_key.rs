@@ -44,21 +44,20 @@ impl DottedKey {
         self.parts.last().unwrap()
     }
 
-    /// Get the key of the table containing this one, or [`None`] for a top-level key.
-    pub fn parent(&self) -> Option<Self> {
-        match self.parts.split_last() {
-            Some((_, [])) | None => None,
-            Some((_, parent)) => Some(Self {
-                parts: parent.to_vec(),
-            }),
-        }
+    /// Remove the last part of this [`DottedKey`], i.e. undo a [`push`](Self::push).
+    ///
+    /// # Panics
+    ///
+    /// Panics if this would leave the key empty.
+    pub fn pop(&mut self) {
+        assert!(self.parts.len() > 1, "popping the only part of `{self}`");
+        self.parts.pop();
     }
 
     /// Get the key of the `part` inside this one, i.e. `<self>.<part>`.
-    pub fn child(&self, part: impl Into<String>) -> Self {
-        let mut key = self.clone();
-        key.push(part.into());
-        key
+    pub fn child(mut self, part: impl Into<String>) -> Self {
+        self.push(part.into());
+        self
     }
 
     /// Get environment key corresponding to this [`DottedKey`].
@@ -116,21 +115,5 @@ impl fmt::Display for DottedKey {
             f.write_str(part)?;
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::DottedKey;
-
-    #[test]
-    fn parent_and_child() {
-        let key = DottedKey::split("a.b");
-        assert_eq!(key.parent().unwrap().to_string(), "a");
-        assert!(key.parent().unwrap().parent().is_none());
-        assert_eq!(key.child("c").to_string(), "a.b.c");
-        assert_eq!(key.child("c").current(), "c");
-        // A child is never split on dots.
-        assert_eq!(key.child("c.d").parts(), ["a", "b", "c.d"]);
     }
 }

@@ -50,11 +50,21 @@ impl DeserializerError {
     }
 
     /// Attach a [`DottedKey`], unless this error already has one.
-    pub fn with_key(mut self, key: &DottedKey) -> Self {
+    pub fn with_key(mut self, key: DottedKey) -> Self {
         if self.key.is_none() {
-            self.key = Some(key.clone());
+            self.key = Some(key);
         }
         self
+    }
+
+    /// Attach the `key` of the value which failed and the [`Source`] of its table (if it has one),
+    /// unless this error already has them.
+    pub fn at(self, key: DottedKey, source: Option<Source>) -> Self {
+        let err = self.with_key(key);
+        match source {
+            Some(source) => err.with_source(source),
+            None => err,
+        }
     }
 
     // -----------------------------------------------------------------------------
@@ -72,30 +82,9 @@ impl DeserializerError {
         .with_source(source)
     }
 
-    /// An [`invalid_type`] error from the value under `key`, coming from the given [`Source`].
-    ///
-    /// [`invalid_type`]: SerdeError::invalid_type
-    pub fn invalid_type_at(
-        unexp: Unexpected<'_>,
-        exp: &dyn Expected,
-        source: Source,
-        key: &DottedKey,
-    ) -> Self {
-        Self::invalid_type(unexp, exp, source).with_key(key)
-    }
-
-    /// The table under `key` has no `field`.
-    pub fn missing_field(field: impl fmt::Display, key: &DottedKey) -> Self {
-        Self::new(QuackError::message(format_args!("missing field `{field}`"))).with_key(key)
-    }
-
-    /// The table under `key`, coming from the given [`Source`], has no `field`.
-    pub fn missing_field_with_source(
-        field: impl fmt::Display,
-        source: Source,
-        key: &DottedKey,
-    ) -> Self {
-        Self::missing_field(field, key).with_source(source)
+    /// There is no value under `key`.
+    pub fn missing(key: DottedKey) -> Self {
+        Self::new(QuackError::message("the key is missing")).with_key(key)
     }
 }
 
