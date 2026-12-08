@@ -34,8 +34,8 @@
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
-#include <helios_private/hout_creation/desugaring/for.hpp>
 #include <helios_private/hout_creation/definition_generation/to_hash_methods.hpp>
+#include <helios_private/hout_creation/desugaring/for.hpp>
 #include <helios_private/hout_creation/shorthands/shorthands.hpp>
 #include <helios_private/lookup/lookup.hpp>
 #include <helios_private/lookup/lookup_result.hpp>
