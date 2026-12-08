@@ -25,6 +25,13 @@ Tests:
           String: "42\n-42\n18446744073709551615\n3.141\n-6.022e+23\n"
         Output:
           String: "42\n-42\n18446744073709551615\n3.141\n-6.022e+23\n"
+      # Windows "\r\n" newlines, a blank line, and an explicit `+` sign on the integers.
+      crlf_and_plus_sign:
+        backend: all
+        Input:
+          String: "+42\r\n-42\r\n\r\n+18446744073709551615\r\n3.141\r\n-6.022e+23\r\n"
+        Output:
+          String: "42\n-42\n18446744073709551615\n3.141\n-6.022e+23\n"
   to_string:
     Cases:
       all:
@@ -40,5 +47,12 @@ Tests:
       all:
         Input:
           String: "John\n42\n69\n"
+        Output:
+          String: "What is your name?\nWhat is your favourite number?\nAnd another?\nHello John, did you know that 42 + 69 = 111?\n"
+      # The name line ends in "\r\n": the carriage return is not part of the name.
+      crlf:
+        backend: all
+        Input:
+          String: "John\r\n42\r\n69\r\n"
         Output:
           String: "What is your name?\nWhat is your favourite number?\nAnd another?\nHello John, did you know that 42 + 69 = 111?\n"

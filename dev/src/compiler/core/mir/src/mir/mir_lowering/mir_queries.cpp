@@ -18,6 +18,7 @@
 #include <helios/queries/global_data_queries.hpp>
 #include <helios/symbols/lang_primitives.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
+#include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
 #include <mir_private/expr_lowering.hpp>
@@ -121,8 +122,12 @@ namespace compiler::mir {
 		 * * if block is reachable, but function returns void it is replaced with ReturnVoid
 		 * * if block is reachable and function returns value, throws missing return error
 		 * @note It is assumed that the last block is the last in the block order.
+		 * @note The errors point at the name of @p hout_function, or at the whole function when it
+		 * has no name in the code (e.g. it was generated).
 		 */
-		query::QResult<Function> finalizeFunctionEnd(query::Context& ctx, Function function) {
+		query::QResult<Function> finalizeFunctionEnd(
+			query::Context& ctx, Function function, const helios::HOUTFunction& hout_function
+		) {
 			CORE_ASSERT(
 				function.blocks.size() > 0, "Function should have at least one block after lowering"
 			);
@@ -135,6 +140,12 @@ namespace compiler::mir {
 				function.blocks[last_block_id].terminator.operation == Operation::FunctionEnd,
 				"Last block doesn't have FunctionEnd terminator"
 			);
+
+			// Only called when an error is logged, so a function that compiles does not read its PST.
+			const auto error_position = [&] {
+				return helios::declaredNamePosition(ctx, hout_function.declaration->original_symbol)
+				    .orElse([&] { return hout_function.origin.getStablePosition(); });
+			};
 
 			if (function.return_type.getType().getKind() == tsh::Kind::Unit) {
 				function.blocks[last_block_id].terminator.operation = Operation::ReturnVoid;
@@ -151,6 +162,7 @@ namespace compiler::mir {
 						"end "
 						"of its body."
 					),
+					error_position(),
 					"Provide an explicit `-> ()` return type if it is meant to return."
 				);
 				return query::Failed();
@@ -161,7 +173,7 @@ namespace compiler::mir {
 						function.name,
 						"` is missing a return statement or does not always return."
 					),
-					""
+					error_position()
 				);
 				return query::Failed();
 			}
@@ -182,7 +194,8 @@ namespace compiler::mir {
 
 			// change FunctionEnd to proper return
 			UNPACK_QRESULT_MOVE(
-				auto function_no_func_end =, finalizeFunctionEnd(ctx, std::move(function_reachable))
+				auto function_no_func_end =,
+				finalizeFunctionEnd(ctx, std::move(function_reachable), *key.function)
 			);
 
 			if (validateFunction(ctx, function_no_func_end).isBad()) return query::Failed();

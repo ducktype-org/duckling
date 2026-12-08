@@ -259,19 +259,6 @@ namespace {
 	}
 
 	/**
-	 * @brief Position of the name in the declaration of a function (e.g. `foo` in `fun foo(...)`).
-	 */
-	dia::StablePosition declaredNamePosition(query::Context& ctx, SymID symbol) {
-		const auto element = maybeSymbolPst(symbol);
-		CORE_ASSERT(element.has_value(), "An operator candidate should be declared in the source");
-		const auto stmt = element->unlock(ctx).dynamicCast<pst::Stmt>();
-		CORE_ASSERT(stmt.has_value(), "A function declaration should be a statement");
-		const auto identifier = (*stmt)->getDeclSymbolIdentifier();
-		CORE_ASSERT(identifier.has_value(), "A function declaration should have a name");
-		return identifier->unlock(ctx)->getStablePosition();
-	}
-
-	/**
 	 * @brief Logs that the identifier operator @p op is used infix, while none of the functions
 	 * named by it (@p non_infix_candidates) is declared `infix`. Each of them gets a note.
 	 */
@@ -285,9 +272,13 @@ namespace {
 			op_origin.getStablePosition().value(), op.str()
 		);
 		for (const auto candidate: non_infix_candidates) {
-			error->addAttachedMessage(makeBox<OperatorDeclaredWithoutInfixNote>(
-				declaredNamePosition(ctx, candidate), op.str()
-			));
+			const auto name_position = declaredNamePosition(ctx, candidate);
+			CORE_ASSERT(
+				name_position.has_value(), "An operator candidate should be declared with a name"
+			);
+			error->addAttachedMessage(
+				makeBox<OperatorDeclaredWithoutInfixNote>(*name_position, op.str())
+			);
 		}
 		ctx.log(std::move(error));
 	}
