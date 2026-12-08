@@ -102,6 +102,8 @@ namespace query::external {
 
 	/**
 	 * @brief Optimize and serialize the current query graph for persistence on disk.
+	 * @note Nodes whose query failed, and every node that depends on them, are not saved, so the
+	 * next compilation computes them again.
 	 */
 	[[nodiscard]] std::vector<byte> optAndSerializeQueryGraph();
 

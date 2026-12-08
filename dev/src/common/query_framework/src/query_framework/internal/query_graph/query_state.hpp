@@ -23,6 +23,8 @@
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
 #include <query_framework/internal/task_pool/task_pool.hpp>
 
+#include <unordered_set>
+
 namespace query {
 	// Forward declaration
 	struct Context;
@@ -144,6 +146,26 @@ namespace query::internal {
 		 */
 		void addDependency(NodeID from, NodeID to);
 
+		/**
+		 * @brief Records that the query of @p node_id failed in this compilation (a Failed result,
+		 * a caught failure exception, or a query cycle).
+		 * Failed nodes and every node that depends on them are left out of the saved graph, see
+		 * reduceOptimizeGraph().
+		 */
+		void markNodeFailed(NodeID node_id);
+
+		/**
+		 * @brief Forgets that @p node_id failed. Used when the node is invalidated, so that a
+		 * recomputation that succeeds is saved again.
+		 */
+		void clearNodeFailed(NodeID node_id);
+
+		/**
+		 * @brief Whether the query of @p node_id failed in this compilation.
+		 */
+		[[nodiscard]]
+		bool isNodeFailed(NodeID node_id) const;
+
 
 		/*********************************\
 		| Active query state interface:   |
@@ -250,6 +272,10 @@ namespace query::internal {
 
 		/**
 		 * @brief Builds a reduced adjacency list without mutating the original graph.
+		 * Failed nodes (see markNodeFailed()) and every node that depends on them, directly or
+		 * not, are left out: a failed result must not be reused by the next compilation, and a
+		 * node that depends on a failure would otherwise point to a node that is not saved. Nodes
+		 * on a query cycle always fail, so the reduced graph has no cycles.
 		 * @note The returned ReducedGraphData should generally be passed directly to
 		 * QueryGraph::serializeReducedGraph without further mutation. This function already
 		 * produces the compact graph representation expected by serialization.
@@ -439,5 +465,17 @@ namespace query::internal {
 		 * @brief Storage for the diagnostic loggers for each noe.
 		 */
 		concurrent::ConHashMap<NodeID, Box<dia::Logger>> diagnostic_loggers;
+
+		/**
+		 * @brief Nodes whose query failed in this compilation, see markNodeFailed().
+		 * The mapped value is unused, this is a set.
+		 */
+		concurrent::ConHashMap<NodeID, bool> failed_nodes;
+
+		/**
+		 * @brief Failed nodes present in @p graph and every node of @p graph that depends on them.
+		 */
+		[[nodiscard]]
+		std::unordered_set<NodeID> collectFailedNodesAndDependents(const QueryGraph& graph) const;
 	};
 }

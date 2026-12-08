@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <mutex>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -150,6 +151,41 @@ namespace query::internal {
 
 	void QueryState::addDependency(NodeID from, NodeID to) {
 		if (query::enable_query_graph) query_graph.addDependency(from, to);
+	}
+
+	void QueryState::markNodeFailed(NodeID node_id) {
+		if (query::enable_query_graph) failed_nodes.putOrAssign(node_id, true);
+	}
+
+	void QueryState::clearNodeFailed(NodeID node_id) { failed_nodes.erase(node_id); }
+
+	bool QueryState::isNodeFailed(NodeID node_id) const { return failed_nodes.contains(node_id); }
+
+	std::unordered_set<NodeID> QueryState::collectFailedNodesAndDependents(const QueryGraph& graph
+	) const {
+		std::unordered_set<NodeID> result;
+		if (failed_nodes.size() == 0) return result;
+
+		// The graph only stores edges from a node to its dependencies, so build the reverse
+		// edges here: the walk goes from each failed node up to everything that depends on it.
+		std::unordered_map<NodeID, std::vector<NodeID>> parents;
+		std::vector<NodeID>                             stack;
+		for (const auto& [node, deps]: *graph.node_deps) {
+			if (failed_nodes.contains(node)) stack.push_back(node);
+			auto deps_holder = deps.getHolder();
+			for (const auto& dep: *deps_holder) parents[dep].push_back(node);
+		}
+
+		while (!stack.empty()) {
+			const NodeID node = stack.back();
+			stack.pop_back();
+			if (!result.insert(node).second) continue;
+
+			if (auto it = parents.find(node); it != parents.end())
+				for (const auto& parent: it->second)
+					if (!result.contains(parent)) stack.push_back(parent);
+		}
+		return result;
 	}
 
 	base::Optional<CRef<QueryGraph>> QueryState::getPreviousGraph() const {
@@ -510,7 +546,11 @@ namespace query::internal {
 		base::HashMap<NodeID, LocalNodeID> node_to_idx;
 		std::vector<NodeID>                idx_to_node;
 
+		// Failed nodes and their dependents are not saved at all, see the doc comment.
+		const auto dropped_nodes = collectFailedNodesAndDependents(graph);
+
 		for (const auto& [node, _]: *node_deps) {
+			if (dropped_nodes.contains(node)) continue;
 			node_to_idx.put(node, idx_to_node.size());
 			idx_to_node.push_back(node);
 		}
@@ -624,9 +664,21 @@ namespace query::internal {
 		};
 
 		log_original_graph("Before optimization");
+		if (log_incremental) {
+			CORE_DEV_LOG(
+				Incremental,
+				"[reduceOptGraph] Failed nodes: ",
+				failed_nodes.size(),
+				", Dropped nodes (failed and their dependents): ",
+				dropped_nodes.size(),
+				"\n"
+			);
+		}
 
 		// build the parent map and opt graph
 		for (const auto& [node, deps]: *node_deps) {
+			// A dropped node is only depended on by other dropped nodes, so no edge is lost here.
+			if (dropped_nodes.contains(node)) continue;
 			const usize node_idx = node_to_idx.at(node);
 
 			// Record if this node needs to be preserved

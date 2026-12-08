@@ -33,6 +33,7 @@
 #include <query_framework/utils/query_hash.hpp>
 
 #include <type_traits>  // IWYU pragma: export
+#include <utility>
 
 namespace query::internal {
 
@@ -131,13 +132,15 @@ namespace query::internal {
 		if constexpr (USE_STATS) stat_object.was_provide_call = true;
 
 		try {
-			if constexpr (QueryImplType::CAN_BE_LOADED_FROM_DISK && QueryImplType::USES_QRESULT) {
+			if constexpr (QueryImplType::USES_QRESULT) {
 				auto provide_result = QueryImplType::provide(*context, key);
 				if (provide_result.hasFailed()) {
+					ContextAccess::getState()->markNodeFailed(node_id);
 					// Here we need to delete artifact from disk
-					QueryImplType::deleteFromDisk(perfect_hash);
+					if constexpr (QueryImplType::CAN_BE_LOADED_FROM_DISK)
+						QueryImplType::deleteFromDisk(perfect_hash);
 				}
-				return QueryImplType::store(perfect_hash, provide_result, acd);
+				return QueryImplType::store(perfect_hash, std::move(provide_result), acd);
 			} else {
 				return QueryImplType::store(
 					perfect_hash, QueryImplType::provide(*context, key), acd
@@ -152,6 +155,7 @@ namespace query::internal {
 			);
 
 			if constexpr (QueryImplType::USES_QRESULT and QueryImplType::ALLOW_CYCLES) {
+				ContextAccess::getState()->markNodeFailed(node_id);
 				return QueryImplType::store(perfect_hash, query::Failed(), acd);
 
 			} else {
@@ -177,6 +181,7 @@ namespace query::internal {
 
 			if constexpr (QueryImplType::USES_QRESULT
 			              && QueryImplType::CATCH_EXCEPTIONS_IF_USING_QRESULT) {
+				ContextAccess::getState()->markNodeFailed(node_id);
 				return QueryImplType::store(perfect_hash, query::Failed(), acd);
 			} else {
 				CORE_PANIC(qfe.what());
