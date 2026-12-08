@@ -17,6 +17,7 @@
 #include <base/except/exceptions.hpp>
 #include <base/pointers/box.hpp>
 #include <base/pointers/ref.hpp>
+#include <base/types/monostate.hpp>
 
 #include <diagnostic/logger_fwd.hpp>
 #include <diagnostic/message_fwd.hpp>
@@ -147,21 +148,14 @@ namespace query::internal {
 		void addDependency(NodeID from, NodeID to);
 
 		/**
-		 * @brief Records that the query of @p node_id failed in this compilation (a Failed result,
-		 * a caught failure exception, or a query cycle).
+		 * @brief Records that the query of @p node_id returned a failed QResult.
 		 * Failed nodes and every node that depends on them are left out of the saved graph, see
 		 * reduceOptimizeGraph().
 		 */
 		void markNodeFailed(NodeID node_id);
 
 		/**
-		 * @brief Forgets that @p node_id failed. Used when the node is invalidated, so that a
-		 * recomputation that succeeds is saved again.
-		 */
-		void clearNodeFailed(NodeID node_id);
-
-		/**
-		 * @brief Whether the query of @p node_id failed in this compilation.
+		 * @brief Whether the query of @p node_id returned a failed QResult.
 		 */
 		[[nodiscard]]
 		bool isNodeFailed(NodeID node_id) const;
@@ -467,10 +461,9 @@ namespace query::internal {
 		concurrent::ConHashMap<NodeID, Box<dia::Logger>> diagnostic_loggers;
 
 		/**
-		 * @brief Nodes whose query failed in this compilation, see markNodeFailed().
-		 * The mapped value is unused, this is a set.
+		 * @brief Nodes whose query returned a failed QResult, see markNodeFailed().
 		 */
-		concurrent::ConHashMap<NodeID, bool> failed_nodes;
+		concurrent::ConHashMap<NodeID, base::Monostate> failed_nodes;
 
 		/**
 		 * @brief Failed nodes present in @p graph and every node of @p graph that depends on them.

@@ -195,7 +195,6 @@ namespace query::external {
 
 			state->getMetadataStorageMutable()->clearNodeMetadata(node);
 			state->clearDiagnosticForNode(node);
-			state->clearNodeFailed(node);
 		}
 	}
 }  // namespace query::external

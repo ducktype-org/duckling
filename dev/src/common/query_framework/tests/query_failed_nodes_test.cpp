@@ -55,14 +55,11 @@ DECLARE_QUERY(CycleB, query::U64Key, query::QResult<u64>, ({ .preserve_in_graph 
 DECLARE_QUERY(HandlesCycle, query::U64Key, query::QResult<u64>, ({ .preserve_in_graph = true }));
 DECLARE_QUERY(HealthyQuery, query::U64Key, query::QResult<u64>, ({ .preserve_in_graph = true }));
 
-/** @brief Reads its input, then fails while `should_fail` is set. */
+/** @brief Reads its input, then fails. */
 struct IMPLEMENT_QUERY(FailingQuery, query::QResult<u64>) {
-	inline static bool should_fail = true;
-
 	static auto provide(Context& ctx, QKey key) -> PResult {
 		ctx.query<FailedNodesInput>({ key.value });
-		if (should_fail) return query::Failed();
-		return key.value;
+		return query::Failed();
 	}
 
 	QUERY_AUTO_CACHE_COPY
@@ -154,10 +151,8 @@ class QueryFailedNodesTest: public tester::TestSuite {
 
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
-		query::setTrackReverseGraph(true);
 		TESTER_ADD_TEST(failedNodesAreMarked);
 		TESTER_ADD_TEST(savedGraphLeavesOutFailedNodesAndDependents);
-		TESTER_ADD_TEST(invalidationClearsFailedMark);
 	}
 
 private:
@@ -193,29 +188,6 @@ private:
 
 		ASSERT_TRUE(contains(saved, nodeOf<HealthyQuery>(HEALTHY_INPUT)));
 		ASSERT_TRUE(contains(saved, inputNodeOf(HEALTHY_INPUT)));
-	}
-
-	void invalidationClearsFailedMark() {
-		// The failing input changes, so the failed query and its dependent are invalidated.
-		query::external::invalidateQueries({ query::external::InputData(
-			FailedNodesInput::getID(), inputNodeOf(HEALTHY_INPUT).hash.val
-		) });
-
-		const auto& state = query::Context::getState();
-		ASSERT_TRUE(!state.isNodeFailed(nodeOf<FailingQuery>(FAILING_INPUT)));
-
-		ImplementationOf_FailingQuery::should_fail = false;
-		ASSERT_EQUAL(
-			query::entryPoint<HandlesFailure>({ FAILING_INPUT }).valueOrPanic(), FAILING_INPUT
-		);
-		ASSERT_TRUE(!state.isNodeFailed(nodeOf<FailingQuery>(FAILING_INPUT)));
-
-		const auto saved = savedNodes();
-		ASSERT_TRUE(contains(saved, nodeOf<FailingQuery>(FAILING_INPUT)));
-		ASSERT_TRUE(contains(saved, nodeOf<HandlesFailure>(FAILING_INPUT)));
-		// The cycle does not read any input, so it was not invalidated and is still left out.
-		ASSERT_TRUE(!contains(saved, nodeOf<CycleA>(1)));
-		ASSERT_TRUE(!contains(saved, nodeOf<HandlesCycle>(1)));
 	}
 };
 

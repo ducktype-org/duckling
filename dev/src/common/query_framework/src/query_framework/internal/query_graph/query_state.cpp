@@ -154,10 +154,8 @@ namespace query::internal {
 	}
 
 	void QueryState::markNodeFailed(NodeID node_id) {
-		if (query::enable_query_graph) failed_nodes.putOrAssign(node_id, true);
+		if (query::enable_query_graph) failed_nodes.putOrAssign(node_id, base::Monostate{});
 	}
-
-	void QueryState::clearNodeFailed(NodeID node_id) { failed_nodes.erase(node_id); }
 
 	bool QueryState::isNodeFailed(NodeID node_id) const { return failed_nodes.contains(node_id); }
 
