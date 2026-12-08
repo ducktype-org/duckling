@@ -88,6 +88,7 @@ public:
 		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
 		TESTER_ADD_TEST(testMissingReturnPointsAtName);
+		TESTER_ADD_TEST(testRuntimeStaticArrayType);
 	}
 
 protected:
@@ -189,6 +190,14 @@ private:
 				}
 			)",
 			{ "The function `noReturn` is missing a return statement", ".dk:2:9" },
+			1
+		);
+	}
+
+	void testRuntimeStaticArrayType() {
+		checkForErrorOnCompileModule(
+			R"(fun main() -> i64 = { let r = i64[1i64]; return 0; })",
+			{ "Creating a static array type at runtime is not supported yet." },
 			1
 		);
 	}
