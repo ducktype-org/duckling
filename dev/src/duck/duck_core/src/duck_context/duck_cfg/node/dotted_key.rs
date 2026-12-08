@@ -44,6 +44,23 @@ impl DottedKey {
         self.parts.last().unwrap()
     }
 
+    /// Get the key of the table containing this one, or [`None`] for a top-level key.
+    pub fn parent(&self) -> Option<Self> {
+        match self.parts.split_last() {
+            Some((_, [])) | None => None,
+            Some((_, parent)) => Some(Self {
+                parts: parent.to_vec(),
+            }),
+        }
+    }
+
+    /// Get the key of the `part` inside this one, i.e. `<self>.<part>`.
+    pub fn child(&self, part: impl Into<String>) -> Self {
+        let mut key = self.clone();
+        key.push(part.into());
+        key
+    }
+
     /// Get environment key corresponding to this [`DottedKey`].
     pub fn as_env_key(&self) -> String {
         let suffix = self
@@ -99,5 +116,21 @@ impl fmt::Display for DottedKey {
             f.write_str(part)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DottedKey;
+
+    #[test]
+    fn parent_and_child() {
+        let key = DottedKey::split("a.b");
+        assert_eq!(key.parent().unwrap().to_string(), "a");
+        assert!(key.parent().unwrap().parent().is_none());
+        assert_eq!(key.child("c").to_string(), "a.b.c");
+        assert_eq!(key.child("c").current(), "c");
+        // A child is never split on dots.
+        assert_eq!(key.child("c.d").parts(), ["a", "b", "c.d"]);
     }
 }
