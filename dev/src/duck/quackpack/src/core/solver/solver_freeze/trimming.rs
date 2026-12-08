@@ -8,10 +8,10 @@ use std::collections::{HashMap, HashSet};
 
 use tracing::trace;
 
+use crate::StrId;
 use crate::core::solver::solver_freeze::{SolverFreeze, SolverPackageFreeze};
 use crate::core::{FeatureName, Manifest, PackageId, Selector};
 use crate::util::extend::QpExtend;
-use crate::{QuackResult, QuackResultContext, StrId, qp_bail_internal};
 
 impl SolverFreeze {
     /// Trims the freeze to contain the minimal sufficient set of packages and features.
@@ -24,7 +24,7 @@ impl SolverFreeze {
         self,
         manifests: &HashMap<PackageId, Box<Manifest>>,
         main_pkg_features: HashSet<FeatureName>,
-    ) -> QuackResult<Self> {
+    ) -> Self {
         let mut new_package_freezes = HashMap::from([(
             self.main_pkg,
             SolverPackageFreeze {
@@ -33,12 +33,12 @@ impl SolverFreeze {
             },
         )]);
 
-        self.mark_children_as_necessary(self.main_pkg, manifests, &mut new_package_freezes)?;
+        self.mark_children_as_necessary(self.main_pkg, manifests, &mut new_package_freezes);
 
-        Ok(Self {
+        Self {
             package_freezes: new_package_freezes,
             ..self
-        })
+        }
     }
 
     /// Recursive DFS-like helper for [`SolverFreeze::trim`], to construct trimmed package to [`SolverPackageFreeze`] map.
@@ -50,13 +50,11 @@ impl SolverFreeze {
         base_pkg: PackageId,
         manifests: &HashMap<PackageId, Box<Manifest>>,
         new_pkg_freezes: &mut HashMap<PackageId, SolverPackageFreeze>,
-    ) -> QuackResult<()> {
+    ) {
         let Some(base_manifest) = manifests.get(&base_pkg) else {
-            qp_bail_internal!("freeze package `{base_pkg:?}` without a manifest: {manifests:#?}")
+            panic!("freeze package `{base_pkg:?}` without a manifest: {manifests:#?}")
         };
-        let base_pkg_features = self
-            .current_pkg_features(new_pkg_freezes, base_pkg)?
-            .clone();
+        let base_pkg_features = self.current_pkg_features(new_pkg_freezes, base_pkg).clone();
         trace!(?base_pkg);
 
         for dependency in base_manifest
@@ -64,18 +62,16 @@ impl SolverFreeze {
             .select(&Selector::EnabledBy(&base_pkg_features))
         {
             let dep_ename = dependency.effective_name();
-            let realization = self.get_realization(base_pkg, dep_ename)?;
+            let realization = self.get_realization(base_pkg, dep_ename);
             let Some(dep_manifest) = manifests.get(&realization) else {
-                qp_bail_internal!(
-                    "freeze package `{realization:?}` with no manifest: {manifests:#?}"
-                )
+                panic!("freeze package `{realization:?}` with no manifest: {manifests:#?}")
             };
-            Self::add_realization(new_pkg_freezes, base_pkg, dep_ename, realization)?;
+            Self::add_realization(new_pkg_freezes, base_pkg, dep_ename, realization);
             let enabled_features = dependency.enabled_features(&base_pkg_features);
             let forced_features = dep_manifest
                 .features()
                 .expand_features(enabled_features.iter().copied())
-                .with_context_internal(|| format!("unknown dependency feature while expanding features `{enabled_features:?}` in {dep_manifest:#?}"))?;
+                .unwrap_or_else(|_| panic!("unknown dependency feature while expanding features `{enabled_features:?}` in {dep_manifest:#?}"));
             let was_realization_present = new_pkg_freezes.contains_key(&realization);
             let child_new_freeze = new_pkg_freezes.entry(realization).or_default();
 
@@ -88,11 +84,9 @@ impl SolverFreeze {
                 // We trigger the recursive search, only if either:
                 //  * `realization` was only now marked as necessary,
                 //  * we marked some new features of `realization` as necessary.
-                self.mark_children_as_necessary(realization, manifests, new_pkg_freezes)?;
+                self.mark_children_as_necessary(realization, manifests, new_pkg_freezes);
             }
         }
-
-        Ok(())
     }
 
     /// Helper for [`SolverFreeze::mark_children_as_necessary`].
@@ -101,28 +95,28 @@ impl SolverFreeze {
         &self,
         new_pkg_freezes: &'a HashMap<PackageId, SolverPackageFreeze>,
         pkg: PackageId,
-    ) -> QuackResult<&'a HashSet<FeatureName>> {
+    ) -> &'a HashSet<FeatureName> {
         let Some(pkg) = new_pkg_freezes.get(&pkg) else {
-            qp_bail_internal!(
+            panic!(
                 "current package `{pkg:?}` does not appear in the new package freezes map: {new_pkg_freezes:#?}"
             )
         };
-        Ok(&pkg.features)
+        &pkg.features
     }
 
     /// Helper for [`SolverFreeze::mark_children_as_necessary`].
     /// Finds how a dependency is realized.
-    fn get_realization(&self, pkg: PackageId, dep_ename: StrId) -> QuackResult<PackageId> {
+    fn get_realization(&self, pkg: PackageId, dep_ename: StrId) -> PackageId {
         let Some(pkg) = self.package_freezes.get(&pkg) else {
-            qp_bail_internal!(
+            panic!(
                 "current package `{pkg:?}` does not appear in the freeze: {:#?}",
                 self.package_freezes
             )
         };
         let Some(realization) = pkg.dependencies_realization.get(&dep_ename) else {
-            qp_bail_internal!("no realisation for `{dep_ename}` in {:#?}", pkg)
+            panic!("no realisation for `{dep_ename}` in {:#?}", pkg)
         };
-        Ok(*realization)
+        *realization
     }
 
     /// Helper for [`SolverFreeze::mark_children_as_necessary`].
@@ -132,16 +126,15 @@ impl SolverFreeze {
         pkg: PackageId,
         dep_ename: StrId,
         realization: PackageId,
-    ) -> QuackResult<()> {
+    ) {
         let Some(pkg) = new_pkg_freezes.get_mut(&pkg) else {
-            qp_bail_internal!(
+            panic!(
                 "current package `{pkg:?}` does not appear in the new package freezes map: {new_pkg_freezes:#?}"
             )
         };
         pkg.dependencies_realization
             .entry(dep_ename)
             .or_insert(realization);
-        Ok(())
     }
 }
 
@@ -240,7 +233,7 @@ metadata:
             main_pkg: pkg_a,
         };
 
-        let new_freeze = prev_freeze.trim(&manifests, HashSet::new()).unwrap();
+        let new_freeze = prev_freeze.trim(&manifests, HashSet::new());
         let freeze_a = new_freeze.package_freezes.get(&pkg_a).unwrap();
         let freeze_b = new_freeze.package_freezes.get(&pkg_b).unwrap();
         assert!(!new_freeze.package_freezes.contains_key(&pkg_c));
@@ -326,7 +319,7 @@ metadata:
             main_pkg: pkg_a,
         };
 
-        let new_freeze = prev_freeze.trim(&manifests, HashSet::new()).unwrap();
+        let new_freeze = prev_freeze.trim(&manifests, HashSet::new());
         let freeze_a = new_freeze.package_freezes.get(&pkg_a).unwrap();
         let freeze_b = new_freeze.package_freezes.get(&pkg_b).unwrap();
         let freeze_c = new_freeze.package_freezes.get(&pkg_c).unwrap();
@@ -409,7 +402,7 @@ metadata:
             main_pkg: pkg_a,
         };
 
-        let new_freeze = prev_freeze.trim(&manifests, HashSet::new()).unwrap();
+        let new_freeze = prev_freeze.trim(&manifests, HashSet::new());
         let freeze_a = new_freeze.package_freezes.get(&pkg_a).unwrap();
         let freeze_b = new_freeze.package_freezes.get(&pkg_b).unwrap();
         let freeze_c = new_freeze.package_freezes.get(&pkg_c).unwrap();
@@ -474,7 +467,7 @@ metadata:
             main_pkg: pkg_a,
         };
 
-        let new_freeze = prev_freeze.trim(&manifests, ["xd".into()].into()).unwrap();
+        let new_freeze = prev_freeze.trim(&manifests, ["xd".into()].into());
         let freeze_a = new_freeze.package_freezes.get(&pkg_a).unwrap();
         let freeze_b = new_freeze.package_freezes.get(&pkg_b).unwrap();
         assert_eq!(

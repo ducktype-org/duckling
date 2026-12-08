@@ -9,9 +9,6 @@
 #include "mir_lifetimes.hpp"
 #include "mir_validation.hpp"
 
-#include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
-#include <frontend/pst_parser/elements/hierarchy/lists/all_lists.hpp>
-#include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
 #include <helios/errors/control_flow_leaves_initializer.hpp>
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/hout.hpp>
@@ -125,22 +122,9 @@ namespace compiler::mir {
 		 * * if block is reachable, but function returns void it is replaced with ReturnVoid
 		 * * if block is reachable and function returns value, throws missing return error
 		 * @note It is assumed that the last block is the last in the block order.
+		 * @note The errors point at the name of @p hout_function, or at the whole function when it
+		 * has no name in the code (e.g. it was generated).
 		 */
-		/**
-		 * @brief Where an error about a whole function points: at its name, or at the whole
-		 * function when it has no name in the code.
-		 */
-		base::Optional<dia::StablePosition> functionNamePosition(
-			query::Context& ctx, const helios::HOUTFunction& function
-		) {
-			// A generated function has no statement of its own.
-			if (function.origin.isGenerated()) return function.origin.getStablePosition();
-			if (auto pst_stmt = helios::stmt(ctx, function.declaration->original_symbol))
-				if (auto name = pst_stmt.value()->getDeclSymbolIdentifier())
-					return name.value().unlock(ctx)->getStablePosition();
-			return function.origin.getStablePosition();
-		}
-
 		query::QResult<Function> finalizeFunctionEnd(
 			query::Context& ctx, Function function, const helios::HOUTFunction& hout_function
 		) {
@@ -157,6 +141,12 @@ namespace compiler::mir {
 				"Last block doesn't have FunctionEnd terminator"
 			);
 
+			// Only called when an error is logged, so a function that compiles does not read its PST.
+			const auto error_position = [&] {
+				return helios::declaredNamePosition(ctx, hout_function.declaration->original_symbol)
+				    .orElse([&] { return hout_function.origin.getStablePosition(); });
+			};
+
 			if (function.return_type.getType().getKind() == tsh::Kind::Unit) {
 				function.blocks[last_block_id].terminator.operation = Operation::ReturnVoid;
 				return function;
@@ -172,7 +162,7 @@ namespace compiler::mir {
 						"end "
 						"of its body."
 					),
-					functionNamePosition(ctx, hout_function),
+					error_position(),
 					"Provide an explicit `-> ()` return type if it is meant to return."
 				);
 				return query::Failed();
@@ -183,7 +173,7 @@ namespace compiler::mir {
 						function.name,
 						"` is missing a return statement or does not always return."
 					),
-					functionNamePosition(ctx, hout_function)
+					error_position()
 				);
 				return query::Failed();
 			}

@@ -52,7 +52,7 @@ fn collects_packages() {
         jobs: 1,
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
-    let unit_graph = lower_early_graph(graph).unwrap();
+    let unit_graph = lower_early_graph(graph);
     let runner = UnitRunner::new(unit_graph, &bcx).unwrap();
     for node in runner.graph.compilation_order() {
         let Some(unit) = node.as_unit() else {
@@ -102,7 +102,7 @@ fn collects_packages_cycle() {
         jobs: 1,
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
-    let unit_graph = lower_early_graph(graph).unwrap();
+    let unit_graph = lower_early_graph(graph);
     let runner = UnitRunner::new(unit_graph, &bcx).unwrap();
     for node in runner.graph.compilation_order() {
         let Some(unit) = node.as_unit() else {
@@ -121,7 +121,6 @@ fn collects_packages_cycle() {
 fn assert_packages_names(unit: &Unit, runner: &UnitRunner<'_, '_>, expected: &[&str]) {
     let mut names = runner
         .collect_packages(unit)
-        .unwrap()
         .into_iter()
         .map(|package| package.import_name)
         .collect::<Vec<_>>();
