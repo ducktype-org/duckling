@@ -44,16 +44,6 @@ impl DottedKey {
         self.parts.last().unwrap()
     }
 
-    /// Remove the last part of this [`DottedKey`], i.e. undo a [`push`](Self::push).
-    ///
-    /// # Panics
-    ///
-    /// Panics if this would leave the key empty.
-    pub fn pop(&mut self) {
-        assert!(self.parts.len() > 1, "popping the only part of `{self}`");
-        self.parts.pop();
-    }
-
     /// Get the key of the `part` inside this one, i.e. `<self>.<part>`.
     pub fn child(mut self, part: impl Into<String>) -> Self {
         self.push(part.into());

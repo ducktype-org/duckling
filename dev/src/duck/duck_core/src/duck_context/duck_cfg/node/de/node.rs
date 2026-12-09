@@ -159,13 +159,13 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
 
 #[derive(Debug)]
 /// A [`SeqAccess`] yielding [`NodeDeserializer`]s.
-struct NodeSeqAccess<'a> {
+pub struct NodeSeqAccess<'a> {
     iter: slice::Iter<'a, Node>,
 }
 
 impl<'a> NodeSeqAccess<'a> {
     /// Create a new [`NodeSeqAccess`].
-    fn new(slice: &'a [Node]) -> Self {
+    pub fn new(slice: &'a [Node]) -> Self {
         Self { iter: slice.iter() }
     }
 }

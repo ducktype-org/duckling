@@ -77,11 +77,11 @@ impl DuckCfg {
     ///
     /// An absent table deserializes like an empty one, so a struct whose fields are all [`Option`]s
     /// (or a map) is never "missing". An absent [`Option`] is [`None`].
-    pub fn deserialize<'de, T>(&'de self, mut key: DottedKey) -> QuackResult<T>
+    pub fn deserialize<'de, T>(&'de self, key: DottedKey) -> QuackResult<T>
     where
         T: Deserialize<'de>,
     {
-        T::deserialize(CfgDeserializer::new(self, &mut key)).map_err(Into::into)
+        T::deserialize(CfgDeserializer::new(self, key)).map_err(Into::into)
     }
 
     /// Get the `security:` configuration table.
@@ -135,7 +135,11 @@ impl DuckCfg {
 
     /// Get an alias for the given `key`.
     pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
-        self.deserialize(DottedKey::split("aliases").child(key))
+        if key.is_empty() {
+            // No alias has an empty name.
+            return Ok(None);
+        }
+        self.deserialize(DottedKey::from_parts(["aliases", key]))
             .with_context(|| format!("failed to get the alias expansion of `{key}`"))
     }
 
