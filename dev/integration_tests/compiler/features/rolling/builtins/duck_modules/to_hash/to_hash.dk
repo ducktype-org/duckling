@@ -17,7 +17,7 @@ class Pair {
 #}
 class Custom {
 	x: i32;
-	fun toHash() -> u64 = 7;
+	fun toHash() -> u64 = 7u64;
 }
 
 class Holder {
@@ -69,9 +69,9 @@ fun main() -> i64 = {
 	print(cp.toHash() == cp.toHash());
 	print(" ");
 	var l: List[i32];
-	l.push(1);
-	l.push(2);
-	l.push(3);
+	l.push(1i32);
+	l.push(2i32);
+	l.push(3i32);
 	print(l.pointer.toHash() == l.pointer.toHash());
 	print(" ");
 	# Default-initialized pointers are null, which the DVM hashes without taking the pointer apart.
@@ -110,14 +110,14 @@ fun main() -> i64 = {
 	print(" ");
 	print(v1.toHash() == v3.toHash());
 	print(" ");
-	var o1: ?i32 = 5;
-	var o2: ?i32 = 5;
+	var o1: ?i32 = 5i32;
+	var o2: ?i32 = 5i32;
 	print(o1.toHash() == o2.toHash());
 	print("\n");
 
 	# Sequences: a slice, a static array and a list of the same elements hash equally, and so do
 	# a `str` and a `String` of the same characters.
-	var arr: i32[3] = [1, 2, 3];
+	var arr = [1i32, 2i32, 3i32];
 	let sl = builtins.slice_from_ptr_len[i32](l.pointer, l.length());
 	print(sl.toHash() == arr.toHash());
 	print(" ");

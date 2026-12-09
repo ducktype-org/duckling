@@ -41,10 +41,6 @@ namespace compiler::helios::coercions {
 	/**
 	 * @brief The coercion of an expression @p from into @p target type.
 	 *
-	 * Besides what the type rules allow, a numeric literal expression (see `isNumericLiteralExpr`)
-	 * converts into a narrower numeric type of the same kind its value fits into, also inside a
-	 * tuple or array literal, a variant or a `new`.
-	 *
 	 * @param kind Whether this is the last use of the value.
 	 * @param mode Which coercions the location allows (e.g. `self` of a method call, which may be
 	 * implicitly taken by `ref`).
@@ -56,13 +52,6 @@ namespace compiler::helios::coercions {
 		HandOverKind            kind = HandOverKind::Regular,
 		CoercionMode            mode = CoercionMode::Default
 	);
-
-	/**
-	 * @brief Whether @p expr is a numeric literal, or arithmetic made only of numeric literals
-	 * (like `-1` or `2 + 2 * 2`). Such an expression converts into a narrower numeric type of the
-	 * same kind when its value fits, see `coercionOf`.
-	 */
-	[[nodiscard]] bool isNumericLiteralExpr(const code::Expr& expr);
 
 	/**
 	 * @brief The coercion of @p from into the meta type.

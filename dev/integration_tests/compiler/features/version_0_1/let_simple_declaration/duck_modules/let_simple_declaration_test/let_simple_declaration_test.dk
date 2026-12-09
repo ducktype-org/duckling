@@ -1,7 +1,7 @@
 fun main() -> i64 = {
 	# Test let declarations with explicit types
 	let a: i64 = 10;
-	let b: i32 = 20;
+	let b: i32 = 20i32;
 	let c: bool = true;
 
 	# Test let with type inference

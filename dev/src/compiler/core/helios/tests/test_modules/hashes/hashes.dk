@@ -10,7 +10,7 @@ class Point {
 #}
 class Custom {
 	x: i32;
-	fun toHash() -> u64 = 7;
+	fun toHash() -> u64 = 7u64;
 }
 
 fun main() = {

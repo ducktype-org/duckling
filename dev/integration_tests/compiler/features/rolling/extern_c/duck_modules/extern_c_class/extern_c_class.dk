@@ -5,25 +5,25 @@ extern ("C") {
 	}
 
 	class B {
-		first: i32 = 0;
-		second: i32 = 0;
+		first: i32 = 0i32;
+		second: i32 = 0i32;
 	}
 }
 
 extern ("C") class Flags {
 	a: bool = false;
 	b: char = 'A';
-	c: i32 = 0;
+	c: i32 = 0i32;
 	d: bool = false;
-	e: i32 = 0;
+	e: i32 = 0i32;
 }
 
 extern ("C") class Mixed {
-	a: i32 = 0;
+	a: i32 = 0i32;
 	b: f64 = 0.0;
-	c: i32 = 0;
-	d: f32 = 0.0;
-	e: i32 = 0;
+	c: i32 = 0i32;
+	d: f32 = 0.0f32;
+	e: i32 = 0i32;
 }
 
 extern ("C") class Nested {

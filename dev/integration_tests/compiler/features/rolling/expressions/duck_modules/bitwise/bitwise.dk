@@ -48,9 +48,9 @@ fun main() -> i64 = {
 	}
 
 	### I32 ###
-	let a_32: i32 = 12;
-	let b_32: i32 = 10;
-	let s_32: i32 = 2;
+	let a_32: i32 = 12i32;
+	let b_32: i32 = 10i32;
+	let s_32: i32 = 2i32;
 
 	if ((a_32 & b_32) != 8i32) {
 		builtin_output_i64(15);
@@ -90,9 +90,9 @@ fun main() -> i64 = {
 	}
 
 	### I16 ###
-	let a_16: i16 = 12;
-	let b_16: i16 = 10;
-	let s_16: i16 = 2;
+	let a_16: i16 = 12i16;
+	let b_16: i16 = 10i16;
+	let s_16: i16 = 2i16;
 
 	if ((a_16 & b_16) != 8i16) {
 		builtin_output_i64(27);
@@ -132,9 +132,9 @@ fun main() -> i64 = {
 	}
 
 	### I8 ###
-	let a_8: i8 = 12;
-	let b_8: i8 = 10;
-	let s_8: i8 = 2;
+	let a_8: i8 = 12i8;
+	let b_8: i8 = 10i8;
+	let s_8: i8 = 2i8;
 
 	if ((a_8 & b_8) != 8i8) {
 		builtin_output_i64(39);

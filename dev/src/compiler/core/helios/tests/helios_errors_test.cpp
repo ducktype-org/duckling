@@ -240,7 +240,7 @@ private:
 		// A global method has no `self`, so it cannot reach a non-global field.
 		checkForErrorOnCompileModule(
 			R"(class G {
-				   var g: u32 = 0;
+				   var g: u32 = 0u32;
 				   global fun next() -> u32 = { return g; }
 			   })",
 			{ "Symbol 'self' not found in lookup" },
@@ -248,7 +248,7 @@ private:
 		);
 		checkForErrorOnCompileModule(
 			R"(class G {
-				   var g: u32 = 0;
+				   var g: u32 = 0u32;
 				   global fun next() -> u32 = { return self.g; }
 			   })",
 			{ "Symbol 'self' not found in lookup" },
@@ -257,7 +257,7 @@ private:
 		// Nor call a non-global method without an object.
 		checkForErrorOnCompileModule(
 			R"(class G {
-				   var g: u32 = 0;
+				   var g: u32 = 0u32;
 				   fun inst() -> u32 = { return g; }
 				   global fun next() -> u32 = { return inst(); }
 			   })",
@@ -1251,7 +1251,7 @@ private:
 			// Every case yields the match's value, so they all have to agree on its type, and
 			// the cases together have to cover the variant.
 			check_ref_match_error(
-				"match (v) { case x : ref Holder = true; case y : f32 = 'c'; };",
+				"match (v) { case x : ref Holder = 1; case y : f32 = 1i32; };",
 				{ "All `match` cases have to be of the same type" }
 			);
 			check_ref_match_error(
@@ -1271,7 +1271,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				fun main() -> i64 = {
-					var v: i32 | f32 = 1;
+					var v: i32 | f32 = 1i32;
 					var r: i64 = match (v) {
 						case x : i32 = x;
 						case _ = true;
@@ -3083,12 +3083,12 @@ private:
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 % 0;)", { mod_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = -(1 / 0);)", { div_by_zero }, 1);
 
-			checkForErrorOnCompileModule(R"(const A = 1 << 64;)", { invalid_shift }, 1);
-			checkForErrorOnCompileModule(R"(const A = 1 << 100;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 32;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 64;)", { invalid_shift }, 1);
 			checkForErrorOnCompileModule(R"(const A = 1 >> 64;)", { invalid_shift }, 1);
-			checkForErrorOnCompileModule(R"(const A = 1 >> 65;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 >> 32;)", { invalid_shift }, 1);
 
-			checkForErrorOnCompileModule(R"(const A = 1 << (-1);)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << (-1);)", { invalid_shift }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = 10 >> (-5);)", { invalid_shift }, 1);
 		}
 
@@ -3096,12 +3096,12 @@ private:
 		{
 			// Parenthesis expression.
 			checkForErrorOnCompileModule(R"(const A: i64 = (1 / 0);)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A = (1 << 64);)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i32 = (1i32 << 32);)", { invalid_shift }, 1);
 
 			// Tuple element. A tuple of values is evaluated by the VM, not by the tree evaluation,
 			// so the shift follows the run-time semantics and reports no `invalid_shift` error.
 			// @TODO: #3792 Check the arithmetic operations evaluated on the compile-time DVM.
-			checkForErrorOnCompileModule(R"(const A = (1 << 64, 2);)", {}, 0, false);
+			checkForErrorOnCompileModule(R"(const A = (1i32 << 32, 2);)", {}, 0, false);
 			checkForErrorOnCompileModule(
 				R"(const A = (1 / 0, 2);)",
 				{ "Compile time evaluation of this expression failed", "Tried dividing by zero" },
@@ -3110,18 +3110,18 @@ private:
 
 			// Cast source expression.
 			checkForErrorOnCompileModule(R"(const A = (1 / 0) as f64;)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A = (1 << 64) as f64;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = (1i32 << 32) as f64;)", { invalid_shift }, 1);
 
 			// Static array size.
 			checkForErrorOnCompileModule(R"(const A = i64[1 / 0];)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A = i64[1 << 64];)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = i64[1i32 << 32];)", { invalid_shift }, 1);
 
 			// Taken ternary branch (the untaken one is never evaluated).
 			checkForErrorOnCompileModule(
 				R"(const A: i64 = if true then 1 / 0 else 2;)", { div_by_zero }, 1
 			);
 			checkForErrorOnCompileModule(
-				R"(const A = if true then 1 << 64 else 2;)", { invalid_shift }, 1
+				R"(const A: i32 = if true then 1i32 << 32 else 2;)", { invalid_shift }, 1
 			);
 		}
 

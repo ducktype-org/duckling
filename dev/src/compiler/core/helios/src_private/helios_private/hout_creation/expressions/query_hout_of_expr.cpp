@@ -900,23 +900,6 @@ namespace compiler::helios::code {
 					true_type  = read_only;
 					false_type = read_only;
 				}
-				// A numeric literal branch takes the type of the other branch when its value fits
-				// into it, like `if c then x else 0` with `x: i32`.
-				const auto adopt_type = [&](Box<Expr>& literal, const tsh::ValueType<>& type) {
-					if (not coercions::isNumericLiteralExpr(*literal)) return false;
-					const coercions::Coercion coercion
-						= coercions::coercionOf(ctx, literal.ref(), type);
-					if (not coercion.isValid()) return false;
-					literal = coercions::applyCoercion(ctx, coercion, std::move(literal));
-					return true;
-				};
-				if (!true_void and !false_void and true_type != false_type) {
-					if (adopt_type(if_false, true_type))
-						false_type = true_type;
-					else if (adopt_type(if_true, false_type))
-						true_type = false_type;
-				}
-
 				if (!true_void and !false_void and true_type != false_type) {
 					ctx.log<dia::PlaceholderError>(
 						base::strConcat(

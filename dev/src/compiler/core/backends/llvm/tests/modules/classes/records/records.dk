@@ -1,7 +1,7 @@
 class RecordClass {
 	a: i64 = 0;
 	b: f32 = 0.0;
-	c: i16 = 0;
+	c: i16 = 0i16;
 }
 
 class BiggerRecordClass {

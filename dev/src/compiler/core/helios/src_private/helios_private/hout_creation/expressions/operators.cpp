@@ -59,41 +59,22 @@ namespace {
 		auto lhs_direct = lhs_type.toDirect();
 		auto rhs_direct = rhs_type.toDirect();
 
-		const auto try_common_type
-			= [&](const tsh::ValueType<>& common_type
-		      ) -> base::Optional<std::tuple<tsh::ValueType<>, Coercion, Coercion>> {
-			Coercion lhs_coercion = coercions::coercionOf(ctx, lhs, common_type);
-			Coercion rhs_coercion = coercions::coercionOf(ctx, rhs, common_type);
-			if (lhs_coercion.isValid() && rhs_coercion.isValid())
-				return std::make_tuple(
-					common_type, std::move(lhs_coercion), std::move(rhs_coercion)
-				);
-			return {};
-		};
+		// Try to coerce both values to the rhs direct type.
+		Coercion lhs_to_rhs = coercions::coercionOf(ctx, lhs, rhs_direct);
+		Coercion rhs_to_rhs = coercions::coercionOf(ctx, rhs, rhs_direct);
 
-		// A numeric literal takes the type of the other operand when its value fits into it, so
-		// `x + 1` keeps the type of `x` and `5i32 + 1` stays `i32`. Otherwise the rhs type is
-		// tried first.
-		const auto is_literal
-			= [](const CRef<Expr>& expr) { return coercions::isNumericLiteralExpr(*expr); };
-		const auto has_default_literal_type = [&](const tsh::ValueType<>& type) {
-			return type
-			        == tsh::ValueType<>::direct(
-						tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
-					)
-			    || type == tsh::ValueType<>::direct(tsh::getFloatType(ctx, 64));
-		};
-		const bool lhs_first = is_literal(rhs)
-		                    && (not is_literal(lhs)
-		                        || (has_default_literal_type(rhs_direct)
-		                            && not has_default_literal_type(lhs_direct)));
+		if (lhs_to_rhs.isValid() && rhs_to_rhs.isValid())
+			return std::make_tuple(rhs_direct, std::move(lhs_to_rhs), std::move(rhs_to_rhs));
 
-		if (lhs_first) {
-			if (auto common = try_common_type(lhs_direct)) return common;
-			return try_common_type(rhs_direct);
-		}
-		if (auto common = try_common_type(rhs_direct)) return common;
-		return try_common_type(lhs_direct);
+		// Try to coerce both values to the lhs direct type.
+		Coercion lhs_to_lhs = coercions::coercionOf(ctx, lhs, lhs_direct);
+		Coercion rhs_to_lhs = coercions::coercionOf(ctx, rhs, lhs_direct);
+
+		if (lhs_to_lhs.isValid() && rhs_to_lhs.isValid())
+			return std::make_tuple(lhs_direct, std::move(lhs_to_lhs), std::move(rhs_to_lhs));
+
+		// Invalid coercion.
+		return {};
 	}
 
 	/**

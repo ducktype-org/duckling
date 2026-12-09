@@ -9,7 +9,7 @@ fun main() -> i64 = {
 	var u8_val: u8 = 255 as u8;
 	var u16_val: u16 = 65535 as u16;
 	var u32_val: u32 = 100 as u32;
-	var u64_val: u64 = 200;
+	var u64_val: u64 = 200u64;
 
 	# Output test values
 	builtin_output_i64(i8_val as i64); # 127

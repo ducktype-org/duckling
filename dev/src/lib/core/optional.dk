@@ -12,7 +12,7 @@ namespace optional_primitives {
             We ideally want this class as empty, but for now the compiler doesn't support 
             empty classes.
         #}
-		private _placeholder: u32 = 0;
+		private _placeholder: u32 = 0u32;
 	}
 
 	namespace by_value {

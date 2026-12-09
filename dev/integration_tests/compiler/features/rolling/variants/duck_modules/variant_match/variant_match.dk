@@ -61,7 +61,7 @@ fun statementPosition(v: i32 | f32, out: ref mut i64) -> () = {
 # ===== A `ref` binding on a direct alternative aliases the payload =====
 
 fun addOne(out: ref mut i32) -> i64 = {
-	out = out + 1;
+	out = out + 1i32;
 	return out as i64;
 }
 
@@ -148,7 +148,7 @@ fun appendChar(s: ref mut String, c: char) -> i64 = {
 # ===== Checks =====
 
 fun matchPositions() -> () = {
-	var v: i32 | f32 = 41;
+	var v: i32 | f32 = 41i32;
 	check(classify(v), 41, 1);
 	check(positions(v), 21, 2);
 
@@ -163,7 +163,7 @@ fun matchPositions() -> () = {
 
 	# Variant-to-variant assignment, no coercion involved.
 	var w: i32 | f32 = v;
-	w = 9;
+	w = 9i32;
 	statementPosition(w, &out);
 	check(out, 9, 6);
 
@@ -181,7 +181,7 @@ fun matchPositions() -> () = {
 }
 
 fun refAlternative() -> () = {
-	var a: i32 = 7;
+	var a: i32 = 7i32;
 	var v: ref mut i32 | f32 = &a;
 
 	check(refAltByRef(&v), 7, 20);
@@ -189,9 +189,9 @@ fun refAlternative() -> () = {
 
 	# The variant holds a reference, so a later write to `a` is visible through it, and a write
 	# through the binding lands back in `a`.
-	a = 9;
+	a = 9i32;
 	check(refAltByRef(&v), 9, 22);
-	check(refAltWrite(&v, 11), 0, 23);
+	check(refAltWrite(&v, 11i32), 0, 23);
 	check(a as i64, 11, 24);
 
 	# The other alternative is a plain value and is unaffected by all of the above.
@@ -199,7 +199,7 @@ fun refAlternative() -> () = {
 	check(refAltByRef(&v), -1, 25);
 
 	# Rebinding the reference alternative points the variant at another variable.
-	var b: i32 = 21;
+	var b: i32 = 21i32;
 	v = &b;
 	check(refAltByRef(&v), 21, 26);
 	check(a as i64, 11, 27);
@@ -209,7 +209,7 @@ fun boxAlternative() -> () = {
 	var v: box i32 | f32 = new 5i32;
 
 	check(boxAltRead(&v), 5, 40);
-	check(boxAltWrite(&v, 8), 0, 41);
+	check(boxAltWrite(&v, 8i32), 0, 41);
 	check(boxAltRead(&v), 8, 42);
 
 	# Switching to the other alternative destroys the box.
@@ -225,7 +225,7 @@ fun stringAlternative() -> () = {
 	check(stringAltLength(&v), 6, 62);
 
 	# Replacing the string alternative destroys the string.
-	v = 7;
+	v = 7i32;
 	check(stringAltLength(&v), 7, 63);
 	check(stringAltAppend(&v, '!'), -1, 64);
 }
@@ -274,7 +274,7 @@ fun owningReassignment() -> () = {
 	check(boxAltRead(&b), 4, 81);
 
 	# The same for a string, whose destructor frees its buffer.
-	var s: String | i32 = 7;
+	var s: String | i32 = 7i32;
 	s = "hello".toString();
 	check(stringAltLength(&s), 5, 82);
 	s = "abc".toString();
@@ -290,7 +290,7 @@ fun owningCopy() -> () = {
 	var b_copy: box i32 | f32 = copy b;
 
 	# The copy owns its own box: writing through one is invisible to the other.
-	check(boxAltWrite(&b_copy, 9), 0, 100);
+	check(boxAltWrite(&b_copy, 9i32), 0, 100);
 	check(boxAltRead(&b), 5, 101);
 	check(boxAltRead(&b_copy), 9, 102);
 

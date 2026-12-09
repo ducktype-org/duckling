@@ -37,7 +37,7 @@ fun main() -> i64 = {
 		builtin_output_i64(5);
 	}
 
-	let u64_large: u64 = 18000000000000000000;
+	let u64_large: u64 = 18000000000000000000u64;
 	if (identity_u64(u64_large) != u64_large) {
 		builtin_output_i64(6);
 	}

@@ -12,11 +12,11 @@ extern ("C") {
 	# eightbyte 0 = INTEGER (i32+f32 mixed), eightbyte 1 = SSE, coerced to `{ i64, float }`.
 	class MidInner {
 		i: i32 = 0;
-		f: f32 = 0.0;
+		f: f32 = 0.0f32;
 	}
 	class Mid {
 		inner: MidInner = MidInner();
-		g: f32 = 0.0;
+		g: f32 = 0.0f32;
 	}
 
 	# Mid2 homogeneous {f64, f64, f64, f64} (32 bytes) -> x86-64: > 16 bytes, passed in
@@ -32,11 +32,11 @@ extern ("C") {
 	# `Pad.tail` sits at offset 16, after `inner`'s tail padding - not at offset 9.
 	class PadInner {
 		a: i64 = 0;
-		b: i8 = 0;
+		b: i8 = 0i8;
 	}
 	class Pad {
 		inner: PadInner = PadInner();
-		tail: i8 = 0;
+		tail: i8 = 0i8;
 	}
 
 	# Big (24 bytes) -> x86-64: memory, `byval` argument / `sret` return.
@@ -113,11 +113,11 @@ fun main() -> i64 = {
 	builtin_output_i64(b.c); # 21
 
 	# 0x0000ABCD: positive as i32, but -21555 once truncated to i16 (clean-zero upper bits).
-	let raw_s: i32 = 43981;
+	let raw_s: i32 = 43981i32;
 	builtin_output_i64(narrow_ints.add_shorts(raw_s as i16, 1i16)); # -21554
 
 	# 0x000000C8: -56 as i8; without signext the clang callee reads 200 and prints 201.
-	let raw_b: i32 = 200;
+	let raw_b: i32 = 200i32;
 	builtin_output_i64(narrow_ints.add_bytes(raw_b as i8, 1i8)); # -55
 
 	return 0;
