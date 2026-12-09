@@ -39,7 +39,7 @@ namespace duck_ls {
 	 * @brief The inlay hints for the code between `first` and `last` in `file`.
 	 *
 	 * For now these are only type hints, for the variables declared without a type, like the
-	 * `x` of `var x = 3i64;`, whose names are in the range.
+	 * `x` of `var x = 3;`, whose names are in the range.
 	 *
 	 * The PST is read with `illegalAccess`, which is safe here because it only picks what to
 	 * ask HELIOS about, as in `getPstPath`.
