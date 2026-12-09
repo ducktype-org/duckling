@@ -103,9 +103,9 @@ namespace compiler::helios::coercions {
 		/**
 		 * @brief The coercion of a literal @p from which the type rules refused, but which its
 		 * value allows: a numeric literal into a numeric @p target type its value fits into (see
-		 * `narrowedLiteralValue`, ranked as a `Numeric` conversion), or a tuple literal whose
-		 * elements each coerce into the matching component of @p target, like `(1, 2)` into
-		 * `(i32, i32)`.
+		 * `narrowedLiteralValue`, ranked as a `Numeric` conversion) or into the only variant
+		 * alternative it fits into, or a tuple/array literal whose elements each coerce into the
+		 * matching component of @p target, like `(1, 2)` into `(i32, i32)`.
 		 */
 		base::Optional<Coercion> literalNarrowing(
 			query::Context& ctx, const CRef<Expr> from, const tsh::ValueType<>& target
@@ -137,6 +137,29 @@ namespace compiler::helios::coercions {
 
 				node.append({ .kind = step::Numeric{}, .result = alternatives[fitting.value()] });
 				node.append({ .kind   = step::VariantPack{ .alternative = fitting.value() },
+				              .result = target });
+				return Coercion::successfulCoercion(from->expression_type, std::move(node));
+			}
+
+			// An array literal whose elements each coerce into the element type of @p target.
+			const auto* array = dynamic_cast<const CreateAggregateExpr*>(from.get());
+			if (array != nullptr && not array->per_element_body.has_value()
+			    && target.getRefKind() == tsh::ReferenceKind::Direct
+			    && target.getType().getKind() == tsh::Kind::StaticArray
+			    && from->expression_type.getType().getKind() == tsh::Kind::StaticArray) {
+				const auto target_array = target.getType().as<tsh::StaticArrayAbstractType>();
+				if (target_array.getSize() != array->values.size() || array->values.empty())
+					return {};
+
+				std::vector<CoercionNode> parts;
+				parts.reserve(array->values.size());
+				for (const auto& element: array->values) {
+					Coercion part = coercionOf(ctx, element.ref(), target_array.getElementType());
+					if (not part.isValid()) return {};
+					parts.push_back(part.getRoot());
+				}
+
+				node.append({ .kind   = step::Elementwise{ .parts = std::move(parts) },
 				              .result = target });
 				return Coercion::successfulCoercion(from->expression_type, std::move(node));
 			}
@@ -314,9 +337,28 @@ namespace compiler::helios::coercions {
 		Box<Expr> applyStep(
 			query::Context&          ctx,
 			const step::Elementwise& elementwise,
-			const tsh::ValueType<>&,
-			Box<Expr> from
+			const tsh::ValueType<>&  result,
+			Box<Expr>                from
 		) {
+			// An array literal is rebuilt out of its coerced elements.
+			if (auto* literal = dynamic_cast<CreateAggregateExpr*>(from.get());
+			    literal != nullptr && result.getType().getKind() == tsh::Kind::StaticArray) {
+				CORE_ASSERT(
+					literal->values.size() == elementwise.parts.size()
+						&& not literal->per_element_body.has_value(),
+					"An array literal is coerced by exactly one part per element."
+				);
+
+				std::vector<Box<Expr>> elements;
+				elements.reserve(elementwise.parts.size());
+				for (auto&& [part, element]: std::views::zip(elementwise.parts, literal->values))
+					elements.push_back(applyNode(ctx, part, std::move(element)));
+
+				return makeBox<CreateAggregateExpr>(
+					ctx, from->origin.generatedFrom(), result.getType(), std::move(elements)
+				);
+			}
+
 			return applyElementwise(ctx, elementwise.parts, std::move(from));
 		}
 

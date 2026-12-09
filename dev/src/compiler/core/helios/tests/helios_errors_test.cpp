@@ -1350,7 +1350,7 @@ private:
 				R"(
 				const ARR = [42, "is the answer"];
 			)",
-				{ "Invalid array element type. Expected `i32`, but got `str`. "
+				{ "Invalid array element type. Expected `i64`, but got `str`. "
 			      "All array elements must be of the same type." },
 				1
 			);
@@ -1386,7 +1386,7 @@ private:
 					for (i in 0) { }
 				}
 			)",
-				{ "Feature not implemented", "for", "for non-array type: i32" },
+				{ "Feature not implemented", "for", "for non-array type: i64" },
 				1
 			);
 
@@ -3096,7 +3096,7 @@ private:
 				R"(const A: i64 = if true then 1 / 0 else 2;)", { div_by_zero }, 1
 			);
 			checkForErrorOnCompileModule(
-				R"(const A: i32 = if true then 1i32 << 32i32 else 2;)", { invalid_shift }, 1
+				R"(const A: i32 = if true then 1i32 << 32i32 else 2i32;)", { invalid_shift }, 1
 			);
 		}
 

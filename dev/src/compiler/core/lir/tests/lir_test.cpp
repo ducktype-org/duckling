@@ -222,7 +222,7 @@ private:
 					ASSERT_EQUAL(
 						local.layout->getSourceType().getType(),
 						getIntegralType(
-							ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
+							ctx, 64, compiler::tsh::IntegralAbstractType::Signedness::Signed
 						)
 					);
 				}

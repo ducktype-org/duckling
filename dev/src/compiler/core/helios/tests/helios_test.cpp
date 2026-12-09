@@ -3432,10 +3432,20 @@ private:
 				ASSERT_EQUAL(to, cast_ptr->target_type.getType());
 			};
 
-			// Implicit widening, explicit narrowing and both directions between int and float are
-			// all plain conversions.
-			assert_cast_to(i32_t, i64_t);
-			assert_cast_to(i64_t, i32_t);
+			// Asserts that the cast of a numeric literal was done at compile time: the result is a
+			// literal of `to`.
+			auto assert_folded_to = [&](const AbstractType from, const AbstractType to) {
+				auto result      = cast(from, to);
+				auto literal_ptr = dynamic_cast<const LiteralNumericExpr*>(result.get());
+				ASSERT_TRUE(literal_ptr != nullptr);
+				ASSERT_EQUAL(to, literal_ptr->expression_type.getType());
+			};
+
+			// A numeric literal is widened, or narrowed when its value fits, at compile time.
+			assert_folded_to(i32_t, i64_t);
+			assert_folded_to(i64_t, i32_t);
+
+			// Both directions between int and float are plain conversions.
 			assert_cast_to(i64_t, f64_t);
 			assert_cast_to(f64_t, i32_t);
 
@@ -3523,6 +3533,10 @@ private:
 			const auto int_vt  = vt(compiler::tsh::getIntegralType(ctx, 32, Signed));
 			const auto tuple_ii_vt
 				= vt(ctx.query<compiler::tsh::QueryTupleType>({ { int_vt, int_vt } }));
+			// An unsuffixed integer literal is an `i64`.
+			const auto literal_vt = vt(compiler::tsh::getIntegralType(ctx, 64, Signed));
+			const auto tuple_literals_vt
+				= vt(ctx.query<compiler::tsh::QueryTupleType>({ { literal_vt, literal_vt } }));
 			const auto tuple_tt_vt
 				= vt(ctx.query<compiler::tsh::QueryTupleType>({ { meta_vt, meta_vt } }));
 
@@ -3530,7 +3544,7 @@ private:
 			check_types(unit2, unit_vt, "Unit2 should be of unit type.");
 			check_types(unit_type, meta_vt, "UnitType should be of meta type.");
 
-			check_types(int1, int_vt, "Int1 should be of integer type.");
+			check_types(int1, literal_vt, "Int1 should be of integer type.");
 			check_types(int2, int_vt, "Int2 should be of integer type.");
 			check_types(int_type, meta_vt, "IntType should be of meta type.");
 
@@ -3538,7 +3552,7 @@ private:
 			check_types(int_type2, meta_vt, "IntType2 should be of integer type.");
 			check_types(int_type_type, meta_vt, "IntTypeType should be of integer type.");
 
-			check_types(tuple_ii1, tuple_ii_vt, "TupleII1 should be of tuple type.");
+			check_types(tuple_ii1, tuple_literals_vt, "TupleII1 should be of tuple type.");
 			check_types(tuple_ii2, tuple_ii_vt, "TupleII2 should be of tuple type.");
 			check_types(tuple_ii_type, meta_vt, "TupleIIType should be of meta type.");
 

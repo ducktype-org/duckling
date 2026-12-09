@@ -1,4 +1,4 @@
-var global_val = 10;
+var global_val: i32 = 10;
 
 fun pointer_to_pointer() = {
 	var value: i32 = 100;
@@ -21,7 +21,7 @@ namespace inner {
 }
 
 fun ref_to_pointer() = {
-	var value = 10;
+	var value: i32 = 10;
 	var p1 = &value as ptr i32;
 	inner.print_ref_ptr(&p1);
 }

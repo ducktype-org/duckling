@@ -15,7 +15,7 @@ const UnitType: type = (); # Expect lifting a unit value to a unit type in value
 #   SINGLE VALUES   #
 #####################
 
-const Int1 = (1); # Expect deduction of i32 type from i32 value.
+const Int1 = (1); # Expect deduction of i64 type from i64 value.
 const Int2: (i32) = (2); # Expect using a parenthesised type annotation as type.
 const IntType: type = (i32); # Expect using a parenthesised value definition as type.
 
