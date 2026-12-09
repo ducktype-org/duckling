@@ -23,7 +23,7 @@ fun nasty_value() = {
 		return Deep.bump(acc);
 	}
 
-	return 0;
+	return 0i32;
 }
 
 builtin_output_i64(nasty_value());

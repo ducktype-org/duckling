@@ -3085,7 +3085,9 @@ private:
 
 			// Cast source expression.
 			checkForErrorOnCompileModule(R"(const A = (1 / 0) as f64;)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A = (1i32 << 32i32) as f64;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(
+				R"(const A = (1i32 << 32i32) as f64;)", { invalid_shift }, 1
+			);
 
 			// Static array size.
 			checkForErrorOnCompileModule(R"(const A = i64[1 / 0];)", { div_by_zero }, 1);

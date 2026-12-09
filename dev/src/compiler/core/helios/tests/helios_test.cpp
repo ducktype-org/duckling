@@ -3669,7 +3669,7 @@ private:
 		// evaluation runs on the DVM, so it must select the `@dvm_only_impl` implementation
 		// (returning 10) rather than the `@native_only_impl` one (returning 20). Evaluating
 		// the const therefore checks that comp time picks the right implementation.
-		ASSERT_EQUAL(10, getConstValueAs<i32>("VALUE", root_scope));
+		ASSERT_EQUAL(10, getConstValueAs<i64>("VALUE", root_scope));
 	}
 
 	void testTemplates() {

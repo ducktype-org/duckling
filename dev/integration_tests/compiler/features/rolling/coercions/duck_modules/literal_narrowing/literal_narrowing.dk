@@ -1,0 +1,41 @@
+import core.builtins.*;
+
+# A literal without a suffix is an `i64` or an `f64`. It converts into a narrower type when its
+# value fits into that type.
+
+fun takesU8(value: u8) -> i64 = value as i64;
+
+fun pick(condition: bool, value: i32) -> i32 = if condition then value else 0;
+
+fun main() -> i64 = {
+	var untyped = 3000000000;
+	untyped = -1;
+	builtin_output_i64(untyped); # -1
+
+	builtin_output_i64(1 << 40); # 1099511627776
+
+	var small: u8 = 200;
+	builtin_output_i64(small as i64); # 200
+	builtin_output_i64(takesU8(255)); # 255
+
+	var negative: i16 = -3;
+	builtin_output_i64(negative as i64); # -3
+
+	var counter: i32 = 5;
+	counter = counter + 1;
+	builtin_output_i64(counter as i64); # 6
+
+	var pair: (i32, u8) = (7, 8);
+	builtin_output_i64(pair._1 as i64 + pair._2 as i64); # 15
+
+	var array: i32[3] = [1, 2, 3];
+	builtin_output_i64(array[2] as i64); # 3
+
+	var alternative: (i32 | bool) = 9;
+	builtin_output_i64(pick(false, 10i32) as i64); # 0
+	builtin_output_i64(pick(true, 10i32) as i64); # 10
+
+	var half: f32 = 0.5;
+	builtin_output_i64((half * 4.0) as i64); # 2
+	return 0;
+}

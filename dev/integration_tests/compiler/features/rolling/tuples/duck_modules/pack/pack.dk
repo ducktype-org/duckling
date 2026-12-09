@@ -1,9 +1,9 @@
 # Packing literals
 var a = ();
 var b = (1i32, -2i32, 3i32, 4i32);
-var c = (false, 1, 2., "3");
-var d = ((1, 0.), (3.5, 4));
-var e = (0, 0);
+var c = (false, 1i32, 2.0f32, "3");
+var d = ((1, 0.0f32), (3.5, 4i32));
+var e = (0i32, 0i32);
 var f = ("Hello");
 
 # Assignment
