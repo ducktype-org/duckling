@@ -128,9 +128,8 @@ namespace duck_ls {
 		 * For now only the types of the variables
 		 * declared there without one, like `: i64` after the `x` of `var x = 3i64;`.
 		 *
-		 * @return Null when there is nothing to show, including for a URI the server cannot name a
-		 * file with and for a file that belongs to no loaded package.
-		 * Also returns Null when the file is not open.
+		 * @return Null when the document is not open, belongs to no loaded package, 
+		 * or range starts past its last line. Otherwise the hints, which may be empty.
 		 */
 		virtual lsp::TextDocumentInlayHintResult inlayHints(
 			const lsp::Uri& uri, const lsp::Range& range
