@@ -1,5 +1,12 @@
-tmp_env_files: "dep1 dep2 root"
-PreCase: "@{make_tmp_env}"
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init root
+  mkdir -p dep1
+  mkdir -p dep2
+  @{duck-exe} -C dep1 init dep
+  @{duck-exe} -C dep2 init dep
+  @{duck-exe} -C root add dep --local ../dep1/dep --alias dep1
+  @{duck-exe} -C root add dep --local ../dep2/dep --alias dep2
 
 Tests:
   package-names:

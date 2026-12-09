@@ -7,6 +7,8 @@
 //! Managing all dependencies of the root package.
 use std::collections::HashMap;
 
+use duck_core::qp_err;
+
 use super::{DependencyKind, Selector};
 use crate::core::Dependency;
 use crate::core::identity::Identity;
@@ -34,13 +36,7 @@ impl Dependencies {
             let key = dep.normalised_effective_name();
             let maybe_overriden_dep = seen_enames.insert(key, dep);
             if let Some(overriden_dep) = maybe_overriden_dep {
-                qp_bail!(
-                    "{kind}dependency `{name}` has the same normalised name as a {overriden_kind}dependency `{overriden_name}`",
-                    kind = dep.kind(),
-                    name = dep.diagnostic_name(),
-                    overriden_kind = overriden_dep.kind(),
-                    overriden_name = overriden_dep.diagnostic_name(),
-                )
+                return Err(error_for_same_normalised_enames(dep, overriden_dep));
             }
         }
         Ok(())
@@ -153,4 +149,30 @@ impl TryFrom<Dependencies> for registry::Dependencies {
             .collect::<Result<_, _>>()
             .map(registry::Dependencies)
     }
+}
+
+/// Create a [`QuackError`] when `a` and `b` have the same
+/// [`Dependency::normalised_effective_name`].
+fn error_for_same_normalised_enames(a: &Dependency, b: &Dependency) -> QuackError {
+    // “Common” case, i.e. same dep but in two tables, or conflicting aliases.
+    if a.effective_name() == b.effective_name() {
+        return qp_err!(
+            "{kind}dependency `{name}` has the same name as a different {other_kind}dependency",
+            kind = a.kind(),
+            name = a.diagnostic_name(),
+            other_kind = b.kind(),
+        );
+    }
+    let mut err = qp_err!(
+        "{kind}dependency `{name}` has the same import name as a {overriden_kind}dependency `{other_name}`",
+        kind = a.kind(),
+        name = a.diagnostic_name(),
+        overriden_kind = b.kind(),
+        other_name = b.diagnostic_name(),
+    );
+    err.add_note(format!(
+        "import name of both dependencies is `{}`",
+        a.normalised_effective_name()
+    ));
+    err
 }

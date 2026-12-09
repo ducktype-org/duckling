@@ -13,10 +13,6 @@ Tests:
         ExitCode: 1
         Err:
           Run: |+
-            echo "error: failed to add the dependency \`foo-bar\` to the project \`foo\` at \`$DIT_TMP_DIR/foo\`
+            echo "error: there already is a dependency \`foo_bar\` which has the same import name
 
-              Caused by:
-                the modified manifest would fail to parse
-            
-              Caused by:
-                dependency \`foo_bar\` has the same normalised name as a dependency \`foo-bar\`"
+            note: import name of both dependencies is \`foo_bar\`"

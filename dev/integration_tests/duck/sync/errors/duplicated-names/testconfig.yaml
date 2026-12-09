@@ -20,6 +20,8 @@ Tests:
         Err:
           Run: |+
             echo "error: failed to parse the user manifest at \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
-            
+
               Caused by:
-                dependency \`foo_bar\` has the same normalised name as a dependency \`foo-bar\`"
+                dependency \`foo_bar\` has the same import name as a dependency \`foo-bar\`
+
+            note: import name of both dependencies is \`foo_bar\`"
