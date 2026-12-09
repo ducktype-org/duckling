@@ -51,6 +51,32 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
+      # Asks the Marketplace for the versions already published there. A version can be published
+      # only once, so a publish run stops here instead of after the build.
+      - name: Check the version against the Marketplace
+        working-directory: ${{ env.EXTENSION_DIR }}
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          id=$(node -p "const p = require('./package.json'); p.publisher + '.' + p.name")
+          version=$(node -p "require('./package.json').version")
+          published=$(curl -sS --fail-with-body --retry 3 -X POST \
+            https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery \
+            -H 'Content-Type: application/json' \
+            -H 'Accept: application/json;api-version=7.2-preview.1' \
+            -d "{\"filters\":[{\"criteria\":[{\"filterType\":7,\"value\":\"$id\"}]}],\"flags\":1}" \
+            | jq -r '.results[0].extensions[0].versions[]?.version')
+          list=${published//$'\n'/, }
+          echo "Published versions of $id: ${list:-none}"
+          if grep -qxF "$version" <<< "$published"; then
+            if [[ "$PUBLISH" == "true" ]]; then
+              echo "::error::$id $version is already on the Marketplace, bump version in package.json"
+              exit 1
+            fi
+            echo "::warning::$id $version is already on the Marketplace, it cannot be published again"
+          fi
+
       # No lock file in the extension, so `npm ci` cannot be used. The postinstall script also
       # installs the client's dependencies, which the package ships in client/node_modules.
       - name: Install dependencies
