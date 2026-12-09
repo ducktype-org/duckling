@@ -24,6 +24,8 @@
 #include <query_framework/context/context.hpp>
 #include <query_framework/query_errors.hpp>
 
+#include <cmath>
+#include <limits>
 #include <ranges>
 #include <sstream>
 #include <string>
@@ -62,6 +64,59 @@ namespace compiler::helios::coercions {
 				elements.push_back(valueSourceOf(element.ref()));
 
 			return ValueSource::nestedValueSource(expr->expression_type, std::move(elements));
+		}
+
+		/**
+		 * @brief The value of the numeric literal @p from converted into @p target, if @p from is
+		 * a numeric literal of another numeric type of the same kind and its value fits into
+		 * @p target. An integer literal only converts into an integer type, a floating-point
+		 * literal only into a floating-point type.
+		 */
+		base::Optional<numeric_value::NumericValue> narrowedLiteralValue(
+			const CRef<Expr> from, const tsh::ValueType<>& target
+		) {
+			const auto* literal = dynamic_cast<const LiteralNumericExpr*>(from.get());
+			if (literal == nullptr || target.getRefKind() != tsh::ReferenceKind::Direct)
+				return {};
+
+			const tsh::ValueType<> source = from->expression_type.getValueType();
+			if (source.getRefKind() != tsh::ReferenceKind::Direct) return {};
+
+			const tsh::Kind kind = source.getType().getKind();
+			if (kind != tsh::Kind::Integral && kind != tsh::Kind::Float) return {};
+			if (target.getType().getKind() != kind || source.getType() == target.getType())
+				return {};
+
+			// A floating-point literal is rounded to the nearest value of the narrower type, like
+			// `var x: f32 = 0.1;`. It only has to be in its range.
+			const auto as_f64 = literal->value.get<f64>();
+			if (as_f64.has_value() && usize(tsh::FloatAbstractType{ target.getType() }.getSize()) == 32) {
+				const f64 value = as_f64.value();
+				if (std::isfinite(value) && std::abs(value) > std::numeric_limits<f32>::max())
+					return {};
+				return numeric_value::NumericValue(static_cast<f32>(value));
+			}
+
+			return literal->value.castTo(target.getType());
+		}
+
+		/**
+		 * @brief The coercion of the numeric literal @p from into the numeric @p target type its
+		 * value fits into, see `narrowedLiteralValue`. Ranks as a `Numeric` conversion.
+		 */
+		base::Optional<Coercion> literalNarrowing(
+			const CRef<Expr> from, const tsh::ValueType<>& target
+		) {
+			if (not narrowedLiteralValue(from, target).has_value()) return {};
+
+			CoercionNode node{
+				.source = from->expression_type.getValueType(),
+				.target = target,
+				.steps  = {},
+				.rank   = tsh::coercions::CoercionRank::identity(),
+			};
+			node.append({ .kind = step::Numeric{}, .result = target });
+			return Coercion::successfulCoercion(from->expression_type, std::move(node));
 		}
 
 		Box<Expr> applyNode(query::Context& ctx, const CoercionNode& node, Box<Expr> from);
@@ -181,6 +236,10 @@ namespace compiler::helios::coercions {
 		Box<Expr> applyStep(
 			query::Context& ctx, const step::Numeric&, const tsh::ValueType<>& result, Box<Expr> from
 		) {
+			// A numeric literal is converted at compile time, so it stays a literal.
+			if (auto narrowed = narrowedLiteralValue(from.ref(), result))
+				return makeBox<LiteralNumericExpr>(ctx, from->origin, narrowed.value());
+
 			const auto origin = from->origin.generatedFrom();
 			return makeBox<CastExpr>(ctx, origin, std::move(from), result);
 		}
@@ -282,7 +341,13 @@ namespace compiler::helios::coercions {
 			return ValueSource::singleValueSource(tsh::coercions::consumed(from->expression_type));
 		}();
 
-		return tsh::coercions::coercionOf(ctx, source, target, mode);
+		Coercion coercion = tsh::coercions::coercionOf(ctx, source, target, mode);
+		if (coercion.isValid()) return coercion;
+
+		// A numeric literal converts into any numeric type of the same kind its value fits into,
+		// like `var a: u8 = 200;`.
+		if (auto narrowing = literalNarrowing(from, target)) return std::move(narrowing.value());
+		return coercion;
 	}
 
 	Coercion coercionToMeta(query::Context& ctx, const CRef<Expr> from) {

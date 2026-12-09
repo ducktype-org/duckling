@@ -59,22 +59,27 @@ namespace {
 		auto lhs_direct = lhs_type.toDirect();
 		auto rhs_direct = rhs_type.toDirect();
 
-		// Try to coerce both values to the rhs direct type.
-		Coercion lhs_to_rhs = coercions::coercionOf(ctx, lhs, rhs_direct);
-		Coercion rhs_to_rhs = coercions::coercionOf(ctx, rhs, rhs_direct);
+		const auto try_common_type
+			= [&](const tsh::ValueType<>& common_type
+		      ) -> base::Optional<std::tuple<tsh::ValueType<>, Coercion, Coercion>> {
+			Coercion lhs_coercion = coercions::coercionOf(ctx, lhs, common_type);
+			Coercion rhs_coercion = coercions::coercionOf(ctx, rhs, common_type);
+			if (lhs_coercion.isValid() && rhs_coercion.isValid())
+				return std::make_tuple(common_type, std::move(lhs_coercion), std::move(rhs_coercion));
+			return {};
+		};
 
-		if (lhs_to_rhs.isValid() && rhs_to_rhs.isValid())
-			return std::make_tuple(rhs_direct, std::move(lhs_to_rhs), std::move(rhs_to_rhs));
+		// A numeric literal takes the type of the other operand when its value fits into it, so
+		// `x + 1` keeps the type of `x`. Otherwise the rhs type is tried first.
+		const bool lhs_first = dynamic_cast<const LiteralNumericExpr*>(rhs.get()) != nullptr
+		                    && dynamic_cast<const LiteralNumericExpr*>(lhs.get()) == nullptr;
 
-		// Try to coerce both values to the lhs direct type.
-		Coercion lhs_to_lhs = coercions::coercionOf(ctx, lhs, lhs_direct);
-		Coercion rhs_to_lhs = coercions::coercionOf(ctx, rhs, lhs_direct);
-
-		if (lhs_to_lhs.isValid() && rhs_to_lhs.isValid())
-			return std::make_tuple(lhs_direct, std::move(lhs_to_lhs), std::move(rhs_to_lhs));
-
-		// Invalid coercion.
-		return {};
+		if (lhs_first) {
+			if (auto common = try_common_type(lhs_direct)) return common;
+			return try_common_type(rhs_direct);
+		}
+		if (auto common = try_common_type(rhs_direct)) return common;
+		return try_common_type(lhs_direct);
 	}
 
 	/**
