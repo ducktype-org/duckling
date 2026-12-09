@@ -961,7 +961,7 @@ dev-dependencies:
         err,
         make_errors_message(
             &dir,
-            ["dev dependency `a` has the same name as a dependency"]
+            ["dev dependency `a` has the same normalised name as a dependency `a`"]
         )
     );
 }

@@ -1,0 +1,22 @@
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo
+  @{duck-exe} init foo_bar
+  @{duck-exe} init foo-bar
+  @{duck-exe} -C foo add foo_bar --local ../foo_bar
+Tests:
+  duplicated-normalised-names:
+    Description: cannot add a dependency with a duplicated name
+    Cases:
+      sync:
+        test-cmd: duck -C foo add foo-bar --local ../foo-bar
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to add the dependency \`foo-bar\` to the project \`foo\` at \`$DIT_TMP_DIR/foo\`
+
+              Caused by:
+                the modified manifest would fail to parse
+            
+              Caused by:
+                dependency \`foo_bar\` has the same normalised name as a dependency \`foo-bar\`"

@@ -214,6 +214,16 @@ impl Dependency {
         self.alias.unwrap_or(self.name)
     }
 
+    /// Get the normalised effective name of this dependency.
+    pub fn normalised_effective_name(&self) -> String {
+        normalise_package_name(&self.effective_name())
+    }
+
+    /// Get the normalised name of this dependency.
+    pub fn normalised_name(&self) -> String {
+        normalise_package_name(&self.name)
+    }
+
     /// Get the name used to refer to this dependency in user-facing messages.
     ///
     /// It is equal to [`Self::effective_name`], because it is unique among the dependencies

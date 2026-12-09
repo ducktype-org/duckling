@@ -31,13 +31,15 @@ impl Dependencies {
     fn bail_if_has_duplicated_names(deps: &[Dependency]) -> QuackResult<()> {
         let mut seen_enames = HashMap::new();
         for dep in deps {
-            let kind = dep.kind();
-            let ename = dep.effective_name();
-            let maybe_overriden_kind = seen_enames.insert(ename, kind);
-            if let Some(overriden_kind) = maybe_overriden_kind {
+            let key = dep.normalised_effective_name();
+            let maybe_overriden_dep = seen_enames.insert(key, dep);
+            if let Some(overriden_dep) = maybe_overriden_dep {
                 qp_bail!(
-                    "{kind}dependency `{}` has the same name as a {overriden_kind}dependency",
-                    dep.diagnostic_name(),
+                    "{kind}dependency `{name}` has the same normalised name as a {overriden_kind}dependency `{overriden_name}`",
+                    kind = dep.kind(),
+                    name = dep.diagnostic_name(),
+                    overriden_kind = overriden_dep.kind(),
+                    overriden_name = overriden_dep.diagnostic_name(),
                 )
             }
         }

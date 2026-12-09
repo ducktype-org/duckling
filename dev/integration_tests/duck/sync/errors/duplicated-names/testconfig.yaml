@@ -1,0 +1,25 @@
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo
+  @{duck-exe} init foo_bar
+  @{duck-exe} init foo-bar
+  echo "dependencies:
+    foo-bar:
+      source:
+        path: ../foo-bar
+    foo_bar:
+      source:
+        path: ../foo_bar" >> foo/quackconfig.yaml
+Tests:
+  duplicated-normalised-names:
+    Description: cannot sync a project with malformed manifest (duplicated normalised names)
+    Cases:
+      sync:
+        test-cmd: duck -C foo sync
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to parse the user manifest at \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
+            
+              Caused by:
+                dependency \`foo_bar\` has the same normalised name as a dependency \`foo-bar\`"
