@@ -14,5 +14,5 @@ fun main() -> i64 = {
 
 	print(getI32(v1)); # -4
 	print(getI32(v2)); # panics, so nothing past this point runs
-	return 0i64;
+	return 0;
 }

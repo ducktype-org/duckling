@@ -13,5 +13,5 @@ Tests:
     Cases:
       all:
         Output:
-          String: "-1\n1099511627776\n200\n255\n-3\n6\n15\n3\n0\n10\n2\n"
+          String: "-1\n1099511627776\n200\n255\n-3\n6\n15\n3\n0\n10\n2\n9\n4\n11\n0\n12\n"
         ExitCode: 0

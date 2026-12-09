@@ -74,8 +74,8 @@ fun list_copies() -> i64 = {
 
 	# The copied references still alias the original counters.
 	c1.id = 40;
-	builtin_output_i64(ref_lst2.at(0i64).id as i64); # 40
-	builtin_output_i64(ref_lst2.at(1i64).id as i64); # 5
+	builtin_output_i64(ref_lst2.at(0).id as i64); # 40
+	builtin_output_i64(ref_lst2.at(1).id as i64); # 5
 
 	return 0;
 }

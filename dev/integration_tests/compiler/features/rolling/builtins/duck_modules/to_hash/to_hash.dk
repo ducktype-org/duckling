@@ -17,7 +17,7 @@ class Pair {
 #}
 class Custom {
 	x: i32;
-	fun toHash() -> u64 = 7u64;
+	fun toHash() -> u64 = 7;
 }
 
 class Holder {
@@ -38,13 +38,13 @@ fun main() -> i64 = {
 	print("\n");
 
 	# Scalars
-	print((1).toHash() == (1i64).toHash());
+	print((1).toHash() == (1).toHash());
 	print(" ");
 	print((1).toHash() != (2).toHash());
 	print(" ");
 	print((5u8).toHash() == (5u64).toHash());
 	print(" ");
-	print((-5i8).toHash() == (-5i64).toHash());
+	print((-5i8).toHash() == (-5).toHash());
 	print(" ");
 	print(true.toHash() != false.toHash());
 	print(" ");
@@ -69,9 +69,9 @@ fun main() -> i64 = {
 	print(cp.toHash() == cp.toHash());
 	print(" ");
 	var l: List[i32];
-	l.push(1i32);
-	l.push(2i32);
-	l.push(3i32);
+	l.push(1);
+	l.push(2);
+	l.push(3);
 	print(l.pointer.toHash() == l.pointer.toHash());
 	print(" ");
 	# Default-initialized pointers are null, which the DVM hashes without taking the pointer apart.
@@ -104,20 +104,20 @@ fun main() -> i64 = {
 
 	# Variants mix in the alternative, so equal payloads of different alternatives differ.
 	var v1: i32 | i64 = 1i32;
-	var v2: i32 | i64 = 1i64;
+	var v2: i32 | i64 = 1;
 	var v3: i32 | i64 = 1i32;
 	print(v1.toHash() != v2.toHash());
 	print(" ");
 	print(v1.toHash() == v3.toHash());
 	print(" ");
-	var o1: ?i32 = 5i32;
-	var o2: ?i32 = 5i32;
+	var o1: ?i32 = 5;
+	var o2: ?i32 = 5;
 	print(o1.toHash() == o2.toHash());
 	print("\n");
 
 	# Sequences: a slice, a static array and a list of the same elements hash equally, and so do
 	# a `str` and a `String` of the same characters.
-	var arr = [1i32, 2i32, 3i32];
+	var arr: i32[3] = [1, 2, 3];
 	let sl = builtins.slice_from_ptr_len[i32](l.pointer, l.length());
 	print(sl.toHash() == arr.toHash());
 	print(" ");

@@ -56,8 +56,8 @@ fun main() -> i64 = {
 	builtin_output_i64(x % y); # 2
 
 	# Test with unsigned
-	var u1: u64 = 100u64;
-	var u2: u64 = 30u64;
+	var u1: u64 = 100;
+	var u2: u64 = 30;
 	builtin_output_u64(u1 + u2); # 130
 	builtin_output_u64(u1 - u2); # 70
 

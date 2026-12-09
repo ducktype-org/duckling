@@ -12,11 +12,11 @@ extern ("C") {
 	# eightbyte 0 = INTEGER (i32+f32 mixed), eightbyte 1 = SSE, coerced to `{ i64, float }`.
 	class MidInner {
 		i: i32 = 0;
-		f: f32 = 0.0f32;
+		f: f32 = 0.0;
 	}
 	class Mid {
 		inner: MidInner = MidInner();
-		g: f32 = 0.0f32;
+		g: f32 = 0.0;
 	}
 
 	# Mid2 homogeneous {f64, f64, f64, f64} (32 bytes) -> x86-64: > 16 bytes, passed in
@@ -31,19 +31,19 @@ extern ("C") {
 	# Padded {{i64, i8}, i8}: `PadInner` is 9 bytes of payload rounded up to 16 (align 8), so
 	# `Pad.tail` sits at offset 16, after `inner`'s tail padding - not at offset 9.
 	class PadInner {
-		a: i64 = 0i64;
-		b: i8 = 0i8;
+		a: i64 = 0;
+		b: i8 = 0;
 	}
 	class Pad {
 		inner: PadInner = PadInner();
-		tail: i8 = 0i8;
+		tail: i8 = 0;
 	}
 
 	# Big (24 bytes) -> x86-64: memory, `byval` argument / `sret` return.
 	class Big {
-		a: i64 = 0i64;
-		b: i64 = 0i64;
-		c: i64 = 0i64;
+		a: i64 = 0;
+		b: i64 = 0;
+		c: i64 = 0;
 	}
 
 	fundecl take_small(s: Small) -> i64;
@@ -69,9 +69,9 @@ fun main() -> i64 = {
 	builtin_output_i64(take_small(Small(3, 4))); # 7
 	builtin_output_i64(take_mid(Mid(MidInner(3, 4.0f32), 5.0f32))); # 12
 	builtin_output_i64(take_mid2(Mid2(10.0, 20.0, 30.0, 40.0))); # 100
-	builtin_output_i64(take_big(Big(100i64, 200i64, 300i64))); # 600
+	builtin_output_i64(take_big(Big(100, 200, 300))); # 600
 
-	var s = make_small(1i64);
+	var s = make_small(1);
 	builtin_output_i64(s.x); # 1
 	builtin_output_i64(s.y); # 2
 
@@ -86,7 +86,7 @@ fun main() -> i64 = {
 	# access on the value: `tail` is at offset 16, so a read through the pointer that reused
 	# the unpadded offset 9 would come back as a byte of `inner`'s padding.
 	var pad: Pad;
-	pad.inner.a = 5i64;
+	pad.inner.a = 5;
 	pad.inner.b = 6i8;
 	pad.tail = 77i8;
 	let pad_p = &pad as cptr mut Pad;
@@ -96,29 +96,29 @@ fun main() -> i64 = {
 	(*pad_p).tail = 78i8;
 	builtin_output_i64(pad.tail as i64); # 78
 
-	let m = make_mid(5i64);
+	let m = make_mid(5);
 	builtin_output_i64(m.inner.i); # 5
 	builtin_output_i64(m.inner.f as i64); # 10
 	builtin_output_i64(m.g as i64); # 15
 
-	let m2 = make_mid2(7i64);
+	let m2 = make_mid2(7);
 	builtin_output_i64(m2.a as i64); # 7
 	builtin_output_i64(m2.b as i64); # 14
 	builtin_output_i64(m2.c as i64); # 21
 	builtin_output_i64(m2.d as i64); # 28
 
-	let b = make_big(7i64);
+	let b = make_big(7);
 	builtin_output_i64(b.a); # 7
 	builtin_output_i64(b.b); # 14
 	builtin_output_i64(b.c); # 21
 
 	# 0x0000ABCD: positive as i32, but -21555 once truncated to i16 (clean-zero upper bits).
-	let raw_s: i32 = 43981i32;
+	let raw_s: i32 = 43981;
 	builtin_output_i64(narrow_ints.add_shorts(raw_s as i16, 1i16)); # -21554
 
 	# 0x000000C8: -56 as i8; without signext the clang callee reads 200 and prints 201.
-	let raw_b: i32 = 200i32;
+	let raw_b: i32 = 200;
 	builtin_output_i64(narrow_ints.add_bytes(raw_b as i8, 1i8)); # -55
 
-	return 0i64;
+	return 0;
 }

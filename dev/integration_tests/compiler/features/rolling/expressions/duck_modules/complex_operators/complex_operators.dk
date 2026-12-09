@@ -27,7 +27,7 @@ fun main() = {
 	print(y);
 	print(y ** 0.9);
 
-	var z: u32 = 5u32;
+	var z: u32 = 5;
 	z += 1u32;
 	z *= 3u32;
 	z -= 11u32;

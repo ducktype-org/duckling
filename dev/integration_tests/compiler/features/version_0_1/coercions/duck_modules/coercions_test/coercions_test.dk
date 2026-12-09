@@ -21,9 +21,9 @@ fun main() -> i64 = {
 	}
 
 
-	if (0i64) {
+	if (0) {
 		builtin_output_i64(5);
 	}
 
-	return 0i64;
+	return 0;
 }

@@ -11,7 +11,7 @@ fun asReturnedValue(v: i32 | f64) -> void = match (v) {
 fun main() -> i64 = {
 	var v: i32 | f64 = 7;
 
-	print(1i64); # reached, so the panic below is the match's doing
+	print(1); # reached, so the panic below is the match's doing
 	print(asReturnedValue(v) as i32); # panics, so nothing past this point runs
-	return 0i64;
+	return 0;
 }

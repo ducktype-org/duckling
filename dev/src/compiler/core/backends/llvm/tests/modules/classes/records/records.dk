@@ -1,7 +1,7 @@
 class RecordClass {
 	a: i64 = 0;
 	b: f32 = 0.0;
-	c: i16 = 0i16;
+	c: i16 = 0;
 }
 
 class BiggerRecordClass {
@@ -31,5 +31,5 @@ fun main() -> i64 = {
 
 	builtin_output_i64(big.y.c); # 4
 
-	return 0i64;
+	return 0;
 }

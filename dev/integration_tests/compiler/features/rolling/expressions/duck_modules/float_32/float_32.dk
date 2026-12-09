@@ -1,6 +1,6 @@
 fun main() -> i64 = {
-	let a: f32 = 1.5f32;
-	let b: f32 = 2.5f32;
+	let a: f32 = 1.5;
+	let b: f32 = 2.5;
 
 	if (a + b != 4.0f32) {
 		builtin_output_i64(1);
@@ -14,7 +14,7 @@ fun main() -> i64 = {
 		builtin_output_i64(3);
 	}
 
-	let neg: f32 = -10.0f32;
+	let neg: f32 = -10.0;
 	if (neg > 0.0f32) {
 		builtin_output_i64(4);
 	}
@@ -24,5 +24,5 @@ fun main() -> i64 = {
 		builtin_output_i64(5);
 	}
 
-	return 0i64;
+	return 0;
 }

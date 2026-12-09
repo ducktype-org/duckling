@@ -175,7 +175,7 @@ fun testDeepNesting() = {
 }
 
 # ==================================== FUNCTION FIELD ====================================
-fun foo() = 1i32;
+fun foo() -> i32 = 1;
 class FunField {
 	a: i32 = foo();
 }

@@ -25,10 +25,10 @@ fun main() -> i64 = {
 
 	# Print only the "ptr()" part, without the insides, as the inside is different on DVM and LLVM.
 	var pointer_text = (&p as ptr Person).toString();
-	print(pointer_text.at(0i64).toString());
-	print(pointer_text.at(1i64).toString());
-	print(pointer_text.at(2i64).toString());
-	print(pointer_text.at(3i64).toString());
+	print(pointer_text.at(0).toString());
+	print(pointer_text.at(1).toString());
+	print(pointer_text.at(2).toString());
+	print(pointer_text.at(3).toString());
 	print(pointer_text.at(pointer_text.length() - 1).toString());
 
 	return 0;

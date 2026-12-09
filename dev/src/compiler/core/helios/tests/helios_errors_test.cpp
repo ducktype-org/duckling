@@ -196,7 +196,7 @@ private:
 
 	void testRuntimeStaticArrayType() {
 		checkForErrorOnCompileModule(
-			R"(fun main() -> i64 = { let r = i64[1i64]; return 0; })",
+			R"(fun main() -> i64 = { let r = i64[1]; return 0; })",
 			{ "Creating a static array type at runtime is not supported yet." },
 			1
 		);
@@ -204,33 +204,33 @@ private:
 
 	void testBlockExprOutsideFunctionBody() {
 		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = { if (true) return 2i64; 1i64 }) -> i64 = a;)",
+			R"(fun foo(a: i64 = { if (true) return 2; 1 }) -> i64 = a;)",
 			{ "`return` cannot jump out of a default argument." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = ({ break; 1i64 }) + 1i64) -> i64 = a;)",
+			R"(fun foo(a: i64 = ({ break; 1 }) + 1) -> i64 = a;)",
 			{ "`break` cannot jump out of a default argument." },
 			1
 		);
 		// A loop condition belongs to the loop around the loop, which is outside the argument.
 		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = { while ({ continue; true }) {} 1i64 }) -> i64 = a;)",
+			R"(fun foo(a: i64 = { while ({ continue; true }) {} 1 }) -> i64 = a;)",
 			{ "`continue` cannot jump out of a default argument." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun foo(a: i64 = { while Inner(true) { break Outer; } 1i64 }) -> i64 = a;)",
+			R"(fun foo(a: i64 = { while Inner(true) { break Outer; } 1 }) -> i64 = a;)",
 			{ "`break` cannot jump out of a default argument." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(class A { x: i64 = { continue; 1i64 }; } fun foo() = { var a: A; })",
+			R"(class A { x: i64 = { continue; 1 }; } fun foo() = { var a: A; })",
 			{ "`continue` cannot jump out of a field initializer." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(const C: i64 = { return 3i64; 1i64 }; fun foo() -> i64 = C;)",
+			R"(const C: i64 = { return 3; 1 }; fun foo() -> i64 = C;)",
 			{ "`return` cannot jump out of a const initializer." },
 			1
 		);
@@ -240,7 +240,7 @@ private:
 		// A global method has no `self`, so it cannot reach a non-global field.
 		checkForErrorOnCompileModule(
 			R"(class G {
-				   var g: u32 = 0u32;
+				   var g: u32 = 0;
 				   global fun next() -> u32 = { return g; }
 			   })",
 			{ "Symbol 'self' not found in lookup" },
@@ -248,7 +248,7 @@ private:
 		);
 		checkForErrorOnCompileModule(
 			R"(class G {
-				   var g: u32 = 0u32;
+				   var g: u32 = 0;
 				   global fun next() -> u32 = { return self.g; }
 			   })",
 			{ "Symbol 'self' not found in lookup" },
@@ -257,7 +257,7 @@ private:
 		// Nor call a non-global method without an object.
 		checkForErrorOnCompileModule(
 			R"(class G {
-				   var g: u32 = 0u32;
+				   var g: u32 = 0;
 				   fun inst() -> u32 = { return g; }
 				   global fun next() -> u32 = { return inst(); }
 			   })",
@@ -300,7 +300,7 @@ private:
 				1
 			);
 			checkForErrorOnCompileModule(
-				R"(fun a() = 'c' + 1000i64;)",
+				R"(fun a() = 'c' + 1000;)",
 				{
 					"Call failed because none of the candidates accepts the given arguments",
 					"type funptr(u8, char) -> char.",
@@ -823,7 +823,7 @@ private:
 						return x; # this is i64
 					}
 					else {
-						return 0i32; # this is i32
+						return 0.5; # this is f64
 					}
 				}
 			)",
@@ -966,7 +966,7 @@ private:
 				class B { y: i64; }
 				fun main() = {
 					let a: i64 = 3;
-					let v = if (a == 0) then A(1i64) else B(2i64);
+					let v = if (a == 0) then A(1) else B(2);
 				}
 			)",
 				{ "the `then` branch is `A` and the `else` branch is `B`." },
@@ -1124,7 +1124,7 @@ private:
 				R"(
 				fun main() -> i64 = {
 					var v: i32 | i32 = 1;
-					return 0i64;
+					return 0;
 				}
 			)",
 				{ "Variant type lists type `i32` more than once." },
@@ -1137,7 +1137,7 @@ private:
 				R"(
 				fun main() -> i64 = {
 					var v: i32 | ref i32 = 1;
-					return 0i64;
+					return 0;
 				}
 			)",
 				{ "Variant type lists type `i32` more than once." },
@@ -1183,7 +1183,7 @@ private:
 
 			// Only variants can be matched, and never through a box.
 			checkForErrorOnCompileModule(
-				"fun main(v: i64) -> i64 = { var r: i64 = match (v) { case _ = 0i64; }; return r; "
+				"fun main(v: i64) -> i64 = { var r: i64 = match (v) { case _ = 0; }; return r; "
 				"}",
 				{ "`match` on a non-variant type. Got `i64`." },
 				1
@@ -1192,7 +1192,7 @@ private:
 				base::strConcat(
 					HOLDER,
 					"fun main(v: box (Holder | f32)) -> i64 = "
-					"{ var r: i64 = match (v) { case _ = 0i64; }; return r; }"
+					"{ var r: i64 = match (v) { case _ = 0; }; return r; }"
 				),
 				{ "`match` cannot look through a box. Got `box (Holder | f32)`." },
 				1
@@ -1200,27 +1200,27 @@ private:
 
 			// A borrowing case cannot bind a box payload.
 			check_ref_match_error(
-				"match (v) { case b : box Holder = 1i64; case _ = 0i64; };",
+				"match (v) { case b : box Holder = 1; case _ = 0; };",
 				{ "This `match` only borrows its subject, so a case cannot take a `box` payload "
 			      "out of it." }
 			);
 
 			// The constraint has to name one of the alternatives.
 			check_ref_match_error(
-				"match (v) { case x : i64 = 1i64; case _ = 0i64; };",
+				"match (v) { case x : i64 = 1; case _ = 0; };",
 				{ "Failed to find the alternative of the variant for `i64" }
 			);
 
 			// Alternatives are told apart by their underlying type, so `f32` and `ref f32` name
 			// the same one.
 			check_ref_match_error(
-				"match (v) { case x : f32 = 1i64; case y : ref f32 = 2i64; case _ = 0i64; };",
+				"match (v) { case x : f32 = 1; case y : ref f32 = 2; case _ = 0; };",
 				{ "Alternative `ref f32` is matched by more than one case." }
 			);
 
 			// The subject is only borrowed, so an owning payload cannot be bound by value.
 			check_ref_match_error(
-				"match (v) { case x : Holder = 1i64; case _ = 0i64; };",
+				"match (v) { case x : Holder = 1; case _ = 0; };",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `Holder` "
 			      "out of `ref Holder`" }
 			);
@@ -1228,21 +1228,21 @@ private:
 			// Matching by value takes the variant's ownership, so it has to be given up
 			// explicitly.
 			check_owning_match_error(
-				"match (v) { case x : Holder = 1i64; case y : f32 = 0i64; };",
+				"match (v) { case x : Holder = 1; case y : f32 = 0; };",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `Holder | f32`" }
 			);
 
 			// The payload is moved out of the variant and into the case, so a case of an owning
 			// match cannot borrow it.
 			check_owning_match_error(
-				"match (move v) { case x : ref Holder = 1i64; case y : f32 = 0i64; };",
+				"match (move v) { case x : ref Holder = 1; case y : f32 = 0; };",
 				{ "Failed to find the alternative of the variant for `ref Holder`",
 			      "The type has to match exactly the variant alternative." }
 			);
 
 			// A wildcard binds nothing, so the payloads it covers would never be destroyed.
 			check_owning_match_error(
-				"match (move v) { case _ = 0i64; };",
+				"match (move v) { case _ = 0; };",
 				{ "A bare `case _` binds nothing, so the payload it covers would never be "
 			      "destroyed, "
 			      "and the alternative `Holder` it covers has a destructor." }
@@ -1251,38 +1251,36 @@ private:
 			// Every case yields the match's value, so they all have to agree on its type, and
 			// the cases together have to cover the variant.
 			check_ref_match_error(
-				"match (v) { case x : ref Holder = 1i64; case y : f32 = 1i32; };",
+				"match (v) { case x : ref Holder = true; case y : f32 = 'c'; };",
 				{ "All `match` cases have to be of the same type" }
 			);
 			check_ref_match_error(
-				"match (v) { case x : f32 = 1i64; };",
+				"match (v) { case x : f32 = 1; };",
 				{ "`match` is not exhaustive: it covers 1 of 2 alternatives" }
 			);
 
 			// A binding needs a type constraint to know which alternative it names.
 			check_ref_match_error(
-				"match (v) { case x = 0i64; };",
-				{ "Match pattern bindings without a type constraint" }
+				"match (v) { case x = 0; };", { "Match pattern bindings without a type constraint" }
 			);
 
 			// Literal patterns are not supported yet.
 			check_ref_match_error(
-				"match (v) { case 1i64 = 0i64; case _ = 1i64; };",
-				{ "Match pattern kind: Value Pattern." }
+				"match (v) { case 1 = 0; case _ = 1; };", { "Match pattern kind: Value Pattern." }
 			);
 			checkForErrorOnCompileModule(
 				R"(
 				fun main() -> i64 = {
-					var v: i32 | f32 = 1i32;
+					var v: i32 | f32 = 1;
 					var r: i64 = match (v) {
 						case x : i32 = x;
-						case _ = 1i64;
+						case _ = true;
 					};
-					return 0i64;
+					return 0;
 				}
 			)",
 				{ "All `match` cases have to be of the same type,"
-			      " but this one is `i64` while an earlier one is `i32`." },
+			      " but this one is `bool` while an earlier one is `i32`." },
 				1
 			);
 		}
@@ -1564,6 +1562,33 @@ private:
 				{ "Literal doesn't fit in the declared signed integer type." },
 				1
 			);
+
+			// A literal converts into a narrower type only when its value fits. For arithmetic
+			// made only of literals, this is the value of the whole expression.
+			checkForErrorOnCompileModule(
+				R"(var a: u8 = 300;)", { "Type `i64` cannot be converted to type `u8`." }, 1
+			);
+			checkForErrorOnCompileModule(
+				R"(var a: u8 = 0 - 1;)", { "Type `i64` cannot be converted to type `u8`." }, 1
+			);
+			checkForErrorOnCompileModule(
+				R"(const A: i32 = 1 << 40;)", { "Type `i64` cannot be converted to type `i32`." }, 1
+			);
+			checkForErrorOnCompileModule(
+				R"(var a: i32 = 2147483647 + 1;)",
+				{ "Type `i64` cannot be converted to type `i32`." },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(var a: box u8 = new 300;)",
+				{ "Type `box i64` cannot be converted to type `box u8`." },
+				1
+			);
+			checkForErrorOnCompileModule(
+				R"(fun f(c: bool, x: i32) = { if (c) { return x; } return 3000000000; })",
+				{ "no explicit return type and inconsistent return statements" },
+				1
+			);
 			checkForErrorOnCompileModule(
 				R"(
 				fun main() -> i64 = {
@@ -1684,7 +1709,7 @@ private:
 
 		// ============================ Declared places ============================
 		assignment_error(R"(fun f() = { let x: i64 = 0; x = 1; })");
-		assignment_error(R"(fun f() = { let x = 0i64; x = 1; })");
+		assignment_error(R"(fun f() = { let x = 0; x = 1; })");
 		assignment_error(R"(fun f() = { let x: i64 = 0; x += 1; })");
 		assignment_error(R"(fun f() = { let x: i64 = 0; x -= 1; })");
 		assignment_error(R"(fun f() = { const c: i64 = 1; c = 2; })");
@@ -1718,13 +1743,13 @@ private:
 			class Outer { inner: Inner = Inner(); }
 			fun f() = { let o = Outer(); o.inner.x = 1; }
 		)");
-		assignment_error(R"(fun f() = { let arr: i64[2] = [1i64, 2i64]; arr[0] = 5; })");
+		assignment_error(R"(fun f() = { let arr: i64[2] = [1, 2]; arr[0] = 5; })");
 		assignment_error(R"(fun f(let arr: i64[2]) = { arr[0] = 5; })");
 
 		// ============================ Iterators and bindings ============================
 		assignment_error(R"(
 			fun f() = {
-				let arr: i64[2] = [1i64, 2i64];
+				let arr: i64[2] = [1, 2];
 				for (let e in arr) { e = 5; }
 			}
 		)");
@@ -2150,7 +2175,7 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( fun pass(r: ref i64) -> ref i64 = r;
-			fun main() -> i64 = { let x = 1i64; let r = &pass(&x); return 0; } )",
+			fun main() -> i64 = { let x = 1; let r = &pass(&x); return 0; } )",
 			{ "Tried to reference a temporary",
 		      "The value is a `ref i64` already, so it can be passed without the `&`." },
 			1
@@ -2342,7 +2367,7 @@ private:
 				base::strConcat(CLASS_L, R"(
 				fun main() -> i64 = {
 					var a: L;
-					var t: (L, i64) = (a, 1i64);
+					var t: (L, i64) = (a, 1);
 					return 0;
 				} )"),
 				{ BY_VALUE },
@@ -2365,7 +2390,7 @@ private:
 				fun take(t: (L, i64)) -> i64 = 0;
 				fun main() -> i64 = {
 					var a: L;
-					return take((a, 1i64));
+					return take((a, 1));
 				} )"),
 				{ BY_VALUE },
 				1
@@ -2374,7 +2399,7 @@ private:
 			checkForErrorOnCompileModule(
 				base::strConcat(CLASS_L, R"(
 				fun f(r: ref L) -> i32 = {
-					var t: (L, i64) = (r, 1i64);
+					var t: (L, i64) = (r, 1);
 					return 0;
 				} )"),
 				{ OUT_OF_REF },
@@ -2384,7 +2409,7 @@ private:
 			checkForErrorOnCompileModule(
 				base::strConcat(CLASS_L, R"(
 				fun f(bl: box L) -> i32 = {
-					var t: (L, i64) = (bl, 1i64);
+					var t: (L, i64) = (bl, 1);
 					return 0;
 				} )"),
 				{ OUT_OF_BOX },
@@ -2417,7 +2442,7 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"( fun main() -> i64 = {
-					var t: (u16 | u32, i64) = (1u8, 1i64);
+					var t: (u16 | u32, i64) = (1u8, 1);
 					return 0;
 				} )",
 				{ AMBIGUOUS },
@@ -2601,7 +2626,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				const str_a = "expand \"fun foo() -> i64 = 1 + 1;\"; ";
-				const str_b = "fun foo() -> i32 = 1i32 + 1;";
+				const str_b = "fun foo() -> i32 = 1 + 1;";
 				namespace N {
 					expand str_a;
 					expand str_b;
@@ -2939,7 +2964,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var b: box i32 = new 10i32;
+					var b: box i32 = new 10;
 					var m = b as manyptr i32;
 				}
 			)",
@@ -2984,7 +3009,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var x: box i32 = new 10i32;
+					var x: box i32 = new 10;
 					var p = x as ptr i64;
 				}
 			)",
@@ -3017,7 +3042,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var b: box i32 = new 1i32;
+					var b: box i32 = new 1;
 					var b2: box i64 = b;
 				}
 			)",
@@ -3031,8 +3056,8 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var a: f64 = 7.5f64;
-					var b = a % 2.0f64;
+					var a: f64 = 7.5;
+					var b = a % 2.0;
 				}
 			)",
 			{ "Operator `%` is not supported for floating-point types yet." },
@@ -3058,25 +3083,25 @@ private:
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 % 0;)", { mod_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = -(1 / 0);)", { div_by_zero }, 1);
 
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 32i32;)", { invalid_shift }, 1);
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 64i32;)", { invalid_shift }, 1);
-			checkForErrorOnCompileModule(R"(const A: i64 = 1i64 >> 64;)", { invalid_shift }, 1);
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 >> 32i32;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = 1 << 64;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = 1 << 100;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = 1 >> 64;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = 1 >> 65;)", { invalid_shift }, 1);
 
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << (-1i32);)", { invalid_shift }, 1);
-			checkForErrorOnCompileModule(R"(const A: i64 = 10i64 >> (-5);)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = 1 << (-1);)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i64 = 10 >> (-5);)", { invalid_shift }, 1);
 		}
 
 		// ======================= Failure propagation through sub-expressions =======================
 		{
 			// Parenthesis expression.
 			checkForErrorOnCompileModule(R"(const A: i64 = (1 / 0);)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A: i32 = (1i32 << 32i32);)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = (1 << 64);)", { invalid_shift }, 1);
 
 			// Tuple element. A tuple of values is evaluated by the VM, not by the tree evaluation,
 			// so the shift follows the run-time semantics and reports no `invalid_shift` error.
 			// @TODO: #3792 Check the arithmetic operations evaluated on the compile-time DVM.
-			checkForErrorOnCompileModule(R"(const A = (1i32 << 32i32, 2);)", {}, 0, false);
+			checkForErrorOnCompileModule(R"(const A = (1 << 64, 2);)", {}, 0, false);
 			checkForErrorOnCompileModule(
 				R"(const A = (1 / 0, 2);)",
 				{ "Compile time evaluation of this expression failed", "Tried dividing by zero" },
@@ -3085,20 +3110,18 @@ private:
 
 			// Cast source expression.
 			checkForErrorOnCompileModule(R"(const A = (1 / 0) as f64;)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(
-				R"(const A = (1i32 << 32i32) as f64;)", { invalid_shift }, 1
-			);
+			checkForErrorOnCompileModule(R"(const A = (1 << 64) as f64;)", { invalid_shift }, 1);
 
 			// Static array size.
 			checkForErrorOnCompileModule(R"(const A = i64[1 / 0];)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A = i64[1i32 << 32i32];)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = i64[1 << 64];)", { invalid_shift }, 1);
 
 			// Taken ternary branch (the untaken one is never evaluated).
 			checkForErrorOnCompileModule(
 				R"(const A: i64 = if true then 1 / 0 else 2;)", { div_by_zero }, 1
 			);
 			checkForErrorOnCompileModule(
-				R"(const A: i32 = if true then 1i32 << 32i32 else 2i32;)", { invalid_shift }, 1
+				R"(const A = if true then 1 << 64 else 2;)", { invalid_shift }, 1
 			);
 		}
 
@@ -3856,8 +3879,8 @@ private:
 	void testExpressionsOutsideFunctions() {
 		checkForErrorOnCompileModule(
 			"fun f() -> i32 | f32 = 5i32;\n"
-			"match (f()) { case x: i32 = 1i64; case _ = 0i64; };\n"
-			"fun main() -> i64 = 0i64;\n",
+			"match (f()) { case x: i32 = 1; case _ = 0; };\n"
+			"fun main() -> i64 = 0;\n",
 			{ "Only declarations are allowed at module level." },
 			1
 		);

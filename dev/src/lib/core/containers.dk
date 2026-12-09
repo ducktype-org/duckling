@@ -125,19 +125,19 @@ class String {
 	mut fun reserve(required: i64) -> () = {
 		if (required > cap) {
 			var new_cap = cap;
-			if (new_cap == 0i64) new_cap = 1i64;
-			while (new_cap < required) new_cap = new_cap * 2i64;
+			if (new_cap == 0) new_cap = 1;
+			while (new_cap < required) new_cap = new_cap * 2;
 
-			if (cap == 0i64) pointer = allocation[char].many_alloc(new_cap);
+			if (cap == 0) pointer = allocation[char].many_alloc(new_cap);
 			else pointer = allocation[char].many_realloc(pointer, new_cap);
 			cap = new_cap;
 		}
 	}
 
 	mut fun append(c: char) -> ref mut String = {
-		reserve(len + 1i64);
+		reserve(len + 1);
 		pointer[len] = c;
-		len = len + 1i64;
+		len = len + 1;
 		return self;
 	}
 
@@ -166,16 +166,16 @@ class String {
 	}
 
 	mut fun prepend(c: char) -> ref mut String = {
-		reserve(len + 1i64);
+		reserve(len + 1);
 
 		# Shift right back to front, so moved characters are never clobbered.
 		var i = len;
-		while (i > 0i64) {
-			pointer[i] = pointer[i - 1i64];
-			i = i - 1i64;
+		while (i > 0) {
+			pointer[i] = pointer[i - 1];
+			i = i - 1;
 		}
 		pointer[0] = c;
-		len = len + 1i64;
+		len = len + 1;
 		return self;
 	}
 
@@ -184,7 +184,7 @@ class String {
         allocating again.
     #}
 	mut fun clear() -> () = {
-		len = 0i64;
+		len = 0;
 	}
 
 
@@ -195,12 +195,12 @@ class String {
 	}
 
 	fun at(i: i64) -> ref char = {
-		if (i < 0i64 or i >= len) panicking.panic();
+		if (i < 0 or i >= len) panicking.panic();
 		return &pointer[i];
 	}
 
 	mut fun at(i: i64) -> ref mut char = {
-		if (i < 0i64 or i >= len) panicking.panic();
+		if (i < 0 or i >= len) panicking.panic();
 		return &pointer[i];
 	}
 
@@ -233,10 +233,10 @@ class String {
     #}
 	fun ==(rhs: ref String) -> bool = {
 		if (len != rhs.len) return false;
-		var i = 0i64;
+		var i = 0;
 		while (i < len) {
 			if (pointer[i] != rhs.pointer[i]) return false;
-			i = i + 1i64;
+			i = i + 1;
 		}
 		return true;
 	}
@@ -246,10 +246,10 @@ class String {
         comes before the longer string.
     #}
 	fun <(rhs: ref String) -> bool = {
-		var i = 0i64;
+		var i = 0;
 		while (i < len and i < rhs.len) {
 			if (pointer[i] != rhs.pointer[i]) return pointer[i] < rhs.pointer[i];
-			i = i + 1i64;
+			i = i + 1;
 		}
 		return len < rhs.len;
 	}
@@ -293,15 +293,15 @@ fun stringReserve(cap: i64) -> String = {
 }
 
 fun copyCharsAt(source: manyptr char, dest: manyptr mut char, dest_offset: i64, count: i64) -> () = {
-	var i = 0i64;
+	var i = 0;
 	while (i < count) {
 		dest[dest_offset + i] = source[i];
-		i = i + 1i64;
+		i = i + 1;
 	}
 }
 
 fun copyChars(source: manyptr char, dest: manyptr mut char, count: i64) -> () = {
-	copyCharsAt(source, dest, 0i64, count);
+	copyCharsAt(source, dest, 0, count);
 }
 
 fun ++(a: String, b: String) -> String = {
@@ -319,28 +319,28 @@ fun ++(a: ref String, b: ref String) -> String = {
 }
 
 fun +:(c: char, s: String) -> String = {
-	var result = stringReserve(s.length() + 1i64);
+	var result = stringReserve(s.length() + 1);
 	result.append(c);
 	result.append(&s);
 	return result;
 }
 
 fun +:(c: char, s: ref String) -> String = {
-	var result = stringReserve(s.length() + 1i64);
+	var result = stringReserve(s.length() + 1);
 	result.append(c);
 	result.append(&s);
 	return result;
 }
 
 fun :+(s: String, c: char) -> String = {
-	var result = stringReserve(s.length() + 1i64);
+	var result = stringReserve(s.length() + 1);
 	result.append(&s);
 	result.append(c);
 	return result;
 }
 
 fun :+(s: ref String, c: char) -> String = {
-	var result = stringReserve(s.length() + 1i64);
+	var result = stringReserve(s.length() + 1);
 	result.append(&s);
 	result.append(c);
 	return result;
@@ -362,34 +362,34 @@ class List {
 	mut fun reserve(required: i64) -> () = {
 		if (required > cap) {
 			var new_cap = cap;
-			if (new_cap == 0i64) new_cap = 1i64;
-			while (new_cap < required) new_cap = new_cap * 2i64;
+			if (new_cap == 0) new_cap = 1;
+			while (new_cap < required) new_cap = new_cap * 2;
 
-			if (cap == 0i64) pointer = allocation[T].many_alloc(new_cap);
+			if (cap == 0) pointer = allocation[T].many_alloc(new_cap);
 			else pointer = allocation[T].many_realloc(pointer, new_cap);
 			cap = new_cap;
 		}
 	}
 
 	mut fun push(value: T) -> () = {
-		reserve(len + 1i64);
+		reserve(len + 1);
 		builtins.move_in[T](ptrof pointer[len], move value);
-		len = len + 1i64;
+		len = len + 1;
 	}
 
 	mut fun pop() -> T = {
-		if (len == 0i64) panicking.panic();
-		len = len - 1i64;
+		if (len == 0) panicking.panic();
+		len = len - 1;
 		return builtins.move_out[T](ptrof pointer[len]);
 	}
 
 	fun at(i: i64) -> ref T = {
-		if (i < 0i64 or i >= len) panicking.panic();
+		if (i < 0 or i >= len) panicking.panic();
 		return &pointer[i];
 	}
 
 	mut fun at(i: i64) -> ref mut T = {
-		if (i < 0i64 or i >= len) panicking.panic();
+		if (i < 0 or i >= len) panicking.panic();
 		return &pointer[i];
 	}
 
@@ -412,10 +412,10 @@ class List {
     #}
 	fun ==(rhs: ref listType[T]()) -> bool = {
 		if (len != rhs.len) return false;
-		var i = 0i64;
+		var i = 0;
 		while (i < len) {
 			if (not (pointer[i] == rhs.pointer[i])) return false;
-			i = i + 1i64;
+			i = i + 1;
 		}
 		return true;
 	}
@@ -425,11 +425,11 @@ class List {
         comes before the longer list.
     #}
 	fun <(rhs: ref listType[T]()) -> bool = {
-		var i = 0i64;
+		var i = 0;
 		while (i < len and i < rhs.len) {
 			if (pointer[i] < rhs.pointer[i]) return true;
 			if (rhs.pointer[i] < pointer[i]) return false;
-			i = i + 1i64;
+			i = i + 1;
 		}
 		return len < rhs.len;
 	}
@@ -486,12 +486,12 @@ class List {
     #}
 	mut fun clear() -> () = {
 		# Moving an element out and dropping the result on the floor runs `T`'s destructor.
-		var i = 0i64;
+		var i = 0;
 		while (i < len) {
 			builtins.move_out[T](ptrof pointer[i]);
-			i = i + 1i64;
+			i = i + 1;
 		}
-		len = 0i64;
+		len = 0;
 	}
 
 	#{
@@ -502,17 +502,17 @@ class List {
 		var result: listType[T]();
 		result.reserve(other.length());
 
-		var i = 0i64;
+		var i = 0;
 		while (i < other.length()) {
 			result.push(copyof other.pointer[i]);
-			i = i + 1i64;
+			i = i + 1;
 		}
 		return result;
 	}
 
 	List.destroy() = {
 		clear();
-		if (cap > 0i64) allocation[T].many_free(pointer);
+		if (cap > 0) allocation[T].many_free(pointer);
 	}
 }
 

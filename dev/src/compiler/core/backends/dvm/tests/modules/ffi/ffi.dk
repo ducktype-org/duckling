@@ -54,7 +54,7 @@ fun cPointerProjectionsTest() = {
 	var v: Vec;
 	let p = &v as cptr mut Vec;
 
-	(*p).tag = 7i64;
+	(*p).tag = 7;
 	(*p).nums[2] = 33;
 	(*p).inner.b = 9;
 
@@ -89,7 +89,7 @@ fun cPointerProjectionsTest() = {
 # The same `cptr`s handed to C, which writes through them.
 fun cPointerToCTest() = {
 	var src: Vec;
-	src.tag = 100i64;
+	src.tag = 100;
 	src.nums[0] = 1;
 	src.nums[1] = 2;
 	src.nums[2] = 3;
@@ -118,7 +118,7 @@ fun cPointerToCTest() = {
 # reinterpreted, the way a C cast would.
 fun cPointerRepointingTest() = {
 	var v: Vec;
-	v.tag = 5i64;
+	v.tag = 5;
 
 	# `ptr Vec` -> `cptr i64`: the address of `v`, read as its first field.
 	let vp = &v as ptr mut Vec;
@@ -128,7 +128,7 @@ fun cPointerRepointingTest() = {
 	# `manyptr i32` -> `cptr Inner`: a many-pointer is a dynamic table handle, so it first has
 	# to become the address of element 0, and only then change pointee. `Inner` is two i32s,
 	# so it reads the first two elements of the table.
-	var table = dvm_alloc_arr[i32](2i64);
+	var table = dvm_alloc_arr[i32](2);
 	table[0] = 6i32;
 	table[1] = 7i32;
 

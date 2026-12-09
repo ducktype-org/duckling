@@ -14,7 +14,7 @@ fun big_example(xyz: i64) -> i64 = {
 	# @TODO: #1498 uncomment this test
 	# let x: i8  = 0i8;
 
-	let y: i16 = 1i16;
+	let y: i16 = 1;
 	let z: i32 = 2;
 
 	# if (xyz > 0) {
