@@ -14,13 +14,21 @@
 #include <base/types/ints.hpp>
 
 #include <query_framework/entry/query_entry_point.hpp>
+#include <query_framework/internal/context_access.hpp>
+#include <query_framework/internal/query_graph/node_making.hpp>
+#include <query_framework/internal/query_graph/query_graph.hpp>
+#include <query_framework/internal/query_graph/query_state.hpp>
 #include <query_framework/query_int.hpp>
 #include <query_framework/query_result.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 #include <query_framework/utils/simple_keys.hpp>
 #include <tester/tester.hpp>
 
+#include <algorithm>
+#include <array>
 #include <barrier>
+#include <functional>
+#include <vector>
 
 std::atomic<u64> current_cycle_id{ 0 };
 constexpr u64    WORKER_COUNT = 3;
@@ -149,7 +157,33 @@ private:
 			assertTrue(result.hasFailed(), "Cycle was not detected");
 		}
 
-		return;
+		assertCycleIsAStar(cycle_id);
+	}
+
+	/**
+	 * @brief However many workers detected the cycle, it ends up as one star: the smallest node
+	 * has no dependencies (the cycle has none outside of it) and the other two depend only on it.
+	 */
+	void assertCycleIsAStar(u64 cycle_id) {
+		using query::internal::NodeID;
+		const std::array<NodeID, 3> members{
+			query::internal::makeNodeID<Cycle1>(query::U64Key{ cycle_id }),
+			query::internal::makeNodeID<Cycle2>(query::U64Key{ cycle_id }),
+			query::internal::makeNodeID<Cycle3>(query::U64Key{ cycle_id }),
+		};
+		const NodeID center = *std::ranges::min_element(members, std::less<>{});
+
+		const auto& graph = query::internal::ContextAccess::getState()->getGraph();
+		for (const auto& member: members) {
+			const auto& deps = graph.getDirectDependencies(member);
+			if (member == center)
+				assertTrue(deps.empty(), "The center of the cycle should have no dependencies");
+			else
+				assertTrue(
+					deps == std::vector<NodeID>{ center },
+					"A node of the cycle should depend only on its center"
+				);
+		}
 	}
 
 	void cycleDetectionTest() {

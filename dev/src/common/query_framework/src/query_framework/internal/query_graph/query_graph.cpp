@@ -16,13 +16,17 @@
 
 #include <query_framework/module_flags/module_flags.hpp>
 
+#include <algorithm>
 #include <cstring>
+#include <functional>
 #include <iomanip>
 #include <ostream>
 #include <queue>
 #include <ranges>
 #include <set>
+#include <span>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace query::internal {
@@ -51,6 +55,62 @@ namespace query::internal {
 		auto children_data = node_deps->atMaybe(from).value();
 		auto children      = children_data->getHolder();
 		children->push_back(to);
+	}
+
+	void QueryGraph::collapseCycle(std::span<const NodeID> cycle) {
+		CORE_ASSERT(!cycle.empty(), "A query cycle has at least one node");
+
+		const NodeID                     center = *std::ranges::min_element(cycle, std::less<>{});
+		const std::unordered_set<NodeID> members(cycle.begin(), cycle.end());
+		const bool                       track_reverse_graph = getTrackReverseGraph();
+
+		// Dependencies of the whole cycle that are not on it, without duplicates.
+		std::vector<NodeID>        external_deps;
+		std::unordered_set<NodeID> seen_external_deps;
+
+		for (const auto& member: members) {
+			auto children_data = node_deps->atMaybe(member);
+			CORE_ASSERT(children_data.has_value(), "A node of a query cycle is not in the graph");
+
+			std::vector<NodeID> old_children;
+			{
+				auto children = children_data.value()->getHolder();
+				old_children  = std::exchange(*children, {});
+				if (member != center) children->push_back(center);
+			}
+
+			for (const auto& dep: old_children)
+				if (!members.contains(dep) && seen_external_deps.insert(dep).second)
+					external_deps.push_back(dep);
+
+			if (track_reverse_graph) {
+				for (const auto& dep: old_children) {
+					node_reverse_deps->maybeCallOn(dep, [member](Ref<std::vector<NodeID>> parents) {
+						std::erase(*parents, member);
+					});
+				}
+				if (member != center) {
+					node_reverse_deps->maybePutAndUpdate(
+						center,
+						std::vector<NodeID>{},
+						[member](Ref<std::vector<NodeID>> parents) { parents->push_back(member); }
+					);
+				}
+			}
+		}
+
+		if (track_reverse_graph) {
+			for (const auto& dep: external_deps) {
+				node_reverse_deps->maybePutAndUpdate(
+					dep,
+					std::vector<NodeID>{},
+					[center](Ref<std::vector<NodeID>> parents) { parents->push_back(center); }
+				);
+			}
+		}
+
+		auto center_children = node_deps->atMaybe(center).value()->getHolder();
+		*center_children     = std::move(external_deps);
 	}
 
 	std::vector<NodeID> QueryGraph::getNodeDeps(internal::NodeID node_id) const {

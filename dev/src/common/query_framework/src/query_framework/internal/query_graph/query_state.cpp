@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <mutex>
+#include <span>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -150,6 +151,17 @@ namespace query::internal {
 
 	void QueryState::addDependency(NodeID from, NodeID to) {
 		if (query::enable_query_graph) query_graph.addDependency(from, to);
+	}
+
+	void QueryState::collapseCycle(std::span<const NodeID> cycle) {
+		if (!query::enable_query_graph) return;
+
+		// Two workers may detect the same cycle at the same time; the second rewrite then changes
+		// nothing, but the two must not interleave.
+		static std::mutex collapse_cycle_mutex;
+		std::scoped_lock  lock(collapse_cycle_mutex);
+
+		query_graph.collapseCycle(cycle);
 	}
 
 	base::Optional<CRef<QueryGraph>> QueryState::getPreviousGraph() const {

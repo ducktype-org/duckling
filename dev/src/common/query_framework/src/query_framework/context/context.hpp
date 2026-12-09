@@ -25,6 +25,7 @@
 #include <query_framework/query_errors.hpp>
 
 #include <atomic>
+#include <vector>
 
 namespace query {
 
@@ -139,6 +140,16 @@ namespace query {
 							// implementations can react to that if needed.
 							node_info.node_context_ref->is_cyclic_node = true;
 						}
+
+						// Keep the query graph acyclic. The dependencies of the nodes on the cycle
+						// are final at this point: every one of them is waiting on the next one
+						// and will only rethrow the cycle exception, without querying anything
+						// else.
+						std::vector<internal::NodeID> cycle_node_ids;
+						cycle_node_ids.reserve(maybe_cycle.value().cycle_nodes.size());
+						for (const auto& node_info: maybe_cycle.value().cycle_nodes)
+							cycle_node_ids.push_back(node_info.node_id);
+						main_query_state.collapseCycle(cycle_node_ids);
 
 						// Log cyclic diagnostic with cycle information.
 						// @TODO: #2615 move and improve this diagnostic.

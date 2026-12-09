@@ -19,6 +19,7 @@
 #include <base/pointers/ref.hpp>
 
 #include <ostream>
+#include <span>
 #include <type_traits>
 #include <vector>
 
@@ -222,6 +223,22 @@ namespace query::internal {
 		 * Note that @p to does not need to be in the graph at the moment of calling this function.
 		 */
 		void addDependency(internal::NodeID from, internal::NodeID to);
+
+		/**
+		 * @brief Rewrites the dependencies of the query cycle @p cycle into a star, so the graph
+		 * stays acyclic.
+		 *
+		 * The smallest node of the cycle, the center, gets every dependency of the cycle that is
+		 * not on the cycle, and every other node of the cycle gets the center as its only
+		 * dependency. Every node of the cycle can then still reach exactly the nodes outside of the
+		 * cycle it could reach before, so it gets the same color in the red-green sweep, and the
+		 * edges from outside into the cycle are kept. Calling it again for the same cycle changes
+		 * nothing.
+		 *
+		 * @param cycle All nodes of the cycle. Each of them has to be in the graph, and no
+		 * dependency may be added to them during the call.
+		 */
+		void collapseCycle(std::span<const NodeID> cycle);
 
 		/**
 		 * Returns all dependencies of a @p node_id.
