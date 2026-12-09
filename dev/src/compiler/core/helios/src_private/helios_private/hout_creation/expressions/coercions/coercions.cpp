@@ -7,7 +7,9 @@
 #include "coercions.hpp"
 
 #include <ctv/numeric_value.hpp>
+#include <helios/attributes/builtins.hpp>
 #include <helios/hout/elements/expr.hpp>
+#include <helios/symbols/lang_primitives.hpp>
 #include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/tsh/coercions/coercion_node.hpp>
 #include <helios/tsh/coercions/passing.hpp>
@@ -67,16 +69,167 @@ namespace compiler::helios::coercions {
 		}
 
 		/**
-		 * @brief The value of the numeric literal @p from converted into @p target, if @p from is
-		 * a numeric literal of another numeric type of the same kind and its value fits into
-		 * @p target. An integer literal only converts into an integer type, a floating-point
-		 * literal only into a floating-point type.
+		 * @brief The exact value of @p left @p operation @p right, or nothing when it overflows
+		 * `i64` or is not defined (division by zero, a shift by a negative or too big amount).
+		 */
+		base::Optional<i64> evaluateIntegerOperation(BuiltinBinary operation, i64 left, i64 right) {
+			using enum BuiltinBinary;
+			i64 result = 0;
+			switch (operation) {
+			case IntegerAdd:
+				if (__builtin_add_overflow(left, right, &result)) return {};
+				return result;
+			case IntegerSub:
+				if (__builtin_sub_overflow(left, right, &result)) return {};
+				return result;
+			case IntegerMul:
+				if (__builtin_mul_overflow(left, right, &result)) return {};
+				return result;
+			case IntegerDiv:
+			case IntegerMod:
+				if (right == 0 || (left == std::numeric_limits<i64>::min() && right == -1))
+					return {};
+				return operation == IntegerDiv ? left / right : left % right;
+			case IntegerBitAnd:
+				return left & right;
+			case IntegerBitOr:
+				return left | right;
+			case IntegerBitXor:
+				return left ^ right;
+			case IntegerShl:
+				if (right < 0 || right >= 63) return {};
+				if (__builtin_mul_overflow(left, i64{ 1 } << right, &result)) return {};
+				return result;
+			case IntegerShr:
+				if (right < 0 || right >= 64) return {};
+				return left >> right;
+			default:
+				return {};
+			}
+		}
+
+		/**
+		 * @brief The value of @p left @p operation @p right, or nothing when @p operation is not
+		 * an arithmetic operation on floating-point numbers.
+		 */
+		base::Optional<f64> evaluateFloatOperation(BuiltinBinary operation, f64 left, f64 right) {
+			using enum BuiltinBinary;
+			switch (operation) {
+			case FloatAdd:
+				return left + right;
+			case FloatSub:
+				return left - right;
+			case FloatMul:
+				return left * right;
+			case FloatDiv:
+				return left / right;
+			case FloatMod:
+				return std::fmod(left, right);
+			default:
+				return {};
+			}
+		}
+
+		/**
+		 * @brief Whether @p expr is a direct `i64` or `f64`, the type of an unsuffixed literal.
+		 */
+		bool hasDefaultLiteralType(const Expr& expr) {
+			const tsh::ValueType<> type = expr.expression_type.getValueType();
+			if (type.getRefKind() != tsh::ReferenceKind::Direct) return false;
+			if (type.getType().getKind() == tsh::Kind::Float)
+				return usize(tsh::FloatAbstractType{ type.getType() }.getSize()) == 64;
+			if (type.getType().getKind() != tsh::Kind::Integral) return false;
+
+			const tsh::IntegralAbstractType integral{ type.getType() };
+			return usize(integral.getSize()) == 64
+			    && integral.getSignedness() == tsh::IntegralAbstractType::Signedness::Signed;
+		}
+
+		/**
+		 * @brief The exact value of a numeric literal expression (see `isNumericLiteralExpr`): an
+		 * `i64` for integers, an `f64` for floating-point numbers. Nothing when @p expr is not
+		 * such an expression, or when an integer does not fit into `i64` at some point of the
+		 * evaluation.
+		 */
+		base::Optional<numeric_value::NumericValue> literalExprValue(const Expr& expr) {
+			using numeric_value::NumericValue;
+
+			if (const auto* literal = dynamic_cast<const LiteralNumericExpr*>(&expr)) {
+				if (not literal->value.isIntegral()) {
+					auto value = literal->value.coerceTo<f64>();
+					if (not value.has_value()) return {};
+					return NumericValue(value.value());
+				}
+				auto value = literal->value.coerceTo<i64>();
+				if (not value.has_value()) return {};
+				return NumericValue(value.value());
+			}
+
+			// The operations are evaluated in `i64` / `f64`, so they give the value the program
+			// computes only when this is the type of the expression.
+			if (not hasDefaultLiteralType(expr)) return {};
+
+			if (const auto* unary = dynamic_cast<const UnaryOperatorExpr*>(&expr)) {
+				auto value = literalExprValue(*unary->expr);
+				if (not value.has_value()) return {};
+				const auto integer  = value->template get<i64>();
+				const auto floating = value->template get<f64>();
+
+				switch (unary->operation) {
+				case BuiltinUnary::IntegerNegation:
+					if (not integer.has_value()
+					    || integer.value() == std::numeric_limits<i64>::min())
+						return {};
+					return NumericValue(-integer.value());
+				case BuiltinUnary::IntegerBitNot:
+					if (not integer.has_value()) return {};
+					return NumericValue(~integer.value());
+				case BuiltinUnary::FloatNegation:
+					if (not floating.has_value()) return {};
+					return NumericValue(-floating.value());
+				default:
+					return {};
+				}
+			}
+
+			if (const auto* binary = dynamic_cast<const BinaryOperatorExpr*>(&expr)) {
+				auto left  = literalExprValue(*binary->lhs);
+				auto right = literalExprValue(*binary->rhs);
+				if (not left.has_value() || not right.has_value()) return {};
+
+				if (left->isIntegral() && right->isIntegral()) {
+					auto result = evaluateIntegerOperation(
+						binary->operation,
+						left->template get<i64>().value(),
+						right->template get<i64>().value()
+					);
+					if (not result.has_value()) return {};
+					return NumericValue(result.value());
+				}
+				if (left->isIntegral() || right->isIntegral()) return {};
+
+				auto result = evaluateFloatOperation(
+					binary->operation,
+					left->template get<f64>().value(),
+					right->template get<f64>().value()
+				);
+				if (not result.has_value()) return {};
+				return NumericValue(result.value());
+			}
+
+			return {};
+		}
+
+		/**
+		 * @brief The value of the numeric literal expression @p from (see `isNumericLiteralExpr`)
+		 * converted into @p target, if @p target is another numeric type of the same kind and the
+		 * value fits into it. An integer only converts into an integer type, a floating-point
+		 * number only into a floating-point type.
 		 */
 		base::Optional<numeric_value::NumericValue> narrowedLiteralValue(
 			const CRef<Expr> from, const tsh::ValueType<>& target
 		) {
-			const auto* literal = dynamic_cast<const LiteralNumericExpr*>(from.get());
-			if (literal == nullptr || target.getRefKind() != tsh::ReferenceKind::Direct) return {};
+			if (target.getRefKind() != tsh::ReferenceKind::Direct) return {};
 
 			const tsh::ValueType<> source = from->expression_type.getValueType();
 			if (source.getRefKind() != tsh::ReferenceKind::Direct) return {};
@@ -86,18 +239,43 @@ namespace compiler::helios::coercions {
 			if (target.getType().getKind() != kind || source.getType() == target.getType())
 				return {};
 
-			// A floating-point literal is rounded to the nearest value of the narrower type, like
+			const auto value = literalExprValue(*from);
+			if (not value.has_value()) return {};
+
+			// A floating-point number is rounded to the nearest value of the narrower type, like
 			// `var x: f32 = 0.1;`. It only has to be in its range.
-			const auto as_f64 = literal->value.get<f64>();
+			const auto as_f64 = value->template get<f64>();
 			if (as_f64.has_value()
 			    && usize(tsh::FloatAbstractType{ target.getType() }.getSize()) == 32) {
-				const f64 value = as_f64.value();
-				if (std::isfinite(value) && std::abs(value) > std::numeric_limits<f32>::max())
+				if (std::isfinite(as_f64.value())
+				    && std::abs(as_f64.value()) > std::numeric_limits<f32>::max())
 					return {};
-				return numeric_value::NumericValue(static_cast<f32>(value));
+				return numeric_value::NumericValue(static_cast<f32>(as_f64.value()));
 			}
 
-			return literal->value.castTo(target.getType());
+			return value->castTo(target.getType());
+		}
+
+		/**
+		 * @brief The value put into the box by @p from, when @p from is `new <value>`, i.e. a
+		 * `boxAlloc` call cast to a `box` (see `makeBoxAllocCall`) of a numeric literal expression.
+		 */
+		const Expr* newOfLiteralExpr(query::Context& ctx, const Expr& from) {
+			const auto* cast = dynamic_cast<const CastExpr*>(&from);
+			if (cast == nullptr || cast->target_type.getRefKind() != tsh::ReferenceKind::Box)
+				return nullptr;
+
+			const auto* call = dynamic_cast<const CallExpr*>(cast->source_expr.get());
+			if (call == nullptr || call->arguments.size() != 1) return nullptr;
+
+			const auto* callee = dynamic_cast<const IdentifierExpr*>(call->callee.get());
+			const Expr& value  = *call->arguments.front();
+			if (callee == nullptr || not isNumericLiteralExpr(value)) return nullptr;
+
+			const SymID alloc = bakeLanguagePrimitiveWithTypes(
+				ctx, LanguagePrimitive::BoxAlloc, { value.expression_type.getValueType().toDirect() }
+			);
+			return callee->symbol == alloc ? &value : nullptr;
 		}
 
 		/**
@@ -118,6 +296,17 @@ namespace compiler::helios::coercions {
 			};
 
 			if (narrowedLiteralValue(from, target).has_value()) {
+				node.append({ .kind = step::Numeric{}, .result = target });
+				return Coercion::successfulCoercion(from->expression_type, std::move(node));
+			}
+
+			// `new <literal>` is boxed as the narrower type, like `var b: box i32 = new 42;`.
+			if (target.getRefKind() == tsh::ReferenceKind::Box) {
+				const Expr* value = newOfLiteralExpr(ctx, *from);
+				if (value == nullptr
+				    || not narrowedLiteralValue(CRef<Expr>(value), target.toDirect()).has_value())
+					return {};
+
 				node.append({ .kind = step::Numeric{}, .result = target });
 				return Coercion::successfulCoercion(from->expression_type, std::move(node));
 			}
@@ -303,9 +492,22 @@ namespace compiler::helios::coercions {
 		Box<Expr> applyStep(
 			query::Context& ctx, const step::Numeric&, const tsh::ValueType<>& result, Box<Expr> from
 		) {
-			// A numeric literal is converted at compile time, so it stays a literal.
+			// A numeric literal expression is converted at compile time, so it becomes a literal.
 			if (auto narrowed = narrowedLiteralValue(from.ref(), result))
 				return makeBox<LiteralNumericExpr>(ctx, from->origin, narrowed.value());
+
+			// `new <literal>` into a narrower box, see `literalNarrowing`.
+			if (result.getRefKind() == tsh::ReferenceKind::Box) {
+				const Expr* value = newOfLiteralExpr(ctx, *from);
+				CORE_ASSERT(value != nullptr, "Only `new <literal>` is converted into a box.");
+				auto narrowed = narrowedLiteralValue(CRef<Expr>(value), result.toDirect());
+				CORE_ASSERT(narrowed.has_value(), "The boxed literal fits into the narrower type.");
+				return makeBoxAllocCall(
+					ctx,
+					from->origin,
+					makeBox<LiteralNumericExpr>(ctx, value->origin, narrowed.value())
+				);
+			}
 
 			const auto origin = from->origin.generatedFrom();
 			return makeBox<CastExpr>(ctx, origin, std::move(from), result);
@@ -408,6 +610,47 @@ namespace compiler::helios::coercions {
 			for (const CoercionStep& coercion_step: node.steps)
 				from = applyStep(ctx, coercion_step, std::move(from));
 			return from;
+		}
+	}
+
+	bool isNumericLiteralExpr(const code::Expr& expr) {
+		using code::BuiltinBinary;
+		using code::BuiltinUnary;
+
+		if (dynamic_cast<const code::LiteralNumericExpr*>(&expr) != nullptr) return true;
+
+		if (const auto* unary = dynamic_cast<const code::UnaryOperatorExpr*>(&expr)) {
+			switch (unary->operation) {
+			case BuiltinUnary::IntegerNegation:
+			case BuiltinUnary::FloatNegation:
+			case BuiltinUnary::IntegerBitNot:
+				return isNumericLiteralExpr(*unary->expr);
+			default:
+				return false;
+			}
+		}
+
+		const auto* binary = dynamic_cast<const code::BinaryOperatorExpr*>(&expr);
+		if (binary == nullptr) return false;
+		switch (binary->operation) {
+		case BuiltinBinary::IntegerAdd:
+		case BuiltinBinary::IntegerSub:
+		case BuiltinBinary::IntegerMul:
+		case BuiltinBinary::IntegerDiv:
+		case BuiltinBinary::IntegerMod:
+		case BuiltinBinary::IntegerBitAnd:
+		case BuiltinBinary::IntegerBitOr:
+		case BuiltinBinary::IntegerBitXor:
+		case BuiltinBinary::IntegerShl:
+		case BuiltinBinary::IntegerShr:
+		case BuiltinBinary::FloatAdd:
+		case BuiltinBinary::FloatSub:
+		case BuiltinBinary::FloatMul:
+		case BuiltinBinary::FloatDiv:
+		case BuiltinBinary::FloatMod:
+			return isNumericLiteralExpr(*binary->lhs) && isNumericLiteralExpr(*binary->rhs);
+		default:
+			return false;
 		}
 	}
 

@@ -237,6 +237,7 @@ namespace compiler::helios::desugaring {
 		// because the type the cases agree on is only known once all of them are in.
 		std::vector<LoweredCase>            lowered_cases;
 		base::Optional<tsh::ValueType<>>    common_type;
+		base::Optional<tsh::ValueType<>>    literal_type;
 		std::vector<bool>                   covered(subject.num_alternatives, false);
 		bool                                has_wildcard = false;
 		base::Optional<dia::StablePosition> wildcard_position;
@@ -363,8 +364,11 @@ namespace compiler::helios::desugaring {
 			// common-type inference, so anything else is an error the user has to resolve.
 			// A case that never produces a value is an exception: it carries no type of its own,
 			// so it is left out of the vote and coerced to whatever the others settle on.
+			// So is a numeric literal, which converts into the type of the others when it fits.
 			const auto result_type = result->expression_type.getValueType();
-			if (result_type.getType().getKind() != tsh::Kind::Void) {
+			if (coercions::isNumericLiteralExpr(*result)) {
+				if (!literal_type.has_value()) literal_type = result_type;
+			} else if (result_type.getType().getKind() != tsh::Kind::Void) {
 				if (!common_type.has_value()) common_type = result_type;
 				if (common_type.value() != result_type) {
 					logError(
@@ -409,12 +413,15 @@ namespace compiler::helios::desugaring {
 			return query::Failed();
 		}
 
-		// Every case returns void, so the match itself never produces a value either.
+		// When only numeric literals produce a value, the first one decides the type of the match.
+		// When every case returns void, the match itself never produces a value either.
+		if (common_type.empty()) common_type = literal_type;
 		if (common_type.empty()) common_type = tsh::ValueType<>::direct(tsh::getVoidType());
 
 		// The cases that never produce a value (`void`) are coerced to the type the others
 		// agreed on. Type `void` is uninhabited, so the coercion only reconciles the types:
-		// it lowers to nothing at all, and control never reaches it.
+		// it lowers to nothing at all, and control never reaches it. A numeric literal is
+		// converted at compile time, and it is an error when its value does not fit.
 		std::vector<code::MatchExpr::Case> cases;
 		cases.reserve(lowered_cases.size());
 		for (auto& lowered: lowered_cases) {
@@ -423,7 +430,7 @@ namespace compiler::helios::desugaring {
 				auto coerced = coercions::coerceFromBox(
 					ctx, std::move(result), common_type.value(), lowered.position
 				);
-				CORE_ASSERT(coerced.hasValue(), "Coercion from void should always succeed.");
+				if (coerced.hasFailed()) return query::Failed();
 				result = std::move(coerced).valueOrThrow();
 			}
 

@@ -33,6 +33,7 @@
 #include <helios_private/errors/dia_interactive_elements.hpp>
 #include <helios_private/errors/errors.hpp>
 #include <helios_private/hout_creation/definition_generation/class_constructors.hpp>
+#include <helios_private/hout_creation/expressions/coercions/coercions.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/hout_creation/hout_stmt_compilation.hpp>
 #include <helios_private/pst_layer/stmts_from_aggregate.hpp>
@@ -52,8 +53,10 @@
 #include <query_framework/standard_query/query_impl.hpp>
 
 #include <algorithm>
+#include <iterator>
 #include <set>
 #include <utility>
+#include <vector>
 
 namespace compiler::helios {
 	namespace {
@@ -157,6 +160,12 @@ namespace compiler::helios {
 			std::set<tsh::ValueType<>> out;
 
 			/**
+			 * @brief The returned numeric literal expressions (like `return 0;`). They take the
+			 * type of the other returns when their value fits into it.
+			 */
+			std::vector<CRef<code::Expr>> literals;
+
+			/**
 			 * @brief Whether every path through the function body ends in a `return`, i.e.
 			 * whether the body cannot fall off its end and return implicitly.
 			 */
@@ -172,6 +181,13 @@ namespace compiler::helios {
 			template<class T>
 			void output(T&& value) {
 				this->out.emplace(std::forward<T>(value));
+			}
+
+			void outputReturned(const code::Expr& expr) {
+				if (coercions::isNumericLiteralExpr(expr))
+					literals.emplace_back(&expr);
+				else
+					output(expr.expression_type.getValueType());
 			}
 
 			template<class Stmts>
@@ -203,7 +219,7 @@ namespace compiler::helios {
 						)
 						                ->valueOrThrow()
 						                .ref();
-						output(expr->expression_type.getValueType());
+						outputReturned(*expr);
 
 						// The body expression is the returned value, so there is no way around it.
 						body_always_returns = true;
@@ -236,7 +252,7 @@ namespace compiler::helios {
 					auto expr = ctx.query<QueryHoutOfExpr>(val.value().unlock(ctx)->getExpr())
 					                ->valueOrThrow()
 					                .ref();
-					output(expr->expression_type.getValueType());
+					outputReturned(*expr);
 				} else {
 					// "void" return should actually deduce to unit type:
 					output(tsh::ValueType<>::direct(tsh::getUnitType()));
@@ -276,6 +292,23 @@ namespace compiler::helios {
 			ReturnTypeCollector return_collector(ctx, key, true);
 			auto                fun = stmt(ctx, key).value();
 			fun->acceptVisitor(return_collector);
+
+			// A returned numeric literal takes the type of the other returns when there is exactly
+			// one such type and the literal fits into it, like `return 0;` next to a returned
+			// `i32`. Otherwise it votes with its own type.
+			std::vector<tsh::ValueType<>> non_void;
+			std::ranges::copy_if(return_collector.out, std::back_inserter(non_void), [](auto& type) {
+				return !isVoid(type);
+			});
+			const auto single_type = non_void.size() == 1
+			                           ? base::Optional<tsh::ValueType<>>(non_void.front())
+			                           : base::Optional<tsh::ValueType<>>();
+			for (const auto& literal: return_collector.literals) {
+				if (single_type.has_value()
+				    && coercions::coercionOf(ctx, literal, single_type.value()).isValid())
+					continue;
+				return_collector.output(literal->expression_type.getValueType());
+			}
 
 			// First, we check if the function never returns, i.e. it always returns `void`
 			// and there is no path to the end of the function's body.

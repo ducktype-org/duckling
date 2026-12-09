@@ -74,9 +74,8 @@ namespace {
 		// A numeric literal takes the type of the other operand when its value fits into it, so
 		// `x + 1` keeps the type of `x` and `5i32 + 1` stays `i32`. Otherwise the rhs type is
 		// tried first.
-		const auto is_literal = [](const CRef<Expr>& expr) {
-			return dynamic_cast<const LiteralNumericExpr*>(expr.get()) != nullptr;
-		};
+		const auto is_literal
+			= [](const CRef<Expr>& expr) { return coercions::isNumericLiteralExpr(*expr); };
 		const auto has_default_literal_type = [&](const tsh::ValueType<>& type) {
 			return type
 			        == tsh::ValueType<>::direct(

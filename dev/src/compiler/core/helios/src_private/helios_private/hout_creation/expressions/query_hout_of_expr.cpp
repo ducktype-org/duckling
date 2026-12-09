@@ -903,8 +903,7 @@ namespace compiler::helios::code {
 				// A numeric literal branch takes the type of the other branch when its value fits
 				// into it, like `if c then x else 0` with `x: i32`.
 				const auto adopt_type = [&](Box<Expr>& literal, const tsh::ValueType<>& type) {
-					if (dynamic_cast<const LiteralNumericExpr*>(literal.get()) == nullptr)
-						return false;
+					if (not coercions::isNumericLiteralExpr(*literal)) return false;
 					const coercions::Coercion coercion
 						= coercions::coercionOf(ctx, literal.ref(), type);
 					if (not coercion.isValid()) return false;
