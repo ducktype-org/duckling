@@ -7,6 +7,12 @@ PreCase: |+
   @{duck-exe} -C dep2 init dep
   @{duck-exe} -C root add dep --local ../dep1/dep --alias dep1
   @{duck-exe} -C root add dep --local ../dep2/dep --alias dep2
+  echo "fun value() -> i64 = 10;" > dep1/dep/src/src.dk
+  echo "fun value() -> i64 = 20;" > dep2/dep/src/src.dk
+  echo "import dep1;
+  import dep2;
+
+  fun main() -> i64 = dep1.value() + dep2.value();" > root/src/src.dk
 
 Tests:
   package-names:
