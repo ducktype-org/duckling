@@ -51,8 +51,8 @@ fun localsTest() -> () = {
 	runtime.dvm.builtin_output_i64(r_a); # -30
 
 	# ===== Function passing ===== 
-	var d = 111;
-	var e = 222;
+	var d: i32 = 111;
+	var e: i32 = 222;
 	valueSwap(&d, &e);
 	runtime.dvm.builtin_output_i64(d); # 222
 	runtime.dvm.builtin_output_i64(e); # 111
@@ -61,8 +61,8 @@ fun localsTest() -> () = {
 	runtime.dvm.builtin_output_i64(f); # 222
 
 	# ===== Ref To Ref ===== 
-	var g = 300;
-	var h = 400;
+	var g: i32 = 300;
+	var h: i32 = 400;
 	var r_g: ref mut i32 = &g;
 	var r_h: ref mut i32 = &h;
 

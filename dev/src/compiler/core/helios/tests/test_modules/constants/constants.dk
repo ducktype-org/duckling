@@ -13,9 +13,9 @@ const A: i32 = 1;
 
 const B: i32 = (X - 6) + (1 + A); # B = -3
 
-const E: i32 = 2 + 2 * 2; # E = 6
+const E: i32 = 2i32 + 2i32 * 2i32; # E = 6
 
-const MOD: i32 = 69 % 42; # MOD = 27 27
+const MOD: i32 = 69i32 % 42i32; # MOD = 27 27
 
 using N.*;
 

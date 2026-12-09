@@ -1,7 +1,7 @@
 # This test is meant to be hard to perform init/deinit analysis on
 import core.runtime;
 
-fun foo(arg: i32) -> i32 = {
+fun foo(arg: i32) -> i64 = {
 	var a = 0;
 	var b = 1;
 

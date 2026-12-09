@@ -76,8 +76,7 @@ namespace compiler::helios::coercions {
 			const CRef<Expr> from, const tsh::ValueType<>& target
 		) {
 			const auto* literal = dynamic_cast<const LiteralNumericExpr*>(from.get());
-			if (literal == nullptr || target.getRefKind() != tsh::ReferenceKind::Direct)
-				return {};
+			if (literal == nullptr || target.getRefKind() != tsh::ReferenceKind::Direct) return {};
 
 			const tsh::ValueType<> source = from->expression_type.getValueType();
 			if (source.getRefKind() != tsh::ReferenceKind::Direct) return {};
@@ -90,7 +89,8 @@ namespace compiler::helios::coercions {
 			// A floating-point literal is rounded to the nearest value of the narrower type, like
 			// `var x: f32 = 0.1;`. It only has to be in its range.
 			const auto as_f64 = literal->value.get<f64>();
-			if (as_f64.has_value() && usize(tsh::FloatAbstractType{ target.getType() }.getSize()) == 32) {
+			if (as_f64.has_value()
+			    && usize(tsh::FloatAbstractType{ target.getType() }.getSize()) == 32) {
 				const f64 value = as_f64.value();
 				if (std::isfinite(value) && std::abs(value) > std::numeric_limits<f32>::max())
 					return {};
@@ -101,21 +101,65 @@ namespace compiler::helios::coercions {
 		}
 
 		/**
-		 * @brief The coercion of the numeric literal @p from into the numeric @p target type its
-		 * value fits into, see `narrowedLiteralValue`. Ranks as a `Numeric` conversion.
+		 * @brief The coercion of a literal @p from which the type rules refused, but which its
+		 * value allows: a numeric literal into a numeric @p target type its value fits into (see
+		 * `narrowedLiteralValue`, ranked as a `Numeric` conversion), or a tuple literal whose
+		 * elements each coerce into the matching component of @p target, like `(1, 2)` into
+		 * `(i32, i32)`.
 		 */
 		base::Optional<Coercion> literalNarrowing(
-			const CRef<Expr> from, const tsh::ValueType<>& target
+			query::Context& ctx, const CRef<Expr> from, const tsh::ValueType<>& target
 		) {
-			if (not narrowedLiteralValue(from, target).has_value()) return {};
-
 			CoercionNode node{
 				.source = from->expression_type.getValueType(),
 				.target = target,
 				.steps  = {},
 				.rank   = tsh::coercions::CoercionRank::identity(),
 			};
-			node.append({ .kind = step::Numeric{}, .result = target });
+
+			if (narrowedLiteralValue(from, target).has_value()) {
+				node.append({ .kind = step::Numeric{}, .result = target });
+				return Coercion::successfulCoercion(from->expression_type, std::move(node));
+			}
+
+			// A numeric literal is packed into the only variant alternative its value fits into.
+			if (target.getRefKind() == tsh::ReferenceKind::Direct
+			    && target.getType().getKind() == tsh::Kind::Variant) {
+				const auto& alternatives
+					= target.getType().as<tsh::VariantAbstractType>().getUnderlyingTypes();
+				base::Optional<usize> fitting;
+				for (usize index = 0; index < alternatives.size(); ++index) {
+					if (not narrowedLiteralValue(from, alternatives[index]).has_value()) continue;
+					if (fitting.has_value()) return {};
+					fitting = index;
+				}
+				if (not fitting.has_value()) return {};
+
+				node.append({ .kind = step::Numeric{}, .result = alternatives[fitting.value()] });
+				node.append({ .kind   = step::VariantPack{ .alternative = fitting.value() },
+				              .result = target });
+				return Coercion::successfulCoercion(from->expression_type, std::move(node));
+			}
+
+			const auto* tuple = dynamic_cast<const TupleExpr*>(from.get());
+			if (tuple == nullptr || target.getRefKind() != tsh::ReferenceKind::Direct
+			    || target.getType().getKind() != tsh::Kind::Tuple
+			    || from->expression_type.getType().getKind() != tsh::Kind::Tuple)
+				return {};
+
+			const auto& components = target.getType().as<tsh::TupleAbstractType>().getComponents();
+			if (components.size() != tuple->elements.size()) return {};
+
+			std::vector<CoercionNode> parts;
+			parts.reserve(components.size());
+			for (auto&& [element, component]: std::views::zip(tuple->elements, components)) {
+				Coercion part = coercionOf(ctx, element.ref(), component);
+				if (not part.isValid()) return {};
+				parts.push_back(part.getRoot());
+			}
+
+			node.append({ .kind = step::Elementwise{ .parts = std::move(parts) }, .result = target }
+			);
 			return Coercion::successfulCoercion(from->expression_type, std::move(node));
 		}
 
@@ -346,7 +390,8 @@ namespace compiler::helios::coercions {
 
 		// A numeric literal converts into any numeric type of the same kind its value fits into,
 		// like `var a: u8 = 200;`.
-		if (auto narrowing = literalNarrowing(from, target)) return std::move(narrowing.value());
+		if (auto narrowing = literalNarrowing(ctx, from, target))
+			return std::move(narrowing.value());
 		return coercion;
 	}
 

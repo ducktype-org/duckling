@@ -1,5 +1,5 @@
 fun main() -> i64 = {
-	var value = 0;
+	var value: i32 = 0;
 	var ref_value: ref mut i32 = &value;
 	var box_value: box i32 = new value;
 

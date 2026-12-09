@@ -300,7 +300,7 @@ private:
 				1
 			);
 			checkForErrorOnCompileModule(
-				R"(fun a() = 'c' + 1i64;)",
+				R"(fun a() = 'c' + 1000i64;)",
 				{
 					"Call failed because none of the candidates accepts the given arguments",
 					"type funptr(u8, char) -> char.",
@@ -499,7 +499,7 @@ private:
 				fun a(x: i32) -> i32 = 0;
 				fun b() = a(1.0);
 			)",
-				{ "given argument type `f32` cannot be converted",
+				{ "given argument type `f64` cannot be converted",
 			      "Function declared here.",
 			      ".dk:2:9\n" },
 				1
@@ -510,7 +510,7 @@ private:
 				fundecl a(x: i32) -> i32;
 				fun b() = a(1.0);
 			)",
-				{ "given argument type `f32` cannot be converted",
+				{ "given argument type `f64` cannot be converted",
 			      "Function declared here.",
 			      ".dk:2:13\n" },
 				1
@@ -527,7 +527,7 @@ private:
 					p.m(1.0);
 				}
 			)",
-				{ "given argument type `f32` cannot be converted",
+				{ "given argument type `f64` cannot be converted",
 			      "Function declared here.",
 			      ".dk:4:10\n" },
 				1
@@ -540,7 +540,7 @@ private:
 					var p = Point(x=1.0);
 				}
 			)",
-				{ "given argument type `f32` cannot be converted" },
+				{ "given argument type `f64` cannot be converted" },
 				1
 			);
 
@@ -663,7 +663,7 @@ private:
 					return obj.method(1.0);
 				}
 			)",
-				{ "The given argument type `f32` cannot be converted to the expected type `i64`." },
+				{ "The given argument type `f64` cannot be converted to the expected type `i64`." },
 				1
 			);
 
@@ -775,7 +775,7 @@ private:
 					}
 				}
 			)",
-				{ "Type `f32` cannot be converted to type `i64`." },
+				{ "Type `f64` cannot be converted to type `i64`." },
 				1
 			);
 
@@ -813,7 +813,7 @@ private:
 		// ============================ Typecheck errors ============================
 		{
 			checkForErrorOnCompileModule(
-				R"(fun a() -> i64 = 1.0;)", { "Type `f32` cannot be converted to type `i64`." }, 1
+				R"(fun a() -> i64 = 1.0;)", { "Type `f64` cannot be converted to type `i64`." }, 1
 			);
 
 			checkForErrorOnCompileModule(
@@ -823,7 +823,7 @@ private:
 						return x; # this is i64
 					}
 					else {
-						return 0; # this is i32
+						return 0i32; # this is i32
 					}
 				}
 			)",
@@ -1303,7 +1303,7 @@ private:
 				R"(
 				const ARR_TYPE = i32[10.5];
 			)",
-				{ "Type `f32` cannot be converted to type `i64`." },
+				{ "Type `f64` cannot be converted to type `i64`." },
 				1
 			);
 
@@ -2130,7 +2130,7 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( fun main() -> i64 = { let n = 3; return n(1); } )",
-			{ "A value of type `i32` cannot be called, because it is not a function." },
+			{ "A value of type `i64` cannot be called, because it is not a function." },
 			1
 		);
 
@@ -2536,7 +2536,7 @@ private:
 			R"(
 				expand 1;
 			)",
-			{ "i32", "cannot be converted to any of the accepted types", "str", "String" },
+			{ "i64", "cannot be converted to any of the accepted types", "str", "String" },
 			1
 		);
 
@@ -2601,7 +2601,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				const str_a = "expand \"fun foo() -> i64 = 1 + 1;\"; ";
-				const str_b = "fun foo() -> i32 = 1 + 1;";
+				const str_b = "fun foo() -> i32 = 1i32 + 1;";
 				namespace N {
 					expand str_a;
 					expand str_b;
@@ -2939,7 +2939,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var b: box i32 = new 10;
+					var b: box i32 = new 10i32;
 					var m = b as manyptr i32;
 				}
 			)",
@@ -2984,7 +2984,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var x: box i32 = new 10;
+					var x: box i32 = new 10i32;
 					var p = x as ptr i64;
 				}
 			)",
@@ -3017,7 +3017,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var b: box i32 = new 1;
+					var b: box i32 = new 1i32;
 					var b2: box i64 = b;
 				}
 			)",
@@ -3058,12 +3058,12 @@ private:
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 % 0;)", { mod_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = -(1 / 0);)", { div_by_zero }, 1);
 
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 32;)", { invalid_shift }, 1);
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 64;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 32i32;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 64i32;)", { invalid_shift }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = 1i64 >> 64;)", { invalid_shift }, 1);
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 >> 32;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 >> 32i32;)", { invalid_shift }, 1);
 
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << (-1);)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << (-1i32);)", { invalid_shift }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = 10i64 >> (-5);)", { invalid_shift }, 1);
 		}
 
@@ -3071,12 +3071,12 @@ private:
 		{
 			// Parenthesis expression.
 			checkForErrorOnCompileModule(R"(const A: i64 = (1 / 0);)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A: i32 = (1i32 << 32);)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A: i32 = (1i32 << 32i32);)", { invalid_shift }, 1);
 
 			// Tuple element. A tuple of values is evaluated by the VM, not by the tree evaluation,
 			// so the shift follows the run-time semantics and reports no `invalid_shift` error.
 			// @TODO: #3792 Check the arithmetic operations evaluated on the compile-time DVM.
-			checkForErrorOnCompileModule(R"(const A = (1i32 << 32, 2);)", {}, 0, false);
+			checkForErrorOnCompileModule(R"(const A = (1i32 << 32i32, 2);)", {}, 0, false);
 			checkForErrorOnCompileModule(
 				R"(const A = (1 / 0, 2);)",
 				{ "Compile time evaluation of this expression failed", "Tried dividing by zero" },
@@ -3085,18 +3085,18 @@ private:
 
 			// Cast source expression.
 			checkForErrorOnCompileModule(R"(const A = (1 / 0) as f64;)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A = (1i32 << 32) as f64;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = (1i32 << 32i32) as f64;)", { invalid_shift }, 1);
 
 			// Static array size.
 			checkForErrorOnCompileModule(R"(const A = i64[1 / 0];)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A = i64[1i32 << 32];)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = i64[1i32 << 32i32];)", { invalid_shift }, 1);
 
 			// Taken ternary branch (the untaken one is never evaluated).
 			checkForErrorOnCompileModule(
 				R"(const A: i64 = if true then 1 / 0 else 2;)", { div_by_zero }, 1
 			);
 			checkForErrorOnCompileModule(
-				R"(const A: i32 = if true then 1i32 << 32 else 2;)", { invalid_shift }, 1
+				R"(const A: i32 = if true then 1i32 << 32i32 else 2;)", { invalid_shift }, 1
 			);
 		}
 

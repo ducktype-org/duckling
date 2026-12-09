@@ -531,11 +531,11 @@ private:
                }
                fun make(id: i32) -> Res = Res(id);
                fun lazyOr(c: bool) -> bool = { return c or make(1).id == 0; }
-               fun ternary(c: bool) -> i32 = { return if c then make(2).id else 0; }
+               fun ternary(c: bool) -> i32 = { return if c then make(2).id else 0i32; }
                fun matchExpr(v: i32 | f32) -> i32 = {
                    return match (v) {
                        case x : i32 = make(3).id;
-                       case _ = 0;
+                       case _ = 0i32;
                    };
                })",
 			[this](query::Context&, const MIRUnit& unit) {

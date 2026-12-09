@@ -2081,7 +2081,7 @@ private:
 		auto [_, root_scope] = getModule(fs::File(path("test_modules/std_operators")));
 		ASSERT_EQUAL(std::numeric_limits<i32>::max(), getConstValueAs<i32>("MAX_I32", root_scope));
 
-		ASSERT_EQUAL(256, getConstValueAs<i32>("V256", root_scope));
+		ASSERT_EQUAL(256, getConstValueAs<i64>("V256", root_scope));
 
 		auto              sym_v256 = getChain("V256", root_scope).back();
 		std::stringstream out_v256;

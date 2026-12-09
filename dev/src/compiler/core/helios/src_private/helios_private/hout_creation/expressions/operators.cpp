@@ -65,14 +65,29 @@ namespace {
 			Coercion lhs_coercion = coercions::coercionOf(ctx, lhs, common_type);
 			Coercion rhs_coercion = coercions::coercionOf(ctx, rhs, common_type);
 			if (lhs_coercion.isValid() && rhs_coercion.isValid())
-				return std::make_tuple(common_type, std::move(lhs_coercion), std::move(rhs_coercion));
+				return std::make_tuple(
+					common_type, std::move(lhs_coercion), std::move(rhs_coercion)
+				);
 			return {};
 		};
 
 		// A numeric literal takes the type of the other operand when its value fits into it, so
-		// `x + 1` keeps the type of `x`. Otherwise the rhs type is tried first.
-		const bool lhs_first = dynamic_cast<const LiteralNumericExpr*>(rhs.get()) != nullptr
-		                    && dynamic_cast<const LiteralNumericExpr*>(lhs.get()) == nullptr;
+		// `x + 1` keeps the type of `x` and `5i32 + 1` stays `i32`. Otherwise the rhs type is
+		// tried first.
+		const auto is_literal = [](const CRef<Expr>& expr) {
+			return dynamic_cast<const LiteralNumericExpr*>(expr.get()) != nullptr;
+		};
+		const auto has_default_literal_type = [&](const tsh::ValueType<>& type) {
+			return type
+			        == tsh::ValueType<>::direct(
+						tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
+					)
+			    || type == tsh::ValueType<>::direct(tsh::getFloatType(ctx, 64));
+		};
+		const bool lhs_first = is_literal(rhs)
+		                    && (not is_literal(lhs)
+		                        || (has_default_literal_type(rhs_direct)
+		                            && not has_default_literal_type(lhs_direct)));
 
 		if (lhs_first) {
 			if (auto common = try_common_type(lhs_direct)) return common;

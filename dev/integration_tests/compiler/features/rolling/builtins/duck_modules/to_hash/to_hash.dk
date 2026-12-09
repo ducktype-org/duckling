@@ -64,7 +64,7 @@ fun main() -> i64 = {
 	var p = Person("John Smith", 42, 1.69);
 	print((&p as ptr Person).toHash() == (&p as ptr Person).toHash());
 	print(" ");
-	var x = 5;
+	var x: i32 = 5;
 	let cp = (&x as ptr i32) as cptr i32;
 	print(cp.toHash() == cp.toHash());
 	print(" ");

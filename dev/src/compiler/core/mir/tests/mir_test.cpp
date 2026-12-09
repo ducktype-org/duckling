@@ -507,16 +507,16 @@ private:
 			// Instruction counts exclude terminators. The loop body's variable is now
 			// constructed on the normal fallthrough path, not in the continue target.
 			const auto& entry = foo_mir.blocks[entry_id];
-			ASSERT_EQUAL(entry.instructions.size(), 3);
+			ASSERT_EQUAL(entry.instructions.size(), 2);
 			ASSERT_EQUAL(entry.instructions.at(0).operation, Assign);
 			ASSERT_TRUE(entry.instructions.at(0).output.value().isGlobal());
-			ASSERT_EQUAL(entry.instructions.at(1).operation, Cast);
+			ASSERT_EQUAL(entry.instructions.at(1).operation, Assign);
 			ASSERT_EQUAL(entry.terminator.operation, Jump);
 			ASSERT_EQUAL(entry.terminator.arguments.at(0).get<BlockID>(), condition_id);
 
 			const auto& fallthrough = foo_mir.blocks[fallthrough_id];
-			ASSERT_EQUAL(fallthrough.instructions.size(), 2);
-			ASSERT_EQUAL(fallthrough.instructions.at(0).operation, Cast);
+			ASSERT_EQUAL(fallthrough.instructions.size(), 1);
+			ASSERT_EQUAL(fallthrough.instructions.at(0).operation, Assign);
 			ASSERT_EQUAL(fallthrough.terminator.operation, Jump);
 			ASSERT_EQUAL(fallthrough.terminator.arguments.at(0).get<BlockID>(), latch_id);
 
@@ -528,8 +528,8 @@ private:
 			ASSERT_EQUAL(foo_mir.blocks[if_condition_id].terminator.operation, Branch);
 
 			const auto& if_then = foo_mir.blocks[if_then_id];
-			ASSERT_EQUAL(if_then.instructions.size(), 2);
-			ASSERT_EQUAL(if_then.instructions.at(0).operation, Cast);
+			ASSERT_EQUAL(if_then.instructions.size(), 1);
+			ASSERT_EQUAL(if_then.instructions.at(0).operation, Assign);
 			ASSERT_EQUAL(if_then.terminator.operation, Jump);
 
 			// Test debug print:

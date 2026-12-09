@@ -559,7 +559,7 @@ private:
 
 		// General literal handling.
 		for (auto val_name = 'A'; val_name <= 'G'; val_name++)
-			ASSERT_EQUAL(10.125, getConstValueAs<f32>(std::string(1, val_name), root_scope));
+			ASSERT_EQUAL(10.125, getConstValueAs<f64>(std::string(1, val_name), root_scope));
 
 		// Complex literals.
 		ASSERT_EQUAL(5., getConstValueAs<f32>("tr_dot", root_scope));
@@ -570,11 +570,16 @@ private:
 		ASSERT_EQUAL(2., getConstValueAs<f32>("lead_big_e_dot", root_scope));
 		ASSERT_EQUAL(-10.125, getConstValueAs<f32>("neg", root_scope));
 
-		// Test minimization logic.
-		ASSERT_EQUAL(32'767, getConstValueAs<i32>("NEEDS_I32", root_scope));
-		ASSERT_EQUAL(21'474'836'412, getConstValueAs<i64>("NEEDS_I64", root_scope));
-		ASSERT_EQUAL(1.0f + 1.0f / 2048.0f, getConstValueAs<f32>("NEEDS_F32", root_scope));
+		// Unsuffixed literals are `i64` and `f64`, independently of their value.
+		ASSERT_EQUAL(32'767, getConstValueAs<i64>("SMALL_INT", root_scope));
+		ASSERT_EQUAL(21'474'836'412, getConstValueAs<i64>("BIG_INT", root_scope));
+		ASSERT_EQUAL(1.0 + 1.0 / 2048.0, getConstValueAs<f64>("EXACT_IN_F32", root_scope));
 		ASSERT_EQUAL(1.0 + 1.0 / 16777216.0, getConstValueAs<f64>("NEEDS_F64", root_scope));
+
+		// An unsuffixed literal converts into a narrower type its value fits into.
+		ASSERT_EQUAL(std::uint8_t{ 200 }, getConstValueAs<std::uint8_t>("NARROWED_U8", root_scope));
+		ASSERT_EQUAL(i16{ -3 }, getConstValueAs<i16>("NARROWED_I16", root_scope));
+		ASSERT_EQUAL(0.1f, getConstValueAs<f32>("NARROWED_F32", root_scope));
 
 		ASSERT_EQUAL(26, getConstValueAs<i16>("hex", root_scope));
 		ASSERT_EQUAL(15, getConstValueAs<i16>("oct", root_scope));
@@ -589,7 +594,8 @@ private:
 		ASSERT_EQUAL(std::numeric_limits<i64>::min(), getConstValueAs<i64>("I64_MIN", root_scope));
 		ASSERT_EQUAL(-1.5f, getConstValueAs<f32>("F32_NEG", root_scope));
 		ASSERT_EQUAL(
-			std::numeric_limits<i32>::min(), getConstValueAs<i32>("UNTYPED_I32_MIN", root_scope)
+			i64{ std::numeric_limits<i32>::min() },
+			getConstValueAs<i64>("UNTYPED_I32_MIN", root_scope)
 		);
 		ASSERT_EQUAL(
 			std::numeric_limits<i64>::min(), getConstValueAs<i64>("UNTYPED_I64_MIN", root_scope)
@@ -648,11 +654,13 @@ private:
 		verify_type_and_mutability("var", "f32", f32_type, Mutable);
 		verify_type_and_mutability("var", "f64", f64_type, Mutable);
 
-		// A literal without a type is the first of `i32`, `u32`, `i64` and `u64` it fits into.
+		// A literal without a type is an `i64`, or a `u64` when it does not fit into `i64`.
 		const auto i8_type = getIntegralTypeNoContext(8, Signed);
 		ASSERT_EQUAL(i8_type, getValueTypeOf("I8_MIN", root_scope).getType());
 		ASSERT_EQUAL(i64_type, getValueTypeOf("I64_MIN", root_scope).getType());
-		ASSERT_EQUAL(i32_type, getValueTypeOf("UNTYPED_I32_MIN", root_scope).getType());
+		ASSERT_EQUAL(i64_type, getValueTypeOf("UNTYPED_I32_MIN", root_scope).getType());
+		ASSERT_EQUAL(i64_type, getValueTypeOf("SMALL_INT", root_scope).getType());
+		ASSERT_EQUAL(f64_type, getValueTypeOf("EXACT_IN_F32", root_scope).getType());
 		ASSERT_EQUAL(i64_type, getValueTypeOf("UNTYPED_I64_MIN", root_scope).getType());
 		ASSERT_EQUAL(u64_type, getValueTypeOf("UNTYPED_U64_MAX", root_scope).getType());
 	}
@@ -953,8 +961,8 @@ private:
 
 		const auto h_interface = compiler::helios::HInterface::ofTypeInstance(tup_abstract_type);
 
-		auto i32 = vt(getIntegralTypeNoContext(32, Signed));
-		auto f32 = vt(getFloatTypeNoContext(32));
+		auto i64 = vt(getIntegralTypeNoContext(64, Signed));
+		auto f64 = vt(getFloatTypeNoContext(64));
 		query::utils::withContextDo([&](query::Context& ctx) {
 			using compiler::helios::LookupResult;
 			auto str = vt(compiler::tsh::getCharSliceType(ctx));
@@ -968,7 +976,7 @@ private:
 				ctx.query<compiler::helios::QueryTypeOfSymbol>(first_symbol)
 					->valueOrThrow()
 					.getValueType(),
-				i32
+				i64
 			);
 
 			CRef<LookupResult> second_result
@@ -980,7 +988,7 @@ private:
 				ctx.query<compiler::helios::QueryTypeOfSymbol>(second_symbol)
 					->valueOrThrow()
 					.getValueType(),
-				f32
+				f64
 			);
 
 			CRef<LookupResult> third_result
@@ -1084,15 +1092,15 @@ private:
 
 	void testEdgeEvals() {
 		auto [_, root_scope] = getModule(fs::File(path("test_modules/edge_evals")));
-		ASSERT_EQUAL(1, getConstValueAs<i32>("M1", root_scope));
-		ASSERT_EQUAL(6, getConstValueAs<i32>("M2", root_scope));
+		ASSERT_EQUAL(1, getConstValueAs<i64>("M1", root_scope));
+		ASSERT_EQUAL(6, getConstValueAs<i64>("M2", root_scope));
 		ASSERT_EQUAL(7, getConstValueAs<i64>("O1", root_scope));
 		ASSERT_EQUAL(7, getConstValueAs<i64>("O2", root_scope));
 
 		// Lazily evaluated operands: the division by zero in the skipped part of the
 		// expression must not be evaluated, otherwise these evaluations would fail.
 		ASSERT_EQUAL(false, getConstValueAs<bool>("P1", root_scope));
-		ASSERT_EQUAL(7, getConstValueAs<i32>("P2", root_scope));
+		ASSERT_EQUAL(7, getConstValueAs<i64>("P2", root_scope));
 	}
 
 	/**
@@ -1472,13 +1480,13 @@ private:
 
 		auto [_, root_scope] = getModule(fs::File(path("test_modules/expressions")));
 
-		ASSERT_EQUAL(1, getConstValueAs<i32>("V1", root_scope));
+		ASSERT_EQUAL(1, getConstValueAs<i64>("V1", root_scope));
 		auto              sym_v1  = getChain("V1", root_scope).back();
 		auto              tree_v1 = getExprOfConst(sym_v1);
 		std::stringstream out_v1;
 		tree_v1->debugPrint(out_v1);
 
-		ASSERT_EQUAL(-1, getConstValueAs<i32>("VM1", root_scope));
+		ASSERT_EQUAL(-1, getConstValueAs<i64>("VM1", root_scope));
 		auto              sym_vm1  = getChain("VM1", root_scope).back();
 		auto              tree_vm1 = getExprOfConst(sym_vm1);
 		std::stringstream out_vm1;
@@ -2171,7 +2179,7 @@ private:
 			// [2, 7, 6]
 			auto first_row = dynamic_cast<const CreateAggregateExpr*>(agg->values.at(0).get());
 			auto elem      = dynamic_cast<const LiteralNumericExpr*>(first_row->values.at(1).get());
-			auto inner     = elem->value.get<i32>();
+			auto inner     = elem->value.get<i64>();
 			ASSERT_TRUE(inner.has_value());
 			ASSERT_EQUAL(*inner, 7);
 		}
@@ -3004,7 +3012,6 @@ private:
 	void testTypeOfConstAndVar() {
 		auto [_, root_scope] = getModule(fs::File(path("test_modules/type_deduction")));
 
-		const auto int32_type = getIntegralTypeNoContext(32, Signed);
 		const auto int64_type = getIntegralTypeNoContext(64, Signed);
 
 		const auto f32_type = getFloatTypeNoContext(32);
@@ -3018,24 +3025,24 @@ private:
 			));
 
 		const auto tuple_ii_type = query::entryPoint<compiler::tsh::QueryTupleType>(
-			{ { vt(int32_type), vt(int32_type) } }
+			{ { vt(int64_type), vt(int64_type) } }
 		);
 		const auto tuple_si_type
-			= query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(str_type), vt(int32_type) } });
+			= query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(str_type), vt(int64_type) } });
 
 		auto foo            = getChain("foo", root_scope).back();
 		auto foo_body_scope = getFunctionBodyScope(foo);
 
 		// Vars
-		ASSERT_EQUAL(int32_type, getTypeOf("EasyIntI32", foo_body_scope));
-		ASSERT_EQUAL(int64_type, getTypeOf("EasyIntI64", foo_body_scope));
-		ASSERT_EQUAL(int32_type, getTypeOf("EasyBinIntI32", foo_body_scope));
-		ASSERT_EQUAL(int32_type, getTypeOf("EasyOctIntI32", foo_body_scope));
-		ASSERT_EQUAL(int32_type, getTypeOf("EasyHexIntI32", foo_body_scope));
+		ASSERT_EQUAL(int64_type, getTypeOf("EasySmallInt", foo_body_scope));
+		ASSERT_EQUAL(int64_type, getTypeOf("EasyBigInt", foo_body_scope));
+		ASSERT_EQUAL(int64_type, getTypeOf("EasyBinInt", foo_body_scope));
+		ASSERT_EQUAL(int64_type, getTypeOf("EasyOctInt", foo_body_scope));
+		ASSERT_EQUAL(int64_type, getTypeOf("EasyHexInt", foo_body_scope));
 
+		ASSERT_EQUAL(f64_type, getTypeOf("EasyExactFloat", foo_body_scope));
 		ASSERT_EQUAL(f32_type, getTypeOf("EasyFloatF32", foo_body_scope));
-		ASSERT_EQUAL(f32_type, getTypeOf("EasyFloatF32_2", foo_body_scope));
-		ASSERT_EQUAL(f64_type, getTypeOf("EasyFloatF64", foo_body_scope));
+		ASSERT_EQUAL(f64_type, getTypeOf("EasyInexactFloat", foo_body_scope));
 
 		ASSERT_EQUAL(bool_type, getTypeOf("EasyBool", foo_body_scope));
 		ASSERT_EQUAL(str_type, getTypeOf("EasyString", foo_body_scope));
@@ -3044,15 +3051,15 @@ private:
 		ASSERT_EQUAL(tuple_si_type, getTypeOf("TupleVSI", foo_body_scope));
 
 		// Consts
-		ASSERT_EQUAL(int32_type, getTypeOf("SimpleIntI32", root_scope));
-		ASSERT_EQUAL(int64_type, getTypeOf("SimpleIntI64", root_scope));
-		ASSERT_EQUAL(int32_type, getTypeOf("SimpleBinIntI32", root_scope));
-		ASSERT_EQUAL(int32_type, getTypeOf("SimpleOctIntI32", root_scope));
-		ASSERT_EQUAL(int32_type, getTypeOf("SimpleHexIntI32", root_scope));
+		ASSERT_EQUAL(int64_type, getTypeOf("SimpleSmallInt", root_scope));
+		ASSERT_EQUAL(int64_type, getTypeOf("SimpleBigInt", root_scope));
+		ASSERT_EQUAL(int64_type, getTypeOf("SimpleBinInt", root_scope));
+		ASSERT_EQUAL(int64_type, getTypeOf("SimpleOctInt", root_scope));
+		ASSERT_EQUAL(int64_type, getTypeOf("SimpleHexInt", root_scope));
 
+		ASSERT_EQUAL(f64_type, getTypeOf("SimpleExactFloat", root_scope));
 		ASSERT_EQUAL(f32_type, getTypeOf("SimpleFloatF32", root_scope));
-		ASSERT_EQUAL(f32_type, getTypeOf("SimpleFloatF32_2", root_scope));
-		ASSERT_EQUAL(f64_type, getTypeOf("SimpleFloatF64", root_scope));
+		ASSERT_EQUAL(f64_type, getTypeOf("SimpleInexactFloat", root_scope));
 
 		ASSERT_EQUAL(bool_type, getTypeOf("SimpleBool", root_scope));
 		ASSERT_EQUAL(str_type, getTypeOf("SimpleString", root_scope));
@@ -3064,9 +3071,9 @@ private:
 		const auto const_type = getSymbolTypeOf("const_no_type", root_scope);
 		const auto let_type   = getSymbolTypeOf("let_no_type", root_scope);
 		const auto var_type   = getSymbolTypeOf("var_no_type", root_scope);
-		ASSERT_EQUAL(const_type.getValueType().getType(), int32_type);
-		ASSERT_EQUAL(let_type.getValueType().getType(), int32_type);
-		ASSERT_EQUAL(var_type.getValueType().getType(), int32_type);
+		ASSERT_EQUAL(const_type.getValueType().getType(), int64_type);
+		ASSERT_EQUAL(let_type.getValueType().getType(), int64_type);
+		ASSERT_EQUAL(var_type.getValueType().getType(), int64_type);
 		ASSERT_EQUAL(const_type.getPlaceAccess(), Immutable);
 		ASSERT_EQUAL(let_type.getPlaceAccess(), Immutable);
 		ASSERT_EQUAL(var_type.getPlaceAccess(), Mutable);

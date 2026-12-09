@@ -11,7 +11,7 @@ class Res {
 # A global of a non-trivially destructible class, so its ctor runs the class constructor.
 var g_res: Res = Res(1);
 # A global box, so its ctor allocates and its dtor frees.
-var g_box: box i32 = new 7;
+var g_box: box i32 = new 7i32;
 # A trivially destructible global, so its dtor stays empty.
 var g_int: i32 = 3;
 

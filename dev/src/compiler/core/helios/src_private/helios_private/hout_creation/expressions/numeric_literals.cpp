@@ -175,8 +175,7 @@ namespace compiler::helios::code {
 		base::Optional<numeric_value::NumericValue> deduceIntegerType(
 			std::string_view value, int base, const dia::StablePosition& position, query::Context& ctx
 		) {
-			if (value.starts_with('-'))
-				return parseSignedInteger<i64>(value, base, position, ctx);
+			if (value.starts_with('-')) return parseSignedInteger<i64>(value, base, position, ctx);
 
 			u64  parsed_value = 0;
 			auto result

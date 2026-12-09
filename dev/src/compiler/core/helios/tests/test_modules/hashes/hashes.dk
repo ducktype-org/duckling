@@ -40,7 +40,7 @@ fun main() = {
 
 	let tuple_hash = (1, 'b', 2.5).toHash();
 
-	var variant: (i32 | bool) = 1;
+	var variant: (i32 | bool) = 1i32;
 	let variant_hash = variant.toHash();
 
 	var int_list: List[i32];

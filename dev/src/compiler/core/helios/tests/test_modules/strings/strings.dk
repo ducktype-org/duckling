@@ -23,7 +23,7 @@ fun main() = {
 	let should_i64 = "abc".length();
 	let should_string = "abc".toString();
 
-	var c = 1;
+	var c: i32 = 1;
 	let ptr_c = &c as ptr i32;
 	let works = ptr_c.toString();
 
@@ -52,7 +52,7 @@ fun main() = {
 
 	let tuple_string = (1, 'b', 2.5).toString();
 
-	var variant: (i32 | bool) = 1;
+	var variant: (i32 | bool) = 1i32;
 	let variant_string = variant.toString();
 
 	var int_list: List[i32];
