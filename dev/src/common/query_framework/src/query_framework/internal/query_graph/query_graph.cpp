@@ -64,53 +64,55 @@ namespace query::internal {
 		const std::unordered_set<NodeID> members(cycle.begin(), cycle.end());
 		const bool                       track_reverse_graph = getTrackReverseGraph();
 
-		// Dependencies of the whole cycle that are not on it, without duplicates.
-		std::vector<NodeID>        external_deps;
-		std::unordered_set<NodeID> seen_external_deps;
+		// First only read: the current dependencies of every node of the cycle, and the
+		// dependencies of the whole cycle that are not on it, without duplicates.
+		std::vector<std::pair<NodeID, std::vector<NodeID>>> old_deps_of_members;
+		std::vector<NodeID>                                 external_deps;
+		std::unordered_set<NodeID>                          seen_external_deps;
 
 		for (const auto& member: members) {
 			auto children_data = node_deps->atMaybe(member);
 			CORE_ASSERT(children_data.has_value(), "A node of a query cycle is not in the graph");
 
-			std::vector<NodeID> old_children;
-			{
-				auto children = children_data.value()->getHolder();
-				old_children  = std::exchange(*children, {});
-				if (member != center) children->push_back(center);
-			}
-
-			for (const auto& dep: old_children)
+			auto children = children_data.value()->getHolder();
+			for (const auto& dep: *children)
 				if (!members.contains(dep) && seen_external_deps.insert(dep).second)
 					external_deps.push_back(dep);
+			old_deps_of_members.emplace_back(member, *children);
+		}
 
-			if (track_reverse_graph) {
-				for (const auto& dep: old_children) {
-					node_reverse_deps->maybeCallOn(dep, [member](Ref<std::vector<NodeID>> parents) {
-						std::erase(*parents, member);
-					});
-				}
-				if (member != center) {
-					node_reverse_deps->maybePutAndUpdate(
-						center,
-						std::vector<NodeID>{},
-						[member](Ref<std::vector<NodeID>> parents) { parents->push_back(member); }
-					);
-				}
+		// Then write every list once: the center gets the external dependencies, every other
+		// node of the cycle gets the center.
+		for (const auto& member: members) {
+			auto children = node_deps->atMaybe(member).value()->getHolder();
+			if (member == center)
+				*children = external_deps;
+			else
+				*children = std::vector<NodeID>{ center };
+		}
+
+		if (!track_reverse_graph) return;
+
+		// The reverse graph follows the same edges: the old edges of the cycle are removed and the
+		// new ones added.
+		for (const auto& [member, old_deps]: old_deps_of_members) {
+			for (const auto& dep: old_deps) {
+				node_reverse_deps->maybeCallOn(dep, [&member](Ref<std::vector<NodeID>> parents) {
+					std::erase(*parents, member);
+				});
 			}
 		}
 
-		if (track_reverse_graph) {
-			for (const auto& dep: external_deps) {
-				node_reverse_deps->maybePutAndUpdate(
-					dep,
-					std::vector<NodeID>{},
-					[center](Ref<std::vector<NodeID>> parents) { parents->push_back(center); }
-				);
-			}
-		}
-
-		auto center_children = node_deps->atMaybe(center).value()->getHolder();
-		*center_children     = std::move(external_deps);
+		const auto add_reverse_edge = [this](NodeID from, NodeID to) {
+			node_reverse_deps->maybePutAndUpdate(
+				to,
+				std::vector<NodeID>{},
+				[from](Ref<std::vector<NodeID>> parents) { parents->push_back(from); }
+			);
+		};
+		for (const auto& member: members)
+			if (member != center) add_reverse_edge(member, center);
+		for (const auto& dep: external_deps) add_reverse_edge(center, dep);
 	}
 
 	std::vector<NodeID> QueryGraph::getNodeDeps(internal::NodeID node_id) const {
