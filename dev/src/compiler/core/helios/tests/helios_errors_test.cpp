@@ -89,6 +89,8 @@ public:
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
 		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
+		TESTER_ADD_TEST(testMissingReturnPointsAtName);
+		TESTER_ADD_TEST(testRuntimeStaticArrayType);
 	}
 
 protected:
@@ -179,6 +181,27 @@ private:
 		if (expect_failure)
 			assertTrue(result->hasFailed(), "Expected HOUT query to fail for module content.");
 		checkForError(present_phrases, logged_msg_count);
+	}
+
+	void testMissingReturnPointsAtName() {
+		// `noReturn` is declared on line 2 of the module, and the error points at its name.
+		checkForErrorOnCompileModule(
+			R"(
+				fun noReturn(b: bool) -> i64 = {
+					if (b) return 1;
+				}
+			)",
+			{ "The function `noReturn` is missing a return statement", ".dk:2:9" },
+			1
+		);
+	}
+
+	void testRuntimeStaticArrayType() {
+		checkForErrorOnCompileModule(
+			R"(fun main() -> i64 = { let r = i64[1i64]; return 0; })",
+			{ "Creating a static array type at runtime is not supported yet." },
+			1
+		);
 	}
 
 	void testBlockExprOutsideFunctionBody() {

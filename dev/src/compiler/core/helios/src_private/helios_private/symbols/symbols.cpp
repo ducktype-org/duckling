@@ -220,6 +220,16 @@ namespace compiler::helios {
 		return getSymRef(id)->maybePstElement();
 	}
 
+	base::Optional<dia::StablePosition> declaredNamePosition(query::Context& ctx, SymID id) {
+		const auto element = maybeSymbolPst(id);
+		if (not element) return {};
+		const auto statement = element->unlock(ctx).dynamicCast<pst::Stmt>();
+		if (not statement) return {};
+		const auto identifier = (*statement)->getDeclSymbolIdentifier();
+		if (not identifier) return {};
+		return identifier->unlock(ctx)->getStablePosition();
+	}
+
 	template<typename Attribute>
 	bool hasAttribute(SymID id) {
 		return std::ranges::any_of(getSymRef(id)->common_data.attributes, [](auto a) {

@@ -19,8 +19,11 @@ use crate::util::filesystem::read_from_path_to_string;
 use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 pub mod de;
+pub mod dotted_key;
 mod error;
 pub use de::Sourced;
+
+use self::dotted_key::DottedKey;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Default)]
 /// Source of the [`Node`].
@@ -190,7 +193,7 @@ impl Node {
     where
         T: Deserialize<'de>,
     {
-        let node = match self.get(key)? {
+        let node = match self.get(&DottedKey::split(key))? {
             Some(node) => node,
             None => return Ok(None),
         };
@@ -213,25 +216,17 @@ impl Node {
 
     #[track_caller]
     /// Get the value from the dotted key.
-    fn get(&self, key: &str) -> QuackResult<Option<&Node>> {
-        trace!(%key, ?self);
-        if key.is_empty() {
-            panic!("empty key in `get`")
-        }
-        let parts = key.split('.').collect::<Vec<_>>();
-        let [ref parts @ .., last] = parts[..] else {
-            unreachable!(
-                "we've just asserted that the key is not empty, so split should return at least one element"
-            )
+    fn get(&self, key: &DottedKey) -> QuackResult<Option<&Node>> {
+        trace!(?key, ?self);
+        let parts = key.parts();
+        let [ref parts @ .., ref last] = parts[..] else {
+            unreachable!("`DottedKey` is non-empty")
         };
         let mut current = match self {
             Node::Map(map, _) => map,
             _ => unreachable!("Node {self:?} is not a map"),
         };
-        for (i, &part) in parts.iter().enumerate() {
-            if part.is_empty() {
-                return Err(make_empty_key_fragment_error(i, key));
-            }
+        for (i, part) in parts.iter().enumerate() {
             let Some(next) = current.get(part) else {
                 debug!(
                     table = %part,
@@ -420,21 +415,6 @@ fn describe_node_with_article(node: &Node) -> &'static str {
     }
 }
 
-/// Make an error message, if i-th part of the key is empty (there are two consecutive dots).
-fn make_empty_key_fragment_error(mut i: usize, key: &str) -> QuackError {
-    i += 1;
-    let last_two = i % 100;
-    let digit = last_two % 10;
-    let decimal = last_two - digit;
-    let suffix = match digit {
-        1 if decimal != 10 => "st",
-        2 if decimal != 10 => "nd",
-        3 if decimal != 10 => "rd",
-        _ => "th",
-    };
-    qp_err!("{i}{suffix} part of the key `{key}` is empty")
-}
-
 /// Add a note about source to the [`QuackError`].
 fn add_note_about_source(mut err: QuackError, source: &Source) -> QuackError {
     err.add_note(format!("encountered in the {source}"));
@@ -456,7 +436,7 @@ mod tests {
     #[test]
     fn test_empty() {
         let node = Node::default();
-        let value = node.get("a").unwrap();
+        let value = node.get(&DottedKey::split("a")).unwrap();
         assert_eq!(value, None);
     }
 
@@ -473,9 +453,12 @@ foo:
     a: 1
 "#,
         );
-        let a = node.get("foo.a.a").unwrap().unwrap();
+        let a = node
+            .get(&DottedKey::from_parts(["foo", "a", "a"]))
+            .unwrap()
+            .unwrap();
         assert_eq!(a, &Node::Integer(1, SOURCE));
-        let c = node.get("c").unwrap().unwrap();
+        let c = node.get(&DottedKey::split("c")).unwrap().unwrap();
         assert_eq!(c, &Node::String("xd".into(), SOURCE));
     }
 
