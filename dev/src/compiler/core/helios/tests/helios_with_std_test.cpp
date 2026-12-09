@@ -506,12 +506,12 @@ private:
 		auto root_scope = getModuleScope(module);
 
 		ASSERT_EQUAL(1'107, getConstValueAs<i64>("M", root_scope));
-		ASSERT_EQUAL(1, getConstValueAs<i32>("N.X", root_scope));
-		ASSERT_EQUAL(1, getConstValueAs<i32>("A", root_scope));
-		ASSERT_EQUAL(-3, getConstValueAs<i32>("B", root_scope));
+		ASSERT_EQUAL(1, getConstValueAs<i64>("N.X", root_scope));
+		ASSERT_EQUAL(1, getConstValueAs<i64>("A", root_scope));
+		ASSERT_EQUAL(-3, getConstValueAs<i64>("B", root_scope));
 		ASSERT_EQUAL(-1, getConstValueAs<i64>("D", root_scope));
-		ASSERT_EQUAL(6, getConstValueAs<i32>("E", root_scope));
-		ASSERT_EQUAL(27, getConstValueAs<i32>("MOD", root_scope));
+		ASSERT_EQUAL(6, getConstValueAs<i64>("E", root_scope));
+		ASSERT_EQUAL(27, getConstValueAs<i64>("MOD", root_scope));
 		ASSERT_EQUAL(3, getConstValueAs<i64>("H2", root_scope));
 		ASSERT_EQUAL(1, getConstValueAs<i64>("T0", root_scope));
 		ASSERT_EQUAL(2, getConstValueAs<i64>("T1", root_scope));
@@ -2081,7 +2081,7 @@ private:
 		auto [_, root_scope] = getModule(fs::File(path("test_modules/std_operators")));
 		ASSERT_EQUAL(std::numeric_limits<i32>::max(), getConstValueAs<i32>("MAX_I32", root_scope));
 
-		ASSERT_EQUAL(256, getConstValueAs<i32>("V256", root_scope));
+		ASSERT_EQUAL(256, getConstValueAs<i64>("V256", root_scope));
 
 		auto              sym_v256 = getChain("V256", root_scope).back();
 		std::stringstream out_v256;

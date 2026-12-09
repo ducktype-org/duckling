@@ -1,11 +1,11 @@
 class T {
-	fld: i32 = 111;
+	fld: i64 = 111;
 }
 class U {
-	fld: i32 = 222;
+	fld: i64 = 222;
 }
 class Z {
-	fld: i32 = 333;
+	fld: i64 = 333;
 }
 
 fun simple(a: type) = ref a;

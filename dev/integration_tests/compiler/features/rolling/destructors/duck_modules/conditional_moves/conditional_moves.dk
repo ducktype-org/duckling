@@ -1,7 +1,7 @@
 import core.builtins.*;
 
 class Res {
-	id: i32 = 0;
+	id: i64 = 0;
 	Res.destroy() = {
 		builtin_output_i64(id);
 	}
@@ -82,7 +82,7 @@ fun condReinit(c: bool, d: bool) = {
 }
 
 fun loops() = {
-	var i = 0;
+	var i: i64 = 0;
 	while (i < 3) {
 		# Constructed on every iteration and moved out of on one of them.
 		var r: Res = Res(20 + i);

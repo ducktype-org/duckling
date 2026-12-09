@@ -84,10 +84,10 @@ fun strtod(p: manyptr char) -> f64 = {
     Writes every character of `s` through `writeChar`.
 #}
 fun writeStr(s: str) -> i64 = {
-	var i = 0i64;
+	var i = 0;
 	while (i < s.length()) {
 		writeChar(s[i]);
-		i = i + 1i64;
+		i = i + 1;
 	}
 	return i;
 }
@@ -100,21 +100,21 @@ fun writeI64(x: i64) -> i64 = {
 	var s = x.toString();
 	let result = writeString(&s);
 	writeChar('\n');
-	return result + 1i64;
+	return result + 1;
 }
 
 fun writeU64(x: u64) -> i64 = {
 	var s = x.toString();
 	let result = writeString(&s);
 	writeChar('\n');
-	return result + 1i64;
+	return result + 1;
 }
 
 fun writeF64(x: f64) -> i64 = {
 	var s = x.toString();
 	let result = writeString(&s);
 	writeChar('\n');
-	return result + 1i64;
+	return result + 1;
 }
 
 # ------------------------------------------------------------------- readers ---
@@ -152,13 +152,13 @@ fun readI64() -> i64 = {
 		c = readChar();
 	}
 
-	var value = 0i64;
+	var value = 0;
 	while (c >= '0' and c <= '9') {
-		value = value * 10i64 + (c as i64 - '0' as i64);
+		value = value * 10 + (c as i64 - '0' as i64);
 		c = readChar();
 	}
 
-	if (negative) return 0i64 - value;
+	if (negative) return 0 - value;
 	return value;
 }
 
@@ -198,10 +198,10 @@ fun readString() -> containers.String = {
 		c = readCharCode();
 	}
 	let ended_by_newline = c == '\n' as i32;
-	if (ended_by_newline and result.length() > 0i64 and result.at(result.length() - 1i64) == '\r') {
+	if (ended_by_newline and result.length() > 0 and result.at(result.length() - 1) == '\r') {
 		# `String` has no `pop`. Shrinking `len` is enough because the elements are `char`s,
 		# a primitive type with nothing to destroy.
-		result.len = result.len - 1i64;
+		result.len = result.len - 1;
 	}
 	return result;
 }

@@ -1,5 +1,5 @@
 class Point {
-	x: i32;
+	x: i64;
 }
 
 fun static_array_test() -> i64 = {

@@ -160,5 +160,5 @@ fun main() -> i64 = {
 	builtin_output_i64(m.make(5)); # 10
 	builtin_output_i64(Maker.madeSoFar()); # 2
 
-	return 0i64;
+	return 0;
 }

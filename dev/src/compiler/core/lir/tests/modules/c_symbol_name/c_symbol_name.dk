@@ -13,7 +13,7 @@ extern ("C") {
 }
 
 fun caller() -> i64 = {
-	return c_match(1i64) + inner.c_in(2i64) + plain_c(3i64);
+	return c_match(1) + inner.c_in(2) + plain_c(3);
 }
 
 # The attribute only applies to extern("C"): here it is ignored and the usual name is linked.
@@ -26,5 +26,5 @@ extern ("DVM") {
 }
 
 fun ignored_caller() -> i64 = {
-	return notExternC(1i64) + dvmDecl(2i64);
+	return notExternC(1) + dvmDecl(2);
 }
