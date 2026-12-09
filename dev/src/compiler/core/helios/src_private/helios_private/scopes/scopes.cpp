@@ -19,12 +19,12 @@
 #include <frontend/pst_parser/elements/hierarchy/statements/specifier_block.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/using.hpp>
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
+#include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios_private/hout_creation/desugaring/for.hpp>
 #include <helios_private/hout_creation/desugaring/match.hpp>
 #include <helios_private/lookup/interface.hpp>
 #include <helios_private/lookup/lookup.hpp>
-#include <helios_private/lookup/lookup_result.hpp>
 #include <helios_private/pst_layer/for_all.hpp>
 #include <helios_private/pst_layer/pst_parent.hpp>
 #include <helios_private/pst_layer/stmts_from_aggregate.hpp>
@@ -37,6 +37,7 @@
 #include <base/collections/stable_container.hpp>
 #include <base/except/exceptions.hpp>
 #include <base/extend_cpp/variant_match.hpp>
+#include <base/extend_cpp/vector_utils.hpp>
 #include <base/misc/anycast.hpp>
 #include <base/str/str_utils.hpp>
 
@@ -46,7 +47,6 @@
 #include <query_framework/utils/simple_keys.hpp>
 #include <string_id/string_id.hpp>
 
-#include <unordered_set>
 #include <variant>
 
 namespace compiler::helios {
@@ -432,13 +432,7 @@ namespace compiler::helios {
 				for (auto params: *meth->getParams().unlock(ctx))
 					out.emplace_back(ctx.query<QuerySymbolFromPST>(params).valueOrThrow());
 
-				out.emplace_back(ctx.query<defgen::QueryGeneratedSymbol>({
-					.name = base::StrID("self"),
-					.generated_symbol_data
-					= defgen::SelfParameter{ .method_symbol
-				                             = ctx.query<QuerySymbolFromPST>(meth).valueOrThrow(),
-				                             .scope = key },
-				}));
+				if (auto self = querySelfParameterOf(ctx, meth)) out.emplace_back(*self);
 
 				output(std::move(out));
 			}
@@ -447,13 +441,7 @@ namespace compiler::helios {
 				// Scope of "T.destroy →()← = {}". A destructor has no parameters, only an
 				// implicit `self`.
 				std::vector<SymID> out;
-				out.emplace_back(ctx.query<defgen::QueryGeneratedSymbol>({
-					.name = base::StrID("self"),
-					.generated_symbol_data
-					= defgen::SelfParameter{ .method_symbol
-				                             = ctx.query<QuerySymbolFromPST>(dtor).valueOrThrow(),
-				                             .scope = key },
-				}));
+				out.emplace_back(querySelfParameterOf(ctx, dtor));
 
 				output(std::move(out));
 			}
@@ -659,12 +647,42 @@ namespace compiler::helios {
 
 	namespace {
 		/**
-		 * @brief A module implicitly imported (as if by `import <package>.<path>.*;`) into every
+		 * @brief The generated `self` of the function `function_symbol`, which lives in the
+		 * primary scope of `function`.
+		 */
+		SymID querySelfSymbol(
+			query::Context& ctx, pst::GenericPSTQueryKey<> function, SymID function_symbol
+		) {
+			return ctx.query<defgen::QueryGeneratedSymbol>({
+				.name                  = base::StrID("self"),
+				.generated_symbol_data = defgen::SelfParameter{
+					.method_symbol = function_symbol,
+					.scope         = ctx.query<QueryPrimaryCodeScopeFor>(function),
+				},
+			});
+		}
+	}
+
+	base::Optional<SymID> querySelfParameterOf(query::Context& ctx, pst::Access<pst::Method> meth) {
+		const SymID method_symbol = ctx.query<QuerySymbolFromPST>(meth).valueOrThrow();
+		if (getClassMemberSpecifiers(ctx, method_symbol).is_static) return std::nullopt;
+		return querySelfSymbol(ctx, meth, method_symbol);
+	}
+
+	SymID querySelfParameterOf(query::Context& ctx, pst::Access<pst::Destructor> destructor) {
+		return querySelfSymbol(
+			ctx, destructor, ctx.query<QuerySymbolFromPST>(destructor).valueOrThrow()
+		);
+	}
+
+	namespace {
+		/**
+		 * @brief A module implicitly imported (as if by `import <package_id>.<path>.*;`) into every
 		 * module. Re-exports are not supported yet, so the prelude is emulated by importing the
 		 * original source modules directly rather than through a dedicated `prelude` module.
 		 */
 		struct PreludeImport final {
-			base::StrID              package;
+			base::StrID              package_id;
 			std::vector<base::StrID> path;
 		};
 
@@ -673,66 +691,48 @@ namespace compiler::helios {
 		 */
 		const std::vector<PreludeImport>& preludeImports() {
 			static const std::vector<PreludeImport> imports{
-				{ .package = base::StrID("core"), .path = { base::StrID("builtins") } },
-				{ .package = base::StrID("core"), .path = { base::StrID("containers") } },
-				{ .package = base::StrID("core"), .path = { base::StrID("prints") } },
-				{ .package = base::StrID("core"), .path = { base::StrID("optional") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("builtins") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("containers") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("prints") } },
+				{ .package_id = base::StrID("core"), .path = { base::StrID("optional") } },
 			};
 			return imports;
 		}
-
-		/**
-		 * @brief The scope a lookup continues in after @p scope: its parent, or for a root scope
-		 * of a REPL module, the root scope of the parent REPL module.
-		 */
-		base::Optional<ScopeID> enclosingScope(query::Context& ctx, ScopeID scope) {
-			auto parent_scope = parent(scope);
-			if (parent_scope.has_value()) return parent_scope;
-
-			auto current_module_id = module(scope);
-			if (not ctx.query<frontend::QueryIsReplModule>(current_module_id)) return {};
-
-			// The previous REPL statement is the parent module. The chain starts at a module whose
-			// parent is missing or is not a REPL module (e.g. the script that started the chain).
-			auto repl_parent_opt = ctx.query<frontend::QueryParentModule>(current_module_id);
-			if (repl_parent_opt.has_value()
-			    and not ctx.query<frontend::QueryIsReplModule>(repl_parent_opt.value()))
-				repl_parent_opt = {};
-
-			CORE_DEV_LOG(
-				REPL,
-				"At root scope of REPL module #",
-				current_module_id.queryUnstablePerfectHash().toStringHex(),
-				", hasParent=",
-				repl_parent_opt.has_value(),
-				"\n"
-			);
-
-			if (not repl_parent_opt.has_value()) return {};
-			return queryRootScopeOfMainModuleFile(ctx, repl_parent_opt.value());
-		}
 	}
 
-	/**
-	 * @brief Root scopes of the implicit prelude modules, searched by every lookup that continues
-	 * into the enclosing scopes, as if every module wrote `import <module>.*;` for each of them.
-	 * Prelude modules missing from the build (e.g. `--no-std`) are skipped.
-	 *
-	 * \query_thread_safe_if_cache
-	 */
-	DECLARE_QUERY(
-		QueryImplicitPreludeScopes,
-		query::EmptyKey,
-		CRef<std::vector<ScopeID>>,
-		({ .uses_qresult = false })
-	);
+	base::Optional<ScopeID> enclosingScope(query::Context& ctx, ScopeID scope) {
+		auto parent_scope = parent(scope);
+		if (parent_scope.has_value()) return parent_scope;
+
+		auto current_module_id = module(scope);
+		if (not ctx.query<frontend::QueryIsReplModule>(current_module_id)) return {};
+
+		// The previous REPL statement is the parent module. The chain starts at a module whose
+		// parent is missing or is not a REPL module (e.g. the script that started the chain).
+		auto repl_parent_opt = ctx.query<frontend::QueryParentModule>(current_module_id);
+		if (repl_parent_opt.has_value()
+		    and not ctx.query<frontend::QueryIsReplModule>(repl_parent_opt.value()))
+			repl_parent_opt = {};
+
+		CORE_DEV_LOG(
+			REPL,
+			"At root scope of REPL module #",
+			current_module_id.queryUnstablePerfectHash().toStringHex(),
+			", hasParent=",
+			repl_parent_opt.has_value(),
+			"\n"
+		);
+
+		if (not repl_parent_opt.has_value()) return {};
+		return queryRootScopeOfMainModuleFile(ctx, repl_parent_opt.value());
+	}
 
 	struct IMPLEMENT_QUERY(QueryImplicitPreludeScopes, std::vector<ScopeID>) {
 		static auto provide(Context& ctx, QKey) -> PResult {
 			std::vector<ScopeID> scopes;
 			for (const auto& prelude_import: preludeImports()) {
 				auto module_opt = frontend::getModuleByAbsolutePath(
-					ctx, prelude_import.package, prelude_import.path
+					ctx, prelude_import.package_id, prelude_import.path
 				);
 				if (module_opt.empty()) continue;
 				scopes.push_back(queryRootScopeOfMainModuleFile(ctx, module_opt.value()));
@@ -780,101 +780,6 @@ namespace compiler::helios {
 	};
 
 	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLookupInScope);
-
-	base::Bit256 KeyOf_LookupFromScope::queryUnstablePerfectHash() const {
-		return { scope.queryUnstablePerfectHash(),
-			     std::hash<base::StrID>()(name),
-			     static_cast<u64>(with_wildcards),
-			     static_cast<u64>(with_parents) };
-	}
-
-	struct IMPLEMENT_QUERY(QueryLookupFromScope, query::QResult<LookupResult>) {
-		/**
-		 * @brief Searches @p start and all the scopes its `using`/`import` symbols lead to,
-		 * skipping the ones in @p visited. Adds the symbols found there to @p result.
-		 */
-		static query::QResult<std::monostate> searchScopeWithUsings(
-			Context&                     ctx,
-			const QKey&                  key,
-			ScopeID                      start,
-			std::unordered_set<ScopeID>& visited,
-			LookupResult&                result
-		) {
-			std::vector<ScopeID> pending{ start };
-
-			while (not pending.empty()) {
-				auto current = pending.back();
-				pending.pop_back();
-				if (not visited.insert(current).second) continue;
-
-				UNPACK_QRESULT_CREF(
-					CRef<std::vector<SymID>> symbols = &,
-					ctx.query<QueryLookupInScope>({ current, key.name, key.with_wildcards })
-				);
-
-				for (const SymID sym: *symbols) {
-					if (kind(sym) != SymbolKind::Using and kind(sym) != SymbolKind::Import) {
-						result.leaves.push_back(sym);
-						continue;
-					}
-
-					UNPACK_QRESULT_CREF(
-						const UsingImportTarget& target =, ctx.query<QueryResolveUsingImport>(sym)
-					);
-					variant_match(target) {
-						variant_case(std::vector<SymID>, pointed) {
-							result.leaves.insert(
-								result.leaves.end(), pointed.begin(), pointed.end()
-							);
-						}
-						variant_case(ScopeID, pointed_scope) { pending.push_back(pointed_scope); }
-						variant_case(SymID, pointed_symbol) {
-							auto interface = HInterface::ofSymbol(ctx, pointed_symbol);
-							UNPACK_QRESULT_CREF(
-								CRef<LookupResult> pointed_result = &,
-								interface.lookup(ctx, key.name)
-							);
-							result.merge(*pointed_result);
-						}
-					}
-				}
-			}
-
-			return std::monostate{};
-		}
-
-		static auto provide(Context& ctx, const QKey& key) -> PResult {
-			std::unordered_set<ScopeID> visited;
-			LookupResult                result;
-
-			base::Optional<ScopeID> current = key.scope;
-
-			while (current.has_value()) {
-				if (searchScopeWithUsings(ctx, key, current.value(), visited, result).hasFailed())
-					return query::Failed();
-
-				if (not key.with_parents) break;
-
-				current = enclosingScope(ctx, current.value());
-			}
-
-			// Bring the default prelude modules into scope, as if every module wrote
-			// `import <module>.*;`. A no-op under --no-std.
-			if (key.with_parents) {
-				for (const ScopeID prelude_scope: *ctx.query<QueryImplicitPreludeScopes>({}))
-					if (searchScopeWithUsings(ctx, key, prelude_scope, visited, result).hasFailed())
-						return query::Failed();
-			}
-
-			std::unordered_set<SymID> seen;
-			std::erase_if(result.leaves, [&](SymID sym) { return not seen.insert(sym).second; });
-			return result;
-		}
-
-		QUERY_AUTO_CACHE_CREF
-	};
-
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLookupFromScope);
 
 	ScopeID queryRootScopeOfMainModuleFile(query::Context& ctx, frontend::ModuleID module) {
 		auto main_source_file = ctx.query<frontend::QueryMainSourceFile>(module);

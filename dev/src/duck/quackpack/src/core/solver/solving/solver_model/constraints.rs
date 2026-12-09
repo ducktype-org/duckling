@@ -13,11 +13,11 @@ use std::rc::Rc;
 use russcip::builder::cons::{ConsBuilder as RawConstraint, cons};
 use russcip::{ProblemCreated, Variable};
 
+use crate::StrId;
 use crate::core::solver::dependency_edge::DependencyEdge;
 use crate::core::solver::solving::scip_ext::ConsBuilderExt;
 use crate::core::solver::solving::solver_model::{PresentFeature, SolverModel};
 use crate::core::{FeatureName, PackageId, Version};
-use crate::{QuackResult, StrId};
 
 #[allow(dead_code)]
 #[derive(Debug)]
@@ -124,44 +124,33 @@ impl<'a> SolverModel<'a, ProblemCreated> {
     /// Note
     /// ----
     /// Should be only used for the root package.
-    pub fn require_root_package(&mut self, pkg: PackageId) -> QuackResult<()> {
+    pub fn require_root_package(&mut self, pkg: PackageId) {
         let constraint = Constraint::RequireRootPackage;
-        let var = self.get_package_variable(pkg, None)?;
+        let var = self.get_package_variable(pkg, None);
         let scip_constraint = cons().coef(&var, 1.0).eq(1.0);
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Add a constraint that forces the package to be present with a feature.
     /// Note
     /// ----
     /// Should be only used for the root package.
-    pub fn require_root_package_feature(
-        &mut self,
-        pkg: PackageId,
-        feature: FeatureName,
-    ) -> QuackResult<()> {
+    pub fn require_root_package_feature(&mut self, pkg: PackageId, feature: FeatureName) {
         let constraint = Constraint::RequireRootFeature(feature);
-        let var = self.get_package_variable(pkg, Some(feature))?;
+        let var = self.get_package_variable(pkg, Some(feature));
         let scip_constraint = cons().coef(&var, 1.0).eq(1.0);
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Add a constraint that this package can never be present.
     /// Note
     /// ----
     /// Should be used when we haven't gathered any possible realization.
-    pub fn forbid_package_because_no_realization(
-        &mut self,
-        pkg: PackageId,
-        dep_dname: StrId,
-    ) -> QuackResult<()> {
+    pub fn forbid_package_because_no_realization(&mut self, pkg: PackageId, dep_dname: StrId) {
         let constraint = Constraint::ForbidPackageBecauseNoRealization { pkg, dep_dname };
-        let var = self.get_package_variable(pkg, None)?;
+        let var = self.get_package_variable(pkg, None);
         let scip_constraint = cons().coef(&var, 1.0).eq(0.0);
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Add a constraint that this package can never be present with both features.
@@ -173,8 +162,8 @@ impl<'a> SolverModel<'a, ProblemCreated> {
         pkg: PackageId,
         feature: FeatureName,
         dep_dname: StrId,
-    ) -> QuackResult<()> {
-        let var = self.get_package_variable(pkg, Some(feature))?;
+    ) {
+        let var = self.get_package_variable(pkg, Some(feature));
         let scip_constraint = cons().coef(&var, 1.0).eq(0.0);
         let constraint = Constraint::ForbidPackageFeaturesBecauseNoRealization {
             pkg,
@@ -182,7 +171,6 @@ impl<'a> SolverModel<'a, ProblemCreated> {
             dep_dname,
         };
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Add a constraint that realization and this package can never be present with both features.
@@ -197,7 +185,7 @@ impl<'a> SolverModel<'a, ProblemCreated> {
         enabling_feature: PresentFeature,
         forcing_feature: PresentFeature,
         realization: PackageId,
-    ) -> QuackResult<()> {
+    ) {
         let constraint = Constraint::ForbidFeatureBecauseForces {
             pkg,
             dep_dname,
@@ -205,9 +193,9 @@ impl<'a> SolverModel<'a, ProblemCreated> {
             forcing_feature,
             realization,
         };
-        let enabling_var = self.get_package_variable(pkg, enabling_feature)?;
-        let forcing_var = self.get_package_variable(pkg, forcing_feature)?;
-        let realization_var = self.get_package_variable(realization, None)?;
+        let enabling_var = self.get_package_variable(pkg, enabling_feature);
+        let forcing_var = self.get_package_variable(pkg, forcing_feature);
+        let realization_var = self.get_package_variable(realization, None);
         let scip_constraint = RawConstraint::all_implies_any(
             vec![
                 enabling_var.as_ref(),
@@ -217,7 +205,6 @@ impl<'a> SolverModel<'a, ProblemCreated> {
             vec![],
         );
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Add a constraint that this package can never be present with the given feature.
@@ -231,17 +218,16 @@ impl<'a> SolverModel<'a, ProblemCreated> {
         dep_dname: StrId,
         realization: PackageId,
         feature: FeatureName,
-    ) -> QuackResult<()> {
+    ) {
         let constraint = Constraint::ForbidPreexistingFeatureBecauseForces {
             pkg,
             dep_dname,
             realization,
             feature,
         };
-        let var = self.get_package_variable(pkg, Some(feature))?;
+        let var = self.get_package_variable(pkg, Some(feature));
         let scip_constraint = cons().coef(&var, 1.0).eq(0.0);
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Adds a constraint that forces the child to be present in at least one of the required versions,
@@ -251,12 +237,12 @@ impl<'a> SolverModel<'a, ProblemCreated> {
         dep: DependencyEdge,
         parent_feature: PresentFeature,
         possible_realizations: Vec<PackageId>,
-    ) -> QuackResult<()> {
-        let parent_var = self.get_package_variable(dep.parent, parent_feature)?;
+    ) {
+        let parent_var = self.get_package_variable(dep.parent, parent_feature);
         let version_vars = possible_realizations
             .iter()
             .map(|pkg| self.get_package_variable(*pkg, None))
-            .collect::<QuackResult<Vec<Rc<Variable>>>>()?;
+            .collect::<Vec<_>>();
         let scip_constraint =
             RawConstraint::all_implies_any(vec![parent_var.as_ref()], get_refs_vec(&version_vars));
         let constraint = Constraint::RequireDepRealization {
@@ -265,7 +251,6 @@ impl<'a> SolverModel<'a, ProblemCreated> {
             realizations: possible_realizations,
         };
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Adds a constraint that forces the the child to be present with forced features,
@@ -277,15 +262,15 @@ impl<'a> SolverModel<'a, ProblemCreated> {
         forcing_feature: PresentFeature,
         realization: Version,
         forced_features: Vec<FeatureName>,
-    ) -> QuackResult<()> {
+    ) {
         let realization_pkg = PackageId::new(dep.dep_identity, realization);
-        let enabling_var = self.get_package_variable(dep.parent, enabling_feature)?;
-        let forcing_var = self.get_package_variable(dep.parent, forcing_feature)?;
-        let realization_var = self.get_package_variable(realization_pkg, None)?;
+        let enabling_var = self.get_package_variable(dep.parent, enabling_feature);
+        let forcing_var = self.get_package_variable(dep.parent, forcing_feature);
+        let realization_var = self.get_package_variable(realization_pkg, None);
         let forced_features_vars = forced_features
             .iter()
             .map(|f| self.get_package_variable(realization_pkg, Some(*f)))
-            .collect::<QuackResult<Vec<Rc<Variable>>>>()?;
+            .collect::<Vec<_>>();
         let scip_constraint = RawConstraint::all_implies_all(
             vec![
                 enabling_var.as_ref(),
@@ -302,7 +287,6 @@ impl<'a> SolverModel<'a, ProblemCreated> {
             forced_features,
         };
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Adds a constraint that forces the realization of a preexistent dependency,
@@ -314,12 +298,12 @@ impl<'a> SolverModel<'a, ProblemCreated> {
         dep_dname: StrId,
         realization: PackageId,
         forced_features: Vec<FeatureName>,
-    ) -> QuackResult<()> {
-        let parent_var = self.get_package_variable(parent, Some(parent_feature))?;
+    ) {
+        let parent_var = self.get_package_variable(parent, Some(parent_feature));
         let forced_features_vars = forced_features
             .iter()
             .map(|f| self.get_package_variable(realization, Some(*f)))
-            .collect::<QuackResult<Vec<Rc<Variable>>>>()?;
+            .collect::<Vec<_>>();
         let scip_constraint = RawConstraint::all_implies_all(
             vec![parent_var.as_ref()],
             get_refs_vec(&forced_features_vars),
@@ -332,7 +316,6 @@ impl<'a> SolverModel<'a, ProblemCreated> {
             forced_features,
         };
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Adds a constraint the pair (pkg, feature) implies the presence of pairs (pkg, F) for any feature F to which `feature` expands.
@@ -341,12 +324,12 @@ impl<'a> SolverModel<'a, ProblemCreated> {
         pkg: PackageId,
         feature: FeatureName,
         expands_to: Vec<FeatureName>,
-    ) -> QuackResult<()> {
+    ) {
         let expands_to_vars = expands_to
             .iter()
             .map(|f| self.get_package_variable(pkg, Some(*f)))
-            .collect::<QuackResult<Vec<Rc<Variable>>>>()?;
-        let feature_var = self.get_package_variable(pkg, Some(feature))?;
+            .collect::<Vec<_>>();
+        let feature_var = self.get_package_variable(pkg, Some(feature));
         let scip_constraint = RawConstraint::all_implies_all(
             vec![feature_var.as_ref()],
             get_refs_vec(&expands_to_vars),
@@ -357,19 +340,17 @@ impl<'a> SolverModel<'a, ProblemCreated> {
             expands_to,
         };
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Forbid more that one version of the package to be chosen.
-    pub fn forbid_more_that_one_version(&mut self, versions: Vec<PackageId>) -> QuackResult<()> {
+    pub fn forbid_more_that_one_version(&mut self, versions: Vec<PackageId>) {
         let version_vars = versions
             .iter()
             .map(|pkg| self.get_package_variable(*pkg, None))
-            .collect::<QuackResult<Vec<Rc<Variable>>>>()?;
+            .collect::<Vec<_>>();
         let scip_constraint = RawConstraint::at_most_one(get_refs_vec(&version_vars));
         let constraint = Constraint::ForbidMultipleVersions { versions };
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 
     /// Forbid all versions of the package other than the preexisting one.
@@ -377,18 +358,17 @@ impl<'a> SolverModel<'a, ProblemCreated> {
         &mut self,
         preexistent_version: PackageId,
         different_versions: Vec<PackageId>,
-    ) -> QuackResult<()> {
+    ) {
         let forbidden_version_vars = different_versions
             .iter()
             .map(|pkg| self.get_package_variable(*pkg, None))
-            .collect::<QuackResult<Vec<Rc<Variable>>>>()?;
+            .collect::<Vec<_>>();
         let scip_constraint = RawConstraint::none(get_refs_vec(&forbidden_version_vars));
         let constraint = Constraint::ForbidDifferentVersions {
             different_versions,
             preexistent_version,
         };
         self.add_constraint(constraint, scip_constraint);
-        Ok(())
     }
 }
 

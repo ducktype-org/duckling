@@ -25,7 +25,7 @@ where
 /// Creates [`DuckContext`] to be used for tests.
 /// Panics when [`DuckContext::new`] returns an error.
 pub fn duck_context_for_tests() -> DuckContext {
-    let mut ctx = DuckContext::new().unwrap();
-    ctx.term_mut().set_verbosity(Verbosity::Quiet);
+    let ctx = DuckContext::new().unwrap();
+    ctx.term().set_verbosity(Verbosity::Quiet);
     ctx
 }

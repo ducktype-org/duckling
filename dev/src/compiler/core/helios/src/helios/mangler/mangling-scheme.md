@@ -33,12 +33,12 @@ either in the scheme or it's implementation, they should be reflected here.
 <path> ::= <path-prefix> <symbol-name>
          | <back-reference>
 
-<path-prefix> ::= "P" <package-name> <module-name>+                 // module-path of the module in a package
+<path-prefix> ::= "P" <package-id> <module-name>+                   // module-path of the module in a package
                 | "S" <script-name>                                 // standalone script
                 | "M" <module-name>                                 // standalone module
-                | "R" <package-name> <module-name>+ <script-name>   // script in a package
+                | "R" <package-id> <module-name>+ <script-name>     // script in a package
                 | <back-reference>
-<package-name> ::= <identifier>                                     // package name
+<package-id> ::= <identifier>                                       // unique package id
 <module-name> ::= <identifier>                                      // module name
                 | <identifier> "I" <templ-arg>* "E"                 // templated module instantiation
 <script-name> ::= <identifier>                                      // script name
@@ -171,7 +171,8 @@ either in the scheme or it's implementation, they should be reflected here.
                         | "dc" <function-type>              // default constructor (any type: class, static array, tuple, ...; the preceding mangled type disambiguates)
                         | "cc" <function-type>              // default copy constructor (any type: class, static array, tuple, list; the preceding mangled type disambiguates)
                         | "dd" <function-type>              // default destructor
-                        | "ts" <function-type>              // toString method
+                        | "toString" <function-type>        // toString method
+                        | "toHash" <function-type>          // toHash method
                         | "length" <function-type>          // length method
                         | "push" <function-type>            // push method
                         | "pop" <function-type>             // pop method

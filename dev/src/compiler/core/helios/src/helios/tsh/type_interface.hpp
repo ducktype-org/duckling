@@ -42,6 +42,7 @@ namespace compiler::tsh {
 		UserDestructor,
 		CopyConstructor,
 		ToString,
+		ToHash,
 		Equal,
 		NotEqual,
 		Lesser,

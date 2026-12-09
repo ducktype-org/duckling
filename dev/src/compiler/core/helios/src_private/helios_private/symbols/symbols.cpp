@@ -30,7 +30,6 @@
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/lookup/interface.hpp>
-#include <helios_private/lookup/lookup_chain.hpp>
 #include <helios_private/pst_layer/pst_parent.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/generated_symbol_data.hpp>
@@ -219,6 +218,16 @@ namespace compiler::helios {
 
 	base::Optional<pst::AccessLocked<pst::LangElement>> maybeSymbolPst(SymID id) {
 		return getSymRef(id)->maybePstElement();
+	}
+
+	base::Optional<dia::StablePosition> declaredNamePosition(query::Context& ctx, SymID id) {
+		const auto element = maybeSymbolPst(id);
+		if (not element) return {};
+		const auto statement = element->unlock(ctx).dynamicCast<pst::Stmt>();
+		if (not statement) return {};
+		const auto identifier = (*statement)->getDeclSymbolIdentifier();
+		if (not identifier) return {};
+		return identifier->unlock(ctx)->getStablePosition();
 	}
 
 	template<typename Attribute>
@@ -770,7 +779,9 @@ namespace compiler::helios {
 	}
 
 	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
-		return (*selectorsOf(stmt).unlock(ctx)->begin()).unlock(ctx);
+		auto selectors = selectorsOf(stmt).unlock(ctx);
+		if (selectors->size() == 0) query::throwFailed();
+		return (*selectors->begin()).unlock(ctx);
 	}
 
 	struct IMPLEMENT_QUERY(QuerySymbolFromPST, query::QResult<SymbolData>) {
