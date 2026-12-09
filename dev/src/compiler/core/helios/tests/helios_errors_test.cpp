@@ -10,6 +10,7 @@
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
 #include <helios/errors/control_flow_leaves_initializer.hpp>
+#include <helios/errors/default_argument_uses_parameter.hpp>
 #include <helios/mangler/mangler.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
@@ -47,6 +48,7 @@ public:
 		TESTER_ADD_TEST(testErrorLogging);
 		TESTER_ADD_TEST(testMutabilityErrors);
 		TESTER_ADD_TEST(testBlockExprOutsideFunctionBody);
+		TESTER_ADD_TEST(testDefaultArgumentUsesParameter);
 		TESTER_ADD_TEST(testGlobalMethodHasNoSelf);
 		TESTER_ADD_TEST(testMainReturnErrors);
 		TESTER_ADD_TEST(testCopyabilityErrors);
@@ -233,6 +235,26 @@ private:
 			R"(const C: i64 = { return 3; 1 }; fun foo() -> i64 = C;)",
 			{ "`return` cannot jump out of a const initializer." },
 			1
+		);
+	}
+
+	void testDefaultArgumentUsesParameter() {
+		const auto check = [&](std::string_view code, std::string_view parameter) {
+			const std::string message
+				= std::format("A default argument cannot use the parameter `{}`.", parameter);
+			checkForErrorOnCompileModule(code, { message }, 1);
+		};
+		check("fun f(a: i64, b: i64 = a) -> i64 = b;", "a");
+		check("fun f(a: i64 = b, b: i64 = 2i64) -> i64 = a;", "b");
+		check("fun f(a: i64, b: i64 = { var t: i64 = a; t }) -> i64 = b;", "a");
+		check("class K { var v: i64 = 3i64; fun m(b: i64 = v) -> i64 = b; }", "self");
+
+		// Locals of the default argument and globals are fine.
+		checkForErrorOnCompileModule(
+			"var g: i64 = 2i64; fun f(a: i64, b: i64 = { var t: i64 = g; t }) -> i64 = a + b;",
+			{},
+			0,
+			false
 		);
 	}
 
@@ -3267,6 +3289,9 @@ private:
 
 		testDiagnosticMessage<ControlFlowLeavesInitializerError>(
 			ss, dia::StablePosition::fakePosition(), "return", "a default argument"
+		);
+		testDiagnosticMessage<DefaultArgumentUsesParameterError>(
+			ss, dia::StablePosition::fakePosition(), "a"
 		);
 
 		query::utils::withContextDo([&](query::Context& ctx) {
