@@ -303,7 +303,7 @@ namespace compiler::repl {
 
 			auto var_result = session.processLine("var only_var_x: i64 = 10;");
 			auto fun_result
-				= session.processLine("fun only_fun_add(a: i64, b: i64) -> i64 = { return a + b; }");
+				= session.processLine("fun only_fun_add(a: i64, b: i64) -> i64 = a + b;");
 			auto ns_result = session.processLine("namespace OnlyVarNs {}");
 
 			assertTrue(
