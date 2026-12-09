@@ -42,34 +42,34 @@ fun printPrimitives(a: ref InitializedPrimitives) -> () = {
 }
 
 class Primitives {
-	a: i32; # 0
+	a: i64; # 0
 	b: f64; # 0.0
 	c: bool; # false
 	d: char; # '\0'
 	e: String; # ""
-	f: List[i32]; # empty list
+	f: List[i64]; # empty list
 	g: type; # Unit
 	h: (); # ()
 }
 
 class Primitives2 {
-	a: i32; # 0
+	a: i64; # 0
 	b: f64; # 0.0
 	c: bool; # false
 	d: char; # '\0'
 	e: String; # ""
-	f: List[i32]; # empty list
+	f: List[i64]; # empty list
 	g: type; # Unit
 	h: (); # ()
 }
 
 class InitializedPrimitives {
-	a: i32 = 1;
+	a: i64 = 1;
 	b: f64 = 1.0;
 	c: bool = true;
 	d: char = 'A';
 	e: String = "kajak\n".toString();
-	f: type = i32;
+	f: type = i64;
 }
 
 # This intentionally uses a different class to check if the default 
@@ -120,7 +120,7 @@ fun testNamingCollision() -> () = {
 # ==================================== MULTI-DIM ARRAYS ====================================
 class Simple {
 	x: i64 = 1;
-	y: i32;
+	y: i64;
 }
 class Matrix {
 	matrix: Simple[2][3][2];
@@ -136,12 +136,12 @@ fun testMultiDimArrays() -> () = {
 # ==================================== TUPLES ====================================
 fun testTuples() -> () = {
 	var primitiveTuple: (
-		i32, # 0
+		i64, # 0
 		f64, # 0.0
 		bool, # false
 		char, # '\0'
 		String, # ""
-		List[i32], # empty list
+		List[i64], # empty list
 		type
 	);
 
@@ -175,9 +175,9 @@ fun testDeepNesting() = {
 }
 
 # ==================================== FUNCTION FIELD ====================================
-fun foo() -> i32 = 1;
+fun foo() -> i64 = 1;
 class FunField {
-	a: i32 = foo();
+	a: i64 = foo();
 }
 
 fun testFunctionField() = {

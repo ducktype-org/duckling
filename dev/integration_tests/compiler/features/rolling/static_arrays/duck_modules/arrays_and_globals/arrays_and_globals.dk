@@ -1,7 +1,7 @@
 const SIZE = 5;
 var GLOBAL_ARR: i64[SIZE];
 
-const MY_TYPE = i32[2];
+const MY_TYPE = i64[2];
 var GLOBAL_STRUCT_ARR: MY_TYPE;
 
 fun main() -> i64 = {

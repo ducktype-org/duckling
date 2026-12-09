@@ -562,24 +562,19 @@ private:
 			ASSERT_EQUAL(10.125, getConstValueAs<f64>(std::string(1, val_name), root_scope));
 
 		// Complex literals.
-		ASSERT_EQUAL(5., getConstValueAs<f32>("tr_dot", root_scope));
-		ASSERT_EQUAL(.5, getConstValueAs<f32>("lead_dot", root_scope));
-		ASSERT_EQUAL(0.125, getConstValueAs<f32>("tr_e_dot", root_scope));
-		ASSERT_EQUAL(2., getConstValueAs<f32>("lead_e_dot", root_scope));
-		ASSERT_EQUAL(0.125, getConstValueAs<f32>("tr_big_e_dot", root_scope));
-		ASSERT_EQUAL(2., getConstValueAs<f32>("lead_big_e_dot", root_scope));
-		ASSERT_EQUAL(-10.125, getConstValueAs<f32>("neg", root_scope));
+		ASSERT_EQUAL(5., getConstValueAs<f64>("tr_dot", root_scope));
+		ASSERT_EQUAL(.5, getConstValueAs<f64>("lead_dot", root_scope));
+		ASSERT_EQUAL(0.125, getConstValueAs<f64>("tr_e_dot", root_scope));
+		ASSERT_EQUAL(2., getConstValueAs<f64>("lead_e_dot", root_scope));
+		ASSERT_EQUAL(0.125, getConstValueAs<f64>("tr_big_e_dot", root_scope));
+		ASSERT_EQUAL(2., getConstValueAs<f64>("lead_big_e_dot", root_scope));
+		ASSERT_EQUAL(-10.125, getConstValueAs<f64>("neg", root_scope));
 
 		// Unsuffixed literals are `i64` and `f64`, independently of their value.
 		ASSERT_EQUAL(32'767, getConstValueAs<i64>("SMALL_INT", root_scope));
 		ASSERT_EQUAL(21'474'836'412, getConstValueAs<i64>("BIG_INT", root_scope));
 		ASSERT_EQUAL(1.0 + 1.0 / 2048.0, getConstValueAs<f64>("EXACT_IN_F32", root_scope));
 		ASSERT_EQUAL(1.0 + 1.0 / 16777216.0, getConstValueAs<f64>("NEEDS_F64", root_scope));
-
-		// An unsuffixed literal converts into a narrower type its value fits into.
-		ASSERT_EQUAL(std::uint8_t{ 200 }, getConstValueAs<std::uint8_t>("NARROWED_U8", root_scope));
-		ASSERT_EQUAL(i16{ -3 }, getConstValueAs<i16>("NARROWED_I16", root_scope));
-		ASSERT_EQUAL(0.1f, getConstValueAs<f32>("NARROWED_F32", root_scope));
 
 		ASSERT_EQUAL(26, getConstValueAs<i16>("hex", root_scope));
 		ASSERT_EQUAL(15, getConstValueAs<i16>("oct", root_scope));
@@ -1109,9 +1104,9 @@ private:
 	 */
 	void testConstTernary() {
 		auto [_, root_scope] = getModule(fs::File(path("test_modules/const_ternary")));
-		ASSERT_EQUAL(1, getConstValueAs<i32>("CT1", root_scope));
-		ASSERT_EQUAL(2, getConstValueAs<i32>("CT2", root_scope));
-		ASSERT_EQUAL(3, getConstValueAs<i32>("CT3", root_scope));
+		ASSERT_EQUAL(1, getConstValueAs<i64>("CT1", root_scope));
+		ASSERT_EQUAL(2, getConstValueAs<i64>("CT2", root_scope));
+		ASSERT_EQUAL(3, getConstValueAs<i64>("CT3", root_scope));
 	}
 
 	/**
@@ -1548,12 +1543,12 @@ private:
 		auto              tree_vref = getExprOfConst(sym_vref);
 		std::stringstream out_vref;
 		tree_vref->debugPrint(out_vref);
-		const auto int32_type    = getIntegralTypeNoContext(32, Signed);
-		const auto int32ref_type = compiler::tsh::SymbolType::let(
-			vt(int32_type).toRef(compiler::tsh::ViewAccess::ReadOnly)
+		const auto int64_type    = getIntegralTypeNoContext(64, Signed);
+		const auto int64ref_type = compiler::tsh::SymbolType::let(
+			vt(int64_type).toRef(compiler::tsh::ViewAccess::ReadOnly)
 		);
 		const auto vref_type = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(sym_vref);
-		ASSERT_EQUAL(int32ref_type, vref_type->valueOrThrow());
+		ASSERT_EQUAL(int64ref_type, vref_type->valueOrThrow());
 
 		// Only the type of `VBOX` is checked here. Its initializer is a `boxAlloc` call into
 		// `core.containers`, which this suite has no standard library for - the HOUT of a box
@@ -1576,7 +1571,7 @@ private:
 		auto member_access_sym  = getChain("member_access", root_scope).back();
 		auto member_access_expr = getExprOfVariable(member_access_sym);
 		ASSERT_EQUAL(
-			member_access_expr->expression_type.getType(), getIntegralTypeNoContext(32, Signed)
+			member_access_expr->expression_type.getType(), getIntegralTypeNoContext(64, Signed)
 		);
 	}
 
@@ -1690,8 +1685,8 @@ private:
 			// Check type of r.
 			auto test_simple_ref       = getChain("test_simple_ref", top_scope).back();
 			auto test_simple_ref_scope = getFunctionBodyScope(test_simple_ref);
-			auto i32_type              = getIntegralTypeNoContext(32, Signed);
-			auto expected_type         = vt(i32_type).toRef(compiler::tsh::ViewAccess::ReadWrite);
+			auto i64_type              = getIntegralTypeNoContext(64, Signed);
+			auto expected_type         = vt(i64_type).toRef(compiler::tsh::ViewAccess::ReadWrite);
 			ASSERT_EQUAL(expected_type, getValueTypeOf("r", test_simple_ref_scope));
 		}
 		{
@@ -1835,10 +1830,10 @@ private:
 		}
 		{
 			auto scope = getFunctionBodyScope(getChain("test_deduced_from_ref", top_scope).back());
-			auto i32_type = getIntegralTypeNoContext(32, Signed);
-			ASSERT_EQUAL(vt(i32_type), getValueTypeOf("copied", scope));
+			auto i64_type = getIntegralTypeNoContext(64, Signed);
+			ASSERT_EQUAL(vt(i64_type), getValueTypeOf("copied", scope));
 			ASSERT_EQUAL(
-				compiler::tsh::SymbolType::let(vt(i32_type)), getSymbolTypeOf("copied_let", scope)
+				compiler::tsh::SymbolType::let(vt(i64_type)), getSymbolTypeOf("copied_let", scope)
 			);
 		}
 	}
@@ -2125,10 +2120,10 @@ private:
 			auto inner_index = dynamic_cast<const IndexExpr*>(outer_index->base.get());
 			ASSERT_TRUE(inner_index != nullptr);
 
-			auto i32_type = getIntegralTypeNoContext(
-				32, compiler::tsh::IntegralAbstractType::Signedness::Signed
+			auto i64_type = getIntegralTypeNoContext(
+				64, compiler::tsh::IntegralAbstractType::Signedness::Signed
 			);
-			ASSERT_EQUAL(outer_index->expression_type.getValueType().getType(), i32_type);
+			ASSERT_EQUAL(outer_index->expression_type.getValueType().getType(), i64_type);
 		}
 		{
 			// poly.vertices[1].x = 100
@@ -3432,20 +3427,10 @@ private:
 				ASSERT_EQUAL(to, cast_ptr->target_type.getType());
 			};
 
-			// Asserts that the cast of a numeric literal was done at compile time: the result is a
-			// literal of `to`.
-			auto assert_folded_to = [&](const AbstractType from, const AbstractType to) {
-				auto result      = cast(from, to);
-				auto literal_ptr = dynamic_cast<const LiteralNumericExpr*>(result.get());
-				ASSERT_TRUE(literal_ptr != nullptr);
-				ASSERT_EQUAL(to, literal_ptr->expression_type.getType());
-			};
-
-			// A numeric literal is widened, or narrowed when its value fits, at compile time.
-			assert_folded_to(i32_t, i64_t);
-			assert_folded_to(i64_t, i32_t);
-
-			// Both directions between int and float are plain conversions.
+			// Implicit widening, explicit narrowing and both directions between int and float are
+			// all plain conversions.
+			assert_cast_to(i32_t, i64_t);
+			assert_cast_to(i64_t, i32_t);
 			assert_cast_to(i64_t, f64_t);
 			assert_cast_to(f64_t, i32_t);
 
@@ -3530,13 +3515,9 @@ private:
 
 			const auto meta_vt = vt(compiler::tsh::getMetaType());
 			const auto unit_vt = vt(compiler::tsh::getUnitType());
-			const auto int_vt  = vt(compiler::tsh::getIntegralType(ctx, 32, Signed));
+			const auto int_vt  = vt(compiler::tsh::getIntegralType(ctx, 64, Signed));
 			const auto tuple_ii_vt
 				= vt(ctx.query<compiler::tsh::QueryTupleType>({ { int_vt, int_vt } }));
-			// An unsuffixed integer literal is an `i64`.
-			const auto literal_vt = vt(compiler::tsh::getIntegralType(ctx, 64, Signed));
-			const auto tuple_literals_vt
-				= vt(ctx.query<compiler::tsh::QueryTupleType>({ { literal_vt, literal_vt } }));
 			const auto tuple_tt_vt
 				= vt(ctx.query<compiler::tsh::QueryTupleType>({ { meta_vt, meta_vt } }));
 
@@ -3544,7 +3525,7 @@ private:
 			check_types(unit2, unit_vt, "Unit2 should be of unit type.");
 			check_types(unit_type, meta_vt, "UnitType should be of meta type.");
 
-			check_types(int1, literal_vt, "Int1 should be of integer type.");
+			check_types(int1, int_vt, "Int1 should be of integer type.");
 			check_types(int2, int_vt, "Int2 should be of integer type.");
 			check_types(int_type, meta_vt, "IntType should be of meta type.");
 
@@ -3552,7 +3533,7 @@ private:
 			check_types(int_type2, meta_vt, "IntType2 should be of integer type.");
 			check_types(int_type_type, meta_vt, "IntTypeType should be of integer type.");
 
-			check_types(tuple_ii1, tuple_literals_vt, "TupleII1 should be of tuple type.");
+			check_types(tuple_ii1, tuple_ii_vt, "TupleII1 should be of tuple type.");
 			check_types(tuple_ii2, tuple_ii_vt, "TupleII2 should be of tuple type.");
 			check_types(tuple_ii_type, meta_vt, "TupleIIType should be of meta type.");
 
@@ -3648,18 +3629,18 @@ private:
 
 		// `using n1.*;` where `n1` is itself `using N2 as n1;`: the wildcard is followed through
 		// the alias, so what `N2` holds is visible under its own name in the root scope.
-		ASSERT_EQUAL(77, getConstValueAs<i32>("in_n2", root_scope));
+		ASSERT_EQUAL(77, getConstValueAs<i64>("in_n2", root_scope));
 
 		// The same wildcard also carries `using a as b;` out of `N2`, and that alias points at
 		// `using x as a;`, which points at the constant itself.
 		ASSERT_EQUAL(getChain("x", root_scope).back(), getChain("b", root_scope).back());
-		ASSERT_EQUAL(1'235, getConstValueAs<i32>("b", root_scope));
+		ASSERT_EQUAL(1'235, getConstValueAs<i64>("b", root_scope));
 
-		ASSERT_EQUAL(10, getConstValueAs<i32>("ra_through_rb", root_scope));
-		ASSERT_EQUAL(20, getConstValueAs<i32>("rb_through_ra", root_scope));
-		ASSERT_EQUAL(21, getConstValueAs<i32>("ra_from_rb_v", root_scope));
-		ASSERT_EQUAL(12, getConstValueAs<i32>("rb_from_ra_v", root_scope));
-		ASSERT_EQUAL(31, getConstValueAs<i32>("self_using_v", root_scope));
+		ASSERT_EQUAL(10, getConstValueAs<i64>("ra_through_rb", root_scope));
+		ASSERT_EQUAL(20, getConstValueAs<i64>("rb_through_ra", root_scope));
+		ASSERT_EQUAL(21, getConstValueAs<i64>("ra_from_rb_v", root_scope));
+		ASSERT_EQUAL(12, getConstValueAs<i64>("rb_from_ra_v", root_scope));
+		ASSERT_EQUAL(31, getConstValueAs<i64>("self_using_v", root_scope));
 	}
 
 	void testBackendDependentCompTime() {

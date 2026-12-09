@@ -67,7 +67,7 @@ fun main() -> i64 = {
 	var f_val: f64 = i_val as f64;
 	builtin_output_f64(f_val); # 42.0
 
-	var i_val2: i32 = 99;
+	var i_val2: i32 = 99i32;
 	var f_val2: f32 = i_val2 as f32;
 	builtin_output_f64(f_val2); # 99.0
 

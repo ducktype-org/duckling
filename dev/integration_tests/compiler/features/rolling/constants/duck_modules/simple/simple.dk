@@ -11,7 +11,7 @@ fun fib_on_i32(n: i32) -> i32 = {
 	if (n < 2) {
 		return n;
 	}
-	return fib_on_i32(n - 1) + fib_on_i32(n - 2);
+	return fib_on_i32(n - 1i32) + fib_on_i32(n - 2i32);
 }
 fun takeUnit(u: ()) -> i64 = 42;
 
@@ -25,7 +25,7 @@ const five_2 = operations(1, 2);
 const five_3 = operations(1, one + one);
 
 const FIB_10 = fib(10); # 55
-const FIB_ON_I32_10 = fib_on_i32(10); # 55
+const FIB_ON_I32_10 = fib_on_i32(10i32); # 55
 
 const boolean = true and false; # false
 

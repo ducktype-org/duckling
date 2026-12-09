@@ -72,11 +72,11 @@ fun checkFor(val: T) -> () = {
 }
 
 fun advanced() -> () = {
-	checkFor[i32](0);
-	checkFor[?i32](0);
-	checkFor[?i32](none);
-	checkFor[? ?i32]((0 as(?i32)));
-	checkFor[? ?i32]((none as(?i32)));
+	checkFor[i64](0);
+	checkFor[?i64](0);
+	checkFor[?i64](none);
+	checkFor[? ?i64]((0 as(?i64)));
+	checkFor[? ?i64]((none as(?i64)));
 }
 
 # ===== `?` is a compile-time type operator =====

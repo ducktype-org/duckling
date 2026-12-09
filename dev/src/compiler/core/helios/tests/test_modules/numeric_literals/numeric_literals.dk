@@ -7,13 +7,13 @@ const E: f64 = 1.25e-1 + 10.0;
 const F: f64 = 1e1 + 0.125;
 const G: f64 = 1.0125e+1;
 
-const tr_dot: f32 = 5.;
-const lead_dot: f32 = .5;
-const tr_e_dot: f32 = .00125e2;
-const lead_e_dot: f32 = 2.e0;
-const tr_big_e_dot: f32 = .00125E2;
-const lead_big_e_dot: f32 = 2.E0;
-const neg: f32 = -10.125;
+const tr_dot: f64 = 5.;
+const lead_dot: f64 = .5;
+const tr_e_dot: f64 = .00125e2;
+const lead_e_dot: f64 = 2.e0;
+const tr_big_e_dot: f64 = .00125E2;
+const lead_big_e_dot: f64 = 2.E0;
+const neg: f64 = -10.125;
 
 const hex: i16 = 0x1Ai16;
 const oct: i16 = 0o17i16;
@@ -36,11 +36,6 @@ const SMALL_INT = 32767;
 const BIG_INT = 21474836412;
 const EXACT_IN_F32 = 1.00048828125; # 1 + 2^{-11}
 const NEEDS_F64 = 1.000000059604644775390625; # 1 + 2^{-24}
-
-# An unsuffixed literal still converts into a narrower type its value fits into.
-const NARROWED_U8: u8 = 200;
-const NARROWED_I16: i16 = -3;
-const NARROWED_F32: f32 = 0.1;
 
 
 const const_i16 = 32000i16;

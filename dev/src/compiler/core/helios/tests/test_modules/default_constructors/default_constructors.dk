@@ -4,7 +4,7 @@ class Trivial {
 }
 
 class WithInit {
-	x: i32 = 42;
+	x: i64 = 42;
 }
 
 class Nested {

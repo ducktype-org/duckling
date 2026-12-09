@@ -1,6 +1,6 @@
 class Person {
 	name: str;
-	age: i32;
+	age: i64;
 	height: f64
 }
 

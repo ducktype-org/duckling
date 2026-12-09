@@ -17,7 +17,7 @@ fun main() -> i64 = {
 	}
 
 	# Coercion in arithmetic
-	var a: i32 = 10;
+	var a: i32 = 10i32;
 	var b: i64 = 20;
 	var result: i64 = a + b; # Implicit widening
 	builtin_output_i64(result); # Expect 30

@@ -437,8 +437,7 @@ public:
 
 	/**
 	 * `coerce` forcefully coerces an expression to a target type. A widening promotion inserts a
-	 * cast (or converts a numeric literal at compile time), while an identity coercion
-	 * (target == source) is an identity transformation.
+	 * cast, while an identity coercion (target == source) is an identity transformation.
 	 */
 	void testCoerce() {
 		query::utils::withContextDo([&](query::Context& ctx) {
@@ -450,15 +449,8 @@ public:
 				tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
 			);
 
-			// Widening a numeric literal i32 -> i64 is done at compile time: it stays a literal.
-			const auto folded = s.coerce(s.litNum(5, i32_type), i64_sym_type);
-			ASSERT_TRUE(dynamic_cast<const LiteralNumericExpr*>(folded.get()) != nullptr);
-			ASSERT_EQUAL(folded->expression_type.getValueType(), i64_sym_type);
-			ASSERT_EQUAL(dprint(folded), std::string("5"));
-
-			// Widening any other i32 value (here read through a reference) -> i64 inserts a
-			// numeric promotion cast.
-			const auto promoted = s.coerce(s.refOf(s.litNum(5, i32_type)), i64_sym_type);
+			// Widening i32 -> i64 inserts a numeric promotion cast.
+			const auto promoted = s.coerce(s.litNum(5, i32_type), i64_sym_type);
 			ASSERT_TRUE(dynamic_cast<const CastExpr*>(promoted.get()) != nullptr);
 			ASSERT_EQUAL(promoted->expression_type.getType().getKind(), tsh::Kind::Integral);
 			ASSERT_EQUAL(

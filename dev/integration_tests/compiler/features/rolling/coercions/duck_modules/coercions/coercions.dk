@@ -31,7 +31,7 @@ fun tuples() = {
 
 fun tuplesBehindReferences() = {
 	# A tuple behind a reference is read out and rebuilt component by component.
-	var t: (i32, i32) = (8, 9);
+	var t: (i32, i32) = (8i32, 9i32);
 	var rt: ref (i32, i32) = &t;
 	var wide: (i64, i64) = rt;
 	builtin_output_i64(wide._1 + wide._2); # 17
@@ -69,7 +69,7 @@ fun variants() = {
 	builtin_output_i64(describe(true)); # 100
 
 	# A reference is read through before it is packed.
-	var x: i32 = 2;
+	var x: i32 = 2i32;
 	var r: ref i32 = &x;
 	builtin_output_i64(describe(r)); # 2
 	builtin_output_i64(describeRef(r)); # 2

@@ -2,5 +2,5 @@ const V256: i64 = (3 + 4 - 4 * 16 / 5 % 7) ** 8;
 
 # we have max i32 here, it wraps twice first it overflowas to -2147483648 then -1 brings it back to
 # 2147483647.
-const TWO: i32 = 2;
-const MAX_I32: i32 = TWO ** 31 - 1;
+const TWO: i32 = 2i32;
+const MAX_I32: i32 = TWO ** 31i32 - 1i32;

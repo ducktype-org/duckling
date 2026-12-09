@@ -1,6 +1,6 @@
 class RecordClass {
 	a: i64 = 0;
-	b: f32 = 0.0;
+	b: f32 = 0.0f32;
 	c: i16 = 0i16;
 }
 

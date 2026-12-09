@@ -138,10 +138,10 @@ fun main() -> i64 = {
 		builtin_output_i64(20);
 	}
 
-	# A negative literal without a type is an `i64`, and it still converts into an `i32` it fits.
+	# A negative literal without a type is an `i64`.
 	let negative = -2147483648;
 	let negative_i64: i64 = negative;
-	let negative_i32: i32 = -2147483648;
+	let negative_i32: i32 = -2147483648i32;
 	if (negative_i64 != -2147483648) {
 		builtin_output_i64(22);
 	}

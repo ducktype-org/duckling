@@ -1146,7 +1146,7 @@ private:
 									auto num
 										= constant.value.get<compiler::numeric_value::NumericValue>(
 										);
-									if (num->get<i32>() == 999) found_complex_assignment = true;
+									if (num->get<i64>() == 999) found_complex_assignment = true;
 								}
 							}
 						}

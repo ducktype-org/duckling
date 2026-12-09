@@ -496,7 +496,7 @@ private:
 		{
 			checkForErrorOnCompileModule(
 				R"(
-				fun a(x: i32) -> i32 = 0;
+				fun a(x: i32) -> i64 = 0;
 				fun b() = a(1.0);
 			)",
 				{ "given argument type `f64` cannot be converted",
@@ -558,14 +558,14 @@ private:
 				R"(
 				class MyClass {}
 
-				fun MyClass() -> i32 = {
+				fun MyClass() -> i64 = {
 					return 1;
 				}
 
 				# Error, we have multiple callable candidates for MyClass,
 				# and not all of them are functions (one is a class, which
 				# requires further lookup to call its constructor).
-				let a: i32 = MyClass();
+				let a: i64 = MyClass();
 			)",
 				{ "Found a combination of function and non-function callables" },
 				1
@@ -605,15 +605,15 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				# Test case: Ambiguous call due to multiple coercion matches
-				fun foo(x: i64) -> i32 = {
+				fun foo(x: i64) -> i64 = {
 					return 1;
 				}
 
-				fun foo(x: f64) -> i32 = {
+				fun foo(x: f64) -> i64 = {
 					return 2;
 				}
 
-				fun foo(x: i32) -> i32 = {
+				fun foo(x: i32) -> i64 = {
 					return 3;
 				}
 
@@ -621,7 +621,7 @@ private:
 					return 42i16;
 				}
 
-				var AMBIGUOUS_COERCION_CALL: i32 = foo(get_i16());
+				var AMBIGUOUS_COERCION_CALL: i64 = foo(get_i16());
 			)",
 				{ "Call failed due to ambiguous overload resolution",
 			      "Found coercible candidate",
@@ -631,16 +631,16 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
-				fun ambiguous() -> i32 = {
+				fun ambiguous() -> i64 = {
 					return 1;
 				}
 
-				fun ambiguous(x: i64 = 42) -> i32 = {
+				fun ambiguous(x: i64 = 42) -> i64 = {
 					return 2;
 				}
 
 				# This call should fail: both functions match exactly
-				var AMBIGUOUS_CALL: i32 = ambiguous();
+				var AMBIGUOUS_CALL: i64 = ambiguous();
 			)",
 				{ "ambiguous overload resolution", "Found exact candidate." },
 				1
@@ -929,7 +929,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				fun main() = {
-					var a: i32 = 42;
+					var a: i32 = 42i32;
 					var b: box i32 = a; # `new` should be here
 				}
 			)",
@@ -940,7 +940,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				fun main() = {
-					var a: i32 = 42;
+					var a: i32 = 42i32;
 					var r: ref i32 = &a;
 					var b: box i32 = r; # `new` should be here
 				}
@@ -1442,7 +1442,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-				fun foo(list: L) -> i32 = {
+				fun foo(list: L) -> i64 = {
 				    return 1;
 				}
 				fun main() -> i64 = {
@@ -1458,7 +1458,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-				fun foo(list: ref L) -> i32 = {
+				fun foo(list: ref L) -> i64 = {
 				    var list_copy: L = list;
 				    return 0;
 				}
@@ -1563,29 +1563,19 @@ private:
 				1
 			);
 
-			// A literal converts into a narrower type only when its value fits. For arithmetic
-			// made only of literals, this is the value of the whole expression.
+			// An unsuffixed literal is an `i64` or an `f64`. It does not convert implicitly into a
+			// narrower type, even when its value fits.
 			checkForErrorOnCompileModule(
-				R"(var a: u8 = 300;)", { "Type `i64` cannot be converted to type `u8`." }, 1
+				R"(var a: u8 = 200;)", { "Type `i64` cannot be converted to type `u8`." }, 1
 			);
 			checkForErrorOnCompileModule(
-				R"(var a: u8 = 0 - 1;)", { "Type `i64` cannot be converted to type `u8`." }, 1
+				R"(var a: i32 = 5;)", { "Type `i64` cannot be converted to type `i32`." }, 1
 			);
 			checkForErrorOnCompileModule(
-				R"(const A: i32 = 1 << 40;)", { "Type `i64` cannot be converted to type `i32`." }, 1
+				R"(var a: f32 = 0.5;)", { "Type `f64` cannot be converted to type `f32`." }, 1
 			);
 			checkForErrorOnCompileModule(
-				R"(var a: i32 = 2147483647 + 1;)",
-				{ "Type `i64` cannot be converted to type `i32`." },
-				1
-			);
-			checkForErrorOnCompileModule(
-				R"(var a: box u8 = new 300;)",
-				{ "Type `box i64` cannot be converted to type `box u8`." },
-				1
-			);
-			checkForErrorOnCompileModule(
-				R"(fun f(c: bool, x: i32) = { if (c) { return x; } return 3000000000; })",
+				R"(fun f(c: bool, x: i32) = { if (c) { return x; } return 0; })",
 				{ "no explicit return type and inconsistent return statements" },
 				1
 			);
@@ -2272,7 +2262,7 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-			fun f(r: ref L) -> i32 = {
+			fun f(r: ref L) -> i64 = {
 				var b: L = r;
 				return 0;
 			})",
@@ -2282,7 +2272,7 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-			fun f(bl: box L) -> i32 = {
+			fun f(bl: box L) -> i64 = {
 				var x: L = bl;
 				return 0;
 			})",
@@ -2292,7 +2282,7 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-			fun foo(x: L) -> i32 = 0;
+			fun foo(x: L) -> i64 = 0;
 			fun main() -> i64 = {
 				var a: L;
 				foo(a);
@@ -2398,7 +2388,7 @@ private:
 
 			checkForErrorOnCompileModule(
 				base::strConcat(CLASS_L, R"(
-				fun f(r: ref L) -> i32 = {
+				fun f(r: ref L) -> i64 = {
 					var t: (L, i64) = (r, 1);
 					return 0;
 				} )"),
@@ -2408,7 +2398,7 @@ private:
 
 			checkForErrorOnCompileModule(
 				base::strConcat(CLASS_L, R"(
-				fun f(bl: box L) -> i32 = {
+				fun f(bl: box L) -> i64 = {
 					var t: (L, i64) = (bl, 1);
 					return 0;
 				} )"),
@@ -2626,7 +2616,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				const str_a = "expand \"fun foo() -> i64 = 1 + 1;\"; ";
-				const str_b = "fun foo() -> i32 = 1 + 1;";
+				const str_b = "fun foo() -> f64 = 1.0 + 1.0;";
 				namespace N {
 					expand str_a;
 					expand str_b;
@@ -2928,7 +2918,7 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"(
-				var g: i32 = 5;
+				var g: i32 = 5i32;
 				const A = ptrof g;
 			)",
 			{ "Expression cannot be evaluated at compile-time.",
@@ -2941,7 +2931,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var x: i32 = 10;
+					var x: i32 = 10i32;
 					var p = x as ptr i32;
 				}
 			)",
@@ -2952,7 +2942,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var x: i32 = 10;
+					var x: i32 = 10i32;
 					var r: ref i32 = &x;
 					var m = r as manyptr i32;
 				}
@@ -2964,7 +2954,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var b: box i32 = new 10;
+					var b: box i32 = new 10i32;
 					var m = b as manyptr i32;
 				}
 			)",
@@ -2975,7 +2965,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var x: i32 = 10;
+					var x: i32 = 10i32;
 					var p: ptr i32 = &x as ptr i32;
 					var m = p as manyptr i32;
 				}
@@ -2987,7 +2977,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var x: i32 = 10;
+					var x: i32 = 10i32;
 					var p: ptr i32 = &x as ptr i32;
 					var q = p as ptr i64;
 				}
@@ -2999,7 +2989,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var x: i32 = 10;
+					var x: i32 = 10i32;
 					var p = &x as ptr i64;
 				}
 			)",
@@ -3009,7 +2999,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var x: box i32 = new 10;
+					var x: box i32 = new 10i32;
 					var p = x as ptr i64;
 				}
 			)",
@@ -3030,7 +3020,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var a: i32 = 1;
+					var a: i32 = 1i32;
 					var r: ref i32 = &a;
 					var r2: ref i64 = r;
 				}
@@ -3042,7 +3032,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
-					var b: box i32 = new 1;
+					var b: box i32 = new 1i32;
 					var b2: box i64 = b;
 				}
 			)",
@@ -3083,12 +3073,12 @@ private:
 			checkForErrorOnCompileModule(R"(const A: i64 = 1 % 0;)", { mod_by_zero }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = -(1 / 0);)", { div_by_zero }, 1);
 
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 32;)", { invalid_shift }, 1);
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << 64;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = 1 << 64;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = 1 << 100;)", { invalid_shift }, 1);
 			checkForErrorOnCompileModule(R"(const A = 1 >> 64;)", { invalid_shift }, 1);
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 >> 32;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = 1 >> 65;)", { invalid_shift }, 1);
 
-			checkForErrorOnCompileModule(R"(const A: i32 = 1i32 << (-1);)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = 1 << (-1);)", { invalid_shift }, 1);
 			checkForErrorOnCompileModule(R"(const A: i64 = 10 >> (-5);)", { invalid_shift }, 1);
 		}
 
@@ -3096,12 +3086,12 @@ private:
 		{
 			// Parenthesis expression.
 			checkForErrorOnCompileModule(R"(const A: i64 = (1 / 0);)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A: i32 = (1i32 << 32);)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = (1 << 64);)", { invalid_shift }, 1);
 
 			// Tuple element. A tuple of values is evaluated by the VM, not by the tree evaluation,
 			// so the shift follows the run-time semantics and reports no `invalid_shift` error.
 			// @TODO: #3792 Check the arithmetic operations evaluated on the compile-time DVM.
-			checkForErrorOnCompileModule(R"(const A = (1i32 << 32, 2);)", {}, 0, false);
+			checkForErrorOnCompileModule(R"(const A = (1 << 64, 2);)", {}, 0, false);
 			checkForErrorOnCompileModule(
 				R"(const A = (1 / 0, 2);)",
 				{ "Compile time evaluation of this expression failed", "Tried dividing by zero" },
@@ -3110,18 +3100,18 @@ private:
 
 			// Cast source expression.
 			checkForErrorOnCompileModule(R"(const A = (1 / 0) as f64;)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A = (1i32 << 32) as f64;)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = (1 << 64) as f64;)", { invalid_shift }, 1);
 
 			// Static array size.
 			checkForErrorOnCompileModule(R"(const A = i64[1 / 0];)", { div_by_zero }, 1);
-			checkForErrorOnCompileModule(R"(const A = i64[1i32 << 32];)", { invalid_shift }, 1);
+			checkForErrorOnCompileModule(R"(const A = i64[1 << 64];)", { invalid_shift }, 1);
 
 			// Taken ternary branch (the untaken one is never evaluated).
 			checkForErrorOnCompileModule(
 				R"(const A: i64 = if true then 1 / 0 else 2;)", { div_by_zero }, 1
 			);
 			checkForErrorOnCompileModule(
-				R"(const A: i32 = if true then 1i32 << 32 else 2;)", { invalid_shift }, 1
+				R"(const A = if true then 1 << 64 else 2;)", { invalid_shift }, 1
 			);
 		}
 
@@ -3594,16 +3584,16 @@ private:
 		// ==================== Attribute format errors ====================
 
 		checkForErrorOnCompileModule(
-			R"(@unknown_attr fun a() -> i32 = 0;)", { "is not recognized" }, 1
+			R"(@unknown_attr fun a() -> i64 = 0;)", { "is not recognized" }, 1
 		);
 
 		checkForErrorOnCompileModule(
-			R"(@foo.bar fun a() -> i32 = 0;)", { "Attribute is not supported" }, 1
+			R"(@foo.bar fun a() -> i64 = 0;)", { "Attribute is not supported" }, 1
 		);
 
 		// @backend_dependent on `fun` instead of `fundecl`
 		checkForErrorOnCompileModule(
-			R"(@backend_dependent fun a() -> i32 = 0;)",
+			R"(@backend_dependent fun a() -> i64 = 0;)",
 			{ "Attribute is not supported on this type of statement" },
 			1
 		);
@@ -3611,7 +3601,7 @@ private:
 		// Mutually exclusive @dvm_only_impl and @native_only_impl on same function
 		// (also triggers missing @backend_dependent fundecl, so 2 errors total)
 		checkForErrorOnCompileModule(
-			R"(@dvm_only_impl @native_only_impl fun func() -> i32 = { return 10; })",
+			R"(@dvm_only_impl @native_only_impl fun func() -> i64 = { return 10; })",
 			{ "exclusive" },
 			2
 		);
@@ -3622,10 +3612,10 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
                 @backend_dependent
-                fundecl func() -> i32;
+                fundecl func() -> i64;
 
                 @native_only_impl
-                fun func() -> i32 = { return 20; }
+                fun func() -> i64 = { return 20; }
             )",
 			{ "dvm_only_impl" },
 			1
@@ -3635,7 +3625,7 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
                 @dvm_only_impl
-                fun func() -> i32 = { return 10; }
+                fun func() -> i64 = { return 10; }
             )",
 			{ "backend_dependent" },
 			1
@@ -3647,13 +3637,13 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
                 @backend_dependent
-                fundecl func() -> i32;
+                fundecl func() -> i64;
 
                 @dvm_only_impl
-                fun func() -> i64 = { return 10; }
+                fun func() -> f64 = { return 10.0; }
 
                 @native_only_impl
-                fun func() -> i32 = { return 20; }
+                fun func() -> i64 = { return 20; }
             )",
 			{ "does not match" },
 			1
@@ -3663,13 +3653,13 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
                 @backend_dependent
-                fundecl func(x: i32) -> i32;
+                fundecl func(x: i32) -> i64;
 
                 @dvm_only_impl
-                fun func(x: i64) -> i32 = { return 0; }
+                fun func(x: i64) -> i64 = { return 0; }
 
                 @native_only_impl
-                fun func(x: i32) -> i32 = { return x; }
+                fun func(x: i32) -> i64 = { return x; }
             )",
 			{ "does not match" },
 			1
@@ -3679,13 +3669,13 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
                 @backend_dependent
-                fundecl func(x: i32) -> i32;
+                fundecl func(x: i32) -> i64;
 
                 @dvm_only_impl
-                fun func(y: i32) -> i32 = { return y; }
+                fun func(y: i32) -> i64 = { return y; }
 
                 @native_only_impl
-                fun func(x: i32) -> i32 = { return x; }
+                fun func(x: i32) -> i64 = { return x; }
             )",
 			{ "does not match" },
 			1
@@ -3697,13 +3687,13 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
                 @backend_dependent
-                fundecl func(x: i32) -> i32;
+                fundecl func(x: i64) -> i64;
 
                 @dvm_only_impl
-                fun func(x: i32 = 5) -> i32 = { return x; }
+                fun func(x: i64 = 5) -> i64 = { return x; }
 
                 @native_only_impl
-                fun func(x: i32) -> i32 = { return x; }
+                fun func(x: i64) -> i64 = { return x; }
             )",
 			{ "Initial value is not allowed here" },
 			1

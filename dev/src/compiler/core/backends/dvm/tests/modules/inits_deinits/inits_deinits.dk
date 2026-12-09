@@ -17,13 +17,13 @@ fun foo(arg: i32) -> i64 = {
 	};
 
 	while (0 < arg < 10 < arg * 2) { # comparison chain, loop
-		arg = arg + 1;
+		arg = arg + 1i32;
 	}
 
 	return 100;
 }
 
 fun main() -> i64 = {
-	runtime.dvm.builtin_output_i64(foo(7));
+	runtime.dvm.builtin_output_i64(foo(7i32));
 	return 0;
 }

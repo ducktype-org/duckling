@@ -1,13 +1,13 @@
-var global_val: i32 = 10;
+var global_val: i64 = 10;
 
 fun pointer_to_pointer() = {
-	var value: i32 = 100;
+	var value: i64 = 100;
 
-	var p1: ptr mut i32 = &value as ptr mut i32;
-	var p2: ptr mut ptr mut i32 = &p1 as ptr mut ptr mut i32;
-	var p3: ptr mut ptr mut ptr mut i32 = &p2 as ptr mut ptr mut ptr mut i32;
+	var p1: ptr mut i64 = &value as ptr mut i64;
+	var p2: ptr mut ptr mut i64 = &p1 as ptr mut ptr mut i64;
+	var p3: ptr mut ptr mut ptr mut i64 = &p2 as ptr mut ptr mut ptr mut i64;
 
-	var read_val: i32 = *(*p2);
+	var read_val: i64 = *(*p2);
 	builtin_output_i64(read_val as i64);
 
 	*(*(*p3)) = 999;
@@ -15,20 +15,20 @@ fun pointer_to_pointer() = {
 	builtin_output_i64(value as i64);
 }
 namespace inner {
-	fun print_ref_ptr(arg: ref ptr i32) = {
+	fun print_ref_ptr(arg: ref ptr i64) = {
 		builtin_output_i64(*(*arg));
 	}
 }
 
 fun ref_to_pointer() = {
-	var value: i32 = 10;
-	var p1 = &value as ptr i32;
+	var value: i64 = 10;
+	var p1 = &value as ptr i64;
 	inner.print_ref_ptr(&p1);
 }
 
 fun arr_of_pointers() = {
-	var x: (ptr i32)[2];
-	x[0] = &global_val as ptr i32;
+	var x: (ptr i64)[2];
+	x[0] = &global_val as ptr i64;
 	global_val = 3;
 	builtin_output_i64(*x[0]);
 }
