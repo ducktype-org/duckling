@@ -92,9 +92,9 @@ impl BuildData {
     /// Store a fingerprint with [`BuildData`] on the disk.
     /// Should be called on [`BuildData`] generated for the current build.
     pub(super) fn write_fingerprint(&self, fingerprint: &Path) -> QuackResult<()> {
-        let fingerprint_json = serde_json::to_vec(self).with_context_internal(|| {
-            format!("failed to convert fingerprint into a JSON string: {self:#?}")
-        })?;
+        let fingerprint_json = serde_json::to_vec(self).unwrap_or_else(|e| {
+            panic!("failed to convert fingerprint into a JSON string: {self:#?} {e}")
+        });
         let mut file = touch(fingerprint)?;
         file.set_len(0)
             .with_context(|| format!("failed to truncate `{}`", fingerprint.display()))?;

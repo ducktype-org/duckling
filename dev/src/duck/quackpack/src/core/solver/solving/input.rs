@@ -7,11 +7,11 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
+use crate::StrId;
 use crate::core::full_identity::{FullIdentity, FullOrigin};
 use crate::core::solver::gathering::gatherer_state::{self, GatheredInfo};
 use crate::core::solver::solver_freeze::{DepRealizations, SolverFreeze, SolverPackageFreeze};
 use crate::core::{FeatureName, Manifest, PackageId, Source, Version};
-use crate::{QuackResult, QuackResultContext, StrId};
 
 /// Struct with all the necessary information for the solver to be run.
 #[derive(Clone, Debug)]
@@ -59,7 +59,7 @@ impl SolverInput {
         prev_freeze: &SolverFreeze,
         mut prev_freeze_manifests: HashMap<PackageId, Box<Manifest>>,
         gathered_info: GatheredInfo,
-    ) -> QuackResult<Self> {
+    ) -> Self {
         let mut packages_data: HashMap<PackageId, PackageData> = gathered_info
             .packages_data
             .into_iter()
@@ -68,11 +68,9 @@ impl SolverInput {
         let mut versions_for_identity = gathered_info.versions_for_identity;
         let mut source_to_origin_resolver = gathered_info.source_to_origin_resolver;
         for (pkg, freeze) in prev_freeze.package_freezes.iter() {
-            let manifest = prev_freeze_manifests
-                .remove(pkg)
-                .with_context_internal(|| {
-                    format!("previous freeze package {pkg:?} without fetched manifest")
-                })?;
+            let manifest = prev_freeze_manifests.remove(pkg).unwrap_or_else(|| {
+                panic!("previous freeze package {pkg:?} without fetched manifest")
+            });
             let pkg_data = match packages_data.entry(*pkg) {
                 Entry::Occupied(data) => {
                     // Remember that for gathering we modified the root packages manifest.
@@ -94,11 +92,11 @@ impl SolverInput {
                 pkg.origin(),
             );
         }
-        Ok(Self {
+        Self {
             packages_data,
             versions_for_identity,
             source_to_origin_resolver,
-        })
+        }
     }
 
     /// Transform [`SolverInput`] into a mapping from packages to manifests.
@@ -138,20 +136,20 @@ impl SolverInput {
     }
 
     /// Get the [`PackageData`] associated with the package.
-    /// Important:
-    /// ----------
-    /// Returns internal error if no data is found.
-    pub fn package_data(&self, pkg: PackageId) -> QuackResult<&PackageData> {
-        self.packages_data.get(&pkg).with_context_internal(|| {
-            format!("package {pkg:?} not present in packages to package data map")
+    ///
+    /// # Panics
+    /// Panics if no data is found.
+    pub fn package_data(&self, pkg: PackageId) -> &PackageData {
+        self.packages_data.get(&pkg).unwrap_or_else(|| {
+            panic!("package {pkg:?} not present in packages to package data map")
         })
     }
 
-    pub fn all_versions(&self, identity: FullIdentity) -> QuackResult<&HashSet<Version>> {
+    pub fn all_versions(&self, identity: FullIdentity) -> &HashSet<Version> {
         self.versions_for_identity
             .get(&identity)
-            .with_context_internal(|| {
-                format!("identity {identity:?} not present in identities to versions map")
+            .unwrap_or_else(|| {
+                panic!("identity {identity:?} not present in identities to versions map")
             })
     }
 }

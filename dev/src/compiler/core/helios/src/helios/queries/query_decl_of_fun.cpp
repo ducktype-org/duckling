@@ -18,6 +18,7 @@
 #include <frontend/pst_parser/elements/hierarchy/statements/expr_stmt.hpp>
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
 #include <helios/errors/control_flow_leaves_initializer.hpp>
+#include <helios/errors/default_argument_uses_parameter.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/mangler/mangler.hpp>
@@ -435,7 +436,8 @@ namespace compiler::helios {
 			void emplaceDeclaration(
 				pst::Access<pst::ParamList>                        param_list,
 				base::Optional<pst::AccessLocked<pst::ExprHolder>> ret,
-				HOUTFunctionDeclaration::Operatoriness             operatoriness
+				HOUTFunctionDeclaration::Operatoriness             operatoriness,
+				base::Optional<SymID>                              self_symbol = std::nullopt
 			) {
 				const bool global_main_definition = isGlobalMain(original_symbol)
 				                                 && kind(original_symbol) == SymbolKind::Function;
@@ -476,8 +478,26 @@ namespace compiler::helios {
 					origin   = code::pstOrigin(param_list);
 				}
 
+				// Symbols of all parameters, the implicit `self` first.
+				std::vector<SymID> parameter_symbols;
+				if (self_symbol.has_value()) parameter_symbols.push_back(*self_symbol);
+				for (auto param_locked: *param_list) {
+					parameter_symbols.push_back(
+						ctx.query<QuerySymbolFromPST>({ param_locked.unlock(ctx) }).valueOrThrow()
+					);
+				}
+
 				// Parameters:
 				std::vector<code::Parameter> parameters;
+				if (self_symbol.has_value()) {
+					parameters.emplace_back(
+						name(*self_symbol),
+						ctx.query<QueryTypeOfSymbol>(*self_symbol)->valueOrThrow().getValueType(),
+						std::nullopt,
+						*self_symbol,
+						code::generatedOrigin()
+					);
+				}
 				for (auto param_locked: *param_list) {
 					auto  param        = param_locked.unlock(ctx);
 					auto  param_symbol = ctx.query<QuerySymbolFromPST>({ param }).valueOrThrow();
@@ -499,6 +519,12 @@ namespace compiler::helios {
 						          .valueOrThrow();
 						refuseControlFlowLeavingInitializer(
 							ctx, *initial_value, "a default argument"
+						);
+						refuseParameterInDefaultArgument(
+							ctx,
+							*initial_value,
+							parameter_symbols,
+							value.value().unlock(ctx)->getStablePosition()
 						);
 
 						parameters.emplace_back(
@@ -568,20 +594,7 @@ namespace compiler::helios {
 					ctx.fail<StaticBracketOperatorError>(
 						stmt->getStablePosition(), name(original_symbol).str()
 					);
-				emplaceDeclaration(params, stmt->getRet(), operatoriness);
-				if (not self) return;
-				const SymID self_symbol = *self;
-
-				this->out->parameters.insert(
-					this->out->parameters.begin(),
-					code::Parameter{
-						.name = name(self_symbol),
-						.type
-						= ctx.query<QueryTypeOfSymbol>(self_symbol)->valueOrThrow().getValueType(),
-						.initial_value = std::nullopt,
-						.helios_symbol = self_symbol,
-						.origin        = code::generatedOrigin() }
-				);
+				emplaceDeclaration(params, stmt->getRet(), operatoriness, self);
 			}
 
 			void visitCopyConstructor(pst::Access<pst::CopyConstructor> stmt) final {

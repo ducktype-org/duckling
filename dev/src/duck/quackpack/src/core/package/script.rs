@@ -452,24 +452,20 @@ pub struct FrontMatter {
 
 impl FrontMatter {
     /// Create a new [`FrontMatter`].
-    pub fn new(
-        path: PathBuf,
-        original_schema: ManifestSchema,
-        manifest: Box<Manifest>,
-    ) -> QuackResult<Self> {
+    pub fn new(path: PathBuf, original_schema: ManifestSchema, manifest: Box<Manifest>) -> Self {
         let script_folder = path
             .parent()
-            .with_context_internal(|| format!("script path `{path:?}` without a parent"))?;
+            .unwrap_or_else(|| panic!("script path `{path:?}` without a parent"));
         // NOTE: `parse/manifest.rs` for frontmatters sets script name as a `metadata.name`.
         let script_name = manifest.name();
         let artifacts_dir = script_folder.join(".duck_build").join(script_name);
-        Ok(Self {
+        Self {
             path: path.clone(),
             script_folder: script_folder.to_path_buf(),
             original_schema,
             manifest,
             artifacts_dir,
-        })
+        }
     }
 
     /// Get the path of the script.

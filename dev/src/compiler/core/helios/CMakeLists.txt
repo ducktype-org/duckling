@@ -35,6 +35,7 @@ add_library(HELIOS STATIC
 	src_private/helios_private/hout_creation/definition_generation/default_destructors.cpp
 	src_private/helios_private/hout_creation/definition_generation/length_methods.cpp
 	src_private/helios_private/hout_creation/definition_generation/to_string_methods.cpp
+	src_private/helios_private/hout_creation/definition_generation/to_hash_methods.cpp
 	src_private/helios_private/hout_creation/desugaring/for.cpp
 	src_private/helios_private/hout_creation/desugaring/match.cpp
 	src_private/helios_private/hout_creation/hout_stmt_compilation.cpp
@@ -47,6 +48,7 @@ add_library(HELIOS STATIC
 	src/helios/utils/main_return_type.cpp
 
 	src/helios/errors/control_flow_leaves_initializer.cpp
+	src/helios/errors/default_argument_uses_parameter.cpp
 	src/helios/errors/extern_c_class_empty.cpp
 	src/helios/errors/field_not_c_compatible.cpp
 	src/helios/queries/queries.cpp

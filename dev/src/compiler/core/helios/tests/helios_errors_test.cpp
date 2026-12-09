@@ -10,6 +10,7 @@
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
 #include <helios/errors/control_flow_leaves_initializer.hpp>
+#include <helios/errors/default_argument_uses_parameter.hpp>
 #include <helios/mangler/mangler.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
@@ -47,6 +48,7 @@ public:
 		TESTER_ADD_TEST(testErrorLogging);
 		TESTER_ADD_TEST(testMutabilityErrors);
 		TESTER_ADD_TEST(testBlockExprOutsideFunctionBody);
+		TESTER_ADD_TEST(testDefaultArgumentUsesParameter);
 		TESTER_ADD_TEST(testGlobalMethodHasNoSelf);
 		TESTER_ADD_TEST(testMainReturnErrors);
 		TESTER_ADD_TEST(testCopyabilityErrors);
@@ -82,9 +84,13 @@ public:
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
 		TESTER_ADD_TEST(testImportWithoutSelector);
+		TESTER_ADD_TEST(testNameUsedAsOperator);
+		TESTER_ADD_TEST(testNameUsedAsUnaryOperator);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
 		TESTER_ADD_TEST(testExpressionsOutsideFunctions);
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
+		TESTER_ADD_TEST(testMissingReturnPointsAtName);
+		TESTER_ADD_TEST(testRuntimeStaticArrayType);
 	}
 
 protected:
@@ -177,6 +183,27 @@ private:
 		checkForError(present_phrases, logged_msg_count);
 	}
 
+	void testMissingReturnPointsAtName() {
+		// `noReturn` is declared on line 2 of the module, and the error points at its name.
+		checkForErrorOnCompileModule(
+			R"(
+				fun noReturn(b: bool) -> i64 = {
+					if (b) return 1;
+				}
+			)",
+			{ "The function `noReturn` is missing a return statement", ".dk:2:9" },
+			1
+		);
+	}
+
+	void testRuntimeStaticArrayType() {
+		checkForErrorOnCompileModule(
+			R"(fun main() -> i64 = { let r = i64[1i64]; return 0; })",
+			{ "Creating a static array type at runtime is not supported yet." },
+			1
+		);
+	}
+
 	void testBlockExprOutsideFunctionBody() {
 		checkForErrorOnCompileModule(
 			R"(fun foo(a: i64 = { if (true) return 2i64; 1i64 }) -> i64 = a;)",
@@ -208,6 +235,26 @@ private:
 			R"(const C: i64 = { return 3i64; 1i64 }; fun foo() -> i64 = C;)",
 			{ "`return` cannot jump out of a const initializer." },
 			1
+		);
+	}
+
+	void testDefaultArgumentUsesParameter() {
+		const auto check = [&](std::string_view code, std::string_view parameter) {
+			const std::string message
+				= std::format("A default argument cannot use the parameter `{}`.", parameter);
+			checkForErrorOnCompileModule(code, { message }, 1);
+		};
+		check("fun f(a: i64, b: i64 = a) -> i64 = b;", "a");
+		check("fun f(a: i64 = b, b: i64 = 2i64) -> i64 = a;", "b");
+		check("fun f(a: i64, b: i64 = { var t: i64 = a; t }) -> i64 = b;", "a");
+		check("class K { var v: i64 = 3i64; fun m(b: i64 = v) -> i64 = b; }", "self");
+
+		// Locals of the default argument and globals are fine.
+		checkForErrorOnCompileModule(
+			"var g: i64 = 2i64; fun f(a: i64, b: i64 = { var t: i64 = g; t }) -> i64 = a + b;",
+			{},
+			0,
+			false
 		);
 	}
 
@@ -3228,6 +3275,9 @@ private:
 		testDiagnosticMessage<ControlFlowLeavesInitializerError>(
 			ss, dia::StablePosition::fakePosition(), "return", "a default argument"
 		);
+		testDiagnosticMessage<DefaultArgumentUsesParameterError>(
+			ss, dia::StablePosition::fakePosition(), "a"
+		);
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			using enum tsh::IntegralAbstractType::Signedness;
@@ -3699,6 +3749,120 @@ private:
 	void testImportWithoutSelector() {
 		// The parser reports the missing `;` and keeps no selector for this `import`.
 		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
+	}
+
+	void testNameUsedAsOperator() {
+		// `b` stands where an operator is expected, but it is a variable.
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { var a = 1; var b = 2; var c = a b; return 0; }",
+			{ "`b` is used as an operator here, but it is not an operator." },
+			1
+		);
+
+		// A field of the left operand's type is not an operator method either.
+		checkForErrorOnCompileModule(
+			"class T { var A: i64; }\n"
+			"fun main() -> i64 = { var x = T(1); var y = T(2); var r = x A y; return 0; }",
+			{ "`A` is used as an operator here, but it is not an operator." },
+			1
+		);
+
+		// The scope lookup finds a variable and an `infix` function of the same name.
+		checkForErrorOnCompileModule(
+			"class T { var v: i64; }\n"
+			"fun infix A(a: T, b: T) -> i64 = a.v + b.v;\n"
+			"fun main() -> i64 = {\n"
+			"  var A = 1; var x = T(1); var y = T(2); var r = x A y; return r;\n"
+			"}",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A variable in scope and an `infix` method of the left operand's type, of the same name.
+		checkForErrorOnCompileModule(
+			"class T {\n"
+			"  var v: i64;\n"
+			"  fun infix A(other: T) -> i64 = self.v + other.v;\n"
+			"}\n"
+			"fun main() -> i64 = {\n"
+			"  var A = 1; var x = T(1); var y = T(2); var r = x A y; return r;\n"
+			"}",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A field of the left operand's type and an `infix` function of the same name.
+		checkForErrorOnCompileModule(
+			"class T { var A: i64; }\n"
+			"fun infix A(a: T, b: T) -> i64 = a.A + b.A;\n"
+			"fun main() -> i64 = { var x = T(1); var y = T(2); var r = x A y; return r; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A function template cannot be used as an operator without instantiating.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun infix A(a: T, b: T) -> T = a;\n"
+			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			{ "`A` is a template, it cannot be used as an operator without instantiating." },
+			1
+		);
+
+		// A function template next to a plain overload of the same name.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun infix A(a: T, b: T) -> T = a;\n"
+			"fun infix A(a: i64, b: i64) -> i64 = a;\n"
+			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+	}
+
+	void testNameUsedAsUnaryOperator() {
+		// `MOD` stands after the operand, where a suffix operator is expected.
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { var MOD = 2; var res = 1; res MOD; return 0; }",
+			{ "`MOD` is used as an operator here, but it is not an operator." },
+			1
+		);
+
+		// A field of the operand's type is not an operator method either.
+		checkForErrorOnCompileModule(
+			"class T { var A: i64; }\n"
+			"fun main() -> i64 = { var x = T(1); x A; return 0; }",
+			{ "`A` is used as an operator here, but it is not an operator." },
+			1
+		);
+
+		// A variable in scope and a function of the same name.
+		checkForErrorOnCompileModule(
+			"fun A(a: i64) -> i64 = a;\n"
+			"fun main() -> i64 = { var A = 2; var res = 1; res A; return 0; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A variable in scope and a method of the operand's type, of the same name.
+		checkForErrorOnCompileModule(
+			"class T {\n"
+			"  var v: i64;\n"
+			"  fun A() -> i64 = self.v;\n"
+			"}\n"
+			"fun main() -> i64 = { var A = 2; var x = T(1); x A; return 0; }",
+			{ "`A` names both a function and something that is not a function here" },
+			1
+		);
+
+		// A function template cannot be used as an operator without instantiating.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun A(a: T) -> T = a;\n"
+			"fun main() -> i64 = { var res = 1; res A; return 0; }",
+			{ "`A` is a template, it cannot be used as an operator without instantiating." },
+			1
+		);
 	}
 
 	void testStatementsOutsideFunctions() {

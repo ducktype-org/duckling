@@ -52,6 +52,20 @@ impl DeserializerError {
             source: Some(source),
         }
     }
+
+    pub fn missing_field(field: impl fmt::Display) -> Self {
+        Self {
+            error: QuackError::message(format_args!("missing field `{field}`")),
+            source: None,
+        }
+    }
+
+    pub fn missing_field_with_source(field: impl fmt::Display, source: Source) -> Self {
+        Self {
+            error: QuackError::message(format_args!("missing field `{field}`")),
+            source: Some(source),
+        }
+    }
 }
 
 impl fmt::Display for DeserializerError {
@@ -72,5 +86,14 @@ impl SerdeError for DeserializerError {
         T: fmt::Display,
     {
         Self::new(QuackError::message(msg))
+    }
+}
+
+impl From<QuackError> for DeserializerError {
+    fn from(value: QuackError) -> Self {
+        Self {
+            error: value,
+            source: None,
+        }
     }
 }
