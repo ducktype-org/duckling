@@ -124,7 +124,8 @@ namespace duck_ls {
 		);
 
 		/**
-		 * @brief The inlay hints for `range` of the document at `uri`: the types of the variables
+		 * @brief The inlay hints for `range` of the document at `uri`.
+		 * For now only the types of the variables
 		 * declared there without one, like `: i64` after the `x` of `var x = 3i64;`.
 		 *
 		 * @return Null when there is nothing to show, including for a URI the server cannot name a
