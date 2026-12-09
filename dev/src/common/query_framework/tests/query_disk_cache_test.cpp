@@ -97,6 +97,51 @@ struct IMPLEMENT_QUERY(PlainQuery, u64) {
 
 QUERY_IMPLEMENTATION_BOILERPLATE(PlainQuery);
 
+// A disk-cached query on a cycle with DiskCyclePartner. With an odd key it writes its artifact
+// before it reaches the cycle.
+DECLARE_QUERY(
+	DiskCycleQuery,
+	KeyOf_Disk,
+	query::QResult<u64>,
+	({ .used_hashes             = query::UsedHashes::StableHash,
+       .can_be_loaded_from_disk = true,
+       .preserve_in_graph       = true })
+);
+
+DECLARE_QUERY(DiskCyclePartner, query::U64Key, query::QResult<u64>, ({}));
+
+struct IMPLEMENT_QUERY(DiskCycleQuery, query::QResult<u64>) {
+	// Stand-in for the on-disk artifact store, keyed by the query's stable key hash.
+	static inline std::set<base::Bit256> fake_disk;
+
+	static auto provide(Context& ctx, QKey key) -> PResult {
+		if (key.v % 2 == 1) fake_disk.insert(key.queryStablePerfectHash());
+		return ctx.query<DiskCyclePartner>({ key.v });
+	}
+
+	static auto loadFromDisk(const QKey& key) -> base::Optional<PResult> {
+		if (fake_disk.contains(key.queryStablePerfectHash())) return PResult{ key.v };
+		return {};
+	}
+
+	static auto deleteFromDisk(query::QueryStableHash hash) -> bool {
+		return fake_disk.erase(hash) > 0;
+	}
+
+	QUERY_AUTO_CACHE_COPY
+};
+
+struct IMPLEMENT_QUERY(DiskCyclePartner, query::QResult<u64>) {
+	static auto provide(Context& ctx, QKey key) -> PResult {
+		return ctx.query<DiskCycleQuery>({ key.value });
+	}
+
+	QUERY_AUTO_CACHE_COPY
+};
+
+QUERY_IMPLEMENTATION_BOILERPLATE(DiskCycleQuery);
+QUERY_IMPLEMENTATION_BOILERPLATE(DiskCyclePartner);
+
 IMPLEMENT_QUERY_SIDE_INPUT(DiskSideInput);
 
 class DiskCacheCleanup: public tester::TestSuite {
@@ -108,10 +153,32 @@ public:
 		query::setTrackReverseGraph(true);
 		TESTER_ADD_TEST(testDiskEraseWiring);
 		TESTER_ADD_TEST(testInvalidationDeletesDiskCache);
+		TESTER_ADD_TEST(testCycleDeletesDiskCache);
+		// Sets the previous graph, which can be done only once, so it has to be the last test.
 		TESTER_ADD_TEST(testOrphanDiskCleanup);
 	}
 
 private:
+	/**
+	 * @brief A disk-cached query that fails on a cycle removes its on-disk artifact, both the one
+	 * left by an earlier compilation and the one it wrote itself before reaching the cycle.
+	 */
+	void testCycleDeletesDiskCache() {
+		ImplementationOf_DiskCycleQuery::fake_disk.clear();
+
+		// An artifact left by an earlier compilation, in which the query did not fail.
+		const auto earlier_hash = KeyOf_Disk{ 10 }.queryStablePerfectHash();
+		ImplementationOf_DiskCycleQuery::fake_disk.insert(earlier_hash);
+
+		ASSERT_TRUE(query::entryPoint<DiskCycleQuery>({ 10 }).hasFailed());
+		ASSERT_TRUE(not ImplementationOf_DiskCycleQuery::fake_disk.contains(earlier_hash));
+
+		// The query writes its artifact itself and then reaches the cycle.
+		const auto written_hash = KeyOf_Disk{ 11 }.queryStablePerfectHash();
+		ASSERT_TRUE(query::entryPoint<DiskCycleQuery>({ 11 }).hasFailed());
+		ASSERT_TRUE(not ImplementationOf_DiskCycleQuery::fake_disk.contains(written_hash));
+	}
+
 	/**
 	 * @brief The disk-erase hook is wired for disk-cached queries and panics if wrongly invoked.
 	 */
