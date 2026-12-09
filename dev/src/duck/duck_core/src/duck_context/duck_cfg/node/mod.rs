@@ -19,11 +19,10 @@ use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 pub mod de;
 pub mod dotted_key;
-mod error;
 pub use de::Sourced;
+use de::error::DeserializerError;
 
 use self::dotted_key::DottedKey;
-use self::error::DeserializerError;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Default)]
 /// Source of the [`Node`].
@@ -196,7 +195,6 @@ impl Node {
         let mut current = self;
         for (i, part) in key.parts().iter().enumerate() {
             let Node::Map(map, _) = current else {
-                // `i > 0`, as we start from a map.
                 let current_table_key = DottedKey::from_parts(&key.parts()[..i]);
                 return Err(DeserializerError::invalid_type(
                     current.unexpected(),

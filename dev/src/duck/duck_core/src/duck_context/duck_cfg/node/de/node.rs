@@ -6,13 +6,14 @@
 
 //! [`Node`]-based deserialization.
 //!
-//! Elements of a sequence have no [`DottedKey`], so they are deserialized straight from their
-//! [`Node`]. Errors raised here carry only a [`Source`]; the [`CfgDeserializer`] that reached the
-//! sequence attaches its key.
+//! This is old deserialization method. You can get here through [`NodeSeqAccess`] created in
+//! [`CfgDeserializer::deserialize_any`]. Since our [`DottedKey`] API does not allow to index into a
+//! list (yet), we need to have a fallback to a [`Node`]-based deserialization.
 //!
 //! [`DottedKey`]: super::super::dotted_key::DottedKey
 //! [`Source`]: super::super::Source
 //! [`CfgDeserializer`]: super::CfgDeserializer
+//! [`CfgDeserializer::deserialize_any`]: super::CfgDeserializer::deserialize_any
 
 use std::collections::{HashMap, hash_map};
 use std::slice;
@@ -20,14 +21,14 @@ use std::slice;
 use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserializer, forward_to_deserialize_any};
 
-use super::super::Node;
-use super::super::error::DeserializerError;
+use super::error::DeserializerError;
 use super::{SOURCED_FIELDS, SOURCED_NAME, SourcedMapAccess};
+use crate::duck_context::Node;
 
 #[derive(Debug)]
 /// A deserializer of a single [`Node`].
-pub struct NodeDeserializer<'a> {
-    pub node: &'a Node,
+pub(super) struct NodeDeserializer<'a> {
+    pub(super) node: &'a Node,
 }
 
 /// Forward a simple deserialize method to a cast on the [`Node`].
@@ -159,13 +160,13 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
 
 #[derive(Debug)]
 /// A [`SeqAccess`] yielding [`NodeDeserializer`]s.
-pub struct NodeSeqAccess<'a> {
+pub(super) struct NodeSeqAccess<'a> {
     iter: slice::Iter<'a, Node>,
 }
 
 impl<'a> NodeSeqAccess<'a> {
     /// Create a new [`NodeSeqAccess`].
-    pub fn new(slice: &'a [Node]) -> Self {
+    pub(super) fn new(slice: &'a [Node]) -> Self {
         Self { iter: slice.iter() }
     }
 }

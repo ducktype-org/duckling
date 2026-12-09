@@ -9,9 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, OnceLock};
 use std::time::Duration;
 
-use tracing::trace;
-
 use serde::Deserialize;
+use tracing::trace;
 
 use self::node::Node;
 use self::node::de::CfgDeserializer;

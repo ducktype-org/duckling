@@ -6,16 +6,12 @@
 
 //! # Deserialization of [`DuckCfg`].
 //!
-//! [`CfgDeserializer`] deserializes the value under a [`DottedKey`] of a [`DuckCfg`]. It never
-//! hands out a whole subtree: a struct or a map under `foo` walks the keys of its table (`bar`,
-//! `baz`), and deserializes each value by its own key (`foo.bar`, `foo.baz`). Keys which are not
-//! fields of the struct are handed to its [`Deserialize`] impl like in any other format, so they are
-//! ignored (or rejected, with `#[serde(deny_unknown_fields)]`). A missing table is an empty one, so
-//! a struct whose fields are all [`Option`]s deserializes from it as all [`None`]s, and a map is
-//! empty. Errors name the innermost [`DottedKey`] and [`Source`] they come from.
+//! [`CfgDeserializer`] deserializes the value under a [`DottedKey`] of a [`DuckCfg`]. Since with
+//! [`DottedKey`] we can ask for individual fields of a map, nonexistent maps are indistinguishable
+//! from empty maps, as all keys accessors will yield [`None`].
 //!
-//! Elements of a sequence have no key of their own, so they are deserialized from their [`Node`]
-//! by [`node::NodeDeserializer`], and their errors report the key of the sequence.
+//! Since [`DottedKey`] does not (yet) allow to index into a list, for lists we use
+//! [`NodeSeqAccess`]. It's currently only created in [`CfgDeserializer::deserialize_any`].
 //!
 //! Most functions are taken from [`IntoDeserializer`] impls, as we're just pushing everything
 //! through [`serde`]'s machinery.
@@ -75,17 +71,18 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::path::PathBuf;
 
-use serde::de::value::BorrowedStrDeserializer;
+use serde::de::value::StrDeserializer;
 use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, forward_to_deserialize_any};
 
+use self::error::DeserializerError;
 use self::node::NodeSeqAccess;
 use super::dotted_key::DottedKey;
-use super::error::DeserializerError;
 use super::{Node, Source};
 use crate::duck_context::duck_cfg::DuckCfg;
 
-pub mod node;
+pub mod error;
+mod node;
 
 // -----------------------------------------------------------------------------
 // Deserializers
@@ -196,9 +193,9 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
     where
         V: Visitor<'de>,
     {
-        // An absent map is an empty map.
         let node = self.maybe_node()?;
         let keys = match node {
+            // An absent map is an empty map.
             None => None,
             Some(Node::Map(map, _)) => Some(map.keys()),
             Some(node) => return Err(self.invalid_type(node, &"a table")),
@@ -280,8 +277,8 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
 /// A [`MapAccess`] yielding the `keys` of a table, and their values as [`CfgDeserializer`]s of
 /// `<table key>.<key>`.
 ///
-/// Used for both structs and maps. It only borrows the deserializer of the table, so that the
-/// caller can attach the table's key to the errors of the visitor (e.g. a "missing field").
+/// Since a struct is essentially a map with compile-time known keys, it's shared by both structs
+/// and maps.
 struct CfgMapAccess<'a, 'de, I> {
     /// The deserializer of the whole table.
     de: &'a CfgDeserializer<'de>,
@@ -315,8 +312,7 @@ where
             return Ok(None);
         };
         self.value = Some(self.de.child(part));
-        seed.deserialize(BorrowedStrDeserializer::new(part))
-            .map(Some)
+        seed.deserialize(StrDeserializer::new(part)).map(Some)
     }
 
     fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Self::Error>
@@ -326,7 +322,7 @@ where
         let value = self
             .value
             .take()
-            .unwrap_or_else(|| panic!("`next_value_seed` without `next_key_seed`"));
+            .expect("`next_value_seed` without `next_key_seed`");
         seed.deserialize(value)
     }
 }
@@ -345,7 +341,7 @@ enum SourcedMapAccessState {
 #[derive(Debug)]
 /// A deserializer used by [`Sourced::deserialize`].
 ///
-/// Firstly yields the value (through the deserializer `D`), then the source.
+/// Firstly yields the value, then the source.
 ///
 /// Constructed by special-casing in [`CfgDeserializer::deserialize_struct`] (and in
 /// [`node::NodeDeserializer`]'s).

@@ -15,14 +15,11 @@ use std::fmt;
 use serde::de::{Error as SerdeError, Expected, Unexpected};
 
 use super::Source;
-use super::dotted_key::DottedKey;
 use crate::QuackError;
+use crate::duck_context::dotted_key::DottedKey;
 
 #[derive(Debug)]
 /// An error used by [`CfgDeserializer`] and friends.
-///
-/// It remembers the innermost [`DottedKey`] and [`Source`] it was raised at, so that the user knows
-/// which key in which file is wrong.
 ///
 /// [`CfgDeserializer`]: super::de::CfgDeserializer
 pub struct DeserializerError {
