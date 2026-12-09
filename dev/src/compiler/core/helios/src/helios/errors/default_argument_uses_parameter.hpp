@@ -7,12 +7,14 @@
 #pragma once
 
 #include <helios/hout/elements/expr.hpp>
+#include <helios/symbols/symbol_id.hpp>
 
 #include <diagnostic/message.hpp>
 #include <diagnostic/stable_position.hpp>
 #include <query_framework/context/context.hpp>
 
 #include <string>
+#include <vector>
 
 namespace compiler::helios {
 
@@ -34,7 +36,8 @@ namespace compiler::helios {
 
 	/**
 	 * @brief Log `DefaultArgumentUsesParameterError` and fail the query when the default argument
-	 * `expr` uses a parameter of the function, the implicit `self` included.
+	 * `expr` uses one of `parameters`, the symbols of the function's parameters (the implicit
+	 * `self` included).
 	 *
 	 * A default argument is copied into every call that omits it, where the parameters of the
 	 * called function are not defined.
@@ -43,7 +46,10 @@ namespace compiler::helios {
 	 * of an implicit field access.
 	 */
 	void refuseParameterInDefaultArgument(
-		query::Context& ctx, const code::Expr& expr, dia::StablePosition fallback_position
+		query::Context&           ctx,
+		const code::Expr&         expr,
+		const std::vector<SymID>& parameters,
+		dia::StablePosition       fallback_position
 	);
 
 }

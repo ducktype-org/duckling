@@ -24,9 +24,12 @@ namespace compiler::helios {
 	}
 
 	void refuseParameterInDefaultArgument(
-		query::Context& ctx, const code::Expr& expr, dia::StablePosition fallback_position
+		query::Context&           ctx,
+		const code::Expr&         expr,
+		const std::vector<SymID>& parameters,
+		dia::StablePosition       fallback_position
 	) {
-		if_opt_some(code::findParameterUseInExpr(expr), use) {
+		if_opt_some(code::findParameterUseInExpr(expr, parameters), use) {
 			const auto use_position = use->getPosition();
 			ctx.log<DefaultArgumentUsesParameterError>(
 				use_position.has_value() ? use_position.value() : fallback_position,
