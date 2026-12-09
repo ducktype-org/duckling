@@ -63,7 +63,7 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
         match self.node {
             Node::Integer(i64, _) => visitor.visit_i64(*i64),
             Node::Boolean(bool, _) => visitor.visit_bool(*bool),
-            Node::String(str, _) => visitor.visit_borrowed_str(str),
+            Node::String(str, _) => visitor.visit_str(str),
             Node::Seq(seq, _) => visitor.visit_seq(NodeSeqAccess::new(seq)),
             Node::Map(map, _) => visitor.visit_map(NodeMapAccess::new(map)),
         }

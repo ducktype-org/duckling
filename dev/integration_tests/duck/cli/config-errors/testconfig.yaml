@@ -67,3 +67,17 @@ Tests:
         Err:
           Run: |+
             echo "error: failed to deserialize the key \`security.typos\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: sequence, expected a table"
+      unknown-key-is-ignored:
+        config: "security: {typos: {enabled: true, max-distance: 1, colour: red}}"
+        test-cmd: duck buil
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
+      unknown-key-next-to-invalid-one:
+        config: "security: {typos: {colour: red, max-distance: far}}"
+        test-cmd: duck buil
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to deserialize the key \`security.typos.max-distance\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: string \"far\", expected an integer"

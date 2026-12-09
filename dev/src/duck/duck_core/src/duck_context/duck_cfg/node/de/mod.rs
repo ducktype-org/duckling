@@ -7,10 +7,12 @@
 //! # Deserialization of [`DuckCfg`].
 //!
 //! [`CfgDeserializer`] deserializes the value under a [`DottedKey`] of a [`DuckCfg`]. It never
-//! hands out a whole subtree: a struct asks for each of its fields (`foo.bar`, `foo.baz`), and a map
-//! asks for each of its keys. So when `foo` is absent, every `foo.*` is absent too, and a struct
-//! whose fields are all [`Option`]s deserializes from a missing table as all [`None`]s. A missing
-//! map is an empty map. Errors name the innermost [`DottedKey`] and [`Source`] they come from.
+//! hands out a whole subtree: a struct or a map under `foo` walks the keys of its table (`bar`,
+//! `baz`), and deserializes each value by its own key (`foo.bar`, `foo.baz`). Keys which are not
+//! fields of the struct are handed to its [`Deserialize`] impl like in any other format, so they are
+//! ignored (or rejected, with `#[serde(deny_unknown_fields)]`). A missing table is an empty one, so
+//! a struct whose fields are all [`Option`]s deserializes from it as all [`None`]s, and a map is
+//! empty. Errors name the innermost [`DottedKey`] and [`Source`] they come from.
 //!
 //! Elements of a sequence have no key of their own, so they are deserialized from their [`Node`]
 //! by [`node::NodeDeserializer`], and their errors report the key of the sequence.
@@ -166,12 +168,9 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
         match node {
             Node::Integer(i64, _) => visitor.visit_i64(*i64),
             Node::Boolean(bool, _) => visitor.visit_bool(*bool),
-            Node::String(str, _) => visitor.visit_borrowed_str(str),
+            Node::String(str, _) => visitor.visit_str(str),
             Node::Seq(seq, _) => visitor.visit_seq(NodeSeqAccess::new(seq)),
-            Node::Map(map, _) => {
-                return CfgMapAccess::new(self, map.keys().map(String::as_str))
-                    .visit(visitor, Some(node));
-            }
+            Node::Map(map, _) => visitor.visit_map(CfgMapAccess::new(&self, map.keys())),
         }
         .map_err(|err| self.locate(err, Some(node)))
     }
@@ -187,14 +186,10 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
     {
         if name == SOURCED_NAME && fields == SOURCED_FIELDS {
             let source = self.node()?.source();
-            return visitor.visit_map(SourcedMapAccess::new(self, source));
+            visitor.visit_map(SourcedMapAccess::new(self, source))
+        } else {
+            self.deserialize_map(visitor)
         }
-
-        // Every field is looked up by its own key, so an absent struct is a struct with all of its
-        // fields absent, and a non-table is reported by the lookup.
-        let node = self.maybe_node()?;
-        let fields: &'de [&'de str] = fields;
-        CfgMapAccess::new(self, fields.iter().copied()).visit(visitor, node)
     }
 
     fn deserialize_map<V>(self, visitor: V) -> Result<V::Value, Self::Error>
@@ -206,10 +201,11 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
         let keys = match node {
             None => None,
             Some(Node::Map(map, _)) => Some(map.keys()),
-            Some(node) => return Err(self.invalid_type(node, &visitor)),
+            Some(node) => return Err(self.invalid_type(node, &"a table")),
         };
-        let keys = keys.into_iter().flatten().map(String::as_str);
-        CfgMapAccess::new(self, keys).visit(visitor, node)
+        visitor
+            .visit_map(CfgMapAccess::new(&self, keys.into_iter().flatten()))
+            .map_err(|err| self.locate(err, node))
     }
 
     fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Self::Error>
@@ -262,10 +258,8 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
         match node {
             Node::String(str, _) => visitor.visit_enum(str.as_str().into_deserializer()),
             Node::Map(map, _) => {
-                let mut access = CfgMapAccess::new(self, map.keys().map(String::as_str));
-                return visitor
-                    .visit_enum(de::value::MapAccessDeserializer::new(&mut access))
-                    .map_err(|err| access.de.locate(err, Some(node)));
+                let access = CfgMapAccess::new(&self, map.keys());
+                visitor.visit_enum(de::value::MapAccessDeserializer::new(access))
             }
             _ => return Err(self.invalid_type(node, &"an enum")),
         }
@@ -283,47 +277,33 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
 }
 
 #[derive(Debug)]
-/// A [`MapAccess`] yielding those `keys` which are present under `<key>.<key>`, and their values as
-/// [`CfgDeserializer`]s.
+/// A [`MapAccess`] yielding the `keys` of a table, and their values as [`CfgDeserializer`]s of
+/// `<table key>.<key>`.
 ///
-/// Used for both structs (the keys are their fields) and maps (the keys of their [`Node::Map`]).
-/// Absent fields of a struct are left to its [`Deserialize`] impl (so [`Option`]s become
-/// [`None`]s, and everything else is a "missing field" error).
-struct CfgMapAccess<'a, I> {
-    /// The deserializer of the whole map.
-    de: CfgDeserializer<'a>,
+/// Used for both structs and maps. It only borrows the deserializer of the table, so that the
+/// caller can attach the table's key to the errors of the visitor (e.g. a "missing field").
+struct CfgMapAccess<'a, 'de, I> {
+    /// The deserializer of the whole table.
+    de: &'a CfgDeserializer<'de>,
     keys: I,
     /// The deserializer of the value whose key was yielded last.
-    value: Option<CfgDeserializer<'a>>,
+    value: Option<CfgDeserializer<'de>>,
 }
 
-impl<'a, I> CfgMapAccess<'a, I>
-where
-    I: Iterator<Item = &'a str>,
-{
-    /// Create a new [`CfgMapAccess`] over the `keys` of the map deserialized by `de`.
-    fn new(de: CfgDeserializer<'a>, keys: I) -> Self {
+impl<'a, 'de, I> CfgMapAccess<'a, 'de, I> {
+    /// Create a new [`CfgMapAccess`] over the `keys` of the table deserialized by `de`.
+    fn new(de: &'a CfgDeserializer<'de>, keys: I) -> Self {
         Self {
             de,
             keys,
             value: None,
         }
     }
-
-    /// Let `visitor` visit this map. Errors are located at the map, i.e. at `node` (if any).
-    fn visit<V>(mut self, visitor: V, node: Option<&Node>) -> Result<V::Value, DeserializerError>
-    where
-        V: Visitor<'a>,
-    {
-        visitor
-            .visit_map(&mut self)
-            .map_err(|err| self.de.locate(err, node))
-    }
 }
 
-impl<'de, I> MapAccess<'de> for CfgMapAccess<'de, I>
+impl<'de, I> MapAccess<'de> for CfgMapAccess<'_, 'de, I>
 where
-    I: Iterator<Item = &'de str>,
+    I: Iterator<Item = &'de String>,
 {
     type Error = DeserializerError;
 
@@ -331,16 +311,12 @@ where
     where
         K: DeserializeSeed<'de>,
     {
-        for part in self.keys.by_ref() {
-            let value = self.de.child(part);
-            if value.maybe_node()?.is_some() {
-                self.value = Some(value);
-                return seed
-                    .deserialize(BorrowedStrDeserializer::new(part))
-                    .map(Some);
-            }
-        }
-        Ok(None)
+        let Some(part) = self.keys.next() else {
+            return Ok(None);
+        };
+        self.value = Some(self.de.child(part));
+        seed.deserialize(BorrowedStrDeserializer::new(part))
+            .map(Some)
     }
 
     fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Self::Error>
