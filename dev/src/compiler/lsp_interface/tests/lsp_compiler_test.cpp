@@ -14,6 +14,8 @@
 #include <lsp_interface/files_cache.hpp>
 #include <lsp_interface/server_session.hpp>
 
+#include <base/str/str_utils.hpp>
+
 #include <tester/tester.hpp>
 
 #include <algorithm>
@@ -31,6 +33,7 @@ public:
 		TESTER_ADD_TEST(reloadedStdPackageKeepsItsIdTest);
 		TESTER_ADD_TEST(semanticErrorRangeInUtf16Test);
 		TESTER_ADD_TEST(decodeErrorRangeAtFileStartTest);
+		TESTER_ADD_TEST(forLoopVariableInlayHintsTest);
 		// @TODO: #4032 Restore this test once the compile-time DVM no longer reuses code lowered
 		// before a reload. It crashes intermittently on the dangling types that code returns.
 		// TESTER_ADD_TEST(reloadingStdUsedByLoadedPackageTest);
@@ -288,6 +291,44 @@ private:
 	 */
 	lsp::TextDocumentContentChangeEvent wholeDocument(std::string text) {
 		return lsp::TextDocumentContentChangeWholeDocument{ .text = std::move(text) };
+	}
+
+	/**
+	 * @brief A `for` loop variable declared without a type gets an inlay hint right after its
+	 * name, with `var` and with `let`, and one with a type gets none.
+	 *
+	 * Here and not with the other inlay hint tests, because a `for` loop needs `core`, which
+	 * only this suite loads.
+	 */
+	void forLoopVariableInlayHintsTest() {
+		constexpr auto CONTENT
+			= "fun main() -> i64 = {\n"
+			  "    var arr: i64[3] = [1, 2, 3];\n"
+			  "    var sum: i64 = 0;\n"
+			  "    for (var e in arr) sum = sum + e;\n"  // e ends at column 14
+			  "    for (let f in arr) sum = sum + f;\n"  // f ends at column 14
+			  "    for (var t: i64 in arr) sum = sum + t;\n"
+			  "    return sum;\n"
+			  "}\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_compiler_for_hints_ws");
+		workspace.add("pkg/pkg.dk", CONTENT);
+		const auto uri = workspace.uriOf("pkg/pkg.dk");
+
+		compiler.addWorkspace(workspace.uriOf());
+		compiler.openDocument(uri, "duckling", 1, CONTENT);
+		compiler.publishDiagnostics(uri);
+		assertTrue(session.noErrors(uri), "The program must compile without errors");
+
+		constexpr lsp::Range WHOLE_FILE{
+			.start = { .line = 0, .character = 0 },
+			.end   = { .line = 1'000, .character = 0 },
+		};
+		const auto actual = duck_ls_test::inlayHintsAsText(compiler, uri, WHOLE_FILE);
+		assertTrue(
+			actual == "3:14 : i64\n4:14 : i64\n",
+			base::strConcat("Expected the hints for `e` and `f`, got:\n", actual)
+		);
 	}
 };
 

@@ -16,6 +16,7 @@
 #include <lsp_interface/server_session.hpp>
 
 #include <base/pointers/ref.hpp>
+#include <base/str/str_utils.hpp>
 
 #include <diagnostic/logger.hpp>
 #include <filesystem/file.hpp>
@@ -27,6 +28,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <variant>
 #include <vector>
 
 namespace duck_ls_test {
@@ -179,5 +181,30 @@ namespace duck_ls_test {
 		global_state::setters::setGlobalLogger(makeBox<dia::Logger>());
 		query::setTrackReverseGraph(true);
 		compiler::frontend::use_module_modifier_remove = true;
+	}
+
+	/**
+	 * @brief The inlay hints for `range`, one `line:character label` per line, in the order
+	 * the server sent them; `<null>` for a null result.
+	 */
+	inline std::string inlayHintsAsText(
+		duck_ls::Compiler& compiler, const lsp::Uri& uri, const lsp::Range& range
+	) {
+		const auto result = compiler.inlayHints(uri, range);
+		if (result.isNull()) return "<null>";
+
+		std::string text;
+		for (const auto& hint: result.value()) {
+			const auto* label = std::get_if<std::string>(&hint.label);
+			text += base::strConcat(
+				std::to_string(hint.position.line),
+				":",
+				std::to_string(hint.position.character),
+				" ",
+				label != nullptr ? *label : "<a label that is not a string>",
+				"\n"
+			);
+		}
+		return text;
 	}
 }

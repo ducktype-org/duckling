@@ -31,7 +31,7 @@ namespace duck_ls {
 		/// The code the hint belongs to: a type hint goes right after it, a parameter hint
 		/// right before it.
 		dia::SourcePosition anchor;
-		/// The text to show, like `: i64` or `a:`.
+		/// The type to show, like `i64`, without the `: ` or `-> ` in front.
 		std::string label;
 	};
 
@@ -48,7 +48,7 @@ namespace duck_ls {
 	 * @param first The first code point of the range, as `toCodePointOffset` computes it.
 	 * @param last The code point right after the range.
 	 * @return The hints in the order of their places in the file. Empty when the file has parse
-	 * errors, because HELIOS only runs on code that parses. A variable whose type HELIOS does
+	 * errors, because HELIOS only runs on code that parses. A declaration whose type HELIOS does
 	 * not know gets no hint. A compiler failure that throws is logged and also gives no hints.
 	 */
 	std::vector<Hint> inlayHintsIn(

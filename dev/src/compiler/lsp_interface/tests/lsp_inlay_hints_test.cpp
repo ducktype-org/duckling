@@ -12,8 +12,7 @@
 
 #include <tester/tester.hpp>
 
-#include <string>
-#include <variant>
+#include <string_view>
 
 namespace {
 	using duck_ls_test::CompilerUnderTest;
@@ -59,16 +58,15 @@ class LspInlayHintsTest: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(programCompilesTest);
+		TESTER_ADD_TEST(constantsTest);
+		TESTER_ADD_TEST(returnTypesTest);
+		TESTER_ADD_TEST(templatesTest);
 		TESTER_ADD_TEST(typesOfUntypedVariablesTest);
 		TESTER_ADD_TEST(onlyTheRequestedRangeTest);
 		TESTER_ADD_TEST(multiByteOnTheSameLineTest);
 		TESTER_ADD_TEST(closedDocumentTest);
 		TESTER_ADD_TEST(brokenFileTest);
 		TESTER_ADD_TEST(unknownTypeTest);
-		TESTER_ADD_TEST(forLoopVariablesTest);
-		TESTER_ADD_TEST(constantsTest);
-		TESTER_ADD_TEST(returnTypesTest);
-		TESTER_ADD_TEST(templatesTest);
 	}
 
 protected:
@@ -91,38 +89,13 @@ private:
 		return uri;
 	}
 
-	/**
-	 * @brief The hints for `range`, one `line:character label` per line, in the order the
-	 * server sent them; `<null>` for a null result.
-	 */
-	std::string hintsAsText(
-		CompilerUnderTest& under_test, const lsp::Uri& uri, const lsp::Range& range
-	) {
-		const auto result = under_test.compiler.inlayHints(uri, range);
-		if (result.isNull()) return "<null>";
-
-		std::string text;
-		for (const auto& hint: result.value()) {
-			const auto* label = std::get_if<std::string>(&hint.label);
-			text += base::strConcat(
-				std::to_string(hint.position.line),
-				":",
-				std::to_string(hint.position.character),
-				" ",
-				label != nullptr ? *label : "<a label that is not a string>",
-				"\n"
-			);
-		}
-		return text;
-	}
-
 	void assertHints(
 		CompilerUnderTest& under_test,
 		const lsp::Uri&    uri,
 		const lsp::Range&  range,
 		std::string_view   expected
 	) {
-		const auto actual = hintsAsText(under_test, uri, range);
+		const auto actual = duck_ls_test::inlayHintsAsText(under_test.compiler, uri, range);
 		assertTrue(
 			actual == expected, base::strConcat("Expected the hints:\n", expected, "got:\n", actual)
 		);
@@ -238,30 +211,6 @@ private:
 		auto                       uri = openProgram(workspace, under_test, UNKNOWN_TYPE_PROGRAM);
 
 		assertHints(under_test, uri, WHOLE_FILE, "1:10 : i64\n");
-	}
-
-	/**
-	 * @brief A `for` loop variable declared without a type gets a hint right after its name,
-	 * with `var` and with `let`, and one with a type gets none.
-	 */
-	void forLoopVariablesTest() {
-		constexpr std::string_view FOR_PROGRAM
-			= "fun main() -> i64 = {\n"
-			  "    var arr: i64[3] = [1, 2, 3];\n"
-			  "    var sum: i64 = 0;\n"
-			  "    for (var e in arr) sum = sum + e;\n"  // e ends at column 14
-			  "    for (let f in arr) sum = sum + f;\n"  // f ends at column 14
-			  "    for (var t: i64 in arr) sum = sum + t;\n"
-			  "    return sum;\n"
-			  "}\n";
-
-		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_for_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
-		auto                       uri = openProgram(workspace, under_test, FOR_PROGRAM);
-
-		under_test.compiler.publishDiagnostics(uri);
-		assertTrue(under_test.session.noErrors(uri), "FOR_PROGRAM must compile without errors");
-		assertHints(under_test, uri, WHOLE_FILE, "3:14 : i64\n4:14 : i64\n");
 	}
 
 	/**
