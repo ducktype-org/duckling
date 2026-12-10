@@ -646,7 +646,6 @@ class PriorityQueue {
 
 	#{
         The smallest element, the one `pop` returns next. Panics when the queue is empty.
-        Changing it in a way that changes its order breaks the queue.
     #}
 	fun top() -> ref T = {
 		return items.at(0i64);

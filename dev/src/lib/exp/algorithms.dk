@@ -3,7 +3,7 @@ import core.containers as containers;
 
 #{
     Experimental algorithms. Everything that orders values uses `<`, like
-    `exp0.containers.Map` and `PriorityQueue`.
+    `exp.containers.Map` and `PriorityQueue`.
 #}
 
 #{

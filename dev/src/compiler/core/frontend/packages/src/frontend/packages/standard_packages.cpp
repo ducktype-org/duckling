@@ -35,13 +35,6 @@ namespace compiler::frontend::packages {
 				.dependencies    = { base::StrID("core"), base::StrID("std") },
 				.dvm_shared_libs = {},
 			},
-			// `exp0` holds experimental containers and algorithms (`exp0.containers`,
-			// `exp0.algorithms`, `exp0.io`), kept apart from `exp` while they settle.
-			{
-				.id              = base::StrID("exp0"),
-				.dependencies    = { base::StrID("core") },
-				.dvm_shared_libs = {},
-			},
 		};
 		return packages;
 	}
