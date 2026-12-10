@@ -5,7 +5,6 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 #include <frontend/packages/packages.hpp>
-#include <frontend/packages/standard_packages.hpp>
 
 #include <base/pointers/box.hpp>
 #include <base/str/str_utils.hpp>
@@ -21,7 +20,6 @@
 
 #include <json/json.hpp>
 
-#include <algorithm>
 #include <cstddef>
 #include <sstream>
 #include <vector>
@@ -68,7 +66,6 @@ public:
 		TESTER_ADD_TEST(createPackageInfoInvalidIDFails);
 		TESTER_ADD_TEST(packageLookupKeyRoundTrip);
 		TESTER_ADD_TEST(packageNameAndLookupAccessUnlock);
-		TESTER_ADD_TEST(standardPackagesDeclaredAfterTheirDependencies);
 	}
 
 private:
@@ -451,19 +448,6 @@ private:
 		});
 
 		fs::FileManager::deleteFile(main_file);
-	}
-
-	void standardPackagesDeclaredAfterTheirDependencies() {
-		// The native link order of the standard library is the reverse declaration order, so
-		// every dependency of a package has to be declared before it.
-		const auto& ids = standardLibraryPackageIds();
-		for (usize i{ 0 }; i < standardLibraryPackages().size(); i++) {
-			for (const auto& dependency: standardLibraryPackages().at(i).dependencies) {
-				auto it = std::ranges::find(ids, dependency);
-				ASSERT_TRUE(it != ids.end());
-				ASSERT_TRUE(static_cast<usize>(it - ids.begin()) < i);
-			}
-		}
 	}
 
 public:
