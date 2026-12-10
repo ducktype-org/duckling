@@ -2903,6 +2903,16 @@ private:
 			1
 		);
 
+		// No warning.
+		checkForWarningOnCompileModule(
+			R"(
+				fun copyRef(r: ref i64) -> i64 = copy r;
+				fun copyBox(b: box i64) -> i64 = copy b;
+			)",
+			{},
+			0
+		);
+
 		checkForErrorOnCompileModule(
 			R"(
 				class Res { x: i64; }
