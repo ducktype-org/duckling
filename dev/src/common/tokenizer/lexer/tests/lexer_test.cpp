@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class SimpleLexerTest: public tester::TestSuite {
@@ -37,6 +38,8 @@ public:
 		TESTER_ADD_TEST(testLiteralTextIsNotKeyword);
 		TESTER_ADD_TEST(testDescribeSentinelsDoNotLeakInternalNames);
 		TESTER_ADD_TEST(testNumberFollowedByRange);
+		TESTER_ADD_TEST(testMultilineStrings);
+		TESTER_ADD_TEST(testMultilineStringPositions);
 	}
 
 	~SimpleLexerTest() override = default;
@@ -253,6 +256,43 @@ private:
 		ASSERT_TRUE(tokens.at(1).isOperatorSymbol());
 		ASSERT_TRUE(tokens.at(1).asNamedOperator() == lang_def::NamedOperator::Range);
 		ASSERT_TRUE(tokens.at(2).isNumLiteralGroup());
+	}
+
+	void testMultilineStrings() {
+		const std::pair<std::string_view, std::string_view> examples[] = {
+			{ R"("""""")", "" },
+			{ "\"\"\"first\n  second\n\"\"\"", "first\n  second\n" },
+			{ "\"\"\"first\r\nsecond\"\"\"", "first\r\nsecond" },
+			{ R"("""a"b""c""")", R"(a"b""c)" },
+			{ R"("""a\"""b""")", R"(a\"""b)" },
+			{ R"("""a\\""")", R"(a\\)" },
+			{ R"("")", "" },
+		};
+		for (const auto& [code, expected]: examples) {
+			auto source = tokenizer::makeTokenSource(
+				fs::FileManager::createRandomVirtualFile(std::string(code))
+			);
+			ASSERT_TRUE(source->tokenize());
+			const auto& tokens = source->getTokenData().tokens;
+			ASSERT_EQUAL(tokens.size(), 1);
+			ASSERT_TRUE(tokens.front().isString());
+			ASSERT_EQUAL(tokens.front().getStrValue(), expected);
+			ASSERT_EQUAL(tokens.front().getPosition().getStart(), 0);
+			ASSERT_EQUAL(tokens.front().getPosition().getEnd(), code.size() - 1);
+		}
+	}
+
+	void testMultilineStringPositions() {
+		auto source = tokenizer::makeTokenSource(
+			fs::FileManager::createRandomVirtualFile("\"\"\"a\r\nb\"\"\" next")
+		);
+		ASSERT_TRUE(source->tokenize());
+		const auto& tokens = source->getTokenData().tokens;
+		ASSERT_EQUAL(tokens.size(), 2);
+		ASSERT_EQUAL(tokens.at(1).getStrValue(), "next");
+		auto [line, column] = tokens.at(1).getPosition().getStartLineColumn();
+		ASSERT_EQUAL(line, 2);
+		ASSERT_EQUAL(column, 6);
 	}
 
 	void testSourcePosition() {

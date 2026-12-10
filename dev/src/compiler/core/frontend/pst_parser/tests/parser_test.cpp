@@ -5,6 +5,8 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 #include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
+#include <frontend/pst_parser/elements/hierarchy/expressions/identifier_literal.hpp>
+#include <frontend/pst_parser/elements/hierarchy/expressions/string_value.hpp>
 #include <frontend/pst_parser/elements/hierarchy/lists/all_lists.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
 #include <frontend/pst_parser/parsed_pst.hpp>
@@ -16,8 +18,14 @@
 #include <tester/tester.hpp>
 #include <tester/testing_utils.hpp>
 
+#include <nlohmann/json.hpp>
+
+#include <array>
 #include <iostream>
 #include <sstream>
+#include <string>
+#include <string_view>
+#include <utility>
 
 #define PSTVISITOR_METHOD(name)                              \
 	bool visited_##name = false;                             \
@@ -84,6 +92,7 @@ public:
 		TESTER_ADD_TEST(testFunDeclFFI);
 		TESTER_ADD_TEST(testOperatorFun);
 		TESTER_ADD_TEST(testSimpleExpand);
+		TESTER_ADD_TEST(testStringJson);
 
 		// TESTER_ADD_TEST(testParsingHandler)
 	}
@@ -172,6 +181,34 @@ private:
 		const std::string& duckling_file, const std::string& json_file, bool no_errors = true
 	) {
 		testJson(path("snippets/" + duckling_file), path("snippets/" + json_file), no_errors);
+	}
+
+	void testStringJson() {
+		const std::pair<std::string_view, std::string_view> examples[] = {
+			{ R"("")", "" },
+			{ R"("plain")", "plain" },
+			{ R"("literal\n\\\"\t\0")", R"(literal\n\\\"\t\0)" },
+			{ "\"\"\"first\n  second\n\"\"\"", "first\n  second\n" },
+			{ "\"\"\"first\r\nsecond\"\"\"", "first\r\nsecond" },
+			{ R"("""a"b""c""")", R"(a"b""c)" },
+			{ "\"\"\"tab:\t control:\x01\x1b\"\"\"", "tab:\t control:\x01\x1b" },
+			{ R"("""żółw 🦆""")", "żółw 🦆" },
+		};
+		for (const auto& [code, expected]: examples) {
+			auto parsed = pst::ParsedPST<pst::ExprElement>::fromContents<pst::expr::ExprStrValue>(
+				code, pst::PSTType::Program
+			);
+			ASSERT_TRUE(parsed->getLogger()->good());
+			auto root = parsed->getRootElement()
+			                .illegalAccess()
+			                .value()
+			                .dynamicCast<pst::expr::ExprStrValue>();
+			ASSERT_HAS_VALUE(root);
+			std::ostringstream output;
+			root.value()->dprint(output);
+			const auto decoded = nlohmann::json::parse(output.str());
+			ASSERT_EQUAL(decoded.at("string").get<std::string>(), expected);
+		}
 	}
 
 	void testIf() { testJsonRelativePath("if.duck", "if.json"); }

@@ -4,13 +4,16 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <diagnostic/core/diagnostic_arguments.hpp>
 #include <filesystem/file.hpp>
 #include <tester/tester.hpp>
 #include <token_source/source.hpp>
 
 #include <array>
 #include <sstream>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 class LexerErrorTests: public tester::TestSuite {
 #undef TESTER_CLASS
@@ -102,8 +105,41 @@ class LexerErrorTests: public tester::TestSuite {
 		for (auto e: examples) assertTrue((*e)(), e->message());
 	}
 
+	void testUnclosedMultilineStrings() {
+		const std::string_view tails[] = {
+			"", "\nfirst\nsecond", "\"", "\"\"", "\\", "\\\"", "\\\"\"\"", "\r\nline\r\n",
+		};
+		for (const auto tail: tails) {
+			auto source = tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(
+				std::string("# comment\n  \"\"\"").append(tail)
+			));
+			ASSERT_TRUE(!source->tokenize());
+
+			std::vector<CRef<dia::dia_args::Diagnostic>> diagnostics;
+			source->getIntLogger()->collectDiagnostics(diagnostics);
+			ASSERT_EQUAL(diagnostics.size(), 1);
+			const auto& message = diagnostics.front()->main_message;
+			ASSERT_EQUAL(message.metadata.name, "unclosed_multiline_string_eof_error");
+			const auto& component = dynamic_cast<const dia::dia_args::CodeLocationComponent&>(
+				*message.arguments.at("code_location")
+			);
+			const auto& location = component.location;
+			ASSERT_EQUAL(location.line, 2);
+			ASSERT_EQUAL(location.column, 3);
+			ASSERT_EQUAL(location.end_line.value(), 2);
+			ASSERT_EQUAL(location.end_column.value(), 5);
+
+			std::ostringstream rendered;
+			dia::Logger::evaluateToTerminalMessage(diagnostics.front(), rendered, false);
+			ASSERT_TRUE(rendered.str().find("Unterminated multiline string.") != std::string::npos);
+		}
+	}
+
 public:
-	TESTER_TEST_SIMPLE_CONSTRUCTOR() { TESTER_ADD_TEST(exampleTests); }
+	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
+		TESTER_ADD_TEST(exampleTests);
+		TESTER_ADD_TEST(testUnclosedMultilineStrings);
+	}
 
 public:
 	~LexerErrorTests() override = default;

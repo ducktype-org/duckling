@@ -1,0 +1,10 @@
+
+  first
+    second
+tab:	 quote:" slash:\
+last
+one " two "" three """
+0
+20
+26
+22

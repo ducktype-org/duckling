@@ -21,9 +21,20 @@ public:
 		TESTER_ADD_TEST(testMultipleStatements);
 		TESTER_ADD_TEST(testIdempotency);
 		TESTER_ADD_TEST(testParseError);
+		TESTER_ADD_TEST(testMultilineStrings);
 	}
 
 private:
+	void testMultilineStrings() {
+		const std::string first = "let text = \"\"\"first; {\n\"quoted\" second }\n\"\"\";";
+		auto result = compiler::repl::splitInputIntoStatements(first + "\nprint(text);");
+		ASSERT_HAS_VALUE(result);
+		ASSERT_EQUAL(2UL, result->size());
+		ASSERT_EQUAL(first, result->at(0));
+		ASSERT_EQUAL(std::string("print(text);"), result->at(1));
+		ASSERT_TRUE(!compiler::repl::splitInputIntoStatements("\"\"\"first\nsecond").has_value());
+	}
+
 	void testEmptyInput() {
 		auto result = compiler::repl::splitInputIntoStatements("");
 		ASSERT_HAS_VALUE(result, "Expected success for empty input");

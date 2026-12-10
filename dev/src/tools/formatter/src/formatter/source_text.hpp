@@ -26,8 +26,8 @@ namespace formatter {
 	/**
 	 * @brief Renders a single non-group token as source text.
 	 *
-	 * String and char literals are restored with their delimiters (the lexeme omits them);
-	 * format strings are reproduced verbatim from the source; any other token is its raw lexeme.
+	 * String literals, including multiline and format strings, are reproduced verbatim from
+	 * the source. Char literals regain their delimiters; other tokens use their raw lexeme.
 	 */
 	[[nodiscard]]
 	std::string atomText(const lexer::Token& t);

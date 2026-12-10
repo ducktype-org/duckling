@@ -8,6 +8,8 @@
 
 #include "preamble.hpp"
 
+#include <nlohmann/json.hpp>
+
 namespace pst::expr {
 	MBox<ExprElement> ExprStrValue::parse(LangParserState& state) {
 		if (!checkNonEmpty(state)) return nullptr;
@@ -31,11 +33,7 @@ namespace pst::expr {
 	}
 
 	void ExprStrValue::dprint(std::ostream& out) const {
-		out << "{";
-
-		out << R"("string": ")" << string.value.str() << "\"";
-
-		out << "}";
+		out << R"({"string": )" << nlohmann::json(string.value.strView()).dump() << "}";
 	}
 
 	HashAlg& ExprStrValue::addElementDataToStableHash(HashAlg& partial_hash) const {

@@ -42,41 +42,34 @@ namespace compiler::repl::replxx_helpers {
 		return tokens;
 	}
 
+	usize quotedLiteralEnd(std::string_view input, usize start) {
+		const usize delimiter_size = input.substr(start, 3) == "\"\"\"" ? 3 : 1;
+		const auto  delimiter      = input.substr(start, delimiter_size);
+		usize       i              = start + delimiter_size;
+		while (i < input.size()) {
+			if (input.substr(i, delimiter_size) == delimiter) return i + delimiter_size;
+			if (input[i] == '\\') {
+				++i;
+				if (i < input.size()) ++i;
+			} else {
+				++i;
+			}
+		}
+		return input.size();
+	}
+
 	u64 computeBraceIndentDepth(const std::string& input, usize cursor_pos) {
-		u64  depth           = 0;
-		bool in_single_quote = false;
-		bool in_double_quote = false;
-		bool escape_next     = false;
+		u64        depth  = 0;
+		const auto prefix = std::string_view(input).substr(0, std::min(cursor_pos, input.size()));
 
 		bool in_single_line_comment  = false;
 		u64  multiline_comment_depth = 0;
 
-		for (usize i = 0; i < cursor_pos && i < input.size(); ++i) {
+		for (usize i = 0; i < prefix.size(); ++i) {
 			const char ch = input[i];
-
-			if (escape_next) {
-				escape_next = false;
-				continue;
-			}
 
 			if (in_single_line_comment) {
 				if (ch == '\n') in_single_line_comment = false;
-				continue;
-			}
-
-			if (in_single_quote) {
-				if (ch == '\\')
-					escape_next = true;
-				else if (ch == '\'')
-					in_single_quote = false;
-				continue;
-			}
-
-			if (in_double_quote) {
-				if (ch == '\\')
-					escape_next = true;
-				else if (ch == '"')
-					in_double_quote = false;
 				continue;
 			}
 
@@ -104,13 +97,8 @@ namespace compiler::repl::replxx_helpers {
 
 			if (multiline_comment_depth > 0) continue;
 
-			if (ch == '\'') {
-				in_single_quote = true;
-				continue;
-			}
-
-			if (ch == '"') {
-				in_double_quote = true;
+			if (ch == '\'' || ch == '"') {
+				i = quotedLiteralEnd(prefix, i) - 1;
 				continue;
 			}
 

@@ -68,6 +68,7 @@ public:
 
 		TESTER_ADD_TEST(testManglingErrors);
 		TESTER_ADD_TEST(testErrorBadExpr);
+		TESTER_ADD_TEST(testMultilineStringEscapes);
 		TESTER_ADD_TEST(testDiagnosticErrorsCorrectness);
 		TESTER_ADD_TEST(testInteractiveTypeKeepsWrittenAliasName);
 		TESTER_ADD_TEST(testUnsupportedSelectorErrors);
@@ -189,6 +190,13 @@ private:
 	 * Generic error logging tests.
 	 * Add additional test cases for more specific categories.
 	 */
+	void testMultilineStringEscapes() {
+		for (const auto newline: { "\n", "\r\n" }) {
+			const auto code = std::string("fun text() = \"\"\"first\\") + newline + "second\"\"\";";
+			checkForErrorOnCompileModule(code, { "Escape sequence", "is not recognised." }, 1);
+		}
+	}
+
 	void testErrorLogging() {
 		// ============================ No operator found ============================
 		{

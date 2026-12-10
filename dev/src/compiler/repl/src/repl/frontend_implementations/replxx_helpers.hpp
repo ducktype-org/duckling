@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace compiler::repl::replxx_helpers {
@@ -24,6 +25,13 @@ namespace compiler::repl::replxx_helpers {
 	 * Extract all identifier-like tokens from \p text.
 	 */
 	std::vector<std::string> tokenizeIdentifiers(const std::string& text);
+
+	/**
+	 * Returns the position after a quoted literal, or input.size() if it is unfinished.
+	 * The character at start must be a single or double quote. Triple quotes delimit
+	 * multiline strings; backslashes escape the following character in every form.
+	 */
+	usize quotedLiteralEnd(std::string_view input, usize start);
 
 	/**
 	 * Compute indentation depth from unmatched braces up to \p cursor_pos.

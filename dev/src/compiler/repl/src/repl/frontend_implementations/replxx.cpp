@@ -188,29 +188,10 @@ namespace compiler::repl {
 					continue;
 				}
 
-				// String literal (double-quoted)
-				if (input_code_points[i] == '"') {
+				// String or char literal, including triple-quoted multiline strings.
+				if (input_code_points[i] == '"' || input_code_points[i] == '\'') {
 					usize start = i;
-					++i;
-					while (i < len && input_code_points[i] != '"') {
-						if (input_code_points[i] == '\\' && i + 1 < len) ++i;  // skip escape
-						++i;
-					}
-					if (i < len) ++i;  // closing quote
-					for (usize j = start; j < i && j < colors.size(); ++j)
-						colors[j] = Color::BRIGHTGREEN;
-					continue;
-				}
-
-				// String literal (single-quoted / char literal)
-				if (input_code_points[i] == '\'') {
-					usize start = i;
-					++i;
-					while (i < len && input_code_points[i] != '\'') {
-						if (input_code_points[i] == '\\' && i + 1 < len) ++i;
-						++i;
-					}
-					if (i < len) ++i;
+					i           = replxx_helpers::quotedLiteralEnd(input_code_points, i);
 					for (usize j = start; j < i && j < colors.size(); ++j)
 						colors[j] = Color::BRIGHTGREEN;
 					continue;

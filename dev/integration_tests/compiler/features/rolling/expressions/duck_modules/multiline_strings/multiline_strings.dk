@@ -1,0 +1,23 @@
+fun main() -> i64 = {
+    let text = """
+  first
+    second
+""";
+    print(text);
+
+    let escaped = """tab:\t quote:\" slash:\\
+last""";
+    print(escaped);
+    print("\n");
+
+    let quotes = """one " two "" three \"\"\"""";
+    print(quotes);
+    print("\n");
+
+    let empty = """""";
+    builtin_output_i64(empty.length());
+    builtin_output_i64(text.length());
+    builtin_output_i64(escaped.length());
+    builtin_output_i64(quotes.length());
+    return 0;
+}

@@ -134,6 +134,14 @@ Tests:
         Output:
           String: "Test\nHello, world!\nab\nbcd\nHello, world!\n"
 
+  multiline_strings:
+    Description: Multiline contents preserve indentation, boundary newlines and escape sequences.
+    Cases:
+      all:
+        Output:
+          File: "expected/multiline_strings.txt"
+        ExitCode: 0
+
   chars:
     Cases:
       all:

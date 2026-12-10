@@ -64,6 +64,19 @@ namespace lexer {
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
+	class UnclosedMultilineStringEofError final: public dia::MessageWithCodeFragmentAndCause {
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+				     .type          = "error",
+				     .family        = "lexer",
+				     .name          = "unclosed_multiline_string_eof_error" };
+		}
+
+	public:
+		UnclosedMultilineStringEofError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
+	};
+
 	class UnclosedCharEolError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
@@ -191,6 +204,8 @@ namespace lexer {
 			operatorHandler(output);
 		} else if (peek().is(Class::name_start)) {
 			nameHandler(output);
+		} else if (isMultilineStringBegin()) {
+			multilineStringHandler(output);
 		} else if (isStringBegin()) {
 			stringHandler(output);
 		} else if (isCharBegin()) {
@@ -448,6 +463,38 @@ namespace lexer {
 		output.push_back(Token::makeString(
 			file->getCharRange(begin + 1, end + 1 - static_cast<usize>(closed)), source_position
 		));
+	}
+
+	void Lexer::multilineStringHandler(Tokens& output) {
+		usize begin        = where;
+		auto  source_start = currentPosition();
+
+		skip(3);  // opening triple quote
+		usize content_begin = where;
+		while (!isEOF() && !isMultilineStringBegin()) {
+			if (peek().is('\\')) {
+				next();
+				if (!isEOF()) next();  // Escaped quotes cannot start the closing delimiter.
+			} else {
+				next();
+			}
+		}
+
+		usize content_end = where;
+		if (isEOF()) {
+			dia::SourcePosition opening(source_start, begin + 2);
+			logger->log(makeBox<UnclosedMultilineStringEofError>(opening));
+		} else {
+			skip(3);  // closing triple quote
+		}
+
+		usize               end = where - 1;
+		dia::SourcePosition source_position(source_start, end);
+
+		addTokenMsg(begin, end, "multiline_string");
+		output.push_back(
+			Token::makeString(file->getCharRange(content_begin, content_end), source_position)
+		);
 	}
 
 	void Lexer::formatSubStringHandler(Tokens& output) {

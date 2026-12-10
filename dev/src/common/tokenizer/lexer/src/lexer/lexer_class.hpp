@@ -73,6 +73,7 @@ namespace lexer {
 		void operatorHandler(Tokens& output);
 		void nameHandler(Tokens& output);
 		void stringHandler(Tokens& output);
+		void multilineStringHandler(Tokens& output);
 		void formatStringHandler(Tokens& output);
 		void formatSubStringHandler(Tokens& output);
 		void charHandler(Tokens& output);
@@ -110,6 +111,8 @@ namespace lexer {
 		bool isBlockCommentEnd() const;
 		[[nodiscard]]
 		bool isStringBegin() const;
+		[[nodiscard]]
+		bool isMultilineStringBegin() const;
 		[[nodiscard]]
 		bool isFormatStringBegin() const;
 		[[nodiscard]]

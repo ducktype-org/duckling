@@ -24,7 +24,7 @@ namespace formatter {
 	std::string atomText(const Token& t) {
 		switch (t.getType()) {
 		case Token::Type::String:
-			return '"' + std::string(sv(t)) + '"';
+			return t.getPosition().content();
 		case Token::Type::Char:
 			return '\'' + std::string(sv(t)) + '\'';
 		case Token::Type::FormatString:

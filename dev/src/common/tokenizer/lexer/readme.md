@@ -4,7 +4,39 @@
 
 Module implementing the conversion from source code to tokens using keyword definitions provided by `lang_definitions` module.
 
-@note Lexer doesn't currently support other varieties of strings (format, raw), number separators, some comment features (token from text, recursive comments) and handling of ignorable format controls. It also doesn't currently do any normalization.
+@note Lexer supports ordinary, multiline and format strings. Raw strings, number separators,
+some comment features (token from text, recursive comments) and handling of ignorable format
+controls are not supported. It does not normalize literal contents.
+
+Multiline strings
+=================
+
+An ordinary string uses `"..."`. A multiline string uses `"""..."""` and produces the same
+`String` token type and `str` expression type. Its contents can start on the opening line,
+and the closing delimiter can appear anywhere in the text:
+
+~~~~~text
+"""first line
+  second line"""
+~~~~~
+
+The value above is equivalent to `"first line\n  second line"`.
+
+- All whitespace inside the delimiters is preserved, including indentation and the newlines
+  immediately after opening or before closing. There is no automatic indentation stripping.
+- Source line endings are preserved: LF stays LF, and CRLF stays CRLF.
+- One or two double quotes are ordinary text. The first unescaped sequence of three double
+  quotes closes the literal. `""""""` is an empty multiline string.
+- Escape sequences have the same meaning as in ordinary strings: `\n`, `\r`, `\t`, `\v`,
+  `\b`, `\f`, `\a`, `\e`, `\\`, `\"`, `\'` and `\0`. To include three double quotes in
+  the value, escape one of them, for example `\"""`.
+- A backslash followed by a physical line ending is not a continuation: semantic analysis
+  reports an unknown escape sequence. Use `\n` to insert a newline through an escape.
+- EOF before the closing delimiter is an error pointing to the opening `"""`.
+- Multiline interpolation (`f"""..."""`) is not supported. Ordinary `f"..."` strings retain
+  their existing syntax.
+
+The formatter preserves the original literal spelling, including delimiters and whitespace.
 
 Usage
 =====

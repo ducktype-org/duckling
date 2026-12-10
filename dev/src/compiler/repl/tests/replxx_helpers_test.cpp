@@ -14,6 +14,7 @@
 using compiler::repl::replxx_helpers::computeBraceIndentDepth;
 using compiler::repl::replxx_helpers::extractWordEndingAt;
 using compiler::repl::replxx_helpers::mapUtf8CodePoints;
+using compiler::repl::replxx_helpers::quotedLiteralEnd;
 using compiler::repl::replxx_helpers::tokenizeIdentifiers;
 
 class ReplxxHelpersTest: public tester::TestSuite {
@@ -25,6 +26,8 @@ public:
 		TESTER_ADD_TEST(testExtractWordEndingAt);
 		TESTER_ADD_TEST(testTokenizeIdentifiers);
 		TESTER_ADD_TEST(testComputeBraceIndentDepth);
+		TESTER_ADD_TEST(testQuotedLiteralEnd);
+		TESTER_ADD_TEST(testMultilineStringIndent);
 		TESTER_ADD_TEST(testMapUtf8CodePoints);
 	}
 
@@ -64,6 +67,32 @@ private:
 			std::string input = "{ #{ { } #} }";
 			ASSERT_EQUAL(0, computeBraceIndentDepth(input, input.size()));
 		}
+	}
+
+	void testQuotedLiteralEnd() {
+		for (const std::string literal: { R"("plain")",
+		                                  R"('"')",
+		                                  R"("a\"b")",
+		                                  R"("""""")",
+		                                  "\"\"\"first\nsecond\"\"\"",
+		                                  R"("""a"b""c\"""d""")" }) {
+			const auto input = literal + " { next }";
+			ASSERT_EQUAL(literal.size(), quotedLiteralEnd(input, 0));
+		}
+		for (const std::string input:
+		     { R"("""first)", R"("""first")", R"("""first"")", R"("""first\)" }) {
+			ASSERT_EQUAL(input.size(), quotedLiteralEnd(input, 0));
+		}
+	}
+
+	void testMultilineStringIndent() {
+		const std::string input
+			= "{\nlet text = \"\"\"first \" { # text\nsecond \"\" } \\\"\"\" {\n\"\"\";\n}";
+		const auto opening = input.find("\"\"\"");
+		const auto closing = input.rfind("\"\"\"");
+		for (usize cursor = opening + 3; cursor < closing + 3; ++cursor)
+			ASSERT_EQUAL(1, computeBraceIndentDepth(input, cursor));
+		ASSERT_EQUAL(0, computeBraceIndentDepth(input, input.size()));
 	}
 
 	void testMapUtf8CodePoints() {

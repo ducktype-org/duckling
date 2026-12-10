@@ -86,6 +86,26 @@
     "strings": {
       "patterns": [
         {
+          "name": "string.quoted.triple.double.duckling",
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.duckling"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.duckling"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        },
+        {
           "name": "string.interpolated.duckling",
           "begin": "\\bf\"",
           "end": "\"|$",

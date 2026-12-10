@@ -90,6 +90,7 @@ public:
 		TESTER_ADD_TEST(testDeclarations);
 		TESTER_ADD_TEST(testBlocks);
 		TESTER_ADD_TEST(testTrailingNewline);
+		TESTER_ADD_TEST(testMultilineStrings);
 
 		// Configuration.
 		TESTER_ADD_TEST(testConfigAffectsOutput);
@@ -159,6 +160,30 @@ private:
 		FormatConfig config;
 		config.max_line_length = width;
 		return config;
+	}
+
+	void testMultilineStrings() {
+		const std::string_view literals[] = {
+			R"("""""")",
+			R"("""one line""")",
+			"\"\"\"\n  first\n\tsecond\n\"\"\"",
+			"\"\"\"first\r\n  second\r\n\"\"\"",
+			R"("""quotes: " and "", escaped: \""", slash: \\""")",
+		};
+		for (const auto literal: literals) {
+			const auto source
+				= std::string("fun main() = { print(") + std::string(literal) + "); }";
+			for (const auto& config: { FormatConfig::defaults(), narrowConfig(20) }) {
+				const auto formatted = fmt(source, config);
+				auto       token_source
+					= tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(formatted)
+				    );
+				ASSERT_TRUE(token_source->tokenize());
+				ASSERT_TRUE(formatted.find(literal) != std::string::npos);
+				ASSERT_TRUE(signatureOf(source) == signatureOf(formatted));
+				ASSERT_EQUAL(formatted, fmt(formatted, config));
+			}
+		}
 	}
 
 	void testEmpty() {
