@@ -11,10 +11,10 @@ use std::collections::{HashMap, HashSet};
 
 use tracing::trace;
 
+use crate::StrId;
 use crate::core::identity::Identity;
 use crate::core::storage::freeze::{DepIdWithAlias, FreezePackage, RootPackage, VenvFreeze};
 use crate::core::{FeatureName, PackageId};
-use crate::{QuackResult, StrId, qp_bail_internal};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SolverFreeze {
@@ -142,19 +142,19 @@ fn check_different_dependencies_identities(
 }
 
 impl SolverFreeze {
-    pub fn empty_with_root(root: PackageId) -> QuackResult<Self> {
+    pub fn empty_with_root(root: PackageId) -> Self {
         trace!(?root);
-        Ok(Self {
+        Self {
             main_pkg: root,
             package_freezes: [(root, SolverPackageFreeze::default())].into(),
-        })
+        }
     }
 
-    pub fn generate_storage_freeze(&self) -> QuackResult<VenvFreeze> {
+    pub fn generate_storage_freeze(&self) -> VenvFreeze {
         trace!(root = ?self.main_pkg, freeze = ?self.package_freezes);
         let mut pkg_freezes = vec![];
         let Some(root_freeze) = self.package_freezes.get(&self.main_pkg).cloned() else {
-            qp_bail_internal!("no main freeze: {self:#?}")
+            panic!("no main freeze: {self:#?}")
         };
         for (pkg, freeze) in self.package_freezes.iter() {
             if *pkg == self.main_pkg {
@@ -181,7 +181,7 @@ impl SolverFreeze {
             root_freeze.features.into_iter().collect::<Vec<_>>(),
             root_deps,
         );
-        Ok(VenvFreeze::new(root, pkg_freezes))
+        VenvFreeze::new(root, pkg_freezes)
     }
 }
 
@@ -305,7 +305,7 @@ mod test {
                 ),
             ]),
         };
-        let storage_freeze = solver_freeze.generate_storage_freeze().unwrap();
+        let storage_freeze = solver_freeze.generate_storage_freeze();
         let root_deps: HashSet<Identity> = storage_freeze
             .root()
             .dependencies()

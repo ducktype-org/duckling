@@ -7,7 +7,7 @@ Tests:
       dvm:
         ExitCode: 0
         Output:
-          String: "HELLO\nH0falsetruetrueptr(null)"
+          String: "HELLO\nhH0falsetruetruetrueptr(null)"
   # Freeing a table of aggregates that hold a pointer only leaks on stderr, so `Err` is what makes
   # this case fail - the exit code stays 0 either way.
   dvm_alloc_nested:
@@ -25,15 +25,34 @@ Tests:
           String: "42\n-42\n18446744073709551615\n3.141\n-6.022e+23\n"
         Output:
           String: "42\n-42\n18446744073709551615\n3.141\n-6.022e+23\n"
+      # Windows "\r\n" newlines, a blank line, and an explicit `+` sign on the integers.
+      crlf_and_plus_sign:
+        backend: all
+        Input:
+          String: "+42\r\n-42\r\n\r\n+18446744073709551615\r\n3.141\r\n-6.022e+23\r\n"
+        Output:
+          String: "42\n-42\n18446744073709551615\n3.141\n-6.022e+23\n"
   to_string:
     Cases:
       all:
         Output:
           String: "123.14dtrue()(John Smith,42,1.69)Person(John Smith,42,1.69)ptr()"
+  to_hash:
+    Cases:
+      all:
+        Output:
+          String: "12994781566227106604 0 14099055478099895629 7\ntrue true true true true true true true true true\ntrue true true true\ntrue true true true true true true\ntrue true true\ntrue true true true true true\n"
   format_strings:
     Cases:
       all:
         Input:
           String: "John\n42\n69\n"
+        Output:
+          String: "What is your name?\nWhat is your favourite number?\nAnd another?\nHello John, did you know that 42 + 69 = 111?\n"
+      # The name line ends in "\r\n": the carriage return is not part of the name.
+      crlf:
+        backend: all
+        Input:
+          String: "John\r\n42\r\n69\r\n"
         Output:
           String: "What is your name?\nWhat is your favourite number?\nAnd another?\nHello John, did you know that 42 + 69 = 111?\n"

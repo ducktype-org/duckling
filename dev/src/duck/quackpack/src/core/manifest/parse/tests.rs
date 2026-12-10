@@ -4,7 +4,7 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::env::home_dir;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -646,17 +646,10 @@ features:
 
     // Test feature expansion
     let expanded_a = manifest.features().expand_features([*a]).unwrap();
-    assert_eq!(expanded_a.len(), 4);
-    assert!(expanded_a.contains(a));
-    assert!(expanded_a.contains(b));
-    assert!(expanded_a.contains(c));
-    assert!(expanded_a.contains(d));
+    assert_eq!(expanded_a, HashSet::from([*a, *b, *c, *d]));
 
     let expanded_b = manifest.features().expand_features([*b]).unwrap();
-    assert_eq!(expanded_b.len(), 3);
-    assert!(expanded_b.contains(b));
-    assert!(expanded_b.contains(c));
-    assert!(expanded_b.contains(d));
+    assert_eq!(expanded_b, HashSet::from([*b, *c, *d]));
 }
 
 #[test]
@@ -676,17 +669,15 @@ dependencies:
         .get_by_name(StrId::new("a"))
         .unwrap();
 
-    assert_eq!(dep.features().len(), 2);
     let feature_names: Vec<String> = dep
         .features()
         .iter()
         .map(|f| f.name().to_string())
         .collect();
-    assert!(feature_names.contains(&"a".to_string()));
-    assert!(feature_names.contains(&"b".to_string()));
+    assert_eq!(feature_names, ["a", "b"]);
 
     let enabled = dep.enabled_features(&[].into());
-    assert_eq!(enabled.len(), 2);
+    assert_eq!(enabled, [StrId::new("a"), StrId::new("b")]);
 }
 
 #[test]
@@ -712,19 +703,15 @@ dependencies:
         .get_by_name(StrId::new("a"))
         .unwrap();
 
-    assert_eq!(dep.features().len(), 3);
     let feature_names: Vec<String> = dep
         .features()
         .iter()
         .map(|f| f.name().to_string())
         .collect();
-    assert!(feature_names.contains(&"a".to_string()));
-    assert!(feature_names.contains(&"b".to_string()));
-    assert!(feature_names.contains(&"c".to_string()));
+    assert_eq!(feature_names, ["a", "b", "c"]);
 
     let enabled_features = dep.enabled_features(&[].into());
-
-    assert!(enabled_features.contains(&StrId::new("a")));
+    assert_eq!(enabled_features, [StrId::new("a"), StrId::new("c")]);
 }
 
 #[test]
@@ -974,7 +961,7 @@ dev-dependencies:
         err,
         make_errors_message(
             &dir,
-            ["dev dependency `a` has the same name as a dependency"]
+            ["dev dependency `a` has the same name as a different dependency"]
         )
     );
 }

@@ -10,14 +10,16 @@
 use std::path::Path;
 use std::str::FromStr;
 
+use duck_core::StrId;
 use yaml_edit::{Mapping, YamlFile, YamlNode};
 
+use super::valid_package_name::normalise_package_name;
 use crate::core::lints::errors::Errors;
 use crate::core::lints::warnings::Warnings;
 use crate::core::{DependencyKind, Package, PackageContext, ParseMode, manifest, parse_schema};
 use crate::schemas::manifest::Dependency;
 use crate::util::filesystem::write_file;
-use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail_internal};
+use crate::{DuckContext, QuackResult, QuackResultContext};
 
 /// Desired order of the top-level keys in a manifest.
 const TOPLEVEL_KEYS_ORDER: [&str; 6] = [
@@ -42,6 +44,7 @@ fn desc_with_article(node: &YamlNode) -> &'static str {
 
 /// Type allowing lossless manipulation of the manifest.
 /// Lossless here means for example retaining comments present in the manifest or user's stylistic choises.
+#[derive(Debug)]
 pub struct EditableManifest<'duck> {
     ctx: &'duck DuckContext,
     package: &'duck Package,
@@ -49,6 +52,7 @@ pub struct EditableManifest<'duck> {
 }
 
 /// Marker struct for a removal of a dependency.
+#[derive(Debug, Clone, Copy)]
 pub enum DependencyRemoved {
     /// Dependency successfully removed.
     Yes,
@@ -59,13 +63,24 @@ pub enum DependencyRemoved {
     NoDependencyButKindExists(DependencyKind),
 }
 
+/// A reason why a dependency exists.
+#[derive(Debug, Clone, Copy)]
+pub enum DependencyAlreadyExistsReason {
+    /// The [`DependencyKind`] signifies the kind of that dependency.
+    WithKind(DependencyKind),
+    DuplicatedNormalisedName {
+        dep_dname: StrId,
+        dep_kind: DependencyKind,
+    },
+}
+
 /// Marker struct for an addition of a dependency.
+#[derive(Debug, Clone, Copy)]
 pub enum DependencyAdded {
     /// Dependency successfully added.
     Yes,
     /// Dependency with such name already exists.
-    /// The [`DependencyKind`] signifies the kind of that dependency.
-    AlreadyExists(DependencyKind),
+    AlreadyExists(DependencyAlreadyExistsReason),
 }
 
 impl<'duck> EditableManifest<'duck> {
@@ -84,8 +99,6 @@ impl<'duck> EditableManifest<'duck> {
             package: pkg,
             yaml_file: content,
         };
-        // Make sure `as_mapping` will work in the future.
-        result.as_mapping()?;
         Ok(result)
     }
 
@@ -95,24 +108,24 @@ impl<'duck> EditableManifest<'duck> {
     }
 
     /// Get the underlying top level [`Mapping`] of this [`EditableManifest`].
-    fn as_mapping(&self) -> QuackResult<Mapping> {
+    fn as_mapping(&self) -> Mapping {
         if self.yaml_file.documents().count() > 1 {
-            qp_bail_internal!(
+            panic!(
                 "manifest file `{}` contains multiple YAML documents which is not supported",
                 self.manifest_path().display()
             )
         }
         self.yaml_file
             .document()
-            .with_context_internal(|| {
-                format!(
+            .unwrap_or_else(|| {
+                panic!(
                     "no yaml document found inside `{}`",
                     self.manifest_path().display()
                 )
-            })?
+            })
             .as_mapping()
-            .with_context_internal(|| {
-                format!(
+            .unwrap_or_else(|| {
+                panic!(
                     "document found inside `{}` is not a mapping",
                     self.manifest_path().display()
                 )
@@ -129,12 +142,8 @@ impl<'duck> EditableManifest<'duck> {
     /// ----
     /// The reason this is so complicated (we check other kinds of dependencies, not only the desired one)
     /// is to provide the user with a better error message.
-    pub fn remove_dependency(
-        &self,
-        ename: &str,
-        kind: DependencyKind,
-    ) -> QuackResult<DependencyRemoved> {
-        let manifest = self.as_mapping()?;
+    pub fn remove_dependency(&self, ename: &str, kind: DependencyKind) -> DependencyRemoved {
+        let manifest = self.as_mapping();
         // Mapping for `kind` and a slice of pairs (other kind, mapping for it).
         let (my_dep_map, other_dep_maps) = match kind {
             DependencyKind::Normal => (
@@ -154,14 +163,14 @@ impl<'duck> EditableManifest<'duck> {
         };
         // Try to remove the dependency from the map matching the kind.
         if let Some(my_dep_map) = my_dep_map {
-            let my_dep_map = self.dependencies_as_mapping(my_dep_map, kind)?;
+            let my_dep_map = self.dependencies_as_mapping(my_dep_map, kind);
             let removed = my_dep_map.remove(ename).is_some();
             // If the mapping became empty, remove it from the manifest.
             if my_dep_map.is_empty() {
                 manifest.remove(kind.key_in_manifest());
             }
             if removed {
-                return Ok(DependencyRemoved::Yes);
+                return DependencyRemoved::Yes;
             }
         }
         // There was no such dependency.
@@ -170,13 +179,13 @@ impl<'duck> EditableManifest<'duck> {
             let Some(other_dep_map) = other_dep_map else {
                 continue;
             };
-            let other_dep_map = self.dependencies_as_mapping(other_dep_map, other_kind)?;
+            let other_dep_map = self.dependencies_as_mapping(other_dep_map, other_kind);
             if other_dep_map.contains_key(ename) {
-                return Ok(DependencyRemoved::NoDependencyButKindExists(other_kind));
+                return DependencyRemoved::NoDependencyButKindExists(other_kind);
             }
         }
         // No dependency with such name of any kind.
-        Ok(DependencyRemoved::NoDependency)
+        DependencyRemoved::NoDependency
     }
 
     /// Add a dependency into the manifest.
@@ -193,54 +202,45 @@ impl<'duck> EditableManifest<'duck> {
         ename: &str,
         dependency: Dependency,
         kind: DependencyKind,
-    ) -> QuackResult<DependencyAdded> {
+    ) -> DependencyAdded {
         // Check that no dependency with such effective name exists.
-        for dep_kind in [DependencyKind::Normal, DependencyKind::Dev] {
-            let manifest = self.as_mapping()?;
-            let key = dep_kind.key_in_manifest();
-            let Some(dep_map) = manifest.get(key) else {
-                continue;
-            };
-            let dep_map = self.dependencies_as_mapping(dep_map, dep_kind)?;
-            if dep_map.contains_key(ename) {
-                return Ok(DependencyAdded::AlreadyExists(dep_kind));
-            }
+        if let Some(reason) = self.check_duplicated_dependencies(ename) {
+            return DependencyAdded::AlreadyExists(reason);
         }
-        let dependencies_map = self.get_dependencies_map(kind)?;
-        let dependency = Into::<Mapping>::into(dependency);
+        let dependencies_map = self.get_dependencies_map(kind);
+        let dependency = Mapping::from(dependency);
         dependencies_map.set(ename, dependency);
-        Ok(DependencyAdded::Yes)
+        DependencyAdded::Yes
     }
 
     /// Get a [`Mapping`] of the dependencies of the given kind.
     /// If a mapping for the given kind is absent, inserts an empty one.
-    fn get_dependencies_map(&self, kind: DependencyKind) -> QuackResult<Mapping> {
-        let manifest = self.as_mapping()?;
+    fn get_dependencies_map(&self, kind: DependencyKind) -> Mapping {
+        let manifest = self.as_mapping();
         let key = kind.key_in_manifest();
         if !manifest.contains_key(key) {
             manifest.set_with_field_order(key, Mapping::new(), TOPLEVEL_KEYS_ORDER);
         }
-        let dependencies = manifest.get(key).with_context_internal(|| {
-            format!("inserted key {key} but there is no entry for it in {manifest:?}")
-        })?;
+        let dependencies = manifest.get(key).unwrap_or_else(|| {
+            panic!("inserted key {key} but there is no entry for it in {manifest:?}")
+        });
         self.dependencies_as_mapping(dependencies, kind)
     }
 
-    /// Cast a [`YamlNode`] representing an entry for dependencies into a [`Mapping`] or generate a meaningful error.
-    fn dependencies_as_mapping(
-        &self,
-        mapping: YamlNode,
-        kind: DependencyKind,
-    ) -> QuackResult<Mapping> {
+    /// Cast a [`YamlNode`] representing an entry for dependencies into a [`Mapping`].
+    ///
+    /// # Panics
+    /// Panics if this is not a YAML mapping.
+    fn dependencies_as_mapping(&self, mapping: YamlNode, kind: DependencyKind) -> Mapping {
         let YamlNode::Mapping(mapping) = mapping else {
-            qp_bail_internal!(
+            panic!(
                 "in the manifest at `{}`, `{}` should be a mapping, not {}",
                 self.manifest_path().display(),
                 kind.key_in_manifest(),
                 desc_with_article(&mapping),
             )
         };
-        Ok(mapping)
+        mapping
     }
 
     /// Serialize the underlying [`YamlFile`] to the manifest.
@@ -277,5 +277,36 @@ impl<'duck> EditableManifest<'duck> {
             self.ctx,
         )?;
         Ok(new_manifest)
+    }
+
+    /// Returns [`Some`] with a [`DependencyAlreadyExistsReason`] if adding a dependency with
+    /// `ename` would introduce duplicates.
+    fn check_duplicated_dependencies(&self, ename: &str) -> Option<DependencyAlreadyExistsReason> {
+        let manifest = self.as_mapping();
+        for dep_kind in [DependencyKind::Normal, DependencyKind::Dev] {
+            let key = dep_kind.key_in_manifest();
+            let Some(dep_map) = manifest.get(key) else {
+                continue;
+            };
+            let dep_map = self.dependencies_as_mapping(dep_map, dep_kind);
+            if dep_map.contains_key(ename) {
+                return Some(DependencyAlreadyExistsReason::WithKind(dep_kind));
+            }
+        }
+        let normalised_ename = normalise_package_name(ename);
+        if let Some(dep) = self
+            .package
+            .manifest()
+            .dependencies()
+            .all_dependencies()
+            .iter()
+            .find(|dep| dep.normalised_effective_name() == normalised_ename)
+        {
+            return Some(DependencyAlreadyExistsReason::DuplicatedNormalisedName {
+                dep_dname: dep.diagnostic_name(),
+                dep_kind: dep.kind(),
+            });
+        }
+        None
     }
 }

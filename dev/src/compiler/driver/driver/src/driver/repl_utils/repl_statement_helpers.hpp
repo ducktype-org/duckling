@@ -150,6 +150,9 @@ namespace compiler::repl {
 	 * The module is named `<module_name_prefix><session_id>_<line_counter>`.
 	 *
 	 * @warning Do NOT call this function from inside query computations.
+	 *
+	 * @TODO: #4280 delete this function, chain modules should be appended by
+	 * ScriptModuleTreeModifier (through a REPL entry point like `appendModule`).
 	 */
 	base::Ref<frontend::ModuleTree> createSyntheticChainedStatementModule(
 		std::string_view                          input,

@@ -42,5 +42,5 @@ fun main() -> i64 = {
 		builtin_output_i64(6);
 	}
 
-	return 0i64;
+	return 0;
 }

@@ -3,9 +3,9 @@
 # edge leaves the same scopes AND enters the same scope is no intermediate block created.
 
 class R {
-	id: i32 = 0;
+	id: i64 = 0;
 	R.destroy() = {
-		var t: i32 = id;
+		var t: i64 = id;
 	}
 }
 

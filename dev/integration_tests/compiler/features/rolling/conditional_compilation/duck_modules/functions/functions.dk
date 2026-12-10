@@ -12,15 +12,15 @@ fun printValue() = {
 }
 
 @backend_dependent
-fundecl getValue(p: i32) -> i32;
+fundecl getValue(p: i64) -> i64;
 
 @dvm_only_impl
-fun getValue(p: i32) = {
+fun getValue(p: i64) = {
 	return 10 + p;
 }
 
 @native_only_impl
-fun getValue(p: i32) = {
+fun getValue(p: i64) = {
 	return 20 + p;
 }
 

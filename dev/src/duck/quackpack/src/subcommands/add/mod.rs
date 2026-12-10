@@ -6,7 +6,10 @@
 
 use std::path::Path;
 
-use crate::core::editable_manifest::{DependencyAdded, EditableManifest};
+use crate::core::editable_manifest::{
+    DependencyAdded, DependencyAlreadyExistsReason, EditableManifest,
+};
+use crate::core::valid_package_name::normalise_package_name;
 use crate::core::{AllowGlobalPackage, DependencyKind, PackageLoader};
 use crate::schemas::manifest::Dependency;
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, StrId, qp_bail};
@@ -16,6 +19,7 @@ use dependency_construction::construct_dependency;
 pub use dependency_construction::{
     DependencySpecification, NameSpecification, SourceSpecification,
 };
+use duck_core::qp_err;
 
 #[derive(Debug, Clone)]
 /// All options that can be passed to `add`.
@@ -82,9 +86,9 @@ fn add_dep(
     pkg_name: StrId,
     pkg_root: &Path,
 ) -> QuackResult<()> {
-    match editable_manifest.add_dependency(ename, dep, kind)? {
+    match editable_manifest.add_dependency(ename, dep, kind) {
         DependencyAdded::Yes => Ok(()),
-        DependencyAdded::AlreadyExists(other_kind) => {
+        DependencyAdded::AlreadyExists(DependencyAlreadyExistsReason::WithKind(other_kind)) => {
             // If no alias, add hint to use them.
             if has_alias {
                 let mut err = QuackError::message(format!(
@@ -99,6 +103,21 @@ fn add_dep(
                     pkg_root.display()
                 )
             }
+        }
+        DependencyAdded::AlreadyExists(
+            DependencyAlreadyExistsReason::DuplicatedNormalisedName {
+                dep_dname,
+                dep_kind,
+            },
+        ) => {
+            let mut err = qp_err!(
+                "there already is a {dep_kind}dependency `{dep_dname}` which has the same import name"
+            );
+            err.add_note(format!(
+                "import name of both dependencies is `{}`",
+                normalise_package_name(ename)
+            ));
+            Err(err)
         }
     }
 }

@@ -395,8 +395,19 @@ namespace compiler::helios::code {
 					}
 					// @TODO: #3109 Take `unique`/`leaking` specifiers into consideration.
 					if (not inner->expression_type.getValueCategory().addressable()) {
+						// E.g. `&words.at(0)`: `at` already returns a `ref`, which is passed on
+						// as it is.
+						const bool is_reference
+							= inner_type.getRefKind() != tsh::ReferenceKind::Direct;
 						ctx.log<dia::PlaceholderError>(
-							"Tried to reference a temporary", stmt->getStablePosition()
+							"Tried to reference a temporary",
+							stmt->getStablePosition(),
+							is_reference ? base::strConcat(
+											   "The value is a `",
+											   inner_type.sourceTypeName(ctx),
+											   "` already, so it can be passed without the `&`."
+										   )
+										 : ""
 						);
 						return;
 					}
@@ -500,20 +511,23 @@ namespace compiler::helios::code {
 						= is_indirect ? inner_type.getPointeeValueType() : inner_type;
 
 					if (copied_type.isTriviallyCopyable(ctx)) {
-						ctx.log<dia::PlaceholderWarning>(
-							base::strConcat(
-								"Type `",
-								copied_type.sourceTypeName(ctx),
-								"` is trivially copyable. No need to use the explicit `copy` "
-								"keyword."
-							),
-							stmt->getStablePosition()
-						);
-						// Trivially copyable, so we just deref.
-						if (is_indirect)
+						if (is_indirect) {
+							// On a `ref` or a `box` the `copy` turns the value into a direct one.
+							// It may change the behaviour of the code (e.g. which overload is
+							// picked), so it is never reported as redundant here.
 							node = s.deref(std::move(inner));
-						else
+						} else {
+							ctx.log<dia::PlaceholderWarning>(
+								base::strConcat(
+									"Type `",
+									copied_type.sourceTypeName(ctx),
+									"` is trivially copyable. No need to use the explicit `copy` "
+									"keyword."
+								),
+								stmt->getStablePosition()
+							);
 							node = std::move(inner);
+						}
 						return;
 					}
 					if (not copied_type.getType().isCopyable(ctx)) {

@@ -12,5 +12,5 @@ fun foo(u: ()) -> () = {
 fun main() -> i64 = {
 	foo(a);
 	foo(b);
-	return 0i64;
+	return 0;
 }

@@ -6,7 +6,7 @@ fun main() -> i64 = {
 
 	# Test let with type inference
 	let d = 30;
-	let e = 40i64;
+	let e = 40;
 	let f = false;
 
 	# Output let values

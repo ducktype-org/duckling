@@ -6,9 +6,10 @@
 
 use std::path::PathBuf;
 
+use duck_core::qp_err;
 use url::Url;
 
-use crate::{QuackResult, qp_internal};
+use crate::QuackResult;
 
 pub trait ToPathBuf {
     fn to_path_buf(&self) -> QuackResult<PathBuf>;
@@ -17,6 +18,6 @@ pub trait ToPathBuf {
 impl ToPathBuf for Url {
     fn to_path_buf(&self) -> QuackResult<PathBuf> {
         self.to_file_path()
-            .map_err(|_| qp_internal!("failed to convert url into a path: {self:?}"))
+            .map_err(|_| qp_err!("failed to convert url into a path: {self:?}"))
     }
 }

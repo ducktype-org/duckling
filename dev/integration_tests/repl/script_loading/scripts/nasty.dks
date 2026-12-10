@@ -1,5 +1,5 @@
 namespace Deep {
-	fun bump(v: i32) = {
+	fun bump(v: i64) = {
 		return v;
 	}
 }
@@ -11,8 +11,8 @@ namespace Deep {
 #}
 
 fun nasty_value() = {
-	var i: i32 = 0;
-	var acc: i32 = 0;
+	var i: i64 = 0;
+	var acc: i64 = 0;
 
 	while (i < 3) {
 		acc = acc + i;

@@ -1,0 +1,18 @@
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo
+  @{duck-exe} init foo_bar
+  @{duck-exe} init foo-bar
+  @{duck-exe} -C foo add foo_bar --local ../foo_bar
+Tests:
+  duplicated-normalised-names:
+    Description: cannot add a dependency with a duplicated name
+    Cases:
+      add:
+        test-cmd: duck -C foo add foo-bar --local ../foo-bar
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: there already is a dependency \`foo_bar\` which has the same import name
+
+            note: import name of both dependencies is \`foo_bar\`"

@@ -4,13 +4,11 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-use std::str::FromStr;
-
 use clap::ArgMatches;
 
 use crate::driver::cli_ext::ArgMatchesExt;
 use crate::duck_context::Verbosity;
-use crate::{DuckContext, QuackResult, qp_bail, qp_bail_internal};
+use crate::{DuckContext, QuackResult, qp_bail};
 
 /// Struct containing all global duck options, adjustable from cli.
 #[derive(Debug)]
@@ -29,7 +27,7 @@ impl GlobalOptions {
         let offline = matches.get_flag("offline");
         let color = matches
             .get_one::<String>("color")
-            .map(|color| color.parse().expect("guarded by the parser"))
+            .map(|color| Color::from_cli(color))
             .unwrap_or(Color::Auto);
         Self {
             verbose,
@@ -44,8 +42,9 @@ impl GlobalOptions {
         self.quiet |= matches.safe_get_flag("quiet");
         self.verbose |= matches.safe_get_flag("verbose");
         self.offline |= matches.safe_get_flag("offline");
-        if let Ok(color) = matches.safe_get_one::<String>("color").parse() {
-            self.color = color;
+        let color_str = matches.safe_get_one::<String>("color");
+        if !color_str.is_empty() {
+            self.color = Color::from_cli(&color_str);
         }
     }
 
@@ -56,19 +55,19 @@ impl GlobalOptions {
             qp_bail!("cannot specify both `--verbose` and `--quiet`")
         }
         if self.verbose {
-            ctx.term_mut().set_verbosity(Verbosity::Verbose);
+            ctx.term().set_verbosity(Verbosity::Verbose);
         } else if self.quiet {
-            ctx.term_mut().set_verbosity(Verbosity::Quiet);
+            ctx.term().set_verbosity(Verbosity::Quiet);
         }
 
         if matches!(self.color, Color::Never) {
             console::set_colors_enabled(false);
             console::set_colors_enabled_stderr(false);
-            ctx.term_mut().set_color(false);
+            ctx.term().set_color(false);
         } else if matches!(self.color, Color::Always) {
             console::set_colors_enabled(true);
             console::set_colors_enabled_stderr(true);
-            ctx.term_mut().set_color(true);
+            ctx.term().set_color(true);
         }
         ctx.set_offline(self.offline);
         Ok(())
@@ -83,15 +82,13 @@ pub enum Color {
     Auto,
 }
 
-impl FromStr for Color {
-    type Err = crate::QuackError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+impl Color {
+    pub fn from_cli(s: &str) -> Self {
         match s.to_lowercase().as_str() {
-            "always" => Ok(Self::Always),
-            "never" => Ok(Self::Never),
-            "auto" => Ok(Self::Auto),
-            _ => qp_bail_internal!(
+            "always" => Self::Always,
+            "never" => Self::Never,
+            "auto" => Self::Auto,
+            _ => panic!(
                 "`{}` is not a valid color. This should be guarded by a parser",
                 s,
             ),

@@ -72,7 +72,7 @@ jobs:
       - name: Install gvc, LLVM, ICU and nlohmann_json
         uses: ./.github/actions/apt-get/
         with:
-          packages: libgraphviz-dev llvm-19 llvm-19-dev ${{ env.CLANG_PACKAGE }} clang-tools-${{ env.TIDY_VERSION }} pkg-config libffi-dev xxd ninja-build libicu-dev
+          packages: libgraphviz-dev llvm-19 llvm-19-dev libclang-19-dev ${{ env.CLANG_PACKAGE }} clang-tools-${{ env.TIDY_VERSION }} pkg-config libffi-dev xxd ninja-build libicu-dev
 
       - name: Install click and PyYAML
         run: sudo pip install click pyyaml --break-system-packages --no-input
@@ -117,7 +117,7 @@ jobs:
           version: ${{ env.TIDY_VERSION }}
           lines-changed-only: true
           database: "dev/build"
-          ignore: "**/*.c"
+          ignore: "**/*.c|dev/integration_tests/tools/duckbind"
           extra-args: "-Wno-unknown-warning-option"
 
           # Note that tidy-checks: '', means it uses .clang-tidy file
@@ -204,7 +204,7 @@ jobs:
       - name: Install the build dependencies
         uses: ./.github/actions/apt-get/
         with:
-          packages: libgraphviz-dev llvm-19 llvm-19-dev ${{ env.CLANG_PACKAGE }} clang-tools-${{ env.TIDY_VERSION }} pkg-config libffi-dev xxd ninja-build libicu-dev
+          packages: libgraphviz-dev llvm-19 llvm-19-dev libclang-19-dev ${{ env.CLANG_PACKAGE }} clang-tools-${{ env.TIDY_VERSION }} pkg-config libffi-dev xxd ninja-build libicu-dev
 
       - name: Initialize project
         working-directory: ${{ env.WORKSPACE }}

@@ -6,10 +6,10 @@ namespace native {
         Helper to return correct length writen by sprintf.
     #}
 	fun writtenLength(written: i32, buffer_cap: i64) -> i64 = {
-		if (written < 0i32) return 0i64;
+		if (written < 0i32) return 0;
 
 		let length = written as i64;
-		if (length >= buffer_cap) return 0i64;
+		if (length >= buffer_cap) return 0;
 		return length;
 	}
 }
@@ -19,6 +19,7 @@ namespace dvm {
 		fundecl float_to_string(value: f64, p: manyptr mut char, buffer_cap: i64) -> i64;
 		fundecl u64_to_string(value: u64, p: manyptr mut char, buffer_cap: i64) -> i64;
 		fundecl i64_to_string(value: i64, p: manyptr mut char, buffer_cap: i64) -> i64;
+		fundecl f64_to_bits(value: f64) -> u64;
 		fundecl abort() -> void;
 
 		#{
@@ -82,4 +83,23 @@ fun i64_to_string(value: i64, p: manyptr mut char, buffer_cap: i64) -> i64 = {
 @dvm_only_impl
 fun i64_to_string(value: i64, p: manyptr mut char, buffer_cap: i64) -> i64 = {
 	return dvm.i64_to_string(value, p, buffer_cap);
+}
+
+#{
+    The IEEE 754 bit pattern of `value`, e.g. for hashing a float. There is no cast between a float
+    and its bits, so native targets copy the bytes with `memcpy` and the DVM uses its own builtin.
+#}
+@backend_dependent
+fundecl f64_to_bits(value: f64) -> u64;
+
+@native_only_impl
+fun f64_to_bits(value: f64) -> u64 = {
+	var bits = 0u64;
+	clib.memcpy((ptrof bits) as cptr mut u8, (ptrof value) as cptr u8, 8u64);
+	return bits;
+}
+
+@dvm_only_impl
+fun f64_to_bits(value: f64) -> u64 = {
+	return dvm.f64_to_bits(value);
 }

@@ -59,7 +59,7 @@ fn remove_dep(
     pkg_name: StrId,
     pkg_root: &Path,
 ) -> QuackResult<()> {
-    match editable_manifest.remove_dependency(ename, kind)? {
+    match editable_manifest.remove_dependency(ename, kind) {
         DependencyRemoved::Yes => Ok(()),
         DependencyRemoved::NoDependency => qp_bail!(
             "there is no {kind}dependency `{ename}` in the project `{pkg_name}` at `{}`",

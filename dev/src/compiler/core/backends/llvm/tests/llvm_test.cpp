@@ -370,7 +370,7 @@ entry:
 		// arr[3]
 		assertTrue(
 			std::regex_search(
-				ir, std::regex{ R"(getelementptr.*\[11\s+x\s+i32\].*i32\s+0,\s+i64\s+%)" }
+				ir, std::regex{ R"(getelementptr.*\[11\s+x\s+i32\].*i32\s+0,\s+i64\s+(%\w+|3)\b)" }
 			),
 			"Expected GEP instruction for array indexing arr[3]"
 		);
@@ -385,7 +385,7 @@ entry:
 			std::regex_search(
 				ir,
 				std::regex{
-					R"(getelementptr.*\[2\s+x\s+\[3\s+x\s+i32\].*i32\s+0,\s+i64\s+%\w+,\s+i64\s+%\w+)" }
+					R"(getelementptr.*\[2\s+x\s+\[3\s+x\s+i32\].*i32\s+0,\s+i64\s+(%\w+|1),\s+i64\s+(%\w+|2)\b)" }
 			),
 			"Expected big GEP for nested array access matrix[1][2]"
 		);
@@ -394,7 +394,7 @@ entry:
 		// GEP: 0 (ptr), 1 (array index), 1 (field index)
 		assertTrue(
 			std::regex_search(
-				ir, std::regex{ R"(getelementptr.*i32\s+0,\s+i64\s+%\w+,\s+i32\s+1)" }
+				ir, std::regex{ R"(getelementptr.*i32\s+0,\s+i64\s+(%\w+|1),\s+i32\s+1)" }
 			),
 			"Expected GEP for struct field access in array: points[1].y"
 		);
@@ -679,12 +679,12 @@ entry:
 		// The LLVM backend must compile the `@native_only_impl` of `getValue` (returning 20)
 		// and never the `@dvm_only_impl` one (returning 10).
 		assertTrue(
-			std::regex_search(ir, std::regex{ R"(ret i32 20)" }),
-			"Expected native_only_impl 'ret i32 20' in the LLVM module"
+			std::regex_search(ir, std::regex{ R"(ret i64 20)" }),
+			"Expected native_only_impl 'ret i64 20' in the LLVM module"
 		);
 		assertTrue(
-			not std::regex_search(ir, std::regex{ R"(ret i32 10)" }),
-			"dvm_only_impl 'ret i32 10' must not be compiled into the LLVM module"
+			not std::regex_search(ir, std::regex{ R"(ret i64 10)" }),
+			"dvm_only_impl 'ret i64 10' must not be compiled into the LLVM module"
 		);
 	}
 

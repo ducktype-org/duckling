@@ -39,7 +39,8 @@ namespace compiler::frontend::packages {
 	 * inside @c package_hash. The @c found / @c target_package_id fields are part of the key
 	 * so that distinct outcomes (alias missing / present-pointing-to-X / present-pointing-to-Y)
 	 * are tracked as independent dependencies.
-	 * Stored as metadata so it can be re-created during driver initialization.
+	 * Stored as metadata so it can be re-created during driver initialization, which is what
+	 * puts it in the stream.
 	 */
 	struct KeyOf_PackageDependencyAliasSideInput final {
 		hashing::ComponentHash::HashType package_hash;       //< owner package hash
@@ -49,9 +50,6 @@ namespace compiler::frontend::packages {
 
 		[[nodiscard]] query::QueryStableHash queryStablePerfectHash() const;
 		bool operator==(const KeyOf_PackageDependencyAliasSideInput&) const = default;
-
-		[[nodiscard]] std::vector<std::byte>         serialize() const;
-		static KeyOf_PackageDependencyAliasSideInput deserialize(std::span<const std::byte> data);
 
 		void prettyPrint(std::ostream& os) const;
 	};
@@ -66,7 +64,7 @@ namespace compiler::frontend::packages {
 	 * the full dependency list of a package are invalidated when that count changes.
 	 */
 	struct KeyOf_PackageDependencyCountSideInput final {
-		hashing::ComponentHash::HashType stable_hash;
+		query::QueryStableHash stable_hash;  //< SHA-256 of (package id, count)
 
 		[[nodiscard]] query::QueryStableHash queryStablePerfectHash() const;
 		bool operator==(const KeyOf_PackageDependencyCountSideInput&) const = default;
@@ -75,6 +73,46 @@ namespace compiler::frontend::packages {
 		[[nodiscard]] static KeyOf_PackageDependencyCountSideInput computeHash(
 			base::StrID package_id, usize count
 		);
+	};
+
+	/**
+	 * @brief Key for package name side input query.
+	 * Identifies the (package id, name) pair so that queries reading the name of a package are
+	 * invalidated when the name changes while the id stays the same.
+	 */
+	struct KeyOf_PackageNameSideInput final {
+		query::QueryStableHash stable_hash;  //< SHA-256 of (package id, name)
+
+		[[nodiscard]] query::QueryStableHash queryStablePerfectHash() const;
+		bool operator==(const KeyOf_PackageNameSideInput&) const = default;
+
+		/** @brief Compute the stable hash for a package's name side input. */
+		[[nodiscard]] static KeyOf_PackageNameSideInput computeHash(
+			base::StrID package_id, base::StrID name
+		);
+	};
+
+	/**
+	 * @brief Key for package-by-id lookup side input query.
+	 * Identifies a lookup of a package by its id among all loaded packages. The @c found field
+	 * is part of the key so that both outcomes (package missing / present) are tracked as
+	 * independent dependencies - a package appearing later (e.g. switching from --no-std to std)
+	 * must invalidate a failed lookup.
+	 * Stored as metadata so it can be re-created during driver initialization.
+	 *
+	 * @note Unlike the name and dependency-count keys, this one keeps the looked-up id itself, not
+	 * only its hash: when the inputs of the next build are collected (collectPackageInputData),
+	 * the lookup is repeated to check whether a package with this id exists now, and that cannot
+	 * be done from a hash.
+	 */
+	struct KeyOf_PackageLookupSideInput final {
+		base::StrID package_id;  //< id being looked up
+		bool        found;       //< whether a package with this id is loaded
+
+		[[nodiscard]] query::QueryStableHash queryStablePerfectHash() const;
+		bool operator==(const KeyOf_PackageLookupSideInput&) const = default;
+
+		void prettyPrint(std::ostream& os) const;
 	};
 
 	/**
@@ -198,6 +236,48 @@ namespace compiler::frontend::packages {
 			  m_owner_package_id(owner_package_id),
 			  m_alias(alias),
 			  m_dependency_package_id(dependency_package_id) {}
+
+		[[nodiscard]] base::Optional<PackageAccessLocked> unlock(query::Context& ctx) const;
+		[[nodiscard]] base::Optional<PackageAccessLocked> illegalAccess() const;
+	};
+
+	/**
+	 * @brief AccessLocked for the name of a package.
+	 * Unlocking registers QueryPackageNameSideInput on the (package id, name) pair, so queries
+	 * comparing against the package name are invalidated when it changes.
+	 */
+	class PackageNameAccessLocked final {
+		base::StrID m_package_id;
+		base::StrID m_name;
+
+	public:
+		PackageNameAccessLocked(base::StrID package_id, base::StrID name):
+			  m_package_id(package_id),
+			  m_name(name) {}
+
+		/** @brief Unlock and register QueryPackageNameSideInput dependency. */
+		[[nodiscard]] base::StrID unlock(query::Context& ctx) const;
+
+		/** @brief Access without registering dependency - only outside of queries / debug. */
+		[[nodiscard]] base::StrID illegalAccess() const { return m_name; }
+	};
+
+	/**
+	 * @brief AccessLocked for a lookup of a package by its id among all loaded packages.
+	 * Unlocking registers QueryPackageLookupSideInput recording whether such a package exists.
+	 * Returns an Optional<PackageAccessLocked> - the caller decides whether to unlock further.
+	 *
+	 * @note This registers a dependency on the lookup outcome, also when no such package exists
+	 * (essentially a side input with a negative capability).
+	 */
+	class PackageLookupAccessLocked final {
+		base::StrID m_package_id;
+		bool        m_found;
+
+	public:
+		PackageLookupAccessLocked(base::StrID package_id, bool found):
+			  m_package_id(package_id),
+			  m_found(found) {}
 
 		[[nodiscard]] base::Optional<PackageAccessLocked> unlock(query::Context& ctx) const;
 		[[nodiscard]] base::Optional<PackageAccessLocked> illegalAccess() const;
