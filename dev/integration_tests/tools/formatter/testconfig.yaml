@@ -50,3 +50,34 @@ Tests:
         # --check fails when only a later file is unformatted.
         run_args: "-k format_formatted.dk format_unformatted.dk"
         ExitCode: 1
+  format-config-lookup:
+    Cases:
+      found-config-used:
+        # Without --config, each file uses the nearest duckfmt_config.json from its own
+        # directory up: config_lookup/ holds one asking for 2-space indentation.
+        run_args: "config_lookup/nested/lookup_unformatted.dk"
+        Output:
+          File: config_lookup/nested/format_with_found_config.out
+      cwd-config-ignored:
+        # The current directory does not matter: a file outside config_lookup/ gets the
+        # defaults even when duckfmt runs from inside it.
+        Run: "cd config_lookup/nested && @{duckfmt_path} ../../format_unformatted.dk"
+        Output:
+          File: format_formatted.dk
+      each-file-own-config:
+        # In one run, every file gets the config found from its own directory.
+        Run: "@{duckfmt_path} format_unformatted.dk config_lookup/nested/lookup_unformatted.dk | sed 's#^==> .*/#==> #'"
+        Output:
+          File: config_lookup/format_each_file_config.out
+      found-config-invalid:
+        # A found config that does not parse fails only the files under it (exit 2). The
+        # other files are still formatted. pipefail: the exit code checked is duckfmt's, not sed's.
+        Run: "set -o pipefail; @{duckfmt_path} config_lookup/broken/broken_config.dk format_unformatted.dk | sed 's#^==> .*/#==> #'"
+        ExitCode: 2
+        Output:
+          File: config_lookup/broken/format_broken_config.out
+      explicit-config-wins:
+        # --config replaces the lookup for every file: the bad explicit file is an error, the
+        # found one is not even read.
+        run_args: "-c bad_indent_style.json config_lookup/nested/lookup_unformatted.dk"
+        ExitCode: 2
