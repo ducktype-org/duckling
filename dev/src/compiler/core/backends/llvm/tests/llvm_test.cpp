@@ -24,6 +24,7 @@
 #include <tester/tester.hpp>
 
 #include <regex>
+#include <string>
 #include <utility>
 
 class LLVMBackendTest final: public tester::TestSuite {
@@ -81,6 +82,37 @@ protected:
 	}
 
 private:
+	void checkAggregateAttributes(
+		const std::string& attributes, u64 expected_size, u64 expected_alignment
+	) {
+		assertTrue(
+			std::regex_search(attributes, std::regex{ R"(\bnoalias\b)" }),
+			"Expected noalias on the aggregate pointer"
+		);
+		assertTrue(
+			std::regex_search(attributes, std::regex{ R"(\bnonnull\b)" }),
+			"Expected nonnull on the aggregate pointer"
+		);
+		assertTrue(
+			std::regex_search(
+				attributes,
+				std::regex{ R"(\balign\s+)" + std::to_string(expected_alignment) + R"(\b)" }
+			),
+			"Expected aggregate alignment of " + std::to_string(expected_alignment)
+		);
+		assertTrue(
+			std::regex_search(
+				attributes,
+				std::regex{ R"(\bdereferenceable\()" + std::to_string(expected_size) + R"(\))" }
+			),
+			"Expected " + std::to_string(expected_size) + " dereferenceable bytes"
+		);
+		assertFalse(
+			std::regex_search(attributes, std::regex{ R"(\bbyval\b)" }),
+			"Default ABI aggregate pointer must not use byval"
+		);
+	}
+
 	void optimizedDumpPreservesObjectCodeTest() {
 		using namespace compiler;
 		// With optimization disabled, dumping before or after the passes would look the same.
@@ -380,29 +412,6 @@ entry:
 			"Large array copy must not use a whole-aggregate load or store"
 		);
 
-		auto check_aggregate_attributes = [&](const std::string& attributes) {
-			assertTrue(
-				std::regex_search(attributes, std::regex{ R"(\bnoalias\b)" }),
-				"Expected noalias on the aggregate parameter"
-			);
-			assertTrue(
-				std::regex_search(attributes, std::regex{ R"(\bnonnull\b)" }),
-				"Expected nonnull on the aggregate parameter"
-			);
-			assertTrue(
-				std::regex_search(attributes, std::regex{ R"(\balign\s+8\b)" }),
-				"Expected aggregate parameter alignment of 8 bytes"
-			);
-			assertTrue(
-				std::regex_search(attributes, std::regex{ R"(\bdereferenceable\(792000\))" }),
-				"Expected 792000 dereferenceable bytes"
-			);
-			assertFalse(
-				std::regex_search(attributes, std::regex{ R"(\bbyval\b)" }),
-				"Default ABI aggregate parameter must not use byval"
-			);
-		};
-
 		const std::string large_sink_ir = function_ir("large_array_sink");
 		// Extract the first parameter's attributes, stopping before its '%' name.
 		std::smatch parameter_match;
@@ -410,7 +419,7 @@ entry:
 			std::regex_search(large_sink_ir, parameter_match, std::regex{ R"(\(ptr\b([^%\n]*))" }),
 			"Expected a pointer parameter"
 		);
-		check_aggregate_attributes(parameter_match[1].str());
+		checkAggregateAttributes(parameter_match[1].str(), 792'000, 8);
 		assertFalse(
 			std::regex_search(large_sink_ir, std::regex{ R"(load\s+\[99000\s+x\s+i64\])" }),
 			"An indirect array parameter must not be loaded as one aggregate"
@@ -426,7 +435,7 @@ entry:
 			),
 			"Expected sret followed by an indirect aggregate parameter"
 		);
-		check_aggregate_attributes(parameter_match[1].str());
+		checkAggregateAttributes(parameter_match[1].str(), 792'000, 8);
 
 		assertTrue(
 			std::regex_search(
@@ -454,7 +463,7 @@ entry:
 		if (not found_forward) return;
 
 		const std::string attributes_forward = parameter_match[1].str();
-		check_aggregate_attributes(attributes_forward);
+		checkAggregateAttributes(attributes_forward, 792'000, 8);
 
 		assertTrue(
 			std::regex_search(
@@ -464,22 +473,11 @@ entry:
 			),
 			"Expected the nested call to receive the outer function's sret destination directly"
 		);
-		assertTrue(
-			std::regex_search(large_forward_ir, std::regex{ R"(alloca\s+\[99000\s+x\s+i64\])" }),
-			"Forwarding must reserve storage for the explicit argument copy"
-		);
 		assertFalse(
 			std::regex_search(
 				large_forward_ir, std::regex{ R"((load|store)\s+\[99000\s+x\s+i64\])" }
 			),
 			"A forwarded large result must not become an aggregate LLVM value"
-		);
-		assertTrue(
-			std::regex_search(
-				large_forward_ir,
-				std::regex{ R"(call\s+void\s+@llvm\.memmove[^\n]*i64\s+792000,\s+i1\s+false)" }
-			),
-			"Forwarding must explicitly copy the aggregate argument"
 		);
 	}
 
@@ -671,27 +669,7 @@ entry:
 			),
 			"Expected an indirect call passing and returning an aggregate in memory"
 		);
-		const std::string argument_attributes = aggregate_call[1].str();
-		assertTrue(
-			std::regex_search(argument_attributes, std::regex{ R"(\bnoalias\b)" }),
-			"Expected noalias on the indirect aggregate argument"
-		);
-		assertTrue(
-			std::regex_search(argument_attributes, std::regex{ R"(\bnonnull\b)" }),
-			"Expected nonnull on the indirect aggregate argument"
-		);
-		assertTrue(
-			std::regex_search(argument_attributes, std::regex{ R"(\balign\s+8\b)" }),
-			"Expected indirect aggregate argument alignment of 8 bytes"
-		);
-		assertTrue(
-			std::regex_search(argument_attributes, std::regex{ R"(\bdereferenceable\(24\))" }),
-			"Expected 24 dereferenceable bytes for the three-i64 tuple"
-		);
-		assertFalse(
-			std::regex_search(argument_attributes, std::regex{ R"(\bbyval\b)" }),
-			"Default ABI indirect aggregate argument must not use byval"
-		);
+		checkAggregateAttributes(aggregate_call[1].str(), 24, 8);
 	}
 
 	void backendDependentTest() {

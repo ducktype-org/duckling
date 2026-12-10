@@ -472,18 +472,6 @@ namespace compiler::backend_llvm {
 		CORE_UNREACHABLE();
 	}
 
-	/**
-	 * @brief The alignment guaranteed for any storage holding a value of the given layout.
-	 *
-	 * Storage is created with this alignment (see `createAllocaForLayout` and
-	 * `addGlobalVariable`), which makes it valid to assume it for every place derived from it:
-	 * TSL offsets of fields and of variant payloads are multiples of the alignment of what they
-	 * hold, and LLVM aggregate offsets are checked against the TSL ones in `typeFromLayout`.
-	 *
-	 * @note The TSL and the LLVM ABI alignments agree for the types checked in
-	 * `typeFromLayout` (variants carry the TSL alignment); the larger one is taken for the
-	 * others.
-	 */
 	auto alignmentFromLayout(const Ref<llvm::Module> module, const CRef<tsl::TypeLayout> layout)
 		-> llvm::Align {
 		const auto tsl_alignment = llvm::Align(layout->getAlignment().asInt());
@@ -595,36 +583,46 @@ namespace compiler::backend_llvm {
 
 	private:
 		/**
-		 * @brief Starts temporary lifetimes before initialization and ends any remaining ones
-		 * when leaving the lowering scope, including through an early return.
+		 * @brief Starts temporary lifetimes before initialization.
+		 * The caller must explicitly call end() before leaving the lowering scope.
 		 */
 		class TemporaryLifetimes final {
-			llvm::IRBuilder<>&                                            builder;
-			const llvm::DataLayout&                                       data_layout;
-			std::vector<std::pair<llvm::AllocaInst*, llvm::ConstantInt*>> allocations;
+			LIRFunction2LLVM&              lowering;
+			llvm::IRBuilder<>&             builder;
+			std::vector<llvm::AllocaInst*> allocations;
+
+			auto start(llvm::AllocaInst* allocation) -> llvm::AllocaInst* {
+				allocations.push_back(allocation);
+				builder.CreateLifetimeStart(allocation);
+				return allocation;
+			}
 
 		public:
-			TemporaryLifetimes(llvm::IRBuilder<>& builder, const llvm::DataLayout& data_layout):
-				  builder(builder),
-				  data_layout(data_layout) {}
+			TemporaryLifetimes(LIRFunction2LLVM& lowering, llvm::IRBuilder<>& builder):
+				  lowering(lowering),
+				  builder(builder) {}
 
 			TemporaryLifetimes(const TemporaryLifetimes&)            = delete;
 			TemporaryLifetimes& operator=(const TemporaryLifetimes&) = delete;
 
-			~TemporaryLifetimes() { end(); }
-
-			auto start(llvm::AllocaInst* allocation) -> llvm::AllocaInst* {
-				auto* size = builder.getInt64(
-					data_layout.getTypeAllocSize(allocation->getAllocatedType()).getFixedValue()
+			~TemporaryLifetimes() {
+				CORE_ASSERT_NOEXCEPT(
+					allocations.empty(), "Temporary lifetimes must be ended explicitly"
 				);
-				allocations.emplace_back(allocation, size);
-				builder.CreateLifetimeStart(allocation, size);
-				return allocation;
+			}
+
+			auto createEntryAlloca(llvm::Type* type, const llvm::Twine& name) -> llvm::AllocaInst* {
+				return start(lowering.createEntryAlloca(type, name));
+			}
+
+			auto createAllocaForLayout(const CRef<tsl::TypeLayout> layout, const llvm::Twine& name)
+				-> llvm::AllocaInst* {
+				return start(lowering.createAllocaForLayout(layout, name));
 			}
 
 			void end() {
-				for (const auto& [allocation, size]: allocations | std::views::reverse)
-					builder.CreateLifetimeEnd(allocation, size);
+				for (auto* allocation: allocations | std::views::reverse)
+					builder.CreateLifetimeEnd(allocation);
 				allocations.clear();
 			}
 		};
@@ -924,6 +922,14 @@ namespace compiler::backend_llvm {
 		}
 
 		/**
+		 * @brief Caller-provided storage together with its guaranteed alignment.
+		 */
+		struct TemporaryStorage {
+			Ref<llvm::Value> ptr;
+			llvm::Align      alignment;
+		};
+
+		/**
 		 * @brief Gets a LLVM pointer to the given LIRValue.
 		 *
 		 * This is used when a pointer to data is required (e.g., `builtin_list_push(list*, void*,
@@ -937,39 +943,39 @@ namespace compiler::backend_llvm {
 		 *
 		 * @param lir_location The LIRValue to obtain a pointer for.
 		 * @param builder The LLVM IRBuilder to use for generating instructions.
-		 * @param temporaries Lifetime scope for any storage allocated by this function.
-		 * Existing places and caller-provided storage are not registered in this scope.
-		 * @param temporary_ptr Optional storage in which a non-place value should be materialized.
-		 * If omitted, this function allocates its own temporary.
-		 * @param temporary_alignment Guaranteed alignment of `temporary_ptr`. Ignored when
-		 * `temporary_ptr` is not provided.
+		 * @param temporary Either lifetime scope for any storage allocated by this function
+		 * (existing places and caller-provided storage are not registered in this scope)
+		 * or storage in which a non-place value should be materialized.
 		 * @return `llvm::Value*` with the pointer to the data.
 		 */
 		auto loadLIRValueToPointer(
-			const lir::LIRValue&         lir_location,
-			llvm::IRBuilder<>&           builder,
-			TemporaryLifetimes*          temporaries,
-			base::Optional<llvm::Value*> temporary_ptr       = {},
-			llvm::Align                  temporary_alignment = llvm::Align(1)
+			const lir::LIRValue&                                    lir_location,
+			llvm::IRBuilder<>&                                      builder,
+			std::variant<Ref<TemporaryLifetimes>, TemporaryStorage> temporary
 		) -> llvm::Value* {
+			auto resolve_temporary = [&](const CRef<tsl::TypeLayout> layout, const llvm::Twine& name
+			                         ) -> std::pair<llvm::Value*, llvm::Align> {
+				variant_match(temporary) {
+					variant_case(Ref<TemporaryLifetimes>, temporaries) {
+						auto* allocation = temporaries->createAllocaForLayout(layout, name);
+						return { allocation, allocation->getAlign() };
+					}
+					variant_case(TemporaryStorage, storage) {
+						return { storage.ptr.get(), storage.alignment };
+					}
+				}
+				CORE_UNREACHABLE();
+			};
 			variant_match(lir_location.getVariant()) {
 				variant_case(lir::LIRPlace, place) {
 					return gepPointerFromLIRPlace(place, builder);
 				}
 				variant_case(lir::LIRConstant, constant) {
 					llvm::Value* val = loadLIRValue(lir_location, builder);
-					llvm::Value* tmp = nullptr;
-					if (temporary_ptr.has_value()) {
-						tmp = temporary_ptr.value();
-					} else {
-						auto* allocation = createEntryAlloca(val->getType(), "tmp_const_ptr");
-						if (temporaries) temporaries->start(allocation);
-						tmp = allocation;
-					}
+					const auto [tmp, target_alignment]
+						= resolve_temporary(constant.layout, "tmp_const_ptr");
 					const auto& data_layout      = module->getDataLayout();
 					const auto  source_alignment = data_layout.getABITypeAlign(val->getType());
-					const auto  target_alignment
-						= temporary_ptr.has_value() ? temporary_alignment : source_alignment;
 					if (val->getType()->isAggregateType()) {
 						auto* llvm_constant = llvm::cast<llvm::Constant>(val);
 						auto* storage       = new llvm::GlobalVariable(
@@ -996,17 +1002,9 @@ namespace compiler::backend_llvm {
 					return tmp;
 				}
 				variant_case(lir::FunctionLiteral, func) {
-					llvm::Value* val = loadLIRValue(lir_location, builder);
-					llvm::Value* tmp = nullptr;
-					if (temporary_ptr.has_value()) {
-						tmp = temporary_ptr.value();
-					} else {
-						auto* allocation = createEntryAlloca(val->getType(), "tmp_func_ptr");
-						if (temporaries) temporaries->start(allocation);
-						tmp = allocation;
-					}
-					auto* store = builder.CreateStore(val, tmp);
-					if (temporary_ptr.has_value()) store->setAlignment(temporary_alignment);
+					llvm::Value* val            = loadLIRValue(lir_location, builder);
+					const auto [tmp, alignment] = resolve_temporary(func.layout, "tmp_func_ptr");
+					builder.CreateAlignedStore(val, tmp, alignment);
 					return tmp;
 				}
 				variant_default { CORE_PANIC("Cannot get pointer to BlockRef"); }
@@ -1043,7 +1041,9 @@ namespace compiler::backend_llvm {
 			);
 
 			llvm::Value* source_ptr = loadLIRValueToPointer(
-				source, builder, nullptr, destination_ptr, destination_alignment
+				source,
+				builder,
+				TemporaryStorage{ .ptr = destination_ptr, .alignment = destination_alignment }
 			);
 			if (source_ptr == destination_ptr) return;
 
@@ -1085,7 +1085,7 @@ namespace compiler::backend_llvm {
 			const lir::LIRValue& source, llvm::IRBuilder<>& builder, TemporaryLifetimes& temporaries
 		) {
 			const auto& layout = layoutOfLIRValue(source);
-			auto*       tmp    = temporaries.start(createAllocaForLayout(layout, "tmp_copy"));
+			auto*       tmp    = temporaries.createAllocaForLayout(layout, "tmp_copy");
 			copyLIRValueToPointer(source, tmp, layout, builder);
 			return tmp;
 		}
@@ -1261,7 +1261,7 @@ namespace compiler::backend_llvm {
 
 			auto&                   ctx         = builder.getContext();
 			const llvm::DataLayout& data_layout = module->getDataLayout();
-			TemporaryLifetimes      temporaries(builder, data_layout);
+			TemporaryLifetimes      temporaries(*this, builder);
 
 			// Call-site parameter attributes, keyed by the LLVM argument index (which is not the
 			// same as the source parameter index because an sret pointer may be prepended).
@@ -1275,12 +1275,11 @@ namespace compiler::backend_llvm {
 				= [&](llvm::Value* src_val, llvm::Type* src_type, llvm::Type* desired_type
 			      ) -> llvm::Value* {
 				// Coercion storage is only needed until the reinterpreted value is loaded.
-				TemporaryLifetimes coercion_temporaries(builder, data_layout);
+				TemporaryLifetimes coercion_temporaries(*this, builder);
 				auto*              alloca_src
-					= coercion_temporaries.start(createEntryAlloca(src_type, "tmp_coerce_src"));
+					= coercion_temporaries.createEntryAlloca(src_type, "tmp_coerce_src");
 				builder.CreateStore(src_val, alloca_src);
-				auto* dst
-					= coercion_temporaries.start(createEntryAlloca(desired_type, "tmp_reinterpret"));
+				auto* dst = coercion_temporaries.createEntryAlloca(desired_type, "tmp_reinterpret");
 
 				const auto copy_size = std::min(
 					data_layout.getTypeAllocSize(src_type),
@@ -1289,7 +1288,9 @@ namespace compiler::backend_llvm {
 				const auto src_align = data_layout.getABITypeAlign(src_type);
 				const auto dst_align = data_layout.getABITypeAlign(desired_type);
 				builder.CreateMemCpy(dst, dst_align, alloca_src, src_align, copy_size);
-				return builder.CreateLoad(desired_type, dst);
+				auto* result = builder.CreateLoad(desired_type, dst);
+				coercion_temporaries.end();
+				return result;
 			};
 
 			auto& return_info_opt = c_abi.function_info.return_info;
@@ -1302,8 +1303,7 @@ namespace compiler::backend_llvm {
 				return_original_type = llvm::Type::getVoidTy(ctx);
 
 			// Destination for the returned value when it is returned indirectly (sret).
-			llvm::Value*      sret_destination = nullptr;
-			llvm::AllocaInst* discarded_sret   = nullptr;
+			llvm::Value* sret_destination = nullptr;
 
 			if (return_info_opt && return_info_opt->passed_as_param) {
 				CORE_ASSERT(
@@ -1325,8 +1325,8 @@ namespace compiler::backend_llvm {
 					sret_destination
 						= gepPointerFromLIRPlace(lir_instruction.output.value(), builder);
 				} else {
-					discarded_sret   = createEntryAlloca(return_original_type, "discarded_sret");
-					sret_destination = discarded_sret;
+					sret_destination
+						= temporaries.createEntryAlloca(return_original_type, "discarded_sret");
 				}
 				attributes.emplace_back(
 					u32(args.size()),
@@ -1368,7 +1368,7 @@ namespace compiler::backend_llvm {
 						// Pass a pointer to the argument's storage.
 						llvm::Value* ptr = nullptr;
 						if (data.by_val) {
-							ptr = loadLIRValueToPointer(lir_arg, builder, &temporaries);
+							ptr = loadLIRValueToPointer(lir_arg, builder, Ref(&temporaries));
 							attributes.emplace_back(
 								u32(args.size()),
 								llvm::Attribute::getWithByValType(ctx, original_type)
@@ -1386,7 +1386,6 @@ namespace compiler::backend_llvm {
 
 			auto callee = getOrInsertFunctionPrototypeFromLiteral(module, function_literal);
 
-			if (discarded_sret) temporaries.start(discarded_sret);
 			llvm::CallInst* call_instruction = builder.CreateCall(callee, args);
 
 			// Apply the collected call-site parameter attributes.
@@ -1518,10 +1517,9 @@ namespace compiler::backend_llvm {
 			auto signature
 				= lowerDefaultAbiSignature(module, parameter_layouts, return_type_layout);
 
-			TemporaryLifetimes temporaries(builder, module->getDataLayout());
+			TemporaryLifetimes temporaries(*this, builder);
 
 			std::vector<llvm::Value*> args;
-			llvm::AllocaInst*         discarded_sret = nullptr;
 			args.reserve(parameter_layouts.size() + (signature.return_indirect ? 1 : 0));
 
 			if (signature.return_indirect) {
@@ -1540,8 +1538,9 @@ namespace compiler::backend_llvm {
 					);
 					args.push_back(gepPointerFromLIRPlace(lir_instruction.output.value(), builder));
 				} else {
-					discarded_sret = createAllocaForLayout(return_type_layout, "discarded_sret");
-					args.push_back(discarded_sret);
+					args.push_back(
+						temporaries.createAllocaForLayout(return_type_layout, "discarded_sret")
+					);
 				}
 			}
 
@@ -1555,7 +1554,6 @@ namespace compiler::backend_llvm {
 
 			llvm::FunctionCallee callee = get_callee(signature);
 
-			if (discarded_sret) temporaries.start(discarded_sret);
 			llvm::CallInst* call_instruction = builder.CreateCall(callee, args);
 			for (const auto& [idx, attr]: signature.attributes)
 				call_instruction->addParamAttr(idx, attr);

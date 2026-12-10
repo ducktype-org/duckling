@@ -34,8 +34,18 @@ namespace compiler::backend_llvm {
 	 */
 	llvm::Type* typeFromLayout(Ref<llvm::Module> module, CRef<tsl::TypeLayout> layout);
 
+
 	/**
-	 * @brief The alignment guaranteed for storage holding a value of the given layout.
+	 * @brief The alignment guaranteed for any storage holding a value of the given layout.
+	 *
+	 * Storage is created with this alignment (see `createAllocaForLayout` and
+	 * `addGlobalVariable`), which makes it valid to assume it for every place derived from it:
+	 * TSL offsets of fields and of variant payloads are multiples of the alignment of what they
+	 * hold, and LLVM aggregate offsets are checked against the TSL ones in `typeFromLayout`.
+	 *
+	 * @note The TSL and the LLVM ABI alignments agree for the types checked in
+	 * `typeFromLayout` (variants carry the TSL alignment); the larger one is taken for the
+	 * others.
 	 */
 	llvm::Align alignmentFromLayout(Ref<llvm::Module> module, CRef<tsl::TypeLayout> layout);
 }
