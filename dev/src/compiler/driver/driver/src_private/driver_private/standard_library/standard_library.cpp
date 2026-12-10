@@ -232,14 +232,17 @@ namespace compiler::driver {
 		auto result = getStdLibArtifacts(".a").artifacts | std::views::reverse
 		            | std::ranges::to<std::vector>();
 
-		if (result.size() == 3) {
-			// we expect exp, std, core here in good order:
-			CORE_ASSERT(
-				result.at(0).file.getFilePath().stem().find("exp") != std::string::npos
-					&& result.at(1).file.getFilePath().stem().find("std") != std::string::npos
-					&& result.at(2).file.getFilePath().stem().find("core") != std::string::npos,
-				"Unexpected order of standard library native artifacts"
-			);
+		// When every package has its artifact, we expect them in reverse declaration order, e.g.
+		// exp0, exp, std, core, since a package is declared after the packages it depends on.
+		const auto& std_ids = frontend::packages::standardLibraryPackageIds();
+		if (result.size() == std_ids.size()) {
+			for (usize i{ 0 }; i < result.size(); i++) {
+				CORE_ASSERT(
+					result.at(i).file.getFilePath().getPath().filename().string()
+						== base::strConcat(std_ids.at(std_ids.size() - 1 - i), ".a"),
+					"Unexpected order of standard library native artifacts"
+				);
+			}
 		}
 
 		return result;

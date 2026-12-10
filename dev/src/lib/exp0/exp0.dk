@@ -1,0 +1,5 @@
+#{
+    Experimental containers and algorithms, kept apart from `exp` while they settle:
+    `exp0.containers` (`Stack`, `Queue`, `Deque`, `Map`, `PriorityQueue`), `exp0.algorithms`
+    (`sort`) and `exp0.io` (short readers for standard input).
+#}
