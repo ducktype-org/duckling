@@ -26,6 +26,7 @@ namespace compiler::helios::code {
 		 * - The `[ix]` expects the base to be an array-like type and a direct type (inserts
 		 * DerefExpr if needed).
 		 * - The argument for the operator has to be implicitly coercible to `i64`.
+		 * - An element of an addressable static array is returned as a `ref T` (`RefOfExpr`).
 		 *
 		 * @param ctx The query context.
 		 * @param current_expr The base expression to be indexed.
@@ -46,9 +47,15 @@ namespace compiler::helios::code {
 				return query::Failed();
 			}
 
-			// Base has to be direct for array access.
-			if (current_expr->expression_type.getValueType().getRefKind()
-			    != tsh::ReferenceKind::Direct)
+			// Base has to be direct for array access. A `ref` to a place, e.g. the element of an
+			// outer array in `matrix[1][2]`, is indexed through the place itself.
+			auto* ref_of = dynamic_cast<RefOfExpr*>(current_expr.get());
+			if (ref_of != nullptr
+			    and ref_of->inner->expression_type.getValueType().getRefKind()
+			            == tsh::ReferenceKind::Direct)
+				current_expr = std::move(ref_of->inner);
+			else if (current_expr->expression_type.getValueType().getRefKind()
+			         != tsh::ReferenceKind::Direct)
 				current_expr = makeBox<DerefExpr>(
 					ctx, current_expr->origin.generatedFrom(), std::move(current_expr)
 				);
@@ -61,12 +68,19 @@ namespace compiler::helios::code {
 			auto index_res = subExprFromPSTWithType(ctx, index_pst, i64_type);
 			UNPACK_QRESULT_MOVE(base::Box<Expr> index_expr =, index_res);
 
-			return makeBox<IndexExpr>(
-				ctx,
-				pstOriginOrdered(current_expr->origin, index_pst),
-				std::move(current_expr),
-				std::move(index_expr)
+			const bool is_static_array
+				= current_expr->expression_type.getType().getKind() == tsh::Kind::StaticArray;
+			auto origin  = pstOriginOrdered(current_expr->origin, index_pst);
+			auto element = makeBox<IndexExpr>(
+				ctx, origin, std::move(current_expr), std::move(index_expr)
 			);
+
+			// An element of a static array is a `ref T` (`ref mut T` when the array is writable),
+			// like the `[]` operator of `List`. An element of a temporary array has nothing to
+			// refer to, so it stays a plain value.
+			if (is_static_array and element->expression_type.getValueCategory().addressable())
+				return makeBox<RefOfExpr>(ctx, origin, std::move(element));
+			return element;
 		}
 
 		/**
