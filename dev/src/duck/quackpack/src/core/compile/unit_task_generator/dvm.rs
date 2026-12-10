@@ -48,7 +48,7 @@ impl UnitTaskGenerator for DvmTaskGenerator {
         vec![task]
     }
 
-    fn run_unit(&self, _: &UnitRunner<'_, '_>) -> bool {
+    fn run_unit(&self, _: &Unit, _: &UnitRunner) -> bool {
         true
     }
 }

@@ -33,7 +33,8 @@ pub trait UnitTaskGenerator: Debug {
     /// [`DvmTaskGenerator`]: dvm::DvmTaskGenerator
     fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()>;
 
-    fn run_unit(&self, runner: &UnitRunner<'_, '_>) -> bool;
+    /// Whether any tasks should be generated for the given [`Unit`].
+    fn run_unit(&self, unit: &Unit, runner: &UnitRunner) -> bool;
 
     /// Create tasks which will be used for compiling the given [`Unit`].
     fn create_tasks(

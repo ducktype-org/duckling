@@ -244,6 +244,10 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
             let Some(unit) = node.as_unit() else {
                 continue;
             };
+            // Task generator wants to skip this unit.
+            if !self.task_generator.run_unit(unit, self) {
+                continue;
+            }
             if is_green {
                 self.ctx().info(format!(
                     "reusing previous build artifacts for `{}`",
