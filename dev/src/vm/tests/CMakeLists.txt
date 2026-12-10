@@ -69,7 +69,6 @@ function(duck_add_vm_tests suffix)
 
         duck_add_test_custom(vm ${test_set}_debugger_test api/debug/debugger_test.cpp
                 USES ${libvm} Tester ${vmtester})
-        # Several cases pause `while_true.dbc`; in TC they overflow the stack if the pause comes late.
         duck_disable_tc_when_not_opt(debugger_test ${test_set})
         duck_disable_when_jit(debugger_test ${test_set})
 
