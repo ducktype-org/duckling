@@ -461,8 +461,14 @@ namespace compiler::helios::code {
 				}
 
 				if (op->unwrap() == lang_def::keywordToStr(lang_def::Keyword::Move)) {
-					// `move x` is only valid on an owned lvalue (a local variable).
-					if (not inner->expression_type.getValueCategory().isMovableFrom()) {
+					// `move x` is only valid on an owned lvalue (a local variable). A fresh `ref`,
+					// e.g. `arr[0]` or `list.at(0)`, points at a value owned by someone else.
+					const bool is_fresh_reference
+						= inner_type.getRefKind() == tsh::ReferenceKind::Ref
+					  and inner->expression_type.getValueCategory().getCategory()
+					          == tsh::PrimaryCategory::Temporary;
+					if (is_fresh_reference
+					    or not inner->expression_type.getValueCategory().isMovableFrom()) {
 						ctx.log<dia::PlaceholderError>(
 							"`move` can only be applied to an owned local variable.",
 							stmt->getStablePosition()

@@ -38,7 +38,7 @@ fun arrayOfListsTest() -> () = {
 	var i = 0;
 	while (i < 2) {
 		builtin_output_i64(i as i64);
-		printPointList(&arrayOfLists[i]);
+		printPointList(arrayOfLists[i]);
 		i = i + 1;
 	}
 }
