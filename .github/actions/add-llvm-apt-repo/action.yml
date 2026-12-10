@@ -1,0 +1,37 @@
+name: Add apt.llvm.org repository
+description: >
+  Adds the apt.llvm.org repository of the LLVM version the build uses: the archive of the Ubuntu
+  runners does not have it. Must run before the `apt-get update` that is to see it. Meant for the
+  GitHub-hosted runners: the self-hosted image (gh-runner-config) already has this repository and
+  LLVM installed, so there it does nothing.
+
+inputs:
+  version:
+    description: LLVM major version. The one the whole CI uses; not meant to be overridden.
+    required: false
+    default: "23"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        LLVM_MAJOR: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        # apt already knows llvm-N (e.g. the self-hosted image): nothing to add. The output is
+        # captured first: `apt-cache ... | grep -q` fails under pipefail when grep exits early.
+        policy="$(apt-cache policy "llvm-${LLVM_MAJOR}" 2>/dev/null || true)"
+        if grep -q 'Candidate: [^(]' <<< "$policy"; then
+          echo "llvm-${LLVM_MAJOR} is already available to apt, not adding apt.llvm.org"
+          exit 0
+        fi
+        codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+        # curl, not wget: the self-hosted image has no wget. Downloaded to a temporary file first,
+        # so a failed download does not leave an empty key in trusted.gpg.d.
+        key="$(mktemp)"
+        trap 'rm -f "$key"' EXIT
+        curl -fsSL --retry 3 --max-time 60 -o "$key" https://apt.llvm.org/llvm-snapshot.gpg.key
+        sudo install -m 644 "$key" /etc/apt/trusted.gpg.d/apt.llvm.org.asc
+        echo "deb https://apt.llvm.org/${codename}/ llvm-toolchain-${codename}-${LLVM_MAJOR} main" \
+          | sudo tee "/etc/apt/sources.list.d/llvm-${LLVM_MAJOR}.list" > /dev/null

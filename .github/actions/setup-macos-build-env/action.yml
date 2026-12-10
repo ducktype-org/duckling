@@ -24,7 +24,7 @@ inputs:
       The Homebrew formulae the build needs, i.e. what the mac mini has. Installed on GitHub-hosted
       runners and checked on every runner. Not meant to be overridden.
     required: false
-    default: llvm@19 llvm@23 lld@19 icu4c ccache ninja
+    default: llvm@23 lld@23 icu4c ccache ninja
 
 runs:
   using: composite
@@ -48,9 +48,10 @@ runs:
         set -euo pipefail
         eval "$(/opt/homebrew/bin/brew shellenv)"
         brew install ${{ inputs.brew-formulae }}
-        # lld@19 is keg-only. The mac mini links it into $HOMEBREW_PREFIX/bin, where the toolbox
-        # finds lld, so do the same here.
-        brew link --force --overwrite lld@19
+        # lld@23 is an alias of the current lld, which Homebrew links into $HOMEBREW_PREFIX/bin
+        # (where the toolbox finds lld) on its own. Linked explicitly anyway, so this keeps
+        # working once lld@23 becomes a keg-only versioned formula. A no-op while it is linked.
+        brew link --force --overwrite lld@23
 
     # Everything below points at things the mac is expected to already have. Checked here.
     - name: Check the machine's toolchain
@@ -60,24 +61,23 @@ runs:
         # setup-build-matrix.py hardcodes that same prefix into the matrix's compiler paths, so an
         # Intel mac (prefix /usr/local) is not a supported runner - said plainly here, because
         # otherwise a missing brew leaves HOMEBREW_PREFIX empty and the loop below complains about
-        # paths like "/opt/llvm@19" instead.
+        # paths like "/opt/llvm@23" instead.
         brew=/opt/homebrew/bin/brew
         if [ ! -x "$brew" ]; then
           echo "::error::$brew not found - the macOS runner must be an Apple Silicon mac with Homebrew"
           exit 1
         fi
         eval "$("$brew" shellenv)"
-        # llvm@23 is checked even though nothing here points at it: setup-build-matrix.py
-        # hardcodes its compiler paths straight into the matrix.
+        # setup-build-matrix.py also hardcodes llvm@23's compiler paths straight into the matrix.
         for f in ${{ inputs.brew-formulae }}; do
           if [ ! -e "$HOMEBREW_PREFIX/opt/$f" ]; then
             echo "::error::missing $HOMEBREW_PREFIX/opt/$f - install it on the runner with brew install $f"
             exit 1
           fi
         done
-        # lld@19 is keg-only, but the build looks for the linker on PATH.
+        # The build looks for the linker on PATH.
         if [ ! -e "$HOMEBREW_PREFIX/bin/ld64.lld" ]; then
-          echo "::error::missing $HOMEBREW_PREFIX/bin/ld64.lld - link it with brew link --force lld@19"
+          echo "::error::missing $HOMEBREW_PREFIX/bin/ld64.lld - link it with brew link --force lld@23"
           exit 1
         fi
 
@@ -89,7 +89,7 @@ runs:
       run: |
         # add brew to path (HOMEBREW_PREFIX)
         eval "$(/opt/homebrew/bin/brew shellenv)"
-        echo "CMAKE_PREFIX_PATH=$HOMEBREW_PREFIX/opt/llvm@19" >> "$GITHUB_ENV"
+        echo "CMAKE_PREFIX_PATH=$HOMEBREW_PREFIX/opt/llvm@23" >> "$GITHUB_ENV"
         # The ICU bundled with the macOS SDK is a C-only subset, so CMake must be pointed at
         # the Homebrew one.
         echo "ICU_ROOT=$HOMEBREW_PREFIX/opt/icu4c" >> "$GITHUB_ENV"
