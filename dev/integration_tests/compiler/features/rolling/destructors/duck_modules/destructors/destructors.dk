@@ -14,7 +14,7 @@ class Holder {
 	res: Res;
 }
 
-var g_holder: Holder = Holder(new 100i64, Res(101));
+var g_holder: Holder = Holder(new 100, Res(101));
 var g_res: Res = Res(102);
 
 fun scoped() = {
@@ -32,7 +32,7 @@ fun assigned() = {
 } # 5
 
 fun nested() = {
-	var h: Holder = Holder(new 7i64, Res(8));
+	var h: Holder = Holder(new 7, Res(8));
 	var boxed_value: i64 = h.boxed;
 	builtin_output_i64(boxed_value); # 7
 } # 8
@@ -50,7 +50,7 @@ fun consumeHolder(h: Holder) -> i64 = {
 
 fun returnedAndPassed() = {
 	# The returned value lives on in the caller.
-	var h: Holder = makeHolder(9i64, 10i64);
+	var h: Holder = makeHolder(9, 10);
 	builtin_output_i64(11); # 11
 
 	# Handing it to the callee makes the callee destroy it, so nothing is left to destroy here.
@@ -58,7 +58,7 @@ fun returnedAndPassed() = {
 	builtin_output_i64(boxed_value); # 9
 
 	# A returned value nobody hands over is destroyed at the end of the scope.
-	var kept: Holder = makeHolder(12i64, 13i64);
+	var kept: Holder = makeHolder(12, 13);
 	builtin_output_i64(14); # 14
 } # 13
 
@@ -70,22 +70,22 @@ fun make(id: i64) -> Res = Res(id);
 
 # The right-hand side runs only when the left-hand side does not already decide the result.
 fun lazyOr(c: bool) -> bool = {
-	return c or make(20i64).id == 0i64;
+	return c or make(20).id == 0;
 }
 fun lazyAnd(c: bool) -> bool = {
-	return c and make(21i64).id == 0i64;
+	return c and make(21).id == 0;
 }
 
 # Each branch of the ternary builds its own temporary, only the taken one is destroyed.
 fun ternary(c: bool) -> i64 = {
-	return if c then make(22i64).id else make(23i64).id;
+	return if c then make(22).id else make(23).id;
 }
 
 # The same holds for the cases of a match, which share the scope of the match itself.
 fun matchExpr(v: i32 | f32) -> i64 = {
 	return match (v) {
-		case x: i32 = make(24i64).id;
-		case _ = make(25i64).id;
+		case x: i32 = make(24).id;
+		case _ = make(25).id;
 	};
 }
 
@@ -96,7 +96,7 @@ class Borrowed {
 
 	Borrowed.destroy() = {
 		builtin_output_i64(40);
-		x = -1i64;
+		x = -1;
 	}
 
 	fun getX() -> ref i64 = &x;
@@ -128,9 +128,9 @@ fun conditionalTemporaries() = {
 
 	# The call reads through a reference into the temporary, so the temporary has to outlive it:
 	# its destructor runs at the end of the whole expression, after the call has returned.
-	var fallback: i64 = 41i64;
-	borrow(if true then makeBorrowed(42i64).getX() else &fallback); # 42, then 40
-	borrow(if false then makeBorrowed(42i64).getX() else &fallback); # 41
+	var fallback: i64 = 41;
+	borrow(if true then makeBorrowed(42).getX() else &fallback); # 42, then 40
+	borrow(if false then makeBorrowed(42).getX() else &fallback); # 41
 	builtin_output_i64(34); # 34
 }
 

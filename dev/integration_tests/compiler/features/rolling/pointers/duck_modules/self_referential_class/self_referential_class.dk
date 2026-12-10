@@ -15,7 +15,7 @@ class Link {
 fun sum(l: ref Link) -> i64 = {
 	return l.v + match (l.next) {
 		case n: ref Link = sum(n);
-		case _ = 0i64;
+		case _ = 0;
 	};
 }
 

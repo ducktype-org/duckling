@@ -84,10 +84,10 @@ fun strtod(p: manyptr char) -> f64 = {
     Writes every character of `s` through `writeChar`.
 #}
 fun writeStr(s: str) -> i64 = {
-	var i = 0i64;
+	var i = 0;
 	while (i < s.length()) {
 		writeChar(s[i]);
-		i = i + 1i64;
+		i = i + 1;
 	}
 	return i;
 }
@@ -100,33 +100,47 @@ fun writeI64(x: i64) -> i64 = {
 	var s = x.toString();
 	let result = writeString(&s);
 	writeChar('\n');
-	return result + 1i64;
+	return result + 1;
 }
 
 fun writeU64(x: u64) -> i64 = {
 	var s = x.toString();
 	let result = writeString(&s);
 	writeChar('\n');
-	return result + 1i64;
+	return result + 1;
 }
 
 fun writeF64(x: f64) -> i64 = {
 	var s = x.toString();
 	let result = writeString(&s);
 	writeChar('\n');
-	return result + 1i64;
+	return result + 1;
 }
 
 # ------------------------------------------------------------------- readers ---
 
 #{
-    Consumes leading blanks (space, tab, newline) and returns the first non-blank character.
+    Whether the character code is a blank: space, tab, newline or carriage return.
 #}
-fun skipBlanks() -> char = {
-	var c = readChar();
-	while (c == ' ' or c == '\t' or c == '\n') c = readChar();
+fun isBlankCode(c: i32) -> bool = {
+	return c == ' ' as i32 or c == '\t' as i32 or c == '\n' as i32 or c == '\r' as i32;
+}
+
+#{
+    Consumes leading blanks (space, tab, newline, carriage return) and returns the code of the
+    first non-blank character, or a negative value at end of input.
+#}
+fun skipBlankCodes() -> i32 = {
+	var c = readCharCode();
+	while (isBlankCode(c)) c = readCharCode();
 	return c;
 }
+
+#{
+    Consumes leading blanks (space, tab, newline, carriage return) and returns the first non-blank
+    character.
+#}
+fun skipBlanks() -> char = skipBlankCodes() as char;
 
 fun readI64() -> i64 = {
 	var c = skipBlanks();
@@ -134,20 +148,23 @@ fun readI64() -> i64 = {
 	if (c == '-') {
 		negative = true;
 		c = readChar();
-	}
-
-	var value = 0i64;
-	while (c >= '0' and c <= '9') {
-		value = value * 10i64 + (c as i64 - '0' as i64);
+	} else if (c == '+') {
 		c = readChar();
 	}
 
-	if (negative) return 0i64 - value;
+	var value = 0;
+	while (c >= '0' and c <= '9') {
+		value = value * 10 + (c as i64 - '0' as i64);
+		c = readChar();
+	}
+
+	if (negative) return 0 - value;
 	return value;
 }
 
 fun readU64() -> u64 = {
 	var c = skipBlanks();
+	if (c == '+') c = readChar();
 	var value = 0u64;
 	while (c >= '0' and c <= '9') {
 		value = value * 10u64 + (c as i64 - '0' as i64) as u64;
@@ -158,9 +175,8 @@ fun readU64() -> u64 = {
 
 fun readF64() -> f64 = {
 	var buffer: containers.String;
-	var c = readCharCode();
-	while (c == ' ' as i32 or c == '\t' as i32 or c == '\n' as i32) c = readCharCode();
-	while (c >= 0 and c != ' ' as i32 and c != '\t' as i32 and c != '\n' as i32) {
+	var c = skipBlankCodes();
+	while (c >= 0 and isBlankCode(c) == false) {
 		buffer.append(c as char);
 		c = readCharCode();
 	}
@@ -170,12 +186,22 @@ fun readF64() -> f64 = {
 	return value;
 }
 
+#{
+    Reads the rest of the current line, without the newline at its end. A line ending in "\r\n",
+    as written on Windows, loses the carriage return too.
+#}
 fun readString() -> containers.String = {
 	var result: containers.String;
 	var c = readCharCode();
 	while (c >= 0 and c != '\n' as i32) {
 		result.append(c as char);
 		c = readCharCode();
+	}
+	let ended_by_newline = c == '\n' as i32;
+	if (ended_by_newline and result.length() > 0 and result.at(result.length() - 1) == '\r') {
+		# `String` has no `pop`. Shrinking `len` is enough because the elements are `char`s,
+		# a primitive type with nothing to destroy.
+		result.len = result.len - 1;
 	}
 	return result;
 }

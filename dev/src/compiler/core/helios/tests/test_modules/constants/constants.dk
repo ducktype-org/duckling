@@ -1,6 +1,6 @@
 const D: i64 = A + (B + C);
 
-const C: i32 = X;
+const C: i64 = X;
 
 namespace N {
 	using A as X; # X = 1
@@ -9,13 +9,13 @@ namespace N {
 using NN.NNN.A as H;
 const H2: i64 = H;
 
-const A: i32 = 1;
+const A: i64 = 1;
 
-const B: i32 = (X - 6) + (1 + A); # B = -3
+const B: i64 = (X - 6) + (1 + A); # B = -3
 
-const E: i32 = 2 + 2 * 2; # E = 6
+const E: i64 = 2 + 2 * 2; # E = 6
 
-const MOD: i32 = 69 % 42; # MOD = 27 27
+const MOD: i64 = 69 % 42; # MOD = 27 27
 
 using N.*;
 
@@ -32,7 +32,7 @@ const T1: i64 = T0 + 1;
 const T2: i64 = T1 + 1;
 
 const F1: f64 = 1.0;
-const F2: f32 = 1.0;
+const F2: f32 = 1.0f32;
 const F3 = F1 + F2 + 2.0 + F2;
 
 
@@ -66,9 +66,9 @@ fun fib_on_i32(n: i32) -> i32 = {
 	if (n < 2) {
 		return n;
 	}
-	return fib_on_i32(n - 1) + fib_on_i32(n - 2);
+	return fib_on_i32(n - 1i32) + fib_on_i32(n - 2i32);
 }
-const FIB_ON_I32_10 = fib_on_i32(10); # 55
+const FIB_ON_I32_10 = fib_on_i32(10i32); # 55
 
 const FIB_10 = fib(10); # 55
 const COMPLEX_VM_CALL: i64 = add(FIB_10, T2); # 55 + 3 = 58
@@ -147,7 +147,7 @@ const MATCHED_VARIANT = match (INT_VARIANT) {
 }; # 17
 
 fun makeArray() -> i64[3] = {
-	var arr: i64[3] = [10i64, 20i64, 30i64];
+	var arr: i64[3] = [10, 20, 30];
 	return arr;
 }
 

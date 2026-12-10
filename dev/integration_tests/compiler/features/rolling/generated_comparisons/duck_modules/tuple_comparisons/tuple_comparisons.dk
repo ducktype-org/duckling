@@ -24,10 +24,10 @@ fun main() -> i64 = {
 	show((2, 0) > (1, 9)); # 1
 
 	# Mixed element types: integers, floats, chars and booleans.
-	var c = (1i64, 2.5f64, 'x', true);
-	show(c == (1i64, 2.5f64, 'x', true)); # 1
-	show(c != (1i64, 2.5f64, 'x', false)); # 1
-	show((1i64, 2.5f64, 'a') < (1i64, 2.5f64, 'b')); # 1
+	var c = (1, 2.5, 'x', true);
+	show(c == (1, 2.5, 'x', true)); # 1
+	show(c != (1, 2.5, 'x', false)); # 1
+	show((1, 2.5, 'a') < (1, 2.5, 'b')); # 1
 
 	# Nested tuples compare element by element too.
 	var n = ((1, 2), 3);
@@ -38,7 +38,7 @@ fun main() -> i64 = {
 	# Each operator only uses the same operator of the elements. A NaN is not ordered with
 	# anything, so `<=` and `>=` are false like for floats, while `<` and `>` treat two NaNs as
 	# equal and let the next element decide.
-	let nan = math.sqrt(-1.0f64);
+	let nan = math.sqrt(-1.0);
 	show((nan, 1) == (nan, 1)); # 0
 	show((nan, 1) != (nan, 1)); # 1
 	show((nan, 1) <= (nan, 1)); # 0

@@ -53,13 +53,13 @@ fun main() -> i64 = {
 		builtin_output_i64(14);
 	}
 
-	if (1.5f64 >= 1.50001) {
+	if (1.5 >= 1.50001) {
 		builtin_output_i64(15);
 	}
 
 	# A NaN is not ordered with anything: every comparison is false, except `!=`, which is
 	# always `not ==` and so true.
-	let nan = math.sqrt(-1.0f64);
+	let nan = math.sqrt(-1.0);
 	if (nan == nan) {
 		builtin_output_i64(16);
 	}
@@ -87,5 +87,5 @@ fun main() -> i64 = {
 		builtin_output_i64(23);
 	}
 
-	return 0i64;
+	return 0;
 }
