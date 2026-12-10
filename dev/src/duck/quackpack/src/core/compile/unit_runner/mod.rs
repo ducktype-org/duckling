@@ -8,7 +8,7 @@
 //! process using them.
 
 use core::fmt;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::PathBuf;
@@ -52,6 +52,10 @@ pub struct UnitRunner<'duck, 'ctx> {
     pub artifacts_layout: Box<dyn ArtifactsLayout>,
     pub profile_layout: Box<dyn ProfileLayout>,
     pub build_config: &'ctx BuildConfig,
+    /// [`BuildData`] valid for this [`UnitRunner`] pass.
+    pub build_data: OnceCell<BuildData>,
+    /// [`IncrementalData`] valid for this [`UnitRunner`] pass.
+    pub incremental_data: OnceCell<IncrementalData>,
 }
 
 impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
@@ -75,7 +79,54 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
             artifacts_layout,
             profile_layout,
             build_config,
+            build_data: OnceCell::new(),
+            incremental_data: OnceCell::new(),
         })
+    }
+
+    /// Panics
+    /// ------
+    /// Panics if `build_data` is uninitialized.
+    pub fn build_data(&self) -> &BuildData {
+        self.build_data
+            .get()
+            .expect("tried to obtain unitialized build data")
+    }
+
+    /// Panics
+    /// ------
+    /// Panics if `build_data` is uninitialized.
+    pub fn build_data_mut(&mut self) -> &mut BuildData {
+        self.build_data
+            .get_mut()
+            .expect("tried to obtain unitialized build data")
+    }
+
+    /// Panics
+    /// ------
+    /// Panics if `build_data` is uninitialized.
+    pub fn take_build_data(&mut self) -> BuildData {
+        self.build_data
+            .take()
+            .expect("tried to obtain unitialized build data")
+    }
+
+    /// Panics
+    /// ------
+    /// Panics if `uncremental_data` is uninitialized.
+    pub fn incremental_data(&self) -> &IncrementalData {
+        self.incremental_data
+            .get()
+            .expect("tried to obtain unitialized incremental data")
+    }
+
+    /// Panics
+    /// ------
+    /// Panics if `uncremental_data` is uninitialized.
+    pub fn incremental_data_mut(&mut self) -> &mut IncrementalData {
+        self.incremental_data
+            .get_mut()
+            .expect("tried to obtain unitialized incremental data")
     }
 
     /// Get the underlying [`DuckContext`].
@@ -93,17 +144,17 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
 
     /// Drive the compilation with [`UnitRunner`], with locked fingerprint.
     fn run_with_locked_fprint(
-        self,
+        mut self,
         guard: ExclusiveFingerprintGuard<'_>,
     ) -> QuackResult<CompilationOutput> {
-        let (mut build_data, mut incremental_data) = self.manage_fingerprint(&guard)?;
+        self.manage_fingerprint(&guard)?;
         self.task_generator.pre_compilation(&self)?;
-        self.run_all_needed_units(&mut incremental_data, &mut build_data)?;
+        self.run_all_needed_units()?;
         let end = SystemTime::now();
         let output = self.get_compiler_output();
         // Update timestamp, so all produced artifacts have earlier modification time that the timestamp.
-        build_data.set_end_timestamp(end);
-        if let Err(e) = guard.write_build_data(build_data) {
+        self.build_data_mut().set_end_timestamp(end);
+        if let Err(e) = guard.write_build_data(self.take_build_data()) {
             self.ctx().warning(format!(
                 "failed to update fingerprint at `{}`: {}",
                 guard.fingerprint_path().display(),
@@ -115,33 +166,46 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
 
     #[instrument(skip_all)]
     /// Read the previous build fingerprint, generating [`RedGreenData`] from it.
-    /// Saving the new fingerprint is postponed to the end of the whole builds, so this function returns a tuple,
-    /// consisting of:
-    /// - [`BuildData`] --- the new fingerprint, yet to be written;
-    /// - [`IncrementalData`] --- all information necessary for performing package-level incremental compilation;
+    /// The results are written into `self.build_data` and `self.incremental_data`.
+    /// Saving the new fingerprint (`self.build_data`) is postponed to the end of the whole build,
+    /// so that we can record build end time as well.
     ///
     /// Note:
     /// -----
-    /// Returns empty [`RedGreenData`] if there was no previous fingerprint found,
+    /// Sets empty [`IncrementalData`] if there was no previous fingerprint found,
     /// parsing it returned an error or profile prohibits incremental.
-    fn manage_fingerprint(
-        &self,
-        guard: &ExclusiveFingerprintGuard<'_>,
-    ) -> QuackResult<(BuildData, IncrementalData)> {
+    ///
+    /// Panics
+    /// ------
+    /// Panics if `self.build_data` or `self.incremental_data` is already initialized.
+    /// Thus should be called only once, at the beginning of the [`UnitRunner`] pass.
+    fn manage_fingerprint(&mut self, guard: &ExclusiveFingerprintGuard<'_>) -> QuackResult<()> {
         let fprint_path = guard.fingerprint_path();
         let prev_fingerprint_exists = fprint_path.exists();
         let cur_build_data = BuildData::for_current_build(self)?;
         trace!(?cur_build_data);
         if !self.bcx.profile.incremental {
             debug!("the profile disables incremental compilation, rebuilding everything");
-            return Ok((cur_build_data, IncrementalData::default()));
+            self.build_data
+                .set(cur_build_data)
+                .expect("should be uninitialized");
+            self.incremental_data
+                .set(IncrementalData::default())
+                .expect("should be uninitialized");
+            return Ok(());
         }
         if !prev_fingerprint_exists {
             debug!(
                 "no previous fingerprint at `{}`, rebuilding everything",
                 fprint_path.display()
             );
-            return Ok((cur_build_data, IncrementalData::default()));
+            self.build_data
+                .set(cur_build_data)
+                .expect("should be uninitialized");
+            self.incremental_data
+                .set(IncrementalData::default())
+                .expect("should be uninitialized");
+            return Ok(());
         }
         let incremental_data = match guard.read_build_data() {
             Ok(prev_build_data) => {
@@ -162,18 +226,21 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
             }
         };
         trace!(?incremental_data);
-        Ok((cur_build_data, incremental_data))
+        self.build_data
+            .set(cur_build_data)
+            .expect("should be uninitialized");
+        self.incremental_data
+            .set(incremental_data)
+            .expect("should be uninitialized");
+        Ok(())
     }
 
     /// Compile all [`Unit`]s whose previous artifacts cannot be reused.
-    fn run_all_needed_units(
-        &self,
-        incremental_data: &mut IncrementalData,
-        current_build_data: &mut BuildData,
-    ) -> QuackResult<()> {
-        for node in self.graph.compilation_order() {
+    fn run_all_needed_units(&mut self) -> QuackResult<()> {
+        let compilation_order = self.graph.compilation_order().to_vec();
+        for node in compilation_order {
             // The order is important, we want to run `is_green` for all nodes, since it updates `current_build_data`.
-            let is_green = node.is_green(self, incremental_data, current_build_data)?;
+            let is_green = node.is_green(self)?;
             let Some(unit) = node.as_unit() else {
                 continue;
             };

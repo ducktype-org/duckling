@@ -47,6 +47,10 @@ impl UnitTaskGenerator for DvmTaskGenerator {
         let task = create_task(unit, runner);
         vec![task]
     }
+
+    fn run_unit(&self, _: &UnitRunner<'_, '_>) -> bool {
+        true
+    }
 }
 
 /// Create a task for a single [`Unit`].

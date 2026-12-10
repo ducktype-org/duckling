@@ -38,10 +38,9 @@ use duck_core::util::filesystem::{TryFileVisitor, visit_duckling_source_files};
 use crate::QuackResult;
 use crate::core::compile::unit::Unit;
 use crate::core::compile::unit::graph::{
-    CompilationInput, CompilationInputData, GraphNodeId, UnitGraph, UnitGraphNode,
+    CompilationInput, CompilationInputData, GraphNodeId, UnitGraphNode,
 };
 use crate::core::compile::unit_runner::UnitRunner;
-use crate::core::compile::unit_runner::incremental::{BuildData, IncrementalData};
 use crate::util::filesystem::{change_time, modification_time};
 
 impl UnitGraphNode {
@@ -50,12 +49,7 @@ impl UnitGraphNode {
     /// Important
     /// ---------
     /// This function also updates `current_build_data` with the number of Duckling source code files for the appropriate packages.
-    pub fn is_green(
-        &self,
-        runner: &UnitRunner<'_, '_>,
-        incremental_data: &mut IncrementalData,
-        current_build_data: &mut BuildData,
-    ) -> QuackResult<bool> {
+    pub fn is_green(&self, runner: &mut UnitRunner<'_, '_>) -> QuackResult<bool> {
         let node_id = self.id();
 
         // For source code inputs we first do the local check
@@ -63,17 +57,17 @@ impl UnitGraphNode {
         // For units we first do basic checks, which are probably faster than the local check and realistically fail far more often.
         let is_green = match self {
             Self::Input(input) => {
-                input.node_specific_check(incremental_data, &runner.graph, current_build_data)?
-                    && meets_trivial_green_preconditions(incremental_data, node_id, &runner.graph)
+                input.node_specific_check(runner)?
+                    && meets_trivial_green_preconditions(runner, node_id)
             }
             Self::Unit(unit) => {
-                meets_trivial_green_preconditions(incremental_data, node_id, &runner.graph)
-                    && unit.node_specific_check(incremental_data.prev_build_end(), runner)?
+                meets_trivial_green_preconditions(runner, node_id)
+                    && unit.node_specific_check(runner)?
             }
         };
 
         if is_green {
-            incremental_data.mark_as_green(node_id);
+            runner.incremental_data_mut().mark_as_green(node_id);
             Ok(true)
         } else {
             Ok(false)
@@ -85,44 +79,40 @@ impl UnitGraphNode {
 /// Performs the obvious checks, namely that:
 /// - the node is common with the previous build graph and
 /// - all node's dependencies are green.
-fn meets_trivial_green_preconditions(
-    incremental_data: &IncrementalData,
-    node_id: GraphNodeId,
-    graph: &UnitGraph,
-) -> bool {
+fn meets_trivial_green_preconditions(runner: &UnitRunner<'_, '_>, node_id: GraphNodeId) -> bool {
     // If node was not in the previous build then it is red.
-    if !incremental_data.common_nodes().contains(&node_id) {
+    if !runner.incremental_data().common_nodes().contains(&node_id) {
         return false;
     }
 
     // Check that all dependencies are green.
-    graph
+    runner
+        .graph
         .deps_for(node_id)
         .iter()
-        .all(|dep_id| incremental_data.green_nodes().contains(dep_id))
+        .all(|dep_id| runner.incremental_data().green_nodes().contains(dep_id))
 }
 
 impl CompilationInput {
     /// Local check for [`CompilationInput`].
     /// Currently checks for [`CompilationInput::PackageSourceCode`] that all Duckling files of the package were not updated.
-    fn node_specific_check(
-        &self,
-        incremental_data: &IncrementalData,
-        graph: &UnitGraph,
-        current_build_data: &mut BuildData,
-    ) -> QuackResult<bool> {
+    fn node_specific_check(&self, runner: &mut UnitRunner<'_, '_>) -> QuackResult<bool> {
         let CompilationInputData::PackageSourceCode(identity) = self.data();
-        let mut check_visitor = InputCheckVisitor::new(incremental_data.prev_build_start());
-        let src_path = graph
+        let mut check_visitor =
+            InputCheckVisitor::new(runner.incremental_data().prev_build_start());
+        let src_path = runner
+            .graph
             .package_data(*identity)
             .package()
             .src()
             .expect("always package"); // @TODO: #2900 make script-units work.
         visit_duckling_source_files(src_path.to_path_buf(), &mut check_visitor)?;
-        current_build_data
+        runner
+            .build_data_mut()
             .add_number_of_source_files(*identity, check_visitor.number_of_source_files);
         Ok(check_visitor.all_mtimes_ok
-            && incremental_data
+            && runner
+                .incremental_data()
                 .prev_number_of_source_files()
                 .get(identity)
                 .is_some_and(|n| *n == check_visitor.number_of_source_files))
@@ -165,11 +155,8 @@ impl TryFileVisitor for InputCheckVisitor {
 impl Unit {
     /// Local check for [`Unit`].
     /// Checks that artifacts for the unit exist and have mtime earlier than timestamp.
-    fn node_specific_check(
-        &self,
-        previous_timestamp: SystemTime,
-        runner: &UnitRunner<'_, '_>,
-    ) -> QuackResult<bool> {
+    fn node_specific_check(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<bool> {
+        let previous_timestamp = runner.incremental_data().prev_build_end();
         let artifacts_file = runner.unit_output(self);
         if artifacts_file.exists() {
             let mtime = modification_time(&artifacts_file)?;
