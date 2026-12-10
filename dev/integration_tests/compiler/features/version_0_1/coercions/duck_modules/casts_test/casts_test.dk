@@ -35,7 +35,7 @@ fun main() -> i64 = {
 	builtin_output_i64(satpos64); # 2147483647
 
 	# 6) large negative -> f64 -> i32 (saturate to INT32_MIN)
-	var bigneg: i64 = -3000000000i64; # < INT32_MIN
+	var bigneg: i64 = -3000000000; # < INT32_MIN
 	var bignegf: f64 = bigneg as f64;
 	var satneg32: i32 = bignegf as i32; # saturating
 	var satneg64: i64 = satneg32 as i64;
@@ -67,7 +67,7 @@ fun main() -> i64 = {
 	var f_val: f64 = i_val as f64;
 	builtin_output_f64(f_val); # 42.0
 
-	var i_val2: i32 = 99;
+	var i_val2: i32 = 99i32;
 	var f_val2: f32 = i_val2 as f32;
 	builtin_output_f64(f_val2); # 99.0
 

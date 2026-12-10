@@ -2,9 +2,9 @@
 # successfully.
 
 class UnitFieldClass {
-	x: i32;
+	x: i64;
 	unitField: ();
-	y: i32;
+	y: i64;
 }
 
 fun main() -> i64 = {
