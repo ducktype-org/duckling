@@ -175,9 +175,18 @@ namespace compiler::backend_llvm {
 	void Module::debugPrint() const { return impl->module->print(llvm::errs(), nullptr); }
 
 	std::expected<void, std::string> Module::dumpLLVMToFile(base::StrID output_file) const {
+		return impl->dumpLLVMToFile(std::string(output_file.strView()));
+	}
+
+	std::expected<void, std::string> ModuleImpl::dumpLLVMToFile(
+		const std::filesystem::path& output_file
+	) const {
+		std::string              buffer;
+		llvm::raw_string_ostream stream(buffer);
+		module->print(stream, nullptr);
+		stream.flush();
 		return fs::FileManager::writeFileAtomically(
-			fs::FilePath(std::string(output_file.strView())),
-			[this](std::ostream& out) { out << dumpLLVMToString(); }
+			fs::FilePath(output_file), [&buffer](std::ostream& out) { out << buffer; }
 		);
 	}
 
@@ -191,9 +200,11 @@ namespace compiler::backend_llvm {
 	}
 
 	std::expected<void, std::string> Module::compile(
-		const std::filesystem::path& output_file, const CompilationOutputType output_type
+		const std::filesystem::path&                 output_file,
+		const CompilationOutputType                  output_type,
+		const base::Optional<std::filesystem::path>& llvm_opt_output
 	) {
-		return compileModuleToObject(impl.refMut(), output_file, output_type);
+		return compileModuleToObject(impl.refMut(), output_file, output_type, llvm_opt_output);
 	}
 
 	u64 Module::getFunctionCount(bool including_prototypes) const {

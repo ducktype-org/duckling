@@ -33,9 +33,9 @@ namespace compiler::repl {
 			"class", "compile_assert", "const", "continue", "copy", "copyof", "debug", "defer",
 			"dict", "else", "expand", "export", "extends", "extern", "false", "for", "fun",
 			"fundecl", "global", "hides", "if", "implements", "import", "in", "lambda", "let", "loop",
-			"match", "move", "namespace", "not", "or", "pattern", "private",
+			"match", "move", "mut", "namespace", "not", "or", "pattern", "private",
 			"protected", "public", "redo", "ref", "slice", "ptr", "manyptr", "cptr", 
-			"refof", "ptrof", "restart", "return", "set", "sizeof", "str", "switch",
+			"ptrof", "fref", "restart", "return", "set", "sizeof", "str", "switch",
 			"then", "this", "throw", "true", "try", "type", "using", "var",
 			"vec", "while", "with", "xor"
 		};

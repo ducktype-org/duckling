@@ -11,16 +11,19 @@
  */
 #pragma once
 
-#include <frontend/pst_parser/access.hpp>
-#include <frontend/pst_parser/elements/elements_list.hpp>
+#include <frontend/pst_parser/access/access_pst.hpp>
+#include <frontend/pst_parser/elements/common/elements_list.hpp>
 #include <helios/attributes/builtins.hpp>
 #include <helios/scope_id.hpp>
 #include <helios/symbols/attributes.hpp>
 #include <helios/symbols/symbol_kind.hpp>
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/value_type.hpp>
 
+#include <base/collections/hashmap.hpp>
+#include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 
+#include <diagnostic/stable_position.hpp>
 #include <hashing/add_to_hash.hpp>
 #include <string_id/string_id.hpp>
 
@@ -58,7 +61,7 @@ namespace compiler::helios {
 
 		SymID(const CRef<SymbolData> ref): ref(ref) {}
 		friend struct GetSymRef_Functor;
-		friend struct ImplementationOf_QuerySymbolOfSTMT;
+		friend struct ImplementationOf_QuerySymbolFromPST;
 		friend struct defgen::ImplementationOf_QueryGeneratedSymbol;
 		friend struct ImplementationOf_QueryClassSymbolData;
 	};
@@ -114,6 +117,20 @@ namespace compiler::helios {
 	bool isStaticField(query::Context&, SymID symbol);
 
 	/**
+	 * @return whether the symbol is a static method of a class, that is a method called without
+	 * an instance of its class.
+	 *
+	 * False for every symbol that is not a method.
+	 */
+	bool isStaticMethod(query::Context&, SymID symbol);
+
+	/**
+	 * @return whether the symbol is a non-static field or method of a class, that is a member
+	 * that can be used only on an instance of its class.
+	 */
+	bool isInstanceMember(query::Context&, SymID symbol);
+
+	/**
 	 * Check if a symbol is a builtin. If so, return the BuiltinKind.
 	 * Return empty optional is a symbol is not a builtin.
 	 */
@@ -140,12 +157,14 @@ namespace compiler::helios {
 	 * be inserted into every module, or we should keep the definition to
 	 * the module where the definition is located.
 	 * This also translates to LLVM weak/strong linkage.
+	 * Symbols declared inside template instances and the builtins implemented in HOUT are
+	 * replicated.
 	 */
 	enum class EmissionPolicy {
 		OwnerOnly,
 		Replicated,
 	};
-	EmissionPolicy emissionPolicy(query::Context& ctx, SymID id);
+	EmissionPolicy emissionPolicy(SymID id);
 
 	/**
 	 * @brief Whether the symbol can be called
@@ -188,6 +207,12 @@ namespace compiler::helios {
 	 * or empty optional if the symbol was not created from a PST element.
 	 */
 	base::Optional<pst::AccessLocked<pst::LangElement>> maybeSymbolPst(SymID id);
+
+	/**
+	 * @brief Position of the name in the declaration of a symbol (e.g. `foo` in `fun foo(...)`).
+	 * @return An empty optional when the symbol was not declared by a named statement in the code.
+	 */
+	base::Optional<dia::StablePosition> declaredNamePosition(query::Context&, SymID);
 
 	/**
 	 * @brief Pretty prints the symbol.

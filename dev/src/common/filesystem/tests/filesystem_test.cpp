@@ -20,6 +20,7 @@ class SimpleFileSystemTest: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(getSimpleContentTest);
+		TESTER_ADD_TEST(getContentOfDirectoryTest);
 		TESTER_ADD_TEST(filePathTest);
 		TESTER_ADD_TEST(isTemporaryTest);
 		TESTER_ADD_TEST(vfsTest);
@@ -44,6 +45,25 @@ private:
 
 		assertTrue(a_content.view().size() == 12, "Wrong a_content file size");
 		assertTrue(a_content.view().stringView() == "abrakadabra\n", "Wrong a_content file content");
+	}
+
+	void getContentOfDirectoryTest() {
+		// A directory has no meaningful size from `tellg()` after seeking to the end: reading
+		// one must report it instead of asking for a huge allocation.
+		auto temp_dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory());
+
+		auto content = temp_dir.getContent();
+		ASSERT_NO_VALUE(content, "getContent should fail for a directory");
+		assertTrue(
+			content.error().find("is a directory") != std::string::npos,
+			base::strConcat("getContent should name the directory, got: ", content.error())
+		);
+
+		auto virtual_dir = fs::FileManager::createRandomVirtualDirectory();
+		ASSERT_NO_VALUE(virtual_dir.getContent(), "getContent should fail for a virtual directory");
+
+		std::ignore = fs::FileManager::deleteFolder(temp_dir);
+		std::ignore = fs::FileManager::deleteFolder(virtual_dir);
 	}
 
 	void filePathTest() {

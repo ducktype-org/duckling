@@ -14,6 +14,7 @@
 #include <mir/mir_lowering/mir_unit.hpp>
 
 #include <base/except/exceptions.hpp>
+#include <base/extend_cpp/defer.hpp>
 #include <base/extend_cpp/variant_match.hpp>
 
 #include <diagnostic/module_flags/module_flags.hpp>
@@ -40,6 +41,7 @@ public:
 		TESTER_ADD_TEST(functionCalls);
 		TESTER_ADD_TEST(castsLoweringTest);
 		TESTER_ADD_TEST(parseFromIRCodeTest);
+		TESTER_ADD_TEST(optimizedDumpPreservesObjectCodeTest);
 		TESTER_ADD_TEST(doesNotParseIncorrectIRCode);
 		TESTER_ADD_TEST(globalVariablesTest);
 		TESTER_ADD_TEST(unitsTest);
@@ -64,11 +66,16 @@ protected:
 		// Initialize the compiler so the standard library is loaded and select the LLVM backend.
 		fs::FilePath artifacts_path
 			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		// O2 for the whole suite: optimizedDumpPreservesObjectCodeTest needs real passes; the
+		// IR-text tests read IR before compile().
 		auto init_result = compiler::driver::test_utils::initializeCompilerForTests(
 			{},
 			artifacts_path,
 			{ .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
-			{ .llvm_backend = global_state::BackendOptions::LLVMBackend{} }
+			{ .llvm_backend = global_state::BackendOptions::LLVMBackend{
+				  .llvm_optimization_level
+				  = global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
+			  } }
 		);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 
@@ -76,14 +83,61 @@ protected:
 	}
 
 private:
+	void optimizedDumpPreservesObjectCodeTest() {
+		using namespace compiler;
+		// With optimization disabled, dumping before or after the passes would look the same.
+		assertTrue(
+			global_state::getBackendOptions()->llvm_backend->llvm_optimization_level
+				== global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
+			"This test requires LLVM optimization level O2"
+		);
+
+		const auto directory = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		                           .getFilePath()
+		                           .getPath();
+		defer(std::filesystem::remove_all(directory););
+		auto module       = backend_llvm::Module::fromIRCode(R"(
+define i64 @saved(i64 %value) {
+entry:
+  %slot = alloca i64
+  store i64 %value, ptr %slot
+  %loaded = load i64, ptr %slot
+  ret i64 %loaded
+}
+)");
+		auto without_dump = module.clone();
+		auto with_dump    = module.clone();
+		base::valueOrPanic(without_dump.compile(
+			directory / "without_dump.o", backend_llvm::CompilationOutputType::Object
+		));
+		base::valueOrPanic(with_dump.compile(
+			directory / "with_dump.o",
+			backend_llvm::CompilationOutputType::Object,
+			directory / "saved.opt.ll"
+		));
+
+		const auto optimized
+			= base::valueOrPanic(fs::File(directory / "saved.opt.ll").getContent());
+		ASSERT_TRUE(optimized.view().stringView().find("ret i64") != std::string::npos);
+		ASSERT_TRUE(optimized.view().stringView().find("alloca") == std::string::npos);
+		const auto original_object
+			= base::valueOrPanic(fs::File(directory / "without_dump.o").getContent());
+		const auto dumped_object
+			= base::valueOrPanic(fs::File(directory / "with_dump.o").getContent());
+		assertTrue(
+			original_object.view().stringView() == dumped_object.view().stringView(),
+			"Optimized LLVM dump changed object code"
+		);
+	}
+
 	compiler::backend_llvm::Module getLLVMModuleFromPath(std::string module_path) {
 		using namespace compiler;
 
 		base::Optional<backend_llvm::Module> llvm_module_opt;
 
+		auto module = frontend::createModuleTreeWithRandomPackageID(fs::File(path(module_path)));
+
 		query::utils::withContextDo([&](query::Context& ctx) {
-			auto module
-				= frontend::createModuleTreeWithRandomPackageID(fs::File(path(module_path)));
 			auto& module_hout = ctx.query<helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			auto mir_result = mir::lowerToMIRUnit(ctx, &module_hout).valueOrPanic();
@@ -291,7 +345,7 @@ private:
 		// arr[3]
 		assertTrue(
 			std::regex_search(
-				ir, std::regex{ R"(getelementptr.*\[11\s+x\s+i32\].*i32\s+0,\s+i64\s+%)" }
+				ir, std::regex{ R"(getelementptr.*\[11\s+x\s+i32\].*i32\s+0,\s+i64\s+(%\w+|3)\b)" }
 			),
 			"Expected GEP instruction for array indexing arr[3]"
 		);
@@ -306,7 +360,7 @@ private:
 			std::regex_search(
 				ir,
 				std::regex{
-					R"(getelementptr.*\[2\s+x\s+\[3\s+x\s+i32\].*i32\s+0,\s+i64\s+%\w+,\s+i64\s+%\w+)" }
+					R"(getelementptr.*\[2\s+x\s+\[3\s+x\s+i32\].*i32\s+0,\s+i64\s+(%\w+|1),\s+i64\s+(%\w+|2)\b)" }
 			),
 			"Expected big GEP for nested array access matrix[1][2]"
 		);
@@ -315,7 +369,7 @@ private:
 		// GEP: 0 (ptr), 1 (array index), 1 (field index)
 		assertTrue(
 			std::regex_search(
-				ir, std::regex{ R"(getelementptr.*i32\s+0,\s+i64\s+%\w+,\s+i32\s+1)" }
+				ir, std::regex{ R"(getelementptr.*i32\s+0,\s+i64\s+(%\w+|1),\s+i32\s+1)" }
 			),
 			"Expected GEP for struct field access in array: points[1].y"
 		);
@@ -507,8 +561,8 @@ private:
 			"Expected 'fcmp oeq' for f64 =="
 		);
 		assertTrue(
-			std::regex_search(ir, std::regex{ R"(fcmp\s+one\s+double)" }),
-			"Expected 'fcmp one' for f64 !="
+			std::regex_search(ir, std::regex{ R"(fcmp\s+une\s+double)" }),
+			"Expected 'fcmp une' for f64 !=, true when an operand is NaN"
 		);
 	}
 
@@ -590,12 +644,12 @@ private:
 		// The LLVM backend must compile the `@native_only_impl` of `getValue` (returning 20)
 		// and never the `@dvm_only_impl` one (returning 10).
 		assertTrue(
-			std::regex_search(ir, std::regex{ R"(ret i32 20)" }),
-			"Expected native_only_impl 'ret i32 20' in the LLVM module"
+			std::regex_search(ir, std::regex{ R"(ret i64 20)" }),
+			"Expected native_only_impl 'ret i64 20' in the LLVM module"
 		);
 		assertTrue(
-			not std::regex_search(ir, std::regex{ R"(ret i32 10)" }),
-			"dvm_only_impl 'ret i32 10' must not be compiled into the LLVM module"
+			not std::regex_search(ir, std::regex{ R"(ret i64 10)" }),
+			"dvm_only_impl 'ret i64 10' must not be compiled into the LLVM module"
 		);
 	}
 

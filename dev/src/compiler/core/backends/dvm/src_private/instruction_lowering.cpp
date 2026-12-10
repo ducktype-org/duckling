@@ -25,25 +25,29 @@ using namespace vm::code::builders;
 
 void FunctionLoweringContext::pushInstruction(const lir::Instruction& lir_instruction) {
 	pushInitsForInstr(lir_instruction.scope_flags);
-
-	if_opt_some(fun_di_builder_opt, builder) {
-		if_opt_some(lir_instruction.metadata.position, pos) {
-			builder.addInstruction(instructionsCount(), mapDIPosition(pos));
-		}
-	}
+	const auto first_instruction = instructionsCount();
 
 	DVMOperation       dvm_operation = lirInstrToDVMOperation(*this, lir_instruction);
 	InstructionLowerer instr_lowerer(this);
 	VISIT(dvm_operation, op, instr_lowerer.lower(op));
+
+	// An instruction which lowers to nothing (like `ZeroInitialize`, done by the `init` already)
+	// has no position of its own. Otherwise it would take the position of the next instruction,
+	// and the debugger could not stop on the line that instruction belongs to.
+	if_opt_some(fun_di_builder_opt, builder) {
+		if_opt_some(lir_instruction.metadata.position, pos) {
+			if (instructionsCount() > first_instruction)
+				builder.addInstruction(first_instruction, mapDIPosition(pos));
+		}
+	}
 	// Clean all of the temporaries created by `pushTempLocal` while lowering this instruction.
 	cleanUpRegisteredTemps();
 	pushDeinitsForInstr(lir_instruction.scope_flags, instr_lowerer.pushed_deinits_for_instr);
 }
 
 void FunctionLoweringContext::pushTerminator(const lir::Instruction& lir_terminator) {
-	pushInstruction(instructions::Comment(base::StrID(
-		base::strConcat("Terminator: ", base::enumToStr(lir_terminator.operation)).data()
-	)));
+	// No `Comment` before the terminator: a `.dbc` file keeps comments only as text, so a loaded
+	// function has none, and every debug info instruction index after one would be off by one.
 	pushInstruction(lir_terminator);
 }
 

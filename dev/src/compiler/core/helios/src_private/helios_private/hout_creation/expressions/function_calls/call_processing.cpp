@@ -15,8 +15,8 @@
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/tsh/coercions/coercion.hpp>
 #include <helios/tsh/coercions/coercion_rank.hpp>
-#include <helios/tsh/symbol_type.hpp>
 #include <helios/tsh/types.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <helios_private/errors/errors.hpp>
 #include <helios_private/hout_creation/expressions/coercions/coercions.hpp>
 #include <helios_private/hout_creation/expressions/function_calls/call_processing.hpp>
@@ -24,7 +24,11 @@
 #include <helios_private/hout_creation/expressions/hout_of_subexpr.hpp>
 #include <helios_private/hout_creation/expressions/operators.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
+#include <helios_private/lookup/errors.hpp>
+#include <helios_private/lookup/interface.hpp>
+#include <helios_private/lookup/lookup_result.hpp>
 #include <helios_private/pst_layer/unlock_or_fail.hpp>
+#include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 
 #include <base/collections/optional.hpp>
@@ -80,20 +84,8 @@ namespace compiler::helios::code {
 	using tsh::coercions::Coercion;
 	using tsh::coercions::CoercionMode;
 	using tsh::coercions::CoercionRank;
-	using tsh::coercions::Rank;
 
 	using ArgumentCoercions = std::vector<base::Optional<Coercion>>;
-
-	namespace {
-		/**
-		 * @brief Whether @p rank means that the argument is passed as is with no runtime effects,
-		 * which at most relaxes the mutability it is seen with.
-		 * @TODO: #1488 Revisit this.
-		 */
-		bool isExactRank(const CoercionRank rank) {
-			return rank.getRank() <= Rank::MutabilityChange;
-		}
-	}
 
 	struct Match final {
 		/**
@@ -121,7 +113,9 @@ namespace compiler::helios::code {
 		 */
 		[[nodiscard]]
 		bool isExact() const {
-			return std::ranges::all_of(argument_ranks, isExactRank);
+			return std::ranges::all_of(argument_ranks, [](const CoercionRank rank) {
+				return rank.isIdentity();
+			});
 		}
 
 		/**
@@ -159,19 +153,54 @@ namespace compiler::helios::code {
 	using MatchResult = std::variant<Match, NoMatch>;
 
 	namespace {
+
+		/**
+		 * @brief The mode of coercion to use for overload resolution.
+		 *
+		 * This is different from CoercionMode because it determines the behaviour to be used for
+		 * all arguments, not just a single one. This is useful, for example, for certain
+		 * operators, such as comparison operators, where all arguments may be implicitly
+		 * taken by reference.
+		 *
+		 * This may disappear in the future, once passing arguments by reference is refined.
+		 */
+		enum class OverloadCoercionMode {
+			/// Only the regular implicit coercions.
+			Default,
+			/// Self may be implicitly taken by `ref`.
+			ImplicitRefOfSelf,
+			/// All arguments may be implicitly taken by `ref`.
+			ImplicitRefOfAll
+		};
+
+		CoercionMode coercionModeForArg(
+			const OverloadCoercionMode overload_mode, const usize arg_index
+		) {
+			switch (overload_mode) {
+			case OverloadCoercionMode::Default:
+				return CoercionMode::Default;
+			case OverloadCoercionMode::ImplicitRefOfSelf:
+				return arg_index == 0 ? CoercionMode::ImplicitRefOf : CoercionMode::Default;
+			case OverloadCoercionMode::ImplicitRefOfAll:
+				return CoercionMode::ImplicitRefOf;
+			default:
+				CORE_UNREACHABLE();
+			}
+		}
+
 		/**
 		 * Checks if a function can be called with the given arguments for overload resolution
 		 * based on function declaration.
 		 *
-		 * @param first_argument_mode The coercion mode of the first positional argument, which
-		 * allows the `self` argument of a method to be implicitly taken by `ref`.
+		 * @param coercion_mode The coercion mode of the positional arguments, which allows the
+		 * `self` argument or all arguments of a method to be implicitly taken by `ref`.
 		 */
 		MatchResult matchOverloadCandidate(
 			query::Context&                                        ctx,
 			SymID                                                  fun,
 			const std::vector<Box<Expr>>&                          positional_arguments,
 			const std::vector<std::tuple<base::StrID, Box<Expr>>>& named_arguments,
-			const CoercionMode                                     first_argument_mode
+			const OverloadCoercionMode                             coercion_mode
 		) {
 			auto& decl = ctx.query<QueryDeclOfFun>(fun)->valueOrThrow();
 			std::vector<base::Optional<ArgumentOrigin>> argument_origin(decl.parameters.size());
@@ -189,14 +218,13 @@ namespace compiler::helios::code {
 
 			// Go over positional arguments.
 			for (usize i{ 0 }; i < positional_arguments.size(); i++) {
-				const tsh::SymbolType expected_type = decl.parameters[i].type;
-				const CoercionMode    mode = i == 0 ? first_argument_mode : CoercionMode::Default;
-				Coercion              coercion = coercions::coercionOf(
+				const tsh::ValueType expected_type = decl.parameters[i].type;
+				Coercion             coercion      = coercions::coercionOf(
                     ctx,
                     positional_arguments[i].ref(),
                     expected_type,
                     coercions::HandOverKind::Regular,
-                    mode
+                    coercionModeForArg(coercion_mode, i)
                 );
 
 				if (coercion.isRefused()) {
@@ -242,9 +270,9 @@ namespace compiler::helios::code {
 										  .argument_index = positional_arguments.size() + i,
 										  .function       = fun } };
 
-				const usize           param_idx     = param_idx_with_matching_name.value();
-				const tsh::SymbolType expected_type = decl.parameters[param_idx].type;
-				Coercion              coercion      = coercions::coercionOf(
+				const usize          param_idx     = param_idx_with_matching_name.value();
+				const tsh::ValueType expected_type = decl.parameters[param_idx].type;
+				Coercion             coercion      = coercions::coercionOf(
                     ctx, std::get<1>(named_arguments[i]).ref(), expected_type
                 );
 
@@ -412,10 +440,10 @@ namespace compiler::helios::code {
 		}
 
 		void appendExactMatchesErrors(
-			query::Context&             ctx,
-			Box<AmbiguousMatchesError>& main_msg,
-			const std::vector<Match>&   exact_matches,
-			bool                        as_a_link = false
+			query::Context&                    ctx,
+			Box<OverloadCandidatesMatchError>& main_msg,
+			const std::vector<Match>&          exact_matches,
+			bool                               as_a_link = false
 		) {
 			if (exact_matches.empty()) return;
 			// We have to differentiate between first candidate because all the other candidates
@@ -427,12 +455,14 @@ namespace compiler::helios::code {
 
 					// @TODO: #2110 unify diagnostics between user-defined and generated functions.
 					if_opt_none(decl.origin.getStablePosition()) {
-						const auto type
-							= ctx.query<QueryTypeOfSymbol>(match.function)->valueOrThrow();
+						const auto type = ctx.query<QueryTypeOfSymbol>(match.function)
+						                      ->valueOrThrow()
+						                      .getValueType();
 						return makeBox<dia::PlaceholderError>(
 							"Found exact candidate.",
 							base::strConcat(
-								"Candidate is compiler-generated, with type " + type.toString() + "."
+								"Candidate is compiler-generated, with type "
+								+ type.sourceTypeName(ctx) + "."
 							)
 						);
 					}
@@ -454,10 +484,10 @@ namespace compiler::helios::code {
 		}
 
 		void appendCoercibleMatchesErrors(
-			query::Context&             ctx,
-			Box<AmbiguousMatchesError>& main_msg,
-			const std::vector<Match>&   coercible_matches,
-			bool                        as_a_link
+			query::Context&                    ctx,
+			Box<OverloadCandidatesMatchError>& main_msg,
+			const std::vector<Match>&          coercible_matches,
+			bool                               as_a_link
 		) {
 			if (coercible_matches.empty()) return;
 			// We have to differentiate between first candidate because all the other candidates
@@ -469,11 +499,13 @@ namespace compiler::helios::code {
 
 					// @TODO: #2110 unify diagnostics between user-defined and generated functions.
 					if_opt_none(decl.origin.getStablePosition()) {
-						const auto type
-							= ctx.query<QueryTypeOfSymbol>(match.function)->valueOrThrow();
+						const auto type = ctx.query<QueryTypeOfSymbol>(match.function)
+						                      ->valueOrThrow()
+						                      .getValueType();
 						return makeBox<dia::PlaceholderNote>(
 							"Found coercible candidate.",
-							"Candidate is compiler-generated, with type " + type.toString() + "."
+							"Candidate is compiler-generated, with type " + type.sourceTypeName(ctx)
+								+ "."
 						);
 					}
 
@@ -483,13 +515,13 @@ namespace compiler::helios::code {
 					for (usize i{ 0 }; i < match.coercions.size(); i++) {
 						if_opt_none(match.coercions[i]) continue;
 						const Coercion& coercion = match.coercions[i].value();
-						if (not isExactRank(coercion.getRank())) {
+						if (not coercion.getRank().isIdentity()) {
 							if_opt_none(decl.parameters[i].origin.getStablePosition()) continue;
 							auto param_pos = decl.parameters[i].origin.getStablePosition().value();
 
 							auto pm = makeBox<CoercibleCandidateCoercionPointerMessage>(
-								coercion.getTarget().toString(),
-								coercion.getSource().getSymbolType().toString()
+								coercion.getTarget().sourceTypeName(ctx),
+								coercion.getSource().getValueType().sourceTypeName(ctx)
 							);
 							auto pm_message_id = dia::MessageBase::getUniqueID();
 							result->addLinkedMessage(pm_message_id, std::move(pm));
@@ -515,11 +547,11 @@ namespace compiler::helios::code {
 		}
 
 		void appendFailedMatchesErrors(
-			query::Context&             ctx,
-			Box<AmbiguousMatchesError>& main_msg,
-			const CallPstOrigin&        call_pst_origin,
-			const std::vector<NoMatch>& failed_matches,
-			bool                        as_a_link
+			query::Context&                    ctx,
+			Box<OverloadCandidatesMatchError>& main_msg,
+			const CallPstOrigin&               call_pst_origin,
+			const std::vector<NoMatch>&        failed_matches,
+			bool                               as_a_link
 		) {
 			if (failed_matches.empty()) return;
 			// We have to differentiate between first candidate because all the other candidates
@@ -531,10 +563,12 @@ namespace compiler::helios::code {
 
 					// @TODO: #2110 unify diagnostics between user-defined and generated functions.
 					if_opt_none(decl.origin.getStablePosition()) {
-						const auto type = ctx.query<QueryTypeOfSymbol>(function)->valueOrThrow();
+						const auto type
+							= ctx.query<QueryTypeOfSymbol>(function)->valueOrThrow().getValueType();
 						return makeBox<dia::PlaceholderNote>(
 							"Candidate failed to match.",
-							"Candidate is compiler-generated, with type " + type.toString() + "."
+							"Candidate is compiler-generated, with type " + type.sourceTypeName(ctx)
+								+ "."
 						);
 					}
 
@@ -577,6 +611,8 @@ namespace compiler::helios::code {
 		 *
 		 * @param method_candidates The candidates which are methods, so their first positional
 		 * argument is `self` and may be implicitly taken by `ref`.
+		 * @param method_coercion_mode The coercion mode to be applied to method candidates.
+		 * Besides `self`, this includes the right-hand side of a binary operator method.
 		 * @return The function symbol, the argument origins, and the coercions.
 		 */
 		query::QResult<OverloadResolutionResult> doOverloadResolution(
@@ -584,7 +620,8 @@ namespace compiler::helios::code {
 			const std::vector<SymID>& candidates,
 			const CallArguments&      call_arguments,
 			const CallPstOrigin&      pst_origin,
-			const std::vector<SymID>& method_candidates = {}
+			const std::vector<SymID>& method_candidates = {},
+			const OverloadCoercionMode method_coercion_mode = OverloadCoercionMode::ImplicitRefOfSelf
 		) {
 			if (candidates.empty()) {
 				ctx.log<NoCandidatesFoundError>(
@@ -603,8 +640,8 @@ namespace compiler::helios::code {
 					call_arguments.positional_arguments,
 					call_arguments.named_arguments,
 					std::ranges::contains(method_candidates, candidate)
-						? CoercionMode::ImplicitRefOf
-						: CoercionMode::Default
+						? method_coercion_mode
+						: OverloadCoercionMode::Default
 				);
 
 				variant_match(match) {
@@ -649,7 +686,7 @@ namespace compiler::helios::code {
 					else
 						coercible.push_back(std::move(matches.at(i)));
 
-				auto main_msg = makeBox<AmbiguousMatchesError>(
+				auto main_msg = makeBox<OverloadCandidatesMatchError>(
 					pst_origin.whole_call_origin.getStablePosition().value()
 				);
 
@@ -675,8 +712,9 @@ namespace compiler::helios::code {
 					false
 				));
 			} else {
-				auto main_msg = makeBox<AmbiguousMatchesError>(
-					pst_origin.whole_call_origin.getStablePosition().value()
+				auto main_msg = makeBox<OverloadCandidatesMatchError>(
+					pst_origin.whole_call_origin.getStablePosition().value(),
+					OverloadCandidatesMatchError::OverloadFailureKind::NoneMatched
 				);
 				appendFailedMatchesErrors(ctx, main_msg, pst_origin, no_match, false);
 				ctx.log(std::move(main_msg));
@@ -828,7 +866,7 @@ namespace compiler::helios::code {
 		if (callee->expression_type.getType().getKind() != tsh::Kind::Function) {
 			ctx.log<CallNotCallableError>(
 				call_expr->getStablePosition(),
-				makeBox<InteractiveType>(ctx, callee->expression_type.getSymbolType())
+				makeBox<InteractiveType>(ctx, callee->expression_type.getValueType())
 			);
 			return query::Failed();
 		}
@@ -836,11 +874,11 @@ namespace compiler::helios::code {
 		const tsh::FunctionAbstractType function_type   = callee->expression_type.getType();
 		const auto&                     parameter_types = function_type.getParameterTypes();
 
-		if (callee->expression_type.getSymbolType().getRefKind() != tsh::ReferenceKind::Direct) {
+		if (callee->expression_type.getValueType().getRefKind() != tsh::ReferenceKind::Direct) {
 			auto direct_callee = coercions::coerceFromBox(
 				ctx,
 				std::move(callee),
-				tsh::SymbolType<>::withDefaults(function_type),
+				tsh::ValueType<>::direct(function_type),
 				call_expr->getStablePosition()
 			);
 			UNPACK_QRESULT_MOVE(callee =, direct_callee);
@@ -878,6 +916,59 @@ namespace compiler::helios::code {
 		);
 	}
 
+	namespace {
+		/**
+		 * @brief Common part of @p processMethodCall and @p processBracketOperatorCall, which only
+		 * differ in what the callee of the call is.
+		 *
+		 * @param whole_call_origin The origin of the whole call, including `self`.
+		 * @param callee_origin The origin of the called method, like the `foo` of `object.foo(10)`
+		 * or the `[10]` of `object[10]`.
+		 */
+		query::QResult<Box<Expr>> processMethodCallWithOrigins(
+			query::Context&              ctx,
+			const std::vector<SymID>&    candidates,
+			ElementOrigin                whole_call_origin,
+			ElementOrigin                callee_origin,
+			pst::Access<pst::expr::Call> call_expr,
+			Box<Expr>                    self_arg
+		) {
+			// Unwrap and validate call arguments.
+			std::vector<Box<Expr>>                          positional_arguments;
+			std::vector<std::tuple<base::StrID, Box<Expr>>> named_arguments;
+			UNPACK_QRESULT(
+				auto arguments_origin =,
+				fillCallArgs(
+					ctx, call_expr, whole_call_origin, positional_arguments, named_arguments
+				)
+			);
+			arguments_origin.insert(arguments_origin.begin(), self_arg->origin);
+			positional_arguments.insert(positional_arguments.begin(), std::move(self_arg));
+
+			CallArguments call_arguments{
+				.positional_arguments = std::move(positional_arguments),
+				.named_arguments      = std::move(named_arguments),
+			};
+			CallPstOrigin pst_origin{
+				.whole_call_origin = whole_call_origin,
+				.callee_origin     = callee_origin,
+				.arguments_origin  = std::move(arguments_origin),
+			};
+
+			// Resolve overloads and construct call expression. Every candidate is a method, so
+			// `self` may be implicitly taken by `ref`.
+			auto overload_resolution_qresult
+				= doOverloadResolution(ctx, candidates, call_arguments, pst_origin, candidates);
+			UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
+			const auto [callee_sym, argument_origin, coercions]
+				= std::move(overload_resolution_result);
+
+			return constructCallExpr(
+				ctx, callee_sym, pst_origin, std::move(call_arguments), argument_origin, coercions
+			);
+		}
+	}
+
 	query::QResult<Box<Expr>> processMethodCall(
 		query::Context&               ctx,
 		const std::vector<SymID>&     candidates,
@@ -887,36 +978,55 @@ namespace compiler::helios::code {
 	) {
 		auto whole_call_origin
 			= pstOriginOrdered(pstOriginOrdered(self_arg->origin, callee_element), call_expr);
-
-		// Unwrap and validate call arguments.
-		std::vector<Box<Expr>>                          positional_arguments;
-		std::vector<std::tuple<base::StrID, Box<Expr>>> named_arguments;
-		UNPACK_QRESULT(
-			auto arguments_origin =,
-			fillCallArgs(ctx, call_expr, whole_call_origin, positional_arguments, named_arguments)
+		return processMethodCallWithOrigins(
+			ctx,
+			candidates,
+			whole_call_origin,
+			pstOrigin(callee_element),
+			call_expr,
+			std::move(self_arg)
 		);
-		arguments_origin.insert(arguments_origin.begin(), self_arg->origin);
-		positional_arguments.insert(positional_arguments.begin(), std::move(self_arg));
+	}
 
-		CallArguments call_arguments{
-			.positional_arguments = std::move(positional_arguments),
-			.named_arguments      = std::move(named_arguments),
-		};
-		CallPstOrigin pst_origin{
-			.whole_call_origin = whole_call_origin,
-			.callee_origin     = pstOrigin(callee_element),
-			.arguments_origin  = std::move(arguments_origin),
-		};
+	auto findBracketOperatorCandidates(
+		query::Context&              ctx,
+		const CRef<Expr>             self_arg,
+		const base::StrID            name,
+		pst::Access<pst::expr::Call> call_expr
+	) -> query::QResult<std::vector<SymID>> {
+		const auto self_type = self_arg->expression_type.getType();
+		if (self_type.getKind() != tsh::Kind::Class) return std::vector<SymID>{};
 
-		// Resolve overloads and construct call expression. Every candidate is a method, so `self`
-		// may be implicitly taken by `ref`.
-		auto overload_resolution_qresult
-			= doOverloadResolution(ctx, candidates, call_arguments, pst_origin, candidates);
-		UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
-		const auto [callee_sym, argument_origin, coercions] = std::move(overload_resolution_result);
+		const auto lookup_qresult = HInterface::ofTypeInstance(self_type).lookup(
+			ctx, name, { .accessing_scope = ctx.query<QueryPrimaryCodeScopeFor>({ call_expr }) }
+		);
+		UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
-		return constructCallExpr(
-			ctx, callee_sym, pst_origin, std::move(call_arguments), argument_origin, coercions
+		// The operators exist, but none of them can be used here.
+		if (lookup_result->isEmpty() && lookup_result->hasInaccessible()) {
+			auto msg = makeBox<InaccessibleSymbolLookupError>(call_expr->getStablePosition());
+			for (const LookupPath& hidden: lookup_result->inaccessible) {
+				if_opt_some(getSymRef(hidden.leaf())->maybePstElement(), pst_elem) {
+					auto decl_pos = pst_elem.unlock(ctx)->getStablePosition();
+					msg->addAttachedMessage(makeBox<InaccessibleDeclarationNote>(decl_pos));
+				}
+			}
+			ctx.log(std::move(msg));
+			return query::Failed();
+		}
+
+		return lookup_result->leaves();
+	}
+
+	query::QResult<Box<Expr>> processBracketOperatorCall(
+		query::Context&              ctx,
+		const std::vector<SymID>&    candidates,
+		pst::Access<pst::expr::Call> call_expr,
+		Box<Expr>                    self_arg
+	) {
+		auto whole_call_origin = pstOriginOrdered(self_arg->origin, call_expr);
+		return processMethodCallWithOrigins(
+			ctx, candidates, whole_call_origin, pstOrigin(call_expr), call_expr, std::move(self_arg)
 		);
 	}
 
@@ -943,9 +1053,16 @@ namespace compiler::helios::code {
 		call_arguments.positional_arguments.emplace_back(std::move(lhs));
 		call_arguments.positional_arguments.emplace_back(std::move(rhs));
 
-		// Resolve overloads and construct call expression
-		auto overload_resolution_qresult
-			= doOverloadResolution(ctx, candidates, call_arguments, pst_origin, method_candidates);
+		// Resolve overloads and construct call expression.
+		// An operator method may take both `self` and the right-hand side by `ref`.
+		auto overload_resolution_qresult = doOverloadResolution(
+			ctx,
+			candidates,
+			call_arguments,
+			pst_origin,
+			method_candidates,
+			OverloadCoercionMode::ImplicitRefOfAll
+		);
 		UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
 		const auto [callee_sym, argument_origin, coercions] = std::move(overload_resolution_result);
 
@@ -954,13 +1071,10 @@ namespace compiler::helios::code {
 		// handling which may not be simply a single function call.
 		// Note: this does not include numeric operators on numeric arguments,
 		// as that case is handled earlier, before considering overload resolution.
-		variant_match(getSymRef(callee_sym)->other) {
-			variant_case_novalue(defgen::BuiltinOperator) {
-				return constructHOUTBuiltinOpExpr(
-					ctx, pst_origin, callee_sym, std::move(call_arguments), coercions
-				);
-			}
-			variant_default {}
+		if (getSymRef(callee_sym)->getGeneratedDataOpt<defgen::BuiltinOperator>().has_value()) {
+			return constructHOUTBuiltinOpExpr(
+				ctx, pst_origin, callee_sym, std::move(call_arguments), coercions
+			);
 		}
 
 		// Otherwise, we construct a normal function call expression.
@@ -1005,12 +1119,10 @@ namespace compiler::helios::code {
 		// Now construct the expression.
 		// If the function is a builtin operator, we use special
 		// handling which may not be simply a single function call.
-		variant_match(getSymRef(callee_sym)->other) {
-			variant_case(defgen::BuiltinOperator, generated) {
-				return constructHOUTBuiltinOpExpr(
-					ctx, pst_origin, callee_sym, std::move(call_arguments), coercions
-				);
-			}
+		if (getSymRef(callee_sym)->getGeneratedDataOpt<defgen::BuiltinOperator>().has_value()) {
+			return constructHOUTBuiltinOpExpr(
+				ctx, pst_origin, callee_sym, std::move(call_arguments), coercions
+			);
 		}
 
 		// Otherwise, we construct a normal function call expression.

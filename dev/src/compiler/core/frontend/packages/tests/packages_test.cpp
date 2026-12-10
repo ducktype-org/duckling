@@ -13,11 +13,16 @@
 #include <hashing/add_to_hash.hpp>
 #include <hashing/component_hash.hpp>
 #include <query_framework/entry/with_context_do.hpp>
+#include <ser/base/all.hpp>
+#include <ser/ser.hpp>
+#include <ser/std/all.hpp>
 #include <tester/tester.hpp>
 
 #include <json/json.hpp>
 
+#include <cstddef>
 #include <sstream>
+#include <vector>
 
 using namespace compiler::frontend::packages;
 
@@ -56,6 +61,11 @@ public:
 		TESTER_ADD_TEST(filterUndeclaredDependenciesDropsMissing);
 		TESTER_ADD_TEST(createPackageInfoSuccess);
 		TESTER_ADD_TEST(createPackageInfoMissingMainFails);
+		TESTER_ADD_TEST(packageIDValidation);
+		TESTER_ADD_TEST(packageIDSanitization);
+		TESTER_ADD_TEST(createPackageInfoInvalidIDFails);
+		TESTER_ADD_TEST(packageLookupKeyRoundTrip);
+		TESTER_ADD_TEST(packageNameAndLookupAccessUnlock);
 	}
 
 private:
@@ -184,9 +194,12 @@ private:
 		};
 		std::ignore = alias_key.queryStablePerfectHash();
 
-		auto bytes   = alias_key.serialize();
-		auto decoded = KeyOf_PackageDependencyAliasSideInput::deserialize(bytes);
-		ASSERT_TRUE(decoded == alias_key);
+		// The key is an aggregate, so `ser` needs nothing from it to put it in the stream
+		std::vector<std::byte> bytes;
+		ASSERT_TRUE(ser::write(bytes, alias_key).has_value());
+		auto decoded = ser::read<KeyOf_PackageDependencyAliasSideInput>(bytes);
+		ASSERT_TRUE(decoded.has_value());
+		ASSERT_TRUE(decoded->value == alias_key);
 
 		std::ostringstream os;
 		alias_key.prettyPrint(os);
@@ -198,9 +211,11 @@ private:
 			.found             = false,
 			.target_package_id = {},
 		};
-		auto missing_bytes   = missing_key.serialize();
-		auto missing_decoded = KeyOf_PackageDependencyAliasSideInput::deserialize(missing_bytes);
-		ASSERT_TRUE(missing_decoded == missing_key);
+		std::vector<std::byte> missing_bytes;
+		ASSERT_TRUE(ser::write(missing_bytes, missing_key).has_value());
+		auto missing_decoded = ser::read<KeyOf_PackageDependencyAliasSideInput>(missing_bytes);
+		ASSERT_TRUE(missing_decoded.has_value());
+		ASSERT_TRUE(missing_decoded->value == missing_key);
 	}
 
 	void packageDependenciesAccessUnlock() {
@@ -336,6 +351,103 @@ private:
 		ASSERT_TRUE(reporter.errors > 0);
 
 		std::ignore = fs::FileManager::deleteFolder(empty_dir, true);
+	}
+
+	void packageIDValidation() {
+		ASSERT_TRUE(isValidPackageID("pkg"));
+		ASSERT_TRUE(isValidPackageID("_pkg"));
+		ASSERT_TRUE(isValidPackageID("Pkg_2"));
+		ASSERT_TRUE(isValidPackageID("_"));
+
+		ASSERT_TRUE(!isValidPackageID(""));
+		ASSERT_TRUE(!isValidPackageID("2pkg"));
+		ASSERT_TRUE(!isValidPackageID("my-pkg"));
+		ASSERT_TRUE(!isValidPackageID("my.pkg"));
+		ASSERT_TRUE(!isValidPackageID("pkg@1"));
+		ASSERT_TRUE(!isValidPackageID("caf\xC3\xA9"));
+	}
+
+	void packageIDSanitization() {
+		ASSERT_EQUAL(sanitizePackageID("pkg").str(), std::string("pkg"));
+		ASSERT_EQUAL(sanitizePackageID("my-pkg.v2").str(), std::string("my_pkg_v2"));
+		ASSERT_EQUAL(sanitizePackageID("2pkg").str(), std::string("_2pkg"));
+		ASSERT_EQUAL(sanitizePackageID("-pkg").str(), std::string("__pkg"));
+		ASSERT_EQUAL(sanitizePackageID("").str(), std::string("_"));
+
+		for (std::string_view raw: { "pkg", "my-pkg.v2", "2pkg", "", "a b", "caf\xC3\xA9" })
+			ASSERT_TRUE(isValidPackageID(sanitizePackageID(raw).strView()));
+	}
+
+	void createPackageInfoInvalidIDFails() {
+		TestReporter   reporter;
+		auto           main_file = fs::FileManager::createRandomVirtualFile("fun main() {}", ".dk");
+		RawPackageInfo raw{
+			.package_id   = base::StrID("my-pkg"),
+			.package_name = base::StrID("my-pkg"),
+			.version      = base::StrID("1.0.0"),
+			.package_path = main_file.getFilePath(),
+			.features     = {},
+			.dependencies = {},
+		};
+
+		auto pkg_info = createPackageInfo(raw, { raw }, reporter.callback());
+		ASSERT_NO_VALUE(pkg_info);
+		ASSERT_EQUAL(reporter.errors, 1);
+
+		fs::FileManager::deleteFile(main_file);
+	}
+
+	void packageLookupKeyRoundTrip() {
+		for (bool found: { true, false }) {
+			KeyOf_PackageLookupSideInput key{ .package_id = base::StrID("core"), .found = found };
+			std::vector<std::byte>       bytes;
+			ASSERT_TRUE(ser::write(bytes, key).has_value());
+			auto decoded = ser::read<KeyOf_PackageLookupSideInput>(bytes);
+			ASSERT_TRUE(decoded.has_value());
+			ASSERT_TRUE(decoded->value == key);
+
+			std::ostringstream os;
+			key.prettyPrint(os);
+			ASSERT_TRUE(!os.str().empty());
+		}
+
+		// Both outcomes of a lookup are distinct dependencies.
+		KeyOf_PackageLookupSideInput found{ .package_id = base::StrID("core"), .found = true };
+		KeyOf_PackageLookupSideInput missing{ .package_id = base::StrID("core"), .found = false };
+		ASSERT_TRUE(found.queryStablePerfectHash() != missing.queryStablePerfectHash());
+
+		// The name side input changes with the name, but not only with the id.
+		auto name_a = KeyOf_PackageNameSideInput::computeHash(base::StrID("pkg"), base::StrID("a"));
+		auto name_b = KeyOf_PackageNameSideInput::computeHash(base::StrID("pkg"), base::StrID("b"));
+		ASSERT_TRUE(name_a.queryStablePerfectHash() != name_b.queryStablePerfectHash());
+	}
+
+	void packageNameAndLookupAccessUnlock() {
+		TestReporter   reporter;
+		auto           main_file = fs::FileManager::createRandomVirtualFile("fun main() {}", ".dk");
+		RawPackageInfo raw{
+			.package_id   = base::StrID("pkg"),
+			.package_name = base::StrID("pkg_name"),
+			.version      = base::StrID("1.0.0"),
+			.package_path = main_file.getFilePath(),
+			.features     = {},
+			.dependencies = {},
+		};
+		auto pkg_info = createPackageInfo(raw, { raw }, reporter.callback());
+		ASSERT_HAS_VALUE(pkg_info);
+
+		query::utils::withContextDo([&](query::Context& ctx) {
+			ASSERT_EQUAL(pkg_info->getName().unlock(ctx).str(), std::string("pkg_name"));
+
+			auto found = PackageLookupAccessLocked(base::StrID("pkg"), true).unlock(ctx);
+			ASSERT_HAS_VALUE(found);
+			ASSERT_EQUAL(found.value().unlock(ctx).getID().str(), std::string("pkg"));
+
+			auto missing = PackageLookupAccessLocked(base::StrID("missing"), false).unlock(ctx);
+			ASSERT_NO_VALUE(missing);
+		});
+
+		fs::FileManager::deleteFile(main_file);
 	}
 
 public:

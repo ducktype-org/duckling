@@ -11,6 +11,7 @@
 #include <ctv/ctv_fd.hpp>
 #include <lir/lir_structure/lir_structure_fd.hpp>
 
+#include <base/collections/optional.hpp>
 #include <base/pointers/box.hpp>
 #include <base/types/ok_bad.hpp>
 
@@ -22,6 +23,10 @@
 #include <string>
 
 namespace compiler::backend_llvm {
+
+	// Call during compiler startup, before any thread can create an LLVM target machine.
+	void configureAssemblySyntax();
+
 	enum class CompilationOutputType : std::uint8_t { Object, Assembly };
 
 	/**
@@ -145,11 +150,15 @@ namespace compiler::backend_llvm {
 		 *
 		 * @param output_file Path where the output file will be saved.
 		 * @param output_type Type of the output file.
+		 * @param llvm_opt_output Optional LLVM IR dump after optimization, before code generation.
+		 * A dump that cannot be written is reported as a warning and does not fail the compilation.
 		 * @return Nothing on success, or a message describing why the file could not be written.
 		 */
 		[[nodiscard]]
 		std::expected<void, std::string> compile(
-			const std::filesystem::path& output_file, CompilationOutputType output_type
+			const std::filesystem::path&                 output_file,
+			CompilationOutputType                        output_type,
+			const base::Optional<std::filesystem::path>& llvm_opt_output = {}
 		);
 
 		/**

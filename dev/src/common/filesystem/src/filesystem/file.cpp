@@ -371,6 +371,9 @@ namespace fs {
 	// --- File methods (non-static, formerly FilePath) ---
 
 	std::expected<base::SharedView, std::string> File::getContent() const {
+		// A directory opens fine as a stream, but has no content to read.
+		if (isDirectory()) return std::unexpected(path.string() + ": it is a directory");
+
 		if (type == FileType::Virtual) {
 			if (!exists()) return std::unexpected(path.string() + ": no such virtual file");
 			auto content = vfsOf(path)->readFile(path);

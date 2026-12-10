@@ -1,19 +1,19 @@
 # General numeric literal handling.
-const A: f32 = 10.125;
-const B: f32 = 10.125;
-const C: f32 = 10.5 - 0.375;
-const D: f32 = 20.25 - B;
-const E: f32 = 1.25e-1 + 10.0;
-const F: f32 = 1e1 + 0.125;
-const G: f32 = 1.0125e+1;
+const A: f64 = 10.125;
+const B: f64 = 10.125;
+const C: f64 = 10.5 - 0.375;
+const D: f64 = 20.25 - B;
+const E: f64 = 1.25e-1 + 10.0;
+const F: f64 = 1e1 + 0.125;
+const G: f64 = 1.0125e+1;
 
-const tr_dot: f32           = 5.;
-const lead_dot: f32         = .5;
-const tr_e_dot: f32         = .00125e2;
-const lead_e_dot: f32       = 2.e0;
-const tr_big_e_dot: f32     = .00125E2;
-const lead_big_e_dot: f32   = 2.E0;
-const neg: f32              = -10.125;
+const tr_dot: f64 = 5.;
+const lead_dot: f64 = .5;
+const tr_e_dot: f64 = .00125e2;
+const lead_e_dot: f64 = 2.e0;
+const tr_big_e_dot: f64 = .00125E2;
+const lead_big_e_dot: f64 = 2.E0;
+const neg: f64 = -10.125;
 
 const hex: i16 = 0x1Ai16;
 const oct: i16 = 0o17i16;
@@ -30,10 +30,11 @@ const UNTYPED_I32_MIN = -2147483648;
 const UNTYPED_I64_MIN = -9223372036854775808;
 const UNTYPED_U64_MAX = 18446744073709551615;
 
-# Test minimization.
-const NEEDS_I32 = 32767;
-const NEEDS_I64 = 21474836412;
-const NEEDS_F32 = 1.00048828125; # 1 + 2^{-11}
+# Unsuffixed literals are `i64` and `f64`, whatever their value. Only a value above the largest
+# `i64` is a `u64`.
+const SMALL_INT = 32767;
+const BIG_INT = 21474836412;
+const EXACT_IN_F32 = 1.00048828125; # 1 + 2^{-11}
 const NEEDS_F64 = 1.000000059604644775390625; # 1 + 2^{-24}
 
 

@@ -46,10 +46,10 @@ compiler::backend_vm::internal::ProgramLoweringContext::ProgramLoweringContext(
 	  ) {}
 
 CRef<vm::code::TypeOfData> ProgramLoweringContext::keepVMType(vm::code::TypeOfData dvm_type) {
-	auto type_name      = typeName(dvm_type);
-	auto [it, inserted] = type_storage.dvm_types.put(type_name, std::move(dvm_type));
-	if (inserted) lowered_type_order.push_back(type_name);
-	return &it->second;
+	auto type_name = typeName(dvm_type);
+	auto kv        = type_storage.dvm_types.maybePut(type_name, std::move(dvm_type));
+	if (kv) lowered_type_order.push_back(type_name);
+	return &type_storage.dvm_types.at(type_name);
 }
 
 base::StrID ProgramLoweringContext::keepTslType(CRef<tsl::TypeLayout> layout) {
@@ -84,8 +84,8 @@ CRef<vm::code::TypeOfData> ProgramLoweringContext::lowerAndKeepTslType(CRef<tsl:
 		);
 	});
 
-	auto [it, inserted] = type_storage.dvm_types.put(type_name, std::move(dvm_type));
-	if (inserted) lowered_type_order.push_back(type_name);
+	if (type_storage.dvm_types.maybePut(type_name, std::move(dvm_type)))
+		lowered_type_order.push_back(type_name);
 
 	CORE_DEV_LOG(REPL, "[DEBUG] lowered_type_order size=", lowered_type_order.size(), "\n");
 	for (const auto& lowered_type: lowered_type_order)
@@ -96,7 +96,7 @@ CRef<vm::code::TypeOfData> ProgramLoweringContext::lowerAndKeepTslType(CRef<tsl:
 		builder.addType(type_name.str(), layout->getSourceType().toString());
 	}
 
-	return { &it->second };
+	return { &type_storage.dvm_types.at(type_name) };
 }
 
 base::Optional<CRef<vm::code::TypeOfData>> ProgramLoweringContext::lowerAndKeepReturnTslType(
@@ -145,9 +145,9 @@ const vm::code::TypeOfData& ProgramLoweringContext::getOrInsertPointerType(
 	auto lowered_pointer = lowerPointerType(pointee_name, kind);
 	auto name            = typeName(lowered_pointer);
 
-	auto result = type_storage.dvm_types.put(name, std::move(lowered_pointer));
-	if (result.second) lowered_type_order.push_back(name);
-	return result.first->second;
+	if (type_storage.dvm_types.maybePut(name, std::move(lowered_pointer)))
+		lowered_type_order.push_back(name);
+	return type_storage.dvm_types.at(name);
 }
 
 const vm::code::TypeOfData& ProgramLoweringContext::getVoidCPointerType() {
@@ -184,15 +184,15 @@ base::StrID ProgramLoweringContext::getAnonymousGlobalName(base::StrID name_hint
 const DVMPlace& ProgramLoweringContext::declareGlobal(
 	base::StrID name, const vm::code::TypeOfData& type
 ) {
-	auto [it, _] = global_name_to_dvm.put(name, DVMPlace(name, type, DVMPlace::AccessKind::Direct));
-	return it->second;
+	global_name_to_dvm.maybePut(name, DVMPlace(name, type, DVMPlace::AccessKind::Direct));
+	return global_name_to_dvm.at(name);
 }
 
 const vm::code::GlobalData& ProgramLoweringContext::defineGlobal(vm::code::GlobalData global_data) {
-	auto name           = global_data.name;
-	auto [it, inserted] = global_name_to_dvm_data.put(name, std::move(global_data));
-	if (inserted) lowered_global_order.push_back(name);
-	return it->second;
+	auto name = global_data.name;
+	if (global_name_to_dvm_data.maybePut(base::StrID(name), std::move(global_data)))
+		lowered_global_order.push_back(name);
+	return global_name_to_dvm_data.at(name);
 }
 
 const DVMPlace& ProgramLoweringContext::insertStaticDataGlobal(
@@ -468,25 +468,7 @@ base::StrID ProgramLoweringContext::getTslNameInternal(CRef<tsl::TypeLayout> lay
 			}
 			CORE_UNREACHABLE();
 		}
-		variant_case(tsl::ClassTypeLayout, class_layout) {
-			if (class_layout.getSourceType().getType().getKind() != tsh::Kind::Tuple)
-				return class_layout.getMangledName();
-
-			// Tuple types are mangled by types alone. Mangler distinguishes type mutability and
-			// would provide two different mangled names for `(const i32, i32)` and `(i32, i32)`
-			// even though they have the same layouts. This would make them impossible to manipulate
-			// tuples which only differ in mutability, thus we create it manually.
-			// @note: Including the field count in the name is also important. If not for that `((a,
-			// b), c)`/`((a), b, c)`/`((a, b, c))` would all get the same name.
-			const usize num_fields      = class_layout.getNumSubLayouts();
-			std::string tuple_type_name = base::strConcat("tup", num_fields);
-			for (usize i{ 0 }; i < num_fields; i++) {
-				const base::StrID field_name
-					= getTslNameInternal(class_layout.getFieldLayoutOfLayoutIndex(i));
-				tuple_type_name = base::strConcat(tuple_type_name, "_", field_name);
-			}
-			return base::StrID(tuple_type_name);
-		}
+		variant_case(tsl::ClassTypeLayout, class_layout) { return class_layout.getMangledName(); }
 		variant_case(tsl::VariantTypeLayout, variant_layout) {
 			std::string variant_type_name = "vnt";
 			for (usize i{ 0 }; i < variant_layout.getNumAlternatives(); i++) {
@@ -642,7 +624,8 @@ vm::code::CodeCollection ProgramLoweringContext::produceCodeCollection() {
 		collection.global_data.push_back(global_name_to_dvm_data.at(global_name));
 
 	// Sorting types by their string identification to ensure deterministic output
-	collection.types = std::ranges::to<std::vector>(type_storage.dvm_types | std::views::values);
+	collection.types.reserve(type_storage.dvm_types.size());
+	for (const auto& [_, dvm_type]: type_storage.dvm_types) collection.types.push_back(dvm_type);
 	std::ranges::sort(
 		collection.types,
 		[](const vm::code::TypeOfData& lhs, const vm::code::TypeOfData& rhs) {

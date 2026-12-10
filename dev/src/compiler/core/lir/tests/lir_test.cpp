@@ -223,7 +223,7 @@ private:
 					ASSERT_EQUAL(
 						local.layout->getSourceType().getType(),
 						getIntegralType(
-							ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
+							ctx, 64, compiler::tsh::IntegralAbstractType::Signedness::Signed
 						)
 					);
 				}
@@ -487,7 +487,7 @@ private:
 								auto constant = instr.arguments[0].get<LIRConstant>();
 								auto num
 									= constant.value.get<compiler::numeric_value::NumericValue>();
-								if (num->get<i32>() == 999) found_complex_assignment = true;
+								if (num->get<i64>() == 999) found_complex_assignment = true;
 							}
 						}
 					}
@@ -518,13 +518,13 @@ private:
 			variant_match(local.layout->getVariant()) {
 				variant_case(compiler::tsl::StaticArrayTypeLayout, layout) {
 					if (name == "a") {
-						// i32[10] -> 10 * 32 = 320
-						ASSERT_EQUAL(layout.getSize(), Bits(320));
+						// i64[10] -> 10 * 64 = 640
+						ASSERT_EQUAL(layout.getSize(), Bits(640));
 						ASSERT_EQUAL(layout.getElementCount(), 10);
 					}
 					if (name == "b") {
-						// Point[2] -> 2 * (32+32) = 128
-						ASSERT_EQUAL(layout.getSize(), Bits(128));
+						// Point[2] -> 2 * (64+64) = 256
+						ASSERT_EQUAL(layout.getSize(), Bits(256));
 					}
 				}
 				variant_default {}
@@ -609,11 +609,15 @@ private:
 
 			check_meta_function("createBox", MK::CreateBox, 1);
 			check_meta_function("createRef", MK::CreateRef, 1);
-			check_meta_function("createConst", MK::CreateConst, 1);
 			check_meta_function("createPtr", MK::CreatePtr, 1);
 			check_meta_function("createCPtr", MK::CreateCPtr, 1);
 			check_meta_function("createManyPtr", MK::CreateManyPtr, 1);
 			check_meta_function("createSlice", MK::CreateSlice, 1);
+			check_meta_function("createRefMut", MK::CreateRefMut, 1);
+			check_meta_function("createPtrMut", MK::CreatePtrMut, 1);
+			check_meta_function("createCPtrMut", MK::CreateCPtrMut, 1);
+			check_meta_function("createManyPtrMut", MK::CreateManyPtrMut, 1);
+			check_meta_function("createSliceMut", MK::CreateSliceMut, 1);
 			check_meta_function("createOptional", MK::CreateOptional, 1);
 			check_meta_function("createVariant", MK::CreateVariant, 4);
 

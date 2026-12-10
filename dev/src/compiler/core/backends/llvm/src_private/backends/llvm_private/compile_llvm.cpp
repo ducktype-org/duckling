@@ -125,9 +125,10 @@ namespace compiler::backend_llvm {
 	 * @brief Compiles the module to an object file or assembly file.
 	 */
 	std::expected<void, std::string> compileModuleToObject(
-		const Ref<ModuleImpl>        module_impl,
-		const std::filesystem::path& output_file,
-		const CompilationOutputType  output_type
+		const Ref<ModuleImpl>                        module_impl,
+		const std::filesystem::path&                 output_file,
+		const CompilationOutputType                  output_type,
+		const base::Optional<std::filesystem::path>& llvm_opt_output
 	) {
 		const auto m              = module_impl->module.refMut();
 		const auto target_machine = module_impl->getTargetMachine().toOpt().value();
@@ -138,6 +139,13 @@ namespace compiler::backend_llvm {
 			target_machine,
 			global_state::getBackendOptions()->llvm_backend->llvm_optimization_level
 		);
+
+		if (llvm_opt_output.has_value()) {
+			// The dump is only for the user to read, so the object is compiled without it.
+			auto dumped = module_impl->dumpLLVMToFile(llvm_opt_output.value());
+			if (!dumped.has_value())
+				CORE_USER_LOG("Warning: could not write a debug dump: ", dumped.error(), "\n");
+		}
 
 		auto written = fs::FileManager::produceFileAtomically(
 			fs::FilePath(output_file),

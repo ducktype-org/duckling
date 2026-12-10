@@ -12,12 +12,14 @@
 #include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
-#include <frontend/pst_parser/source_position_locked.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
+#include <frontend/pst_parser/access/source_position_locked.hpp>
 #include <global_state/backend_options.hpp>
 #include <global_state/packages.hpp>
 #include <helios/queries/queries.hpp>
 #include <linker/link.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/types/expected_utils.hpp>
 
 #include <artifacts/artifacts.hpp>
@@ -26,16 +28,30 @@
 #include <query_framework/entry/with_context_do.hpp>
 #include <query_framework/external/api.hpp>
 #include <query_framework/internal/context_access.hpp>
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <query_framework/internal/query_graph/query_graph.hpp>
+#include <ser/ser.hpp>
 #include <string_id/string_id.hpp>
 #include <tester/tester.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <iostream>
+#include <span>
 
 namespace {
 	std::string package_name = "driver_test_package";
+
+	/**
+	 * @brief A graph out of the bytes the framework produced: `ser::read`, then the graph
+	 * rebuilt from what it read.
+	 */
+	query::internal::QueryGraph readGraph(std::span<const std::byte> bytes) {
+		auto reduced = ser::readOrPanicForce<query::internal::QueryGraph::ReducedGraphData>(bytes);
+		return query::internal::QueryGraph::fromReducedGraphData(std::move(reduced))
+		    .expect("A graph the framework wrote has to read back");
+	}
 }
 
 class DriverTest final: public tester::TestSuite {
@@ -123,13 +139,13 @@ private:
 			base::HashMap<query::internal::NodeID, std::vector<query::internal::NodeID>> parents;
 
 			for (const auto& node: graph.getAllNodes())
-				parents.emplace(node, std::vector<query::internal::NodeID>{});
+				parents.put(node, std::vector<query::internal::NodeID>{});
 
 			for (const auto& node: graph.getAllNodes()) {
 				for (const auto& child: graph.getDirectDependencies(node)) {
 					auto it = parents.find(child);
 					CORE_ASSERT(it != parents.end(), "Node not it the map, graph is inconsistent");
-					it->second.push_back(node);
+					it->value.push_back(node);
 				}
 			}
 
@@ -164,9 +180,8 @@ private:
 		);
 
 		// run the serialization before any compilation to see if it works on empty graph
-		auto serialized_empty_graph = query::external::optAndSerializeQueryGraph();
-		auto deserialized_empty_graph
-			= query::internal::QueryGraph::deserialize(serialized_empty_graph);
+		auto serialized_empty_graph   = query::external::optAndSerializeQueryGraph();
+		auto deserialized_empty_graph = readGraph(serialized_empty_graph);
 		assertTrue(
 			deserialized_empty_graph.getAllNodes().empty(), "Deserialized empty graph must be empty"
 		);
@@ -267,8 +282,7 @@ private:
 				  << " edges=" << edges_before_opt << '\n';
 
 		// Call optAndSerializeQueryGraph() and then deserialize to get opt_graph
-		auto opt_graph
-			= query::internal::QueryGraph::deserialize(query::external::optAndSerializeQueryGraph());
+		auto       opt_graph       = readGraph(query::external::optAndSerializeQueryGraph());
 		const auto nodes_after_opt = opt_graph.getAllNodes().size();
 		const auto edges_after_opt = count_edges(opt_graph);
 		std::cout << "[DriverTest] Graph after optimization: nodes=" << nodes_after_opt
@@ -397,8 +411,7 @@ private:
 		// ================================================================================
 		// CHECK 6: Re-running serialization/optimization must be idempotent
 		// ================================================================================
-		auto second_opt_graph
-			= query::internal::QueryGraph::deserialize(query::external::optAndSerializeQueryGraph());
+		auto second_opt_graph = readGraph(query::external::optAndSerializeQueryGraph());
 
 		auto compare_graphs = [&](const query::internal::QueryGraph& lhs_graph,
 		                          const query::internal::QueryGraph& rhs_graph,
@@ -580,8 +593,7 @@ private:
 		});
 
 		// Serialize current graph
-		auto original
-			= query::internal::QueryGraph::deserialize(query::external::optAndSerializeQueryGraph());
+		auto original = readGraph(query::external::optAndSerializeQueryGraph());
 
 		// Call the driver saveArtifacts implementation
 		driver::exit();
@@ -597,9 +609,8 @@ private:
 		auto blob      = query_col->blobArtifactAtMaybe(base::StrID("query_graph")).value();
 		auto view      = blob.getDataView();
 
-		// Deserialize the blob into a QueryGraph and compare with the in-memory graph
-		std::span<const byte> span(view.getBegin(), view.size());
-		auto                  reloaded = query::internal::QueryGraph::deserialize(span);
+		// Read the blob back into a QueryGraph and compare with the in-memory graph
+		auto reloaded = readGraph(std::span<const byte>(view.getBegin(), view.size()));
 
 		ASSERT_TRUE(original.compare(reloaded));
 		ASSERT_TRUE(reloaded.compare(original));
@@ -633,13 +644,14 @@ private:
 		auto root_id = package_info.getRootModule().illegalAccess().getID();
 
 		// Find submodule ID
-		auto root_ref   = frontend::getModuleRef(root_id);
-		auto submodules = root_ref->getSubmodules().illegalAccess();
-		auto get_ref    = [](frontend::AccessLocked<frontend::ModuleID> access) {
-            return compiler::frontend::GetModuleID_Functor::
-                getModRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
-                    access.illegalAccess().getID()
-                );
+		auto root_ref = frontend::getModuleRef(root_id);
+		auto submodules
+			= root_ref->as<frontend::StandardModuleTreeNode>()->getSubmodules().illegalAccess();
+		auto get_ref = [](frontend::AccessLocked<frontend::ModuleID> access) {
+			return compiler::frontend::GetModuleID_Functor::
+				getModRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
+					access.illegalAccess().getID()
+				);
 		};
 		auto get_submodule = [&](const std::vector<frontend::ModuleAccessLocked>& subs,
 		                         base::StrID name) -> frontend::ModuleAccessLocked {
@@ -827,21 +839,24 @@ private:
 		auto imports_complicated_id = root_id;
 
 		// Level 1: foo, bar
-		auto foo_subs = root_ref->getSubmodules().illegalAccess();
-		auto foo_id   = get_submodule(foo_subs, base::StrID("foo")).illegalAccess().getID();
-		auto bar_id   = get_submodule(foo_subs, base::StrID("bar")).illegalAccess().getID();
+		auto foo_subs
+			= root_ref->as<frontend::StandardModuleTreeNode>()->getSubmodules().illegalAccess();
+		auto foo_id = get_submodule(foo_subs, base::StrID("foo")).illegalAccess().getID();
+		auto bar_id = get_submodule(foo_subs, base::StrID("bar")).illegalAccess().getID();
 
 		// Level 2 under foo: A, B
-		auto foo_ref      = frontend::getModuleRef(foo_id);
-		auto foo_children = foo_ref->getSubmodules().illegalAccess();
-		auto a_id         = get_submodule(foo_children, base::StrID("A")).illegalAccess().getID();
-		auto b_id         = get_submodule(foo_children, base::StrID("B")).illegalAccess().getID();
+		auto foo_ref = frontend::getModuleRef(foo_id);
+		auto foo_children
+			= foo_ref->as<frontend::StandardModuleTreeNode>()->getSubmodules().illegalAccess();
+		auto a_id = get_submodule(foo_children, base::StrID("A")).illegalAccess().getID();
+		auto b_id = get_submodule(foo_children, base::StrID("B")).illegalAccess().getID();
 
 		// Level 2 under bar: C, D
-		auto bar_ref      = frontend::getModuleRef(bar_id);
-		auto bar_children = bar_ref->getSubmodules().illegalAccess();
-		auto c_id         = get_submodule(bar_children, base::StrID("C")).illegalAccess().getID();
-		auto d_id         = get_submodule(bar_children, base::StrID("D")).illegalAccess().getID();
+		auto bar_ref = frontend::getModuleRef(bar_id);
+		auto bar_children
+			= bar_ref->as<frontend::StandardModuleTreeNode>()->getSubmodules().illegalAccess();
+		auto c_id = get_submodule(bar_children, base::StrID("C")).illegalAccess().getID();
+		auto d_id = get_submodule(bar_children, base::StrID("D")).illegalAccess().getID();
 
 		// ================================================================================
 		// Get dependencies for each module

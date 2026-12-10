@@ -1,13 +1,15 @@
 class R {
-    a: i32 = 0;
-    R.destroy() = { var t: i32 = a; }
+	a: i64 = 0;
+	R.destroy() = {
+		var t: i64 = a;
+	}
 }
 
-fun eat(r: R) -> i32 = r.a;
+fun eat(r: R) -> i64 = r.a;
 
 fun maybeMove(c: i64) = {
-    var r: R;
-    if (c == 0) {
-        eat(move r);
-    }
+	var r: R;
+	if (c == 0) {
+		eat(move r);
+	}
 }

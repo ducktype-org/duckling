@@ -16,6 +16,10 @@ LLVM_INCLUDE_END()
 
 #include <base/pointers/box.hpp>
 
+#include <expected>
+#include <filesystem>
+#include <string>
+
 namespace compiler::backend_llvm {
 
 	/**
@@ -29,6 +33,15 @@ namespace compiler::backend_llvm {
 		explicit ModuleImpl(Box<llvm::Module> module);
 
 		~ModuleImpl() = default;
+
+		/**
+		 * @brief Writes the module's current LLVM IR as text to output_file, atomically (see
+		 * `fs::FileManager::writeFileAtomically`).
+		 * @return Nothing on success, or a message describing why the file could not be written.
+		 */
+		[[nodiscard]]
+		std::expected<void, std::string> dumpLLVMToFile(const std::filesystem::path& output_file
+		) const;
 
 		[[nodiscard]]
 		MRef<llvm::TargetMachine> getTargetMachine() const {

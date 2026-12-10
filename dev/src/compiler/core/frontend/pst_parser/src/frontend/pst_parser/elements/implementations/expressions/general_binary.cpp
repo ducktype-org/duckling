@@ -64,20 +64,35 @@ namespace pst::expr {
 		i64 fwd            = 0;
 		i64 reduced_length = length;
 		// Here this should include the prefix word operators in the future
-		PST_WHILE(fwd < length && state[fwd].isPrefixOperator()) { fwd++; }
+		PST_WHILE(fwd < length && isPrefixOperatorPart(state, fwd)) { fwd++; }
 		PST_WHILE(fwd < reduced_length && state[reduced_length - 1].isOperatorSymbol()) {
 			reduced_length--;
 		}
-		if (fwd == reduced_length) state.logInt(makeBox<OnlyPrefixError>(pos));
+		if (fwd == reduced_length && !isStandaloneKeywordOperator(state))
+			state.logInt(makeBox<OnlyPrefixError>(pos));
 
 		std::vector<i64> operators;
 		i64              next = 0;
 		PST_WHILE(fwd < reduced_length) {
 			next = skipAtom(state, fwd, reduced_length);
-			if (fwd == next)
-				state.logInt(
-					makeBox<tpc::NoIdentifierError>(state.getPosition(fwd), state[fwd].describe())
-				);
+			if (fwd == next) {
+				// E.g. `x * -1`: the operand after `*` starts with an operator. Only an operand at
+				// the start of the expression may have prefix operators, so this says to put it
+				// in parentheses.
+				const bool prefix_after_binary = not operators.empty()
+				                              && state[operators.back()].isOperatorSymbol()
+				                              && state[fwd].isPrefixOperator();
+				if (prefix_after_binary)
+					state.logInt(makeBox<PrefixAfterBinaryOperatorError>(
+						state.getPosition(fwd),
+						state[operators.back()].asBinaryOperator().value().str(),
+						state[fwd].asBinaryOperator().value().str()
+					));
+				else
+					state.logInt(makeBox<tpc::NoIdentifierError>(
+						state.getPosition(fwd), state[fwd].describe()
+					));
+			}
 			if (next < reduced_length - 1)  // Not a suffix operator or end of expression
 				operators.push_back(next);
 			fwd = std::min(next + 1, reduced_length);

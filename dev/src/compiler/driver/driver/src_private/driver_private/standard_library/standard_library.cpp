@@ -248,6 +248,10 @@ namespace compiler::driver {
 		return getStdLibArtifacts(".dbc").artifacts;
 	}
 
+	std::vector<artifacts::FileArtifact> getStdLibDebugInfoArtifacts() {
+		return getStdLibArtifacts(".di").artifacts;
+	}
+
 	std::vector<fs::FilePath> getStdLibDVMLinkingDependencies(
 		const options_types::StdLibOptions& standard_library_options
 	) {
@@ -264,7 +268,7 @@ namespace compiler::driver {
 	bool allStdlibArtifactsPresent() {
 		bool native = getStdLibArtifacts(".a").all_present;
 		bool dvm    = getStdLibArtifacts(".dbc").all_present;
-		bool di     = getStdLibArtifacts(".di.json").all_present;
+		bool di     = getStdLibArtifacts(".di").all_present;
 		return native && dvm && di;
 	}
 }

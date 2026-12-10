@@ -11,8 +11,9 @@
 #include "module_id.hpp"
 
 #include <frontend/packages/access.hpp>
-#include <frontend/pst_parser/parsed_pst.hpp>
+#include <frontend/pst_parser/pst/parsed_pst.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
@@ -51,17 +52,6 @@ namespace compiler::frontend {
 	 * \query_thread_safe
 	 */
 	DECLARE_QUERY(QueryIsReplModule, ModuleID, bool, ({ .uses_qresult = false }))
-
-	/**
-	 * @brief Query parent link in the REPL module chain (if any).
-	 *
-	 * Returns empty optional for non-REPL modules as well as for the first REPL module.
-	 *
-	 * \query_thread_safe
-	 */
-	DECLARE_QUERY(
-		QueryReplModuleParent, ModuleID, base::Optional<ModuleID>, ({ .uses_qresult = false })
-	)
 
 	/**
 	 * @brief Query main source file of a module.
@@ -152,13 +142,15 @@ namespace compiler::frontend {
 	);
 
 	/**
-	 * @brief Get the module by its absolute path, which includes the package name and the path of
-	 * submodules. It's used to lookup the language primitives.
+	 * @brief Get the module by its absolute path: the id of the package (not its name) and the
+	 * path of submodules. It's used to lookup the language primitives and the prelude.
+	 *
+	 * Registers a dependency on the package lookup side input.
 	 *
 	 * @warning Since this ignores the dependencies between modules, maybe it should never be used
 	 * in other cases than standard library packages.
 	 */
 	base::Optional<ModuleID> getModuleByAbsolutePath(
-		query::Context& ctx, base::StrID package_name, const std::vector<base::StrID>& path
+		query::Context& ctx, base::StrID package_id, const std::vector<base::StrID>& path
 	);
 }

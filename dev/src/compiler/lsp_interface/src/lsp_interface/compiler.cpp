@@ -15,17 +15,21 @@
 #include <frontend/module_tree/module_tree_modifier.hpp>
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/module_tree/source_file.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
 #include <frontend/packages/packages.hpp>
-#include <frontend/pst_parser/lang_parser_element.hpp>
-#include <frontend/pst_parser/source_position_locked.hpp>
+#include <frontend/pst_parser/access/source_position_locked.hpp>
+#include <frontend/pst_parser/base_element/lang_parser_element.hpp>
 #include <global_state/packages.hpp>
 #include <helios/queries/queries.hpp>
 #include <lsp_interface/compiler.hpp>
+#include <lsp_interface/diagnostics.hpp>
+#include <lsp_interface/hover.hpp>
+#include <lsp_interface/inlay_hints.hpp>
+#include <lsp_interface/positions.hpp>
 #include <mir/mir_lowering/mir_unit.hpp>
 
 #include <diagnostic/core/common_classes.hpp>
 #include <diagnostic/core/diagnostic_arguments_forward.hpp>
-#include <diagnostic/lsp_ui/lsp_ui.hpp>
 #include <diagnostic/message.hpp>
 #include <diagnostic/stable_position.hpp>
 #include <query_framework/context/context_fd.hpp>
@@ -39,6 +43,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -105,7 +110,8 @@ namespace duck_ls {
 				);
 			main_file->getPST()->getLogger()->collectDiagnostics(out);
 
-			for (const auto& submodule_id_locked: module->getSubmodules().illegalAccess())
+			for (const auto& submodule_id_locked:
+			     module->as<StandardModuleTreeNode>()->getSubmodules().illegalAccess())
 				collectErrorsFromModuleTree(
 					getModuleRef(submodule_id_locked.illegalAccess().getID()), out
 				);
@@ -120,7 +126,8 @@ namespace duck_ls {
 			if (main_file->getPST()->getLogger()->hasErrors()) return false;
 
 			bool all_submodules_parsed_successfully = true;
-			for (const auto& submodule_id_locked: module->getSubmodules().illegalAccess())
+			for (const auto& submodule_id_locked:
+			     module->as<StandardModuleTreeNode>()->getSubmodules().illegalAccess())
 				all_submodules_parsed_successfully &= isModuleTreeParsedSuccessfully(
 					getModuleRef(submodule_id_locked.illegalAccess().getID())
 				);
@@ -143,7 +150,7 @@ namespace duck_ls {
 		id << name << '_' << std::hex << std::setw(16) << std::setfill('0')
 		   << std::hash<std::string>{}(package_root.absolute().genericString());
 
-		return base::StrID(id.str());
+		return packages::sanitizePackageID(id.str());
 	}
 
 	Compiler::Compiler(
@@ -192,7 +199,7 @@ namespace duck_ls {
 	void Compiler::loadPackage(
 		const fs::FilePath& package_root, const packages::RawPackageInfo& raw_package_info
 	) {
-		auto module_id = ModuleTreeBuilder::create(
+		auto module_id = StandardModuleTreeBuilder::create(
 							 fs::File(package_root), raw_package_info.package_id, getResolver()
 		)
 		                     ->getModuleID();
@@ -234,7 +241,7 @@ namespace duck_ls {
 			std::erase(tracked_packages, module_ref->getModuleID());
 			raw_package_infos.erase(raw_package_it);
 
-			ModuleTreeModifier::removeModuleRecursive(module_ref);
+			StandardModuleTreeModifier::removeModuleRecursive(module_ref);
 		} else {
 			auto package_id = packageIdForRoot(*package_root);
 
@@ -272,8 +279,8 @@ namespace duck_ls {
 			);
 		collectInputsFor(current, previous_inputs);
 
-		ModuleTreeModifier::removeMainSourceFile(module);
-		ModuleTreeModifier::setMainSourceFile(module, replacement);
+		StandardModuleTreeModifier::removeMainSourceFile(module);
+		StandardModuleTreeModifier::setMainSourceFile(module, replacement);
 
 		std::vector<query::external::InputData> new_inputs;
 		collectInputsFor(replacement, new_inputs);
@@ -335,7 +342,7 @@ namespace duck_ls {
 
 		if (files->updateDocument(uri, version, changes).isBad()) return base::BAD;
 
-		ModuleTreeModifier::fileModified(file);
+		StandardModuleTreeModifier::fileModified(file);
 
 		std::vector<query::external::InputData> new_inputs;
 		collectInputsFor(file, new_inputs);
@@ -418,18 +425,13 @@ namespace duck_ls {
 				collected, updatePositionWithHashCodeLocation
 			);
 
-			dia::lsp::EvaluationContext ctx(
-				main_path.string(),
-				queried_file_opt.copyValueOr(main_path).genericString(),
-				[this](const std::string& path) { return files->uriFor(fs::FilePath(path)); }
-			);
+			EvaluationContext ctx(main_path, queried_file_opt.copyValueOr(main_path), files);
 
 			// The queried file always gets an entry, so that fixing its last error clears it.
 			published.emplace(ctx.resolve(ctx.queried_file), std::vector<lsp::Diagnostic>{});
 
 			for (const auto& diagnostic: collected) {
-				dia::lsp::LSPDiagnosticResult result
-					= dia::lsp::evaluateToLanguageServerMessage(diagnostic, ctx);
+				LSPDiagnosticResult result = evaluateToLanguageServerMessage(diagnostic, ctx);
 				published[result.uri].push_back(std::move(result.diagnostic));
 			}
 		}
@@ -443,6 +445,78 @@ namespace duck_ls {
 			session->pushDiagnostics(published_uri, diagnostics);
 
 		last_published_diagnostics = std::move(published);
+	}
+
+	base::Optional<base::Ref<SourceFile>> Compiler::openedSourceFile(const lsp::Uri& uri) {
+		if (!files->isOpened(uri)) return {};
+
+		auto cache_path = files->cachePathFor(uri);
+		if (cache_path.empty()) return {};
+
+		auto source_files = SourceFile::getSourceFilesFromPath(cache_path.value());
+		if (source_files.empty()) return {};
+		return source_files.back();
+	}
+
+	lsp::TextDocumentHoverResult Compiler::hover(const lsp::Uri& uri, const lsp::Position& position) {
+		auto source_file_opt = openedSourceFile(uri);
+		if (source_file_opt.empty()) return nullptr;
+		auto source_file = source_file_opt.value();
+
+		const auto content = source_file->getFileIllegalAccess().getContent();
+		if (!content.has_value()) {
+			std::cerr << "duck_ls: cannot read the buffer " << content.error() << "\n";
+			return nullptr;
+		}
+		auto offset = toCodePointOffset(content->view().stringView(), position);
+		if (offset.empty()) return nullptr;
+
+		auto hover = hoverAt(source_file, offset.value());
+		if (hover.empty()) return nullptr;
+
+		lsp::Hover result{
+			.contents = lsp::MarkupContent{
+				.kind  = lsp::MarkupKind::Markdown,
+				.value = std::move(hover.value().markdown),
+			},
+		};
+		if (hover.value().position.has_value())
+			result.range = toLspRange(hover.value().position.value());
+
+		return result;
+	}
+
+	lsp::TextDocumentInlayHintResult Compiler::inlayHints(
+		const lsp::Uri& uri, const lsp::Range& range
+	) {
+		auto source_file_opt = openedSourceFile(uri);
+		if (source_file_opt.empty()) return nullptr;
+		auto source_file = source_file_opt.value();
+
+		const auto content = source_file->getFileIllegalAccess().getContent();
+		if (!content.has_value()) {
+			std::cerr << "duck_ls: cannot read the buffer " << content.error() << "\n";
+			return nullptr;
+		}
+		const auto text = content->view().stringView();
+
+		auto first = toCodePointOffset(text, range.start);
+		if (first.empty()) return nullptr;
+		// An end past the last line means the range runs to the end of the file.
+		auto last
+			= toCodePointOffset(text, range.end).copyValueOr(std::numeric_limits<usize>::max());
+
+		std::vector<lsp::InlayHint> hints;
+		for (auto& hint: inlayHintsIn(source_file, first.value(), last)) {
+			const auto anchor_range = toLspRange(hint.anchor);
+			const bool type         = hint.kind == Hint::Kind::Type;
+			hints.push_back(lsp::InlayHint{
+				.position = type ? anchor_range.end : anchor_range.start,
+				.label    = std::move(hint.label),
+				.kind     = type ? lsp::InlayHintKind::Type : lsp::InlayHintKind::Parameter,
+			});
+		}
+		return hints;
 	}
 
 	bool Compiler::stdActive() const { return options.stdlib_options.stdActive(); }

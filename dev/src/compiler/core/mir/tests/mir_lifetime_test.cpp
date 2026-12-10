@@ -109,14 +109,14 @@ private:
 			.expectDestruct("b")
 			.expectScopeEnd("b")
 
-			.expectConstruct("c")
 			.expectScopeStart("c")
+			.expectConstruct("c")
 			.expectDestruct("c")
 			.expectScopeEnd("c")
 
-			.expectScopeStart("5.tmp")  // The if condition temporary
+			.expectScopeStart("3.tmp")  // The if condition temporary
 			.expectInstruction(compiler::mir::Operation::Branch)
-			.expectScopeEnd("5.tmp")
+			.expectScopeEnd("3.tmp")
 			.expectDestruct("a")
 			.expectInstruction(compiler::mir::Operation::ReturnValue)
 			.expectScopeEnd("a")
@@ -370,6 +370,10 @@ private:
 			.expectScopeStart("r")
 			.expectMove("v")
 			.expectConstruct("r")
+			.validate(match_out);
+		// The shared exit can be visited before the case binding by the checker's DFS traversal.
+		// Check its conditional destruction separately; the count below still requires exactly one.
+		LifetimeChecker{}
 			.expectInstruction(Operation::DestructIf)
 			.expectDestruct("r")
 			.expectScopeEnd("r")
@@ -378,7 +382,7 @@ private:
 			ASSERT_EQUAL_PRINT(
 				0, count_flag_on(match_out, compiler::mir::OperationFlag::Flag::Destruct, moved_from)
 			);
-		// The `i32` case binds a trivially destructible payload, so nothing is destroyed there.
+		// The `i64` case binds a trivially destructible payload, so nothing is destroyed there.
 		ASSERT_EQUAL_PRINT(
 			0, count_flag_on(match_out, compiler::mir::OperationFlag::Flag::Destruct, "n")
 		);
@@ -482,7 +486,7 @@ private:
 			// the entry block instead.
 			auto  param       = getMIRFunctionByName(module, "maybeMoveParam");
 			auto  param_flag  = conditionalDropOf(param, "a")->arguments.at(2).get<MIRPlace>();
-			auto& entry_block = *param->blocks.at(param->block_order.front());
+			auto& entry_block = param->blocks.at(param->block_order.front());
 			auto& first_instr = entry_block.instructions.at(0);
 
 			ASSERT_EQUAL(Operation::Assign, first_instr.operation);
@@ -523,15 +527,15 @@ private:
 
 		test_utils::checkLoweredModule(
 			R"(class Res {
-                   id: i32 = 0;
-                   Res.destroy() = { var t: i32 = id; }
+                   id: i64 = 0;
+                   Res.destroy() = { var t: i64 = id; }
                }
-               fun make(id: i32) -> Res = Res(id);
+               fun make(id: i64) -> Res = Res(id);
                fun lazyOr(c: bool) -> bool = { return c or make(1).id == 0; }
-               fun ternary(c: bool) -> i32 = { return if c then make(2).id else 0; }
-               fun matchExpr(v: i32 | f32) -> i32 = {
+               fun ternary(c: bool) -> i64 = { return if c then make(2).id else 0; }
+               fun matchExpr(v: i64 | f64) -> i64 = {
                    return match (v) {
-                       case x : i32 = make(3).id;
+                       case x : i64 = make(3).id;
                        case _ = 0;
                    };
                })",
@@ -604,8 +608,8 @@ private:
 		std::vector<const compiler::mir::Instruction*> instructions;
 		for (const auto& block_id: func->block_order) {
 			const auto& block = func->blocks.at(block_id);
-			for (const auto& instr: block->instructions) instructions.push_back(&instr);
-			instructions.push_back(&block->terminator);
+			for (const auto& instr: block.instructions) instructions.push_back(&instr);
+			instructions.push_back(&block.terminator);
 		}
 		return instructions;
 	}
@@ -979,8 +983,8 @@ private:
 		usize intermediate_blocks_count = 0;
 		for (const auto& block_id: func->block_order) {
 			const auto& block = func->blocks.at(block_id);
-			if (block->debug_name.has_value()
-			    && block->debug_name.value() == base::StrID("scope_end.destructors"))
+			if (block.debug_name.has_value()
+			    && block.debug_name.value() == base::StrID("scope_end.destructors"))
 				intermediate_blocks_count++;
 		}
 		return intermediate_blocks_count;

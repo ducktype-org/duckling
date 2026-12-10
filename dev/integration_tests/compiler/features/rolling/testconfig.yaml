@@ -17,6 +17,7 @@ SubDirs:
   - dynamic_arrays
   - optimisations
   - references
+  - mutability
   - boxes
   - variants
   - pointers
@@ -28,6 +29,9 @@ SubDirs:
   - macros
   - diagnostics
   - packages
+  - packages_incremental
   - custom_operators
+  - generated_comparisons
+  - bracket_operators
   - standard_library
   - conditional_compilation

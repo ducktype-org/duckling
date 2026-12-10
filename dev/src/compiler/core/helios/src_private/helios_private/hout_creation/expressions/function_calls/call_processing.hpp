@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include <frontend/pst_parser/elements/elements_list.hpp>
+#include <frontend/pst_parser/elements/common/elements_list.hpp>
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/hout.hpp>
 
@@ -70,6 +70,39 @@ namespace compiler::helios::code {
 		pst::Access<pst::LangElement> callee_element,
 		pst::Access<pst::expr::Call>  call_expr,
 		Box<Expr>                     self_arg
+	);
+
+	/**
+	 * @brief Looks up the bracket operator methods named @p name (`()` or `[]`) in the type of
+	 * @p self_arg. Only classes declare bracket operators, so for other types the result is empty.
+	 *
+	 * Logs an error if the operators exist, but none of them is visible from the call.
+	 *
+	 * @param self_arg The value the brackets are applied to, like `object` in `object[10]`.
+	 * @param call_expr The PST call expression, whose scope decides the visibility of the
+	 * operators.
+	 */
+	query::QResult<std::vector<SymID>> findBracketOperatorCandidates(
+		query::Context&              ctx,
+		CRef<Expr>                   self_arg,
+		base::StrID                  name,
+		pst::Access<pst::expr::Call> call_expr
+	);
+
+	/**
+	 * @brief Same as @p processMethodCall, but for a bracket operator method, like `object(10)` or
+	 * `object[10]`. The brackets themselves are the callee, and @p self_arg is the value they are
+	 * applied to.
+	 *
+	 * @param candidates The bracket operator methods, see @p findBracketOperatorCandidates.
+	 * @param call_expr The PST call expression, whose arguments are the arguments of the operator.
+	 * @param self_arg The processed value the brackets are applied to.
+	 */
+	query::QResult<Box<Expr>> processBracketOperatorCall(
+		query::Context&              ctx,
+		const std::vector<SymID>&    candidates,
+		pst::Access<pst::expr::Call> call_expr,
+		Box<Expr>                    self_arg
 	);
 
 	/**

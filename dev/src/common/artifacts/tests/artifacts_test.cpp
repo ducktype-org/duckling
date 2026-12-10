@@ -8,14 +8,17 @@
 
 #include <artifacts/artifacts.hpp>
 #include <artifacts/build_id.hpp>
+#include <artifacts/typed_data.hpp>
 #include <tester/tester.hpp>
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 constexpr int VALUE = 42;
 
@@ -54,6 +57,7 @@ public:
 		TESTER_ADD_TEST(flushIntoRemovedFolderIsReported);
 		TESTER_ADD_TEST(staleTempFilesAreRemoved);
 		TESTER_ADD_TEST(listEntriesOutsideTheCacheAreIgnored);
+		TESTER_ADD_TEST(damagedBlobReadsAsEmpty);
 	}
 
 private:
@@ -79,12 +83,12 @@ private:
 
 			// Create a simple blob artifact
 			auto blob0 = collection.blobArtifactAtOrNew(b0);
-			blob0.setData<decltype(VALUE)>(VALUE);
-			ASSERT_TRUE(blob0.getData<decltype(VALUE)>() == VALUE);
+			artifacts::setData<decltype(VALUE)>(blob0, VALUE);
+			ASSERT_TRUE(artifacts::getData<decltype(VALUE)>(blob0).value() == VALUE);
 
 			// Save struct
 			auto blob1 = collection.blobArtifactAtOrNew(b1);
-			blob1.setData(simple_struct);
+			artifacts::setData(blob1, simple_struct);
 
 			// Create a file artifact
 			auto          file0 = collection.fileArtifactAtOrNew(f0);
@@ -94,7 +98,7 @@ private:
 
 			auto sub_collection = collection.subCollectionAtOrNew(s0);
 			auto sub_blob0      = sub_collection->blobArtifactAtOrNew(b0);
-			sub_blob0.setData(VALUE + 1);
+			artifacts::setData(sub_blob0, VALUE + 1);
 
 			// Flush the collection before removing the object to save the blobs.
 			collection.flush();
@@ -103,9 +107,15 @@ private:
 			// Restore a collection
 			artifacts::ArtifactCollection collection(root);
 
-			ASSERT_TRUE(collection.blobArtifactAtOrNew(b0).getData<decltype(VALUE)>() == VALUE);
+			ASSERT_TRUE(
+				artifacts::getData<decltype(VALUE)>(collection.blobArtifactAtOrNew(b0)).value()
+				== VALUE
+			);
 
-			ASSERT_TRUE(collection.blobArtifactAtOrNew(b1).getData<SimpleStruct>() == simple_struct);
+			ASSERT_TRUE(
+				artifacts::getData<SimpleStruct>(collection.blobArtifactAtOrNew(b1)).value()
+				== simple_struct
+			);
 
 			auto          file0 = collection.fileArtifactAtMaybe(f0).value();
 			std::ifstream file(file0.path.getPath());
@@ -116,9 +126,38 @@ private:
 
 			auto sub = collection.subCollectionAtMaybe(s0).value();
 			ASSERT_TRUE(
-				sub->blobArtifactAtMaybe(b0).value().getData<decltype(VALUE)>() == VALUE + 1
+				artifacts::getData<decltype(VALUE)>(sub->blobArtifactAtMaybe(b0).value()).value()
+				== VALUE + 1
 			);
 		}
+	}
+
+	void damagedBlobReadsAsEmpty() {
+		std::filesystem::path root
+			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		          .getFilePath()
+		          .getPath();
+
+		artifacts::ArtifactCollection collection(root);
+
+		// A blob holding a real SimpleStruct still reads back.
+		const SimpleStruct simple_struct{ .x = 10.5, .z = 50 };
+		auto               good = collection.blobArtifactAtOrNew(base::StrID("good"));
+		artifacts::setData(good, simple_struct);
+		ASSERT_TRUE(artifacts::getData<SimpleStruct>(good).value() == simple_struct);
+
+		// The same bytes, cut in half.
+		const auto        view = good.getDataView();
+		std::vector<byte> truncated(view.getBegin(), view.getBegin() + (view.size() / 2));
+		auto              cut = collection.blobArtifactAtOrNew(base::StrID("cut"));
+		cut.setData(truncated.data(), truncated.size());
+		ASSERT_TRUE(artifacts::getData<SimpleStruct>(cut).empty());
+
+		// A blob far too small to be a SimpleStruct at all.
+		const std::array<byte, 2> stub{ byte{ 0xAB }, byte{ 0xCD } };
+		auto                      tiny = collection.blobArtifactAtOrNew(base::StrID("tiny"));
+		tiny.setData(stub.data(), stub.size());
+		ASSERT_TRUE(artifacts::getData<SimpleStruct>(tiny).empty());
 	}
 
 	static void writeFile(const std::filesystem::path& path, std::string_view content) {
@@ -148,10 +187,12 @@ private:
 	 */
 	static void buildCache(const std::filesystem::path& root) {
 		artifacts::ArtifactCollection collection(root);
-		collection.blobArtifactAtOrNew(base::StrID("b0")).setData(VALUE);
+		auto                          blob = collection.blobArtifactAtOrNew(base::StrID("b0"));
+		artifacts::setData(blob, VALUE);
 		writeFile(collection.fileArtifactAtOrNew(base::StrID("f0")).path.getPath(), "f0");
-		auto sub = collection.subCollectionAtOrNew(base::StrID("s0"));
-		sub->blobArtifactAtOrNew(base::StrID("b0")).setData(VALUE + 1);
+		auto sub      = collection.subCollectionAtOrNew(base::StrID("s0"));
+		auto sub_blob = sub->blobArtifactAtOrNew(base::StrID("b0"));
+		artifacts::setData(sub_blob, VALUE + 1);
 		writeFile(sub->fileArtifactAtOrNew(base::StrID("f1")).path.getPath(), "f1");
 		collection.flush();
 	}
@@ -257,7 +298,8 @@ private:
 			artifacts::ArtifactCollection collection(root);
 			assertOwnedArtifactsRemoved(root, collection);
 			assertUserFilesKept(root);
-			collection.blobArtifactAtOrNew(base::StrID("b0")).setData(VALUE);
+			auto blob = collection.blobArtifactAtOrNew(base::StrID("b0"));
+			artifacts::setData(blob, VALUE);
 			collection.flush();
 		}
 		// The build id went with the corrupted cache and has to be written back; otherwise the
@@ -265,7 +307,10 @@ private:
 		ASSERT_TRUE(hasCurrentBuildId(root));
 		artifacts::ArtifactCollection collection(root);
 		ASSERT_TRUE(
-			collection.blobArtifactAtMaybe(base::StrID("b0")).value().getData<decltype(VALUE)>()
+			artifacts::getData<decltype(VALUE)>(
+				collection.blobArtifactAtMaybe(base::StrID("b0")).value()
+			)
+				.value()
 			== VALUE
 		);
 	}
@@ -739,7 +784,8 @@ private:
 		          .getFilePath()
 		          .getPath();
 		artifacts::ArtifactCollection collection(root);
-		collection.blobArtifactAtOrNew(base::StrID("b0")).setData(VALUE);
+		auto                          blob = collection.blobArtifactAtOrNew(base::StrID("b0"));
+		artifacts::setData(blob, VALUE);
 		std::filesystem::remove_all(root);
 
 		collection.flush();
