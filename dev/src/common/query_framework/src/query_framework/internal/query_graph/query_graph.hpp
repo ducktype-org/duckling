@@ -228,17 +228,24 @@ namespace query::internal {
 		 * @brief Rewrites the dependencies of the query cycle @p cycle into a star, so the graph
 		 * stays acyclic.
 		 *
-		 * The smallest node of the cycle, the center, gets every dependency of the cycle that is
-		 * not on the cycle, and every other node of the cycle gets the center as its only
-		 * dependency. Every node of the cycle can then still reach exactly the nodes outside of the
-		 * cycle it could reach before, so it gets the same color in the red-green sweep, and the
-		 * edges from outside into the cycle are kept. Calling it again for the same cycle changes
-		 * nothing.
+		 * A new node, the center of the cycle, gets every dependency of the cycle that is not on
+		 * the cycle, and every node of the cycle gets the center as its only dependency. Every node
+		 * of the cycle can then still reach exactly the nodes outside of the cycle it could reach
+		 * before, so it gets the same color in the red-green sweep, and the edges from outside into
+		 * the cycle are kept. The center is not a query: see isCycleCenter(). Calling it again for
+		 * the same cycle changes nothing.
 		 *
-		 * @param cycle All nodes of the cycle. Each of them has to be in the graph, and no
-		 * dependency may be added to them during the call.
+		 * @param cycle All nodes of the cycle, in its order: each node depends on the next one and
+		 * the last one on the first one, or the cycle is already a star. Each of them has to be in
+		 * the graph, and no dependency may be added to them during the call.
 		 */
 		void collapseCycle(std::span<const NodeID> cycle);
+
+		/**
+		 * @brief Whether @p node is the center of a query cycle made by collapseCycle(). Such a
+		 * node is not a query: it has no task, no cache and no result, only dependencies.
+		 */
+		[[nodiscard]] static bool isCycleCenter(const NodeID& node);
 
 		/**
 		 * Returns all dependencies of a @p node_id.

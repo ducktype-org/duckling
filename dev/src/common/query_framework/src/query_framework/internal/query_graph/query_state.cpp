@@ -7,6 +7,8 @@
 #include "query_state.hpp"
 
 #include <concurrent/base/locks/assert_lock.hpp>
+#include <concurrent/base/locks/atomic_flag_spinlock.hpp>
+#include <concurrent/base/locks/with_lock.hpp>
 #include <time_stats/time_stats.hpp>
 
 #include <base/collections/hashmap.hpp>
@@ -157,9 +159,10 @@ namespace query::internal {
 		if (!query::enable_query_graph) return;
 
 		// Two workers may detect the same cycle at the same time; the second rewrite then changes
-		// nothing, but the two must not interleave.
-		static std::mutex collapse_cycle_mutex;
-		std::scoped_lock  lock(collapse_cycle_mutex);
+		// nothing, but the two must not interleave. Cycles are rare and the rewrite is short, so
+		// a spinlock is enough.
+		static concurrent::AtomicFlagSpinlock collapse_cycle_lock;
+		concurrent::WithLock                  lock(&collapse_cycle_lock);
 
 		query_graph.collapseCycle(cycle);
 	}

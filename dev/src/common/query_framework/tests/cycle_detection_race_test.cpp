@@ -24,10 +24,8 @@
 #include <query_framework/utils/simple_keys.hpp>
 #include <tester/tester.hpp>
 
-#include <algorithm>
 #include <array>
 #include <barrier>
-#include <functional>
 #include <vector>
 
 std::atomic<u64> current_cycle_id{ 0 };
@@ -161,29 +159,34 @@ private:
 	}
 
 	/**
-	 * @brief However many workers detected the cycle, it ends up as one star: the smallest node
-	 * has no dependencies (the cycle has none outside of it) and the other two depend only on it.
+	 * @brief However many workers detected the cycle, it ends up as one star: every node of it
+	 * depends only on one cycle center, which has no dependencies (the cycle has none outside of
+	 * it).
 	 */
 	void assertCycleIsAStar(u64 cycle_id) {
 		using query::internal::NodeID;
+		using query::internal::QueryGraph;
 		const std::array<NodeID, 3> members{
 			query::internal::makeNodeID<Cycle1>(query::U64Key{ cycle_id }),
 			query::internal::makeNodeID<Cycle2>(query::U64Key{ cycle_id }),
 			query::internal::makeNodeID<Cycle3>(query::U64Key{ cycle_id }),
 		};
-		const NodeID center = *std::ranges::min_element(members, std::less<>{});
 
-		const auto& graph = query::internal::ContextAccess::getState()->getGraph();
-		for (const auto& member: members) {
-			const auto& deps = graph.getDirectDependencies(member);
-			if (member == center)
-				assertTrue(deps.empty(), "The center of the cycle should have no dependencies");
-			else
-				assertTrue(
-					deps == std::vector<NodeID>{ center },
-					"A node of the cycle should depend only on its center"
-				);
-		}
+		const auto& graph      = query::internal::ContextAccess::getState()->getGraph();
+		const auto  first_deps = graph.getDirectDependencies(members.front());
+		assertTrue(
+			first_deps.size() == 1 && QueryGraph::isCycleCenter(first_deps.front()),
+			"A node of the cycle should depend only on a cycle center"
+		);
+		for (const auto& member: members)
+			assertTrue(
+				graph.getDirectDependencies(member) == first_deps,
+				"All nodes of the cycle should depend on the same center"
+			);
+		assertTrue(
+			graph.getDirectDependencies(first_deps.front()).empty(),
+			"The center of the cycle should have no dependencies"
+		);
 	}
 
 	void cycleDetectionTest() {

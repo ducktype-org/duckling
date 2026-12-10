@@ -150,7 +150,7 @@ namespace query::internal {
 		 * @brief Rewrites the dependencies of a detected query cycle into a star, see
 		 * QueryGraph::collapseCycle(). Thread safe; calling it again for the same cycle changes
 		 * nothing, so every worker that detects the cycle can call it.
-		 * @param cycle All nodes of the cycle, at the moment of its detection.
+		 * @param cycle All nodes of the cycle, in its order, as ActiveGraph::cycleCheck() found it.
 		 */
 		void collapseCycle(std::span<const NodeID> cycle);
 

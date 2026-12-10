@@ -33,7 +33,8 @@ namespace query {
 			Input,
 			Dummy  //> Query with that type should never be called or implemented. This is used in
 			       // incremental compilation when inserting dummy nodes to current graph from
-			       // previous graph.
+			       // previous graph, and for the centers of query cycles (see
+			       // QueryGraph::collapseCycle).
 		};
 
 		/**

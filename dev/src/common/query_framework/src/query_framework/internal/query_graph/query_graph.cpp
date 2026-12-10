@@ -9,16 +9,19 @@
 #include "node_id.hpp"
 
 #include <base/collections/hashmap.hpp>
+#include <base/config/build_type.hpp>
 #include <base/pointers/box.hpp>
 #include <base/pointers/ref.hpp>
 #include <base/types/bit256.hpp>
 #include <base/types/ints.hpp>  // IWYU pragma: export
 
+#include <query_framework/internal/query_data/query_data.hpp>
+#include <query_framework/internal/query_data/query_id.hpp>
 #include <query_framework/module_flags/module_flags.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
-#include <functional>
 #include <iomanip>
 #include <ostream>
 #include <queue>
@@ -26,7 +29,6 @@
 #include <set>
 #include <span>
 #include <unordered_set>
-#include <utility>
 #include <vector>
 
 namespace query::internal {
@@ -57,46 +59,93 @@ namespace query::internal {
 		children->push_back(to);
 	}
 
+	namespace {
+		/**
+		 * @brief Query id of every cycle center. It is registered before main, like the ids of the
+		 * queries, so they do not depend on whether a cycle was found.
+		 */
+		const QueryID CYCLE_CENTER_QUERY_ID = registerQuery(QueryData(
+			QueryKind::Dummy,
+			"Query cycle center",
+			{ .used_hashes = UsedHashes::UnstableHash, .preserve_in_graph = false },
+			{}
+		));
+
+		/** @brief Key of the next cycle center, so every center is its own node. */
+		std::atomic<u64> next_cycle_center_key = 0;
+	}
+
+	bool QueryGraph::isCycleCenter(const NodeID& node) {
+		return node.q_id == CYCLE_CENTER_QUERY_ID;
+	}
+
 	void QueryGraph::collapseCycle(std::span<const NodeID> cycle) {
 		CORE_ASSERT(!cycle.empty(), "A query cycle has at least one node");
 
-		const NodeID                     center = *std::ranges::min_element(cycle, std::less<>{});
+		const auto deps_of = [this](const NodeID& node) {
+			auto children_data = node_deps->atMaybe(node);
+			CORE_ASSERT(children_data.has_value(), "A node of a query cycle is not in the graph");
+			return std::vector<NodeID>(*children_data.value()->getHolder());
+		};
+
+		// Another worker that detected the same cycle may have made it a star already.
+		const std::vector<NodeID> first_deps = deps_of(cycle.front());
+		if (first_deps.size() == 1 && isCycleCenter(first_deps.front())) {
+			IF_BUILD_TYPE_DEV({
+				for (const auto& member: cycle)
+					CORE_ASSERT(
+						deps_of(member) == first_deps,
+						"A query cycle is neither a cycle nor a star: its nodes depend on "
+						"different centers"
+					);
+			})
+			return;
+		}
+
 		const std::unordered_set<NodeID> members(cycle.begin(), cycle.end());
-		const bool                       track_reverse_graph = getTrackReverseGraph();
+		CORE_ASSERT(members.size() == cycle.size(), "A node is twice on a query cycle");
 
 		// First only read: the current dependencies of every node of the cycle, and the
 		// dependencies of the whole cycle that are not on it, without duplicates.
-		std::vector<std::pair<NodeID, std::vector<NodeID>>> old_deps_of_members;
-		std::vector<NodeID>                                 external_deps;
-		std::unordered_set<NodeID>                          seen_external_deps;
+		std::vector<std::vector<NodeID>> old_deps_of_members;
+		std::vector<NodeID>              external_deps;
+		std::unordered_set<NodeID>       seen_external_deps;
+		old_deps_of_members.reserve(cycle.size());
 
-		for (const auto& member: members) {
-			auto children_data = node_deps->atMaybe(member);
-			CORE_ASSERT(children_data.has_value(), "A node of a query cycle is not in the graph");
+		for (usize i = 0; i < cycle.size(); ++i) {
+			std::vector<NodeID> deps = deps_of(cycle[i]);
+			CORE_ASSERT(
+				std::ranges::contains(deps, cycle[(i + 1) % cycle.size()]),
+				"A query cycle is neither a cycle nor a star: a node of it does not depend on the "
+				"next one"
+			);
 
-			auto children = children_data.value()->getHolder();
-			for (const auto& dep: *children)
+			for (const auto& dep: deps)
 				if (!members.contains(dep) && seen_external_deps.insert(dep).second)
 					external_deps.push_back(dep);
-			old_deps_of_members.emplace_back(member, *children);
+			old_deps_of_members.push_back(std::move(deps));
 		}
 
-		// Then write every list once: the center gets the external dependencies, every other
-		// node of the cycle gets the center.
-		for (const auto& member: members) {
-			auto children = node_deps->atMaybe(member).value()->getHolder();
-			if (member == center)
-				*children = external_deps;
-			else
-				*children = std::vector<NodeID>{ center };
-		}
+		// Then write: the center gets the external dependencies, every node of the cycle gets the
+		// center.
+		const NodeID center(
+			CYCLE_CENTER_QUERY_ID,
+			KeyHash{ .val
+		             = base::Bit256(next_cycle_center_key.fetch_add(1, std::memory_order_relaxed)) }
+		);
+		const auto center_entry = node_deps->maybePut(center, std::vector<NodeID>(external_deps));
+		CORE_ASSERT(center_entry != nullptr, "A query cycle center is already in the graph");
 
-		if (!track_reverse_graph) return;
+		for (const auto& member: cycle)
+			*node_deps->atMaybe(member).value()->getHolder() = std::vector<NodeID>{ center };
+
+		if (!getTrackReverseGraph()) return;
 
 		// The reverse graph follows the same edges: the old edges of the cycle are removed and the
 		// new ones added.
-		for (const auto& [member, old_deps]: old_deps_of_members) {
-			for (const auto& dep: old_deps) {
+		for (usize i = 0; i < cycle.size(); ++i) {
+			const NodeID& member = cycle[i];
+			for (const auto& dep: old_deps_of_members[i]) {
 				node_reverse_deps->maybeCallOn(dep, [&member](Ref<std::vector<NodeID>> parents) {
 					std::erase(*parents, member);
 				});
@@ -110,8 +159,7 @@ namespace query::internal {
 				[from](Ref<std::vector<NodeID>> parents) { parents->push_back(from); }
 			);
 		};
-		for (const auto& member: members)
-			if (member != center) add_reverse_edge(member, center);
+		for (const auto& member: cycle) add_reverse_edge(member, center);
 		for (const auto& dep: external_deps) add_reverse_edge(center, dep);
 	}
 

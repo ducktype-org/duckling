@@ -6,13 +6,15 @@
 
 /**
  * @file query_cycle_graph_test.cpp
- * Tests of how a query cycle is kept in the query graph: the cycle is rewritten into a star, so the
- * graph stays acyclic while every node of the cycle keeps the dependencies of the whole cycle.
+ * Tests of how a query cycle is kept in the query graph: the cycle is rewritten into a star around
+ * a new center node, so the graph stays acyclic while every node of the cycle keeps the
+ * dependencies of the whole cycle.
  *
  * The query state is global and the previous graph can be set only once, so every test uses its
  * own keys and the test that saves and reloads the graph runs last.
  */
 
+#include <base/except/exceptions.hpp>
 #include <base/types/ints.hpp>
 
 #include <query_framework/entry/query_entry_point.hpp>
@@ -35,6 +37,7 @@
 #include <vector>
 
 using query::internal::NodeID;
+using query::internal::QueryGraph;
 
 // Inputs the cycles depend on, so a cycle can be invalidated or turned red.
 DECLARE_QUERY_SIDE_INPUT(CycleInput, query::U64Key);
@@ -177,13 +180,6 @@ namespace {
 		return nodes;
 	}
 
-	/** @brief Direct dependencies of @p node in the current graph, sorted. */
-	std::vector<NodeID> depsOf(NodeID node) {
-		return sorted(
-			query::internal::ContextAccess::getState()->getGraph().getDirectDependencies(node)
-		);
-	}
-
 	bool contains(const std::vector<NodeID>& nodes, NodeID node) {
 		return std::ranges::find(nodes, node) != nodes.end();
 	}
@@ -202,7 +198,9 @@ public:
 		query::setTrackReverseGraph(true);
 		TESTER_ADD_TEST(twoCycleIsAStar);
 		TESTER_ADD_TEST(threeCycleIsAStar);
-		TESTER_ADD_TEST(selfCycleHasNoSelfEdge);
+		TESTER_ADD_TEST(selfCycleIsAStar);
+		TESTER_ADD_TEST(collapsingAStarAgainChangesNothing);
+		TESTER_ADD_TEST(collapsingWhatIsNotACyclePanics);
 		TESTER_ADD_TEST(dependentsReachTheWholeCycle);
 		TESTER_ADD_TEST(invalidationRemovesTheWholeCycle);
 		// Sets the previous graph, which can be done only once, so it has to be the last test.
@@ -211,16 +209,29 @@ public:
 
 private:
 	/**
-	 * @brief Checks that the cycle @p members is a star: the smallest node depends on
-	 * @p external_deps and every other node depends only on it.
+	 * @brief Checks that the cycle @p members of @p graph is a star: every node of it depends only
+	 * on one cycle center, and the center depends on @p external_deps.
 	 */
+	void assertStar(
+		const QueryGraph&          graph,
+		const std::vector<NodeID>& members,
+		const std::vector<NodeID>& external_deps
+	) {
+		const auto deps_of = [&graph](NodeID graph_node) {
+			return sorted(graph.getDirectDependencies(graph_node));
+		};
+
+		const auto first_deps = deps_of(members.front());
+		ASSERT_TRUE(first_deps.size() == 1);
+		const NodeID center = first_deps.front();
+		ASSERT_TRUE(QueryGraph::isCycleCenter(center));
+
+		for (const auto& member: members) ASSERT_TRUE(deps_of(member) == first_deps);
+		ASSERT_TRUE(deps_of(center) == sorted(external_deps));
+	}
+
 	void assertStar(const std::vector<NodeID>& members, const std::vector<NodeID>& external_deps) {
-		const NodeID center = *std::ranges::min_element(members, std::less<>{});
-		ASSERT_TRUE(depsOf(center) == sorted(external_deps));
-		for (const auto& member: members) {
-			if (member == center) continue;
-			ASSERT_TRUE(depsOf(member) == std::vector<NodeID>{ center });
-		}
+		assertStar(query::internal::ContextAccess::getState()->getGraph(), members, external_deps);
 	}
 
 	void twoCycleIsAStar() {
@@ -243,13 +254,73 @@ private:
 		);
 	}
 
-	void selfCycleHasNoSelfEdge() {
+	void selfCycleIsAStar() {
 		constexpr u64 KEY = 3;
 		ASSERT_TRUE(query::entryPoint<SelfCycle>({ KEY }).hasFailed());
 
-		ASSERT_TRUE(
-			depsOf(node<SelfCycle>(KEY)) == std::vector<NodeID>{ input(KEY + SELF_CYCLE_INPUT) }
+		assertStar({ node<SelfCycle>(KEY) }, { input(KEY + SELF_CYCLE_INPUT) });
+	}
+
+	/**
+	 * @brief A graph where A -> B, A -> In, B -> A and B -> In, read from its reduced form, so
+	 * collapseCycle() can be called on it directly.
+	 */
+	static QueryGraph twoCycleGraph(NodeID a, NodeID b, NodeID in) {
+		auto graph = QueryGraph::fromReducedGraphData({
+			.nodes     = { a, b, in },
+			.adjacency = { { 1, 2 }, { 0, 2 }, {} },
+		});
+		return std::move(graph).value();
+	}
+
+	/**
+	 * @brief Every worker that detects a cycle collapses it, each starting from its own node; the
+	 * second time the cycle is already a star and nothing changes.
+	 */
+	void collapsingAStarAgainChangesNothing() {
+		constexpr u64 KEY = 8;
+		const NodeID  a   = node<TwoCycleA>(KEY);
+		const NodeID  b   = node<TwoCycleB>(KEY);
+		const NodeID  in  = input(KEY);
+
+		auto graph = twoCycleGraph(a, b, in);
+		graph.collapseCycle(std::vector<NodeID>{ a, b });
+		assertStar(graph, { a, b }, { in });
+
+		const auto center = graph.getDirectDependencies(a).front();
+		graph.collapseCycle(std::vector<NodeID>{ b, a });
+		assertStar(graph, { a, b }, { in });
+		ASSERT_TRUE(graph.getDirectDependencies(a).front() == center);
+		ASSERT_TRUE(graph.getAllNodes().size() == 4);
+	}
+
+	/**
+	 * @brief Nodes that are neither a cycle nor a star are not collapsed.
+	 */
+	void collapsingWhatIsNotACyclePanics() {
+#if defined(BUILD_TYPE_DEV)
+		constexpr u64 KEY = 9;
+		const NodeID  a   = node<TwoCycleA>(KEY);
+		const NodeID  b   = node<TwoCycleB>(KEY);
+		const NodeID  in  = input(KEY);
+
+		// A -> B, B -> A, but A, In, B is not the order of the cycle.
+		auto graph = twoCycleGraph(a, b, in);
+		assertThrows<base::Panic>(
+			[&]() { graph.collapseCycle(std::vector<NodeID>{ a, in, b }); },
+			"A list of nodes that is not a cycle was collapsed."
 		);
+
+		// Only A -> In and B -> A: there is no cycle at all.
+		auto acyclic = QueryGraph::fromReducedGraphData({
+			.nodes     = { a, b, in },
+			.adjacency = { { 2 }, { 0 }, {} },
+		});
+		assertThrows<base::Panic>(
+			[&]() { acyclic.value().collapseCycle(std::vector<NodeID>{ a, b }); },
+			"Nodes that do not form a cycle were collapsed."
+		);
+#endif
 	}
 
 	/**

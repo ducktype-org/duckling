@@ -184,6 +184,10 @@ namespace query::external {
 
 		// Step 3: Erase values of the invalidated nodes from their cache
 		for (const auto& node: nodes_to_invalidate.dependents_recursive) {
+			// A dummy node (a cycle center, or a node of the previous graph) is not a query: it has
+			// no task, cache, metadata or diagnostics.
+			if (node.q_id.getData().kind == internal::QueryKind::Dummy) continue;
+
 			if (not node.q_id.getData().isInputQuery()) {
 				internal::ContextAccess::getState()->getTaskPool()->invalidateTask(node);
 				// Disk-cached queries also leave an on-disk artifact; remove it too so invalidated
