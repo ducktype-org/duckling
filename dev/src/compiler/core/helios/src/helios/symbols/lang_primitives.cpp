@@ -266,50 +266,47 @@ namespace compiler::helios {
 			    ->valueOrThrow()
 			    .leaves();
 		}
-
-		/**
-		 * @brief Resolves a language primitive to its single symbol, logging an error and failing
-		 * when it is missing or ambiguous.
-		 */
-		query::QResult<SymID> lookupPrimitiveThrow(query::Context& ctx, LanguagePrimitive primitive) {
-			const auto leaves = lookupPrimitiveSymbols(ctx, primitive);
-			if (leaves.empty()) {
-				ctx.log<dia::PlaceholderError>(
-					base::strConcat("Can't find symbol for language primitive '", primitive, "'")
-				);
-				return query::Failed();
-			}
-			if (leaves.size() > 1) {
-				ctx.log<dia::PlaceholderError>(base::strConcat(
-					"Found multiple primitives with the symbol name '", primitive, "'"
-				));
-				return query::Failed();
-			}
-			return leaves.back();
-		}
 	}
 
 	bool isLanguagePrimitivePresent(query::Context& ctx, LanguagePrimitive primitive) {
 		return not lookupPrimitiveSymbols(ctx, primitive).empty();
 	}
 
-	struct IMPLEMENT_QUERY(QueryLanguagePrimitiveSymID, query::QResult<SymID>) {
+	struct IMPLEMENT_QUERY(QueryLanguagePrimitiveSymIDs, query::QResult<std::vector<SymID>>) {
 		static auto provide(query::Context& ctx, QKey key) -> PResult {
-			return lookupPrimitiveThrow(ctx, key.primitive);
+			auto symbols = lookupPrimitiveSymbols(ctx, key.primitive);
+			if (symbols.empty()) {
+				ctx.log<dia::PlaceholderError>(base::strConcat(
+					"Can't find symbol for language primitive '", key.primitive, "'"
+				));
+				return query::Failed();
+			}
+			return symbols;
 		}
 
 		QUERY_AUTO_CACHE_CREF
 	};
 
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLanguagePrimitiveSymID);
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLanguagePrimitiveSymIDs);
+
+	SymID getLanguagePrimitiveSymID(query::Context& ctx, LanguagePrimitive primitive) {
+		const auto& symbols
+			= ctx.query<QueryLanguagePrimitiveSymIDs>({ primitive })->valueOrThrow();
+		if (symbols.size() > 1) {
+			ctx.log<dia::PlaceholderError>(
+				base::strConcat("Found multiple primitives with the symbol name '", primitive, "'")
+			);
+			query::throwFailed();
+		}
+		return symbols.front();
+	}
 
 	SymID bakeLanguagePrimitive(
 		query::Context&                    ctx,
 		LanguagePrimitive                  primitive,
 		std::vector<ctv::CompileTimeValue> ctv_arguments
 	) {
-		const SymID template_sym
-			= ctx.query<QueryLanguagePrimitiveSymID>({ primitive })->valueOrThrow();
+		const SymID template_sym = getLanguagePrimitiveSymID(ctx, primitive);
 
 		const templates::TemplateBakeKey key{
 			.template_sym_id    = template_sym,
@@ -335,13 +332,8 @@ namespace compiler::helios {
 		LanguagePrimitive             primitive,
 		std::vector<tsh::ValueType<>> type_arguments
 	) {
-		const auto template_syms = lookupPrimitiveSymbols(ctx, primitive);
-		if (template_syms.empty()) {
-			ctx.log<dia::PlaceholderError>(
-				base::strConcat("Can't find symbol for language primitive '", primitive, "'")
-			);
-			query::throwFailed();
-		}
+		const auto& template_syms
+			= ctx.query<QueryLanguagePrimitiveSymIDs>({ primitive })->valueOrThrow();
 
 		std::vector ctv_args
 			= type_arguments
@@ -360,9 +352,7 @@ namespace compiler::helios {
 	}
 
 	tsh::ValueType<> getOptionalNoneType(query::Context& ctx) {
-		const SymID none_sym
-			= ctx.query<QueryLanguagePrimitiveSymID>({ LanguagePrimitive::OptionalNone })
-		          ->valueOrThrow();
+		const SymID none_sym = getLanguagePrimitiveSymID(ctx, LanguagePrimitive::OptionalNone);
 		return tsh::ValueType<>::direct(ctx.query<tsh::QueryClassType>(none_sym));
 	}
 
