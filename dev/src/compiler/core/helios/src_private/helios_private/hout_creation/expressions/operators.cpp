@@ -154,8 +154,7 @@ namespace {
 				));
 				return query::Failed();
 			}
-			auto callee = ctx.query<helios::QueryLanguagePrimitiveSymID>({ lang_primitive.value() })
-			                  ->valueOrThrow();
+			auto callee = helios::getLanguagePrimitiveSymID(ctx, lang_primitive.value());
 			return withOrigin(new_origin, s.call(s.ident(callee), std::move(lhs), std::move(rhs)));
 		}
 		}

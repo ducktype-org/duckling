@@ -2490,7 +2490,7 @@ private:
 				return 0;
 			} )",
 			{ "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
-		      "`ref L`" },
+		      "`ref mut L`" },
 			1
 		);
 

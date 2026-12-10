@@ -194,6 +194,10 @@ class String {
 		return builtins.slice_from_ptr_len[char](pointer, len);
 	}
 
+	mut fun asSlice() -> slice mut char = {
+		return builtins.slice_mut_from_ptr_len[char](pointer, len);
+	}
+
 	fun at(i: i64) -> ref char = {
 		if (i < 0 or i >= len) panicking.panic();
 		return &pointer[i];
