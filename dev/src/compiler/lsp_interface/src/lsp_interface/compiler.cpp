@@ -500,12 +500,22 @@ namespace duck_ls {
 
 		std::vector<lsp::InlayHint> hints;
 		for (auto& hint: inlayHintsIn(source_file, first.value(), last)) {
-			const auto anchor_range = toLspRange(hint.anchor);
-			const bool type         = hint.kind == Hint::Kind::Type;
+			std::string_view prefix;
+			bool             padding_left = false;
+			switch (hint.kind) {
+			case Hint::Kind::VariableType:
+				prefix = ": ";
+				break;
+			case Hint::Kind::ReturnType:
+				prefix       = "-> ";
+				padding_left = true;
+				break;
+			}
 			hints.push_back(lsp::InlayHint{
-				.position = type ? anchor_range.end : anchor_range.start,
-				.label    = std::move(hint.label),
-				.kind     = type ? lsp::InlayHintKind::Type : lsp::InlayHintKind::Parameter,
+				.position    = toLspRange(hint.anchor).end,
+				.label       = base::strConcat(prefix, hint.label),
+				.kind        = lsp::InlayHintKind::Type,
+				.paddingLeft = padding_left,
 			});
 		}
 		return hints;

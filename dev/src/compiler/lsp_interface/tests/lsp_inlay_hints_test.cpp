@@ -65,6 +65,10 @@ public:
 		TESTER_ADD_TEST(closedDocumentTest);
 		TESTER_ADD_TEST(brokenFileTest);
 		TESTER_ADD_TEST(unknownTypeTest);
+		TESTER_ADD_TEST(forLoopVariablesTest);
+		TESTER_ADD_TEST(constantsTest);
+		TESTER_ADD_TEST(returnTypesTest);
+		TESTER_ADD_TEST(templatesTest);
 	}
 
 protected:
@@ -234,6 +238,117 @@ private:
 		auto                       uri = openProgram(workspace, under_test, UNKNOWN_TYPE_PROGRAM);
 
 		assertHints(under_test, uri, WHOLE_FILE, "1:10 : i64\n");
+	}
+
+	/**
+	 * @brief A `for` loop variable declared without a type gets a hint right after its name,
+	 * with `var` and with `let`, and one with a type gets none.
+	 */
+	void forLoopVariablesTest() {
+		constexpr std::string_view FOR_PROGRAM
+			= "fun main() -> i64 = {\n"
+			  "    var arr: i64[3] = [1, 2, 3];\n"
+			  "    var sum: i64 = 0;\n"
+			  "    for (var e in arr) sum = sum + e;\n"  // e ends at column 14
+			  "    for (let f in arr) sum = sum + f;\n"  // f ends at column 14
+			  "    for (var t: i64 in arr) sum = sum + t;\n"
+			  "    return sum;\n"
+			  "}\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_for_ws");
+		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
+		auto                       uri = openProgram(workspace, under_test, FOR_PROGRAM);
+
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(under_test.session.noErrors(uri), "FOR_PROGRAM must compile without errors");
+		assertHints(under_test, uri, WHOLE_FILE, "3:14 : i64\n4:14 : i64\n");
+	}
+
+	/**
+	 * @brief A constant declared without a type gets a hint right after its name, and one with
+	 * a type gets none.
+	 */
+	void constantsTest() {
+		constexpr std::string_view CONST_PROGRAM
+			= "const LIMIT = 10;\n"  // LIMIT ends at column 11
+			  "const TYPED: i64 = 20;\n"
+			  "fun main() -> i64 = LIMIT + TYPED;\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_const_ws");
+		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
+		auto                       uri = openProgram(workspace, under_test, CONST_PROGRAM);
+
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(under_test.session.noErrors(uri), "CONST_PROGRAM must compile without errors");
+		assertHints(under_test, uri, WHOLE_FILE, "0:11 : i64\n");
+	}
+
+	/**
+	 * @brief A function or a method declared without `-> T` gets its return type right after
+	 * its parameters: `()` when it returns nothing, and `i64` for the global `main`. One with
+	 * `-> T` gets none.
+	 */
+	void returnTypesTest() {
+		constexpr std::string_view RETURN_PROGRAM
+			= "fun twice(n: i64) = n * 2;\n"  // `)` ends at column 17
+			  "fun record(n: i64) = {\n"      // `)` ends at column 18, returns nothing
+			  "    var kept: i64 = n;\n"
+			  "}\n"
+			  "fun typed(n: i64) -> i64 = n;\n"
+			  "class Counter {\n"
+			  "    count: i64 = 0;\n"
+			  "    fun get() = count;\n"  // `)` ends at column 13
+			  "}\n"
+			  "fun main() = {\n"          // `)` ends at column 10
+			  "    record(1);\n"
+			  "    return twice(2) + typed(3) + Counter(4).get();\n"
+			  "}\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_return_ws");
+		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
+		auto                       uri = openProgram(workspace, under_test, RETURN_PROGRAM);
+
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(under_test.session.noErrors(uri), "RETURN_PROGRAM must compile without errors");
+		assertHints(
+			under_test,
+			uri,
+			WHOLE_FILE,
+			"0:17 -> i64\n"  // twice
+			"1:18 -> ()\n"   // record
+			"7:13 -> i64\n"  // get
+			"9:10 -> i64\n"  // main
+		);
+	}
+
+	/**
+	 * @brief Declarations inside templates get no hints, and asking for hints does not make
+	 * HELIOS log errors about them. The code that uses the templates still gets its hints.
+	 */
+	void templatesTest() {
+		constexpr std::string_view TEMPLATE_PROGRAM
+			= "template(T: type)\n"
+			  "fun same(x: T) = x;\n"
+			  "template(T: type)\n"
+			  "fun withLocal(x: T) = {\n"
+			  "    var local = 3;\n"
+			  "    return local;\n"
+			  "}\n"
+			  "fun main() -> i64 = {\n"
+			  "    var s = same[i64](4);\n"  // s ends at column 9
+			  "    return s + withLocal[i64](1);\n"
+			  "}\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_template_ws");
+		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
+		auto                       uri = openProgram(workspace, under_test, TEMPLATE_PROGRAM);
+
+		// The hints first: the errors they could cause have to show up in the diagnostics.
+		assertHints(under_test, uri, WHOLE_FILE, "8:9 : i64\n");
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(
+			under_test.session.noErrors(uri), "Asking for hints must not log errors in templates"
+		);
 	}
 };
 

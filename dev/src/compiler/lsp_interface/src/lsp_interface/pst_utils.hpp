@@ -37,7 +37,8 @@ namespace duck_ls {
 	/**
 	 * @brief Calls `handler` for `element` and for every element under it whose source position
 	 * overlaps the range from `first` up to, but not including, `last`, parents before
-	 * children. A subtree outside the range is skipped as a whole.
+	 * children. A subtree outside the range is skipped as a whole, and so are the children of
+	 * an element for which `handler` returns false.
 	 *
 	 * The PST is read with `illegalAccess`, as in `getPstPath`.
 	 */
@@ -45,7 +46,7 @@ namespace duck_ls {
 		pst::Access<pst::LangElement>                             element,
 		usize                                                     first,
 		usize                                                     last,
-		const std::function<void(pst::Access<pst::LangElement>)>& handler
+		const std::function<bool(pst::Access<pst::LangElement>)>& handler
 	);
 
 	/**

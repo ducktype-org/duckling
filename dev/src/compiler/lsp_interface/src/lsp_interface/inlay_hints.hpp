@@ -23,8 +23,8 @@ namespace duck_ls {
 	 */
 	struct Hint final {
 		enum class Kind {
-			Type,       ///< The type of a variable, shown right after its name: `x: i64`.
-			Parameter,  ///< The name of a parameter, shown right before its argument: `f(a: 1)`.
+			VariableType,  ///< The type of a variable, shown right after its name: `x: i64`.
+			ReturnType,    ///< The return type of a function: `f() -> i64`.
 		};
 
 		Kind kind;
@@ -38,8 +38,9 @@ namespace duck_ls {
 	/**
 	 * @brief The inlay hints for the code between `first` and `last` in `file`.
 	 *
-	 * For now these are only type hints, for the variables declared without a type, like the
-	 * `x` of `var x = 3;`, whose names are in the range.
+	 * For now these are only type hints for:
+	 * - variables declared without a type, `for` loop variables included
+	 * - functions declared without `-> T`
 	 *
 	 * The PST is read with `illegalAccess`, which is safe here because it only picks what to
 	 * ask HELIOS about, as in `getPstPath`.
