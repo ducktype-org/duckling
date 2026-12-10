@@ -289,6 +289,7 @@ namespace compiler::helios::templates {
 			 */
 			void limit(Solutions& list) {
 				if (list.size() <= 1) return;
+
 				Solutions unique;
 				for (auto& solution: list) {
 					const bool repeated = std::ranges::any_of(unique, [&](const Solution& other) {
@@ -311,6 +312,7 @@ namespace compiler::helios::templates {
 			Solutions join(const Solutions& left, const Solutions& right, bool keep_left = false) {
 				if (right.size() == 1 and isUnbound(right.front())) return left;
 				if (left.size() == 1 and isUnbound(left.front())) return right;
+
 				Solutions joined;
 				joined.reserve(left.size() * right.size());
 				for (const auto& lhs: left) {
@@ -318,8 +320,8 @@ namespace compiler::helios::templates {
 						Solution solution = lhs;
 						bool     agrees   = true;
 						for (auto&& [mine, theirs]: std::views::zip(solution.deduced, rhs.deduced)) {
-							if (not theirs.has_value()) continue;
-							if (not mine.has_value())
+							if (theirs.empty()) continue;
+							if (mine.empty())
 								mine = theirs;
 							else if (not sameValue(mine.value(), theirs.value()))
 								agrees = false;
@@ -490,7 +492,7 @@ namespace compiler::helios::templates {
 			) {
 				const auto param_instance = classTemplateInstanceOf(param);
 				const auto arg_instance   = classTemplateInstanceOf(arg);
-				if (not param_instance.has_value() or not arg_instance.has_value()
+				if (param_instance.empty() or arg_instance.empty()
 				    or param_instance.value()->maybe_unbaked_template_symbol
 				           != arg_instance.value()->maybe_unbaked_template_symbol)
 					return {};
@@ -588,6 +590,7 @@ namespace compiler::helios::templates {
 
 				const auto placeholder
 					= param.getType().tryAs<tsh::TemplateDeductionPlaceholderAbstractType>();
+
 				if (placeholder.empty()) return matchAbstractType(param.getType(), arg);
 
 				switch (placeholder->getPlaceholderKind()) {
@@ -637,12 +640,15 @@ namespace compiler::helios::templates {
 			 * template parameters which are not bound yet.
 			 */
 			void addArgument(const tsh::ValueType<>& param, const tsh::ValueType<>& arg) {
+				// This is an optimization.
 				if (not containsPlaceholder(param.getType())) return;
 				if (solutions.size() == 1 and isComplete(solutions.front())) return;
-				const auto argument = deduce(param, arg);
-				if (argument.empty()) return;
-				auto joined = join(solutions, argument);
-				solutions   = joined.empty() ? join(solutions, argument, true) : std::move(joined);
+
+				const auto argument_solutions = deduce(param, arg);
+				if (argument_solutions.empty()) return;
+				auto joined = join(solutions, argument_solutions);
+				solutions   = joined.empty() ? join(solutions, argument_solutions, true)
+				                             : std::move(joined);
 			}
 
 			/**
