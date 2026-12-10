@@ -1,4 +1,7 @@
-FROM ubuntu:24.04
+# Same release as the self-hosted runners (ducktype-org/gh-runner-config): Ubuntu 26.04. The
+# versioned toolchain below is what CI asks for by name (g++-14, clang/llvm 19), so builds in here
+# match the runners even though 26.04's defaults are newer (gcc 15, clang 21).
+FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -25,9 +28,11 @@ RUN apt-get update -y && \
     python3-yaml \
     python3-requests \
     # g++ & clang
+    gcc-14 \
     g++-14 \
     clang-19 \
     clang++-19 \
+    clang-tools-19 \
     clang-format-19 \
     clang-tidy-19 \
     clangd-19 \
@@ -36,6 +41,9 @@ RUN apt-get update -y && \
     # Build tools
     cmake \
     ninja-build \
+    ccache \
+    # Embeds LLVM bitcode into duckc sources
+    xxd \
     # LLVM
     llvm-19 \
     llvm-19-dev \
@@ -47,6 +55,9 @@ RUN apt-get update -y && \
     libgraphviz-dev \
     # Coverage deps
     lcov \
+    # Linters (format_repo_py.sh, linting workflow)
+    black \
+    cppcheck \
     # Libraries
     libzstd-dev \
     zlib1g-dev \
@@ -55,7 +66,9 @@ RUN apt-get update -y && \
     build-essential \
     libssl-dev \
     libffi-dev \
-    libicu74 \
+    libicu78 \
+    # ICU headers: 24.04 pulled them in through llvm-19-dev, 26.04 does not (CI installs it too)
+    libicu-dev \
     valgrind \
     libsqlite3-dev \
     libgfortran5 \
@@ -64,6 +77,12 @@ RUN apt-get update -y && \
     nlohmann-json3-dev \
     nano \
     gdb \
+    # Profiling & diagnostics. Since 26.04 perf is its own package: a real /usr/bin/perf that runs
+    # on any host kernel (linux-tools-* no longer ship it, nor the version-checking wrapper).
+    linux-perf \
+    heaptrack \
+    strace \
+    htop \
     && \
     # Make g++-14 default
     update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100 && \
@@ -71,11 +90,29 @@ RUN apt-get update -y && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
+# Coverage builds require fastcov (ConfigureTests.cmake); it is not packaged, the runners pip it too.
+RUN pip3 install --no-input --no-cache-dir --break-system-packages fastcov
+
 # install rust
 ENV RUSTUP_HOME=/var/rustup
-ENV RUSTUP_TOOLCHAIN=stable
+# rustup's own TLS client intermittently fails to reach static.rust-lang.org ("received corrupt
+# message of type InvalidContentType") while curl to the same host works, so its network steps retry.
+RUN for attempt in 1 2 3 4 5; do \
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && exit 0; \
+        sleep 5; \
+    done; exit 1
+# The toolchain dev/rust-toolchain.toml pins, the one CI's clippy and rustfmt run, preinstalled so
+# cargo under dev/ needs no download. Keep in sync with that file. Do NOT set RUSTUP_TOOLCHAIN: it
+# overrides the toolchain file, which put every container on stable instead of CI's version.
+ARG DUCK_RUST_TOOLCHAIN=1.90.0
+RUN for attempt in 1 2 3 4 5; do \
+        /root/.cargo/bin/rustup toolchain install "$DUCK_RUST_TOOLCHAIN" --profile default \
+            --no-self-update --component clippy,rustfmt,rust-src,rust-analyzer && exit 0; \
+        sleep 5; \
+    done; exit 1
+# World-writable, so a bumped toolchain file auto-installs whichever user the container runs as.
 ENV RUSTUP_AUTO_INSTALL=1
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+RUN chmod -R a+rwX /var/rustup
 RUN chmod o+rx /root
 RUN chmod -R o+r /root/.cargo
 
@@ -96,6 +133,11 @@ ENV LLVM_DIR=/usr/lib/llvm-19
 ENV PATH=/home/ubuntu/.local/bin:/root/.cargo/bin:/usr/lib/llvm-19/bin:$PATH
 ENV HOME=/home/ubuntu
 
+# ssh reads keys from the passwd home (/root for root), not from $HOME, so point root at the
+# mounted /home/ubuntu/.ssh as well. Under rootless docker the container runs as root
+# (`run.sh`, the rootless devcontainer) whatever DEFAULT_USER the image was built with.
+RUN rm -rf /root/.ssh && ln -s /home/ubuntu/.ssh /root/.ssh
+
 ARG UID=1000
 ARG GID
 ARG DEFAULT_USER=ubuntu
@@ -107,10 +149,6 @@ ARG DEFAULT_USER=ubuntu
 RUN echo gid ${GID} uid ${UID} expr ${GID:-${UID}}       && \
     ( groupmod -g ${GID:-${UID}} ubuntu || [ $? == 4 ] ) && \
     usermod -u ${UID} -g ${GID:-${UID}} ubuntu
-
-RUN if [ "$DEFAULT_USER" = "root" ]; then \
-        rm -rf /root/.ssh && ln -s /home/ubuntu/.ssh /root/.ssh; \
-    fi
 
 USER ${DEFAULT_USER}
 

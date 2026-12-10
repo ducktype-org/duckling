@@ -4,6 +4,8 @@
 # Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 # of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+import json
+import os
 from pathlib import Path
 from shutil import rmtree
 
@@ -69,10 +71,15 @@ def setup_build_impl(
         except FileNotFoundError:
             pass
 
-    # This is needed for CMake File API.
-    # Used by e.g. `./toolbox.py test`.
+    # Shared CMake File API queries, answered on every configure of this build dir.
+    # codemodel: `./toolbox.py test` lists the build_*_tests targets from it.
+    # cache, toolchains, cmakeFiles: what VS Code CMake Tools reads besides the code model. The
+    # devcontainers set `cmake.skipConfigureIfCachePresent`, so CMake Tools never configures (and
+    # never adds its own query) here; without these it fails with "No cache object found" and shows
+    # no build/launch targets and no tests.
     bash_command(f"mkdir -p {build_dir}/.cmake/api/v1/query/")
-    bash_command(f"touch {build_dir}/.cmake/api/v1/query/codemodel-v2")
+    for query in ("codemodel-v2", "cache-v2", "toolchains-v1", "cmakeFiles-v1"):
+        bash_command(f"touch {build_dir}/.cmake/api/v1/query/{query}")
 
     cmd_parts = [
         f"cmake",
@@ -120,7 +127,76 @@ def setup_build_impl(
     cmd = " ".join(cmd_parts)
 
     log_info("Setting up a build folder...")
-    if docs or coverage or jit.is_jit_enabled():
+    uses_venv = bool(docs or coverage or jit.is_jit_enabled())
+    if uses_venv:
         with_venv(cmd)
     else:
         bash_command(cmd)
+
+    write_cmake_user_preset(build_dir, build_system, cmd_parts, uses_venv)
+
+
+USER_PRESETS_FILE = "CMakeUserPresets.json"
+TOOLBOX_VENDOR = "ducktype.org/toolbox"
+
+
+def write_cmake_user_preset(
+    build_dir: str, generator: str, cmd_parts: list[str], uses_venv: bool
+) -> None:
+    """
+    Record how this build dir was configured as a configure preset in dev/CMakeUserPresets.json
+    (gitignored, per developer). IDEs that read presets (VS Code CMake Tools, CLion) then configure
+    it exactly like setup-build did, instead of with a compiler and build type of their own, and
+    picking a preset there picks the build dir. Presets this function did not write are left alone.
+    """
+    cache = {}
+    for part in cmd_parts:
+        if part.startswith("-D "):
+            name, _, value = part[len("-D "):].partition("=")
+            cache[name] = value.strip('"')
+
+    rel_dir = os.path.normpath(build_dir)
+    name = Path(rel_dir).name
+    binary_dir = rel_dir if os.path.isabs(rel_dir) else "${sourceDir}/" + rel_dir
+    preset = {
+        "name": name,
+        "displayName": (
+            f"{name} ({cache.get('CMAKE_BUILD_TYPE', '?')}, "
+            f"{Path(cache.get('CMAKE_CXX_COMPILER', '?')).name})"
+        ),
+        "description": "Written by ./toolbox.py setup-build, which overwrites it when run again.",
+        "generator": generator,
+        "binaryDir": binary_dir,
+        "cacheVariables": cache,
+        "vendor": {TOOLBOX_VENDOR: {}},
+    }
+    if uses_venv:
+        # setup-build ran CMake with the venv activated (docs, coverage and JIT need its Python).
+        preset["environment"] = {
+            "VIRTUAL_ENV": "${sourceDir}/.venv",
+            "PATH": "${sourceDir}/.venv/bin:$penv{PATH}",
+        }
+
+    path = Path(USER_PRESETS_FILE)
+    data = {"version": 3, "configurePresets": []}
+    if path.exists():
+        try:
+            data = json.loads(path.read_text())
+        except ValueError:
+            log_info(f"{USER_PRESETS_FILE} is not valid JSON, so no CMake preset was written for {name}.")
+            return
+
+    presets = data.setdefault("configurePresets", [])
+    for index, existing in enumerate(presets):
+        if existing.get("name") == name:
+            if TOOLBOX_VENDOR not in existing.get("vendor", {}):
+                log_info(f'{USER_PRESETS_FILE} already has a preset "{name}" of your own; left it as it is.')
+                return
+            presets[index] = preset
+            break
+    else:
+        presets.append(preset)
+    data["version"] = max(int(data.get("version", 3)), 3)
+
+    path.write_text(json.dumps(data, indent=4) + "\n")
+    log_info(f'CMake preset "{name}" written to {USER_PRESETS_FILE} (for IDEs).')
