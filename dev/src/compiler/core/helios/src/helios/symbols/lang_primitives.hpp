@@ -56,9 +56,7 @@ MAKE_STRINGIFYABLE_ENUM(compiler::helios, u32, LanguagePrimitive,
 
 	OptionalNone,
 	OptionalValue,
-	OptionalValueRef,
 	OptionalValueOr,
-	OptionalValueOrRef,
 	OptionalNonEmpty,
 	OptionalIsEmpty,
 	OptionalReset
@@ -115,9 +113,21 @@ namespace compiler::helios {
 	);
 
 	/**
-	 * @brief Helper overload tha accepts the ValueTypes.
+	 * @brief Helper overload that accepts the ValueTypes.
 	 */
 	SymID bakeLanguagePrimitiveWithTypes(
+		query::Context&               ctx,
+		LanguagePrimitive             primitive,
+		std::vector<tsh::ValueType<>> type_arguments
+	);
+
+	/**
+	 * @brief Bakes every overload of a templated language primitive with @p type_arguments.
+	 * Unlike bakeLanguagePrimitive, the primitive may name an overload set, e.g. the by-value,
+	 * `ref` and `ref mut` overloads of `value` of the optional. Logs an error and fails when the
+	 * primitive is missing.
+	 */
+	std::vector<SymID> bakeLanguagePrimitiveOverloadsWithTypes(
 		query::Context&               ctx,
 		LanguagePrimitive             primitive,
 		std::vector<tsh::ValueType<>> type_arguments

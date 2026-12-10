@@ -186,22 +186,12 @@ namespace compiler::helios {
 				{ LanguagePrimitive::OptionalValue,
 				  { .package_id = "core",
 				    .path       = { "optional" },
-				    .namespaces = { "optional_primitives", "by_value" },
-				    .element    = "value" } },
-				{ LanguagePrimitive::OptionalValueRef,
-				  { .package_id = "core",
-				    .path       = { "optional" },
-				    .namespaces = { "optional_primitives", "by_ref" },
+				    .namespaces = { "optional_primitives" },
 				    .element    = "value" } },
 				{ LanguagePrimitive::OptionalValueOr,
 				  { .package_id = "core",
 				    .path       = { "optional" },
-				    .namespaces = { "optional_primitives", "by_value" },
-				    .element    = "valueOr" } },
-				{ LanguagePrimitive::OptionalValueOrRef,
-				  { .package_id = "core",
-				    .path       = { "optional" },
-				    .namespaces = { "optional_primitives", "by_ref" },
+				    .namespaces = { "optional_primitives" },
 				    .element    = "valueOr" } },
 				{ LanguagePrimitive::OptionalNonEmpty,
 				  { .package_id = "core",
@@ -338,6 +328,35 @@ namespace compiler::helios {
 		    | std::views::transform([](auto& type) { return ctv::CompileTimeValue(type); })
 		    | std::ranges::to<std::vector>();
 		return bakeLanguagePrimitive(ctx, primitive, std::move(ctv_args));
+	}
+
+	std::vector<SymID> bakeLanguagePrimitiveOverloadsWithTypes(
+		query::Context&               ctx,
+		LanguagePrimitive             primitive,
+		std::vector<tsh::ValueType<>> type_arguments
+	) {
+		const auto template_syms = lookupPrimitiveSymbols(ctx, primitive);
+		if (template_syms.empty()) {
+			ctx.log<dia::PlaceholderError>(
+				base::strConcat("Can't find symbol for language primitive '", primitive, "'")
+			);
+			query::throwFailed();
+		}
+
+		std::vector ctv_args
+			= type_arguments
+		    | std::views::transform([](auto& type) { return ctv::CompileTimeValue(type); })
+		    | std::ranges::to<std::vector>();
+
+		std::vector<SymID> overloads;
+		for (const SymID template_sym: template_syms) {
+			const templates::TemplateBakeKey key{
+				.template_sym_id    = template_sym,
+				.template_arguments = ctv_args,
+			};
+			overloads.push_back(ctx.query<templates::QueryBakeTemplateSymID>(key).valueOrThrow());
+		}
+		return overloads;
 	}
 
 	tsh::ValueType<> getOptionalNoneType(query::Context& ctx) {
