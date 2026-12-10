@@ -2135,7 +2135,7 @@ private:
 			);
 			ASSERT_EQUAL(outer_index->expression_type.getValueType().getType(), i64_type);
 
-			const auto& deref = dynamic_cast<const DerefExpr&>(*assign_matrix.location_expr);
+			const auto& deref        = dynamic_cast<const DerefExpr&>(*assign_matrix.location_expr);
 			const auto& element_type = deref.inner->expression_type.getValueType();
 			ASSERT_EQUAL(element_type.getRefKind(), compiler::tsh::ReferenceKind::Ref);
 			ASSERT_EQUAL(element_type.getType(), i64_type);

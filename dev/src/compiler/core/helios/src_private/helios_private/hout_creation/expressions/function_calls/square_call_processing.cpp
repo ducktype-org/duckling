@@ -52,12 +52,11 @@ namespace compiler::helios::code {
 			auto* ref_of = dynamic_cast<RefOfExpr*>(current_expr.get());
 			if (ref_of != nullptr
 			    and ref_of->inner->expression_type.getValueType().getRefKind()
-			            == tsh::ReferenceKind::Direct)
-			{
+			            == tsh::ReferenceKind::Direct) {
 				Box<Expr> place = std::move(ref_of->inner);
 				current_expr    = std::move(place);
 			} else if (current_expr->expression_type.getValueType().getRefKind()
-			         != tsh::ReferenceKind::Direct)
+			           != tsh::ReferenceKind::Direct)
 				current_expr = makeBox<DerefExpr>(
 					ctx, current_expr->origin.generatedFrom(), std::move(current_expr)
 				);
@@ -72,10 +71,9 @@ namespace compiler::helios::code {
 
 			const bool is_static_array
 				= current_expr->expression_type.getType().getKind() == tsh::Kind::StaticArray;
-			auto origin  = pstOriginOrdered(current_expr->origin, index_pst);
-			auto element = makeBox<IndexExpr>(
-				ctx, origin, std::move(current_expr), std::move(index_expr)
-			);
+			auto origin = pstOriginOrdered(current_expr->origin, index_pst);
+			auto element
+				= makeBox<IndexExpr>(ctx, origin, std::move(current_expr), std::move(index_expr));
 
 			// An element of a static array is a `ref T` (`ref mut T` when the array is writable),
 			// like the `[]` operator of `List`. An element of a temporary array has nothing to

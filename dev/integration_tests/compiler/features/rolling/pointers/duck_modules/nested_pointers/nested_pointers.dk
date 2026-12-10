@@ -30,7 +30,8 @@ fun arr_of_pointers() = {
 	var x: (ptr i64)[2];
 	x[0] = &global_val as ptr i64;
 	global_val = 3;
-	builtin_output_i64(*x[0]);
+	# `x[0]` is a `ref mut ptr i64`, so it is dereferenced twice, like `arg` above.
+	builtin_output_i64(*(*x[0]));
 }
 
 fun main() -> i64 = {
