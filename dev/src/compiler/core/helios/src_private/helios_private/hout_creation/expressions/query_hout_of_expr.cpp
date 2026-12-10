@@ -511,9 +511,12 @@ namespace compiler::helios::code {
 						= is_indirect ? inner_type.getPointeeValueType() : inner_type;
 
 					if (copied_type.isTriviallyCopyable(ctx)) {
-						// On a `ref` or a `box` the `copy` turns the value into a direct one. It
-						// may change the behaviour of the code, so it's not redundant.
-						if (not is_indirect) {
+						if (is_indirect) {
+							// On a `ref` or a `box` the `copy` turns the value into a direct one.
+							// It may change the behaviour of the code (e.g. which overload is
+							// picked), so it is never reported as redundant here.
+							node = s.deref(std::move(inner));
+						} else {
 							ctx.log<dia::PlaceholderWarning>(
 								base::strConcat(
 									"Type `",
@@ -523,12 +526,8 @@ namespace compiler::helios::code {
 								),
 								stmt->getStablePosition()
 							);
-						}
-						// Trivially copyable, so we just deref.
-						if (is_indirect)
-							node = s.deref(std::move(inner));
-						else
 							node = std::move(inner);
+						}
 						return;
 					}
 					if (not copied_type.getType().isCopyable(ctx)) {
