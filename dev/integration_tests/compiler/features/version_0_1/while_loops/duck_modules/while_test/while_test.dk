@@ -1,6 +1,6 @@
 fun main() -> i64 = {
 	# unnamed loop and unnamed break
-	var a = 5i64;
+	var a = 5;
 	while (a > 0) {
 		if (a == 3) break;
 		builtin_output_i64(a); # 5\n4\n

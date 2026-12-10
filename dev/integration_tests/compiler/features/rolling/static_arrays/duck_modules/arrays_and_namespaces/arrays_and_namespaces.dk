@@ -1,6 +1,6 @@
 namespace NN {
 	namespace NNN {
-		var InnerArray: i32[3];
+		var InnerArray: i64[3];
 	}
 }
 

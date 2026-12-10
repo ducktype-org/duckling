@@ -1,14 +1,14 @@
 class T {
-	a: i32 = 1;
-	b: i32 = 2;
+	a: i64 = 1;
+	b: i64 = 2;
 }
 
 fun printSeparator() -> () = {
 	builtin_output_i64(888);
 }
 
-fun get_arr() -> i32[2] = {
-	var l: i32[2];
+fun get_arr() -> i64[2] = {
+	var l: i64[2];
 	l[0] = 100;
 	l[1] = 200;
 	return l;

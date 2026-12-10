@@ -1,15 +1,15 @@
 import core.containers.*;
 
 class Point {
-	x: i32;
-	y: i32
+	x: i64;
+	y: i64
 }
 
 #{
     Replaces the generated `toHash`, so calls resolve to this method instead.
 #}
 class Custom {
-	x: i32;
+	x: i64;
 	fun toHash() -> u64 = 7u64;
 }
 
@@ -29,21 +29,21 @@ fun main() = {
 	let ptr_hash = point_ptr.toHash();
 	let cptr_hash = (point_ptr as cptr Point).toHash();
 
-	var buffer = allocation[i32].many_alloc(2);
+	var buffer = allocation[i64].many_alloc(2);
 	let manyptr_hash = buffer.toHash();
-	let int_slice_hash = builtins.slice_from_ptr_len[i32](buffer, 2).toHash();
+	let int_slice_hash = builtins.slice_from_ptr_len[i64](buffer, 2).toHash();
 
-	var array: i32[3];
+	var array: i64[3];
 	let array_hash = array.toHash();
-	var nested_array: i32[3][2];
+	var nested_array: i64[3][2];
 	let nested_array_hash = nested_array.toHash();
 
 	let tuple_hash = (1, 'b', 2.5).toHash();
 
-	var variant: (i32 | bool) = 1;
+	var variant: (i64 | bool) = 1;
 	let variant_hash = variant.toHash();
 
-	var int_list: List[i32];
+	var int_list: List[i64];
 	let list_hash = int_list.toHash();
 	let string_hash = "abc".toString().toHash();
 

@@ -3,7 +3,7 @@ fun main() -> i64 = {
 	var i8_val: i8 = 127 as i8;
 	var i16_val: i16 = 32767 as i16;
 	var i32_val: i32 = 2147483647 as i32;
-	var i64_val: i64 = 100i64;
+	var i64_val: i64 = 100;
 
 	# Testing various unsigned integer types
 	var u8_val: u8 = 255 as u8;
@@ -26,7 +26,7 @@ fun main() -> i64 = {
 	var neg_i8: i8 = (-128) as i8;
 	var neg_i16: i16 = (-32768) as i16;
 	var neg_i32: i32 = (-100) as i32;
-	var neg_i64: i64 = -50i64;
+	var neg_i64: i64 = -50;
 
 	builtin_output_i64(neg_i8 as i64); # -128
 	builtin_output_i64(neg_i16 as i64); # -32768
@@ -34,7 +34,7 @@ fun main() -> i64 = {
 	builtin_output_i64(neg_i64); # -50
 
 	# Test literal suffixes
-	var with_suffix_i64 = 42i64;
+	var with_suffix_i64 = 42;
 	var with_suffix_i32 = 42i32;
 	var with_suffix_u64 = 42u64;
 

@@ -1,6 +1,6 @@
 namespace getValue {
 	@backend_dependent
-	fundecl func() -> i32;
+	fundecl func() -> i64;
 
 	@dvm_only_impl
 	fun func() = {

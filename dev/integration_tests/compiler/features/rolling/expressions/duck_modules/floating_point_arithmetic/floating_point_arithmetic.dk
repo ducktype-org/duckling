@@ -15,8 +15,8 @@ fun main() -> i64 = {
 		builtin_output_i64(4);
 	}
 
-	let a: f64 = 5.5f64;
-	if (-a != -5.5f64) {
+	let a: f64 = 5.5;
+	if (-a != -5.5) {
 		builtin_output_i64(5);
 	}
 
@@ -24,5 +24,5 @@ fun main() -> i64 = {
 		builtin_output_i64(6);
 	}
 
-	return 0i64;
+	return 0;
 }

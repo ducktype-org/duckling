@@ -15,7 +15,6 @@ use crate::core::compile::early_graph::{DependencyGraph, EarlyGraph};
 use crate::core::compile::unit::graph_visitor::{GraphVisitor, TryGraphVisitor};
 use crate::core::compile::unit::{PackageData, Unit, UnitType};
 use crate::core::identity::Identity;
-use crate::core::valid_package_name::normalise_package_name;
 
 /// Graph encapsulating dependencies between different tasks to be done in the compilation workflow.
 /// It has two types of nodes:
@@ -498,8 +497,8 @@ fn construct_package_data(
                 .dependencies()
                 .get_by_effective_name(*ename)
                 .unwrap_or_else(|| panic!("{identity} has no dependency `{ename}`"))
-                .alias()
-                .map(|alias| normalise_package_name(&alias).into());
+                .normalised_alias()
+                .map(Into::into);
             (*dep, alias)
         })
         .collect();

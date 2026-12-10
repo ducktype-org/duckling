@@ -41,7 +41,7 @@ fun getU() -> type = U;
 fun typesEqual(a: type, b: type) -> bool = a == b;
 fun typesNotEqual(a: type, b: type) -> bool = a != b;
 
-fun getTuple(order: i32, a: type, b: type) -> type = {
+fun getTuple(order: i64, a: type, b: type) -> type = {
 	if (order == 1) {
 		return (a, b, createRef(a));
 	} else {
@@ -51,7 +51,7 @@ fun getTuple(order: i32, a: type, b: type) -> type = {
 
 # A variant tells its alternatives apart by their underlying type alone, so the branches
 # differ in which type is referenced rather than in the reference kind of `a` or `b`.
-fun getVariant(order: i32, a: type, b: type) -> type = {
+fun getVariant(order: i64, a: type, b: type) -> type = {
 	if (order == 1) {
 		return a | b | createRef(Mixed);
 	} else {
@@ -70,7 +70,7 @@ const MEGA_TYPE_DIFFERENT = createMegaType(i64);
 const TUPLE_A = createShortTuple(i32, f32);
 const TUPLE_B: type = (i32, f32);
 const A = createInt();
-const B: A = 123;
+const B: A = 123i32;
 
 # ========== Pointer / slice constructors ==========
 const PTR_I32 = createPtr(i32);
@@ -208,14 +208,14 @@ fun main() -> i64 = {
 		builtin_output_i64(24);
 	}
 
-	let sum: createInt() = 2147483647;
-	let sum2: A = 2147483647;
+	let sum: createInt() = 2147483647i32;
+	let sum2: A = 2147483647i32;
 
 	# If a correct type was evaluated this should be an overflow. So the result should be < 0.
-	if (not (sum + 1 < 0)) {
+	if (not (sum + 1i32 < 0)) {
 		builtin_output_i64(25);
 	}
-	if (not (sum2 + 1 < 0)) {
+	if (not (sum2 + 1i32 < 0)) {
 		builtin_output_i64(26);
 	}
 

@@ -1,4 +1,4 @@
-const a: i32 = 0;
+const a: i64 = 0;
 
 fun foo() -> () = {
 	1;

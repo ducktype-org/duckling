@@ -77,10 +77,10 @@ fun main() -> i64 = {
 	}
 
 	### I64 ###
-	let i64_max: i64 = 9223372036854775807i64;
-	let i64_min: i64 = i64_max + 1i64;
+	let i64_max: i64 = 9223372036854775807;
+	let i64_min: i64 = i64_max + 1;
 
-	if (i64_min != -9223372036854775808i64) {
+	if (i64_min != -9223372036854775808) {
 		builtin_output_i64(19);
 	}
 
@@ -100,7 +100,7 @@ fun main() -> i64 = {
 		builtin_output_i64(24);
 	}
 
-	let i64_min_literal: i64 = -9223372036854775808i64;
+	let i64_min_literal: i64 = -9223372036854775808;
 	if (i64_min_literal != i64_min) {
 		builtin_output_i64(25);
 	}
@@ -138,12 +138,16 @@ fun main() -> i64 = {
 		builtin_output_i64(20);
 	}
 
-	# A negative literal without a type is an `i32`, or an `i64` if it does not fit into `i32`.
+	# A negative literal without a type is an `i64`.
 	let negative = -2147483648;
-	let negative_i32: i32 = negative;
+	let negative_i64: i64 = negative;
+	let negative_i32: i32 = -2147483648i32;
+	if (negative_i64 != -2147483648) {
+		builtin_output_i64(22);
+	}
 	if (negative_i32 + 1i32 != -2147483647i32) {
 		builtin_output_i64(21);
 	}
 
-	return 0i64;
+	return 0;
 }
