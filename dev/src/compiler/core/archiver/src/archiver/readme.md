@@ -1,24 +1,31 @@
 # Archiver
 
-Thin wrapper around the system `ar` tool. Bundles a list of object file
-artifacts into a single static library (`.a`) via `ar rcs`. Used by the
-driver when a task selects `strategy: "lib"`.
+Bundles a list of object file artifacts into a single static library (`.a`).
+Used by the driver when a task selects `strategy: "lib"`, and for the
+standard library archives.
 
+By default `createArchive` writes the archive **in-process** with LLVM's
+archive writer (`llvm::writeArchive`).
 
-`createArchive` runs:
+`ArchivingOptions::bundled_archives` lists other static libraries whose
+**members** are copied into the output, so the result does not need to be
+linked against them.
+
+When `ArchivingOptions::archiver_path` is set, an external tool is used
+instead:
 
 ```
 <archiver> rcs <output.a> <input1.o> <input2.o> ...
 ```
 
-Flags: `r` insert/replace, `c` silently create, `s` write the symbol
-index. The output `.a` is **deleted first** if it already exists, so the
-archive is always built fresh and never inherits stale members from a
-previous run.
+An external `ar` stores another `.a` as one opaque member instead of
+unpacking it, so bundling is rejected in that mode.
+
+The output `.a` is **deleted first** if it already exists, so the archive is
+always built fresh and never inherits stale members from a previous run.
 
 ## Notes for callers
 
-- Pass **only object files** in `inputs`. The archiver does not
-  recursively unpack other `.a` files.
+- `inputs` are object files. Static libraries go into `bundled_archives`.
 - `createArchive` is a leaf operation: it does not register any query
   side inputs.
