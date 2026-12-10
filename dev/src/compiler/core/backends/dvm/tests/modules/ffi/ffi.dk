@@ -71,13 +71,13 @@ fun cPointerProjectionsTest() = {
 	(*ip).a = 4i32;
 	builtin_output_i64(v.inner.a as i64); # 4
 
-	let ep = &v.nums[1] as cptr mut i32;
+	let ep = v.nums[1] as cptr mut i32;
 	(*ep) = 21i32;
 	builtin_output_i64(v.nums[1] as i64); # 21
 
 	# Indexing the `cptr` itself, which is pointer arithmetic over the pointee, so `ep[1]` is
 	# the array element after the one `ep` points at.
-	let ap = &v.nums[0] as cptr mut i32;
+	let ap = v.nums[0] as cptr mut i32;
 	builtin_output_i64(ap[1] as i64); # 21
 	ap[3] = 15i32;
 	builtin_output_i64(v.nums[3] as i64); # 15
@@ -104,13 +104,13 @@ fun cPointerToCTest() = {
 	builtin_output_i64(dst.inner.a as i64); # 50
 
 	# A `cptr` to the first element of a static array field: zero two of the four elements.
-	memset(&dst.nums[0] as cptr mut i32, 0i32, 8u64);
+	memset(dst.nums[0] as cptr mut i32, 0i32, 8u64);
 	builtin_output_i64(dst.nums[0] as i64); # 0
 	builtin_output_i64(dst.nums[1] as i64); # 0
 	builtin_output_i64(dst.nums[2] as i64); # 3
 
 	# The same memory read back by indexing the `cptr` handed to C.
-	let np = &dst.nums[0] as cptr mut i32;
+	let np = dst.nums[0] as cptr mut i32;
 	builtin_output_i64(np[2] as i64); # 3
 }
 
@@ -150,7 +150,7 @@ fun cPointerAddressOfTest() = {
 	(*offset_p) = 13i32;
 	builtin_output_i64(v.nums[1] as i64);
 
-	let field_p = &p[0].nums[2] as cptr mut i32;
+	let field_p = p[0].nums[2] as cptr mut i32;
 	(*field_p) = 17i32;
 	builtin_output_i64(v.nums[2] as i64);
 
@@ -162,8 +162,8 @@ fun cPointerAddressOfTest() = {
 # `cptr` -> integer: the native address. A narrower integer keeps its low bits.
 fun cPointerToIntegerTest() = {
 	var bytes: u8[4];
-	let first = &bytes[0] as cptr u8;
-	let third = &bytes[2] as cptr u8;
+	let first = bytes[0] as cptr u8;
+	let third = bytes[2] as cptr u8;
 	let address = first as u64;
 	builtin_output_i64((address != 0u64) as i64); # 1
 	builtin_output_i64((third as i64) - (first as i64)); # 2

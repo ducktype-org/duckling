@@ -456,13 +456,26 @@ namespace compiler::helios::code {
 						);
 						return;
 					}
+					// A `ref` to a pointer, e.g. `*ptrs[0]` on an array of pointers, is read
+					// through first, so `*` dereferences the pointer.
+					if (tsh::isPointerKind(inner_type.getType().getKind())
+					    and inner_type.getRefKind() != tsh::ReferenceKind::Direct)
+						inner = makeBox<DerefExpr>(
+							ctx, inner->origin.generatedFrom(), std::move(inner)
+						);
 					node = makeBox<DerefExpr>(ctx, pstOrigin(stmt), std::move(inner));
 					return;
 				}
 
 				if (op->unwrap() == lang_def::keywordToStr(lang_def::Keyword::Move)) {
-					// `move x` is only valid on an owned lvalue (a local variable).
-					if (not inner->expression_type.getValueCategory().isMovableFrom()) {
+					// `move x` is only valid on an owned lvalue (a local variable). A fresh `ref`,
+					// e.g. `arr[0]` or `list.at(0)`, points at a value owned by someone else.
+					const bool is_fresh_reference
+						= inner_type.getRefKind() == tsh::ReferenceKind::Ref
+					   and inner->expression_type.getValueCategory().getCategory()
+					           == tsh::PrimaryCategory::Temporary;
+					if (is_fresh_reference
+					    or not inner->expression_type.getValueCategory().isMovableFrom()) {
 						ctx.log<dia::PlaceholderError>(
 							"`move` can only be applied to an owned local variable.",
 							stmt->getStablePosition()

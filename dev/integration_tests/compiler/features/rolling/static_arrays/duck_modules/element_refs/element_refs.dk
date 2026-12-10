@@ -1,0 +1,55 @@
+# An element of a static array is a `ref T` (`ref mut T` when the array is writable), like the
+# element `list[i]` of a `List`.
+
+fun bump(x: ref mut i64) = {
+	x += 1;
+}
+
+fun read(x: ref i64) -> i64 = x;
+
+fun make() -> i64[2] = {
+	var a: i64[2];
+	a[0] = 7;
+	return a;
+}
+
+fun main() -> i64 = {
+	var arr: i64[3];
+	arr[0] = 1;
+	arr[0] += 2;
+	builtin_output_i64(arr[0]); # 3
+
+	# A `ref mut` declaration aliases the element.
+	var alias: ref mut i64 = arr[1];
+	alias = 5;
+	builtin_output_i64(arr[1]); # 5
+
+	# The element is passed to a `ref mut` parameter without `&`.
+	bump(arr[2]);
+	builtin_output_i64(arr[2]); # 1
+
+	# A declaration without a type copies the element.
+	var copied = arr[1];
+	copied = 70;
+	builtin_output_i64(arr[1]); # 5
+
+	# An element of an immutable array is a `ref`, not a `ref mut`.
+	let fixed: i64[2] = [10, 20];
+	builtin_output_i64(read(fixed[1])); # 20
+
+	# Nested arrays and arrays of records.
+	var grid: i64[2][2];
+	grid[1][0] = 4;
+	bump(grid[1][0]);
+	builtin_output_i64(grid[1][0]); # 5
+
+	# An element of a temporary array is a plain value.
+	builtin_output_i64(make()[0]); # 7
+
+	var names: String[1];
+	names[0] = "duck".toString();
+	names[0][0] = 'l';
+	print(names[0]); # luck
+	print('\n');
+	return 0;
+}

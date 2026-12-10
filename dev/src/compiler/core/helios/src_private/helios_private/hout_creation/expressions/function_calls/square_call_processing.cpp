@@ -53,8 +53,10 @@ namespace compiler::helios::code {
 			if (ref_of != nullptr
 			    and ref_of->inner->expression_type.getValueType().getRefKind()
 			            == tsh::ReferenceKind::Direct)
-				current_expr = std::move(ref_of->inner);
-			else if (current_expr->expression_type.getValueType().getRefKind()
+			{
+				Box<Expr> place = std::move(ref_of->inner);
+				current_expr    = std::move(place);
+			} else if (current_expr->expression_type.getValueType().getRefKind()
 			         != tsh::ReferenceKind::Direct)
 				current_expr = makeBox<DerefExpr>(
 					ctx, current_expr->origin.generatedFrom(), std::move(current_expr)

@@ -2193,6 +2193,15 @@ private:
 			1
 		);
 
+		// An element of a static array is a `ref mut` already, like `list[i]`.
+		checkForErrorOnCompileModule(
+			R"( fun bump(x: ref mut i64) = { x += 1; }
+			fun main() -> i64 = { var arr: i64[2]; bump(&arr[0]); return 0; } )",
+			{ "Tried to reference a temporary",
+		      "The value is a `ref mut i64` already, so it can be passed without the `&`." },
+			1
+		);
+
 		checkForErrorOnCompileModule(
 			R"( fun inc(x: i64) -> i64 = x + 1;
 			fun main() -> i64 = { let f: (i64) -> i64 = inc; return 0; } )",

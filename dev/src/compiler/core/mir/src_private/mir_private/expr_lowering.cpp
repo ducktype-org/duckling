@@ -1463,6 +1463,16 @@ namespace compiler::mir {
 		}
 
 		void visitDerefExpr(const hc::DerefExpr& expr) override {
+			// Dereferencing a fresh reference to a place is that place, e.g. `arr[5] = x` on a
+			// static array, so no reference is materialised.
+			if (const auto* ref_of = dynamic_cast<const hc::RefOfExpr*>(expr.inner.get());
+			    ref_of != nullptr
+			    and ref_of->inner->expression_type.getValueType().getRefKind()
+			            == tsh::ReferenceKind::Direct) {
+				output(lowerSubExpr(*ref_of->inner, continuation));
+				return;
+			}
+
 			auto lowered_inner = lowerSubExpr(*expr.inner, continuation);
 			auto value         = lowered_inner.getResult(function);
 

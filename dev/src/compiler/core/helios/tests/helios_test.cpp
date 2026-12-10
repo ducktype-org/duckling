@@ -2111,11 +2111,21 @@ private:
 
 		using namespace compiler::helios::code;
 
+		// An element of a static array is a `ref` to it, used through `Deref(RefOf(element))`.
+		auto element_of_ref = [](const Expr* expr) -> const IndexExpr* {
+			const auto* deref = dynamic_cast<const DerefExpr*>(expr);
+			if (deref == nullptr) return nullptr;
+			const auto* ref_of = dynamic_cast<const RefOfExpr*>(deref->inner.get());
+			if (ref_of == nullptr) return nullptr;
+			return dynamic_cast<const IndexExpr*>(ref_of->inner.get());
+		};
+
 		{
 			// matrix[0][1] = 42
 			auto& assign_matrix = dynamic_cast<const AssignmentStmt&>(*statements.at(1));
-			// matrix[0][1] -> IndexExpr(IndexExpr(matrix))
-			auto outer_index = dynamic_cast<const IndexExpr*>(assign_matrix.location_expr.get());
+			// matrix[0][1] -> Deref(RefOf(IndexExpr(IndexExpr(matrix)))): the inner element is
+			// indexed as a place, not through a `ref`.
+			const auto* outer_index = element_of_ref(assign_matrix.location_expr.get());
 			ASSERT_TRUE(outer_index != nullptr);
 			auto inner_index = dynamic_cast<const IndexExpr*>(outer_index->base.get());
 			ASSERT_TRUE(inner_index != nullptr);
@@ -2124,16 +2134,21 @@ private:
 				64, compiler::tsh::IntegralAbstractType::Signedness::Signed
 			);
 			ASSERT_EQUAL(outer_index->expression_type.getValueType().getType(), i64_type);
+
+			const auto& deref = dynamic_cast<const DerefExpr&>(*assign_matrix.location_expr);
+			const auto& element_type = deref.inner->expression_type.getValueType();
+			ASSERT_EQUAL(element_type.getRefKind(), compiler::tsh::ReferenceKind::Ref);
+			ASSERT_EQUAL(element_type.getType(), i64_type);
 		}
 		{
 			// poly.vertices[1].x = 100
 			auto& assign_poly = dynamic_cast<const AssignmentStmt&>(*statements.at(3));
-			// poly.vertices[1].x -> Access(Index(Access(poly)))
+			// poly.vertices[1].x -> Access(Deref(RefOf(Index(Access(poly)))))
 			auto field_access_x = dynamic_cast<const AccessExpr*>(assign_poly.location_expr.get());
 			ASSERT_TRUE(field_access_x != nullptr);
 			ASSERT_EQUAL(compiler::helios::name(field_access_x->field), "x");
 
-			auto index_access = dynamic_cast<const IndexExpr*>(field_access_x->base.get());
+			const auto* index_access = element_of_ref(field_access_x->base.get());
 			ASSERT_TRUE(index_access != nullptr);
 
 			auto field_access_vertices = dynamic_cast<const AccessExpr*>(index_access->base.get());
