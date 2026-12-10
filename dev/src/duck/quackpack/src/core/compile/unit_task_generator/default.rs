@@ -39,6 +39,10 @@ impl UnitTaskGenerator for DefaultTaskGenerator {
         let task = create_task(unit, runner);
         vec![task]
     }
+
+    fn run_unit(&self, _: &Unit, _: &UnitRunner) -> bool {
+        true
+    }
 }
 
 /// Create a task for a single [`Unit`].

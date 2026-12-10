@@ -12,6 +12,7 @@ use std::fmt::Debug;
 
 pub mod default;
 pub mod dvm;
+pub mod single_pass;
 
 use super::duckc::multipackage_schema;
 use super::unit::Unit;
@@ -31,6 +32,9 @@ pub trait UnitTaskGenerator: Debug {
     /// [`run`]: super::UnitRunner::run
     /// [`DvmTaskGenerator`]: dvm::DvmTaskGenerator
     fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()>;
+
+    /// Whether any tasks should be generated for the given [`Unit`].
+    fn run_unit(&self, unit: &Unit, runner: &UnitRunner) -> bool;
 
     /// Create tasks which will be used for compiling the given [`Unit`].
     fn create_tasks(
