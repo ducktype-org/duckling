@@ -36,12 +36,12 @@ fun main() -> i64 = {
 	builtin_output_i64((a + b).val);
 	builtin_output_i64((-a).val);
 
-	var x = Big(new 1i64);
-	var y = Big(new 2i64);
+	var x = Big(new 1);
+	var y = Big(new 2);
 	builtin_output_i64(x + (move y));
 
 	var f = Foo(0);
 	builtin_output_i64(f.foo(10i32));
-	builtin_output_i64(f.foo(10i64));
+	builtin_output_i64(f.foo(10));
 	return 0;
 }

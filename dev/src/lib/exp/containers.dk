@@ -4,8 +4,9 @@ import core.panicking as panicking;
 
 #{
     Experimental containers. `Stack`, `Queue` and `Deque` only use `List`'s own `push`, `pop`,
-    `at`, `length` and `clear`, so they never touch a raw buffer. `Map` and `PriorityQueue` keep
-    every element in its own allocation, the same storage a `box` uses.
+    `at`, `length` and `clear`, so they never touch a raw buffer. `Map` keeps every entry in its own
+    allocation, the same storage a `box` uses. `PriorityQueue` moves elements inside its list's
+    buffer.
 #}
 
 #{
@@ -36,17 +37,6 @@ namespace pointers {
 
 	@native_only_impl
 	fun isNull(p: ptr mut T) -> bool = p as u64 == 0u64;
-}
-
-#{
-    Moves the value out of storage taken with `containers.boxAlloc` and frees the storage, so
-    the value lives on instead of being destroyed like in `containers.boxFree`.
-#}
-template(T: type)
-fun unbox(p: ptr mut T) -> T = {
-	let value = builtins.move_out[T](p);
-	containers.allocation[T].free(p);
-	return value;
 }
 
 #{
@@ -607,75 +597,58 @@ fun mapType() -> type = Map[K, V];
     and `pop` are O(log n), `top` is O(1). Equal elements come out in no particular order.
 
     It is a binary heap: the element at position `i` comes no later than the ones at
-    `2 * i + 1` and `2 * i + 2`. Each element sits in its own allocation and the heap holds
-    pointers to them, so moving an element up or down only swaps two pointers.
+    `2 * i + 1` and `2 * i + 2`. The elements sit in the list itself. Moving one up or down
+    leaves a hole that the others move into, so every step moves one element instead of
+    swapping two.
 #}
 template(T: type)
 class PriorityQueue {
-	items: containers.List[ptr mut T];
-
-	fun before(i: i64, j: i64) -> bool = {
-		let a: ptr mut T = items.at(i);
-		let b: ptr mut T = items.at(j);
-		return *a < *b;
-	}
-
-	mut fun swap(i: i64, j: i64) -> () = {
-		let a: ptr mut T = items.at(i);
-		items.at(i) = items.at(j);
-		items.at(j) = a;
-	}
-
-	mut fun siftUp(start: i64) -> () = {
-		var i = start;
-		while (i > 0i64) {
-			let parent = (i - 1i64) / 2i64;
-			if (not before(i, parent)) return;
-			swap(i, parent);
-			i = parent;
-		}
-	}
-
-	mut fun siftDown(start: i64) -> () = {
-		let len = items.length();
-		var i = start;
-		while (true) {
-			let left = 2i64 * i + 1i64;
-			let right = left + 1i64;
-			var first = i;
-			if (left < len and before(left, first)) first = left;
-			if (right < len and before(right, first)) first = right;
-			if (first == i) return;
-			swap(i, first);
-			i = first;
-		}
-	}
+	items: containers.List[T];
 
 	mut fun push(value: T) -> () = {
-		items.push(containers.boxAlloc[T](move value));
-		siftUp(items.length() - 1i64);
+		items.push(move value);
+		# The list may have reallocated, so its buffer is read after the push.
+		let p = items.pointer;
+		var i = items.length() - 1i64;
+		let moving = builtins.move_out[T](ptrof p[i]);
+		while (i > 0i64) {
+			let parent = (i - 1i64) / 2i64;
+			if (not (moving < p[parent])) break;
+			builtins.move_in[T](ptrof p[i], builtins.move_out[T](ptrof p[parent]));
+			i = parent;
+		}
+		builtins.move_in[T](ptrof p[i], move moving);
 	}
 
 	#{
         Removes and returns the smallest element. Panics when the queue is empty.
     #}
 	mut fun pop() -> T = {
-		let last: ptr mut T = items.pop();
-		if (items.length() == 0i64) return unbox[T](last);
+		let last = items.pop();
+		let len = items.length();
+		if (len == 0i64) return last;
 
-		let first: ptr mut T = items.at(0i64);
-		items.at(0i64) = last;
-		siftDown(0i64);
-		return unbox[T](first);
+		# `last` goes into the hole left by the smallest element and sinks from there.
+		let p = items.pointer;
+		let first = builtins.move_out[T](ptrof p[0i64]);
+		var i = 0i64;
+		while (true) {
+			var child = 2i64 * i + 1i64;
+			if (child >= len) break;
+			if (child + 1i64 < len and p[child + 1i64] < p[child]) child = child + 1i64;
+			if (not (p[child] < last)) break;
+			builtins.move_in[T](ptrof p[i], builtins.move_out[T](ptrof p[child]));
+			i = child;
+		}
+		builtins.move_in[T](ptrof p[i], move last);
+		return first;
 	}
 
 	#{
         The smallest element, the one `pop` returns next. Panics when the queue is empty.
-        Changing it in a way that changes its order breaks the queue.
     #}
 	fun top() -> ref T = {
-		let first: ptr mut T = items.at(0i64);
-		return &(*first);
+		return items.at(0i64);
 	}
 
 	fun length() -> i64 = items.length();
@@ -683,32 +656,6 @@ class PriorityQueue {
 	fun isEmpty() -> bool = items.length() == 0i64;
 
 	mut fun clear() -> () = {
-		while (items.length() > 0i64) containers.boxFree[T](items.pop());
-	}
-
-	#{
-        The queue owns its elements, so a copy has to allocate its own and copy every element.
-        The copy keeps the same heap order.
-    #}
-	PriorityQueue.copy(other: ref priorityQueueType[T]()) = {
-		var result: priorityQueueType[T]();
-		var i = 0i64;
-		while (i < other.items.length()) {
-			let p: ptr mut T = other.items.at(i);
-			result.items.push(containers.boxAlloc[T](copyof (*p)));
-			i = i + 1i64;
-		}
-		return result;
-	}
-
-	PriorityQueue.destroy() = {
-		clear();
+		items.clear();
 	}
 }
-
-#{
-    Spells out `PriorityQueue[T]`, which the class body cannot name directly.
-    @TODO: #3350 Use `PriorityQueue[T]` inside the class body once it resolves unambiguously.
-#}
-template(T: type)
-fun priorityQueueType() -> type = PriorityQueue[T];

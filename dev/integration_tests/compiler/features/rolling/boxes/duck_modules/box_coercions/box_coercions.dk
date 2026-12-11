@@ -1,9 +1,9 @@
 class Point {
-	x: i32;
-	y: i32;
+	x: i64;
+	y: i64;
 }
 
-fun by_value(p: Point) -> i32 = {
+fun by_value(p: Point) -> i64 = {
 	p.x = 999; # This should not affect the passed box.
 	return p.y;
 }

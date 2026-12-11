@@ -10,8 +10,10 @@
 use std::path::Path;
 use std::str::FromStr;
 
+use duck_core::StrId;
 use yaml_edit::{Mapping, YamlFile, YamlNode};
 
+use super::valid_package_name::normalise_package_name;
 use crate::core::lints::errors::Errors;
 use crate::core::lints::warnings::Warnings;
 use crate::core::{DependencyKind, Package, PackageContext, ParseMode, manifest, parse_schema};
@@ -42,6 +44,7 @@ fn desc_with_article(node: &YamlNode) -> &'static str {
 
 /// Type allowing lossless manipulation of the manifest.
 /// Lossless here means for example retaining comments present in the manifest or user's stylistic choises.
+#[derive(Debug)]
 pub struct EditableManifest<'duck> {
     ctx: &'duck DuckContext,
     package: &'duck Package,
@@ -49,6 +52,7 @@ pub struct EditableManifest<'duck> {
 }
 
 /// Marker struct for a removal of a dependency.
+#[derive(Debug, Clone, Copy)]
 pub enum DependencyRemoved {
     /// Dependency successfully removed.
     Yes,
@@ -59,13 +63,24 @@ pub enum DependencyRemoved {
     NoDependencyButKindExists(DependencyKind),
 }
 
+/// A reason why a dependency exists.
+#[derive(Debug, Clone, Copy)]
+pub enum DependencyAlreadyExistsReason {
+    /// The [`DependencyKind`] signifies the kind of that dependency.
+    WithKind(DependencyKind),
+    DuplicatedNormalisedName {
+        dep_dname: StrId,
+        dep_kind: DependencyKind,
+    },
+}
+
 /// Marker struct for an addition of a dependency.
+#[derive(Debug, Clone, Copy)]
 pub enum DependencyAdded {
     /// Dependency successfully added.
     Yes,
     /// Dependency with such name already exists.
-    /// The [`DependencyKind`] signifies the kind of that dependency.
-    AlreadyExists(DependencyKind),
+    AlreadyExists(DependencyAlreadyExistsReason),
 }
 
 impl<'duck> EditableManifest<'duck> {
@@ -189,16 +204,8 @@ impl<'duck> EditableManifest<'duck> {
         kind: DependencyKind,
     ) -> DependencyAdded {
         // Check that no dependency with such effective name exists.
-        for dep_kind in [DependencyKind::Normal, DependencyKind::Dev] {
-            let manifest = self.as_mapping();
-            let key = dep_kind.key_in_manifest();
-            let Some(dep_map) = manifest.get(key) else {
-                continue;
-            };
-            let dep_map = self.dependencies_as_mapping(dep_map, dep_kind);
-            if dep_map.contains_key(ename) {
-                return DependencyAdded::AlreadyExists(dep_kind);
-            }
+        if let Some(reason) = self.check_duplicated_dependencies(ename) {
+            return DependencyAdded::AlreadyExists(reason);
         }
         let dependencies_map = self.get_dependencies_map(kind);
         let dependency = Mapping::from(dependency);
@@ -270,5 +277,36 @@ impl<'duck> EditableManifest<'duck> {
             self.ctx,
         )?;
         Ok(new_manifest)
+    }
+
+    /// Returns [`Some`] with a [`DependencyAlreadyExistsReason`] if adding a dependency with
+    /// `ename` would introduce duplicates.
+    fn check_duplicated_dependencies(&self, ename: &str) -> Option<DependencyAlreadyExistsReason> {
+        let manifest = self.as_mapping();
+        for dep_kind in [DependencyKind::Normal, DependencyKind::Dev] {
+            let key = dep_kind.key_in_manifest();
+            let Some(dep_map) = manifest.get(key) else {
+                continue;
+            };
+            let dep_map = self.dependencies_as_mapping(dep_map, dep_kind);
+            if dep_map.contains_key(ename) {
+                return Some(DependencyAlreadyExistsReason::WithKind(dep_kind));
+            }
+        }
+        let normalised_ename = normalise_package_name(ename);
+        if let Some(dep) = self
+            .package
+            .manifest()
+            .dependencies()
+            .all_dependencies()
+            .iter()
+            .find(|dep| dep.normalised_effective_name() == normalised_ename)
+        {
+            return Some(DependencyAlreadyExistsReason::DuplicatedNormalisedName {
+                dep_dname: dep.diagnostic_name(),
+                dep_kind: dep.kind(),
+            });
+        }
+        None
     }
 }

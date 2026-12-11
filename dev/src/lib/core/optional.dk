@@ -15,40 +15,59 @@ namespace optional_primitives {
 		private _placeholder: u32 = 0u32;
 	}
 
-	namespace by_value {
-		template(T: type)
-		fun value(o: ?T) -> T = {
-			return match (move o) {
-				case v: T = move v;
-				case _: None = panicking.panic();
-			};
-		}
-
-		template(T: type)
-		fun valueOr(o: ?T, oth: T) -> T = {
-			return match (move o) {
-				case v: T = move v;
-				case _: None = move oth;
-			};
-		}
+	#{
+        The held value. A temporary optional gives the value away, and an optional reached
+        through a `ref` or a `ref mut` gives a view of the same access. Panics when empty.
+    #}
+	template(T: type)
+	fun value(o: ?T) -> T = {
+		return match (move o) {
+			case v: T = move v;
+			case _: None = panicking.panic();
+		};
 	}
 
-	namespace by_ref {
-		template(T: type)
-		fun value(o: ref ?T) -> ref T = {
-			return match (o) {
-				case v: ref T = &v;
-				case _: None = panicking.panic();
-			};
-		}
+	template(T: type)
+	fun value(o: ref ?T) -> ref T = {
+		return match (o) {
+			case v: ref T = &v;
+			case _: None = panicking.panic();
+		};
+	}
 
-		template(T: type)
-		fun valueOr(o: ref ?T, oth: ref T) -> ref T = {
-			return match (o) {
-				case v: ref T = v;
-				case _: None = oth;
-			};
-		}
+	template(T: type)
+	fun value(o: ref mut ?T) -> ref mut T = {
+		return match (o) {
+			case v: ref mut T = &v;
+			case _: None = panicking.panic();
+		};
+	}
+
+	#{
+        The held value, or `oth` when empty.
+    #}
+	template(T: type)
+	fun valueOr(o: ?T, oth: T) -> T = {
+		return match (move o) {
+			case v: T = move v;
+			case _: None = move oth;
+		};
+	}
+
+	template(T: type)
+	fun valueOr(o: ref ?T, oth: ref T) -> ref T = {
+		return match (o) {
+			case v: ref T = v;
+			case _: None = oth;
+		};
+	}
+
+	template(T: type)
+	fun valueOr(o: ref mut ?T, oth: ref mut T) -> ref mut T = {
+		return match (o) {
+			case v: ref mut T = v;
+			case _: None = oth;
+		};
 	}
 
 	#{

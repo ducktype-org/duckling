@@ -6,10 +6,10 @@ namespace native {
         Helper to return correct length writen by sprintf.
     #}
 	fun writtenLength(written: i32, buffer_cap: i64) -> i64 = {
-		if (written < 0i32) return 0i64;
+		if (written < 0i32) return 0;
 
 		let length = written as i64;
-		if (length >= buffer_cap) return 0i64;
+		if (length >= buffer_cap) return 0;
 		return length;
 	}
 }

@@ -1047,7 +1047,11 @@ namespace compiler::mir {
 
 			if (base_kind == tsh::Kind::Meta) {
 				// @TODO: #1918 Implement that.
-				throw base::NotYetImplemented("Lowering of IndexExpr operating on Meta");
+				function.getContext().log<dia::NotYetImplementedCodeError>(
+					"Creating a static array type at runtime is not supported yet.",
+					expr.getPosition()
+				);
+				query::throwFailed();
 			}
 
 			// Slices store their data behind a `ptr` field, so indexing them is

@@ -2,7 +2,7 @@ fun main() -> i64 = {
 	var a: i64;
 	var b = 0;
 	var c: i64 = 0;
-	var d = 0i64;
+	var d = 0;
 	var e = -5 + 5i128;
 	if (a != b) return 1;
 	if (a != c) return 2;

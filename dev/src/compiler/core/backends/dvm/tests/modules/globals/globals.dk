@@ -1,7 +1,7 @@
 import core.runtime;
 
-var g_a: i32 = 10;
-var g_b: i32 = 20;
+var g_a: i32 = 10i32;
+var g_b: i32 = 20i32;
 var g_c: i64 = 300;
 var g_f: f64 = 3.14;
 var g_bool: bool = false;
@@ -19,10 +19,10 @@ fun swap(a: ref mut i32, b: ref mut i32) -> () = {
 fun testGlobals() -> () = {
 	var r_ga: ref mut i32 = &g_a;
 	runtime.dvm.builtin_output_i64(g_a); # 10
-	r_ga = 42;
+	r_ga = 42i32;
 	runtime.dvm.builtin_output_i64(g_a); # 42
 
-	modifyGlobal(&g_b, 99);
+	modifyGlobal(&g_b, 99i32);
 	runtime.dvm.builtin_output_i64(g_b); # 99
 
 	swap(&g_a, &g_b);
@@ -34,18 +34,18 @@ fun testGlobals() -> () = {
 	r_local_big = g_a; # Cast from global i32
 	runtime.dvm.builtin_output_i64(local_big); # 99
 
-	g_a = g_b + 1;
+	g_a = g_b + 1i32;
 	runtime.dvm.builtin_output_i64(g_a); # 43
 	g_a = -g_b;
 	runtime.dvm.builtin_output_i64(g_a); # -42
 
-	r_ga = r_ga + 1;
+	r_ga = r_ga + 1i32;
 	runtime.dvm.builtin_output_i64(r_ga); # -41
 
 	r_ga = -r_ga;
 	runtime.dvm.builtin_output_i64(g_a); # 41
 
-	var local_val: i32 = 777;
+	var local_val: i32 = 777i32;
 	var r_local: ref mut i32 = &local_val;
 	r_ga = r_local;
 	runtime.dvm.builtin_output_i64(g_a); # 777
