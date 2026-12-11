@@ -397,7 +397,7 @@ namespace compiler::helios {
 		 * kinds of types which contain other types follow the rules of their `AbstractTypeImpl`,
 		 * and the types of any other kind are asked directly.
 		 */
-		class TypePropertyTraversal {
+		class TypePropertyTraversal final {
 		public:
 			TypePropertyTraversal(query::Context& ctx, TypeProperty property):
 				  ctx(ctx),
@@ -533,7 +533,7 @@ namespace compiler::helios {
 		 * @brief Finds whether a class contains itself without a `box` or a `ref` in between, which
 		 * would give it an infinite size.
 		 */
-		class DirectSelfContainment {
+		class DirectSelfContainment final {
 		public:
 			DirectSelfContainment(query::Context& ctx, SymID class_sym):
 				  ctx(ctx),
@@ -577,7 +577,7 @@ namespace compiler::helios {
 					return ofEach(type.as<tsh::TupleAbstractType>().getComponents());
 				case tsh::Kind::StaticArray: {
 					const auto array = type.as<tsh::StaticArrayAbstractType>();
-					return array.getSize() > 0 and ofValueType(array.getElementType());
+					return ofValueType(array.getElementType());
 				}
 				case tsh::Kind::Variant:
 					return ofEach(type.as<tsh::VariantAbstractType>().getUnderlyingTypes());

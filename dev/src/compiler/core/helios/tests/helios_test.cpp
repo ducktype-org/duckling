@@ -702,8 +702,7 @@ private:
 				MemberSpecialKind::Constructor
 			));
 		});
-		// The properties precomputed once with the class data: it declares a destructor and a
-		// copy constructor, and its fields have initial values.
+		// Check the properties of the class, computed based on its members.
 		ASSERT_TRUE(not first_class_info.is_trivially_destructible);
 		ASSERT_TRUE(first_class_info.is_default_constructible);
 		ASSERT_TRUE(not first_class_info.is_trivially_zero_initializable);

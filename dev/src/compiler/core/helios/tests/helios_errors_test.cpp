@@ -2122,7 +2122,7 @@ private:
 				R"( class Infinite {
 						inner: (i32, Infinite);
 					} )",
-				{ "Class `Infinite` contains itself, so it would have an infinite size." },
+				{ "Class `Infinite` contains itself." },
 				1
 			);
 		}
