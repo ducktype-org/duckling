@@ -417,9 +417,10 @@ namespace compiler::tsh {
 		}
 	}
 
-	CRef<compiler::helios::ClassSymbolData> ClassAbstractTypeImpl::classSymbolData(query::Context& ctx
+	CRef<compiler::helios::ClassTypeProperties> ClassAbstractTypeImpl::classTypeProperties(
+		query::Context& ctx
 	) const {
-		return &ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow();
+		return &ctx.query<compiler::helios::QueryClassTypeProperties>(symbol)->valueOrThrow();
 	}
 
 	CRef<TypeInterface> ClassAbstractTypeImpl::getDeclaredInterface(query::Context& ctx) const {
@@ -582,27 +583,27 @@ namespace compiler::tsh {
 	}
 
 	bool ClassAbstractTypeImpl::isDefaultConstructible(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_default_constructible;
+		return classTypeProperties(ctx)->is_default_constructible;
 	}
 
 	bool ClassAbstractTypeImpl::isTriviallyZeroInitializable(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_trivially_zero_initializable;
+		return classTypeProperties(ctx)->is_trivially_zero_initializable;
 	}
 
 	bool ClassAbstractTypeImpl::isCopyable(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_copyable;
+		return classTypeProperties(ctx)->is_copyable;
 	}
 
 	bool ClassAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_trivially_copyable;
+		return classTypeProperties(ctx)->is_trivially_copyable;
 	}
 
 	bool ClassAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_trivially_destructible;
+		return classTypeProperties(ctx)->is_trivially_destructible;
 	}
 
 	bool ClassAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
-		return classSymbolData(ctx)->carries_information;
+		return classTypeProperties(ctx)->carries_information;
 	}
 
 	bool StaticArrayAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {

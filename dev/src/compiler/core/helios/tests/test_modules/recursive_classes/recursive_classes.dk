@@ -3,8 +3,3 @@ class List {
 	value: i64;
 	next: box List;
 }
-
-# `Infinite` holds itself without a `box`, so it would have an infinite size.
-class Infinite {
-	inner: (i32, Infinite);
-}

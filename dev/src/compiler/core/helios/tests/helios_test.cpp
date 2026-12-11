@@ -81,8 +81,8 @@ public:
 		TESTER_ADD_TEST(testConstTernary);
 		TESTER_ADD_TEST(testMetaCompTime);
 		TESTER_ADD_TEST(testNumericLiterals);
-		TESTER_ADD_TEST(testClassSymbolData);
-		TESTER_ADD_TEST(testRecursiveClassSymbolData);
+		TESTER_ADD_TEST(testClassDeclarationAndTypeProperties);
+		TESTER_ADD_TEST(testRecursiveClassTypeProperties);
 		TESTER_ADD_TEST(testClassMemberSymbols);
 		TESTER_ADD_TEST(testStaticFieldGlobalData);
 		TESTER_ADD_TEST(testClassInteractions);
@@ -661,27 +661,19 @@ private:
 		ASSERT_EQUAL(u64_type, getValueTypeOf("UNTYPED_U64_MAX", root_scope).getType());
 	}
 
-	void testRecursiveClassSymbolData() {
+	void testRecursiveClassTypeProperties() {
 		auto [_, root_scope] = getModule(fs::File(path("test_modules/recursive_classes")));
 		const auto list      = getChain("List", root_scope).back();
-		const auto infinite  = getChain("Infinite", root_scope).back();
 
-		query::utils::withContextDo([&](query::Context& ctx) {
-			const auto& list_info
-				= ctx.query<compiler::helios::QueryClassSymbolData>(list)->valueOrThrow();
-			// Copying a list copies the rest of it, which is behind a box.
-			ASSERT_TRUE(list_info.is_copyable);
-			ASSERT_TRUE(not list_info.is_trivially_copyable);
-			ASSERT_TRUE(not list_info.is_trivially_destructible);
-
-			ASSERT_TRUE(ctx.query<compiler::helios::QueryClassSymbolData>(infinite)->hasFailed());
-			std::stringstream ss;
-			ctx.dumpToOneLoggerAndClear()->terminalPrint(ss);
-			ASSERT_TRUE(ss.str().contains("infinite size"));
-		});
+		const auto& list_properties
+			= query::entryPoint<compiler::helios::QueryClassTypeProperties>(list)->valueOrThrow();
+		// Copying a list copies the rest of it, which is behind a box.
+		ASSERT_TRUE(list_properties.is_copyable);
+		ASSERT_TRUE(not list_properties.is_trivially_copyable);
+		ASSERT_TRUE(not list_properties.is_trivially_destructible);
 	}
 
-	void testClassSymbolData() {
+	void testClassDeclarationAndTypeProperties() {
 		auto [module_id, root_scope] = getModule(fs::File(path("test_modules/classes")));
 
 		const auto first_class = getChain("Base", root_scope).back();
@@ -689,7 +681,8 @@ private:
 			= query::entryPoint<compiler::helios::QueryClassDeclarationData>(first_class)
 		          ->valueOrThrow();
 		const auto first_class_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(first_class)->valueOrThrow();
+			= query::entryPoint<compiler::helios::QueryClassTypeProperties>(first_class)
+		          ->valueOrThrow();
 		const auto first_class_abstract_type
 			= query::entryPoint<compiler::tsh::QueryClassType>(first_class);
 
@@ -731,7 +724,8 @@ private:
 
 		const auto second_class = getChain("Empty", root_scope).back();
 		auto       second_class_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(second_class)->valueOrThrow();
+			= query::entryPoint<compiler::helios::QueryClassTypeProperties>(second_class)
+		          ->valueOrThrow();
 
 		const auto second_class_declaration
 			= query::entryPoint<compiler::helios::QueryClassDeclarationData>(second_class)

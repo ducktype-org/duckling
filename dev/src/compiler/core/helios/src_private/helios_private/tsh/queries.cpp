@@ -55,7 +55,7 @@ namespace compiler::tsh {
 			};
 
 			push_constructor(defgen::Constructor::Kind::Implicit, MemberSpecialKind::Constructor);
-			if (ctx.query<compiler::helios::QueryClassSymbolData>(class_sym)
+			if (ctx.query<compiler::helios::QueryClassTypeProperties>(class_sym)
 			        ->valueOrThrow()
 			        .is_default_constructible)
 				push_constructor(

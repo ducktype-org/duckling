@@ -361,7 +361,7 @@ namespace compiler::helios {
 
 	namespace {
 		/**
-		 * @brief The type properties stored in `ClassSymbolData`.
+		 * @brief The type properties stored in `ClassTypeProperties`.
 		 */
 		enum class TypeProperty : uint8_t {
 			DefaultConstructible,
@@ -393,7 +393,7 @@ namespace compiler::helios {
 		 * the latter. Its own part in the answer is decided where it was reached first.
 		 *
 		 * @note Classes are read only through `QueryClassDeclarationData`, never through
-		 * `QueryClassSymbolData`, so that the property of a class never asks for itself. The
+		 * `QueryClassTypeProperties`, so that the property of a class never asks for itself. The
 		 * kinds of types which contain other types follow the rules of their `AbstractTypeImpl`,
 		 * and the types of any other kind are asked directly.
 		 */
@@ -588,15 +588,14 @@ namespace compiler::helios {
 		};
 	}
 
-	struct IMPLEMENT_QUERY(QueryClassSymbolData, QueryClassSymbolData_Result) {
+	struct IMPLEMENT_QUERY(QueryClassTypeProperties, QueryClassTypeProperties_Result) {
 		static auto provide(Context& ctx, QKey sym) -> PResult {
 			CORE_ASSERT(kind(sym) == SymbolKind::Class, "Symbol is not a class");
 			if (DirectSelfContainment(ctx, sym).found()) {
 				auto class_pst = maybeSymbolPst(sym).value().unlock(ctx).dynamicCast<pst::Class>();
-				ctx.log<dia::PlaceholderError>(
-					"A class cannot contain itself directly, as it would have an infinite size. "
-					"Use a `box` to store it behind a pointer.",
-					class_pst.value()->getName().unlock(ctx)->getStablePosition()
+				ctx.log<ClassContainsItselfError>(
+					class_pst.value()->getName().unlock(ctx)->getStablePosition(),
+					std::string(name(sym).strView())
 				);
 				query::throwFailed();
 			}
@@ -606,7 +605,7 @@ namespace compiler::helios {
 			};
 
 			using enum TypeProperty;
-			return ClassSymbolData{
+			return ClassTypeProperties{
 				.is_trivially_destructible       = holds(TriviallyDestructible),
 				.is_default_constructible        = holds(DefaultConstructible),
 				.is_trivially_zero_initializable = holds(TriviallyZeroInitializable),
@@ -619,7 +618,7 @@ namespace compiler::helios {
 		QUERY_AUTO_CACHE_CREF
 	};
 
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryClassSymbolData);
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryClassTypeProperties);
 
 	struct IMPLEMENT_QUERY(QueryTupleTypeData, QueryTupleTypeData_Result) {
 		static auto provide(Context& ctx, QKey key) -> PResult {

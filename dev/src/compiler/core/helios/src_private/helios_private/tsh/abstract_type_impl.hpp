@@ -25,7 +25,7 @@
 
 namespace compiler::helios {
 	// Forwards:
-	struct ClassSymbolData;
+	struct ClassTypeProperties;
 }
 
 namespace compiler::tsh {
@@ -904,11 +904,10 @@ namespace compiler::tsh {
 
 	private:
 		/**
-		 * @brief The data of the class the type describes, holding its interface and the
-		 * properties precomputed from it.
+		 * @brief The properties of the class the type describes, such as whether it is copyable.
 		 */
 		[[nodiscard]]
-		CRef<compiler::helios::ClassSymbolData> classSymbolData(query::Context& ctx) const;
+		CRef<compiler::helios::ClassTypeProperties> classTypeProperties(query::Context& ctx) const;
 	};
 
 	class NamespaceAbstractTypeImpl final: public AbstractTypeImpl {
