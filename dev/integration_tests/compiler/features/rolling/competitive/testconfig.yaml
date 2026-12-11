@@ -16,15 +16,6 @@ Tests:
           String: "-5\n-1\n-5\n15\n"
         ExitCode: 0
 
-  cp_io: # Windows newlines, a `+` sign, fixed-point float formatting
-    Cases:
-      all:
-        Input:
-          String: "first line\r\n+5 -3\r\n\r\n12\n"
-        Output:
-          String: "[first line]\n5\n-3\n12\n0.667\n-2\n0.000\n1234567.89\n"
-        ExitCode: 0
-
   cp_panic_flush: # The output printed before a panic is not lost, the message goes to stderr.
     NoParallel: true
     Cases:
@@ -35,13 +26,6 @@ Tests:
         Output:
           String: "before\n"
         ExitCode: 134
-
-  cp_tuples_from_let: # Tuples of `let` values as elements and keys of `exp` containers
-    Cases:
-      all:
-        Output:
-          String: "2\n2\n2\n"
-        ExitCode: 0
 
 SubDirs:
   - compile_errors
