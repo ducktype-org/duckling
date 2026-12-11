@@ -250,6 +250,7 @@ namespace compiler::helios {
 	 * the class.
 	 */
 	class ClassContainsItselfError final: public dia::MessageWithCodeFragmentAndCause {
+		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 				     .type          = "error",
