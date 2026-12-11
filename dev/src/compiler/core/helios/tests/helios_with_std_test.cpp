@@ -491,8 +491,7 @@ private:
 
 			// `n..m` creates the `TemporaryRange` language primitive.
 			const auto range_sym
-				= ctx.query<QueryLanguagePrimitiveSymID>({ LanguagePrimitive::TemporaryRange })
-			          ->valueOrThrow();
+				= getLanguagePrimitiveSymID(ctx, LanguagePrimitive::TemporaryRange);
 			const auto range_type = vt(ctx.query<tsh::QueryClassType>(range_sym));
 			const auto range_info = desugaring::getForIterableInfo(ctx, range_type);
 			ASSERT_HAS_VALUE(range_info);

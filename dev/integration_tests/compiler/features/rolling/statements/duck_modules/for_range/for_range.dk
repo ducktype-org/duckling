@@ -15,7 +15,7 @@ fun main() -> i64 = {
 	}
 
 	printSeparator();
-	let n: i32 = 2;
+	let n = 2i32;
 	for (i in -1 .. n) { # The `i32` bound is widened to `i64`.
 		builtin_output_i64(i); # -1, 0, 1
 	}

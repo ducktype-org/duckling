@@ -97,8 +97,7 @@ namespace compiler::helios::desugaring {
 			if (not isLanguagePrimitivePresent(ctx, LanguagePrimitive::TemporaryRange))
 				return false;
 			const SymID range_sym
-				= ctx.query<QueryLanguagePrimitiveSymID>({ LanguagePrimitive::TemporaryRange })
-			          ->valueOrThrow();
+				= getLanguagePrimitiveSymID(ctx, LanguagePrimitive::TemporaryRange);
 			return type == tsh::AbstractType(ctx.query<tsh::QueryClassType>(range_sym));
 		}
 
