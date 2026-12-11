@@ -94,8 +94,8 @@ protected:
 
 private:
 	static inline const std::vector<std::string> ALL_CORE_MODULES{
-		"core/builtins", "core/primitive_io", "core/containers",
-		"core/runtime",  "core/panicking",    "core/clib",
+		"core/builtins", "core/primitive_io", "core/containers", "core/stringification",
+		"core/hashing",  "core/runtime",      "core/panicking",  "core/clib",
 	};
 
 	auto getModuleFromPath(
@@ -204,8 +204,8 @@ private:
 		using namespace compiler;
 
 		query::utils::withContextDo([&](query::Context& ctx) {
-			const auto unit_type = tsh::SymbolType<>::withDefaultsMut(tsh::getUnitType());
-			const auto i64_type  = tsh::SymbolType<>::withDefaultsMut(
+			const auto unit_type = tsh::ValueType<>::direct(tsh::getUnitType());
+			const auto i64_type  = tsh::ValueType<>::direct(
                 tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
             );
 			const tsh::VariantAbstractType variant_type
@@ -312,7 +312,7 @@ private:
 	// results; the module then dereferences a null many-pointer, which must fail the process.
 	void pointersTest() {
 		runFailTest(
-			"pointers", "Accessing null pointer", {}, "11\n44\n22\n0\n0\n1\n", {}, ALL_CORE_MODULES
+			"pointers", "Accessing null pointer", {}, "11\n44\n22\n0\n0\n1\n1\n", {}, ALL_CORE_MODULES
 		);
 	}
 
@@ -328,7 +328,7 @@ private:
 
 	// Calls into libc/libm through libffi: scalars, a struct returned by value, `cptr char`
 	// strings, and `cptr`s to a struct, to a field, and to a static array element - both
-	// projected by the DVM itself and written through by C.
+	// projected by the DVM itself and written through by C - and a `cptr` read as an integer.
 	void ffiTest() {
 		runFFITest(
 			"ffi",
@@ -337,6 +337,7 @@ private:
 			"100\n2\n50\n0\n0\n3\n3\n"
 			"5\n6\n7\n"
 			"12\n13\n17\n8\n"
+			"1\n2\n1\n1\n"
 			"4\n50\n4\n"
 		);
 	}

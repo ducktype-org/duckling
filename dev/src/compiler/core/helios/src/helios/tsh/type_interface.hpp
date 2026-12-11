@@ -16,7 +16,7 @@
 #pragma once
 
 #include "abstract_type.hpp"
-#include "symbol_type.hpp"
+#include "value_type.hpp"
 
 #include <helios/symbols/symbol_id.hpp>
 
@@ -42,6 +42,7 @@ namespace compiler::tsh {
 		UserDestructor,
 		CopyConstructor,
 		ToString,
+		ToHash,
 		Equal,
 		NotEqual,
 		Lesser,
@@ -224,7 +225,7 @@ namespace compiler::tsh {
 		 * @return The type of this element.
 		 */
 		[[nodiscard]]
-		SymbolType<> getType(query::Context& ctx) const;
+		ValueType<> getType(query::Context& ctx) const;
 
 		/**
 		 * @brief Gets the visibility of this element.

@@ -33,7 +33,6 @@
 #include <helios_private/hout_creation/expressions/hout_of_subexpr.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/lookup/interface.hpp>
-#include <helios_private/lookup/lookup_chain.hpp>
 #include <helios_private/lookup/lookup_result.hpp>
 #include <helios_private/pst_layer/unlock_or_fail.hpp>
 #include <helios_private/scopes/scopes.hpp>
@@ -193,6 +192,24 @@ namespace compiler::helios::code {
 		public:
 			CandidateNote(dia::StablePosition source_position):
 				  MessageWithCodeFragmentAndCause(source_position) {}
+		};
+
+		/**
+		 * @brief Names a candidate that has no PST element (it was created by the compiler), so
+		 * there is no code to show for it.
+		 */
+		class CandidateWithoutSourceNote final: public dia::MessageBase {
+			[[nodiscard]] dia::Metadata getMetadata() const final {
+				return { .template_type = "message",
+					     .type          = "note",
+					     .family        = "type_check",
+					     .name          = "callable_candidate_without_source" };
+			}
+
+		public:
+			CandidateWithoutSourceNote(std::string candidate_name): MessageBase() {
+				addArgument<dia::TextArgument>("candidate_name", std::move(candidate_name));
+			}
 		};
 
 		CallInvalidCallablesError(dia::StablePosition source_position):
@@ -456,17 +473,29 @@ namespace compiler::helios::code {
 				auto error = makeBox<CallInvalidCallablesError>(
 					chain_elements.at(index).unlock(query_ctx)->getStablePosition()
 				);
+				// A candidate is not always declared by a statement (e.g. a parameter), and a
+				// symbol created by the compiler has no PST element at all: such a candidate gets
+				// a note with its name only.
 				for (const auto& candidate: looked_up_callees) {
-					error->addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
-						stmt(query_ctx, candidate).value()->getStablePosition()
-					));
+					auto candidate_pst = maybeSymbolPst(candidate);
+					if (candidate_pst.has_value()) {
+						error->addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
+							candidate_pst.value().unlock(query_ctx)->getStablePosition()
+						));
+					} else {
+						error->addAttachedMessage(
+							makeBox<CallInvalidCallablesError::CandidateWithoutSourceNote>(
+								name(candidate).str()
+							)
+						);
+					}
 				}
 				query_ctx.log(std::move(error));
 				return query::Failed();
 			}
 
 			// We have a single non-function candidate. Perform lookup for its call operators.
-			// @TODO: #982 #1532 Perform proper lookup in type for different cases.
+			// @TODO: #1532 Perform proper lookup in type for different cases.
 			switch (auto symbol = looked_up_callees.front(); kind(symbol)) {
 			case SymbolKind::Class: {
 				// Retrieve constructors of the class.
@@ -484,9 +513,13 @@ namespace compiler::helios::code {
 				return std::vector{ symbol };
 			}
 			default: {
+				// A symbol without a PST element (a builtin) is reported at the call site.
+				auto position = chain_elements.at(index).unlock(query_ctx)->getStablePosition();
+				if_opt_some(maybeSymbolPst(symbol), symbol_pst) {
+					position = symbol_pst.unlock(query_ctx)->getStablePosition();
+				}
 				query_ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat("Round Call '()' operator on symbol: ", name(symbol)),
-					stmt(query_ctx, symbol).value()->getStablePosition()
+					base::strConcat("Round Call '()' operator on symbol: ", name(symbol)), position
 				);
 				return query::Failed();
 			}
@@ -518,17 +551,15 @@ namespace compiler::helios::code {
 					= h_interface.lookup(query_ctx, ident->getName().unlock(query_ctx)->unwrap());
 				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
-				// @TODO: #1412 fix dealias
-				const auto callees_q_result = getCallableCandidates(lookup_result->leaves);
+				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
 				UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
 
 				if (callees.size() == 1 && not isFunctionLike(kind(callees.front()))) {
 					auto value_result = processNamespaceOrValue(
-						lookup_result->leaves.front(), pstOrigin(ident), ident
+						lookup_result->leaves().front(), pstOrigin(ident), ident
 					);
 					UNPACK_QRESULT_MOVE(auto value_state =, value_result);
-					auto res = processIndirectCall(
-						query_ctx,
+					auto res = processValueCall(
 						value_state.getExpr(),
 						multiplePstOriginOrdered({ ident, call_expr }),
 						call_expr
@@ -558,6 +589,7 @@ namespace compiler::helios::code {
 		 * chain.
 		 * It is when we have keyword literal followed by a call expression. This currently includes:
 		 * - `i64[42]` - used for static array type creation.
+		 * - `self(42)` - a call through a value, like a call of the `()` operator of a class.
 		 *
 		 * Note that `i64(42)` is no longer a type cast - the `as` operator (`42 as i64`) is the
 		 * only supported explicit conversion syntax.
@@ -580,10 +612,13 @@ namespace compiler::helios::code {
 					return query::Failed();
 				}
 
-				query_ctx.log<dia::PlaceholderError>(
-					"Unsupported keyword literal in call expression.", call_expr->getStablePosition()
+				// Any other keyword literal is treated as a value,
+				// and handled normally (probably reporting an error)
+				auto call_result = processValueCall(
+					std::move(hout_expr), multiplePstOriginOrdered({ keyword, call_expr }), call_expr
 				);
-				break;
+				UNPACK_QRESULT_MOVE(auto expr =, call_result);
+				return ChainState::ofExpr(std::move(expr));
 			}
 			case lexer::Token::Square: {
 				auto square_call_res
@@ -614,13 +649,19 @@ namespace compiler::helios::code {
 			-> query::QResult<ChainState> {
 			// Lookup global for const/variables/namespaces. Depending on the type of found
 			// identifier it will return ChainContext with namespace or expr.
-			auto        scope         = query_ctx.query<QueryPrimaryCodeScopeFor>({ ident });
-			const auto& lookup_result = HInterface::ofScopeWithParents(scope).lookupExpectUnique(
-				ident->getStablePosition(), query_ctx, ident->getName().unlock(query_ctx)->unwrap()
+			auto scope = query_ctx.query<QueryPrimaryCodeScopeFor>({ ident });
+			auto name  = ident->getName().unlock(query_ctx)->unwrap();
+			UNPACK_QRESULT_MOVE(
+				CRef<LookupPath> found =,
+				HInterface::ofScopeWithParents(scope).lookupExpectSingle(
+					ident->getStablePosition(), query_ctx, name
+				)
 			);
-			// @TODO: #1412 handle dealias expressions:
-			UNPACK_QRESULT_MOVE(const auto& sym_list =, lookup_result);
-			return processNamespaceOrValue(sym_list.back(), pstOrigin(ident), ident);
+			if (found->constructsAccessExpr()) {
+				UNPACK_QRESULT_MOVE(auto expr =, found->asExpression(query_ctx, pstOrigin(ident)));
+				return ChainState::ofExpr(std::move(expr));
+			}
+			return processNamespaceOrValue(found->leaf(), pstOrigin(ident), ident);
 		}
 
 		/**
@@ -649,12 +690,8 @@ namespace compiler::helios::code {
 			// was deleted in PR #1239. See it for reference.
 			switch (call_expr->getType()) {
 			case lexer::Token::Round: {
-				// @TODO: #982 improve type lookup and provide correct
-				// candidates for processFunctionCall. Write tests for this case, when it will be
-				// implemented.
-				auto expr_result = processIndirectCall(
-					query_ctx, std::move(current_expr), pstOrigin(call_expr), call_expr
-				);
+				auto expr_result
+					= processValueCall(std::move(current_expr), pstOrigin(call_expr), call_expr);
 				UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, expr_result);
 				return ChainState::ofExpr(std::move(expr));
 			}
@@ -699,107 +736,66 @@ namespace compiler::helios::code {
 			base::Box<Expr> current_expr, pst::Access<pst::expr::AccessExpr> expr_access
 		) -> query::QResult<ChainState> {
 			auto current_expr_type = current_expr->expression_type.getType();
-			auto lookup_qresult
-				= HInterface::ofTypeInstance(current_expr_type)
-			          .lookup(
-						  query_ctx,
-						  expr_access->getName().unlock(query_ctx)->unwrap(),
-						  { .accessing_scope
-			                = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
-					  );
-			UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
-			const auto& looked_up_symbols_result = lookup_result->getAsSingle();
-			// Note that if multiple symbols were found, it results in an error and enters
-			// the following if statement. This is temporary, as symbol ambiguity should be
-			// handled differently than through dynamic field access.
-			UNPACK_QRESULT_MOVE(const auto& looked_up_symbols =, looked_up_symbols_result);
+			auto log_not_found
+				= [](query::Context& ctx, dia::StablePosition position, base::StrID) {
+					  // @TODO: #1472 Handle dynamic field/method names, a.k.a. access operator
+				      // overloads. Ex.: obj.a fails to look up 'a', but it can still call
+				      // obj.selectDynamic("a"). See Scala's Dynamic:
+				      // https://www.scala-lang.org/api/current/scala/Dynamic.html
+					  ctx.log<dia::PlaceholderError>("Accessed value not found.", position);
+				  };
+			UNPACK_QRESULT_MOVE(
+				const SymID sym =,
+				HInterface::ofTypeInstance(current_expr_type)
+					.lookupExpectSingleSym(
+						{ expr_access->getName().unlock(query_ctx)->getStablePosition(),
+			              log_not_found },
+						query_ctx,
+						expr_access->getName().unlock(query_ctx)->unwrap(),
+						{ .accessing_scope
+			              = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
+					)
+			);
 
-			variant_match(looked_up_symbols) {
-				variant_case(SymbolList, result) {
-					// @TODO: #1412 handle dealias expressions:
-					auto sym = result.back();
-
-					if (isStaticField(query_ctx, sym)) {
-						auto node = makeBox<IdentifierExpr>(
-							query_ctx, pstOriginOrdered(current_expr->origin, expr_access), sym
-						);
-						return ChainState::ofExpr(std::move(node));
-					} else if (kind(sym) == SymbolKind::Field) {
-						// Insert a deref if source of field access is not a direct type.
-						if (current_expr->expression_type.getSymbolType().getRefKind()
-						    != tsh::ReferenceKind::Direct) {
-							current_expr = makeBox<DerefExpr>(
-								query_ctx,
-								current_expr->origin.generatedFrom(),
-								std::move(current_expr)
-							);
-						}
-						auto node = makeBox<AccessExpr>(
-							query_ctx,
-							pstOriginOrdered(current_expr->origin, expr_access),
-							std::move(current_expr),
-							sym
-						);
-						return ChainState::ofExpr(std::move(node));
-					} else if (kind(sym) == SymbolKind::Namespace) {
-						result_sequence.push_back(std::move(current_expr));
-						return ChainState::ofNamespaceLike(sym, pstOrigin(expr_access));
-					} else if (kind(sym) == SymbolKind::Method) {
-						query_ctx.log<dia::NotYetImplementedCodeError>(
-							"Handling of access to method without a call is not implemented yet"
-							"argument at compile time",
-							current_expr->origin.getStablePosition()
-						);
-						return query::Failed();
-					}
-					query_ctx.log<dia::PlaceholderError>(
-						base::strConcat(
-							"Unsupported symbol kind in type lookup for symbol: ",
-							prettyDebugPrint(sym, query_ctx)
-						),
-						expr_access->getName().unlock(query_ctx)->getSourcePosition().unlock(
-							query_ctx
-						)
+			if (isStaticField(query_ctx, sym)) {
+				auto node = makeBox<IdentifierExpr>(
+					query_ctx, pstOriginOrdered(current_expr->origin, expr_access), sym
+				);
+				return ChainState::ofExpr(std::move(node));
+			} else if (kind(sym) == SymbolKind::Field) {
+				// Insert a deref if source of field access is not a direct type.
+				if (current_expr->expression_type.getValueType().getRefKind()
+				    != tsh::ReferenceKind::Direct) {
+					current_expr = makeBox<DerefExpr>(
+						query_ctx, current_expr->origin.generatedFrom(), std::move(current_expr)
 					);
-					// @TODO: #1412 Support lookup of other kinds of symbols in classes.
-					return query::Failed();
 				}
-				variant_case_novalue(errors::Ambiguity) {
-					query_ctx.log<dia::PlaceholderError>(
-						"Accessed value is ambiguous.",
-						expr_access->getName().unlock(query_ctx)->getSourcePosition().unlock(
-							query_ctx
-						)
-					);
-					return query::Failed();
-				}
-				variant_case_novalue(errors::SymbolNotFound) {
-					// @TODO: #1472 Handle dynamic field/method names, a.k.a. access operator
-					// overloads. Ex.: obj.a fails to look up 'a', but it can still call
-					// obj.selectDynamic("a"). See Scala's Dynamic:
-					// https://www.scala-lang.org/api/current/scala/Dynamic.html
-
-					query_ctx.log<dia::PlaceholderError>(
-						"Accessed value not found.",
-						expr_access->getName().unlock(query_ctx)->getSourcePosition().unlock(
-							query_ctx
-						)
-					);
-					return query::Failed();
-				}
-				variant_case_novalue(errors::Inaccessible) {
-					query_ctx.log<dia::PlaceholderError>(
-						"Accessed value is not visible from here.",
-						expr_access->getName().unlock(query_ctx)->getSourcePosition().unlock(
-							query_ctx
-						)
-					);
-					return query::Failed();
-				}
-
-				variant_default { CORE_PANIC("Unexpected result type from lookup"); }
+				auto node = makeBox<AccessExpr>(
+					query_ctx,
+					pstOriginOrdered(current_expr->origin, expr_access),
+					std::move(current_expr),
+					sym
+				);
+				return ChainState::ofExpr(std::move(node));
+			} else if (kind(sym) == SymbolKind::Namespace) {
+				result_sequence.push_back(std::move(current_expr));
+				return ChainState::ofNamespaceLike(sym, pstOrigin(expr_access));
+			} else if (kind(sym) == SymbolKind::Method) {
+				query_ctx.log<dia::NotYetImplementedCodeError>(
+					"Handling of access to method without a call is not implemented yet"
+					"argument at compile time",
+					current_expr->origin.getStablePosition()
+				);
+				return query::Failed();
 			}
-			CORE_UNREACHABLE();
+			query_ctx.log<dia::PlaceholderError>(
+				base::strConcat(
+					"Unsupported symbol kind in type lookup for symbol: ",
+					prettyDebugPrint(sym, query_ctx)
+				),
+				expr_access->getName().unlock(query_ctx)->getSourcePosition().unlock(query_ctx)
+			);
+			return query::Failed();
 		}
 
 		/**
@@ -810,16 +806,15 @@ namespace compiler::helios::code {
 			SymID namespace_like_symbol, pst::Access<pst::expr::AccessExpr> expr_access
 		) -> query::QResult<ChainState> {
 			const auto& lookup_result = HInterface::ofSymbol(query_ctx, namespace_like_symbol)
-			                                .lookupExpectUnique(
+			                                .lookupExpectSingleSym(
 												expr_access->getStablePosition(),
 												query_ctx,
 												expr_access->getName().unlock(query_ctx)->unwrap()
 											);
-			// @TODO: #1412 handle dealias expressions:
-			UNPACK_QRESULT_MOVE(const auto& sym_list =, lookup_result);
+			UNPACK_QRESULT_MOVE(const SymID found =, lookup_result);
 			auto whole_expr_origin
 				= pstOriginOrdered(current_state.getNamespaceLikePstOrigin(), expr_access);
-			return processNamespaceOrValue(sym_list.back(), whole_expr_origin, expr_access);
+			return processNamespaceOrValue(found, whole_expr_origin, expr_access);
 		}
 
 		/**
@@ -851,8 +846,7 @@ namespace compiler::helios::code {
 						  );
 				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
-				// @TODO: #1412 fix dealias
-				const auto callees_q_result = getCallableCandidates(lookup_result->leaves);
+				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
 				UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
 
 				base::Optional<base::Box<Expr>> expr{};
@@ -860,8 +854,7 @@ namespace compiler::helios::code {
 				if (callees.size() == 1 && not isFunctionLike(kind(callees.front()))) {
 					auto field_result = processPSTExpr(std::move(current_expr), expr_access);
 					UNPACK_QRESULT_MOVE(auto field_state =, field_result);
-					auto res = processIndirectCall(
-						query_ctx,
+					auto res = processValueCall(
 						field_state.getExpr(),
 						multiplePstOriginOrdered({ expr_access, call_expr }),
 						call_expr
@@ -900,6 +893,7 @@ namespace compiler::helios::code {
 		 * and current state is a namespace.
 		 * For example:
 		 * - `my_ns.foo()` - this may result in function overload.
+		 * - `my_ns.value()` - a call through a value, like a call of the `()` operator of a class.
 		 * A square call after an access is not paired with it, see @p run.
 		 */
 		auto processPSTExpr(
@@ -918,9 +912,24 @@ namespace compiler::helios::code {
 				          .lookup(query_ctx, expr_access->getName().unlock(query_ctx)->unwrap());
 				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
-				// @TODO: #1412 fix dealias
-				const auto callees_q_result = getCallableCandidates(lookup_result->leaves);
+				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
 				UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
+
+				if (callees.size() == 1 && not isFunctionLike(kind(callees.front()))) {
+					auto value_result = processNamespaceOrValue(
+						lookup_result->leaves().front(),
+						pstOriginOrdered(current_state.getNamespaceLikePstOrigin(), expr_access),
+						expr_access
+					);
+					UNPACK_QRESULT_MOVE(auto value_state =, value_result);
+					auto res = processValueCall(
+						value_state.getExpr(),
+						multiplePstOriginOrdered({ expr_access, call_expr }),
+						call_expr
+					);
+					UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, res);
+					return ChainState::ofExpr(std::move(expr));
+				}
 
 				auto expr_result
 					= processFunctionOrMethodNoSelfCall(query_ctx, callees, expr_access, call_expr);
@@ -945,17 +954,16 @@ namespace compiler::helios::code {
 		 */
 		auto processPSTExpr(TypeInChain type, pst::Access<pst::expr::AccessExpr> expr_access)
 			-> query::QResult<ChainState> {
-			auto lookup_result = HInterface::ofTypeMeta(type.type).lookupExpectUnique(
+			auto lookup_result = HInterface::ofTypeMeta(type.type).lookupExpectSingleSym(
 				expr_access->getStablePosition(),
 				query_ctx,
 				expr_access->getName().unlock(query_ctx)->unwrap(),
 				{ .accessing_scope = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
 			);
-			// @TODO: #1412 handle dealias expressions:
-			UNPACK_QRESULT_MOVE(const auto& sym_list =, lookup_result);
+			UNPACK_QRESULT_MOVE(const SymID found =, lookup_result);
 
 			auto whole_expr_origin = pstOriginOrdered(type.origin, expr_access);
-			return processNamespaceOrValue(sym_list.back(), whole_expr_origin, expr_access);
+			return processNamespaceOrValue(found, whole_expr_origin, expr_access);
 		}
 
 		/**
@@ -982,8 +990,7 @@ namespace compiler::helios::code {
 				);
 				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
-				// @TODO: #1412 fix dealias
-				const auto callees_q_result = getCallableCandidates(lookup_result->leaves);
+				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
 				UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
 
 				auto expr_result = processFunctionCall(query_ctx, callees, expr_access, call_expr);
@@ -1018,6 +1025,32 @@ namespace compiler::helios::code {
 
 		// ======================== MAIN PROCESSING FUNCTIONS HELPERS ========================
 
+		/**
+		 * @brief Processes a round call through a value, like `object(10)` or `make()(10)`.
+		 *
+		 * A value of a class with a `()` operator calls the operator, with the value as `self`.
+		 * Any other value is called directly, which requires it to be of a function type.
+		 *
+		 * @param callee The expression producing the called value.
+		 * @param whole_call_origin The origin of the whole call expression.
+		 * @param call_expr The PST call expression (the `(...)` part).
+		 */
+		auto processValueCall(
+			Box<Expr> callee, ElementOrigin whole_call_origin, pst::Access<pst::expr::Call> call_expr
+		) -> query::QResult<Box<Expr>> {
+			auto candidates_result = findBracketOperatorCandidates(
+				query_ctx, callee.ref(), base::StrID("()"), call_expr
+			);
+			// Fails only when the operators exist, but are inaccessible.
+			UNPACK_QRESULT_MOVE(const auto candidates =, candidates_result);
+
+			// Empty when the value is not of a class, or its class has no `()` operator.
+			if (not candidates.empty())
+				return processBracketOperatorCall(
+					query_ctx, candidates, call_expr, std::move(callee)
+				);
+			return processIndirectCall(query_ctx, std::move(callee), whole_call_origin, call_expr);
+		}
 
 		/**
 		 * Helper function of @p processPSTExpr that processes a value given the
@@ -1103,14 +1136,16 @@ namespace compiler::helios::code {
 			pst::Access<pst::LangElement> pst_elem
 		) -> query::QResult<base::Box<Expr>> {
 			// @TODO: #2135 handle ambiguity in class scopes
-			auto scope           = ctx.query<QueryPrimaryCodeScopeFor>({ pst_elem });
-			auto sym_list_result = HInterface::ofScopeWithParents(scope).lookupExpectUnique(
-				pst_elem->getStablePosition(), ctx, base::StrID("self")
+			auto scope = ctx.query<QueryPrimaryCodeScopeFor>({ pst_elem });
+			UNPACK_QRESULT_MOVE(
+				const SymID self_symbol =,
+				HInterface::ofScopeWithParents(scope).lookupExpectSingleSym(
+					pst_elem->getStablePosition(), ctx, base::StrID("self")
+				)
 			);
-			UNPACK_QRESULT_MOVE(const auto& sym_list =, sym_list_result);
 
-			auto self_expr = makeBox<IdentifierExpr>(ctx, generatedOrigin(), sym_list.back());
-			auto self_type = self_expr->expression_type.getSymbolType().getType();
+			auto self_expr = makeBox<IdentifierExpr>(ctx, generatedOrigin(), self_symbol);
+			auto self_type = self_expr->expression_type.getValueType().getType();
 
 			auto fields = self_type.getInterface(query_ctx)->getFieldsView();
 			if (std::ranges::find(fields, field_symbol, &tsh::InterfaceElement::getSymbol)
@@ -1156,32 +1191,21 @@ namespace compiler::helios::code {
 						= HInterface::ofScopeWithParents(scope).lookup(ctx, base::StrID("self"));
 
 					UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
-					UNPACK_QRESULT_MOVE(const auto& sym_list =, lookup_result->getAsSingle());
-
-					variant_match(sym_list) {
-						variant_case(SymbolList, result) { return result.back(); }
-						variant_case_novalue(errors::SymbolNotFound) {
-							ctx.log<dia::PlaceholderError>(
-								"Method call without `self` argument.",
-								call_expr->getStablePosition()
-							);
-							return query::Failed();
-						}
-						variant_case_novalue(errors::Ambiguity) {
-							ctx.log<dia::PlaceholderError>(
-								"Multiple candidates for `self` argument found which should be "
-								"impossible.",
-								call_expr->getStablePosition()
-							);
-							return query::Failed();
-						}
-						variant_case_novalue(errors::Inaccessible) {
-							// `self` is looked up in a scope, and only the elements of the
-							// interface of a type are ever hidden by their visibility.
-							CORE_PANIC("The `self` argument cannot be inaccessible.");
-						}
+					if (lookup_result->isEmpty()) {
+						ctx.log<dia::PlaceholderError>(
+							"Method call without `self` argument.", call_expr->getStablePosition()
+						);
+						return query::Failed();
 					}
-					CORE_UNREACHABLE();
+					if (not lookup_result->isSingle()) {
+						ctx.log<dia::PlaceholderError>(
+							"Multiple candidates for `self` argument found which should be "
+							"impossible.",
+							call_expr->getStablePosition()
+						);
+						return query::Failed();
+					}
+					return lookup_result->uniqueLeaf();
 				};
 				auto self_arg_result = find_self_arg();
 				UNPACK_QRESULT(auto self_arg =, self_arg_result);
@@ -1217,6 +1241,19 @@ namespace compiler::helios::code {
 			return isCurrentElement<pst::expr::Call>()
 			   and currentElem().value().dynamicCast<pst::expr::Call>().value()->getType()
 			           == lexer::Token::Square;
+		}
+
+		/**
+		 * @brief Returns the operator of the current element if it is an access other than `.`,
+		 * like the `.?` of `x.?y` or the `::` of `x::y`.
+		 * The parser accepts them like `.`, but only `.` is compiled for now.
+		 */
+		base::Optional<lexer::Operator> currentUnsupportedAccessOp() {
+			if (not isCurrentElement<pst::expr::AccessExpr>()) return {};
+			auto access = currentElem().value().dynamicCast<pst::expr::AccessExpr>().value();
+			auto op     = access->getType().unlock(query_ctx)->unwrap();
+			if (op.asNamed() == lang_def::NamedOperator::Period) return {};
+			return op;
 		}
 
 		/**
@@ -1261,7 +1298,6 @@ namespace compiler::helios::code {
 			// The element naming the template is the callee, as in a call without a bake.
 			auto callee = chain_elements.at(this->index - 1).unlock(query_ctx);
 
-			// @TODO: #1412 fix dealias
 			const auto callees_q_result = getCallableCandidates(std::vector{ baked });
 			UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
 
@@ -1406,6 +1442,16 @@ namespace compiler::helios::code {
 					const bool with_call = isNextRoundCall();
 					error                = stepTemplateBake(with_call);
 					this->index += with_call ? 2 : 1;
+				} else if (auto op = currentUnsupportedAccessOp(); op.has_value()) {
+					query_ctx.log<dia::NotYetImplementedCodeError>(
+						base::strConcat(
+							"The `",
+							op.value().value.strView(),
+							"` access operator is not supported yet."
+						),
+						currentElem().value()->getStablePosition()
+					);
+					return query::Failed();
 				} else if (isCurrentElement<pst::expr::AccessExpr>() && isNextRoundCall()) {
 					error = step<pst::expr::AccessExpr, pst::expr::Call>();
 					this->index += 2;  // skip next element, because it is handled

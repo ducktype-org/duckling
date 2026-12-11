@@ -33,6 +33,7 @@ namespace vm::code {
 			return FunctionFlag(IOWrite) | RequiresGIL;
 		case builtins::BuiltinFunctionID::Stoi:
 		case builtins::BuiltinFunctionID::Strtod:
+		case builtins::BuiltinFunctionID::F64ToBits:
 			// pure conversion, no observable effects
 			return {};
 		case builtins::BuiltinFunctionID::FloatToString:
@@ -609,6 +610,10 @@ namespace vm::code {
 				deref_read();
 			}
 			instr_case(ins::Op_cast_pcptr_pcptr, i) {
+				wr(i.dst);
+				rd(i.src);
+			}
+			instr_case(ins::Op_cast_p64_pcptr, i) {
 				wr(i.dst);
 				rd(i.src);
 			}

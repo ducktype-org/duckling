@@ -560,15 +560,8 @@ namespace vm {
 		// Copy the exit values
 		exit_value_storage = { std::vector<Ref<SafeVMValue>>{} };
 		for (u64 idx = 0; idx < func.result_types.size(); idx++) {
-			const usize slot_index = orig_slot_stack_size + idx;
-			// A result the callee never took a block for still has to be handed out as a
-			// pointer, so it gets one here.
-			Block* block = frame->local_slot_stack_base[slot_index].block;
-			if (block == nullptr)
-				block = createLocalSlotBlock(*frame, process_memory, slot_index).get();
-
 			exit_value_storage.value().emplace_back(
-				safe_process.createVMValue(func.result_types[idx], Pointer(block, 0))
+				safe_process.createVMValue(frame->local_slot_stack_base[orig_slot_stack_size + idx])
 			);
 		}
 
@@ -577,20 +570,8 @@ namespace vm {
 		// nothing is left deadlocks `vm_sc_threads_test`.
 		for (usize idx = orig_slot_stack_size;
 		     idx < usize(frame->local_slot_stack_end - frame->local_slot_stack_base);
-		     idx++) {
-			if (Block* block = frame->local_slot_stack_base[idx].block) {
-				process_memory.freeBlockData(block);
-				process_memory.decreaseBlockRefcount(block);
-				continue;
-			}
-
-			// A variable that never needed a block still has to release whatever it points at,
-			// which is what `freeBlockData` would have done for it.
-			const LocalSlot& slot = frame->local_slot_stack_base[idx];
-			process_memory.runDataDestructors(
-				{ slot.data, slot.type->getSize().asInt() }, slot.type
-			);
-		}
+		     idx++)
+			releaseLocalSlot(frame->local_slot_stack_base[idx], process_memory);
 
 		return exit_value_storage.value();
 	}

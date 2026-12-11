@@ -38,7 +38,7 @@ namespace compiler::helios {
 			auto element = related_element.value().unlock(ctx);
 			while (true) {
 				if (element->getElementKind() == pst::ElementKind::Class) {
-					auto class_symbol = ctx.query<QuerySymbolOfSTMT>(element).valueOrThrow();
+					auto class_symbol = ctx.query<QuerySymbolFromPST>(element).valueOrThrow();
 					return ctx.query<tsh::QueryClassType>(class_symbol);
 				}
 
@@ -120,9 +120,9 @@ namespace compiler::helios {
 				if (not isReachable(key.mode, element)) continue;
 
 				if (isVisible(ctx, element, accessing_class))
-					result.leaves.emplace_back(element.getSymbol());
+					result.paths.push_back(LookupPath{ .symbols = { element.getSymbol() } });
 				else
-					result.inaccessible.emplace_back(element.getSymbol());
+					result.inaccessible.push_back(LookupPath{ .symbols = { element.getSymbol() } });
 			}
 
 			return result;

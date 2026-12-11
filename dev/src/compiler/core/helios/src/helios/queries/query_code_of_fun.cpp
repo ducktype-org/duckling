@@ -19,8 +19,8 @@
 #include <helios/hout/elements.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/repl_utils/repl_queries.hpp>
-#include <helios/tsh/symbol_type.hpp>
 #include <helios/tsh/type_interface.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/errors/dia_interactive_elements.hpp>
 #include <helios_private/errors/errors.hpp>
@@ -30,13 +30,13 @@
 #include <helios_private/hout_creation/definition_generation/default_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
 #include <helios_private/hout_creation/definition_generation/length_methods.hpp>
+#include <helios_private/hout_creation/definition_generation/to_hash_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/tuple_constructor.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/hout_creation/hout_stmt_compilation.hpp>
 #include <helios_private/pst_layer/stmts_from_aggregate.hpp>
 #include <helios_private/scopes/scopes.hpp>
-#include <helios_private/symbols/pst_symbol_data.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
@@ -53,9 +53,7 @@ namespace compiler::helios {
 		 * Should only be used for the whole function body.
 		 */
 		static code::CodeBlock queryCodeOfSingleStmtFunctionBody(
-			query::Context&                   ctx,
-			pst::Access<pst::CodeBlockOrStmt> body,
-			tsh::SymbolType<>                 return_type
+			query::Context& ctx, pst::Access<pst::CodeBlockOrStmt> body, tsh::ValueType<> return_type
 		) {
 			CORE_ASSERT(body->getType() == pst::CodeBlockOrStmt::Type::SingleStmt, "Bad body type!");
 
@@ -76,7 +74,7 @@ namespace compiler::helios {
 				return block;
 			} else {
 				ctx.log<SingleStmtFunctionMustBeExprError>(stmt->getStablePosition());
-				CORE_PANIC("Not handling errors here yet... (single stmt function body)");
+				query::throwFailed();
 			}
 		}
 
@@ -225,25 +223,26 @@ namespace compiler::helios {
 		static auto provide(Context& ctx, QKey sym_id) -> PResult {
 			const auto& sym_ref = getSymRef(sym_id);
 
-			// Generated symbol data.
-			variant_match(sym_ref->other) {
-				variant_case_novalue(PstImplementedSemantics, ClassMemberSemantics) {
-					CORE_ASSERT(
-						isFunctionLike(kind(sym_id)),
-						"Function creation called on non-function, non-method and non-constructor "
-						"symbol"
-					);
-					HOUTFunctionMaker func_maker(ctx, sym_id);
-					stmt(ctx, sym_id).value()->acceptVisitor(func_maker);
+			if_opt_some(sym_ref->maybe_builtin_data, builtin_data) {
+				return getBuiltinImpl(ctx, sym_id, builtin_data.builtin);
+			}
 
-					// A visitor that could not build the function has reported why.
-					if_opt_none(func_maker.out) return query::Failed();
+			if (sym_ref->maybe_pst_data.has_value()) {
+				CORE_ASSERT(
+					isFunctionLike(kind(sym_id)),
+					"Function creation called on non-function, non-method and non-constructor "
+					"symbol"
+				);
+				HOUTFunctionMaker func_maker(ctx, sym_id);
+				stmt(ctx, sym_id).value()->acceptVisitor(func_maker);
 
-					return func_maker.out.value();
-				}
-				variant_case(BuiltinSemantics, data) {
-					return getBuiltinImpl(ctx, sym_id, data.builtin);
-				}
+				// A visitor that could not build the function has reported why.
+				if_opt_none(func_maker.out) return query::Failed();
+
+				return func_maker.out.value();
+			}
+
+			variant_match(sym_ref->maybe_generated_data.value()) {
 				variant_case(defgen::Constructor, ctor) {
 					switch (ctor.kind) {
 					case defgen::Constructor::Kind::Implicit:
@@ -300,6 +299,9 @@ namespace compiler::helios {
 					case defgen::Method::Kind::ToString:
 						return ctx.query<defgen::QueryToStringMethod>(method.owner_type)
 						    ->valueOrThrow();
+					case defgen::Method::Kind::ToHash:
+						return ctx.query<defgen::QueryToHashMethod>(method.owner_type)
+						    ->valueOrThrow();
 					case defgen::Method::Kind::LengthMethod:
 						return ctx.query<defgen::QueryLengthMethod>(method.owner_type)
 						    ->valueOrThrow();
@@ -313,9 +315,6 @@ namespace compiler::helios {
 						    ->valueOrThrow();
 					}
 					CORE_UNREACHABLE();
-				}
-				variant_case(defgen::BuiltinTemplatedSymbol, symbol_data) {
-					return getBuiltinImpl(ctx, sym_id, symbol_data.getBuiltinKind());
 				}
 				variant_case(defgen::ReplInputWrapper, input) {
 					return repl::getReplInputFunction(ctx, sym_id, input);

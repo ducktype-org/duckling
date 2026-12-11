@@ -18,13 +18,19 @@
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
 #include <helios_private/hout_creation/definition_generation/length_methods.hpp>
+#include <helios_private/hout_creation/definition_generation/to_hash_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/symbols/generated_symbol_data.hpp>
+#include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
+
+#include <base/collections/optional.hpp>
+#include <base/str/str_utils.hpp>
 
 #include <query_framework/context/context.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 
+#include <ranges>
 #include <sstream>
 #include <unordered_set>
 #include <utility>
@@ -130,28 +136,45 @@ namespace compiler::tsh {
 			using helios::defgen::generatedComparisonSymForType;
 			using helios::defgen::generatedCopyConstructorSymForType;
 			using helios::defgen::generatedDestructSymForType;
+			using helios::defgen::generatedToHashSymForType;
 			using helios::defgen::generatedToStringSymForType;
+			using helios::defgen::isHashingPresent;
 
 			// The generated `toString` returns a `String`, which lives in `core.containers`. It
 			// only exists when a standard library is available, so skip it otherwise (e.g. no-std
 			// builds) — resolving its type would fail to find the `String` language primitive.
 			const bool string_type_present = isStringTypePresent(ctx);
+			// Likewise, the generated `toHash` is built from the hashing primitives of the
+			// standard library, so it only exists when they are available.
+			const bool hashing_present = isHashingPresent(ctx);
 
 			// @TODO: #1956 Methods don't work for zero-sized types yet, due to taking ref to self
 			if (not type.carriesInformation(ctx)) {
-				if (type.getKind() == Kind::Unit && string_type_present) {
-					// The unit type has a `toString` method, even though it doesn't carry
-					// information, because it is a simple type and it's passed by value.
-					return TypeInterface{ std::vector{ InterfaceElement{
+				if (type.getKind() != Kind::Unit) return {};
+				// The unit type has `toString` and `toHash` methods, even though it doesn't carry
+				// information, because it is a simple type and it's passed by value.
+				std::vector<InterfaceElement> unit_elements;
+				if (string_type_present) {
+					unit_elements.emplace_back(
 						generatedToStringSymForType(ctx, type),
 						type,
 						0,
 						InterfaceElement::InterfaceElementKind::Method,
 						MemberVisibility::Public,
-						MemberSpecialKind::ToString,
-					} } };
+						MemberSpecialKind::ToString
+					);
 				}
-				return {};
+				if (hashing_present) {
+					unit_elements.emplace_back(
+						generatedToHashSymForType(ctx, type),
+						type,
+						0,
+						InterfaceElement::InterfaceElementKind::Method,
+						MemberVisibility::Public,
+						MemberSpecialKind::ToHash
+					);
+				}
+				return TypeInterface(unit_elements);
 			}
 
 			std::vector<InterfaceElement> elements;
@@ -165,6 +188,19 @@ namespace compiler::tsh {
 					InterfaceElement::InterfaceElementKind::Method,
 					MemberVisibility::Public,
 					MemberSpecialKind::ToString
+				);
+			}
+
+			// Every type has a `toHash` method (when a standard library provides the hashing
+			// primitives).
+			if (hashing_present) {
+				elements.emplace_back(
+					generatedToHashSymForType(ctx, type),
+					type,
+					0,
+					InterfaceElement::InterfaceElementKind::Method,
+					MemberVisibility::Public,
+					MemberSpecialKind::ToHash
 				);
 			}
 
@@ -210,11 +246,11 @@ namespace compiler::tsh {
 		}
 
 		/**
-		 * @brief Creates a human-readable string representation of a vector of symbol types.
-		 * @param types Vector of symbol types to stringify.
-		 * @return A human-readable string representing a sequence of symbol types.
+		 * @brief Creates a human-readable string representation of a vector of ValueTypes.
+		 * @param types Vector of ValueTypes to stringify.
+		 * @return A human-readable string representing a sequence of ValueTypes.
 		 */
-		std::string stringifyTypeVector(const std::vector<SymbolType<>>& types) {
+		std::string stringifyTypeVector(const std::vector<ValueType<>>& types) {
 			std::stringstream res;
 			res << "(";
 			if (!types.empty()) res << types[0].toString();
@@ -303,16 +339,16 @@ namespace compiler::tsh {
 		return &empty;
 	}
 
-	TupleAbstractTypeImpl::TupleAbstractTypeImpl(std::vector<SymbolType<>> components):
+	TupleAbstractTypeImpl::TupleAbstractTypeImpl(std::vector<ValueType<>> components):
 		  components(std::move(components)) {
 		representation = "Tuple" + stringifyTypeVector(this->components);
 	}
 
 	FunctionAbstractTypeImpl::FunctionAbstractTypeImpl(
-		std::vector<SymbolType<>> parameter_types,
-		const SymbolType<>        result_type,
-		const bool                pure,
-		const FunctionKind        function_kind
+		std::vector<ValueType<>> parameter_types,
+		const ValueType<>        result_type,
+		const bool               pure,
+		const FunctionKind       function_kind
 	):
 		  parameter_types(std::move(parameter_types)),
 		  result_type(result_type),
@@ -324,9 +360,9 @@ namespace compiler::tsh {
 	}
 
 	VariantAbstractTypeImpl::VariantAbstractTypeImpl(
-		query::Context&                  ctx,
-		const std::vector<SymbolType<>>& variant_types,
-		const bool                       represents_optional
+		query::Context&                 ctx,
+		const std::vector<ValueType<>>& variant_types,
+		const bool                      represents_optional
 	):
 		  underlying_types(variant_types),
 		  represents_optional(represents_optional) {
@@ -345,7 +381,7 @@ namespace compiler::tsh {
 		// (= index into getUnderlyingTypes()) does not depend on construction order.
 		// Sorting must not use queryUnstablePerfectHash: it differs between compiler
 		// processes, which would make the emitted code non-deterministic.
-		std::ranges::stable_sort(underlying_types, [](const SymbolType<>& a, const SymbolType<>& b) {
+		std::ranges::stable_sort(underlying_types, [](const ValueType<>& a, const ValueType<>& b) {
 			return a.toString() < b.toString();
 		});
 		representation = "Variant " + stringifyTypeVector(underlying_types);
@@ -358,7 +394,27 @@ namespace compiler::tsh {
 	}
 
 	ClassAbstractTypeImpl::ClassAbstractTypeImpl(compiler::helios::SymID symbol): symbol(symbol) {
-		representation = "Class " + name(symbol).str();
+		representation       = "Class " + name(symbol).str();
+		const auto& instance = compiler::helios::getSymRef(symbol)->maybe_template_instance_data;
+		const auto* data
+			= instance.has_value() and instance->maybe_unbaked_template_symbol.has_value()
+		        ? &*instance
+		        : nullptr;
+		if (data != nullptr) {
+			representation
+				+= "["
+			     + base::strJoin(
+					   data->template_arguments_symbols
+						   | std::views::transform([](const compiler::helios::SymID arg) {
+								 return compiler::helios::getSymRef(arg)
+				                     ->getGeneratedData<compiler::helios::defgen::GeneratedConstant>(
+									 )
+				                     ->value.toString();
+							 }),
+					   ", "
+				 )
+			     + "]";
+		}
 	}
 
 	CRef<compiler::helios::ClassSymbolData> ClassAbstractTypeImpl::classSymbolData(query::Context& ctx
@@ -466,6 +522,14 @@ namespace compiler::tsh {
 
 	CRef<TypeInterface> ModuleAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
 		CORE_PANIC("Module type interface does not exist (we can add it if we find a use case).");
+	}
+
+	bool ModuleAbstractTypeImpl::isTriviallyDestructible(query::Context&) const {
+		CORE_PANIC(
+			"Asked whether a module type is trivially destructible which has no sensible value "
+			"yet. If needed, decide what to do about it: a module holds no state, so `true` is the "
+			"likely answer."
+		);
 	}
 
 	CRef<TypeInterface> MetaAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
@@ -593,6 +657,13 @@ namespace compiler::tsh {
 	bool TupleAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
 		return std::ranges::all_of(components, [&](auto& component) {
 			return component.isTriviallyCopyable(ctx);
+		});
+	}
+
+	bool TupleAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
+		return std::ranges::any_of(components, [&](const auto& component) {
+			return component.getRefKind() != ReferenceKind::Direct
+			    || component.getType().carriesInformation(ctx);
 		});
 	}
 

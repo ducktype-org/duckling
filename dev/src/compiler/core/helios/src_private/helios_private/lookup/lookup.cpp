@@ -8,65 +8,39 @@
 
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/selector.hpp>
-#include <frontend/pst_parser/elements/hierarchy/statements/import.hpp>
-#include <frontend/pst_parser/elements/hierarchy/statements/using.hpp>
 #include <helios/symbols/symbol_kind.hpp>
-#include <helios_private/lookup/lookup_chain.hpp>
+#include <helios_private/lookup/interface.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
+#include <base/extend_cpp/variant_match.hpp>
+#include <base/extend_cpp/vector_utils.hpp>
+
 #include <diagnostic/placeholder.hpp>
-#include <hashing/hash.hpp>
 #include <query_framework/query_result.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 
+#include <algorithm>
+#include <iterator>
+#include <ranges>
+#include <unordered_set>
+
 namespace compiler::helios {
-	base::Bit256 KeyOf_LookupInNamespaceOrModule::queryUnstablePerfectHash() const {
-		return hashing::justHash<hashing::SHA256>(
-			symbol.queryUnstablePerfectHash(),
-			std::hash<base::StrID>()(name),
-			static_cast<u64>(with_wildcards)
-		);
-	}
-
-	base::Bit256 KeyOf_LookupInUsingOrImport::queryUnstablePerfectHash() const {
-		return hashing::justHash<hashing::SHA256>(
-			symbol.queryUnstablePerfectHash(),
-			std::hash<base::StrID>()(name),
-			static_cast<u64>(follow_wildcards)
-		);
-	}
-
-	struct IMPLEMENT_QUERY(QueryLookupInNamespaceOrModule, query::QResult<LookupResult>) {
-		static ScopeID getLinkedScope(Context& ctx, SymID id) {
-			if (kind(id) == SymbolKind::Module) {
-				auto module_id = getSymRef(id)->getData<defgen::Module>()->module_id;
-				return queryRootScopeOfMainModuleFile(ctx, module_id);
-			} else {
-				CORE_ASSERT(kind(id) == SymbolKind::Namespace, "Invalid call");
-				return queryBodyCodeScopeFor(ctx, getSymRef(id)->stmtCast(ctx).value());
-			}
+	ScopeID scopeOfNamespaceLike(query::Context& ctx, SymID symbol) {
+		if (kind(symbol) == SymbolKind::Module) {
+			auto module_id = getSymRef(symbol)->getGeneratedData<defgen::Module>()->module_id;
+			return queryRootScopeOfMainModuleFile(ctx, module_id);
 		}
-
-		static auto provide(Context& ctx, QKey key) -> PResult {
-			CORE_ASSERT(
-				kind(key.symbol) == SymbolKind::Module or kind(key.symbol) == SymbolKind::Namespace,
-				"Invalid call"
-			);
-			auto scope = getLinkedScope(ctx, key.symbol);
-			UNPACK_QRESULT_CREF(
-				auto result =, ctx.query<QueryLookupInScope>({ scope, key.name, key.with_wildcards })
-			);
-			return result;
-		}
-
-		QUERY_AUTO_CACHE_CREF
-	};
-
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLookupInNamespaceOrModule);
+		CORE_ASSERT(kind(symbol) == SymbolKind::Namespace, "Invalid call");
+		return queryBodyCodeScopeFor(ctx, getSymRef(symbol)->stmtCast(ctx).value());
+	}
 
 	namespace {
+		pst::Access<pst::Selector> selectorOf(query::Context& ctx, SymID symbol) {
+			return usingImportSelector(ctx, getSymRef(symbol)->stmtCast(ctx).value());
+		}
+
 		/**
 		 * @brief The dotted prefix (`a.b` of `a.b.*` / `a.b as c`) of a single selector.
 		 */
@@ -80,39 +54,6 @@ namespace compiler::helios {
 			return path;
 		}
 
-		/**
-		 * @brief Can this selector provide @p name, judging by the selector alone?
-		 *
-		 * The name a selector introduces is written in the selector itself: the `as` name for an
-		 * alias, the last name of the path for a bare selector. A `.*` is the one tail that
-		 * cannot be answered without looking inside what it points at, so it is taken as a yes
-		 * whenever wildcards are being followed at all.
-		 */
-		query::QResult<bool> selectorValidForName(
-			query::Context&            ctx,
-			pst::Access<pst::Selector> selector,
-			base::StrID                name,
-			bool                       with_wildcards
-		) {
-			switch (selector->getTailKind()) {
-			case pst::SelectorTail::As:
-				return selector->getAsName().value().unlock(ctx)->unwrap() == name;
-			case pst::SelectorTail::None: {
-				if (selector->numberOfNames() == 0) return false;
-				auto last_name = selector->getNameByIndex(selector->numberOfNames() - 1);
-				return last_name.unlock(ctx)->unwrap() == name;
-			}
-			case pst::SelectorTail::Star:
-				return with_wildcards;
-			case pst::SelectorTail::Nested:
-				ctx.log<dia::NotYetImplementedCodeError>(
-					"Nested selector in usings and imports.", selector->getStablePosition()
-				);
-				return query::Failed();
-			}
-			CORE_PANIC("Unhandled selector tail kind");
-		}
-
 		SymID symOfModule(query::Context& ctx, frontend::ModuleID id) {
 			return ctx.query<defgen::QueryGeneratedSymbol>({
 				.name                  = frontend::moduleName(id),
@@ -121,75 +62,103 @@ namespace compiler::helios {
 		}
 	}
 
-	struct IMPLEMENT_QUERY(QueryLookupInUsingImport, query::QResult<LookupResult>) {
-		/**
-		 * @brief The selector list of the `using`/`import` statement the symbol was made from.
-		 */
-		static pst::AccessLocked<pst::SelectorList> selectorsOf(Context& ctx, SymID symbol) {
-			auto element = getSymRef(symbol)->maybePstElement().value().unlock(ctx);
-			if (auto using_stmt = element.dynamicCast<pst::Using>())
-				return using_stmt.value()->getSelectors();
-			return element.dynamicCast<pst::Import>().value()->getSelectors();
+	query::QResult<bool> usingImportProvidesName(
+		query::Context& ctx, SymID symbol, base::StrID name, bool with_wildcards
+	) {
+		CORE_ASSERT(
+			kind(symbol) == SymbolKind::Using or kind(symbol) == SymbolKind::Import, "Invalid call"
+		);
+		auto selector = selectorOf(ctx, symbol);
+		switch (selector->getTailKind()) {
+		case pst::SelectorTail::As:
+			return selector->getAsName().value().unlock(ctx)->unwrap() == name;
+		case pst::SelectorTail::None: {
+			if (selector->numberOfNames() == 0) return false;
+			auto last_name = selector->getNameByIndex(selector->numberOfNames() - 1);
+			return last_name.unlock(ctx)->unwrap() == name;
 		}
-
-		static query::QResult<LookupResult> lookupInSelector(
-			Context&                   ctx,
-			const QKey&                key,
-			pst::Access<pst::Selector> selector,
-			const LookupChainKey&      pointed_chain
-		) {
-			UNPACK_QRESULT_MOVE(auto sym_chain =, lookupChain(ctx, pointed_chain));
-			CORE_ASSERT(
-				not sym_chain.empty(),
-				"It should be impossible to create chain that doesn't resolve to any symbol."
+		case pst::SelectorTail::Star:
+			return with_wildcards;
+		case pst::SelectorTail::Nested:
+			ctx.log<dia::NotYetImplementedCodeError>(
+				"Nested selector in usings and imports.", selector->getStablePosition()
 			);
-			auto pointed = sym_chain.back();
-
-			LookupResult result;
-			if (selector->getTailKind() == pst::SelectorTail::Star) {
-				UNPACK_QRESULT_CREF(
-					result =, HInterface::ofSymbol(ctx, pointed).lookup(ctx, key.name)
-				);
-			} else {
-				result.leaves.push_back(pointed);
-			}
-
-			return result;
+			return query::Failed();
 		}
+		CORE_PANIC("Unhandled selector tail kind");
+	}
+
+	struct IMPLEMENT_QUERY(QueryResolveUsingImport, query::QResult<UsingImportTarget>) {
+		using SelectorPath = std::vector<pst::AccessLocked<pst::IdentifierWrapper>>;
 
 		/**
-		 * @brief Lookup @p key.name through a single `using` selector.
+		 * @brief The chain of @p names, looked up one after another starting from @p start.
 		 *
-		 * The path is an ordinary chain of names, looked up from the scope the `using` is in.
+		 * Every name has to be found uniquely. When @p start is a symbol, it is the root of the
+		 * chain. The `using`/`import` symbols the names are found through make up its `via`.
+		 * Unless @p keep_whole_chains, the chain holds only the access to its leaf (@see
+		 * joinPaths).
+		 *
+		 * The names are looked up without wildcards: a wildcard cannot be part of what another
+		 * wildcard points at, and following them here would make resolving a `using N.*;` ask the
+		 * very scope it lives in for `N` again.
 		 */
-		static query::QResult<LookupResult> lookupInUsingSelector(
-			Context& ctx, const QKey& key, pst::Access<pst::Selector> selector
+		static query::QResult<LookupPath> resolveChain(
+			Context&                     ctx,
+			std::variant<ScopeID, SymID> start,
+			const SelectorPath&          names,
+			bool                         keep_whole_chains
 		) {
-			// The path of a `using` is resolved without wildcards: a wildcard cannot be part of
-			// what another wildcard points at, and following them here would make resolving a
-			// `using N.*;` ask the very scope it lives in for `N` again.
-			LookupChainKey chain_key{ .names  = selectorPath(selector),
-				                      .start  = scope(key.symbol),
-				                      .params = { .with_wildcards = false } };
+			LookupPath chain;
+			if (v_matches(start, SymID)) chain.symbols.push_back(v_get(start, SymID));
 
-			UNPACK_QRESULT(auto result =, lookupInSelector(ctx, key, selector, chain_key));
-			return result;
+			for (const auto& name_locked: names) {
+				auto interface = VARIANT_VISIT(
+					start,
+					VISIT_CASE_VAL(ScopeID, id, HInterface::ofScopeWithParents(id)),
+					VISIT_CASE_VAL(SymID, id, HInterface::ofSymbol(ctx, id))
+				);
+				auto name = name_locked.unlock(ctx);
+				UNPACK_QRESULT_MOVE(
+					CRef<LookupPath> step =,
+					interface.lookupExpectSingle(
+						name->getStablePosition(), ctx, name->unwrap(), { .with_wildcards = false }
+					)
+				);
+				if (keep_whole_chains) {
+					base::appendToVector(chain.symbols, step->symbols);
+					base::appendToVector(chain.via, step->via);
+				} else {
+					chain = joinPaths(ctx, std::move(chain), *step);
+				}
+				start = step->leaf();
+			}
+			return chain;
 		}
 
 		/**
-		 * @brief Lookup @p key.name through a single `import` selector.
+		 * @brief The chain of a `using` selector, looked up from the scope the `using` is in.
+		 */
+		static query::QResult<LookupPath> resolveUsingPath(
+			Context& ctx, SymID symbol, pst::Access<pst::Selector> selector, bool keep_whole_chains
+		) {
+			return resolveChain(ctx, scope(symbol), selectorPath(selector), keep_whole_chains);
+		}
+
+		/**
+		 * @brief The chain of an `import` selector.
 		 *
 		 * The prefix of the selector is a module path, so the lookup continues in the root scope
 		 * of that module.
 		 */
-		static query::QResult<LookupResult> lookupInImportSelector(
-			Context& ctx, const QKey& key, pst::Access<pst::Selector> selector
+		static query::QResult<LookupPath> resolveImportPath(
+			Context& ctx, SymID symbol, pst::Access<pst::Selector> selector, bool keep_whole_chains
 		) {
 			auto path_idents = selectorPath(selector);
 
 			// Phase 1: follow the path through the module tree while it names modules.
 			usize names_taken    = 0;
-			auto  current_module = module(scope(key.symbol));
+			auto  current_module = module(scope(symbol));
 			for (; names_taken < path_idents.size(); names_taken++) {
 				auto lookup_name = path_idents.at(names_taken).unlock(ctx)->unwrap();
 				auto maybe_imported_module
@@ -208,54 +177,224 @@ namespace compiler::helios {
 			}
 
 			// Phase 2: what is left of the path names items inside the module found above.
-			// Nothing left means the selector points at the module itself, which is an empty chain.
-			LookupChainKey chain_key{
-				.names = std::vector(
+			// Nothing left means the selector points at the module itself.
+			return resolveChain(
+				ctx,
+				symOfModule(ctx, current_module),
+				SelectorPath(
 					path_idents.begin() + base::safeIntConv<int>(names_taken), path_idents.end()
 				),
-				.start  = symOfModule(ctx, current_module),
-				.params = { .with_wildcards = false },
-			};
-
-			UNPACK_QRESULT(auto result =, lookupInSelector(ctx, key, selector, chain_key));
-			return result;
+				keep_whole_chains
+			);
 		}
 
-		static auto provide(Context& ctx, QKey key) -> PResult {
+		static auto provide(Context& ctx, const QKey& key) -> PResult {
 			const auto symbol_kind = kind(key.symbol);
 			CORE_ASSERT(
 				symbol_kind == SymbolKind::Using or symbol_kind == SymbolKind::Import, "Invalid call"
 			);
 
-			auto selectors = selectorsOf(ctx, key.symbol).unlock(ctx);
+			auto selector = selectorOf(ctx, key.symbol);
+			UNPACK_QRESULT_MOVE(
+				LookupPath chain =,
+				symbol_kind == SymbolKind::Using
+					? resolveUsingPath(ctx, key.symbol, selector, key.keep_whole_chains)
+					: resolveImportPath(ctx, key.symbol, selector, key.keep_whole_chains)
+			);
+			auto pointed = chain.leaf();
 
-			LookupResult result{};
-			bool         failed = false;
+			if (selector->getTailKind() != pst::SelectorTail::Star)
+				return UsingImportTarget{ TargetExpr{ std::move(chain) } };
 
-			for (const auto& selector_access: *selectors) {
-				auto selector = selector_access.unlock(ctx);
+			switch (kind(pointed)) {
+			case SymbolKind::Module:
+			case SymbolKind::Namespace:
+				return UsingImportTarget{ TargetScope{
+					.scope = scopeOfNamespaceLike(ctx, pointed),
+					.chain = key.keep_whole_chains ? std::move(chain) : LookupPath{},
+				} };
+			case SymbolKind::Class:
+			case SymbolKind::Variable:
+			case SymbolKind::Parameter:
+			case SymbolKind::Const:
+			case SymbolKind::Field:
+				return UsingImportTarget{ WildcardExpr{ std::move(chain) } };
+			default:
+				ctx.log<dia::NotYetImplementedCodeError>(
+					"Wildcard of a symbol that has no interface.", selector->getStablePosition()
+				);
+				return query::Failed();
+			}
+		}
 
-				// This is needed to avoid query cycle in non-wildcard usings and imports.
-				auto matches_result
-					= selectorValidForName(ctx, selector, key.name, key.follow_wildcards);
-				if (matches_result.hasFailed()) {
-					failed = true;
+		QUERY_AUTO_CACHE_CREF
+	};
+
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryResolveUsingImport);
+
+	base::Bit256 KeyOf_ResolveUsingImport::queryUnstablePerfectHash() const {
+		return { symbol.queryUnstablePerfectHash(), static_cast<u64>(keep_whole_chains), 0, 0 };
+	}
+
+	base::Bit256 KeyOf_LookupFromScope::queryUnstablePerfectHash() const {
+		return { scope.queryUnstablePerfectHash(),
+			     std::hash<base::StrID>()(name),
+			     static_cast<u64>(with_wildcards),
+			     static_cast<u64>(with_parents) };
+	}
+
+	struct IMPLEMENT_QUERY(QueryLookupFromScope, query::QResult<LookupResult>) {
+		/**
+		 * @brief Whether @p path holds only the symbols of its access: all its symbols but the
+		 * first are non-static fields or methods (@see joinPaths).
+		 */
+		static bool isNormalizedPathForm(Context& ctx, const LookupPath& path) {
+			return std::ranges::all_of(path.symbols | std::views::drop(1), [&ctx](SymID symbol) {
+				return isInstanceMember(ctx, symbol);
+			});
+		}
+
+		struct SymbolsHash final {
+			std::size_t operator()(const std::vector<SymID>& symbols) const {
+				std::size_t hash = 0;
+				for (const SymID symbol: symbols)
+					hash ^= std::hash<SymID>()(symbol) + 0x9e'37'79'b9'7f'4a'7c'15 + (hash << 6)
+					      + (hash >> 2);
+				return hash;
+			}
+		};
+
+		/**
+		 * @brief The `symbols` of the paths already found by the lookup, accessible or not.
+		 *
+		 * Paths with the same `symbols` give the same access, so only the first found one is kept.
+		 * The `via` is not compared: reaching a symbol through another `using`/`import` does not
+		 * make it another result.
+		 */
+		using SeenAccesses = std::unordered_set<std::vector<SymID>, SymbolsHash>;
+
+		/**
+		 * @brief @p inner, found through the `using`/`import` @p using_import, whose resolved
+		 * chain is @p chain (@see joinPaths).
+		 */
+		static LookupPath throughUsingImport(
+			Context& ctx, SymID using_import, const LookupPath& chain, const LookupPath& inner
+		) {
+			LookupPath path = joinPaths(ctx, chain, inner);
+			path.via.insert(path.via.begin(), using_import);
+			return path;
+		}
+
+		/**
+		 * @brief Searches @p start and all the scopes its `using`/`import` symbols lead to,
+		 * skipping the scopes in @p visited and the paths whose `symbols` are in @p seen. Returns
+		 * the paths found there, the `using`/`import` symbols they were found through being their
+		 * `via`. The `symbols` of all the returned paths, the inaccessible ones too, are added to
+		 * @p seen.
+		 */
+		static query::QResult<LookupResult> searchScope(
+			Context&                     ctx,
+			const KeyOf_LookupFromScope& key,
+			ScopeID                      start,
+			std::unordered_set<ScopeID>& visited,
+			SeenAccesses&                seen
+		) {
+			LookupResult found;
+			if (not visited.insert(start).second) return found;
+
+			const auto add_unseen = [&ctx, &seen](std::vector<LookupPath>& into, LookupPath path) {
+				CORE_ASSERT(isNormalizedPathForm(ctx, path), "Lookup path has invalid form.");
+				if (seen.insert(path.symbols).second) into.push_back(std::move(path));
+			};
+
+			UNPACK_QRESULT_CREF(
+				CRef<std::vector<SymID>> symbols = &,
+				ctx.query<QueryLookupInScope>({ start, key.name, key.with_wildcards })
+			);
+
+			for (const SymID sym: *symbols) {
+				if (kind(sym) != SymbolKind::Using and kind(sym) != SymbolKind::Import) {
+					add_unseen(found.paths, LookupPath{ .symbols = { sym } });
 					continue;
 				}
-				if (not matches_result.valueOrPanic()) continue;
 
-				auto selector_result = symbol_kind == SymbolKind::Using
-				                         ? lookupInUsingSelector(ctx, key, selector)
-				                         : lookupInImportSelector(ctx, key, selector);
-				if (selector_result.hasFailed()) {
-					failed = true;
-					continue;
+				UNPACK_QRESULT_CREF(
+					const UsingImportTarget& target =,
+					ctx.query<QueryResolveUsingImport>({ .symbol = sym, .keep_whole_chains = false })
+				);
+				variant_match(target) {
+					variant_case(TargetScope, target_scope) {
+						UNPACK_QRESULT_MOVE(
+							LookupResult in_scope =,
+							searchScope(ctx, key, target_scope.scope, visited, seen)
+						);
+						for (LookupPath& in_scope_path: in_scope.paths) {
+							in_scope_path.via.insert(in_scope_path.via.begin(), sym);
+							found.paths.push_back(std::move(in_scope_path));
+						}
+						for (LookupPath& hidden: in_scope.inaccessible) {
+							hidden.via.insert(hidden.via.begin(), sym);
+							found.inaccessible.push_back(std::move(hidden));
+						}
+					}
+					variant_case(TargetExpr, target_expr) {
+						add_unseen(
+							found.paths,
+							throughUsingImport(ctx, sym, LookupPath{}, target_expr.chain)
+						);
+					}
+					variant_case(WildcardExpr, wildcard) {
+						UNPACK_QRESULT_CREF(
+							CRef<LookupResult> inner = &,
+							HInterface::ofSymbol(ctx, wildcard.chain.leaf())
+								.lookup(ctx, key.name, { .with_wildcards = key.with_wildcards })
+						);
+						for (const LookupPath& inner_path: inner->paths) {
+							add_unseen(
+								found.paths, throughUsingImport(ctx, sym, wildcard.chain, inner_path)
+							);
+						}
+						for (const LookupPath& hidden: inner->inaccessible) {
+							add_unseen(
+								found.inaccessible,
+								throughUsingImport(ctx, sym, wildcard.chain, hidden)
+							);
+						}
+					}
 				}
-
-				result.merge(std::move(selector_result.valueOrPanic()));
 			}
 
-			if (failed) return query::Failed();
+			return found;
+		}
+
+		static auto provide(Context& ctx, const QKey& key) -> PResult {
+			std::unordered_set<ScopeID> visited;
+			SeenAccesses                seen;
+			LookupResult                result;
+
+			const auto search = [&](ScopeID scope) -> query::QResult<std::monostate> {
+				UNPACK_QRESULT_MOVE(auto found =, searchScope(ctx, key, scope, visited, seen));
+				std::ranges::move(found.paths, std::back_inserter(result.paths));
+				base::appendToVector(result.inaccessible, found.inaccessible);
+				return std::monostate{};
+			};
+
+			base::Optional<ScopeID> current = key.scope;
+
+			while (current.has_value()) {
+				if (search(current.value()).hasFailed()) return query::Failed();
+
+				if (not key.with_parents) break;
+
+				current = enclosingScope(ctx, current.value());
+			}
+
+			// Bring the default prelude modules into scope, as if every module wrote
+			// `import <module>.*;`. A no-op under --no-std.
+			if (key.with_parents) {
+				for (const ScopeID prelude_scope: *ctx.query<QueryImplicitPreludeScopes>({}))
+					if (search(prelude_scope).hasFailed()) return query::Failed();
+			}
 
 			return result;
 		}
@@ -263,5 +402,5 @@ namespace compiler::helios {
 		QUERY_AUTO_CACHE_CREF
 	};
 
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLookupInUsingImport);
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLookupFromScope);
 }

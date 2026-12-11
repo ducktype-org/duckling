@@ -141,10 +141,11 @@ namespace compiler::lir {
 			tsh::FunctionAbstractType type
 				= ctx.query<helios::QueryTypeOfSymbol>(helios_id)
 			          ->valueOrPanicMsg("Handling errors in MIR is not supported yet")
+			          .getValueType()
 			          .getType();
 
 			auto link_once
-				= helios::emissionPolicy(ctx, helios_id) == helios::EmissionPolicy::Replicated;
+				= helios::emissionPolicy(helios_id) == helios::EmissionPolicy::Replicated;
 			auto mangled_name = helios::mangler::getSimpleMangledName(ctx, helios_id);
 			base::Optional<BuiltinFunctionKind> builtin_kind_opt
 				= helios::isBuiltin(helios_id).flatMap(getBuiltinKindFromHOUT);
@@ -298,18 +299,24 @@ namespace compiler::lir {
 				return lir::MetaKind::CreateBox;
 			case CreateRef:
 				return lir::MetaKind::CreateRef;
-			case CreateMut:
-				return lir::MetaKind::CreateMut;
-			case CreateImm:
-				return lir::MetaKind::CreateImm;
+			case CreateRefMut:
+				return lir::MetaKind::CreateRefMut;
 			case CreatePtr:
 				return lir::MetaKind::CreatePtr;
+			case CreatePtrMut:
+				return lir::MetaKind::CreatePtrMut;
 			case CreateManyPtr:
 				return lir::MetaKind::CreateManyPtr;
+			case CreateManyPtrMut:
+				return lir::MetaKind::CreateManyPtrMut;
 			case CreateCPtr:
 				return lir::MetaKind::CreateCPtr;
+			case CreateCPtrMut:
+				return lir::MetaKind::CreateCPtrMut;
 			case CreateSlice:
 				return lir::MetaKind::CreateSlice;
+			case CreateSliceMut:
+				return lir::MetaKind::CreateSliceMut;
 			case CreateTuple:
 				return lir::MetaKind::CreateTuple;
 			case CreateVariant:
@@ -463,7 +470,7 @@ namespace compiler::lir {
 							CORE_PANIC("Cannot get location of MIR unit.");
 
 						auto layout = CRef<tsl::TypeLayout>(
-							&ctx.query<tsl::QuerySymbolTypeLayout>(
+							&ctx.query<tsl::QueryValueTypeLayout>(
 									value.value.getTypeOfStoredValue(ctx)
 							)
 								 ->valueOrPanicMsg("layout query failed at LIR stage")
@@ -1025,10 +1032,10 @@ namespace compiler::lir {
 							.source_type = cast_parameters->source_type,
 							.target_type = cast_parameters->target_type,
 							.source_layout
-							= &ctx.query<tsl::QuerySymbolTypeLayout>(cast_parameters->source_type)
+							= &ctx.query<tsl::QueryValueTypeLayout>(cast_parameters->source_type)
 					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 							.target_layout
-							= &ctx.query<tsl::QuerySymbolTypeLayout>(cast_parameters->target_type)
+							= &ctx.query<tsl::QueryValueTypeLayout>(cast_parameters->target_type)
 					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 						}
 					);
@@ -1048,7 +1055,7 @@ namespace compiler::lir {
 					        ? mir_instruction.output.value().type
 					        : mir_instruction.arguments.at(0)
 					              .get<mir::MIRPlace>()
-					              .type.getPointeeSymbolType();
+					              .type.getPointeeValueType();
 
 					auto args   = getLocations(mir_instruction.arguments);
 					auto output = getOutput(mir_instruction.output);
@@ -1061,12 +1068,12 @@ namespace compiler::lir {
 							.alternative_index = variant_parameters->alternative_index,
 							.alternative_type  = variant_parameters->alternative_type,
 							.alternative_layout
-							= &ctx.query<tsl::QuerySymbolTypeLayout>(
+							= &ctx.query<tsl::QueryValueTypeLayout>(
 									  variant_parameters->alternative_type
 							)
 					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 							.variant_layout
-							= &ctx.query<tsl::QuerySymbolTypeLayout>(variant_type)
+							= &ctx.query<tsl::QueryValueTypeLayout>(variant_type)
 					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 						}
 					);
@@ -1189,7 +1196,7 @@ namespace compiler::lir {
 				auto [link_once, ignore_on_dvm, ignore_on_llvm] = [&]() {
 					variant_match(key.function->helios_id) {
 						variant_case(mir::FunctionSymID, sym) {
-							bool link_once_val = helios::emissionPolicy(ctx, sym.id)
+							bool link_once_val = helios::emissionPolicy(sym.id)
 							                  == helios::EmissionPolicy::Replicated;
 							bool ignore_on_dvm_val
 								= helios::hasAttribute<helios::attributes::NativeOnlyImpl>(sym.id);
@@ -1297,7 +1304,7 @@ namespace compiler::lir {
 	) {
 		auto function_type = ctx.query<tsh::QueryFunctionType>({
 			.parameter_types = {},
-			.result_type     = tsh::SymbolType<>::withDefaults(tsh::getUnitType()),
+			.result_type     = tsh::ValueType<>::direct(tsh::getUnitType()),
 		});
 
 		auto layouts = getFunctionLayouts(ctx, function_type);

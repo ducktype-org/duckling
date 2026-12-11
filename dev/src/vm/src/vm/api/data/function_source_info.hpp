@@ -66,7 +66,7 @@ namespace vm::api {
 	void addFunctionSourceInfo(FunctionSourceInfos& infos, const debug_info::DebugInfo& info);
 
 	/**
-	 * @brief Reads the debug info file (`.di.json`) at `path` and adds what it says about its
+	 * @brief Reads the debug info file (`.di`) at `path` and adds what it says about its
 	 * functions, like `addFunctionSourceInfo`.
 	 * @return An error message when the file cannot be opened or parsed.
 	 */
@@ -76,7 +76,7 @@ namespace vm::api {
 
 	/**
 	 * @brief The debug info file of a bytecode file sits next to it, with the `.dbc` extension
-	 * swapped for `.di.json`.
+	 * swapped for `.di`.
 	 * @return The path of the debug info file, if `dbc_path` ends with `.dbc` and the file exists.
 	 */
 	base::Optional<fs::FilePath> findDebugInfoNextToBytecode(const std::string& dbc_path);

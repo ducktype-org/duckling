@@ -1,8 +1,8 @@
-const x: i32 = 1235;
+const x: i64 = 1235;
 using x as a;
 namespace N2 {
 	using a as b;
-	const in_n2: i32 = 77;
+	const in_n2: i64 = 77;
 }
 using N2 as n1;
 using N2 as n2;
@@ -16,9 +16,36 @@ using M.c;
 class T {
 	x: i64;
 
-	# aliases in classes not supported yet
+	# @TODO: #4082 aliases in classes are not supported yet
 	# using x.a.b.c.*;
 }
 
 var t: T;
 # t.z; dealias to t.x.z
+
+namespace RA {
+	using RB.*;
+	const in_ra: i64 = 10;
+	const ra_from_rb: i64 = in_rb + 1;
+}
+
+namespace RB {
+	using RA.*;
+	const in_rb: i64 = 20;
+	const rb_from_ra: i64 = in_ra + 2;
+}
+
+const ra_through_rb: i64 = RB.in_ra;
+const rb_through_ra: i64 = RA.in_rb;
+const ra_from_rb_v: i64 = RA.ra_from_rb;
+const rb_from_ra_v: i64 = RB.rb_from_ra;
+
+namespace SelfUsing {
+	const self_x: i64 = 31;
+	fun f() -> i64 = {
+		using SelfUsing.*;
+		return self_x;
+	}
+}
+
+const self_using_v: i64 = SelfUsing.f();

@@ -6,16 +6,18 @@
 
 #include "operators.hpp"
 
+#include "errors.hpp"
 #include "function_calls/call_processing.hpp"
 
 #include <frontend/pst_parser/elements/hierarchy/expressions/assignment.hpp>
 #include <helios/queries/function_queries.hpp>
 #include <helios/symbols/lang_primitives.hpp>
+#include <helios/symbols/symbol_id.hpp>
 #include <helios/symbols/symbol_kind.hpp>
 #include <helios/tsh/abstract_type.hpp>
 #include <helios/tsh/queries/types.hpp>
-#include <helios/tsh/symbol_type.hpp>
 #include <helios/tsh/types.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/hout_creation/shorthands/shorthands.hpp>
 #include <helios_private/lookup/interface.hpp>
@@ -28,6 +30,7 @@
 #include <lang_definitions/key_spec_op.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 
+#include <algorithm>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -44,11 +47,11 @@ namespace {
 	 * forced.
 	 * @return Optional pair of (common_type, {left_coercion, right_coercion}).
 	 */
-	base::Optional<std::tuple<tsh::SymbolType<>, Coercion, Coercion>> findCommonTypeWithCoercion(
+	base::Optional<std::tuple<tsh::ValueType<>, Coercion, Coercion>> findCommonTypeWithCoercion(
 		query::Context& ctx, base::CRef<Expr> lhs, base::CRef<Expr> rhs
 	) {
-		auto lhs_type = lhs->expression_type.getSymbolType();
-		auto rhs_type = rhs->expression_type.getSymbolType();
+		auto lhs_type = lhs->expression_type.getValueType();
+		auto rhs_type = rhs->expression_type.getValueType();
 
 		// Numeric operators only work on direct values. When provided with references or box types
 		// we have to force a coercion to a direct type which will insert a DerefExpr. This is
@@ -121,7 +124,7 @@ namespace {
 				return query::Failed();
 			}
 			auto callee = bakeLanguagePrimitiveWithTypes(
-				ctx, LanguagePrimitive::PowInt, { lhs->expression_type.getSymbolType() }
+				ctx, LanguagePrimitive::PowInt, { lhs->expression_type.getValueType() }
 			);
 			return withOrigin(new_origin, s.call(s.ident(callee), std::move(lhs), std::move(rhs)));
 		}
@@ -151,8 +154,7 @@ namespace {
 				));
 				return query::Failed();
 			}
-			auto callee = ctx.query<helios::QueryLanguagePrimitiveSymID>({ lang_primitive.value() })
-			                  ->valueOrThrow();
+			auto callee = helios::getLanguagePrimitiveSymID(ctx, lang_primitive.value());
 			return withOrigin(new_origin, s.call(s.ident(callee), std::move(lhs), std::move(rhs)));
 		}
 		}
@@ -160,20 +162,164 @@ namespace {
 	}
 
 	/**
-	 * @brief Filters a list of function symbols based on their operatoriness.
-	 * @note This throws when a given symbol cannot be associated with a function declaration.
-	 * @param ctx The context of the query
-	 * @param function_syms The list of function symbols to filter
-	 * @param opiness The operatoriness to filter by
+	 * @brief Appends the builtin operator symbols spelled @p op to @p candidates.
 	 */
-	void filterFunctionsByOperatoriness(
+	void appendBuiltinOperatorSymbols(
+		query::Context& ctx, const lexer::Operator op, std::vector<SymID>& candidates
+	) {
+		for (const auto [builtin_operator_sym, _]:
+		     *ctx.query<QueryRegularBuiltinOperatorSymbols>({})) {
+			if (name(builtin_operator_sym) == op.value) candidates.push_back(builtin_operator_sym);
+		}
+	}
+
+	/**
+	 * @brief Appends the symbols of @p extra that are not in @p candidates yet. A method can be
+	 * found both by the scope lookup (e.g. inside its own class) and by the method lookup; it must
+	 * not appear twice in diagnostics.
+	 */
+	void appendMissing(std::vector<SymID>& candidates, const std::vector<SymID>& extra) {
+		for (const auto sym: extra)
+			if (not std::ranges::contains(candidates, sym)) candidates.push_back(sym);
+	}
+
+	/**
+	 * @brief Returns the functions in @p candidates declared with the operatoriness @p opiness, in
+	 * their original order. Symbols that are not functions (variables, fields, templates) are
+	 * skipped, as they have no function declaration to query.
+	 */
+	std::vector<SymID> functionsWithOperatoriness(
 		query::Context&                              ctx,
-		std::vector<SymID>&                          function_syms,
+		const std::vector<SymID>&                    candidates,
 		const HOUTFunctionDeclaration::Operatoriness opiness
 	) {
-		base::filterVectorInPlace(function_syms, [&](const SymID& sym) {
-			return ctx.query<QueryDeclOfFun>(sym)->valueOrThrow().operatoriness == opiness;
+		auto result = candidates;
+		base::filterVectorInPlace(result, [&](const SymID sym) {
+			return isFunctionLike(kind(sym))
+			    && ctx.query<QueryDeclOfFun>(sym)->valueOrThrow().operatoriness == opiness;
 		});
+		return result;
+	}
+
+	/**
+	 * @brief Fails with a diagnostic unless every symbol in @p candidates is a function.
+	 *
+	 * Reports that @p op names both functions and non-functions (e.g. a variable), or that it
+	 * names only non-functions. Function templates count as non-functions, as operators cannot
+	 * be templates yet. An empty @p candidates passes.
+	 *
+	 * @param op The operator being looked up
+	 * @param op_origin The origin of the operator in the source code
+	 * @param candidates All the symbols found for @p op, in scope and on the operand types
+	 */
+	void failOnNonFunctionCandidates(
+		query::Context&           ctx,
+		const lexer::Operator&    op,
+		const ElementOrigin&      op_origin,
+		const std::vector<SymID>& candidates
+	) {
+		const auto is_function = [](const SymID sym) { return isFunctionLike(kind(sym)); };
+		if (std::ranges::all_of(candidates, is_function)) return;
+
+		const auto name        = op.value.strView();
+		const auto position    = op_origin.getStablePosition();
+		const auto is_template = [](const SymID sym) { return kind(sym) == SymbolKind::Template; };
+		if (std::ranges::any_of(candidates, is_function)) {
+			ctx.log<dia::PlaceholderError>(
+				base::strConcat(
+					"`",
+					name,
+					"` names both a function and something that is not a function here, "
+					"so it cannot be used as an operator."
+				),
+				position
+			);
+		} else if (std::ranges::any_of(candidates, is_template)) {
+			ctx.log<dia::PlaceholderError>(
+				base::strConcat(
+					"`",
+					name,
+					"` is a template, it cannot be used as an operator without instantiating."
+				),
+				position
+			);
+		} else {
+			ctx.log<dia::PlaceholderError>(
+				base::strConcat(
+					"`",
+					name,
+					"` is used as an operator here, but it is not an operator. "
+					"Maybe a `,`, a `;`, or another operator is missing next to it?"
+				),
+				position
+			);
+		}
+		query::throwFailed();
+	}
+
+	/**
+	 * @brief Logs that the identifier operator @p op is used infix, while none of the functions
+	 * named by it (@p non_infix_candidates) is declared `infix`. Each of them gets a note.
+	 */
+	void reportOperatorNotDeclaredInfix(
+		query::Context&           ctx,
+		const lexer::Operator     op,
+		const ElementOrigin&      op_origin,
+		const std::vector<SymID>& non_infix_candidates
+	) {
+		auto error = makeBox<OperatorNotDeclaredInfixError>(
+			op_origin.getStablePosition().value(), op.str()
+		);
+		for (const auto candidate: non_infix_candidates) {
+			const auto name_position = declaredNamePosition(ctx, candidate);
+			CORE_ASSERT(
+				name_position.has_value(), "An operator candidate should be declared with a name"
+			);
+			error->addAttachedMessage(
+				makeBox<OperatorDeclaredWithoutInfixNote>(*name_position, op.str())
+			);
+		}
+		ctx.log(std::move(error));
+	}
+
+	/**
+	 * @brief Fails with a diagnostic if the binary operator @p op cannot be called with the
+	 * symbols found for it.
+	 * @param all_candidates All the symbols found for @p op: in scope, builtin operators and
+	 *                       methods of the left operand's type
+	 * @param infix_candidates The functions among @p all_candidates that are declared `infix`
+	 */
+	void validateBinaryOperatorCandidateSet(
+		query::Context&           ctx,
+		const lexer::Operator     op,
+		const ElementOrigin&      op_origin,
+		const std::vector<SymID>& all_candidates,
+		const std::vector<SymID>& infix_candidates
+	) {
+		failOnNonFunctionCandidates(ctx, op, op_origin, all_candidates);
+
+		// An identifier operator (`a foo b`) only considers functions declared `infix`.
+		// If there are none, but there are functions of that name, the modifier is likely missing.
+		if (infix_candidates.empty() && lexer::isIdentifierString(op.value.strView())
+		    && !all_candidates.empty()) {
+			reportOperatorNotDeclaredInfix(ctx, op, op_origin, all_candidates);
+			query::throwFailed();
+		}
+	}
+
+	/**
+	 * @brief Fails with a diagnostic if the unary operator @p op cannot be called with the
+	 * symbols found for it.
+	 * @param all_candidates All the symbols found for @p op: in scope, builtin operators and
+	 *                       methods of the operand's type
+	 */
+	void validateUnaryOperatorCandidateSet(
+		query::Context&           ctx,
+		const lexer::Operator     op,
+		const ElementOrigin&      op_origin,
+		const std::vector<SymID>& all_candidates
+	) {
+		failOnNonFunctionCandidates(ctx, op, op_origin, all_candidates);
 	}
 }
 
@@ -189,7 +335,7 @@ namespace compiler::helios::code {
 		query::Context& ctx, lexer::Operator op, const CRef<Expr> expr
 	) {
 		auto                     operation_kind = expr->expression_type.getType().getKind();
-		auto                     direct_type    = expr->expression_type.getSymbolType().toDirect();
+		auto                     direct_type    = expr->expression_type.getValueType().toDirect();
 		tsh::coercions::Coercion coercion       = coercions::coercionOf(ctx, expr, direct_type);
 		if (not coercion.isValid()) return {};
 
@@ -284,8 +430,8 @@ namespace compiler::helios::code {
 		//@TODO: #3702 handle custom, or otherwise fancy operators ending with `=`
 		CORE_ASSERT(!op.isAssignment(), "Assignement operator should be desugared by now.");
 
-		const auto lhs_type = lhs->expression_type.getSymbolType();
-		const auto rhs_type = rhs->expression_type.getSymbolType();
+		const auto lhs_type = lhs->expression_type.getValueType();
+		const auto rhs_type = rhs->expression_type.getValueType();
 
 		// Binary operator resolution now happens in two steps:
 		// 1. If the arguments are both numeric (integral or float) and the operator is a
@@ -307,6 +453,16 @@ namespace compiler::helios::code {
 				Shorthand s{ ctx };
 
 				auto [operation, lhs_coercion, rhs_coercion] = numeric_builtin;
+
+				// The backends cannot lower a floating-point remainder yet.
+				if (operation == BuiltinBinaryOperation{ BuiltinBinary::FloatMod }) {
+					ctx.log<dia::PlaceholderError>(
+						"Operator `%` is not supported for floating-point types yet.",
+						op_origin.getStablePosition()
+					);
+					query::throwFailed();
+				}
+
 				auto coerced_lhs = coercions::applyCoercion(ctx, lhs_coercion, std::move(lhs));
 				auto coerced_rhs = coercions::applyCoercion(ctx, rhs_coercion, std::move(rhs));
 
@@ -318,38 +474,38 @@ namespace compiler::helios::code {
 		}
 
 		// Step 2. — Regular lookup and overload resolution
-		const auto lookup_result = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
-		// @TODO: #1412 fix dealias
-		auto               all_candidates = lookup_result->valueOrThrow().leaves;
-		std::vector<SymID> method_candidates;
-		for (const auto [builtin_operator_sym, _]:
-		     *ctx.query<QueryRegularBuiltinOperatorSymbols>({})) {
-			if (name(builtin_operator_sym) == op.value)
-				all_candidates.push_back(builtin_operator_sym);
-		}
-		filterFunctionsByOperatoriness(
-			ctx, all_candidates, HOUTFunctionDeclaration::Operatoriness::Infix
-		);
+		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
+		auto       all_candidates = lookup_result->valueOrThrow().leaves();
+		std::vector<SymID> all_method_candidates;
+		appendBuiltinOperatorSymbols(ctx, op, all_candidates);
 
 		// Step 2b. — Look for operator methods declared on the left-hand side's type
 		// (classes and tuples only)
 		const auto lhs_abstract_type = lhs_type.getType();
 		if (lhs_abstract_type.getKind() == tsh::Kind::Class
 		    || lhs_abstract_type.getKind() == tsh::Kind::Tuple) {
-			const auto method_lookup_result
-				= HInterface::ofTypeInstance(lhs_abstract_type).lookup(ctx, op.value);
-			method_candidates = method_lookup_result->valueOrThrow().leaves;
-			filterFunctionsByOperatoriness(
-				ctx, method_candidates, HOUTFunctionDeclaration::Operatoriness::Infix
-			);
-
-			for (const auto method_candidate: method_candidates)
-				if (not std::ranges::contains(all_candidates, method_candidate))
-					all_candidates.push_back(method_candidate);
+			all_method_candidates = HInterface::ofTypeInstance(lhs_abstract_type)
+			                            .lookup(ctx, op.value)
+			                            ->valueOrThrow()
+			                            .leaves();
+			appendMissing(all_candidates, all_method_candidates);
 		}
 
+		// Step 2c. — Keep the `infix` functions and check that the operator can be called with
+		// what was found
+		using enum HOUTFunctionDeclaration::Operatoriness;
+		const auto infix_candidates = functionsWithOperatoriness(ctx, all_candidates, Infix);
+		const auto method_infix_candidates
+			= functionsWithOperatoriness(ctx, all_method_candidates, Infix);
+		validateBinaryOperatorCandidateSet(ctx, op, op_origin, all_candidates, infix_candidates);
+
 		return processBinaryOperatorCall(
-				   ctx, all_candidates, method_candidates, std::move(lhs), std::move(rhs), op_origin
+				   ctx,
+				   infix_candidates,
+				   method_infix_candidates,
+				   std::move(lhs),
+				   std::move(rhs),
+				   op_origin
 		)
 		    .valueOrThrow();
 	}
@@ -391,32 +547,30 @@ namespace compiler::helios::code {
 		}
 
 		// Step 2. — Regular lookup and overload resolution
-		const auto lookup_result = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
-		// @TODO: #1412 fix dealias
-		auto               all_candidates = lookup_result->valueOrThrow().leaves;
-		std::vector<SymID> method_candidates;
-		for (const auto [builtin_operator_sym, _]:
-		     *ctx.query<QueryRegularBuiltinOperatorSymbols>({})) {
-			if (name(builtin_operator_sym) == op.value)
-				all_candidates.push_back(builtin_operator_sym);
-		}
-		filterFunctionsByOperatoriness(ctx, all_candidates, operatoriness);
+		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
+		auto       all_candidates = lookup_result->valueOrThrow().leaves();
+		std::vector<SymID> all_method_candidates;
+		appendBuiltinOperatorSymbols(ctx, op, all_candidates);
 
 		// Step 2b. — Look for operator methods declared on the operand's own type (classes only)
 		const auto inner_type = inner->expression_type.getType();
 		if (inner_type.getKind() == tsh::Kind::Class) {
-			const auto method_lookup_result
-				= HInterface::ofTypeInstance(inner_type).lookup(ctx, op.value);
-			method_candidates = method_lookup_result->valueOrThrow().leaves;
-			filterFunctionsByOperatoriness(ctx, method_candidates, operatoriness);
-
-			for (const auto method_candidate: method_candidates)
-				if (not std::ranges::contains(all_candidates, method_candidate))
-					all_candidates.push_back(method_candidate);
+			all_method_candidates = HInterface::ofTypeInstance(inner_type)
+			                            .lookup(ctx, op.value)
+			                            ->valueOrThrow()
+			                            .leaves();
+			appendMissing(all_candidates, all_method_candidates);
 		}
 
+		// Step 2c. — Keep the functions with the right operatoriness and check that the operator
+		// can be called with what was found
+		const auto candidates = functionsWithOperatoriness(ctx, all_candidates, operatoriness);
+		const auto method_candidates
+			= functionsWithOperatoriness(ctx, all_method_candidates, operatoriness);
+		validateUnaryOperatorCandidateSet(ctx, op, op_origin, all_candidates);
+
 		return processUnaryOperatorCall(
-				   ctx, all_candidates, method_candidates, std::move(inner), op_origin, operatoriness
+				   ctx, candidates, method_candidates, std::move(inner), op_origin, operatoriness
 		)
 		    .valueOrThrow();
 	}
@@ -463,7 +617,7 @@ namespace compiler::helios::code {
 		auto coerced_value = coercions::coerceFromBox(
 								 ctx,
 								 std::move(value),
-								 location_deref->expression_type.getSymbolType(),
+								 location_deref->expression_type.getValueType(),
 								 assignment->getStablePosition()
 		)
 		                         .valueOrThrow();
@@ -474,7 +628,7 @@ namespace compiler::helios::code {
 	struct IMPLEMENT_QUERY(QueryRegularBuiltinOperatorSymbols, RegularBuiltinOperatorSymbolMap) {
 		static auto provide(Context& ctx, QKey) -> PResult {
 			// Preamble
-			const auto bool_t = tsh::SymbolType<>::withDefaults(tsh::getBoolType());
+			const auto bool_t = tsh::ValueType<>::direct(tsh::getBoolType());
 			using enum HOUTFunctionDeclaration::Operatoriness;
 			using enum BuiltinUnary;
 			using enum BuiltinBinary;
@@ -485,8 +639,8 @@ namespace compiler::helios::code {
 			// - Helper function to register a builtin operation that results in a BuiltinBinary.
 			const auto builtin_op = [&ctx, &result_ops](
 										const base::StrID                               name,
-										std::vector<tsh::SymbolType<>>                  param_types,
-										const tsh::SymbolType<>                         return_type,
+										std::vector<tsh::ValueType<>>                   param_types,
+										const tsh::ValueType<>                          return_type,
 										const std::variant<BuiltinUnary, BuiltinBinary> bop,
 										const HOUTFunctionDeclaration::Operatoriness operatoriness
 									) -> void {
@@ -515,16 +669,27 @@ namespace compiler::helios::code {
 			builtin_op(keywordToStr(lang_def::Keyword::Not), { bool_t }, bool_t, BooleanNot, Prefix);
 
 			/// Meta constructions ///
-			const auto meta_t = tsh::SymbolType<>::withDefaults(tsh::getMetaType());
+			const auto meta_t = tsh::ValueType<>::direct(tsh::getMetaType());
 
+			// Immutable view constructors.
 			builtin_op(keywordToStr(Keyword::Ref), { meta_t }, meta_t, Ref, Prefix);
 			builtin_op(keywordToStr(Keyword::Box), { meta_t }, meta_t, Box, Prefix);
 			builtin_op(keywordToStr(Keyword::Ptr), { meta_t }, meta_t, Ptr, Prefix);
 			builtin_op(keywordToStr(Keyword::ManyPtr), { meta_t }, meta_t, ManyPtr, Prefix);
 			builtin_op(keywordToStr(Keyword::CPtr), { meta_t }, meta_t, CPtr, Prefix);
 			builtin_op(keywordToStr(Keyword::Slice), { meta_t }, meta_t, Slice, Prefix);
-			builtin_op(keywordToStr(Keyword::Mut), { meta_t }, meta_t, Mut, Prefix);
-			builtin_op(keywordToStr(Keyword::Imm), { meta_t }, meta_t, Imm, Prefix);
+
+			// Mutable view constructors.
+			const auto writable_view = [&](const Keyword view, const BuiltinUnary op) {
+				builtin_op(
+					lang_def::writableViewOperator(view).value(), { meta_t }, meta_t, op, Prefix
+				);
+			};
+			writable_view(Keyword::Ref, RefMut);
+			writable_view(Keyword::Ptr, PtrMut);
+			writable_view(Keyword::ManyPtr, ManyPtrMut);
+			writable_view(Keyword::CPtr, CPtrMut);
+			writable_view(Keyword::Slice, SliceMut);
 
 			/// Meta comparisons ///
 			builtin_op(base::StrID("=="), { meta_t, meta_t }, bool_t, MetaEq, Infix);
@@ -539,10 +704,10 @@ namespace compiler::helios::code {
 			builtin_op(base::StrID("!="), { bool_t, bool_t }, bool_t, IntegerNeq, Infix);
 
 			/// Character arithmetic ///
-			const auto u8_t = tsh::SymbolType<>::withDefaults(
+			const auto u8_t = tsh::ValueType<>::direct(
 				tsh::getIntegralType(ctx, 8, tsh::IntegralAbstractType::Signedness::Unsigned)
 			);
-			const auto char_t = tsh::SymbolType<>::withDefaults(tsh::getCharType());
+			const auto char_t = tsh::ValueType<>::direct(tsh::getCharType());
 			builtin_op(base::StrID("<"), { char_t, char_t }, bool_t, IntegerLt, Infix);
 			builtin_op(base::StrID("<="), { char_t, char_t }, bool_t, IntegerLteq, Infix);
 			builtin_op(base::StrID(">"), { char_t, char_t }, bool_t, IntegerGt, Infix);

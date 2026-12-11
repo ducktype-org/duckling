@@ -144,7 +144,9 @@ namespace vm {
 		/// so it must not bloat the opfuns.
 		[[gnu::noinline]]
 		static Ref<Block> createLocalBlock(Frame* frame, SafeVMThread& thread, u64 slot_index) {
-			return createLocalSlotBlock(*frame, thread.process_memory, slot_index);
+			return createLocalSlotBlock(
+				frame->local_slot_stack_base[slot_index], thread.process_memory
+			);
 		}
 
 		/**
@@ -294,6 +296,12 @@ namespace vm {
 				thread.process_memory.decreaseBlockRefcount(block);
 			}
 
+			popLocalSlot(frame);
+		}
+
+		/// Like `performDeinit`, but a variable without a block has its destructors run too.
+		static VM_OPFUN_INLINE void performDeinitDtor(Frame*& frame, SafeVMThread& thread) {
+			releaseLocalSlot(topLocalSlot(frame), thread.process_memory);
 			popLocalSlot(frame);
 		}
 
