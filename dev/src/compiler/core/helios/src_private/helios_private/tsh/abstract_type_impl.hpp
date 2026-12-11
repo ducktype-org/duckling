@@ -954,10 +954,7 @@ namespace compiler::tsh {
 
 		ModuleAbstractTypeImpl() = default;
 
-		/**
-		 * @brief Panics: no one calls it currently.
-		 */
-		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
+		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override { return false; }
 
 		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return false; }
 
