@@ -4,110 +4,31 @@ function(add_to_coverage target)
 	endif()
 endfunction()
 
-set(COVERAGE_BACKEND "gcov" CACHE STRING "Coverage instrumentation: gcov or llvm (clang source-based)")
-set_property(CACHE COVERAGE_BACKEND PROPERTY STRINGS gcov llvm)
 set(COVERAGE_OPT_LEVEL "" CACHE STRING "Optimisation level of coverage builds (0-3); empty keeps the build type's own")
 
-# Compile options come after the build type's flags, so this level wins.
-if(ENABLE_COVERAGE AND NOT COVERAGE_OPT_LEVEL STREQUAL "")
-	add_compile_options(-O${COVERAGE_OPT_LEVEL})
-endif()
-
-set(COVERAGE_EXCLUDED_PATHS
-	"docs"
-	"integration_tests"
-	"scripts"
-	"/tests/"
-	"/playground/"
-	"${CMAKE_BINARY_DIR}"
-)
-
-if(ENABLE_COVERAGE AND COVERAGE_BACKEND STREQUAL "gcov")
-	# --coverage -fprofile-update=atomic is needed,
-	# since the compiler, the VM and many tests are multithreaded.
-	# -fprofile-exclude-files skips counters in system headers (std, LLVM): the coverage report
-	# drops them anyway, and their shared atomic counters make the instrumented binaries much slower.
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} --coverage -fprofile-update=atomic")
-	if(NOT BUILD_TYPE_IS_OPTIMISED AND COVERAGE_OPT_LEVEL STREQUAL "")
-		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0")
-	endif()
-	if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-		# ccache rejects -fprofile-exclude-files but hashes specs files. ';' since '|' is a pipe in specs.
-		set(COVERAGE_SPECS_FILE "${CMAKE_BINARY_DIR}/coverage.specs")
-		file(CONFIGURE OUTPUT "${COVERAGE_SPECS_FILE}"
-			CONTENT "*cc1plus:\n+ -fprofile-exclude-files=^/usr/;^${CMAKE_BINARY_DIR}/\n" @ONLY
-		)
-		add_compile_options("-specs=${COVERAGE_SPECS_FILE}")
-	else()
-		add_compile_options("-fprofile-exclude-files=^/usr/|^${CMAKE_BINARY_DIR}/")
-	endif()
-	# Arc counters sit after calls, so no call is ever a tail call.
-	set(COVERAGE_BLOCKS_TAIL_CALLS ON)
-
-	find_program(FASTCOV fastcov REQUIRED)
-
-	find_program(LCOV lcov REQUIRED)
-
-	if(NOT GCOV_VERSION)
-		message(FATAL_ERROR "GCOV_VERSION is not set.")
+if(ENABLE_COVERAGE)
+	# Coverage is clang source-based coverage with single-byte counters, which need clang 23.
+	set(COVERAGE_MIN_CLANG_VERSION 23)
+	if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_VERSION VERSION_LESS COVERAGE_MIN_CLANG_VERSION)
+		message(FATAL_ERROR "Coverage needs clang ${COVERAGE_MIN_CLANG_VERSION} or newer, "
+			"got ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
 	endif()
 
-	find_program(GCOV_PATH ${GCOV_VERSION} REQUIRED)
-
-	message(STATUS "GCOV path: ${GCOV_PATH}")
-
-	find_program(GENHTML genhtml REQUIRED)
-
-	add_custom_target(build_all_coverage_targets)
-
-	add_custom_target(coverage
-		COMMAND ${FASTCOV}
-		--gcov ${GCOV_VERSION}
-		--include "${CMAKE_SOURCE_DIR}" # Process only files in this folder
-		--exclude ${COVERAGE_EXCLUDED_PATHS}
-		--process-gcno # Process files not touched by tests (generated during compilation)
-		--lcov # Generate output in lcov format
-		-o coverage.info
-
-		COMMAND ${GENHTML} --demangle-cpp -o coverage coverage.info --ignore-errors inconsistent
-
-		WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-		VERBATIM
-	)
-	add_dependencies(coverage build_all_coverage_targets)
-elseif(ENABLE_COVERAGE AND COVERAGE_BACKEND STREQUAL "llvm")
-	if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-		message(FATAL_ERROR "COVERAGE_BACKEND=llvm requires clang")
+	# Compile options come after the build type's flags, so this level wins.
+	if(NOT COVERAGE_OPT_LEVEL STREQUAL "")
+		add_compile_options(-O${COVERAGE_OPT_LEVEL})
 	endif()
 
 	# Counters are inserted from the AST, so the report stays exact at any optimisation level.
 	# %8m merges every run of a binary into at most 8 files, so many concurrent duckc processes
 	# do not each leave a profile behind.
-	set(COVERAGE_PROFILE_DIR "${CMAKE_BINARY_DIR}/profraw")
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fprofile-instr-generate=${COVERAGE_PROFILE_DIR}/%8m.profraw -fcoverage-mapping")
-
-	string(REGEX MATCH "^[0-9]+" CLANG_MAJOR_VERSION "${CMAKE_CXX_COMPILER_VERSION}")
-
 	# Single-byte counters only record whether a region ran, which is all the report needs, and
-	# multithreaded code does not contend on them. Older clang leaves some regions without one
-	# and reports executed code as not executed.
-	set(COVERAGE_LLVM_SINGLE_BYTE_MIN_CLANG 23)
-	if(CLANG_MAJOR_VERSION VERSION_GREATER_EQUAL COVERAGE_LLVM_SINGLE_BYTE_MIN_CLANG)
-		option(COVERAGE_LLVM_SINGLE_BYTE "Use single-byte coverage counters" ON)
-	else()
-		option(COVERAGE_LLVM_SINGLE_BYTE "Use single-byte coverage counters" OFF)
-	endif()
-
-	if(COVERAGE_LLVM_SINGLE_BYTE)
-		if(CLANG_MAJOR_VERSION VERSION_LESS COVERAGE_LLVM_SINGLE_BYTE_MIN_CLANG)
-			message(FATAL_ERROR "COVERAGE_LLVM_SINGLE_BYTE needs clang ${COVERAGE_LLVM_SINGLE_BYTE_MIN_CLANG} or newer")
-		endif()
-		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -mllvm -enable-single-byte-coverage=true")
-	else()
-		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fprofile-update=atomic")
-	endif()
+	# multithreaded code does not contend on them.
+	set(COVERAGE_PROFILE_DIR "${CMAKE_BINARY_DIR}/profraw")
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fprofile-instr-generate=${COVERAGE_PROFILE_DIR}/%8m.profraw -fcoverage-mapping -mllvm -enable-single-byte-coverage=true")
 	add_link_options(-fprofile-instr-generate)
 
+	string(REGEX MATCH "^[0-9]+" CLANG_MAJOR_VERSION "${CMAKE_CXX_COMPILER_VERSION}")
 	get_filename_component(CLANG_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
 	find_program(LLVM_PROFDATA NAMES llvm-profdata-${CLANG_MAJOR_VERSION} llvm-profdata HINTS ${CLANG_BIN_DIR} REQUIRED)
 	find_program(LLVM_COV NAMES llvm-cov-${CLANG_MAJOR_VERSION} llvm-cov HINTS ${CLANG_BIN_DIR} REQUIRED)
@@ -121,7 +42,13 @@ elseif(ENABLE_COVERAGE AND COVERAGE_BACKEND STREQUAL "llvm")
 		--llvm-cov ${LLVM_COV}
 		--profile-dir ${COVERAGE_PROFILE_DIR}
 		--build-dir ${CMAKE_BINARY_DIR}
-		--exclude ${COVERAGE_EXCLUDED_PATHS}
+		--exclude
+		"docs"
+		"integration_tests"
+		"scripts"
+		"/tests/"
+		"/playground/"
+		"${CMAKE_BINARY_DIR}"
 		-o coverage.info
 
 		COMMAND ${GENHTML} --demangle-cpp -o coverage coverage.info --ignore-errors inconsistent
@@ -130,8 +57,6 @@ elseif(ENABLE_COVERAGE AND COVERAGE_BACKEND STREQUAL "llvm")
 		VERBATIM
 	)
 	add_dependencies(coverage build_all_coverage_targets)
-elseif(ENABLE_COVERAGE)
-	message(FATAL_ERROR "Unknown COVERAGE_BACKEND: ${COVERAGE_BACKEND}")
 endif()
 
 # The "--fair-sched=yes" option is used in VM debugger tests to speed up the tests,

@@ -177,7 +177,6 @@ The installed library is placed in the `scripts/downloads` directory.
 
 Press "enter" on every prompt to leave default options. The setup now automatically:
 - Detects and uses the best available linker (mold/lld if available)
-- Infers GCOV version from your compiler version
 - Disables documentation building by default (use `--docs` flag to enable)
 
 Advanced options like unity compilation, LTO, and symbol stripping are available as command-line flags only (use `--help` to see all options).
@@ -310,21 +309,12 @@ ctest -L compiler
 
 ## Testing coverage
 
-Before running this command make sure you build folder has enabled coverage.
+Coverage uses clang source-based coverage (`llvm-cov`) and needs clang 23 or newer. It records only whether each code region ran, not how often, which keeps multithreaded code fast. The report does not depend on the optimisation level, so CI measures an optimised build:
 
-```bash	
+```bash
 # This is only needed if build folder was not prepared for coverage.
-./toolbox.py setup-build --coverage
+./toolbox.py setup-build -t DevOpt --coverage --coverage-opt-level 1 -c clang-23 -x clang++-23
 ./toolbox.py coverage
 ```
 
-By default coverage uses gcov. With clang you can choose source-based coverage instead, which stays accurate in optimised builds. This is what CI measures:
-
-```bash
-./toolbox.py setup-build -t DevOpt --coverage --coverage-backend llvm --coverage-opt-level 1 \
-    -c clang-23 -x clang++-23
-```
-
-It needs the clang profile runtime (`libclang-rt-<version>-dev` on Ubuntu, `compiler-rt` on Arch, included in Homebrew's `llvm`) and the matching `llvm-profdata` and `llvm-cov`. With clang 23 or newer it records only whether each region ran, which is much faster in multithreaded code; older clang counts every execution instead.
-
-gcov places its counters after calls, so no call is a tail call. The TC VM depends on tail calls, so its tests are disabled in gcov builds.
+It needs the clang profile runtime (`libclang-rt-<version>-dev` on Ubuntu, `compiler-rt` on Arch, included in Homebrew's `llvm`) and the matching `llvm-profdata` and `llvm-cov`.

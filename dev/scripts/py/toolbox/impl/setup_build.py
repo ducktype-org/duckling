@@ -26,10 +26,8 @@ def setup_build_impl(
     docs,
     cxx_compiler,
     cc_compiler,
-    gcov_version,
     ccache,
     coverage,
-    coverage_backend,
     coverage_opt_level,
     linker,
     allocator,
@@ -101,9 +99,7 @@ def setup_build_impl(
     if sanitizer:
         cmd_parts.append(f"-D SANITIZER={sanitizer.upper()}")
     if coverage:
-        cmd_parts.append(f"-D COVERAGE_BACKEND={coverage_backend.lower()}")
         cmd_parts.append(f"-D COVERAGE_OPT_LEVEL={coverage_opt_level or ''}")
-        cmd_parts.append(f"-D GCOV_VERSION={gcov_version}")
     if clang_for_builtins:
         cmd_parts.append(f"-D CLANG_BIN={clang_for_builtins}")
 

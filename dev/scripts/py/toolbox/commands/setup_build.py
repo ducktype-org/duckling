@@ -18,7 +18,6 @@ from ..impl.helpers import (
     PromptForCoverageIfBuildNotOptimised,
     default_compiler_from_ctx,
     default_linker_from_ctx,
-    default_gcov_from_ctx,
 )
 from ...jit.llvm_tools import (LLVM_TOOLS, llvm_tools_version_options)
 import click
@@ -152,12 +151,6 @@ def configure_presets(ctx, param, value):
     cls=PromptForCoverageIfBuildNotOptimised,
 )
 @option(
-    "--coverage-backend",
-    help="Coverage instrumentation: gcov, or llvm for clang source-based coverage (stays accurate in optimised builds).",
-    type=Choice(["gcov", "llvm"], case_sensitive=False),
-    default="gcov",
-)
-@option(
     "--coverage-opt-level",
     help="Optimisation level of a coverage build. If not specified, the build type's own level is used.",
     type=Choice(["0", "1", "2", "3"]),
@@ -170,12 +163,6 @@ def configure_presets(ctx, param, value):
     type=bool,
     default=False,
     is_flag=True,
-)
-@option(
-    "--gcov-version",
-    help="GCOV version that will be passed to find_program in CMAKE. If not specified, inferred from the C++ compiler.",
-    default=None,
-    cls=default_gcov_from_ctx(),
 )
 @option(
     "--linker",
