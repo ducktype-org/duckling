@@ -19,7 +19,7 @@ expected_manifest_1 = """metadata:
   version: '1.0.0'
 dependencies:
   a:
-    source: 
+    source:
       path: ../a
 """
 
@@ -28,7 +28,7 @@ expected_manifest_2 = """metadata:
   version: '1.0.0'
 dev-dependencies:
   a:
-    source: 
+    source:
       path: ../a
 """
 

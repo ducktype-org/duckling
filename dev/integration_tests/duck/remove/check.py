@@ -19,11 +19,11 @@ expected_manifest_all = """metadata:
   version: '1.0.0'
 dependencies:
   a:
-    source: 
+    source:
       path: ../a
 dev-dependencies:
   b:
-    source: 
+    source:
       path: ../b
 """
 
@@ -32,7 +32,7 @@ expected_manifest_only_b = """metadata:
   version: '1.0.0'
 dev-dependencies:
   b:
-    source: 
+    source:
       path: ../b
 """
 
@@ -41,7 +41,7 @@ expected_manifest_only_a = """metadata:
   version: '1.0.0'
 dependencies:
   a:
-    source: 
+    source:
       path: ../a
 """
 

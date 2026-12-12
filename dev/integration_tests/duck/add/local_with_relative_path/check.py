@@ -19,7 +19,7 @@ expected_manifest = """metadata:
   version: '1.0.0'
 dependencies:
   a:
-    source: 
+    source:
       path: ../a
 """
 
