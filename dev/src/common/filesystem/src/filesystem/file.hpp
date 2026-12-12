@@ -76,22 +76,24 @@ namespace fs {
 	 * with the physical factories - the temp directory is part of the physical filesystem.
 	 * - Use `FileManager::createVirtualFile` and `FileManager::createRandomVirtualDirectory` for
 	 * virtual files and directories.
-	 * - Use `getContent` or `getContentSafe` to retrieve file content.
+	 * - Use `getContent` to retrieve file content. Like every operation that touches the disk, it
+	 * returns a `std::expected` that holds the reason when the file cannot be read.
 	 * - Use `listFilePaths` to list the contents of a directory.
 	 *
 	 * ### Example:
 	 * ```cpp
 	 * // Create a temporary file
-	 * auto tempFile = FileManager::createRandomTempFile("Temporary content");
+	 * auto temp_file = FileManager::createRandomTempFile("Temporary content");
+	 * if (!temp_file) return std::unexpected(temp_file.error());
 	 *
 	 * // Retrieve its content
-	 * auto content = tempFile.getContent();
+	 * auto content = temp_file->getContent();
 	 *
 	 * // Create a virtual directory
-	 * auto virtualDir = FileManager::createRandomVirtualDirectory();
+	 * auto virtual_dir = FileManager::createRandomVirtualDirectory();
 	 *
 	 * // Add a file to the virtual directory
-	 * auto virtualFile = virtualDir.createSubFile("Virtual content");
+	 * auto virtual_file = virtual_dir.createSubFile("Virtual content");
 	 * ```
 	 */
 	class File final {
