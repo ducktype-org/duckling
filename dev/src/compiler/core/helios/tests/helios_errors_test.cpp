@@ -1940,7 +1940,7 @@ private:
 	void testClassErrors() {
 		// ==================== Duplicated member specifiers ====================
 		{
-			// A member carries at most one visibility specifier.
+			// A member carries at most one visibility specifier, and the error fails the module.
 			checkForErrorOnCompileModule(
 				R"( class C {
 						public private x: i64 = 0;
@@ -1949,8 +1949,29 @@ private:
 						return 0;
 					} )",
 				{ "Class visibility specifier is duplicated with another one." },
-				1,
-				false
+				1
+			);
+
+			// Repeating the same visibility is an error too.
+			checkForErrorOnCompileModule(
+				R"( class Rec {
+						public public count: i64;
+					}
+					fun main() -> i64 = 0; )",
+				{ "Class visibility specifier is duplicated with another one." },
+				1
+			);
+
+			// The same holds for a method. Both the class data and the method's declaration read
+			// its specifiers, so the error is logged by each of them.
+			checkForErrorOnCompileModule(
+				R"( class C {
+						public public fun get() -> i64 = 0;
+					}
+					fun main() -> i64 = 0; )",
+				{ "Class visibility specifier is duplicated with another one.",
+			      "Class visibility specifier is duplicated with another one." },
+				2
 			);
 
 			// A member is either global or not, so `global` cannot be repeated either.
@@ -1962,8 +1983,7 @@ private:
 						return 0;
 					} )",
 				{ "Class global specifier is duplicated with another one." },
-				1,
-				false
+				1
 			);
 		}
 

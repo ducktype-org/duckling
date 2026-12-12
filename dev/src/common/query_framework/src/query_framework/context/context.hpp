@@ -26,6 +26,7 @@
 #include <query_framework/query_errors.hpp>
 
 #include <atomic>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -136,7 +137,6 @@ namespace query {
 
 					if (maybe_cycle.has_value()) {
 						// We hit a cycle!
-						main_query_state.markCycleDetected();
 
 						for (const auto& node_info: maybe_cycle.value().cycle_nodes) {
 							// This is a critical part of the cycle handling.
@@ -144,6 +144,18 @@ namespace query {
 							// implementations can react to that if needed.
 							node_info.node_context_ref->is_cyclic_node = true;
 						}
+
+						// Keep the query graph acyclic. The dependencies of the nodes on the cycle
+						// are final at this point: every one of them is waiting on the next one
+						// and will only rethrow the cycle exception, without querying anything
+						// else.
+						main_query_state.collapseCycle(
+							maybe_cycle.value().cycle_nodes
+							| std::views::transform(
+								&internal::ActiveGraph::QueryCycle::NodeCycleInfo::node_id
+							)
+							| std::ranges::to<std::vector>()
+						);
 
 						// Log cyclic diagnostic with cycle information.
 						// @TODO: #2615 move and improve this diagnostic.

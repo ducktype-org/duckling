@@ -44,6 +44,12 @@ impl DottedKey {
         self.parts.last().unwrap()
     }
 
+    /// Get the key of the `part` inside this one, i.e. `<self>.<part>`.
+    pub fn child(mut self, part: impl Into<String>) -> Self {
+        self.push(part.into());
+        self
+    }
+
     /// Get environment key corresponding to this [`DottedKey`].
     pub fn as_env_key(&self) -> String {
         let suffix = self
