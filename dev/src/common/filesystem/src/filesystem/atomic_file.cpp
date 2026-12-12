@@ -49,8 +49,8 @@ namespace fs {
 	}
 
 	AtomicFile::AtomicFile(AtomicFile&& other) noexcept:
-		  target(other.target),
-		  temp(other.temp),
+		  target(std::move(other.target)),
+		  temp(std::move(other.temp)),
 		  owns_temp(std::exchange(other.owns_temp, false)) {}
 
 	AtomicFile::~AtomicFile() {
