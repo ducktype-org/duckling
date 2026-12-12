@@ -472,6 +472,8 @@ namespace compiler::helios::templates {
 						//   class Box { v1: T._1; v2: T._2; };
 						// so a parameter `Box[(T, U)]` given `Box[(i64, i32)]` is matched element
 						// by element, deducing T = i64 and U = i32.
+						// This case is rare and not essential: it can be removed if it gets in the
+						// way, such calls then need explicit template arguments.
 						const auto arg_tuple = arg.get<ctv::CompileTimeValue::TypeTuple>();
 						if (not arg_tuple.has_value()
 						    or param_tuple.getElements().size() != arg_tuple->getElements().size())
