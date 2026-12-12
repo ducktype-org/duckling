@@ -10,20 +10,24 @@ Compile a package scenario twice on the same artifacts directory and run the res
 The scenario directory has two subdirectories, `step1` and `step2`, each with a full
 `manifest.json` (and the sources it needs). `step1` is copied into the work directory, compiled
 and its `app_exe.dbc` is run - its exit code must be `--step1-exit`, so the second step really
-starts from a successful build. Then `step2` is copied over it (sources missing from `step2` are
-kept) and compiled incrementally, reusing the artifacts of `step1`.
+starts from a successful build. With `--step1-error-regex`, the `step1` compilation must fail
+instead, with an error output matching the regex. Then `step2` is copied over it (sources missing
+from `step2` are kept) and compiled incrementally, reusing the artifacts of `step1`.
 
 The exit code of the script is the exit code of the `step2` program, or of `duckc` when the
-`step2` compilation fails (its output is forwarded). A problem with `step1` exits with 100.
+`step2` compilation fails (its output is forwarded). A problem with `step1`, including a panic of
+`duckc`, exits with 100, and a panic of `duckc` in `step2` exits with 101.
 
 Usage:
     run_steps.py --duckc PATH --vm PATH --scenario DIR --work DIR
-                 --step1-flags FLAGS --step2-flags FLAGS --step1-exit N
+                 --step1-flags FLAGS --step2-flags FLAGS
+                 (--step1-exit N | --step1-error-regex REGEX)
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import shlex
 import shutil
 import subprocess
@@ -31,6 +35,8 @@ import sys
 from pathlib import Path
 
 STEP1_FAILED = 100
+STEP2_PANICKED = 101
+COMPILER_PANIC = "Panic occurred"
 
 
 def compile_step(duckc: str, work: Path, flags: str) -> subprocess.CompletedProcess:
@@ -40,6 +46,11 @@ def compile_step(duckc: str, work: Path, flags: str) -> subprocess.CompletedProc
         capture_output=True,
         text=True,
     )
+
+
+def panicked(step: subprocess.CompletedProcess) -> bool:
+    """Whether duckc panicked. An expected compilation error must not hide a panic."""
+    return COMPILER_PANIC in step.stderr
 
 
 def run_app(vm: str, work: Path) -> int:
@@ -54,8 +65,11 @@ def main() -> int:
     parser.add_argument("--work", required=True, type=Path)
     parser.add_argument("--step1-flags", default="")
     parser.add_argument("--step2-flags", default="")
-    parser.add_argument("--step1-exit", required=True, type=int)
+    parser.add_argument("--step1-exit", default="")
+    parser.add_argument("--step1-error-regex", default="")
     args = parser.parse_args()
+    if bool(args.step1_exit) == bool(args.step1_error_regex):
+        parser.error("exactly one of --step1-exit and --step1-error-regex has to be given")
 
     shutil.rmtree(args.work, ignore_errors=True)
     shutil.copytree(args.scenario / "step1", args.work)
@@ -63,16 +77,29 @@ def main() -> int:
     (args.work / "build").mkdir()
 
     step1 = compile_step(args.duckc, args.work, args.step1_flags)
-    if step1.returncode != 0:
+    if panicked(step1):
+        sys.stderr.write(f"step1 compilation panicked:\n{step1.stdout}{step1.stderr}")
+        return STEP1_FAILED
+    if args.step1_error_regex:
+        if step1.returncode == 0 or not re.search(args.step1_error_regex, step1.stderr):
+            sys.stderr.write(
+                f"step1 compilation was expected to fail with an error matching "
+                f"{args.step1_error_regex!r}:\n{step1.stdout}{step1.stderr}"
+            )
+            return STEP1_FAILED
+    elif step1.returncode != 0:
         sys.stderr.write(f"step1 compilation failed:\n{step1.stdout}{step1.stderr}")
         return STEP1_FAILED
-    if (step1_exit := run_app(args.vm, args.work)) != args.step1_exit:
+    elif (step1_exit := run_app(args.vm, args.work)) != int(args.step1_exit):
         sys.stderr.write(f"step1 program exited with {step1_exit}, expected {args.step1_exit}\n")
         return STEP1_FAILED
 
     shutil.copytree(args.scenario / "step2", args.work, dirs_exist_ok=True)
 
     step2 = compile_step(args.duckc, args.work, args.step2_flags)
+    if panicked(step2):
+        sys.stderr.write(f"step2 compilation panicked:\n{step2.stdout}{step2.stderr}")
+        return STEP2_PANICKED
     if step2.returncode != 0:
         sys.stdout.write(step2.stdout)
         sys.stderr.write(step2.stderr)

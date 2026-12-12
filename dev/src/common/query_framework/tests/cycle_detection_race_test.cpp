@@ -14,13 +14,19 @@
 #include <base/types/ints.hpp>
 
 #include <query_framework/entry/query_entry_point.hpp>
+#include <query_framework/internal/context_access.hpp>
+#include <query_framework/internal/query_graph/node_making.hpp>
+#include <query_framework/internal/query_graph/query_graph.hpp>
+#include <query_framework/internal/query_graph/query_state.hpp>
 #include <query_framework/query_int.hpp>
 #include <query_framework/query_result.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 #include <query_framework/utils/simple_keys.hpp>
 #include <tester/tester.hpp>
 
+#include <array>
 #include <barrier>
+#include <vector>
 
 std::atomic<u64> current_cycle_id{ 0 };
 constexpr u64    WORKER_COUNT = 3;
@@ -149,7 +155,38 @@ private:
 			assertTrue(result.hasFailed(), "Cycle was not detected");
 		}
 
-		return;
+		assertCycleIsAStar(cycle_id);
+	}
+
+	/**
+	 * @brief However many workers detected the cycle, it ends up as one star: every node of it
+	 * depends only on one cycle center, which has no dependencies (the cycle has none outside of
+	 * it).
+	 */
+	void assertCycleIsAStar(u64 cycle_id) {
+		using query::internal::NodeID;
+		using query::internal::QueryGraph;
+		const std::array<NodeID, 3> members{
+			query::internal::makeNodeID<Cycle1>(query::U64Key{ cycle_id }),
+			query::internal::makeNodeID<Cycle2>(query::U64Key{ cycle_id }),
+			query::internal::makeNodeID<Cycle3>(query::U64Key{ cycle_id }),
+		};
+
+		const auto& graph      = query::internal::ContextAccess::getState()->getGraph();
+		const auto  first_deps = graph.getDirectDependencies(members.front());
+		assertTrue(
+			first_deps.size() == 1 && QueryGraph::isCycleCenter(first_deps.front()),
+			"A node of the cycle should depend only on a cycle center"
+		);
+		for (const auto& member: members)
+			assertTrue(
+				graph.getDirectDependencies(member) == first_deps,
+				"All nodes of the cycle should depend on the same center"
+			);
+		assertTrue(
+			graph.getDirectDependencies(first_deps.front()).empty(),
+			"The center of the cycle should have no dependencies"
+		);
 	}
 
 	void cycleDetectionTest() {

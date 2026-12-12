@@ -2,9 +2,10 @@
 #
 # Every test is a scenario in duck_modules/@{Name} with two full workspace states, `step1` and
 # `step2` (manifest + sources). `run_steps.py` compiles `step1`, checks that its program exits
-# with @{step1_exit}, copies `step2` over it and compiles it again on the same artifacts
-# directory. The expected result of a case is what a clean build of `step2` gives - so a stale
-# incremental build (a package input that is not tracked) makes the case fail.
+# with @{step1_exit} (or, with @{step1_error_regex}, that its compilation fails with such an
+# error), copies `step2` over it and compiles it again on the same artifacts directory. The
+# expected result of a case is what a clean build of `step2` gives - so a stale incremental build
+# (a package input that is not tracked) makes the case fail.
 #
 # The programs are compiled without std (unless the scenario says otherwise) and report their
 # result as the exit code of `main`.
@@ -12,11 +13,14 @@
 work_dir: "$DIT_TMP_DIR/work"
 step1_flags: "--no-std"
 step2_flags: "--no-std"
+step1_exit: ""
+step1_error_regex: ""
 step2_error_regex: ""
 
 run_steps: "python3 run_steps.py --duckc @{duckc_path} --vm @{dvm_path}
   --scenario duck_modules/@{Name} --work @{work_dir}
-  --step1-flags='@{step1_flags}' --step2-flags='@{step2_flags}' --step1-exit @{step1_exit}"
+  --step1-flags='@{step1_flags}' --step2-flags='@{step2_flags}'
+  --step1-exit='@{step1_exit}' --step1-error-regex='@{step1_error_regex}'"
 
 PreCase: ""
 Run: "if [ -n \"@{step2_error_regex}\" ]; then
@@ -71,3 +75,18 @@ Tests:
     Cases:
       dvm:
         ExitCode: 20
+
+  # A query cycle (`a` and `b` defined by each other) fails the build, and the same sources fail
+  # again in the incremental build: the query graph with the cycle is saved and read back.
+  query_cycle_stays:
+    step1_error_regex: "Query cycle detected"
+    step2_error_regex: "Query cycle detected"
+    Cases:
+      dvm: {}
+
+  # The same query cycle, then fixed: the incremental build compiles the module again.
+  query_cycle_fixed:
+    step1_error_regex: "Query cycle detected"
+    Cases:
+      dvm:
+        ExitCode: 5
