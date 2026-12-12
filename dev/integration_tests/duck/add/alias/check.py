@@ -12,7 +12,6 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 from utilities import *
 
-# There is a space after `source:`.
 # If the checks fail it might be due to a subtle change in whitespaces added by yaml-edit.
 expected_manifest_1 = """metadata:
   name: foo
