@@ -243,8 +243,7 @@ namespace compiler::helios::code::shorthands {
 		[[nodiscard]]
 		Box<Expr> litStrObj(base::StrID value) const {
 			const SymID callee_sym
-				= ctx->query<QueryLanguagePrimitiveSymID>({ LanguagePrimitive::StringifyStr })
-			          ->valueOrThrow();
+				= getLanguagePrimitiveSymID(*ctx, LanguagePrimitive::StringifyStr);
 			return call(ident(callee_sym), litStr(value));
 		}
 

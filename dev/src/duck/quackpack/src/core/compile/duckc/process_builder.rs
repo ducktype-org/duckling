@@ -7,6 +7,7 @@
 //! [`Command`]-based backend communicating with the compiler.
 
 use std::convert::Infallible;
+use std::ffi::OsStr;
 use std::fmt;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Output};
@@ -18,7 +19,7 @@ use super::Duckc;
 use crate::core::Package;
 use crate::core::compile::profiles::OptLevel;
 use crate::util::command_ext::CommandExt;
-use crate::{QuackResult, QuackResultContext, qp_bail_internal};
+use crate::{QuackResult, QuackResultContext};
 
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -81,12 +82,12 @@ impl DuckcProcessBuilder {
     }
 
     /// Set source directory of the currently compiling package.
-    pub fn set_src_dir(&mut self, package: &Package) -> QuackResult<&mut Self> {
+    pub fn set_src_dir(&mut self, package: &Package) -> &mut Self {
         let Some(source_directory) = package.source_directory() else {
-            qp_bail_internal!("asked for src directory of the global package: {package:#?}")
+            panic!("asked for src directory of the global package: {package:#?}")
         };
         self.inner.arg(source_directory);
-        Ok(self)
+        self
     }
 
     /// Set the number of workers to be used by duckc.
@@ -133,6 +134,16 @@ impl DuckcProcessBuilder {
     /// Ask for the version of `duckc`.
     pub fn ask_for_verbose_version(&mut self) -> &mut Self {
         self.inner.arg("--version-verbose");
+        self
+    }
+
+    /// Add additional arguments to the `duckc`.
+    pub fn args<I, S>(&mut self, args: I) -> &mut Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        self.inner.args(args);
         self
     }
 

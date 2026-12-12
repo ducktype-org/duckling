@@ -17,13 +17,14 @@ use serde::{Deserialize, Serialize};
 
 use self::graph::GraphNodeId;
 use super::duckc::multipackage_schema;
+use crate::StrId;
 use crate::core::compile::BuildContext;
 use crate::core::compile::unit::graph::UnitGraph;
 use crate::core::compile::unit_runner::CompilationTarget;
 use crate::core::identity::Identity;
+use crate::core::valid_package_name::sanitize_duckc_package_id;
 use crate::core::{AnyPackage, FeatureName};
 use crate::util::hash::sha256_string;
-use crate::{QuackResult, StrId, qp_bail_internal};
 
 pub mod graph;
 pub mod graph_visitor;
@@ -108,7 +109,7 @@ impl Unit {
     }
 
     /// Get a unique (in terms of the current compilation graph) name of the underlying package.
-    /// It can be used as a directory name for storing artifacts.
+    /// See [`PackageData::unique_name`].
     pub fn pkg_unique_name(&self) -> String {
         self.package_data().unique_name()
     }
@@ -182,20 +183,23 @@ impl PackageData {
         self.identity
     }
 
-    /// Get a unique (in terms of the current compilation graph) name of the package.
-    /// It can be used as a directory name for storing artifacts.
+    /// Get a unique (in terms of the current compilation graph) name of the package. It is the
+    /// package id passed to duckc and the name of the directory with the package's artifacts.
+    ///
+    /// duckc mangles the id into symbol names, so it is restricted to the characters allowed
+    /// there (see [`sanitize_duckc_package_id`]). It stays unique, as the hash of the origin of
+    /// the package is a part of it.
+    // @TODO: #4312 For a local package the origin is its absolute path, so the same project gets
+    // different symbol names in different folders.
     pub fn unique_name(&self) -> String {
         let id = sha256_string(self.identity.origin().to_string());
         let name = self.package.name();
         let version = self.package.version();
-        format!("{}-{}-{}", name, version, id)
+        sanitize_duckc_package_id(&format!("{}-{}-{}", name, version, id))
     }
 
     /// Get a single [`multipackage_schema::Package`] for this package.
-    pub fn multipackage_schema_package(
-        &self,
-        graph: &UnitGraph,
-    ) -> QuackResult<multipackage_schema::Package> {
+    pub fn multipackage_schema_package(&self, graph: &UnitGraph) -> multipackage_schema::Package {
         let package = &self.package;
         let import_name = package.normalised_name();
         let version = package.version();
@@ -213,17 +217,15 @@ impl PackageData {
             })
             .collect();
         let Some(source_directory) = package.src() else {
-            qp_bail_internal!(
-                "asked for src directory of the global package or a script: {package:#?}"
-            )
+            panic!("asked for src directory of the global package or a script: {package:#?}")
         };
-        Ok(multipackage_schema::Package {
+        multipackage_schema::Package {
             id: self.unique_name().into(),
             import_name,
             version,
             features,
             path_to_the_src_directory: source_directory.to_path_buf(),
             dependencies,
-        })
+        }
     }
 }

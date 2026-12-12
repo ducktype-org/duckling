@@ -1,10 +1,10 @@
 class Point {
-	x: i32;
-	y: i32;
+	x: i64;
+	y: i64;
 }
 
 fun static_array_test() -> i64 = {
-	var a: i32[10];
+	var a: i64[10];
 	a[5] = 123;
 
 	var b: Point[2];

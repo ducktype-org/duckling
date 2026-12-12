@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use tracing::trace;
 
+use crate::QuackResult;
 use crate::core::fetcher::Fetcher;
 use crate::core::full_identity::{FullIdentity, FullKind, FullOrigin};
 use crate::core::solver::gathering::fetch_types::{
@@ -16,7 +17,6 @@ use crate::core::solver::gathering::fetch_types::{
 use crate::core::version::CompatibilityCheck;
 use crate::core::{Dependency, PackageId, Source, Version};
 use crate::util::with_version::WithVersion;
-use crate::{QuackResult, QuackResultContext};
 
 /// For a given dependency entry from the manifest and
 /// given all the found versions of a package with a given identity,
@@ -25,26 +25,26 @@ pub fn get_possible_realizations(
     dependency_description: &Dependency,
     versions_for_identity: &HashMap<FullIdentity, HashSet<Version>>,
     source_to_origin_resolver: &HashMap<Source, FullOrigin>,
-) -> QuackResult<Vec<PackageId>> {
+) -> Vec<PackageId> {
     let Some(origin) = source_to_origin_resolver.get(&dependency_description.source()) else {
-        return Ok(vec![]);
+        return vec![];
     };
     let identity = FullIdentity::new(dependency_description.name(), *origin);
     if dependency_description.is_pinned() {
         // For a pinned dependency only one package can be a realization.
         let versions = dependency_description.versions();
         if versions.len() != 1 {
-            return Ok(vec![]);
+            return vec![];
         }
         let version = versions[0];
-        Ok(vec![PackageId::new(identity, version)])
+        vec![PackageId::new(identity, version)]
     } else {
         // Baseline versions are the versions specified in the manifest,
         // with which we want to check the compatibility of the existing packages.
         // If they are empty, then there are no constraints on the version, so all versions are ok.
         let baseline_versions = dependency_description.versions();
         let Some(possible_versions) = versions_for_identity.get(&identity) else {
-            return Ok(vec![]);
+            return vec![];
         };
         let good_versions: Vec<Version> = if baseline_versions.is_empty() {
             possible_versions.iter().copied().collect()
@@ -59,38 +59,38 @@ pub fn get_possible_realizations(
                 .copied()
                 .collect()
         };
-        Ok(good_versions
+        good_versions
             .into_iter()
             .map(|version| PackageId::new(identity, version))
-            .collect())
+            .collect()
     }
 }
 
 impl PackageId {
     /// Creates a [`ManifestsRequest`] for a package.
     /// Used for requesting fetches of packages from the previous freeze.
-    pub fn create_manifest_request(&self) -> QuackResult<ManifestsRequest> {
+    pub fn create_manifest_request(&self) -> ManifestsRequest {
         let origin = self.origin();
         let request_id = RequestIdentifier {
             source: Source::canonical_source_for_origin(origin),
             name: self.name(),
         };
         match origin.kind() {
-            FullKind::Registry => Ok(ManifestsRequest::Pinned(PinnedRequest {
+            FullKind::Registry => ManifestsRequest::Pinned(PinnedRequest {
                 id: request_id,
                 version: self.version(),
                 features: [].into(),
-            })),
-            FullKind::Git { .. } => Ok(ManifestsRequest::NotPinned(NotPinnedRequest {
+            }),
+            FullKind::Git { .. } => ManifestsRequest::NotPinned(NotPinnedRequest {
                 id: request_id,
                 versions: Some(vec![self.version()]),
                 features: [].into(),
-            })),
-            FullKind::Local => Ok(ManifestsRequest::NotPinned(NotPinnedRequest {
+            }),
+            FullKind::Local => ManifestsRequest::NotPinned(NotPinnedRequest {
                 id: request_id,
                 versions: Some(vec![self.version()]),
                 features: [].into(),
-            })),
+            }),
         }
     }
 
@@ -104,7 +104,7 @@ impl PackageId {
         dependency: &Dependency,
         fetcher: &Fetcher<'_>,
     ) -> QuackResult<bool> {
-        if !self.check_satisfaction_of_versions(dependency)? {
+        if !self.check_satisfaction_of_versions(dependency) {
             trace!("does not satisfy the versions");
             return Ok(false);
         }
@@ -120,19 +120,19 @@ impl PackageId {
     }
 
     /// Helper for [`Self::still_satisfies_dep`].
-    fn check_satisfaction_of_versions(&self, dependency: &Dependency) -> QuackResult<bool> {
+    fn check_satisfaction_of_versions(&self, dependency: &Dependency) -> bool {
         if dependency.is_pinned() {
-            let required_version = dependency.versions().first().with_context_internal(|| {
-                format!("pinned dependency without a specified version, {dependency:#?}")
-            })?;
-            Ok(self.version() == *required_version)
+            let required_version = dependency.versions().first().unwrap_or_else(|| {
+                panic!("pinned dependency without a specified version, {dependency:#?}")
+            });
+            self.version() == *required_version
         } else if dependency.versions().is_empty() {
-            Ok(true)
+            true
         } else {
-            Ok(dependency
+            dependency
                 .versions()
                 .iter()
-                .any(|required| required.can_be_upgraded_to(&self.version())))
+                .any(|required| required.can_be_upgraded_to(&self.version()))
         }
     }
 }
@@ -217,8 +217,7 @@ dependencies:
             dependency,
             &versions_for_identity,
             &source_to_origin_resolver,
-        )
-        .unwrap();
+        );
         assert_eq!(res, vec![PackageId::new(identity_b, Version::new(1, 0, 3))]);
     }
 
@@ -261,8 +260,7 @@ dependencies:
             dependency,
             &versions_for_identity,
             &source_to_origin_resolver,
-        )
-        .unwrap();
+        );
         assert_eq!(
             HashSet::from_iter(res),
             HashSet::from([

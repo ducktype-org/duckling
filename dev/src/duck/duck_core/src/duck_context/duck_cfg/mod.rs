@@ -9,12 +9,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, OnceLock};
 use std::time::Duration;
 
+use serde::Deserialize;
 use tracing::trace;
 
 use self::node::Node;
+use self::node::de::CfgDeserializer;
+use self::node::dotted_key::DottedKey;
 use super::aliases::{Alias, Aliases};
 use super::duck_home::DuckHome;
-use crate::schemas::config::{NetworkConfig, SecurityConfig, StorageConfig};
+use crate::schemas::config::{BuildConfig, NetworkConfig, SecurityConfig, StorageConfig};
 use crate::util::interning::InternedUrl;
 use crate::util::once_ext::OnceExt;
 use crate::{QuackResult, QuackResultContext};
@@ -28,6 +31,7 @@ pub struct DuckCfg {
     security: OnceLock<SecurityConfig>,
     network: OnceLock<NetworkConfig>,
     storage: OnceLock<StorageConfig>,
+    build: OnceLock<BuildConfig>,
 }
 
 /// URL of the default Ducknest instance.
@@ -54,12 +58,7 @@ const DEFAULT_NUMBER_OF_OPEN_CONNECTIONS: usize = 64;
 impl DuckCfg {
     /// Create a new, empty [`DuckCfg`].
     pub fn new() -> Self {
-        Self {
-            inner: Node::default(),
-            security: OnceLock::new(),
-            network: OnceLock::new(),
-            storage: OnceLock::new(),
-        }
+        Self::default()
     }
 
     /// Load configs from the `cwd` and given [`DuckHome`].
@@ -73,22 +72,39 @@ impl DuckCfg {
         })
     }
 
+    /// Deserialize a `T` from the value under `key`.
+    ///
+    /// An absent table deserializes like an empty one, so a struct whose fields are all [`Option`]s
+    /// (or a map) is never "missing". An absent [`Option`] is [`None`].
+    pub fn deserialize<'de, T>(&'de self, key: DottedKey) -> QuackResult<T>
+    where
+        T: Deserialize<'de>,
+    {
+        T::deserialize(CfgDeserializer::new(self, key)).map_err(Into::into)
+    }
+
     /// Get the `security:` configuration table.
     pub fn security(&self) -> QuackResult<&SecurityConfig> {
         self.security
-            .try_init_with(|| self.inner.deserialize_or_default("security"))
+            .try_init_with(|| self.deserialize(DottedKey::split("security")))
     }
 
     /// Get the `network:` configuration table.
     pub fn network(&self) -> QuackResult<&NetworkConfig> {
         self.network
-            .try_init_with(|| self.inner.deserialize_or_default("network"))
+            .try_init_with(|| self.deserialize(DottedKey::split("network")))
     }
 
     /// Get the `storage:` configuration table.
     pub fn storage(&self) -> QuackResult<&StorageConfig> {
         self.storage
-            .try_init_with(|| self.inner.deserialize_or_default("storage"))
+            .try_init_with(|| self.deserialize(DottedKey::split("storage")))
+    }
+
+    /// Get the `build:` configuration table.
+    pub fn build(&self) -> QuackResult<&BuildConfig> {
+        self.build
+            .try_init_with(|| self.deserialize(DottedKey::split("build")))
     }
 
     /// Whether we should autofix unknown subcommands.
@@ -113,14 +129,17 @@ impl DuckCfg {
 
     /// Get all known aliases.
     pub fn aliases(&self) -> QuackResult<Aliases> {
-        Ok(self.inner.deserialize("aliases")?.unwrap_or_default())
+        self.deserialize(DottedKey::split("aliases"))
     }
 
     /// Get an alias for the given `key`.
     pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
-        self.inner
-            .deserialize(&format!("aliases.{key}"))
-            .with_context(|| format!("failed to get the alias expansions of `{key}`"))
+        if key.is_empty() {
+            // No alias has an empty name.
+            return Ok(None);
+        }
+        self.deserialize(DottedKey::from_parts(["aliases", key]))
+            .with_context(|| format!("failed to get the alias expansion of `{key}`"))
     }
 
     /// Get the lifetime of temporary storage venvs.

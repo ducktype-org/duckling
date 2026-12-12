@@ -30,6 +30,7 @@
 #include <helios_private/hout_creation/definition_generation/default_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
 #include <helios_private/hout_creation/definition_generation/length_methods.hpp>
+#include <helios_private/hout_creation/definition_generation/to_hash_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/tuple_constructor.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
@@ -297,6 +298,9 @@ namespace compiler::helios {
 						    ->valueOrThrow();
 					case defgen::Method::Kind::ToString:
 						return ctx.query<defgen::QueryToStringMethod>(method.owner_type)
+						    ->valueOrThrow();
+					case defgen::Method::Kind::ToHash:
+						return ctx.query<defgen::QueryToHashMethod>(method.owner_type)
 						    ->valueOrThrow();
 					case defgen::Method::Kind::LengthMethod:
 						return ctx.query<defgen::QueryLengthMethod>(method.owner_type)

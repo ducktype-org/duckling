@@ -74,7 +74,7 @@ fn lowers_early_graph() {
         jobs: 1,
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
-    let unit_graph = lower_early_graph(graph).unwrap();
+    let unit_graph = lower_early_graph(graph);
 
     // src - source code input
     // dep - compile to dependency artifacts unit
@@ -193,7 +193,7 @@ fn lowers_early_graph_with_cycle() {
         jobs: 1,
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
-    let unit_graph = lower_early_graph(graph).unwrap();
+    let unit_graph = lower_early_graph(graph);
 
     // src - source code input
     // dep - compile to dependency artifacts unit
@@ -314,7 +314,7 @@ fn basic_visitor_order() {
         jobs: 1,
     };
     let graph = create_early_graph_from_bcx(&bcx, packages.pkgs).unwrap();
-    let unit_graph = lower_early_graph(graph).unwrap();
+    let unit_graph = lower_early_graph(graph);
 
     // src - source code input
     // dep - compile to dependency artifacts unit

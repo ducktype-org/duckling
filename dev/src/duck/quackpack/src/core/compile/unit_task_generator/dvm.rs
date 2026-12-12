@@ -43,28 +43,28 @@ impl UnitTaskGenerator for DvmTaskGenerator {
         &self,
         unit: &Unit,
         runner: &UnitRunner<'_, '_>,
-    ) -> QuackResult<Vec<multipackage_schema::Task>> {
-        let task = create_task(unit, runner)?;
-        Ok(vec![task])
+    ) -> Vec<multipackage_schema::Task> {
+        let task = create_task(unit, runner);
+        vec![task]
     }
 }
 
 /// Create a task for a single [`Unit`].
-fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> QuackResult<multipackage_schema::Task> {
+fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> multipackage_schema::Task {
     let strategy = match unit.unit_type() {
         UnitType::Binary => multipackage_schema::PackageCompilationStrategy::DvmExe {
-            output_file: runner.unit_output(unit)?,
-            dvm_linking_options: runner.get_dvm_linking_options(unit)?,
+            output_file: runner.unit_output(unit),
+            dvm_linking_options: runner.get_dvm_linking_options(unit),
         },
         UnitType::Dependency => multipackage_schema::PackageCompilationStrategy::DvmLib {
-            output_file: runner.unit_output(unit)?,
+            output_file: runner.unit_output(unit),
             // The executable links every dependency.
             dvm_linking_options: None,
         },
         UnitType::Library => unreachable!("library tasks are unsupported"),
     };
-    Ok(multipackage_schema::Task {
+    multipackage_schema::Task {
         package_id: unit.pkg_unique_name().into(),
         strategy,
-    })
+    }
 }

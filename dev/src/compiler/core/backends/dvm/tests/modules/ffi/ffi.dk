@@ -4,8 +4,8 @@ extern ("C") {
 	# A `cptr` pointee is laid out by the C ABI, so every class one points at - including the
 	# nested ones - has to be declared here.
 	class Inner {
-		a: i32 = 0;
-		b: i32 = 0;
+		a: i32 = 0i32;
+		b: i32 = 0i32;
 	}
 
 	class Vec {
@@ -54,9 +54,9 @@ fun cPointerProjectionsTest() = {
 	var v: Vec;
 	let p = &v as cptr mut Vec;
 
-	(*p).tag = 7i64;
-	(*p).nums[2] = 33;
-	(*p).inner.b = 9;
+	(*p).tag = 7;
+	(*p).nums[2] = 33i32;
+	(*p).inner.b = 9i32;
 
 	builtin_output_i64((*p).tag); # 7
 	builtin_output_i64((*p).nums[2] as i64); # 33
@@ -68,18 +68,18 @@ fun cPointerProjectionsTest() = {
 
 	# A `cptr` to a field, and a `cptr` to an element of a static array field.
 	let ip = &v.inner as cptr mut Inner;
-	(*ip).a = 4;
+	(*ip).a = 4i32;
 	builtin_output_i64(v.inner.a as i64); # 4
 
 	let ep = &v.nums[1] as cptr mut i32;
-	(*ep) = 21;
+	(*ep) = 21i32;
 	builtin_output_i64(v.nums[1] as i64); # 21
 
 	# Indexing the `cptr` itself, which is pointer arithmetic over the pointee, so `ep[1]` is
 	# the array element after the one `ep` points at.
 	let ap = &v.nums[0] as cptr mut i32;
 	builtin_output_i64(ap[1] as i64); # 21
-	ap[3] = 15;
+	ap[3] = 15i32;
 	builtin_output_i64(v.nums[3] as i64); # 15
 
 	var i: i64 = 2;
@@ -89,11 +89,11 @@ fun cPointerProjectionsTest() = {
 # The same `cptr`s handed to C, which writes through them.
 fun cPointerToCTest() = {
 	var src: Vec;
-	src.tag = 100i64;
-	src.nums[0] = 1;
-	src.nums[1] = 2;
-	src.nums[2] = 3;
-	src.inner.a = 50;
+	src.tag = 100;
+	src.nums[0] = 1i32;
+	src.nums[1] = 2i32;
+	src.nums[2] = 3i32;
+	src.inner.a = 50i32;
 
 	var dst: Vec;
 	# `Vec` is i64 + i32[4] + {i32, i32}, so 32 bytes.
@@ -118,7 +118,7 @@ fun cPointerToCTest() = {
 # reinterpreted, the way a C cast would.
 fun cPointerRepointingTest() = {
 	var v: Vec;
-	v.tag = 5i64;
+	v.tag = 5;
 
 	# `ptr Vec` -> `cptr i64`: the address of `v`, read as its first field.
 	let vp = &v as ptr mut Vec;
@@ -128,7 +128,7 @@ fun cPointerRepointingTest() = {
 	# `manyptr i32` -> `cptr Inner`: a many-pointer is a dynamic table handle, so it first has
 	# to become the address of element 0, and only then change pointee. `Inner` is two i32s,
 	# so it reads the first two elements of the table.
-	var table = dvm_alloc_arr[i32](2i64);
+	var table = dvm_alloc_arr[i32](2);
 	table[0] = 6i32;
 	table[1] = 7i32;
 
@@ -141,21 +141,21 @@ fun cPointerRepointingTest() = {
 
 fun cPointerAddressOfTest() = {
 	var v: Vec;
-	v.nums[1] = 12;
+	v.nums[1] = 12i32;
 	let p = &v as cptr mut Vec;
 
 	let bytes = p as cptr mut u8;
 	let offset_p = &bytes[12] as cptr mut i32;
 	builtin_output_i64((*offset_p) as i64);
-	(*offset_p) = 13;
+	(*offset_p) = 13i32;
 	builtin_output_i64(v.nums[1] as i64);
 
 	let field_p = &p[0].nums[2] as cptr mut i32;
-	(*field_p) = 17;
+	(*field_p) = 17i32;
 	builtin_output_i64(v.nums[2] as i64);
 
 	let deref_p = &(*p).inner as cptr mut Inner;
-	(*deref_p).b = 8;
+	(*deref_p).b = 8i32;
 	builtin_output_i64(v.inner.b as i64);
 }
 
@@ -175,7 +175,7 @@ fun cPointerToIntegerTest() = {
 fun mathTest() = {
 	builtin_output_i64(sqrt(16.0) as i64); # 4
 
-	var exponent: i32 = 0;
+	var exponent: i32 = 0i32;
 	let fraction = frexp(8.0, &exponent as cptr mut i32);
 	builtin_output_i64((fraction * 100.0) as i64); # 50
 	builtin_output_i64(exponent as i64); # 4

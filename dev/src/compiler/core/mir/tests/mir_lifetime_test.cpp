@@ -381,7 +381,7 @@ private:
 			ASSERT_EQUAL_PRINT(
 				0, count_flag_on(match_out, compiler::mir::OperationFlag::Flag::Destruct, moved_from)
 			);
-		// The `i32` case binds a trivially destructible payload, so nothing is destroyed there.
+		// The `i64` case binds a trivially destructible payload, so nothing is destroyed there.
 		ASSERT_EQUAL_PRINT(
 			0, count_flag_on(match_out, compiler::mir::OperationFlag::Flag::Destruct, "n")
 		);
@@ -526,15 +526,15 @@ private:
 
 		test_utils::checkLoweredModule(
 			R"(class Res {
-                   id: i32 = 0;
-                   Res.destroy() = { var t: i32 = id; }
+                   id: i64 = 0;
+                   Res.destroy() = { var t: i64 = id; }
                }
-               fun make(id: i32) -> Res = Res(id);
+               fun make(id: i64) -> Res = Res(id);
                fun lazyOr(c: bool) -> bool = { return c or make(1).id == 0; }
-               fun ternary(c: bool) -> i32 = { return if c then make(2).id else 0; }
-               fun matchExpr(v: i32 | f32) -> i32 = {
+               fun ternary(c: bool) -> i64 = { return if c then make(2).id else 0; }
+               fun matchExpr(v: i64 | f64) -> i64 = {
                    return match (v) {
-                       case x : i32 = make(3).id;
+                       case x : i64 = make(3).id;
                        case _ = 0;
                    };
                })",

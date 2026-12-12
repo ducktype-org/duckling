@@ -102,7 +102,8 @@ namespace duck_ls {
 								.openClose = true,
 								.change    = lsp::TextDocumentSyncKind::Incremental,
 							},
-							.hoverProvider = true,
+							.hoverProvider     = true,
+							.inlayHintProvider = true,
 						},
 						.serverInfo = lsp::ServerInfo{
 							.name    = "duck_ls",
@@ -159,6 +160,14 @@ namespace duck_ls {
 				[this, &compiler](lsp::HoverParams&& params) -> lsp::TextDocumentHoverResult {
 					return orAbort(*endpoint, "textDocument/hover", [&] {
 						return compiler.hover(params.textDocument.uri, params.position);
+					});
+				}
+			)
+			.onTextDocumentInlayHint(
+				[this,
+		         &compiler](lsp::InlayHintParams&& params) -> lsp::TextDocumentInlayHintResult {
+					return orAbort(*endpoint, "textDocument/inlayHint", [&] {
+						return compiler.inlayHints(params.textDocument.uri, params.range);
 					});
 				}
 			)

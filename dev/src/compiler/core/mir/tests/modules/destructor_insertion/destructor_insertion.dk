@@ -2,18 +2,18 @@
 # and for global variables (which get a ctor that must not destruct anything and a dtor that must).
 
 class Res {
-	id: i32 = 0;
+	id: i64 = 0;
 	Res.destroy() = {
-		var t: i32 = id;
+		var t: i64 = id;
 	}
 }
 
 # A global of a non-trivially destructible class, so its ctor runs the class constructor.
 var g_res: Res = Res(1);
 # A global box, so its ctor allocates and its dtor frees.
-var g_box: box i32 = new 7;
+var g_box: box i64 = new 7;
 # A trivially destructible global, so its dtor stays empty.
-var g_int: i32 = 3;
+var g_int: i64 = 3;
 
 # The value living in `a` is destructed before the assignment overwrites it, and `a` is destructed
 # again at the end of the scope.

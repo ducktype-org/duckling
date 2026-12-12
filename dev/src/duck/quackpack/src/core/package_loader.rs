@@ -162,8 +162,8 @@ impl PackageLoader {
                 errors,
             ))
         };
-        let global_package = PackageLoader::global_package(ctx)
-            .context_internal("failed to load the global package")?;
+        let global_package =
+            PackageLoader::global_package(ctx).context("failed to load the global package")?;
         let has_frontmatter = Script::has_frontmatter(script_path)?;
         // If this is `Ok(_)` then the script lies inside a package.
         let possible_package =

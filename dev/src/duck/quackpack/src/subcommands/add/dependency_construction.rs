@@ -45,7 +45,7 @@ use crate::schemas::manifest::{
 use crate::util::filesystem::{normalize, resolve, resolve_both_and_get_relative};
 use crate::util::to_path_buf::ToPathBuf;
 use crate::util::to_url::ToUrl;
-use crate::{DuckContext, QuackResult, QuackResultContext, StrId, qp_bail};
+use crate::{DuckContext, QuackResult, StrId, qp_bail};
 
 #[derive(Debug, Clone)]
 /// Raw specification from which [`Dependency`] can be constructed.
@@ -244,7 +244,7 @@ fn verify_and_get_version(
     }
 
     match fetch_response {
-        FetchResponse::Success(response) => Ok(response.latest_version()?),
+        FetchResponse::Success(response) => Ok(response.latest_version()),
         FetchResponse::Failed(failure) => {
             let id = match failure {
                 FetchFailure::NotPinned(not_pinned) => not_pinned.origin_id,
@@ -348,9 +348,8 @@ fn construct_source_schema(
             }
         }
         SourceKind::Local => {
-            let path = local_path.with_context_internal(|| {
-                format!("source {source:?} is local but no `relative_path` set")
-            })?;
+            let path = local_path
+                .unwrap_or_else(|| panic!("source {source:?} is local but no `relative_path` set"));
             Ok(Some(SourceSchema::Detailed(DetailedSource {
                 registry_url: None,
                 name,

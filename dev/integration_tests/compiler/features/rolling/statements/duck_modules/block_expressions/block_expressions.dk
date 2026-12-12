@@ -1,19 +1,19 @@
 # ===== `break` and `continue` leave a block expression to the enclosing loop =====
 
 fun firstSquareAbove(limit: i64) -> i64 = {
-	var i: i64 = 0i64;
-	var found: i64 = -1i64;
-	while (i < 10i64) {
+	var i: i64 = 0;
+	var found: i64 = -1;
+	while (i < 10) {
 		let doubled = {
 			if (i * i > limit) {
 				found = i;
 				break;
 			}
-			i * 2i64
+			i * 2
 		};
-		i = i + 1i64;
+		i = i + 1;
 		let kept = {
-			if (doubled > 100i64) continue;
+			if (doubled > 100) continue;
 			doubled
 		};
 	}
@@ -21,13 +21,13 @@ fun firstSquareAbove(limit: i64) -> i64 = {
 }
 
 fun breakNamedFromBlock() -> i64 = {
-	var count: i64 = 0i64;
+	var count: i64 = 0;
 	while Outer(true) {
 		while (true) {
 			let step = {
-				count = count + 1i64;
-				if (count > 3i64) break Outer;
-				1i64
+				count = count + 1;
+				if (count > 3) break Outer;
+				1
 			};
 			break;
 		}
@@ -36,13 +36,13 @@ fun breakNamedFromBlock() -> i64 = {
 }
 
 fun skipInMatch(values: i32 | f32, rounds: i64) -> i64 = {
-	var i: i64 = 0i64;
-	var ints: i64 = 0i64;
+	var i: i64 = 0;
+	var ints: i64 = 0;
 	while (i < rounds) {
-		i = i + 1i64;
+		i = i + 1;
 		match (values) {
 			case x: i32 = {
-				ints = ints + 1i64;
+				ints = ints + 1;
 				continue;
 			};
 			case _ = {
@@ -57,16 +57,16 @@ fun skipInMatch(values: i32 | f32, rounds: i64) -> i64 = {
 
 fun earlyReturn(x: i64) -> i64 = {
 	let doubled = {
-		if (x < 0i64) return -1i64;
-		x * 2i64
+		if (x < 0) return -1;
+		x * 2
 	};
-	return doubled + 1i64;
+	return doubled + 1;
 }
 
 fun earlyReturnOwning(x: i64) -> String = {
 	let s = {
 		var keep: String = "kept".toString();
-		if (x < 0i64) {
+		if (x < 0) {
 			var neg: String = "neg".toString();
 			return neg;
 		}
@@ -79,12 +79,12 @@ fun earlyReturnOwning(x: i64) -> String = {
 # Allowed in globals, consts, fields and default arguments, while control flow stays inside.
 
 let global_sum: i64 = {
-	var sum: i64 = 0i64;
-	var i: i64 = 0i64;
+	var sum: i64 = 0;
+	var i: i64 = 0;
 	while (true) {
-		i = i + 1i64;
-		if (i > 5i64) break;
-		if (i == 2i64) continue;
+		i = i + 1;
+		if (i > 5) break;
+		if (i == 2) continue;
 		sum = sum + i;
 	}
 	sum
@@ -96,8 +96,8 @@ let global_text: String = {
 };
 
 const CONST_VALUE: i64 = {
-	let half: i64 = 21i64;
-	half * 2i64
+	let half: i64 = 21;
+	half * 2
 };
 
 # A default argument is copied into every call, so each call has its own locals.
@@ -106,24 +106,24 @@ fun withDefault(text: String = {var start: String = "xyz".toString(); move start
 
 class Counter {
 	count: i64 = {
-		var total: i64 = 4i64;
+		var total: i64 = 4;
 		total
 	};
 }
 
 fun main() -> i64 = {
-	if (firstSquareAbove(10i64) != 4i64) return 1i64;
-	if (breakNamedFromBlock() != 4i64) return 2i64;
-	if (skipInMatch(3i32, 5i64) != 5i64) return 3i64;
-	if (skipInMatch(1.5 as f32, 5i64) != 0i64) return 4i64;
-	if (earlyReturn(-5i64) != -1i64) return 5i64;
-	if (earlyReturn(3i64) != 7i64) return 6i64;
-	if (earlyReturnOwning(-1i64).length() != 3i64) return 7i64;
-	if (earlyReturnOwning(1i64).length() != 3i64) return 8i64;
-	if (global_sum != 13i64) return 9i64;
-	if (global_text.length() != 3i64) return 10i64;
-	if (CONST_VALUE != 42i64) return 11i64;
-	if (withDefault() + withDefault() != 6i64) return 12i64;
-	if (Counter().count + Counter().count != 8i64) return 13i64;
-	return 0i64;
+	if (firstSquareAbove(10) != 4) return 1;
+	if (breakNamedFromBlock() != 4) return 2;
+	if (skipInMatch(3i32, 5) != 5) return 3;
+	if (skipInMatch(1.5 as f32, 5) != 0) return 4;
+	if (earlyReturn(-5) != -1) return 5;
+	if (earlyReturn(3) != 7) return 6;
+	if (earlyReturnOwning(-1).length() != 3) return 7;
+	if (earlyReturnOwning(1).length() != 3) return 8;
+	if (global_sum != 13) return 9;
+	if (global_text.length() != 3) return 10;
+	if (CONST_VALUE != 42) return 11;
+	if (withDefault() + withDefault() != 6) return 12;
+	if (Counter().count + Counter().count != 8) return 13;
+	return 0;
 }

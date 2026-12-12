@@ -72,11 +72,11 @@ fun checkFor(val: T) -> () = {
 }
 
 fun advanced() -> () = {
-	checkFor[i32](0);
-	checkFor[?i32](0);
-	checkFor[?i32](none);
-	checkFor[? ?i32]((0 as(?i32)));
-	checkFor[? ?i32]((none as(?i32)));
+	checkFor[i64](0);
+	checkFor[?i64](0);
+	checkFor[?i64](none);
+	checkFor[? ?i64]((0 as(?i64)));
+	checkFor[? ?i64]((none as(?i64)));
 }
 
 # ===== `?` is a compile-time type operator =====
@@ -85,7 +85,7 @@ fun Opt(t: type) -> type = ?t;
 
 fun compTime() -> () = {
 	var t: Opt(i32) = 3i32;
-	check(t.value() as i64, 3i64, "comp time 1");
+	check(t.value() as i64, 3, "comp time 1");
 	# ? binds tighter than |
 	var u: ?i64 | f32 = 1.5 as f32;
 	var w: ?(i64 | f32) = none;
@@ -107,11 +107,43 @@ fun temporaries() -> () = {
 	check(makeNonTrivial().valueOr(NonTrivialCls("".toString())).x.length(), 3, "temporary 3");
 }
 
+# ===== The held value changed through a `ref mut` =====
+
+fun bump(o: ref mut ?Cls) -> () = {
+	o.value().x += 10;
+}
+
+fun throughRefMut() -> () = {
+	var c: ?Cls = Cls(1);
+	bump(&c);
+	check(c.value().x, 11, "ref mut 1");
+
+	let c_ref: ref mut ?Cls = &c;
+	c_ref.value().x = 5;
+	check(c.value().x, 5, "ref mut 2");
+
+	# With the optional empty, `valueOr` gives back the other value, which may be changed too.
+	var other = Cls(7);
+	c = none;
+	c_ref.valueOr(&other).x = 8;
+	check(other.x, 8, "ref mut 3");
+
+	var ntc: ?NonTrivialCls = NonTrivialCls("a".toString());
+	let ntc_ref: ref mut ?NonTrivialCls = &ntc;
+	ntc_ref.value().x.append('b');
+	check(ntc_ref.value().x.length(), 2, "ref mut 4");
+
+	# A read-only view of the optional still picks the read-only overloads.
+	let read_only: ref ?NonTrivialCls = &ntc;
+	check(read_only.value().x.length(), 2, "ref mut 5");
+}
+
 fun main() -> i64 = {
 	intro();
 	advanced();
 	compTime();
 	temporaries();
+	throughRefMut();
 
-	return 0i64;
+	return 0;
 }

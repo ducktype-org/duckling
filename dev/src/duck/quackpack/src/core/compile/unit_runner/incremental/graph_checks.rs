@@ -261,6 +261,11 @@ mod test {
         "identity": "baz local+file:///home/baz",
         "version": "1.0.0"
       }
+    },
+    "build-metadata": {
+      "duckcflags": [],
+      "linker": null,
+      "linkerflags": []
     }
   }"#;
 
@@ -325,6 +330,11 @@ mod test {
         "identity": "bar local+file:///home/bar",
         "version": "1.0.0"
       }
+    },
+    "build-metadata": {
+      "duckcflags": [],
+      "linker": null,
+      "linkerflags": []
     }
   }"#;
 
@@ -389,6 +399,11 @@ mod test {
         "identity": "bar local+file:///home/bar",
         "version": "1.0.0"
       }
+    },
+    "build-metadata": {
+      "duckcflags": [],
+      "linker": null,
+      "linkerflags": []
     }
   }"#;
 

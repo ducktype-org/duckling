@@ -1003,10 +1003,10 @@ namespace compiler::helios::code {
 		UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
 		// The operators exist, but none of them can be used here.
-		if (lookup_result->leaves.empty() && lookup_result->hasInaccessible()) {
+		if (lookup_result->isEmpty() && lookup_result->hasInaccessible()) {
 			auto msg = makeBox<InaccessibleSymbolLookupError>(call_expr->getStablePosition());
-			for (const auto hidden: lookup_result->inaccessible) {
-				if_opt_some(getSymRef(hidden)->maybePstElement(), pst_elem) {
+			for (const LookupPath& hidden: lookup_result->inaccessible) {
+				if_opt_some(getSymRef(hidden.leaf())->maybePstElement(), pst_elem) {
 					auto decl_pos = pst_elem.unlock(ctx)->getStablePosition();
 					msg->addAttachedMessage(makeBox<InaccessibleDeclarationNote>(decl_pos));
 				}
@@ -1015,7 +1015,7 @@ namespace compiler::helios::code {
 			return query::Failed();
 		}
 
-		return lookup_result->leaves;
+		return lookup_result->leaves();
 	}
 
 	query::QResult<Box<Expr>> processBracketOperatorCall(

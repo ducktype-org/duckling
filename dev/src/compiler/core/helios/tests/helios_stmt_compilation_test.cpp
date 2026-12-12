@@ -493,7 +493,7 @@ private:
 			);
 			query::utils::withContextDo([&](query::Context& ctx) {
 				auto int_type = tsh::ValueType<>::direct(
-					tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed)
+					tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
 				);
 				auto block = compileSingleStatementOfFirstFun(ctx, module_id, 0, int_type);
 				ASSERT_EQUAL(block.statements.size(), 1u);
@@ -584,7 +584,7 @@ private:
 		{
 			auto module_id = frontend::createModuleTreeFromContents(
 				R"(
-				class C { fun push(x: i32) -> () = {} }
+				class C { fun push(x: i64) -> () = {} }
 				fun foo() = {
 					var a: C;
 					a.push(5);
@@ -604,7 +604,7 @@ private:
 		{
 			auto module_id = frontend::createModuleTreeFromContents(
 				R"(
-				class C { fun pop() -> i32 = 0; }
+				class C { fun pop() -> i64 = 0; }
 				fun foo() = {
 					var a: C;
 					a.pop();

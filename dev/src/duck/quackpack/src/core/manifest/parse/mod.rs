@@ -160,9 +160,9 @@ impl DerefMut for ScopeGuard<'_> {
 
 /// Helper for [`parse_manifest`].
 fn parse_inner(path: &Path, ctx: &DuckContext) -> QuackResult<(Package, Warnings, Errors)> {
-    let package_root = path.parent().with_context_internal(|| {
-        format!("path `{path:?}` does not have a parent folder, but we checked that earlier?")
-    })?;
+    let package_root = path.parent().unwrap_or_else(|| {
+        panic!("path `{path:?}` does not have a parent folder, but we checked that earlier?")
+    });
     let content = read_from_path_to_string(path)?;
     let mut warnings = Warnings::default();
     let mut errors = Errors::default();

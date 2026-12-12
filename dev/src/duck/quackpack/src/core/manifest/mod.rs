@@ -33,7 +33,7 @@ use super::valid_package_name::{normalise_package_name, validate_package_name};
 use crate::core::Version;
 use crate::duck_context::DuckHome;
 use crate::schemas::registry;
-use crate::{DuckContext, QuackError, QuackResultContext, StrId};
+use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, StrId};
 
 #[derive(Clone, Debug)]
 /// Machine friendly abstraction over a manifest.
@@ -143,12 +143,15 @@ impl Manifest {
     pub fn lints(&self) -> &Lints {
         &self.lints
     }
-}
 
-impl TryFrom<(registry::Manifest, &DuckContext)> for Manifest {
-    type Error = QuackError;
-
-    fn try_from((value, ctx): (registry::Manifest, &DuckContext)) -> Result<Self, Self::Error> {
+    /// Convert a manifest received from a registry into a [`Manifest`].
+    ///
+    /// The venv config is not part of a registry manifest, so the default one for a package in
+    /// `ctx` is used.
+    ///
+    /// # Errors
+    /// Fails if the registry manifest has an invalid package name, features or dependencies.
+    pub fn from_registry(value: registry::Manifest, ctx: &DuckContext) -> QuackResult<Self> {
         let registry::Manifest {
             metadata,
             dependencies,

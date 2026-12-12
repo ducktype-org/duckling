@@ -42,7 +42,8 @@ namespace compiler::helios {
 	ClassMemberSpecifiersResult getClassMemberSpecifiers(query::Context& ctx, SymID sym) {
 		auto                                  specifiers = ctx.query<QuerySpecifiersOfSymbol>(sym);
 		base::Optional<tsh::MemberVisibility> visibility_opt{};
-		bool                                  is_static = false;
+		bool                                  is_static                = false;
+		bool                                  has_duplicated_specifier = false;
 
 		auto is_visiblity_keyword = [](lang_def::Keyword keyword) {
 			return keyword == lang_def::Keyword::Private || keyword == lang_def::Keyword::Public
@@ -55,16 +56,20 @@ namespace compiler::helios {
 			auto specifier = specifier_locked.unlock(ctx);
 			auto keyword   = specifier->getSpecifier().unlock(ctx)->unwrap();
 
-			if (is_visiblity_keyword(keyword) and visibility_opt.has_value())
+			if (is_visiblity_keyword(keyword) and visibility_opt.has_value()) {
 				ctx.log<dia::PlaceholderError>(
 					"Class visibility specifier is duplicated with another one.",
 					specifier->getStablePosition()
 				);
-			if (is_global_keyword(keyword) and is_static)
+				has_duplicated_specifier = true;
+			}
+			if (is_global_keyword(keyword) and is_static) {
 				ctx.log<dia::PlaceholderError>(
 					"Class global specifier is duplicated with another one.",
 					specifier->getStablePosition()
 				);
+				has_duplicated_specifier = true;
+			}
 			if (keyword == lang_def::Keyword::Public)
 				visibility_opt = tsh::MemberVisibility::Public;
 			if (keyword == lang_def::Keyword::Protected)
@@ -73,6 +78,7 @@ namespace compiler::helios {
 				visibility_opt = tsh::MemberVisibility::Private;
 			if (keyword == lang_def::Keyword::Global) is_static = true;
 		}
+		if (has_duplicated_specifier) query::throwFailed();
 		return { .sym = sym, .visibility_opt = visibility_opt, .is_static = is_static };
 	}
 
@@ -180,6 +186,24 @@ namespace compiler::helios {
 			return tsh::MemberSpecialKind::None;
 		}
 
+		/**
+		 * @brief Whether @p sym is a method that takes nothing but `self` and returns
+		 * @p result_type. That is the shape of a user-defined method replacing a generated one
+		 * that takes no arguments, like `toString` or `toHash`.
+		 */
+		static bool isNoArgMethodReturning(
+			query::Context& ctx, SymID sym, const tsh::ValueType<>& result_type
+		) {
+			const auto method_type
+				= ctx.query<QueryTypeOfSymbol>(sym)->valueOrThrow().getValueType().getType();
+			if (method_type.getKind() != tsh::Kind::Function) return false;
+
+			const auto fn_type = method_type.as<tsh::FunctionAbstractType>();
+			// A single parameter means the method has no parameters except `self`.
+			return fn_type.getParameterTypes().size() == 1
+			    && fn_type.getResultType() == result_type;
+		}
+
 		static tsh::MemberSpecialKind specialKind(query::Context& ctx, SymID sym) {
 			switch (kind(sym)) {
 			case SymbolKind::Destructor:
@@ -192,20 +216,22 @@ namespace compiler::helios {
 				return tsh::MemberSpecialKind::CopyConstructor;
 			}
 			case SymbolKind::Method: {
-				if (name(sym) == "toString") {
-					const auto method_type = ctx.query<helios::QueryTypeOfSymbol>(sym)
-					                             ->valueOrThrow()
-					                             .getValueType()
-					                             .getType();
-					if (method_type.getKind() == tsh::Kind::Function) {
-						const auto fn_type = method_type.as<tsh::FunctionAbstractType>();
-						// parameterTypes.size() == 1 means method has not params except self.
-						if (fn_type.getParameterTypes().size() == 1
-						    && fn_type.getResultType()
-						           == tsh::ValueType<>::direct(tsh::getStringType(ctx)))
-							return tsh::MemberSpecialKind::ToString;
-					}
-				}
+				// The name is checked first, so that the result type is only resolved when needed:
+				// `String` does not exist in no-std builds.
+				if (name(sym) == "toString"
+				    && isNoArgMethodReturning(
+						ctx, sym, tsh::ValueType<>::direct(tsh::getStringType(ctx))
+					))
+					return tsh::MemberSpecialKind::ToString;
+				if (name(sym) == "toHash"
+				    && isNoArgMethodReturning(
+						ctx,
+						sym,
+						tsh::ValueType<>::direct(tsh::getIntegralType(
+							ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned
+						))
+					))
+					return tsh::MemberSpecialKind::ToHash;
 				const auto* const comparison = std::ranges::find(
 					defgen::COMPARISON_METHODS,
 					name(sym).strView(),

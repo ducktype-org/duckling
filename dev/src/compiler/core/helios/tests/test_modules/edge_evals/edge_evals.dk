@@ -1,5 +1,5 @@
-const M1: i32 = 10 / 2 / 5;
-const M2: i32 = 120 / 5 / 4;
+const M1: i64 = 10 / 2 / 5;
+const M2: i64 = 120 / 5 / 4;
 
 # This does not parse well.
 # const M3: i64 = 1 * -1;
@@ -23,4 +23,4 @@ const O2: i64 = ((NS1).NS2).A;
 const P1: bool = 2 < 1 < 3 / 0;
 
 # The untaken ternary branch is not evaluated either.
-const P2: i32 = if false then 1 / 0 else 7;
+const P2: i64 = if false then 1 / 0 else 7;

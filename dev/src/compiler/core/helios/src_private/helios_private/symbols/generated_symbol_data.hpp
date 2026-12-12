@@ -62,14 +62,15 @@ namespace compiler::helios::defgen {
 	};
 
 	/**
-	 * Represents a compiler-generated method shared by all types (the destructor, `length`, and
-	 * `toString`, or comparison operator). The concrete method is distinguished by `kind`.
+	 * Represents a compiler-generated method shared by all types (the destructor, `length`,
+	 * `toString`, `toHash`, or comparison operator). The concrete method is distinguished by `kind`.
 	 */
 	struct Method final {
 		enum class Kind {
 			DefaultDestructor,
 			LengthMethod,
 			ToString,
+			ToHash,
 			Equal,
 			NotEqual,
 			Lesser,

@@ -1,11 +1,11 @@
-fun example_one_stmt(x: i32) -> i64 = x + 1;
+fun example_one_stmt(x: i32) -> i64 = x + 1i32;
 
 fun example(x: i32) -> i64 = {
-	return x - 1;
+	return x - 1i32;
 }
 
 fun tuples(x: i32) -> (i32, i64) = {
-	var tmp = (2 * x, x + 1);
+	var tmp = (2i32 * x, x + 1i32);
 
 	return tmp;
 }
@@ -15,7 +15,7 @@ fun big_example(xyz: i64) -> i64 = {
 	# let x: i8  = 0i8;
 
 	let y: i16 = 1i16;
-	let z: i32 = 2;
+	let z: i32 = 2i32;
 
 	# if (xyz > 0) {
 	#     return x;

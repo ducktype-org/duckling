@@ -135,17 +135,19 @@ namespace compiler::tsh {
 
 			TypeInterfaceBuilder builder(key);
 			for (const auto primitive: { LanguagePrimitive::OptionalValue,
-			                             LanguagePrimitive::OptionalValueRef,
 			                             LanguagePrimitive::OptionalValueOr,
-			                             LanguagePrimitive::OptionalValueOrRef,
 			                             LanguagePrimitive::OptionalNonEmpty,
 			                             LanguagePrimitive::OptionalIsEmpty,
 			                             LanguagePrimitive::OptionalReset }) {
-				builder.push(
-					helios::bakeLanguagePrimitiveWithTypes(ctx, primitive, { value_type }),
-					InterfaceElement::InterfaceElementKind::Method,
-					MemberVisibility::Public
-				);
+				for (const helios::SymID overload: helios::bakeLanguagePrimitiveOverloadsWithTypes(
+						 ctx, primitive, { value_type }
+					 )) {
+					builder.push(
+						overload,
+						InterfaceElement::InterfaceElementKind::Method,
+						MemberVisibility::Public
+					);
+				}
 			}
 
 			return builder.build();

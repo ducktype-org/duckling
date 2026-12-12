@@ -195,34 +195,20 @@ namespace compiler::helios::mangler {
 
 				// package/module prefix
 				const auto module_id = module(scope(symbol_id));
-				// @TODO: #3505 - currently changing package name/version doesn't invalidate old symbols
 				const auto package_id
 					= ctx.query<compiler::frontend::QueryPackageOfModule>(module_id)
 				          .unlock(ctx)
 				          .getID();
 
-				// @TODO: #3505 - currently changing package name/version doesn't invalidate old symbols
-				if (const auto package_ref_opt = global_state::getPackageRefOpt(package_id)) {
+				if (global_state::getPackageLookup(package_id).unlock(ctx).has_value()) {
 					/* we're in a package */
-					// @TODO: #3505 - currently changing package name/version doesn't invalidate old
-					// symbols
-					auto raw_package_name = package_ref_opt.value()->getName().str();
-
-					// @TODO: #3286 for now we allow '-' and just treat it as '_'
-					if (raw_package_name.contains('-') && raw_package_name.contains('_'))
-						ctx.log<dia::NotYetImplementedCodeError>(
-							"Currently it is not allowed to mix '-' and '_' in package names."
-						);
-					std::ranges::replace(raw_package_name, '-', '_');
-					auto package_name = identifier(raw_package_name);
-
-					if (const auto c = findExtendedChar(package_name)) {
-						ctx.log<dia::NotYetImplementedCodeError>(base::strConcat(
-							"Name of a package contains a character that is not allowed yet: ",
-							quoteExtendedChar(c.value())
-						));
-					}
-					ret_ss << 'P' << package_name;
+					// Symbols carry the package id, not the name: the id is unique.
+					CORE_ASSERT(
+						frontend::packages::isValidPackageID(package_id.strView()),
+						"Invalid package id in a mangled name: ",
+						package_id
+					);
+					ret_ss << 'P' << identifier(package_id.strView());
 				} else {
 					/* standalone module */
 					ret_ss << 'M';
@@ -657,6 +643,8 @@ namespace compiler::helios::mangler {
 								return "Hdd" + func(ctx, symbol_id) + "E";
 							case defgen::Method::Kind::ToString:
 								return "HtoString" + func(ctx, symbol_id) + "E";
+							case defgen::Method::Kind::ToHash:
+								return "HtoHash" + func(ctx, symbol_id) + "E";
 							case defgen::Method::Kind::LengthMethod:
 								return "Hlength" + func(ctx, symbol_id) + "E";
 							case defgen::Method::Kind::Equal:

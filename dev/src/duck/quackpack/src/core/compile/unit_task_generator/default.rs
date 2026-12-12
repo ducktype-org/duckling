@@ -35,14 +35,14 @@ impl UnitTaskGenerator for DefaultTaskGenerator {
         &self,
         unit: &Unit,
         runner: &UnitRunner<'_, '_>,
-    ) -> QuackResult<Vec<multipackage_schema::Task>> {
-        let task = create_task(unit, runner)?;
-        Ok(vec![task])
+    ) -> Vec<multipackage_schema::Task> {
+        let task = create_task(unit, runner);
+        vec![task]
     }
 }
 
 /// Create a task for a single [`Unit`].
-fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> QuackResult<multipackage_schema::Task> {
+fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> multipackage_schema::Task {
     let strategy = match unit.unit_type() {
         UnitType::Binary => {
             assert!(
@@ -50,18 +50,18 @@ fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> QuackResult<multipac
                 "only root should be compiled to binary"
             );
             multipackage_schema::PackageCompilationStrategy::Binary {
-                output_file: runner.unit_output(unit)?,
-                linking_options: runner.get_linker_options(unit)?,
+                output_file: runner.unit_output(unit),
+                linking_options: runner.get_linker_options(unit),
             }
         }
         UnitType::Dependency => multipackage_schema::PackageCompilationStrategy::Lib {
-            output_file: runner.unit_output(unit)?,
+            output_file: runner.unit_output(unit),
             archive_options: None,
         },
         UnitType::Library => unreachable!("library tasks are unsupported"),
     };
-    Ok(multipackage_schema::Task {
+    multipackage_schema::Task {
         package_id: unit.pkg_unique_name().into(),
         strategy,
-    })
+    }
 }
