@@ -8,8 +8,8 @@
 use std::collections::HashSet;
 use std::fs::DirEntry;
 use std::path::Path;
-use std::time::Duration;
 
+use duck_core::schemas::config::HumanDuration;
 use jiff::Timestamp;
 use storage::paths::Storage;
 use storage::{locks, paths};
@@ -101,7 +101,7 @@ pub fn clean_storage(ctx: &DuckContext, storage_root: &Path) -> QuackResult<Clea
 fn clean_venv_from_storage(
     dir: DirEntry,
     storage: &Storage,
-    temporary_lifetime: Duration,
+    temporary_lifetime: &HumanDuration,
     now: Timestamp,
     removed_venvs: &mut Vec<VenvId>,
     all_deps: &mut HashSet<PackageId>,
@@ -132,7 +132,27 @@ fn clean_venv_from_storage(
         requires_save = true;
         debug!("last synchronization is in the future, truncating it to now");
     }
-    let is_too_old = data.last_synchronization() + temporary_lifetime < now;
+
+    let is_too_old = match data
+        .last_synchronization()
+        .checked_add(**temporary_lifetime)
+    {
+        Ok(updated_last_synchronization) => updated_last_synchronization < now,
+        Err(err) => {
+            warn!(
+                ?err,
+                "`{venv_id}` last synchronization would overflow; `{}`, `{:?}`",
+                data.last_synchronization(),
+                temporary_lifetime
+            );
+            let warning = format!(
+                "not removing venv `{venv_id}`, as adding temporary lifetime `{}` to the last synchronization time would overflow",
+                temporary_lifetime.human_description(),
+            );
+            ctx.term().warning(warning)?;
+            false
+        }
+    };
     let should_remove_venv = data.is_ephemeral() && is_too_old;
     trace!(
         ephemeral = %data.is_ephemeral(),

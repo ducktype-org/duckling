@@ -39,7 +39,7 @@ tempfile = "3.27.0"
 tracing = "0.1.44"
 url = { version = "2.5.9", features = ["serde"] }
 
-windows-sys = { version = "0.101.0", features = [ "Win32_Foundation", "Win32_System_Console"] }
+windows-sys = { version = "0.101.0", features = [ "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console"] }
 duck_core = { path = "duck_core" }
 quackpack = { path = "quackpack", default-features = false }
 
