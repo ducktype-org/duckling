@@ -6,8 +6,8 @@ class Point {
 
 # Test class with mixed types
 class Rectangle {
-	width: i32 = 0;
-	height: i32 = 0;
+	width: i32 = 0i32;
+	height: i32 = 0i32;
 	area: i64 = 0;
 }
 
@@ -45,7 +45,7 @@ fun main() -> i64 = {
 	builtin_output_i64(p4.y); # 10
 
 	# Test Rectangle class
-	var rect = Rectangle(3, 4, 12);
+	var rect = Rectangle(3i32, 4i32, 12);
 	builtin_output_i64(rect.width); # 3
 	builtin_output_i64(rect.height); # 4
 	builtin_output_i64(rect.area); # 12

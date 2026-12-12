@@ -24,6 +24,7 @@
 #include <lsp_interface/compiler.hpp>
 #include <lsp_interface/diagnostics.hpp>
 #include <lsp_interface/hover.hpp>
+#include <lsp_interface/inlay_hints.hpp>
 #include <lsp_interface/positions.hpp>
 #include <mir/mir_lowering/mir_unit.hpp>
 
@@ -42,6 +43,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -445,15 +447,21 @@ namespace duck_ls {
 		last_published_diagnostics = std::move(published);
 	}
 
-	lsp::TextDocumentHoverResult Compiler::hover(const lsp::Uri& uri, const lsp::Position& position) {
-		if (!files->isOpened(uri)) return nullptr;
+	base::Optional<base::Ref<SourceFile>> Compiler::openedSourceFile(const lsp::Uri& uri) {
+		if (!files->isOpened(uri)) return {};
 
 		auto cache_path = files->cachePathFor(uri);
-		if (cache_path.empty()) return nullptr;
+		if (cache_path.empty()) return {};
 
 		auto source_files = SourceFile::getSourceFilesFromPath(cache_path.value());
-		if (source_files.empty()) return nullptr;
-		auto source_file = source_files.back();
+		if (source_files.empty()) return {};
+		return source_files.back();
+	}
+
+	lsp::TextDocumentHoverResult Compiler::hover(const lsp::Uri& uri, const lsp::Position& position) {
+		auto source_file_opt = openedSourceFile(uri);
+		if (source_file_opt.empty()) return nullptr;
+		auto source_file = source_file_opt.value();
 
 		const auto content = source_file->getFileIllegalAccess().getContent();
 		auto       offset  = toCodePointOffset(content.view().stringView(), position);
@@ -472,6 +480,35 @@ namespace duck_ls {
 			result.range = toLspRange(hover.value().position.value());
 
 		return result;
+	}
+
+	lsp::TextDocumentInlayHintResult Compiler::inlayHints(
+		const lsp::Uri& uri, const lsp::Range& range
+	) {
+		auto source_file_opt = openedSourceFile(uri);
+		if (source_file_opt.empty()) return nullptr;
+		auto source_file = source_file_opt.value();
+
+		const auto content = source_file->getFileIllegalAccess().getContent();
+		const auto text    = content.view().stringView();
+
+		auto first = toCodePointOffset(text, range.start);
+		if (first.empty()) return nullptr;
+		// An end past the last line means the range runs to the end of the file.
+		auto last
+			= toCodePointOffset(text, range.end).copyValueOr(std::numeric_limits<usize>::max());
+
+		std::vector<lsp::InlayHint> hints;
+		for (auto& hint: inlayHintsIn(source_file, first.value(), last)) {
+			const auto anchor_range = toLspRange(hint.anchor);
+			const bool type         = hint.kind == Hint::Kind::Type;
+			hints.push_back(lsp::InlayHint{
+				.position = type ? anchor_range.end : anchor_range.start,
+				.label    = std::move(hint.label),
+				.kind     = type ? lsp::InlayHintKind::Type : lsp::InlayHintKind::Parameter,
+			});
+		}
+		return hints;
 	}
 
 	bool Compiler::stdActive() const { return options.stdlib_options.stdActive(); }

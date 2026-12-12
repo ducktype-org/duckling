@@ -131,22 +131,22 @@ private:
 
 		assertTrue(!foo_lir->block_order.empty(), "Expected at least one LIR block");
 		const auto& block0 = *foo_lir->block_order[0];
-		assertTrue(block0.instructions.size() >= 4, "Expected at least 4 instructions in block 0");
+		assertTrue(block0.instructions.size() >= 3, "Expected at least 3 instructions in block 0");
 
 		const auto& first_instr  = block0.instructions[0];
 		const auto& second_instr = block0.instructions[1];
-		const auto& fourth_instr = block0.instructions[3];
+		const auto& third_instr  = block0.instructions[2];
 
 		print_stable_position(first_instr.metadata.position, "foo.block_0.instr_0");
 		print_stable_position(second_instr.metadata.position, "foo.block_0.instr_1");
-		print_stable_position(fourth_instr.metadata.position, "foo.block_0.instr_3");
+		print_stable_position(third_instr.metadata.position, "foo.block_0.instr_2");
 
 		auto first_pos
 			= first_instr.metadata.position.value().getActiveSourcePositionIllegalAccess();
 		auto second_pos
 			= second_instr.metadata.position.value().getActiveSourcePositionIllegalAccess();
-		auto fourth_pos
-			= fourth_instr.metadata.position.value().getActiveSourcePositionIllegalAccess();
+		auto third_pos
+			= third_instr.metadata.position.value().getActiveSourcePositionIllegalAccess();
 
 		auto [first_start_line, first_start_col] = first_pos.getStartLineColumn();
 		auto [first_end_line, first_end_col]     = first_pos.getEndLineColumn();
@@ -156,7 +156,7 @@ private:
 		ASSERT_EQUAL(first_end_col, 18);
 
 		ASSERT_POSITION(second_pos, 7, 15, 7, 21);
-		ASSERT_POSITION(fourth_pos, 7, 2, 7, 27);
+		ASSERT_POSITION(third_pos, 7, 2, 7, 27);
 
 		// Test local variable metadata
 		bool found_y = false;

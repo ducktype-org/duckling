@@ -1,5 +1,5 @@
 fun foo() -> () = {
-	var a = 123;
+	var a: i32 = 123i32;
 	var box_a: box i32 = new a;
 	var ref_a: ref i32 = &a;
 

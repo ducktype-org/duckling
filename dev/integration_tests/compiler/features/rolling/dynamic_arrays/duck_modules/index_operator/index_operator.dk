@@ -1,7 +1,7 @@
 # `List` and `String` define the `[]` operator, so `x[i]` is the same as `x.at(i)`.
 
 fun sum(list: ref List[i64]) -> i64 = {
-	var total = 0i64;
+	var total = 0;
 	var i = 0;
 	while (i < list.length()) {
 		total = total + list[i];
