@@ -28,8 +28,8 @@ public:
 
 private:
 	// A folder that cannot be created - here, because a file is in the way - is the
-	// environment's fault, not a compiler bug: initialization fails with a reason instead of
-	// panicking, and nothing is left to flush at exit.
+	// environment's fault, not a compiler bug: initialization fails with a reason, and nothing
+	// is left to flush at exit.
 	void folderThatCannotBeCreatedFailsCleanly() {
 		const auto dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		                     .getFilePath()

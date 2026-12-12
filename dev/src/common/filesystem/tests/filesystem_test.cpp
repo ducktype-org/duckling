@@ -561,9 +561,9 @@ private:
 			// Expected behavior
 		}
 
-		// The default factories report an environment failure instead of panicking. A path whose
+		// The default factories report an environment failure with its reason. A path whose
 		// parent is a regular file cannot become a folder or a file, and that is the machine
-		// talking, not a broken invariant - so a reason comes back and nothing aborts.
+		// talking, not a broken invariant.
 		fs::FilePath blocked_folder = physical_file_path / "cannot_exist";
 		auto         folder_failure = fs::FileManager::createPhysicalFolder(blocked_folder);
 		assertTrue(!folder_failure.has_value(), "Creating a folder under a file should fail");
@@ -937,7 +937,7 @@ private:
 		assertTrue(passes, "A part that cannot be checked counts as a link");
 	}
 
-	// Failures the environment can cause are reported with a reason, not panicked on.
+	// Failures the environment can cause are reported with a reason.
 	void reportedFailuresTest() {
 		const auto dir
 			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();

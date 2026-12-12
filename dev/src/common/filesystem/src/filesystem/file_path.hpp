@@ -327,7 +327,9 @@ namespace fs {
 
 		/**
 		 * @brief Checks if the path has a root (`/`, or e.g. `C:` on Windows). Unlike
-		 * `isAbsolute`, this is purely about how the path is written.
+		 * `isAbsolute`, which goes by the path's type, this is purely about how the path is
+		 * written: on Windows `\dir` and `C:dir` have a root but are not absolute. Either way
+		 * such a path does not stay inside the folder it is joined to.
 		 */
 		[[nodiscard]] bool hasRoot() const { return path.has_root_path(); }
 

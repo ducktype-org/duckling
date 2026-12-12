@@ -41,15 +41,9 @@ namespace artifacts {
 	 *
 	 * @note This type is intentially simple and copyable, think of it as a File-ID.
 	 *
-	 * \parallel There is at the moment no synchronization on file access. During
-	 * compilation/lowering/backends files can be written to disk. Processed files and backend
-	 * outputs (LLVM IR/ASM/object files, DVM files) in concurrent builds of the same module/package
-	 * can collide on paths. See:
-	 *  - \ref dev/src/compiler/driver/driver/src/driver/operations/generic_operations.cpp
-	 *  - \ref
-	 * dev/src/compiler/driver/driver/src_private/driver_private/backend_operations/compile_llvm.cpp
-	 *  - \ref
-	 * dev/src/compiler/driver/driver/src_private/driver_private/backend_operations/compile_dvm.cpp
+	 * \parallel Builds of the same module or package, in this process or in others sharing the
+	 * folder, can write the same file artifact at once. Each write is atomic (see `write`), so
+	 * the file is always one whole version of it: the last write wins.
 	 */
 	struct FileArtifact final {
 		const Ref<ArtifactCollection> parent;

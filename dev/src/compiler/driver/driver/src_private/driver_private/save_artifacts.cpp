@@ -42,11 +42,11 @@ namespace compiler::driver {
 		 * @brief Removes the query artifacts that no build has written or reused for
 		 * `UNUSED_QUERY_ARTIFACT_MAX_AGE`.
 		 *
-		 * The cleanup used to remove the artifacts of the queries missing from this build's
-		 * graph. With several builds sharing the folder - different targets, built in parallel -
-		 * that removed the other builds' artifacts, even while they were using them. Going by when
-		 * a file was last used needs no knowledge of what the other builds are doing. It runs at
-		 * the end of the build, when everything this build used has already been marked.
+		 * Several builds can share the folder - different targets, built in parallel - and each
+		 * uses only some of the artifacts. Going by when a file was last used needs no knowledge
+		 * of what the other builds are doing, so it never removes what another build still uses.
+		 * It runs at the end of the build, when everything this build used has already been
+		 * marked.
 		 */
 		void removeUnusedQueryArtifacts(Ref<artifacts::ArtifactCollection> root) {
 			if_opt_some(root->subCollectionAtMaybe(base::StrID("query")), query_collection) {

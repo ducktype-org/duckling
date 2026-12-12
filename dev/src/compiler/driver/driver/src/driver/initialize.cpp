@@ -75,7 +75,7 @@ namespace compiler::driver {
 		 *
 		 * Creating the folder can fail for reasons that are not the compiler's fault - no write
 		 * permission, a read-only mount, a full disk - so the failure is reported to the user and
-		 * the caller gives up cleanly, rather than panicking with a stack trace.
+		 * the caller gives up cleanly.
 		 * @param path The artifacts folder; it must be on disk, not virtual.
 		 * @param what Name of the folder used in error messages (e.g. "artifacts folder").
 		 * @return BAD if the folder is missing and could not be created; the error is reported.

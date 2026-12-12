@@ -61,9 +61,10 @@ if (path.isVirtual()) {
 
 Every operation that touches the disk can fail for reasons outside the program - a missing file,
 no permission, a full disk. Such an operation reports the failure in its result
-(`std::expected<T, std::string>`, with the reason) instead of throwing or panicking, and the
-caller decides what it means. Queries such as `exists()` or `isDirectory()` just answer `false`
-when they cannot tell. Where a failure really is a broken invariant - e.g. scratch space a test
+(`std::expected<T, std::string>`, with the reason), and the caller decides what it means. Queries
+such as `exists()` or `isDirectory()` just answer `false` when they cannot tell. Code that decides
+whether it may remove something uses `FilePath::entryKind()` instead, whose `EntryKind::Unknown`
+it has to handle. Where a failure really is a broken invariant - e.g. scratch space a test
 needs - `base::valueOrPanic` gives up on it, visibly at the call site:
 
 ```cpp
@@ -72,6 +73,25 @@ auto dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory(), "tes
 
 Only misuse, such as a virtual path where a physical one is required, panics on its own. Virtual
 files live in memory, so creating them cannot fail for environmental reasons.
+
+## Atomic Writes
+
+`fs::AtomicFile` replaces a file so that a reader sees either the previous file or the new one,
+never a part of it. The file is written under a temporary name in the same folder - by this
+program, or by a tool such as a linker - and `commit()` renames it into place. Without a commit,
+the temporary file is removed and the previous file stays:
+
+```cpp
+auto output = fs::AtomicFile::begin(target, temp);  // both in one folder
+runLinker("-o", output.tempPath());
+if (linker_ok) std::ignore = std::move(output).commit();
+```
+
+`fs::writeFileAtomically(target, temp, content)` does the same for content already in memory.
+The caller picks the temporary name, so that it can recognise a temporary file a killed process
+left behind; the artifacts cache does this for every file it writes (see
+`artifacts::FileArtifact::write`). Nothing is synced to the disk: this guards against other
+processes and failed writes, not against a power loss.
 
 ## Virtual Filesystem Usage
 

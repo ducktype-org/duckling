@@ -121,8 +121,7 @@ namespace fs {
 		File(const FilePath& path);
 
 		/**
-		 * @brief Makes a `File` for an existing file or directory, reporting failure instead of
-		 * panicking.
+		 * @brief Makes a `File` for a file or directory that may be missing.
 		 * @return The file, or a message describing why it could not be opened (e.g. it does
 		 * not exist).
 		 */
@@ -174,10 +173,10 @@ namespace fs {
 		bool isDirectory() const noexcept;
 
 		/**
-		 * @brief Writes content to the file, reporting failure instead of panicking.
+		 * @brief Writes content to the file.
 		 *
 		 * A write that fails usually says something about the machine - no space left, a
-		 * read-only mount - and that is for the user to hear, not for the compiler to abort on.
+		 * read-only mount - so the reason is returned for the caller to report.
 		 *
 		 * This method works for both file types (physical and virtual).
 		 *
@@ -252,10 +251,10 @@ namespace fs {
 	 * for files and directories.
 	 *
 	 * Every operation that touches the disk reports failure - a missing file, no permission, a
-	 * full disk - in its result instead of throwing or panicking; the caller decides what a
-	 * failure means. Where it really is a broken invariant, `base::valueOrPanic` gives up on it
-	 * visibly. Only misuse - e.g. a virtual path where a physical one is required - panics.
-	 * Virtual files live in memory, so creating them cannot fail for such reasons.
+	 * full disk - in its result; the caller decides what a failure means. Where it really is a
+	 * broken invariant, `base::valueOrPanic` gives up on it visibly. Only misuse - e.g. a virtual
+	 * path where a physical one is required - panics. Virtual files live in memory, so creating
+	 * them cannot fail for such reasons.
 	 */
 	class FileManager final {
 	public:
@@ -303,7 +302,7 @@ namespace fs {
 		static std::expected<File, std::string> createRandomTempFile(std::string_view content = "");
 
 		/**
-		 * @brief Creates a physical file, reporting failure instead of panicking.
+		 * @brief Creates a physical file.
 		 *
 		 * Creating a file can fail for reasons that have nothing to do with the caller being
 		 * wrong: no write permission, a read-only mount, a full disk.
@@ -320,7 +319,7 @@ namespace fs {
 		);
 
 		/**
-		 * @brief Creates a physical folder, reporting failure instead of panicking.
+		 * @brief Creates a physical folder.
 		 *
 		 * A folder that cannot be created is usually a fact about the machine, not a bug in the
 		 * caller.
@@ -375,8 +374,7 @@ namespace fs {
 		static std::expected<bool, std::string> deleteFolder(const File& folder, bool force = false);
 
 		/**
-		 * @brief Removes a physical file, symlink or empty folder, reporting failure instead of
-		 * throwing.
+		 * @brief Removes a physical file, symlink or empty folder.
 		 *
 		 * Takes a `FilePath`, not a `File`, on purpose: a `File` resolves symlinks when it is
 		 * made, so removing one would remove the link's target. This removes the link itself.
@@ -389,8 +387,7 @@ namespace fs {
 		static std::expected<bool, std::string> removeEntry(const FilePath& path);
 
 		/**
-		 * @brief Sets a physical file's modification time to now, like the `touch` command,
-		 * reporting failure instead of throwing.
+		 * @brief Sets a physical file's modification time to now, like the `touch` command.
 		 *
 		 * Like `touch`, it needs only write permission to the file, not its ownership - so it
 		 * works on a file another user created in a folder they share. Unlike `touch`, it never

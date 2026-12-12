@@ -207,7 +207,7 @@ private:
 		collection.flush();
 	}
 
-	/// Puts files the cache does not own next to the ones it does, at both levels.
+	// Puts files the cache does not own next to the ones it does, at both levels.
 	static void addUserFiles(const std::filesystem::path& root) {
 		writeFile(root / "user_file", "keep me");
 		std::filesystem::create_directory(root / "user_dir");
