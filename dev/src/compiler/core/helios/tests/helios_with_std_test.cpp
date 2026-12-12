@@ -2116,8 +2116,9 @@ private:
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			const auto& interface = optional_type.getInterface(ctx);
-			ASSERT_EQUAL(interface->getElementsWithName(base::StrID("value")).size(), 2);
-			ASSERT_EQUAL(interface->getElementsWithName(base::StrID("valueOr")).size(), 2);
+			// By value, by `ref` and by `ref mut`.
+			ASSERT_EQUAL(interface->getElementsWithName(base::StrID("value")).size(), 3);
+			ASSERT_EQUAL(interface->getElementsWithName(base::StrID("valueOr")).size(), 3);
 			ASSERT_EQUAL(interface->getElementsWithName(base::StrID("nonEmpty")).size(), 1);
 			ASSERT_EQUAL(interface->getElementsWithName(base::StrID("isEmpty")).size(), 1);
 			ASSERT_EQUAL(interface->getElementsWithName(base::StrID("reset")).size(), 1);

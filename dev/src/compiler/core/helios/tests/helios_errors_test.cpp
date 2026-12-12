@@ -2491,7 +2491,7 @@ private:
 				return 0;
 			} )",
 			{ "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
-		      "`ref L`" },
+		      "`ref mut L`" },
 			1
 		);
 
@@ -2902,6 +2902,16 @@ private:
 			{ "Type `i64` is trivially copyable. No need to use the explicit `copy` "
 		      "keyword." },
 			1
+		);
+
+		// No warning.
+		checkForWarningOnCompileModule(
+			R"(
+				fun copyRef(r: ref i64) -> i64 = copy r;
+				fun copyBox(b: box i64) -> i64 = copy b;
+			)",
+			{},
+			0
 		);
 
 		checkForErrorOnCompileModule(

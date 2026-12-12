@@ -65,9 +65,8 @@ namespace compiler::helios::defgen {
 		return isLanguagePrimitivePresent(ctx, LanguagePrimitive::HashCombine);
 	}
 
-#define HASH_TYPE tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned)
-#define LANG_PRIMITIVE(primitive) \
-	ctx.query<QueryLanguagePrimitiveSymID>({ primitive })->valueOrThrow()
+#define HASH_TYPE                 tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned)
+#define LANG_PRIMITIVE(primitive) getLanguagePrimitiveSymID(ctx, primitive)
 
 	struct IMPLEMENT_QUERY(QueryToHashMethod, query::QResult<HOUTFunction>) {
 		static void hashBool(

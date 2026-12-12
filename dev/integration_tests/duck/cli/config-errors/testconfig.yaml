@@ -1,0 +1,83 @@
+config: ""
+
+PreCase: |+
+  @{cd-tmp-dir}
+  mkdir -p .duck/
+  echo "@{config}" > .duck/config.yaml
+
+Tests:
+  config-errors:
+    Description: Errors in the user config name the bad key and its file
+    Cases:
+      alias-of-invalid-type:
+        config: "aliases: {bu: 1}"
+        test-cmd: duck bu
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to get the alias expansion of \`bu\`
+
+              Caused by:
+                failed to deserialize the key \`aliases.bu\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: integer \`1\`, expected a string or a list of strings"
+      invalid-element-in-alias-list:
+        config: "aliases: {bu: [build, 1]}"
+        test-cmd: duck bu
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to get the alias expansion of \`bu\`
+
+              Caused by:
+                failed to deserialize the key \`aliases.bu\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: integer \`1\`, expected a string"
+      aliases-not-a-table:
+        config: "aliases: 5"
+        test-cmd: duck bu
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to get the alias expansion of \`bu\`
+
+              Caused by:
+                failed to deserialize the key \`aliases\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: integer \`5\`, expected a table"
+      other-invalid-alias:
+        config: "aliases: {bu: build, bad: {a: 1}}"
+        test-cmd: duck bux
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to deserialize the key \`aliases.bad\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: map, expected a string or a list of strings"
+      typos-max-distance-of-invalid-type:
+        config: "security: {typos: {max-distance: far}}"
+        test-cmd: duck buil
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to deserialize the key \`security.typos.max-distance\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: string \"far\", expected an integer"
+      typos-enabled-of-invalid-type:
+        config: "security: {typos: {enabled: 1}}"
+        test-cmd: duck buil
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to deserialize the key \`security.typos.enabled\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: integer \`1\`, expected a boolean"
+      typos-not-a-table:
+        config: "security: {typos: [1, 2]}"
+        test-cmd: duck buil
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to deserialize the key \`security.typos\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: sequence, expected a table"
+      unknown-key-is-ignored:
+        config: "security: {typos: {enabled: true, max-distance: 1, colour: red}}"
+        test-cmd: duck buil
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
+      unknown-key-next-to-invalid-one:
+        config: "security: {typos: {colour: red, max-distance: far}}"
+        test-cmd: duck buil
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: failed to deserialize the key \`security.typos.max-distance\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: string \"far\", expected an integer"
