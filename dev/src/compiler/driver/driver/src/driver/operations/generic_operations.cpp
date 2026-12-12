@@ -526,27 +526,29 @@ namespace compiler::driver {
 			std::vector<helios::SymID> wrapper_symbols;
 			std::ostringstream         aggregate_mir_dump;
 			std::ostringstream         aggregate_hir_dump;
-			auto                       flush_dumps = [&] {
-                if (driver::dump_ir_options.dump_hir && !aggregate_hir_dump.view().empty()) {
-                    DebugDump output_file(
-                        base::StrID(base::strConcat(merged.module_id_human.strView(), ".hir"))
-                    );
-                    output_file << aggregate_hir_dump.view();
-                }
-                if (driver::dump_ir_options.dump_mir && !aggregate_mir_dump.view().empty()) {
-                    DebugDump output_file(
-                        base::StrID(base::strConcat(merged.module_id_human.strView(), ".mir"))
-                    );
-                    output_file << aggregate_mir_dump.view();
-                }
-                if (driver::dump_ir_options.dump_lir
-                    && (!merged.lir_unit.lir_functions.empty()
-                        || !merged.lir_unit.lir_globals.empty())) {
-                    DebugDump output_file(
-                        base::StrID(base::strConcat(merged.module_id_human.strView(), ".lir"))
-                    );
-                    merged.debugPrint(ctx, output_file);
-                }
+
+			// The aggregated dumps are written once, when the script is done or fails.
+			auto flush_dumps = [&] {
+				if (driver::dump_ir_options.dump_hir && !aggregate_hir_dump.view().empty()) {
+					DebugDump output_file(
+						base::StrID(base::strConcat(merged.module_id_human.strView(), ".hir"))
+					);
+					output_file << aggregate_hir_dump.view();
+				}
+				if (driver::dump_ir_options.dump_mir && !aggregate_mir_dump.view().empty()) {
+					DebugDump output_file(
+						base::StrID(base::strConcat(merged.module_id_human.strView(), ".mir"))
+					);
+					output_file << aggregate_mir_dump.view();
+				}
+				if (driver::dump_ir_options.dump_lir
+				    && (!merged.lir_unit.lir_functions.empty()
+				        || !merged.lir_unit.lir_globals.empty())) {
+					DebugDump output_file(
+						base::StrID(base::strConcat(merged.module_id_human.strView(), ".lir"))
+					);
+					merged.debugPrint(ctx, output_file);
+				}
 			};
 			auto fail
 				= [&](std::string message) -> std::expected<LIRUnitWithBackendName, std::string> {
