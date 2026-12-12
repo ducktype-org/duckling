@@ -42,7 +42,8 @@ namespace compiler::helios {
 	ClassMemberSpecifiersResult getClassMemberSpecifiers(query::Context& ctx, SymID sym) {
 		auto                                  specifiers = ctx.query<QuerySpecifiersOfSymbol>(sym);
 		base::Optional<tsh::MemberVisibility> visibility_opt{};
-		bool                                  is_static = false;
+		bool                                  is_static                = false;
+		bool                                  has_duplicated_specifier = false;
 
 		auto is_visiblity_keyword = [](lang_def::Keyword keyword) {
 			return keyword == lang_def::Keyword::Private || keyword == lang_def::Keyword::Public
@@ -55,16 +56,20 @@ namespace compiler::helios {
 			auto specifier = specifier_locked.unlock(ctx);
 			auto keyword   = specifier->getSpecifier().unlock(ctx)->unwrap();
 
-			if (is_visiblity_keyword(keyword) and visibility_opt.has_value())
+			if (is_visiblity_keyword(keyword) and visibility_opt.has_value()) {
 				ctx.log<dia::PlaceholderError>(
 					"Class visibility specifier is duplicated with another one.",
 					specifier->getStablePosition()
 				);
-			if (is_global_keyword(keyword) and is_static)
+				has_duplicated_specifier = true;
+			}
+			if (is_global_keyword(keyword) and is_static) {
 				ctx.log<dia::PlaceholderError>(
 					"Class global specifier is duplicated with another one.",
 					specifier->getStablePosition()
 				);
+				has_duplicated_specifier = true;
+			}
 			if (keyword == lang_def::Keyword::Public)
 				visibility_opt = tsh::MemberVisibility::Public;
 			if (keyword == lang_def::Keyword::Protected)
@@ -73,6 +78,7 @@ namespace compiler::helios {
 				visibility_opt = tsh::MemberVisibility::Private;
 			if (keyword == lang_def::Keyword::Global) is_static = true;
 		}
+		if (has_duplicated_specifier) query::throwFailed();
 		return { .sym = sym, .visibility_opt = visibility_opt, .is_static = is_static };
 	}
 
