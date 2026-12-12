@@ -138,7 +138,10 @@ private:
 		 */
 		[[nodiscard]] tsh::ValueType<> applied(usize index, const tsh::ValueType<>& operand) const {
 			return direct(ctx.query<tsh::QueryTemplateDeductionPlaceholderType>(
-				{ .template_symbol = target, .parameter_index = index, .operand = operand }
+				{ .template_symbol = target,
+			      .parameter_index = index,
+			      .placeholder_kind
+			      = tsh::TemplateDeductionPlaceholderAbstractType::RefKind{ .operand = operand } }
 			));
 		}
 

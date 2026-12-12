@@ -146,13 +146,9 @@ namespace compiler::tsh {
 		return toCPimpl(pimpl)->getParameterIndex();
 	}
 
-	const base::Optional<ValueType<>>& TemplateDeductionPlaceholderAbstractType::getOperand() const {
-		return toCPimpl(pimpl)->getOperand();
-	}
-
-	TemplateDeductionPlaceholderAbstractType::PlaceholderKind
+	const TemplateDeductionPlaceholderAbstractType::PlaceholderKind&
 		TemplateDeductionPlaceholderAbstractType::getPlaceholderKind() const {
-		return getOperand().has_value() ? PlaceholderKind::RefKind : PlaceholderKind::TemplateType;
+		return toCPimpl(pimpl)->getPlaceholderKind();
 	}
 
 	/*****************\

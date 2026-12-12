@@ -384,10 +384,11 @@ namespace compiler::tsh {
 		usize parameter_index;
 
 		/**
-		 * @brief The type the placeholder of a `typeoperator` parameter is applied to. Empty for
-		 * the placeholder of a `type` parameter.
+		 * @brief The kind of the replaced template parameter, with the operand of a
+		 * `typeoperator` parameter.
 		 */
-		base::Optional<ValueType<>> operand = {};
+		TemplateDeductionPlaceholderAbstractType::PlaceholderKind placeholder_kind
+			= TemplateDeductionPlaceholderAbstractType::TemplateType{};
 
 		[[nodiscard]]
 		auto operator<=>(const KeyFor_QueryTemplateDeductionPlaceholderType&) const
@@ -398,8 +399,10 @@ namespace compiler::tsh {
 			hashing::SHA256 hasher{};
 			addToHash(hasher, template_symbol);
 			addToHash(hasher, parameter_index);
-			addToHash(hasher, operand.has_value());
-			if (operand.has_value()) addToHash(hasher, operand.value());
+			addToHash(hasher, placeholder_kind.index());
+			if (const auto* ref_kind
+			    = std::get_if<TemplateDeductionPlaceholderAbstractType::RefKind>(&placeholder_kind))
+				addToHash(hasher, ref_kind->operand);
 			return hasher.finalize();
 		}
 	};

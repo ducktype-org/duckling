@@ -84,64 +84,64 @@ template(T: type)
 fun unboxRef(x: ref Box1[T]) -> T = x.v;
 
 fun main() -> i64 = {
-	builtin_output_i64(ident(1i64));
-	builtin_output_i64(ident[i64](2)); # an explicit bake still works
-	builtin_output_i64(second(true, 3i64));
-	builtin_output_i64(first(4i64, 5));
+	print(ident(1i64));
+	print(ident[i64](2)); # an explicit bake still works
+	print(second(true, 3i64));
+	print(first(4i64, 5));
 
 	var v: i64 = 1;
-	builtin_output_i64(addRef(&v, 4));
+	print(addRef(&v, 4));
 
 	var opt_some: ?i64 = 6i64;
 	var opt_none: ?i64 = none;
-	builtin_output_i64(optOr(opt_some, 0));
-	builtin_output_i64(optOr(opt_none, 7));
+	print(optOr(opt_some, 0));
+	print(optOr(opt_none, 7));
 
-	builtin_output_i64(tupleFirst((8i64, 0i64)));
-	builtin_output_i64(NS.twice(9i64) - 9);
+	print(tupleFirst((8i64, 0i64)));
+	print(NS.twice(9i64) - 9);
 
 	# The template is an overload like any other function.
-	builtin_output_i64(pick(5i64) + 9);
+	print(pick(5i64) + 9);
 
 	var rk_some: i64 | optional_primitives.None = 11i64;
 	var rk_nothing: i64 | optional_primitives.None = none;
-	builtin_output_i64(refKindOrDefault(rk_some, 0));
-	builtin_output_i64(refKindOrDefault(&rk_some, 0) + 1);
-	builtin_output_i64(refKindOrDefault(&rk_nothing, 13));
+	print(refKindOrDefault(rk_some, 0));
+	print(refKindOrDefault(&rk_some, 0) + 1);
+	print(refKindOrDefault(&rk_nothing, 13));
 
 	var w: i64 = 14;
-	builtin_output_i64(refKindPass(w));
+	print(refKindPass(w));
 	var r: ref i64 = refKindPass(&w);
-	builtin_output_i64(r + 1);
+	print(r + 1);
 	var b: box i64 = new 16i64;
 	var passed: box i64 = refKindPass(move b);
-	builtin_output_i64(passed);
+	print(passed);
 
 	var s: String = "abc".toString();
 	var by_value: str | String = "x".toString();
 	var by_ref: str | ref String = &s;
 	var by_box: str | box String = new "y".toString();
-	builtin_output_i64(operatorOf(move by_value));
-	builtin_output_i64(operatorOf(by_ref));
-	builtin_output_i64(operatorOf(move by_box));
+	print(operatorOf(move by_value));
+	print(operatorOf(by_ref));
+	print(operatorOf(move by_box));
 
 	# Builtin function templates are deduced like any other.
 	var p = allocation[i64].many_alloc(2);
 	p[0] = 20;
 	p[1] = 21;
 	let sl = slice_from_ptr_len(p, 2i64);
-	builtin_output_i64(sl[0]);
-	builtin_output_i64(ptr_from_slice(sl)[1]);
+	print(sl[0]);
+	print(ptr_from_slice(sl)[1]);
 	allocation[i64].many_free(p);
 
 	# The template arguments of class template instances are deduced too.
 	var box1: Box1[i64];
 	box1.v = 22;
-	builtin_output_i64(unbox(box1));
+	print(unbox(box1));
 	var pair: Pair[i64, bool];
 	pair.a = 23;
 	pair.b = false;
-	builtin_output_i64(pairFirstFixed(pair));
-	builtin_output_i64(unboxRef(&box1) + 2);
+	print(pairFirstFixed(pair));
+	print(unboxRef(&box1) + 2);
 	return 0;
 }

@@ -89,7 +89,7 @@ foo(x); # T = i32
 ```
 
 ## Limitations
-9. As I said inside one parameter the matching should be exact.
+9. As shown in 3., inside one parameter the matching should be exact.
 
 ```dk
 template(T: type)

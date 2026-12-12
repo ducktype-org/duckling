@@ -23,6 +23,8 @@
 #include <base/collections/optional.hpp>
 #include <base/types/bits_and_bytes.hpp>
 
+#include <variant>
+
 namespace compiler::tsh {
 	class UnitAbstractTypeImpl;
 	class VoidAbstractTypeImpl;
@@ -687,31 +689,38 @@ namespace compiler::tsh {
 		[[nodiscard]] usize getParameterIndex() const;
 
 		/**
-		 * @brief The type a `typeoperator` placeholder is applied to, like `T` in `refkind T`.
-		 * Empty for the placeholder of a `type` parameter.
+		 * @brief The placeholder of a `type` parameter, like `T`.
 		 */
-		[[nodiscard]] const base::Optional<ValueType<>>& getOperand() const;
+		struct TemplateType final {
+			[[nodiscard]]
+			auto operator<=>(const TemplateType&) const
+				= default;
+		};
+
+		/**
+		 * @brief The placeholder of a `typeoperator` parameter applied to an operand, like
+		 * `refkind` in `refkind T`.
+		 */
+		struct RefKind final {
+			/**
+			 * @brief The type the operator is applied to, like `T` in `refkind T`.
+			 */
+			ValueType<> operand;
+
+			[[nodiscard]]
+			auto operator<=>(const RefKind&) const
+				= default;
+		};
 
 		/**
 		 * @brief The kind of the template parameter a placeholder stands for.
 		 */
-		enum class PlaceholderKind : uint8_t {
-			/**
-			 * @brief A `typeoperator` parameter applied to an operand, like `refkind` in
-			 * `refkind T`.
-			 */
-			RefKind,
-
-			/**
-			 * @brief A `type` parameter, like `T`.
-			 */
-			TemplateType,
-		};
+		using PlaceholderKind = std::variant<TemplateType, RefKind>;
 
 		/**
-		 * @brief RefKind if the placeholder has an operand, TemplateType otherwise.
+		 * @brief The kind of the template parameter this placeholder stands for.
 		 */
-		[[nodiscard]] PlaceholderKind getPlaceholderKind() const;
+		[[nodiscard]] const PlaceholderKind& getPlaceholderKind() const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(TemplateDeductionPlaceholderAbstractType)
 

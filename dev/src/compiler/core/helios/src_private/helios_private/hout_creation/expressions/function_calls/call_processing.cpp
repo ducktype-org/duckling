@@ -910,17 +910,21 @@ namespace compiler::helios::code {
 						arg_name, arg->expression_type.getValueType()
 					);
 
-				const auto deduction = ctx.query<templates::QueryTemplateArgumentDeduction>(key);
-				if (deduction->hasFailed()) return query::Failed();
+				UNPACK_QRESULT_CREF(
+					const auto& deduction =,
+					ctx.query<templates::QueryTemplateArgumentDeduction>(key)
+				);
 
-				variant_match(deduction->valueOrPanic()) {
+				variant_match(deduction) {
 					variant_case(std::vector<ctv::CompileTimeValue>, arguments) {
-						const auto baked = ctx.query<templates::QueryBakeTemplateSymID>({
-							.template_sym_id    = candidate,
-							.template_arguments = arguments,
-						});
-						if (baked.hasFailed()) return query::Failed();
-						resolved.push_back(baked.valueOrPanic());
+						UNPACK_QRESULT(
+							const auto baked =,
+							ctx.query<templates::QueryBakeTemplateSymID>({
+								.template_sym_id    = candidate,
+								.template_arguments = arguments,
+							})
+						);
+						resolved.push_back(baked);
 					}
 					variant_case(templates::TemplateDeductionFailure, data) {
 						if (not failure.has_value()) failure = std::pair{ candidate, data };

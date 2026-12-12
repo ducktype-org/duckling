@@ -253,7 +253,7 @@ namespace compiler::tsh {
 		QueryTemplateDeductionPlaceholderType, TemplateDeductionPlaceholderAbstractType::Impl
 	) {
 		static auto provide(Context&, const QKey& key) -> PResult {
-			return { key.template_symbol, key.parameter_index, key.operand };
+			return { key.template_symbol, key.parameter_index, key.placeholder_kind };
 		}
 
 		QUERY_AUTO_CACHE_CONSTRUCT_FROM_CREF

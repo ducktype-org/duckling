@@ -1044,9 +1044,11 @@ namespace compiler::tsh {
 	};
 
 	class TemplateDeductionPlaceholderAbstractTypeImpl final: public AbstractTypeImpl {
-		compiler::helios::SymID     template_symbol;
-		usize                       parameter_index;
-		base::Optional<ValueType<>> operand;
+		using PlaceholderKind = TemplateDeductionPlaceholderAbstractType::PlaceholderKind;
+
+		compiler::helios::SymID template_symbol;
+		usize                   parameter_index;
+		PlaceholderKind         placeholder_kind;
 
 	public:
 		static constexpr Kind STATIC_KIND = TemplateDeductionPlaceholderAbstractType::KIND;
@@ -1054,19 +1056,22 @@ namespace compiler::tsh {
 		[[nodiscard]] Kind getKind() const override { return STATIC_KIND; }
 
 		TemplateDeductionPlaceholderAbstractTypeImpl(
-			compiler::helios::SymID     template_symbol,
-			usize                       parameter_index,
-			base::Optional<ValueType<>> operand
+			compiler::helios::SymID template_symbol,
+			usize                   parameter_index,
+			PlaceholderKind         placeholder_kind
 		):
 			  template_symbol(template_symbol),
 			  parameter_index(parameter_index),
-			  operand(operand) {
+			  placeholder_kind(std::move(placeholder_kind)) {
+			const auto* ref_kind = std::get_if<TemplateDeductionPlaceholderAbstractType::RefKind>(
+				&this->placeholder_kind
+			);
 			representation = base::strConcat(
 				"<template_deduction_placeholder ",
 				name(template_symbol).str(),
 				"#",
 				std::to_string(parameter_index),
-				this->operand.has_value() ? " " + this->operand.value().toString() : "",
+				ref_kind != nullptr ? " " + ref_kind->operand.toString() : "",
 				">"
 			);
 		}
@@ -1075,7 +1080,7 @@ namespace compiler::tsh {
 
 		[[nodiscard]] usize getParameterIndex() const { return parameter_index; }
 
-		[[nodiscard]] const base::Optional<ValueType<>>& getOperand() const { return operand; }
+		[[nodiscard]] const PlaceholderKind& getPlaceholderKind() const { return placeholder_kind; }
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
 

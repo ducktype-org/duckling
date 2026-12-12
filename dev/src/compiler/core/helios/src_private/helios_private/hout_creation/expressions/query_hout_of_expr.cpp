@@ -398,16 +398,16 @@ namespace compiler::helios::code {
 				}();
 				variant_match(type_operator.kind) {
 					variant_case(TypeOperator::Placeholder, pl) {
-						auto operand_ctv = getTypeCTVFromPST(ctx, stmt->getExpr()).valueOrThrow();
-						node             = makeBox<LiteralTypeExpr>(
-                            ctx,
-                            pstOrigin(stmt),
-                            ctx.query<tsh::QueryTemplateDeductionPlaceholderType>({
-											.template_symbol = pl.template_decl,
-											.parameter_index = pl.parameter_index,
-											.operand         = operand_ctv.get<tsh::ValueType<>>().value(),
-                            })
-                        );
+						using Placeholder  = tsh::TemplateDeductionPlaceholderAbstractType;
+						auto operand_ctv   = getTypeCTVFromPST(ctx, stmt->getExpr()).valueOrThrow();
+						const auto operand = operand_ctv.get<tsh::ValueType<>>().value();
+						const auto placeholder
+							= ctx.query<tsh::QueryTemplateDeductionPlaceholderType>({
+								.template_symbol  = pl.template_decl,
+								.parameter_index  = pl.parameter_index,
+								.placeholder_kind = Placeholder::RefKind{ .operand = operand },
+							});
+						node = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), placeholder);
 						return;
 					}
 					variant_case_novalue(
@@ -989,8 +989,7 @@ namespace compiler::helios::code {
 					ctx.log<dia::PlaceholderError>(
 						base::strConcat(
 							"Both branches of an `if ... then ... else ...` expression have to "
-							"be "
-							"of the same type, but the `then` branch is `",
+							"be of the same type, but the `then` branch is `",
 							true_type.sourceTypeName(ctx),
 							"` and the `else` branch is `",
 							false_type.sourceTypeName(ctx),
