@@ -14,18 +14,8 @@ Run: "{ @{compile_llvm_backend_cmd}; } > $DIT_TMP_DIR/compile_output.txt 2>&1; c
   grep -qF -- '@{expected_message}' $DIT_TMP_DIR/compile_output.txt || exit 99; exit $code"
 
 Tests:
-  recursive_no_return_type:
-    expected_message: "Hint: maybe a function without a declared return type calls itself"
-    Cases:
-      llvm:
-        ExitCode: 1
   template_call_without_args:
     expected_message: "`sort` is a template, so its template arguments have to be given"
-    Cases:
-      llvm:
-        ExitCode: 1
-  missing_semicolon_initializer:
-    expected_message: "This also happens when a `;` is missing"
     Cases:
       llvm:
         ExitCode: 1

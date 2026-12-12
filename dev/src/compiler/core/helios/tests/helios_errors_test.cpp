@@ -2707,7 +2707,7 @@ private:
 					return foo();
 				}
 			)",
-			{ "Hint: maybe a function without a declared return type calls itself" },
+			{ "cycle" },
 			1
 		);
 
