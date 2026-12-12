@@ -188,7 +188,7 @@ def gcc_clang_tidy_extra_args(build_folder: Path) -> str:
     include_dirs: list[str] = []
     try:
         search = subprocess.run(
-            [compiler, "-std=c++26", "-E", "-x", "c++", "-v", "/dev/null"],
+            [compiler, "-std=c++23", "-E", "-x", "c++", "-v", "/dev/null"],
             capture_output=True,
             text=True,
         ).stderr
@@ -240,7 +240,7 @@ def clang_tidy_on(
         tidy_out, _ = bash_command_get_output(
             f"{clang_tidy_path} -p {build_folder} --format-style file --config-file .clang-tidy"
             f' --line-filter="[{{"name": "{file}", "lines": {file_diffs}}}]"'
-            f" --extra-arg=-std=c++26 {gcc_clang_tidy_extra_args(build_folder)} {file}",
+            f" --extra-arg=-std=c++23 {gcc_clang_tidy_extra_args(build_folder)} {file}",
             log_file=log_file,
         )
         if tidy_out:
