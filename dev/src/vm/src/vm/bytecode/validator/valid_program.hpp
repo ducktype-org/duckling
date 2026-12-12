@@ -21,6 +21,12 @@
 
 namespace vm::code {
 	/**
+	 * @brief Whether a VM backend can pass values of `type` to an external C function that uses
+	 * the raw convention.
+	 */
+	using ExtCRawTypeCheck = bool (*)(const valid_type::ValidType& type);
+
+	/**
 	 * @brief State of the object represents a valid bytecode class.
 	 * For a bytecode to be valid it means, that every function considered in the context stored in
 	 * by this object, its instructions have correct arguments. Correct is a strong word here, as
@@ -41,6 +47,12 @@ namespace vm::code {
 		 * @brief Creates a new ValidProgram object with builtin types pre-inserted.
 		 */
 		static ValidProgram withBuiltins();
+
+		/**
+		 * @brief Sets the backend's rule for raw-convention external C function types, checked
+		 * when they are inserted. Without one, every type is allowed.
+		 */
+		void setExtCRawTypeCheck(ExtCRawTypeCheck check);
 
 		/**
 		 * @brief Produces valid CodeCollection from the internal state of this object.
@@ -73,6 +85,7 @@ namespace vm::code {
 	private:
 		ObjIdNameMap<valid_function::ValidFunction> function_map;
 		ObjIdNameMap<ExternalCFunction>             ext_c_function_map;
+		ExtCRawTypeCheck                            ext_c_raw_type_check = nullptr;
 		ObjIdNameMap<FFIFunction>                   ffi_function_map;
 		ObjIdNameMap<GlobalData>                    globals_map;
 		TypeContext                                 type_context;

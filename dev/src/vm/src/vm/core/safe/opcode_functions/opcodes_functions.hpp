@@ -299,6 +299,26 @@ namespace vm {
 			popLocalSlot(frame);
 		}
 
+		/// `performDeinit` on the `count` topmost slots, kept out of line for when one has a block.
+		[[gnu::noinline]] static void performDeinitSlow(
+			Frame* frame, SafeVMThread& thread, usize count
+		) {
+			for (usize i = 0; i < count; i++) performDeinit(frame, thread);
+		}
+
+		/// `performDeinit` on the `count` topmost slots.
+		static VM_OPFUN_INLINE void performDeinitMany(
+			Frame* frame, SafeVMThread& thread, usize count
+		) {
+			LocalSlot* const first     = frame->local_slot_stack_end - count;
+			bool             any_block = false;
+			for (usize i = 0; i < count; i++) any_block |= first[i].block != nullptr;
+			if (any_block) [[unlikely]]
+				performDeinitSlow(frame, thread, count);
+			else
+				frame->local_slot_stack_end = first;
+		}
+
 		/// Like `performDeinit`, but a variable without a block has its destructors run too.
 		static VM_OPFUN_INLINE void performDeinitDtor(Frame*& frame, SafeVMThread& thread) {
 			releaseLocalSlot(topLocalSlot(frame), thread.process_memory);
