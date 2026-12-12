@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <fstream>
 #include <ranges>
+#include <sstream>
 #include <string_view>
 #include <utility>
 
@@ -102,11 +103,9 @@ namespace compiler::driver {
 		deduplicateCodeCollection(merged_code);
 
 
-		// Written atomically, so that another build sharing the folder never reads a half-written
-		// package.
-		auto written = fs::FileManager::writeFileAtomically(
-			output_file.path, [&](std::ostream& out) { vm::code::serializeCode(merged_code, out); }
-		);
+		std::ostringstream serialized;
+		vm::code::serializeCode(merged_code, serialized);
+		auto written = output_file.write(serialized.view());
 		if (!written.has_value()) {
 			CORE_USER_LOG(
 				"DVM linking failed: could not write the package: ", written.error(), "\n"
@@ -160,10 +159,9 @@ namespace compiler::driver {
 					= std::filesystem::path(output_file.name.str()).replace_extension(".di");
 				auto di_output
 					= output_file.parent->fileArtifactAtOrNew(base::StrID(di_name.string().c_str()));
-				auto di_written
-					= fs::FileManager::writeFileAtomically(di_output.path, [&](std::ostream& out) {
-						  debug_info::saveToStream(*merged_debug_info, out);
-					  });
+				std::ostringstream serialized_debug_info;
+				debug_info::saveToStream(*merged_debug_info, serialized_debug_info);
+				auto di_written = di_output.write(serialized_debug_info.view());
 				if (!di_written.has_value()) {
 					CORE_USER_LOG(
 						"DVM linking failed: could not write the package debug info: ",

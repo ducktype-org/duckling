@@ -13,7 +13,7 @@
 
 #include <diagnostic/logger.hpp>
 #include <diagnostic/placeholder.hpp>
-#include <filesystem/file.hpp>
+#include <filesystem/atomic_file.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/context/context.hpp>
 #include <system_command/system_command.hpp>
@@ -41,27 +41,19 @@ namespace compiler::archiver {
 
 		CORE_USER_LOG("Archiving static library: ", output.path.name(), "\n");
 
-		// `ar` writes a fresh temporary archive that is renamed into place. A fresh file is what
-		// keeps `ar r` from updating members of a previous archive - it used to be deleted first
-		// for that - and the rename means another build sharing the folder never reads a
-		// half-written archive, while a failed `ar` leaves the previous one intact.
-		bool archiver_failed = false;
-		auto produced        = fs::FileManager::produceFileAtomically(
-            output.path,
-            [&](const fs::FilePath& temp_path) -> std::expected<void, std::string> {
-                command.addArg(temp_path.native());
-                for (const auto& object_file_path: inputs)
-                    command.addArg(object_file_path.path.native());
-                const auto exit_code
-                    = command.execute(system_command::SystemCommand::ExitCodeHandling::Warn);
-                if (exit_code == 0) return {};
-                archiver_failed = true;
-                return std::unexpected("the archiver failed");
-            }
-        );
-		if (!produced.has_value() && !archiver_failed)
-			CORE_USER_LOG("Error: could not put the archive in place: ", produced.error(), "\n");
-		auto result = produced.has_value() ? base::OK : base::BAD;
+		// `ar` writes a fresh temporary archive that is put in place only after `ar` succeeds (see
+		// `artifacts::FileArtifact::beginWrite`). A fresh file keeps `ar r` from updating the
+		// members of a previous archive, another build sharing the folder never reads a
+		// half-written archive, and a failed `ar` leaves the previous one intact.
+		auto archive = output.beginWrite();
+		if (!archive.has_value()) {
+			CORE_USER_LOG("Error: cannot write the archive: ", archive.error(), "\n");
+			return base::BAD;
+		}
+		command.addArg(archive->tempPath().native());
+		for (const auto& object_file_path: inputs) command.addArg(object_file_path.path.native());
+		const bool archiver_failed
+			= command.execute(system_command::SystemCommand::ExitCodeHandling::Warn) != 0;
 
 		if (archiver_failed) {
 			if ((not query::Context::areWeInsideQuery()) and global_state::hasGlobalLogger()) {
@@ -77,6 +69,11 @@ namespace compiler::archiver {
 			}
 		}
 
-		return result;
+		if (archiver_failed) return base::BAD;
+		if (auto committed = std::move(*archive).commit(); !committed.has_value()) {
+			CORE_USER_LOG("Error: could not put the archive in place: ", committed.error(), "\n");
+			return base::BAD;
+		}
+		return base::OK;
 	}
 }

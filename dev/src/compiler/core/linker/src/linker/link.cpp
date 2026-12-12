@@ -11,7 +11,7 @@
 
 #include <diagnostic/logger.hpp>
 #include <diagnostic/placeholder.hpp>
-#include <filesystem/file.hpp>
+#include <filesystem/atomic_file.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/context/context.hpp>
 #include <system_command/system_command.hpp>
@@ -44,25 +44,19 @@ namespace compiler::linker {
 
 		CORE_USER_LOG("Linking executable: ", output.path.name(), "\n");
 
-		// The linker writes a temporary file that is renamed into place, so another build
-		// sharing the folder - or a user running the executable - never sees a half-written
-		// one, and a failed link leaves the previous executable intact.
-		bool linker_failed = false;
-		auto produced      = fs::FileManager::produceFileAtomically(
-            output.path,
-            [&](const fs::FilePath& temp_path) -> std::expected<void, std::string> {
-                command.addArg("-o");
-                command.addArg(temp_path.native());
-                const auto exit_code
-                    = command.execute(system_command::SystemCommand::ExitCodeHandling::Warn);
-                if (exit_code == 0) return {};
-                linker_failed = true;
-                return std::unexpected("the linker failed");
-            }
-        );
-		if (!produced.has_value() && !linker_failed)
-			CORE_USER_LOG("Error: could not put the executable in place: ", produced.error(), "\n");
-		auto linking_result = produced.has_value() ? base::OK : base::BAD;
+		// The linker writes a temporary file that is put in place only after a successful link
+		// (see `artifacts::FileArtifact::beginWrite`): another build sharing the folder - or a
+		// user running the executable - never sees a half-written one, and a failed link leaves
+		// the previous executable intact.
+		auto executable = output.beginWrite();
+		if (!executable.has_value()) {
+			CORE_USER_LOG("Error: cannot write the executable: ", executable.error(), "\n");
+			return base::BAD;
+		}
+		command.addArg("-o");
+		command.addArg(executable->tempPath().native());
+		const bool linker_failed
+			= command.execute(system_command::SystemCommand::ExitCodeHandling::Warn) != 0;
 
 		if (linker_failed) {
 			if ((not query::Context::areWeInsideQuery()) and global_state::hasGlobalLogger()) {
@@ -89,6 +83,11 @@ namespace compiler::linker {
 			}
 		}
 
-		return linking_result;
+		if (linker_failed) return base::BAD;
+		if (auto committed = std::move(*executable).commit(); !committed.has_value()) {
+			CORE_USER_LOG("Error: could not put the executable in place: ", committed.error(), "\n");
+			return base::BAD;
+		}
+		return base::OK;
 	}
 }

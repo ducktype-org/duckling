@@ -22,6 +22,7 @@
 #include <expected>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -73,6 +74,14 @@ namespace artifacts {
 		 */
 		[[nodiscard]]
 		std::expected<void, std::string> write(std::span<const byte> content) const;
+
+		/**
+		 * @brief `write` for text, e.g. a dump or a stream's buffer.
+		 */
+		[[nodiscard]]
+		std::expected<void, std::string> write(std::string_view content) const {
+			return write(std::as_bytes(std::span(content)));
+		}
 
 		/**
 		 * @brief Starts writing this artifact's file by a tool that creates the file itself, such
@@ -200,9 +209,11 @@ namespace artifacts {
 		/////////////////////////// SUB COLLECTIONS /////////////////////////
 
 		/**
-		 * @brief Returns the sub-collection `collection_name`, creating it - and its folder - if
-		 * it is not there. A folder that cannot be created is reported; the collection is still
-		 * returned, and what is written to it fails and is reported by the writer.
+		 * @brief Returns the sub-collection `collection_name`, or a new one if it is not there.
+		 *
+		 * This cannot fail: a new sub-collection exists only in memory. Its folder is made when
+		 * something is written to it, and a folder that cannot be made fails that write, which
+		 * reports why.
 		 */
 		Ref<ArtifactCollection> subCollectionAtOrNew(base::StrID collection_name);
 
@@ -357,8 +368,14 @@ namespace artifacts {
 		const base::Optional<Ref<ArtifactCollection>> parent;
 
 		/**
+		 * @brief The name the parent knows this collection by; empty for the root.
+		 */
+		const std::string name_in_parent;
+
+		/**
 		 * @brief Whether the parent's `OWNED_LIST_FILE` names this collection, so that it is
-		 * appended there once. Always false for the root, which no list names.
+		 * appended there once. Guarded by the parent's lock. Always false for the root, which
+		 * no list names.
 		 */
 		bool listed_in_parent = false;
 
@@ -416,9 +433,24 @@ namespace artifacts {
 		bool recordOwnedEntry(char kind, std::string_view name);
 
 		/**
-		 * @brief Construct a new ArtifactCollection and sets the parent variable.
+		 * @brief Constructs the sub-collection `name_in_parent` of `parent_collection`, kept in
+		 * `path`, and loads what is saved there.
 		 */
-		ArtifactCollection(fs::FilePath path, Ref<ArtifactCollection> parent_collection);
+		ArtifactCollection(
+			fs::FilePath path, Ref<ArtifactCollection> parent_collection, std::string name_in_parent
+		);
+
+		/**
+		 * @brief Makes sure this collection's folder is on disk, making it - and the folders of
+		 * the collections above - if needed, after recording it in the parent's
+		 * `OWNED_LIST_FILE`. The root's folder is never made: it is the one the user chose.
+		 *
+		 * @param lock_parent Whether to take the parent's lock to record the entry. Never takes
+		 * this collection's own lock, so a writer calls it before taking it; a flush, which
+		 * holds the root's lock for the whole tree, passes false.
+		 * @return Nothing if the folder is there, or a message describing why it cannot be.
+		 */
+		std::expected<void, std::string> ensureFolder(bool lock_parent);
 
 		/**
 		 * @brief If the stored build id at `<folder>/.build_id` differs from the current

@@ -191,10 +191,11 @@ base::RawView artifacts::ArtifactCollection::getBlobDataView(const BlobArtifact&
 /////////////////////// LOADING AND DISCARDING //////////////////////
 
 artifacts::ArtifactCollection::ArtifactCollection(
-	fs::FilePath path, Ref<ArtifactCollection> parent_collection
+	fs::FilePath path, Ref<ArtifactCollection> parent_collection, std::string name_in_parent
 ):
 	  folder(std::move(path)),
-	  parent(parent_collection) {
+	  parent(parent_collection),
+	  name_in_parent(std::move(name_in_parent)) {
 	loadData();
 }
 
@@ -312,8 +313,14 @@ void artifacts::ArtifactCollection::flushNoLock() {
 }
 
 void artifacts::ArtifactCollection::flushDown() {
-	writeArtcFile();
-	updateOwnedList();
+	// A collection nothing was written to has no folder; it gets one only if it holds blobs to
+	// keep. A folder that cannot be made shows up as a failure to write the `.artc` below.
+	const bool has_blobs = !blob_artifacts.empty();
+	if (has_blobs) std::ignore = ensureFolder(false);
+	if (has_blobs || folder.isDirectory()) {
+		writeArtcFile();
+		updateOwnedList();
+	}
 
 	// Every sub-collection gets its turn whatever happened above: one directory we cannot write
 	// to must not cost the whole tree its cache.
@@ -404,9 +411,39 @@ bool artifacts::ArtifactCollection::recordOwnedEntry(char kind, std::string_view
 	return appendOwnedEntry(folder, { .kind = kind, .name = std::string(name) });
 }
 
+std::expected<void, std::string> artifacts::ArtifactCollection::ensureFolder(bool lock_parent) {
+	if (!parent.has_value()) {
+		// The root's folder is the one the user chose; it is never made here.
+		if (folder.isDirectory()) return {};
+		return std::unexpected(folder.string() + ": the artifacts folder is gone");
+	}
+	auto& parent_collection = *parent.value();
+	if (auto ready = parent_collection.ensureFolder(lock_parent); !ready.has_value()) return ready;
+
+	// Recorded in the parent's list before the folder is made, like every other entry.
+	const auto record = [&] {
+		if (!listed_in_parent)
+			listed_in_parent = parent_collection.recordOwnedEntry(OWNED_COLLECTION, name_in_parent);
+	};
+	if (lock_parent) {
+		WithLock lock(parent_collection);
+		record();
+	} else {
+		record();
+	}
+
+	if (folder.isDirectory()) return {};
+	const auto created = fs::FileManager::createPhysicalFolder(folder.absolute());
+	// Another build sharing the folder may have made it meanwhile.
+	if (!created.has_value() && !folder.isDirectory()) return std::unexpected(created.error());
+	return {};
+}
+
 std::expected<fs::FilePath, std::string> artifacts::ArtifactCollection::prepareFileWrite(
 	base::StrID artifact_name
 ) {
+	if (auto ready = ensureFolder(true); !ready.has_value()) return std::unexpected(ready.error());
+
 	WithLock lock(*this);
 	// The artifact may have been removed since it was handed out; writing it brings it back.
 	if (!file_artifacts.contains(artifact_name)) fileArtifactNewNoLock(artifact_name, false);
@@ -443,17 +480,11 @@ Ref<artifacts::ArtifactCollection> artifacts::ArtifactCollection::subCollectionN
 	CORE_ASSERT(
 		!sub_collections.contains(collection_name), "Sub-collection with this name already exists"
 	);
-	const auto new_path = entryPath(collection_name.strView());
-	if (!listed) listed = recordOwnedEntry(OWNED_COLLECTION, collection_name.strView());
-	if (!new_path.exists()) {
-		// A folder that cannot be made - no permission, a read-only mount - costs this build its
-		// cache there, nothing more: whatever is written to the collection fails and is reported
-		// by the writer.
-		const auto created = fs::FileManager::createPhysicalFolder(new_path.absolute());
-		if (!created.has_value())
-			CORE_USER_LOG("Warning: cannot create the artifacts folder ", created.error(), "\n");
-	}
-	auto collection = Box<ArtifactCollection>::fromPointer(new ArtifactCollection(new_path, this));
+	// Only in memory: the folder is made when something is written to the collection (see
+	// `ensureFolder`).
+	auto collection                = Box<ArtifactCollection>::fromPointer(new ArtifactCollection(
+        entryPath(collection_name.strView()), this, std::string(collection_name.strView())
+    ));
 	collection->listed_in_parent   = listed;
 	Ref<ArtifactCollection> result = collection.refMut();
 	sub_collections.put(collection_name, std::move(collection));

@@ -22,6 +22,7 @@
 #include <token_source/source.hpp>
 
 #include <fstream>
+#include <sstream>
 
 namespace compiler::driver {
 	constexpr std::string_view DEBUG_INFO_FINAL_EXTENSION = ".di";
@@ -99,11 +100,9 @@ namespace compiler::driver {
 				base::StrID(outputArtifactName(key).c_str())
 			);
 
-			// Written atomically, so that another build sharing the folder never reads a
-			// half-written file.
-			auto written = fs::FileManager::writeFileAtomically(
-				output.path, [&](std::ostream& out) { debug_info::saveToStream(debug_info, out); }
-			);
+			std::ostringstream serialized;
+			debug_info::saveToStream(debug_info, serialized);
+			auto written = output.write(serialized.view());
 			if (!written.has_value()) {
 				CORE_USER_LOG("Error: could not write a debug-info file: ", written.error(), "\n");
 				return query::Failed();

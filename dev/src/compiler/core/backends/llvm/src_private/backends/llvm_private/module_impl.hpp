@@ -35,8 +35,7 @@ namespace compiler::backend_llvm {
 		~ModuleImpl() = default;
 
 		/**
-		 * @brief Writes the module's current LLVM IR as text to output_file, atomically (see
-		 * `fs::FileManager::writeFileAtomically`).
+		 * @brief Writes the module's current LLVM IR as text to `output_file`, replacing it.
 		 * @return Nothing on success, or a message describing why the file could not be written.
 		 */
 		[[nodiscard]]

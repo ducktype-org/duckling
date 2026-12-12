@@ -64,6 +64,7 @@ public:
 		TESTER_ADD_TEST(toolWritesThroughBeginWrite);
 		TESTER_ADD_TEST(upToDateListIsNotRewritten);
 		TESTER_ADD_TEST(entryOfAnotherKindIsLeftAlone);
+		TESTER_ADD_TEST(subCollectionFolderIsMadeOnWrite);
 	}
 
 private:
@@ -962,6 +963,36 @@ private:
 		std::ignore = artifacts::removeCache(root);
 		ASSERT_TRUE(readFile(root / "f0" / "inside") == "keep me");
 		ASSERT_TRUE(readFile(root / "s0") == "keep me");
+	}
+
+	// A sub-collection is made in memory; its folder - and those of the collections above it -
+	// appears with the first file written to it, recorded in the parent's list.
+	void subCollectionFolderIsMadeOnWrite() {
+		std::filesystem::path root
+			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		          .getFilePath()
+		          .getPath();
+		artifacts::ArtifactCollection collection(root);
+		auto                          outer = collection.subCollectionAtOrNew(base::StrID("outer"));
+		auto                          inner = outer->subCollectionAtOrNew(base::StrID("inner"));
+		ASSERT_TRUE(!std::filesystem::exists(root / "outer"));
+
+		writeArtifact(inner->fileArtifactAtOrNew(base::StrID("f")), "content");
+		ASSERT_TRUE(readFile(root / "outer" / "inner" / "f") == "content");
+		ASSERT_TRUE(
+			readFile(root / artifacts::ArtifactCollection::OWNED_LIST_FILE).find("c outer\n")
+			!= std::string::npos
+		);
+		ASSERT_TRUE(
+			readFile(root / "outer" / artifacts::ArtifactCollection::OWNED_LIST_FILE)
+				.find("c inner\n")
+			!= std::string::npos
+		);
+
+		// A sub-collection nothing was written to leaves nothing on disk, also after a flush.
+		std::ignore = collection.subCollectionAtOrNew(base::StrID("unused"));
+		collection.flush();
+		ASSERT_TRUE(!std::filesystem::exists(root / "unused"));
 	}
 };
 

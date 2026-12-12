@@ -174,10 +174,6 @@ namespace compiler::backend_llvm {
 
 	void Module::debugPrint() const { return impl->module->print(llvm::errs(), nullptr); }
 
-	std::expected<void, std::string> Module::dumpLLVMToFile(base::StrID output_file) const {
-		return impl->dumpLLVMToFile(std::string(output_file.strView()));
-	}
-
 	std::expected<void, std::string> ModuleImpl::dumpLLVMToFile(
 		const std::filesystem::path& output_file
 	) const {
@@ -185,9 +181,9 @@ namespace compiler::backend_llvm {
 		llvm::raw_string_ostream stream(buffer);
 		module->print(stream, nullptr);
 		stream.flush();
-		return fs::FileManager::writeFileAtomically(
-			fs::FilePath(output_file), [&buffer](std::ostream& out) { out << buffer; }
-		);
+		auto written = fs::FileManager::createPhysicalFile(fs::FilePath(output_file), buffer, true);
+		if (!written.has_value()) return std::unexpected(written.error());
+		return {};
 	}
 
 	std::string Module::dumpLLVMToString() const {
