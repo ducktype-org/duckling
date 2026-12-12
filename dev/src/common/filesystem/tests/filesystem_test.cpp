@@ -32,16 +32,13 @@ public:
 		TESTER_ADD_TEST(fileTest);
 		TESTER_ADD_TEST(vfsBindingTest);
 		TESTER_ADD_TEST(writeFailureTest);
-		TESTER_ADD_TEST(writeFileAtomicallyTest);
 		TESTER_ADD_TEST(removeEntryTest);
 		TESTER_ADD_TEST(touchExistingFileTest);
 		TESTER_ADD_TEST(atomicFileTest);
 		TESTER_ADD_TEST(atomicFileContentTest);
 		TESTER_ADD_TEST(entryKindTest);
-		TESTER_ADD_TEST(produceFileAtomicallyTest);
 		TESTER_ADD_TEST(reportedFailuresTest);
 		TESTER_ADD_TEST(pathQueriesTest);
-		TESTER_ADD_TEST(temporaryFileTargetTest);
 	}
 
 private:
@@ -764,48 +761,6 @@ private:
 		return ss.str();
 	}
 
-	void writeFileAtomicallyTest() {
-		const auto dir
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
-		const auto target = dir / fs::FilePath("cache");
-		const auto write  = [&](std::string_view text) {
-            return fs::FileManager::writeFileAtomically(target, [&](std::ostream& out) {
-                out << text;
-            });
-		};
-
-		assertTrue(write("first").has_value(), "Writing a new file must succeed");
-		assertTrue(readWhole(target.getPath()) == "first", "The new file must hold the content");
-		assertTrue(write("second").has_value(), "Overwriting must succeed");
-		assertTrue(readWhole(target.getPath()) == "second", "The file must hold the new content");
-		// Only the target is left: the temporary file was renamed into place.
-		const auto entries = base::valueOrPanic(fs::File(dir).listFilePaths());
-		assertTrue(entries.size() == 1, "No temporary file may be left behind");
-
-		// A relative path, like the default `./duck_build/`, is resolved against the working
-		// directory.
-		const auto old_cwd = std::filesystem::current_path();
-		std::filesystem::current_path(dir.getPath());
-		const auto relative_written = fs::FileManager::writeFileAtomically(
-			fs::FilePath("./relative"), [](std::ostream& out) { out << "relative"; }
-		);
-		const auto relative_removed = fs::FileManager::removeEntry(fs::FilePath("./relative"));
-		std::filesystem::current_path(old_cwd);
-		assertTrue(relative_written.has_value(), "Writing to a relative path must succeed");
-		assertTrue(
-			relative_removed.has_value() && relative_removed.value(),
-			"Removing a relative path must succeed"
-		);
-
-		const auto missing_dir = dir / fs::FilePath("missing") / fs::FilePath("cache");
-		auto       failed      = fs::FileManager::writeFileAtomically(missing_dir, [](auto&) {});
-		assertTrue(!failed.has_value(), "Writing into a missing folder must fail");
-		assertTrue(
-			failed.error().find("missing") != std::string::npos,
-			"The failure should name the path, got: " + failed.error()
-		);
-	}
-
 	void removeEntryTest() {
 		const auto dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		                     .getFilePath()
@@ -982,58 +937,6 @@ private:
 		assertTrue(passes, "A part that cannot be checked counts as a link");
 	}
 
-	// The way the linker and `ar` write their outputs: a tool creates the file at the path it is
-	// given, and only a successful run replaces the previous file.
-	void produceFileAtomicallyTest() {
-		const auto dir
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
-		const auto target = dir / fs::FilePath("app");
-		std::ofstream(target.getPath()) << "previous";
-
-		auto produced = fs::FileManager::produceFileAtomically(
-			target,
-			[](const fs::FilePath& temp_path) -> std::expected<void, std::string> {
-				std::ofstream(temp_path.getPath()) << "new";
-				return {};
-			}
-		);
-		assertTrue(produced.has_value(), "A successful producer must succeed");
-		assertTrue(readWhole(target.getPath()) == "new", "The produced file must be in place");
-
-		// A failing tool may leave a partial file; it must not replace the previous one.
-		auto failed = fs::FileManager::produceFileAtomically(
-			target,
-			[](const fs::FilePath& temp_path) -> std::expected<void, std::string> {
-				std::ofstream(temp_path.getPath()) << "half";
-				return std::unexpected("the tool failed");
-			}
-		);
-		assertTrue(!failed.has_value(), "A failing producer must fail");
-		assertTrue(failed.error() == "the tool failed", "Its own error must be returned");
-		assertTrue(readWhole(target.getPath()) == "new", "The previous file must stay");
-
-		// A producer that reports success without creating anything is a failure too.
-		auto nothing = fs::FileManager::produceFileAtomically(
-			target, [](const fs::FilePath&) -> std::expected<void, std::string> { return {}; }
-		);
-		assertTrue(!nothing.has_value(), "Producing nothing must fail");
-		assertTrue(readWhole(target.getPath()) == "new", "The previous file must stay");
-
-		assertTrue(
-			base::valueOrPanic(fs::File(dir).listFilePaths()).size() == 1,
-			"No temporary file may be left behind"
-		);
-
-		// Code that recognises leftover temporary files relies on the random part's length.
-		const auto name = fs::FileManager::randomName(dir, "app.", ".tmp").getPath().filename();
-		assertTrue(
-			name.string().size()
-				== std::string_view("app.").size() + fs::FileManager::RANDOM_NAME_LENGTH
-					   + std::string_view(".tmp").size(),
-			"The random part must be RANDOM_NAME_LENGTH long, got: " + name.string()
-		);
-	}
-
 	// Failures the environment can cause are reported with a reason, not panicked on.
 	void reportedFailuresTest() {
 		const auto dir
@@ -1122,26 +1025,6 @@ private:
 		assertTrue(!fs::File(file).listFilePaths().has_value(), "A file cannot be listed");
 		auto taken = fs::File(dir).createSubFile("x", "file");
 		assertTrue(!taken.has_value(), "A taken name is reported");
-	}
-
-	void temporaryFileTargetTest() {
-		const fs::FilePath dir("/cache");
-		const auto         random = std::string(fs::FileManager::RANDOM_NAME_LENGTH, 'a');
-		auto               target
-			= fs::FileManager::temporaryFileTarget(dir / fs::FilePath("app.o." + random + ".tmp"));
-		assertTrue(
-			target.has_value() && target.value() == dir / fs::FilePath("app.o"), "Target found"
-		);
-		assertTrue(
-			fs::FileManager::temporaryFileTarget(dir / fs::FilePath(".artc." + random + ".tmp"))
-				.has_value(),
-			"A hidden target is found too"
-		);
-		for (const auto* name: { "app.backup.tmp", "app.tmp", "app", "app.aaaa-aaaaaaaaaaa.tmp" })
-			assertTrue(
-				!fs::FileManager::temporaryFileTarget(dir / fs::FilePath(name)).has_value(),
-				std::string("Not a temporary file: ") + name
-			);
 	}
 };
 

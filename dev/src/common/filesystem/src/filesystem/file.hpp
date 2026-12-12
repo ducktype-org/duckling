@@ -260,29 +260,6 @@ namespace fs {
 	class FileManager final {
 	public:
 		/**
-		 * @brief Picks a path `<directory>/<prefix><random><suffix>` that does not exist yet.
-		 *
-		 * Only the name is picked - nothing is created - so another process can still take the
-		 * same path before the caller does. The random part is long enough that this does not
-		 * happen in practice; it is meant for names that only need to differ between concurrent
-		 * writers, such as a temporary file renamed into place afterwards.
-		 * @param directory The directory the path is placed in.
-		 * @param prefix Text put in front of the random part.
-		 * @param suffix Text put after the random part, e.g. ".tmp".
-		 * @return The chosen path.
-		 */
-		static FilePath randomName(
-			const FilePath& directory, std::string_view prefix = "", std::string_view suffix = ""
-		);
-
-		/**
-		 * @brief Length of the random part `randomName` puts in a name - always exactly this
-		 * many letters and digits. Code that recognises such names, e.g. the temporary files of
-		 * `produceFileAtomically` left by a killed process, can rely on it.
-		 */
-		static constexpr std::size_t RANDOM_NAME_LENGTH = 16;
-
-		/**
 		 * Creates a temporary directory. The directory is managed by the system and has a random
 		 * name.
 		 *
@@ -396,58 +373,6 @@ namespace fs {
 		 */
 		[[nodiscard]]
 		static std::expected<bool, std::string> deleteFolder(const File& folder, bool force = false);
-
-		/**
-		 * @brief If `path` is a temporary file `produceFileAtomically` makes - named
-		 * `<target>.<random>.tmp` - returns the path of its `<target>`, next to it.
-		 *
-		 * The random part is matched exactly (`RANDOM_NAME_LENGTH` letters and digits), so a
-		 * user's `app.backup.tmp` next to an `app` is not taken for one.
-		 */
-		[[nodiscard]]
-		static base::Optional<FilePath> temporaryFileTarget(const FilePath& path);
-
-		/**
-		 * @brief Creates the file at a given path, e.g. by writing it or by running a tool that
-		 * writes it. Returns a message describing the failure, if it failed.
-		 */
-		using FileProducer
-			= std::function<std::expected<void, std::string>(const FilePath& temp_path)>;
-
-		/**
-		 * @brief Has `produce` create a physical file at a temporary path next to `path`, then
-		 * renames it into place, reporting failure instead of panicking.
-		 *
-		 * A rename inside one directory is atomic, so a reader sees either the previous file or
-		 * the new one, never a half of each, and a producer that fails or dies partway (a full
-		 * disk, a killed process, a failing linker) leaves the previous file untouched. Each call
-		 * gets its own temporary path, named `<file name>.<random>.tmp`, so concurrent producers
-		 * cannot mix their bytes either: the last rename wins, whole. A process killed midway can
-		 * leave that temporary file behind; nothing else does.
-		 *
-		 * @param path The file to produce; it must be on disk (absolute or relative), not
-		 * virtual. It does not have to exist yet.
-		 * @param produce Creates the file at the temporary path it is given.
-		 * @return Nothing on success. Otherwise `produce`'s own failure, or a message describing
-		 * why the produced file could not be put in place.
-		 */
-		[[nodiscard]]
-		static std::expected<void, std::string> produceFileAtomically(
-			const FilePath& path, const FileProducer& produce
-		);
-
-		/**
-		 * @brief `produceFileAtomically` for a file written through a stream.
-		 *
-		 * @param path The file to write; it must be on disk (absolute or relative), not virtual.
-		 * It does not have to exist yet.
-		 * @param write_content Writes the file's content to the given stream.
-		 * @return Nothing on success, or a message describing why the write failed.
-		 */
-		[[nodiscard]]
-		static std::expected<void, std::string> writeFileAtomically(
-			const FilePath& path, const std::function<void(std::ostream&)>& write_content
-		);
 
 		/**
 		 * @brief Removes a physical file, symlink or empty folder, reporting failure instead of

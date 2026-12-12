@@ -14,7 +14,6 @@
 #include <filesystem/vfs.hpp>
 
 #include <algorithm>
-#include <cctype>
 #include <cerrno>
 #include <filesystem>
 #include <fstream>
@@ -72,6 +71,28 @@ namespace {
 	}
 
 	/**
+	 * @brief Picks a path `<directory>/<random>` that does not exist yet. Only the name is
+	 * picked; nothing is created.
+	 */
+	fs::FilePath randomName(const fs::FilePath& directory) {
+		// Thread-local: callers on different threads must not share (and race on) one generator.
+		thread_local std::mt19937         rng(std::random_device{}());
+		static constexpr std::string_view NAME_CHARS
+			= "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+		static constexpr usize               NAME_LENGTH = 16;
+		std::uniform_int_distribution<usize> dist(0, NAME_CHARS.length() - 1);
+
+		// This is 64, but usually it will not loop more than once.
+		for (usize try_no = 0; try_no < 64; try_no++) {
+			std::string name;
+			for (usize i = 0; i < NAME_LENGTH; i++) name.push_back(NAME_CHARS[dist(rng)]);
+			auto candidate = directory / fs::FilePath(name);
+			if (!candidate.exists()) return candidate;
+		}
+		CORE_PANIC("Couldn't create a new name in: " + directory.absolute().string());
+	}
+
+	/**
 	 * @brief Generates a file or directory path inside the given directory.
 	 *
 	 * If a custom name is provided, uses it; otherwise, generates a random unique name.
@@ -86,7 +107,7 @@ namespace {
 	) {
 		requireDirectory(directory);
 		const fs::FilePath dir_path = directory.getFilePath();
-		if (custom_name.empty()) return fs::FileManager::randomName(dir_path);
+		if (custom_name.empty()) return randomName(dir_path);
 
 		auto candidate = dir_path / custom_name;
 		if (candidate.exists()) {
@@ -207,27 +228,6 @@ namespace fs {
 		return path;
 	}
 
-	FilePath FileManager::randomName(
-		const FilePath& directory, std::string_view prefix, std::string_view suffix
-	) {
-		// Thread-local: now that this is public, callers on different threads must not share
-		// (and race on) one generator.
-		thread_local std::mt19937         rng(std::random_device{}());
-		static constexpr std::string_view NAME_CHARS
-			= "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPRQSTUVWXYZ";
-		std::uniform_int_distribution<size_t> dist(0, NAME_CHARS.length() - 1);
-
-		// This is 64, but usually it will not loop more than once.
-		for (size_t try_no = 0; try_no < 64; try_no++) {
-			std::string name(prefix);
-			for (size_t i = 0; i < RANDOM_NAME_LENGTH; i++) name.push_back(NAME_CHARS[dist(rng)]);
-			name.append(suffix);
-			auto candidate = directory / name;
-			if (!exists(candidate.getPath())) return candidate;
-		}
-		CORE_PANIC("Couldn't create a new name in: " + directory.absolute().string());
-	}
-
 	std::expected<File, std::string> FileManager::createRandomTempDirectory() {
 		return createPhysicalFolder(randomName(FilePath::getDefaultTempDirectoryPath()));
 	}
@@ -266,72 +266,6 @@ namespace fs {
 		const auto      removed = std::filesystem::remove_all(folder.path.getPath(), ec);
 		if (ec) return std::unexpected(folder.path.string() + ": " + ec.message());
 		return removed > 0;
-	}
-
-	base::Optional<FilePath> FileManager::temporaryFileTarget(const FilePath& path) {
-		constexpr std::string_view SUFFIX = ".tmp";
-		const auto                 name   = path.getPath().filename().string();
-		if (!name.ends_with(SUFFIX)) return {};
-		const std::string_view without_suffix(name.data(), name.size() - SUFFIX.size());
-		const auto             dot = without_suffix.rfind('.');
-		if (dot == std::string_view::npos || dot == 0) return {};
-		const auto random = without_suffix.substr(dot + 1);
-		const bool is_random
-			= random.size() == RANDOM_NAME_LENGTH && std::ranges::all_of(random, [](char c) {
-				  return std::isalnum(static_cast<unsigned char>(c)) != 0;
-			  });
-		if (!is_random) return {};
-		return path.parentPath() / FilePath(std::string(without_suffix.substr(0, dot)));
-	}
-
-	std::expected<void, std::string> FileManager::produceFileAtomically(
-		const FilePath& path, const FileProducer& produce
-	) {
-		// On disk, but relative paths (the default `./duck_build/`) are fine.
-		const auto abs_path = path.absolute();
-		requirePhysicalPath(abs_path);
-		const auto tmp_path = randomName(
-			abs_path.parentPath(), abs_path.getPath().filename().string() + ".", ".tmp"
-		);
-		const auto discard_tmp = [&tmp_path] {
-			std::error_code ec;
-			std::filesystem::remove(tmp_path.getPath(), ec);
-		};
-
-		// Only a fully produced temporary file earns the rename; anything else is thrown away,
-		// which is what keeps the previous file intact.
-		if (auto produced = produce(tmp_path); !produced.has_value()) {
-			discard_tmp();
-			return produced;
-		}
-
-		std::error_code ec;
-		std::filesystem::rename(tmp_path.getPath(), abs_path.getPath(), ec);
-		if (ec) {
-			discard_tmp();
-			return std::unexpected(abs_path.string() + ": " + ec.message());
-		}
-		return {};
-	}
-
-	std::expected<void, std::string> FileManager::writeFileAtomically(
-		const FilePath& path, const std::function<void(std::ostream&)>& write_content
-	) {
-		return produceFileAtomically(
-			path,
-			[&](const FilePath& tmp_path) -> std::expected<void, std::string> {
-				errno = 0;
-				std::ofstream file(tmp_path.getPath(), std::ios::binary | std::ios::trunc);
-				if (!file)
-					return std::unexpected(streamFailureReason(tmp_path, "could not be opened"));
-				errno = 0;
-				write_content(file);
-				file.close();
-				if (!file)
-					return std::unexpected(streamFailureReason(tmp_path, "could not be written"));
-				return {};
-			}
-		);
 	}
 
 	std::expected<bool, std::string> FileManager::removeEntry(const FilePath& path) {
