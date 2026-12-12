@@ -8,6 +8,7 @@
 #include "cache_cleanup.hpp"
 #include "cache_files.hpp"
 #include "owned_list.hpp"
+#include "temp_files.hpp"
 
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
@@ -19,6 +20,8 @@
 #include <filesystem/file.hpp>
 #include <logger/logger.hpp>
 
+#include <algorithm>
+#include <span>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -34,6 +37,41 @@ base::RawView artifacts::BlobArtifact::getDataView() const {
 	return parent->getBlobDataView(*this);
 }
 
+std::expected<void, std::string> artifacts::FileArtifact::write(std::span<const byte> content
+) const {
+	const auto temp = parent->prepareFileWrite(name);
+	if (!temp.has_value()) return std::unexpected(temp.error());
+	return fs::writeFileAtomically(path, temp.value(), content);
+}
+
+std::expected<fs::AtomicFile, std::string> artifacts::FileArtifact::beginWrite() const {
+	const auto temp = parent->prepareFileWrite(name);
+	if (!temp.has_value()) return std::unexpected(temp.error());
+	return fs::AtomicFile::begin(path, temp.value());
+}
+
+artifacts::CacheRemoval artifacts::removeCache(const fs::FilePath& root) {
+	const auto quoted = base::strConcat("\"", root.string(), "\"");
+	using Outcome     = CacheRemoval::Outcome;
+	// Without the list nothing in the folder is the cache's, so nothing is touched at all.
+	if (!root.exists() || !cacheFilePath(root, CacheFile::OwnedList).exists()) {
+		if (root.exists() && !root.isDirectory())
+			return { .outcome = Outcome::NotAFolder,
+				     .message = base::strConcat("Error: ", quoted, " is not a folder.") };
+		return { .outcome = Outcome::NothingToRemove,
+			     .message = base::strConcat("Nothing to clean in ", quoted, ".") };
+	}
+	if (removeOwnedContents(root))
+		return { .outcome = Outcome::Removed,
+			     .message = base::strConcat("Removed the build artifacts in ", quoted, ".") };
+	return {
+		.outcome = Outcome::Incomplete,
+		.message = base::strConcat(
+			"Error: some artifacts in ", quoted, " could not be removed; see the warnings above."
+		)
+	};
+}
+
 //////////// COLLECTION EXTERNALLY VISIBLE METHODS ////////////
 
 artifacts::ArtifactCollection::ArtifactCollection(fs::FilePath root): folder(std::move(root)) {
@@ -47,46 +85,12 @@ void artifacts::ArtifactCollection::flush() {
 	this->flushNoLock();
 }
 
-artifacts::ArtifactCollection::RemoveCacheResult artifacts::ArtifactCollection::removeCache(
-	const fs::FilePath& root
-) {
-	if (!root.exists()) return RemoveCacheResult::NothingToRemove;
-	if (!root.isDirectory()) return RemoveCacheResult::NotAFolder;
-	// Without the list nothing in the folder is the cache's, so nothing is touched at all.
-	if (!cacheFilePath(root, CacheFile::OwnedList).exists())
-		return RemoveCacheResult::NothingToRemove;
-	return removeOwnedContents(root) ? RemoveCacheResult::Removed : RemoveCacheResult::Incomplete;
-}
-
-std::string artifacts::ArtifactCollection::describeRemoveCache(
-	RemoveCacheResult result, std::string_view root
-) {
-	const auto quoted = base::strConcat("\"", root, "\"");
-	switch (result) {
-	case RemoveCacheResult::Removed:
-		return base::strConcat("Removed the build artifacts in ", quoted, ".");
-	case RemoveCacheResult::NothingToRemove:
-		return base::strConcat("Nothing to clean in ", quoted, ".");
-	case RemoveCacheResult::NotAFolder:
-		return base::strConcat("Error: ", quoted, " is not a folder.");
-	case RemoveCacheResult::Incomplete:
-		return base::strConcat(
-			"Error: some artifacts in ", quoted, " could not be removed; see the warnings above."
-		);
-	}
-	CORE_UNREACHABLE();
-}
-
-bool artifacts::ArtifactCollection::isRemoveCacheFailure(RemoveCacheResult result) {
-	return result == RemoveCacheResult::NotAFolder || result == RemoveCacheResult::Incomplete;
-}
-
 usize artifacts::ArtifactCollection::removeFileArtifactsUnusedFor(timer::Duration max_age) {
 	WithLock lock(*this);
 
 	std::vector<base::StrID> unused;
-	for (const auto& [name, artifact]: file_artifacts) {
-		const auto age = artifact.path.timeSinceModified();
+	for (const auto& [name, stored]: file_artifacts) {
+		const auto age = stored.artifact.path.timeSinceModified();
 		if (age.has_value() && age.value() > max_age) unused.push_back(name);
 	}
 
@@ -119,7 +123,7 @@ Ref<artifacts::ArtifactCollection> artifacts::ArtifactCollection::subCollectionA
 	WithLock lock(*this);
 	if (auto existing = sub_collections.atMaybe(collection_name); existing.has_value())
 		return existing.value()->refMut();
-	return subCollectionNewNoLock(collection_name);
+	return subCollectionNewNoLock(collection_name, false);
 }
 
 base::Optional<Ref<artifacts::ArtifactCollection>> artifacts::ArtifactCollection::subCollectionAtMaybe(
@@ -136,10 +140,10 @@ artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAtOrNew(base:
 	WithLock lock(*this);
 	// For writing: a file another build removed meanwhile is simply written again.
 	if (auto existing = file_artifacts.atMaybe(artifact_name); existing.has_value()) {
-		std::ignore = fs::FileManager::touchExistingFile(existing.value()->path);
-		return *existing.value();
+		std::ignore = fs::FileManager::touchExistingFile(existing.value()->artifact.path);
+		return existing.value()->artifact;
 	}
-	return fileArtifactNewNoLock(artifact_name);
+	return fileArtifactNewNoLock(artifact_name, false);
 }
 
 base::Optional<artifacts::FileArtifact> artifacts::ArtifactCollection::fileArtifactAtMaybe(
@@ -229,7 +233,7 @@ void artifacts::ArtifactCollection::validateOrWipeBuildId() {
 		);
 	}
 
-	discardOwnedContents();
+	removeOwnedFilesAndReset();
 }
 
 void artifacts::ArtifactCollection::loadData() {
@@ -237,7 +241,6 @@ void artifacts::ArtifactCollection::loadData() {
 	// included - is not ours to load. Flushing writes this collection's own `.artc` over it.
 	const auto owned = readOwnedList(folder);
 	if (!owned.has_value()) return;
-	for (const auto& entry: owned.value()) listed_names.insert(entry.name);
 
 	const auto artc_path = cacheFilePath(folder, CacheFile::Artc);
 	if (artc_path.exists()) {
@@ -245,12 +248,13 @@ void artifacts::ArtifactCollection::loadData() {
 			return file.getContent();
 		});
 		if (!content.has_value()) {
-			discardUnusableCache("cannot be read");
+			resetUnusableCache("cannot be read");
 			return;
 		}
-		const auto blobs = parseArtc(content->view().stringView());
+		const auto view  = content->view();
+		const auto blobs = parseArtc(std::span(view.getBegin(), view.size()));
 		if (!blobs.has_value()) {
-			discardUnusableCache("is corrupted");
+			resetUnusableCache("is corrupted");
 			return;
 		}
 		for (const auto& stored: blobs.value()) {
@@ -261,18 +265,18 @@ void artifacts::ArtifactCollection::loadData() {
 
 	// Attach the file artifacts and sub-collections. Only what the list names is ours: anything
 	// else in the folder belongs to the user or to another tool.
-	for (const auto& entry: owned.value()) {
+	for (const auto& entry: owned->entries) {
 		if (!isOwnable(folder, entry.name)) continue;
 		const auto path = entryPath(entry.name);
 		const auto name = base::StrID(entry.name);
 		if (entry.kind == OWNED_COLLECTION && path.isDirectory())
-			subCollectionNewNoLock(name);
+			subCollectionNewNoLock(name, true);
 		else if (entry.kind == OWNED_FILE && path.isRegularFile())
-			fileArtifactNewNoLock(name);
+			fileArtifactNewNoLock(name, true);
 	}
 }
 
-void artifacts::ArtifactCollection::discardUnusableCache(std::string_view what_is_wrong) {
+void artifacts::ArtifactCollection::resetUnusableCache(std::string_view what_is_wrong) {
 	CORE_USER_LOG(
 		"The artifacts cache at '",
 		folder.string(),
@@ -280,10 +284,10 @@ void artifacts::ArtifactCollection::discardUnusableCache(std::string_view what_i
 		what_is_wrong,
 		". Removing the cached artifacts and starting fresh.\n"
 	);
-	discardOwnedContents();
+	removeOwnedFilesAndReset();
 }
 
-void artifacts::ArtifactCollection::discardOwnedContents() {
+void artifacts::ArtifactCollection::removeOwnedFilesAndReset() {
 	removeOwnedContents(folder);
 	// Whatever was loaded so far describes a cache that is now gone, so it must not stay in
 	// memory - it would be flushed straight back onto disk at exit.
@@ -291,7 +295,6 @@ void artifacts::ArtifactCollection::discardOwnedContents() {
 	blob_data.clear();
 	file_artifacts.clear();
 	sub_collections.clear();
-	listed_names.clear();
 	// The build id went with the rest; without this, a build that found a matching one would
 	// not write it back, and the next build would discard the fresh cache all over again.
 	flush_build_id = true;
@@ -310,7 +313,7 @@ void artifacts::ArtifactCollection::flushNoLock() {
 
 void artifacts::ArtifactCollection::flushDown() {
 	writeArtcFile();
-	writeOwnedList();
+	updateOwnedList();
 
 	// Every sub-collection gets its turn whatever happened above: one directory we cannot write
 	// to must not cost the whole tree its cache.
@@ -326,18 +329,21 @@ void artifacts::ArtifactCollection::writeArtcFile() const {
 		const auto& data = blob_data[name];
 		blobs.emplace_back(name.strView(), base::RawView{ data->data(), data->size() });
 	}
-	writeCacheFile(folder, CacheFile::Artc, [&blobs](std::ostream& out) { writeArtc(out, blobs); });
+	writeCacheFile(folder, CacheFile::Artc, formatArtc(blobs));
 }
 
-void artifacts::ArtifactCollection::writeOwnedList() {
-	std::vector<OwnedEntry> candidates;
+void artifacts::ArtifactCollection::updateOwnedList() {
+	const auto              on_disk = readOwnedList(folder);
+	std::vector<OwnedEntry> listed
+		= on_disk.has_value() ? on_disk->entries : std::vector<OwnedEntry>{};
+
+	// What the list has to name: what it names already - other processes sharing this folder
+	// may have added entries this one never loaded - and everything this collection holds.
+	std::vector<OwnedEntry> candidates = listed;
 	for (const auto& [name, _]: file_artifacts)
 		candidates.push_back({ .kind = OWNED_FILE, .name = std::string(name.strView()) });
 	for (const auto& [name, _]: sub_collections)
 		candidates.push_back({ .kind = OWNED_COLLECTION, .name = std::string(name.strView()) });
-	// Another process sharing this folder may have created entries this one never loaded.
-	for (auto& entry: readOwnedList(folder).copyValueOrDefault())
-		candidates.push_back(std::move(entry));
 
 	// A file whose write was killed has only its temporary file; the entry has to stay, or
 	// nothing would own - and ever remove - that leftover.
@@ -346,26 +352,40 @@ void artifacts::ArtifactCollection::writeOwnedList() {
 		if (entry.kind == OWNED_FILE) file_names.push_back(entry.name);
 	std::unordered_set<std::string> with_leftovers;
 	for (const auto& temp_file: findTempFiles(folder, file_names)) {
-		if_opt_some(fs::FileManager::temporaryFileTarget(temp_file), target) {
+		if_opt_some(targetOfTempFile(temp_file), target) {
 			with_leftovers.insert(target.lexicallyNormal().string());
 		}
 	}
 
-	std::unordered_set<std::string> kept;
-	std::vector<OwnedEntry>         entries;
+	std::unordered_set<std::string> kept_names;
+	std::vector<OwnedEntry>         kept;
 	for (auto& entry: candidates) {
-		if (kept.contains(entry.name) || !isOwnable(folder, entry.name)) continue;
+		if (kept_names.contains(entry.name) || !isOwnable(folder, entry.name)) continue;
 		// An entry whose file is gone (e.g. through `deleteFileArtifact`, or never written) has
-		// nothing left to own, so it is dropped here instead of piling up.
+		// nothing left to own.
 		const auto path = entryPath(entry.name);
 		if (!path.exists() && !with_leftovers.contains(path.lexicallyNormal().string())) continue;
-		kept.insert(entry.name);
-		entries.push_back(std::move(entry));
+		kept_names.insert(entry.name);
+		kept.push_back(std::move(entry));
 	}
 
-	const auto content = formatOwnedList(entries);
-	writeCacheFile(folder, CacheFile::OwnedList, [&content](std::ostream& out) { out << content; });
-	listed_names = std::move(kept);
+	// `kept` starts with what the list names and still owns. If that is all of the list, the
+	// list only lacks the rest of `kept`, which is appended; otherwise it is rewritten.
+	const bool nothing_to_drop = on_disk.has_value() && on_disk->canonical
+	                          && kept.size() >= listed.size()
+	                          && std::equal(listed.begin(), listed.end(), kept.begin());
+	bool all_listed = true;
+	if (nothing_to_drop)
+		for (auto it = kept.begin() + std::ptrdiff_t(listed.size()); it != kept.end(); ++it)
+			all_listed &= appendOwnedEntry(folder, *it);
+	else
+		writeCacheFile(folder, CacheFile::OwnedList, formatOwnedList(kept));
+
+	if (!all_listed) return;
+	for (auto& [name, stored]: file_artifacts)
+		stored.listed |= kept_names.contains(std::string(name.strView()));
+	for (auto& [name, collection]: sub_collections)
+		collection->listed_in_parent |= kept_names.contains(std::string(name.strView()));
 }
 
 void artifacts::ArtifactCollection::writeBuildIdFile() {
@@ -376,13 +396,34 @@ void artifacts::ArtifactCollection::writeBuildIdFile() {
 	// Losing it is self-correcting rather than dangerous: the next build finds no build id, says
 	// so and removes the cached artifacts, which costs one full rebuild. So a failure only warns
 	// and lets this build finish.
-	writeCacheFile(folder, CacheFile::BuildId, [](std::ostream& out) { out << BUILD_ID; });
+	writeCacheFile(folder, CacheFile::BuildId, BUILD_ID);
 }
 
-void artifacts::ArtifactCollection::recordOwnedEntry(char kind, std::string_view name) {
-	if (listed_names.contains(std::string(name)) || !isOwnable(folder, name)) return;
-	if (appendOwnedEntry(folder, { .kind = kind, .name = std::string(name) }))
-		listed_names.insert(std::string(name));
+bool artifacts::ArtifactCollection::recordOwnedEntry(char kind, std::string_view name) {
+	if (!isOwnable(folder, name)) return false;
+	return appendOwnedEntry(folder, { .kind = kind, .name = std::string(name) });
+}
+
+std::expected<fs::FilePath, std::string> artifacts::ArtifactCollection::prepareFileWrite(
+	base::StrID artifact_name
+) {
+	WithLock lock(*this);
+	// The artifact may have been removed since it was handed out; writing it brings it back.
+	if (!file_artifacts.contains(artifact_name)) fileArtifactNewNoLock(artifact_name, false);
+	auto& stored = *file_artifacts.atMaybe(artifact_name).value();
+	if (!stored.listed) stored.listed = recordOwnedEntry(OWNED_FILE, artifact_name.strView());
+
+	// A name such as `bin/app` puts the file in a folder of its own inside the collection. A
+	// name that leads out of the collection is written where it asks to be, into a folder that
+	// has to be there already.
+	const auto& path = stored.artifact.path;
+	if (staysInsideCollection(artifact_name.strView()) && !path.parentPath().isDirectory()) {
+		const auto created = fs::FileManager::createPhysicalFolder(path.parentPath());
+		// Another build sharing the folder may have created it meanwhile.
+		if (!created.has_value() && !path.parentPath().isDirectory())
+			return std::unexpected(created.error());
+	}
+	return tempPathFor(path);
 }
 
 ////////////////////////// NO LOCK INTERNALS //////////////////////////
@@ -397,13 +438,13 @@ fs::FilePath artifacts::ArtifactCollection::entryPath(std::string_view name) con
 }
 
 Ref<artifacts::ArtifactCollection> artifacts::ArtifactCollection::subCollectionNewNoLock(
-	base::StrID collection_name
+	base::StrID collection_name, bool listed
 ) {
 	CORE_ASSERT(
 		!sub_collections.contains(collection_name), "Sub-collection with this name already exists"
 	);
 	const auto new_path = entryPath(collection_name.strView());
-	recordOwnedEntry(OWNED_COLLECTION, collection_name.strView());
+	if (!listed) listed = recordOwnedEntry(OWNED_COLLECTION, collection_name.strView());
 	if (!new_path.exists()) {
 		// A folder that cannot be made - no permission, a read-only mount - costs this build its
 		// cache there, nothing more: whatever is written to the collection fails and is reported
@@ -413,15 +454,18 @@ Ref<artifacts::ArtifactCollection> artifacts::ArtifactCollection::subCollectionN
 			CORE_USER_LOG("Warning: cannot create the artifacts folder ", created.error(), "\n");
 	}
 	auto collection = Box<ArtifactCollection>::fromPointer(new ArtifactCollection(new_path, this));
+	collection->listed_in_parent   = listed;
 	Ref<ArtifactCollection> result = collection.refMut();
 	sub_collections.put(collection_name, std::move(collection));
 	return result;
 }
 
-artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactNewNoLock(base::StrID artifact_name
+artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactNewNoLock(
+	base::StrID artifact_name, bool listed
 ) {
 	CORE_ASSERT(!file_artifacts.contains(artifact_name), "Duplicated file artifact");
-	recordOwnedEntry(OWNED_FILE, artifact_name.strView());
+	// Recorded in the list when it is written (see `prepareFileWrite`), not here: an artifact
+	// that is never written has nothing on disk to own.
 	FileArtifact artifact{
 		.parent = this,
 		.name   = artifact_name,
@@ -429,7 +473,7 @@ artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactNewNoLock(bas
 		// on the working directory.
 		.path = entryPath(artifact_name.strView()).absolute(),
 	};
-	file_artifacts.put(artifact_name, artifact);
+	file_artifacts.put(artifact_name, StoredFile{ .artifact = artifact, .listed = listed });
 	return artifact;
 }
 
@@ -438,7 +482,7 @@ base::Optional<artifacts::FileArtifact> artifacts::ArtifactCollection::findAndMa
 ) {
 	auto maybe_artifact = file_artifacts.atMaybe(artifact_name);
 	if (!maybe_artifact.has_value()) return {};
-	FileArtifact artifact = *maybe_artifact.value();
+	FileArtifact artifact = maybe_artifact.value()->artifact;
 
 	const auto touched = fs::FileManager::touchExistingFile(artifact.path);
 	if (!touched.has_value()) {
@@ -457,7 +501,7 @@ base::Optional<artifacts::FileArtifact> artifacts::ArtifactCollection::findAndMa
 bool artifacts::ArtifactCollection::deleteFileArtifactNoLock(base::StrID artifact_name) {
 	auto maybe_artifact = file_artifacts.atMaybe(artifact_name);
 	if (!maybe_artifact.has_value()) return false;
-	const auto removed = fs::FileManager::removeEntry(maybe_artifact.value()->path);
+	const auto removed = fs::FileManager::removeEntry(maybe_artifact.value()->artifact.path);
 	if (!removed.has_value()) {
 		// Still on disk, so still ours: keep it, and the list keeps naming it.
 		CORE_USER_LOG("Warning: failed to remove artifact ", removed.error(), "\n");

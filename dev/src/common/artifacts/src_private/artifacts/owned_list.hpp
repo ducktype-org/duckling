@@ -18,14 +18,32 @@
  * The list of what a collection owns in its folder - see `ArtifactCollection::OWNED_LIST_FILE`.
  */
 namespace artifacts::detail {
-	/// An entry for a file artifact.
+	/**
+	 * @brief The kind of an entry for a file artifact.
+	 */
 	constexpr char OWNED_FILE = 'f';
-	/// An entry for a sub-collection.
+	/**
+	 * @brief The kind of an entry for a sub-collection.
+	 */
 	constexpr char OWNED_COLLECTION = 'c';
 
 	struct OwnedEntry final {
 		char        kind;
 		std::string name;
+
+		bool operator==(const OwnedEntry&) const = default;
+	};
+
+	/**
+	 * @brief The entries a list holds, each once and in order.
+	 */
+	struct OwnedList final {
+		std::vector<OwnedEntry> entries;
+		/**
+		 * @brief Whether the file holds exactly `formatOwnedList(entries)`: no entry twice, no
+		 * line that is not an entry, no line cut short.
+		 */
+		bool canonical = true;
 	};
 
 	/**
@@ -51,13 +69,16 @@ namespace artifacts::detail {
 	[[nodiscard]] bool isOwnable(const fs::FilePath& dir, std::string_view name);
 
 	/**
-	 * @brief Reads the entries of `dir`'s list.
+	 * @brief Reads the entries of `dir`'s list. An entry that leads out of the collection, a
+	 * line that is not an entry, and a last line without its newline are skipped.
 	 * @return Nothing if the list is missing or is not one we know how to read - then `dir` is
 	 * not a collection of ours.
 	 */
-	[[nodiscard]] base::Optional<std::vector<OwnedEntry>> readOwnedList(const fs::FilePath& dir);
+	[[nodiscard]] base::Optional<OwnedList> readOwnedList(const fs::FilePath& dir);
 
-	/// The whole content of a list holding `entries`.
+	/**
+	 * @brief The whole content of a list holding `entries`.
+	 */
 	[[nodiscard]] std::string formatOwnedList(const std::vector<OwnedEntry>& entries);
 
 	/**

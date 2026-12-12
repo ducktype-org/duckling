@@ -8,13 +8,16 @@
 
 #include <artifacts/artifacts.hpp>
 #include <artifacts/build_id.hpp>
+#include <artifacts/module_flags/module_flags.hpp>
 #include <artifacts/typed_data.hpp>
 #include <tester/tester.hpp>
 
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -58,6 +61,9 @@ public:
 		TESTER_ADD_TEST(staleTempFilesAreRemoved);
 		TESTER_ADD_TEST(listEntriesOutsideTheCacheAreIgnored);
 		TESTER_ADD_TEST(damagedBlobReadsAsEmpty);
+		TESTER_ADD_TEST(toolWritesThroughBeginWrite);
+		TESTER_ADD_TEST(upToDateListIsNotRewritten);
+		TESTER_ADD_TEST(entryOfAnotherKindIsLeftAlone);
 	}
 
 private:
@@ -91,10 +97,8 @@ private:
 			artifacts::setData(blob1, simple_struct);
 
 			// Create a file artifact
-			auto          file0 = collection.fileArtifactAtOrNew(f0);
-			std::ofstream file(file0.path.getPath());
-			file << "Hello!\n";
-			file.close();
+			auto file0 = collection.fileArtifactAtOrNew(f0);
+			writeArtifact(file0, "Hello!\n");
 
 			auto sub_collection = collection.subCollectionAtOrNew(s0);
 			auto sub_blob0      = sub_collection->blobArtifactAtOrNew(b0);
@@ -165,6 +169,11 @@ private:
 		out << content;
 	}
 
+	// Writes a file artifact the way the compiler does.
+	static void writeArtifact(const artifacts::FileArtifact& artifact, std::string_view content) {
+		base::valueOrPanic(artifact.write(std::as_bytes(std::span(content))), "writing an artifact");
+	}
+
 	static std::string readFile(const std::filesystem::path& path) {
 		std::ifstream     in(path, std::ios::binary);
 		std::stringstream ss;
@@ -189,11 +198,11 @@ private:
 		artifacts::ArtifactCollection collection(root);
 		auto                          blob = collection.blobArtifactAtOrNew(base::StrID("b0"));
 		artifacts::setData(blob, VALUE);
-		writeFile(collection.fileArtifactAtOrNew(base::StrID("f0")).path.getPath(), "f0");
+		writeArtifact(collection.fileArtifactAtOrNew(base::StrID("f0")), "f0");
 		auto sub      = collection.subCollectionAtOrNew(base::StrID("s0"));
 		auto sub_blob = sub->blobArtifactAtOrNew(base::StrID("b0"));
 		artifacts::setData(sub_blob, VALUE + 1);
-		writeFile(sub->fileArtifactAtOrNew(base::StrID("f1")).path.getPath(), "f1");
+		writeArtifact(sub->fileArtifactAtOrNew(base::StrID("f1")), "f1");
 		collection.flush();
 	}
 
@@ -361,11 +370,10 @@ private:
 		          .getPath();
 		{
 			artifacts::ArtifactCollection collection(root);
-			writeFile(collection.fileArtifactAtOrNew(base::StrID("f0")).path.getPath(), "f0");
-			writeFile(
+			writeArtifact(collection.fileArtifactAtOrNew(base::StrID("f0")), "f0");
+			writeArtifact(
 				collection.subCollectionAtOrNew(base::StrID("s0"))
-					->fileArtifactAtOrNew(base::StrID("f1"))
-					.path.getPath(),
+					->fileArtifactAtOrNew(base::StrID("f1")),
 				"f1"
 			);
 		}
@@ -427,7 +435,7 @@ private:
 			artifacts::ArtifactCollection collection(root);
 			const auto artifact = collection.fileArtifactAtOrNew(base::StrID(app.string()));
 			ASSERT_TRUE(artifact.path.getPath() == app);
-			writeFile(artifact.path.getPath(), "user binary");
+			writeArtifact(artifact, "user binary");
 			ASSERT_TRUE(collection.removeTemporaryFilesOlderThan(timer::Duration::fromDays(1)) == 0);
 			collection.flush();
 		}
@@ -491,9 +499,7 @@ private:
 		std::filesystem::create_directory(root);
 		{
 			artifacts::ArtifactCollection collection(root);
-			writeFile(
-				collection.fileArtifactAtOrNew(base::StrID("../app")).path.getPath(), "user binary"
-			);
+			writeArtifact(collection.fileArtifactAtOrNew(base::StrID("../app")), "user binary");
 			collection.flush();
 		}
 		ASSERT_TRUE(
@@ -585,7 +591,7 @@ private:
 		makeUnusedFor(root / "user_file", std::chrono::days(8));
 		{
 			artifacts::ArtifactCollection collection(root);
-			writeFile(collection.fileArtifactAtOrNew(base::StrID("fresh")).path.getPath(), "x");
+			writeArtifact(collection.fileArtifactAtOrNew(base::StrID("fresh")), "x");
 			ASSERT_TRUE(collection.removeFileArtifactsUnusedFor(timer::Duration::fromDays(7)) == 2);
 			ASSERT_TRUE(collection.fileArtifactAtMaybe(base::StrID("f0")).empty());
 			collection.flush();
@@ -679,8 +685,7 @@ private:
 		addUserFiles(root);
 
 		ASSERT_TRUE(
-			artifacts::ArtifactCollection::removeCache(root)
-			== artifacts::ArtifactCollection::RemoveCacheResult::Removed
+			artifacts::removeCache(root).outcome == artifacts::CacheRemoval::Outcome::Removed
 		);
 		ASSERT_TRUE(!std::filesystem::exists(root / "f0"));
 		ASSERT_TRUE(!std::filesystem::exists(root / "s0" / "f1"));
@@ -693,49 +698,56 @@ private:
 	// `duckc clean` on a folder that holds nothing of the cache's - missing, empty, or the user's
 	// own files (`-a .`) - removes nothing; a file is reported as not a folder.
 	void removeCacheWithoutCache() {
-		using Result = artifacts::ArtifactCollection::RemoveCacheResult;
+		using Result = artifacts::CacheRemoval::Outcome;
 		std::filesystem::path root
 			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 
-		ASSERT_TRUE(
-			artifacts::ArtifactCollection::removeCache(root / "missing") == Result::NothingToRemove
-		);
-		ASSERT_TRUE(artifacts::ArtifactCollection::removeCache(root) == Result::NothingToRemove);
+		ASSERT_TRUE(artifacts::removeCache(root / "missing").outcome == Result::NothingToRemove);
+		ASSERT_TRUE(artifacts::removeCache(root).outcome == Result::NothingToRemove);
 
 		writeFile(root / "main.dk", "source");
 		writeFile(root / artifacts::ArtifactCollection::BUILD_ID_FILE, "not ours without a list");
-		ASSERT_TRUE(artifacts::ArtifactCollection::removeCache(root) == Result::NothingToRemove);
+		ASSERT_TRUE(artifacts::removeCache(root).outcome == Result::NothingToRemove);
 		ASSERT_TRUE(readFile(root / "main.dk") == "source");
 		ASSERT_TRUE(std::filesystem::exists(root / artifacts::ArtifactCollection::BUILD_ID_FILE));
 
-		ASSERT_TRUE(
-			artifacts::ArtifactCollection::removeCache(root / "main.dk") == Result::NotAFolder
-		);
+		ASSERT_TRUE(artifacts::removeCache(root / "main.dk").outcome == Result::NotAFolder);
 	}
 
+	// What `duckc clean` prints, and whether it exits with an error.
 	void removeCacheIsDescribed() {
-		using artifacts::ArtifactCollection;
-		using Result = ArtifactCollection::RemoveCacheResult;
-		ASSERT_TRUE(
-			ArtifactCollection::describeRemoveCache(Result::Removed, "b")
-			== "Removed the build artifacts in \"b\"."
-		);
-		ASSERT_TRUE(
-			ArtifactCollection::describeRemoveCache(Result::NothingToRemove, ".")
-			== "Nothing to clean in \".\"."
-		);
-		ASSERT_TRUE(
-			ArtifactCollection::describeRemoveCache(Result::NotAFolder, "x.dk")
-			== "Error: \"x.dk\" is not a folder."
-		);
-		ASSERT_TRUE(ArtifactCollection::describeRemoveCache(Result::Incomplete, "b")
-		                .starts_with("Error: some artifacts in \"b\" could not be removed"));
-		ASSERT_TRUE(!ArtifactCollection::isRemoveCacheFailure(Result::Removed));
-		ASSERT_TRUE(!ArtifactCollection::isRemoveCacheFailure(Result::NothingToRemove));
-		ASSERT_TRUE(ArtifactCollection::isRemoveCacheFailure(Result::NotAFolder));
-		ASSERT_TRUE(ArtifactCollection::isRemoveCacheFailure(Result::Incomplete));
+		const std::filesystem::path root
+			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		          .getFilePath()
+		          .getPath();
+		const auto quoted
+			= [](const std::filesystem::path& path) { return "\"" + path.string() + "\""; };
+
+		auto removal = artifacts::removeCache(root);
+		ASSERT_TRUE(removal.message == "Nothing to clean in " + quoted(root) + ".");
+		ASSERT_TRUE(!removal.failed());
+
+		buildCache(root);
+		removal = artifacts::removeCache(root);
+		ASSERT_TRUE(removal.message == "Removed the build artifacts in " + quoted(root) + ".");
+		ASSERT_TRUE(!removal.failed());
+
+		writeFile(root / "x.dk", "source");
+		removal = artifacts::removeCache(root / "x.dk");
+		ASSERT_TRUE(removal.message == "Error: " + quoted(root / "x.dk") + " is not a folder.");
+		ASSERT_TRUE(removal.failed());
+
+		buildCache(root);
+		std::filesystem::remove(artcOf(root));
+		std::filesystem::create_directory(artcOf(root));
+		writeFile(artcOf(root) / "inside", "x");
+		removal = artifacts::removeCache(root);
+		ASSERT_TRUE(removal.message.starts_with(
+			"Error: some artifacts in " + quoted(root) + " could not be removed"
+		));
+		ASSERT_TRUE(removal.failed());
 	}
 
 	// Something owned that cannot be removed is reported and skipped; the rest still goes, and
@@ -752,8 +764,7 @@ private:
 		writeFile(artcOf(root) / "inside", "x");
 
 		ASSERT_TRUE(
-			artifacts::ArtifactCollection::removeCache(root)
-			== artifacts::ArtifactCollection::RemoveCacheResult::Incomplete
+			artifacts::removeCache(root).outcome == artifacts::CacheRemoval::Outcome::Incomplete
 		);
 		ASSERT_TRUE(!std::filesystem::exists(root / "f0"));
 		ASSERT_TRUE(std::filesystem::exists(root / artifacts::ArtifactCollection::OWNED_LIST_FILE));
@@ -809,8 +820,7 @@ private:
 		writeFile(root / "f0.backup.tmp", "keep me");
 
 		ASSERT_TRUE(
-			artifacts::ArtifactCollection::removeCache(root)
-			== artifacts::ArtifactCollection::RemoveCacheResult::Removed
+			artifacts::removeCache(root).outcome == artifacts::CacheRemoval::Outcome::Removed
 		);
 		ASSERT_TRUE(!std::filesystem::exists(root / "f0.Killed1234567890.tmp"));
 		ASSERT_TRUE(!std::filesystem::exists(root / "s0" / "f1.Killed4567890123.tmp"));
@@ -863,6 +873,95 @@ private:
 
 		artifacts::ArtifactCollection collection(root);
 		ASSERT_TRUE(readFile(outer / "outside") == "keep me");
+	}
+
+	// A tool (a linker, an archiver) writes the temporary file it is given; only a committed file
+	// replaces the previous one, and the temporary file is named so that the cleanup finds it.
+	void toolWritesThroughBeginWrite() {
+		std::filesystem::path root
+			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		          .getFilePath()
+		          .getPath();
+		artifacts::ArtifactCollection collection(root);
+		const auto                    app = collection.fileArtifactAtOrNew(base::StrID("app"));
+		writeArtifact(app, "previous");
+
+		{
+			auto       output    = base::valueOrPanic(app.beginWrite());
+			const auto temp_name = output.tempPath().fileName();
+			ASSERT_TRUE(temp_name.starts_with("app.") && temp_name.ends_with(".tmp"));
+			const auto random = std::string_view(temp_name).substr(4, temp_name.size() - 8);
+			ASSERT_TRUE(random.size() == artifacts::TEMP_FILE_RANDOM_LENGTH);
+			ASSERT_TRUE(std::ranges::all_of(random, [](char c) {
+				return std::isalnum(static_cast<unsigned char>(c)) != 0;
+			}));
+			writeFile(output.tempPath().getPath(), "half");
+			// The tool failed: no commit.
+		}
+		ASSERT_TRUE(readFile(root / "app") == "previous");
+
+		{
+			auto output = base::valueOrPanic(app.beginWrite());
+			writeFile(output.tempPath().getPath(), "linked");
+			base::valueOrPanic(std::move(output).commit(), "committing the output");
+		}
+		ASSERT_TRUE(readFile(root / "app") == "linked");
+		// Only app and the list are there - no temporary file.
+		ASSERT_TRUE(std::distance(std::filesystem::directory_iterator(root), {}) == 2);
+	}
+
+	// Entries are appended as they are written, so a flush that has nothing to drop leaves the
+	// list as it is: no rewrite, and so no chance of losing an entry another build appends.
+	void upToDateListIsNotRewritten() {
+		std::filesystem::path root
+			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		          .getFilePath()
+		          .getPath();
+		buildCache(root);
+		const auto list   = root / artifacts::ArtifactCollection::OWNED_LIST_FILE;
+		const auto before = readFile(list);
+		// A rewrite replaces the file, so a mark only the old file holds shows whether it was.
+		std::filesystem::permissions(
+			list, std::filesystem::perms::others_exec, std::filesystem::perm_options::add
+		);
+		{
+			artifacts::ArtifactCollection collection(root);
+			ASSERT_TRUE(collection.fileArtifactAtMaybe(base::StrID("f0")).has_value());
+			collection.flush();
+		}
+		ASSERT_TRUE(readFile(list) == before);
+		// An up-to-date list is not rewritten.
+		ASSERT_TRUE(
+			(std::filesystem::status(list).permissions() & std::filesystem::perms::others_exec)
+			!= std::filesystem::perms::none
+		);
+
+		// A list that names a file that is gone is rewritten without it.
+		{
+			artifacts::ArtifactCollection collection(root);
+			std::filesystem::remove(root / "f0");
+			collection.flush();
+		}
+		ASSERT_TRUE(readFile(list).find("f0") == std::string::npos);
+	}
+
+	// The cleanup removes only what is what the list says it is: a file recorded as an artifact
+	// that is a folder now, or a folder recorded as a sub-collection that is a file now, stays.
+	void entryOfAnotherKindIsLeftAlone() {
+		std::filesystem::path root
+			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		          .getFilePath()
+		          .getPath();
+		buildCache(root);
+		std::filesystem::remove(root / "f0");
+		std::filesystem::create_directory(root / "f0");
+		writeFile(root / "f0" / "inside", "keep me");
+		std::filesystem::remove_all(root / "s0");
+		writeFile(root / "s0", "keep me");
+
+		std::ignore = artifacts::removeCache(root);
+		ASSERT_TRUE(readFile(root / "f0" / "inside") == "keep me");
+		ASSERT_TRUE(readFile(root / "s0") == "keep me");
 	}
 };
 

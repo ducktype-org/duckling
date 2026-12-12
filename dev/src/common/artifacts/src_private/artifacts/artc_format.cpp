@@ -10,19 +10,22 @@
 
 #include <charconv>
 #include <limits>
+#include <sstream>
 
 namespace artifacts::detail {
 	namespace {
 		constexpr char ARTC_DELIM = ';';
 
-		/// Reads a `.artc` body front to back; every read fails rather than overruns.
+		// Reads a `.artc` body front to back; every read fails rather than overruns. The numbers
+		// are decimal text, so the bytes are read as characters.
 		class ArtcReader final {
 			std::string_view rest;
 
 		public:
-			explicit ArtcReader(std::string_view content): rest(content) {}
+			explicit ArtcReader(std::span<const byte> content):
+				  rest(reinterpret_cast<const char*>(content.data()), content.size()) {}
 
-			/// Reads one `ARTC_DELIM`-terminated decimal field that fits in `u32`.
+			// Reads one `ARTC_DELIM`-terminated decimal field that fits in `u32`.
 			base::Optional<u32> number() {
 				const auto delim = rest.find(ARTC_DELIM);
 				if (delim == std::string_view::npos) return {};
@@ -39,7 +42,7 @@ namespace artifacts::detail {
 				return static_cast<u32>(value);
 			}
 
-			/// Reads `size` bytes, if that many are left.
+			// Reads `size` bytes, if that many are left.
 			base::Optional<std::string_view> bytes(u32 size) {
 				if (size > rest.size()) return {};
 				const auto result = rest.substr(0, size);
@@ -49,7 +52,7 @@ namespace artifacts::detail {
 		};
 	}
 
-	base::Optional<std::vector<StoredBlob>> parseArtc(std::string_view content) {
+	base::Optional<std::vector<StoredBlob>> parseArtc(std::span<const byte> content) {
 		ArtcReader reader(content);
 		const auto count = reader.number();
 		if (!count.has_value()) return {};
@@ -72,9 +75,8 @@ namespace artifacts::detail {
 		return blobs;
 	}
 
-	void writeArtc(
-		std::ostream& out, const std::vector<std::pair<std::string_view, base::RawView>>& blobs
-	) {
+	std::string formatArtc(const std::vector<std::pair<std::string_view, base::RawView>>& blobs) {
+		std::ostringstream out;
 		out << blobs.size() << ARTC_DELIM;
 		for (const auto& [name, data]: blobs) {
 			out << name.size() << ARTC_DELIM << name;
@@ -83,5 +85,6 @@ namespace artifacts::detail {
 				reinterpret_cast<const char*>(data.getBegin()), base::safeIntConv<i64>(data.size())
 			);
 		}
+		return std::move(out).str();
 	}
 }

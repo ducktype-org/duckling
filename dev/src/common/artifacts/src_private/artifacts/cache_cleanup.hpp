@@ -9,7 +9,6 @@
 #include <filesystem/file_path.hpp>
 
 #include <string>
-#include <vector>
 
 namespace artifacts::detail {
 	/**
@@ -19,22 +18,13 @@ namespace artifacts::detail {
 	bool removeOrWarn(const fs::FilePath& path);
 
 	/**
-	 * @brief Finds the temporary files a killed write left of the files `names` in `dir`.
-	 *
-	 * Every file the cache writes - an artifact or one of its own - is written to
-	 * `<name>.<random>.tmp` next to it and renamed into place (see
-	 * `fs::FileManager::produceFileAtomically`), so such a file belongs to whoever owns `<name>`.
-	 *
-	 * @param names Paths relative to `dir`; a name like `bin/app` is looked for in `dir/bin`.
-	 */
-	[[nodiscard]] std::vector<fs::FilePath> findTempFiles(
-		const fs::FilePath& dir, const std::vector<std::string>& names
-	);
-
-	/**
 	 * @brief Removes what the cache owns in `dir`, and nothing else: the entries its owned list
 	 * names (descending into owned sub-collections), then the cache's own files and whatever
-	 * temporary files a killed write left of them.
+	 * temporary files a killed write left of them (see `findTempFiles`): such a file belongs to
+	 * whoever owns the file it was written for.
+	 *
+	 * Only what is certainly the cache's is removed: an entry that turns out to be something
+	 * else than it was recorded as, or that cannot be checked, is left alone.
 	 *
 	 * @return False if something owned could not be removed. The list is then kept, so the
 	 * next cleanup still knows about it.

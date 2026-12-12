@@ -4,6 +4,7 @@ add_library(Artifacts
 	src_private/artifacts/cache_cleanup.cpp
 	src_private/artifacts/cache_files.cpp
 	src_private/artifacts/owned_list.cpp
+	src_private/artifacts/temp_files.cpp
 )
 
 set(ARTIFACTS_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/gen)

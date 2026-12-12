@@ -9,7 +9,7 @@
 #include <base/collections/optional.hpp>
 #include <base/misc/raw_view.hpp>
 
-#include <ostream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -35,10 +35,12 @@ namespace artifacts::detail {
 	 *
 	 * @return All the blobs, or nothing if `content` is not a whole, well-formed `.artc`.
 	 */
-	[[nodiscard]] base::Optional<std::vector<StoredBlob>> parseArtc(std::string_view content);
+	[[nodiscard]] base::Optional<std::vector<StoredBlob>> parseArtc(std::span<const byte> content);
 
-	/// Encodes `blobs`, given as name and data, as a `.artc`.
-	void writeArtc(
-		std::ostream& out, const std::vector<std::pair<std::string_view, base::RawView>>& blobs
+	/**
+	 * @brief Encodes `blobs`, given as name and data, as a `.artc`.
+	 */
+	[[nodiscard]] std::string formatArtc(
+		const std::vector<std::pair<std::string_view, base::RawView>>& blobs
 	);
 }

@@ -15,7 +15,7 @@
 
 namespace artifacts::detail {
 	namespace {
-		/// The first line of every list: says what the file is and its format version.
+		// The first line of every list: says what the file is and its format version.
 		constexpr std::string_view OWNED_LIST_HEADER = "duckling-artifacts 1";
 
 		std::string ownedListLine(const OwnedEntry& entry) {
@@ -46,12 +46,13 @@ namespace artifacts::detail {
 		return false;
 	}
 
-	base::Optional<std::vector<OwnedEntry>> readOwnedList(const fs::FilePath& dir) {
+	base::Optional<OwnedList> readOwnedList(const fs::FilePath& dir) {
 		const auto file = fs::File::open(cacheFilePath(dir, CacheFile::OwnedList));
 		if (!file.has_value()) return {};
 		const auto content = file->getContent();
 		if (!content.has_value()) return {};
-		std::string_view rest = content->view().stringView();
+		const std::string_view whole = content->view().stringView();
+		std::string_view       rest  = whole;
 
 		const auto header_end = rest.find('\n');
 		if (rest.substr(0, header_end) != OWNED_LIST_HEADER) return {};
@@ -71,7 +72,8 @@ namespace artifacts::detail {
 			if (!staysInsideCollection(name) || !seen.insert(name).second) continue;
 			entries.push_back({ .kind = line[0], .name = std::move(name) });
 		}
-		return entries;
+		const bool canonical = whole == formatOwnedList(entries);
+		return OwnedList{ .entries = std::move(entries), .canonical = canonical };
 	}
 
 	std::string formatOwnedList(const std::vector<OwnedEntry>& entries) {

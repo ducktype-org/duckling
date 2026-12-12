@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <base/types/ints.hpp>
+
 namespace artifacts {
 	/**
 	 * @brief If true, the root ArtifactCollection validates the stored build id
@@ -15,4 +17,14 @@ namespace artifacts {
 	 * compiler builds.
 	 */
 	constexpr bool CHECK_BUILD_ID = true;
+
+	/**
+	 * @brief Length of the random part in the name of a temporary file the cache writes,
+	 * `<name>.<random>.tmp` (see `FileArtifact::write`).
+	 *
+	 * The cleanup recognises a temporary file a killed build left by this exact length, so a
+	 * user's `app.backup.tmp` next to an `app` is not taken for one. Changing it makes the
+	 * cleanup miss the temporary files left by builds of the compiler before the change.
+	 */
+	constexpr usize TEMP_FILE_RANDOM_LENGTH = 16;
 }

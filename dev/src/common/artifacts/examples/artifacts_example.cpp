@@ -10,6 +10,8 @@
 
 #include <cassert>
 #include <fstream>
+#include <span>
+#include <string_view>
 
 constexpr int VALUE = 42;
 
@@ -42,11 +44,11 @@ int main() {
 		auto blob1 = collection.blobArtifactAtOrNew(b1);
 		artifacts::setData(blob1, simple_struct);
 
-		// Create a file artifact
-		auto          file0 = collection.fileArtifactAtOrNew(f0);
-		std::ofstream file(file0.path.getPath());
-		file << "Hello!\n";
-		file.close();
+		// Create a file artifact. Its file is written through the artifact, which makes the
+		// write atomic and records the file as the cache's.
+		auto                       file0   = collection.fileArtifactAtOrNew(f0);
+		constexpr std::string_view CONTENT = "Hello!\n";
+		base::valueOrPanic(file0.write(std::as_bytes(std::span(CONTENT))), "writing f0");
 
 		auto sub_collection = collection.subCollectionAtOrNew(s0);
 		auto sub_blob0      = sub_collection->blobArtifactAtOrNew(b0);

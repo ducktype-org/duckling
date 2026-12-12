@@ -15,13 +15,14 @@
 #include <base/pointers/box.hpp>
 #include <base/types/ok_bad.hpp>
 
+#include <filesystem/atomic_file.hpp>
 #include <filesystem/file.hpp>
 #include <string_id/string_id.hpp>
 
+#include <expected>
 #include <span>
 #include <string>
 #include <type_traits>
-#include <unordered_set>
 #include <vector>
 
 namespace artifacts {
@@ -54,10 +55,35 @@ namespace artifacts {
 		const base::StrID             name;
 
 		/**
-		 * @brief Where this artifact's file is. The file exists once someone has written it;
-		 * a new artifact is only a place in the cache.
+		 * @brief Where this artifact's file is: for reading it, or for handing it to a tool that
+		 * reads it. The file exists once it has been written; a new artifact is only a place in
+		 * the cache. The file is written only through `write` or `beginWrite`.
 		 */
 		const fs::FilePath path;
+
+		/**
+		 * @brief Writes `content` as this artifact's file.
+		 *
+		 * The write is atomic (see `fs::AtomicFile`): another build sharing the folder never
+		 * reads a part of the file, and a failed write keeps the previous one. The artifact is
+		 * recorded as the cache's before anything is created on disk, so that a build killed
+		 * midway leaves nothing the cleanup does not know about.
+		 *
+		 * @return Nothing on success, or a message describing why the file could not be written.
+		 */
+		[[nodiscard]]
+		std::expected<void, std::string> write(std::span<const byte> content) const;
+
+		/**
+		 * @brief Starts writing this artifact's file by a tool that creates the file itself, such
+		 * as a linker: the tool writes `tempPath()` of the result, and its `commit` puts the
+		 * file in place. Gives the same guarantees as `write`.
+		 *
+		 * @return The file to write, or a message describing why it cannot be written (e.g. its
+		 * folder cannot be created).
+		 */
+		[[nodiscard]]
+		std::expected<fs::AtomicFile, std::string> beginWrite() const;
 	};
 
 	/**
@@ -144,39 +170,6 @@ namespace artifacts {
 		 */
 		void flush();
 
-		/// What `removeCache` did.
-		enum class RemoveCacheResult {
-			/// Everything the cache owned is gone.
-			Removed,
-			/// `root` is missing, or holds nothing of the cache's (no `OWNED_LIST_FILE`).
-			NothingToRemove,
-			/// `root` is not a folder.
-			NotAFolder,
-			/// Something owned could not be removed; that was reported to the user, and the
-			/// rest was removed anyway.
-			Incomplete,
-		};
-
-		/**
-		 * @brief Removes the whole cache at `root`: every artifact and sub-collection it owns
-		 * (see `OWNED_LIST_FILE`), and its own bookkeeping files. Nothing else in `root` is
-		 * touched, so pointing it at a folder of the user's own files is safe. Meant for an
-		 * explicit request such as `duckc clean`; a build using `root` at the same time loses
-		 * its cache and can fail.
-		 */
-		static RemoveCacheResult removeCache(const fs::FilePath& root);
-
-		/**
-		 * @brief The sentence `duckc clean` prints for a `removeCache` result.
-		 * @param root The folder as the user gave it.
-		 */
-		[[nodiscard]]
-		static std::string describeRemoveCache(RemoveCacheResult result, std::string_view root);
-
-		/// Whether a `removeCache` result is a failure, i.e. `duckc clean` exits with an error.
-		[[nodiscard]]
-		static bool isRemoveCacheFailure(RemoveCacheResult result);
-
 		/**
 		 * @brief Removes the file artifacts of this collection and of its sub-collections that
 		 * have not been written or looked up (see `fileArtifactAtMaybe`) for `max_age`.
@@ -249,7 +242,10 @@ namespace artifacts {
 
 		/////////////////////////// BLOB ARTIFACTS /////////////////////////
 
-		/// Returns the blob artifact `artifact_name`, or a new, empty one if it is not there.
+		/**
+		 * @brief Returns the blob artifact `artifact_name`, or a new, empty one if it is not
+		 * there.
+		 */
 		BlobArtifact blobArtifactAtOrNew(base::StrID artifact_name);
 
 		base::Optional<BlobArtifact> blobArtifactAtMaybe(base::StrID artifact_name) const;
@@ -257,8 +253,18 @@ namespace artifacts {
 		/////////////////////////// PRIVATE /////////////////////////
 
 	private:
-		// A blob's data is set and read through the blob itself.
+		// A blob's data is set and read through the blob itself, and a file is written through
+		// the file artifact.
 		friend struct BlobArtifact;
+		friend struct FileArtifact;
+
+		/**
+		 * @brief Gets the file artifact `artifact_name` ready to be written: records it in
+		 * `OWNED_LIST_FILE` and creates its folder, if either is missing.
+		 * @return The temporary path to write the file through, or a message describing why
+		 * its folder cannot be created.
+		 */
+		std::expected<fs::FilePath, std::string> prepareFileWrite(base::StrID artifact_name);
 
 		void setBlobData(const BlobArtifact& blob, const byte* ptr, usize n_bytes);
 
@@ -269,9 +275,17 @@ namespace artifacts {
 
 		void flushNoLock();
 
-		Ref<ArtifactCollection> subCollectionNewNoLock(base::StrID collection_name);
+		/**
+		 * @param listed Whether the parent's `OWNED_LIST_FILE` names it already, i.e. whether
+		 * it is loaded from there.
+		 */
+		Ref<ArtifactCollection> subCollectionNewNoLock(base::StrID collection_name, bool listed);
 
-		FileArtifact fileArtifactNewNoLock(base::StrID artifact_name);
+		/**
+		 * @param listed Whether `OWNED_LIST_FILE` names it already, i.e. whether it is loaded
+		 * from there.
+		 */
+		FileArtifact fileArtifactNewNoLock(base::StrID artifact_name, bool listed);
 
 		/**
 		 * @brief Finds the file artifact `artifact_name` and marks it as used: sets its file's
@@ -315,7 +329,19 @@ namespace artifacts {
 		 * @note Accessed by \ref getRootCollection and \ref setRootCollection
 		 * @{
 		 */
-		base::HashMap<base::StrID, FileArtifact> file_artifacts;
+		/**
+		 * @brief A file artifact, and whether this directory's `OWNED_LIST_FILE` names it.
+		 */
+		struct StoredFile final {
+			FileArtifact artifact;
+			/**
+			 * @brief Set once the artifact is recorded in `OWNED_LIST_FILE`, so that it is
+			 * appended there once, not on every write.
+			 */
+			bool listed = false;
+		};
+
+		base::HashMap<base::StrID, StoredFile>   file_artifacts;
 		base::HashMap<base::StrID, BlobArtifact> blob_artifacts;
 		base::HashMap<base::StrID, Box<Bytes>>   blob_data;
 
@@ -328,13 +354,13 @@ namespace artifacts {
 		 * @}
 		 */
 
-		/**
-		 * @brief Names already recorded in this directory's `OWNED_LIST_FILE`, so that an entry
-		 * is appended to it only once.
-		 */
-		std::unordered_set<std::string> listed_names;
-
 		const base::Optional<Ref<ArtifactCollection>> parent;
+
+		/**
+		 * @brief Whether the parent's `OWNED_LIST_FILE` names this collection, so that it is
+		 * appended there once. Always false for the root, which no list names.
+		 */
+		bool listed_in_parent = false;
 
 
 		/**
@@ -351,38 +377,43 @@ namespace artifacts {
 		void flushDown();
 
 		/**
-		 * @brief Writes this collection's blob cache to its `.artc` file with
-		 * `fs::FileManager::writeFileAtomically`; a failure is reported, not fatal.
+		 * @brief Writes this collection's blob cache to its `.artc` file, atomically; a failure
+		 * is reported, not fatal.
 		 *
-		 * That matters more than it looks: a torn `.artc` sitting next to a *matching*
-		 * `.build_id` is not cleared by the build-id check, so it used to break every later build
-		 * in that directory until someone deleted the folder by hand.
+		 * The atomic write matters more than it looks: a torn `.artc` next to a *matching*
+		 * `.build_id` is not cleared by the build-id check, so every later build in that
+		 * directory would find it torn and drop the whole cache.
 		 */
 		void writeArtcFile() const;
 
 		/**
-		 * @brief Rewrites this collection's `OWNED_LIST_FILE`, atomically, so that it names
-		 * exactly the owned entries that are still on disk.
+		 * @brief Brings this collection's `OWNED_LIST_FILE` in line with what is on disk: it has
+		 * to name every owned entry that is still there, and should name nothing else.
 		 *
-		 * Entries whose file is gone (e.g. through `deleteFileArtifact`, or never written) are
-		 * dropped, so the list does not grow without bound - unless a killed write left the
-		 * file's temporary file, which the entry has to keep owning. Entries other processes
-		 * appended are kept, unless one is appended between this rewrite's read and its rename. Its
-		 * owner restores it on its own flush; only if that process is killed first does the entry
-		 * stay lost. Its file is then left on disk unowned: never removed by mistake, and recorded
-		 * again the next time it is created.
+		 * Entries are appended when they are written, so usually the list is right already and
+		 * is left as it is. Entries it misses - e.g. because an append failed - are appended.
+		 * Only a list that names entries whose file is gone (e.g. through `deleteFileArtifact`)
+		 * or names one twice is rewritten, atomically, so that it does not grow without bound.
+		 * An entry stays while a killed write's temporary file is left of its file: the entry
+		 * owns that file too.
+		 *
+		 * An entry another process appends between a rewrite's read and its rename is lost.
+		 * That process restores it on its own flush; if it is killed first, the file is left
+		 * on disk unowned: never removed by mistake, and recorded again when it is next written.
 		 */
-		void writeOwnedList();
+		void updateOwnedList();
 
 		/**
-		 * @brief Records `name` in `OWNED_LIST_FILE`, unless it is already there.
+		 * @brief Appends `name` to `OWNED_LIST_FILE`.
 		 *
 		 * Called before the entry is created on disk, so that even a build killed right after
-		 * leaves nothing behind that the next cleanup would not know about.
+		 * leaves nothing behind that the next cleanup would not know about. An entry that leads
+		 * out of the collection is not ownable and is not recorded.
 		 *
 		 * @param kind `'f'` for a file artifact, `'c'` for a sub-collection.
+		 * @return True if the list names `name` now.
 		 */
-		void recordOwnedEntry(char kind, std::string_view name);
+		bool recordOwnedEntry(char kind, std::string_view name);
 
 		/**
 		 * @brief Construct a new ArtifactCollection and sets the parent variable.
@@ -398,23 +429,22 @@ namespace artifacts {
 		void validateOrWipeBuildId();
 
 		/**
-		 * @brief Removes what the cache owns in `folder` - the entries `OWNED_LIST_FILE` names,
-		 * recursively, and the cache's own bookkeeping files - and forgets it in memory, so the
-		 * build carries on from an empty cache. Files the list does not name are left alone.
+		 * @brief Removes from disk what the cache owns in `folder` - the same as `removeCache` -
+		 * and empties this collection in memory, so the build carries on from an empty cache.
 		 *
-		 * Entries it fails to remove are reported as warnings and skipped - a cache that cannot
-		 * be cleared is not worth aborting over.
+		 * Entries it fails to remove are reported as warnings and skipped: a cache that cannot
+		 * be cleared is not worth stopping the build for.
 		 */
-		void discardOwnedContents();
+		void removeOwnedFilesAndReset();
 
 		/**
-		 * @brief Gives up on the cache in `folder`: tells the user why and discards it with
-		 * `discardOwnedContents`.
+		 * @brief Gives up on the cache in `folder`: tells the user why and removes it with
+		 * `removeOwnedFilesAndReset`.
 		 *
 		 * @param what_is_wrong Fills in "The artifacts cache at '<path>' <what_is_wrong>.", e.g.
 		 * "is corrupted".
 		 */
-		void discardUnusableCache(std::string_view what_is_wrong);
+		void resetUnusableCache(std::string_view what_is_wrong);
 
 		/**
 		 * @brief Writes the current `artifacts::BUILD_ID` to `<folder>/.build_id`.
@@ -429,7 +459,52 @@ namespace artifacts {
 		 */
 		void loadData();
 
-		/// Where the entry `name` of this collection is.
+		/**
+		 * @brief The path of the entry `name`: inside this collection's folder for a relative
+		 * name. An absolute name, e.g. from `--output-file-name /abs/app`, is its own path.
+		 */
 		[[nodiscard]] fs::FilePath entryPath(std::string_view name) const;
 	};
+
+	/**
+	 * @brief What `removeCache` did.
+	 */
+	struct CacheRemoval final {
+		enum class Outcome {
+			/** @brief Everything the cache owned is gone. */
+			Removed,
+			/** @brief The folder is missing, or holds nothing of the cache's (no list). */
+			NothingToRemove,
+			/** @brief The path is not a folder. */
+			NotAFolder,
+			/**
+			 * @brief Something owned could not be removed; that was reported to the user, and
+			 * the rest was removed anyway.
+			 */
+			Incomplete,
+		};
+
+		Outcome outcome;
+
+		/**
+		 * @brief The sentence for the user, e.g. what `duckc clean` prints.
+		 */
+		std::string message;
+
+		/**
+		 * @brief Whether the cache could not be removed, e.g. `duckc clean` exits with an error.
+		 */
+		[[nodiscard]] bool failed() const {
+			return outcome == Outcome::NotAFolder || outcome == Outcome::Incomplete;
+		}
+	};
+
+	/**
+	 * @brief Removes the whole cache at `root`: every artifact and sub-collection it owns (see
+	 * `ArtifactCollection::OWNED_LIST_FILE`), and its own bookkeeping files. Nothing else in
+	 * `root` is touched, so pointing it at a folder of the user's own files is safe. Meant for an
+	 * explicit request such as `duckc clean`; a build using `root` at the same time loses its
+	 * cache and can fail.
+	 */
+	[[nodiscard]] CacheRemoval removeCache(const fs::FilePath& root);
 }

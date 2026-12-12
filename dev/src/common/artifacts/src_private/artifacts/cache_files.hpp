@@ -8,8 +8,6 @@
 
 #include <filesystem/file_path.hpp>
 
-#include <functional>
-#include <ostream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,24 +22,27 @@ namespace artifacts::detail {
 	 */
 	enum class CacheFile { Artc, OwnedList, BuildId, COUNT };
 
-	/// Where `file` lives for the collection kept in `dir`.
+	/**
+	 * @brief Where `file` lives for the collection kept in `dir`.
+	 */
 	[[nodiscard]] fs::FilePath cacheFilePath(const fs::FilePath& dir, CacheFile file);
 
-	/// Names of all the cache's own files (see `CacheFile`) in `dir`.
+	/**
+	 * @brief Names of all the cache's own files (see `CacheFile`) in `dir`.
+	 */
 	[[nodiscard]] std::vector<std::string> cacheFileNames(const fs::FilePath& dir);
 
 	/**
 	 * @brief Tells the user that the artifacts cache could not be saved, and why.
 	 *
 	 * Losing the cache costs the next build its incremental speed-up, nothing more: the artifacts
-	 * this build produced are already on disk. So the user is told and the build is allowed to
-	 * finish - but told loudly, because silence here used to be how a full disk turned into a
-	 * mysteriously slow or broken project.
+	 * this build produced are already on disk. So the build is allowed to finish, but the user is
+	 * told, so that a full disk does not show up only as a mysteriously slow next build.
 	 */
 	void reportCacheWriteFailure(std::string_view reason);
 
-	/// Writes one of the cache's own files atomically; a failure is reported, not fatal.
-	void writeCacheFile(
-		const fs::FilePath& dir, CacheFile file, const std::function<void(std::ostream&)>& write
-	);
+	/**
+	 * @brief Writes one of the cache's own files atomically; a failure is reported, not fatal.
+	 */
+	void writeCacheFile(const fs::FilePath& dir, CacheFile file, std::string_view content);
 }
