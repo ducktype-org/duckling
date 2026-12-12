@@ -1,0 +1,31 @@
+# Programs in the style of competitive programming tasks: a single module with a `main`, using
+# `std`, `core` and `exp`. Each one used to fail to compile, crash the compiler or misbehave.
+
+Tests:
+  cp_expressions: # `..` binds looser than `+` and `-`
+    Cases:
+      all:
+        Output:
+          String: "106\n"
+        ExitCode: 0
+
+  cp_signed_shift: # The DVM has no arithmetic shift yet, so only LLVM is checked.
+    Cases:
+      llvm:
+        Output:
+          String: "-5\n-1\n-5\n15\n"
+        ExitCode: 0
+
+  cp_panic_flush: # The output printed before a panic is not lost, the message goes to stderr.
+    NoParallel: true
+    Cases:
+      llvm:
+        # Exits with the program's exit code, but only when the message is on stderr.
+        Run: "@{compiled_to_llvm} 2> @{case_build}/stderr.txt; code=$?;
+          grep -q 'Program panicked!' @{case_build}/stderr.txt && exit $code"
+        Output:
+          String: "before\n"
+        ExitCode: 134
+
+SubDirs:
+  - compile_errors

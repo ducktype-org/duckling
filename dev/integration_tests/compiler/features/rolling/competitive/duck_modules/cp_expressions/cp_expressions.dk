@@ -1,0 +1,9 @@
+fun main() -> i64 = {
+	# `..` binds looser than `+` and `-`.
+	let n = 3i64;
+	var sum = 0i64;
+	for (i in 0 .. n + 1) sum += i; # 0, 1, 2, 3
+	for (i in 1 .. n - 1) sum += 100; # 1
+	print(sum); # 106
+	return 0;
+}

@@ -208,6 +208,16 @@ namespace compiler::helios {
 				    .path       = { "optional" },
 				    .namespaces = { "optional_primitives" },
 				    .element    = "reset" } },
+				{ LanguagePrimitive::List,
+				  { .package_id = "core",
+				    .path       = { "containers" },
+				    .namespaces = {},
+				    .element    = "List" } },
+				{ LanguagePrimitive::TemporaryRange,
+				  { .package_id = "core",
+				    .path       = { "containers" },
+				    .namespaces = {},
+				    .element    = "TemporaryRange" } },
 			};
 			return paths;
 		}

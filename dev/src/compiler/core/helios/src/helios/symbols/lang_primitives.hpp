@@ -59,8 +59,11 @@ MAKE_STRINGIFYABLE_ENUM(compiler::helios, u32, LanguagePrimitive,
 	OptionalValueOr,
 	OptionalNonEmpty,
 	OptionalIsEmpty,
-	OptionalReset
-	// List
+	OptionalReset,
+
+	// Containers used by the `for` desugaring
+	List,
+	TemporaryRange
 	// PanicOutOfBounds
 )
 
