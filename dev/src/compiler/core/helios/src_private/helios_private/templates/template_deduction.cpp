@@ -467,6 +467,11 @@ namespace compiler::helios::templates {
 						);
 					}
 					variant_case(ctv::CompileTimeValue::TypeTuple, param_tuple) {
+						// A class template can take a tuple of types as its argument:
+						//   template(T: (type, type))
+						//   class Box { v1: T._1; v2: T._2; };
+						// so a parameter `Box[(T, U)]` given `Box[(i64, i32)]` is matched element
+						// by element, deducing T = i64 and U = i32.
 						const auto arg_tuple = arg.get<ctv::CompileTimeValue::TypeTuple>();
 						if (not arg_tuple.has_value()
 						    or param_tuple.getElements().size() != arg_tuple->getElements().size())
