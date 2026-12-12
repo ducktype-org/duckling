@@ -16,7 +16,7 @@ publish = false
 [workspace.dependencies]
 clap = { version = "4.6.10", features = ["cargo"] }
 console = { version = "0.16.8", default-features = false, features = ["std"] }
-curl = "0.4.51"
+curl = { version = "0.4.51", features = ["http2"] }
 git2 = { version = "0.21.0", features = ["cred", "https", "ssh"] }
 itertools = "0.15.0"
 jiff = { version = "1.1.1", features = ["serde"] }
@@ -34,7 +34,7 @@ scip-sys = { version = "0.1.28", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
 serde-untagged = "0.1.9"
 serde_yaml_ng = "0.10.0"
-sha2 = "0.11.3"
+sha2 = { version = "0.11.3", default-features = false, features = ["alloc"] }
 tempfile = "3.27.0"
 tracing = "0.1.44"
 url = { version = "2.5.9", features = ["serde"] }
