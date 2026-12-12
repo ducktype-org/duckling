@@ -13,7 +13,7 @@ duck_core = { workspace = true }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 futures = "0.3.34"
 git2 = { workspace = true }
-hmac = "0.12.0"
+hmac = "0.13.0"
 http = "1.6.0"
 itertools = { workspace = true }
 libc = { workspace = true }
@@ -26,7 +26,7 @@ serde-untagged = { workspace = true }
 serde_ignored = "0.1.14"
 serde_json = "1.0.157"
 serde_yaml_ng = { workspace = true }
-sha1 = "0.10.0"
+sha1 = "0.11.0"
 sha2 = { workspace = true }
 tar = { version = "0.4.46", default-features = false }
 tempfile = { workspace = true }
