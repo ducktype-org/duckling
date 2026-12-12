@@ -36,7 +36,7 @@ url = { workspace = true }
 yaml-edit = { version = "0.3.2" }
 
 [dev-dependencies]
-httpmock = { workspace = true }
+httpmock = { version = "0.8.3", default-features = false }
 
 [features]
 # Hack around https://github.com/scipopt/scip-sys/issues/39
