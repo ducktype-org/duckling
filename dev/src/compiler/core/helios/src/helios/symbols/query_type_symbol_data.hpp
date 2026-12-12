@@ -22,6 +22,20 @@ namespace compiler::helios {
 		bool                                  is_static;
 	};
 
+	using QueryClassMemberSpecifiers_Result = query::QResult<ClassMemberSpecifiersResult>;
+
+	/**
+	 * @brief Query the visibility and `global` specifiers of a class member. Fails after logging
+	 * an error for every repeated specifier (`public public`, `public private`, `global global`).
+	 *
+	 * \query_thread_safe_if_cache
+	 */
+	DECLARE_QUERY(QueryClassMemberSpecifiers, SymID, CRef<QueryClassMemberSpecifiers_Result>, ({}))
+
+	/**
+	 * @brief Specifiers of a class member, see `QueryClassMemberSpecifiers`. Fails the calling
+	 * query when the member repeats a specifier; the error is logged only once.
+	 */
 	ClassMemberSpecifiersResult getClassMemberSpecifiers(query::Context& ctx, SymID sym);
 
 	/**

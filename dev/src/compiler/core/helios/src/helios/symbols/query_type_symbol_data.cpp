@@ -39,41 +39,59 @@ namespace compiler::helios {
 			  MessageWithCodeFragmentAndCause(source_position) {}
 	};
 
-	ClassMemberSpecifiersResult getClassMemberSpecifiers(query::Context& ctx, SymID sym) {
-		auto                                  specifiers = ctx.query<QuerySpecifiersOfSymbol>(sym);
-		base::Optional<tsh::MemberVisibility> visibility_opt{};
-		bool                                  is_static = false;
+	struct IMPLEMENT_QUERY(QueryClassMemberSpecifiers, QueryClassMemberSpecifiers_Result) {
+		static auto provide(Context& ctx, QKey sym) -> PResult {
+			auto specifiers = ctx.query<QuerySpecifiersOfSymbol>(sym);
+			base::Optional<tsh::MemberVisibility> visibility_opt{};
+			bool                                  is_static                = false;
+			bool                                  has_duplicated_specifier = false;
 
-		auto is_visiblity_keyword = [](lang_def::Keyword keyword) {
-			return keyword == lang_def::Keyword::Private || keyword == lang_def::Keyword::Public
-			    || keyword == lang_def::Keyword::Protected;
-		};
-		auto is_global_keyword
-			= [](lang_def::Keyword keyword) { return keyword == lang_def::Keyword::Global; };
+			auto is_visiblity_keyword = [](lang_def::Keyword keyword) {
+				return keyword == lang_def::Keyword::Private || keyword == lang_def::Keyword::Public
+				    || keyword == lang_def::Keyword::Protected;
+			};
+			auto is_global_keyword
+				= [](lang_def::Keyword keyword) { return keyword == lang_def::Keyword::Global; };
 
-		for (auto specifier_locked: *specifiers) {
-			auto specifier = specifier_locked.unlock(ctx);
-			auto keyword   = specifier->getSpecifier().unlock(ctx)->unwrap();
+			for (auto specifier_locked: *specifiers) {
+				auto specifier = specifier_locked.unlock(ctx);
+				auto keyword   = specifier->getSpecifier().unlock(ctx)->unwrap();
 
-			if (is_visiblity_keyword(keyword) and visibility_opt.has_value())
-				ctx.log<dia::PlaceholderError>(
-					"Class visibility specifier is duplicated with another one.",
-					specifier->getStablePosition()
-				);
-			if (is_global_keyword(keyword) and is_static)
-				ctx.log<dia::PlaceholderError>(
-					"Class global specifier is duplicated with another one.",
-					specifier->getStablePosition()
-				);
-			if (keyword == lang_def::Keyword::Public)
-				visibility_opt = tsh::MemberVisibility::Public;
-			if (keyword == lang_def::Keyword::Protected)
-				visibility_opt = tsh::MemberVisibility::Protected;
-			if (keyword == lang_def::Keyword::Private)
-				visibility_opt = tsh::MemberVisibility::Private;
-			if (keyword == lang_def::Keyword::Global) is_static = true;
+				if (is_visiblity_keyword(keyword) and visibility_opt.has_value()) {
+					ctx.log<dia::PlaceholderError>(
+						"Class visibility specifier is duplicated with another one.",
+						specifier->getStablePosition()
+					);
+					has_duplicated_specifier = true;
+				}
+				if (is_global_keyword(keyword) and is_static) {
+					ctx.log<dia::PlaceholderError>(
+						"Class global specifier is duplicated with another one.",
+						specifier->getStablePosition()
+					);
+					has_duplicated_specifier = true;
+				}
+				if (keyword == lang_def::Keyword::Public)
+					visibility_opt = tsh::MemberVisibility::Public;
+				if (keyword == lang_def::Keyword::Protected)
+					visibility_opt = tsh::MemberVisibility::Protected;
+				if (keyword == lang_def::Keyword::Private)
+					visibility_opt = tsh::MemberVisibility::Private;
+				if (keyword == lang_def::Keyword::Global) is_static = true;
+			}
+			if (has_duplicated_specifier) return query::Failed();
+			return ClassMemberSpecifiersResult{ .sym            = sym,
+				                                .visibility_opt = visibility_opt,
+				                                .is_static      = is_static };
 		}
-		return { .sym = sym, .visibility_opt = visibility_opt, .is_static = is_static };
+
+		QUERY_AUTO_CACHE_CREF
+	};
+
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryClassMemberSpecifiers);
+
+	ClassMemberSpecifiersResult getClassMemberSpecifiers(query::Context& ctx, SymID sym) {
+		return ctx.query<QueryClassMemberSpecifiers>(sym)->valueOrThrow();
 	}
 
 	struct IMPLEMENT_QUERY(QueryClassSymbolData, QueryClassSymbolData_Result) {
