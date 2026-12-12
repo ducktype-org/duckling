@@ -12,8 +12,7 @@
 
 #include <tester/tester.hpp>
 
-#include <string>
-#include <variant>
+#include <string_view>
 
 namespace {
 	using duck_ls_test::CompilerUnderTest;
@@ -59,6 +58,9 @@ class LspInlayHintsTest: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(programCompilesTest);
+		TESTER_ADD_TEST(constantsTest);
+		TESTER_ADD_TEST(returnTypesTest);
+		TESTER_ADD_TEST(templatesTest);
 		TESTER_ADD_TEST(typesOfUntypedVariablesTest);
 		TESTER_ADD_TEST(onlyTheRequestedRangeTest);
 		TESTER_ADD_TEST(multiByteOnTheSameLineTest);
@@ -87,38 +89,13 @@ private:
 		return uri;
 	}
 
-	/**
-	 * @brief The hints for `range`, one `line:character label` per line, in the order the
-	 * server sent them; `<null>` for a null result.
-	 */
-	std::string hintsAsText(
-		CompilerUnderTest& under_test, const lsp::Uri& uri, const lsp::Range& range
-	) {
-		const auto result = under_test.compiler.inlayHints(uri, range);
-		if (result.isNull()) return "<null>";
-
-		std::string text;
-		for (const auto& hint: result.value()) {
-			const auto* label = std::get_if<std::string>(&hint.label);
-			text += base::strConcat(
-				std::to_string(hint.position.line),
-				":",
-				std::to_string(hint.position.character),
-				" ",
-				label != nullptr ? *label : "<a label that is not a string>",
-				"\n"
-			);
-		}
-		return text;
-	}
-
 	void assertHints(
 		CompilerUnderTest& under_test,
 		const lsp::Uri&    uri,
 		const lsp::Range&  range,
 		std::string_view   expected
 	) {
-		const auto actual = hintsAsText(under_test, uri, range);
+		const auto actual = duck_ls_test::inlayHintsAsText(under_test.compiler, uri, range);
 		assertTrue(
 			actual == expected, base::strConcat("Expected the hints:\n", expected, "got:\n", actual)
 		);
@@ -234,6 +211,93 @@ private:
 		auto                       uri = openProgram(workspace, under_test, UNKNOWN_TYPE_PROGRAM);
 
 		assertHints(under_test, uri, WHOLE_FILE, "1:10 : i64\n");
+	}
+
+	/**
+	 * @brief A constant declared without a type gets a hint right after its name, and one with
+	 * a type gets none.
+	 */
+	void constantsTest() {
+		constexpr std::string_view CONST_PROGRAM
+			= "const LIMIT = 10;\n"  // LIMIT ends at column 11
+			  "const TYPED: i64 = 20;\n"
+			  "fun main() -> i64 = LIMIT + TYPED;\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_const_ws");
+		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
+		auto                       uri = openProgram(workspace, under_test, CONST_PROGRAM);
+
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(under_test.session.noErrors(uri), "CONST_PROGRAM must compile without errors");
+		assertHints(under_test, uri, WHOLE_FILE, "0:11 : i64\n");
+	}
+
+	/**
+	 * @brief A function or a method declared without `-> T` gets its return type right after
+	 * its parameters: `()` when it returns nothing, and `i64` for the global `main`. One with
+	 * `-> T` gets none.
+	 */
+	void returnTypesTest() {
+		constexpr std::string_view RETURN_PROGRAM
+			= "fun twice(n: i64) = n * 2;\n"  // `)` ends at column 17
+			  "fun record(n: i64) = {\n"      // `)` ends at column 18, returns nothing
+			  "    var kept: i64 = n;\n"
+			  "}\n"
+			  "fun typed(n: i64) -> i64 = n;\n"
+			  "class Counter {\n"
+			  "    count: i64 = 0;\n"
+			  "    fun get() = count;\n"  // `)` ends at column 13
+			  "}\n"
+			  "fun main() = {\n"          // `)` ends at column 10
+			  "    record(1);\n"
+			  "    return twice(2) + typed(3) + Counter(4).get();\n"
+			  "}\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_return_ws");
+		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
+		auto                       uri = openProgram(workspace, under_test, RETURN_PROGRAM);
+
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(under_test.session.noErrors(uri), "RETURN_PROGRAM must compile without errors");
+		assertHints(
+			under_test,
+			uri,
+			WHOLE_FILE,
+			"0:17 -> i64\n"  // twice
+			"1:18 -> ()\n"   // record
+			"7:13 -> i64\n"  // get
+			"9:10 -> i64\n"  // main
+		);
+	}
+
+	/**
+	 * @brief Declarations inside templates get no hints, and asking for hints does not make
+	 * HELIOS log errors about them. The code that uses the templates still gets its hints.
+	 */
+	void templatesTest() {
+		constexpr std::string_view TEMPLATE_PROGRAM
+			= "template(T: type)\n"
+			  "fun same(x: T) = x;\n"
+			  "template(T: type)\n"
+			  "fun withLocal(x: T) = {\n"
+			  "    var local = 3;\n"
+			  "    return local;\n"
+			  "}\n"
+			  "fun main() -> i64 = {\n"
+			  "    var s = same[i64](4);\n"  // s ends at column 9
+			  "    return s + withLocal[i64](1);\n"
+			  "}\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_template_ws");
+		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
+		auto                       uri = openProgram(workspace, under_test, TEMPLATE_PROGRAM);
+
+		// The hints first: the errors they could cause have to show up in the diagnostics.
+		assertHints(under_test, uri, WHOLE_FILE, "8:9 : i64\n");
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(
+			under_test.session.noErrors(uri), "Asking for hints must not log errors in templates"
+		);
 	}
 };
 
