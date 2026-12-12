@@ -138,7 +138,7 @@ foo([1, 2, 3]); # doesn't work
 
 The only deducible types are `type` and `typeoperator`.
 
-14. Some operations on types shouldn't work and currently pass, like comparing against the "T".
+14. Some operations on types shouldn't work and currently pass, like comparing against the "T". See #4370.
 
 ```dk
 template(T: type)
