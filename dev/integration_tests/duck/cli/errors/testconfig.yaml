@@ -27,7 +27,7 @@ Tests:
         ExitCode: 1
         Err:
           Run: |+
-            echo "error: failed to deserialize a key from the \`${DUCK_HOME}/config.yaml\`: invalid type: string \"ala\", expected an integer"
+            echo "error: failed to deserialize the key \`security.typos.max-distance\` from the \`${DUCK_HOME}/config.yaml\`: invalid type: string \"ala\", expected an integer"
       deserialization-errors:
         PreCase: |+
           mkdir -p ${DIT_TMP_DIR}/.duck/
@@ -44,5 +44,5 @@ Tests:
             echo "error: failed to get the alias expansion of \`bu\`
 
               Caused by:
-                failed to deserialize a key from the \`${DIT_TMP_DIR}/foo/.duck/config.yaml\`: invalid type: integer \`1\`, expected a string"
+                failed to deserialize the key \`aliases.bu\` from the \`${DIT_TMP_DIR}/foo/.duck/config.yaml\`: invalid type: integer \`1\`, expected a string"
 

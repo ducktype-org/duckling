@@ -12,7 +12,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::{fmt, io};
 
-use serde::Deserialize;
 use tracing::{debug, trace};
 
 use crate::util::filesystem::read_from_path_to_string;
@@ -20,8 +19,8 @@ use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 pub mod de;
 pub mod dotted_key;
-mod error;
 pub use de::Sourced;
+use de::error::DeserializerError;
 
 use self::dotted_key::DottedKey;
 
@@ -182,72 +181,35 @@ impl Node {
         }
     }
 
-    /// Try to deserialize a `T` from the given `key`.
+    /// Get the value under the dotted key.
     ///
-    /// Returns [`None`] if the key was not found.
+    /// Returns [`None`] if any part of the key is absent, and an error if a part of the key (except
+    /// the last one) is not a table.
     ///
-    /// Use [`deserialize_or_default`] if you want a fallback.
+    /// # Panics
     ///
-    /// [`deserialize_or_default`]: Self::deserialize_or_default
-    pub fn deserialize<'de, T>(&'de self, key: &str) -> QuackResult<Option<T>>
-    where
-        T: Deserialize<'de>,
-    {
-        let node = match self.get(&DottedKey::split(key))? {
-            Some(node) => node,
-            None => return Ok(None),
-        };
-
-        T::deserialize(de::NodeDeserializer { node })
-            .map_err(Into::into)
-            .map(Some)
-    }
-
-    /// Try to deserialize `T` from the given `key`.
-    ///
-    /// If `key` was not found, returns `Ok(Default::default())`.
-    pub fn deserialize_or_default<'de, T>(&'de self, key: &str) -> QuackResult<T>
-    where
-        T: Deserialize<'de> + Default,
-    {
-        let value = self.deserialize(key)?.unwrap_or_default();
-        Ok(value)
-    }
-
-    #[track_caller]
-    /// Get the value from the dotted key.
-    fn get(&self, key: &DottedKey) -> QuackResult<Option<&Node>> {
-        trace!(?key, ?self);
-        let parts = key.parts();
-        let [ref parts @ .., ref last] = parts[..] else {
-            unreachable!("`DottedKey` is non-empty")
-        };
-        let mut current = match self {
-            Node::Map(map, _) => map,
-            _ => unreachable!("Node {self:?} is not a map"),
-        };
-        for (i, part) in parts.iter().enumerate() {
-            let Some(next) = current.get(part) else {
-                debug!(
-                    table = %part,
-                    chain = ?parts[0..=i],
-                    "there is no table in chain",
-                );
-                return Ok(None);
+    /// Panics if this [`Node`] is not a [`Node::Map`].
+    fn get(&self, key: &DottedKey) -> Result<Option<&Node>, DeserializerError> {
+        trace!(%key, "looking up a config key");
+        assert!(matches!(self, Node::Map(..)), "Node {self:?} is not a map");
+        let mut current = self;
+        for (i, part) in key.parts().iter().enumerate() {
+            let Node::Map(map, _) = current else {
+                let current_table_key = DottedKey::from_parts(&key.parts()[..i]);
+                return Err(DeserializerError::invalid_type(
+                    current.unexpected(),
+                    &"a table",
+                    current.source().clone(),
+                )
+                .with_key(current_table_key));
             };
-            let Node::Map(next, _) = next else {
-                return Err(add_note_about_source(
-                    qp_err!(
-                        "in the chain `{}` expected a table, not {}",
-                        parts[0..=i].join("."),
-                        describe_node_with_article(next)
-                    ),
-                    next.source(),
-                ));
+            let Some(next) = map.get(part) else {
+                debug!(%key, missing = %part, "the key is absent");
+                return Ok(None);
             };
             current = next;
         }
-        Ok(current.get(last))
+        Ok(Some(current))
     }
 
     /// Try to cast this [`Node`] to an [`i64`].
@@ -460,120 +422,5 @@ foo:
         assert_eq!(a, &Node::Integer(1, SOURCE));
         let c = node.get(&DottedKey::split("c")).unwrap().unwrap();
         assert_eq!(c, &Node::String("xd".into(), SOURCE));
-    }
-
-    #[test]
-    fn deserializer_tests() {
-        use serde::de;
-
-        let node = make_node(
-            r#"
-
-a: 1
-c: xd
-d: dx
-foo:
-  bar: xd
-  xd: c
-  a:
-    a: 1
-"#,
-        );
-        let a = node.deserialize::<i32>("a").unwrap();
-        assert_eq!(a, Some(1));
-        let empty = node.deserialize::<Vec<i32>>("nonexistentkey").unwrap();
-        assert_eq!(empty, None);
-
-        #[derive(Deserialize, Eq, PartialEq, Debug)]
-        struct Foo {
-            bar: String,
-            xd: Option<String>,
-            nonexistent: Option<i32>,
-        }
-
-        #[derive(Deserialize, Eq, PartialEq, Debug)]
-        struct A {
-            a: i32,
-        }
-
-        #[derive(Deserialize, Eq, PartialEq, Debug)]
-        struct FooWithA {
-            bar: String,
-            xd: Option<String>,
-            nonexistent: Option<i32>,
-            a: A,
-        }
-
-        let foo = node.deserialize::<Foo>("foo").unwrap();
-        assert_eq!(
-            foo,
-            Some(Foo {
-                bar: "xd".into(),
-                xd: Some("c".into()),
-                nonexistent: None
-            })
-        );
-
-        let a = node.deserialize::<A>("foo.a").unwrap();
-        assert_eq!(a, Some(A { a: 1 }));
-
-        let fooa = node.deserialize::<FooWithA>("foo").unwrap();
-        assert_eq!(
-            fooa,
-            Some(FooWithA {
-                bar: "xd".into(),
-                xd: Some("c".into()),
-                nonexistent: None,
-                a: A { a: 1 },
-            })
-        );
-
-        let err = node.deserialize::<FooWithA>("a").unwrap_err();
-        assert_eq!(
-            err.display().to_string(),
-            "failed to deserialize a key from the builtin configuration: invalid type: integer `1`, expected struct FooWithA"
-        );
-
-        #[derive(Eq, PartialEq, Debug)]
-        enum IntOrString {
-            Int(i32),
-            String(String),
-        }
-
-        impl<'de> de::Deserialize<'de> for IntOrString {
-            fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-            where
-                D: serde::Deserializer<'de>,
-            {
-                serde_untagged::UntaggedEnumVisitor::new()
-                    .expecting("an int or a string")
-                    .i32(|x| Ok(Self::Int(x)))
-                    .string(|str| Ok(Self::String(str.into())))
-                    .deserialize(deserializer)
-            }
-        }
-
-        let a = node.deserialize::<IntOrString>("a").unwrap();
-        assert_eq!(a, Some(IntOrString::Int(1)));
-        let c = node.deserialize::<IntOrString>("c").unwrap();
-        assert_eq!(c, Some(IntOrString::String("xd".into())));
-
-        let a = node.deserialize::<Sourced<IntOrString>>("a").unwrap();
-        assert_eq!(
-            a,
-            Some(Sourced {
-                value: IntOrString::Int(1),
-                source: SOURCE
-            })
-        );
-
-        let err = node.deserialize::<IntOrString>("foo").unwrap_err();
-        assert_eq!(
-            err.display().to_string(),
-            "failed to deserialize a key from the builtin configuration: invalid type: map, expected an int or a string"
-        );
-
-        let value = node.deserialize::<IntOrString>("nonexistentkey").unwrap();
-        assert_eq!(value, None);
     }
 }
