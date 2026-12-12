@@ -61,6 +61,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(UnitAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::Unit;
+
 		CONSTRUCT_WITH_CHECKED_CAST(UnitAbstractType)
 
 		CONSTRUCT_FROM_IMPLEMENTATION(UnitAbstractType)
@@ -79,6 +81,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(VoidAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::Void;
+
 		CONSTRUCT_WITH_CHECKED_CAST(VoidAbstractType)
 
 		CONSTRUCT_FROM_IMPLEMENTATION(VoidAbstractType)
@@ -96,6 +100,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(ByteAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::Byte;
+
 		CONSTRUCT_WITH_CHECKED_CAST(ByteAbstractType)
 
 		CONSTRUCT_FROM_IMPLEMENTATION(ByteAbstractType)
@@ -110,6 +116,8 @@ namespace compiler::tsh {
 	class BoolAbstractType final: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(BoolAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::Bool;
 
 		CONSTRUCT_WITH_CHECKED_CAST(BoolAbstractType)
 
@@ -126,6 +134,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(CharAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::Char;
+
 		CONSTRUCT_WITH_CHECKED_CAST(CharAbstractType)
 
 		CONSTRUCT_FROM_IMPLEMENTATION(CharAbstractType)
@@ -140,6 +150,8 @@ namespace compiler::tsh {
 	class IntegralAbstractType final: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(IntegralAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::Integral;
 
 		enum class Signedness : bool { Signed = true, Unsigned = false };
 
@@ -171,6 +183,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(FloatAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::Float;
+
 		/**
 		 * @brief Get the size of the floating point type.
 		 * @return The size of the type.
@@ -196,6 +210,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(RawPointerAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::RawPointer;
+
 		[[nodiscard]]
 		bool isMutable() const;
 
@@ -213,6 +229,8 @@ namespace compiler::tsh {
 	class PointerAbstractType final: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(PointerAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::Pointer;
 
 		/**
 		 * @brief Gets the underlying ValueType of the Pointer type.
@@ -243,6 +261,8 @@ namespace compiler::tsh {
 	class ManyPointerAbstractType final: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(ManyPointerAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::ManyPointer;
 		/**
 		 * @brief A pointer to many values of the same type.
 		 * It has different layout in the DVM than a basic pointer.
@@ -276,6 +296,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(CPointerAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::CPointer;
+
 		/**
 		 * It has different layout in the DVM than basic pointer.
 		 *
@@ -302,6 +324,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(SliceAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::Slice;
+
 		[[nodiscard]] ValueType<> getElementType() const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(SliceAbstractType)
@@ -325,6 +349,8 @@ namespace compiler::tsh {
 	class TupleAbstractType: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(TupleAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::Tuple;
 
 		[[nodiscard]]
 		const std::vector<ValueType<>>& getComponents() const;
@@ -379,6 +405,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(FunctionAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::Function;
+
 		/**
 		 * @brief Gets the parameter types of the function type.
 		 * @return The parameter types of the function type.
@@ -415,6 +443,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(StaticArrayAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::StaticArray;
+
 		/**
 		 * @brief Gets the type of the elements of the dynamic array.
 		 * @return The type of the elements of the dynamic array.
@@ -444,6 +474,8 @@ namespace compiler::tsh {
 	class VariantAbstractType: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(VariantAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::Variant;
 
 		[[nodiscard]]
 		const std::vector<ValueType<>>& getUnderlyingTypes() const;
@@ -487,6 +519,8 @@ namespace compiler::tsh {
 	class ClassAbstractType: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(ClassAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::Class;
 
 		/**
 		 * Gets the SymID of the class type.
@@ -546,6 +580,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(NamespaceAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::Namespace;
+
 		CONSTRUCT_WITH_CHECKED_CAST(NamespaceAbstractType)
 
 		CONSTRUCT_FROM_IMPLEMENTATION(NamespaceAbstractType)
@@ -554,6 +590,8 @@ namespace compiler::tsh {
 	class ModuleAbstractType: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(ModuleAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::Module;
 
 		CONSTRUCT_WITH_CHECKED_CAST(ModuleAbstractType)
 
@@ -567,6 +605,8 @@ namespace compiler::tsh {
 	public:
 		SETUP_TYPE_WITH_BASE(MetaAbstractType, AbstractType)
 
+		static constexpr Kind KIND = Kind::Meta;
+
 		CONSTRUCT_WITH_CHECKED_CAST(MetaAbstractType)
 
 		CONSTRUCT_FROM_IMPLEMENTATION(MetaAbstractType)
@@ -575,6 +615,8 @@ namespace compiler::tsh {
 	class ImportAbstractType: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(ImportAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::Import;
 
 		CONSTRUCT_WITH_CHECKED_CAST(ImportAbstractType)
 
@@ -596,6 +638,8 @@ namespace compiler::tsh {
 	class TypeTemplateAbstractType: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(TypeTemplateAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::TypeTemplate;
 
 		/**
 		 * @brief The origin of the template/generic -- the user-defined generic symbol.
@@ -629,6 +673,8 @@ namespace compiler::tsh {
 	class TemplateDeductionPlaceholderAbstractType: public AbstractType {
 	public:
 		SETUP_TYPE_WITH_BASE(TemplateDeductionPlaceholderAbstractType, AbstractType)
+
+		static constexpr Kind KIND = Kind::TemplateDeductionPlaceholder;
 
 		/**
 		 * @brief The template whose parameter this placeholder stands for.

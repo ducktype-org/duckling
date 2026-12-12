@@ -25,17 +25,6 @@
 #include <concepts>
 #include <sstream>
 
-// NOLINTBEGIN: linter assumes it's a function like macro
-/**
- * @brief Explicitly instantiate the `checkDynamicCast` template.
- * @param ClassName The class name from the `AbstractType` hierarchy.
- */
-#define INSTANTIATE_CHECKED_CAST(ClassName)                                               \
-	template ClassName::CPimpl         checkDynamicCast<ClassName>(AbstractType::CPimpl); \
-	template base::Optional<ClassName> AbstractType::tryAs<ClassName>() const;
-
-// NOLINTEND
-
 namespace compiler::tsh {
 
 #define toCPimpl(pimpl) (CPimpl(reinterpret_cast<const Impl*>(pimpl.get())))
@@ -214,49 +203,4 @@ namespace compiler::tsh {
 	) const {
 		return toCPimpl(pimpl)->getImplementedInterfaceSymbols(ctx);
 	}
-
-	template<std::derived_from<AbstractType> TYPE_AbstractType>
-	typename TYPE_AbstractType::CPimpl checkDynamicCast(const AbstractType::CPimpl pimpl) {
-		auto result = dynamic_cast<const typename TYPE_AbstractType::Impl*>(pimpl.get());
-		if (result == nullptr) {
-			CORE_PANIC(
-				"Type cast between TypeAbstractType kinds failed. ",
-				"A cast from ",
-				base::enumToStr(pimpl->getKind()),
-				" to ",
-				base::enumToStr(TYPE_AbstractType::Impl::STATIC_KIND),
-				" was attempted."
-			);
-		}
-		return result;
-	}
-
-	template<std::derived_from<AbstractType> ABSTRACT_TYPE>
-	base::Optional<ABSTRACT_TYPE> AbstractType::tryAs() const {
-		if (dynamic_cast<const typename ABSTRACT_TYPE::Impl*>(pimpl.get()) == nullptr) return {};
-		return ABSTRACT_TYPE(*this);
-	}
-
-	INSTANTIATE_CHECKED_CAST(UnitAbstractType)
-	INSTANTIATE_CHECKED_CAST(VoidAbstractType)
-	INSTANTIATE_CHECKED_CAST(ByteAbstractType)
-	INSTANTIATE_CHECKED_CAST(BoolAbstractType)
-	INSTANTIATE_CHECKED_CAST(CharAbstractType)
-	INSTANTIATE_CHECKED_CAST(IntegralAbstractType)
-	INSTANTIATE_CHECKED_CAST(FloatAbstractType)
-	INSTANTIATE_CHECKED_CAST(RawPointerAbstractType)
-	INSTANTIATE_CHECKED_CAST(PointerAbstractType)
-	INSTANTIATE_CHECKED_CAST(ManyPointerAbstractType)
-	INSTANTIATE_CHECKED_CAST(CPointerAbstractType)
-	INSTANTIATE_CHECKED_CAST(SliceAbstractType)
-	INSTANTIATE_CHECKED_CAST(TupleAbstractType)
-	INSTANTIATE_CHECKED_CAST(FunctionAbstractType)
-	INSTANTIATE_CHECKED_CAST(StaticArrayAbstractType)
-	INSTANTIATE_CHECKED_CAST(VariantAbstractType)
-	INSTANTIATE_CHECKED_CAST(ClassAbstractType)
-	INSTANTIATE_CHECKED_CAST(NamespaceAbstractType)
-	INSTANTIATE_CHECKED_CAST(ModuleAbstractType)
-	INSTANTIATE_CHECKED_CAST(MetaAbstractType)
-	INSTANTIATE_CHECKED_CAST(TypeTemplateAbstractType)
-	INSTANTIATE_CHECKED_CAST(TemplateDeductionPlaceholderAbstractType)
 }

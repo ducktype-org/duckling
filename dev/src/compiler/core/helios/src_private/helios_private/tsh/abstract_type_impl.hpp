@@ -195,7 +195,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Unit;
+		static constexpr Kind STATIC_KIND = UnitAbstractType::KIND;
 
 		UnitAbstractTypeImpl() { representation = "()"; }
 
@@ -227,7 +227,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Void;
+		static constexpr Kind STATIC_KIND = VoidAbstractType::KIND;
 
 		VoidAbstractTypeImpl() { representation = "void"; }
 
@@ -258,7 +258,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Byte;
+		static constexpr Kind STATIC_KIND = ByteAbstractType::KIND;
 
 		explicit ByteAbstractTypeImpl() { representation = "byte"; }
 
@@ -288,7 +288,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Bool;
+		static constexpr Kind STATIC_KIND = BoolAbstractType::KIND;
 
 		explicit BoolAbstractTypeImpl() { representation = "bool"; }
 
@@ -318,7 +318,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Char;
+		static constexpr Kind STATIC_KIND = CharAbstractType::KIND;
 
 		explicit CharAbstractTypeImpl() { representation = "char"; }
 
@@ -351,7 +351,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Integral;
+		static constexpr Kind STATIC_KIND = IntegralAbstractType::KIND;
 
 		[[nodiscard]]
 		Bits getSize() const {
@@ -402,7 +402,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Float;
+		static constexpr Kind STATIC_KIND = FloatAbstractType::KIND;
 
 		[[nodiscard]]
 		Bits getSize() const {
@@ -439,7 +439,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::RawPointer;
+		static constexpr Kind STATIC_KIND = RawPointerAbstractType::KIND;
 
 		explicit RawPointerAbstractTypeImpl(const Mutability mutability): mutability(mutability) {
 			representation = "raw_pointer";
@@ -481,7 +481,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Pointer;
+		static constexpr Kind STATIC_KIND = PointerAbstractType::KIND;
 
 		[[nodiscard]]
 		ValueType<> getPointee() const {
@@ -523,7 +523,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::ManyPointer;
+		static constexpr Kind STATIC_KIND = ManyPointerAbstractType::KIND;
 
 		explicit ManyPointerAbstractTypeImpl(const ValueType<> component):
 			  PointerAbstractTypeImpl(component) {
@@ -544,7 +544,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::CPointer;
+		static constexpr Kind STATIC_KIND = CPointerAbstractType::KIND;
 
 		explicit CPointerAbstractTypeImpl(const ValueType<> component):
 			  PointerAbstractTypeImpl(component) {
@@ -572,7 +572,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Slice;
+		static constexpr Kind STATIC_KIND = SliceAbstractType::KIND;
 
 		explicit SliceAbstractTypeImpl(const ValueType<> element): element(element) {
 			representation = base::strConcat("slice ", element.toString());
@@ -607,7 +607,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::StaticArray;
+		static constexpr Kind STATIC_KIND = StaticArrayAbstractType::KIND;
 
 		StaticArrayAbstractTypeImpl(const ValueType<> element, const usize size):
 			  element_type(element),
@@ -652,7 +652,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Tuple;
+		static constexpr Kind STATIC_KIND = TupleAbstractType::KIND;
 
 		[[nodiscard]]
 		const std::vector<ValueType<>>& getComponents() const {
@@ -693,7 +693,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Function;
+		static constexpr Kind STATIC_KIND = FunctionAbstractType::KIND;
 
 		[[nodiscard]]
 		const std::vector<ValueType<>>& getParameterTypes() const {
@@ -774,7 +774,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Variant;
+		static constexpr Kind STATIC_KIND = VariantAbstractType::KIND;
 
 		/**
 		 * @brief Creates a variant of the given alternatives.
@@ -835,7 +835,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Class;
+		static constexpr Kind STATIC_KIND = ClassAbstractType::KIND;
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -894,7 +894,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Namespace;
+		static constexpr Kind STATIC_KIND = NamespaceAbstractType::KIND;
 
 		NamespaceAbstractTypeImpl() = default;
 
@@ -924,7 +924,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Module;
+		static constexpr Kind STATIC_KIND = ModuleAbstractType::KIND;
 
 		ModuleAbstractTypeImpl() = default;
 
@@ -957,7 +957,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Meta;
+		static constexpr Kind STATIC_KIND = MetaAbstractType::KIND;
 
 		explicit MetaAbstractTypeImpl() { representation = "type"; }
 
@@ -990,7 +990,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Import;
+		static constexpr Kind STATIC_KIND = ImportAbstractType::KIND;
 
 		explicit ImportAbstractTypeImpl() = default;
 
@@ -1016,7 +1016,7 @@ namespace compiler::tsh {
 		Source source;
 
 	public:
-		static constexpr Kind STATIC_KIND = Kind::TypeTemplate;
+		static constexpr Kind STATIC_KIND = TypeTemplateAbstractType::KIND;
 
 		[[nodiscard]] Kind getKind() const override { return STATIC_KIND; }
 
@@ -1049,7 +1049,7 @@ namespace compiler::tsh {
 		base::Optional<ValueType<>> operand;
 
 	public:
-		static constexpr Kind STATIC_KIND = Kind::TemplateDeductionPlaceholder;
+		static constexpr Kind STATIC_KIND = TemplateDeductionPlaceholderAbstractType::KIND;
 
 		[[nodiscard]] Kind getKind() const override { return STATIC_KIND; }
 

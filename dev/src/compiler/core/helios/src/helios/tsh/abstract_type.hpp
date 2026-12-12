@@ -68,7 +68,7 @@
 	template<std::derived_from<AbstractType> ABSTRACT_TYPE>       \
 	explicit(false) SomeAbstractType(const ABSTRACT_TYPE& other): \
 		  Base((const CBPimpl) other.getPimpl()) {                \
-		checkDynamicCast<SomeAbstractType>(other.getPimpl());     \
+		checkKindCast(other.getKind(), KIND);                     \
 	}
 
 namespace compiler::tsh {
@@ -77,8 +77,10 @@ namespace compiler::tsh {
 	class AbstractType;
 	class TypeInterface;
 
-	template<std::derived_from<AbstractType> ABSTRACT_TYPE>
-	typename ABSTRACT_TYPE::CPimpl checkDynamicCast(CRef<AbstractTypeImpl> pimpl);
+	/**
+	 * @brief Panic if a type of the @p actual kind is cast to a type of the @p expected kind.
+	 */
+	void checkKindCast(Kind actual, Kind expected);
 
 	/**
 	 * @brief The AbstractType class and its subclasses form a lightweight type interface hierarchy.
@@ -105,7 +107,10 @@ namespace compiler::tsh {
 		 */
 		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
 		[[nodiscard]]
-		base::Optional<ABSTRACT_TYPE> tryAs() const;
+		base::Optional<ABSTRACT_TYPE> tryAs() const {
+			if (getKind() != ABSTRACT_TYPE::KIND) return {};
+			return as<ABSTRACT_TYPE>();
+		}
 
 		/**
 		 * @brief Get the Kind of the type described by this object.
@@ -208,9 +213,7 @@ namespace compiler::tsh {
 		 *
 		 */
 		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
-		explicit AbstractType(const ABSTRACT_TYPE& other): pimpl(other.pimpl) {
-			checkDynamicCast<AbstractType>(other.pimpl);
-		}
+		explicit AbstractType(const ABSTRACT_TYPE& other): pimpl(other.pimpl) {}
 
 		/**
 		 * @brief Cast the object to another type from the AbstractType hierarchy in an OOP way.
