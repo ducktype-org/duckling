@@ -89,7 +89,7 @@ namespace vm::api {
 
 	base::Optional<fs::FilePath> findDebugInfoNextToBytecode(const std::string& dbc_path) {
 		constexpr std::string_view DBC_EXTENSION = ".dbc";
-		constexpr std::string_view DI_EXTENSION  = ".di.json";
+		constexpr std::string_view DI_EXTENSION  = ".di";
 
 		if (!dbc_path.ends_with(DBC_EXTENSION)) return {};
 

@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 use tracing::trace;
 
 use crate::core::manifest;
-use crate::{QuackError, QuackResult, QuackResultContext, StrId};
+use crate::{QuackError, QuackResult, StrId};
 
 pub static PREDEFINED_PROFILES: LazyLock<HashMap<StrId, Profile>> = LazyLock::new(|| {
     [
@@ -168,7 +168,7 @@ macro_rules! determine_field {
                         err
                     });
             };
-            $fun_name_help(profile_name, starting_profile, profiles)
+            Ok($fun_name_help(profile_name, starting_profile, profiles))
         }
 
         #[doc = concat!("Recursive helper for [`", stringify!($fun_name),"`]")]
@@ -176,13 +176,13 @@ macro_rules! determine_field {
             cur_profile_name: StrId,
             cur_profile: &manifest::Profile,
             profiles: &manifest::Profiles,
-        ) -> QuackResult<$ret> {
+        ) -> $ret {
             trace!(profile = %cur_profile_name, "getting a profile field from the manifest");
             if let Some(result) = cur_profile.$name {
                 // Manifest profile `cur_profile` has the field defined, so it overwrites all of its ancestors.
                 // Since we have got here, none of the descendants defines this field.
                 // Thus we can just return the value and not be concerned about the ancestors.
-                return Ok(result.into());
+                return result.into();
             }
             if let Some(parent_name) = cur_profile.inherits {
                 // Parent from which we inherit can be either defined in the manifest or predefined.
@@ -195,16 +195,16 @@ macro_rules! determine_field {
                     PREDEFINED_PROFILES
                         .get(&parent_name)
                         .map(|prof| prof.$name)
-                        .with_context_internal(|| format!("parent profile `{parent_name}` neither in profiles map nor predefined"))
+                        .unwrap_or_else(|| panic!("parent profile `{parent_name}` neither in profiles map nor predefined"))
                 }
             } else {
                 // None of the inheritance ancestors specified the field.
                 // If the last ancestor overwrites some predefined profile, we inherit from it.
                 // Otherwise we use the default value.
                 if let Some(predefined) = PREDEFINED_PROFILES.get(&cur_profile_name) {
-                    Ok(predefined.$name)
+                    predefined.$name
                 } else {
-                    Ok(Profile::default().$name)
+                    Profile::default().$name
                 }
             }
         }

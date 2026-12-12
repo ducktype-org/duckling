@@ -18,6 +18,39 @@ namespace duck_ls {
 		return position.getStart() <= offset && offset <= position.getEnd();
 	}
 
+	bool overlaps(const dia::SourcePosition& position, usize first, usize last) {
+		return position.getStart() < last && position.getEnd() >= first;
+	}
+
+	void forEachElementIn(
+		pst::Access<pst::LangElement>                             element,
+		usize                                                     first,
+		usize                                                     last,
+		const std::function<void(pst::Access<pst::LangElement>)>& handler
+	) {
+		handler(element);
+
+		for (auto child_locked: element->viewChildren()) {
+			auto child = child_locked.illegalAccess();
+			if (!child.has_value()) continue;
+			if (!overlaps(child.value()->getSourcePosition().illegalAccess(), first, last))
+				continue;
+
+			forEachElementIn(child.value(), first, last, handler);
+		}
+	}
+
+	base::Optional<pst::Access<pst::LangElement>> rootOf(
+		base::Ref<compiler::frontend::SourceFile> file
+	) {
+		auto pst = file->getPST();
+		if (pst->hasErrors()) return {};
+
+		auto root = pst->getRootElement().illegalAccess();
+		if (root.empty()) return {};
+		return pst::Access<pst::LangElement>(root.value());
+	}
+
 	namespace {
 		/**
 		 * @brief Whether `statement` declares a symbol whose name covers `offset`.
@@ -35,15 +68,21 @@ namespace duck_ls {
 		}
 
 		/**
-		 * @brief Walks from `element` down to the smallest element containing `offset`, filling
-		 * `path` on the way.
+		 * @brief Looks at `element`, one of the elements on the way from the root down to
+		 * `offset`, and updates `path.top_expression` and `path.declaration` depending on what
+		 * it is. `getPstPath` calls this for each of them, parents before children.
 		 *
-		 * At each level it goes into the one child that contains `offset`, and stops when no
-		 * child does. On the way it records the first expression it passes after the last
-		 * statement as `path.top_expression`, and the last declaration whose name contains
-		 * `offset` as `path.declaration`.
+		 * - A statement clears `path.top_expression`, so that inside a block expression the
+		 *   expression to ask HELIOS about is the one in the statement under the cursor, not the
+		 *   whole block. If the statement declares a name that covers `offset`, like the `sum`
+		 *   of `var sum = …`, it becomes `path.declaration`.
+		 * - An expression becomes `path.top_expression` only when `path.top_expression` is still
+		 *   empty. So, over the whole path, `path.top_expression` ends up as the first expression
+		 *   after the last statement, because HELIOS gives HOUT only for whole expressions.
+		 *   An assignment, like `arr[0] = n`, is skipped: HELIOS treats it as a statement, not an
+		 *   expression, and gives HOUT only for each of its sides.
 		 */
-		void descend(pst::Access<pst::LangElement> element, usize offset, PstPath& path) {
+		void recordStep(pst::Access<pst::LangElement> element, usize offset, PstPath& path) {
 			if (auto statement = element.dynamicCast<pst::Stmt>()) {
 				path.top_expression.reset();
 
@@ -56,28 +95,23 @@ namespace duck_ls {
 				if (auto expression = element.dynamicCast<pst::ExprElement>())
 					path.top_expression.emplace(expression.value());
 			}
-
-			for (auto child_locked: element->viewChildren()) {
-				auto child = child_locked.illegalAccess();
-				if (!child.has_value()) continue;
-				if (!covers(child.value()->getSourcePosition().illegalAccess(), offset)) continue;
-
-				descend(child.value(), offset, path);
-				return;
-			}
 		}
 	}
 
 	PstPath getPstPath(base::Ref<compiler::frontend::SourceFile> file, usize offset) {
 		PstPath path = {};
 
-		auto pst = file->getPST();
-		if (pst->hasErrors()) return path;
+		auto root = rootOf(file);
+		if (root.empty()) return path;
 
-		auto root = pst->getRootElement().illegalAccess();
-		if (!root.has_value()) return path;
-
-		descend(root.value(), offset, path);
+		// A point is a range of one code point, so only the elements on the way down to it
+		// overlap it, one on each level.
+		forEachElementIn(
+			root.value(),
+			offset,
+			offset + 1,
+			[&](pst::Access<pst::LangElement> element) { recordStep(element, offset, path); }
+		);
 		return path;
 	}
 

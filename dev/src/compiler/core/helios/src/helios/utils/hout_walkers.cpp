@@ -144,4 +144,18 @@ namespace compiler::helios::code {
 		walker.walk(expr);
 		return finder.found;
 	}
+
+	base::Optional<CRef<IdentifierExpr>> findParameterUseInExpr(
+		const Expr& expr, const std::vector<SymID>& parameters
+	) {
+		base::Optional<CRef<IdentifierExpr>> found;
+		walkExprTree(expr, [&found, &parameters](const auto& node) -> bool {
+			if (found.has_value()) return false;
+			if constexpr (std::same_as<std::remove_cvref_t<decltype(node)>, IdentifierExpr>) {
+				if (std::ranges::contains(parameters, node.symbol)) found.emplace(&node);
+			}
+			return true;
+		});
+		return found;
+	}
 }

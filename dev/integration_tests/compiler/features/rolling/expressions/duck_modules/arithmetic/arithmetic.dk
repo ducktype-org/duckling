@@ -35,13 +35,13 @@ fun assignmentChainedWithArithmetics() -> () = {
 }
 
 fun aliasingArithmetic() -> () = {
-	var a = 10i64;
-	var x = 3i64;
+	var a = 10;
+	var x = 3;
 	x = a - x;
 	builtin_output_i64(a);
 	builtin_output_i64(x);
 
-	var temp = 4i64;
+	var temp = 4;
 	var y: ref mut i64 = &temp;
 
 	y = -a;

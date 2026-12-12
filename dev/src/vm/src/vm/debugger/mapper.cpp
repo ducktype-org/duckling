@@ -50,7 +50,8 @@ namespace {
 
 namespace vm::debugger {
 	std::expected<void, std::string> Mapper::loadMapping(const fs::File& mapping_file) {
-		std::fstream stream(mapping_file.getFilePath().getPath());
+		// binary: a .di is raw bytes, which Windows text mode would rewrite (\r\n, 0x1A)
+		std::ifstream stream(mapping_file.getFilePath().getPath(), std::ios::binary);
 		if (!stream.is_open()) return std::unexpected("Failed to open provided mapping file.");
 
 		auto maybe_debug_info = debug_info::loadFromStream(stream);

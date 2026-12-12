@@ -327,13 +327,13 @@ private:
 		divide.position      = lineIn("math.dk", 3);
 		debug_info.functions.put("divideByZero", std::move(divide));
 		{
-			std::ofstream output(dir / "program.di.json");
+			std::ofstream output(dir / "program.di", std::ios::binary);
 			debug_info::saveToStream(debug_info, output);
 		}
 
 		const auto found = vm::api::findDebugInfoNextToBytecode(dbc);
 		ASSERT_TRUE(found.has_value());
-		ASSERT_EQUAL((dir / "program.di.json").string(), found->getPath().string());
+		ASSERT_EQUAL((dir / "program.di").string(), found->getPath().string());
 
 		vm::api::FunctionSourceInfos infos;
 		ASSERT_TRUE(vm::api::addFunctionSourceInfoFromFile(infos, *found).has_value());
@@ -343,16 +343,16 @@ private:
 
 		// A missing or broken file is reported, and adds nothing.
 		const auto missing
-			= vm::api::addFunctionSourceInfoFromFile(infos, fs::FilePath(dir / "missing.di.json"));
+			= vm::api::addFunctionSourceInfoFromFile(infos, fs::FilePath(dir / "missing.di"));
 		ASSERT_TRUE(!missing.has_value());
 		assertTrue(missing.error().starts_with("Cannot open"), missing.error());
 
 		{
-			std::ofstream output(dir / "broken.di.json");
-			output << "{ not json";
+			std::ofstream output(dir / "broken.di", std::ios::binary);
+			output << "not debug info";
 		}
 		const auto broken
-			= vm::api::addFunctionSourceInfoFromFile(infos, fs::FilePath(dir / "broken.di.json"));
+			= vm::api::addFunctionSourceInfoFromFile(infos, fs::FilePath(dir / "broken.di"));
 		ASSERT_TRUE(!broken.has_value());
 		assertTrue(broken.error().starts_with("Cannot read"), broken.error());
 		ASSERT_EQUAL(usize{ 1 }, infos.size());

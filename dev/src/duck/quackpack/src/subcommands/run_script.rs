@@ -12,7 +12,7 @@ use tracing::debug;
 use crate::core::PackageLoader;
 use crate::core::compile::profiles::{DEFAULT_SCRIPT_PROFILE_NAME, Profile};
 use crate::core::storage::{StorageSyncOptions, SyncOutput, sync};
-use crate::{DuckContext, QuackResult, QuackResultContext, StrId, qp_bail_internal};
+use crate::{DuckContext, QuackResult, StrId};
 
 pub struct RunScriptOptions<'duck, 'matches> {
     /// Current [`DuckContext`].
@@ -65,7 +65,7 @@ pub fn run_script<'duck, 'matches>(
     rs_options: RunScriptOptions<'duck, 'matches>,
 ) -> QuackResult<()> {
     // @TODO: #2900 Unmock this.
-    qp_bail_internal!("@TODO: #2900 Pass scripts through `Unit`s");
+    panic!("@TODO: #2900 Pass scripts through `Unit`s");
     let RunScriptOptions {
         ctx,
         path,
@@ -77,12 +77,12 @@ pub fn run_script<'duck, 'matches>(
         args,
         jobs: _,
     } = rs_options;
-    let script_name = path.file_name().with_context_internal(|| {
-        format!("path `{path:?}` does not have a filename, but we checked that earlier?")
-    })?;
-    let folder_path = path.parent().with_context_internal(|| {
-        format!("path `{path:?}` does not have a parent folder, but we checked that earlier?")
-    })?;
+    let script_name = path.file_name().unwrap_or_else(|| {
+        panic!("path `{path:?}` does not have a filename, but we checked that earlier?")
+    });
+    let folder_path = path.parent().unwrap_or_else(|| {
+        panic!("path `{path:?}` does not have a parent folder, but we checked that earlier?")
+    });
 
     let package = PackageLoader::load_script(ctx, path, folder_path, global)?;
     let root_identity = package.package().as_a_local_identity()?;

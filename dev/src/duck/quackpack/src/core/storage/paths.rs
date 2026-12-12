@@ -40,7 +40,7 @@ use crate::core::storage::venv_id::VenvId;
 use crate::util::filesystem::{
     DirContents, FileLockManager, LockedFile, create_dir_iterator, remove_tree, touch,
 };
-use crate::{DuckContext, QuackResult, qp_bail_internal};
+use crate::{DuckContext, QuackResult};
 
 const LOCKS_DIRECTORY_NAME: &str = "locks";
 const VENV_SYNC_LOCK_FILENAME: &str = "sync";
@@ -172,7 +172,7 @@ impl Storage {
     /// Mark package as fully stored in storage.
     pub fn mark_as_stored(&self, pkg_id: PackageId) -> QuackResult<()> {
         if matches!(pkg_id.kind(), FullKind::Local) {
-            qp_bail_internal!("attempting to store a local package: {pkg_id:?}")
+            panic!("attempting to store a local package: {pkg_id:?}")
         }
         let dir = self.pkg_dir(pkg_id);
         touch(dir.join(OK_FILENAME))?;

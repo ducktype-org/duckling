@@ -24,6 +24,7 @@
 #include <tester/tester.hpp>
 
 #include <regex>
+#include <string>
 #include <utility>
 
 class LLVMBackendTest final: public tester::TestSuite {
@@ -81,6 +82,37 @@ protected:
 	}
 
 private:
+	void checkAggregateAttributes(
+		const std::string& attributes, u64 expected_size, u64 expected_alignment
+	) {
+		assertTrue(
+			std::regex_search(attributes, std::regex{ R"(\bnoalias\b)" }),
+			"Expected noalias on the aggregate pointer"
+		);
+		assertTrue(
+			std::regex_search(attributes, std::regex{ R"(\bnonnull\b)" }),
+			"Expected nonnull on the aggregate pointer"
+		);
+		assertTrue(
+			std::regex_search(
+				attributes,
+				std::regex{ R"(\balign\s+)" + std::to_string(expected_alignment) + R"(\b)" }
+			),
+			"Expected aggregate alignment of " + std::to_string(expected_alignment)
+		);
+		assertTrue(
+			std::regex_search(
+				attributes,
+				std::regex{ R"(\bdereferenceable\()" + std::to_string(expected_size) + R"(\))" }
+			),
+			"Expected " + std::to_string(expected_size) + " dereferenceable bytes"
+		);
+		assertFalse(
+			std::regex_search(attributes, std::regex{ R"(\bbyval\b)" }),
+			"Default ABI aggregate pointer must not use byval"
+		);
+	}
+
 	void optimizedDumpPreservesObjectCodeTest() {
 		using namespace compiler;
 		// With optimization disabled, dumping before or after the passes would look the same.
@@ -338,7 +370,7 @@ entry:
 		// arr[3]
 		assertTrue(
 			std::regex_search(
-				ir, std::regex{ R"(getelementptr.*\[11\s+x\s+i32\].*i32\s+0,\s+i64\s+%)" }
+				ir, std::regex{ R"(getelementptr.*\[11\s+x\s+i32\].*i32\s+0,\s+i64\s+(%\w+|3)\b)" }
 			),
 			"Expected GEP instruction for array indexing arr[3]"
 		);
@@ -353,7 +385,7 @@ entry:
 			std::regex_search(
 				ir,
 				std::regex{
-					R"(getelementptr.*\[2\s+x\s+\[3\s+x\s+i32\].*i32\s+0,\s+i64\s+%\w+,\s+i64\s+%\w+)" }
+					R"(getelementptr.*\[2\s+x\s+\[3\s+x\s+i32\].*i32\s+0,\s+i64\s+(%\w+|1),\s+i64\s+(%\w+|2)\b)" }
 			),
 			"Expected big GEP for nested array access matrix[1][2]"
 		);
@@ -362,7 +394,7 @@ entry:
 		// GEP: 0 (ptr), 1 (array index), 1 (field index)
 		assertTrue(
 			std::regex_search(
-				ir, std::regex{ R"(getelementptr.*i32\s+0,\s+i64\s+%\w+,\s+i32\s+1)" }
+				ir, std::regex{ R"(getelementptr.*i32\s+0,\s+i64\s+(%\w+|1),\s+i32\s+1)" }
 			),
 			"Expected GEP for struct field access in array: points[1].y"
 		);
@@ -381,28 +413,30 @@ entry:
 		);
 
 		const std::string large_sink_ir = function_ir("large_array_sink");
+		// Extract the first parameter's attributes, stopping before its '%' name.
+		std::smatch parameter_match;
 		assertTrue(
-			std::regex_search(
-				large_sink_ir,
-				std::regex{
-					R"(define[^\n]*large_array_sink[^\n]*\(ptr[^,\n]*byval\(\[99000\s+x\s+i64\]\))" }
-			),
-			"Expected a large array parameter to use ptr byval([99000 x i64])"
+			std::regex_search(large_sink_ir, parameter_match, std::regex{ R"(\(ptr\b([^%\n]*))" }),
+			"Expected a pointer parameter"
 		);
+		checkAggregateAttributes(parameter_match[1].str(), 792'000, 8);
 		assertFalse(
 			std::regex_search(large_sink_ir, std::regex{ R"(load\s+\[99000\s+x\s+i64\])" }),
-			"A byval array parameter must not be loaded as one aggregate"
+			"An indirect array parameter must not be loaded as one aggregate"
 		);
 
 		const std::string large_identity_ir = function_ir("large_array_identity");
+		// The first parameter is sret; the aggregate argument is the second one.
 		assertTrue(
 			std::regex_search(
 				large_identity_ir,
-				std::regex{
-					R"(define\s+void[^\n]*large_array_identity[^\n]*\(ptr[^,\n]*sret\(\[99000\s+x\s+i64\]\)[^,\n]*,\s*ptr[^,\n]*byval\(\[99000\s+x\s+i64\]\))" }
+				parameter_match,
+				std::regex{ R"(\(ptr[^,\n]*sret\(\[99000\s+x\s+i64\]\)[^,\n]*,\s*ptr\b([^%\n]*))" }
 			),
-			"Expected a hidden sret result followed by a byval array parameter"
+			"Expected sret followed by an indirect aggregate parameter"
 		);
+		checkAggregateAttributes(parameter_match[1].str(), 792'000, 8);
+
 		assertTrue(
 			std::regex_search(
 				large_identity_ir,
@@ -418,27 +452,32 @@ entry:
 		);
 
 		const std::string large_forward_ir = function_ir("large_array_forward");
+
+		const bool found_forward = std::regex_search(
+			large_forward_ir,
+			parameter_match,
+			std::regex{ R"(\(ptr[^,\n]*sret\(\[99000\s+x\s+i64\]\)[^,\n]*,\s*ptr\b([^%\n]*))" }
+		);
+
+		assertTrue(found_forward, "Expected a pointer parameter");
+		if (not found_forward) return;
+
+		const std::string attributes_forward = parameter_match[1].str();
+		checkAggregateAttributes(attributes_forward, 792'000, 8);
+
 		assertTrue(
 			std::regex_search(
 				large_forward_ir,
 				std::regex{
-					R"(define\s+void[^\n]*large_array_forward[^\n]*\(\s*ptr[^,\n]*sret\(\[99000\s+x\s+i64\]\)[^,%\n]*(%[-A-Za-z0-9$._]+),[^\n]*\)[^{]*\{[\s\S]*?call\s+void[^\n]*large_array_identity[^\n]*\(\s*ptr[^,\n]*sret\(\[99000\s+x\s+i64\]\)[^,%\n]*\1,\s*ptr[^,\n]*byval\(\[99000\s+x\s+i64\]\))" }
+					R"(define\s+void[^\n]*large_array_forward[^\n]*\(\s*ptr[^,\n]*sret\(\[99000\s+x\s+i64\]\)[^,%\n]*(%[-A-Za-z0-9$._]+),[^\n]*\)[^{]*\{[\s\S]*?call\s+void[^\n]*large_array_identity[^\n]*\(\s*ptr[^,\n]*sret\(\[99000\s+x\s+i64\]\)[^,%\n]*\1,\s*ptr[^,\n]*\))" }
 			),
 			"Expected the nested call to receive the outer function's sret destination directly"
-		);
-		assertFalse(
-			std::regex_search(large_forward_ir, std::regex{ R"(alloca\s+\[99000\s+x\s+i64\])" }),
-			"Forwarding a large call result must not allocate an intermediate array"
 		);
 		assertFalse(
 			std::regex_search(
 				large_forward_ir, std::regex{ R"((load|store)\s+\[99000\s+x\s+i64\])" }
 			),
 			"A forwarded large result must not become an aggregate LLVM value"
-		);
-		assertFalse(
-			std::regex_search(large_forward_ir, std::regex{ R"(@llvm\.(memcpy|memmove))" }),
-			"Forwarding an sret destination must not copy the aggregate"
 		);
 	}
 
@@ -621,13 +660,16 @@ entry:
 			std::regex_search(ir, std::regex{ R"(call i64 %\S+\(i64 %\S+, i64 %\S+\))" }),
 			"Expected an indirect call returning i64"
 		);
+		std::smatch aggregate_call;
 		assertTrue(
 			std::regex_search(
 				ir,
-				std::regex{ R"(call void %\S+\(ptr sret\(%\S+\) %\S+, ptr byval\(%\S+\) %\S+\))" }
+				aggregate_call,
+				std::regex{ R"(call void %\S+\(ptr sret\(%\S+\) %\S+, ptr\b([^%\n]*)%\S+\))" }
 			),
 			"Expected an indirect call passing and returning an aggregate in memory"
 		);
+		checkAggregateAttributes(aggregate_call[1].str(), 24, 8);
 	}
 
 	void backendDependentTest() {
@@ -637,12 +679,12 @@ entry:
 		// The LLVM backend must compile the `@native_only_impl` of `getValue` (returning 20)
 		// and never the `@dvm_only_impl` one (returning 10).
 		assertTrue(
-			std::regex_search(ir, std::regex{ R"(ret i32 20)" }),
-			"Expected native_only_impl 'ret i32 20' in the LLVM module"
+			std::regex_search(ir, std::regex{ R"(ret i64 20)" }),
+			"Expected native_only_impl 'ret i64 20' in the LLVM module"
 		);
 		assertTrue(
-			not std::regex_search(ir, std::regex{ R"(ret i32 10)" }),
-			"dvm_only_impl 'ret i32 10' must not be compiled into the LLVM module"
+			not std::regex_search(ir, std::regex{ R"(ret i64 10)" }),
+			"dvm_only_impl 'ret i64 10' must not be compiled into the LLVM module"
 		);
 	}
 

@@ -23,6 +23,8 @@
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
 #include <query_framework/internal/task_pool/task_pool.hpp>
 
+#include <span>
+
 namespace query {
 	// Forward declaration
 	struct Context;
@@ -143,6 +145,14 @@ namespace query::internal {
 		 * Note that @p to does not need to be in the graph at the moment of calling this function.
 		 */
 		void addDependency(NodeID from, NodeID to);
+
+		/**
+		 * @brief Rewrites the dependencies of a detected query cycle into a star, see
+		 * QueryGraph::collapseCycle(). Thread safe; calling it again for the same cycle changes
+		 * nothing, so every worker that detects the cycle can call it.
+		 * @param cycle All nodes of the cycle, in its order, as ActiveGraph::cycleCheck() found it.
+		 */
+		void collapseCycle(std::span<const NodeID> cycle);
 
 
 		/*********************************\

@@ -178,7 +178,8 @@ impl VenvData {
     /// Save to the given path.
     fn save_to(&self, path: &Path) -> QuackResult<()> {
         trace!("saving venv data to `{}`", path.display());
-        let data = serde_json::to_string(self)?;
+        let data = serde_json::to_string(self)
+            .unwrap_or_else(|e| panic!("failed to convert venv into a JSON string: {self:#?} {e}"));
         let checksum = hash::sha256_string(&data);
         let mut file = touch(path)?;
         file.set_len(0)
@@ -458,9 +459,9 @@ impl Venv {
         let metadata = storage.venv_metadata(self.id);
         let backup_metadata = storage.venv_backup_metadata(self.id);
         let existed = metadata.exists();
-        let parent = metadata.parent().with_context_internal(|| {
-            format!("path `{}` does not have a parent?", metadata.display())
-        })?;
+        let parent = metadata
+            .parent()
+            .unwrap_or_else(|| panic!("path `{}` does not have a parent?", metadata.display()));
         if !parent.exists() {
             mkdir(parent, MkdirOptions::WithParents)?;
         }

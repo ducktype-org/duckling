@@ -17,7 +17,6 @@ use crate::core::solver::solver_freeze::{DepRealizations, SolverFreeze, SolverPa
 use crate::core::solver::solving::input::SolverInput;
 use crate::core::solver::solving::solver_model::FeaturesToVars;
 use crate::core::{FeatureName, PackageId, Selector};
-use crate::{QuackResult, QuackResultContext, qp_bail_internal};
 
 /// Get a [`SolverFreeze`] from [`SolverInput`] and [`Solution`].
 pub(super) fn freeze_from_solution(
@@ -26,28 +25,28 @@ pub(super) fn freeze_from_solution(
     input: &SolverInput,
     solution: &Solution,
     main_pkg: PackageId,
-) -> QuackResult<SolverFreeze> {
+) -> SolverFreeze {
     let all_pkgs = all_packages(package_vars, input, solution);
     let mut all_features = all_features(&package_to_feature_vars, &all_pkgs, input, solution);
-    let mut all_realizations = all_realizations(&all_pkgs, &all_features, input)?;
+    let mut all_realizations = all_realizations(&all_pkgs, &all_features, input);
     let mut pkg_freezes = HashMap::new();
     for pkg in all_pkgs {
         let features = all_features
             .remove(&pkg)
-            .with_context_internal(|| format!("no features for {pkg:?}"))?;
+            .unwrap_or_else(|| panic!("no features for {pkg:?}"));
         let realizations = all_realizations
             .remove(&pkg)
-            .with_context_internal(|| format!("no realizations for {pkg:?}"))?;
+            .unwrap_or_else(|| panic!("no realizations for {pkg:?}"));
         let pkg_freeze = SolverPackageFreeze {
             features,
             dependencies_realization: realizations,
         };
         pkg_freezes.insert(pkg, pkg_freeze);
     }
-    Ok(SolverFreeze {
+    SolverFreeze {
         package_freezes: pkg_freezes,
         main_pkg,
-    })
+    }
 }
 
 /// Get all the packages that will be present in the [`SolverFreeze`].
@@ -112,13 +111,13 @@ fn all_realizations(
     all_packages: &HashSet<PackageId>,
     all_features: &HashMap<PackageId, HashSet<FeatureName>>,
     input: &SolverInput,
-) -> QuackResult<HashMap<PackageId, DepRealizations>> {
+) -> HashMap<PackageId, DepRealizations> {
     let mut all_realizations = HashMap::new();
     for pkg in all_packages {
-        let pkg_data = input.package_data(*pkg)?;
+        let pkg_data = input.package_data(*pkg);
         let features = all_features
             .get(pkg)
-            .with_context_internal(|| format!("no features for {pkg:?}"))?;
+            .unwrap_or_else(|| panic!("no features for {pkg:?}"));
         let mut pkg_realizations = HashMap::new();
         for dep in pkg_data
             .manifest()
@@ -134,10 +133,10 @@ fn all_realizations(
                 dep,
                 &input.source_to_origin_resolver,
             ) else {
-                qp_bail_internal!("no dependency edge for {pkg:?} and {dep:?}");
+                panic!("no dependency edge for {pkg:?} and {dep:?}");
             };
             let mut realization_found = false;
-            for version in input.all_versions(edge.dep_identity)? {
+            for version in input.all_versions(edge.dep_identity) {
                 let realization = PackageId::new(edge.dep_identity, *version);
                 if all_packages.contains(&realization) {
                     pkg_realizations.insert(dep.effective_name(), realization);
@@ -147,13 +146,13 @@ fn all_realizations(
             }
             if !realization_found {
                 // No realization found, this should never happen.
-                qp_bail_internal!("no realization found for {edge:?}");
+                panic!("no realization found for {edge:?}");
             }
         }
         all_realizations.insert(*pkg, pkg_realizations);
     }
     trace!(?all_realizations);
-    Ok(all_realizations)
+    all_realizations
 }
 
 /// Helper function for determining whether the model did or did not put the variable into the solution.

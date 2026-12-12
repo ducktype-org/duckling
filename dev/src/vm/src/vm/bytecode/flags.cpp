@@ -33,6 +33,7 @@ namespace vm::code {
 			return FunctionFlag(IOWrite) | RequiresGIL;
 		case builtins::BuiltinFunctionID::Stoi:
 		case builtins::BuiltinFunctionID::Strtod:
+		case builtins::BuiltinFunctionID::F64ToBits:
 			// pure conversion, no observable effects
 			return {};
 		case builtins::BuiltinFunctionID::FloatToString:

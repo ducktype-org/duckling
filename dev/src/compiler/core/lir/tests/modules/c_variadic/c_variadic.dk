@@ -20,5 +20,5 @@ extern ("C") {
 }
 
 fun caller() -> i64 = {
-	return sum_varargs(2i64, 5i64, 1.5);
+	return sum_varargs(2, 5, 1.5);
 }

@@ -64,7 +64,7 @@ private:
 	void initializeAddsStdPackagesTest() {
 		for (const auto& std_id: compiler::frontend::packages::standardLibraryPackageIds())
 			assertTrue(
-				global_state::getPackageRefOpt(std_id).has_value(),
+				global_state::getPackageLookup(std_id).illegalAccess().has_value(),
 				"Missing standard library package " + std_id.str()
 			);
 	}
@@ -80,10 +80,13 @@ private:
 		compiler.addWorkspace(workspace.uriOf());
 		compiler.reloadPackageOwning(workspace.pathOf("pkg/pkg.dk"));
 
-		auto package = global_state::getPackageRefOpt(duck_ls::packageIdForRoot(package_root));
+		auto package = global_state::getPackageLookup(duck_ls::packageIdForRoot(package_root))
+		                   .illegalAccess();
 		assertTrue(package.has_value(), "The loaded package must be registered");
 
-		auto dependencies = package.value()->getDependencies().illegalAccess();
+		auto dependencies = global_state::getPackageInfo(package.value().illegalAccess())
+		                        ->getDependencies()
+		                        .illegalAccess();
 		for (const auto& std_id: compiler::frontend::packages::standardLibraryPackageIds())
 			assertTrue(
 				std::ranges::any_of(
@@ -159,13 +162,17 @@ private:
 		compiler.reloadPackageOwning(std_root.join(fs::FilePath("std.dk")));
 
 		assertFalse(
-			global_state::getPackageRefOpt(duck_ls::packageIdForRoot(std_root)).has_value(),
+			global_state::getPackageLookup(duck_ls::packageIdForRoot(std_root))
+				.illegalAccess()
+				.has_value(),
 			"The standard library must not be registered as a workspace package"
 		);
-		auto std_package = global_state::getPackageRefOpt(base::StrID("std"));
+		auto std_package = global_state::getPackageLookup(base::StrID("std")).illegalAccess();
 		assertTrue(std_package.has_value(), "The std package must stay registered");
 
-		auto dependencies = std_package.value()->getDependencies().illegalAccess();
+		auto dependencies = global_state::getPackageInfo(std_package.value().illegalAccess())
+		                        ->getDependencies()
+		                        .illegalAccess();
 		assertTrue(
 			std::ranges::any_of(
 				dependencies,

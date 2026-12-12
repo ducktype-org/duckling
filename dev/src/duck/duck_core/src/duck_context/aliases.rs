@@ -6,6 +6,7 @@
 
 //! User-defined subcommand aliases, as written in the `aliases:` table of the user config.
 use std::collections::HashMap;
+use std::fmt;
 
 use serde::{Deserialize, de};
 
@@ -26,16 +27,43 @@ impl Alias {
     }
 }
 
+struct AliasVisitor;
+
+impl<'de> de::Visitor<'de> for AliasVisitor {
+    type Value = Alias;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a string or a list of strings")
+    }
+
+    fn visit_str<E>(self, alias: &str) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(Alias::ToSplit(alias.into()))
+    }
+
+    fn visit_string<E>(self, alias: String) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(Alias::ToSplit(alias))
+    }
+
+    fn visit_seq<A>(self, seq: A) -> Result<Self::Value, A::Error>
+    where
+        A: de::SeqAccess<'de>,
+    {
+        Vec::deserialize(de::value::SeqAccessDeserializer::new(seq)).map(Alias::Splitted)
+    }
+}
+
 impl<'de> de::Deserialize<'de> for Alias {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: de::Deserializer<'de>,
     {
-        serde_untagged::UntaggedEnumVisitor::new()
-            .expecting("a string or a list of strings")
-            .string(|alias| Ok(Self::ToSplit(alias.into())))
-            .seq(|seq| seq.deserialize().map(Self::Splitted))
-            .deserialize(deserializer)
+        deserializer.deserialize_any(AliasVisitor)
     }
 }
 

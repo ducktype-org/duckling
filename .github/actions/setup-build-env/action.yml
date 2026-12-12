@@ -15,7 +15,7 @@ inputs:
     description: C++ compiler from the build matrix; also the apt package name for gcc.
     required: true
   compiler-name:
-    description: "Compiler family. Only gcc needs its packages installed; clang comes from llvm-19."
+    description: "Compiler family. Only gcc needs its packages installed; clang comes with LLVM (clang-23)."
     required: true
   linker:
     description: Linker from the build matrix.

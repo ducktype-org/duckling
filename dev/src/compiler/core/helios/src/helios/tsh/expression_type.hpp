@@ -63,6 +63,7 @@ namespace compiler::tsh {
 			  value_category(value_category) {}
 
 		ExpressionType(const ExpressionType& other) = default;
+		ExpressionType& operator=(const ExpressionType& other) = default;
 
 		/**
 		 * @brief Gets the underlying abstract type.

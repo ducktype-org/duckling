@@ -52,9 +52,8 @@ namespace compiler::helios::defgen {
 		});
 	}
 
-#define STRING_TYPE tsh::ValueType<>::direct(tsh::getStringType(ctx))
-#define LANG_PRIMITIVE(primitive) \
-	ctx.query<QueryLanguagePrimitiveSymID>({ primitive })->valueOrThrow()
+#define STRING_TYPE               tsh::ValueType<>::direct(tsh::getStringType(ctx))
+#define LANG_PRIMITIVE(primitive) getLanguagePrimitiveSymID(ctx, primitive)
 
 	SymID stringAppendMethodSym(query::Context& ctx, const bool arg_by_reference) {
 		// Look up the `append` method on the `String` class. `append` is overloaded on a `String`
@@ -70,7 +69,7 @@ namespace compiler::helios::defgen {
 		                                ->valueOrThrow();
 
 
-		for (const SymID candidate: lookup_result.leaves) {
+		for (const SymID candidate: lookup_result.leaves()) {
 			const auto fn_type = ctx.query<QueryTypeOfSymbol>(candidate)
 			                         ->valueOrThrow()
 			                         .getValueType()

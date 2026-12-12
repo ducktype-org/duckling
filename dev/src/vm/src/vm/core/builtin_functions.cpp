@@ -22,6 +22,7 @@
 #include <vm/core/safe/type_metadata/definitions.hpp>
 #include <vm/core/thread/kill_process_exception.hpp>
 
+#include <bit>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -177,6 +178,10 @@ namespace vm::builtins {
 		SafeVMThread& /*thread*/, i64 value, Pointer ptr, u64 buffer_cap
 	) {
 		return writeFormatted(ptr, buffer_cap, "%ld", value);
+	}
+
+	u64 FunctionHandlers::builtinF64ToBits(SafeVMThread& /*thread*/, f64 value) {
+		return std::bit_cast<u64>(double(value));
 	}
 
 	i64 FunctionHandlers::builtinStoi(SafeVMThread& thread, Pointer ptr) {
@@ -366,6 +371,7 @@ namespace vm::builtins {
 				FloatToString,
 				U64ToString,
 				I64ToString,
+				F64ToBits,
 				Stoi,
 				Strtod,
 				StartThread,
@@ -464,6 +470,12 @@ namespace vm::builtins {
 					  { base::StrID("i64") },
 					  { base::StrID("i64"), base::StrID("ptr_dyntable_i8"), base::StrID("i64") }
 				  ) },
+			},
+			// The returned `u64` lowers to `i64`.
+			{
+				BuiltinFunctionID::F64ToBits,
+				{ base::StrID("f64_to_bits"),
+			      code::FuncSignature({ base::StrID("i64") }, { base::StrID("f64") }) },
 			},
 			{
 				BuiltinFunctionID::StartThread,

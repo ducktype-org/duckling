@@ -12,16 +12,16 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
-use crate::core::compile::artifacts_layout::ArtifactsLayout;
 use crate::core::compile::duckc::Duckc;
-use crate::core::compile::profiles::Profile;
-use crate::core::compile::unit::graph::UnitGraph;
-use crate::core::compile::unit_runner::incremental::serializable_types::SerializableUnitGraph;
+use crate::core::compile::unit_runner::UnitRunner;
+use crate::core::compile::unit_runner::incremental::serializable_types::{
+    SerializableBuildMetadata, SerializableUnitGraph,
+};
 use crate::core::compile::unit_runner::incremental::{IncrementalData, RedGreenData};
 use crate::core::identity::Identity;
 use crate::util::filesystem::{read_from_path, touch};
 use crate::util::hash::sha256_string;
-use crate::{DuckContext, QuackResult, QuackResultContext};
+use crate::{QuackResult, QuackResultContext};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -45,29 +45,27 @@ pub struct BuildData {
     /// This might seem weird, but consult [`red_green_nodes`](super::red_green_nodes) module documentation for explanation.
     /// We use [`BTreeMap`] to make the fingerprints stable.
     number_of_source_files: BTreeMap<Identity, u32>,
+    /// Additional build metadata.
+    build_metadata: SerializableBuildMetadata,
 }
 
 impl BuildData {
     /// Get a [`BuildData`] from [`UnitGraph`] and [`Profile`].
     /// Should be used for getting [`BuildData`] for the current build process.
     /// `number_of_source_files` is empty and should be filled up during local checks for source code inputs.
-    pub fn for_current_build(
-        ctx: &DuckContext,
-        graph: &UnitGraph,
-        profile: Profile,
-        layout: &dyn ArtifactsLayout,
-    ) -> QuackResult<Self> {
-        let duckc_version = Duckc::get_version(ctx)?;
-        let profile_hash = sha256_string(profile.serialize_raw());
+    pub fn for_current_build(runner: &UnitRunner<'_, '_>) -> QuackResult<Self> {
+        let duckc_version = Duckc::get_version(runner.ctx())?;
+        let profile_hash = sha256_string(runner.bcx.profile.serialize_raw());
         Ok(Self {
             build_start: SystemTime::now(),
             // Unknown so UNIX epoch.
             build_end: SystemTime::UNIX_EPOCH,
             duckc_version_hash: duckc_version.hash_sha256(),
-            unit_graph: graph.into(),
+            unit_graph: SerializableUnitGraph::from_graph(&runner.graph),
             profile_hash,
-            artifacts_type: layout.name().to_string(),
+            artifacts_type: runner.artifacts_layout.name().into(),
             number_of_source_files: BTreeMap::new(),
+            build_metadata: SerializableBuildMetadata::new(runner),
         })
     }
 
@@ -94,9 +92,9 @@ impl BuildData {
     /// Store a fingerprint with [`BuildData`] on the disk.
     /// Should be called on [`BuildData`] generated for the current build.
     pub(super) fn write_fingerprint(&self, fingerprint: &Path) -> QuackResult<()> {
-        let fingerprint_json = serde_json::to_vec(self).with_context_internal(|| {
-            format!("failed to convert fingerprint into a JSON string: {self:#?}")
-        })?;
+        let fingerprint_json = serde_json::to_vec(self).unwrap_or_else(|e| {
+            panic!("failed to convert fingerprint into a JSON string: {self:#?} {e}")
+        });
         let mut file = touch(fingerprint)?;
         file.set_len(0)
             .with_context(|| format!("failed to truncate `{}`", fingerprint.display()))?;
@@ -107,10 +105,26 @@ impl BuildData {
     /// Get [`RedGreenData`] (information about which graph nodes are common and their artifacts can be reused)
     /// generated from the current [`BuildData`] and previous build's [`BuildData`].
     pub fn get_incremental_data(&self, other: Self) -> IncrementalData {
-        // Different profile, different layouts or different duckc version, we can't reuse anything.
+        let red_green_data = if self.has_trivial_changes_invalidating_entire_graph(&other) {
+            RedGreenData::default()
+        } else {
+            self.unit_graph.get_red_green_data(&other.unit_graph)
+        };
+        IncrementalData::new(
+            red_green_data,
+            other.build_start,
+            other.build_end,
+            other.number_of_source_files,
+        )
+    }
+
+    /// Check if there are any trivial changes between `self` and `other`, which disallow reusing
+    /// any data.
+    fn has_trivial_changes_invalidating_entire_graph(&self, other: &Self) -> bool {
         let profile_changed = self.profile_hash != other.profile_hash;
         let layout_changed = self.artifacts_type != other.artifacts_type;
         let duckc_changed = self.duckc_version_hash != other.duckc_version_hash;
+        let metadata_changed = self.build_metadata != other.build_metadata;
         if profile_changed {
             debug!("the profile changed since the previous build");
         }
@@ -123,17 +137,10 @@ impl BuildData {
         if duckc_changed {
             debug!("the `duckc` version changed since the previous build");
         }
-        let red_green_data = if profile_changed || layout_changed || duckc_changed {
-            RedGreenData::default()
-        } else {
-            self.unit_graph.get_red_green_data(&other.unit_graph)
-        };
-        IncrementalData::new(
-            red_green_data,
-            other.build_start,
-            other.build_end,
-            other.number_of_source_files,
-        )
+        if metadata_changed {
+            debug!("build metadata has changed");
+        }
+        profile_changed || layout_changed || duckc_changed || metadata_changed
     }
 
     /// Set the timestamp of the end of compilation.

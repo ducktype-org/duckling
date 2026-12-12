@@ -16,7 +16,7 @@ fun main() -> i64 = {
 	poly.vertices[2] = Point(5, 6);
 	builtin_output_i64(poly.vertices[2].y); # 6
 
-	var matrix: i32[2][2];
+	var matrix: i64[2][2];
 	matrix[1][0] = 777;
 	builtin_output_i64(matrix[1][0]); # 777
 

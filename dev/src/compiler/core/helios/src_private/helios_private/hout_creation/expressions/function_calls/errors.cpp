@@ -269,7 +269,7 @@ namespace compiler::helios::code {
 		CORE_UNREACHABLE();
 	}
 
-	void AmbiguousMatchesError::addExploreExactCandidates(
+	void OverloadCandidatesMatchError::addExploreExactCandidates(
 		usize no_candidates, Box<dia::MessageBase> candidate_list
 	) {
 		auto id = dia::MessageBase::getUniqueID();
@@ -281,7 +281,7 @@ namespace compiler::helios::code {
 		this->addExploreLink("exact_candidates", std::move(args));
 	}
 
-	void AmbiguousMatchesError::addExploreCoercibleCandidates(
+	void OverloadCandidatesMatchError::addExploreCoercibleCandidates(
 		usize no_candidates, Box<dia::MessageBase> candidate_list
 	) {
 		auto id = dia::MessageBase::getUniqueID();
@@ -293,7 +293,7 @@ namespace compiler::helios::code {
 		this->addExploreLink("coercible_candidates", std::move(args));
 	}
 
-	void AmbiguousMatchesError::addExploreFailedCandidates(
+	void OverloadCandidatesMatchError::addExploreFailedCandidates(
 		usize no_candidates, Box<dia::MessageBase> candidate_list
 	) {
 		auto id = dia::MessageBase::getUniqueID();

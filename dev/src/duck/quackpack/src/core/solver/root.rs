@@ -7,9 +7,9 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use crate::QuackResult;
 use crate::core::solver::solver_freeze::SolverFreeze;
 use crate::core::{FeatureName, Manifest, PackageContext, PackageId};
-use crate::{QuackResult, qp_bail_internal};
 
 /// The root package of the solving process, i.e. the local package whose dependencies are resolved.
 ///
@@ -37,9 +37,9 @@ impl SolverRoot {
 
     /// Returns the root manifest restricted to the dependencies which are not realized in `freeze`,
     /// so that the gathering process only explores what still has to be resolved.
-    pub fn manifest_for_gathering(&self, freeze: &SolverFreeze) -> QuackResult<Box<Manifest>> {
+    pub fn manifest_for_gathering(&self, freeze: &SolverFreeze) -> Box<Manifest> {
         let Some(root_freeze) = freeze.package_freezes.get(&self.id) else {
-            qp_bail_internal!("maximal valid freeze without main package freeze {freeze:#?}")
+            panic!("maximal valid freeze without main package freeze {freeze:#?}")
         };
         let mut manifest = self.manifest.clone();
         manifest
@@ -50,6 +50,6 @@ impl SolverRoot {
                     .dependencies_realization
                     .contains_key(&dep.effective_name())
             });
-        Ok(manifest)
+        manifest
     }
 }

@@ -32,12 +32,12 @@ fun main() -> i64 = {
 	var min_i64: i64 = -9223372036854775808;
 
 	# Overflow addition (signed)
-	builtin_output_i64(max_i64 + 1i64); # -9223372036854775808 (wraparound)
+	builtin_output_i64(max_i64 + 1); # -9223372036854775808 (wraparound)
 	builtin_output_i64(max_i32 + 1i32); # -2147483648 (wraparound)
 	builtin_output_i64(max_i16 + 1i16); # -32768 (wraparound)
 
 	# Underflow subtraction (signed)
-	builtin_output_i64(min_i64 - 1i64); # 9223372036854775807 (wraparound)
+	builtin_output_i64(min_i64 - 1); # 9223372036854775807 (wraparound)
 	builtin_output_i64(min_i32 - 1i32); # 2147483647 (wraparound)
 	builtin_output_i64(min_i16 - 1i16); # 32767 (wraparound)
 

@@ -77,13 +77,13 @@ fun main() -> i64 = {
 	o.inner.x = 3;
 	builtin_output_i64(o.inner.x); # 3
 
-	var arr: i64[2] = [1i64, 2i64];
+	var arr: i64[2] = [1, 2];
 	arr[0] = 5;
 	builtin_output_i64(arr[0]); # 5
 
 	# An iterator without `let` is a copy of the element, so it may be changed even when the array
 	# may not, and the array stays the same.
-	let constant_arr: i64[2] = [1i64, 2i64];
+	let constant_arr: i64[2] = [1, 2];
 	var total: i64 = 0;
 	for (e in constant_arr) {
 		e = e * 10;

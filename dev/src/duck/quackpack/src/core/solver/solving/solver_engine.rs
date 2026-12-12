@@ -21,7 +21,7 @@ use crate::core::solver::solving::input::{PackageData, SolverInput};
 use crate::core::solver::solving::solver_model::SolverModel;
 use crate::core::solver::util::get_possible_realizations;
 use crate::core::{Dependency, FeatureName, Manifest, PackageId, Selector};
-use crate::{QuackResult, QuackResultContext, StrId};
+use crate::{DuckContext, QuackResult, StrId};
 
 #[derive(Debug)]
 /// Struct performing dependencies resolving.
@@ -33,27 +33,36 @@ pub struct SolverEngine<'a> {
 impl<'a> SolverEngine<'a> {
     /// Main entry point.
     /// Creates an engine and runs it.
+    ///
+    /// `generate_iis` specifies if and where to write explanation if no solution was found.
     #[tracing::instrument(skip_all)]
     pub(in crate::core::solver) fn run_engine(
         input: SolverInput,
         root: &SolverRoot,
+        generate_iis: bool,
+        ctx: &DuckContext,
     ) -> QuackResult<(SolverFreeze, HashMap<PackageId, Box<Manifest>>)> {
-        let engine = SolverEngine::new(&input);
-        let solution = engine.run(root)?;
+        let engine = SolverEngine::new(&input, root.id);
+        let solution = engine.run(root, generate_iis, ctx)?;
         let manifests = input.into_manifests();
         Ok((solution, manifests))
     }
 
     /// Creates a new [`SolverEngine`] from the given [`SolverInput`] reference.
-    fn new(input: &'a SolverInput) -> Self {
+    fn new(input: &'a SolverInput, root: PackageId) -> Self {
         Self {
             input,
-            model: SolverModel::new(input),
+            model: SolverModel::new(input, root),
         }
     }
 
     /// Runs the engine, building the underlying solver model, solving it and returning the output.
-    fn run(mut self, root: &SolverRoot) -> QuackResult<SolverFreeze> {
+    fn run(
+        mut self,
+        root: &SolverRoot,
+        generate_iis: bool,
+        ctx: &DuckContext,
+    ) -> QuackResult<SolverFreeze> {
         self.create_package_variables();
         for (package, data) in self.input.packages_data.iter() {
             for dependency in data
@@ -61,18 +70,18 @@ impl<'a> SolverEngine<'a> {
                 .dependencies()
                 .select(&Selector::EnabledBy(data.features()))
             {
-                self.construct_for_single_dependency(*package, data, dependency)?;
+                self.construct_for_single_dependency(*package, data, dependency);
             }
         }
 
         // Root has to be present in the solution with all its requested features.
-        self.model.require_root_package(root.id)?;
+        self.model.require_root_package(root.id);
         for feature in root.features.iter() {
-            self.model.require_root_package_feature(root.id, *feature)?;
+            self.model.require_root_package_feature(root.id, *feature);
         }
-        self.force_features_expansion()?;
-        self.force_singular_versions()?;
-        self.model.solve(root.id)
+        self.force_features_expansion();
+        self.force_singular_versions();
+        self.model.solve(ctx, generate_iis)
     }
 
     /// Creates necessary variables for all the packages.
@@ -91,7 +100,7 @@ impl<'a> SolverEngine<'a> {
         parent: PackageId,
         parent_data: &PackageData,
         manifest_dependency: &Dependency,
-    ) -> QuackResult<()> {
+    ) {
         let Some(edge) = DependencyEdge::from_manifest_and_parent(
             parent,
             manifest_dependency,
@@ -108,7 +117,7 @@ impl<'a> SolverEngine<'a> {
             return self.add_constraints_for_edge(edge, manifest_dependency);
         };
         // Below we assume that the dependency was realized in the previous freeze.
-        let realization_data = self.input.package_data(realization)?;
+        let realization_data = self.input.package_data(realization);
 
         // Each feature of the parent may force some additional features of the child,
         // not present in the previous freeze.
@@ -139,47 +148,43 @@ impl<'a> SolverEngine<'a> {
                 self.model
                     .forbid_preexistent_package_feature_because_forces(
                         parent,
+                        manifest_dependency.diagnostic_name(),
                         realization,
                         parent_feature,
-                    )?;
+                    );
             } else {
                 self.model.require_forced_features_for_preexisting(
                     parent,
                     parent_feature,
+                    manifest_dependency.diagnostic_name(),
                     realization,
                     forced,
-                )?;
+                );
             }
         }
-        Ok(())
     }
 
     /// Creates all standard constraints for a dependency edge:
     /// 1. If parent is present then this specific dependency has to have a realization chosen.
     /// 2. If parent is present (without or with features) and a realization is chosen,
     ///    then this dependency may force some features of the realization.
-    fn add_constraints_for_edge(
-        &mut self,
-        edge: DependencyEdge,
-        manifest_dependency: &Dependency,
-    ) -> QuackResult<()> {
+    fn add_constraints_for_edge(&mut self, edge: DependencyEdge, manifest_dependency: &Dependency) {
         let possible_realizations = get_possible_realizations(
             manifest_dependency,
             &self.input.versions_for_identity,
             &self.input.source_to_origin_resolver,
-        )?;
+        );
 
         self.create_dependency_feature_realization_conditions(
             edge,
             manifest_dependency,
             &possible_realizations,
-        )?;
+        );
         self.create_dependency_version_realization_conditions(
             edge,
             manifest_dependency,
             possible_realizations,
-        )?;
-        Ok(())
+        );
     }
 
     /// Creates version realization constraints for a single dependency.
@@ -188,21 +193,35 @@ impl<'a> SolverEngine<'a> {
         edge: DependencyEdge,
         manifest_dependency: &Dependency,
         possible_realizations: Vec<PackageId>,
-    ) -> QuackResult<()> {
+    ) {
         let is_dep_forced_default = manifest_dependency.is_enabled_for(&[].into());
         if is_dep_forced_default {
-            self.model
-                .require_dep_realization(edge, None, possible_realizations)?;
+            if possible_realizations.is_empty() {
+                // Splitting no realizations case gives better diagnostics.
+                self.model
+                    .forbid_package_because_no_realization(edge.parent, edge.dep_ename);
+            } else {
+                self.model
+                    .require_dep_realization(edge, None, possible_realizations);
+            }
         } else {
             for dep_forcing_feature in manifest_dependency.enabling_features() {
-                self.model.require_dep_realization(
-                    edge,
-                    Some(*dep_forcing_feature),
-                    possible_realizations.clone(),
-                )?;
+                if possible_realizations.is_empty() {
+                    // Splitting no realizations case gives better diagnostics.
+                    self.model.forbid_package_feature_because_no_realization(
+                        edge.parent,
+                        *dep_forcing_feature,
+                        edge.dep_ename,
+                    );
+                } else {
+                    self.model.require_dep_realization(
+                        edge,
+                        Some(*dep_forcing_feature),
+                        possible_realizations.clone(),
+                    );
+                }
             }
         }
-        Ok(())
     }
 
     /// Creates feature realization constraints for a single dependency.
@@ -214,7 +233,7 @@ impl<'a> SolverEngine<'a> {
         edge: DependencyEdge,
         manifest_dependency: &Dependency,
         possible_realizations: &[PackageId],
-    ) -> QuackResult<()> {
+    ) {
         let parent_features: Vec<Option<FeatureName>> =
             parent_features_to_consider(self.input, edge).collect();
         for (enabling, forcing) in iproduct!(parent_features.iter(), parent_features.iter()) {
@@ -230,7 +249,7 @@ impl<'a> SolverEngine<'a> {
             }
             for realization in possible_realizations {
                 // Check if realization has all forced features.
-                let realization_features = self.input.package_data(*realization)?.features();
+                let realization_features = self.input.package_data(*realization).features();
                 if forced.iter().all(|f| realization_features.contains(f)) {
                     self.model.require_forced_features(
                         edge,
@@ -238,18 +257,18 @@ impl<'a> SolverEngine<'a> {
                         *forcing,
                         realization.version(),
                         forced.clone(),
-                    )?;
+                    );
                 } else {
                     self.model.forbid_package_feature_because_forces(
                         edge.parent,
+                        manifest_dependency.diagnostic_name(),
                         *enabling,
                         *forcing,
                         *realization,
-                    )?;
+                    );
                 }
             }
         }
-        Ok(())
     }
 
     /// Assure that this dependency is never realized, because it has no possible realization.
@@ -257,14 +276,12 @@ impl<'a> SolverEngine<'a> {
         &mut self,
         pkg: PackageId,
         manifest_dependency: &Dependency,
-    ) -> QuackResult<()> {
+    ) {
         let is_dep_forced_default = manifest_dependency.is_enabled_for(&[].into());
         if is_dep_forced_default {
             // The dependency is enabled by default, so `dep.parent` can never be chosen.
-            self.model.forbid_package_because_no_realization(
-                pkg,
-                manifest_dependency.diagnostic_name(),
-            )?;
+            self.model
+                .forbid_package_because_no_realization(pkg, manifest_dependency.diagnostic_name());
         } else {
             // Forbid features of `parent` which enable this dependency.
             for forcing_feature in manifest_dependency.enabling_features() {
@@ -272,10 +289,9 @@ impl<'a> SolverEngine<'a> {
                     pkg,
                     *forcing_feature,
                     manifest_dependency.diagnostic_name(),
-                )?;
+                );
             }
         }
-        Ok(())
     }
 
     /// For all not previous-freeze present features adds constraints for features expansion
@@ -283,7 +299,7 @@ impl<'a> SolverEngine<'a> {
     /// Note:
     /// -----
     /// The constraints are added only if the feature expands to something more than itself.
-    fn force_features_expansion(&mut self) -> QuackResult<()> {
+    fn force_features_expansion(&mut self) {
         for (pkg, data) in self.input.packages_data.iter() {
             for feature in data.features().iter() {
                 if data.feature_preexists(*feature) {
@@ -293,22 +309,21 @@ impl<'a> SolverEngine<'a> {
                 let mut expanded = manifest
                     .features()
                     .expand_features(once(*feature))
-                    .with_context_internal(|| {
-                        format!(
-                            "package `{pkg:?}` does not have a feature `{feature:?}`; {manifest:#?}"
+                    .unwrap_or_else(|e| {
+                        panic!(
+                            "package `{pkg:?}` does not have a feature `{feature:?}`; {manifest:#?}: {}", e.display()
                         )
-                    })?;
+                    });
                 expanded.remove(feature);
                 if !expanded.is_empty() {
                     self.model.require_features_expansion(
                         *pkg,
                         *feature,
                         expanded.into_iter().collect(),
-                    )?;
+                    );
                 }
             }
         }
-        Ok(())
     }
 
     /// Make sure that every package is present in at most one version.
@@ -317,7 +332,7 @@ impl<'a> SolverEngine<'a> {
     /// This assures that not only two packages with the same [`FullIdentity`](crate::quackpack::core::full_identity::FullIdentity),
     /// but even two packages with the same [`Identity`] are not chosen.
     /// Thus we have to create a mapping from (not full) identities to packages.
-    fn force_singular_versions(&mut self) -> QuackResult<()> {
+    fn force_singular_versions(&mut self) {
         let mut packages_for_identity: HashMap<Identity, Vec<PackageId>> = HashMap::new();
         for (full_identity, versions) in self.input.versions_for_identity.iter() {
             packages_for_identity
@@ -330,10 +345,12 @@ impl<'a> SolverEngine<'a> {
                         .map(|version| PackageId::new(*full_identity, version)),
                 );
         }
-        for (identity, package_versions) in packages_for_identity {
-            self.force_singular_version(identity, package_versions)?;
+        for package_versions in packages_for_identity.into_values() {
+            if package_versions.len() < 2 {
+                continue;
+            }
+            self.force_singular_version(package_versions);
         }
-        Ok(())
     }
 
     /// Make sure that the package described by `identity` is present in at most one version.
@@ -342,11 +359,7 @@ impl<'a> SolverEngine<'a> {
     /// This has a different workflow, depending on whether any version is preexisting.
     /// This is necessary, since for preexisting packages we do not care whether their variables will evaluate to 0 or 1,
     /// so we can't just always add a constraint that many versions are prohibited.
-    fn force_singular_version(
-        &mut self,
-        identity: Identity,
-        package_versions: Vec<PackageId>,
-    ) -> QuackResult<()> {
+    fn force_singular_version(&mut self, package_versions: Vec<PackageId>) {
         let mut preexistent_version = None;
         for pkg in package_versions.iter() {
             if self.input.preexists(*pkg) {
@@ -355,38 +368,29 @@ impl<'a> SolverEngine<'a> {
             }
         }
         if let Some(preexistent_version) = preexistent_version {
-            self.forbid_versions_not_preexisting(identity, package_versions, preexistent_version)
+            self.forbid_versions_not_preexisting(package_versions, preexistent_version)
         } else {
-            self.forbid_more_than_one_version(identity, package_versions)
+            self.forbid_more_than_one_version(package_versions)
         }
     }
 
     /// Forbid a package being chosen in more than one version.
-    fn forbid_more_than_one_version(
-        &mut self,
-        identity: Identity,
-        package_versions: Vec<PackageId>,
-    ) -> QuackResult<()> {
-        self.model
-            .forbid_more_that_one_version(identity, package_versions)
+    fn forbid_more_than_one_version(&mut self, package_versions: Vec<PackageId>) {
+        self.model.forbid_more_that_one_version(package_versions);
     }
 
     /// Forbid a package in all versions except a single preexisting one.
     fn forbid_versions_not_preexisting(
         &mut self,
-        identity: Identity,
         package_versions: Vec<PackageId>,
         preexistent_version: PackageId,
-    ) -> QuackResult<()> {
+    ) {
         let different_versions = package_versions
             .into_iter()
             .filter(|pkg| *pkg != preexistent_version)
             .collect();
-        self.model.forbid_versions_different_from_preexisting(
-            identity,
-            preexistent_version,
-            different_versions,
-        )
+        self.model
+            .forbid_versions_different_from_preexisting(preexistent_version, different_versions);
     }
 }
 
@@ -442,7 +446,7 @@ mod test {
         SolverRoot {
             id,
             path: PathBuf::new(),
-            manifest: Box::new(input.package_data(id).unwrap().manifest().clone()),
+            manifest: Box::new(input.package_data(id).manifest().clone()),
             features,
         }
     }
@@ -497,7 +501,7 @@ metadata:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -574,7 +578,7 @@ dependencies:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -653,7 +657,7 @@ features:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -732,7 +736,7 @@ features:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -845,7 +849,7 @@ features:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -927,7 +931,7 @@ features:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let (output, _) = SolverEngine::run_engine(input, &root).unwrap();
+        let (output, _) = SolverEngine::run_engine(input, &root, false, &ctx).unwrap();
         assert_eq!(output.main_pkg, pkg_a);
         assert_eq!(
             output.package_freezes,
@@ -1032,8 +1036,11 @@ metadata:
         };
 
         let root = solver_root(&input, pkg_a, HashSet::new());
-        let err = SolverEngine::run_engine(input, &root).unwrap_err();
-        assert_eq!(err.display().to_string(), "no dependency resolution found");
+        let err = SolverEngine::run_engine(input, &root, false, &ctx).unwrap_err();
+        assert_eq!(
+            err.display().to_string(),
+            "no solution to the dependency problem found"
+        );
     }
 
     #[test]
@@ -1095,7 +1102,10 @@ metadata:
         };
 
         let root = solver_root(&input, pkg_a, ["new".into()].into());
-        let err = SolverEngine::run_engine(input, &root).unwrap_err();
-        assert_eq!(err.display().to_string(), "no dependency resolution found");
+        let err = SolverEngine::run_engine(input, &root, false, &ctx).unwrap_err();
+        assert_eq!(
+            err.display().to_string(),
+            "no solution to the dependency problem found"
+        );
     }
 }

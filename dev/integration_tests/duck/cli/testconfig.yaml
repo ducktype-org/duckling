@@ -2,6 +2,9 @@ PreNode: ""
 
 SubDirs:
   - builtin-subcommands
+  - config-errors
   - errors
   - external-subcommands
+  - typos-fixing
+  - user-config
   - version

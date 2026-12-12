@@ -152,6 +152,10 @@ namespace query::internal {
 			);
 
 			if constexpr (QueryImplType::USES_QRESULT and QueryImplType::ALLOW_CYCLES) {
+				// The artifact on disk may be from an earlier compilation or written by provide()
+				// before it reached the cycle; either way it must not be loaded next time.
+				if constexpr (QueryImplType::CAN_BE_LOADED_FROM_DISK)
+					QueryImplType::deleteFromDisk(perfect_hash);
 				return QueryImplType::store(perfect_hash, query::Failed(), acd);
 
 			} else {

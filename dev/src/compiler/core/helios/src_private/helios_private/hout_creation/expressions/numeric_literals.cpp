@@ -168,31 +168,31 @@ namespace compiler::helios::code {
 			return numeric_value::NumericValue(static_cast<TargetFloat>(parsed_value));
 		}
 
-		template<typename ParsedInt>
-		base::Optional<numeric_value::NumericValue> deduceIntegerTypeAs(
-			std::string_view value, int base, const dia::StablePosition& position, query::Context& ctx
-		) {
-			ParsedInt parsed_value = 0;
-			auto      result
-				= std::from_chars(value.data(), value.data() + value.size(), parsed_value, base);
-			if (!handleFromCharsFailure(result, value, position, ctx)) return {};
-			return numeric_value::NumericValue::createMinimized(parsed_value);
-		}
-
+		/**
+		 * @brief An integer literal without a suffix is an `i64`, independently of its value. Only
+		 * a value which does not fit into `i64` is a `u64`.
+		 */
 		base::Optional<numeric_value::NumericValue> deduceIntegerType(
 			std::string_view value, int base, const dia::StablePosition& position, query::Context& ctx
 		) {
-			if (value.starts_with('-')) return deduceIntegerTypeAs<i64>(value, base, position, ctx);
-			return deduceIntegerTypeAs<u64>(value, base, position, ctx);
+			if (value.starts_with('-')) return parseSignedInteger<i64>(value, base, position, ctx);
+
+			u64  parsed_value = 0;
+			auto result
+				= std::from_chars(value.data(), value.data() + value.size(), parsed_value, base);
+			if (!handleFromCharsFailure(result, value, position, ctx)) return {};
+			if (base::fitsIn<i64>(parsed_value))
+				return numeric_value::NumericValue(static_cast<i64>(parsed_value));
+			return numeric_value::NumericValue(parsed_value);
 		}
 
+		/**
+		 * @brief A floating-point literal without a suffix is an `f64`, independently of its value.
+		 */
 		base::Optional<numeric_value::NumericValue> deduceFloatType(
 			std::string_view value, const dia::StablePosition& position, query::Context& ctx
 		) {
-			f64  parsed_value = 0;
-			auto result       = parseF64(value, parsed_value);
-			if (!handleFromCharsFailure(result, value, position, ctx)) return {};
-			return numeric_value::NumericValue::createMinimized(parsed_value);
+			return parseFloat<f64>(value, position, ctx);
 		}
 	}
 

@@ -19,7 +19,7 @@ use super::util::http::Request;
 use super::util::http::traits_extensions::ResponseExt;
 use crate::schemas::registry;
 use crate::util::filesystem::LockedFile;
-use crate::{QuackResult, QuackResultContext, StrId, qp_bail_internal};
+use crate::{QuackResult, QuackResultContext, StrId};
 
 mod endpoints;
 
@@ -45,7 +45,7 @@ impl<'duck> DucknestClient<'duck> {
         package: types::PackageWithUrl,
     ) -> QuackResult<registry::Manifest> {
         let url = package.url.for_exact_metadata(package.as_package())?;
-        let request = create_get_request(&url)?;
+        let request = create_get_request(&url);
 
         let response = self.client.request(request).await?;
         let data = response.deserialize_json()?;
@@ -62,7 +62,7 @@ impl<'duck> DucknestClient<'duck> {
     ) -> QuackResult<types::MultiMetadata> {
         let url = url.for_multi_metadata(package.as_str())?;
 
-        let request = create_get_request(&url)?;
+        let request = create_get_request(&url);
 
         let response = self.client.request(request).await?;
         let data = response.deserialize_json()?;
@@ -72,13 +72,8 @@ impl<'duck> DucknestClient<'duck> {
 
     /// Publish a package to a Ducknest instance.
     #[tracing::instrument(skip(self, url), fields(%url))]
-    pub fn publish_package(
-        &self,
-        url: &Url,
-        schema: &registry::Manifest,
-        path: &Path,
-    ) -> QuackResult<()> {
-        qp_bail_internal!("publishing is not yet implemented")
+    pub fn publish_package(&self, url: &Url, schema: &registry::Manifest, path: &Path) {
+        panic!("publishing is not yet implemented")
     }
 
     /// Download a package blob from a Ducknest instance and save it to a file.
@@ -89,7 +84,7 @@ impl<'duck> DucknestClient<'duck> {
         mut target: &LockedFile,
     ) -> QuackResult<()> {
         let url = package.url.for_blob(package.as_package())?;
-        let request = create_get_request(&url)?;
+        let request = create_get_request(&url);
 
         let response = self.client.request(request).await?;
 
@@ -111,7 +106,7 @@ impl<'duck> DucknestClient<'duck> {
     #[tracing::instrument(skip(self))]
     pub async fn search(&self, url: &Url, query: &str) -> QuackResult<types::SearchResult> {
         let url = url.for_search(query)?;
-        let request = create_get_request(&url)?;
+        let request = create_get_request(&url);
 
         let response = self.client.request(request).await?;
         let data = response.deserialize_json()?;
@@ -120,11 +115,11 @@ impl<'duck> DucknestClient<'duck> {
     }
 }
 
-fn create_get_request(url: &Url) -> QuackResult<Request> {
+fn create_get_request(url: &Url) -> Request {
     create_http_request(url, http::Method::GET, vec![])
 }
 
-fn create_http_request(url: &Url, method: http::Method, body: Vec<u8>) -> QuackResult<Request> {
+fn create_http_request(url: &Url, method: http::Method, body: Vec<u8>) -> Request {
     debug!("building a `{method}` request to `{url}`");
     trace!(?body);
     http::Request::builder()
@@ -132,7 +127,7 @@ fn create_http_request(url: &Url, method: http::Method, body: Vec<u8>) -> QuackR
         .method(&method)
         .version(http::Version::HTTP_2)
         .body(body)
-        .with_context_internal(|| {
-            format!("failed to build an HTTP request: url: `{url}`, method: `{method:#?}`")
+        .unwrap_or_else(|e| {
+            panic!("failed to build an HTTP request: url: `{url}`, method: `{method:#?}`; {e}")
         })
 }

@@ -23,8 +23,8 @@ LINUX_GCC: dict[str, Any] = {
 
 LINUX_CLANG: dict[str, Any] = {
     "name": "clang",
-    "cxx": "clang++-19",
-    "cc": "clang-19",
+    "cxx": "clang++-23",
+    "cc": "clang-23",
     "linker": "mold",
     "cache-prefix": "clang-build",
     "platform": "linux",

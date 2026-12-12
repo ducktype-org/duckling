@@ -1,5 +1,5 @@
 @backend_dependent
-fundecl getValue() -> i32;
+fundecl getValue() -> i64;
 
 @dvm_only_impl
 fun getValue() = {

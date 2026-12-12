@@ -23,10 +23,9 @@ namespace compiler::mir {
 		auto& ok_block        = context.ok_block;
 		auto  scope           = context.scope;
 
-		auto panic_sym
-			= function.getContext()
-		          .query<helios::QueryLanguagePrimitiveSymID>({ helios::LanguagePrimitive::Panic })
-		          ->valueOrThrow();
+		auto panic_sym = helios::getLanguagePrimitiveSymID(
+			function.getContext(), helios::LanguagePrimitive::Panic
+		);
 		fail_block->addInstruction(Instruction{
 			Operation::Call,
 			{},

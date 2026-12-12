@@ -9,19 +9,25 @@
 #include "node_id.hpp"
 
 #include <base/collections/hashmap.hpp>
+#include <base/config/build_type.hpp>
 #include <base/pointers/box.hpp>
 #include <base/pointers/ref.hpp>
 #include <base/types/bit256.hpp>
 #include <base/types/ints.hpp>  // IWYU pragma: export
 
+#include <query_framework/internal/query_data/query_data.hpp>
+#include <query_framework/internal/query_data/query_id.hpp>
 #include <query_framework/module_flags/module_flags.hpp>
 
+#include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <iomanip>
 #include <ostream>
 #include <queue>
 #include <ranges>
 #include <set>
+#include <span>
 #include <unordered_set>
 #include <vector>
 
@@ -51,6 +57,112 @@ namespace query::internal {
 		auto children_data = node_deps->atMaybe(from).value();
 		auto children      = children_data->getHolder();
 		children->push_back(to);
+	}
+
+	namespace {
+		/**
+		 * @brief Query id of every cycle center. It is registered before main, like the ids of the
+		 * queries, so they do not depend on whether a cycle was found.
+		 */
+		const QueryID CYCLE_CENTER_QUERY_ID = registerQuery(QueryData(
+			QueryKind::Dummy,
+			"Query cycle center",
+			{ .used_hashes = UsedHashes::UnstableHash, .preserve_in_graph = false },
+			{}
+		));
+
+		/** @brief Key of the next cycle center, so every center is its own node. */
+		std::atomic<u64> next_cycle_center_key = 0;
+
+		/** @brief A new cycle center node, different from every other one. */
+		NodeID nextCycleCenter() {
+			const u64 key = next_cycle_center_key.fetch_add(1, std::memory_order_relaxed);
+			return { CYCLE_CENTER_QUERY_ID, KeyHash{ .val = base::Bit256(key) } };
+		}
+	}
+
+	bool QueryGraph::isCycleCenter(const NodeID& node) {
+		return node.q_id == CYCLE_CENTER_QUERY_ID;
+	}
+
+	void QueryGraph::collapseCycle(std::span<const NodeID> cycle) {
+		CORE_ASSERT(!cycle.empty(), "A query cycle has at least one node");
+
+		const auto deps_of = [this](const NodeID& node) {
+			auto children_data = node_deps->atMaybe(node);
+			CORE_ASSERT(children_data.has_value(), "A node of a query cycle is not in the graph");
+			return std::vector<NodeID>(*children_data.value()->getHolder());
+		};
+
+		// Another worker that detected the same cycle may have made it a star already.
+		const std::vector<NodeID> first_deps = deps_of(cycle.front());
+		if (first_deps.size() == 1 && isCycleCenter(first_deps.front())) {
+			IF_BUILD_TYPE_DEV({
+				for (const auto& member: cycle)
+					CORE_ASSERT(
+						deps_of(member) == first_deps,
+						"A query cycle is neither a cycle nor a star: its nodes depend on "
+						"different centers"
+					);
+			})
+			return;
+		}
+
+		const std::unordered_set<NodeID> members(cycle.begin(), cycle.end());
+		CORE_ASSERT(members.size() == cycle.size(), "A node is twice on a query cycle");
+
+		// First only read: the current dependencies of every node of the cycle, and the
+		// dependencies of the whole cycle that are not on it, without duplicates.
+		std::vector<std::vector<NodeID>> old_deps_of_members;
+		std::vector<NodeID>              external_deps;
+		std::unordered_set<NodeID>       seen_external_deps;
+		old_deps_of_members.reserve(cycle.size());
+
+		for (usize i = 0; i < cycle.size(); ++i) {
+			std::vector<NodeID> deps = deps_of(cycle[i]);
+			CORE_ASSERT(
+				std::ranges::contains(deps, cycle[(i + 1) % cycle.size()]),
+				"A query cycle is neither a cycle nor a star: a node of it does not depend on the "
+				"next one"
+			);
+
+			for (const auto& dep: deps)
+				if (!members.contains(dep) && seen_external_deps.insert(dep).second)
+					external_deps.push_back(dep);
+			old_deps_of_members.push_back(std::move(deps));
+		}
+
+		// Then write: the center gets the external dependencies, every node of the cycle gets the
+		// center.
+		const NodeID center       = nextCycleCenter();
+		const auto   center_entry = node_deps->maybePut(center, std::vector<NodeID>(external_deps));
+		CORE_ASSERT(center_entry != nullptr, "A query cycle center is already in the graph");
+
+		for (const auto& member: cycle)
+			*node_deps->atMaybe(member).value()->getHolder() = std::vector<NodeID>{ center };
+
+		if (!getTrackReverseGraph()) return;
+
+		// The reverse graph follows the same edges: the old edges of the cycle are removed and the
+		// new ones added.
+		for (usize i = 0; i < cycle.size(); ++i) {
+			const NodeID& member = cycle[i];
+			for (const auto& dep: old_deps_of_members[i]) {
+				node_reverse_deps->maybeCallOn(dep, [&member](Ref<std::vector<NodeID>> parents) {
+					std::erase(*parents, member);
+				});
+			}
+		}
+
+		const auto add_reverse_edge = [this](NodeID from, NodeID to) {
+			node_reverse_deps->maybePutAndUpdate(
+				to,
+				std::vector<NodeID>{},
+				[from](Ref<std::vector<NodeID>> parents) { parents->push_back(from); }
+			);
+		};
+		for (const auto& member: cycle) add_reverse_edge(member, center);
+		for (const auto& dep: external_deps) add_reverse_edge(center, dep);
 	}
 
 	std::vector<NodeID> QueryGraph::getNodeDeps(internal::NodeID node_id) const {
@@ -179,7 +291,18 @@ namespace query::internal {
 		return true;
 	}
 
-	std::vector<byte> QueryGraph::serialize() const {
+	bool QueryGraph::ReducedGraphData::isConsistent() const {
+		if (nodes.size() != adjacency.size()) return false;
+		for (const auto& deps: adjacency)
+			for (usize dep_idx: deps)
+				if (dep_idx >= nodes.size()) return false;
+
+		// Duplicate NodeIDs are not looked for here: fromReducedGraphData finds them for free
+		// while it inserts the nodes, including the ones that only appear after remapping.
+		return true;
+	}
+
+	QueryGraph::ReducedGraphData QueryGraph::toReducedGraphData() const {
 		std::vector<NodeID> nodes;
 		nodes.reserve(node_deps->size());
 		base::HashMap<NodeID, usize> node_to_index;
@@ -208,137 +331,38 @@ namespace query::internal {
 			}
 		}
 
-		return serializeReducedGraph(ReducedGraphData{ .nodes     = std::move(nodes),
-		                                               .adjacency = std::move(adjacency) });
+		return ReducedGraphData{ .nodes = std::move(nodes), .adjacency = std::move(adjacency) };
 	}
 
-	std::vector<byte> QueryGraph::serializeReducedGraph(ReducedGraphData reduced_graph) {
-		using HVType  = decltype(NodeID::hash.val.data);
-		using QIDType = decltype(QueryID::val);
-
-		constexpr usize NODE_ID_SIZE
-			= sizeof(QIDType) + sizeof(HVType);  // Size of NodeID (q_id and hash)
-
-		auto& nodes     = reduced_graph.nodes;
-		auto& adjacency = reduced_graph.adjacency;
-		CORE_ASSERT(nodes.size() == adjacency.size(), "Reduced graph data is inconsistent");
-
-		const usize node_count  = nodes.size();
-		usize       total_edges = 0;
-		for (const auto& deps: adjacency) total_edges += deps.size();
-
-		std::vector<byte> buffer;
-
-		// Calculate the total size of the serialized data
-		usize total_size = sizeof(usize);  // node_count
-		total_size += node_count * NODE_ID_SIZE;
-		total_size += node_count * sizeof(usize);
-		total_size += total_edges * sizeof(usize);
-		buffer.reserve(total_size);
-
-		auto write = [&](const auto& value) -> void {
-			using T               = std::decay_t<decltype(value)>;
-			auto serialized_value = std::bit_cast<std::array<byte, sizeof(T)>>(value);
-			buffer.insert(buffer.end(), serialized_value.begin(), serialized_value.end());
-		};
-
-		auto write_node_id = [&](const NodeID& node) -> void {
-			write(node.q_id.val);
-			write(node.hash.val.data);
-		};
-
-		// Serialize the size of the node list
-		write(node_count);
-		for (const auto& node: nodes) write_node_id(node);
-
-		for (usize idx = 0; idx < node_count; ++idx) {
-			const auto& deps = adjacency.at(idx);
-			write(deps.size());
-			for (usize dep_idx: deps) {
-				CORE_ASSERT(dep_idx < node_count, "Dependency index out of range in reduced graph");
-				write(dep_idx);
-			}
-		}
-
-		return buffer;
-	}
-
-	QueryGraph QueryGraph::deserialize(
-		std::span<const byte> data, std::function<NodeID(NodeID)> node_mapper
+	base::Optional<QueryGraph> QueryGraph::fromReducedGraphData(
+		ReducedGraphData reduced_graph, std::function<NodeID(NodeID)> node_mapper
 	) {
 		if (!node_mapper) node_mapper = [](NodeID node) { return node; };
-		using HType   = decltype(NodeID::hash.val);
-		using HVType  = decltype(NodeID::hash.val.data);
-		using QIDType = decltype(QueryID::val);
-		// Compile-time check to ensure HVType and QIDType are trivial
-		static_assert(std::is_trivial_v<HVType>, "HVType must be a trivial type.");
-		static_assert(std::is_trivial_v<QIDType>, "QIDType must be a trivial type.");
 
-		QueryGraph  graph;
-		usize       offset    = 0;
-		const usize data_size = data.size();
+		if (!reduced_graph.isConsistent()) return {};
 
-
-		auto read = [&](auto& dest) -> void {
-			using T = std::decay_t<decltype(dest)>;
-
-			if (offset + sizeof(T) > data_size)
-				throw std::out_of_range("Buffer size exceeded during deserialization");
-
-			std::memcpy(&dest, data.data() + offset, sizeof(T));
-
-			offset += sizeof(T);
-		};
-
-		auto read_node_id = [&]() -> NodeID {
-			QIDType q_id = 0;
-			read(q_id);
-
-			HVType hash;
-			read(hash);
-
-			return NodeID(QueryID(q_id), { HType(hash) });
-		};
-
-		// Deserialize the size of the node list
-		usize map_size = 0;
-		read(map_size);
+		QueryGraph graph;
 
 		std::vector<NodeID> nodes;
-		nodes.reserve(map_size);
-		// Deserialize each node entry
-		for (usize i = 0; i < map_size; ++i) {
-			NodeID raw_node = read_node_id();
-			nodes.emplace_back(node_mapper(raw_node));
-		}
+		nodes.reserve(reduced_graph.nodes.size());
+		for (const NodeID& raw_node: reduced_graph.nodes) nodes.emplace_back(node_mapper(raw_node));
 
-		// Deserialize the adjacency lists
-		for (usize node_index = 0; node_index < map_size; ++node_index) {
-			usize deps_size = 0;
-			read(deps_size);
+		for (usize node_index = 0; node_index < nodes.size(); ++node_index) {
+			const auto& deps = reduced_graph.adjacency.at(node_index);
 
 			std::vector<NodeID> children;
-			children.reserve(deps_size);
+			children.reserve(deps.size());
 
-			// Deserialize each dependency index
-			for (usize j = 0; j < deps_size; ++j) {
-				usize dep_index = 0;
-				read(dep_index);
-				if (dep_index >= nodes.size())
-					throw std::out_of_range("Dependency index out of range during deserialization");
-				children.emplace_back(nodes.at(dep_index));
-			}
+			for (usize dep_index: deps) children.emplace_back(nodes.at(dep_index));
 
 			auto key_value_pair
 				= graph.node_deps->maybePut(nodes.at(node_index), std::move(children));
-			if (key_value_pair == nullptr)
-				CORE_PANIC("Duplicate node detected during deserialization");
+
+			// The same NodeID twice - in the stream, or after node_mapper - is not one graph.
+			if (key_value_pair == nullptr) return {};
 		}
 
-		// Ensure that the entire buffer was consumed
-		CORE_ASSERT(offset == data_size, "Deserialization did not consume the entire buffer");
-
-		return graph;
+		return base::Optional<QueryGraph>{ std::move(graph) };
 	}
 
 	std::vector<NodeID> QueryGraph::getAllNodes() const {

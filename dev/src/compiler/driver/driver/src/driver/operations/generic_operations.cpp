@@ -16,7 +16,6 @@
 #include <driver/module_flags/module_flags.hpp>
 #include <driver/options.hpp>
 #include <driver/repl_utils/repl_dvm_helpers.hpp>
-#include <driver/repl_utils/repl_split_helpers.hpp>
 #include <driver/repl_utils/repl_statement_helpers.hpp>
 #include <driver/repl_utils/script_helpers.hpp>
 #include <driver/task/task.hpp>
@@ -30,6 +29,7 @@
 #include <frontend/module_tree/module_id.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
+#include <frontend/pst_parser/repl_utils/statement_sources.hpp>
 #include <global_state/artifacts_location.hpp>
 #include <global_state/global_logger.hpp>
 #include <global_state/packages.hpp>
@@ -455,11 +455,9 @@ namespace compiler::driver {
 		) {
 			auto& script_context = global_state::getScriptContext();
 			auto  script_source  = script_context.script_file.getContent().view().stdString();
-			auto  split_result   = repl::splitInputIntoStatements(ctx, script_source);
+			auto  split_result   = pst::splitScriptIntoStatements(script_source);
 			if (!split_result.has_value())
-				return std::unexpected(
-					base::strConcat("Script parsing failed: ", split_result.error())
-				);
+				return std::unexpected(std::string("Script parsing failed: Parse error"));
 
 			CORE_DEV_LOG(
 				REPL, "compile_script: split into ", split_result->size(), " statement(s)\n"
@@ -503,6 +501,8 @@ namespace compiler::driver {
 				flush_dumps();
 				return std::unexpected(std::move(message));
 			};
+			// @TODO: #4280 build the script node and its chain the same way as
+			// ScriptModuleTreeBuilder::createFromScriptFile() and the REPL do.
 			base::Optional<frontend::ModuleID> parent_module_id;
 			u64                                statement_counter = 0;
 			auto                               session_id        = repl::ReplSessionID::next();

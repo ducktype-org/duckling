@@ -22,7 +22,7 @@
 #include <fstream>
 
 namespace compiler::driver {
-	constexpr std::string_view DEBUG_INFO_FINAL_EXTENSION = ".di.json";
+	constexpr std::string_view DEBUG_INFO_FINAL_EXTENSION = ".di";
 
 	debug_info::FilePosition resolveDebugInfoPosition(
 		query::Context& ctx, const debug_info::PstHashPostion& pos

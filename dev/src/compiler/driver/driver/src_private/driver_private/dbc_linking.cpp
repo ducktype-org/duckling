@@ -141,7 +141,7 @@ namespace compiler::driver {
 				// Keep the directory part of the artifact name: the output may be an absolute path
 				// outside the artifact collection, and the VM looks for the debug info next to it.
 				auto di_name
-					= std::filesystem::path(output_file.name.str()).replace_extension(".di.json");
+					= std::filesystem::path(output_file.name.str()).replace_extension(".di");
 				auto di_output
 					= output_file.parent->fileArtifactAtOrNew(base::StrID(di_name.string().c_str()));
 				std::ofstream di_out(di_output.file.getFilePath().getPath(), std::ios::binary);

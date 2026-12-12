@@ -249,8 +249,9 @@ namespace vm::jit {
 			auto& llvm_data         = llvmData();
 			u32   flags_field_index = 0;
 
+			// Loads the Frame* (pointers are opaque, so its type is just `ptr`).
 			llvm::Value* frame_ptr = ir_builder.CreateLoad(
-				llvm::PointerType::getUnqual(llvm_data.types.frame.get()), frame_arg
+				llvm::PointerType::getUnqual(ir_builder.getContext()), frame_arg
 			);
 			llvm::Value* flags_ptr = ir_builder.CreateStructGEP(
 				llvm_data.types.frame.get(), frame_ptr, flags_field_index

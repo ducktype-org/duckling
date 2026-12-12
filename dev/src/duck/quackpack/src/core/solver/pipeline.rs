@@ -71,13 +71,13 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
 
         let Some(previous_freeze) = self.previous_solver_freeze(&root)? else {
             return self
-                .solve_from(&root, SolverFreeze::empty_with_root(root.id)?)
+                .solve_from(&root, SolverFreeze::empty_with_root(root.id), true)
                 .await;
         };
-        match self.solve_from(&root, previous_freeze).await {
+        match self.solve_from(&root, previous_freeze, false).await {
             Err(e) if e.has_in_chain::<NoSolutionError>() => {
                 ctx.info_verbose("no solution found, retrying without previous freeze")?;
-                self.solve_from(&root, SolverFreeze::empty_with_root(root.id)?)
+                self.solve_from(&root, SolverFreeze::empty_with_root(root.id), true)
                     .await
             }
             result => result,
@@ -105,11 +105,14 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
     /// Steps 2-7, starting from `initial_freeze` as the a priori knowledge.
     ///
     /// The fetcher lock is held only while manifests are fetched (steps 2-4).
+    ///
+    /// `generate_iis`: whether to explain why there is no solution (set only on the last attempt).
     #[tracing::instrument(skip_all)]
     async fn solve_from(
         &self,
         root: &SolverRoot,
         initial_freeze: SolverFreeze,
+        generate_iis: bool,
     ) -> QuackResult<SolverAnswer> {
         let ctx = self.root_pcx.ctx();
         let fetcher_lock = ctx.duck_home().open_fetcher_lockfile(ctx)?;
@@ -123,7 +126,7 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
             .await?;
         if is_root_satisfied {
             debug!("the previous freeze still satisfies the root, trimming it");
-            let new_freeze = valid_freeze.trim(&manifests, root.features.clone())?;
+            let new_freeze = valid_freeze.trim(&manifests, root.features.clone());
             ctx.info_verbose("no need to run the gathering or the solver engine")?;
             return Ok(SolverAnswer {
                 new_freeze,
@@ -140,7 +143,7 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
             .gather(root, &gatherer, &valid_freeze, manifests)
             .await?;
         drop(fetcher_lock);
-        self.run_engine(root, input)
+        self.run_engine(root, input, generate_iis)
     }
 
     /// Step 4: runs the [`Gatherer`] on the root dependencies not realized in `valid_freeze`,
@@ -156,24 +159,34 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
         let gathered_info = gatherer
             .explore(
                 root.path.clone(),
-                root.manifest_for_gathering(valid_freeze)?,
+                root.manifest_for_gathering(valid_freeze),
                 root.features.clone(),
                 self.mode,
             )
             .await?;
         trace!(?gathered_info, "finished gathering");
-        SolverInput::from_freeze_and_gathered_info(valid_freeze, freeze_manifests, gathered_info)
+        Ok(SolverInput::from_freeze_and_gathered_info(
+            valid_freeze,
+            freeze_manifests,
+            gathered_info,
+        ))
     }
 
     /// Steps 5-7: runs the [`SolverEngine`] and builds the new, trimmed freeze from its output.
     #[tracing::instrument(skip_all)]
-    fn run_engine(&self, root: &SolverRoot, input: SolverInput) -> QuackResult<SolverAnswer> {
+    fn run_engine(
+        &self,
+        root: &SolverRoot,
+        input: SolverInput,
+        generate_iis: bool,
+    ) -> QuackResult<SolverAnswer> {
         self.root_pcx
             .ctx()
             .info_verbose("starting the solver engine")?;
-        let (solution, manifests) = SolverEngine::run_engine(input, root)?;
+        let (solution, manifests) =
+            SolverEngine::run_engine(input, root, generate_iis, self.root_pcx.ctx())?;
         debug!(?solution);
-        let new_freeze = solution.trim(&manifests, root.features.clone())?;
+        let new_freeze = solution.trim(&manifests, root.features.clone());
         Ok(SolverAnswer {
             new_freeze,
             pkgs_manifests: manifests,

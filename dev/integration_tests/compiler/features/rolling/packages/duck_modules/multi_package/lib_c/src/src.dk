@@ -8,8 +8,8 @@ fun hello() -> i64 = {
 	return lib_b.hello();
 }
 
-fun foo() -> i64 | () = 2i64;
+fun foo() -> i64 | () = 2;
 
 namespace Name {
-	fun foo() -> i64 | () = 2i64;
+	fun foo() -> i64 | () = 2;
 }
