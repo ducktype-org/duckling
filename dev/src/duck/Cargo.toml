@@ -14,12 +14,12 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde"] }
 clap = { version = "4.6.10", features = ["cargo"] }
 console = { version = "0.16.8", default-features = false, features = ["std"] }
 curl = "0.4.51"
 git2 = { version = "0.21.0", features = ["cred", "https", "ssh"] }
 itertools = "0.15.0"
+jiff = { version = "1.1.1", features = ["serde"] }
 libc = "0.2.191"
 libgit2-sys = "0.18.8"
 openssl = "0.10.82"

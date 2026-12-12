@@ -10,7 +10,7 @@ use std::fs::DirEntry;
 use std::path::Path;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use storage::paths::Storage;
 use storage::{locks, paths};
 use tracing::{debug, trace, warn};
@@ -66,7 +66,7 @@ pub fn clean_storage(ctx: &DuckContext, storage_root: &Path) -> QuackResult<Clea
     let mut removed_venvs = vec![];
     let _lock = locks::CleanLock::new(&storage, ctx).context("failed to acquire a clean lock")?;
     let mut all_deps = HashSet::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let venvs = {
         let venvs = storage.iter_venvs()?;
         venvs.into_iter().collect::<Result<Vec<_>, _>>()?
@@ -102,7 +102,7 @@ fn clean_venv_from_storage(
     dir: DirEntry,
     storage: &Storage,
     temporary_lifetime: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     removed_venvs: &mut Vec<VenvId>,
     all_deps: &mut HashSet<PackageId>,
     ctx: &DuckContext,

@@ -6,7 +6,6 @@ publish.workspace = true
 
 [dependencies]
 base64 = "0.23.1"
-chrono = { workspace = true }
 clap = { workspace = true }
 curl = { workspace = true }
 duck_core = { workspace = true }
@@ -16,6 +15,7 @@ git2 = { workspace = true }
 hmac = "0.13.0"
 http = "1.6.0"
 itertools = { workspace = true }
+jiff = { workspace = true }
 libc = { workspace = true }
 percent-encoding = { version = "2.3.2", default-features = false }
 regex = { version = "1.13.2", default-features = false, features = ["perf", "std"] }
