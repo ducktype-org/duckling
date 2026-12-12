@@ -8,7 +8,7 @@ publish.workspace = true
 chrono = { workspace = true }
 clap = { workspace = true }
 console = { workspace = true }
-dialoguer = { version = "0.12.0", default-features = false, features = ["password"] }
+dialoguer = { version = "0.12.1", default-features = false, features = ["password"] }
 itertools = { workspace = true }
 libc = { workspace = true }
 serde = { workspace = true }
