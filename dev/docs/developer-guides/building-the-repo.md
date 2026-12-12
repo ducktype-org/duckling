@@ -8,7 +8,7 @@
 - **Doxygen** is used for generating documentation.
 - **Graphviz** is dependency used for generating diagrams by the compiler.
 - **CMake** and **Ninja** are used for building the project.
-- **g++** with version 14 or higher is required for building the project.
+- **g++** with version 15 or higher is required for building the project.
 - [alternatively to g++] **clang++** with version 23 or higher is required for building the project.
 - **lcov** is used for generating coverage reports.
 - **LLVM** with version 23 is required for building the project.
@@ -23,13 +23,17 @@ Note that the dependencies listed below are listed without versions. Update the 
 
 ```bash
 sudo apt update -y && \
-sudo apt install python3 python3-click doxygen graphviz-dev cmake ninja-build g++-14 lcov llvm-dev clang-tidy libzstd-dev zlib1g-dev pkg-config libffi-dev libclang-dev -y
+sudo apt install python3 python3-click doxygen graphviz-dev cmake ninja-build g++-15 lcov llvm-dev clang-tidy libzstd-dev zlib1g-dev pkg-config libffi-dev libclang-dev -y
 ```
 
 LLVM 23 is newer than what most distributions ship (Ubuntu 24.04 has LLVM 18). Take it from
 [apt.llvm.org](https://apt.llvm.org), as the CI does: add the `llvm-toolchain-<codename>-23`
 repository and install the versioned packages (`llvm-23-dev`, `libclang-23-dev`, `clang-23`,
 `clang-tidy-23`, `clang-format-23`).
+
+GCC 15 is in Ubuntu 26.04, but not in Ubuntu 24.04. On 24.04, take `g++-15` from the
+[ubuntu-toolchain-r/test](https://launchpad.net/~ubuntu-toolchain-r/+archive/ubuntu/test) PPA
+(`sudo add-apt-repository ppa:ubuntu-toolchain-r/test`).
 
 
 #### Arch linux

@@ -49,10 +49,4 @@ namespace internal {
  *
  * See tests/test.cpp for examples.
  */
-#define defer(code)                                                         \
-	PUSH_DIAGNOSTIC _Pragma("GCC diagnostic ignored \"-Wc++26-extensions\"" \
-	)::internal::DeferHelper _{ [&]() noexcept -> void { code; } };         \
-	POP_DIAGNOSTIC
-#if __cplusplus >= 202'600L
-	#warning "Remove the pragmas above when upgrading to C++26"
-#endif
+#define defer(code) ::internal::DeferHelper _{ [&]() noexcept -> void { code; } };

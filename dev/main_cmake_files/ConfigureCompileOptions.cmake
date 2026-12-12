@@ -37,7 +37,7 @@ endfunction()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	message("-- GNU compiler")
 
-	check_minimum_compiler_version("GCC" 14)
+	check_minimum_compiler_version("GCC" 15)
 
 
 	string(CONCAT ADDITIONAL_GNU_FLAGS

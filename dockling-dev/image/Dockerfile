@@ -3,10 +3,15 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 
 # LLVM 23 is not in the Ubuntu 24.04 archive, so it comes from apt.llvm.org, as in CI.
+# GCC 15 is not in it either, so it comes from the ubuntu-toolchain-r/test PPA.
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends ca-certificates wget && \
     wget -qO /etc/apt/trusted.gpg.d/apt.llvm.org.asc https://apt.llvm.org/llvm-snapshot.gpg.key && \
-    echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" > /etc/apt/sources.list.d/llvm-23.list
+    echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" > /etc/apt/sources.list.d/llvm-23.list && \
+    wget -qO /etc/apt/trusted.gpg.d/ubuntu-toolchain-r.asc \
+        "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xC8EC952E2A0E1FBDC5090F6A2C277A0A352154E5" && \
+    echo "deb https://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu noble main" \
+        > /etc/apt/sources.list.d/ubuntu-toolchain-r.list
 
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends \
@@ -31,7 +36,7 @@ RUN apt-get update -y && \
     python3-yaml \
     python3-requests \
     # g++ & clang
-    g++-14 \
+    g++-15 \
     clang-23 \
     clang++-23 \
     clang-format-23 \
@@ -71,9 +76,9 @@ RUN apt-get update -y && \
     nano \
     gdb \
     && \
-    # Make g++-14 default
-    update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100 && \
-    update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100 && \
+    # Make g++-15 default
+    update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-15 100 && \
+    update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-15 100 && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

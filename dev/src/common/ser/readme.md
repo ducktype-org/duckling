@@ -584,7 +584,7 @@ Compilers
 ---------
 | compiler | status |
 |---|---|
-| GCC 14 (`-std=c++23`) | works - the toolchain this repository builds with, and what runs the module's tests |
+| GCC 15 (`-std=c++26`) | works - the toolchain this repository builds with, and what runs the module's tests |
 | Clang 19 (`-std=c++23`) | works - both test files compile clean and produce byte-identical streams and the same `schemaHash` |
 | MSVC | untested - needs `/std:c++latest`, `/Zc:__cplusplus` and `/Zc:preprocessor`, and no build here exercises it |
 
