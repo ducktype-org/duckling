@@ -552,7 +552,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1671,9 +1671,9 @@ dependencies = [
 
 [[package]]
 name = "russcip"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c131f197bcc950b0fad4543ea395ed8df473b855026c5adc956f31c43b5a9b5f"
+checksum = "e95106f6e6d62099f134b80e88bb12647d1d4eea57ec55e42213a7ab581a262c"
 dependencies = [
  "scip-sys",
 ]
