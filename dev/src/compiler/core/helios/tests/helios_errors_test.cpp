@@ -3222,7 +3222,7 @@ private:
 		const auto [_, root_scope_nprt] = test_utils::getModule(fs::File(path(
 			base::strConcat("test_modules/error_generating/mod_w_non_prt_char_", NON_PRINTABLE, "_")
 		)));
-		const auto id_nprt                  = test_utils::getChain("foo", root_scope_nprt).back();
+		const auto id_nprt              = test_utils::getChain("foo", root_scope_nprt).back();
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			ctx.query<mangler::QueryMangledSymbol>({ .symbol_key = id_prt });

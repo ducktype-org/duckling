@@ -208,7 +208,8 @@ namespace {
 	clah::VerificationResult verifyAsmSyntax(const clah::ParsingResult& parsing_result) {
 		if (parsing_result.isParam("asm-syntax")) {
 			const auto categories = parsing_result.getValue<std::vector<std::string>>("dump-ir");
-			if (!categories || std::ranges::find(*categories, std::string_view{ "asm" }) == categories->end())
+			if (!categories
+			    || std::ranges::find(*categories, std::string_view{ "asm" }) == categories->end())
 				return std::unexpected<std::string>(
 					"--asm-syntax requires --dump-ir to include asm."
 				);
