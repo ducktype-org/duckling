@@ -417,9 +417,10 @@ namespace compiler::tsh {
 		}
 	}
 
-	CRef<compiler::helios::ClassSymbolData> ClassAbstractTypeImpl::classSymbolData(query::Context& ctx
+	CRef<compiler::helios::ClassTypeProperties> ClassAbstractTypeImpl::classTypeProperties(
+		query::Context& ctx
 	) const {
-		return &ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow();
+		return &ctx.query<compiler::helios::QueryClassTypeProperties>(symbol)->valueOrThrow();
 	}
 
 	CRef<TypeInterface> ClassAbstractTypeImpl::getDeclaredInterface(query::Context& ctx) const {
@@ -548,7 +549,8 @@ namespace compiler::tsh {
 
 	base::Optional<ClassAbstractType> ClassAbstractTypeImpl::getBaseClassType(query::Context& ctx
 	) const {
-		auto& base = ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().base;
+		auto& base
+			= ctx.query<compiler::helios::QueryClassDeclarationData>(symbol)->valueOrThrow().base;
 		if (base.has_value()) return { ClassAbstractType(base.value()) };
 		return {};
 	}
@@ -560,16 +562,18 @@ namespace compiler::tsh {
 	std::vector<ClassAbstractType> ClassAbstractTypeImpl::getImplementedInterfaceTypes(
 		query::Context& ctx
 	) const {
-		auto& implements
-			= ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().implements;
+		auto& implements = ctx.query<compiler::helios::QueryClassDeclarationData>(symbol)
+		                       ->valueOrThrow()
+		                       .implements;
 		return { implements.begin(), implements.end() };
 	}
 
 	std::vector<compiler::helios::SymID> ClassAbstractTypeImpl::getImplementedInterfaceSymbols(
 		query::Context& ctx
 	) const {
-		auto& implements
-			= ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().implements;
+		auto& implements = ctx.query<compiler::helios::QueryClassDeclarationData>(symbol)
+		                       ->valueOrThrow()
+		                       .implements;
 		// @TODO: change cast type to InterfaceInfo when interface type is created.
 		constexpr auto TRANSFORMER = [](const AbstractType& interface) {
 			return ClassAbstractType(interface).getSymbol();
@@ -579,27 +583,27 @@ namespace compiler::tsh {
 	}
 
 	bool ClassAbstractTypeImpl::isDefaultConstructible(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_default_constructible;
+		return classTypeProperties(ctx)->is_default_constructible;
 	}
 
 	bool ClassAbstractTypeImpl::isTriviallyZeroInitializable(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_trivially_zero_initializable;
+		return classTypeProperties(ctx)->is_trivially_zero_initializable;
 	}
 
 	bool ClassAbstractTypeImpl::isCopyable(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_copyable;
+		return classTypeProperties(ctx)->is_copyable;
 	}
 
 	bool ClassAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_trivially_copyable;
+		return classTypeProperties(ctx)->is_trivially_copyable;
 	}
 
 	bool ClassAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_trivially_destructible;
+		return classTypeProperties(ctx)->is_trivially_destructible;
 	}
 
 	bool ClassAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
-		return classSymbolData(ctx)->carries_information;
+		return classTypeProperties(ctx)->carries_information;
 	}
 
 	bool StaticArrayAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {

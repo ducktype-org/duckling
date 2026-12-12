@@ -243,4 +243,25 @@ namespace compiler::helios {
 		explicit StatementOutsideFunctionError(dia::StablePosition source_position):
 			  MessageWithCodeFragmentAndCause(source_position) {}
 	};
+
+	/**
+	 * @brief A class which contains itself without a `box` or a `ref` in between, e.g.
+	 * `class A { a: (i32, A); }`. Such a class would have an infinite size. Points at the name of
+	 * the class.
+	 */
+	class ClassContainsItselfError final: public dia::MessageWithCodeFragmentAndCause {
+		[[nodiscard]]
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+				     .type          = "error",
+				     .family        = "type_check",
+				     .name          = "class_contains_itself" };
+		}
+
+	public:
+		ClassContainsItselfError(dia::StablePosition name_position, std::string class_name):
+			  MessageWithCodeFragmentAndCause(name_position) {
+			addArgument<dia::TextArgument>("class_name", std::move(class_name));
+		}
+	};
 }

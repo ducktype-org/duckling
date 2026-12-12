@@ -427,14 +427,13 @@ namespace compiler::helios {
 			bool found_duplicate = false;
 
 			for (SymID class_sym: class_symbols) {
-				Ref class_data = ctx.query<QueryClassSymbolData>(class_sym);
+				Ref class_data = ctx.query<QueryClassDeclarationData>(class_sym);
 				// A class we could not resolve is already diagnosed elsewhere.
 				if (class_data->hasFailed()) continue;
 
 				base::HashMap<base::StrID, dia::StablePosition> seen_fields;
 
-				for (const auto& field:
-				     class_data->valueOrPanic().declared_interface.getAnyFieldsView()) {
+				for (const auto& field: class_data->valueOrPanic().members.getAnyFieldsView()) {
 					const SymID field_sym = field.getSymbol();
 					if_opt_some(maybeSymbolPst(field_sym), pst) {
 						if (reportIfNameTaken(

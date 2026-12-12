@@ -25,6 +25,8 @@
 #include <lang_definitions/key_spec_op.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 
+#include <unordered_set>
+
 namespace compiler::helios {
 	class ClassMixedMemberVisibilityError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
@@ -76,7 +78,7 @@ namespace compiler::helios {
 		return { .sym = sym, .visibility_opt = visibility_opt, .is_static = is_static };
 	}
 
-	struct IMPLEMENT_QUERY(QueryClassSymbolData, QueryClassSymbolData_Result) {
+	struct IMPLEMENT_QUERY(QueryClassDeclarationData, QueryClassDeclarationData_Result) {
 		struct ClassDataParser final: pst::PstVisitorPanicky {
 			query::Context& ctx;
 
@@ -241,25 +243,6 @@ namespace compiler::helios {
 		}
 
 		/**
-		 * @brief The members of a class that change how it is constructed, copied and destroyed.
-		 * @note These are collected from the members of the class rather than from the `defgen`
-		 * helpers, because those ask for the `ClassSymbolData` that is being built here.
-		 */
-		struct UserDefinedMembers {
-			bool has_copy_constructor = false;
-			bool has_destructor       = false;
-		};
-
-		static void collectUserDefinedMember(
-			tsh::MemberSpecialKind special_kind, UserDefinedMembers& user_members
-		) {
-			if (special_kind == tsh::MemberSpecialKind::CopyConstructor)
-				user_members.has_copy_constructor = true;
-			if (special_kind == tsh::MemberSpecialKind::UserDestructor)
-				user_members.has_destructor = true;
-		}
-
-		/**
 		 * @brief Reports a member whose special kind was already taken by an earlier member of the
 		 * class, e.g. a second `T.destroy()`, and registers the kind otherwise.
 		 * @param seen_special_members The special kinds seen so far, mapped to their first member.
@@ -296,150 +279,10 @@ namespace compiler::helios {
 			return true;
 		}
 
-		/**
-		 * @brief Whether the field is declared with an initializing value, as in `x: i32 = 2;`.
-		 */
-		static bool hasInitializer(query::Context& ctx, const tsh::InterfaceElement& field) {
-			auto field_pst = maybeSymbolPst(field.getSymbol())
-			                     .value()
-			                     .unlock(ctx)
-			                     .dynamicCast<pst::Field>()
-			                     .value();
-			return field_pst->getInit().has_value();
-		}
-
-		/**
-		 * @brief A class is default constructible when each of its fields either has an
-		 * initializing value, or is of a default constructible type.
-		 */
-		static bool isDefaultConstructible(
-			query::Context& ctx, const tsh::TypeInterface& class_interface
-		) {
-			return std::ranges::all_of(
-				class_interface.getFieldsView(),
-				[&](const tsh::InterfaceElement& field) {
-					return hasInitializer(ctx, field)
-				        or field.getType(ctx).isDefaultConstructible(ctx);
-				}
-			);
-		}
-
-		/**
-		 * @brief A class is trivially zero initializable when none of its fields has an
-		 * initializing value, and all of them are trivially zero initializable.
-		 */
-		static bool isTriviallyZeroInitializable(
-			query::Context& ctx, const tsh::TypeInterface& class_interface
-		) {
-			return std::ranges::all_of(class_interface.getFieldsView(), [&](const auto& field) {
-				return not hasInitializer(ctx, field)
-				   and field.getType(ctx).isTriviallyZeroInitializable(ctx);
-			});
-		}
-
-		/**
-		 * @brief A user-defined copy constructor makes the class copyable regardless of its
-		 * fields, otherwise all of its fields have to be copyable.
-		 */
-		static bool isCopyable(
-			query::Context&           ctx,
-			const tsh::TypeInterface& class_interface,
-			UserDefinedMembers        user_members
-		) {
-			if (user_members.has_copy_constructor) return true;
-
-			return std::ranges::all_of(class_interface.getFieldsView(), [&](const auto& field) {
-				return field.getType(ctx).isCopyable(ctx);
-			});
-		}
-
-		/**
-		 * @brief A user-defined copy constructor means copies must run user code, so the class is
-		 * never trivially copyable. Otherwise all of its fields have to be trivially copyable.
-		 */
-		static bool isTriviallyCopyable(
-			query::Context&           ctx,
-			const tsh::TypeInterface& class_interface,
-			UserDefinedMembers        user_members
-		) {
-			if (user_members.has_copy_constructor) return false;
-
-			return std::ranges::all_of(class_interface.getFieldsView(), [&](const auto& field) {
-				return field.getType(ctx).isTriviallyCopyable(ctx);
-			});
-		}
-
-		/**
-		 * @brief A user-defined destructor means destruction runs user code, so the class is never
-		 * trivially destructible. Otherwise the destructor is a no-op only when all of the fields
-		 * are trivially destructible.
-		 */
-		static bool isTriviallyDestructible(
-			query::Context&           ctx,
-			const tsh::TypeInterface& class_interface,
-			UserDefinedMembers        user_members
-		) {
-			if (user_members.has_destructor) return false;
-
-			return std::ranges::all_of(class_interface.getFieldsView(), [&](const auto& field) {
-				return field.getType(ctx).isTriviallyDestructible(ctx);
-			});
-		}
-
-		/**
-		 * @brief A class carries information when at least one of its fields does. A reference or
-		 * a box field always does, as it is stored as a pointer. So a class without fields, or
-		 * with only `()` or empty-class fields, carries no information, like `()`.
-		 */
-		static bool carriesInformation(
-			query::Context& ctx, const tsh::TypeInterface& class_interface
-		) {
-			return std::ranges::any_of(class_interface.getFieldsView(), [&](const auto& field) {
-				const auto field_type = field.getType(ctx);
-				return field_type.getRefKind() != tsh::ReferenceKind::Direct
-				    || field_type.getType().carriesInformation(ctx);
-			});
-		}
-
-		/**
-		 * @brief Push the compiler-generated constructors of the class into its interface.
-		 */
-		static void pushConstructors(
-			query::Context&            ctx,
-			tsh::TypeInterfaceBuilder& interface_builder,
-			tsh::ClassAbstractType     class_type,
-			bool                       is_default_constructible
-		) {
-			using ElementKind = tsh::InterfaceElement::InterfaceElementKind;
-
-			auto generated_constructor = [&](defgen::Constructor::Kind kind) {
-				return ctx.query<defgen::QueryGeneratedSymbol>({
-					.name = name(class_type.getSymbol()),
-					.generated_symbol_data = defgen::Constructor{ .type = class_type, .kind = kind },
-				});
-			};
-
-			interface_builder.push(
-				generated_constructor(defgen::Constructor::Kind::Implicit),
-				ElementKind::StaticMethod,
-				tsh::MemberVisibility::Public,
-				tsh::MemberSpecialKind::Constructor
-			);
-
-			if (not is_default_constructible) return;
-
-			interface_builder.push(
-				generated_constructor(defgen::Constructor::Kind::Default),
-				ElementKind::StaticMethod,
-				tsh::MemberVisibility::Public,
-				tsh::MemberSpecialKind::ParameterlessConstructor
-			);
-		}
-
 		static auto provide(Context& ctx, QKey sym) -> PResult {
 			CORE_ASSERT(kind(sym) == SymbolKind::Class, "Symbol is not a class");
 			tsh::ClassAbstractType    class_type = ctx.query<tsh::QueryClassType>(sym);
-			tsh::TypeInterfaceBuilder interface_builder(class_type);
+			tsh::TypeInterfaceBuilder members_builder(class_type);
 
 			auto class_stmt       = getSymRef(sym)->stmtCast(ctx).value();
 			auto class_body_scope = queryBodyCodeScopeFor(ctx, class_stmt);
@@ -454,8 +297,6 @@ namespace compiler::helios {
 			auto default_visiblity
 				= getDefaultMemberVisibility(ctx, class_stmt, members_specifiers);
 
-			ClassSymbolData                              class_info;
-			UserDefinedMembers                           user_members;
 			base::HashMap<tsh::MemberSpecialKind, SymID> seen_special_members;
 			bool                                         has_duplicated_special_member = false;
 			for (usize i{ 0 }; i < (*class_symbols).size(); i++) {
@@ -465,9 +306,9 @@ namespace compiler::helios {
 				auto member_visibility   = specifiers.visibility_opt.empty()
 				                             ? default_visiblity.value()
 				                             : specifiers.visibility_opt.value();
+
 				auto member_special_kind = specialKind(ctx, member_sym);
 
-				collectUserDefinedMember(member_special_kind, user_members);
 				if (reportIfSpecialKindTaken(
 						ctx, seen_special_members, member_sym, member_special_kind
 					)) {
@@ -475,31 +316,16 @@ namespace compiler::helios {
 					continue;
 				}
 
-				interface_builder.push(
+				members_builder.push(
 					member_sym, interface_elem_kind, member_visibility, member_special_kind
 				);
 			}
 
-			// The interface holds at most one member of each special kind.
+			// The members hold at most one member of each special kind.
 			if (has_duplicated_special_member) query::throwFailed();
 
-			auto tmp_interface = interface_builder.build();
-
-			class_info.is_default_constructible = isDefaultConstructible(ctx, tmp_interface);
-			class_info.is_trivially_zero_initializable
-				= isTriviallyZeroInitializable(ctx, tmp_interface);
-			class_info.is_copyable = isCopyable(ctx, tmp_interface, user_members);
-			class_info.is_trivially_copyable
-				= isTriviallyCopyable(ctx, tmp_interface, user_members);
-			class_info.is_trivially_destructible
-				= isTriviallyDestructible(ctx, tmp_interface, user_members);
-			class_info.carries_information = carriesInformation(ctx, tmp_interface);
-
-			pushConstructors(
-				ctx, interface_builder, class_type, class_info.is_default_constructible
-			);
-
-			class_info.declared_interface = interface_builder.build();
+			ClassDeclarationData class_info;
+			class_info.members = members_builder.build();
 
 			// Find the name
 			auto class_data_parser = ClassDataParser(ctx);
@@ -531,7 +357,268 @@ namespace compiler::helios {
 		QUERY_AUTO_CACHE_CREF
 	};
 
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryClassSymbolData);
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryClassDeclarationData);
+
+	namespace {
+		/**
+		 * @brief The type properties stored in `ClassTypeProperties`.
+		 */
+		enum class TypeProperty : uint8_t {
+			DefaultConstructible,
+			TriviallyZeroInitializable,
+			Copyable,
+			TriviallyCopyable,
+			TriviallyDestructible,
+			CarriesInformation,
+		};
+
+		/**
+		 * @brief Whether the field is declared with an initializing value, as in `x: i32 = 2;`.
+		 */
+		bool hasInitializer(query::Context& ctx, const tsh::InterfaceElement& field) {
+			auto field_pst = maybeSymbolPst(field.getSymbol())
+			                     .value()
+			                     .unlock(ctx)
+			                     .dynamicCast<pst::Field>()
+			                     .value();
+			return field_pst->getInit().has_value();
+		}
+
+		/**
+		 * @brief Decides a type property of a class by walking the types reachable from it.
+		 *
+		 * Carrying information holds when it holds for any of the reachable types, and every other
+		 * property holds when it holds for all of them. So a class which is reached again, e.g.
+		 * through a `box` to itself, gives the neutral value: `false` for the former and `true` for
+		 * the latter. Its own part in the answer is decided where it was reached first.
+		 *
+		 * @note Classes are read only through `QueryClassDeclarationData`, never through
+		 * `QueryClassTypeProperties`, so that the property of a class never asks for itself. The
+		 * kinds of types which contain other types follow the rules of their `AbstractTypeImpl`,
+		 * and the types of any other kind are asked directly.
+		 */
+		class TypePropertyTraversal {
+		public:
+			TypePropertyTraversal(query::Context& ctx, TypeProperty property):
+				  ctx(ctx),
+				  property(property) {}
+
+			bool ofClass(SymID class_sym) {
+				if (not visited.insert(class_sym).second) return neutral();
+
+				const auto& members
+					= ctx.query<QueryClassDeclarationData>(class_sym)->valueOrThrow().members;
+				auto       fields   = members.getFieldsView();
+				const auto declares = [&](tsh::MemberSpecialKind special_kind) {
+					return members.getSpecialElement(special_kind).has_value();
+				};
+				const auto of_field = [&](const tsh::InterfaceElement& field) {
+					return ofValueType(field.getType(ctx));
+				};
+
+				using enum TypeProperty;
+				using std::ranges::all_of;
+				switch (property) {
+				case DefaultConstructible:
+					// Each field either has an initializing value, or is default constructible.
+					return all_of(fields, [&](const auto& field) {
+						return hasInitializer(ctx, field) or of_field(field);
+					});
+				case TriviallyZeroInitializable:
+					return all_of(fields, [&](const auto& field) {
+						return not hasInitializer(ctx, field) and of_field(field);
+					});
+				case Copyable:
+					// A user-defined copy constructor makes the class copyable regardless of its
+					// fields.
+					return declares(tsh::MemberSpecialKind::CopyConstructor)
+					    or all_of(fields, of_field);
+				case TriviallyCopyable:
+					// A user-defined copy constructor runs user code on every copy.
+					return not declares(tsh::MemberSpecialKind::CopyConstructor)
+					   and all_of(fields, of_field);
+				case TriviallyDestructible:
+					// A user-defined destructor runs user code on every destruction.
+					return not declares(tsh::MemberSpecialKind::UserDestructor)
+					   and all_of(fields, of_field);
+				case CarriesInformation:
+					return std::ranges::any_of(fields, of_field);
+				}
+				CORE_UNREACHABLE();
+			}
+
+		private:
+			query::Context&           ctx;
+			TypeProperty              property;
+			std::unordered_set<SymID> visited;
+
+			bool neutral() const { return property != TypeProperty::CarriesInformation; }
+
+			bool ofEach(const std::vector<tsh::ValueType<>>& types) {
+				const auto of_type
+					= [&](const tsh::ValueType<>& type) { return ofValueType(type); };
+				if (property == TypeProperty::CarriesInformation)
+					return std::ranges::any_of(types, of_type);
+				return std::ranges::all_of(types, of_type);
+			}
+
+			bool ofValueType(const tsh::ValueType<>& type) {
+				using enum TypeProperty;
+				switch (type.getRefKind()) {
+				case tsh::ReferenceKind::Direct:
+					return ofType(type.getType());
+				case tsh::ReferenceKind::Ref:
+					// A reference owns nothing and is stored as a pointer, but it has to be
+					// initialized.
+					return property != DefaultConstructible
+					   and property != TriviallyZeroInitializable;
+				case tsh::ReferenceKind::Box:
+					// A box is stored as a pointer to the memory it owns, and copying it copies
+					// its contents.
+					if (property == Copyable) return ofType(type.getType());
+					return property == CarriesInformation;
+				}
+				CORE_UNREACHABLE();
+			}
+
+			bool ofType(const tsh::AbstractType type) {
+				using enum TypeProperty;
+				switch (type.getKind()) {
+				case tsh::Kind::Class:
+					return ofClass(type.as<tsh::ClassAbstractType>().getSymbol());
+				case tsh::Kind::Tuple:
+					return ofEach(type.as<tsh::TupleAbstractType>().getComponents());
+				case tsh::Kind::StaticArray: {
+					const auto array = type.as<tsh::StaticArrayAbstractType>();
+					if (array.getSize() == 0) return neutral();
+					if (property == TriviallyDestructible or property == CarriesInformation)
+						return ofType(array.getElementType().getType());
+					return ofValueType(array.getElementType());
+				}
+				case tsh::Kind::Variant:
+					// A variant has to be initialized with one of its alternatives.
+					if (property == DefaultConstructible or property == TriviallyZeroInitializable)
+						return false;
+					if (property == CarriesInformation) return true;
+					return ofEach(type.as<tsh::VariantAbstractType>().getUnderlyingTypes());
+				default:
+					return ofLeafType(type);
+				}
+			}
+
+			/**
+			 * @brief The property of a type which cannot contain a class.
+			 */
+			bool ofLeafType(const tsh::AbstractType type) const {
+				using enum TypeProperty;
+				switch (property) {
+				case DefaultConstructible:
+					return type.isDefaultConstructible(ctx);
+				case TriviallyZeroInitializable:
+					return type.isTriviallyZeroInitializable(ctx);
+				case Copyable:
+					return type.isCopyable(ctx);
+				case TriviallyCopyable:
+					return type.isTriviallyCopyable(ctx);
+				case TriviallyDestructible:
+					return type.isTriviallyDestructible(ctx);
+				case CarriesInformation:
+					return type.carriesInformation(ctx);
+				}
+				CORE_UNREACHABLE();
+			}
+		};
+
+		/**
+		 * @brief Finds whether a class contains itself without a `box` or a `ref` in between, which
+		 * would give it an infinite size.
+		 */
+		class DirectSelfContainment {
+		public:
+			DirectSelfContainment(query::Context& ctx, SymID class_sym):
+				  ctx(ctx),
+				  class_sym(class_sym) {}
+
+			bool found() { return ofFields(class_sym); }
+
+		private:
+			query::Context&           ctx;
+			SymID                     class_sym;
+			std::unordered_set<SymID> visited;
+
+			bool ofFields(SymID sym) {
+				return std::ranges::any_of(
+					ctx.query<QueryClassDeclarationData>(sym)->valueOrThrow().members.getFieldsView(
+					),
+					[&](const tsh::InterfaceElement& field) {
+						return ofValueType(field.getType(ctx));
+					}
+				);
+			}
+
+			bool ofEach(const std::vector<tsh::ValueType<>>& types) {
+				return std::ranges::any_of(types, [&](const auto& type) {
+					return ofValueType(type);
+				});
+			}
+
+			bool ofValueType(const tsh::ValueType<>& type) {
+				return type.getRefKind() == tsh::ReferenceKind::Direct and ofType(type.getType());
+			}
+
+			bool ofType(const tsh::AbstractType type) {
+				switch (type.getKind()) {
+				case tsh::Kind::Class: {
+					const auto sym = type.as<tsh::ClassAbstractType>().getSymbol();
+					if (sym == class_sym) return true;
+					return visited.insert(sym).second and ofFields(sym);
+				}
+				case tsh::Kind::Tuple:
+					return ofEach(type.as<tsh::TupleAbstractType>().getComponents());
+				case tsh::Kind::StaticArray: {
+					const auto array = type.as<tsh::StaticArrayAbstractType>();
+					return array.getSize() > 0 and ofValueType(array.getElementType());
+				}
+				case tsh::Kind::Variant:
+					return ofEach(type.as<tsh::VariantAbstractType>().getUnderlyingTypes());
+				default:
+					return false;
+				}
+			}
+		};
+	}
+
+	struct IMPLEMENT_QUERY(QueryClassTypeProperties, QueryClassTypeProperties_Result) {
+		static auto provide(Context& ctx, QKey sym) -> PResult {
+			CORE_ASSERT(kind(sym) == SymbolKind::Class, "Symbol is not a class");
+			if (DirectSelfContainment(ctx, sym).found()) {
+				auto class_pst = maybeSymbolPst(sym).value().unlock(ctx).dynamicCast<pst::Class>();
+				ctx.log<ClassContainsItselfError>(
+					class_pst.value()->getName().unlock(ctx)->getStablePosition(),
+					std::string(name(sym).strView())
+				);
+				query::throwFailed();
+			}
+
+			const auto holds = [&](TypeProperty property) {
+				return TypePropertyTraversal(ctx, property).ofClass(sym);
+			};
+
+			using enum TypeProperty;
+			return ClassTypeProperties{
+				.is_trivially_destructible       = holds(TriviallyDestructible),
+				.is_default_constructible        = holds(DefaultConstructible),
+				.is_trivially_zero_initializable = holds(TriviallyZeroInitializable),
+				.is_copyable                     = holds(Copyable),
+				.is_trivially_copyable           = holds(TriviallyCopyable),
+				.carries_information             = holds(CarriesInformation),
+			};
+		}
+
+		QUERY_AUTO_CACHE_CREF
+	};
+
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryClassTypeProperties);
 
 	struct IMPLEMENT_QUERY(QueryTupleTypeData, QueryTupleTypeData_Result) {
 		static auto provide(Context& ctx, QKey key) -> PResult {
