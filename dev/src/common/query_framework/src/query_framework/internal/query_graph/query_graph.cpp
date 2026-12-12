@@ -73,6 +73,12 @@ namespace query::internal {
 
 		/** @brief Key of the next cycle center, so every center is its own node. */
 		std::atomic<u64> next_cycle_center_key = 0;
+
+		/** @brief A new cycle center node, different from every other one. */
+		NodeID nextCycleCenter() {
+			const u64 key = next_cycle_center_key.fetch_add(1, std::memory_order_relaxed);
+			return { CYCLE_CENTER_QUERY_ID, KeyHash{ .val = base::Bit256(key) } };
+		}
 	}
 
 	bool QueryGraph::isCycleCenter(const NodeID& node) {
@@ -128,12 +134,8 @@ namespace query::internal {
 
 		// Then write: the center gets the external dependencies, every node of the cycle gets the
 		// center.
-		const NodeID center(
-			CYCLE_CENTER_QUERY_ID,
-			KeyHash{ .val
-		             = base::Bit256(next_cycle_center_key.fetch_add(1, std::memory_order_relaxed)) }
-		);
-		const auto center_entry = node_deps->maybePut(center, std::vector<NodeID>(external_deps));
+		const NodeID center       = nextCycleCenter();
+		const auto   center_entry = node_deps->maybePut(center, std::vector<NodeID>(external_deps));
 		CORE_ASSERT(center_entry != nullptr, "A query cycle center is already in the graph");
 
 		for (const auto& member: cycle)

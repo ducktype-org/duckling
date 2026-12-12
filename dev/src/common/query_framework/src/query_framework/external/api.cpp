@@ -184,8 +184,7 @@ namespace query::external {
 
 		// Step 3: Erase values of the invalidated nodes from their cache
 		for (const auto& node: nodes_to_invalidate.dependents_recursive) {
-			// A dummy node (a cycle center, or a node of the previous graph) is not a query: it has
-			// no task, cache, metadata or diagnostics.
+			// A dummy node is not a query, so there is nothing to erase: see QueryKind::Dummy.
 			if (node.q_id.getData().kind == internal::QueryKind::Dummy) continue;
 
 			if (not node.q_id.getData().isInputQuery()) {

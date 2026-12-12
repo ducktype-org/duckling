@@ -31,10 +31,16 @@ namespace query {
 			Normal,
 			SideInput,
 			Input,
-			Dummy  //> Query with that type should never be called or implemented. This is used in
-			       // incremental compilation when inserting dummy nodes to current graph from
-			       // previous graph, and for the centers of query cycles (see
-			       // QueryGraph::collapseCycle).
+			/**
+			 * A node of the query graph that is not a query: it is never called or implemented,
+			 * so it has no task, cache, result, metadata or diagnostics, only dependencies.
+			 * Dummy nodes are:
+			 * - nodes of the previous graph in incremental compilation, whose query id is not
+			 *   registered or uses unstable hashing (see
+			 *   QueryState::remapUnstableOrUnregisteredNodes),
+			 * - centers of query cycles (see QueryGraph::collapseCycle).
+			 */
+			Dummy
 		};
 
 		/**

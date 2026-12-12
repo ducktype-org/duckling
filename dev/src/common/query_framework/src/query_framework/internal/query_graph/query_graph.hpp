@@ -232,7 +232,7 @@ namespace query::internal {
 		 * the cycle, and every node of the cycle gets the center as its only dependency. Every node
 		 * of the cycle can then still reach exactly the nodes outside of the cycle it could reach
 		 * before, so it gets the same color in the red-green sweep, and the edges from outside into
-		 * the cycle are kept. The center is not a query: see isCycleCenter(). Calling it again for
+		 * the cycle are kept. The center is a dummy node, see isCycleCenter(). Calling it again for
 		 * the same cycle changes nothing.
 		 *
 		 * @param cycle All nodes of the cycle, in its order: each node depends on the next one and
@@ -243,7 +243,7 @@ namespace query::internal {
 
 		/**
 		 * @brief Whether @p node is the center of a query cycle made by collapseCycle(). Such a
-		 * node is not a query: it has no task, no cache and no result, only dependencies.
+		 * node is a QueryKind::Dummy node.
 		 */
 		[[nodiscard]] static bool isCycleCenter(const NodeID& node);
 
