@@ -11,18 +11,39 @@
 #include <vm/core/extc/extc_invoke.hpp>
 #include <vm/core/safe/exceptions.hpp>
 #include <vm/core/safe/safe_vmprocess.hpp>
+#include <vm/core/safe/safe_vmthread.hpp>
+#include <vm/core/safe/type_metadata/type.hpp>
 #include <vm/core/safe/vmvalue/safe_vmvalue.hpp>
+#include <vm/utils/interpret.hpp>
 
 namespace {
 	[[noreturn]] void panic(const vm::low::LowExternCFunction& function, std::string_view reason) {
 		throw vm::exceptions::VMExtCFunctionPanic(base::strConcat("'", function.name, "': ", reason)
 		);
 	}
+
+	/**
+	 * @brief A panic for a failed call. A panic in VM code the function called passes on as it is,
+	 * with its trace, which shows the function's frame.
+	 */
+	[[noreturn]] void panic(const vm::low::LowExternCFunction& function, vm::ExtCError error) {
+		if (!error.vm_stack_trace.has_value()) panic(function, std::string_view(error.message));
+		vm::exceptions::VMRuntimeException exception(std::move(error.message));
+		exception.setVMStackTrace(std::move(error.vm_stack_trace.value()));
+		throw exception;
+	}
 }
 
-void vm::SafeExtCContext::callRaw(
-	SafeVMProcess& process, Frame* frame, const low::LowExternCFunction& function
-) {
+vm::SafeExtCContext::SafeExtCContext(
+	ExtCCallSite site, const low::LowExternCFunction& function, bool raw
+):
+	  process(site.thread.safe_process),
+	  site(site),
+	  function(function),
+	  raw(raw) {}
+
+void vm::SafeExtCContext::callRaw(ExtCCallSite site, const low::LowExternCFunction& function) {
+	Frame*      frame        = site.frame;
 	const usize arg_count    = function.parameters.size();
 	const usize result_count = function.result_types.size();
 	LocalSlot*  first_arg    = frame->local_slot_stack_end - arg_count;
@@ -38,20 +59,20 @@ void vm::SafeExtCContext::callRaw(
 		"the lowering picked the raw convention"
 	);
 	const auto      raw_function = *std::get_if<Ref<ExtCRawFunction>>(&function.function);
-	SafeExtCContext ctx(process, function, true);
+	SafeExtCContext ctx(site, function, true);
 	const auto      returned = invokeExtCFunction(
         [&] { return (*raw_function)(ctx, call); },
         [&](ExtCError error) { return ctx.fail(std::move(error)); }
     );
 	if (returned != ExtCRawReturn::Ok || ctx.raw_error.has_value()) [[unlikely]] {
 		if (!ctx.raw_error.has_value()) panic(function, "failed without an error");
-		panic(function, std::string_view(ctx.raw_error.value().message));
+		panic(function, std::move(ctx.raw_error.value()));
 	}
 }
 
-void vm::SafeExtCContext::callValue(
-	SafeVMProcess& process, Frame* frame, const low::LowExternCFunction& function
-) {
+void vm::SafeExtCContext::callValue(ExtCCallSite site, const low::LowExternCFunction& function) {
+	auto&       process      = site.thread.safe_process;
+	Frame*      frame        = site.frame;
 	const usize arg_count    = function.parameters.size();
 	const usize result_count = function.result_types.size();
 	LocalSlot*  first_arg    = frame->local_slot_stack_end - arg_count;
@@ -61,7 +82,7 @@ void vm::SafeExtCContext::callValue(
 		std::holds_alternative<Ref<ExtCValueFunction>>(function.function),
 		"the lowering picked the value convention"
 	);
-	SafeExtCContext ctx(process, function, false);
+	SafeExtCContext ctx(site, function, false);
 
 	std::vector<Box<SafeVMValue>> args;
 	std::vector<CRef<IVMValue>>   arg_refs;
@@ -78,7 +99,7 @@ void vm::SafeExtCContext::callValue(
         [&] { return (*value_function)(ctx, arg_refs); },
         [](ExtCError error) -> ExtCValueReturn { return std::unexpected(std::move(error)); }
     );
-	if (!returned.has_value()) panic(function, returned.error().message);
+	if (!returned.has_value()) panic(function, std::move(returned.error()));
 
 	auto& results = returned.value();
 	// Runs while a panic unwinds too, so it must not throw: values that are not ours to free are
@@ -88,7 +109,7 @@ void vm::SafeExtCContext::callValue(
 		if (safe != nullptr && safe->getPID() == process.getPID() && !safe->pointer.isNull())
 			safe->freeData();
 	});
-	if (ctx.raw_error.has_value()) panic(function, std::string_view(ctx.raw_error.value().message));
+	if (ctx.raw_error.has_value()) panic(function, std::move(ctx.raw_error.value()));
 	if (results.size() != result_count)
 		panic(
 			function,
@@ -158,4 +179,83 @@ void vm::SafeExtCContext::freeValue(Box<IVMValue>&& value) {
 		throw exceptions::VMValueMismatchException("the value belongs to another process");
 	if (safe->pointer.isNull()) throw exceptions::VMDoubleFreeException();
 	safe->freeData();
+}
+
+base::Optional<vm::ExtCFunctionHandle> vm::SafeExtCContext::findFunction(base::StrID name) {
+	auto id = process.getLoadedProgram()->getFunctions().idOf(name);
+	if (!id.has_value()) return {};
+	return ExtCFunctionHandle{ .raw = static_cast<u64>(id.value()), .process = process.getPID() };
+}
+
+std::expected<vm::ExtCFunctionHandle, vm::ExtCError> vm::SafeExtCContext::functionFromValue(
+	const IVMValue& value
+) {
+	const auto* safe = dynamic_cast<const SafeVMValue*>(&value);
+	if (safe == nullptr || safe->getPID() != process.getPID())
+		return std::unexpected(ExtCError{ "the function value belongs to another process" });
+	if (safe->type->getKind() != Type::Kind::Function)
+		return std::unexpected(ExtCError{ base::strConcat(
+			"a value of type '", safe->type->getName(), "' is not a function value"
+		) });
+	if (safe->pointer.isNull()) return std::unexpected(ExtCError{ "the function value was freed" });
+	return functionFromBytes(value.getBytes());
+}
+
+std::expected<vm::ExtCFunctionHandle, vm::ExtCError> vm::SafeExtCContext::functionFromBytes(
+	const byte* value
+) {
+	// A function value is the ID of the function, see `mov_pfun_func`.
+	const auto id = safeReadPointerBytes<u64>(value);
+	if (id == 0) return std::unexpected(ExtCError{ "calling a null function value" });
+	if (!process.getLoadedProgram()->getFunctions().contains(id))
+		return std::unexpected(ExtCError{ "calling an invalid function value" });
+	return ExtCFunctionHandle{ .raw = id, .process = process.getPID() };
+}
+
+std::expected<vm::ExtCValueResults, vm::ExtCError> vm::SafeExtCContext::call(
+	ExtCFunctionHandle function_handle, ExtCValueArgs args
+) {
+	if (function_handle.process != process.getPID())
+		return std::unexpected(ExtCError{ "the function handle belongs to another process" });
+	const auto& functions = process.getLoadedProgram()->getFunctions();
+	if (!functions.contains(function_handle.raw))
+		return std::unexpected(ExtCError{ "calling an invalid function handle" });
+	const auto& called = functions[function_handle.raw];
+
+	if (args.size() != called.parameters.size())
+		return std::unexpected(ExtCError{ base::strConcat(
+			"'", called.name, "' takes ", called.parameters.size(), " arguments, got ", args.size()
+		) });
+	FunctionRunArguments run_args;
+	run_args.reserve(args.size());
+	for (usize i = 0; i < args.size(); i++) {
+		const auto* arg = dynamic_cast<const SafeVMValue*>(&*args[i]);
+		if (arg == nullptr || arg->getPID() != process.getPID())
+			return std::unexpected(ExtCError{
+				base::strConcat("argument ", i, " does not belong to this process") });
+		if (arg->type.get() != called.parameters[i].get())
+			return std::unexpected(ExtCError{ base::strConcat(
+				"argument ",
+				i,
+				" of '",
+				called.name,
+				"' has type '",
+				arg->type->getName(),
+				"', expected '",
+				called.parameters[i]->getName(),
+				"'"
+			) });
+		if (arg->pointer.isNull())
+			return std::unexpected(ExtCError{ base::strConcat("argument ", i, " was freed") });
+		run_args.push_back(args[i]);
+	}
+
+	auto results = site.thread.callFromNative(
+		site.frame, site.local_stack, site.instr + 1, function.boundary_name, called, run_args
+	);
+	if (!results.has_value()) return std::unexpected(std::move(results.error()));
+	ExtCValueResults owned;
+	owned.reserve(results->size());
+	for (auto& result: *results) owned.emplace_back(std::move(result));
+	return owned;
 }

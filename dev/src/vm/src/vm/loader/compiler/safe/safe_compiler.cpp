@@ -356,11 +356,12 @@ namespace vm::loader::compiler::safe {
 
 			low_program.extern_c_functions.insert(
 				low::LowExternCFunction{
-					.name         = new_func.name,
-					.function     = new_func.function,
-					.user_data    = new_func.user_data,
-					.parameters   = std::move(params),
-					.result_types = std::move(rets),
+					.name          = new_func.name,
+					.function      = new_func.function,
+					.user_data     = new_func.user_data,
+					.boundary_name = base::StrID(base::strConcat("[native] ", new_func.name.str)),
+					.parameters    = std::move(params),
+					.result_types  = std::move(rets),
 				},
 				new_func.name
 			);

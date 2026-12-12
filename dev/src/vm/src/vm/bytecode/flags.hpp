@@ -43,7 +43,8 @@ namespace vm::code {
 	 * Place arguments are inspected against @p globals to decide if their access
 	 * counts as a global read or a global write. Calls to builtin functions
 	 * propagate the builtin's effect flags. Calls to external C functions are
-	 * marked with CallExternal and treated as opaque (assumed to touch IO).
+	 * marked with CallExternal and treated as opaque: they may touch IO and globals,
+	 * call VM functions and use threads.
 	 */
 	InstructionFlag getFlagsForInstruction(
 		Instruction                            instruction,

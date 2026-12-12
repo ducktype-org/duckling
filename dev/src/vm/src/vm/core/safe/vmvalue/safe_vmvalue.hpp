@@ -39,6 +39,7 @@ namespace vm {
 		// @note: This is because we call freeData() in `call_builtinfunc` opcode implementation.
 		friend class OpFuns;
 		friend class SafeExtCContext;
+		friend class SafeVMThread;
 
 		/**
 		 * @brief Creates an empty SafeVMValue of the specified type.

@@ -6,16 +6,21 @@
 
 #pragma once
 
+#include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
 #include <base/pointers/box.hpp>
 #include <base/pointers/ref.hpp>
 #include <base/types/ints.hpp>
+
+#include <vm/api/data/process_info.hpp>
+#include <vm/api/data/stack_trace.hpp>
 
 #include <cstdint>
 #include <cstring>
 #include <expected>
 #include <span>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -25,8 +30,24 @@ namespace vm {
 
 	/** @brief Why an external C function failed. The VM turns it into a panic. */
 	struct ExtCError final {
+		ExtCError() = default;
+
+		explicit ExtCError(std::string message, base::Optional<api::StackTrace> vm_stack_trace = {}):
+			  message(std::move(message)),
+			  vm_stack_trace(std::move(vm_stack_trace)) {}
+
 		/// Shown in the panic.
 		std::string message;
+		/// The VM call stack of a panic in VM code the function called, if that is the cause.
+		base::Optional<api::StackTrace> vm_stack_trace;
+	};
+
+	/// A VM function an external C function can call, see `ExtCContext::call`.
+	struct ExtCFunctionHandle final {
+		/// What it means depends on the VM implementation.
+		u64 raw = 0;
+		/// Only this process can call it.
+		PID process;
 	};
 
 	/// Value convention: arguments, copies owned by the VM for the call's duration.

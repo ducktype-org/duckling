@@ -7,36 +7,44 @@
 #pragma once
 
 #include <vm/core/extc/extc.hpp>
+#include <vm/core/safe/low_program/instruction.hpp>
 #include <vm/core/safe/low_program/low_program.hpp>
 #include <vm/core/safe/memory/frame.hpp>
 
 namespace vm {
 	class SafeVMProcess;
+	class SafeVMThread;
+
+	/** @brief Where `call_cfunc` runs: what the opcode function has in its registers. */
+	struct ExtCCallSite final {
+		SafeVMThread&           thread;
+		Frame*                  frame;
+		byte*                   local_stack;
+		const MicroInstruction* instr;
+	};
 
 	/** @brief The safe VM's `ExtCContext`. */
 	class SafeExtCContext final: public ExtCContext {
 	private:
 		SafeVMProcess&                 process;
+		ExtCCallSite                   site;
 		const low::LowExternCFunction& function;
 		/// Whether the function uses the raw convention, which has no result values.
 		bool raw;
 		/// The error given to `fail`, in either convention.
 		base::Optional<ExtCError> raw_error;
 
-		SafeExtCContext(SafeVMProcess& process, const low::LowExternCFunction& function, bool raw):
-			  process(process),
-			  function(function),
-			  raw(raw) {}
+		SafeExtCContext(ExtCCallSite site, const low::LowExternCFunction& function, bool raw);
 
 	public:
 		/**
 		 * @brief Calls a raw-convention `function` (checked by the lowering) with the arguments in
-		 * the topmost slots of `frame`, letting it write its results into the slots right below
+		 * the topmost slots of the frame, letting it write its results into the slots right below
 		 * them. The argument slots are left to the caller.
 		 * @throws exceptions::VMExtCFunctionPanic when the function fails.
 		 */
 		[[gnu::noinline]] static void callRaw(
-			SafeVMProcess& process, Frame* frame, const low::LowExternCFunction& function
+			ExtCCallSite site, const low::LowExternCFunction& function
 		);
 
 		/**
@@ -45,7 +53,7 @@ namespace vm {
 		 * @throws exceptions::VMExtCFunctionPanic when the function fails.
 		 */
 		[[gnu::noinline]] static void callValue(
-			SafeVMProcess& process, Frame* frame, const low::LowExternCFunction& function
+			ExtCCallSite site, const low::LowExternCFunction& function
 		);
 
 		[[nodiscard]] PID getPID() const override;
@@ -62,5 +70,18 @@ namespace vm {
 		) override;
 
 		void freeValue(Box<IVMValue>&& value) override;
+
+		[[nodiscard]] base::Optional<ExtCFunctionHandle> findFunction(base::StrID name) override;
+
+		[[nodiscard]] std::expected<ExtCFunctionHandle, ExtCError> functionFromValue(
+			const IVMValue& value
+		) override;
+
+		[[nodiscard]] std::expected<ExtCFunctionHandle, ExtCError> functionFromBytes(const byte* value
+		) override;
+
+		[[nodiscard]] std::expected<ExtCValueResults, ExtCError> call(
+			ExtCFunctionHandle function, ExtCValueArgs args
+		) override;
 	};
 }

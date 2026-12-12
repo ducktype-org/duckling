@@ -8,9 +8,13 @@
 
 #include <vm/api/vm.hpp>
 #include <vm/core/extc/extc_function.hpp>
+#include <vm/core/safe/exceptions.hpp>
 
 #include <array>
+#include <expected>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <tuple>
 #include <variant>
 
@@ -234,6 +238,280 @@ function main { i64, ptr_argv } -> { i64 } {
 )";
 }
 
+namespace reentrant {
+	/// A function value of the VM type `fn_i64`.
+	struct FnI64 {
+		u64 id;
+	};
+}
+
+template<>
+struct vm::extc::VmType<reentrant::FnI64> final {
+	static constexpr const char* NAME = "fn_i64";
+	static constexpr usize       SIZE = sizeof(reentrant::FnI64);
+};
+
+namespace reentrant {
+	using Result = std::expected<i64, vm::ExtCError>;
+
+	Result callDouble(vm::ExtCContext& ctx, i64 x) { return vm::extc::call<i64>(ctx, "double", x); }
+
+	Result sumDoubles(vm::ExtCContext& ctx, i64 n) {
+		auto handle = ctx.findFunction(base::StrID("double"));
+		if (!handle.has_value()) return std::unexpected(vm::ExtCError{ "no `double`" });
+		i64 sum = 0;
+		for (i64 i = 1; i <= n; i++) {
+			EXTC_TRY(doubled, vm::extc::call<i64>(ctx, handle.value(), i));
+			sum += doubled;
+		}
+		return sum;
+	}
+
+	Result applyFn(vm::ExtCContext& ctx, FnI64 function, i64 x) {
+		EXTC_TRY(handle, ctx.functionFromBytes(reinterpret_cast<const byte*>(&function.id)));
+		return vm::extc::call<i64>(ctx, handle, x);
+	}
+
+	Result applyFnValue(vm::ExtCContext& ctx, vm::extc::Value<"fn_i64"> function, i64 x) {
+		EXTC_TRY(handle, ctx.functionFromValue(function.value));
+		return vm::extc::call<i64>(ctx, handle, x);
+	}
+
+	/// Fibonacci, recursing through the VM function `fib_vm`, which calls this one back.
+	Result fibNative(vm::ExtCContext& ctx, i64 n) {
+		if (n < 2) return n;
+		EXTC_TRY(a, vm::extc::call<i64>(ctx, "fib_vm", n - 1));
+		EXTC_TRY(b, vm::extc::call<i64>(ctx, "fib_vm", n - 2));
+		return a + b;
+	}
+
+	Result callExplode(vm::ExtCContext& ctx, i64 x) {
+		return vm::extc::call<i64>(ctx, "explode", x);
+	}
+
+	/// Value convention: passes a nested panic to `fail` and still returns a result.
+	i64 failWithNestedPanic(vm::ExtCContext& ctx, vm::extc::Value<"i64"> x) {
+		auto exploded = vm::extc::call<i64>(ctx, "explode", x);
+		if (!exploded.has_value()) std::ignore = ctx.fail(std::move(exploded.error()));
+		return 0;
+	}
+
+	i64 handleExplode(vm::ExtCContext& ctx, i64 x) {
+		auto result = vm::extc::call<i64>(ctx, "explode", x);
+		return result.has_value() ? result.value() : 7;
+	}
+
+	/// Recurses through the VM function `deep_vm` without an end.
+	Result deep(vm::ExtCContext& ctx, i64 n) { return vm::extc::call<i64>(ctx, "deep_vm", n + 1); }
+
+	Result wrongArgType(vm::ExtCContext& ctx, i64 x) {
+		return vm::extc::call<i64>(ctx, "double", static_cast<i32>(x));
+	}
+
+	Result unknownName(vm::ExtCContext& ctx, i64 x) {
+		return vm::extc::call<i64>(ctx, "no_such_function", x);
+	}
+
+	Result wrongResultCount(vm::ExtCContext& ctx, i64 x) {
+		EXTC_TRY(results, (vm::extc::call<i64, i64>(ctx, "double", x)));
+		return std::get<0>(results);
+	}
+
+	Result wrongResultType(vm::ExtCContext& ctx, i64 x) {
+		EXTC_TRY(result, vm::extc::call<i32>(ctx, "double", x));
+		return i64{ result };
+	}
+
+	Result invalidFunctionValue(vm::ExtCContext& ctx, i64 x) {
+		const u64 id = 1'000'000;
+		EXTC_TRY(handle, ctx.functionFromBytes(reinterpret_cast<const byte*>(&id)));
+		return vm::extc::call<i64>(ctx, handle, x);
+	}
+
+	/// Calls `double` through a handle of `double` changed by `change`.
+	template<class CHANGE>
+	Result callChangedHandle(vm::ExtCContext& ctx, i64 x, CHANGE change) {
+		auto found = ctx.findFunction(base::StrID("double"));
+		if (!found.has_value()) return std::unexpected(vm::ExtCError("no VM function 'double'"));
+		vm::ExtCFunctionHandle handle = found.value();
+		change(handle);
+		return vm::extc::call<i64>(ctx, handle, x);
+	}
+
+	Result foreignHandle(vm::ExtCContext& ctx, i64 x) {
+		return callChangedHandle(ctx, x, [](vm::ExtCFunctionHandle& handle) {
+			handle.process = vm::PID::bad();
+		});
+	}
+
+	Result invalidHandle(vm::ExtCContext& ctx, i64 x) {
+		return callChangedHandle(ctx, x, [](vm::ExtCFunctionHandle& handle) {
+			handle.raw = 1'000'000;
+		});
+	}
+
+	/// Handles a panic in VM code that holds a variant, so blocks must be released.
+	i64 handleExplodeVariant(vm::ExtCContext& ctx, i64 x) {
+		auto result = vm::extc::call<i64>(ctx, "explode_variant", x);
+		return result.has_value() ? result.value() : 7;
+	}
+
+	/// 1 when the trace of a panic in `explode` shows it called from this native's frame.
+	i64 explodeTrace(vm::ExtCContext& ctx, i64 x) {
+		auto result = vm::extc::call<i64>(ctx, "explode", x);
+		if (result.has_value() || !result.error().vm_stack_trace.has_value()) return 0;
+		const auto& frames = result.error().vm_stack_trace.value().frames;
+		const auto  at     = [&](std::string_view name) {
+            return std::ranges::find_if(frames, [&](const auto& frame) {
+                return frame.function_name.str() == name;
+            });
+		};
+		const auto callee   = at("explode");
+		const auto boundary = at("[native] explode_trace");
+		return static_cast<i64>(
+			callee != frames.end() && boundary != frames.end() && callee < boundary
+		);
+	}
+
+	std::vector<vm::code::ExternalCFunction> functions() {
+		return {
+			VM_EXT_C_FUNC_AS("call_double", callDouble),
+			VM_EXT_C_FUNC_AS("sum_doubles", sumDoubles),
+			VM_EXT_C_FUNC_AS("apply_fn", applyFn),
+			VM_EXT_C_FUNC_AS("apply_fn_value", applyFnValue),
+			VM_EXT_C_FUNC_AS("fib_native", fibNative),
+			VM_EXT_C_FUNC_AS("call_explode", callExplode),
+			VM_EXT_C_FUNC_AS("fail_with_nested_panic", failWithNestedPanic),
+			VM_EXT_C_FUNC_AS("handle_explode", handleExplode),
+			VM_EXT_C_FUNC_AS("deep", deep),
+			VM_EXT_C_FUNC_AS("wrong_arg_type", wrongArgType),
+			VM_EXT_C_FUNC_AS("unknown_name", unknownName),
+			VM_EXT_C_FUNC_AS("wrong_result_count", wrongResultCount),
+			VM_EXT_C_FUNC_AS("wrong_result_type", wrongResultType),
+			VM_EXT_C_FUNC_AS("invalid_function_value", invalidFunctionValue),
+			VM_EXT_C_FUNC_AS("foreign_handle", foreignHandle),
+			VM_EXT_C_FUNC_AS("invalid_handle", invalidHandle),
+			VM_EXT_C_FUNC_AS("handle_explode_variant", handleExplodeVariant),
+			VM_EXT_C_FUNC_AS("explode_trace", explodeTrace),
+		};
+	}
+
+	/// VM types the natives above use, loaded before the natives are registered.
+	constexpr std::string_view TYPES
+		= "type fun: fn_i64 { i64 } { i64 }\n"
+		  "type primitive: i8 1\n"
+		  "type variant: num_or_flag { i64, i8 }\n";
+
+	/// VM functions the natives above call.
+	constexpr std::string_view PRELUDE = R"(
+
+function double { i64 } -> { i64 } {
+	mov_p64_p64 ret0, arg0;
+	add_p64_p64 ret0, arg0;
+	deinit;
+	ret;
+}
+
+function explode { i64 } -> { i64 } {
+	mov_p64_p64 ret0, arg0;
+	div_p64_imm ret0, 0;
+	deinit;
+	ret;
+}
+
+function explode_variant { i64 } -> { i64 } {
+	init_pany_type v, num_or_flag;
+	variantSetInner_pvnt_type v, i64;
+	mov_p64_p64 ret0, arg0;
+	div_p64_imm ret0, 0;
+	deinit;
+	deinit;
+	ret;
+}
+
+function fib_vm { i64 } -> { i64 } {
+	init_pany_type f_ret0, i64;
+	init_pany_type f_arg0, i64;
+	mov_p64_p64 f_arg0, arg0;
+	call_cfunc fib_native;
+	mov_p64_p64 ret0, f_ret0;
+	deinit;
+	deinit;
+	ret;
+}
+
+function deep_vm { i64 } -> { i64 } {
+	init_pany_type d_ret0, i64;
+	init_pany_type d_arg0, i64;
+	mov_p64_p64 d_arg0, arg0;
+	call_cfunc deep;
+	mov_p64_p64 ret0, d_ret0;
+	deinit;
+	deinit;
+	ret;
+}
+)";
+
+	/// A `main` calling `native` with a function value of `double` (or a null one) and 21.
+	std::string applyProgram(std::string_view native, bool null_function) {
+		return base::strConcat(
+			PRELUDE,
+			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"	init_pany_type r0, i64;\n"
+			"	init_pany_type a0, fn_i64;\n",
+			null_function ? "" : "	mov_pfun_func a0, double;\n",
+			"	init_pany_type a1, i64;\n"
+			"	mov_p64_imm a1, 21;\n"
+			"	call_cfunc ",
+			native,
+			";\n"
+			"	output_p64 r0;\n"
+			"	deinit;\n"
+			"	mov_p64_imm ret0, 0;\n"
+			"	deinit;\n"
+			"	deinit;\n"
+			"	ret;\n"
+			"}\n"
+		);
+	}
+}
+
+namespace variant_roundtrip {
+	using NumOrFlag = vm::extc::Owned<"num_or_flag">;
+
+	std::expected<i64, vm::ExtCError> readNum(const vm::IVMValue& value) {
+		auto variant = value.readData<vm::interpreted_data_variant::Variant>();
+		if (!variant.has_value() || variant->alternative_index != 0)
+			return std::unexpected(vm::ExtCError{ "not an i64" });
+		auto inner = variant->referenced->readData<vm::interpreted_data_variant::Primitive>();
+		if (!inner.has_value()) return std::unexpected(vm::ExtCError{ "unreadable i64" });
+		return static_cast<i64>(inner->value);
+	}
+
+	/// Has the VM build a variant holding `x`, reads it, and returns it incremented by the VM.
+	std::expected<NumOrFlag, vm::ExtCError> bump(vm::ExtCContext& ctx, i64 x) {
+		EXTC_TRY(made, vm::extc::call<NumOrFlag>(ctx, "make_num", x));
+		EXTC_TRY(read, readNum(made.get()));
+		if (read != x) return std::unexpected(vm::ExtCError{ "make_num stored a wrong value" });
+		EXTC_TRY(bumped, vm::extc::call<NumOrFlag>(ctx, "inc_num", made));
+		EXTC_TRY(read_bumped, readNum(bumped.get()));
+		if (read_bumped != x + 1)
+			return std::unexpected(vm::ExtCError{ "inc_num stored a wrong value" });
+		return bumped;
+	}
+
+	/// Passes its argument on to a VM function; the argument stays valid.
+	std::expected<NumOrFlag, vm::ExtCError> forwardInc(
+		vm::ExtCContext& ctx, vm::extc::Value<"num_or_flag"> value
+	) {
+		EXTC_TRY(before, readNum(value.value));
+		EXTC_TRY(bumped, vm::extc::call<NumOrFlag>(ctx, "inc_num", value));
+		EXTC_TRY(after, readNum(value.value));
+		if (after != before) return std::unexpected(vm::ExtCError{ "the argument changed" });
+		return bumped;
+	}
+}
+
 /**
  * @brief What belongs here: calling C++ functions registered in the VM (`VM_EXT_C_FUNC`) from
  * a program, including void functions and opaque pointers to C++ objects.
@@ -253,6 +531,7 @@ public:
 		TESTER_ADD_TEST(voidNoArgsTest);
 		TESTER_ADD_TEST(conventionSelection);
 		TESTER_ADD_TEST(floatTypes);
+		TESTER_ADD_TEST(configRejectsNativeCalls);
 		TESTER_ADD_TEST(valueConvention);
 		TESTER_ADD_TEST(multiResult);
 		TESTER_ADD_TEST(errorBecomesPanic);
@@ -269,6 +548,18 @@ public:
 		TESTER_ADD_TEST(valueRejectsVariantBytes);
 		TESTER_ADD_TEST(sizeMismatchRejected);
 		TESTER_ADD_TEST(wrongResultCountPanics);
+		TESTER_ADD_TEST(callVmByName);
+		TESTER_ADD_TEST(callVmByHandleLoop);
+		TESTER_ADD_TEST(callVmByFunctionValue);
+		TESTER_ADD_TEST(recursiveNativeVm);
+		TESTER_ADD_TEST(nestedPanicForwarded);
+		TESTER_ADD_TEST(nestedPanicHandled);
+		TESTER_ADD_TEST(nestedPanicThroughFail);
+		TESTER_ADD_TEST(nestedPanicTrace);
+		TESTER_ADD_TEST(maxNativeDepthIsError);
+		TESTER_ADD_TEST(callErrors);
+		TESTER_ADD_TEST(variantFromVm);
+		TESTER_ADD_TEST(forwardVariantArg);
 	}
 
 private:
@@ -436,8 +727,14 @@ private:
 	 * @brief A program calling `native` with the immediate `args` (all `i64`) and printing its
 	 * `result_count` results (all `i64`).
 	 */
-	static fs::File callProgram(std::string_view native, usize result_count, std::vector<i64> args) {
-		std::string body = "function main { i64, ptr_argv } -> { i64 } {\n";
+	static fs::File callProgram(
+		std::string_view native,
+		usize            result_count,
+		std::vector<i64> args,
+		std::string_view prelude = ""
+	) {
+		std::string body
+			= base::strConcat(prelude, "function main { i64, ptr_argv } -> { i64 } {\n");
 		for (usize i = 0; i < result_count; i++)
 			body += base::strConcat("    init_pany_type r", i, ", i64;\n");
 		for (usize i = 0; i < args.size(); i++) {
@@ -475,6 +772,35 @@ private:
 		);
 		assertSucceeded(vm::api::loadFiles(pid, { program }), "Loading the program");
 		return pid;
+	}
+
+	/// A program calling a native is rejected by the configs that forbid what VM calls can do.
+	void configRejectsNativeCalls() {
+		vm::api::ExecutionConfig read_only;
+		read_only.read_only = true;
+		vm::api::ExecutionConfig single_thread;
+		single_thread.single_thread = true;
+		for (const auto& [config, flag]:
+		     { std::pair{ read_only, "read_only" }, std::pair{ single_thread, "single_thread" } }) {
+			auto pid = initProcess(process_config, config);
+			assertSucceeded(
+				vm::api::loadCode(
+					pid,
+					{ .functions            = {},
+			          .types                = {},
+			          .global_data          = {},
+			          .external_c_functions = { VM_EXT_C_FUNC(simple::add) },
+			          .ffi_functions        = {},
+			          .object_files         = {} }
+				),
+				"Registering the C functions"
+			);
+			auto loaded = vm::api::loadFiles(pid, { callProgram("add", 1, { 1, 2 }) });
+			ASSERT_NO_VALUE(loaded);
+			const auto& why = std::get<vm::api::LoadProgramError>(loaded.error()).why;
+			assertTrue(why.find(flag) != std::string::npos, base::strConcat("Not found: ", flag));
+			assertSucceeded(vm::api::kill(pid), "Killing the process");
+		}
 	}
 
 	/// `double` and `float` map to `f64` and `f32`.
@@ -757,6 +1083,143 @@ private:
 			handWritten("takes_pointer", &hybrid::takesPointer, { base::StrID("ptr_i64") })
 		);
 		ASSERT_TRUE(error.contains("which this VM cannot pass as bytes"));
+	}
+
+	static fs::File reentrantTypes() { return inlineDbc("reentrant_types", reentrant::TYPES); }
+
+	vm::PID loadReentrant(std::string_view native, std::vector<i64> args) {
+		return loadWith(
+			reentrant::functions(),
+			callProgram(native, 1, std::move(args), reentrant::PRELUDE),
+			reentrantTypes()
+		);
+	}
+
+	void callVmByName() { runTestOnVm(loadReentrant("call_double", { 21 }), {}, { "42" }); }
+
+	void callVmByHandleLoop() { runTestOnVm(loadReentrant("sum_doubles", { 10 }), {}, { "110" }); }
+
+	/// A function value, passed as bytes (raw convention) and as a VMValue.
+	void callVmByFunctionValue() {
+		for (std::string_view native: { "apply_fn", "apply_fn_value" }) {
+			runTestOnVm(
+				loadWith(
+					reentrant::functions(),
+					inlineDbc(native, reentrant::applyProgram(native, false)),
+					reentrantTypes()
+				),
+				{},
+				{ "42" }
+			);
+		}
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadWith(
+				reentrant::functions(),
+				inlineDbc("apply_null", reentrant::applyProgram("apply_fn", true)),
+				reentrantTypes()
+			)),
+			"calling a null function value"
+		);
+	}
+
+	/// Native and VM functions calling each other, many levels deep.
+	void recursiveNativeVm() { runTestOnVm(loadReentrant("fib_native", { 10 }), {}, { "55" }); }
+
+	/// A panic in VM code a native called and passed on stays the original panic.
+	void nestedPanicForwarded() {
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("call_explode", { 1 })),
+			vm::exceptions::VMZeroDivisionException::ERR_MSG
+		);
+	}
+
+	/// A nested panic given to `fail` in the value convention passes on as the original panic,
+	/// without the native's name in front of its message.
+	void nestedPanicThroughFail() {
+		const auto run    = runTestOnVmGetResult(loadReentrant("fail_with_nested_panic", { 1 }));
+		const auto status = vm::api::getExecutionStatus(run.pid);
+		assertSucceeded(vm::api::kill(run.pid), "kill");
+		assertSucceeded(status, "getExecutionStatus");
+		const auto* panicked = std::get_if<vm::api::ExecutionPanicked>(&status.value());
+		ASSERT_TRUE(panicked != nullptr);
+		ASSERT_EQUAL(panicked->error_message, vm::exceptions::VMZeroDivisionException::ERR_MSG);
+	}
+
+	/// A native can handle such a panic and go on; the frames of the failed call are released.
+	void nestedPanicHandled() {
+		runTestOnVm(loadReentrant("handle_explode", { 1 }), {}, { "7" });
+		runTestOnVm(loadReentrant("handle_explode_variant", { 1 }), {}, { "7" });
+	}
+
+	/// The trace of a nested panic has the called function above the native's boundary frame.
+	void nestedPanicTrace() { runTestOnVm(loadReentrant("explode_trace", { 1 }), {}, { "1" }); }
+
+	void maxNativeDepthIsError() {
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("deep", { 0 })),
+			"nested calls from external C functions"
+		);
+	}
+
+	/// A native gets a variant made by a VM function, reads it, passes it to another VM function
+	/// and returns that one's result.
+	void variantFromVm() {
+		ASSERT_TRUE(std::holds_alternative<Ref<vm::ExtCValueFunction>>(
+			VM_EXT_C_FUNC(variant_roundtrip::bump).function
+		));
+		runTestOnVm(
+			loadWith(
+				{ VM_EXT_C_FUNC(variant_roundtrip::bump) },
+				fs::File(path("variant_roundtrip.dbc")),
+				fs::File(path("variant_helpers.dbc"))
+			),
+			{ "41" },
+			{ "42" }
+		);
+	}
+
+	/// A native passes a variant it was given on to a VM function.
+	void forwardVariantArg() {
+		runTestOnVm(
+			loadWith(
+				{ VM_EXT_C_FUNC_AS("forward_inc", variant_roundtrip::forwardInc) },
+				fs::File(path("variant_forward.dbc")),
+				fs::File(path("variant_helpers.dbc"))
+			),
+			{ "41" },
+			{ "42" }
+		);
+	}
+
+	void callErrors() {
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("wrong_arg_type", { 1 })),
+			"argument 0 of 'double' has type 'i32', expected 'i64'"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("unknown_name", { 1 })),
+			"no VM function named 'no_such_function'"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("wrong_result_count", { 1 })),
+			"the VM function returned 1 results, expected 2"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("wrong_result_type", { 1 })),
+			"result 0 of the VM function has type 'i64', expected 'i32'"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("invalid_function_value", { 1 })),
+			"calling an invalid function value"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("foreign_handle", { 1 })),
+			"the function handle belongs to another process"
+		);
+		assertExecutionPanickedWithAndKill(
+			runTestOnVmGetResult(loadReentrant("invalid_handle", { 1 })),
+			"calling an invalid function handle"
+		);
 	}
 };
 

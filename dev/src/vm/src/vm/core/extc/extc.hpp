@@ -35,6 +35,13 @@
  * the raw one), or throwing any exception, makes the calling VM thread panic. Only the
  * exceptions that end the process pass through unchanged.
  *
+ * A function can call VM functions with `ExtCContext::call` (or `vm::extc::call`). The call runs to
+ * completion on the calling thread. A panic in it comes back as an `ExtCError`, which the function
+ * can return to pass the panic on (see `EXTC_TRY`) or handle. Handling it does not roll back the VM
+ * state the failed code left, e.g. a mutex it locked stays locked. While VM code called this way
+ * runs, a debugger pause waits until the function returns and breakpoints in that code are ignored;
+ * stopping the process still works.
+ *
  * @note The interface is the same for every VM implementation, so a function must not assume a
  * concrete VMValue class.
  *
@@ -103,10 +110,34 @@ namespace vm {
 		) = 0;
 
 		/**
-		 * @brief Frees a value created with `createResult` or `createValue`.
+		 * @brief Frees a value created with `createResult`, `createValue` or returned by `call`.
 		 * @note A created value that is neither returned nor freed leaks, also when the function
 		 * throws. Throws for a value of another process or one already freed.
 		 */
 		virtual void freeValue(Box<IVMValue>&& value) = 0;
+
+		/** @brief The VM function named `name`, if there is one. */
+		[[nodiscard]] virtual base::Optional<ExtCFunctionHandle> findFunction(base::StrID name) = 0;
+
+		/** @brief The VM function a function value refers to. Fails for a null function value. */
+		[[nodiscard]] virtual std::expected<ExtCFunctionHandle, ExtCError> functionFromValue(
+			const IVMValue& value
+		) = 0;
+
+		/** @brief Like `functionFromValue`, for the bytes of a function value (raw convention). */
+		[[nodiscard]] virtual std::expected<ExtCFunctionHandle, ExtCError> functionFromBytes(
+			const byte* value
+		) = 0;
+
+		/**
+		 * @brief Calls the VM function `function` with `args`, which must have its parameter types.
+		 * @return Its results, which belong to the caller (free them with `freeValue`), or why
+		 * the call failed: the panic it ended with, or an invalid handle or argument, too deeply
+		 * nested calls or a VM stack overflow, in which case it did not run.
+		 * @note The VM code it runs can let other VM threads of the process run before it returns.
+		 */
+		[[nodiscard]] virtual std::expected<ExtCValueResults, ExtCError> call(
+			ExtCFunctionHandle function, ExtCValueArgs args
+		) = 0;
 	};
 }

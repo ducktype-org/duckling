@@ -233,7 +233,7 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 			new_func.signature.result_types,
 			new_func.result_sizes,
 			"result",
-			"return it from a function using the value convention, see `vm/core/extc/extc.hpp`"
+			"return a `vm::extc::Owned<\"T\">`"
 		);
 
 		ext_c_function_map.insert(new_func, new_func.name);

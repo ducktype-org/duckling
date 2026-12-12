@@ -43,6 +43,7 @@
 #include <vm/module_flags/module_flags.hpp>
 #include <vm/utils/interpret.hpp>
 
+#include <algorithm>
 #include <ranges>
 #include <string>
 #include <vector>
@@ -654,6 +655,101 @@ namespace vm {
 		     frame < runtime_data.frame_stack_end && frame->current_function != nullptr;
 		     frame++)
 			frame->resetFrameData();
+	}
+
+	void SafeVMThread::releaseSlotsAbove(Frame* start_frame, LocalSlot* first) {
+		// The slot stack is contiguous, so it ends where the deepest live frame's slots do.
+		LocalSlot* end = first;
+		for (Frame* frame = start_frame + 1;
+		     frame < runtime_data.frame_stack_end && frame->current_function != nullptr;
+		     frame++)
+			end = std::max(end, frame->local_slot_stack_end);
+		for (LocalSlot* slot = first; slot < end; slot++) releaseLocalSlot(*slot, process_memory);
+	}
+
+	std::expected<std::vector<Box<SafeVMValue>>, ExtCError> SafeVMThread::callFromNative(
+		Frame*                      caller,
+		byte*                       caller_local_stack,
+		const MicroInstruction*     resume,
+		base::StrID                 boundary_name,
+		const low::LowFuncData&     func,
+		const FunctionRunArguments& args
+	) {
+		if (native_depth >= MAX_NATIVE_DEPTH)
+			return std::unexpected(ExtCError{ base::strConcat(
+				"more than ", MAX_NATIVE_DEPTH, " nested calls from external C functions"
+			) });
+
+		// The frame running the call buffer, like a start function, right above the caller.
+		Frame* const boundary   = caller + 1;
+		byte* const  base       = caller_local_stack + caller->current_function->local_stack_size;
+		LocalSlot*   first_slot = caller->local_slot_stack_end;
+
+		low::LowFuncData call_buffer = createStartFunctionFor(func, args);
+		call_buffer.name             = boundary_name;
+		const usize result_count     = func.result_types.size();
+
+		if (boundary + 1 >= runtime_data.frame_stack_end
+		    || base + call_buffer.local_stack_size >= runtime_data.local_stack_end
+		    || first_slot + call_buffer.local_slot_count >= runtime_data.slot_stack_end)
+			return std::unexpected(ExtCError{ "VM stack overflow" });
+
+		// Save the caller like a call does, so stack traces and the debugger see it.
+		caller->instr                    = resume;
+		caller->local_stack              = caller_local_stack;
+		runtime_data.frame_stack_current = caller;
+
+		boundary->current_function      = &call_buffer;
+		boundary->instr                 = nullptr;
+		boundary->local_stack           = base;
+		boundary->local_slot_stack_base = first_slot;
+		boundary->local_slot_stack_end  = first_slot;
+
+		const auto release_frames = [&] {
+			releaseSlotsAbove(caller, first_slot);
+			resetFramesAbove(caller);
+		};
+
+		native_depth++;
+		defer(native_depth--);
+		std::vector<Box<SafeVMValue>> results;
+		const auto                    drop_results = [&] {
+            for (auto& result: results) result->freeData();
+            results.clear();
+		};
+		base::Optional<ExtCError> panic;
+		try {
+			Frame* frame       = boundary;
+			byte*  local_stack = base;
+			runInterpreter(call_buffer.bc.data(), local_stack, frame, *this);
+			CORE_ASSERT(
+				frame == boundary && boundary->local_slot_stack_end == first_slot + result_count,
+				"A nested call ends in the boundary frame with only the results left on it"
+			);
+			results.reserve(result_count);
+			for (usize i = 0; i < result_count; i++)
+				results.push_back(safe_process.createOwnedVMValue(first_slot[i]));
+		} catch (exceptions::VMRuntimeException& error) {
+			try {
+				drop_results();
+				panic = ExtCError(
+					error.what(),
+					error.getVMStackTrace().has_value()
+						? error.getVMStackTrace().value()
+						: getVMStackTrace(runtime_data.frame_stack_base)
+				);
+			} catch (...) {
+				release_frames();
+				throw;
+			}
+		} catch (...) {
+			release_frames();
+			drop_results();
+			throw;
+		}
+		release_frames();
+		if (panic.has_value()) return std::unexpected(std::move(panic.value()));
+		return results;
 	}
 
 	/**
