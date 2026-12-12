@@ -34,6 +34,8 @@ namespace compiler::backend_llvm {
 	namespace {
 		/**
 		 * @brief Convert our OptimizationLevel enum to LLVM's OptimizationLevel for IR generation.
+		 * Os and Oz use the O2 pipeline: LLVM optimizes for size by function attributes
+		 * (see addSizeAttributes), as clang does for -Os and -Oz.
 		 */
 		llvm::OptimizationLevel toLLVMOptLevel(const LLVMOptimizationLevel level) {
 			switch (level) {
@@ -46,11 +48,24 @@ namespace compiler::backend_llvm {
 			case LLVMOptimizationLevel::O3:
 				return llvm::OptimizationLevel::O3;
 			case LLVMOptimizationLevel::Os:
-				return llvm::OptimizationLevel::Os;
 			case LLVMOptimizationLevel::Oz:
-				return llvm::OptimizationLevel::Oz;
+				return llvm::OptimizationLevel::O2;
 			}
 			CORE_UNREACHABLE();
+		}
+
+		/**
+		 * @brief Marks every function defined in the module `optsize` (Os) or `optsize` and
+		 * `minsize` (Oz), which is what makes the passes optimize for size.
+		 */
+		void addSizeAttributes(llvm::Module& m, const LLVMOptimizationLevel level) {
+			if (level != LLVMOptimizationLevel::Os && level != LLVMOptimizationLevel::Oz) return;
+
+			for (auto& fun: m) {
+				if (fun.isDeclaration()) continue;
+				fun.addFnAttr(llvm::Attribute::OptimizeForSize);
+				if (level == LLVMOptimizationLevel::Oz) fun.addFnAttr(llvm::Attribute::MinSize);
+			}
 		}
 
 		/**
@@ -62,6 +77,8 @@ namespace compiler::backend_llvm {
 			const LLVMOptimizationLevel    level
 		) {
 			if (level == LLVMOptimizationLevel::O0) return;  // Skip optimization for O0
+
+			addSizeAttributes(*m, level);
 
 			llvm::LoopAnalysisManager     loop_analysis_manager;
 			llvm::FunctionAnalysisManager function_analysis_manager;
