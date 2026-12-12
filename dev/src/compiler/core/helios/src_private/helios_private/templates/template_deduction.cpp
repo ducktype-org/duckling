@@ -530,6 +530,8 @@ namespace compiler::helios::templates {
 			) {
 				const tsh::AbstractType arg = arg_symbol.getType();
 
+				// Not an optimisation: equal types without placeholders, like `i64` or a
+				// non-template class, only match here, the switch below rejects them.
 				if (param == arg) return unbound();
 
 				if (param.getKind() != arg.getKind()) return {};
