@@ -8,6 +8,8 @@
 #include <debug_info/debug_info_io.hpp>
 #include <vm_tester_utils.hpp>
 
+#include <base/types/expected_utils.hpp>
+
 #include <filesystem/file.hpp>
 #include <tester/tester.hpp>
 
@@ -314,7 +316,9 @@ private:
 	}
 
 	void debugInfoNextToBytecodeIsFoundAndRead() {
-		const auto dir = fs::FileManager::createRandomTempDirectory().getFilePath().getPath();
+		const auto dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		                     .getFilePath()
+		                     .getPath();
 		const auto dbc = (dir / "program.dbc").string();
 
 		// Only a bytecode file has debug info next to it, and only when the file is there.

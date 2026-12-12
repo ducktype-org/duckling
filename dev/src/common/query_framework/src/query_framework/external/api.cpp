@@ -95,11 +95,6 @@ namespace query::external {
 		return bytes;
 	}
 
-	u64 deleteOrphanedDiskCaches() {
-		auto state = ::query::internal::ContextAccess::getState();
-		return state->cleanupOrphanedDiskCaches();
-	}
-
 	void setPreviousMetadataFromRawBytes(std::span<const std::byte> metadata_raw_bytes) {
 		auto state = ::query::internal::ContextAccess::getState();
 

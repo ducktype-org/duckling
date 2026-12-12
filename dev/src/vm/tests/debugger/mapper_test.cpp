@@ -9,6 +9,7 @@
 #include <debug_info/debug_info_io.hpp>
 
 #include <base/misc/int_conv.hpp>
+#include <base/types/expected_utils.hpp>
 
 #include <filesystem/file.hpp>
 #include <tester/tester.hpp>
@@ -25,7 +26,7 @@ namespace {
 	 * @note Binary mode, because the payload is bytes and a `\n` in it is not a line ending.
 	 */
 	fs::File writeMappingFile() {
-		const fs::File temp_dir = fs::FileManager::createRandomTempDirectory();
+		const fs::File temp_dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory());
 		const auto     di_path  = temp_dir.getFilePath().getPath() / "package_dvm.di";
 
 		std::ofstream out(di_path, std::ios::binary);

@@ -17,7 +17,9 @@
 
 #include <base/except/exceptions.hpp>
 #include <base/str/str_utils.hpp>
+#include <base/types/expected_utils.hpp>
 
+#include <logger/logger.hpp>
 #include <string_id/string_id.hpp>
 
 #include <regex>
@@ -93,8 +95,16 @@ namespace compiler::frontend {
 		setName(base::StrID(directory.name().c_str()));
 		setPackageID(package_id);
 
+		// A folder that cannot be read - no permission, removed meanwhile - contributes no
+		// modules; that is reported, not a reason to stop.
+		auto entries = directory.listFilePaths();
+		if (!entries.has_value()) {
+			CORE_USER_LOG("Warning: cannot read the folder ", entries.error(), "\n");
+			return;
+		}
+
 		// Process all files and directories in the current directory
-		for (const auto& path: directory.listFilePaths()) {
+		for (const auto& path: entries.value()) {
 			// Skip symlinks to avoid cycles
 			if (path.isSymlink()) continue;
 
@@ -310,8 +320,9 @@ namespace compiler::frontend {
 			file.extension() == LANG_SCRIPT_FILE,
 			"Expected a script file, got: " + file.getFilePath().string()
 		);
-		const std::string contents   = file.getContent().view().stdString();
-		auto              statements = pst::splitScriptIntoStatements(contents);
+		const std::string contents
+			= base::valueOrPanic(file.getContent(), "reading a source file").view().stdString();
+		auto statements = pst::splitScriptIntoStatements(contents);
 		// @TODO: #2762 report the parse errors of a script in a package
 		if (!statements.has_value())
 			throw base::NotYetImplemented(base::strConcat(

@@ -464,7 +464,11 @@ namespace duck_ls {
 		auto source_file = source_file_opt.value();
 
 		const auto content = source_file->getFileIllegalAccess().getContent();
-		auto       offset  = toCodePointOffset(content.view().stringView(), position);
+		if (!content.has_value()) {
+			std::cerr << "duck_ls: cannot read the buffer " << content.error() << "\n";
+			return nullptr;
+		}
+		auto offset = toCodePointOffset(content->view().stringView(), position);
 		if (offset.empty()) return nullptr;
 
 		auto hover = hoverAt(source_file, offset.value());
@@ -490,7 +494,11 @@ namespace duck_ls {
 		auto source_file = source_file_opt.value();
 
 		const auto content = source_file->getFileIllegalAccess().getContent();
-		const auto text    = content.view().stringView();
+		if (!content.has_value()) {
+			std::cerr << "duck_ls: cannot read the buffer " << content.error() << "\n";
+			return nullptr;
+		}
+		const auto text = content->view().stringView();
 
 		auto first = toCodePointOffset(text, range.start);
 		if (first.empty()) return nullptr;

@@ -16,8 +16,10 @@ namespace compiler::backend_llvm {
 	 * @param output_file Path where the output file will be saved.
 	 * @param output_type Type of the output file (object or assembly).
 	 * @param llvm_opt_output Optional LLVM IR dump after optimization, before code generation.
+	 * A dump that cannot be written is reported as a warning and does not fail the compilation.
+	 * @return Nothing on success, or a message describing why the file could not be written.
 	 */
-	void compileModuleToObject(
+	std::expected<void, std::string> compileModuleToObject(
 		Ref<ModuleImpl>                              module_impl,
 		const std::filesystem::path&                 output_file,
 		CompilationOutputType                        output_type,

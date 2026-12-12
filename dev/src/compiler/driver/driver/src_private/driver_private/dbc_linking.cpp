@@ -16,6 +16,7 @@
 #include <base/extend_cpp/vector_utils.hpp>
 
 #include <artifacts/artifacts.hpp>
+#include <filesystem/file.hpp>
 #include <logger/logger.hpp>
 #include <string_id/string_id.hpp>
 
@@ -58,10 +59,17 @@ namespace compiler::driver {
 	) {
 		vm::loader::Loader dvm_linker;
 
-		using std::ranges::to;
-		using std::ranges::views::transform;
-
-		auto object_files = objects | transform(&artifacts::FileArtifact::file) | to<std::vector>();
+		std::vector<fs::File> object_files;
+		for (const auto& object: objects) {
+			auto file = fs::File::open(object.path);
+			if (!file.has_value()) {
+				CORE_USER_LOG(
+					"DVM linking failed: cannot open the module bytecode ", file.error(), "\n"
+				);
+				return base::BAD;
+			}
+			object_files.push_back(std::move(file).value());
+		}
 		for (const auto& link_library: dvm_linking_options.link_libraries) {
 			if (!link_library.isRegularFile()) {
 				CORE_USER_LOG(
@@ -94,13 +102,21 @@ namespace compiler::driver {
 		deduplicateCodeCollection(merged_code);
 
 
-		std::ofstream out(output_file.file.getFilePath().getPath(), std::ios::binary);
-		if (!out.is_open()) CORE_PANIC("Failed to open DVM package output file for writing");
-		vm::code::serializeCode(merged_code, out);
+		// Written atomically, so that another build sharing the folder never reads a half-written
+		// package.
+		auto written = fs::FileManager::writeFileAtomically(
+			output_file.path, [&](std::ostream& out) { vm::code::serializeCode(merged_code, out); }
+		);
+		if (!written.has_value()) {
+			CORE_USER_LOG(
+				"DVM linking failed: could not write the package: ", written.error(), "\n"
+			);
+			return base::BAD;
+		}
 
 		std::vector<fs::FilePath> debug_info_paths;
 		debug_info_paths.reserve(debug_info_artifacts.size());
-		for (auto& art: debug_info_artifacts) debug_info_paths.push_back(art.file.getFilePath());
+		for (auto& art: debug_info_artifacts) debug_info_paths.push_back(art.path);
 		for (const auto& link_library: dvm_linking_options.link_libraries)
 			if_opt_some(
 				vm::api::findDebugInfoNextToBytecode(link_library.string()), debug_info_path
@@ -136,7 +152,7 @@ namespace compiler::driver {
 			}
 
 			if (merged_debug_info.has_value()) {
-				merged_debug_info->module_path = output_file.file.getFilePath().string();
+				merged_debug_info->module_path = output_file.path.string();
 
 				// Keep the directory part of the artifact name: the output may be an absolute path
 				// outside the artifact collection, and the VM looks for the debug info next to it.
@@ -144,10 +160,18 @@ namespace compiler::driver {
 					= std::filesystem::path(output_file.name.str()).replace_extension(".di");
 				auto di_output
 					= output_file.parent->fileArtifactAtOrNew(base::StrID(di_name.string().c_str()));
-				std::ofstream di_out(di_output.file.getFilePath().getPath(), std::ios::binary);
-				if (!di_out.is_open())
-					CORE_PANIC("Failed to open DVM package debug info output file for writing");
-				debug_info::saveToStream(*merged_debug_info, di_out);
+				auto di_written
+					= fs::FileManager::writeFileAtomically(di_output.path, [&](std::ostream& out) {
+						  debug_info::saveToStream(*merged_debug_info, out);
+					  });
+				if (!di_written.has_value()) {
+					CORE_USER_LOG(
+						"DVM linking failed: could not write the package debug info: ",
+						di_written.error(),
+						"\n"
+					);
+					return base::BAD;
+				}
 			}
 		}
 
