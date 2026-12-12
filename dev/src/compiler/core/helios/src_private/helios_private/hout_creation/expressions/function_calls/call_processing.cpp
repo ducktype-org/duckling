@@ -812,68 +812,12 @@ namespace compiler::helios::code {
 			const templates::TemplateDeductionFailure& failure,
 			const ElementOrigin&                       whole_call_origin
 		) {
-			const auto position = whole_call_origin.getStablePosition().value();
-			const auto hint     = base::strConcat(
-                "Pass the template arguments explicitly, like `",
-                name(template_sym_id).strView(),
-                "[...](...)`."
-            );
-
-			switch (failure.reason) {
-			case templates::TemplateDeductionFailure::Reason::NonTypeParameter:
-				ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat(
-						"Template argument deduction of the non-type template parameter `",
-						failure.parameter_name.strView(),
-						"` of `",
-						name(template_sym_id).strView(),
-						"`."
-					),
-					position,
-					hint
-				);
-				return;
-			case templates::TemplateDeductionFailure::Reason::Undeduced:
-				ctx.log<dia::PlaceholderError>(
-					base::strConcat(
-						"Cannot deduce the template parameter `",
-						failure.parameter_name.strView(),
-						"` of `",
-						name(template_sym_id).strView(),
-						"` from the arguments of the call."
-					),
-					position,
-					hint
-				);
-				return;
-			case templates::TemplateDeductionFailure::Reason::Ambiguous:
-				ctx.log<dia::PlaceholderError>(
-					base::strConcat(
-						"The arguments of the call allow more than one value of the template "
-						"parameter `",
-						failure.parameter_name.strView(),
-						"` of `",
-						name(template_sym_id).strView(),
-						"`."
-					),
-					position,
-					hint
-				);
-				return;
-			case templates::TemplateDeductionFailure::Reason::Overflow:
-				ctx.log<dia::PlaceholderError>(
-					base::strConcat(
-						"There are too many ways to match the arguments of the call with the "
-						"parameters of `",
-						name(template_sym_id).strView(),
-						"` to deduce its template parameters."
-					),
-					position,
-					hint
-				);
-				return;
-			}
-			CORE_UNREACHABLE();
+			ctx.log<TemplateArgumentDeductionFailedError>(
+				whole_call_origin.getStablePosition().value(),
+				failure.reason,
+				name(template_sym_id).strView(),
+				failure.parameter_name.strView()
+			);
 		}
 
 		/**

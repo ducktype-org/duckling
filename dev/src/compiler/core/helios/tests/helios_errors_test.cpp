@@ -17,6 +17,7 @@
 #include <helios/tsh/types.hpp>
 #include <helios_private/errors/errors.hpp>
 #include <helios_private/hout_creation/expressions/errors.hpp>
+#include <helios_private/hout_creation/expressions/function_calls/errors.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
@@ -2605,7 +2606,7 @@ private:
 
 				fun main() -> i64 = times(2i64);
 			)",
-			{ "Feature not implemented" },
+			{ "Cannot deduce the template parameter `n` of `times`, because it is not a type." },
 			1
 		);
 
@@ -3159,6 +3160,14 @@ private:
 		testDiagnosticMessage<ControlFlowLeavesInitializerError>(
 			ss, dia::StablePosition::fakePosition(), "return", "a default argument"
 		);
+
+		for (const auto reason: { templates::TemplateDeductionFailure::Reason::NonTypeParameter,
+		                          templates::TemplateDeductionFailure::Reason::Undeduced,
+		                          templates::TemplateDeductionFailure::Reason::Ambiguous,
+		                          templates::TemplateDeductionFailure::Reason::Overflow })
+			testDiagnosticMessage<TemplateArgumentDeductionFailedError>(
+				ss, dia::StablePosition::fakePosition(), reason, "foo", "T"
+			);
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			using enum tsh::IntegralAbstractType::Signedness;

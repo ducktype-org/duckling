@@ -660,17 +660,17 @@ namespace compiler::tsh {
 	};
 
 	/**
-	 * @brief The type substituted for a type parameter of a template while its arguments are
-	 * deduced. This type serves two different purpose, first be used where the `T` template
-	 * parameter and second one to replace the type where the `refkind <inner type>` is used.
+	 * @brief This type is only used for the template argument deduction.
+	 * It's a temporary type that is used as a placeholder in the deduction.
 	 *
 	 * For example:
 	 * ```
 	 * template(T: type, refkind: typeoperator)
 	 * fun foo(a: T | str, b: refkind i64) = {...}
 	 * ```
-	 * First function param create a variant of `str` and this type and the second parameter
-	 * returns this type with the `i64` kept inside in `getOperand()`.
+	 * First function parameter will have a type of a variant of `str` and
+	 * TemplateDeductionPlaceholderAbstractType(PlaceholderKind=TemplateType) and the second parameter
+	 * will have a type TemplateDeductionPlaceholderAbstractType(PlaceholderKind=RefKind(i64)).
 	 */
 	class TemplateDeductionPlaceholderAbstractType: public AbstractType {
 	public:
