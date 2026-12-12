@@ -136,7 +136,7 @@ artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAtOrNew(base:
 	WithLock lock(*this);
 	// For writing: a file another build removed meanwhile is simply written again.
 	if (auto existing = file_artifacts.atMaybe(artifact_name); existing.has_value()) {
-		std::ignore = fs::FileManager::touch(existing.value()->path);
+		std::ignore = fs::FileManager::touchExistingFile(existing.value()->path);
 		return *existing.value();
 	}
 	return fileArtifactNewNoLock(artifact_name);
@@ -440,7 +440,7 @@ base::Optional<artifacts::FileArtifact> artifacts::ArtifactCollection::findAndMa
 	if (!maybe_artifact.has_value()) return {};
 	FileArtifact artifact = *maybe_artifact.value();
 
-	const auto touched = fs::FileManager::touch(artifact.path);
+	const auto touched = fs::FileManager::touchExistingFile(artifact.path);
 	if (!touched.has_value()) {
 		// Only a file that is gone - e.g. removed by another build - is a miss. One that merely
 		// cannot be marked as used (a read-only mount, no write permission) is still a valid

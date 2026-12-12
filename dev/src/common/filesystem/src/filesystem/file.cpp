@@ -343,7 +343,7 @@ namespace fs {
 		return removed;
 	}
 
-	std::expected<void, std::string> FileManager::touch(const FilePath& path) {
+	std::expected<void, std::string> FileManager::touchExistingFile(const FilePath& path) {
 		const auto abs_path = path.absolute();
 		requirePhysicalPath(abs_path);
 #if BASE_TARGET_OS_WINDOWS

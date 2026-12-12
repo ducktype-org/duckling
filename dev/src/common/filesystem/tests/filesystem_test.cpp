@@ -4,6 +4,7 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <filesystem/atomic_file.hpp>
 #include <filesystem/file.hpp>
 #include <filesystem/vfs.hpp>
 #include <tester/tester.hpp>
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <fstream>
+#include <span>
 #include <sstream>
 
 class SimpleFileSystemTest: public tester::TestSuite {
@@ -32,7 +34,10 @@ public:
 		TESTER_ADD_TEST(writeFailureTest);
 		TESTER_ADD_TEST(writeFileAtomicallyTest);
 		TESTER_ADD_TEST(removeEntryTest);
-		TESTER_ADD_TEST(touchTest);
+		TESTER_ADD_TEST(touchExistingFileTest);
+		TESTER_ADD_TEST(atomicFileTest);
+		TESTER_ADD_TEST(atomicFileContentTest);
+		TESTER_ADD_TEST(entryKindTest);
 		TESTER_ADD_TEST(produceFileAtomicallyTest);
 		TESTER_ADD_TEST(reportedFailuresTest);
 		TESTER_ADD_TEST(pathQueriesTest);
@@ -829,7 +834,7 @@ private:
 		assertTrue(std::filesystem::exists(dir / "full_dir" / "inside"), "Its content must stay");
 	}
 
-	void touchTest() {
+	void touchExistingFileTest() {
 		const auto dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		                     .getFilePath()
 		                     .getPath();
@@ -838,16 +843,143 @@ private:
 		const auto old_time = std::filesystem::file_time_type::clock::now() - std::chrono::days(30);
 		std::filesystem::last_write_time(file, old_time);
 
-		assertTrue(fs::FileManager::touch(fs::FilePath(file)).has_value(), "Touch must succeed");
+		assertTrue(
+			fs::FileManager::touchExistingFile(fs::FilePath(file)).has_value(), "Touch must succeed"
+		);
 		assertTrue(
 			std::filesystem::last_write_time(file) > old_time + std::chrono::days(29),
 			"Touch must set the modification time to now"
 		);
 		assertTrue(readWhole(file) == "content", "Touch must not change the content");
 
-		const auto missing = fs::FileManager::touch(fs::FilePath(dir / "missing"));
+		const auto missing = fs::FileManager::touchExistingFile(fs::FilePath(dir / "missing"));
 		assertTrue(!missing.has_value(), "Touching a missing file must fail");
 		assertTrue(!std::filesystem::exists(dir / "missing"), "Touch must not create the file");
+	}
+
+	// The way the linker and `ar` write their outputs: a tool creates the file at the temporary
+	// path, and only a committed file replaces the previous one.
+	void atomicFileTest() {
+		const auto dir
+			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		const auto target = dir / fs::FilePath("app");
+		const auto temp   = dir / fs::FilePath("app.new");
+		std::ofstream(target.getPath()) << "previous";
+
+		{
+			auto file = fs::AtomicFile::begin(target, temp);
+			std::ofstream(file.tempPath().getPath()) << "new";
+			assertTrue(readWhole(target.getPath()) == "previous", "Nothing changes before commit");
+			assertTrue(std::move(file).commit().has_value(), "Committing a written file succeeds");
+		}
+		assertTrue(readWhole(target.getPath()) == "new", "The committed file is in place");
+
+		// A failing tool may leave a partial file; without a commit it is thrown away.
+		{
+			auto file = fs::AtomicFile::begin(target, temp);
+			std::ofstream(file.tempPath().getPath()) << "half";
+		}
+		assertTrue(readWhole(target.getPath()) == "new", "The previous file stays");
+		assertTrue(!temp.exists(), "An uncommitted temporary file is removed");
+
+		// A writer that created nothing cannot be committed.
+		{
+			auto committed = fs::AtomicFile::begin(target, temp).commit();
+			assertTrue(!committed.has_value(), "Committing nothing fails");
+		}
+		assertTrue(readWhole(target.getPath()) == "new", "The previous file stays");
+
+		// A moved-from file leaves the temporary file to the one it was moved to.
+		{
+			auto first = fs::AtomicFile::begin(target, temp);
+			std::ofstream(first.tempPath().getPath()) << "moved";
+			auto second = std::move(first);
+			assertTrue(std::move(second).commit().has_value(), "The moved-to file commits");
+		}
+		assertTrue(readWhole(target.getPath()) == "moved", "The moved file is in place");
+
+		// A relative path, like the default `./duck_build/`, is resolved against the working
+		// directory.
+		const auto old_cwd = std::filesystem::current_path();
+		std::filesystem::current_path(dir.getPath());
+		{
+			auto file = fs::AtomicFile::begin(fs::FilePath("./relative"), fs::FilePath("rel.tmp"));
+			std::ofstream(file.tempPath().getPath()) << "relative";
+			assertTrue(std::move(file).commit().has_value(), "A relative target commits");
+		}
+		std::filesystem::current_path(old_cwd);
+		assertTrue(readWhole(dir.getPath() / "relative") == "relative", "Written in the folder");
+
+		assertTrue(
+			base::valueOrPanic(fs::File(dir).listFilePaths()).size() == 2,
+			"Only app and relative are left - no temporary file"
+		);
+	}
+
+	void atomicFileContentTest() {
+		const auto dir
+			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		const auto target = dir / fs::FilePath("cache");
+		const auto temp   = dir / fs::FilePath("cache.tmp");
+		const auto write  = [&](std::string_view text) {
+            return fs::writeFileAtomically(target, temp, std::as_bytes(std::span(text)));
+		};
+
+		assertTrue(write("first").has_value(), "Writing a new file succeeds");
+		assertTrue(readWhole(target.getPath()) == "first", "The new file holds the content");
+		assertTrue(write("second").has_value(), "Overwriting succeeds");
+		assertTrue(readWhole(target.getPath()) == "second", "The file holds the new content");
+		assertTrue(!temp.exists(), "The temporary file was renamed into place");
+
+		const auto missing_dir = dir / fs::FilePath("missing");
+		auto       failed      = fs::writeFileAtomically(
+            missing_dir / fs::FilePath("cache"),
+            missing_dir / fs::FilePath("cache.tmp"),
+            std::as_bytes(std::span(std::string_view("x")))
+        );
+		assertTrue(!failed.has_value(), "Writing into a missing folder fails");
+		assertTrue(
+			failed.error().find("missing") != std::string::npos,
+			"The failure names the path, got: " + failed.error()
+		);
+	}
+
+	void entryKindTest() {
+		const auto dir
+			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		const auto file = dir / fs::FilePath("file");
+		std::ofstream(file.getPath()) << "content";
+		const auto link = dir / fs::FilePath("link");
+		std::filesystem::create_symlink(file.getPath(), link.getPath());
+
+		assertTrue(dir.entryKind() == fs::EntryKind::Directory, "A folder");
+		assertTrue(file.entryKind() == fs::EntryKind::File, "A file");
+		assertTrue(link.entryKind() == fs::EntryKind::Symlink, "A link is not followed");
+		assertTrue((dir / fs::FilePath("missing")).entryKind() == fs::EntryKind::Missing, "None");
+		assertTrue(
+			(file / fs::FilePath("below")).entryKind() == fs::EntryKind::Missing,
+			"Nothing is below a file"
+		);
+
+		auto vdir  = fs::FileManager::createRandomVirtualDirectory();
+		auto vfile = base::valueOrPanic(vdir.createSubFile("content", "f.txt"));
+		assertTrue(vdir.getFilePath().entryKind() == fs::EntryKind::Directory, "A virtual folder");
+		assertTrue(vfile.getFilePath().entryKind() == fs::EntryKind::File, "A virtual file");
+
+		// A folder that cannot be searched hides what is in it. Root can search any folder, so
+		// there is nothing to check when the tests run as root.
+		const auto locked = dir / fs::FilePath("locked");
+		std::filesystem::create_directory(locked.getPath());
+		std::ofstream((locked / fs::FilePath("inside")).getPath()) << "x";
+		std::filesystem::permissions(locked.getPath(), std::filesystem::perms::none);
+		const auto hidden = (locked / fs::FilePath("inside")).entryKind();
+		std::filesystem::permissions(locked.getPath(), std::filesystem::perms::owner_all);
+		if (hidden == fs::EntryKind::File) return;
+		assertTrue(hidden == fs::EntryKind::Unknown, "What cannot be checked is unknown");
+		std::filesystem::permissions(locked.getPath(), std::filesystem::perms::none);
+		const bool passes = dir.passesThroughSymlink(fs::FilePath("locked/inside"));
+		std::filesystem::permissions(locked.getPath(), std::filesystem::perms::owner_all);
+		assertTrue(passes, "A part that cannot be checked counts as a link");
 	}
 
 	// The way the linker and `ar` write their outputs: a tool creates the file at the path it is

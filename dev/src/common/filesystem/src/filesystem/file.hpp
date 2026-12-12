@@ -475,7 +475,7 @@ namespace fs {
 		 * @return Nothing on success, or a message describing why the time could not be set.
 		 */
 		[[nodiscard]]
-		static std::expected<void, std::string> touch(const FilePath& path);
+		static std::expected<void, std::string> touchExistingFile(const FilePath& path);
 	};
 }
 

@@ -1,4 +1,5 @@
 add_library(Filesystem
+	src/filesystem/atomic_file.cpp
 	src/filesystem/file.cpp
 	src/filesystem/file_path.cpp
 	src/filesystem/vfs.cpp

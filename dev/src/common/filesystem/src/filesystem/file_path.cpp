@@ -84,12 +84,48 @@ namespace fs {
 		return std::filesystem::is_symlink(std::filesystem::symlink_status(path, ec));
 	}
 
+	EntryKind FilePath::entryKind() const {
+		if (type == PathType::Virtual) {
+			const auto& virtual_fs = vfs.value();
+			if (virtual_fs->isFile(path)) return EntryKind::File;
+			if (virtual_fs->isDirectory(path)) return EntryKind::Directory;
+			return virtual_fs->exists(path) ? EntryKind::Other : EntryKind::Missing;
+		}
+		// The error code is set also for a path that does not exist, so the type is what tells
+		// a missing path apart from one that cannot be checked.
+		std::error_code ec;
+		switch (std::filesystem::symlink_status(path, ec).type()) {
+		case std::filesystem::file_type::not_found:
+			return EntryKind::Missing;
+		case std::filesystem::file_type::regular:
+			return EntryKind::File;
+		case std::filesystem::file_type::directory:
+			return EntryKind::Directory;
+		case std::filesystem::file_type::symlink:
+			return EntryKind::Symlink;
+		case std::filesystem::file_type::none:
+			return EntryKind::Unknown;
+		default:
+			return EntryKind::Other;
+		}
+	}
+
 	bool FilePath::passesThroughSymlink(const FilePath& relative) const {
 		auto current = *this;
 		for (const auto& part: relative.parts()) {
 			current = current / FilePath(part);
-			if (!current.isSymlink() && !current.exists()) return false;
-			if (current.isSymlink()) return true;
+			switch (current.entryKind()) {
+			case EntryKind::Missing:
+				// Nothing below a missing part exists either.
+				return false;
+			case EntryKind::Symlink:
+			case EntryKind::Unknown:
+				return true;
+			case EntryKind::File:
+			case EntryKind::Directory:
+			case EntryKind::Other:
+				break;
+			}
 		}
 		return false;
 	}

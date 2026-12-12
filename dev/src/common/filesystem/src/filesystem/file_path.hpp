@@ -32,6 +32,27 @@ MAKE_STRINGIFYABLE_ENUM(fs, u64, PathType,
 
 namespace fs {
 	/**
+	 * @brief What a path names on disk, as `FilePath::entryKind` finds it.
+	 */
+	enum class EntryKind {
+		/** @brief Nothing is there. */
+		Missing,
+		/** @brief A regular file. */
+		File,
+		/** @brief A directory. */
+		Directory,
+		/** @brief A symbolic link - the link itself, wherever it points. */
+		Symlink,
+		/** @brief Something else, e.g. a device or a socket. */
+		Other,
+		/**
+		 * @brief It cannot be checked, e.g. a folder on the way has no read permission.
+		 * Whatever is there may be anything, including something that is not ours to touch.
+		 */
+		Unknown,
+	};
+
+	/**
 	 * @class FilePath
 	 * @brief Abstract wrapper over std::filesystem::path with safe path operations.
 	 *
@@ -181,12 +202,24 @@ namespace fs {
 		[[nodiscard]] bool isSymlink() const;
 
 		/**
+		 * @brief Finds what this path names. A symbolic link is reported as a link, not followed.
+		 *
+		 * The predicates `exists`, `isDirectory` and the like answer false when a path cannot
+		 * be checked, which is right for deciding whether to try an operation - the operation
+		 * then reports what is wrong. Code deciding whether it may remove or replace something
+		 * uses this instead: a `switch` over the result has to handle `EntryKind::Unknown`.
+		 */
+		[[nodiscard]] EntryKind entryKind() const;
+
+		/**
 		 * @brief Checks whether `relative`, joined to this path, goes through a symbolic link at
 		 * any of its parts - not only the last one.
 		 *
 		 * The system follows a symlink in the middle of a path silently, so `link/file` with
 		 * `link` pointing elsewhere names a file somewhere else entirely, although the file itself
-		 * is not a link. Parts that do not exist are not links.
+		 * is not a link. Parts that do not exist are not links. A part that cannot be checked
+		 * (see `EntryKind::Unknown`) counts as one: the answer is used to decide whether the
+		 * path is safe to remove.
 		 *
 		 * @param relative A relative path below this one.
 		 */
