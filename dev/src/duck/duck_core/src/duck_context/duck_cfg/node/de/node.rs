@@ -15,6 +15,7 @@
 //! [`CfgDeserializer`]: super::CfgDeserializer
 //! [`CfgDeserializer::deserialize_any`]: super::CfgDeserializer::deserialize_any
 
+use std::borrow::Cow;
 use std::collections::{HashMap, hash_map};
 use std::slice;
 
@@ -82,7 +83,7 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
     {
         if name == SOURCED_NAME && fields == SOURCED_FIELDS {
             let source = self.node.source();
-            visitor.visit_map(SourcedMapAccess::new(self, source))
+            visitor.visit_map(SourcedMapAccess::new(self, Cow::Borrowed(source)))
         } else {
             self.deserialize_any(visitor)
         }

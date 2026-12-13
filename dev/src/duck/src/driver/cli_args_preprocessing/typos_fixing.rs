@@ -40,7 +40,7 @@ pub fn fix_typos(
 
     let targets = possible_targets(ctx, external_cmds)?;
     trace!(?targets, "looking for subcommands close to `{name}`");
-    let distance = ctx.duck_cfg().max_fix_dist()? as u32;
+    let distance = ctx.max_fix_dist()? as u32;
     let targets = targets.iter().map(String::as_str).collect::<Vec<_>>();
     let closest_targets = find_all_closest_targets(name, &targets, Some(distance));
 
@@ -48,7 +48,7 @@ pub fn fix_typos(
         return Ok(args);
     };
 
-    if ctx.duck_cfg().fixes_enabled()? && rest.is_empty() {
+    if ctx.fixes_enabled()? && rest.is_empty() {
         let new_args = fix(name, first, subcmd_args)?;
         Ok(new_args)
     } else {
@@ -71,7 +71,7 @@ fn is_valid_subcmd(
 ) -> QuackResult<bool> {
     Ok(is_builtin_subcommand(name)
         || get_builtin_alias_expansion(name).is_some()
-        || ctx.duck_cfg().alias_for(name)?.is_some()
+        || ctx.alias_for(name)?.is_some()
         || is_name_possible_script_path_subcmd(name)
         || external_cmds.load(ctx).contains_key(name))
 }
@@ -87,7 +87,7 @@ fn possible_targets(
         .into_iter()
         .map(|x| x.get_name().to_string())
         .collect::<Vec<_>>();
-    let aliases = ctx.duck_cfg().aliases()?;
+    let aliases = ctx.aliases()?;
     targets.extend(aliases.0.into_keys());
     targets.extend(external_cmds.load(ctx).keys().cloned());
     targets.extend(get_builtin_aliases().map(str::to_string));

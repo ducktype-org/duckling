@@ -1,0 +1,59 @@
+config: ""
+
+PreCase: |+
+  @{cd-tmp-dir}
+  mkdir -p .duck/
+  echo "@{config}" > .duck/config.yaml
+
+Tests:
+  env-config:
+    Description: Keys missing from the user config are read from DUCK_* environment variables
+    Cases:
+      env-only:
+        test-cmd: DUCK_SECURITY_TYPOS_ENABLED=true duck buil
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
+      file-wins-over-env:
+        config: "security: {typos: {enabled: false}}"
+        test-cmd: DUCK_SECURITY_TYPOS_ENABLED=true duck buil
+        ExitCode: 1
+        Err:
+          String: |
+            error: no such command as \`buil\`; did you mean:
+                   - \`build\`?
+      env-fills-a-key-missing-from-the-file:
+        config: "security: {typos: {enabled: true}}"
+        test-cmd: DUCK_SECURITY_TYPOS_MAX_DISTANCE=0 duck buil
+        ExitCode: 1
+        Err:
+          String: |
+            error: no such command as \`buil\`
+      other-variables-are-ignored:
+        test-cmd: MY_DUCK_SECURITY_TYPOS_ENABLED=false DUCK_SECURITY_TYPOS_COLOUR=red DUCK_SECURITY_TYPOS_ENABLED=true duck buil
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
+      aliases-are-not-read-from-env:
+        test-cmd: DUCK_ALIASES_ZZ=build duck zz
+        ExitCode: 1
+        Err:
+          String: |
+            error: no such command as \`zz\`; did you mean:
+                   - \`b\`
+                   - \`r\`
+                   - \`rs\`?
+      invalid-value:
+        test-cmd: DUCK_SECURITY_TYPOS_ENABLED=true DUCK_SECURITY_TYPOS_MAX_DISTANCE=far duck buil
+        ExitCode: 1
+        Err:
+          String: |
+            error: failed to deserialize the key \`security.typos.max-distance\` from the environment variable \`DUCK_SECURITY_TYPOS_MAX_DISTANCE\`: invalid type: string \"far\", expected an integer
+      scalar-for-a-table:
+        test-cmd: DUCK_SECURITY_TYPOS=1 duck buil
+        ExitCode: 1
+        Err:
+          String: |
+            error: failed to deserialize the key \`security.typos\` from the environment variable \`DUCK_SECURITY_TYPOS\`: invalid type: string \"1\", expected a table

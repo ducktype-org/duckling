@@ -8,11 +8,11 @@
 //! configuration and the duck home layout.
 
 use std::env::{current_dir, home_dir};
-use std::ffi::OsStr;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Duration;
 
 pub use aliases::Alias;
 pub use duck_cfg::node::*;
@@ -23,8 +23,11 @@ pub use terminal::{Terminal, Verbosity};
 use tracing::trace;
 
 use self::terminal::AtomicVerbosity;
+use crate::duck_context::aliases::Aliases;
 use crate::duck_context::duck_home::duck_home_path;
+use crate::schemas::config::{BuildConfig, NetworkConfig, SecurityConfig, StorageConfig};
 use crate::util::filesystem::FileLockManager;
+use crate::util::interning::InternedUrl;
 use crate::{QuackError, QuackResult, QuackResultContext};
 
 mod aliases;
@@ -155,11 +158,6 @@ impl DuckContext {
         self.duck_home().storage()
     }
 
-    /// Get the maximal allowed amount of opened connections.
-    pub fn max_open_connections(&self) -> usize {
-        self.duck_cfg.max_open_connections()
-    }
-
     // ------------------
     // Printing functions
     // ------------------
@@ -220,7 +218,66 @@ impl DuckContext {
 
     /// Returns `true` if capturing a panic should print a backtrace.
     pub fn captures_backtrace_in_panics(&self) -> bool {
-        self.env.get_os("DUCK_BACKTRACE") == Some(OsStr::new("1"))
+        self.env.get("DUCK_BACKTRACE") == Some("1")
+    }
+
+    // ---------------- //
+    // Config accessors //
+    // ---------------- //
+
+    /// Get the `security:` configuration table.
+    pub fn security(&self) -> QuackResult<&SecurityConfig> {
+        self.duck_cfg().security(self.env())
+    }
+
+    /// Get the `network:` configuration table.
+    pub fn network(&self) -> QuackResult<&NetworkConfig> {
+        self.duck_cfg().network(self.env())
+    }
+
+    /// Get the `storage:` configuration table.
+    pub fn storage(&self) -> QuackResult<&StorageConfig> {
+        self.duck_cfg().storage(self.env())
+    }
+
+    /// Get the `build:` configuration table.
+    pub fn build(&self) -> QuackResult<&BuildConfig> {
+        self.duck_cfg().build(self.env())
+    }
+
+    /// Whether we should autofix unknown subcommands.
+    pub fn fixes_enabled(&self) -> QuackResult<bool> {
+        self.duck_cfg().fixes_enabled(self.env())
+    }
+
+    /// Maximal distance for autofixing unknown subcommands.
+    pub fn max_fix_dist(&self) -> QuackResult<u64> {
+        self.duck_cfg().max_fix_dist(self.env())
+    }
+
+    /// Get all known aliases.
+    pub fn aliases(&self) -> QuackResult<Aliases> {
+        self.duck_cfg().aliases()
+    }
+
+    /// Get an alias for the given `key`.
+    pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
+        self.duck_cfg().alias_for(key)
+    }
+
+    /// Get the lifetime of temporary storage venvs.
+    pub fn storage_tmp_lifetime(&self) -> QuackResult<Duration> {
+        self.duck_cfg().storage_tmp_lifetime(self.env())
+    }
+
+    /// Get the default registry url.
+    pub fn registry_url(&self) -> QuackResult<InternedUrl> {
+        self.duck_cfg().registry_url(self.env())
+    }
+
+    /// Get the maximal allowed amount of opened connections.
+    pub fn max_open_connections(&self) -> usize {
+        self.duck_cfg.max_open_connections()
     }
 }
 
