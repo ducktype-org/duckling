@@ -184,6 +184,9 @@ namespace query::external {
 
 		// Step 3: Erase values of the invalidated nodes from their cache
 		for (const auto& node: nodes_to_invalidate.dependents_recursive) {
+			// A dummy node is not a query, so there is nothing to erase: see QueryKind::Dummy.
+			if (node.q_id.getData().kind == internal::QueryKind::Dummy) continue;
+
 			if (not node.q_id.getData().isInputQuery()) {
 				internal::ContextAccess::getState()->getTaskPool()->invalidateTask(node);
 				// Disk-cached queries also leave an on-disk artifact; remove it too so invalidated

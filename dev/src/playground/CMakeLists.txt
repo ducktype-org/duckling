@@ -11,7 +11,7 @@ target_link_libraries(clah_example_cat Base Clah)
 
 duck_add_playground(llvm_example llvm_example_playground.cpp USES)
 
-target_include_directories(llvm_example_playground PRIVATE ${LLVM_INCLUDE_DIRS})
+target_include_directories(llvm_example_playground SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
 duck_llvm_libs(llvm_libs
     Core
     ExecutionEngine

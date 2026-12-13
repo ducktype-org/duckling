@@ -10,7 +10,7 @@ inputs:
     description: C++ compiler from the build matrix; also the apt package name for gcc.
     required: true
   compiler-name:
-    description: "Compiler family. Only gcc needs its packages installed; clang comes from llvm-19."
+    description: "Compiler family. Only gcc needs its packages installed; clang comes with LLVM (clang-23)."
     required: true
   linker:
     description: Linker from the build matrix.
@@ -30,6 +30,9 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Add apt.llvm.org repository
+      uses: ./.github/actions/add-llvm-apt-repo/
+
     - name: Update apt
       uses: ./.github/actions/apt-get/
 
@@ -53,14 +56,14 @@ runs:
     - name: Install LLVM
       uses: ./.github/actions/apt-get/
       with:
-        packages: llvm-19 llvm-19-dev libclang-19-dev
+        packages: llvm-23 llvm-23-dev libclang-23-dev
 
     - name: Install clang
       # Note that it is also necessary to compile Duckling builtins to LLVM bitcode
       # Must be the same version as llvm
       uses: ./.github/actions/apt-get/
       with:
-        packages: clang-19 clang-tools-19
+        packages: clang-23 clang-tools-23
 
     - name: Install xxd
       # Necessary to embed LLVM bitcode into duckc source files.
