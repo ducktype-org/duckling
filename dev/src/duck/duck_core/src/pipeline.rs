@@ -10,7 +10,6 @@ use std::backtrace::Backtrace;
 use std::panic::{self, PanicHookInfo};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use chrono::Local;
 use tracing::info;
 
 use crate::duck_context::Terminal;
@@ -59,7 +58,7 @@ pub fn setup_logger() {
         .with_filter(subscriber);
 
     registry().with(layer).init();
-    info!("started at {}", Local::now());
+    info!("started at {}", jiff::Timestamp::now());
 }
 
 /// Print returned [`QuackError`] and exit.

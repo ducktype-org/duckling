@@ -17,7 +17,9 @@ use self::node::de::CfgDeserializer;
 use self::node::dotted_key::DottedKey;
 use super::aliases::{Alias, Aliases};
 use super::duck_home::DuckHome;
-use crate::schemas::config::{BuildConfig, NetworkConfig, SecurityConfig, StorageConfig};
+use crate::schemas::config::{
+    BuildConfig, HumanDuration, NetworkConfig, SecurityConfig, StorageConfig,
+};
 use crate::util::interning::InternedUrl;
 use crate::util::once_ext::OnceExt;
 use crate::{QuackResult, QuackResultContext};
@@ -47,7 +49,10 @@ pub static DEFAULT_REGISTRY_URL: LazyLock<InternedUrl> = LazyLock::new(|| {
 
 // @TODO: #3318 Use `from_hours(24)`, after bumping rust's version in CI to 1.91.0.
 /// The default lifetime of a temporary venv in a storage.
-const DEFAULT_STORAGE_LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
+static DEFAULT_STORAGE_LIFETIME: LazyLock<HumanDuration> = LazyLock::new(|| HumanDuration {
+    duration: Duration::from_secs(24 * 60 * 60),
+    original_input: "1 day".to_string(),
+});
 
 /// The default radius in which we'll attempt to autofix a subcommand.
 const DEFAULT_MAXIMAL_AUTOFIX_DISTANCE: u64 = 3;
@@ -143,12 +148,12 @@ impl DuckCfg {
     }
 
     /// Get the lifetime of temporary storage venvs.
-    pub fn storage_tmp_lifetime(&self) -> QuackResult<Duration> {
+    pub fn storage_tmp_lifetime(&self) -> QuackResult<&HumanDuration> {
         Ok(self
             .storage()?
             .temporary_lifetime
-            .map(|duration| duration.0)
-            .unwrap_or(DEFAULT_STORAGE_LIFETIME))
+            .as_ref()
+            .unwrap_or(&*DEFAULT_STORAGE_LIFETIME))
     }
 
     /// Get the default registry url.
