@@ -7,23 +7,25 @@
 //! Module for iterating over directory contents.
 
 use std::fs::{DirEntry, ReadDir};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::{QuackResult, QuackResultContext};
 
 /// Type of an iterator over contents of a directory.
 pub enum DirContents {
     Empty,
-    NonEmpty(ReadDir),
+    NonEmpty { iter: ReadDir, path: PathBuf },
 }
 
 impl Iterator for DirContents {
-    type Item = Result<DirEntry, std::io::Error>;
+    type Item = QuackResult<DirEntry>;
 
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             DirContents::Empty => None,
-            DirContents::NonEmpty(read_dir) => read_dir.next(),
+            DirContents::NonEmpty { iter, path } => iter.next().map(|r| {
+                r.with_context(|| format!("failed to read an entry from `{}`", path.display()))
+            }),
         }
     }
 }
@@ -32,7 +34,10 @@ impl Iterator for DirContents {
 /// If the directory does not exist, returns an empty iterator.
 pub fn create_dir_iterator(path: &Path) -> QuackResult<DirContents> {
     match path.read_dir() {
-        Ok(read_dir) => Ok(DirContents::NonEmpty(read_dir)),
+        Ok(read_dir) => Ok(DirContents::NonEmpty {
+            iter: read_dir,
+            path: path.to_path_buf(),
+        }),
         Err(e) => match e.kind() {
             std::io::ErrorKind::NotFound => Ok(DirContents::Empty),
             _ => Err(e)
