@@ -20,7 +20,7 @@ use crate::util::filesystem::resolve;
 use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-/// Is [`PackageLoader`] allowed to return a global package, if it doesn't find any package.
+/// Is [`PackageLoader`] allowed to return the global package, if it doesn't find any package.
 pub enum AllowGlobalPackage {
     No,
     Yes,
