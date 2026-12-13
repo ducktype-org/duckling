@@ -106,7 +106,6 @@ impl Node {
     /// Create a [`Node`] from a YAML [`Value`].
     ///
     /// [`Value`]: serde_yaml_ng::Value
-    #[track_caller]
     fn from_yaml(value: serde_yaml_ng::Value, source: Source) -> QuackResult<Option<Self>> {
         match value {
             serde_yaml_ng::Value::Null => Ok(None),

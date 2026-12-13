@@ -159,7 +159,6 @@ impl<'duck> Fetcher<'duck> {
 
     /// Clone a git repository pointed by `url` to the `destination_directory`.
     #[tracing::instrument(skip(self, url), fields(%url))]
-    #[track_caller] // Because of `.unwrap_package()`.
     pub fn clone_from_git_to_directory(
         &self,
         url: &Url,

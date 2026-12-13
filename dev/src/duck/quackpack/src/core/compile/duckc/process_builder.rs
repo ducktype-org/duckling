@@ -83,6 +83,9 @@ impl DuckcProcessBuilder {
     }
 
     /// Set source directory of the currently compiling package.
+    ///
+    /// # Panics
+    /// Panics if called on a script.
     pub fn set_src_dir(&mut self, package: &Package) -> &mut Self {
         let Some(source_directory) = package.source_directory() else {
             panic!("asked for src directory of the global package: {package:#?}")

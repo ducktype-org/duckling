@@ -404,13 +404,11 @@ fn move_tree_inner(from: &Path, to: &Path) -> io::Result<()> {
 ///
 /// Unlike [`std::fs::canonicalize`], this function __doesn't__ fail, if `self` points to a
 /// non-existing file.
-#[track_caller]
 pub fn normalize(path: impl AsRef<Path>) -> PathBuf {
     normalize_inner(path.as_ref())
 }
 
 // This is out of line, since it's pretty large.
-#[track_caller]
 fn normalize_inner(path: &Path) -> PathBuf {
     let mut result: Vec<Component> = vec![];
     let components = path.components().peekable();

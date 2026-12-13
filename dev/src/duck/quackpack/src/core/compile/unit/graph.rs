@@ -105,6 +105,9 @@ impl UnitGraph {
     }
 
     /// Get the [`PackageData`] for a package specified by an [`Identity`].
+    ///
+    /// # Panics
+    /// Panics if `identity` does not refer to any package.
     pub fn package_data(&self, identity: Identity) -> &PackageData {
         self.packages
             .get(&identity)

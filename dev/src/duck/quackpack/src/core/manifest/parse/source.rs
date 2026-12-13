@@ -146,7 +146,6 @@ pub(crate) fn parse(
     Ok(source)
 }
 
-#[track_caller]
 /// Helper for creating repeated "couldn't determine the source of the dependency" errors.
 fn make_could_not_determine_error<const N: usize>(
     scope: &Scope,
