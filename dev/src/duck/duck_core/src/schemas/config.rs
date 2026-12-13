@@ -75,7 +75,7 @@ pub struct HumanDuration {
 }
 
 impl HumanDuration {
-    /// Get the human-like description of this duration.
+    /// Get the human friendly description of this duration.
     pub fn human_description(&self) -> &str {
         &self.original_input
     }
