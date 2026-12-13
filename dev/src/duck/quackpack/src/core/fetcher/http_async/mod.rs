@@ -119,6 +119,7 @@ impl<'duck> AsyncHttpClient<'duck> {
         Ok(easy)
     }
 
+    /// Get the underlying [`DuckContext`].
     pub fn ctx(&self) -> &DuckContext {
         self.ctx
     }
@@ -248,7 +249,6 @@ impl Worker {
     ///
     /// Also an example usage of multi might be useful:
     /// <https://github.com/alexcrichton/curl-rust/blob/main/examples/multi-dl.rs>.
-    #[track_caller]
     fn handle_completed_connections(&mut self) -> ShouldCheckForClosedChannel {
         const DEFAULT_DELAY: Duration = Duration::from_millis(100);
         // Firstly, try to poll pending requests.

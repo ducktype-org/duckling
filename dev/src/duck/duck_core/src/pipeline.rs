@@ -124,6 +124,7 @@ fn print_errors_stack(error: &QuackError, term: &Terminal) {
     }
 }
 
+/// `duck`'s panic hook.
 fn panic_hook(info: &PanicHookInfo<'_>, term: &Terminal, captures_backtrace_in_panics: bool) {
     static PANICKED: AtomicBool = AtomicBool::new(false);
     // Don't report panics twice.

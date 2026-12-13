@@ -49,7 +49,7 @@ impl Display for PackageNotFound {
 /// Find the root of the package containing `start`.
 ///
 /// Walks up `start` and its ancestors, and returns the first directory holding a
-/// [`MANIFEST_NAME`] file, or `None` when there is none. `start` is used as given: it is not
+/// [`MANIFEST_NAME`] file, or `Err` when there is none. `start` is used as given: it is not
 /// made absolute, so pass an absolute path to search up to the filesystem root.
 pub fn find_package_root(start: &Path) -> Result<PathBuf, PackageNotFound> {
     start

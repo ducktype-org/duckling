@@ -36,6 +36,11 @@ impl Env {
         }
     }
 
+    /// Normalize environmental variables' keys.
+    ///
+    /// Creates a map uppercase key -> original key.
+    ///
+    /// It's for Windows, where getting an environmental variable is case-insensitive.
     fn normalize_keys(keys: &HashMap<OsString, OsString>) -> HashMap<String, String> {
         keys.keys()
             .filter_map(|k| k.to_str())
@@ -63,14 +68,13 @@ impl Env {
     ///
     /// ## Returns
     /// [`Option<&OsStr>`]. [`None`] variant indicates missing key, [`Some`]: existing key.
-    ///
     pub fn get_os(&self, key: impl AsRef<OsStr>) -> Option<&OsStr> {
         let key = key.as_ref();
         match self.env.get(key) {
             Some(x) => Some(x),
             None => {
                 if cfg!(windows) {
-                    self.get_normalised(key)
+                    self.normalised(key)
                 } else {
                     None
                 }
@@ -78,13 +82,14 @@ impl Env {
         }
     }
 
-    fn get_normalised(&self, key: &OsStr) -> Option<&OsStr> {
+    /// Get a value from a key via normalisation.
+    fn normalised(&self, key: &OsStr) -> Option<&OsStr> {
         let k = key.to_str()?.to_uppercase();
         let env_key: &OsStr = self.normalised_keys.get(&k)?.as_ref();
         self.env.get(env_key).map(OsString::as_ref)
     }
 
-    /// Check, whether this [`Env`] has key `key`.
+    /// Check whether this [`Env`] has key `key`.
     pub fn has(&self, key: impl AsRef<OsStr>) -> bool {
         self.get_os(key).is_some()
     }
@@ -103,6 +108,7 @@ impl Env {
             .ok_or_else(|| qp_err!("environmental variable `{display}` is not a utf8 string"))
     }
 
+    /// Create a new [`Env`] from an iterator.
     fn from_iter<I: Iterator<Item = (OsString, OsString)>>(t: I) -> Self {
         let mut env = HashMap::new();
         let mut normalised_keys = HashMap::new();
