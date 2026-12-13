@@ -104,3 +104,18 @@ pub const DUCKLING_KEYWORDS: &[&str] = &[
     "with",
     "xor",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keywords_are_sorted() {
+        assert!(DUCKLING_KEYWORDS.is_sorted());
+    }
+
+    #[test]
+    fn packages_are_sorted() {
+        assert!(DUCKLING_STD_PACKAGES.is_sorted());
+    }
+}

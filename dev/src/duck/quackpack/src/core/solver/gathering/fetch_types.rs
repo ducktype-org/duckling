@@ -68,6 +68,7 @@ impl ManifestsRequest {
         })
     }
 
+    /// Get the [`RequestIdentifier`] of this [`ManifestsRequest`].
     pub fn request_identifier(&self) -> RequestIdentifier {
         match self {
             Self::Pinned(pinned_request) => pinned_request.id,

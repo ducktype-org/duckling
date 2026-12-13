@@ -27,9 +27,10 @@ use crate::package_root::MANIFEST_NAME;
 use crate::util::filesystem::{FileLockManager, LockedFile, expand_tilde_with, normalize};
 use crate::{DuckContext, QuackResult, QuackResultContext};
 
+/// Environmental variable overriding default duck's home directory.
 const DUCK_HOME_ENV: &str = "DUCK_HOME";
 
-/// Get the root to the duck home, given an env snapshot and a user home directory.
+/// Get the root to the duck home, given an [`Env`] snapshot and a user home directory.
 pub fn duck_home_path(env: &Env, user_home: &Path) -> PathBuf {
     let path = env
         .get_os(DUCK_HOME_ENV)
@@ -49,8 +50,7 @@ pub fn duck_home_path(env: &Env, user_home: &Path) -> PathBuf {
     normalize(expand_tilde_with(path, user_home))
 }
 
-/// Implementation of the above layout
-// We keep all of the paths, because then we don't have to do any allocations later.
+/// Implementation of the above layout.
 pub struct DuckHome {
     root: FileLockManager,
 }
@@ -110,7 +110,7 @@ impl DuckHome {
     /// Get the [`PathBuf`] to metadata database file.
     ///
     /// We don't have to create this file, as SQLite will do this for us.
-    pub fn get_metadata_db_path(&self) -> PathBuf {
+    pub fn metadata_db_path(&self) -> PathBuf {
         self.cache()
             .into_not_locked_path()
             .join("metadata_db.sqlite")
@@ -132,6 +132,7 @@ metadata:
 
     /// Assure that the global package root folder exists and there is a manifest in it.
     pub fn ensure_and_populate_global_dir(&self) -> QuackResult<FileLockManager> {
+        /// A guard which calls [`File::unlock`] on drop.
         struct UnlockOnDrop {
             file: File,
         }

@@ -80,6 +80,8 @@ pub fn modification_time(path: impl AsRef<Path>) -> QuackResult<SystemTime> {
     modification_time_inner(path)
         .with_context(|| format!("failed to get modification time of `{}`", path.display()))
 }
+
+/// Helper for [`modification_time`].
 fn modification_time_inner(path: &Path) -> io::Result<SystemTime> {
     let metadata = fs::metadata(path)?;
     metadata.modified()
@@ -169,6 +171,7 @@ pub fn change_time(path: impl AsRef<Path>) -> QuackResult<SystemTime> {
 }
 
 #[cfg(unix)]
+/// Helper for [`change_time`].
 fn change_time_inner(path: &Path) -> io::Result<SystemTime> {
     use std::os::unix::fs::MetadataExt;
     use std::time::Duration;
@@ -180,6 +183,7 @@ fn change_time_inner(path: &Path) -> io::Result<SystemTime> {
 }
 
 #[cfg(windows)]
+/// Helper for [`change_time`].
 fn change_time_inner(path: &Path) -> io::Result<SystemTime> {
     // Returns `ChangeTime` from `$STANDARD_INFORMATION` attribute.
     // Documentation:
@@ -227,6 +231,7 @@ pub fn copy_file(from: impl AsRef<Path>, to: impl AsRef<Path>) -> QuackResult<()
         .with_context(|| format!("failed to copy `{}` to `{}`", from.display(), to.display()))
 }
 
+/// Helper for [`copy_file`].
 fn copy_file_inner(from: &Path, to: &Path) -> io::Result<()> {
     let mut source = {
         let mut opts = OpenOptions::new();
@@ -329,6 +334,7 @@ pub fn is_executable(path: impl AsRef<Path>) -> bool {
 }
 
 #[cfg(unix)]
+/// Helper for [`is_executable`].
 fn is_executable_inner(path: &Path) -> bool {
     use std::os::unix::prelude::*;
     fs::metadata(path)
@@ -343,11 +349,13 @@ fn is_executable_inner(path: &Path) -> bool {
 }
 
 #[cfg(windows)]
+/// Helper for [`is_executable`].
 fn is_executable_inner(path: &Path) -> bool {
     path.is_file()
 }
 
 #[cfg(not(any(unix, windows)))]
+/// Helper for [`is_executable`].
 fn is_executable_inner(_path: &Path) -> bool {
     false
 }
@@ -505,6 +513,7 @@ pub fn touch(path: impl AsRef<Path>) -> QuackResult<File> {
     touch_inner(path).with_context(|| format!("failed to touch `{}`", path.display()))
 }
 
+/// Helpr for [`touch`].
 fn touch_inner(path: &Path) -> io::Result<File> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -534,6 +543,7 @@ pub fn try_fsync_dir(dir: impl AsRef<Path>) -> QuackResult<()> {
 }
 
 #[cfg(not(windows))]
+/// Helper for [`try_fsync_dir`].
 fn try_fsync_dir_inner(dir: &Path) -> io::Result<()> {
     let file = {
         let mut opts = OpenOptions::new();
@@ -547,6 +557,7 @@ fn try_fsync_dir_inner(dir: &Path) -> io::Result<()> {
 }
 
 #[cfg(windows)]
+/// Helper for [`try_fsync_dir`].
 fn try_fsync_dir_inner(_dir: &Path) -> io::Result<()> {
     // sync_data and sync_all are unreliable on Windows and usually unneeded.
     Ok(())
@@ -556,6 +567,7 @@ fn try_fsync_dir_inner(_dir: &Path) -> io::Result<()> {
 // Helpers
 // -------
 
+/// Ignore given [`io::ErrorKind`]s and return default value instead.
 fn ignore_io_kind_error<T: Default>(
     err: io::Result<T>,
     to_ignore: &[io::ErrorKind],
@@ -572,6 +584,7 @@ fn ignore_io_kind_error<T: Default>(
     }
 }
 
+/// Ignore [`io::ErrorKind::NotFound`] and return default value instead.
 fn ignore_not_found<T: Default>(err: io::Result<T>) -> io::Result<T> {
     ignore_io_kind_error(err, &[io::ErrorKind::NotFound])
 }

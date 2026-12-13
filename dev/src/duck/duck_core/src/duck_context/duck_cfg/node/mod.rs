@@ -228,7 +228,7 @@ impl Node {
         }
     }
 
-    /// Try to cast this [`Node`] to a [`str`].
+    /// Try to cast this [`Node`] to an [`str`].
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Self::String(string, _) => Some(string),
@@ -309,6 +309,8 @@ impl Node {
     ///   * in both maps, we [`merge`] their values,
     ///   * in `other` but not in `self`, we insert a new value,
     ///   * in `self` but not in `other`, we do nothing.
+    ///
+    /// [`merge`]: Self::merge
     pub fn merge(&mut self, other: Self) -> QuackResult<()> {
         match (self, other) {
             // Ignore

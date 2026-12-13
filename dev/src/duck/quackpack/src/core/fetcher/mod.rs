@@ -364,7 +364,7 @@ impl<'duck> Fetcher<'duck> {
     /// Get or initialize a new [`cache::ManifestCache`].
     fn cache(&self) -> InitializationResult<&RefCell<cache::ManifestCache>> {
         self.cache.try_init_with(|| {
-            let metadata_path = self.ctx.duck_home().get_metadata_db_path();
+            let metadata_path = self.ctx.duck_home().metadata_db_path();
             let cache_location = if cfg!(test) {
                 // For tests, we want to use in-memory database.
                 cache::CacheLocation::Memory
@@ -378,6 +378,7 @@ impl<'duck> Fetcher<'duck> {
     }
 }
 
+/// Add a hint for using git cli, if necessary.
 fn add_hint_for_using_git_cli(client: &dyn git::GitClient, mut error: QuackError) -> QuackError {
     if client.uses_cli() {
         return error;

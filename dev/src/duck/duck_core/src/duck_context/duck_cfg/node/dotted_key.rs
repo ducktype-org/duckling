@@ -8,6 +8,7 @@ use std::fmt;
 
 use itertools::Itertools;
 
+/// Prefix used by [`DottedKey`] for creating environmental variables.
 const ENV_PREFIX: &str = "DUCK";
 
 #[derive(Debug, Clone)]

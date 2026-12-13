@@ -32,6 +32,7 @@ pub enum DuckcSubcommand {
 }
 
 impl DuckcSubcommand {
+    /// Convert [`DuckcSubcommand`] to a valid duckc's subcommand string.
     fn as_argument(self) -> &'static str {
         match self {
             Self::CompilePackage => "compile_package",

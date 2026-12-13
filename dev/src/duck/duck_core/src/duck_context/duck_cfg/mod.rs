@@ -27,6 +27,7 @@ use crate::{QuackResult, QuackResultContext};
 pub mod node;
 
 #[derive(Debug, Default)]
+/// Raw `duck`'s configuration.
 pub struct DuckCfg {
     inner: Node,
     // Fast config accessors.
@@ -112,7 +113,7 @@ impl DuckCfg {
             .try_init_with(|| self.deserialize(DottedKey::split("build")))
     }
 
-    /// Whether we should autofix unknown subcommands.
+    /// Whether we should automatically fix unknown subcommands.
     pub fn fixes_enabled(&self) -> QuackResult<bool> {
         Ok(self
             .security()?
@@ -122,7 +123,7 @@ impl DuckCfg {
             .unwrap_or(false))
     }
 
-    /// Maximal distance for autofixing unknown subcommands.
+    /// Maximal distance for automatic fixing of unknown subcommands.
     pub fn max_fix_dist(&self) -> QuackResult<u64> {
         Ok(self
             .security()?
@@ -190,6 +191,7 @@ where
     Ok(())
 }
 
+/// Path for a local `duck` configuration file.
 fn local_config_file_for_path(path: &Path) -> PathBuf {
     path.join(".duck").join("config.yaml")
 }

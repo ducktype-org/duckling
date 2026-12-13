@@ -119,6 +119,7 @@ impl<'duck> AsyncHttpClient<'duck> {
         Ok(easy)
     }
 
+    /// Get the underlying [`DuckContext`].
     pub fn ctx(&self) -> &DuckContext {
         self.ctx
     }

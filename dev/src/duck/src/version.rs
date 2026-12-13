@@ -13,6 +13,7 @@ use tracing::warn;
 use crate::{DuckContext, QuackResult};
 
 #[derive(Debug)]
+/// Information about build emitted by the build script.
 pub struct Version {
     duck_version: &'static str,
     long_commit: &'static str,
@@ -30,6 +31,7 @@ pub struct Version {
 
 impl Version {
     // NOTE: rust-analyzer gives false negatives here, with messages for `env!`.
+    /// Get the [`Version`] for the current build.
     pub fn get() -> Self {
         // https://doc.rust-lang.org/cargo/reference/environment-variables.html#environment-variables-cargo-sets-for-crates
         let duck_version = env!("CARGO_PKG_VERSION", "this should be set by cargo");
@@ -71,6 +73,7 @@ impl Version {
         }
     }
 
+    /// Print this [`Version`] to a user.
     pub fn print(&self, ctx: &DuckContext, verbose: bool) -> QuackResult<()> {
         ctx.print(format!(
             "duck {} ({} {})",
@@ -110,6 +113,7 @@ impl Version {
     }
 }
 
+/// Print a signle field of [`Version`].
 fn print_field(ctx: &DuckContext, field: &str, key: impl Display) -> QuackResult<()> {
     ctx.print(format!("{:<12} {}", format!("{field}:"), key))
 }

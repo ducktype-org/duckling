@@ -73,14 +73,17 @@ impl FullIdentity {
         }
     }
 
+    /// Returns `true` if this [`FullKind`] is [`FullKind::Local`].
     pub fn is_local(self) -> bool {
         self.origin().is_local()
     }
 
+    /// Returns `true` if this [`FullKind`] is [`FullKind::Git`].
     pub fn is_git(self) -> bool {
         self.origin().is_git()
     }
 
+    /// Returns `true` if this [`FullKind`] is [`FullKind::Registry`].
     pub fn is_registry(self) -> bool {
         self.origin().is_registry()
     }

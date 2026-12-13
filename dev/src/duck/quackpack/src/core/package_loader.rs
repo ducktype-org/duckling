@@ -36,6 +36,7 @@ impl From<bool> for AllowGlobalPackage {
 }
 
 impl AllowGlobalPackage {
+    /// Returns true if this [`AllowGlobalPackage`] is [`AllowGlobalPackage::Yes`].
     pub fn allows(self) -> bool {
         matches!(self, AllowGlobalPackage::Yes)
     }
@@ -144,7 +145,6 @@ impl PackageLoader {
     }
 
     /// Loads the appropriate venv of the script.
-    #[track_caller]
     pub fn load_script<'duck>(
         ctx: &'duck DuckContext,
         script_path: &Path,

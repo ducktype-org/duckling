@@ -27,18 +27,22 @@ pub enum SourceKind {
 }
 
 impl SourceKind {
+    /// Returns `true` if this [`SourceKind`] is [`SourceKind::Registry`].
     pub fn is_registry(self) -> bool {
         matches!(self, SourceKind::Registry)
     }
 
+    /// Returns `true` if this [`SourceKind`] is [`SourceKind::Local`].
     pub fn is_local(self) -> bool {
         matches!(self, SourceKind::Local)
     }
 
+    /// Returns `true` if this [`SourceKind`] is [`SourceKind::Local`].
     pub fn is_git(self) -> bool {
         matches!(self, SourceKind::Git(..))
     }
 
+    /// Get [`GitReference`] hold by this [`Source`].
     pub fn maybe_reference(self) -> Option<GitReference> {
         if let SourceKind::Git(reference) = self {
             Some(reference)
@@ -55,6 +59,7 @@ pub struct Source {
 }
 
 impl Source {
+    /// Create a new [`Source`].
     fn new(url: InternedUrl, kind: SourceKind) -> Self {
         // kind = local => url.is_local_file
         debug_assert!(
