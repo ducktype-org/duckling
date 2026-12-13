@@ -35,6 +35,7 @@ use std::time::Duration;
 use curl::easy::{Easy2, Handler};
 use curl::multi::{Easy2Handle, Multi};
 use futures::channel::oneshot as async_oneshot;
+use thiserror::Error;
 use tracing::{debug, error, trace, warn};
 
 use super::util::http::handlers::Collector;
@@ -48,8 +49,17 @@ struct IncomingConnectionRequest {
     sender: async_oneshot::Sender<CompletedRequest>,
 }
 
+#[derive(Debug, Error, Clone, PartialEq)]
+enum HttpError {
+    #[error(transparent)]
+    Easy(#[from] curl::Error),
+
+    #[error(transparent)]
+    Multi(#[from] curl::MultiError),
+}
+
 struct CompletedRequest {
-    response: QuackResult<Response>,
+    response: Result<Response, HttpError>,
 }
 
 #[derive(Debug)]
@@ -141,6 +151,7 @@ enum ShouldCheckForClosedChannel {
 }
 
 impl ShouldCheckForClosedChannel {
+    /// Returns `true` if we should for a closed channel after processing a request.
     fn should_check_for_closed_channel(self) -> bool {
         matches!(self, Self::Yes)
     }
@@ -231,11 +242,8 @@ impl Worker {
     fn register_new_handler_in_multi(
         &mut self,
         handler: Easy2<Collector>,
-    ) -> QuackResult<(usize, Easy2Handle<Collector>)> {
-        let mut handle = self
-            .multi
-            .add2(handler)
-            .context("failed to add a handle to a multi")?;
+    ) -> Result<(usize, Easy2Handle<Collector>), HttpError> {
+        let mut handle = self.multi.add2(handler)?;
         let token = self.next_token;
         self.next_token += 1;
         try_curl!(handle.set_token(token), "failed to set token to `{token}`");
@@ -327,7 +335,7 @@ impl Worker {
         // NOTE: Handles are detached/removed when dropped.
         for (_, (_, sender)) in self.connections.drain() {
             let _ = sender.send(CompletedRequest {
-                response: Err(error.clone()).context("failed to execute curl multi"),
+                response: Err(HttpError::Multi(error.clone())),
             });
         }
     }
