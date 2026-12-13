@@ -14,9 +14,9 @@ namespace pst {
 	class MutFunOutsideClassError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "mut_fun_outside_class" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "mut_fun_outside_class" };
 		}
 
 	public:
@@ -27,9 +27,9 @@ namespace pst {
 	class PatternArgumentCountError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "pattern_argument_count" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "pattern_argument_count" };
 		}
 
 	public:
@@ -40,9 +40,9 @@ namespace pst {
 	class PatternBracketError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "pattern_bracket_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "pattern_bracket_error" };
 		}
 
 	public:
@@ -52,9 +52,9 @@ namespace pst {
 	class ForBracketError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "for_bracket_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "for_bracket_error" };
 		}
 
 	public:
@@ -68,9 +68,9 @@ namespace pst {
 	class TemplateNotDeclarationError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "template_not_declaration_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "template_not_declaration_error" };
 		}
 
 	public:

@@ -152,26 +152,27 @@ namespace vm {
 		const low::LowFuncData& func, const FunctionRunArguments& func_args
 	) const {
 		if (func_args.size() != func.parameters.size()) {
-			throw exceptions::VMRuntimeException(argumentCountMismatchMessage(func, func_args.size())
+			throw exceptions::VMRuntimeException(
+				argumentCountMismatchMessage(func, func_args.size())
 			);
 		}
 
 		low::LowFuncData start_function{ .name = base::StrID("vm_start_function"),
-			                             .id   = START_FUNCTION_ID,
+		                                 .id   = START_FUNCTION_ID,
 #ifdef ENABLE_JIT
-			                             // This is okay because we never JIT the start function.
-			                             .jit_func_entrypoint_offset = 0,
+		                                 // This is okay because we never JIT the start function.
+		                                 .jit_func_entrypoint_offset = 0,
 #endif
-			                             .bc               = {},
-			                             .orig_bc          = {},
-			                             .local_stack_size = 0,
-			                             .local_slot_count
+		                                 .bc               = {},
+		                                 .orig_bc          = {},
+		                                 .local_stack_size = 0,
+		                                 .local_slot_count
 			                             = func.result_types.size() + func.parameters.size(),
-			                             .arg_size            = 0,
-			                             .ret_size            = func.ret_size,
-			                             .parameters          = {},
-			                             .result_types        = func.result_types,
-			                             .instruction_mapping = {} };
+		                                 .arg_size            = 0,
+		                                 .ret_size            = func.ret_size,
+		                                 .parameters          = {},
+		                                 .result_types        = func.result_types,
+		                                 .instruction_mapping = {} };
 
 		const u64 called_function_id = process_program->getFunctions().idOf(func.name).value();
 
@@ -210,11 +211,11 @@ namespace vm {
 			{
 				MAKE_BYTECODE_INSTRUCTION(stepGil, 0, 0),  // We need to acquire GIL
 				// The start function's whole local stack is the space shared with the callee,
-		        // so the callee's local stack starts at the very same address.
+				// so the callee's local stack starts at the very same address.
 				MAKE_BYTECODE_INSTRUCTION(call_func_off, called_function_id, 0),
 				// @note: Only one block is left on the stack in this place, so there is no need
-		        // for any deinits. It's being deinitialized by the thread after obtaining the
-		        // return value/exit_code.
+				// for any deinits. It's being deinitialized by the thread after obtaining the
+				// return value/exit_code.
 				MAKE_BYTECODE_INSTRUCTION(exit, 0, 0),
 			}
 		);
@@ -253,20 +254,20 @@ namespace vm {
 		auto        byte_type        = types.at(base::StrID("byte"));
 
 		low::LowFuncData start_function{ .name = base::StrID("vm_start_function"),
-			                             .id   = START_FUNCTION_ID,
+		                                 .id   = START_FUNCTION_ID,
 #ifdef ENABLE_JIT
-			                             // This is okay because we never JIT the start function.
-			                             .jit_func_entrypoint_offset = 0,
+		                                 // This is okay because we never JIT the start function.
+		                                 .jit_func_entrypoint_offset = 0,
 #endif
-			                             .bc                  = {},
-			                             .orig_bc             = {},
-			                             .local_stack_size    = 72,
-			                             .local_slot_count    = 7,
-			                             .arg_size            = 0,
-			                             .ret_size            = func.ret_size,
-			                             .parameters          = {},
-			                             .result_types        = func.result_types,
-			                             .instruction_mapping = {} };
+		                                 .bc                  = {},
+		                                 .orig_bc             = {},
+		                                 .local_stack_size    = 72,
+		                                 .local_slot_count    = 7,
+		                                 .arg_size            = 0,
+		                                 .ret_size            = func.ret_size,
+		                                 .parameters          = {},
+		                                 .result_types        = func.result_types,
+		                                 .instruction_mapping = {} };
 
 		// TypeIDs to pass to opcodes.
 		u64 argv_type_arg     = safeReadObjectBytes<u64>(argv_type);
@@ -337,11 +338,11 @@ namespace vm {
 						{ MAKE_BYTECODE_INSTRUCTION(
 							  mov_p8_imm, 56, static_cast<u64>(c)
 						  ),  // char_tmp_store := c
-					      MAKE_BYTECODE_INSTRUCTION(
+						  MAKE_BYTECODE_INSTRUCTION(
 							  anyArrayStore_pptr_bany, 40, 5
 						  ),  // ptr_tmp_store[ix] := char_tmp_store
-					      MAKE_BYTECODE_INSTRUCTION(ext_p64_type, 32, byte_type_arg),
-					      MAKE_BYTECODE_INSTRUCTION(add_p64_imm, 32, 1) }
+						  MAKE_BYTECODE_INSTRUCTION(ext_p64_type, 32, byte_type_arg),
+						  MAKE_BYTECODE_INSTRUCTION(add_p64_imm, 32, 1) }
 					);
 				}
 				start_function.bc.insert(
@@ -428,7 +429,7 @@ namespace vm {
 				MAKE_BYTECODE_INSTRUCTION(deinit, 0, 0),      // deinit argc_internal
 				MAKE_BYTECODE_INSTRUCTION(deinitDtor, 0, 0),  // deinit *argv_internal
 				// At this point only the start function return value (which is the program exit
-		        // code) remains on the stack.
+				// code) remains on the stack.
 				MAKE_BYTECODE_INSTRUCTION(exit, 0, 0),
 			}
 		);
@@ -519,7 +520,7 @@ namespace vm {
 		byte*  local_stack    = frame->local_stack;
 		if (local_stack == nullptr) local_stack = runtime_data.local_stack_base;
 		auto orig_slot_stack_size
-			= usize(frame->local_slot_stack_end - frame->local_slot_stack_base);
+		    = usize(frame->local_slot_stack_end - frame->local_slot_stack_base);
 
 		frame->current_function      = &start_function;
 		frame->local_slot_stack_base = runtime_data.slot_stack_base;
@@ -552,7 +553,7 @@ namespace vm {
 		// @note: The return value is the only slot left on the slot stack.
 		CORE_ASSERT(
 			frame->local_slot_stack_end - frame->local_slot_stack_base
-				>= orig_slot_stack_size + func.result_types.size(),
+		        >= orig_slot_stack_size + func.result_types.size(),
 			"After function execution, there should be enough slots on the stack to retrieve "
 			"result."
 		);
@@ -641,9 +642,9 @@ namespace vm {
 			const auto [line, column] = position.getStartLineColumn();
 			const auto file           = position.getSource()->getFile().getFilePath();
 			result.call_site          = api::SourceLocation{
-						 .file   = std::string(file.strView()),
-						 .line   = static_cast<u64>(line),
-						 .column = static_cast<u64>(column),
+				.file   = std::string(file.strView()),
+				.line   = static_cast<u64>(line),
+				.column = static_cast<u64>(column),
 			};
 		}
 		return result;
@@ -662,14 +663,14 @@ namespace vm {
 	void SafeVMThread::run(const std::string& func_name, const RunArguments& run_arguments) {
 		for (const auto& [global, id, name]: process_program->getGlobals().allData()) {
 			auto block_ref
-				= Ref(runtime_data.global_block_ref_buffer_base[global->global_block_idx]);
+			    = Ref(runtime_data.global_block_ref_buffer_base[global->global_block_idx]);
 			if (not process_memory.isGlobalInitialized(block_ref)) {
 				variant_match(global->init) {
 					variant_case(low::GlobalCtorDtor, ctor_dtor) {
 						if (ctor_dtor.ctor_name.has_value()) {
-							const auto& func = *process_program->getFunctions()
-							                        .atMaybe(ctor_dtor.ctor_name.value())
-							                        .value();
+							const auto&      func = *process_program->getFunctions()
+							                             .atMaybe(ctor_dtor.ctor_name.value())
+							                             .value();
 							low::LowFuncData start_function = createStartFunctionFor(func, {});
 							executeFunction(start_function, func);
 						}
@@ -684,7 +685,7 @@ namespace vm {
 		}
 
 		const auto& maybe_func
-			= process_program->getFunctions().atMaybe(base::StrID(func_name.data()));
+		    = process_program->getFunctions().atMaybe(base::StrID(func_name.data()));
 		if (!maybe_func.has_value()) {
 			throw exceptions::VMRuntimeException(
 				base::strConcat("Called function '", func_name, "' does not exist.")
@@ -720,11 +721,11 @@ namespace vm {
 
 			// A global which was never constructed has nothing to destroy.
 			auto block_ref
-				= Ref(runtime_data.global_block_ref_buffer_base[global->global_block_idx]);
+			    = Ref(runtime_data.global_block_ref_buffer_base[global->global_block_idx]);
 			if (not process_memory.isGlobalInitialized(block_ref)) continue;
 
 			const auto& func
-				= *executing_program->getFunctions()
+			    = *executing_program->getFunctions()
 			           .atMaybe(ctor_dtor->dtor_name.value())
 			           .expect(
 						   "Called function does not exist: " + ctor_dtor->dtor_name.value().str()
@@ -749,8 +750,9 @@ namespace vm {
 				if_opt_some(frame_idx, frame_index) {
 					u64 frames = getNumberOfCurrentStackFrames();
 					if (frame_index >= frames)
-						return std::unexpected(api::ApiError{
-							api::OtherError{ "Frame index out of bounds" } });
+						return std::unexpected(
+							api::ApiError{ api::OtherError{ "Frame index out of bounds" } }
+						);
 
 					frame = &getStackFrame(frame_index);
 					if (frame_index + 1 != frames) call_adjustment = true;
@@ -765,8 +767,10 @@ namespace vm {
 				};
 			}
 			variant_default {
-				return std::unexpected(api::ApiError{
-					api::OtherError{ "wrong execution status while reading current position" } });
+				return std::unexpected(
+					api::ApiError{
+						api::OtherError{ "wrong execution status while reading current position" } }
+				);
 			}
 		}
 		CORE_UNREACHABLE();
@@ -822,7 +826,8 @@ namespace vm {
 		return runtime_data.frame_stack_base[frame_index];
 	}
 
-	void SafeVMThread::updateGlobalDataBufferPointers(GlobalBufferPointersByte global_buffer_pointers
+	void SafeVMThread::updateGlobalDataBufferPointers(
+		GlobalBufferPointersByte global_buffer_pointers
 	) {
 		runtime_data.global_data_buffer_base      = global_buffer_pointers.data_buffer_base;
 		runtime_data.global_block_ref_buffer_base = global_buffer_pointers.blocks_buffer_base;

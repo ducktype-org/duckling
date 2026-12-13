@@ -15,10 +15,11 @@ namespace compiler::backend_vm::internal {
 		DVMPlace address = [&]() -> DVMPlace {
 			if (op.src.isDirect()) {
 				auto temp_type
-					= ctx->program_context.getOrInsertPointerType(typeName(op.src.getType()));
+				    = ctx->program_context.getOrInsertPointerType(typeName(op.src.getType()));
 				auto addr_temp = ctx->pushTempLocal(temp_type, "addr_of");
 				// If access to the variable is direct, we take it's address.
-				ctx->pushInstruction({ OpKind::ref, addr_temp.asArgument(), op.src.asAnyArgument() }
+				ctx->pushInstruction(
+					{ OpKind::ref, addr_temp.asArgument(), op.src.asAnyArgument() }
 				);
 				return addr_temp;
 			}
@@ -30,12 +31,12 @@ namespace compiler::backend_vm::internal {
 		if (op.dest_layout.empty()) return;
 
 		const vm::code::TypeOfData& dest_type
-			= *ctx->program_context.lowerAndKeepTslType(op.dest_layout.value());
+		    = *ctx->program_context.lowerAndKeepTslType(op.dest_layout.value());
 
 		if (v_matches(dest_type, vm::code::CPointerType)) {
 			if (v_matches(address.getType(), vm::code::PointerType)) {
 				const vm::code::TypeOfData& src_cptr_type
-					= ctx->program_context.getOrInsertPointerType(
+				    = ctx->program_context.getOrInsertPointerType(
 						ctx->program_context.keepTslType(op.src_layout),
 						tsl::PointerTypeLayout::PointerKind::CPointer
 					);

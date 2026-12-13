@@ -82,7 +82,7 @@ namespace compiler::helios::code {
 			};
 
 			auto template_signature_qr
-				= templates::getTemplateDeclarationSignature(query_ctx, template_sym_id);
+			    = templates::getTemplateDeclarationSignature(query_ctx, template_sym_id);
 			if (template_signature_qr.hasFailed()) return query::Failed();
 			const auto& template_signature = template_signature_qr.valueOrPanic();
 
@@ -133,7 +133,7 @@ namespace compiler::helios::code {
 			}
 
 			auto resulting_symbol
-				= query_ctx.query<helios::templates::QueryBakeTemplateSymID>({ key });
+			    = query_ctx.query<helios::templates::QueryBakeTemplateSymID>({ key });
 
 			if (resulting_symbol.hasFailed()) return query::Failed();
 			return resulting_symbol.valueOrPanic();
@@ -146,9 +146,9 @@ namespace compiler::helios::code {
 	class FunctionRefBuiltinError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "function_ref_builtin" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "function_ref_builtin" };
 		}
 
 	public:
@@ -163,18 +163,18 @@ namespace compiler::helios::code {
 	class CallInvalidCallablesError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_invalid_callables" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_invalid_callables" };
 		}
 
 	public:
 		class InvalidCallableReferenceDocs final: public dia::MessageBase {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "docs",
-					     .family        = "expressions",
-					     .name          = "invalid_callable_reference" };
+				         .type          = "docs",
+				         .family        = "expressions",
+				         .name          = "invalid_callable_reference" };
 			}
 
 		public:
@@ -184,9 +184,9 @@ namespace compiler::helios::code {
 		class CandidateNote final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "note",
-					     .family        = "type_check",
-					     .name          = "callable_candidate" };
+				         .type          = "note",
+				         .family        = "type_check",
+				         .name          = "callable_candidate" };
 			}
 
 		public:
@@ -201,9 +201,9 @@ namespace compiler::helios::code {
 		class CandidateWithoutSourceNote final: public dia::MessageBase {
 			[[nodiscard]] dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "note",
-					     .family        = "type_check",
-					     .name          = "callable_candidate_without_source" };
+				         .type          = "note",
+				         .family        = "type_check",
+				         .name          = "callable_candidate_without_source" };
 			}
 
 		public:
@@ -454,9 +454,9 @@ namespace compiler::helios::code {
 				auto type      = typeMemberOwner(looked_up_callees.at(0));
 				auto interface = type.getInterface(query_ctx);
 				auto elements  = looked_up_callees | std::views::transform([&](SymID symbol) {
-                                    return interface->getElementBySym(symbol).value();
-                                })
-				              | std::ranges::to<std::vector<CRef<tsh::InterfaceElement>>>();
+									return interface->getElementBySym(symbol).value();
+								 })
+				               | std::ranges::to<std::vector<CRef<tsh::InterfaceElement>>>();
 
 				if (std::ranges::all_of(looked_up_callees, [&](const SymID symbol) {
 						return interface->getElementBySym(symbol).value()->isStaticMethod();
@@ -479,9 +479,11 @@ namespace compiler::helios::code {
 				for (const auto& candidate: looked_up_callees) {
 					auto candidate_pst = maybeSymbolPst(candidate);
 					if (candidate_pst.has_value()) {
-						error->addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
-							candidate_pst.value().unlock(query_ctx)->getStablePosition()
-						));
+						error->addAttachedMessage(
+							makeBox<CallInvalidCallablesError::CandidateNote>(
+								candidate_pst.value().unlock(query_ctx)->getStablePosition()
+							)
+						);
 					} else {
 						error->addAttachedMessage(
 							makeBox<CallInvalidCallablesError::CandidateWithoutSourceNote>(
@@ -502,7 +504,7 @@ namespace compiler::helios::code {
 				// @TODO: #1290 Handle auxiliary constructors.
 				auto        class_type = query_ctx.query<tsh::QueryClassType>({ symbol });
 				const auto& ctor
-					= query_ctx.query<defgen::QueryImplicitClassConstructor>({ class_type })
+				    = query_ctx.query<defgen::QueryImplicitClassConstructor>({ class_type })
 				          ->valueOrThrow();
 				return std::vector{ ctor.declaration->original_symbol };
 			}
@@ -548,7 +550,7 @@ namespace compiler::helios::code {
 			switch (call_expr->getType()) {
 			case lexer::Token::Round: {
 				const auto lookup_qresult
-					= h_interface.lookup(query_ctx, ident->getName().unlock(query_ctx)->unwrap());
+				    = h_interface.lookup(query_ctx, ident->getName().unlock(query_ctx)->unwrap());
 				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
 				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
@@ -622,7 +624,7 @@ namespace compiler::helios::code {
 			}
 			case lexer::Token::Square: {
 				auto square_call_res
-					= processSquareCall(query_ctx, std::move(hout_expr), call_expr);
+				    = processSquareCall(query_ctx, std::move(hout_expr), call_expr);
 				UNPACK_QRESULT_MOVE(auto expr =, square_call_res);
 				return ChainState::ofExpr(std::move(expr));
 			}
@@ -691,13 +693,13 @@ namespace compiler::helios::code {
 			switch (call_expr->getType()) {
 			case lexer::Token::Round: {
 				auto expr_result
-					= processValueCall(std::move(current_expr), pstOrigin(call_expr), call_expr);
+				    = processValueCall(std::move(current_expr), pstOrigin(call_expr), call_expr);
 				UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, expr_result);
 				return ChainState::ofExpr(std::move(expr));
 			}
 			case lexer::Token::Square: {
 				auto square_call_res
-					= processSquareCall(query_ctx, std::move(current_expr), call_expr);
+				    = processSquareCall(query_ctx, std::move(current_expr), call_expr);
 				UNPACK_QRESULT_MOVE(auto expr =, square_call_res);
 				return ChainState::ofExpr(std::move(expr));
 			}
@@ -737,11 +739,11 @@ namespace compiler::helios::code {
 		) -> query::QResult<ChainState> {
 			auto current_expr_type = current_expr->expression_type.getType();
 			auto log_not_found
-				= [](query::Context& ctx, dia::StablePosition position, base::StrID) {
+			    = [](query::Context& ctx, dia::StablePosition position, base::StrID) {
 					  // @TODO: #1472 Handle dynamic field/method names, a.k.a. access operator
-				      // overloads. Ex.: obj.a fails to look up 'a', but it can still call
-				      // obj.selectDynamic("a"). See Scala's Dynamic:
-				      // https://www.scala-lang.org/api/current/scala/Dynamic.html
+					  // overloads. Ex.: obj.a fails to look up 'a', but it can still call
+					  // obj.selectDynamic("a"). See Scala's Dynamic:
+					  // https://www.scala-lang.org/api/current/scala/Dynamic.html
 					  ctx.log<dia::PlaceholderError>("Accessed value not found.", position);
 				  };
 			UNPACK_QRESULT_MOVE(
@@ -749,7 +751,7 @@ namespace compiler::helios::code {
 				HInterface::ofTypeInstance(current_expr_type)
 					.lookupExpectSingleSym(
 						{ expr_access->getName().unlock(query_ctx)->getStablePosition(),
-			              log_not_found },
+						  log_not_found },
 						query_ctx,
 						expr_access->getName().unlock(query_ctx)->unwrap(),
 						{ .accessing_scope
@@ -813,7 +815,7 @@ namespace compiler::helios::code {
 											);
 			UNPACK_QRESULT_MOVE(const SymID found =, lookup_result);
 			auto whole_expr_origin
-				= pstOriginOrdered(current_state.getNamespaceLikePstOrigin(), expr_access);
+			    = pstOriginOrdered(current_state.getNamespaceLikePstOrigin(), expr_access);
 			return processNamespaceOrValue(found, whole_expr_origin, expr_access);
 		}
 
@@ -837,7 +839,7 @@ namespace compiler::helios::code {
 			case lexer::Token::Round: {
 				auto current_expr_type = current_expr->expression_type.getType();
 				auto lookup_qresult
-					= HInterface::ofTypeInstance(current_expr_type)
+				    = HInterface::ofTypeInstance(current_expr_type)
 				          .lookup(
 							  query_ctx,
 							  expr_access->getName().unlock(query_ctx)->unwrap(),
@@ -861,11 +863,13 @@ namespace compiler::helios::code {
 					);
 					UNPACK_QRESULT_MOVE(base::Box<Expr> call =, res);
 					return ChainState::ofExpr(std::move(call));
-				} else if (callees.size() > 0
-				           and current_expr_type.getInterface(query_ctx)
-				                   ->getElementBySym(callees.at(0))
-				                   .value()
-				                   ->isMethod()) {
+				} else if (
+					callees.size() > 0
+				    and current_expr_type.getInterface(query_ctx)
+				            ->getElementBySym(callees.at(0))
+				            .value()
+				            ->isMethod()
+				) {
 					auto res = processMethodCall(
 						query_ctx, callees, expr_access, call_expr, std::move(current_expr)
 					);
@@ -908,7 +912,7 @@ namespace compiler::helios::code {
 			switch (call_expr->getType()) {
 			case lexer::Token::Round: {
 				auto lookup_qresult
-					= HInterface::ofSymbol(query_ctx, namespace_like_symbol)
+				    = HInterface::ofSymbol(query_ctx, namespace_like_symbol)
 				          .lookup(query_ctx, expr_access->getName().unlock(query_ctx)->unwrap());
 				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
@@ -932,7 +936,7 @@ namespace compiler::helios::code {
 				}
 
 				auto expr_result
-					= processFunctionOrMethodNoSelfCall(query_ctx, callees, expr_access, call_expr);
+				    = processFunctionOrMethodNoSelfCall(query_ctx, callees, expr_access, call_expr);
 				UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, expr_result);
 				return ChainState::ofExpr(std::move(expr));
 			}
@@ -1188,7 +1192,7 @@ namespace compiler::helios::code {
 					auto scope = ctx.query<QueryPrimaryCodeScopeFor>({ call_expr });
 
 					auto lookup_qresult
-						= HInterface::ofScopeWithParents(scope).lookup(ctx, base::StrID("self"));
+					    = HInterface::ofScopeWithParents(scope).lookup(ctx, base::StrID("self"));
 
 					UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 					if (lookup_result->isEmpty()) {
@@ -1283,7 +1287,7 @@ namespace compiler::helios::code {
 			auto square_call     = currentElem().value().dynamicCast<pst::expr::Call>().value();
 			auto template_origin = this->current_state.getNamespaceLikePstOrigin();
 			auto baked_result
-				= bakeTemplate(query_ctx, this->current_state.getNamespaceLikeSymbol(), square_call);
+			    = bakeTemplate(query_ctx, this->current_state.getNamespaceLikeSymbol(), square_call);
 			UNPACK_QRESULT_MOVE(auto baked =, baked_result);
 
 			if (not with_call) {
@@ -1425,8 +1429,9 @@ namespace compiler::helios::code {
 			if (isCurrentElement<pst::expr::IdentifierLiteral>() && isNextRoundCall()) {
 				error = firstStep<pst::expr::IdentifierLiteral, pst::expr::Call>();
 				this->index += 2;
-			} else if (isCurrentElement<pst::expr::KeywordLiteral>()
-			           && isNextElement<pst::expr::Call>()) {
+			} else if (
+				isCurrentElement<pst::expr::KeywordLiteral>() && isNextElement<pst::expr::Call>()
+			) {
 				error = firstStep<pst::expr::KeywordLiteral, pst::expr::Call>();
 				this->index += 2;
 			} else if (isCurrentElement<pst::expr::IdentifierLiteral>()) {

@@ -266,8 +266,7 @@ namespace query::internal {
 		 * @return ReducedGraphData with compacted NodeIDs and adjacency (usize indices) used for
 		 * serialization.
 		 */
-		[[nodiscard]] QueryGraph::ReducedGraphData reduceOptimizeGraph(const QueryGraph& graph
-		) const;
+		[[nodiscard]] QueryGraph::ReducedGraphData reduceOptimizeGraph(const QueryGraph& graph) const;
 
 		/***************************\
 		|    Metadata interface:    |
@@ -388,7 +387,7 @@ namespace query::internal {
 				node_id.q_id.getData().tags.preserve_in_graph,
 				"Cannot add metadata to query without preserve_in_graph = true. "
 				"Query: "
-					+ std::string(node_id.q_id.getData().name)
+			        + std::string(node_id.q_id.getData().name)
 			);
 
 			metadata_storage.addMetadata<MetadataT>(node_id, std::forward<Args>(args)...);
@@ -413,7 +412,7 @@ namespace query::internal {
 			CORE_ASSERT(
 				node_id.q_id.getData().tags.preserve_in_graph,
 				"Cannot add metadata to query without preserve_in_graph = true. Query: "
-					+ std::string(node_id.q_id.getData().name)
+			        + std::string(node_id.q_id.getData().name)
 			);
 			return metadata_storage.addMetadataIfNotExists<MetadataT>(
 				node_id, std::forward<Args>(args)...

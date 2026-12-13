@@ -66,7 +66,7 @@ namespace compiler::helios::desugaring {
 			tsh::ValueType<> iterable_type = iterable_hout->expression_type.getValueType();
 			tsh::Kind        kind          = iterable_type.getType().getKind();
 			bool             iterable_is_r_value
-				= not iterable_hout->expression_type.getValueCategory().canBeAssignedTo();
+			    = not iterable_hout->expression_type.getValueCategory().canBeAssignedTo();
 
 			if (kind != tsh::Kind::StaticArray) {
 				ctx.log<dia::NotYetImplementedCodeError>(
@@ -110,7 +110,7 @@ namespace compiler::helios::desugaring {
 			const auto gen = code::generatedOrigin();
 
 			SymID length_method_sym
-				= defgen::lengthMethodForType(ctx.ctx, ctx.iterable_type.getType());
+			    = defgen::lengthMethodForType(ctx.ctx, ctx.iterable_type.getType());
 
 			Box<code::Expr> length_arg = std::move(iterable_reusable_opt);
 			if (not ctx.collection_is_l_value)
@@ -167,43 +167,45 @@ namespace compiler::helios::desugaring {
 
 			// __collection[__idx]
 			Box<code::Expr> raw_element
-				= makeBox<code::IndexExpr>(ctx.ctx, gen, std::move(base_expr), idx_ref());
+			    = makeBox<code::IndexExpr>(ctx.ctx, gen, std::move(base_expr), idx_ref());
 
-			auto iter_pst_pos = ctx.stmt->getIteration()
-			                        .unlock(ctx.ctx)
-			                        ->getIterable()
-			                        .unlock(ctx.ctx)
-			                        ->getStablePosition();
+			auto iter_pst_pos     = ctx.stmt->getIteration()
+			                            .unlock(ctx.ctx)
+			                            ->getIterable()
+			                            .unlock(ctx.ctx)
+			                            ->getStablePosition();
 			auto element_sym_type = raw_element->expression_type.getValueType();
 			auto element_expr     = coercions::coerceFromBox(
-                ctx.ctx,
-                std::move(raw_element),
-                iter_type,
-                iter_pst_pos,
-                {},
-                coercions::CoercionErrorOverrides{
-						.incompatible_types = [&] -> Box<dia::MessageBase> {
-                        return makeBox<dia::PlaceholderError>(
-                            base::strConcat(
-                                "Cannot coerce collection element type '",
-                                element_sym_type.sourceTypeName(ctx.ctx),
-                                "' to iterator type '",
-                                iter_type.sourceTypeName(ctx.ctx),
-                                "'."
-                            ),
-                            iter_pst_pos
-                        );
-                    },
-                }
-            );
+				ctx.ctx,
+				std::move(raw_element),
+				iter_type,
+				iter_pst_pos,
+				{},
+				coercions::CoercionErrorOverrides{
+					.incompatible_types = [&] -> Box<dia::MessageBase> {
+						return makeBox<dia::PlaceholderError>(
+							base::strConcat(
+								"Cannot coerce collection element type '",
+								element_sym_type.sourceTypeName(ctx.ctx),
+								"' to iterator type '",
+								iter_type.sourceTypeName(ctx.ctx),
+								"'."
+							),
+							iter_pst_pos
+						);
+					},
+				}
+			);
 			if (element_expr.hasFailed()) return {};
 
 			code::CodeBlock body{};
 
 			// let <user_var> = __collection[__idx];
-			body.statements.emplace_back(makeBox<code::VariableStmt>(
-				ctx.iterator_origin, std::move(element_expr.valueOrPanic()), iter_type, iter_sym
-			));
+			body.statements.emplace_back(
+				makeBox<code::VariableStmt>(
+					ctx.iterator_origin, std::move(element_expr.valueOrPanic()), iter_type, iter_sym
+				)
+			);
 
 			// <body>;
 			auto user_body = process_body(ctx.stmt->getBody());
@@ -276,7 +278,7 @@ namespace compiler::helios::desugaring {
 		// Get the needed symbols.
 		ForGeneratedSymbols symbols = getForGeneratedSymbols(ctx, stmt);
 		tsh::ValueType<>    iter_type
-			= ctx.query<QueryTypeOfSymbol>(symbols.iterator)->valueOrThrow().getValueType();
+		    = ctx.query<QueryTypeOfSymbol>(symbols.iterator)->valueOrThrow().getValueType();
 
 		Box<code::Expr> reusable_inner = [&]() -> Box<code::Expr> {
 			if (for_ctx.collection_is_l_value)
@@ -315,14 +317,16 @@ namespace compiler::helios::desugaring {
 		);
 
 
-		outer.statements.emplace_back(makeBox<code::WhileStmt>(
-			for_ctx.loop_origin,
-			buildCondition(for_ctx, symbols.index, symbols.length),
-			std::move(while_body.value()),
-			control_flow_id,
-			code::ControlFlowKind::For,
-			buildForStep(for_ctx, symbols.index)
-		));
+		outer.statements.emplace_back(
+			makeBox<code::WhileStmt>(
+				for_ctx.loop_origin,
+				buildCondition(for_ctx, symbols.index, symbols.length),
+				std::move(while_body.value()),
+				control_flow_id,
+				code::ControlFlowKind::For,
+				buildForStep(for_ctx, symbols.index)
+			)
+		);
 
 		// Emit it in a block so variable names don't collide if two fors are in the same
 		// function and for the collection scope to be not accessible from outside the for loop.

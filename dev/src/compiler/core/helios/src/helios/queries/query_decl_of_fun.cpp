@@ -91,7 +91,7 @@ namespace compiler::helios {
 					if (!condition_holder.has_value()) query::throwFailed();
 
 					const auto taken
-						= getBoolCTVFromPST(ctx, condition_holder.value().unlock(ctx)->getExpr())
+					    = getBoolCTVFromPST(ctx, condition_holder.value().unlock(ctx)->getExpr())
 					          .valueOrThrow();
 
 					if (taken)
@@ -197,7 +197,7 @@ namespace compiler::helios {
 
 				if (fun_body->getType() == pst::CodeBlockOrStmt::Type::SingleStmt) {
 					auto as_expr
-						= fun_body->getStmt().unlock(ctx).template dynamicCast<pst::ExprStmt>();
+					    = fun_body->getStmt().unlock(ctx).template dynamicCast<pst::ExprStmt>();
 					if (as_expr) {
 						auto expr = ctx.query<QueryHoutOfExpr>(
 										   as_expr.value()->getExpr().unlock(ctx)->getExpr()
@@ -252,7 +252,7 @@ namespace compiler::helios {
 					if (!condition_holder.has_value()) query::throwFailed();
 
 					auto taken
-						= getBoolCTVFromPST(ctx, condition_holder.value().unlock(ctx)->getExpr())
+					    = getBoolCTVFromPST(ctx, condition_holder.value().unlock(ctx)->getExpr())
 					          .valueOrThrow();
 
 					if (taken)
@@ -450,7 +450,7 @@ namespace compiler::helios {
 				if (ret.has_value()) {
 					const auto ret_unlocked = ret.value().unlock(ctx);
 					const auto ret_type_ctv
-						= getTypeCTVFromPST(ctx, ret_unlocked->getExpr()).valueOrThrow();
+					    = getTypeCTVFromPST(ctx, ret_unlocked->getExpr()).valueOrThrow();
 
 					ret_type = ret_type_ctv.get<tsh::ValueType<>>().value();
 
@@ -462,10 +462,12 @@ namespace compiler::helios {
 						query::throwFailed();
 					}
 
-					origin = code::multiplePstOriginOrdered({
-						param_list,
-						ret_unlocked,
-					});
+					origin = code::multiplePstOriginOrdered(
+						{
+							param_list,
+							ret_unlocked,
+						}
+					);
 				}
 				// A global main without an explicit return type is treated as `main -> i64`.
 				else if (global_main_definition) {
@@ -503,8 +505,8 @@ namespace compiler::helios {
 					auto  param_symbol = ctx.query<QuerySymbolFromPST>({ param }).valueOrThrow();
 					auto  param_name   = name(param_symbol);
 					auto& param_type   = ctx.query<QueryTypeOfSymbol>({ param_symbol })
-					                       ->valueOrThrow()
-					                       .getValueType();
+					                         ->valueOrThrow()
+					                         .getValueType();
 
 					auto value = param->getValue();
 					if (value.empty()) {
@@ -513,7 +515,7 @@ namespace compiler::helios {
 						);
 					} else {
 						auto initial_value
-							= getHoutOfExprWithExpectedType(
+						    = getHoutOfExprWithExpectedType(
 								  ctx, value.value().unlock(ctx)->getExpr(), param_type
 							)
 						          .valueOrThrow();
@@ -552,8 +554,8 @@ namespace compiler::helios {
 					ctx,
 					name(original_symbol),
 					{ .count    = params->size(),
-				      .has_self = false,
-				      .position = params->getStablePosition() },
+					  .has_self = false,
+					  .position = params->getStablePosition() },
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
@@ -566,8 +568,8 @@ namespace compiler::helios {
 					ctx,
 					name(original_symbol),
 					{ .count    = params->size(),
-				      .has_self = false,
-				      .position = params->getStablePosition() },
+					  .has_self = false,
+					  .position = params->getStablePosition() },
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
@@ -584,8 +586,8 @@ namespace compiler::helios {
 					ctx,
 					name(original_symbol),
 					{ .count    = params->size(),
-				      .has_self = self.has_value(),
-				      .position = params->getStablePosition() },
+					  .has_self = self.has_value(),
+					  .position = params->getStablePosition() },
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
@@ -646,7 +648,7 @@ namespace compiler::helios {
 			auto       interface   = target_type.getInterface(ctx);
 
 			const std::vector<tsh::InterfaceElement> fields
-				= interface->getFieldsView() | to<std::vector>();
+			    = interface->getFieldsView() | to<std::vector>();
 			const u64 num_fields = fields.size();
 
 			base::StrID ctor_name;
@@ -656,7 +658,7 @@ namespace compiler::helios {
 				break;
 			case tsh::Kind::Tuple:
 				ctor_name
-					= ctx.query<mangler::QueryMangledType>(
+				    = ctx.query<mangler::QueryMangledType>(
 							 tsh::ValueType<>::direct(target_type.as<tsh::TupleAbstractType>())
 					)
 				          ->valueOrThrow();
@@ -667,10 +669,10 @@ namespace compiler::helios {
 
 			// Prepare the necessary symbols (of the constructor and its parameters).
 			const SymID ctor_symbol       = ctx.query<defgen::QueryGeneratedSymbol>({
-					  .name = ctor_name,
-					  .generated_symbol_data
-                = Constructor{ .type = target_type, .kind = Constructor::Kind::Implicit },
-            });
+				.name = ctor_name,
+				.generated_symbol_data
+			    = Constructor{ .type = target_type, .kind = Constructor::Kind::Implicit },
+			});
 			const auto  result_value_type = tsh::ValueType<>::direct(target_type);
 
 			std::vector<code::Parameter> parameters;
@@ -682,7 +684,7 @@ namespace compiler::helios {
 				const SymID argument_symbol = ctx.query<defgen::QueryGeneratedSymbol>({
 					.name                  = base::StrID(name(field.getSymbol())),
 					.generated_symbol_data = Parameter{ .function_symbol = ctor_symbol,
-				                                        .parameter_index = argument_index },
+					                                    .parameter_index = argument_index },
 				});
 
 				base::Optional<BoxOrCRef<code::Expr>> init_expr_coerced_opt = std::nullopt;
@@ -694,16 +696,15 @@ namespace compiler::helios {
 					                                .unlock(ctx)
 					                                .dynamicCast<pst::Field>()
 					                                .value();
-					field_origin          = code::pstOrigin(field_pst_data).generatedFrom();
-					auto init_expr_opt    = field_pst_data->getInit();
-					init_expr_coerced_opt = init_expr_opt.map(
-						[&](pst::AccessLocked<pst::ExprHolder> expr_holder
-					    ) -> BoxOrCRef<code::Expr> {
+					field_origin              = code::pstOrigin(field_pst_data).generatedFrom();
+					auto init_expr_opt        = field_pst_data->getInit();
+					init_expr_coerced_opt     = init_expr_opt.map(
+						[&](pst::AccessLocked<pst::ExprHolder> expr_holder) -> BoxOrCRef<code::Expr> {
 							const auto field_type = field.getType(ctx);
 							auto       expr       = getHoutOfExprWithExpectedType(
-                                            ctx, expr_holder.unlock(ctx)->getExpr(), field_type
-                            )
-						                    .valueOrThrow();
+														ctx, expr_holder.unlock(ctx)->getExpr(), field_type
+							)
+							                            .valueOrThrow();
 							refuseControlFlowLeavingInitializer(ctx, *expr, "a field initializer");
 							return expr;
 						}
@@ -759,8 +760,8 @@ namespace compiler::helios {
 			                              .getValueType()
 			                              .getType()
 			                              .as<tsh::FunctionAbstractType>();
-			const auto return_type = builtin_type.getResultType();
-			auto       parameters  = std::vector<code::Parameter>{};
+			const auto return_type  = builtin_type.getResultType();
+			auto       parameters   = std::vector<code::Parameter>{};
 			for (u32 i = 0; const auto& param_type: builtin_type.getParameterTypes()) {
 				const auto param_symbol = ctx.query<defgen::QueryGeneratedSymbol>({
 					.name=base::StrID(base::strConcat("_", i).c_str()),

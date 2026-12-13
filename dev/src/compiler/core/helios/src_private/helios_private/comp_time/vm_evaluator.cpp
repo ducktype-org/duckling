@@ -90,10 +90,10 @@ namespace compiler::helios {
 				.link_once      = false,
 				.ignore_on_dvm  = false,
 				.ignore_on_llvm = true,
-				.layout         = &ctx.query<tsl::QueryAbstractTypeLayout>(
-                                  ctx.query<tsh::QueryFunctionType>({ .parameter_types = {},
-				                                                              .result_type = value_type })
-                )
+				.layout = &ctx.query<tsl::QueryAbstractTypeLayout>(
+								  ctx.query<tsh::QueryFunctionType>({ .parameter_types = {},
+								                                      .result_type = value_type })
+				)
 				               ->valueOrThrow(),
 				.parameter_layouts  = {},
 				.return_type_layout = layout_ref,
@@ -280,7 +280,7 @@ namespace {
 		query::Context& ctx, CompTimeDVM& comptime_dvm, const CompileTimeValue& ctv
 	) {
 		auto get_vm_value
-			= [&](base::StrID type_name) -> std::expected<Box<vm::IVMValue>, VmEvaluationError> {
+		    = [&](base::StrID type_name) -> std::expected<Box<vm::IVMValue>, VmEvaluationError> {
 			auto vm_value_response = vm::api::getVMValue(*comptime_dvm.getPID(), type_name.str());
 			if (!vm_value_response.has_value())
 				return std::unexpected(VmEvaluationError(
@@ -297,8 +297,8 @@ namespace {
 						using NumT = std::decay_t<decltype(num_val)>;
 
 						// @TODO: #3750 Once CTV will be VMValue based (contain the VMValue and
-					    // compiler::tsh::ValueType) we should perform this conversion based on the
-					    // `ValueType` not C++ type sizes.
+						// compiler::tsh::ValueType) we should perform this conversion based on the
+						// `ValueType` not C++ type sizes.
 						base::StrID dvm_type_name;
 						if constexpr (sizeof(NumT) <= 1)
 							dvm_type_name = base::StrID("i8");
@@ -480,7 +480,7 @@ namespace {
 			return std::unexpected(VmEvaluationError(
 				VmEvaluationError::Kind::ReturnConversionFailed,
 				"Mismatched VM value type for float return. Expected size "
-					+ base::toString(bit_size) + " bits, but got VM type: " + vm_type_name.str()
+			        + base::toString(bit_size) + " bits, but got VM type: " + vm_type_name.str()
 			));
 		}
 
@@ -490,7 +490,7 @@ namespace {
 				return std::unexpected(VmEvaluationError(
 					VmEvaluationError::Kind::ReturnConversionFailed,
 					"Expected byte (bool) VM value but received type: "
-						+ vm_value->getType()->getName().str()
+				        + vm_value->getType()->getName().str()
 				));
 			return CompileTimeValue{ vm_value->readBytes<bool>() };
 		}
@@ -499,7 +499,7 @@ namespace {
 				return std::unexpected(VmEvaluationError(
 					VmEvaluationError::Kind::ReturnConversionFailed,
 					"Expected i8 (char) VM value but received type: "
-						+ vm_value->getType()->getName().str()
+				        + vm_value->getType()->getName().str()
 				));
 			return CompileTimeValue{ vm_value->readBytes<char>() };
 		}
@@ -508,7 +508,7 @@ namespace {
 				return std::unexpected(VmEvaluationError(
 					VmEvaluationError::Kind::ReturnConversionFailed,
 					"Expected opaque pointer VM value but received type: "
-						+ vm_value->getType()->getName().str()
+				        + vm_value->getType()->getName().str()
 				));
 			auto* meta_ptr = vm_value->readBytes<compiler::tsh::ValueType<>*>();
 			return CompileTimeValue{ *meta_ptr };
@@ -595,7 +595,7 @@ namespace {
 		ctx_vm_value->writeBytes(&ctx);
 
 		const bool ctx_set
-			= vm::api::runFunctionAwait(pid, "comptime_set_ctx", { ctx_vm_value.refMut() })
+		    = vm::api::runFunctionAwait(pid, "comptime_set_ctx", { ctx_vm_value.refMut() })
 		          .has_value();
 
 		// Freed before looking at the result, so we free it even when the run failed.

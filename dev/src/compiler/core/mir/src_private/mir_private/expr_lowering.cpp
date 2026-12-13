@@ -150,13 +150,15 @@ namespace compiler::mir {
 			}
 
 			const auto tmp = function.addTmp(expr.expression_type.getValueType(), expr_scope);
-			store_hole.fill(Instruction{ Operation::Assign,
-			                             MIRPlace(tmp),
-			                             { result },
-			                             { flagConstruct(tmp) },
-			                             expr_scope,
-			                             {},
-			                             { expr.getPosition() } });
+			store_hole.fill(
+				Instruction{ Operation::Assign,
+				             MIRPlace(tmp),
+				             { result },
+				             { flagConstruct(tmp) },
+				             expr_scope,
+				             {},
+				             { expr.getPosition() } }
+			);
 			return { lowered.begin, MIRPlace(tmp) };
 		}
 
@@ -202,8 +204,8 @@ namespace compiler::mir {
 				auto  symbol_kind = helios::kind(expr.symbol);
 				CORE_ASSERT(
 					symbol_kind == helios::SymbolKind::Variable
-						|| symbol_kind == helios::SymbolKind::Const
-						|| helios::isStaticField(ctx, expr.symbol),
+				        || symbol_kind == helios::SymbolKind::Const
+				        || helios::isStaticField(ctx, expr.symbol),
 					"IdentifierExpr symbol should be a local variable, a global variable, a "
 					"constant or a static field."
 				);
@@ -216,11 +218,13 @@ namespace compiler::mir {
 				valueOutput(
 					continuation,
 					MIRValue{
-						MIRGlobal({
-							expr.symbol,
-							expr.expression_type.getValueType(),
-							global_kind,
-						}),
+						MIRGlobal(
+							{
+								expr.symbol,
+								expr.expression_type.getValueType(),
+								global_kind,
+							}
+						),
 					}
 				);
 			}
@@ -255,7 +259,7 @@ namespace compiler::mir {
 		void doLazyBinaryEvaluation(const hc::BinaryOperatorExpr& expr) {
 			CORE_ASSERT(
 				expr.operation == hc::BuiltinBinary::BooleanOr
-					or expr.operation == hc::BuiltinBinary::BooleanAnd,
+			        or expr.operation == hc::BuiltinBinary::BooleanAnd,
 				"Invalid call."
 			);
 			bool        is_and       = expr.operation == hc::BuiltinBinary::BooleanAnd;
@@ -286,13 +290,15 @@ namespace compiler::mir {
 			auto rhs_entry     = lowered_right.begin->getID();
 			auto if_true_cont  = is_and ? rhs_entry : continuation->getID();
 			auto if_false_cont = is_and ? continuation->getID() : rhs_entry;
-			lhs_block->setTerminator({
-				Operation::Branch,
-				{},
-				{ MIRPlace(result), if_true_cont, if_false_cont },
-				{},
-				expr_scope,
-			});
+			lhs_block->setTerminator(
+				{
+					Operation::Branch,
+					{},
+					{ MIRPlace(result), if_true_cont, if_false_cont },
+					{},
+					expr_scope,
+				}
+			);
 
 			auto lhs_store_result_hole = lhs_block->addHole();
 			auto lowered_left          = lowerSubExpr(*expr.lhs, lhs_block);
@@ -310,11 +316,11 @@ namespace compiler::mir {
 		void visitBinaryOperatorExpr(const hc::BinaryOperatorExpr& expr) override {
 			IF_BUILD_TYPE_DEV({
 				const bool lhs_trivial
-					= expr.lhs->expression_type.getValueType().isTriviallyDestructible(
+				    = expr.lhs->expression_type.getValueType().isTriviallyDestructible(
 						function.getContext()
 					);
 				const bool rhs_trivial
-					= expr.rhs->expression_type.getValueType().isTriviallyDestructible(
+				    = expr.rhs->expression_type.getValueType().isTriviallyDestructible(
 						function.getContext()
 					);
 
@@ -393,14 +399,15 @@ namespace compiler::mir {
 			);
 		}
 
-		void visitTernaryOperatorExpr(const helios::code::TernaryOperatorExpr& ternary_expr
+		void visitTernaryOperatorExpr(
+			const helios::code::TernaryOperatorExpr& ternary_expr
 		) override {
 			// Get info about the target.
 			const auto result_type     = ternary_expr.expression_type.getValueType();
 			const auto target_location = function.addTmp(result_type, expr_scope);
 
 			auto build_case_block
-				= [this, &target_location](hc::Expr& case_expr, const std::string_view block_name) {
+			    = [this, &target_location](hc::Expr& case_expr, const std::string_view block_name) {
 					  auto block = function.newBlock(block_name);
 					  block->setTerminator(
 						  { Operation::Jump, {}, { continuation->getID() }, {}, expr_scope }
@@ -429,15 +436,19 @@ namespace compiler::mir {
 			auto lowered_condition = lowerSubExpr(*ternary_expr.condition, condition_block);
 
 
-			condition_block->setTerminator({
-				Operation::Branch,
-				{},
-				{ lowered_condition.getResult(function), then_block->getID(), else_block->getID() },
-				{},
-				expr_scope,
-				{},
-				{ ternary_expr.getPosition() },
-			});
+			condition_block->setTerminator(
+				{
+					Operation::Branch,
+					{},
+					{ lowered_condition.getResult(function),
+					  then_block->getID(),
+					  else_block->getID() },
+					{},
+					expr_scope,
+					{},
+					{ ternary_expr.getPosition() },
+				}
+			);
 
 			// Return (always value).
 			valueOutput(lowered_condition.begin, target_location);
@@ -504,7 +515,7 @@ namespace compiler::mir {
 					element_place,
 					store_hole,
 					is_last_store ? std::vector{ flagConstruct(dest) }
-								  : std::vector<OperationFlag>{},
+					              : std::vector<OperationFlag>{},
 					expr_scope,
 					{ position }
 				);
@@ -540,7 +551,7 @@ namespace compiler::mir {
 
 			// Container sizes and indices are signed, so the counter is too.
 			const auto counter_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 			auto counter = function.addTmp(tsh::ValueType<>::direct(counter_type), expr_scope);
 
 			auto counter_constant = [&](usize constant) {
@@ -573,7 +584,7 @@ namespace compiler::mir {
 			auto store_continuation = body_block;
 			if_opt_some(per_element_body, body) {
 				store_continuation
-					= lowerCodeBlock(*body, body_block, function, body_scope, targets).begin;
+				    = lowerCodeBlock(*body, body_block, function, body_scope, targets).begin;
 			}
 
 			auto store_hole   = store_continuation->addHole();
@@ -766,7 +777,7 @@ namespace compiler::mir {
 				"VariantConstructExpr must produce a variant"
 			);
 			const auto alternative_type
-				= result_type.getType().as<tsh::VariantAbstractType>().getMember(
+			    = result_type.getType().as<tsh::VariantAbstractType>().getMember(
 					expr.alternative_index
 				);
 
@@ -779,13 +790,13 @@ namespace compiler::mir {
 				lowered.begin,
 				hole,
 				Instruction{ Operation::VariantConstruct,
-			                 {},
-			                 { payload },
-			                 std::move(flags),
-			                 expr_scope,
-			                 VariantParameters{ .alternative_index = expr.alternative_index,
-			                                    .alternative_type  = alternative_type },
-			                 { expr.getPosition() } },
+				             {},
+				             { payload },
+				             std::move(flags),
+				             expr_scope,
+				             VariantParameters{ .alternative_index = expr.alternative_index,
+				                                .alternative_type  = alternative_type },
+				             { expr.getPosition() } },
 				result_type
 			);
 		}
@@ -833,7 +844,7 @@ namespace compiler::mir {
 				);
 				auto assign_hole = body_end->addHole();
 				auto lowered_result
-					= lowerExpr(*match_case.result, body_end, function, case_scope, targets);
+				    = lowerExpr(*match_case.result, body_end, function, case_scope, targets);
 
 				// The cases are mutually exclusive, so each one initializes the result rather
 				// than overwriting a live value - which is what the construct flag records.
@@ -857,7 +868,7 @@ namespace compiler::mir {
 				// needs no test.
 				bool tests_alternative = match_case.alternative_index.has_value() && !is_last_case;
 				bool binds_to_variable
-					= match_case.binding.has_value() || match_case.shouldBindToTemporary(ctx);
+				    = match_case.binding.has_value() || match_case.shouldBindToTemporary(ctx);
 				bool projects_payload = tests_alternative || binds_to_variable;
 
 				auto test_block = function.newBlock("match.case.test");
@@ -867,16 +878,18 @@ namespace compiler::mir {
 					const auto pointer_type = tsh::ValueType<>::direct(
 						function.getContext().query<tsh::QueryPointerType>(
 							{ .pointee = alternative_type.value(),
-					          .access  = tsh::ViewAccess::ReadWrite }
+							  .access  = tsh::ViewAccess::ReadWrite }
 						)
 					);
 					payload_ptr = function.addTmp(pointer_type, expr_scope);
 
-					pending_projections.emplace_back(PendingProjection{
-						.hole              = test_block->addHole(),
-						.alternative_index = match_case.alternative_index.value(),
-						.payload_ptr       = payload_ptr.value(),
-					});
+					pending_projections.emplace_back(
+						PendingProjection{
+							.hole              = test_block->addHole(),
+							.alternative_index = match_case.alternative_index.value(),
+							.payload_ptr       = payload_ptr.value(),
+						}
+					);
 				}
 
 				if (binds_to_variable) {
@@ -947,7 +960,7 @@ namespace compiler::mir {
 			if (subject_is_direct) {
 				assign_ref_subject = first_entry.value()->addHole();
 				ref_subject_local
-					= function.addTmp(subject_type.toRef(tsh::ViewAccess::ReadWrite), expr_scope);
+				    = function.addTmp(subject_type.toRef(tsh::ViewAccess::ReadWrite), expr_scope);
 			}
 
 			auto       assign_subject = first_entry.value()->addHole();
@@ -984,7 +997,7 @@ namespace compiler::mir {
 			// Its instructions are added after the holes were reserved, so they end
 			// up ahead of them.
 			auto lowered_subject
-				= lowerExpr(*expr.subject, first_entry.value(), function, expr_scope, targets);
+			    = lowerExpr(*expr.subject, first_entry.value(), function, expr_scope, targets);
 
 
 			lowered_subject.storeResultInGivenPlace(
@@ -998,27 +1011,29 @@ namespace compiler::mir {
 			MIRValue subject_val = MIRPlace{ subject_local };
 
 			if (subject_is_direct) {
-				assign_ref_subject->fill({
-					Operation::AddressOf,
-					*ref_subject_local,
-					{ subject_val },
-					{ flagConstruct(*ref_subject_local) },
-					expr_scope,
-				});
+				assign_ref_subject->fill(
+					{
+						Operation::AddressOf,
+						*ref_subject_local,
+						{ subject_val },
+						{ flagConstruct(*ref_subject_local) },
+						expr_scope,
+					}
+				);
 				subject_val = MIRPlace{ *ref_subject_local };
 			}
 
 			for (auto& projection: pending_projections) {
 				const auto  alternative_type = variant_type.getMember(projection.alternative_index);
 				Instruction project_instr{ Operation::VariantTryProject,
-					                       { projection.payload_ptr },
-					                       { subject_val },
-					                       { flagConstruct(projection.payload_ptr) },
-					                       expr_scope,
-					                       VariantParameters{
+				                           { projection.payload_ptr },
+				                           { subject_val },
+				                           { flagConstruct(projection.payload_ptr) },
+				                           expr_scope,
+				                           VariantParameters{
 											   .alternative_index = projection.alternative_index,
 											   .alternative_type  = alternative_type },
-					                       { expr.getPosition() } };
+				                           { expr.getPosition() } };
 				projection.hole.fill(std::move(project_instr));
 			}
 
@@ -1079,7 +1094,7 @@ namespace compiler::mir {
 				auto index_val     = lowered_index.getResult(function);
 
 				auto [base_begin, base_place]
-					= lowerSubExprAsPlace(*expr.base, lowered_index.begin);
+				    = lowerSubExprAsPlace(*expr.base, lowered_index.begin);
 				valueOutput(base_begin, element_place(base_place, index_val));
 				return;
 			}
@@ -1107,8 +1122,10 @@ namespace compiler::mir {
 			auto bounds_check_fail_block = function.newBlock("bounds_check.fail");
 			auto bounds_check_cond_block = function.newBlock("bounds_check.cond");
 			auto entry_block             = function.newBlock("bounds_check.entry");
-			entry_block->setTerminator(Instruction{
-				Operation::Jump, {}, { bounds_check_cond_block->getID() }, {}, expr_scope });
+			entry_block->setTerminator(
+				Instruction{
+					Operation::Jump, {}, { bounds_check_cond_block->getID() }, {}, expr_scope }
+			);
 
 			auto lowered_index = lowerSubExpr(*expr.index, entry_block);
 			auto index_val     = lowered_index.getResult(function);
@@ -1117,10 +1134,10 @@ namespace compiler::mir {
 
 			boundsCheck(
 				{ .condition_block = bounds_check_cond_block,
-			      .fail_block      = bounds_check_fail_block,
-			      .ok_block        = continuation,
-			      .function        = function,
-			      .scope           = expr_scope },
+				  .fail_block      = bounds_check_fail_block,
+				  .ok_block        = continuation,
+				  .function        = function,
+				  .scope           = expr_scope },
 				index_val,
 				array_length(base_place),
 				expr.getPosition()
@@ -1135,7 +1152,7 @@ namespace compiler::mir {
 
 		void visitChainComparisonExpr(const hc::ChainComparisonExpr& chain_expr) override {
 			auto lower_subexpr_with_result
-				= [this](CRef<hc::Expr> expression, BlockBuilderRef next_block) {
+			    = [this](CRef<hc::Expr> expression, BlockBuilderRef next_block) {
 					  auto lowered = lowerSubExpr(*expression, next_block);
 					  return std::pair{ lowered.begin, lowered.getResult(function) };
 				  };
@@ -1144,12 +1161,13 @@ namespace compiler::mir {
 			auto last_comparison_block = function.newBlock("chain_cmp.end");
 
 			// After the last comparison, continue regardless of the result.
-			last_comparison_block->setTerminator(Instruction{
-				Operation::Jump, {}, { continuation->getID() }, {}, expr_scope });
+			last_comparison_block->setTerminator(
+				Instruction{ Operation::Jump, {}, { continuation->getID() }, {}, expr_scope }
+			);
 
 			// The result of evaluating the expression (result of the last evaluated sub-expression).
 			auto boolean_output
-				= function.addTmp(chain_expr.expression_type.getValueType(), expr_scope);
+			    = function.addTmp(chain_expr.expression_type.getValueType(), expr_scope);
 
 			// Now, build the proper comparisons in reverse order.
 			auto  next_block = continuation;
@@ -1162,40 +1180,46 @@ namespace compiler::mir {
 				// if the result is true, and to the continuation if the results is false.
 				auto comparison_block = function.newBlock("chain_cmp");
 				if (next_block->getID() == continuation->getID()) {
-					comparison_block->setTerminator(Instruction{
-						Operation::Jump,
-						{},
-						{ continuation->getID() },
-						{},
-						expr_scope,
-					});
+					comparison_block->setTerminator(
+						Instruction{
+							Operation::Jump,
+							{},
+							{ continuation->getID() },
+							{},
+							expr_scope,
+						}
+					);
 				} else {
-					comparison_block->setTerminator(Instruction{
-						Operation::Branch,
-						{},
-						{ boolean_output, next_block->getID(), continuation->getID() },
-						{},
-						expr_scope,
-					});
+					comparison_block->setTerminator(
+						Instruction{
+							Operation::Branch,
+							{},
+							{ boolean_output, next_block->getID(), continuation->getID() },
+							{},
+							expr_scope,
+						}
+					);
 				}
 				auto comparison_hole = comparison_block->addHole();
 
 				// Now, lower the comparison
 				auto [comp_cont, comp_res]
-					= lower_subexpr_with_result(comp.ref(), comparison_block);
+				    = lower_subexpr_with_result(comp.ref(), comparison_block);
 
 				// Finally, fill in the comparison instruction.
 				// Remember to set construction flag for boolean_output only for the first comparison.
-				comparison_hole.fill(Instruction{
-					Operation::Assign,
-					{ boolean_output },
-					{ comp_res },
-					comps_left == 0 ? std::vector{ flagConstruct(boolean_output) }
-									: std::vector<OperationFlag>{},
-					expr_scope,
-					{},
-					{ comp->getPosition() },
-				});
+				comparison_hole.fill(
+					Instruction{
+						Operation::Assign,
+						{ boolean_output },
+						{ comp_res },
+						comps_left == 0 ? std::vector{ flagConstruct(boolean_output) }
+						                : std::vector<OperationFlag>{},
+						expr_scope,
+						{},
+						{ comp->getPosition() },
+					}
+				);
 				next_block = comp_cont;
 			}
 
@@ -1218,11 +1242,12 @@ namespace compiler::mir {
 			CalleeLowering                    lower_callee
 		) {
 			bool never_returns
-				= expr.expression_type.getValueType().getType().getKind() == tsh::Kind::Void;
+			    = expr.expression_type.getValueType().getType().getKind() == tsh::Kind::Void;
 
 			if (never_returns) {
 				auto call_block = function.newBlock("call.diverging");
-				call_block->setTerminator({ Operation::Unreachable, {}, {}, {}, expr_scope, {}, {} }
+				call_block->setTerminator(
+					{ Operation::Unreachable, {}, {}, {}, expr_scope, {}, {} }
 				);
 				continuation = call_block;
 			}
@@ -1334,12 +1359,12 @@ namespace compiler::mir {
 					lowered.begin,
 					hole,
 					Instruction{ Operation::Assign,
-				                 {},
-				                 { res_move },
-				                 {},
-				                 expr_scope,
-				                 {},
-				                 { expr.getPosition() } },
+					             {},
+					             { res_move },
+					             {},
+					             expr_scope,
+					             {},
+					             { expr.getPosition() } },
 					expr.expression_type.getValueType()
 				);
 			}
@@ -1365,7 +1390,7 @@ namespace compiler::mir {
 					{},
 					expr_scope,
 					CastParameters{ .source_type = expr.source_expr->expression_type.getValueType(),
-			                        .target_type = expr.target_type },
+					                .target_type = expr.target_type },
 					{ expr.getPosition() } },
 				expr.expression_type.getValueType()
 			);
@@ -1495,7 +1520,7 @@ namespace compiler::mir {
 		void visitBlockExpr(const hc::BlockExpr& expr) override {
 			if (expr.tail.empty()) {
 				auto lowered_block
-					= lowerStmt(*expr.block, continuation, function, expr_scope, targets);
+				    = lowerStmt(*expr.block, continuation, function, expr_scope, targets);
 				valueOutput(
 					lowered_block.begin, MIRValue{ MIRConstant{ ctv::CompileTimeValue::UnitCTV() } }
 				);
@@ -1515,7 +1540,7 @@ namespace compiler::mir {
 
 			auto lower_tail = [&] {
 				auto lowered_tail
-					= lowerExpr(*expr.tail.value(), tail_end, function, block_scope, targets);
+				    = lowerExpr(*expr.tail.value(), tail_end, function, block_scope, targets);
 				lowered_tail.storeResultInGivenPlace(
 					MIRPlace(target_location),
 					assign_hole,
@@ -1527,7 +1552,7 @@ namespace compiler::mir {
 			};
 
 			auto lowered_body
-				= lowerCodeBlock(expr.block->body, lower_tail, function, block_scope, targets);
+			    = lowerCodeBlock(expr.block->body, lower_tail, function, block_scope, targets);
 			valueOutput(lowered_body.begin, target_location);
 		}
 
@@ -1557,7 +1582,7 @@ namespace compiler::mir {
 			case tsh::Kind::Tuple: {
 				auto tuple_tmp = function.addTmp(value_type, expr_scope);
 				auto result
-					= function.addTmp(tsh::ValueType<>::direct(tsh::getMetaType()), expr_scope);
+				    = function.addTmp(tsh::ValueType<>::direct(tsh::getMetaType()), expr_scope);
 
 				CORE_ASSERT(
 					value_type.getRefKind() == tsh::ReferenceKind::Direct,
@@ -1604,7 +1629,7 @@ namespace compiler::mir {
 					break;
 				case tsh::Kind::Tuple: {
 					auto nested_result
-						= function.addTmp(tsh::ValueType<>::direct(tsh::getMetaType()), expr_scope);
+					    = function.addTmp(tsh::ValueType<>::direct(tsh::getMetaType()), expr_scope);
 					element_types.emplace_back(nested_result);
 					nested_tuples.emplace_back(field_place, nested_result);
 					break;
@@ -1729,7 +1754,7 @@ namespace compiler::mir {
 				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateManyPtr } };
 			case ManyPtrMut:
 				return { Operation::MetaTypeOperation,
-					     MetaParameters{ MetaKind::CreateManyPtrMut } };
+				         MetaParameters{ MetaKind::CreateManyPtrMut } };
 			case CPtr:
 				return { Operation::MetaTypeOperation, MetaParameters{ MetaKind::CreateCPtr } };
 			case CPtrMut:
@@ -1878,8 +1903,9 @@ namespace compiler::mir {
 		};
 		variant_match(value) {
 			variant_case(MIRValue, val) {
-				hole.fill(Instruction{
-					Operation::Assign, target, { val }, flags, scope, {}, metadata });
+				hole.fill(
+					Instruction{ Operation::Assign, target, { val }, flags, scope, {}, metadata }
+				);
 			}
 			variant_case(MovedValue, moved) {
 				// The target becomes the owner of the value.

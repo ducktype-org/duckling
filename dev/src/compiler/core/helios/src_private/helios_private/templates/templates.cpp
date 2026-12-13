@@ -24,7 +24,7 @@ namespace compiler::helios::templates {
 
 	static_assert(
 		std::remove_reference_t<decltype(*std::declval<TemplateBakePSTLinkedData>()
-	                                          .postponed_data.get())>::is_always_lock_free,
+		                                      .postponed_data.get())>::is_always_lock_free,
 		"postponed_data atomic should be always lock free"
 	);
 
@@ -48,7 +48,7 @@ namespace compiler::helios::templates {
 		auto template_statement = pst_statement.dynamicCast<pst::TemplateStmt>().value();
 
 		auto template_params
-			= template_statement->getTemplateDecl().unlock(ctx)->getParams().unlock(ctx);
+		    = template_statement->getTemplateDecl().unlock(ctx)->getParams().unlock(ctx);
 
 		TemplateDeclarationSignature output;
 
@@ -71,10 +71,12 @@ namespace compiler::helios::templates {
 				return query::Failed();
 			}
 
-			output.parameters.emplace_back(TemplateDeclarationSignature::Parameter{
-				.name = name,
-				.type = type,
-			});
+			output.parameters.emplace_back(
+				TemplateDeclarationSignature::Parameter{
+					.name = name,
+					.type = type,
+				}
+			);
 		}
 
 		return output;
@@ -87,8 +89,7 @@ namespace compiler::helios::templates {
 		Box<pst::PST<pst::TemplateStmt>> baked_template_pst;
 	};
 
-	void TemplateBakePSTLinkedData::PostponedDataDeleter::del(std::atomic<MRef<PostponedData>>* ptr
-	) {
+	void TemplateBakePSTLinkedData::PostponedDataDeleter::del(std::atomic<MRef<PostponedData>>* ptr) {
 		// Here we delete both raw pointer allocated with new and the atomic wrapper around it.
 		auto data_ptr = ptr->load(std::memory_order_acquire);
 		if (data_ptr)
@@ -119,7 +120,7 @@ namespace compiler::helios::templates {
 				);
 
 				auto const_symbol
-					= ctx.query<defgen::QueryGeneratedSymbol>(defgen::KeyFor_QueryGeneratedSymbol{
+				    = ctx.query<defgen::QueryGeneratedSymbol>(defgen::KeyFor_QueryGeneratedSymbol{
 						.name                  = param.name,
 						.generated_symbol_data = defgen::GeneratedConstant{ std::move(ctv), scope },
 					});
@@ -155,11 +156,11 @@ namespace compiler::helios::templates {
 
 
 			hashing::ComponentHash hash_ctx
-				= hashing::ComponentHash(base::StrID(key.queryUnstablePerfectHash().toStringHex()));
+			    = hashing::ComponentHash(base::StrID(key.queryUnstablePerfectHash().toStringHex()));
 
 
 			auto cloned
-				= template_statement->clone().dynamicCast<pst::TemplateStmt>().toOptBox().value();
+			    = template_statement->clone().dynamicCast<pst::TemplateStmt>().toOptBox().value();
 
 			auto baked_pst = pst::TemplateExpansionPST<pst::TemplateStmt>::fromElement(
 				std::move(cloned), std::move(hash_ctx)
@@ -189,7 +190,7 @@ namespace compiler::helios::templates {
 			// is needed for relevant scopes be created). At the same time this scope is needed to
 			// generate the template argument symbols, so we have to do it in two steps.
 			CRef<TemplateBakePSTLinkedData> baked_root_data_pointer
-				= std::any_cast<TemplateBakePSTLinkedData>(
+			    = std::any_cast<TemplateBakePSTLinkedData>(
 					&baked_root->getAdditionalRootData()
 						 .getAs<pst::AdditionalRootData::BakedTemplateParent>()
 						 .template_bake_data
@@ -217,6 +218,7 @@ namespace compiler::helios::templates {
 			// ignoring lines in SharedBox does not work, but ignoring this line works.
 			// NOLINTBEGIN(clang-analyzer-cplusplus.NewDeleteLeaks)
 		}
+
 		// NOLINTEND(clang-analyzer-cplusplus.NewDeleteLeaks)
 
 		QUERY_AUTO_CACHE_CONSTRUCT_BY_LAMBDA([](CRef<PResult> result) -> QResult {
@@ -244,7 +246,7 @@ namespace compiler::helios::templates {
 		if (baked_parent == nullptr) return {};
 
 		const auto& bake_data
-			= std::any_cast<const TemplateBakePSTLinkedData&>(baked_parent->template_bake_data);
+		    = std::any_cast<const TemplateBakePSTLinkedData&>(baked_parent->template_bake_data);
 		const auto postponed = bake_data.postponed_data->load(std::memory_order_acquire);
 		CORE_ASSERT(
 			postponed != nullptr,

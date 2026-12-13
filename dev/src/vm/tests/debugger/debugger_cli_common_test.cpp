@@ -50,9 +50,11 @@ private:
 		}
 
 		{
-			auto values = extractPrimitiveValues(vm::api::ExecutionCompleted{
-				.exit_value = 7,
-			});
+			auto values = extractPrimitiveValues(
+				vm::api::ExecutionCompleted{
+					.exit_value = 7,
+				}
+			);
 			ASSERT_EQUAL_PRINT(1, values.size());
 			ASSERT_EQUAL_PRINT("7", values[0]);
 		}
@@ -88,9 +90,11 @@ private:
 		{
 			ASSERT_EQUAL_PRINT(
 				"New status: ExecutionCompleted (return value = 7)",
-				statusLine(vm::api::ExecutionCompleted{
-					.exit_value = 7,
-				})
+				statusLine(
+					vm::api::ExecutionCompleted{
+						.exit_value = 7,
+					}
+				)
 			);
 		}
 	}
@@ -100,8 +104,10 @@ private:
 
 		ASSERT_EQUAL_PRINT(
 			"Welcome to BeRD - an interactive in-DVM debugger! (now with replxx support!)",
-			withoutControlSequences("\x1b[1mWelcome to \x1b[32mBeRD\x1b[0;1m - an interactive "
-		                            "in-DVM debugger!\x1b[0m (now with replxx support!)")
+			withoutControlSequences(
+				"\x1b[1mWelcome to \x1b[32mBeRD\x1b[0;1m - an interactive "
+				"in-DVM debugger!\x1b[0m (now with replxx support!)"
+			)
 		);
 	}
 };
