@@ -107,9 +107,9 @@ for users that must run on Ubuntu 24.04's glibc (the Linux weekly dev build).
 `setup-build-matrix.py` decides which configurations `tests.yml`'s `build` job runs. It returns a
 matrix spelled out as an `include` list rather than a `build-type` x `compiler` product
 
-* **unapproved PR** -- `DevOpt / clang-23` only: the coverage job.
+* **unapproved PR** -- `DevOpt / clang-coverage` only: the coverage job.
 * **`main`, `dev`, `workflow_dispatch`, an approved PR, or the `Run All Workflows` label** -- four
-  jobs: `DevOpt / clang-23` (the coverage job), `DevOpt / gcc`, `DevOpt / clang` (with the JIT)
+  jobs: `DevOpt / clang-coverage` (the coverage job), `DevOpt / gcc`, `DevOpt / clang` (with the JIT)
   and `DevOpt / clang-23-macos`. Those strings are also the status-check names the `main` ruleset
   requires -- the check name is the JOB name, so renaming a matrix entry means editing the
   ruleset

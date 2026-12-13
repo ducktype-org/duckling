@@ -15,7 +15,6 @@ LINUX_GCC: dict[str, Any] = {
     "name": "gcc",
     "cxx": "g++-14",
     "cc": "gcc-14",
-    "gcov": "gcov-14",
     "linker": "mold",
     "cache-prefix": "gcc-build",
     "platform": "linux",
@@ -30,15 +29,11 @@ LINUX_CLANG: dict[str, Any] = {
     "platform": "linux",
 }
 
-# Single-byte source-based coverage needs a newer clang than the project's LLVM 19.
+# Same compiler as LINUX_CLANG, but its own ccache entries: the coverage flags change every object.
 LINUX_CLANG_COVERAGE: dict[str, Any] = {
-    "name": "clang-23",
-    "cxx": "clang++-23",
-    "cc": "clang-23",
-    "apt-llvm": "23",
-    "linker": "mold",
-    "cache-prefix": "clang23-coverage-build",
-    "platform": "linux",
+    **LINUX_CLANG,
+    "name": "clang-coverage",
+    "cache-prefix": "clang-coverage-build",
 }
 
 MACOS_CLANG: dict[str, Any] = {
@@ -54,8 +49,7 @@ MACOS_CLANG: dict[str, Any] = {
 COVERAGE: dict[str, Any] = {
     "build-type": "DevOpt",
     "compiler": LINUX_CLANG_COVERAGE,
-    "coverage": "llvm",
-    "coverage-opt-level": "1",
+    "coverage": True,
 }
 
 FULL_MATRIX: dict[str, list[Any]] = {

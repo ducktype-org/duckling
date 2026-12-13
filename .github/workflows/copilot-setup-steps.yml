@@ -60,5 +60,4 @@ jobs:
             -b build \
             -s Ninja \
             -t Dev \
-            -x g++-14 -c gcc-14 \
-            --gcov-version gcov-14
+            -x g++-14 -c gcc-14

@@ -142,7 +142,6 @@ jobs:
           cxx: ${{ matrix.compiler.cxx }}
           compiler-name: ${{ matrix.compiler.name }}
           linker: ${{ matrix.compiler.linker }}
-          apt-llvm-version: ${{ matrix.compiler.apt-llvm }}
           coverage-enabled: ${{ env.COVERAGE_ENABLED }}
           build-deployables: ${{ env.BUILD_DEPLOYABLES }}
           dev-dir: ${{ env.WORKSPACE }}
@@ -158,7 +157,6 @@ jobs:
         run: |
           ${{ matrix.compiler.cxx }} --version
           ${{ matrix.compiler.cc }} --version
-          ${{ matrix.compiler.name == 'gcc' && format('{0} --version', matrix.compiler.gcov) || 'echo "No gcov for clang"' }}
 
       # Generate a timestamp and save it to a variable.
       # Timestamp is appended to the key in caching, so each cache has a unique key.
@@ -222,13 +220,7 @@ jobs:
         id: setup-build-flags
         # Env here is used for readability only
         env:
-          flags: >-
-            ${{
-              matrix.coverage == 'gcov' && format('--coverage --gcov-version {0}', matrix.compiler.gcov) ||
-              matrix.coverage == 'llvm' && '--coverage --coverage-backend llvm' ||
-              '--no-coverage'
-            }}
-            ${{ matrix.coverage-opt-level && format('--coverage-opt-level {0}', matrix.coverage-opt-level) || '' }}
+          flags: ${{ env.COVERAGE_ENABLED == 'true' && '--coverage --coverage-opt-level 1' || '--no-coverage' }}
         run: echo flags=${{ env.flags }} >> $GITHUB_OUTPUT
 
         # JIT should be enabled if build type is DevOpt and compiler is clang, otherwise it should be disabled.
@@ -369,15 +361,11 @@ jobs:
         if: ${{ env.COVERAGE_ENABLED == 'true' }}
         working-directory: ${{ env.WORKSPACE }}
         run: |
-          # Remove only .gcda files, so that .gcno files are still present for integration tests
-          find ${{ env.BUILD_DIR }} -name '*.gcda' -type f -delete
           rm -rf ${{ env.BUILD_DIR }}/profraw
 
       - name: Integration Tests
         id: integration-tests
         working-directory: ${{ env.WORKSPACE }}
-        # Coverage-instrumented binaries are much slower, and concurrent duckc
-        # processes serialize on .gcda profile writes.
         run: |
           # One log directory per account.
           log_dir="/tmp/dit-log-$(id -un)"
