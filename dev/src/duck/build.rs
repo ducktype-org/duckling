@@ -52,7 +52,7 @@ struct DuckVersionInfo {
     profile: String,
 }
 
-/// Information which git commit was used to *build* this version of `duck`.
+/// Information about which git commit was used to *build* this version of `duck`.
 struct DuckCommitInfo {
     long_hash: String,
     short_hash: String,

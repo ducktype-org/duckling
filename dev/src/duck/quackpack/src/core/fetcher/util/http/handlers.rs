@@ -38,7 +38,7 @@ impl Collector {
         &self.request_body
     }
 
-    /// Get the underlying request's body.
+    /// Get a mutable reference to the underlying request's body.
     pub fn request_body_mut(&mut self) -> &mut Cursor<Vec<u8>> {
         &mut self.request_body
     }

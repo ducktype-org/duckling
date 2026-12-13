@@ -249,7 +249,7 @@ pub struct PackageScript {
 impl PackageScript {
     /// Create a new [`PackageScript`].
     ///
-    /// # Panic
+    /// # Panics
     /// Panics if `script_path` has no `file_stem`.
     #[track_caller]
     pub fn new(package: Package, script_path: PathBuf) -> QuackResult<Self> {

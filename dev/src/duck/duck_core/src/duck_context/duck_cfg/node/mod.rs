@@ -227,7 +227,7 @@ impl Node {
         }
     }
 
-    /// Try to cast this [`Node`] to an [`str`].
+    /// Try to cast this [`Node`] to a [`str`].
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Self::String(string, _) => Some(string),

@@ -511,7 +511,7 @@ pub fn touch(path: impl AsRef<Path>) -> QuackResult<File> {
     touch_inner(path).with_context(|| format!("failed to touch `{}`", path.display()))
 }
 
-/// Helpr for [`touch`].
+/// Helper for [`touch`].
 fn touch_inner(path: &Path) -> io::Result<File> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;

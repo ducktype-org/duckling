@@ -37,12 +37,12 @@ impl SourceKind {
         matches!(self, SourceKind::Local)
     }
 
-    /// Returns `true` if this [`SourceKind`] is [`SourceKind::Local`].
+    /// Returns `true` if this [`SourceKind`] is [`SourceKind::Git`].
     pub fn is_git(self) -> bool {
         matches!(self, SourceKind::Git(..))
     }
 
-    /// Get [`GitReference`] hold by this [`Source`].
+    /// Get [`GitReference`] held by this [`SourceKind`].
     pub fn maybe_reference(self) -> Option<GitReference> {
         if let SourceKind::Git(reference) = self {
             Some(reference)

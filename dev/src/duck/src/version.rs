@@ -113,7 +113,7 @@ impl Version {
     }
 }
 
-/// Print a signle field of [`Version`].
+/// Print a single field of [`Version`].
 fn print_field(ctx: &DuckContext, field: &str, key: impl Display) -> QuackResult<()> {
     ctx.print(format!("{:<12} {}", format!("{field}:"), key))
 }
