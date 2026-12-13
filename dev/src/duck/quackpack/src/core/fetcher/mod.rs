@@ -341,7 +341,7 @@ impl<'duck> Fetcher<'duck> {
     fn git_client(&self) -> InitializationResult<&(dyn git::GitClient + 'duck)> {
         self.git_client
             .try_init_with(|| {
-                let network_config = self.ctx.duck_cfg().network()?;
+                let network_config = self.ctx.network()?;
                 let client: Box<dyn git::GitClient + 'duck> =
                     if network_config.use_git_cli == Some(true) {
                         debug!("using git cli backend");

@@ -17,6 +17,8 @@ use self::node::de::CfgDeserializer;
 use self::node::dotted_key::DottedKey;
 use super::aliases::{Alias, Aliases};
 use super::duck_home::DuckHome;
+use crate::duck_context::Env;
+use crate::duck_context::de::env::CfgEnvDeserializer;
 use crate::schemas::config::{BuildConfig, NetworkConfig, SecurityConfig, StorageConfig};
 use crate::util::interning::InternedUrl;
 use crate::util::once_ext::OnceExt;
@@ -83,34 +85,41 @@ impl DuckCfg {
         T::deserialize(CfgDeserializer::new(self, key)).map_err(Into::into)
     }
 
+    pub fn deserialize_env<'de, T>(&'de self, key: DottedKey, env: &'de Env) -> QuackResult<T>
+    where
+        T: Deserialize<'de>,
+    {
+        T::deserialize(CfgEnvDeserializer::new(self, env, key)).map_err(Into::into)
+    }
+
     /// Get the `security:` configuration table.
-    pub fn security(&self) -> QuackResult<&SecurityConfig> {
+    pub fn security(&self, env: &Env) -> QuackResult<&SecurityConfig> {
         self.security
-            .try_init_with(|| self.deserialize(DottedKey::split("security")))
+            .try_init_with(|| self.deserialize_env(DottedKey::split("security"), env))
     }
 
     /// Get the `network:` configuration table.
-    pub fn network(&self) -> QuackResult<&NetworkConfig> {
+    pub fn network(&self, env: &Env) -> QuackResult<&NetworkConfig> {
         self.network
-            .try_init_with(|| self.deserialize(DottedKey::split("network")))
+            .try_init_with(|| self.deserialize_env(DottedKey::split("network"), env))
     }
 
     /// Get the `storage:` configuration table.
-    pub fn storage(&self) -> QuackResult<&StorageConfig> {
+    pub fn storage(&self, env: &Env) -> QuackResult<&StorageConfig> {
         self.storage
-            .try_init_with(|| self.deserialize(DottedKey::split("storage")))
+            .try_init_with(|| self.deserialize_env(DottedKey::split("storage"), env))
     }
 
     /// Get the `build:` configuration table.
-    pub fn build(&self) -> QuackResult<&BuildConfig> {
+    pub fn build(&self, env: &Env) -> QuackResult<&BuildConfig> {
         self.build
-            .try_init_with(|| self.deserialize(DottedKey::split("build")))
+            .try_init_with(|| self.deserialize_env(DottedKey::split("build"), env))
     }
 
     /// Whether we should autofix unknown subcommands.
-    pub fn fixes_enabled(&self) -> QuackResult<bool> {
+    pub fn fixes_enabled(&self, env: &Env) -> QuackResult<bool> {
         Ok(self
-            .security()?
+            .security(env)?
             .typos
             .as_ref()
             .and_then(|typos| typos.enabled)
@@ -118,9 +127,9 @@ impl DuckCfg {
     }
 
     /// Maximal distance for autofixing unknown subcommands.
-    pub fn max_fix_dist(&self) -> QuackResult<u64> {
+    pub fn max_fix_dist(&self, env: &Env) -> QuackResult<u64> {
         Ok(self
-            .security()?
+            .security(env)?
             .typos
             .as_ref()
             .and_then(|typos| typos.max_distance)
@@ -128,32 +137,32 @@ impl DuckCfg {
     }
 
     /// Get all known aliases.
-    pub fn aliases(&self) -> QuackResult<Aliases> {
-        self.deserialize(DottedKey::split("aliases"))
+    pub fn aliases(&self, env: &Env) -> QuackResult<Aliases> {
+        self.deserialize_env(DottedKey::split("aliases"), env)
     }
 
     /// Get an alias for the given `key`.
-    pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
+    pub fn alias_for(&self, key: &str, env: &Env) -> QuackResult<Option<Alias>> {
         if key.is_empty() {
             // No alias has an empty name.
             return Ok(None);
         }
-        self.deserialize(DottedKey::from_parts(["aliases", key]))
+        self.deserialize_env(DottedKey::from_parts(["aliases", key]), env)
             .with_context(|| format!("failed to get the alias expansion of `{key}`"))
     }
 
     /// Get the lifetime of temporary storage venvs.
-    pub fn storage_tmp_lifetime(&self) -> QuackResult<Duration> {
+    pub fn storage_tmp_lifetime(&self, env: &Env) -> QuackResult<Duration> {
         Ok(self
-            .storage()?
+            .storage(env)?
             .temporary_lifetime
             .map(|duration| duration.0)
             .unwrap_or(DEFAULT_STORAGE_LIFETIME))
     }
 
     /// Get the default registry url.
-    pub fn registry_url(&self) -> QuackResult<InternedUrl> {
-        let url = self.network()?.default_registry_url;
+    pub fn registry_url(&self, env: &Env) -> QuackResult<InternedUrl> {
+        let url = self.network(env)?.default_registry_url;
         let url = url.unwrap_or_else(|| *DEFAULT_REGISTRY_URL);
         Ok(url)
     }

@@ -81,6 +81,7 @@ use super::dotted_key::DottedKey;
 use super::{Node, Source};
 use crate::duck_context::duck_cfg::DuckCfg;
 
+pub mod env;
 pub mod error;
 mod node;
 
@@ -494,6 +495,7 @@ impl Source {
         match self {
             Self::Builtin => ("builtin".into(), "".into()),
             Self::Path(path_buf) => ("path".into(), path_buf.to_string_lossy().into_owned()),
+            Self::Env(env) => ("environmental variable".into(), env.to_owned()),
         }
     }
 

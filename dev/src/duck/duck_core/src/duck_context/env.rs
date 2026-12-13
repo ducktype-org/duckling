@@ -93,10 +93,24 @@ impl Env {
         }
     }
 
+    pub fn get_i64(&self, key: impl AsRef<str>) -> Option<i64> {
+        let val = self.get(key)?;
+        val.parse::<i64>().ok()
+    }
+
+    pub fn get_bool(&self, key: impl AsRef<str>) -> Option<bool> {
+        let val = self.get(key)?;
+        val.parse::<bool>().ok()
+    }
+
     fn get_normalised(&self, key: &str) -> Option<&str> {
         let k = key.to_uppercase();
         let env_key = self.normalised_keys.get(&k)?;
         self.env.get(env_key).map(String::as_ref)
+    }
+
+    pub fn all_with_prefix(&self, prefix: &str) -> impl Iterator<Item = &String> {
+        self.env.keys().filter(move |key| key.contains(prefix))
     }
 
     /// Check, whether this [`Env`] has key `key`.
