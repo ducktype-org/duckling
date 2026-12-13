@@ -76,19 +76,17 @@ use crate::{DuckContext, QuackError, QuackResult, QuackResultContext};
 #[derive(Debug)]
 pub enum CorruptedVenvReason {
     MissingNewLine,
-    InvalidChecksum { expected: String, actual: String },
-    Other,
+    InvalidChecksum { calculated: String, got: String },
 }
 
 impl fmt::Display for CorruptedVenvReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::MissingNewLine => write!(f, "is missing a newline"),
-            Self::InvalidChecksum { expected, actual } => write!(
+            Self::MissingNewLine => write!(f, "newline is missing"),
+            Self::InvalidChecksum { calculated, got } => write!(
                 f,
-                "checksums don't match: expected: {expected}, actual: {actual}"
+                "checksums don't match; calculated: `{calculated}`, got: `{got}`"
             ),
-            Self::Other => write!(f, "unknown reason"),
         }
     }
 }
@@ -96,17 +94,25 @@ impl fmt::Display for CorruptedVenvReason {
 #[derive(Debug)]
 pub struct CorruptedVenvError {
     pub path: PathBuf,
-    pub reason: CorruptedVenvReason,
+    pub reason: Option<CorruptedVenvReason>,
 }
 
 impl fmt::Display for CorruptedVenvError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "venv metadata located at `{}` is malformed, because: {}",
-            self.path.display(),
-            self.reason
-        )
+        if let Some(ref reason) = self.reason {
+            write!(
+                f,
+                "venv metadata located at `{}` is malformed because {}",
+                self.path.display(),
+                reason,
+            )
+        } else {
+            write!(
+                f,
+                "venv metadata located at `{}` is malformed",
+                self.path.display(),
+            )
+        }
     }
 }
 
@@ -149,7 +155,7 @@ impl VenvData {
         let content = read_from_path_to_string(path)?;
         let Some((data, found_checksum)) = content.rsplit_once("\n") else {
             return Err(CorruptedVenvError {
-                reason: CorruptedVenvReason::MissingNewLine,
+                reason: Some(CorruptedVenvReason::MissingNewLine),
                 path: path.to_path_buf(),
             }
             .into());
@@ -157,10 +163,10 @@ impl VenvData {
         let expected_checksum = hash::sha256_string(data);
         if expected_checksum != found_checksum {
             return Err(CorruptedVenvError {
-                reason: CorruptedVenvReason::InvalidChecksum {
-                    actual: found_checksum.to_string(),
-                    expected: expected_checksum,
-                },
+                reason: Some(CorruptedVenvReason::InvalidChecksum {
+                    got: found_checksum.to_string(),
+                    calculated: expected_checksum,
+                }),
                 path: path.to_path_buf(),
             }
             .into());
@@ -168,7 +174,7 @@ impl VenvData {
         serde_json::from_str(data).map_err(|e| {
             let mut err = QuackError::from(e);
             err.context(CorruptedVenvError {
-                reason: CorruptedVenvReason::Other,
+                reason: None,
                 path: path.to_path_buf(),
             });
             err
