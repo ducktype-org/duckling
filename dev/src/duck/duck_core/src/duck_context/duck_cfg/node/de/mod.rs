@@ -67,6 +67,7 @@
 //! like slices (though with different elements). Due to [`serde`]'s choices, we also have to
 //! implement [`TupleSeqAccess`].
 
+use std::borrow::Cow;
 use std::fmt;
 use std::marker::PhantomData;
 use std::path::PathBuf;
@@ -184,7 +185,7 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
     {
         if name == SOURCED_NAME && fields == SOURCED_FIELDS {
             let source = self.node()?.source();
-            visitor.visit_map(SourcedMapAccess::new(self, source))
+            visitor.visit_map(SourcedMapAccess::new(self, Cow::Borrowed(source)))
         } else {
             self.deserialize_map(visitor)
         }
@@ -348,13 +349,13 @@ enum SourcedMapAccessState {
 /// [`node::NodeDeserializer`]'s).
 struct SourcedMapAccess<'a, D> {
     value: Option<D>,
-    source: &'a Source,
+    source: Cow<'a, Source>,
     state: SourcedMapAccessState,
 }
 
 impl<'a, D> SourcedMapAccess<'a, D> {
     /// Create a new [`SourcedMapAccess`].
-    fn new(value: D, source: &'a Source) -> Self {
+    fn new(value: D, source: Cow<'a, Source>) -> Self {
         Self {
             value: Some(value),
             source,
@@ -495,7 +496,7 @@ impl Source {
         match self {
             Self::Builtin => ("builtin".into(), "".into()),
             Self::Path(path_buf) => ("path".into(), path_buf.to_string_lossy().into_owned()),
-            Self::Env(env) => ("environmental variable".into(), env.to_owned()),
+            Self::Env(name) => ("env".into(), name.clone()),
         }
     }
 
@@ -505,6 +506,7 @@ impl Source {
         match helper.0.as_str() {
             "builtin" => Self::Builtin,
             "path" => Self::Path(PathBuf::from(helper.1)),
+            "env" => Self::Env(helper.1),
             _ => panic!("invalid type `{}` for `Source::deserialize`", helper.0),
         }
     }

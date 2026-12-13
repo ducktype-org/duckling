@@ -85,6 +85,8 @@ impl DuckCfg {
         T::deserialize(CfgDeserializer::new(self, key)).map_err(Into::into)
     }
 
+    /// Deserialize the value under `key`, reading the keys missing from the configuration files
+    /// from the `DUCK_*` variables of `env`.
     pub fn deserialize_env<'de, T>(&'de self, key: DottedKey, env: &'de Env) -> QuackResult<T>
     where
         T: Deserialize<'de>,
@@ -136,18 +138,18 @@ impl DuckCfg {
             .unwrap_or(DEFAULT_MAXIMAL_AUTOFIX_DISTANCE))
     }
 
-    /// Get all known aliases.
-    pub fn aliases(&self, env: &Env) -> QuackResult<Aliases> {
-        self.deserialize_env(DottedKey::split("aliases"), env)
+    /// Get all known aliases. They are read from the configuration files only.
+    pub fn aliases(&self) -> QuackResult<Aliases> {
+        self.deserialize(DottedKey::split("aliases"))
     }
 
-    /// Get an alias for the given `key`.
-    pub fn alias_for(&self, key: &str, env: &Env) -> QuackResult<Option<Alias>> {
+    /// Get an alias for the given `key`. It's read from the configuration files only.
+    pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
         if key.is_empty() {
             // No alias has an empty name.
             return Ok(None);
         }
-        self.deserialize_env(DottedKey::from_parts(["aliases", key]), env)
+        self.deserialize(DottedKey::from_parts(["aliases", key]))
             .with_context(|| format!("failed to get the alias expansion of `{key}`"))
     }
 

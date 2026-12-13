@@ -32,7 +32,7 @@ pub enum Source {
     Builtin,
     /// We've loaded this value from the given path.
     Path(PathBuf),
-    /// We've loaded this value from the given environmental variable.
+    /// We've loaded this value from the environment variable with the given name.
     Env(String),
 }
 
@@ -41,7 +41,7 @@ impl fmt::Display for Source {
         match self {
             Self::Builtin => write!(f, "builtin configuration"),
             Self::Path(path_buf) => write!(f, "`{}`", path_buf.display()),
-            Self::Env(env) => write!(f, "`{env}`"),
+            Self::Env(name) => write!(f, "environment variable `{name}`"),
         }
     }
 }

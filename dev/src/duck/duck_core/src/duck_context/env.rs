@@ -5,6 +5,7 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 //! Cross-platform environment variables snapshot.
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fmt;
@@ -93,24 +94,30 @@ impl Env {
         }
     }
 
-    pub fn get_i64(&self, key: impl AsRef<str>) -> Option<i64> {
-        let val = self.get(key)?;
-        val.parse::<i64>().ok()
-    }
-
-    pub fn get_bool(&self, key: impl AsRef<str>) -> Option<bool> {
-        let val = self.get(key)?;
-        val.parse::<bool>().ok()
-    }
-
     fn get_normalised(&self, key: &str) -> Option<&str> {
         let k = key.to_uppercase();
         let env_key = self.normalised_keys.get(&k)?;
         self.env.get(env_key).map(String::as_ref)
     }
 
-    pub fn all_with_prefix(&self, prefix: &str) -> impl Iterator<Item = &String> {
-        self.env.keys().filter(move |key| key.contains(prefix))
+    /// Get the names of all environmental variables starting with `prefix`.
+    ///
+    /// On Windows the names are compared case-insensitively, and they are yielded in upper case.
+    pub fn all_with_prefix<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a str> {
+        let names = if cfg!(windows) {
+            &self.normalised_keys
+        } else {
+            &self.env
+        };
+        let prefix = if cfg!(windows) {
+            Cow::Owned(prefix.to_uppercase())
+        } else {
+            Cow::Borrowed(prefix)
+        };
+        names
+            .keys()
+            .map(String::as_str)
+            .filter(move |name| name.starts_with(prefix.as_ref()))
     }
 
     /// Check, whether this [`Env`] has key `key`.
@@ -180,5 +187,16 @@ mod test {
             assert!(!env.has("aLA"));
             assert_eq!(env.get("aLA"), None);
         }
+    }
+
+    #[test]
+    fn all_with_prefix_matches_only_the_start() {
+        let env = Env::from([
+            (OsString::from("DUCK_A_X"), OsString::from("1")),
+            (OsString::from("MY_DUCK_A_Y"), OsString::from("2")),
+            (OsString::from("DUCK_B"), OsString::from("3")),
+        ]);
+        let names: Vec<_> = env.all_with_prefix("DUCK_A_").collect();
+        assert_eq!(names, ["DUCK_A_X"]);
     }
 }

@@ -1,16 +1,42 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
+//! # Deserialization of [`DuckCfg`] with a fallback to `DUCK_*` environment variables.
+//!
+//! [`CfgEnvDeserializer`] works like [`CfgDeserializer`], but a key which is missing from the
+//! configuration files is read from the environment variable named by
+//! [`DottedKey::as_env_key`]: `security.typos.max-distance` is read from
+//! `DUCK_SECURITY_TYPOS_MAX_DISTANCE`. A key present in a file always wins.
+//!
+//! Keys are never made up from the names of the variables: `_` both separates the parts of a key
+//! and replaces `-`, so a name cannot be split back into a key. Instead, a struct yields the keys
+//! of its table found in the files, then each of its fields which is missing from the files, but
+//! whose variable is set, or is the prefix of a set variable (a nested table, e.g.
+//! `DUCK_SECURITY_TYPOS_` for `security.typos`).
+//!
+//! Maps (e.g. `aliases`) are read from the files only, as their keys are not known up front.
+//!
+//! A variable holds a string. It's parsed when a boolean or an integer is expected.
+//!
+//! [`CfgDeserializer`]: super::CfgDeserializer
+
 use std::borrow::Cow;
 
 use serde::de::value::StrDeserializer;
-use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
+use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, Unexpected, Visitor};
 use serde::{Deserializer, forward_to_deserialize_any};
 
 use crate::duck_context::de::error::DeserializerError;
 use crate::duck_context::de::{NodeSeqAccess, SOURCED_FIELDS, SOURCED_NAME, SourcedMapAccess};
 use crate::duck_context::dotted_key::DottedKey;
-use crate::duck_context::{DuckCfg, Env, Node};
+use crate::duck_context::{DuckCfg, Env, Node, Source};
 
 #[derive(Debug)]
-/// A deserializer of the value under a [`DottedKey`] of a [`DuckCfg`].
+/// A deserializer of the value under a [`DottedKey`] of a [`DuckCfg`], which falls back to the
+/// `DUCK_*` environment variables for the keys missing from the configuration files.
 ///
 /// See [the module level documentation](self) for more information.
 pub struct CfgEnvDeserializer<'a> {
@@ -20,7 +46,7 @@ pub struct CfgEnvDeserializer<'a> {
 }
 
 impl<'a> CfgEnvDeserializer<'a> {
-    /// Create a new [`CfgDeserializer`] for the value under `key`.
+    /// Create a new [`CfgEnvDeserializer`] for the value under `key`.
     pub fn new(cfg: &'a DuckCfg, env: &'a Env, key: DottedKey) -> Self {
         Self { cfg, env, key }
     }
@@ -30,20 +56,70 @@ impl<'a> CfgEnvDeserializer<'a> {
         self.cfg.inner.get(&self.key)
     }
 
-    /// Get the [`Node`] under our key, or a "missing key" error.
-    fn node(&self) -> Result<&'a Node, DeserializerError> {
-        self.maybe_node()?
-            .ok_or_else(|| DeserializerError::missing(self.key.clone()))
+    /// Get the name and the value of the environment variable of our key, if it's set.
+    fn env_var(&self) -> Option<(String, &'a str)> {
+        let name = self.key.as_env_key();
+        let value = self.env.get(&name)?;
+        Some((name, value))
     }
 
-    /// Get a [`CfgDeserializer`] for the value under `<our key>.<part>`.
+    /// Whether some environment variable sets our key, or a key nested in it.
+    fn is_in_env(&self) -> bool {
+        self.env_var().is_some()
+            || self
+                .env
+                .all_with_prefix(&self.key.as_env_key_prefix())
+                .next()
+                .is_some()
+    }
+
+    /// Whether some environment variable sets the `field` of our table, or a key nested in it.
+    ///
+    /// A variable of a sibling field with a longer name (`…_MAX_DISTANCE` of the field
+    /// `max-distance`, next to a field `max`) does not belong to the `field`.
+    fn is_field_in_env(&self, field: &str, fields: &[&str]) -> bool {
+        let name = self.key.clone().child(field).as_env_key();
+        if self.env.get(&name).is_some() {
+            return true;
+        }
+        let prefix = format!("{name}_");
+        let longer_siblings: Vec<String> = fields
+            .iter()
+            .map(|sibling| self.key.clone().child(*sibling).as_env_key())
+            .filter(|sibling| sibling.starts_with(&prefix))
+            .collect();
+        let belongs_to = |var: &str, owner: &str| {
+            var.strip_prefix(owner)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
+        };
+        self.env.all_with_prefix(&prefix).any(|var| {
+            !longer_siblings
+                .iter()
+                .any(|sibling| belongs_to(var, sibling))
+        })
+    }
+
+    /// Get the [`Node`] under our key, the environment variable of our key, or a "missing key"
+    /// error.
+    fn value(&self) -> Result<Value<'a>, DeserializerError> {
+        if let Some(node) = self.maybe_node()? {
+            return Ok(Value::Node(node));
+        }
+        match self.env_var() {
+            Some((name, value)) => Ok(Value::Env(name, value)),
+            None => Err(DeserializerError::missing(self.key.clone())),
+        }
+    }
+
+    /// Get a [`CfgEnvDeserializer`] for the value under `<our key>.<part>`.
     fn child(&self, part: &str) -> Self {
         Self::new(self.cfg, self.env, self.key.clone().child(part))
     }
 
-    /// Attach our key and the [`Source`] of `node` (if any) to `err`, unless it already has them.
-    fn locate(self, err: DeserializerError, node: Option<&Node>) -> DeserializerError {
-        err.at(self.key, node.map(|node| node.source().clone()))
+    /// Attach our key and the `source` of our value (if any) to `err`, unless it already has
+    /// them.
+    fn locate(self, err: DeserializerError, source: Option<Source>) -> DeserializerError {
+        err.at(self.key, source)
     }
 
     /// An "invalid type" error for `node`, which is under our key.
@@ -52,35 +128,67 @@ impl<'a> CfgEnvDeserializer<'a> {
             .with_key(self.key)
     }
 
-    fn not_found(self) -> DeserializerError {
-        DeserializerError::missing(self.key)
+    /// An "invalid type" error for the `value` of the environment variable `name` of our key.
+    fn invalid_env_type(
+        self,
+        name: String,
+        value: &str,
+        exp: &dyn de::Expected,
+    ) -> DeserializerError {
+        DeserializerError::invalid_type(Unexpected::Str(value), exp, Source::Env(name))
+            .with_key(self.key)
     }
 }
 
-/// Forward a simple deserialize method to a cast on the [`Node`] under the key.
-macro_rules! forward_to_node_env {
-    ($($serde:ident $visit_node:ident $visit_env:ident $cast:ident $expected:literal)*) => {
+/// Where the value under a key comes from.
+enum Value<'a> {
+    /// A configuration file.
+    Node(&'a Node),
+    /// The environment variable with the given name and value.
+    Env(String, &'a str),
+}
+
+/// Parse the value of an environment variable as a boolean.
+fn parse_bool(value: &str) -> Option<bool> {
+    value.parse().ok()
+}
+
+/// Parse the value of an environment variable as an integer.
+fn parse_i64(value: &str) -> Option<i64> {
+    value.parse().ok()
+}
+
+/// Take the value of an environment variable as a string.
+fn parse_str(value: &str) -> Option<&str> {
+    Some(value)
+}
+
+/// Forward a simple deserialize method to a cast on the [`Node`] under the key, or to a parse of
+/// the environment variable of the key.
+macro_rules! forward_to_node_or_env {
+    ($($serde:ident $visit:ident $cast:ident $parse:ident $expected:literal)*) => {
         $(
             fn $serde<V>(self, visitor: V) -> Result<V::Value, Self::Error>
             where
                 V: Visitor<'de>,
             {
-                let node = self.maybe_node()?;
-                let value = match node {
-                    Some(node) => {
-                        let Some(node) = node.$cast() else {
-                            return Err(self.invalid_type(node, &$expected))
+                match self.value()? {
+                    Value::Node(node) => {
+                        let Some(value) = node.$cast() else {
+                            return Err(self.invalid_type(node, &$expected));
                         };
-                        node
-                    },
-                    None => {
-                        let Some(env) = self.env.$visit_env(self.key.as_env_key()) else {
-                            return Err(self.not_found())
-                        };
-                        env
+                        let source = node.source().clone();
+                        visitor.$visit(value).map_err(|err| self.locate(err, Some(source)))
                     }
-                };
-                visitor.$visit_node(value)//.map_err(|err| self.locate(err, Some(node)))
+                    Value::Env(name, value) => {
+                        let Some(parsed) = $parse(value) else {
+                            return Err(self.invalid_env_type(name, value, &$expected));
+                        };
+                        visitor
+                            .$visit(parsed)
+                            .map_err(|err| self.locate(err, Some(Source::Env(name))))
+                    }
+                }
             }
         )*
     };
@@ -93,18 +201,24 @@ impl<'de> Deserializer<'de> for CfgEnvDeserializer<'de> {
     where
         V: Visitor<'de>,
     {
-        let node = self.node()?;
+        let node = match self.value()? {
+            Value::Node(node) => node,
+            Value::Env(name, value) => {
+                return visitor
+                    .visit_borrowed_str(value)
+                    .map_err(|err| self.locate(err, Some(Source::Env(name))));
+            }
+        };
         match node {
             Node::Integer(i64, _) => visitor.visit_i64(*i64),
             Node::Boolean(bool, _) => visitor.visit_bool(*bool),
             Node::String(str, _) => visitor.visit_str(str),
             Node::Seq(seq, _) => visitor.visit_seq(NodeSeqAccess::new(seq)),
-            Node::Map(map, _) => visitor.visit_map(CfgEnvMapAccess::new(
-                &self,
-                map.keys().map(Cow::Borrowed),
-            )),
+            Node::Map(map, _) => {
+                visitor.visit_map(CfgEnvMapAccess::new(&self, map.keys().map(String::as_str)))
+            }
         }
-        .map_err(|err| self.locate(err, Some(node)))
+        .map_err(|err| self.locate(err, Some(node.source().clone())))
     }
 
     fn deserialize_struct<V>(
@@ -117,11 +231,32 @@ impl<'de> Deserializer<'de> for CfgEnvDeserializer<'de> {
         V: Visitor<'de>,
     {
         if name == SOURCED_NAME && fields == SOURCED_FIELDS {
-            let source = self.node()?.source();
-            visitor.visit_map(SourcedMapAccess::new(self, source))
-        } else {
-            self.deserialize_map(visitor)
+            let source = match self.value()? {
+                Value::Node(node) => Cow::Borrowed(node.source()),
+                Value::Env(name, _) => Cow::Owned(Source::Env(name)),
+            };
+            return visitor.visit_map(SourcedMapAccess::new(self, source));
         }
+
+        let node = self.maybe_node()?;
+        let file_map = match node {
+            Some(Node::Map(map, _)) => Some(map),
+            Some(node) => return Err(self.invalid_type(node, &"a table")),
+            // An absent table is an empty table, unless a variable sets it to a scalar.
+            None => match self.env_var() {
+                Some((name, value)) => return Err(self.invalid_env_type(name, value, &"a table")),
+                None => None,
+            },
+        };
+        let file_keys = file_map.into_iter().flatten().map(|(key, _)| key.as_str());
+        let env_keys = fields.iter().copied().filter(|field| {
+            !file_map.is_some_and(|map| map.contains_key(*field))
+                && self.is_field_in_env(field, fields)
+        });
+        let source = node.map(|node| node.source().clone());
+        visitor
+            .visit_map(CfgEnvMapAccess::new(&self, file_keys.chain(env_keys)))
+            .map_err(|err| self.locate(err, source))
     }
 
     fn deserialize_map<V>(self, visitor: V) -> Result<V::Value, Self::Error>
@@ -135,42 +270,35 @@ impl<'de> Deserializer<'de> for CfgEnvDeserializer<'de> {
             Some(Node::Map(map, _)) => Some(map.keys()),
             Some(node) => return Err(self.invalid_type(node, &"a table")),
         };
-        let env_prefix = self.key.as_env_key_prefix();
-        let env_keys = self.env.all_with_prefix(&env_prefix).map(|env| {
-            let suffix = env.strip_prefix(&env_prefix).unwrap_or(env);
-            Cow::Owned(suffix.replace("_", "-").to_lowercase())
-        });
-        let all_keys = keys
-            .into_iter()
-            .flatten()
-            .map(Cow::Borrowed)
-            .chain(env_keys);
+        let keys = keys.into_iter().flatten().map(String::as_str);
+        let source = node.map(|node| node.source().clone());
         visitor
-            .visit_map(CfgEnvMapAccess::new(&self, all_keys))
-            .map_err(|err| self.locate(err, node))
+            .visit_map(CfgEnvMapAccess::new(&self, keys))
+            .map_err(|err| self.locate(err, source))
     }
 
     fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Self::Error>
     where
         V: Visitor<'de>,
     {
-        match self.maybe_node()? {
-            Some(_) => visitor.visit_some(self),
-            None => visitor.visit_none(),
+        if self.maybe_node()?.is_some() || self.is_in_env() {
+            visitor.visit_some(self)
+        } else {
+            visitor.visit_none()
         }
     }
 
-    forward_to_node_env! {
-        deserialize_bool visit_bool get_bool as_bool "a boolean"
-        deserialize_i8 visit_i64 get_i64 as_i64 "an integer"
-        deserialize_i16 visit_i64 get_i64 as_i64 "an integer"
-        deserialize_i32 visit_i64 get_i64 as_i64 "an integer"
-        deserialize_i64 visit_i64 get_i64 as_i64 "an integer"
-        deserialize_u8 visit_i64 get_i64 as_i64 "an integer"
-        deserialize_u16 visit_i64 get_i64 as_i64 "an integer"
-        deserialize_u32 visit_i64 get_i64 as_i64 "an integer"
-        deserialize_u64 visit_i64 get_i64 as_i64 "an integer"
-        deserialize_str visit_borrowed_str get as_str "a string"
+    forward_to_node_or_env! {
+        deserialize_bool visit_bool as_bool parse_bool "a boolean"
+        deserialize_i8 visit_i64 as_i64 parse_i64 "an integer"
+        deserialize_i16 visit_i64 as_i64 parse_i64 "an integer"
+        deserialize_i32 visit_i64 as_i64 parse_i64 "an integer"
+        deserialize_i64 visit_i64 as_i64 parse_i64 "an integer"
+        deserialize_u8 visit_i64 as_i64 parse_i64 "an integer"
+        deserialize_u16 visit_i64 as_i64 parse_i64 "an integer"
+        deserialize_u32 visit_i64 as_i64 parse_i64 "an integer"
+        deserialize_u64 visit_i64 as_i64 parse_i64 "an integer"
+        deserialize_str visit_borrowed_str as_str parse_str "a string"
     }
 
     fn deserialize_newtype_struct<V>(
@@ -196,16 +324,23 @@ impl<'de> Deserializer<'de> for CfgEnvDeserializer<'de> {
     {
         let _ = name;
         let _ = variants;
-        let node = self.node()?;
+        let node = match self.value()? {
+            Value::Node(node) => node,
+            Value::Env(name, value) => {
+                return visitor
+                    .visit_enum(value.into_deserializer())
+                    .map_err(|err| self.locate(err, Some(Source::Env(name))));
+            }
+        };
         match node {
             Node::String(str, _) => visitor.visit_enum(str.as_str().into_deserializer()),
             Node::Map(map, _) => {
-                let access = CfgEnvMapAccess::new(&self, map.keys().map(Cow::Borrowed));
+                let access = CfgEnvMapAccess::new(&self, map.keys().map(String::as_str));
                 visitor.visit_enum(de::value::MapAccessDeserializer::new(access))
             }
             _ => return Err(self.invalid_type(node, &"an enum")),
         }
-        .map_err(|err| self.locate(err, Some(node)))
+        .map_err(|err| self.locate(err, Some(node.source().clone())))
     }
 
     forward_to_deserialize_any! {
@@ -219,7 +354,7 @@ impl<'de> Deserializer<'de> for CfgEnvDeserializer<'de> {
 }
 
 #[derive(Debug)]
-/// A [`MapAccess`] yielding the `keys` of a table, and their values as [`CfgDeserializer`]s of
+/// A [`MapAccess`] yielding the `keys` of a table, and their values as [`CfgEnvDeserializer`]s of
 /// `<table key>.<key>`.
 ///
 /// Since a struct is essentially a map with compile-time known keys, it's shared by both structs
@@ -233,7 +368,7 @@ struct CfgEnvMapAccess<'a, 'de, I> {
 }
 
 impl<'a, 'de, I> CfgEnvMapAccess<'a, 'de, I> {
-    /// Create a new [`CfgMapAccess`] over the `keys` of the table deserialized by `de`.
+    /// Create a new [`CfgEnvMapAccess`] over the `keys` of the table deserialized by `de`.
     fn new(de: &'a CfgEnvDeserializer<'de>, keys: I) -> Self {
         Self {
             de,
@@ -243,9 +378,9 @@ impl<'a, 'de, I> CfgEnvMapAccess<'a, 'de, I> {
     }
 }
 
-impl<'de, I> MapAccess<'de> for CfgEnvMapAccess<'_, 'de, I>
+impl<'de, 'k, I> MapAccess<'de> for CfgEnvMapAccess<'_, 'de, I>
 where
-    I: Iterator<Item = Cow<'de, String>>,
+    I: Iterator<Item = &'k str>,
 {
     type Error = DeserializerError;
 
@@ -256,9 +391,8 @@ where
         let Some(part) = self.keys.next() else {
             return Ok(None);
         };
-        self.value = Some(self.de.child(part.as_str()));
-        seed.deserialize(StrDeserializer::new(part.as_str()))
-            .map(Some)
+        self.value = Some(self.de.child(part));
+        seed.deserialize(StrDeserializer::new(part)).map(Some)
     }
 
     fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Self::Error>
