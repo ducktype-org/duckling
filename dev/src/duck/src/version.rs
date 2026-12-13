@@ -73,7 +73,7 @@ impl Version {
         }
     }
 
-    /// Print this [`Version`] to a user.
+    /// Print this [`Version`] to the user.
     pub fn print(&self, ctx: &DuckContext, verbose: bool) -> QuackResult<()> {
         ctx.print(format!(
             "duck {} ({} {})",

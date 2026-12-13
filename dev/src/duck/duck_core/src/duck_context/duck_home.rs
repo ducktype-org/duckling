@@ -30,7 +30,7 @@ use crate::{DuckContext, QuackResult, QuackResultContext};
 /// Environmental variable overriding default duck's home directory.
 const DUCK_HOME_ENV: &str = "DUCK_HOME";
 
-/// Get the root to the duck home, given an [`Env`] snapshot and a user home directory.
+/// Get the root to the duck home, given an [`Env`] snapshot and the user home directory.
 pub fn duck_home_path(env: &Env, user_home: &Path) -> PathBuf {
     let path = env
         .get_os(DUCK_HOME_ENV)
