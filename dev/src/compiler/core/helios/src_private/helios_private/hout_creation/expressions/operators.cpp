@@ -474,8 +474,10 @@ namespace compiler::helios::code {
 		}
 
 		// Step 2. — Regular lookup and overload resolution
-		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
-		auto       all_candidates = lookup_result->valueOrThrow().leaves();
+		const auto lookup_result = HInterface::ofScopeWithParents(scope).lookup(
+			ctx, op.value, { .stop_when_found = false }
+		);
+		auto               all_candidates = lookup_result->valueOrThrow().leaves();
 		std::vector<SymID> all_method_candidates;
 		appendBuiltinOperatorSymbols(ctx, op, all_candidates);
 
@@ -547,8 +549,10 @@ namespace compiler::helios::code {
 		}
 
 		// Step 2. — Regular lookup and overload resolution
-		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
-		auto       all_candidates = lookup_result->valueOrThrow().leaves();
+		const auto lookup_result = HInterface::ofScopeWithParents(scope).lookup(
+			ctx, op.value, { .stop_when_found = false }
+		);
+		auto               all_candidates = lookup_result->valueOrThrow().leaves();
 		std::vector<SymID> all_method_candidates;
 		appendBuiltinOperatorSymbols(ctx, op, all_candidates);
 

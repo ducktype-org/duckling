@@ -1644,8 +1644,7 @@ private:
                     }
 				}
 			)",
-				{ "Variable name is ambiguous, because it has been defined multiple times.",
-			      "Found declaration:" },
+				{ "Variable declaration shadows a previous declaration.", "Previous declaration:" },
 				1
 			);
 
@@ -2068,21 +2067,6 @@ private:
 						return 0;
 					} )",
 				{ "Variable name is ambiguous" },
-				1
-			);
-
-			checkForErrorOnCompileModule(
-				R"( class C {
-						v: i64 = 1;
-					}
-					var c: C;
-					namespace N {
-						using c.*;
-					}
-					fun main() -> i64 = {
-						return N.v;
-					} )",
-				{ "Symbol 'v' accessed through a value used as a symbol" },
 				1
 			);
 

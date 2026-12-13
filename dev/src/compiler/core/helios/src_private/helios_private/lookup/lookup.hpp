@@ -110,6 +110,12 @@ namespace compiler::helios {
 		 */
 		bool with_parents;
 
+		/**
+		 * @brief Stop at the first searched scope, together with what its `using`/`import`
+		 * symbols lead to, where the name is found.
+		 */
+		bool stop_when_found = true;
+
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const;
 	};

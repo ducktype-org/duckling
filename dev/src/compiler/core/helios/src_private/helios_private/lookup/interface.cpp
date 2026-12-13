@@ -59,23 +59,31 @@ namespace compiler::helios {
 		variant_match(data) {
 			variant_case(ScopeInterface, scope) {
 				return ctx.query<QueryLookupFromScope>(
-					{ scope.scope, name, params.with_wildcards, false }
+					{ scope.scope, name, params.with_wildcards, false, params.stop_when_found }
 				);
 			}
 			variant_case(ScopeWithParentsInterface, scope) {
 				return ctx.query<QueryLookupFromScope>(
-					{ scope.scope, name, params.with_wildcards, true }
+					{ scope.scope, name, params.with_wildcards, true, params.stop_when_found }
 				);
 			}
 			variant_case(ModuleInterface, symbol) {
-				return ctx.query<QueryLookupFromScope>(
-					{ scopeOfNamespaceLike(ctx, symbol.id), name, params.with_wildcards, false }
-				);
+				return ctx.query<QueryLookupFromScope>({
+					.scope           = scopeOfNamespaceLike(ctx, symbol.id),
+					.name            = name,
+					.with_wildcards  = params.with_wildcards,
+					.with_parents    = false,
+					.stop_when_found = params.stop_when_found,
+				});
 			}
 			variant_case(NamespaceInterface, symbol) {
-				return ctx.query<QueryLookupFromScope>(
-					{ scopeOfNamespaceLike(ctx, symbol.id), name, params.with_wildcards, false }
-				);
+				return ctx.query<QueryLookupFromScope>({
+					.scope           = scopeOfNamespaceLike(ctx, symbol.id),
+					.name            = name,
+					.with_wildcards  = params.with_wildcards,
+					.with_parents    = false,
+					.stop_when_found = params.stop_when_found,
+				});
 			}
 			variant_case(TypeInstanceInterface, type) {
 				return ctx.query<QueryLookupInType>(

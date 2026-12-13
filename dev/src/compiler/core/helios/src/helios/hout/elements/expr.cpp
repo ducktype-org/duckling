@@ -183,16 +183,22 @@ namespace compiler::helios::code {
 		return makeBox<LiteralStringExpr>(expression_type, origin, value);
 	}
 
-	LiteralTypeExpr::LiteralTypeExpr(query::Context&, ElementOrigin origin, tsh::AbstractType type):
-		  Expr(
+	LiteralTypeExpr::LiteralTypeExpr(
+		query::Context& ctx, ElementOrigin origin, tsh::AbstractType type
+	):
+		  LiteralTypeExpr(ctx, origin, tsh::ValueType<>::direct(type)) {}
 
+	LiteralTypeExpr::LiteralTypeExpr(
+		query::Context&, ElementOrigin origin, tsh::ValueType<> value_type
+	):
+		  Expr(
 			  tsh::ExpressionType<>(
 				  tsh::ValueType<>::direct(tsh::getMetaType()),
 				  tsh::ValueCategory(tsh::PrimaryCategory::Literal)
 			  ),
 			  origin
 		  ),
-		  value_type(tsh::ValueType<>::direct(type)) {}
+		  value_type(value_type) {}
 
 	LiteralTypeExpr::LiteralTypeExpr(
 		tsh::ExpressionType<> expression_type, ElementOrigin origin, tsh::ValueType<> value_type

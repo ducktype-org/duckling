@@ -57,6 +57,13 @@ namespace compiler::helios {
 		bool with_wildcards = true;
 
 		/**
+		 * @brief Stop at the nearest scope level where the name is found, returning everything
+		 * found on that level. When false, all the levels are searched, as for the overloads of a
+		 * called function.
+		 */
+		bool stop_when_found = true;
+
+		/**
 		 * @brief The scope the lookup is written in.
 		 *
 		 * It decides which private and protected members of a class are visible.
@@ -161,6 +168,8 @@ namespace compiler::helios {
 		HInterface()                  = delete;
 		HInterface(const HInterface&) = delete;
 		HInterface(HInterface&&)      = default;
+
+		HInterface& operator=(HInterface&&) = default;
 
 		/**
 		 * Performs a lookup in a given interface.

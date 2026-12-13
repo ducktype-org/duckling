@@ -210,6 +210,8 @@ namespace compiler::helios::code {
 
 		LiteralTypeExpr(query::Context& ctx, ElementOrigin origin, tsh::AbstractType type);
 
+		LiteralTypeExpr(query::Context& ctx, ElementOrigin origin, tsh::ValueType<> value_type);
+
 		void debugPrint(std::ostream& out) const final;
 		void acceptVisitor(HoutExprVisitor&) const final;
 
