@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use russcip::prelude::var;
 use russcip::{Model, ProblemCreated, Solution, Solved, Status, Variable, WithSolutions};
+use thiserror::Error;
 use tracing::debug;
 
 use crate::core::solver::solver_freeze::SolverFreeze;
@@ -31,16 +32,9 @@ pub use constraints::Constraint;
 /// Error signifying that no solution was found by SCIP.
 /// Contains the resulting [`Status`].
 /// Introduced so that callers can check if error was caused by no solution or anything else.
-#[derive(Debug)]
+#[derive(Debug, Error)]
+#[error("no solution to the dependency problem found")]
 pub struct NoSolutionError();
-
-impl std::fmt::Display for NoSolutionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "no solution to the dependency problem found",)
-    }
-}
-
-impl std::error::Error for NoSolutionError {}
 
 type PresentFeature = Option<FeatureName>;
 
