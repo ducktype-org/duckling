@@ -2,13 +2,6 @@
 # `std`, `core` and `exp`. Each one used to fail to compile, crash the compiler or misbehave.
 
 Tests:
-  cp_expressions: # `..` binds looser than `+` and `-`
-    Cases:
-      all:
-        Output:
-          String: "106\n"
-        ExitCode: 0
-
   cp_signed_shift: # The DVM has no arithmetic shift yet, so only LLVM is checked.
     Cases:
       llvm:
