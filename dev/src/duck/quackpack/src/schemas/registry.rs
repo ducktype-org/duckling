@@ -249,7 +249,7 @@ mod tests {
         assert_eq!(metadata.version, Version::new(1, 2, 3));
         assert_eq!(metadata.authors, ["Me"]);
         assert_eq!(metadata.external_libs, ["m"]);
-        assert_eq!(metadata.external_lib_paths, [] as [PathBuf; 0]);
+        assert_eq!(metadata.external_lib_paths, [] as [PathBuf; _]);
     }
 
     #[test]
@@ -307,7 +307,7 @@ mod tests {
     fn deserializes_features_and_profiles() {
         let manifest = sample_manifest();
         assert_eq!(manifest.features["foo"], ["bar"]);
-        assert_eq!(manifest.features["bar"], [] as [String; 0]);
+        assert_eq!(manifest.features["bar"], [] as [String; _]);
 
         let foo_profile = &manifest.profiles["foo"];
         assert_eq!(foo_profile.opt_level, Some(OptLevel::S));
