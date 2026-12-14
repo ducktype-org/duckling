@@ -314,6 +314,8 @@ namespace compiler::lir {
 		 * @brief Creates LIR local data from MIR local data.
 		 * @important remember that LIRLocal should only be stored in a LIR function.
 		 * @note Do not use this function outside of LIR lowering.
+		 * @throws query failure if the layout of the local's type cannot be computed (the layout
+		 * query has already reported the diagnostic).
 		 *
 		 * @param ctx
 		 * @param mir_local
@@ -382,7 +384,9 @@ namespace compiler::lir {
 
 	public:
 		/**
+		 * @brief Creates the LIR reference to @p mir_global.
 		 * @note Do not use this function outside of LIR lowering.
+		 * @throws query failure if the layout of the global's type cannot be computed.
 		 */
 		static LIRGlobal fromMIR(query::Context& ctx, mir::MIRGlobal mir_global);
 

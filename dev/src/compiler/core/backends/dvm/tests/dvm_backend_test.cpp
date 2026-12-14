@@ -114,7 +114,7 @@ private:
 				auto mir_unit = mir::lowerToMIRUnit(ctx, &top_level);
 				ASSERT_HAS_VALUE(mir_unit, "MIR lowering failed");
 
-				auto lir_unit = lir::lowerToLIRUnit(ctx, mir_unit.valueOrPanic());
+				auto lir_unit = lir::lowerToLIRUnit(ctx, mir_unit.valueOrPanic()).valueOrPanic();
 
 				backend_vm::DVMCodeBuilder m(ctx, base::StrID(module_path), false, false);
 				m.insertLIRUnit(lir_unit);
@@ -254,7 +254,7 @@ private:
 			auto& top_level = ctx.query<helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto  mir_unit  = mir::lowerToMIRUnit(ctx, &top_level);
 			ASSERT_HAS_VALUE(mir_unit, "MIR lowering failed");
-			auto lir_unit = lir::lowerToLIRUnit(ctx, mir_unit.valueOrPanic());
+			auto lir_unit = lir::lowerToLIRUnit(ctx, mir_unit.valueOrPanic()).valueOrPanic();
 
 			backend_vm::DVMCodeBuilder m(ctx, base::StrID("globals"), true, false);
 			m.insertLIRUnit(lir_unit);
