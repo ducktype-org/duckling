@@ -1,7 +1,11 @@
 # `answer` is found in `libanswer.a` through `external-lib-paths`
-answer-c: "int duck_answer(void) { return 42; }"
-
-answer-src: |
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo
+  mkdir -p foo/libs
+  echo 'int duck_answer(void) { return 42; }' > answer.c
+  cc -c answer.c -o answer.o && ar rcs foo/libs/libanswer.a answer.o
+  cat <<'EOF' > foo/src/src.dk
   import core.builtins.*;
 
   extern("C") {
@@ -11,20 +15,9 @@ answer-src: |
   fun main() = {
       return duck_answer();
   }
-
-# Appended under the `package` section `duck init` generates.
-libs-manifest: |2
-    external-libs: [answer]
-    external-lib-paths: [libs]
-
-PreCase: |+
-  @{cd-tmp-dir}
-  @{duck-exe} init foo
-  mkdir -p foo/libs
-  echo '@{answer-c}' > answer.c
-  cc -c answer.c -o answer.o && ar rcs foo/libs/libanswer.a answer.o
-  echo '@{answer-src}' > foo/src/src.dk
-  echo '@{libs-manifest}' >> foo/quackconfig.yaml
+  EOF
+  echo "  external-libs: [answer]
+    external-lib-paths: [libs]" >> foo/quackconfig.yaml
 Tests:
   external-libs:
     Description: links a static library found in `external-lib-paths` into the binary

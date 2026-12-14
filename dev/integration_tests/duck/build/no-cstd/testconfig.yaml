@@ -1,14 +1,11 @@
 PostCase: python3 check.py && @{cleanup_tmp_env}
 
-no-cstd-manifest: |
-  profiles:
-    dev:
-      c-std: false
-
 PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init foo
-  echo '@{no-cstd-manifest}' >> foo/quackconfig.yaml
+  echo "profiles:
+    dev:
+      c-std: false" >> foo/quackconfig.yaml
 Tests:
   basic:
     Description: if no std, then complex linker options

@@ -14,18 +14,17 @@ Tests:
       sync:
         test-cmd: |+
           duck -C foo clean-storage --venv foo &&
-          @{expect_output} --err-regex "@{sync-regex}" duck -C other/foo sync &&
+          @{expect_output} --err-regex "@{stderr-regex}" duck -C other/foo sync &&
           @{expect_output} --err-regex "@{info-regex}" duck -C other/foo info
-        sync-regex: |
+        stderr-regex: |+
           info: loaded source code of 1 package, 0 were downloaded, 1 was already present
           info: successfully synchronized venv \`foo\`
-        info-regex: |
+        info-regex: |+
           foo:
             last-location: $DIT_TMP_DIR/other/foo
             last-access: @{date-regex}
             last-modification: @{date-regex}
             not ephemeral
-        removal-log: |
-          info: successfully removed venv \`foo\`
         Err:
-          String: "@{removal-log}"
+          String: |+
+            info: successfully removed venv \`foo\`
