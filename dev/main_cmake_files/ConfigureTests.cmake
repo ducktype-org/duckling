@@ -14,6 +14,25 @@ if(ENABLE_COVERAGE)
 			"got ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
 	endif()
 
+	string(REGEX MATCH "^[0-9]+" CLANG_MAJOR_VERSION "${CMAKE_CXX_COMPILER_VERSION}")
+
+	# The profile runtime is packaged apart from clang, so check that it links. Not cached, so
+	# that installing it is enough for the next configure.
+	include(CheckCXXSourceCompiles)
+	unset(COVERAGE_PROFILE_RUNTIME_LINKS CACHE)
+	set(CMAKE_REQUIRED_FLAGS -fprofile-instr-generate)
+	set(CMAKE_REQUIRED_LINK_OPTIONS -fprofile-instr-generate)
+	set(CMAKE_REQUIRED_QUIET ON)
+	check_cxx_source_compiles("int main() { return 0; }" COVERAGE_PROFILE_RUNTIME_LINKS)
+	unset(CMAKE_REQUIRED_FLAGS)
+	unset(CMAKE_REQUIRED_LINK_OPTIONS)
+	unset(CMAKE_REQUIRED_QUIET)
+	if(NOT COVERAGE_PROFILE_RUNTIME_LINKS)
+		message(FATAL_ERROR "Coverage needs clang's profile runtime, which ${CMAKE_CXX_COMPILER} cannot link. "
+			"Install libclang-rt-${CLANG_MAJOR_VERSION}-dev on Debian/Ubuntu or compiler-rt on Arch; "
+			"Homebrew's llvm includes it.")
+	endif()
+
 	# Compile options come after the build type's flags, so this level wins.
 	if(NOT COVERAGE_OPT_LEVEL STREQUAL "")
 		add_compile_options(-O${COVERAGE_OPT_LEVEL})
@@ -25,10 +44,12 @@ if(ENABLE_COVERAGE)
 	# Single-byte counters only record whether a region ran, which is all the report needs, and
 	# multithreaded code does not contend on them.
 	set(COVERAGE_PROFILE_DIR "${CMAKE_BINARY_DIR}/profraw")
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fprofile-instr-generate=${COVERAGE_PROFILE_DIR}/%8m.profraw -fcoverage-mapping -mllvm -enable-single-byte-coverage=true")
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fprofile-instr-generate=${COVERAGE_PROFILE_DIR}/%8m.profraw -fcoverage-mapping")
+	# A compile option, not in CMAKE_CXX_FLAGS: those reach the link, where clang ignores -mllvm
+	# with a warning. SHELL: keeps the pair together through CMake's de-duplication of options.
+	add_compile_options("SHELL:-mllvm -enable-single-byte-coverage=true")
 	add_link_options(-fprofile-instr-generate)
 
-	string(REGEX MATCH "^[0-9]+" CLANG_MAJOR_VERSION "${CMAKE_CXX_COMPILER_VERSION}")
 	get_filename_component(CLANG_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
 	find_program(LLVM_PROFDATA NAMES llvm-profdata-${CLANG_MAJOR_VERSION} llvm-profdata HINTS ${CLANG_BIN_DIR} REQUIRED)
 	find_program(LLVM_COV NAMES llvm-cov-${CLANG_MAJOR_VERSION} llvm-cov HINTS ${CLANG_BIN_DIR} REQUIRED)
@@ -36,12 +57,17 @@ if(ENABLE_COVERAGE)
 
 	add_custom_target(build_all_coverage_targets)
 
+	add_custom_target(coverage_reset
+		COMMAND ${CMAKE_COMMAND} -E rm -rf ${COVERAGE_PROFILE_DIR} ${CMAKE_BINARY_DIR}/coverage.profdata
+		VERBATIM
+	)
+
 	add_custom_target(coverage
 		COMMAND /usr/bin/env python3 ${CMAKE_SOURCE_DIR}/scripts/cmake/llvm_coverage.py
 		--llvm-profdata ${LLVM_PROFDATA}
 		--llvm-cov ${LLVM_COV}
 		--profile-dir ${COVERAGE_PROFILE_DIR}
-		--build-dir ${CMAKE_BINARY_DIR}
+		--compile-commands ${CMAKE_BINARY_DIR}/compile_commands.json
 		--exclude
 		"docs"
 		"integration_tests"
