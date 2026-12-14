@@ -10,7 +10,7 @@ pub mod styles;
 
 use clap::{Arg, ArgAction, Command};
 
-/// Create a new boolean argument.
+/// Create a new boolean flag.
 pub fn flag(name: &'static str, help: &'static str) -> Arg {
     Arg::new(name)
         .help(help)
@@ -23,7 +23,7 @@ pub fn optional(name: &'static str, help: &'static str) -> Arg {
     Arg::new(name).help(help).long(name).action(ArgAction::Set)
 }
 
-/// Create an argument which takes multiple values.
+/// Create a flag which takes multiple values.
 pub fn multi(name: &'static str, help: &'static str) -> Arg {
     Arg::new(name)
         .help(help)

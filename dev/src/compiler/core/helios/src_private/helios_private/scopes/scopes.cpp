@@ -695,6 +695,8 @@ namespace compiler::helios {
 				{ .package_id = base::StrID("core"), .path = { base::StrID("containers") } },
 				{ .package_id = base::StrID("core"), .path = { base::StrID("prints") } },
 				{ .package_id = base::StrID("core"), .path = { base::StrID("optional") } },
+				// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+				{ .package_id = base::StrID("core"), .path = { base::StrID("temporary_range") } },
 			};
 			return imports;
 		}

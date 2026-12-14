@@ -22,6 +22,8 @@
 #include <helios/utils/main_return_type.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
+// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+#include <helios_private/hout_creation/desugaring/for_mock.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
@@ -220,6 +222,10 @@ namespace compiler::helios {
                         return {};
                     }
 				}();
+				// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+				if (!element_type.has_value())
+					if (auto mock = desugaring::for_mock::getMockIterableInfo(ctx, iterable_type))
+						element_type = mock->element_type;
 				if (!element_type.has_value()) {
 					// We don't log a NYI error here, since it's logged in the
 					// `desugaring::desugarFor()`.
