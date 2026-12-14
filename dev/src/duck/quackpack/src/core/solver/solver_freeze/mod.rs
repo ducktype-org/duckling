@@ -17,12 +17,14 @@ use crate::core::storage::freeze::{DepIdWithAlias, FreezePackage, RootPackage, V
 use crate::core::{FeatureName, PackageId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// A finalised solver freeze.
 pub struct SolverFreeze {
     pub package_freezes: HashMap<PackageId, SolverPackageFreeze>,
     pub main_pkg: PackageId,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// A single package in [`SolverFreeze`].
 pub struct SolverPackageFreeze {
     pub dependencies_realization: DepRealizations,
     pub features: HashSet<FeatureName>,
@@ -66,6 +68,7 @@ pub enum MalformedFreezeError<'a> {
 }
 
 impl SolverFreeze {
+    /// Try to create [`SolverFreeze`] from a [`VenvFreeze`].
     pub fn try_from_venv_freeze<'a>(
         root: PackageId,
         value: &'a VenvFreeze,

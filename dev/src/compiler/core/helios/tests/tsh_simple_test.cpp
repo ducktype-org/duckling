@@ -147,7 +147,7 @@ private:
 				void_vt.isTriviallyZeroInitializable(ctx),
 				"Void shouldn't be trivially zero-initializable."
 			);
-			assertTrue(void_vt.isCopyable(ctx),	 "Void should be copyable.");
+			assertTrue(void_vt.isCopyable(ctx), "Void should be copyable.");
 			assertTrue(void_vt.isTriviallyCopyable(ctx), "Void should be trivially copyable.");
 		});
 	}
@@ -426,9 +426,9 @@ private:
 
 	void simpleStaticArray() {
 		const auto int_16
-			= getIntegralTypeNoContext(16, compiler::tsh::IntegralAbstractType::Signedness::Signed);
+		    = getIntegralTypeNoContext(16, compiler::tsh::IntegralAbstractType::Signedness::Signed);
 		const auto int_32
-			= getIntegralTypeNoContext(32, compiler::tsh::IntegralAbstractType::Signedness::Signed);
+		    = getIntegralTypeNoContext(32, compiler::tsh::IntegralAbstractType::Signedness::Signed);
 
 		const auto arr_1 = query::entryPoint<QueryStaticArrayType>({ vt(int_16), 10 });
 
@@ -538,7 +538,7 @@ private:
 		query::utils::withContextDo([&](query::Context& ctx) {
 			assertTrue(
 				tup_1.isTriviallyDestructible(ctx) && tup_4.isTriviallyDestructible(ctx)
-					&& tup_5.isTriviallyDestructible(ctx),
+			        && tup_5.isTriviallyDestructible(ctx),
 				"Tuples of Ints should be trivially destructible."
 			);
 			const auto tup_st_trivial = vt(tup_1);
@@ -576,7 +576,7 @@ private:
 				unit_tuple.carriesInformation(ctx), "Tuple of units should not carry information"
 			);
 			const auto nested_unit_tuple
-				= ctx.query<QueryTupleType>({ { vt(unit_tuple), vt(unit) } });
+			    = ctx.query<QueryTupleType>({ { vt(unit_tuple), vt(unit) } });
 			assertFalse(
 				nested_unit_tuple.carriesInformation(ctx),
 				"Nested tuple of units should not carry information"
@@ -668,7 +668,7 @@ private:
 		const auto int_32 = getIntegralTypeNoContext(32, Signed);
 
 		const auto fun_1
-			= query::entryPoint<QueryFunctionType>({ { vt(int_16), vt(int_32) }, vt(int_32) });
+		    = query::entryPoint<QueryFunctionType>({ { vt(int_16), vt(int_32) }, vt(int_32) });
 
 		assertTrue(
 			fun_1.getParameterTypes() == std::vector({ vt(int_16), vt(int_32) }),
@@ -685,17 +685,17 @@ private:
 		assertTrue(fun2.getKind() == Function, "Function should survive casting.");
 
 		const auto fun_identical
-			= query::entryPoint<QueryFunctionType>({ { vt(int_16), vt(int_32) }, vt(int_32) });
+		    = query::entryPoint<QueryFunctionType>({ { vt(int_16), vt(int_32) }, vt(int_32) });
 		assertTrue(
 			fun_1 == fun_identical, "Function types constructed the same way should be equal."
 		);
 		const auto fun_different_input
-			= query::entryPoint<QueryFunctionType>({ { vt(int_32), vt(int_32) }, vt(int_32) });
+		    = query::entryPoint<QueryFunctionType>({ { vt(int_32), vt(int_32) }, vt(int_32) });
 		assertTrue(
 			fun_1 != fun_different_input, "Functions of different input types should be different."
 		);
 		const auto fun_different_output
-			= query::entryPoint<QueryFunctionType>({ { vt(int_16), vt(int_32) }, vt(int_16) });
+		    = query::entryPoint<QueryFunctionType>({ { vt(int_16), vt(int_32) }, vt(int_16) });
 		assertTrue(
 			fun_1 != fun_different_output, "Functions of different output types should be different."
 		);
@@ -867,7 +867,7 @@ private:
 		assertTrue(vc == vc_1, "Value categories constructed the same way should be equal.");
 
 		const auto vc_2
-			= ValueCategory(PrimaryCategory::Local, false, COPY | REINIT | USE, ValueSemantics());
+		    = ValueCategory(PrimaryCategory::Local, false, COPY | REINIT | USE, ValueSemantics());
 		assertTrue(
 			vc_1.contains(vc_2),
 			"Value category with full allows_semantic should contain same value category with "

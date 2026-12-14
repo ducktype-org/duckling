@@ -35,7 +35,7 @@ namespace compiler::tsh {
 			const auto class_type = key.value->toAbstractType().as<ClassAbstractType>();
 
 			std::vector<InterfaceElement> elements
-				= ctx.query<compiler::helios::QueryClassDeclarationData>(class_sym)
+			    = ctx.query<compiler::helios::QueryClassDeclarationData>(class_sym)
 			          ->valueOrThrow()
 			          .members.getElements();
 
@@ -76,7 +76,7 @@ namespace compiler::tsh {
 			auto components = ctx.query<helios::QueryTupleTypeData>(key.value->toAbstractType())
 			                      ->valueOrThrow()
 			                      .members;
-			u32 declaration_order = 0;
+			u32  declaration_order = 0;
 			for (const auto& component: components) {
 				elements.emplace_back(
 					component,

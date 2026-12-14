@@ -135,7 +135,7 @@ void containersExample() {
 	std::println(
 		"  every field equal: {}",
 		back.name == person.name && back.color == person.color && back.scores == person.scores
-			&& back.debts == person.debts
+	        && back.debts == person.debts
 	);
 }
 
@@ -172,8 +172,8 @@ void memberCountExample() {
 		std::string_view{ static_cast<const char*>(back.code), 4 },
 		back.count,
 		std::string_view{ static_cast<const char*>(back.code), 4 }
-				== std::string_view{ static_cast<const char*>(marker.code), 4 }
-			&& back.count == marker.count
+	            == std::string_view{ static_cast<const char*>(marker.code), 4 }
+	        && back.count == marker.count
 	);
 }
 

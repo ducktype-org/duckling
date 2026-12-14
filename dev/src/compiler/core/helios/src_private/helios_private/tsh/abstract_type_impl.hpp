@@ -52,8 +52,7 @@ namespace compiler::tsh {
 		 * @return The Kind of the type described by this object.
 		 */
 		[[nodiscard]]
-		virtual Kind getKind() const
-			= 0;
+		virtual Kind getKind() const = 0;
 
 		/**
 		 * Get the complete interface of the type (including default methods and user-defined ones).
@@ -104,8 +103,7 @@ namespace compiler::tsh {
 		 * @return The TypeInterface of the type described by this class.
 		 */
 		[[nodiscard]]
-		virtual CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const
-			= 0;
+		virtual CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const = 0;
 
 		friend struct ImplementationOf_QueryTypeInterface;
 
@@ -649,7 +647,8 @@ namespace compiler::tsh {
 		std::vector<ClassAbstractType> getImplementedInterfaceTypes(query::Context& ctx) const;
 
 		[[nodiscard]]
-		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(query::Context& ctx
+		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(
+			query::Context& ctx
 		) const;
 	};
 

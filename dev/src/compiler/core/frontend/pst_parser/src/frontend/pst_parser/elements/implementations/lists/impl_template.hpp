@@ -17,9 +17,9 @@ namespace pst {
 	class OpeningBracketMissingError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "opening_bracket_missing" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "opening_bracket_missing" };
 		}
 
 	public:
@@ -36,9 +36,9 @@ namespace pst {
 	class EmptyListError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "empty_list_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "empty_list_error" };
 		}
 
 	public:
@@ -51,9 +51,9 @@ namespace pst {
 	class EmptyListElementError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "empty_list_element_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "empty_list_element_error" };
 		}
 
 	public:
@@ -66,9 +66,9 @@ namespace pst {
 	class EmptyFieldError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "empty_field_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "empty_field_error" };
 		}
 
 	public:
@@ -81,9 +81,9 @@ namespace pst {
 	class NoSeparatorError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "no_separator_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "no_separator_error" };
 		}
 
 	public:
@@ -132,9 +132,9 @@ namespace pst {
 			// Handle opening brackets:
 			if constexpr (BRACKETS != lexer::Token::BracketType::None) {
 				if (!state[0].isBracketGroup(BRACKETS)) {
-					state.logInt(makeBox<OpeningBracketMissingError<getName>>(
-						state.getPosition(-1), BRACKETS
-					));
+					state.logInt(
+						makeBox<OpeningBracketMissingError<getName>>(state.getPosition(-1), BRACKETS)
+					);
 					return nullptr;
 				}
 				PARSE().goDown();
@@ -170,7 +170,8 @@ namespace pst {
 							}
 							state.logInt(makeBox<EmptyFieldError<getName>>(pos));
 						} else {
-							state.logInt(makeBox<EmptyFieldError<getName>>(state.getPosition(-1, 0))
+							state.logInt(
+								makeBox<EmptyFieldError<getName>>(state.getPosition(-1, 0))
 							);
 						}
 					}

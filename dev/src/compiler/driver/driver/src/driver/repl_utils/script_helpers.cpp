@@ -17,7 +17,8 @@ namespace compiler::repl {
 		auto path_id     = base::StrID(path_string.c_str());
 		auto script_hash = hashing::ComponentHash(path_id);
 		// Stable per-script id used to name the merged script module and its artifacts
-		return base::StrID(base::strConcat("script_module_", script_hash.hash.toStringHex()).c_str()
+		return base::StrID(
+			base::strConcat("script_module_", script_hash.hash.toStringHex()).c_str()
 		);
 	}
 

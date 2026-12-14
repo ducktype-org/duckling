@@ -271,7 +271,7 @@ namespace compiler::tsh {
 		[[nodiscard]]
 		ValueType toRef(const ViewAccess new_view_access) const {
 			const bool writable
-				= new_view_access == ViewAccess::ReadWrite
+			    = new_view_access == ViewAccess::ReadWrite
 			  and view_access.copyValueOr(ViewAccess::ReadWrite) == ViewAccess::ReadWrite;
 			return ValueType(
 				abstract_type,

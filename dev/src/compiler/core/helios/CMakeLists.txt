@@ -37,6 +37,8 @@ add_library(HELIOS STATIC
 	src_private/helios_private/hout_creation/definition_generation/to_string_methods.cpp
 	src_private/helios_private/hout_creation/definition_generation/to_hash_methods.cpp
 	src_private/helios_private/hout_creation/desugaring/for.cpp
+	# @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+	src_private/helios_private/hout_creation/desugaring/for_mock.cpp
 	src_private/helios_private/hout_creation/desugaring/match.cpp
 	src_private/helios_private/hout_creation/hout_stmt_compilation.cpp
 	src_private/helios_private/errors/dia_interactive_elements.cpp

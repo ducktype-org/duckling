@@ -68,10 +68,10 @@ namespace compiler::tsh {
 		 */
 		constexpr void addPart(const TypeProperties& part) {
 			is_trivially_destructible
-				= is_trivially_destructible and part.is_trivially_destructible;
+			    = is_trivially_destructible and part.is_trivially_destructible;
 			is_default_constructible = is_default_constructible and part.is_default_constructible;
 			is_trivially_zero_initializable
-				= is_trivially_zero_initializable and part.is_trivially_zero_initializable;
+			    = is_trivially_zero_initializable and part.is_trivially_zero_initializable;
 			is_copyable           = is_copyable and part.is_copyable;
 			is_trivially_copyable = is_trivially_copyable and part.is_trivially_copyable;
 			carries_information   = carries_information or part.carries_information;

@@ -553,7 +553,8 @@ namespace compiler::tsh {
 		// @TODO: change return type to InterfaceAbstractType when interface type is created.
 
 		[[nodiscard]]
-		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(query::Context& ctx
+		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(
+			query::Context& ctx
 		) const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(ClassAbstractType)

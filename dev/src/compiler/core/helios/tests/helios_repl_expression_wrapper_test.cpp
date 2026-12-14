@@ -115,10 +115,10 @@ private:
 			auto& wrapper_b = wrapper_result_b->valueOrPanic();
 
 			auto mangled_a
-				= helios::mangler::getSimpleMangledName(ctx, wrapper_a.declaration->original_symbol)
+			    = helios::mangler::getSimpleMangledName(ctx, wrapper_a.declaration->original_symbol)
 			          .strView();
 			auto mangled_b
-				= helios::mangler::getSimpleMangledName(ctx, wrapper_b.declaration->original_symbol)
+			    = helios::mangler::getSimpleMangledName(ctx, wrapper_b.declaration->original_symbol)
 			          .strView();
 
 			assertTrue(mangled_a != mangled_b, "Different counters should produce different names");
@@ -155,7 +155,7 @@ private:
 
 			assertTrue(
 				repl_i32.value()->queryUnstablePerfectHash()
-					!= repl_f64.value()->queryUnstablePerfectHash(),
+			        != repl_f64.value()->queryUnstablePerfectHash(),
 				"Different return types should produce different hashes"
 			);
 			auto mangled_i32 = helios::mangler::getSimpleMangledName(

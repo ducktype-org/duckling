@@ -255,7 +255,7 @@ def configure_presets(ctx, param, value):
 @option(
     "--llvm-version",
     type=str,
-    default="19",
+    default="23",
     metavar="VERSION",
     help="Default version of llvm tools",
 )
