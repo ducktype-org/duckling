@@ -1,11 +1,13 @@
 # Four venvs: root1 and root4 are not ephemeral, root3 is ephemeral and older than the configured
 # lifetime, root2 is ephemeral but was synchronized just now. Only root3 may be removed.
+duck-cfg: 'storage: {temporary-lifetime: 1 second}'
+
 PreCase: |+
   @{cd-tmp-dir}
   for venv in root1 root4; do @{duck-exe} init $venv && @{duck-exe} -C $venv sync; done
   @{duck-exe} init root3 --ephemeral && @{duck-exe} -C root3 sync
   sleep 2
-  echo 'storage: {temporary-lifetime: 1 second}' > $DUCK_HOME/config.yaml
+  echo '@{duck-cfg}' > $DUCK_HOME/config.yaml
   @{duck-exe} init root2 --ephemeral && @{duck-exe} -C root2 sync
 
 Tests:
@@ -14,13 +16,15 @@ Tests:
     Cases:
       clean:
         test-cmd: duck -C root1 clean-storage && ls $DUCK_HOME/storage/venv
+        venvs-left: |
+          root1
+          root2
+          root4
+        clean-log: |
+          info: successfully cleaned the storage
+          Removed 1 venv
+            venv with id \`root3\`
         Output:
-          String: |+
-            root1
-            root2
-            root4
+          String: "@{venvs-left}"
         Err:
-          String: |+
-            info: successfully cleaned the storage
-            Removed 1 venv
-              venv with id \`root3\`
+          String: "@{clean-log}"

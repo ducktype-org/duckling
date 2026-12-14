@@ -15,17 +15,19 @@ Tests:
           duck -C foo clean-storage --venv bar && ls $DUCK_HOME/storage/venv
           duck -C foo clean-storage --venv baz && ls $DUCK_HOME/storage/venv
           duck -C foo clean-storage
+        venvs-left: |
+          bar
+          baz
+          bar
+          baz
+          baz
+        removal-log: |
+          info: successfully removed venv \`foo\`
+          info: successfully removed venv \`bar\`
+          info: successfully removed venv \`baz\`
+          info: successfully cleaned the storage
+          Removed 0 venvs
         Output:
-          String: |+
-            bar
-            baz
-            bar
-            baz
-            baz
+          String: "@{venvs-left}"
         Err:
-          String: |+
-            info: successfully removed venv \`foo\`
-            info: successfully removed venv \`bar\`
-            info: successfully removed venv \`baz\`
-            info: successfully cleaned the storage
-            Removed 0 venvs
+          String: "@{removal-log}"

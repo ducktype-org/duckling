@@ -9,7 +9,8 @@ Tests:
     Cases:
       sync:
         test-cmd: duck -C foo/src/nested sync
+        sync-log: |
+          info: loaded source code of 1 package, 0 were downloaded, 1 was already present
+          info: successfully synchronized venv \`foo\`
         Err:
-          String: |+
-            info: loaded source code of 1 package, 0 were downloaded, 1 was already present
-            info: successfully synchronized venv \`foo\`
+          String: "@{sync-log}"

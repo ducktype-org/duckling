@@ -1,10 +1,12 @@
+duck-cfg: 'storage: {temporary-lifetime: 1 second}'
+
 PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init foo && @{duck-exe} -C foo sync
   @{duck-exe} init bar && @{duck-exe} -C bar sync
   @{duck-exe} init old --ephemeral && @{duck-exe} -C old sync
   sleep 2
-  echo 'storage: {temporary-lifetime: 1 second}' > $DUCK_HOME/config.yaml
+  echo '@{duck-cfg}' > $DUCK_HOME/config.yaml
 
 Tests:
   concurrent:

@@ -1,34 +1,38 @@
+# Every case appends `manifest` to `foo`'s manifest and expects `duck sync` to fail with `cause`.
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo
+  @{duck-exe} init bar
+  echo '@{manifest}' >> foo/quackconfig.yaml
+
+expected-err: |-
+  error: failed to parse the user manifest at \`${DIT_TMP_DIR}/foo/quackconfig.yaml\`
+
+    Caused by:
+      @{cause}
+
 Tests:
   same-local-sources:
     Description: emits errors about same source dependencies
     Cases:
       basic:
-        PreCase: |+
-          @{cd-tmp-dir}
-          @{duck-exe} init foo
-          @{duck-exe} init bar
-          echo "dependencies:
+        manifest: |
+          dependencies:
             bar:
               source:
                 path: ../bar
             bar2:
               source:
                 path: ../bar
-                name: bar" >> foo/quackconfig.yaml
+                name: bar
+        cause: dependency \`bar2\` has the same source as dependency \`bar\`
         test-cmd: duck -C foo sync
         ExitCode: 1
         Err:
-          Run: |+
-            echo "error: failed to parse the user manifest at \`${DIT_TMP_DIR}/foo/quackconfig.yaml\`
-
-              Caused by:
-                dependency \`bar2\` has the same source as dependency \`bar\`"
+          Run: echo "@{expected-err}"
       one-normal-one-dev:
-        PreCase: |+
-          @{cd-tmp-dir}
-          @{duck-exe} init foo
-          @{duck-exe} init bar
-          echo "dependencies:
+        manifest: |
+          dependencies:
             bar:
               source:
                 path: ../bar
@@ -36,12 +40,9 @@ Tests:
             bar2:
               source:
                 path: ../bar
-                name: bar" >> foo/quackconfig.yaml
+                name: bar
+        cause: dev dependency \`bar2\` has the same source as dependency \`bar\`
         test-cmd: duck -C foo sync
         ExitCode: 1
         Err:
-          Run: |+
-            echo "error: failed to parse the user manifest at \`${DIT_TMP_DIR}/foo/quackconfig.yaml\`
-
-              Caused by:
-                dev dependency \`bar2\` has the same source as dependency \`bar\`"
+          Run: echo "@{expected-err}"

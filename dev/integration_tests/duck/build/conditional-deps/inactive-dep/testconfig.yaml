@@ -4,10 +4,7 @@
 # `bar` depends on:
 # * `baz`, with feature:
 #   * `baz-feature`
-PreCase: |+
-  @{cd-tmp-dir}
-  for pkg in root bar baz; do @{duck-exe} init $pkg; done
-  cat >> root/quackconfig.yaml <<'YAML'
+root-manifest: |
   dependencies:
     bar:
       source:
@@ -16,18 +13,24 @@ PreCase: |+
         package-features: [use-bar]
   features:
     use-bar: []
-  YAML
-  cat >> bar/quackconfig.yaml <<'YAML'
+
+bar-manifest: |
   dependencies:
     baz:
       source:
         path: ../baz
       features: [baz-feature]
-  YAML
-  cat >> baz/quackconfig.yaml <<'YAML'
+
+baz-manifest: |
   features:
     baz-feature: []
-  YAML
+
+PreCase: |+
+  @{cd-tmp-dir}
+  for pkg in root bar baz; do @{duck-exe} init $pkg; done
+  echo '@{root-manifest}' >> root/quackconfig.yaml
+  echo '@{bar-manifest}' >> bar/quackconfig.yaml
+  echo '@{baz-manifest}' >> baz/quackconfig.yaml
 
 Tests:
   inactive-dep:

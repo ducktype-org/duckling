@@ -9,10 +9,7 @@
 #
 # `bar` depends on:
 # * optionally `baz`, enabled by `use_baz`
-PreCase: |+
-  @{cd-tmp-dir}
-  for pkg in root foo bar baz; do @{duck-exe} init $pkg; done
-  cat >> root/quackconfig.yaml <<'YAML'
+root-manifest: |
   dependencies:
     foo:
       source:
@@ -26,8 +23,8 @@ PreCase: |+
     use_bar: []
     full: [use_bar]
     baz_without_bar: []
-  YAML
-  cat >> foo/quackconfig.yaml <<'YAML'
+
+foo-manifest: |
   dependencies:
     bar:
       source:
@@ -40,8 +37,8 @@ PreCase: |+
   features:
     use_bar: []
     use_bar_with_baz: [use_bar]
-  YAML
-  cat >> bar/quackconfig.yaml <<'YAML'
+
+bar-manifest: |
   dependencies:
     baz:
       source:
@@ -50,7 +47,13 @@ PreCase: |+
         package-features: [use_baz]
   features:
     use_baz: []
-  YAML
+
+PreCase: |+
+  @{cd-tmp-dir}
+  for pkg in root foo bar baz; do @{duck-exe} init $pkg; done
+  echo '@{root-manifest}' >> root/quackconfig.yaml
+  echo '@{foo-manifest}' >> foo/quackconfig.yaml
+  echo '@{bar-manifest}' >> bar/quackconfig.yaml
 
 Tests:
   chain:
