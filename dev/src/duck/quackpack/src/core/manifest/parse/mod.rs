@@ -189,7 +189,10 @@ fn parse_inner(path: &Path, ctx: &DuckContext) -> QuackResult<(Package, Warnings
 
 /// Turn YAML string into the [`ManifestSchema`].
 /// This function also collects unused items in the [`ManifestSchema`].
-pub fn parse_schema(yaml_content: &str, errors: &mut Errors) -> QuackResult<ManifestSchema> {
+pub fn parse_schema(
+    yaml_content: &str,
+    errors: &mut Errors,
+) -> Result<ManifestSchema, serde_yaml_ng::Error> {
     // Reject duplicate keys.
     // As of 26.10.2026, map-typed fields (`dependencies`, `features`, …) silently keep the last
     // duplicate when deserialized into `HashMap`/`BTreeMap`.
