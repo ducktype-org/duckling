@@ -102,7 +102,7 @@ namespace vm::code::ffi_detail {
 		constexpr usize MAX = std::numeric_limits<usize>::max();
 		if (auto table = type.maybeGetKindAs<valid_type::finalized::FixedSizeTable>()) {
 			const usize inner
-				= totalFFIDescriptorElementCount(*types.at(table.value()->inner), types);
+			    = totalFFIDescriptorElementCount(*types.at(table.value()->inner), types);
 			const usize count = table.value()->element_count;
 			if (inner != 0 && count > MAX / inner) return MAX;
 			return count * inner;
@@ -111,7 +111,7 @@ namespace vm::code::ffi_detail {
 			usize total = 0;
 			for (const auto& field: structure.value()->fields) {
 				const usize field_count
-					= totalFFIDescriptorElementCount(*types.at(field.type), types);
+				    = totalFFIDescriptorElementCount(*types.at(field.type), types);
 				total = total > MAX - field_count ? MAX : total + field_count;
 			}
 			return total;

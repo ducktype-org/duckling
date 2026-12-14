@@ -114,15 +114,16 @@ namespace clah {
 		return std::move(*this);
 	}
 
-	void Clah::checkParameterAliases(const Parameter& parameter, const std::string& command_name)
-		const {
+	void Clah::checkParameterAliases(
+		const Parameter& parameter, const std::string& command_name
+	) const {
 		auto reject_alias = [&](const std::string& alias, const Parameter& existing) {
 			const auto& existing_long_name = existing.getLongName();
 			const auto  existing_alias
-				= existing_long_name ? "--" + existing_long_name->stdString() : alias;
+			    = existing_long_name ? "--" + existing_long_name->stdString() : alias;
 			throw exceptions::ClahException(
 				"Parameter alias '" + alias + "' on command '" + command_name + "' conflicts with '"
-				+ existing_alias + "' on command '" + name + "'."
+			    + existing_alias + "' on command '" + name + "'."
 			);
 		};
 
@@ -159,11 +160,13 @@ namespace clah {
 	}
 
 	Clah&& Clah::addHelpFlag() {
-		return add(ParamBuilder::ofFlag()
-		               .addShortName(HELP_SHORT_NAME)
-		               .addLongName(HELP_LONG_NAME.data())
-		               .addShortDesc("Display this information.")
-		               .build());
+		return add(
+			ParamBuilder::ofFlag()
+				.addShortName(HELP_SHORT_NAME)
+				.addLongName(HELP_LONG_NAME.data())
+				.addShortDesc("Display this information.")
+				.build()
+		);
 	}
 
 	const std::string& Clah::getName() const { return name; }
@@ -256,14 +259,16 @@ namespace clah {
 		return execute(
 			[&] { return parse(argc, argv); },
 			[&](const clah::exceptions::ClahException& e) {
-				printer::StreamPrinter::print({
-					{ "[Clah error]: ", printer::Color::Red },
-					{ e.what(), printer::Color::Default },
-					{ "\n", printer::Color::Default },
-					{ "Use \"", printer::Color::Default },
-					{ argv[0], printer::Color::Default },
-					{ " --help\" for available options.\n", printer::Color::Default },
-				});
+				printer::StreamPrinter::print(
+					{
+						{ "[Clah error]: ", printer::Color::Red },
+						{ e.what(), printer::Color::Default },
+						{ "\n", printer::Color::Default },
+						{ "Use \"", printer::Color::Default },
+						{ argv[0], printer::Color::Default },
+						{ " --help\" for available options.\n", printer::Color::Default },
+					}
+				);
 			}
 		);
 	}
@@ -272,12 +277,14 @@ namespace clah {
 		return execute(
 			[&] { return parseArgs(args); },
 			[](const clah::exceptions::ClahException& e) {
-				printer::StreamPrinter::print({
-					{ "[Clah error]: ", printer::Color::Red },
-					{ e.what(), printer::Color::Default },
-					{ "\n", printer::Color::Default },
-					{ "Use \"--help\" for available options.\n", printer::Color::Default },
-				});
+				printer::StreamPrinter::print(
+					{
+						{ "[Clah error]: ", printer::Color::Red },
+						{ e.what(), printer::Color::Default },
+						{ "\n", printer::Color::Default },
+						{ "Use \"--help\" for available options.\n", printer::Color::Default },
+					}
+				);
 			}
 		);
 	}

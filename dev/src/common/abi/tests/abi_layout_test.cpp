@@ -151,7 +151,7 @@ private:
 	void floatThenDoubleTest() {
 		// float@0..4, pad 4..8, double@8..16 → total 16, align 8.
 		auto layout
-			= al::computeCLayout(abi::x86_64Linux(), fieldsOf(at::floatType(32), at::floatType(64)));
+		    = al::computeCLayout(abi::x86_64Linux(), fieldsOf(at::floatType(32), at::floatType(64)));
 		expectLayout(std::move(layout), 16, 8, { 0, 8 });
 	}
 
@@ -217,9 +217,9 @@ private:
 	void nestedStructTest() {
 		at::AbiType inner  = at::structType(fieldsOf(at::intType(8, true), at::intType(64, true)));
 		auto        layout = al::computeCLayout(
-            abi::x86_64Linux(),
-            fieldsOf(at::intType(32, true), std::move(inner), at::intType(8, true))
-        );
+			abi::x86_64Linux(),
+			fieldsOf(at::intType(32, true), std::move(inner), at::intType(8, true))
+		);
 		// Layout: i32@0..4, pad 4..8, inner{i8,i64}@8..24, i8@24..25, pad 25..32.
 		expectLayout(std::move(layout), 32, 8, { 0, 8, 24 });
 	}

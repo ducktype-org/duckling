@@ -15,9 +15,9 @@ namespace compiler::helios {
 	class SingleStmtFunctionMustBeExprError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "single_stmt_function_must_be_expr" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "single_stmt_function_must_be_expr" };
 		}
 
 	public:
@@ -28,9 +28,9 @@ namespace compiler::helios {
 	class ImmutableVariableNoInitError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "immutable_variable_no_init" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "immutable_variable_no_init" };
 		}
 
 	public:
@@ -42,9 +42,9 @@ namespace compiler::helios {
 	class ConstWithoutValueError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "const_without_value" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "const_without_value" };
 		}
 
 	public:
@@ -55,9 +55,9 @@ namespace compiler::helios {
 	class DuplicateVariantAlternativeError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "duplicate_variant_alternative" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "duplicate_variant_alternative" };
 		}
 
 	public:
@@ -72,9 +72,9 @@ namespace compiler::helios {
 	class CallNotCallableError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_not_callable" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_not_callable" };
 		}
 
 	public:
@@ -87,9 +87,9 @@ namespace compiler::helios {
 	class InvalidMainReturnTypeError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "invalid_main_return_type" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "invalid_main_return_type" };
 		}
 
 	public:
@@ -104,9 +104,9 @@ namespace compiler::helios {
 	class MissingUnaryOperatorFixityError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "missing_unary_operator_fixity" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "missing_unary_operator_fixity" };
 		}
 
 	public:
@@ -122,9 +122,9 @@ namespace compiler::helios {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "operator_without_operands" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "operator_without_operands" };
 		}
 
 	public:
@@ -158,9 +158,9 @@ namespace compiler::helios {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "invalid_unary_operator_arity" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "invalid_unary_operator_arity" };
 		}
 
 	public:
@@ -178,9 +178,9 @@ namespace compiler::helios {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "invalid_binary_operator_arity" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "invalid_binary_operator_arity" };
 		}
 
 	public:
@@ -198,9 +198,9 @@ namespace compiler::helios {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "static_bracket_operator" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "static_bracket_operator" };
 		}
 
 	public:
@@ -213,9 +213,9 @@ namespace compiler::helios {
 	class ReturnWithoutValueError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "return_without_value" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "return_without_value" };
 		}
 
 	public:
@@ -234,9 +234,9 @@ namespace compiler::helios {
 	class StatementOutsideFunctionError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "statement_outside_function" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "statement_outside_function" };
 		}
 
 	public:

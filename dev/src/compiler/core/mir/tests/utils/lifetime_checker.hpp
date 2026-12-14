@@ -60,8 +60,9 @@ namespace compiler::mir::test_utils {
 	class LifetimeChecker {
 	public:
 		LifetimeChecker& expectFlag(OperationFlag::Flag flag, std::string_view var_name) {
-			events.emplace_back(ExpectedFlagEvent{ .flag          = flag,
-			                                       .variable_name = std::string(var_name) });
+			events.emplace_back(
+				ExpectedFlagEvent{ .flag = flag, .variable_name = std::string(var_name) }
+			);
 			return *this;
 		}
 
@@ -135,7 +136,7 @@ namespace compiler::mir::test_utils {
 			if (event_idx < events.size()) {
 				std::cerr << "Not all expected lifetime events were found in MIR. First unmatched "
 							 "event index: "
-						  << event_idx << ", total expected events: " << events.size() << "\n";
+				          << event_idx << ", total expected events: " << events.size() << "\n";
 				mir_func->debugPrint(std::cerr);
 				throw base::LogicError("Not all lifetime events were found in MIR");
 			}
@@ -153,8 +154,9 @@ namespace compiler::mir::test_utils {
 			);
 		}
 
-		[[nodiscard]] bool
-			matchEventImpl(const Instruction& instr, const ExpectedFlagEvent& event, CRef<Function>) {
+		[[nodiscard]] bool matchEventImpl(
+			const Instruction& instr, const ExpectedFlagEvent& event, CRef<Function>
+		) {
 			// Search from current flag_position onwards
 			for (usize i = flag_position; i < instr.flags.size(); ++i) {
 				const auto& flag = instr.flags[i];
@@ -169,9 +171,9 @@ namespace compiler::mir::test_utils {
 			return false;
 		}
 
-		[[nodiscard]] bool
-			matchEventImpl(const Instruction& instr, const InstructionTypeEvent& event, CRef<Function>)
-				const {
+		[[nodiscard]] bool matchEventImpl(
+			const Instruction& instr, const InstructionTypeEvent& event, CRef<Function>
+		) const {
 			return instr.operation == event.operation;
 		}
 	};

@@ -43,7 +43,7 @@ namespace compiler::tsl {
 					base::strConcat("unsupported integer width ", std::to_string(width), " bits")
 				);
 			const bool is_signed
-				= integral.getSignedness() == tsh::IntegralAbstractType::Signedness::Signed;
+			    = integral.getSignedness() == tsh::IntegralAbstractType::Signedness::Signed;
 			return ok(ats::intType(width, is_signed));
 		}
 
@@ -52,11 +52,13 @@ namespace compiler::tsl {
 			// A float is C-compatible iff the target lists its width: the IEEE
 			// formats everywhere, the x87 80-bit extended only on x87 targets.
 			if (!compilerTargetABI().data_layout.float_layouts.contains(width))
-				return fail(base::strConcat(
-					"floating-point width ",
-					std::to_string(width),
-					" bits is not representable on the target ABI"
-				));
+				return fail(
+					base::strConcat(
+						"floating-point width ",
+						std::to_string(width),
+						" bits is not representable on the target ABI"
+					)
+				);
 			return ok(ats::floatType(width));
 		}
 
@@ -66,7 +68,7 @@ namespace compiler::tsl {
 			if (array.getSize() == 0) return fail("zero-length array");
 
 			const auto& element_conv
-				= ctx.query<QueryCAbiTypeOf>(array.getElementType())->valueOrThrow();
+			    = ctx.query<QueryCAbiTypeOf>(array.getElementType())->valueOrThrow();
 			if (!element_conv.has_value())
 				return fail(base::strConcat("array element rejected: ", element_conv.error()));
 
@@ -86,14 +88,16 @@ namespace compiler::tsl {
 			for (const auto& element: class_type.getInterface(ctx)->getElements()) {
 				if (!element.isField()) continue;
 				const auto& conversion
-					= ctx.query<QueryCAbiTypeOf>(element.getType(ctx))->valueOrThrow();
+				    = ctx.query<QueryCAbiTypeOf>(element.getType(ctx))->valueOrThrow();
 				if (!conversion.has_value())
-					return fail(base::strConcat(
-						"field `",
-						helios::name(element.getSymbol()),
-						"` rejected: ",
-						conversion.error()
-					));
+					return fail(
+						base::strConcat(
+							"field `",
+							helios::name(element.getSymbol()),
+							"` rejected: ",
+							conversion.error()
+						)
+					);
 				fields.emplace_back(base::CRef<ats::AbiType>(&conversion.value()));
 			}
 			if (fields.empty()) return fail("class with no fields has zero size in C ABI");

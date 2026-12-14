@@ -42,8 +42,9 @@ namespace concurrent {
 		using KeyHash = u64;
 
 		[[nodiscard]]
-		constexpr u64 keyToShard(const KEY_T& key) const
-			noexcept(::base::IS_BUILD_TYPE_RELEASE && noexcept(HASH_T{}(key))) {
+		constexpr u64 keyToShard(const KEY_T& key) const noexcept(
+			::base::IS_BUILD_TYPE_RELEASE && noexcept(HASH_T{}(key))
+		) {
 			u64 hash = HASH_T{}(key);
 
 			u64 result = hash % SHARD_COUNT;
@@ -163,7 +164,7 @@ namespace concurrent {
 		auto put(K&& key, D&& value) RELEASE_NOEXCEPT {
 			WithShardLock lock(*this, keyToShard(key));
 			auto          result
-				= shards[lock.shard_index].put(std::forward<K>(key), std::forward<D>(value));
+			    = shards[lock.shard_index].put(std::forward<K>(key), std::forward<D>(value));
 			elements_count.fetch_add(1, std::memory_order_relaxed);
 			return result;
 		}
@@ -182,7 +183,7 @@ namespace concurrent {
 			WithShardLock lock(*this, keyToShard(key));
 
 			auto result
-				= shards.at(lock.shard_index).maybePut(std::forward<K>(key), std::forward<D>(value));
+			    = shards.at(lock.shard_index).maybePut(std::forward<K>(key), std::forward<D>(value));
 			if (result != nullptr) elements_count.fetch_add(1, std::memory_order_relaxed);
 			return result;
 		}

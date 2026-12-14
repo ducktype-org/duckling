@@ -37,14 +37,15 @@ private:
 	/// needs one.
 	void vmValueSlots() {
 		vm::SafeVMProcess process(vm::PID::fromU64(0), false, false);
-		ASSERT_HAS_VALUE(process.doRequest(vm::api::request::LoadFiles{
-			{ fs::File(path("variant_destructor.dbc")) } }));
+		ASSERT_HAS_VALUE(process.doRequest(
+			vm::api::request::LoadFiles{ { fs::File(path("variant_destructor.dbc")) } }
+		));
 		const auto& types = process.getLoadedProgram()->getTypes();
 
 		std::array<byte, 64> number_bytes{};
 		vm::LocalSlot        number_slot{ .type  = types.at(base::StrID("i64")).get(),
-			                              .data  = number_bytes.data(),
-			                              .block = nullptr };
+		                                  .data  = number_bytes.data(),
+		                                  .block = nullptr };
 		const i64            seven = 7;
 		std::memcpy(number_bytes.data(), &seven, sizeof(seven));
 
@@ -65,8 +66,8 @@ private:
 
 		std::array<byte, 64> source_bytes{};
 		vm::LocalSlot        source_slot{ .type  = variant_type.get(),
-			                              .data  = source_bytes.data(),
-			                              .block = nullptr };
+		                                  .data  = source_bytes.data(),
+		                                  .block = nullptr };
 		memory.setNestedViewBlock(
 			vm::createLocalSlotBlock(source_slot, memory), tag_size, types.at(base::StrID("i64"))
 		);
@@ -77,15 +78,15 @@ private:
 
 		std::array<byte, 64> variant_bytes{};
 		vm::LocalSlot        variant_slot{ .type  = variant_type.get(),
-			                               .data  = variant_bytes.data(),
-			                               .block = nullptr };
+		                                   .data  = variant_bytes.data(),
+		                                   .block = nullptr };
 		variant->exportToSlot(variant_slot);
 		ASSERT_TRUE(variant_slot.block != nullptr);
 
 		auto                read_back       = process.createOwnedVMValue(variant_slot);
 		const vm::IVMValue& read_back_value = *read_back;
 		const auto          decoded
-			= read_back_value.readData<vm::interpreted_data_variant::Variant>().value();
+		    = read_back_value.readData<vm::interpreted_data_variant::Variant>().value();
 		ASSERT_EQUAL(decoded.alternative_index, 0);
 		ASSERT_EQUAL(
 			decoded.referenced->readData<vm::interpreted_data_variant::Primitive>().value().value, 42

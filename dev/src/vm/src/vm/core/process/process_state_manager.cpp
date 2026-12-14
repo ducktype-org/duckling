@@ -28,7 +28,7 @@ namespace vm {
 			CORE_PANIC(message);
 #else
 			std::cerr << "DVM fatal state error: " << message << "\n"
-					  << base::getCurrentStackTrace() << "\n";
+			          << base::getCurrentStackTrace() << "\n";
 			std::abort();
 #endif
 		}
@@ -120,13 +120,15 @@ namespace vm {
 		const ThreadState&                state     = entry.value()->state;
 		const base::Optional<ThreadState> new_state = thread_event::applyThreadEvent(state, event);
 		if (!new_state.has_value())
-			return std::unexpected(base::strConcat(
-				"No transition for thread event '",
-				te::threadEventName(event),
-				"' in state '",
-				ts::threadStateName(state),
-				"'"
-			));
+			return std::unexpected(
+				base::strConcat(
+					"No transition for thread event '",
+					te::threadEventName(event),
+					"' in state '",
+					ts::threadStateName(state),
+					"'"
+				)
+			);
 
 		const ProcessState prev = agg_state.aggregateState();
 		setThreadStateLocked(tid, *new_state);
@@ -158,11 +160,13 @@ namespace vm {
 		const ProcessState prev = agg_state.aggregateState();
 		// Only a run that completed may be repeated.
 		if (!v_matches(prev, ps::Completed))
-			return std::unexpected(base::strConcat(
-				"A process may only be re-run after it completed, but it is '",
-				ps::processStateName(prev),
-				"'"
-			));
+			return std::unexpected(
+				base::strConcat(
+					"A process may only be re-run after it completed, but it is '",
+					ps::processStateName(prev),
+					"'"
+				)
+			);
 		for (const auto& [tid, _]: agg_state.threads) setThreadStateLocked(tid, ts::NotStarted{});
 		agg_state.stop_requested = false;
 		agg_state.first_panic_err.reset();

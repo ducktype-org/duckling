@@ -91,11 +91,11 @@ private:
 				vm::api::loadCode(
 					pid,
 					{ .functions            = {},
-			          .types                = {},
-			          .global_data          = {},
-			          .external_c_functions = { VM_INSTANCE_EXT_C_FUNC(add, simple::add, pid) },
-			          .ffi_functions        = {},
-			          .object_files         = {} }
+					  .types                = {},
+					  .global_data          = {},
+					  .external_c_functions = { VM_INSTANCE_EXT_C_FUNC(add, simple::add, pid) },
+					  .ffi_functions        = {},
+					  .object_files         = {} }
 				),
 				"Registering the C functions"
 			);
