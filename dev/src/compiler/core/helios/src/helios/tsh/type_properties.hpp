@@ -11,8 +11,17 @@ namespace compiler::tsh {
 	 * @brief What the language allows to do with values of a type, e.g. whether they can be
 	 * copied. Computed by `QueryTypeProperties`, see `tsh/queries/type_properties.hpp`.
 	 *
-	 * A new property is added here, in `holdingNothing` and in `addPart`, and then wherever the
+	 * A new property is added here, in `neutralProperties` and in `addPart`, and then wherever the
 	 * walk of `QueryTypeProperties` has a rule for it.
+	 *
+	 * The walk of `QueryTypeProperties` handles classes which hold themselves, e.g. through a
+	 * `box`, and it relies on every property following two rules:
+	 * - A property of a type is decided only by the same property of the types it holds, never by
+	 *   another property.
+	 * - The parts are combined with `addPart`, and a rule of the walk may only replace the result
+	 *   with a fixed value, e.g. "a class with a user-defined copy constructor is copyable".
+	 * A property which breaks them, e.g. one which holds when a part does *not* have some
+	 * property, needs the walk to be rethought.
 	 */
 	struct TypeProperties {
 		/**
@@ -47,10 +56,12 @@ namespace compiler::tsh {
 		bool carries_information;
 
 		/**
-		 * @brief The properties of a type which holds nothing, like an empty class. They are the
-		 * identity of `addPart`.
+		 * @brief The properties of a type which holds nothing, like an empty class. Adding them to
+		 * other properties with `addPart` changes nothing.
+		 * @note These are also used as *assumed properties* of a class which lies on a cycle,
+		 * until that cycle is resolved.
 		 */
-		static constexpr TypeProperties holdingNothing() {
+		static constexpr TypeProperties neutralProperties() {
 			return {
 				.is_trivially_destructible       = true,
 				.is_default_constructible        = true,

@@ -16,9 +16,15 @@
 #include <helios_private/errors/errors.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
+#include <base/collections/maps.hpp>
+#include <base/collections/optional.hpp>
+
 #include <query_framework/standard_query/query_impl.hpp>
 
+#include <algorithm>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace compiler::tsh {
 	namespace {
@@ -133,10 +139,45 @@ namespace compiler::tsh {
 		 *
 		 * Outside a class, the properties of a held type come from `QueryTypeProperties`, so that
 		 * each type is computed once. Once inside a class, the walk computes them itself and never
-		 * asks the query: a class can hold itself through a `box` (or a more complicated cycle),
-		 * and asking would then make the query of the class depend on itself.
-		 * A class which is reached again gives `TypeProperties::holdingNothing()`, the neutral
-		 * value, so that its own part in the answer is decided where it was reached first.
+		 * asks the query. A class can hold itself through a `box`, directly or through other
+		 * classes, and asking the query would then make the query of the class depend on itself.
+		 *
+		 * Since the walk goes into classes by itself, it can come back to a class it is still
+		 * inside of, like `List` in `class List { value: i64; next: box List; }`. It cannot wait
+		 * for the properties of that class, because it is the one computing them. So it assumes
+		 * that the class holds nothing (`TypeProperties::neutralProperties()`), which changes
+		 * nothing when added to the other parts, and goes on.
+		 *
+		 * When the walk comes back to `List` along the cycle, assuming that `List` holds nothing
+		 * is safe for `List` itself. The properties of `List` are decided by the types it holds,
+		 * like the `i64` of `value`. The walk is already inside `List`, so it visits each of
+		 * those types anyway, and adds what it finds to the properties of `List`.
+		 *
+		 * The same assumption is not safe for the classes the walk goes through on its way back
+		 * to the class. Take `class A { b: box B; s: S; }` and `class B { a: box A; }`, where `S`
+		 * cannot be copied. The walk of `A` goes into `B`, comes back to `A`, and assumes that `A`
+		 * holds nothing. So `B` looks copyable, but it is not: copying a `B` copies its `A`, which
+		 * copies an `S`. `A` itself still comes out right, because the walk adds `s` to it. The
+		 * properties found for `B` are good enough to compute `A`, and only for that.
+		 *
+		 * That is why, when the walk finishes a class, it checks which classes it assumed to hold
+		 * nothing while it was inside that class:
+		 * - If there are none, or each of them is the class itself or a class encountered later,
+		 *   from inside it, then the walk has finished all of them and added everything they hold.
+		 *   So the properties found for the class are the real ones. They are remembered, and used
+		 *   whenever the walk reaches the class again.
+		 * - If one of them is a class encountered earlier, the walk is still inside that class.
+		 *   This is the case of `B` above, which assumed something about `A`. The properties found
+		 *   for `B` pretend that `A` has neutral properties, so they are only good for computing
+		 *   `A`. They are not remembered, and `B` is walked again the next time it is reached.
+		 *
+		 * The cost: a class which is not on a cycle is walked once, and so is the class through
+		 * which the walk enters a cycle. The other classes of a cycle are walked again for each
+		 * way the walk can reach them while it is inside the cycle. A cycle is usually one class
+		 * holding itself, like `List`, or a few classes holding each other, so this is cheap.
+		 * Many classes which all hold each other would make it slow, as the number of ways
+		 * through them grows very quickly with their number. Each query starts a new walk, so
+		 * the cost is paid again by every query which walks the same classes.
 		 */
 		class TypePropertiesWalk final {
 		public:
@@ -150,7 +191,7 @@ namespace compiler::tsh {
 					return ofAll(type.as<TupleAbstractType>().getComponents());
 				case Kind::StaticArray: {
 					const auto array = type.as<StaticArrayAbstractType>();
-					if (array.getSize() == 0) return TypeProperties::holdingNothing();
+					if (array.getSize() == 0) return TypeProperties::neutralProperties();
 					return ofValueType(array.getElementType());
 				}
 				case Kind::Variant: {
@@ -198,9 +239,27 @@ namespace compiler::tsh {
 			}
 
 		private:
-			query::Context&                   ctx;
-			bool                              inside_class = false;
-			std::unordered_set<helios::SymID> visited;
+			query::Context& ctx;
+			bool            inside_class = false;
+
+			/**
+			 * @brief A stack of the classes the walk is inside of, from the first one it entered
+			 * to the one it is in now.
+			 */
+			std::vector<helios::SymID> classes_being_walked;
+
+			/**
+			 * @brief The position, in `classes_being_walked`, of the earliest class the walk has
+			 * assumed to have neutral properties since it went into the class it is in now.
+			 * Empty if it hasn't assumed anything since then.
+			 */
+			base::Optional<usize> earliest_assumption;
+
+			/**
+			 * @brief The real properties of the classes walked so far, i.e. those which do not
+			 * depend on any assumption.
+			 */
+			base::HashMap<helios::SymID, TypeProperties> walked_classes;
 
 			TypeProperties ofHeldType(const AbstractType type) {
 				if (inside_class) return ofType(type);
@@ -208,20 +267,69 @@ namespace compiler::tsh {
 			}
 
 			TypeProperties ofAll(const std::vector<ValueType<>>& types) {
-				auto properties = TypeProperties::holdingNothing();
+				auto properties = TypeProperties::neutralProperties();
 				for (const auto& type: types) properties.addPart(ofValueType(type));
 				return properties;
 			}
 
 			TypeProperties ofClass(const helios::SymID class_sym) {
-				if (visited.contains(class_sym)) return TypeProperties::holdingNothing();
-				visited.insert(class_sym);
-				inside_class = true;
+				if (auto walked = walked_classes.find(class_sym); walked != walked_classes.end())
+					return walked->value;
 
+				const auto being_walked = std::ranges::find(classes_being_walked, class_sym);
+				if (being_walked != classes_being_walked.end()) {
+					assume(static_cast<usize>(being_walked - classes_being_walked.begin()));
+					return TypeProperties::neutralProperties();
+				}
+
+				inside_class         = true;
+				const usize position = classes_being_walked.size();
+				classes_being_walked.push_back(class_sym);
+				// Set aside the assumptions made before going into this class. They matter to the
+				// classes the walk was already in, and are added back below.
+				const auto earlier_assumption = resetAssumption();
+				const auto properties         = ofClassMembers(class_sym);
+				classes_being_walked.pop_back();
+
+				const bool assumed_about_earlier_class
+				    = earliest_assumption.has_value() and earliest_assumption.value() < position;
+				if (not assumed_about_earlier_class) {
+					// Every assumption was about this class or a class the walk went into from it.
+					// Those walks are all finished, so these are the real properties of the class.
+					walked_classes.put(class_sym, properties);
+					earliest_assumption = {};
+				}
+				if (earlier_assumption.has_value()) assume(earlier_assumption.value());
+				return properties;
+			}
+
+			/**
+			 * @brief Notes that the walk assumed that the class at @p position in
+			 * `classes_being_walked` holds nothing.
+			 */
+			void assume(const usize position) {
+				if (earliest_assumption.has_value() and earliest_assumption.value() <= position)
+					return;
+				earliest_assumption = position;
+			}
+
+			/**
+			 * @brief Gets the current earliest assumption and replaces it with an empty assumtion.
+			 */
+			base::Optional<usize> resetAssumption() {
+				const auto result = earliest_assumption;
+				earliest_assumption = {};
+				return result;
+			}
+
+			/**
+			 * @brief The properties of a class, computed from its fields and its special members.
+			 */
+			TypeProperties ofClassMembers(const helios::SymID class_sym) {
 				const auto& members
 				    = ctx.query<helios::QueryClassDeclarationData>(class_sym)->valueOrThrow().members;
 
-				auto properties = TypeProperties::holdingNothing();
+				auto properties = TypeProperties::neutralProperties();
 				for (const auto& field: members.getFieldsView()) {
 					auto field_properties = ofValueType(field.getType(ctx));
 					// The initializing value is used instead of the default one.
