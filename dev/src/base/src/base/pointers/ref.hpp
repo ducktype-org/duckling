@@ -250,7 +250,6 @@ namespace base {
  */
 #define if_dynamic_cast(pointer, Type, _value_name) \
 	if_opt_some(::base::dynamicCastCRef<Type>(pointer), _value_name)
-
 }
 
 // global namespace export:

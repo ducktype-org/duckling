@@ -56,6 +56,7 @@ public:
 		TESTER_ADD_TEST(simpleBools);
 		TESTER_ADD_TEST(blockDebugNamesTest);
 		TESTER_ADD_TEST(simpleFunctionCalls);
+		TESTER_ADD_TEST(sequenceExprTest);
 		TESTER_ADD_TEST(numericLiteralsTest);
 		TESTER_ADD_TEST(functionParametersTest);
 		TESTER_ADD_TEST(functionEndTest);
@@ -755,6 +756,49 @@ private:
 			}
 
 			ASSERT_EQUAL(count_of_calls, 6);
+		});
+	}
+
+	/**
+	 * A chain whose receiver is not needed, like `make().staticFn()`, lowers to the receiver and
+	 * then the result, in order.
+	 */
+	void sequenceExprTest() {
+		auto module = compiler::frontend::createModuleTreeFromContents(
+			R"(
+				class K {
+					v: i64 = 1;
+					global fun staticFn() -> i64 = 4;
+				}
+				fun make() -> K = K(1i64);
+				fun throughValue() -> i64 = make().staticFn();
+			)",
+			"test_package"
+		);
+
+		withContextDo([&](query::Context& ctx) {
+			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+
+			base::Optional<CRef<compiler::helios::HOUTFunction>> target;
+			for (const auto& fn: unit.functions)
+				if (fn->declaration->original_name.strView() == "throughValue") target = fn;
+			ASSERT_HAS_VALUE(target);
+
+			auto& function
+			    = ctx.query<compiler::mir::LowerToMIRFunction>({ target.value() })->valueOrThrow();
+			ASSERT_TRUE(function.validateBlockIDs().isOk());
+
+			std::vector<base::StrID> called;
+			for (auto block_id: function.block_order)
+				for (const auto& instruction: function.blocks[block_id].instructions)
+					if (instruction.operation == compiler::mir::Operation::Call)
+						called.push_back(
+							compiler::helios::name(instruction.arguments.at(0)
+							                           .get<compiler::mir::MIRFunctionLiteral>()
+							                           .helios_id)
+						);
+
+			ASSERT_EQUAL(called, (std::vector{ base::StrID("make"), base::StrID("staticFn") }));
 		});
 	}
 

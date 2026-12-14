@@ -85,7 +85,7 @@ namespace compiler::helios::code {
 			};
 
 			auto template_signature_qr
-			    = templates::getTemplateDeclarationSignature(query_ctx, template_sym_id);
+				= templates::getTemplateDeclarationSignature(query_ctx, template_sym_id);
 			if (template_signature_qr.hasFailed()) return query::Failed();
 			const auto& template_signature = template_signature_qr.valueOrPanic();
 
@@ -136,7 +136,7 @@ namespace compiler::helios::code {
 			}
 
 			auto resulting_symbol
-			    = query_ctx.query<helios::templates::QueryBakeTemplateSymID>({ key });
+				= query_ctx.query<helios::templates::QueryBakeTemplateSymID>({ key });
 
 			if (resulting_symbol.hasFailed()) return query::Failed();
 			return resulting_symbol.valueOrPanic();
@@ -149,9 +149,9 @@ namespace compiler::helios::code {
 	class FunctionRefBuiltinError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "type_check",
-			         .name          = "function_ref_builtin" };
+				     .type          = "error",
+				     .family        = "type_check",
+				     .name          = "function_ref_builtin" };
 		}
 
 	public:
@@ -166,18 +166,18 @@ namespace compiler::helios::code {
 	class CallInvalidCallablesError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "type_check",
-			         .name          = "call_invalid_callables" };
+				     .type          = "error",
+				     .family        = "type_check",
+				     .name          = "call_invalid_callables" };
 		}
 
 	public:
 		class InvalidCallableReferenceDocs final: public dia::MessageBase {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-				         .type          = "docs",
-				         .family        = "expressions",
-				         .name          = "invalid_callable_reference" };
+					     .type          = "docs",
+					     .family        = "expressions",
+					     .name          = "invalid_callable_reference" };
 			}
 
 		public:
@@ -187,9 +187,9 @@ namespace compiler::helios::code {
 		class CandidateNote final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-				         .type          = "note",
-				         .family        = "type_check",
-				         .name          = "callable_candidate" };
+					     .type          = "note",
+					     .family        = "type_check",
+					     .name          = "callable_candidate" };
 			}
 
 		public:
@@ -204,9 +204,9 @@ namespace compiler::helios::code {
 		class CandidateWithoutSourceNote final: public dia::MessageBase {
 			[[nodiscard]] dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-				         .type          = "note",
-				         .family        = "type_check",
-				         .name          = "callable_candidate_without_source" };
+					     .type          = "note",
+					     .family        = "type_check",
+					     .name          = "callable_candidate_without_source" };
 			}
 
 		public:
@@ -287,11 +287,11 @@ namespace compiler::helios::code {
 		}
 
 		/**
-		 * @brief The `self` of the method the code in @p scope is written in, @p element being
-		 * the call that needs it.
+		 * @brief The `self` of the method the code in @p scope is written in, needed by the
+		 * instance member @p member named at @p element.
 		 */
 		query::QResult<Box<Expr>> implicitSelf(
-			query::Context& ctx, ScopeID scope, pst::Access<pst::LangElement> element
+			query::Context& ctx, ScopeID scope, SymID member, pst::Access<pst::LangElement> element
 		) {
 			auto h_interface = HInterface::ofScopeWithParents(scope);
 			UNPACK_QRESULT_CREF(
@@ -299,7 +299,10 @@ namespace compiler::helios::code {
 			);
 			if (found->isEmpty()) {
 				ctx.log<dia::PlaceholderError>(
-					"Method call without `self` argument.", element->getStablePosition()
+					base::strConcat(
+						"`", name(member), "` is an instance member, but there is no `self` here."
+					),
+					element->getStablePosition()
 				);
 				return query::Failed();
 			}
@@ -568,7 +571,7 @@ namespace compiler::helios::code {
 
 			// We need the receiver, but we don't have one.
 			if_opt_none(receiver) {
-				UNPACK_QRESULT_MOVE(auto self_expr =, implicitSelf(ctx, chain.scope, element));
+				UNPACK_QRESULT_MOVE(auto self_expr =, implicitSelf(ctx, chain.scope, root, element));
 				auto self_interface
 				    = self_expr->expression_type.getValueType().getType().getInterface(ctx);
 				if (not self_interface->getElementBySym(root).has_value()) {
@@ -607,20 +610,7 @@ namespace compiler::helios::code {
 			             | std::views::transform([](CRef<LookupPath> path) { return path->leaf(); })
 			             | std::ranges::to<std::vector>();
 
-			const bool all_without_self = std::ranges::all_of(leaves, [&](SymID symbol) {
-				return kind(symbol) == SymbolKind::Function
-				    or kind(symbol) == SymbolKind::FunctionDeclaration
-				    or isStaticMethod(ctx, symbol);
-			});
-			if (all_without_self) {
-				if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
-				return processFunctionCall(ctx, leaves, element, call);
-			}
-
-			const bool all_methods = std::ranges::all_of(leaves, [&](SymID symbol) {
-				return kind(symbol) == SymbolKind::Method and isInstanceMember(ctx, symbol);
-			});
-			const auto object_of   = [](CRef<LookupPath> path) {
+			const auto object_of = [](CRef<LookupPath> path) {
 				return path->symbols | std::views::take(path->symbols.size() - 1);
 			};
 			const LookupPath object_path{ .symbols = object_of(candidates.front())
@@ -628,7 +618,7 @@ namespace compiler::helios::code {
 			const bool same_object = std::ranges::all_of(candidates, [&](CRef<LookupPath> path) {
 				return std::ranges::equal(object_of(path), object_path.symbols);
 			});
-			if (not all_methods or not same_object) {
+			if (not same_object) {
 				logInvalidCallables(ctx, leaves, element);
 				return query::Failed();
 			}
@@ -640,11 +630,40 @@ namespace compiler::helios::code {
 				);
 				return processMethodCall(ctx, leaves, element, call, std::move(object));
 			}
-			if (receiver.has_value())
-				return processMethodCall(ctx, leaves, element, call, std::move(receiver.value()));
+
+			if (receiver.has_value() and not isNamingExpr(receiver.value().ref())) {
+				auto interface = receiver.value()->expression_type.getType().getInterface(ctx);
+				const bool all_receiver_methods = std::ranges::all_of(leaves, [&](SymID symbol) {
+					auto member = interface->getElementBySym(symbol);
+					return member.has_value() and member.value()->isMethod();
+				});
+				if (all_receiver_methods) {
+					return processMethodCall(
+						ctx, leaves, element, call, std::move(receiver.value())
+					);
+				}
+			}
+
+			const bool all_without_self = std::ranges::all_of(leaves, [&](SymID symbol) {
+				return kind(symbol) == SymbolKind::Function
+				    or kind(symbol) == SymbolKind::FunctionDeclaration
+				    or isStaticMethod(ctx, symbol);
+			});
+			if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
+			if (all_without_self) return processFunctionCall(ctx, leaves, element, call);
+
+			const bool all_methods = std::ranges::all_of(leaves, [&](SymID symbol) {
+				return kind(symbol) == SymbolKind::Method and isInstanceMember(ctx, symbol);
+			});
+			if (not all_methods) {
+				logInvalidCallables(ctx, leaves, element);
+				return query::Failed();
+			}
 
 			// @TODO: #2135 handle ambiguity in class scopes
-			UNPACK_QRESULT_MOVE(auto self_expr =, implicitSelf(ctx, chain.scope, call));
+			UNPACK_QRESULT_MOVE(
+				auto self_expr =, implicitSelf(ctx, chain.scope, leaves.front(), call)
+			);
 			auto self_interface = self_expr->expression_type.getType().getInterface(ctx);
 			auto own_methods    = leaves | std::views::filter([&](SymID symbol) {
 								   return self_interface->getElementBySym(symbol).has_value();
