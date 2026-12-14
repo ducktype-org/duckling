@@ -208,6 +208,7 @@ namespace compiler::helios {
 				    .path       = { "optional" },
 				    .namespaces = { "optional_primitives" },
 				    .element    = "reset" } },
+				// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
 				{ LanguagePrimitive::List,
 				  { .package_id = "core",
 				    .path       = { "containers" },
@@ -215,7 +216,7 @@ namespace compiler::helios {
 				    .element    = "List" } },
 				{ LanguagePrimitive::TemporaryRange,
 				  { .package_id = "core",
-				    .path       = { "containers" },
+				    .path       = { "temporary_range" },
 				    .namespaces = {},
 				    .element    = "TemporaryRange" } },
 			};

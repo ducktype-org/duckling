@@ -61,7 +61,7 @@ MAKE_STRINGIFYABLE_ENUM(compiler::helios, u32, LanguagePrimitive,
 	OptionalIsEmpty,
 	OptionalReset,
 
-	// Containers used by the `for` desugaring
+	// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
 	List,
 	TemporaryRange
 	// PanicOutOfBounds

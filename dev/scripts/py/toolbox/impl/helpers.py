@@ -322,7 +322,7 @@ def infer_cc_compiler(ctx: click.Context):
         else:
             cc_compiler = "gcc"
     elif enable_jit:
-        cc_compiler = "clang-19"
+        cc_compiler = "clang-23"
     else:
         cc_compiler = "gcc"
 
@@ -347,7 +347,7 @@ def infer_cxx_compiler(ctx: click.Context):
         else:
             cxx_compiler = "g++"
     elif enable_jit:
-        cxx_compiler = "clang++-19"
+        cxx_compiler = "clang++-23"
     else:
         cxx_compiler = "g++"
 
@@ -467,7 +467,7 @@ def infer_gcov_from_compiler(cxx_compiler):
         # Unknown compiler type, default to gcov
         return "gcov"
 
-    # Try to extract version from compiler name (e.g., clang++-19, g++-14)
+    # Try to extract version from compiler name (e.g., clang++-23, g++-14)
     if is_clang:
         match = CLANG_VERSION_PATTERN.search(cxx_compiler)
         if match:

@@ -1407,7 +1407,7 @@ private:
 					for (i in 0) { }
 				}
 			)",
-				{ "Feature not implemented", "for", "over type: i64" },
+				{ "Feature not implemented", "for", "for non-array type: i64" },
 				1
 			);
 
