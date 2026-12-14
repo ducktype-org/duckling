@@ -145,24 +145,30 @@ namespace {
 
 	clah::Clah getStandardDucklingOptions() {
 		return clah::Clah("duckc", "The Duckling compiler")
-		    .add(clah::ParamBuilder::ofFlag()
-		             .addShortName('v')
-		             .addLongName("version")
-		             .addShortDesc("Print version and exit")
-		             .build())
-		    .add(clah::ParamBuilder::ofFlag()
-		             .addLongName("version-verbose")
-		             .addShortDesc("Print version together with build information and exit")
-		             .build())
-		    // Note that dev-logs options are not handled in pre-handler below,
-		    // they should be handled in each command by debug_options::getDebugOptionsFromClah and
-		    // passed to initializeTheCompiler.
-		    .add(clah::ParamBuilder::ofValue(
-					 clah::StringListParser::make("categories", clah::StringParser::make())
+		    .add(
+				clah::ParamBuilder::ofFlag()
+					.addShortName('v')
+					.addLongName("version")
+					.addShortDesc("Print version and exit")
+					.build()
 			)
-		             .addLongName("dev-logs")
-		             .addShortDesc("Enable developer logs for given categories.")
-		             .build())
+		    .add(
+				clah::ParamBuilder::ofFlag()
+					.addLongName("version-verbose")
+					.addShortDesc("Print version together with build information and exit")
+					.build()
+			)
+		    // Note that dev-logs options are not handled in pre-handler below,
+			// they should be handled in each command by debug_options::getDebugOptionsFromClah and
+			// passed to initializeTheCompiler.
+		    .add(
+				clah::ParamBuilder::ofValue(
+					clah::StringListParser::make("categories", clah::StringParser::make())
+				)
+					.addLongName("dev-logs")
+					.addShortDesc("Enable developer logs for given categories.")
+					.build()
+			)
 		    .setPreHandler([](const clah::ParsingResult& options) {
 				if (options.isFlag("version-verbose")) {
 					std::cout << version::renderVerbose("duckc", DUCKC_VERSION_FIELDS) << '\n';
@@ -180,7 +186,8 @@ namespace {
 	 */
 	clah::Parameter getLlvmOptLevelParam() {
 		std::vector<std::string> llvm_opt_level_values{ "0", "1", "2", "3", "s", "z" };
-		return clah::ParamBuilder::ofValue(clah::CategoryParser::make("level", llvm_opt_level_values)
+		return clah::ParamBuilder::ofValue(
+				   clah::CategoryParser::make("level", llvm_opt_level_values)
 		)
 		    .addLongName("llvm-opt")
 		    .addShortName('O')
@@ -223,10 +230,11 @@ namespace {
 		return params;
 	}
 
-	global_state::BackendOptions getBackendOptionsFromClah(const clah::ParsingResult& parsing_result
+	global_state::BackendOptions getBackendOptionsFromClah(
+		const clah::ParsingResult& parsing_result
 	) {
 		using LLVMOptimizationLevel
-			= global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel;
+		    = global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel;
 		using enum LLVMOptimizationLevel;
 		static const base::HashMap<std::string, LLVMOptimizationLevel> str_to_llvm_opt_level{
 			{ "0", O0 }, { "1", O1 }, { "2", O2 }, { "3", O3 }, { "s", Os }, { "z", Oz },
@@ -264,13 +272,15 @@ namespace {
 			clah::ParamBuilder::ofValue(clah::FilePathParser::make("path"))
 				.addLongName("custom-std-artifacts-path")
 				.addShortDesc("Path to the standard library artifacts.")
-				.addLongDesc("Uses existing compiled standard library artifacts.\n"
-			                 "If the compiled binaries are available in the provided directory,\n"
-			                 "standard library compilation is skipped.\n"
-			                 "This can produce errors if the standard library\n"
-			                 "source code changed after the artifacts in the provided directory\n"
-			                 "were compiled.\n"
-			                 "Use with caution.\n")
+				.addLongDesc(
+					"Uses existing compiled standard library artifacts.\n"
+					"If the compiled binaries are available in the provided directory,\n"
+					"standard library compilation is skipped.\n"
+					"This can produce errors if the standard library\n"
+					"source code changed after the artifacts in the provided directory\n"
+					"were compiled.\n"
+					"Use with caution.\n"
+				)
 				.build(),
 		};
 	}
@@ -328,7 +338,7 @@ namespace {
 		const clah::ParsingResult& parsing_result
 	) {
 		return { .archiver_path = parsing_result.getValue<std::string>("archiver"),
-			     .no_link       = parsing_result.isFlag("no-link") };
+		         .no_link       = parsing_result.isFlag("no-link") };
 	}
 
 	auto getClahNoLinkParameter() {
@@ -428,7 +438,7 @@ namespace {
 			linking_options.dvm_link_libraries = lib_paths.value();
 
 		linking_options.native_link_c_standard_lib
-			= not parsing_result.isFlag("no-c-standard-library");
+		    = not parsing_result.isFlag("no-c-standard-library");
 
 		linking_options.no_link = parsing_result.isFlag("no-link");
 
@@ -523,7 +533,7 @@ namespace {
 				if (auto categories = parsing_result.getValue<std::vector<std::string>>(flag))
 					for (const auto& [category, field]: options)
 						debug_options.*field
-							= std::find(categories->begin(), categories->end(), category)
+						    = std::find(categories->begin(), categories->end(), category)
 						   != categories->end();
 			};
 			apply_ir_options("dump-ir", DUMP_IR_OPTIONS);
@@ -569,8 +579,7 @@ namespace {
 		/**
 		 * @brief Verify that the incremental options are compatible with the debug options.
 		 */
-		clah::VerificationResult verifyIncrementalOptions(const clah::ParsingResult& parsing_result
-		) {
+		clah::VerificationResult verifyIncrementalOptions(const clah::ParsingResult& parsing_result) {
 			const bool no_incremental = parsing_result.isFlag("no-incremental");
 
 			if ((parsing_result.isParam("dump-ir") || parsing_result.isParam("print-ir"))
@@ -637,8 +646,9 @@ namespace {
 										token_str,
 										std::string(20 - token_str.length(), ' '),  // alignment
 										" at ",
-										std::to_string(token.getPosition().getStartLineColumn().first
-					                    ),
+										std::to_string(
+											token.getPosition().getStartLineColumn().first
+										),
 										":",
 										std::to_string(
 											token.getPosition().getStartLineColumn().second
@@ -694,24 +704,28 @@ namespace {
 					.addCustomVerification(verifyAsmSyntax)
 					.add(getClahStdLibOptions())
 					.addCustomVerification(verifyStdLibOptions)
-					.add(clah::ParamBuilder::ofValue(clah::StringParser::make("name"))
-		                     .addShortName('n')
-		                     .addLongName("name")
-		                     .addShortDesc("Name of the package the module belongs to.")
-		                     .optional()
-		                     .build())
-					.add(clah::ParamBuilder::ofFlag()
-		                     .addLongName("dvm-backend")
-		                     .addShortDesc("Compile to DVM bytecode.")
-		                     .build())
+					.add(
+						clah::ParamBuilder::ofValue(clah::StringParser::make("name"))
+							.addShortName('n')
+							.addLongName("name")
+							.addShortDesc("Name of the package the module belongs to.")
+							.optional()
+							.build()
+					)
+					.add(
+						clah::ParamBuilder::ofFlag()
+							.addLongName("dvm-backend")
+							.addShortDesc("Compile to DVM bytecode.")
+							.build()
+					)
 					.add(getClahArtifactLocationParameter())
 					.add(incremental_options::getClahIncrementalParameters())
 					.addCustomVerification(incremental_options::verifyIncrementalOptions)
 					.setHandler([](const clah::ParsingResult& options) -> int {
 						auto path_to_compile = options.getPositional<fs::File>(0);
 						auto package_name    = options.getValue<std::string>("name").copyValueOr(
-                            base::generateRandomString(32)
-                        );
+							base::generateRandomString(32)
+						);
 
 						auto init_result = compiler::driver::initializeTheCompiler(
 						compiler::driver::CompilerModeOfOperationAndOptions::PackageCompilationMode{
@@ -747,15 +761,15 @@ namespace {
 						using namespace compiler;
 
 						auto backend_type = options.isFlag("dvm-backend")
-			                                  ? driver::BackendType::DVM
-			                                  : driver::BackendType::LLVM;
+						                      ? driver::BackendType::DVM
+						                      : driver::BackendType::LLVM;
 
 						CORE_ASSERT(!global_state::getPackages().empty(), "No packages registered");
 						auto root = global_state::getPackages()
-			                            .front()
-			                            .getRootModule()
-			                            .illegalAccess()
-			                            .getID();
+						                .front()
+						                .getRootModule()
+						                .illegalAccess()
+						                .getID();
 
 						query::entryPoint<driver::CompileModule>({ root, backend_type, false });
 
@@ -787,26 +801,33 @@ namespace {
 					.addCustomVerification(verifyStdLibOptions)
 					.add(getClahLinkingOptions())
 					.add(getClahArtifactLocationParameter())
-					.add(clah::ParamBuilder::ofValue(clah::StringParser::make("output-file-name"))
-		                     .addShortName('o')
-		                     .addLongName("output-file-name")
-		                     .addShortDesc("Output artifact file name of the executable.")
-		                     .optional()
-		                     .build())
-					.add(clah::ParamBuilder::ofValue(clah::StringParser::make("archiver"))
-		                     .addLongName("archiver")
-		                     .addShortDesc("Path to the archiver executable.")
-		                     .optional()
-		                     .build())
-					.add(clah::ParamBuilder::ofFlag()
-		                     .addLongName("dvm-backend")
-		                     .addShortDesc("Compile to DVM bytecode.")
-		                     .build())
+					.add(
+						clah::ParamBuilder::ofValue(clah::StringParser::make("output-file-name"))
+							.addShortName('o')
+							.addLongName("output-file-name")
+							.addShortDesc("Output artifact file name of the executable.")
+							.optional()
+							.build()
+					)
+					.add(
+						clah::ParamBuilder::ofValue(clah::StringParser::make("archiver"))
+							.addLongName("archiver")
+							.addShortDesc("Path to the archiver executable.")
+							.optional()
+							.build()
+					)
+					.add(
+						clah::ParamBuilder::ofFlag()
+							.addLongName("dvm-backend")
+							.addShortDesc("Compile to DVM bytecode.")
+							.build()
+					)
 					.add(incremental_options::getClahIncrementalParameters())
 					.addCustomVerification(incremental_options::verifyIncrementalOptions)
 					.setHandler([](const clah::ParsingResult& options) -> int {
-						std::vector<fs::File> modules_to_compile{ options.getPositional<fs::File>(0
-				        ) };
+						std::vector<fs::File> modules_to_compile{
+							options.getPositional<fs::File>(0)
+						};
 						for (usize i = 0; i < options.getExtraParameterCount(); ++i)
 							modules_to_compile.push_back(options.getExtra<fs::File>(i).value());
 
@@ -821,7 +842,7 @@ namespace {
 							);
 
 							auto inserted
-								= aliases_duplicate_check.emplace(module.getFilePath().stem());
+				                = aliases_duplicate_check.emplace(module.getFilePath().stem());
 							if (!inserted.second) {
 								CORE_USER_LOG(
 									"ERROR: Duplicate module names: ",
@@ -833,14 +854,16 @@ namespace {
 
 							package_id_aliases.emplace(package_name, module.getFilePath().stem());
 
-							packages_info.push_back(compiler::frontend::packages::RawPackageInfo{
-								.package_id   = package_name,
-								.package_name = package_name,
-								.version      = base::StrID("not_supported"),
-								.package_path = module.getFilePath(),
-								.features     = {},
-								.dependencies = {},
-							});
+							packages_info.push_back(
+								compiler::frontend::packages::RawPackageInfo{
+									.package_id   = package_name,
+									.package_name = package_name,
+									.version      = base::StrID("not_supported"),
+									.package_path = module.getFilePath(),
+									.features     = {},
+									.dependencies = {},
+								}
+							);
 						}
 
 						// Every package depends on every other one.
@@ -853,8 +876,8 @@ namespace {
 									compiler::frontend::packages::RawDependencyInfo{
 										.package_id = packages_info.at(dependency).package_id,
 										.alias      = package_id_aliases.at(
-                                            packages_info.at(dependency).package_id
-                                        ),
+											packages_info.at(dependency).package_id
+										),
 									}
 								);
 							}
@@ -890,7 +913,7 @@ namespace {
 						using namespace compiler;
 
 						// For now we always compile the standard library on demand,
-			            // note that it will be always cached.
+						// note that it will be always cached.
 						auto std_compilation_result = compiler::driver::compilePackages(
 							compiler::driver::getRequiredStdLibCompilationTasks()
 						);
@@ -900,8 +923,8 @@ namespace {
 						}
 
 						// Every module but the first one is built into a library, which is then
-			            // linked into the artifact of the first module. The first module is the
-			            // last task, so that all the libraries it links are already built.
+						// linked into the artifact of the first module. The first module is the
+						// last task, so that all the libraries it links are already built.
 						std::vector<driver::PackageCompilationTask> compilation_tasks;
 						base::Optional<frontend::ModuleID>          main_root_module;
 						std::vector<fs::FilePath>                   libraries_to_link;
@@ -910,7 +933,7 @@ namespace {
 						for (const auto& package: global_state::getPackages()) {
 							auto package_id = package.getPackageID();
 							// Skip the packages that were not given in the command line, like the
-				            // standard library ones.
+							// standard library ones.
 							if (std::ranges::find(package_ids, package_id) == package_ids.end())
 								continue;
 
@@ -944,8 +967,8 @@ namespace {
 							}
 							if (not options.isFlag("no-link")) {
 								auto artifact_file = global_state::getRootCollection()
-					                                     ->fileArtifactAtOrNew(library_name)
-					                                     .file;
+								                         ->fileArtifactAtOrNew(library_name)
+								                         .file;
 								libraries_to_link.push_back(artifact_file.getFilePath());
 							}
 						}
@@ -954,7 +977,7 @@ namespace {
 
 						if (dvm_backend) {
 							auto output_file_name
-								= options.getValue<std::string>("output-file-name")
+				                = options.getValue<std::string>("output-file-name")
 				                      .copyValueOr("package_dvm.dbc");
 							auto linking_options = getLinkingOptionsFromClah(options);
 							base::appendToVector(
@@ -970,12 +993,13 @@ namespace {
 						});
 						} else {
 							auto output_file_name
-								= options.getValue<std::string>("output-file-name")
+				                = options.getValue<std::string>("output-file-name")
 				                      .copyValueOr("package_llvm.exe");
 							auto linking_options = getLinkingOptionsFromClah(options);
 							for (const auto& lib: libraries_to_link)
-								linking_options.native_additional_link_options.push_back(lib.native(
-								));
+								linking_options.native_additional_link_options.push_back(
+									lib.native()
+								);
 							compilation_tasks.push_back(driver::PackageCompilationTask{
 							.root_module  = main_root_module.value(),
 							.build_target = driver::BuildTargetLLVMExecutable{
@@ -1009,47 +1033,61 @@ namespace {
 					.add(getClahStdLibOptions())
 					.addCustomVerification(verifyStdLibOptions)
 					.add(getClahLinkingOptions())
-					.add(clah::ParamBuilder::ofValue(clah::StringParser::make("name"))
-		                     .addShortName('n')
-		                     .addLongName("name")
-		                     .addShortDesc("Name of the package. Defaults to the name of the "
-		                                   "package directory "
-		                                   "or the root module file.")
-		                     .optional()
-		                     .build())
+					.add(
+						clah::ParamBuilder::ofValue(clah::StringParser::make("name"))
+							.addShortName('n')
+							.addLongName("name")
+							.addShortDesc(
+								"Name of the package. Defaults to the name of the "
+								"package directory "
+								"or the root module file."
+							)
+							.optional()
+							.build()
+					)
 					.add(getClahArtifactLocationParameter())
-					.add(clah::ParamBuilder::ofFlag()
-		                     .addLongName("dvm-backend")
-		                     .addShortDesc("Compile to DVM bytecode instead of exe.")
-		                     .build())
-					.add(clah::ParamBuilder::ofValue(clah::StringParser::make("archiver"))
-		                     .addLongName("archiver")
-		                     .addShortDesc("Path to the archiver executable.")
-		                     .optional()
-		                     .build())
+					.add(
+						clah::ParamBuilder::ofFlag()
+							.addLongName("dvm-backend")
+							.addShortDesc("Compile to DVM bytecode instead of exe.")
+							.build()
+					)
+					.add(
+						clah::ParamBuilder::ofValue(clah::StringParser::make("archiver"))
+							.addLongName("archiver")
+							.addShortDesc("Path to the archiver executable.")
+							.optional()
+							.build()
+					)
 					.add(incremental_options::getClahIncrementalParameters())
 					.addCustomVerification(incremental_options::verifyIncrementalOptions)
-					.add(clah::ParamBuilder::ofValue(clah::IntParser::make("worker count"))
-		                     .addShortName('w')
-		                     .addLongName("workers")
-		                     .addShortDesc("Worker count.")
-		                     .optional()
-		                     .build())
-					.add(clah::ParamBuilder::ofValue(clah::StringParser::make("output-file-name"))
-		                     .addShortName('o')
-		                     .addLongName("output-file-name")
-		                     .addShortDesc("Output artifact file name (without extension).")
-		                     .optional()
-		                     .build())
-					.add(clah::ParamBuilder::ofFlag()
-		                     .addLongName("emit-static-lib")
-		                     .addShortDesc("Emit a static library (.a) instead of an executable.")
-		                     .build())
+					.add(
+						clah::ParamBuilder::ofValue(clah::IntParser::make("worker count"))
+							.addShortName('w')
+							.addLongName("workers")
+							.addShortDesc("Worker count.")
+							.optional()
+							.build()
+					)
+					.add(
+						clah::ParamBuilder::ofValue(clah::StringParser::make("output-file-name"))
+							.addShortName('o')
+							.addLongName("output-file-name")
+							.addShortDesc("Output artifact file name (without extension).")
+							.optional()
+							.build()
+					)
+					.add(
+						clah::ParamBuilder::ofFlag()
+							.addLongName("emit-static-lib")
+							.addShortDesc("Emit a static library (.a) instead of an executable.")
+							.build()
+					)
 					.setHandler([](const clah::ParsingResult& options) -> int {
 						auto path_to_compile = options.getPositional<fs::File>(0);
 						auto package_name    = options.getValue<std::string>("name").copyValueOr(
-                            inferPackageName(path_to_compile)
-                        );
+							inferPackageName(path_to_compile)
+						);
 						if (package_name.empty()) {
 							CORE_USER_LOG(
 								"Error: Cannot infer the package name from '",
@@ -1092,7 +1130,7 @@ namespace {
 						}
 
 						// For now we always compile the standard library on demand,
-			            // note that it will be always cached.
+						// note that it will be always cached.
 						auto std_compilation_result = compiler::driver::compilePackages(
 							compiler::driver::getRequiredStdLibCompilationTasks()
 						);
@@ -1105,7 +1143,7 @@ namespace {
 						compiler::driver::BuildTarget build_target;
 						if (options.isFlag("dvm-backend")) {
 							auto output_file_name
-								= options.getValue<std::string>("output-file-name")
+				                = options.getValue<std::string>("output-file-name")
 				                      .copyValueOr("package_dvm.dbc");
 							auto is_lib              = options.isFlag("emit-static-lib");
 							auto dvm_linking_options = compiler::driver::constructDVMLinkingOptions(
@@ -1125,7 +1163,7 @@ namespace {
 
 						} else {
 							auto output_file_name
-								= options.getValue<std::string>("output-file-name")
+				                = options.getValue<std::string>("output-file-name")
 				                      .copyValueOr("package_llvm.exe");
 							if (options.isFlag("emit-static-lib")) {
 								auto archiving_options = getArchivingOptionsFromClah(options);
@@ -1135,7 +1173,7 @@ namespace {
 								};
 							} else {
 								auto native_linking_options
-									= compiler::driver::constructNativeLinkerOptions(
+					                = compiler::driver::constructNativeLinkerOptions(
 										getLinkingOptionsFromClah(options), stdlib_options
 									);
 								build_target = compiler::driver::BuildTargetLLVMExecutable{
@@ -1150,16 +1188,18 @@ namespace {
 						);
 
 						CORE_ASSERT(!global_state::getPackages().empty(), "No packages registered");
-						base::OkBad result = compiler::driver::compilePackages({
-							compiler::driver::PackageCompilationTask{
-								.root_module = global_state::getPackages()
-			                                       .front()
-			                                       .getRootModule()
-			                                       .illegalAccess()
-			                                       .getID(),
-								.build_target = build_target,
-							},
-						});
+						base::OkBad result = compiler::driver::compilePackages(
+							{
+								compiler::driver::PackageCompilationTask{
+									.root_module  = global_state::getPackages()
+									                    .front()
+									                    .getRootModule()
+									                    .illegalAccess()
+									                    .getID(),
+									.build_target = build_target,
+								},
+							}
+						);
 
 						total_compilation_time.end();
 
@@ -1181,12 +1221,14 @@ namespace {
 					.add(getClahNoLinkParameter())
 					.add(incremental_options::getClahIncrementalParameters())
 					.addCustomVerification(incremental_options::verifyIncrementalOptions)
-					.add(clah::ParamBuilder::ofValue(clah::IntParser::make("worker count"))
-		                     .addShortName('w')
-		                     .addLongName("workers")
-		                     .addShortDesc("Worker count.")
-		                     .optional()
-		                     .build())
+					.add(
+						clah::ParamBuilder::ofValue(clah::IntParser::make("worker count"))
+							.addShortName('w')
+							.addLongName("workers")
+							.addShortDesc("Worker count.")
+							.optional()
+							.build()
+					)
 					.setHandler([](const clah::ParsingResult& options) -> int {
 						auto manifest_file = options.getPositional<fs::File>(0);
 						auto worker_count  = options.getValue<i64>("workers").copyValueOr(1);
@@ -1198,9 +1240,11 @@ namespace {
 						try {
 							manifest_json = nlohmann::json::parse(file_content.stringView());
 						} catch (const nlohmann::json::parse_error& e) {
-							CORE_USER_LOG(base::strConcat(
-								"Error: failed to parse manifest JSON: ", e.what(), "\n"
-							));
+							CORE_USER_LOG(
+								base::strConcat(
+									"Error: failed to parse manifest JSON: ", e.what(), "\n"
+								)
+							);
 							compiler::driver::exit();
 							return 1;
 						}
@@ -1301,25 +1345,29 @@ namespace {
 					.add(getClahStdLibOptions())
 					.addCustomVerification(verifyStdLibOptions)
 					.add(getClahArtifactLocationParameter())
-					.add(clah::ParamBuilder::ofFlag()
-		                     .addLongName("dvm-backend")
-		                     .addShortDesc(
-								 "Compile to DVM bytecode (.dbc) instead of a native executable."
-							 )
-		                     .build())
-					.add(clah::ParamBuilder::ofValue(clah::IntParser::make("worker count"))
-		                     .addShortName('w')
-		                     .addLongName("workers")
-		                     .addShortDesc("Worker count.")
-		                     .optional()
-		                     .build())
+					.add(
+						clah::ParamBuilder::ofFlag()
+							.addLongName("dvm-backend")
+							.addShortDesc(
+								"Compile to DVM bytecode (.dbc) instead of a native executable."
+							)
+							.build()
+					)
+					.add(
+						clah::ParamBuilder::ofValue(clah::IntParser::make("worker count"))
+							.addShortName('w')
+							.addLongName("workers")
+							.addShortDesc("Worker count.")
+							.optional()
+							.build()
+					)
 					.setHandler([](const clah::ParsingResult& options) -> int {
 						using namespace compiler;
 
 						auto script_file  = options.getPositional<fs::File>(0);
 						auto backend_type = options.isFlag("dvm-backend")
-			                                  ? driver::BackendType::DVM
-			                                  : driver::BackendType::LLVM;
+						                      ? driver::BackendType::DVM
+						                      : driver::BackendType::LLVM;
 
 						auto worker_count = options.getValue<i64>("workers").copyValueOr(1);
 
@@ -1361,17 +1409,19 @@ namespace {
 					})
 			)
 		    // Scripts can only be "run" on DVM for now, since compiling with LLVM would produce
-		    // artifacts. To compile to native executable, the compile_script command can be used.
-		    // This may change in the future.
+			// artifacts. To compile to native executable, the compile_script command can be used.
+			// This may change in the future.
 		    .addSubcommand(
 				clah::Clah("run", "Compile a .dks script file and run it on DVM.")
 					.addPositional(clah::FileParser::make("script"))
-					.add(clah::ParamBuilder::ofValue(clah::IntParser::make("worker count"))
-		                     .addShortName('w')
-		                     .addLongName("workers")
-		                     .addShortDesc("Worker count.")
-		                     .optional()
-		                     .build())
+					.add(
+						clah::ParamBuilder::ofValue(clah::IntParser::make("worker count"))
+							.addShortName('w')
+							.addLongName("workers")
+							.addShortDesc("Worker count.")
+							.optional()
+							.build()
+					)
 					.add(getClahStdLibOptions())
 					.addCustomVerification(verifyStdLibOptions)
 					.setHandler([](const clah::ParsingResult& options) -> int {
@@ -1380,11 +1430,11 @@ namespace {
 						auto script_file  = options.getPositional<fs::File>(0);
 						auto worker_count = options.getValue<i64>("workers").copyValueOr(1);
 						// duckc run doesn't produce any artifacts for now, but this may be
-			            // changed later by for example adding option to save compiled
-			            // bytecode. Also, ScriptMode requires artifacts path, maybe this
-			            // will be refactored later.
+						// changed later by for example adding option to save compiled
+						// bytecode. Also, ScriptMode requires artifacts path, maybe this
+						// will be refactored later.
 						auto run_temp_artifacts_path
-							= fs::FileManager::createRandomTempDirectory().getFilePath();
+			                = fs::FileManager::createRandomTempDirectory().getFilePath();
 
 						auto stdlib_options = getStdLibOptionsFromClah(options);
 						auto mode = compiler::driver::CompilerModeOfOperationAndOptions::ScriptMode{
@@ -1408,8 +1458,8 @@ namespace {
 
 						{
 							// `run` shares its stdout with the script being executed, so
-				            // build progress (standard library compilation, archiving, ...)
-				            // must not be printed there for now.
+							// build progress (standard library compilation, archiving, ...)
+							// must not be printed there for now.
 							auto prev_user_logs      = logger::enable_user_logs;
 							logger::enable_user_logs = false;
 							defer(logger::enable_user_logs = prev_user_logs);
@@ -1436,30 +1486,41 @@ namespace {
 				clah::Clah("repl", "Start an interactive REPL session")
 					.add(getClahStdLibOptions())
 					.addCustomVerification(verifyStdLibOptions)
-					.add(clah::ParamBuilder::ofFlag()
-		                     .addLongName("no-completions")
-		                     .addShortDesc("Disable REPL autocompletions and hints.")
-		                     .build())
-					.add(clah::ParamBuilder::ofFlag()
-		                     .addLongName("disable-bracketed-paste")
-		                     .addShortDesc("Disable bracketed paste in REPL.")
-		                     .build())
-					.setDefaultValueParser(clah::FileParser::make("script")
-		            )  // for optional script path.
-					.add(clah::ParamBuilder::ofValue(clah::IntParser::make("count"))
-		                     .addShortName('n')
-		                     .addLongName("history-entries")
-		                     .addShortDesc("Replay first N entries from session history.")
-		                     .optional()
-		                     .build())
-					.add(clah::ParamBuilder::ofFlag()
-		                     .addLongName("silent")
-		                     .addShortDesc("Replay history without output (internal).")
-		                     .build())
-					.add(clah::ParamBuilder::ofFlag()
-		                     .addLongName("plain-output")
-		                     .addShortDesc("Print REPL results without interactive decorations.")
-		                     .build())
+					.add(
+						clah::ParamBuilder::ofFlag()
+							.addLongName("no-completions")
+							.addShortDesc("Disable REPL autocompletions and hints.")
+							.build()
+					)
+					.add(
+						clah::ParamBuilder::ofFlag()
+							.addLongName("disable-bracketed-paste")
+							.addShortDesc("Disable bracketed paste in REPL.")
+							.build()
+					)
+					.setDefaultValueParser(
+						clah::FileParser::make("script")
+					)  // for optional script path.
+					.add(
+						clah::ParamBuilder::ofValue(clah::IntParser::make("count"))
+							.addShortName('n')
+							.addLongName("history-entries")
+							.addShortDesc("Replay first N entries from session history.")
+							.optional()
+							.build()
+					)
+					.add(
+						clah::ParamBuilder::ofFlag()
+							.addLongName("silent")
+							.addShortDesc("Replay history without output (internal).")
+							.build()
+					)
+					.add(
+						clah::ParamBuilder::ofFlag()
+							.addLongName("plain-output")
+							.addShortDesc("Print REPL results without interactive decorations.")
+							.build()
+					)
 					.setHandler([](const clah::ParsingResult& options) -> int {
 						auto stdlib_opts = getStdLibOptionsFromClah(options);
 						auto init_result = compiler::driver::initializeTheCompiler(
@@ -1482,14 +1543,14 @@ namespace {
 						bool decorative_output = !options.isFlag("plain-output");
 
 						// Bracketed paste emits terminal-control sequences, which would violate
-			            // plain output.
+						// plain output.
 						if (options.isFlag("disable-bracketed-paste") || !decorative_output)
 							bracketed = false;
 
 						base::Optional<usize>      reset_replay_count;
 						bool                       reset_replay_silent = false;
 						compiler::repl::ReplResult repl_result
-							= compiler::repl::ReplResult::success();
+			                = compiler::repl::ReplResult::success();
 						{
 							compiler::repl::ReplSession session(
 								completions, bracketed, decorative_output
@@ -1517,11 +1578,11 @@ namespace {
 
 							if (options.getExtraParameterCount() == 1) {
 								// Preload mode currently treats load failure as fatal: if the
-					            // script fails to load/compile, we print the error and exit
-					            // before entering the interactive REPL loop.
+								// script fails to load/compile, we print the error and exit
+								// before entering the interactive REPL loop.
 								auto script_file = options.getExtra<fs::File>(0).value();
 								auto load_result
-									= session.loadScriptFile(script_file.getFilePath().string());
+					                = session.loadScriptFile(script_file.getFilePath().string());
 								if (load_result.status
 					                == compiler::repl::ReplResult::Status::Error) {
 									std::cerr << load_result.message << "\n";
@@ -1536,7 +1597,7 @@ namespace {
 						compiler::driver::exit();
 						if (repl_result.status == compiler::repl::ReplResult::Status::Reset) {
 							// We need to flush stdout before execSelf to avoid losing any buffered
-				            // output.
+							// output.
 							std::cout.flush();
 							setReplRestartArgs(
 								reset_replay_count.copyValueOr(0), reset_replay_silent
@@ -1552,10 +1613,10 @@ namespace {
 				clah::Clah("dummy", "Dummy command (cli testing command).")
 					.setHandler([](const clah::ParsingResult& options) -> int {
 						std::ignore
-							= compiler::driver::initializeTheCompiler(
+			                = compiler::driver::initializeTheCompiler(
 								  compiler::driver::CompilerModeOfOperationAndOptions::BareMode{
 									  .debug_options
-									  = debug_options::getDebugOptionsFromClah(options),
+			                          = debug_options::getDebugOptionsFromClah(options),
 								  }
 							)
 			                      .status();
@@ -1578,28 +1639,34 @@ int main(int argc, const char* argv[]) {
 	try {
 		return clah.execute(base::safeIntConv<usize>(argc), argv);
 	} catch (const base::Exception& e) {
-		printer::StreamPrinter::print({
-			{ "[ERROR] ", printer::Color::Red },
-			{ "Compiler Exception was caught with message:\n", printer::Color::Default },
-			{ e.what(), printer::Color::Default },
-			{ "\nAborting\n", printer::Color::Default },
-		});
+		printer::StreamPrinter::print(
+			{
+				{ "[ERROR] ", printer::Color::Red },
+				{ "Compiler Exception was caught with message:\n", printer::Color::Default },
+				{ e.what(), printer::Color::Default },
+				{ "\nAborting\n", printer::Color::Default },
+			}
+		);
 		return 1;
 	} catch (const std::exception& e) {
-		printer::StreamPrinter::print({
-			{ "[ERROR] ", printer::Color::Red },
-			{ "Unexpected Exception was caught with message:\n", printer::Color::Default },
-			{ e.what(), printer::Color::Default },
-			{ "\nAborting\n", printer::Color::Default },
-		});
+		printer::StreamPrinter::print(
+			{
+				{ "[ERROR] ", printer::Color::Red },
+				{ "Unexpected Exception was caught with message:\n", printer::Color::Default },
+				{ e.what(), printer::Color::Default },
+				{ "\nAborting\n", printer::Color::Default },
+			}
+		);
 		return 1;
 	} catch (...) {
-		printer::StreamPrinter::print({
-			{ "[ERROR] ", printer::Color::Red },
-			{ "Unexpected Exception not inheriting from std::exception was "
-		      "caught.\n",
-		      printer::Color::Default },
-		});
+		printer::StreamPrinter::print(
+			{
+				{ "[ERROR] ", printer::Color::Red },
+				{ "Unexpected Exception not inheriting from std::exception was "
+				  "caught.\n",
+				  printer::Color::Default },
+			}
+		);
 		return 1;
 	}
 }

@@ -73,11 +73,13 @@ namespace dia {
 		key_var = jf[#key_var];             \
 	} while (false)
 
-#define ASSUME_VAL(jf, key, value)                                                       \
-	if (jf[key] != value)                                                                \
-	throw ParsingDiagnosticFileError(base::strConcat(                                    \
-		"invalid ", #key, ", expected: ", value, " but provided: ", std::string(jf[key]) \
-	))
+#define ASSUME_VAL(jf, key, value)                                                           \
+	if (jf[key] != value)                                                                    \
+	throw ParsingDiagnosticFileError(                                                        \
+		base::strConcat(                                                                     \
+			"invalid ", #key, ", expected: ", value, " but provided: ", std::string(jf[key]) \
+		)                                                                                    \
+	)
 
 #define YAML_ASSUME_HAS_SCALAR(node, key)    \
 	if (!node[key] || !node[key].IsScalar()) \

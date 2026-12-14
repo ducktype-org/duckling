@@ -64,8 +64,8 @@ protected:
 		std::ifstream  in(manifest_path.getPath());
 		nlohmann::json manifest_json = nlohmann::json::parse(in, nullptr, true, true);
 		auto           manifest_opt  = driver::PackageCompilationManifest::fromJson(
-            manifest_json, compiler::driver::diagnostics::makeGlobalLoggerReporter()
-        );
+			manifest_json, compiler::driver::diagnostics::makeGlobalLoggerReporter()
+		);
 		ASSERT_HAS_VALUE(manifest_opt, "Failed to parse packages manifest");
 		assertTrue(
 			manifest_opt->verify(compiler::driver::diagnostics::makeGlobalLoggerReporter()).isOk(),
@@ -160,7 +160,7 @@ private:
 				// Ensure the options contain the stdlib args
 				assertTrue(
 					target_exe->linking_options.stdlib_link_options
-						== driver::getNativeStdLibLinkingArgs(global_opts),
+				        == driver::getNativeStdLibLinkingArgs(global_opts),
 					"Converted task linking options do not contain the standard library linking "
 					"arguments"
 				);
@@ -251,7 +251,7 @@ private:
 	 */
 	void verifyStdSharedLibsDeclaredForCore() {
 		const std::vector<std::string> expected_libs{ os_utils::systemSharedLibC(),
-			                                          os_utils::systemSharedLibM() };
+		                                              os_utils::systemSharedLibM() };
 
 		auto core = std::ranges::find_if(
 			frontend::packages::standardLibraryPackages(),

@@ -90,8 +90,8 @@ namespace compiler::tsh {
 
 	RawPointerAbstractType getRawPointerType(const ViewAccess access) {
 		static auto raw_pointer_impl
-			= std::array{ RawPointerAbstractTypeImpl{ ViewAccess::ReadOnly },
-			              RawPointerAbstractTypeImpl{ ViewAccess::ReadWrite } };
+		    = std::array{ RawPointerAbstractTypeImpl{ ViewAccess::ReadOnly },
+		                  RawPointerAbstractTypeImpl{ ViewAccess::ReadWrite } };
 		return RawPointerAbstractType{ &raw_pointer_impl.at(access == ViewAccess::ReadWrite) };
 	}
 

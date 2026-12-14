@@ -121,8 +121,7 @@ namespace compiler::tsh {
 		ViewAccess access = ViewAccess::ReadOnly;
 
 		[[nodiscard]]
-		auto operator<=>(const PointerTypeKey&) const
-			= default;
+		auto operator<=>(const PointerTypeKey&) const = default;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {
@@ -178,8 +177,7 @@ namespace compiler::tsh {
 		usize size;
 
 		[[nodiscard]]
-		auto operator<=>(const KeyFor_QueryStaticArrayType&) const
-			= default;
+		auto operator<=>(const KeyFor_QueryStaticArrayType&) const = default;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {
@@ -208,8 +206,7 @@ namespace compiler::tsh {
 		std::vector<ValueType<>> components;
 
 		[[nodiscard]]
-		auto operator<=>(const KeyFor_QueryTupleType&) const
-			= default;
+		auto operator<=>(const KeyFor_QueryTupleType&) const = default;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {
@@ -234,8 +231,7 @@ namespace compiler::tsh {
 		std::vector<ValueType<>> underlying_types;
 
 		[[nodiscard]]
-		auto operator<=>(const KeyFor_QueryVariantType&) const
-			= default;
+		auto operator<=>(const KeyFor_QueryVariantType&) const = default;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {
@@ -268,8 +264,7 @@ namespace compiler::tsh {
 		ValueType<> value_type;
 
 		[[nodiscard]]
-		auto operator<=>(const KeyFor_QueryOptionalType&) const
-			= default;
+		auto operator<=>(const KeyFor_QueryOptionalType&) const = default;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {
@@ -320,8 +315,7 @@ namespace compiler::tsh {
 		FunctionKind kind = FunctionKind::Raw;
 
 		[[nodiscard]]
-		auto operator<=>(const KeyFor_QueryFunctionType&) const
-			= default;
+		auto operator<=>(const KeyFor_QueryFunctionType&) const = default;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {
@@ -362,8 +356,7 @@ namespace compiler::tsh {
 		TypeTemplateAbstractType::Source source;
 
 		[[nodiscard]]
-		auto operator<=>(const KeyFor_QueryTypeTemplateType&) const
-			= default;
+		auto operator<=>(const KeyFor_QueryTypeTemplateType&) const = default;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {

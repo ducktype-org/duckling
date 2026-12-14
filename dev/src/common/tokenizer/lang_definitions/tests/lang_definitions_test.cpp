@@ -65,26 +65,26 @@ private:
 		auto inc = operatorAssociativity(NamedOperator::DoublePlus, OperatorType::UnaryRight);
 
 		[[maybe_unused]] auto neg
-			= operatorAssociativity(NamedOperator::Minus, OperatorType::UnaryRight);
+		    = operatorAssociativity(NamedOperator::Minus, OperatorType::UnaryRight);
 
 		auto exponentiate
-			= operatorAssociativity(NamedOperator::Exponentiate, OperatorType::Binary);
+		    = operatorAssociativity(NamedOperator::Exponentiate, OperatorType::Binary);
 
 		auto multiply = operatorAssociativity(NamedOperator::Multiply, OperatorType::Binary);
 
 		[[maybe_unused]] auto divide
-			= operatorAssociativity(NamedOperator::Divide, OperatorType::Binary);
+		    = operatorAssociativity(NamedOperator::Divide, OperatorType::Binary);
 
 		[[maybe_unused]] auto remainder
-			= operatorAssociativity(NamedOperator::Remainder, OperatorType::Binary);
+		    = operatorAssociativity(NamedOperator::Remainder, OperatorType::Binary);
 
 		auto add = operatorAssociativity(NamedOperator::Plus, OperatorType::Binary);
 
 		[[maybe_unused]] auto subtract
-			= operatorAssociativity(NamedOperator::Minus, OperatorType::Binary);
+		    = operatorAssociativity(NamedOperator::Minus, OperatorType::Binary);
 
 		[[maybe_unused]] auto assign
-			= operatorAssociativity(NamedOperator::Assign, OperatorType::Binary);
+		    = operatorAssociativity(NamedOperator::Assign, OperatorType::Binary);
 
 		assertTrue(period == period_2, "Same operators have different associativity");
 

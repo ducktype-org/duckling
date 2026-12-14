@@ -47,7 +47,8 @@ namespace query::internal {
 		// workers to be free, which means that they are not executing any task from this pool. This
 		// will also wait for finishing the taks not sheduled by TaskPool but there is no other way
 		// to do that
-		concurrent::worker::WorkerManager::get().waitForAllWorkersFree(std::chrono::milliseconds(10)
+		concurrent::worker::WorkerManager::get().waitForAllWorkersFree(
+			std::chrono::milliseconds(10)
 		);
 	}
 
