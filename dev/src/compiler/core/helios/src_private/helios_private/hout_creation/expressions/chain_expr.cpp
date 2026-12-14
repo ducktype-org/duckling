@@ -44,6 +44,7 @@
 #include <base/except/exceptions.hpp>
 #include <base/extend_cpp/variant_match.hpp>
 #include <base/pointers/box.hpp>
+#include <base/pointers/ref.hpp>
 #include <base/str/str_utils.hpp>
 #include <base/types/ints.hpp>
 
@@ -227,7 +228,7 @@ namespace compiler::helios::code {
 		 * loses no computation.
 		 */
 		bool isNamingExpr(CRef<Expr> expr) {
-			if (dynamic_cast<const LiteralTypeExpr*>(expr.get()) != nullptr) return true;
+			if (base::dynamicCastCRef<LiteralTypeExpr>(expr).has_value()) return true;
 			auto symbol = getIdentifierExprSymID(expr);
 			if_opt_none(symbol) return false;
 			switch (kind(symbol.value())) {
@@ -329,7 +330,7 @@ namespace compiler::helios::code {
 		 * @brief Fails, with a logged error, when @p expr names a function that cannot be used as
 		 * a value: a builtin or a function with a non-default ABI.
 		 */
-		query::QResult<Box<Expr>> rejectFunctionValue(
+		query::QResult<Box<Expr>> checkValueIsValid(
 			query::Context& ctx, Box<Expr> expr, pst::Access<pst::LangElement> element
 		) {
 			auto symbol = getIdentifierExprSymID(expr.ref());
@@ -428,8 +429,33 @@ namespace compiler::helios::code {
 		}
 
 		/**
+		 * @brief Attaches to @p error a note at the declaration of each of @p candidates.
+		 */
+		void attachCandidateNotes(
+			query::Context& ctx, dia::MessageBase& error, const std::vector<SymID>& candidates
+		) {
+			// A candidate is not always declared by a statement (e.g. a parameter), and a
+			// symbol created by the compiler has no PST element at all: such a candidate gets
+			// a note with its name only.
+			for (const auto& candidate: candidates) {
+				auto candidate_pst = maybeSymbolPst(candidate);
+				if (candidate_pst.has_value()) {
+					error.addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
+						candidate_pst.value().unlock(ctx)->getStablePosition()
+					));
+				} else {
+					error.addAttachedMessage(
+						makeBox<CallInvalidCallablesError::CandidateWithoutSourceNote>(
+							name(candidate).str()
+						)
+					);
+				}
+			}
+		}
+
+		/**
 		 * @brief Logs that the call at @p element found @p candidates which cannot be called
-		 * together.
+		 * together, with a note at the declaration of each.
 		 */
 		void logInvalidCallables(
 			query::Context&               ctx,
@@ -437,23 +463,47 @@ namespace compiler::helios::code {
 			pst::Access<pst::LangElement> element
 		) {
 			auto error = makeBox<CallInvalidCallablesError>(element->getStablePosition());
-			// A candidate is not always declared by a statement (e.g. a parameter), and a
-			// symbol created by the compiler has no PST element at all: such a candidate gets
-			// a note with its name only.
-			for (const auto& candidate: candidates) {
-				auto candidate_pst = maybeSymbolPst(candidate);
-				if (candidate_pst.has_value()) {
-					error->addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
-						candidate_pst.value().unlock(ctx)->getStablePosition()
-					));
-				} else {
-					error->addAttachedMessage(
-						makeBox<CallInvalidCallablesError::CandidateWithoutSourceNote>(
-							name(candidate).str()
-						)
+			attachCandidateNotes(ctx, *error, candidates);
+			ctx.log(std::move(error));
+		}
+
+		/**
+		 * @brief Logs that the call at @p element found only @p found, none of which can be
+		 * called, with a note at the declaration of each.
+		 */
+		void logNotCallables(
+			query::Context&               ctx,
+			const std::vector<SymID>&     found,
+			pst::Access<pst::LangElement> element
+		) {
+			const auto first_kind  = kind(found.front());
+			const auto symbol_name = name(found.front());
+			const bool same_kind
+				= std::ranges::all_of(found, [&](SymID symbol) { return kind(symbol) == first_kind; });
+
+			auto header = base::strConcat("`", symbol_name, "` cannot be called.");
+			if (same_kind) {
+				switch (first_kind) {
+				case SymbolKind::Namespace:
+					header = base::strConcat("Namespace `", symbol_name, "` cannot be called.");
+					break;
+				case SymbolKind::Module:
+					header = base::strConcat("Module `", symbol_name, "` cannot be called.");
+					break;
+				case SymbolKind::Template:
+					header = base::strConcat(
+						"Template `", symbol_name,
+						"` cannot be called before it is given its parameters, like `",
+						symbol_name, "[...](...)`."
 					);
+					break;
+				default:
+					break;
 				}
 			}
+
+			auto error = makeBox<dia::PlaceholderError>(std::move(header), element->getStablePosition());
+			attachCandidateNotes(ctx, *error, found);
 			ctx.log(std::move(error));
 		}
 
@@ -532,39 +582,44 @@ namespace compiler::helios::code {
 		query::QResult<PendingLookup> prepareLookupForExpr(
 			Chain& chain, CRef<Expr> receiver, pst::Access<pst::IdentifierWrapper> name
 		) {
-			auto&      ctx         = chain.ctx;
-			const auto position    = name->getStablePosition();
-			auto       not_member  = [position](std::string owner, std::string_view member_kind) {
+			auto&      ctx        = chain.ctx;
+			const auto position   = name->getStablePosition();
+			auto       not_member = [position](std::string owner, std::string_view member_kind) {
                 return LookupErrorArgs{
-					position,
-					[owner = std::move(owner), member_kind](
-						query::Context& log_ctx, dia::StablePosition error_position, base::StrID missing
-					) {
-						log_ctx.log<dia::PlaceholderError>(
-							base::strConcat(owner, " has no ", member_kind, " `", missing, "`."),
-							error_position
-						);
-					}
+                    position,
+                    [owner = std::move(owner), member_kind](
+                        query::Context&     log_ctx,
+                        dia::StablePosition error_position,
+                        base::StrID         missing
+                    ) {
+                        log_ctx.log<dia::PlaceholderError>(
+                            base::strConcat(owner, " has no ", member_kind, " `", missing, "`."),
+                            error_position
+                        );
+                    }
                 };
 			};
 
-			if (const auto* type_literal = dynamic_cast<const LiteralTypeExpr*>(receiver.get())) {
+			if_dynamic_cast(receiver, LiteralTypeExpr, type_literal) {
 				const auto& value_type = type_literal->value_type;
 				auto        type_name  = value_type.sourceTypeName(ctx);
 				if (value_type.getRefKind() != tsh::ReferenceKind::Direct) {
 					ctx.log<dia::PlaceholderError>(
 						base::strConcat(
-							"Type `", type_name, "` is a reference type, only a direct type has static members."
+							"Type `",
+							type_name,
+							"` is a reference type, only a direct type has static members."
 						),
 						position
 					);
 					return query::Failed();
 				}
 				return PendingLookup{
-					.interface  = HInterface::ofTypeMeta(value_type.getType()),
-					.name       = name->unwrap(),
-					.params     = { .accessing_scope = chain.scope },
-					.error_args = not_member(base::strConcat("Type `", type_name, "`"), "static member"),
+					.interface = HInterface::ofTypeMeta(value_type.getType()),
+					.name      = name->unwrap(),
+					.params    = { .accessing_scope = chain.scope },
+					.error_args
+					= not_member(base::strConcat("Type `", type_name, "`"), "static member"),
 				};
 			}
 
@@ -573,23 +628,28 @@ namespace compiler::helios::code {
 				switch (kind(symbol)) {
 				case SymbolKind::Namespace:
 					return PendingLookup{
-						.interface  = HInterface::ofNamespace(symbol),
-						.name       = name->unwrap(),
-						.params     = { .accessing_scope = chain.scope },
-						.error_args = not_member(base::strConcat("Namespace `", symbol_name, "`"), "member"),
+						.interface = HInterface::ofNamespace(symbol),
+						.name      = name->unwrap(),
+						.params    = { .accessing_scope = chain.scope },
+						.error_args
+						= not_member(base::strConcat("Namespace `", symbol_name, "`"), "member"),
 					};
 				case SymbolKind::Module:
 					return PendingLookup{
-						.interface  = HInterface::ofModule(symbol),
-						.name       = name->unwrap(),
-						.params     = { .accessing_scope = chain.scope },
-						.error_args = not_member(base::strConcat("Module `", symbol_name, "`"), "member"),
+						.interface = HInterface::ofModule(symbol),
+						.name      = name->unwrap(),
+						.params    = { .accessing_scope = chain.scope },
+						.error_args
+						= not_member(base::strConcat("Module `", symbol_name, "`"), "member"),
 					};
 				case SymbolKind::Template:
 					ctx.log<dia::PlaceholderError>(
 						base::strConcat(
-							"Template `", symbol_name, "` has no members, give it its parameters first, like `",
-							symbol_name, "[...]`."
+							"Template `",
+							symbol_name,
+							"` has no members, give it its parameters first, like `",
+							symbol_name,
+							"[...]`."
 						),
 						position
 					);
@@ -603,10 +663,11 @@ namespace compiler::helios::code {
 			// Ex.: obj.a fails to look up 'a', but it can still call obj.selectDynamic("a").
 			auto type_name = receiver->expression_type.getValueType().sourceTypeName(ctx);
 			return PendingLookup{
-				.interface  = HInterface::ofTypeInstance(receiver->expression_type.getType()),
-				.name       = name->unwrap(),
-				.params     = { .accessing_scope = chain.scope },
-				.error_args = not_member(base::strConcat("Value of type `", type_name, "`"), "member"),
+				.interface = HInterface::ofTypeInstance(receiver->expression_type.getType()),
+				.name      = name->unwrap(),
+				.params    = { .accessing_scope = chain.scope },
+				.error_args
+				= not_member(base::strConcat("Value of type `", type_name, "`"), "member"),
 			};
 		}
 
@@ -632,7 +693,7 @@ namespace compiler::helios::code {
 				  lookup(std::move(lookup)),
 				  element(element) {}
 
-			ElementOrigin lookupOrigin() const {
+			[[nodiscard]] ElementOrigin lookupOrigin() const {
 				if (expr) return pstOriginOrdered(expr->origin, element);
 				return pstOrigin(element);
 			}
@@ -750,7 +811,7 @@ namespace compiler::helios::code {
 			query::QResult<Box<Expr>> evaluate(Chain& chain) && {
 				auto& ctx = chain.ctx;
 				if_opt_none(lookup) {
-					return rejectFunctionValue(ctx, std::move(expr).toOptBox().value(), element);
+					return checkValueIsValid(ctx, std::move(expr).toOptBox().value(), element);
 				}
 
 				UNPACK_QRESULT_MOVE(
@@ -760,7 +821,52 @@ namespace compiler::helios::code {
 					)
 				);
 				UNPACK_QRESULT_MOVE(auto result =, std::move(*this).exprOfPath(chain, *path));
-				return rejectFunctionValue(ctx, std::move(result), element);
+				return checkValueIsValid(ctx, std::move(result), element);
+			}
+
+			/**
+			 * @brief The round call @p call of the expression @p callee, made by @p element.
+			 *
+			 * A type literal of a class calls its constructor, an identifier of a function calls
+			 * it directly and any other value is called through its `()` operator or its function
+			 * type.
+			 */
+			static query::QResult<Box<Expr>> callExprDirectly(
+				Chain&                        chain,
+				Box<Expr>                     callee,
+				pst::Access<pst::LangElement> element,
+				pst::Access<pst::expr::Call>  call
+			) {
+				auto& ctx = chain.ctx;
+				if_dynamic_cast(callee, LiteralTypeExpr, type_literal) {
+					auto type = type_literal->value_type.getType();
+					if (type_literal->value_type.getRefKind() != tsh::ReferenceKind::Direct
+					    or type.getKind() != tsh::Kind::Class) {
+						ctx.log<dia::PlaceholderError>(
+							"A type cannot be called. Explicit conversions use the `as` operator.",
+							call->getStablePosition(),
+							"Write `value as Type` instead of `Type(value)`."
+						);
+						return query::Failed();
+					}
+
+					UNPACK_QRESULT_CREF(
+						auto& ctor =,
+						ctx.query<defgen::QueryImplicitClassConstructor>(
+							{ type.as<tsh::ClassAbstractType>() }
+						)
+					);
+
+					return processFunctionCall(
+						ctx, { ctor.declaration->original_symbol }, element, call
+					);
+				}
+
+				auto symbol = getIdentifierExprSymID(callee.ref());
+				if (symbol.has_value() and isFunctionLike(kind(symbol.value())))
+					return State({}, {}, element).callFunctions(chain, { symbol.value() }, call);
+
+				return callValue(ctx, std::move(callee), call);
 			}
 
 			/**
@@ -775,39 +881,49 @@ namespace compiler::helios::code {
 				Chain& chain, pst::Access<pst::expr::Call> call
 			) && {
 				auto& ctx = chain.ctx;
+
+				// If there is no lookup then we just call the expression directly.
 				if_opt_none(lookup) {
-					return callCallee(chain, std::move(expr).toOptBox().value(), element, call);
+					return callExprDirectly(chain, std::move(expr).toOptBox().value(), element, call);
 				}
 
-				auto params            = lookup->params;
-				params.stop_when_found = false;
+				// We fix the lookup parameters and use them.
+				lookup->params.stop_when_found = false;
 				UNPACK_QRESULT_CREF(
-					CRef<LookupResult> found = &, lookup->interface.lookup(ctx, lookup->name, params)
+					const LookupResult& found = ,
+					lookup->interface.lookup(ctx, lookup->name, lookup->params)
 				);
 
-				std::vector<CRef<LookupPath>> candidates;
-				for (const auto& path: found->paths)
-					if (isCallCandidate(path.leaf())) candidates.emplace_back(&path);
-
-				if (found->isEmpty() and not found->hasInaccessible()) {
+				// When nothing is found we just log an error (the error logging seats in the
+				// processFunctionCall)
+				if (found.isEmpty() and not found.hasInaccessible()) {
 					auto receiver = std::move(expr).toOptBox();
 					if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
 					return processFunctionCall(ctx, {}, element, call);
 				}
 
+				// We filter out the candidates that are not candidates like module or namespace.
+				std::vector<CRef<LookupPath>> candidates;
+				for (const auto& path: found.paths)
+					if (isCallCandidate(path.leaf())) candidates.emplace_back(&path);
+
+				// We found something but it's filtered out as not callable. 
 				if (candidates.empty()) {
-					auto callee_element = element;
-					UNPACK_QRESULT_MOVE(auto callee =, std::move(*this).evaluate(chain));
-					return callCallee(chain, std::move(callee), callee_element, call);
+					if (not found.paths.empty())
+						logNotCallables(ctx, found.leaves(), element);
+					else
+						logInaccessibleSymbols(ctx, lookup->error_args.error_position, found);
+					return query::Failed();
 				}
 
+				// We found exactly one value and it's not a function but a value.
 				if (candidates.size() == 1
 				    and not isFunctionLike(kind(candidates.front()->leaf()))) {
 					auto callee_element = element;
 					UNPACK_QRESULT_MOVE(
 						auto callee =, std::move(*this).exprOfPath(chain, *candidates.front())
 					);
-					return callCallee(chain, std::move(callee), callee_element, call);
+					return callExprDirectly(chain, std::move(callee), callee_element, call);
 				}
 
 				auto symbols
@@ -815,46 +931,6 @@ namespace compiler::helios::code {
 				    | std::views::transform([](CRef<LookupPath> path) { return path->leaf(); })
 				    | std::ranges::to<std::vector>();
 				return std::move(*this).callFunctions(chain, symbols, call);
-			}
-
-			/**
-			 * @brief The round call @p call of the expression @p callee, made by @p element.
-			 *
-			 * A type literal of a class calls its constructor, an identifier of a function calls
-			 * it directly and any other value is called through its `()` operator or its function
-			 * type.
-			 */
-			static query::QResult<Box<Expr>> callCallee(
-				Chain&                        chain,
-				Box<Expr>                     callee,
-				pst::Access<pst::LangElement> element,
-				pst::Access<pst::expr::Call>  call
-			) {
-				auto& ctx = chain.ctx;
-				if (const auto* type_literal = dynamic_cast<const LiteralTypeExpr*>(callee.get())) {
-					auto type = type_literal->value_type.getType();
-					if (type_literal->value_type.getRefKind() != tsh::ReferenceKind::Direct
-					    or type.getKind() != tsh::Kind::Class) {
-						ctx.log<dia::PlaceholderError>(
-							"A type cannot be called. Explicit conversions use the `as` operator.",
-							call->getStablePosition(),
-							"Write `value as Type` instead of `Type(value)`."
-						);
-						return query::Failed();
-					}
-					const auto& ctor = ctx.query<defgen::QueryImplicitClassConstructor>(
-											  { type.as<tsh::ClassAbstractType>() }
-					)
-					                       ->valueOrThrow();
-					return processFunctionCall(
-						ctx, { ctor.declaration->original_symbol }, element, call
-					);
-				}
-
-				auto symbol = getIdentifierExprSymID(callee.ref());
-				if (symbol.has_value() and isFunctionLike(kind(symbol.value())))
-					return State({}, {}, element).callFunctions(chain, { symbol.value() }, call);
-				return callValue(ctx, std::move(callee), call);
 			}
 		};
 

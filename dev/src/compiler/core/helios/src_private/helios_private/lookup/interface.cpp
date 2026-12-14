@@ -116,14 +116,7 @@ namespace compiler::helios {
 			CORE_ASSERT(not result.isSingle(), "The lookup found a single symbol");
 
 			if (result.isEmpty() and result.hasInaccessible()) {
-				auto msg = makeBox<InaccessibleSymbolLookupError>(error_args.error_position);
-				for (const LookupPath& hidden: result.inaccessible) {
-					if_opt_some(getSymRef(hidden.leaf())->maybePstElement(), pst_elem) {
-						auto decl_pos = pst_elem.unlock(ctx)->getStablePosition();
-						msg->addAttachedMessage(makeBox<InaccessibleDeclarationNote>(decl_pos));
-					}
-				}
-				ctx.log(std::move(msg));
+				logInaccessibleSymbols(ctx, error_args.error_position, result);
 				return;
 			}
 
@@ -173,6 +166,19 @@ namespace compiler::helios {
 			return query::Failed();
 		}
 		return path->leaf();
+	}
+
+	void logInaccessibleSymbols(
+		query::Context& ctx, dia::StablePosition error_position, const LookupResult& result
+	) {
+		auto msg = makeBox<InaccessibleSymbolLookupError>(error_position);
+		for (const LookupPath& hidden: result.inaccessible) {
+			if_opt_some(getSymRef(hidden.leaf())->maybePstElement(), pst_elem) {
+				auto decl_pos = pst_elem.unlock(ctx)->getStablePosition();
+				msg->addAttachedMessage(makeBox<InaccessibleDeclarationNote>(decl_pos));
+			}
+		}
+		ctx.log(std::move(msg));
 	}
 
 	void logSymbolNotFound(

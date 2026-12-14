@@ -228,6 +228,15 @@ namespace base {
 	template<class T>
 	using MCRef = MRef<const T>;
 
+	/**
+	 * @brief The object @p pointer points to as a `CRef<T>`, if its dynamic type is @p T.
+	 * @p pointer is any non-null pointer-like value (a raw pointer, `Box`, `Ref`, ...).
+	 */
+	template<class T, class Pointer>
+	[[nodiscard]] Optional<CRef<T>> dynamicCastCRef(const Pointer& pointer) {
+		return MCRef<T>(dynamic_cast<const T*>(&*pointer)).toOpt();
+	}
+
 
 /**
  * @brief Macro used to expose ref access in ref-like objects that manage a ref internally.
@@ -235,6 +244,13 @@ namespace base {
 #define EXPOSE_REF_INTERFACE(element_name)                         \
 	auto  operator->() const { return element_name.operator->(); } \
 	auto& operator*() const { return element_name.operator*(); }
+
+/**
+ * @brief Runs the following block when the object @p pointer points to is a @p Type, with
+ * @p _value_name bound to it as a `CRef<Type>`. Works like `if_opt_some`.
+ */
+#define if_dynamic_cast(pointer, Type, _value_name) \
+	if_opt_some(::base::dynamicCastCRef<Type>(pointer), _value_name)
 
 }
 

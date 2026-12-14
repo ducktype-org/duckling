@@ -31,6 +31,14 @@ namespace compiler::helios {
 	void logSymbolNotFound(query::Context& ctx, dia::StablePosition error_position, base::StrID name);
 
 	/**
+	 * @brief Logs that the lookup at @p error_position found only the inaccessible symbols of
+	 * @p result, with a note at the declaration of each.
+	 */
+	void logInaccessibleSymbols(
+		query::Context& ctx, dia::StablePosition error_position, const LookupResult& result
+	);
+
+	/**
 	 * @brief Helper structure for lookup errors.
 	 */
 	struct LookupErrorArgs final {
