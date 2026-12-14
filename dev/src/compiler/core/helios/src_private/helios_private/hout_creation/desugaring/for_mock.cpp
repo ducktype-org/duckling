@@ -6,6 +6,9 @@
 
 #include "for_mock.hpp"
 
+#include <frontend/pst_parser/access/access_pst.hpp>
+#include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
+#include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_any_statement.hpp>
 #include <helios/symbols/lang_primitives.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/tsh/kind.hpp>
@@ -13,8 +16,13 @@
 #include <helios/tsh/symbol_type.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/tsh/types.hpp>
+#include <helios_private/comp_time/comp_time.hpp>
+#include <helios_private/hout_creation/expressions/coercions/coercions.hpp>
+#include <helios_private/hout_creation/expressions/coercions/errors.hpp>
+#include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/hout_creation/shorthands/shorthands.hpp>
 #include <helios_private/lookup/interface.hpp>
+#include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
 #include <base/except/exceptions.hpp>
@@ -27,6 +35,26 @@
 // @TODO: #2095 Mock `for` loops over `List[T]` and `TemporaryRange`, see `for_mock.hpp`.
 namespace compiler::helios::desugaring::for_mock {
 	namespace {
+		// What the mock `for` needs to build its loop parts.
+		struct MockLoopInput final {
+			query::Context&     ctx;
+			MockIterableInfo    info;
+			tsh::ValueType<>    iterable_type;
+			bool                collection_is_l_value;
+			code::ElementOrigin iterable_origin;
+			Box<code::Expr>     iterable_reusable;    ///< The owner of the `ReusableExpr`.
+			Box<code::Expr>     collection_next_use;  ///< Every later read of the iterable.
+			SymID               index_sym;
+		};
+
+		// The per-kind pieces of a desugared `for`: the first index, the length and the element at
+		// `__index` (before it is coerced to the iterator type).
+		struct MockLoopParts final {
+			Box<code::Expr> index_start;
+			Box<code::Expr> length;
+			Box<code::Expr> raw_element;
+		};
+
 		tsh::ValueType<> getI64(query::Context& ctx) {
 			return tsh::ValueType<>::direct(
 				tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
@@ -202,6 +230,78 @@ namespace compiler::helios::desugaring::for_mock {
 				.raw_element = s.copyValue(s.deref(std::move(element_ref))),
 			};
 		}
+
+		base::Optional<MockLoopParts> buildMockLoopParts(MockLoopInput input) {
+			switch (input.info.kind) {
+			case MockIterableKind::Range:
+				return buildRangeParts(input);
+			case MockIterableKind::List:
+				return buildListParts(input);
+			}
+			CORE_UNREACHABLE();
+		}
+
+		// let <iter> = <raw_element>;
+		// <body>;
+		base::Optional<code::CodeBlock> buildWhileBody(
+			query::Context&       ctx,
+			pst::Access<pst::For> stmt,
+			Box<code::Expr>       raw_element,
+			SymID                 iter_sym,
+			tsh::ValueType<>      iter_type,
+			code::ElementOrigin   iterator_origin,
+			const BodyProcessor&  process_body
+		) {
+			auto iter_pst_pos
+			    = stmt->getIteration().unlock(ctx)->getIterable().unlock(ctx)->getStablePosition();
+			auto element_sym_type = raw_element->expression_type.getValueType();
+			auto element_expr     = coercions::coerceFromBox(
+				ctx,
+				std::move(raw_element),
+				iter_type,
+				iter_pst_pos,
+				{},
+				coercions::CoercionErrorOverrides{
+					.incompatible_types = [&] -> Box<dia::MessageBase> {
+						return makeBox<dia::PlaceholderError>(
+							base::strConcat(
+								"Cannot coerce collection element type '",
+								element_sym_type.sourceTypeName(ctx),
+								"' to iterator type '",
+								iter_type.sourceTypeName(ctx),
+								"'."
+							),
+							iter_pst_pos
+						);
+					},
+				}
+			);
+			if (element_expr.hasFailed()) return {};
+
+			code::CodeBlock body{};
+			body.statements.emplace_back(
+				makeBox<code::VariableStmt>(
+					iterator_origin, std::move(element_expr.valueOrPanic()), iter_type, iter_sym
+				)
+			);
+			auto user_body = process_body(stmt->getBody());
+			for (auto& s: user_body.statements) body.statements.emplace_back(std::move(s));
+			return body;
+		}
+
+		// __idx = __idx + 1; this runs after the body and on continue.
+		Box<code::Stmt> buildForStep(query::Context& ctx, SymID idx_sym) {
+			code::shorthands::Shorthand s{ ctx };
+			return makeBox<code::AssignmentStmt>(
+				code::generatedOrigin(),
+				s.ident(idx_sym),
+				s.binOp(
+					s.ident(idx_sym),
+					code::BuiltinBinary::IntegerAdd,
+					s.litNum(i64{ 1 }, getI64(ctx).getType())
+				)
+			);
+		}
 	}
 
 	base::Optional<MockIterableInfo> getMockIterableInfo(
@@ -219,13 +319,103 @@ namespace compiler::helios::desugaring::for_mock {
 		return {};
 	}
 
-	base::Optional<MockLoopParts> buildMockLoopParts(MockLoopInput input) {
-		switch (input.info.kind) {
-		case MockIterableKind::Range:
-			return buildRangeParts(input);
-		case MockIterableKind::List:
-			return buildListParts(input);
-		}
-		CORE_UNREACHABLE();
+	bool isMockFor(query::Context& ctx, pst::Access<pst::For> stmt) {
+		auto iterable_pst      = stmt->getIteration().unlock(ctx)->getIterable().unlock(ctx);
+		auto iterable_hout_res = ctx.query<QueryHoutOfExpr>({ iterable_pst->getExpr() });
+		if (iterable_hout_res->hasFailed()) return false;
+		const auto& iterable_type
+		    = iterable_hout_res->valueOrThrow()->expression_type.getValueType();
+		return getMockIterableInfo(ctx, iterable_type).has_value();
+	}
+
+	base::Optional<code::BlockStmt> desugarMockFor(
+		query::Context&       ctx,
+		pst::Access<pst::For> stmt,
+		base::Optional<SymID> control_flow_id,
+		const BodyProcessor&  process_body
+	) {
+		code::shorthands::Shorthand s{ ctx };
+		const auto                  gen = code::generatedOrigin();
+
+		// Get the iterable and its type.
+		auto iteration         = stmt->getIteration().unlock(ctx);
+		auto iterable_pst      = iteration->getIterable().unlock(ctx);
+		auto iterable_hout_res = ctx.query<QueryHoutOfExpr>({ iterable_pst->getExpr() });
+		if (iterable_hout_res->hasFailed()) return {};
+
+		Box<code::Expr>  iterable_hout = iterable_hout_res->valueOrThrow()->clone();
+		tsh::ValueType<> iterable_type = iterable_hout->expression_type.getValueType();
+		bool             collection_is_l_value
+		    = iterable_hout->expression_type.getValueCategory().canBeAssignedTo();
+		auto info = getMockIterableInfo(ctx, iterable_type);
+		CORE_ASSERT(info.has_value(), "desugarMockFor called for a non-mock iterable");
+
+		// Get the needed symbols.
+		ForGeneratedSymbols symbols = getForGeneratedSymbols(ctx, stmt);
+		tsh::ValueType<>    iter_type
+		    = ctx.query<QueryTypeOfSymbol>(symbols.iterator)->valueOrThrow().getValueType();
+
+		// The iterable is evaluated once; an l-value is reached through a reference.
+		if (collection_is_l_value) iterable_hout = s.refOf(std::move(iterable_hout));
+		auto iterable_reusable = makeBox<code::ReusableExpr>(ctx, std::move(iterable_hout), true);
+		auto iterable_next_use = iterable_reusable->nextUse();
+
+		auto parts = buildMockLoopParts(
+			{
+				.ctx                   = ctx,
+				.info                  = info.value(),
+				.iterable_type         = iterable_type,
+				.collection_is_l_value = collection_is_l_value,
+				.iterable_origin       = code::pstOrigin(iterable_pst),
+				.iterable_reusable     = std::move(iterable_reusable),
+				.collection_next_use   = std::move(iterable_next_use),
+				.index_sym             = symbols.index,
+			}
+		);
+		if_opt_none(parts) return {};
+
+		auto while_body = buildWhileBody(
+			ctx,
+			stmt,
+			std::move(parts->raw_element),
+			symbols.iterator,
+			iter_type,
+			code::pstOrigin(iteration->getIteratorIdentifier().unlock(ctx)),
+			process_body
+		);
+		if_opt_none(while_body) return {};
+
+		// var __index : i64 = <index_start>;
+		// let __len : i64 = <length>;
+		// while (__index < __len) {
+		//     let <iter> = <raw_element>;
+		//     <body>;
+		//     __index = __index + 1;
+		// }
+		const auto      loop_origin = code::pstOrigin(stmt);
+		code::CodeBlock outer{};
+		outer.statements.emplace_back(
+			makeBox<code::VariableStmt>(
+				gen, std::move(parts->index_start), getI64(ctx), symbols.index
+			)
+		);
+		outer.statements.emplace_back(
+			makeBox<code::VariableStmt>(gen, std::move(parts->length), getI64(ctx), symbols.length)
+		);
+		outer.statements.emplace_back(
+			makeBox<code::WhileStmt>(
+				loop_origin,
+				s.binOp(
+					s.ident(symbols.index), code::BuiltinBinary::IntegerLt, s.ident(symbols.length)
+				),
+				std::move(while_body.value()),
+				control_flow_id,
+				code::ControlFlowKind::For,
+				buildForStep(ctx, symbols.index)
+			)
+		);
+
+		// A block, so the generated names don't collide with a second `for` in the same function.
+		return code::BlockStmt(loop_origin, std::move(outer));
 	}
 }

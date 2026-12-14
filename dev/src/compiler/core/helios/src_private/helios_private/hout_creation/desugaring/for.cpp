@@ -47,9 +47,6 @@ namespace compiler::helios::desugaring {
 			tsh::ValueType<> iterable_type;
 			bool             collection_is_l_value;
 			Box<code::Expr>  iterable_hout;
-
-			// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
-			base::Optional<for_mock::MockIterableInfo> mock_iterable;
 		};
 
 		tsh::ValueType<> getI64(query::Context& ctx) {
@@ -73,10 +70,7 @@ namespace compiler::helios::desugaring {
 			bool             iterable_is_r_value
 				= not iterable_hout->expression_type.getValueCategory().canBeAssignedTo();
 
-			// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
-			auto mock_iterable = for_mock::getMockIterableInfo(ctx, iterable_type);
-
-			if (kind != tsh::Kind::StaticArray and not mock_iterable.has_value()) {
+			if (kind != tsh::Kind::StaticArray) {
 				ctx.log<dia::NotYetImplementedCodeError>(
 					base::strConcat(
 						"`for` statements for non-array type: ", iterable_type.sourceTypeName(ctx)
@@ -95,45 +89,25 @@ namespace compiler::helios::desugaring {
 				.iterable_type   = iterable_type,
 				.collection_is_l_value = not iterable_is_r_value,
 				.iterable_hout         = std::move(iterable_hout),
-				.mock_iterable         = mock_iterable,
 			};
 		}
 
-		/**
-		 * @brief The per-kind pieces of a desugared `for`: the first index, the length and the
-		 * element at `__index` (before it is coerced to the iterator type).
-		 */
-		struct LoopParts final {
-			Box<code::Expr> index_start;
-			Box<code::Expr> length;
-			Box<code::Expr> raw_element;
-		};
-
-		// var __idx: i64 = <index_start>
-		Box<code::Stmt> buildIndexVar(
-			const ForDesugarCtx& ctx, SymID idx_sym, Box<code::Expr> index_start
-		) {
+		// var __idx: i64 = 0
+		Box<code::Stmt> buildIndexVar(const ForDesugarCtx& ctx, SymID idx_sym) {
 			return makeBox<code::VariableStmt>(
-				code::generatedOrigin(), std::move(index_start), getI64(ctx.ctx), idx_sym
+				code::generatedOrigin(),
+				makeBox<code::DefaultValueExpr>(
+					ctx.ctx, code::generatedOrigin(), getI64(ctx.ctx).getType()
+				),
+				getI64(ctx.ctx),
+				idx_sym
 			);
 		}
 
 		// Length is calculated once before the loop.
-		// let __len: i64 = <length>
+		// let __len: i64 = <len __collection> / <constant>
 		Box<code::Stmt> buildLengthVar(
-			const ForDesugarCtx& ctx, SymID len_sym, Box<code::Expr> length
-		) {
-			return makeBox<code::VariableStmt>(
-				code::generatedOrigin(), std::move(length), getI64(ctx.ctx), len_sym
-			);
-		}
-
-		// __idx = 0; __len = <len __collection> / <constant>; element = __collection[__idx]
-		LoopParts buildStaticArrayParts(
-			const ForDesugarCtx& ctx,
-			Box<code::Expr>      iterable_reusable_opt,
-			Box<code::Expr>      collection_next_use,
-			SymID                idx_sym
+			const ForDesugarCtx& ctx, SymID len_sym, Box<code::Expr> iterable_reusable_opt
 		) {
 			const auto gen = code::generatedOrigin();
 
@@ -154,53 +128,7 @@ namespace compiler::helios::desugaring {
 				std::move(length_args)
 			);
 
-			// If the iterable is not direct, we dereference it first.
-			Box<code::Expr> base_expr = [&]() -> Box<code::Expr> {
-				bool needs_deref = ctx.iterable_type.getRefKind() != tsh::ReferenceKind::Direct
-				                || ctx.collection_is_l_value;
-				if (needs_deref)
-					return makeBox<code::DerefExpr>(ctx.ctx, gen, std::move(collection_next_use));
-				return std::move(collection_next_use);
-			}();
-
-			auto zero = makeBox<code::DefaultValueExpr>(ctx.ctx, gen, getI64(ctx.ctx).getType());
-			return LoopParts{
-				.index_start = std::move(zero),
-				.length      = std::move(len_expr),
-				.raw_element = makeBox<code::IndexExpr>(
-					ctx.ctx,
-					gen,
-					std::move(base_expr),
-					makeBox<code::IdentifierExpr>(ctx.ctx, gen, idx_sym)
-				),
-			};
-		}
-
-		// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
-		base::Optional<LoopParts> buildMockParts(
-			ForDesugarCtx&  ctx,
-			Box<code::Expr> iterable_reusable,
-			Box<code::Expr> collection_next_use,
-			SymID           idx_sym
-		) {
-			auto parts = for_mock::buildMockLoopParts(
-				{
-					.ctx                   = ctx.ctx,
-					.info                  = ctx.mock_iterable.value(),
-					.iterable_type         = ctx.iterable_type,
-					.collection_is_l_value = ctx.collection_is_l_value,
-					.iterable_origin       = ctx.iterable_origin,
-					.iterable_reusable     = std::move(iterable_reusable),
-					.collection_next_use   = std::move(collection_next_use),
-					.index_sym             = idx_sym,
-				}
-			);
-			if_opt_none(parts) return {};
-			return LoopParts{
-				.index_start = std::move(parts->index_start),
-				.length      = std::move(parts->length),
-				.raw_element = std::move(parts->raw_element),
-			};
+			return makeBox<code::VariableStmt>(gen, std::move(len_expr), getI64(ctx.ctx), len_sym);
 		}
 
 		// __idx < __len
@@ -215,15 +143,34 @@ namespace compiler::helios::desugaring {
 			);
 		}
 
-		// let <iter> = <raw_element>;
+		// let <iter> = <__collection_next_use>[__idx];
 		// <body>;
+		// __idx = __idx + 1;
 		base::Optional<code::CodeBlock> buildWhileBody(
 			const ForDesugarCtx& ctx,
-			Box<code::Expr>      raw_element,
+			Box<code::Expr>      collection_next_use,
+			SymID                idx_sym,
 			SymID                iter_sym,
 			tsh::ValueType<>     iter_type,
 			const BodyProcessor& process_body
 		) {
+			const auto gen = code::generatedOrigin();
+			auto idx_ref   = [&] { return makeBox<code::IdentifierExpr>(ctx.ctx, gen, idx_sym); };
+
+			// If the iterable is not direct, we dereference it first.
+			Box<code::Expr> base_expr = [&]() -> Box<code::Expr> {
+				bool needs_deref = ctx.iterable_type.getRefKind() != tsh::ReferenceKind::Direct
+				                || ctx.collection_is_l_value;
+				if (needs_deref)
+					return makeBox<code::DerefExpr>(ctx.ctx, gen, std::move(collection_next_use));
+				return std::move(collection_next_use);
+			}();
+
+
+			// __collection[__idx]
+			Box<code::Expr> raw_element
+				= makeBox<code::IndexExpr>(ctx.ctx, gen, std::move(base_expr), idx_ref());
+
 			auto iter_pst_pos = ctx.stmt->getIteration()
 			                        .unlock(ctx.ctx)
 			                        ->getIterable()
@@ -255,7 +202,7 @@ namespace compiler::helios::desugaring {
 
 			code::CodeBlock body{};
 
-			// let <user_var> = <raw_element>;
+			// let <user_var> = __collection[__idx];
 			body.statements.emplace_back(makeBox<code::VariableStmt>(
 				ctx.iterator_origin, std::move(element_expr.valueOrPanic()), iter_type, iter_sym
 			));
@@ -323,6 +270,10 @@ namespace compiler::helios::desugaring {
 		base::Optional<SymID> control_flow_id,
 		const BodyProcessor&  process_body
 	) {
+		// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+		if (for_mock::isMockFor(ctx, stmt))
+			return for_mock::desugarMockFor(ctx, stmt, control_flow_id, process_body);
+
 		auto gen     = code::generatedOrigin();
 		auto ctx_opt = buildForDesugarCtx(ctx, stmt);
 		if (!ctx_opt.has_value()) return {};
@@ -343,37 +294,30 @@ namespace compiler::helios::desugaring {
 		auto iterable_reusable = makeBox<code::ReusableExpr>(ctx, std::move(reusable_inner), true);
 		auto iterable_next_use = iterable_reusable->nextUse();
 
-		// @TODO: #2095 Remove the mock branch with the mock `for` over `List` and `TemporaryRange`.
-		base::Optional<LoopParts> loop_parts;
-		if (for_ctx.mock_iterable.has_value())
-			loop_parts = buildMockParts(
-				for_ctx, std::move(iterable_reusable), std::move(iterable_next_use), symbols.index
-			);
-		else
-			loop_parts = buildStaticArrayParts(
-				for_ctx, std::move(iterable_reusable), std::move(iterable_next_use), symbols.index
-			);
-		if (!loop_parts.has_value()) return {};
-
+		// Build the while body first so we bail out on coercion failure before
+		// consuming the iterable expression into the ReusableExpr.
 		auto while_body = buildWhileBody(
-			for_ctx, std::move(loop_parts->raw_element), symbols.iterator, iter_type, process_body
+			for_ctx,
+			std::move(iterable_next_use),
+			symbols.index,
+			symbols.iterator,
+			iter_type,
+			process_body
 		);
 		if (!while_body.has_value()) return {};
 
 		// Desugar the loop.
-		// var __index : i64 = <index_start>;
-		// let __len: i64 = <length>;
+		// var __index : i64 = 0i64;
+		// let __len: i64 = <constant> / len <iterable_reusable>;
 		// while(__idx < __len) {
-		// 		let <iter> = <raw_element>;
+		// 		let <iter> = <iterable_reusable>[__idx];
 		// 		<body>;
 		// 		__idx = __idx + 1;
 		// }
 		code::CodeBlock outer{};
+		outer.statements.emplace_back(buildIndexVar(for_ctx, symbols.index));
 		outer.statements.emplace_back(
-			buildIndexVar(for_ctx, symbols.index, std::move(loop_parts->index_start))
-		);
-		outer.statements.emplace_back(
-			buildLengthVar(for_ctx, symbols.length, std::move(loop_parts->length))
+			buildLengthVar(for_ctx, symbols.length, std::move(iterable_reusable))
 		);
 
 

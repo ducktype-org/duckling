@@ -7,9 +7,11 @@
 #pragma once
 
 #include <helios/hout/elements/expr.hpp>
+#include <helios/hout/elements/stmt.hpp>
 #include <helios/hout/origin.hpp>
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/value_type.hpp>
+#include <helios_private/hout_creation/desugaring/for.hpp>
 
 #include <base/collections/optional.hpp>
 
@@ -43,33 +45,16 @@ namespace compiler::helios::desugaring::for_mock {
 	);
 
 	/**
-	 * @brief What the mock `for` needs from the `for` desugaring.
+	 * @brief Returns true when @p stmt iterates over a `TemporaryRange` or a `List[T]`, so
+	 * `desugarFor` must hand it to `desugarMockFor`. Never logs an error.
 	 */
-	struct MockLoopInput final {
-		query::Context&     ctx;
-		MockIterableInfo    info;
-		tsh::ValueType<>    iterable_type;
-		bool                collection_is_l_value;
-		code::ElementOrigin iterable_origin;
-		Box<code::Expr>     iterable_reusable;    ///< The owner of the `ReusableExpr`.
-		Box<code::Expr>     collection_next_use;  ///< Every later read of the iterable.
-		SymID               index_sym;
-	};
+	bool isMockFor(query::Context& ctx, pst::Access<pst::For> stmt);
 
 	/**
-	 * @brief The per-kind pieces of a desugared `for`: the first index, the length and the
-	 * element at `__index` (before it is coerced to the iterator type).
-	 */
-	struct MockLoopParts final {
-		Box<code::Expr> index_start;
-		Box<code::Expr> length;
-		Box<code::Expr> raw_element;
-	};
-
-	/**
-	 * @brief Builds the loop pieces for a `TemporaryRange` or a `List`. Logs an error and returns
-	 * an empty optional when the standard library types don't have the expected members, or the
-	 * `List` element can't be copied.
+	 * @brief Desugars a `for` over a `TemporaryRange` or a `List[T]` (`isMockFor` holds) into the
+	 * same index/length/`while` shape as `desugarFor`. Logs an error and returns an empty optional
+	 * when the standard library types don't have the expected members, the `List` element can't
+	 * be copied, or it can't be coerced to the iterator type.
 	 *
 	 * A range `for (i in n..m)` reads both bounds once, the iterator is a copy of the index:
 	 * ```
@@ -85,5 +70,10 @@ namespace compiler::helios::desugaring::for_mock {
 	 * while (__index < __len) { var x : T = copy(deref(at([reuse], __index))); ... }
 	 * ```
 	 */
-	base::Optional<MockLoopParts> buildMockLoopParts(MockLoopInput input);
+	base::Optional<code::BlockStmt> desugarMockFor(
+		query::Context&       ctx,
+		pst::Access<pst::For> stmt,
+		base::Optional<SymID> control_flow_id,
+		const BodyProcessor&  process_body
+	);
 }
