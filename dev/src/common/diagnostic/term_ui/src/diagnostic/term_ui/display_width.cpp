@@ -17,7 +17,7 @@ namespace term_ui {
 			if (c == '\t') return TAB_WIDTH;
 
 			const auto zero_width_categories
-				= U_GC_MN_MASK | U_GC_ME_MASK | U_GC_CF_MASK | U_GC_CC_MASK;
+			    = U_GC_MN_MASK | U_GC_ME_MASK | U_GC_CF_MASK | U_GC_CC_MASK;
 			if ((U_GET_GC_MASK(c) & zero_width_categories) != 0) return 0;
 
 			const auto east_asian_width = u_getIntPropertyValue(c, UCHAR_EAST_ASIAN_WIDTH);

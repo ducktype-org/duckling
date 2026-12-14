@@ -41,7 +41,7 @@ std::vector<std::string> base::strSplit(const std::string_view str, const std::s
  */
 std::string base::generateRandomString(u64 length) {
 	static constexpr std::string_view CHARS
-		= "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+	    = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 	static std::random_device                 rd;
 	static std::mt19937                       generator(rd());
 	static std::uniform_int_distribution<u64> distribution(0, CHARS.size() - 1);

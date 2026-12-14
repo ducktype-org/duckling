@@ -121,26 +121,30 @@ namespace vm {
 				);
 
 			if (dynamic_cast<const SafeVMValue*>(&*arg_value) == nullptr)
-				return refuse(base::strConcat(
-					"VMValue for argument ",
-					i,
-					" is invalid: it does not belong to the safe VM implementation"
-				));
+				return refuse(
+					base::strConcat(
+						"VMValue for argument ",
+						i,
+						" is invalid: it does not belong to the safe VM implementation"
+					)
+				);
 
 			// Safe TypeIDs are asserted (in the type builder) to be numerically equal to
 			// ValidTypeIDs, so the interface-level type ID can be compared with the safe one.
 			const auto& arg_type = func.parameters[i];
 			if (arg_value->getTypeID() != code::valid_type::ValidTypeID(arg_type->getID().asInt()))
-				return refuse(base::strConcat(
-					"Type mismatch for argument ",
-					i,
-					" of function '",
-					func.name.str(),
-					"': expected ",
-					arg_type->getName().str(),
-					", got ",
-					arg_value->getType()->getName().str()
-				));
+				return refuse(
+					base::strConcat(
+						"Type mismatch for argument ",
+						i,
+						" of function '",
+						func.name.str(),
+						"': expected ",
+						arg_type->getName().str(),
+						", got ",
+						arg_value->getType()->getName().str()
+					)
+				);
 		}
 		return {};
 	}
@@ -159,8 +163,10 @@ namespace vm {
 		// execution, and `stepVMThread`/`stop`/`pauseVMThread` hold `api_lock`. Taking it here
 		// again would deadlocks when stepping onto `call_builtinfunc builtin_start_thread`.
 		if (v_matches(getProcessState(), ps::Stopping))
-			return std::unexpected(api::ApiError{
-				api::StateError{ "Cannot start a thread while the process is stopping" } });
+			return std::unexpected(
+				api::ApiError{
+					api::StateError{ "Cannot start a thread while the process is stopping" } }
+			);
 
 		return spawnThread(IVMThread::ThreadOwner::Program, func_name, {})
 		    .transform([](const api::Response& response) { return v_get(response, api::ThreadID); });
@@ -180,8 +186,9 @@ namespace vm {
 
 		if (!thread.spawnThreadAndRun(func_name, run_arguments)) {
 			thread.setThreadCtx("");
-			return std::unexpected(api::ApiError{
-				api::RunError{ "Failed to spawn thread for function: " + func_name } });
+			return std::unexpected(
+				api::ApiError{ api::RunError{ "Failed to spawn thread for function: " + func_name } }
+			);
 		}
 		return api::Response(thread.getThreadID());
 	}
@@ -195,8 +202,9 @@ namespace vm {
 		main.setThreadCtx(func_name);
 		if (!main.runNoSpawn(func_name, run_arguments)) {
 			main.setThreadCtx("");
-			return std::unexpected(api::ApiError{
-				api::RunError{ "Main thread is already executing: " + func_name } });
+			return std::unexpected(
+				api::ApiError{ api::RunError{ "Main thread is already executing: " + func_name } }
+			);
 		}
 
 		variant_match(getProcessState()) {
@@ -257,8 +265,10 @@ namespace vm {
 
 	std::expected<void, api::ApiError> SafeVMProcess::assertProcessCanRespond() {
 		if (!ps::canRespond(getProcessState()))
-			return std::unexpected(api::ApiError{
-				api::OtherError{ "Cannot do memory request while program is running" } });
+			return std::unexpected(
+				api::ApiError{
+					api::OtherError{ "Cannot do memory request while program is running" } }
+			);
 
 		return {};
 	}
@@ -312,10 +322,10 @@ namespace vm {
 			memory.freeAllocatedBlockData();
 		} catch (const std::exception& e) {
 			std::cerr << "Failed to free the block data of process " << my_pid << ": " << e.what()
-					  << "\n";
+			          << "\n";
 		} catch (...) {
 			std::cerr << "Failed to free the block data of process " << my_pid
-					  << ": unknown error\n";
+			          << ": unknown error\n";
 		}
 	}
 
@@ -342,11 +352,11 @@ namespace vm {
 		// Done before taking `api_lock`, since a thread winding down may still need it.
 		joinFinishedThreads();
 		const std::vector<api::response::UnjoinedThread> unjoined_by_program
-			= unjoinedProgramThreads();
+		    = unjoinedProgramThreads();
 
 		const auto validation_result = [&](const bool memory_valid) {
 			return api::response::ValidationResult{ .memory_valid = memory_valid,
-				                                    .unjoined_program_threads
+			                                        .unjoined_program_threads
 				                                    = unjoined_by_program };
 		};
 
@@ -360,16 +370,21 @@ namespace vm {
 		} catch (const exceptions::VMFoundMemoryLeakException&) {
 			return validation_result(false);
 		} catch (const KillProcessException& e) {
-			return std::unexpected(api::ApiError{ api::Panicked{
-				base::strConcat("A global destructor was interrupted: ", e.what()) } });
+			return std::unexpected(
+				api::ApiError{ api::Panicked{
+					base::strConcat("A global destructor was interrupted: ", e.what()) } }
+			);
 		} catch (const exceptions::VMRuntimeException& e) {
-			return std::unexpected(api::ApiError{ api::Panicked{
-				base::strConcat("The process could not be deinitialized: ", e.what()) } });
+			return std::unexpected(
+				api::ApiError{ api::Panicked{
+					base::strConcat("The process could not be deinitialized: ", e.what()) } }
+			);
 		}
 		return validation_result(memory.validateMemoryState());
 	}
 
-	std::expected<void, api::ApiError> SafeVMProcess::requestPauseOfVMThread(api::ThreadID thread_id
+	std::expected<void, api::ApiError> SafeVMProcess::requestPauseOfVMThread(
+		api::ThreadID thread_id
 	) {
 		std::unique_lock lock(api_lock);
 		auto             opt_thread = getVMThreadByID(thread_id);
@@ -524,14 +539,16 @@ namespace vm {
 			return std::unexpected(api::ApiError{ api::OtherError{ "Thread not found" } });
 
 		const ts::ThreadState state
-			= state_manager.waitForThreadState(thread_id, [](const ts::ThreadState& s) {
+		    = state_manager.waitForThreadState(thread_id, [](const ts::ThreadState& s) {
 				  return v_matches(s, ts::Paused) || ts::isTerminal(s);
 			  });
 
 		if (!v_matches(state, ts::Paused))
-			return std::unexpected(api::ApiError{ api::StateError{ base::strConcat(
-				"Thread ", thread_id.asInt(), " reached a terminal state instead of a breakpoint"
-			) } });
+			return std::unexpected(
+				api::ApiError{ api::StateError{ base::strConcat(
+					"Thread ", thread_id.asInt(), " reached a terminal state instead of a breakpoint"
+				) } }
+			);
 
 		return getVMThreadCurrentPosition(thread_id);
 	}
@@ -555,8 +572,9 @@ namespace vm {
 				if (!opt_thread)
 					return std::unexpected(api::ApiError{ api::OtherError{ "Thread not found" } });
 				u64 frames = opt_thread.value()->getNumberOfCurrentStackFrames();
-				return api::Response(api::response::NumberOfCurrentStackFrames{
-					.number_of_stack_frames = frames });
+				return api::Response(
+					api::response::NumberOfCurrentStackFrames{ .number_of_stack_frames = frames }
+				);
 			}
 		}
 		CORE_UNREACHABLE();
@@ -594,21 +612,23 @@ namespace vm {
 					Ref<Block> block = slot.block != nullptr ? Ref(slot.block)
 					                                         : createLocalSlotBlock(slot, memory);
 
-					frame_vars.push_back(api::response::StackFrameData::FrameVar{
-						.offset = base::safeIntConv<u64>(slot.data - frame.local_stack),
-						.name   = std::nullopt,
-						.type   = std::nullopt,
-						.value  = SafeVMValueRef::makeShared(
-                            *this, memory.getBlockType(block), Pointer(block, 0)
-                        ),
-					});
+					frame_vars.push_back(
+						api::response::StackFrameData::FrameVar{
+							.offset = base::safeIntConv<u64>(slot.data - frame.local_stack),
+							.name   = std::nullopt,
+							.type   = std::nullopt,
+							.value  = SafeVMValueRef::makeShared(
+								*this, memory.getBlockType(block), Pointer(block, 0)
+							),
+						}
+					);
 				}
 
 				if_opt_some(
 					compiler.mapLowVMProgramPositionToCodeCollectionPosition(low_pos), high_pos
 				) {
 					auto func_opt
-						= loader.getHighProgram()->functions().atMaybe(high_pos.function_name);
+					    = loader.getHighProgram()->functions().atMaybe(high_pos.function_name);
 					CORE_ASSERT(func_opt, "We mapped low position to high, high-func should exist");
 					auto  func_ref    = *func_opt;
 					auto  stack_state = func_ref->stack_states.at(high_pos.instruction_index);
@@ -623,8 +643,10 @@ namespace vm {
 					}
 				}
 
-				return api::Response(api::response::StackFrameData{
-					.function_name = frame.current_function->name, .frame_vars = frame_vars });
+				return api::Response(
+					api::response::StackFrameData{ .function_name = frame.current_function->name,
+					                               .frame_vars    = frame_vars }
+				);
 			}
 		}
 		CORE_UNREACHABLE();
@@ -659,7 +681,7 @@ namespace vm {
 			opt_err(error) return std::unexpected(error);
 			opt_some() {
 				auto maybe_type
-					= loaded_program->getTypes().atMaybe(base::StrID(type_name.c_str()));
+				    = loaded_program->getTypes().atMaybe(base::StrID(type_name.c_str()));
 				match_optional(maybe_type) {
 					opt_some(type) {
 						auto vm_value = createOwnedVMValue(type);
@@ -683,21 +705,25 @@ namespace vm {
 			opt_some() {
 				auto* safe_value = dynamic_cast<SafeVMValue*>(vm_value.get());
 				if (safe_value == nullptr)
-					return std::unexpected(api::ApiError{
-						api::OtherError{ "VMValue is not a SafeVMValue" } });
+					return std::unexpected(
+						api::ApiError{ api::OtherError{ "VMValue is not a SafeVMValue" } }
+					);
 
 				if (safe_value->my_process.get() != this)
-					return std::unexpected(api::ApiError{
-						api::OtherError{ "VMValue comes from a different process" } });
+					return std::unexpected(
+						api::ApiError{ api::OtherError{ "VMValue comes from a different process" } }
+					);
 
 				// The VMValue is owned by the process, not the user, so we can't just free it.
 				if (safe_value->owned_by_process)
-					return std::unexpected(api::ApiError{
-						api::OtherError{ "VMValue is owned by the process" } });
+					return std::unexpected(
+						api::ApiError{ api::OtherError{ "VMValue is owned by the process" } }
+					);
 
 				if (safe_value->pointer.isNull())
-					return std::unexpected(api::ApiError{
-						api::OtherError{ "VMValue was already freed" } });
+					return std::unexpected(
+						api::ApiError{ api::OtherError{ "VMValue was already freed" } }
+					);
 
 				safe_value->freeData();
 				return api::Response(api::response::Empty());
@@ -734,11 +760,13 @@ namespace vm {
 				const ts::ThreadState state = thread.getThreadState();
 				if (!ts::hasStarted(state) || ts::isJoined(state)) continue;
 
-				unjoined_program_threads.push_back(api::response::UnjoinedThread{
-					.function_name = to_strid(thread.getThreadCtx()),
-					.thread_id     = thread.getThreadID(),
-					.run_number    = run_number,
-				});
+				unjoined_program_threads.push_back(
+					api::response::UnjoinedThread{
+						.function_name = to_strid(thread.getThreadCtx()),
+						.thread_id     = thread.getThreadID(),
+						.run_number    = run_number,
+					}
+				);
 				CORE_DEV_LOG(
 					DVM,
 					"Run ",
@@ -787,8 +815,9 @@ namespace vm {
 
 		auto maybe_position = loader.mapFileLineToCodeCollectionPosition(file, line_number);
 		if (!maybe_position)
-			return std::unexpected(api::ApiError{
-				api::OtherError{ "No instruction at given position" } });
+			return std::unexpected(
+				api::ApiError{ api::OtherError{ "No instruction at given position" } }
+			);
 		auto position = maybe_position.value();
 
 		auto source_position = loader.mapCodeCollectionPositionToFilePosition(position).value();
@@ -804,22 +833,23 @@ namespace vm {
 		using namespace std::ranges;
 		auto global_buffer_config = program->getGlobalBufferConfig();
 		auto global_indices       = program->getGlobals()
-		                    | views::transform(&low::LowGlobalData::global_block_idx)
-		                    | to<std::vector>();
-		auto global_offsets = program->getGlobals()
-		                    | views::transform(&low::LowGlobalData::global_buffer_offset)
-		                    | to<std::vector>();
+		                          | views::transform(&low::LowGlobalData::global_block_idx)
+		                          | to<std::vector>();
+		auto global_offsets       = program->getGlobals()
+		                          | views::transform(&low::LowGlobalData::global_buffer_offset)
+		                          | to<std::vector>();
 		auto global_types = program->getGlobals() | views::transform(&low::LowGlobalData::type)
 		                  | to<std::vector>();
 
-		auto new_global_buffer_pointers
-			= memory.initializeNewGlobalBlocks(Memory::GlobalBlocksConfig{
+		auto new_global_buffer_pointers = memory.initializeNewGlobalBlocks(
+			Memory::GlobalBlocksConfig{
 				.global_data_offsets    = std::move(global_offsets),
 				.global_blocks_idxs     = std::move(global_indices),
 				.global_types           = std::move(global_types),
 				.total_global_data_size = global_buffer_config.buffer_size,
 				.global_count           = global_buffer_config.global_count,
-			});
+			}
+		);
 
 		std::lock_guard lock(threads_pool_mutex);
 		for (auto& thread: vm_threads)

@@ -47,7 +47,7 @@ namespace compiler::driver {
 		// depends on, and we want to quickly find all lookups related to a module when we process
 		// it during input collection.
 		using ModulesLookupsMap
-			= base::HashMap<hashing::ComponentHash::HashType, std::vector<LookupValue>>;
+		    = base::HashMap<hashing::ComponentHash::HashType, std::vector<LookupValue>>;
 
 		/**
 		 * @brief Create a lookups map from module lookup metadata.
@@ -59,10 +59,10 @@ namespace compiler::driver {
 		 */
 		ModulesLookupsMap createModulesLookupMap(bool from_previous_metadata) {
 			auto module_lookups
-				= from_previous_metadata
+			    = from_previous_metadata
 			        ? query::external::getMetadataFromAllPrevNodes<frontend::metadata_ModuleLookup>()
-			        : query::external::getMetadataFromAllCurrentNodes<frontend::metadata_ModuleLookup>(
-					  );
+			        : query::external::getMetadataFromAllCurrentNodes<
+						  frontend::metadata_ModuleLookup>();
 
 			ModulesLookupsMap lookups_map;
 
@@ -74,11 +74,13 @@ namespace compiler::driver {
 
 				auto key = lookup.value->value.parent_hash;
 				if (!lookups_map.contains(key)) lookups_map.put(key, std::vector<LookupValue>{});
-				lookups_map.atMaybe(key).value()->emplace_back(LookupValue{
-					.child_name = lookup.value->value.child_name,
-					.found      = lookup.value->value.found,
-					.input_data = lookup.input_data,
-				});
+				lookups_map.atMaybe(key).value()->emplace_back(
+					LookupValue{
+						.child_name = lookup.value->value.child_name,
+						.found      = lookup.value->value.found,
+						.input_data = lookup.input_data,
+					}
+				);
 			}
 			return lookups_map;
 		}
@@ -121,7 +123,7 @@ namespace compiler::driver {
 				for (const auto& lookup: *lookup_res.value()) {
 					// Check if the lookup is still valid
 					auto child_ref
-						= module_node.value()->getSubmoduleByName(lookup.child_name).illegalAccess();
+					    = module_node.value()->getSubmoduleByName(lookup.child_name).illegalAccess();
 					bool found = child_ref.has_value();
 
 					// If the lookup result is the same as before, we can reuse the stored InputData
@@ -137,7 +139,7 @@ namespace compiler::driver {
 				// We using mutable reference for calculating the PST and hashes.
 				// This is done before query-based compilation starts, so it won't break anything.
 				auto sf_mut
-					= GetFileID_Functor::getFileRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
+				    = GetFileID_Functor::getFileRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
 						sf.illegalAccess().getID()
 					);
 

@@ -15,9 +15,11 @@ namespace pst {
 		bool good = state[0].isIdentifierLike();
 
 		if (not good) {
-			state.logInt(base::makeBox<tpc::NoIdentifierError>(
-				state.getPosition(), state.ctokens().describe()
-			));
+			state.logInt(
+				base::makeBox<tpc::NoIdentifierError>(
+					state.getPosition(), state.ctokens().describe()
+				)
+			);
 		}
 
 		auto op = good ? name : base::StrID("bad identifier");

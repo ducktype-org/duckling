@@ -367,11 +367,11 @@ namespace compiler::mir {
 					local->getName(),
 					uninitialized         ? "` is used before it is initialized."
 					: maybe_uninitialized ? "` is not initialized on some "
-											"control-flow paths reaching this use."
+					                        "control-flow paths reaching this use."
 					: state.value()->status == MoveStatus::Moved
-						? "` is used after it has been moved out of."
-						: "` may have been moved out of on some "
-						  "control-flow paths reaching this use."
+					    ? "` is used after it has been moved out of."
+					    : "` may have been moved out of on some "
+					      "control-flow paths reaching this use."
 				);
 
 				// Anchor the error at the use site (placeholder until a real template exists).
@@ -387,9 +387,12 @@ namespace compiler::mir {
 				if (uninitialized || maybe_uninitialized) {
 					if_opt_some(local->helios_id, sym_id) {
 						if_opt_some(helios::maybeSymbolPst(sym_id), pst_elem) {
-							msg->addAttachedMessage(makeBox<dia::PlaceholderNote>(
-								"Variable declared here.", pst_elem.unlock(ctx)->getStablePosition()
-							));
+							msg->addAttachedMessage(
+								makeBox<dia::PlaceholderNote>(
+									"Variable declared here.",
+									pst_elem.unlock(ctx)->getStablePosition()
+								)
+							);
 						}
 					}
 				}
@@ -410,9 +413,11 @@ namespace compiler::mir {
 				);
 				if_opt_some(local->helios_id, sym_id) {
 					if_opt_some(helios::maybeSymbolPst(sym_id), pst_elem) {
-						msg->addAttachedMessage(makeBox<dia::PlaceholderNote>(
-							"Variable declared here.", pst_elem.unlock(ctx)->getStablePosition()
-						));
+						msg->addAttachedMessage(
+							makeBox<dia::PlaceholderNote>(
+								"Variable declared here.", pst_elem.unlock(ctx)->getStablePosition()
+							)
+						);
 					}
 				}
 				ctx.log(std::move(msg));

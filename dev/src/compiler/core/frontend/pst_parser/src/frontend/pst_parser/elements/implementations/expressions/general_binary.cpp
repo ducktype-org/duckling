@@ -20,11 +20,12 @@ namespace pst::expr {
 		if (state[fwd].isIdentifier()) { fwd++; }  // Ignores first identifier
 		PST_WHILE(
 			fwd < length
-			&& !(state[fwd].isOperatorSymbol() && state[fwd].asBinaryOperator().value().isGenBinOp())
-			&& !(
+		    && !(state[fwd].isOperatorSymbol() && state[fwd].asBinaryOperator().value().isGenBinOp())
+		    && !(
 				state[fwd].isIdentifier()
-				&& !state[fwd - 1].asBinaryOperator().map([](auto x) { return x.isAccessOp(); }
-		        ).copyValueOr(false)
+		        && !state[fwd - 1].asBinaryOperator().map(
+														 [](auto x) { return x.isAccessOp(); }
+				).copyValueOr(false)
 			)
 		) {
 			fwd++;
@@ -83,15 +84,19 @@ namespace pst::expr {
 				                              && state[operators.back()].isOperatorSymbol()
 				                              && state[fwd].isPrefixOperator();
 				if (prefix_after_binary)
-					state.logInt(makeBox<PrefixAfterBinaryOperatorError>(
-						state.getPosition(fwd),
-						state[operators.back()].asBinaryOperator().value().str(),
-						state[fwd].asBinaryOperator().value().str()
-					));
+					state.logInt(
+						makeBox<PrefixAfterBinaryOperatorError>(
+							state.getPosition(fwd),
+							state[operators.back()].asBinaryOperator().value().str(),
+							state[fwd].asBinaryOperator().value().str()
+						)
+					);
 				else
-					state.logInt(makeBox<tpc::NoIdentifierError>(
-						state.getPosition(fwd), state[fwd].describe()
-					));
+					state.logInt(
+						makeBox<tpc::NoIdentifierError>(
+							state.getPosition(fwd), state[fwd].describe()
+						)
+					);
 			}
 			if (next < reduced_length - 1)  // Not a suffix operator or end of expression
 				operators.push_back(next);
@@ -117,7 +122,7 @@ namespace pst::expr {
 			BuilderExpr lhs       = operators[i] - operators[i - 1] - 1;
 			PST_WHILE(
 				!stack.empty()
-				&& (stack.top().op_prec < curr_prec
+			    && (stack.top().op_prec < curr_prec
 			        || (stack.top().op_prec == curr_prec && !curr_op.isGenBinOpRightAssociative()))
 			) {
 				Partial partial = std::move(stack.top());

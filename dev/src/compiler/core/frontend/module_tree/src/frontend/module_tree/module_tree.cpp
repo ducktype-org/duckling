@@ -103,7 +103,7 @@ namespace compiler::frontend {
 	FileAccessLocked ModuleTree::getMainSourceFile() const {
 		CORE_ASSERT(hasMainSourceFile(), "Main source file does not exist!");
 		const auto& main_source_file
-			= getKind() == ModuleKind::Module
+		    = getKind() == ModuleKind::Module
 		        ? as<StandardModuleTreeNode>()->m_main_source_file
 		        : as<SyntheticReplChainModuleTreeNode>()->m_synthetic_source_file;
 		return FileAccessLocked(main_source_file.value()->getFileID());
@@ -135,7 +135,7 @@ namespace compiler::frontend {
 
 	std::string ModuleTree::humanReadableID(query::Context& ctx) const {
 		const auto own_name
-			= getName().isBad() ? std::string_view("<unnamed>") : getName().strView();
+		    = getName().isBad() ? std::string_view("<unnamed>") : getName().strView();
 
 		auto parent = getParentModule();
 		if (parent.empty()) return base::strConcat(m_package_id.strView(), ".", own_name);
@@ -154,13 +154,13 @@ namespace compiler::frontend {
 
 		if (getName().isBad())
 			output << indent << "/ [id: " << getModuleID().queryUnstablePerfectHash().toStringHex()
-				   << "]\n";
+			       << "]\n";
 		else
 			output << indent << getName().strView() << "/ [name: " << getName().strView() << "]\n";
 
 		if (hasMainSourceFile())
 			output << indent << "├> "
-				   << getFileRef(getMainSourceFile().illegalAccess().getID())->file.name() << '\n';
+			       << getFileRef(getMainSourceFile().illegalAccess().getID())->file.name() << '\n';
 		else
 			output << indent << "├> Missing main module file!\n";
 
@@ -287,8 +287,7 @@ namespace compiler::frontend {
 		return registered.value();
 	}
 
-	void ModuleTree::checkDanglingReference([[maybe_unused]] const base::Ref<ModuleTree>& candidate
-	) {
+	void ModuleTree::checkDanglingReference([[maybe_unused]] const base::Ref<ModuleTree>& candidate) {
 		IF_BUILD_TYPE_DEV({
 			// If we are not using module modifier, skip the check
 			if (!use_module_modifier_remove) return;
@@ -353,7 +352,7 @@ namespace compiler::frontend {
 
 				worker->scheduleTask([&, file_id](concurrent::worker::WRef) {
 					auto file_ref
-						= GetFileID_Functor::getFileRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
+					    = GetFileID_Functor::getFileRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
 							file_id
 						);
 					file_ref->getPST();
@@ -493,7 +492,7 @@ namespace compiler::frontend {
 	 ****************/
 	CRef<pst::ParsedPST<>> getFilePST([[maybe_unused]] ::query::Context& ctx, FileID file_id) {
 		Ref<SourceFile> file
-			= GetFileID_Functor::getFileRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
+		    = GetFileID_Functor::getFileRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
 				file_id
 			);
 		return file->getPST();

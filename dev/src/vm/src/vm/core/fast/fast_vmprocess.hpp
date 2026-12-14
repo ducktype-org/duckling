@@ -27,7 +27,8 @@ namespace vm::fast {
 
 		Box<IVMValue> createOwnedVMValue(code::valid_type::ValidTypeID type_id) override;
 
-		std::expected<api::Response, api::ApiError> doRequest(const api::RequestVariant& request
+		std::expected<api::Response, api::ApiError> doRequest(
+			const api::RequestVariant& request
 		) override;
 
 		u64 getNextUninitializedGlobalId() const { return next_to_initialize_global_id; }
@@ -99,10 +100,12 @@ namespace vm::fast {
 			const api::ExecutionConfig& config
 		) override;
 
-		std::expected<api::Response, api::ApiError> getTypeMetadata(const std::string& type_name
+		std::expected<api::Response, api::ApiError> getTypeMetadata(
+			const std::string& type_name
 		) override;
 
-		std::expected<api::Response, api::ApiError> getVMValueForType(const std::string& type_name
+		std::expected<api::Response, api::ApiError> getVMValueForType(
+			const std::string& type_name
 		) override;
 
 		std::expected<api::Response, api::ApiError> freeVMValue(Ref<IVMValue> vm_value) override;
