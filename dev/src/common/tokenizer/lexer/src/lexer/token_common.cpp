@@ -102,6 +102,9 @@ namespace lexer {
 		static constexpr i64 IDENTIFIER_OPERATOR_PRECEDENCE = 600;
 		static constexpr i64 CUSTOM_OPERATOR_PRECEDENCE     = 500;
 
+		// @TODO: #2095 Remove with the mock `for` over `TemporaryRange`: `..` binds looser than
+		// `+` and `-`, so `0..n-1` is `0..(n-1)`.
+		if (asNamed() == NamedOperator::Range) return 580;
 		if (precedences.contains(asNamed())) return precedences.at(asNamed());
 		if (isIdentifierString(value.strView())) return IDENTIFIER_OPERATOR_PRECEDENCE;
 		if (isOperatorSymbolString(value.str())) return CUSTOM_OPERATOR_PRECEDENCE;
