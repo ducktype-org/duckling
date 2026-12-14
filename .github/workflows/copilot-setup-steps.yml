@@ -35,7 +35,7 @@ jobs:
             doxygen libgraphviz-dev \
             cmake ninja-build \
             g++-14 gcc-14 \
-            lcov \
+            lcov libclang-rt-23-dev \
             llvm-23 llvm-23-dev libclang-23-dev \
             clang-23 clang++-23 \
             clang-tidy-23 clang-format-23 \

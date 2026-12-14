@@ -53,6 +53,7 @@ RUN apt-get update -y && \
     libgraphviz-dev \
     # Coverage deps
     lcov \
+    libclang-rt-23-dev \
     # Libraries
     libzstd-dev \
     zlib1g-dev \

@@ -10,7 +10,7 @@
 - **CMake** and **Ninja** are used for building the project.
 - **g++** with version 14 or higher is required for building the project.
 - [alternatively to g++] **clang++** with version 23 or higher is required for building the project.
-- **lcov** is used for generating coverage reports.
+- **lcov** and clang's profile runtime are used for generating coverage reports.
 - **LLVM** with version 23 is required for building the project.
 - **pkg-config** and **libffi** (development headers) are required for the dynamic foreign function interface.
 - **libclang** (development headers, same version as LLVM) is required for `duckbind`, which generates Duckling packages from C headers. It ships with LLVM from `toolbox.py download-llvm`/`install-llvm`, with Homebrew's `llvm@23` and with Arch's `clang`; on Debian/Ubuntu install `libclang-23-dev`.
@@ -23,7 +23,7 @@ Note that the dependencies listed below are listed without versions. Update the 
 
 ```bash
 sudo apt update -y && \
-sudo apt install python3 python3-click doxygen graphviz-dev cmake ninja-build g++-14 lcov llvm-dev clang-tidy libzstd-dev zlib1g-dev pkg-config libffi-dev libclang-dev -y
+sudo apt install python3 python3-click doxygen graphviz-dev cmake ninja-build g++-14 lcov libclang-rt-dev llvm-dev clang-tidy libzstd-dev zlib1g-dev pkg-config libffi-dev libclang-dev -y
 ```
 
 LLVM 23 is newer than what most distributions ship (Ubuntu 24.04 has LLVM 18). Take it from

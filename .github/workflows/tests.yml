@@ -360,8 +360,7 @@ jobs:
       - name: Delete coverage data files
         if: ${{ env.COVERAGE_ENABLED == 'true' }}
         working-directory: ${{ env.WORKSPACE }}
-        run: |
-          rm -rf ${{ env.BUILD_DIR }}/profraw
+        run: cmake --build ${{ env.BUILD_DIR }} -- coverage_reset
 
       - name: Integration Tests
         id: integration-tests
