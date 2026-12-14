@@ -237,7 +237,6 @@ namespace base {
 		return MCRef<T>(dynamic_cast<const T*>(&*pointer)).toOpt();
 	}
 
-
 /**
  * @brief Macro used to expose ref access in ref-like objects that manage a ref internally.
  */

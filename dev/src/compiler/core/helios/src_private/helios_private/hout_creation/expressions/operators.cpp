@@ -140,10 +140,10 @@ namespace {
 			}();
 			if_opt_none(lang_primitive) {
 				// @TODO: #1498 handle other float types
-				ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat("Float exponentiation on unhandled type. Only `f32` and `f64` "
-				                    "are handled for now.")
-				);
+				ctx.log<dia::NotYetImplementedCodeError>(base::strConcat(
+					"Float exponentiation on unhandled type. Only `f32` and `f64` "
+					"are handled for now."
+				));
 				return query::Failed();
 			}
 			if (!isLanguagePrimitivePresent(ctx, lang_primitive.value())) {
@@ -326,8 +326,8 @@ namespace {
 namespace compiler::helios::code {
 	bool isNumericOperator(const lexer::Operator op) {
 		static const std::set<std::string> numeric_ops
-			= { "+",  "-",  "*",  "/", "%", "**", "<", "<=", ">",
-			    ">=", "==", "!=", "&", "|", "^",  "~", "<<", ">>" };
+		    = { "+",  "-",  "*",  "/", "%", "**", "<", "<=", ">",
+		        ">=", "==", "!=", "&", "|", "^",  "~", "<<", ">>" };
 		return numeric_ops.contains(op.str());
 	}
 
@@ -340,7 +340,7 @@ namespace compiler::helios::code {
 		if (not coercion.isValid()) return {};
 
 		const static base::Map<std::pair<lexer::Operator, tsh::Kind>, BuiltinUnary> numeric_operators
-			= {
+		    = {
 				  /// Negations ///
 				  { { base::StrID("-"), tsh::Kind::Integral }, BuiltinUnary::IntegerNegation },
 				  { { base::StrID("-"), tsh::Kind::Float }, BuiltinUnary::FloatNegation },
@@ -498,7 +498,7 @@ namespace compiler::helios::code {
 		using enum HOUTFunctionDeclaration::Operatoriness;
 		const auto infix_candidates = functionsWithOperatoriness(ctx, all_candidates, Infix);
 		const auto method_infix_candidates
-			= functionsWithOperatoriness(ctx, all_method_candidates, Infix);
+		    = functionsWithOperatoriness(ctx, all_method_candidates, Infix);
 		validateBinaryOperatorCandidateSet(ctx, op, op_origin, all_candidates, infix_candidates);
 
 		return processBinaryOperatorCall(
@@ -522,7 +522,7 @@ namespace compiler::helios::code {
 	) {
 		CORE_ASSERT(
 			operatoriness == HOUTFunctionDeclaration::Operatoriness::Prefix
-				|| operatoriness == HOUTFunctionDeclaration::Operatoriness::Suffix,
+		        || operatoriness == HOUTFunctionDeclaration::Operatoriness::Suffix,
 			"resolveUnaryOperator should only filter for prefix or suffix operators"
 		);
 		// Unary operator resolution happens in two steps:
@@ -570,7 +570,7 @@ namespace compiler::helios::code {
 		// can be called with what was found
 		const auto candidates = functionsWithOperatoriness(ctx, all_candidates, operatoriness);
 		const auto method_candidates
-			= functionsWithOperatoriness(ctx, all_method_candidates, operatoriness);
+		    = functionsWithOperatoriness(ctx, all_method_candidates, operatoriness);
 		validateUnaryOperatorCandidateSet(ctx, op, op_origin, all_candidates);
 
 		return processUnaryOperatorCall(
@@ -597,7 +597,7 @@ namespace compiler::helios::code {
 		CORE_ASSERT(op.value.strView().back() == '=', "Assignement operatos should end with `=`.");
 
 		auto stripped_op
-			= lexer::Operator(base::StrID(op.value.str().substr(0, op.value.size() - 1)));
+		    = lexer::Operator(base::StrID(op.value.str().substr(0, op.value.size() - 1)));
 
 		Box<code::Expr> location = ctx.query<QueryHoutOfExpr>({ var })->valueOrThrow()->clone();
 
