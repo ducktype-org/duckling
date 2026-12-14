@@ -62,6 +62,7 @@ use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 use tracing::{debug, trace, warn};
 
 use crate::core::storage::freeze::{self, VenvFreeze};
@@ -71,12 +72,13 @@ use crate::util::filesystem::{
     MkdirOptions, copy_file, mkdir, read_from_path_to_string, remove_tree, touch, try_fsync_dir,
 };
 use crate::util::hash;
-use crate::{DuckContext, QuackError, QuackResult, QuackResultContext};
+use crate::{DuckContext, QuackResult, QuackResultContext};
 
 #[derive(Debug)]
 pub enum CorruptedVenvReason {
     MissingNewLine,
     InvalidChecksum { calculated: String, got: String },
+    InvalidJson(serde_json::Error),
 }
 
 impl fmt::Display for CorruptedVenvReason {
@@ -87,36 +89,17 @@ impl fmt::Display for CorruptedVenvReason {
                 f,
                 "checksums don't match; calculated: `{calculated}`, got: `{got}`"
             ),
+            Self::InvalidJson(error) => write!(f, "JSON is invalid: {error}"),
         }
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Error)]
+#[error("venv metadata located at `{}` is malformed because {reason}", path.display())]
 pub struct CorruptedVenvError {
     pub path: PathBuf,
-    pub reason: Option<CorruptedVenvReason>,
+    pub reason: CorruptedVenvReason,
 }
-
-impl fmt::Display for CorruptedVenvError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Some(ref reason) = self.reason {
-            write!(
-                f,
-                "venv metadata located at `{}` is malformed because {}",
-                self.path.display(),
-                reason,
-            )
-        } else {
-            write!(
-                f,
-                "venv metadata located at `{}` is malformed",
-                self.path.display(),
-            )
-        }
-    }
-}
-
-impl std::error::Error for CorruptedVenvError {}
 
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Hash)]
 #[serde(rename_all = "kebab-case")]
@@ -155,29 +138,28 @@ impl VenvData {
         let content = read_from_path_to_string(path)?;
         let Some((data, found_checksum)) = content.rsplit_once("\n") else {
             return Err(CorruptedVenvError {
-                reason: Some(CorruptedVenvReason::MissingNewLine),
+                reason: CorruptedVenvReason::MissingNewLine,
                 path: path.to_path_buf(),
             }
             .into());
         };
-        let expected_checksum = hash::sha256_string(data);
-        if expected_checksum != found_checksum {
+        let calculated_checksum = hash::sha256_string(data);
+        if calculated_checksum != found_checksum {
             return Err(CorruptedVenvError {
-                reason: Some(CorruptedVenvReason::InvalidChecksum {
+                reason: CorruptedVenvReason::InvalidChecksum {
                     got: found_checksum.to_string(),
-                    calculated: expected_checksum,
-                }),
+                    calculated: calculated_checksum,
+                },
                 path: path.to_path_buf(),
             }
             .into());
         }
         serde_json::from_str(data).map_err(|e| {
-            let mut err = QuackError::from(e);
-            err.context(CorruptedVenvError {
-                reason: None,
+            CorruptedVenvError {
+                reason: CorruptedVenvReason::InvalidJson(e),
                 path: path.to_path_buf(),
-            });
-            err
+            }
+            .into()
         })
     }
 

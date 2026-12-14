@@ -35,12 +35,11 @@ use std::time::Duration;
 use curl::easy::{Easy2, Handler};
 use curl::multi::{Easy2Handle, Multi};
 use futures::channel::oneshot as async_oneshot;
-use thiserror::Error;
 use tracing::{debug, error, trace, warn};
 
 use super::util::http::handlers::Collector;
 use super::util::http::{
-    Request, Response, check_http_status_code, configure_easy2, response_from_handler,
+    HttpError, Request, Response, check_http_status_code, configure_easy2, response_from_handler,
 };
 use crate::{DuckContext, QuackResult, QuackResultContext, try_curl};
 
@@ -49,17 +48,10 @@ struct IncomingConnectionRequest {
     sender: async_oneshot::Sender<CompletedRequest>,
 }
 
-#[derive(Debug, Error, Clone, PartialEq)]
-enum HttpError {
-    #[error(transparent)]
-    Easy(#[from] curl::Error),
-
-    #[error(transparent)]
-    Multi(#[from] curl::MultiError),
-}
+type HttpResult<T> = Result<T, HttpError>;
 
 struct CompletedRequest {
-    response: Result<Response, HttpError>,
+    response: HttpResult<Response>,
 }
 
 #[derive(Debug)]
@@ -123,9 +115,13 @@ impl<'duck> AsyncHttpClient<'duck> {
     }
 
     /// Create a common [`Easy2`] handler.
-    fn create_easy<H: Handler>(&self, handler: H, request: &Request) -> QuackResult<Easy2<H>> {
+    fn create_easy<H: Handler>(
+        &self,
+        handler: H,
+        request: &Request,
+    ) -> Result<Easy2<H>, curl::Error> {
         let mut easy = Easy2::new(handler);
-        configure_easy2(&mut easy, self.ctx, request).context("failed to configure curl handle")?;
+        configure_easy2(&mut easy, self.ctx, request)?;
         Ok(easy)
     }
 
@@ -151,7 +147,7 @@ enum ShouldCheckForClosedChannel {
 }
 
 impl ShouldCheckForClosedChannel {
-    /// Returns `true` if we should for a closed channel after processing a request.
+    /// Returns `true` if we should check for a closed channel after processing a request.
     fn should_check_for_closed_channel(self) -> bool {
         matches!(self, Self::Yes)
     }
@@ -242,7 +238,7 @@ impl Worker {
     fn register_new_handler_in_multi(
         &mut self,
         handler: Easy2<Collector>,
-    ) -> Result<(usize, Easy2Handle<Collector>), HttpError> {
+    ) -> HttpResult<(usize, Easy2Handle<Collector>)> {
         let mut handle = self.multi.add2(handler)?;
         let token = self.next_token;
         self.next_token += 1;
