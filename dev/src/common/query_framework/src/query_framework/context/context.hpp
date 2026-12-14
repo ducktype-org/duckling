@@ -148,10 +148,10 @@ namespace query {
 						// else.
 						main_query_state.collapseCycle(
 							maybe_cycle.value().cycle_nodes
-						    | std::views::transform(
+							| std::views::transform(
 								&internal::ActiveGraph::QueryCycle::NodeCycleInfo::node_id
 							)
-						    | std::ranges::to<std::vector>()
+							| std::ranges::to<std::vector>()
 						);
 
 						// Log cyclic diagnostic with cycle information.
@@ -164,20 +164,23 @@ namespace query {
 								".",
 								caller.hash.val.toStringHex()
 							),
-							base::strConcat("The cycle:\n", [&maybe_cycle]() -> std::string {
-								std::string result;
-								auto        cycle = maybe_cycle.value();
-								for (const auto& node_info: cycle.cycle_nodes) {
-									result += "  - Query node ";
-									result += base::strConcat(
-										node_info.node_id.q_id.getData().name,
-										".",
-										node_info.node_id.hash.val.toStringHex(),
-										"\n"
-									);
-								}
-								return result;
-							}())
+							base::strConcat(
+								"The cycle:\n",
+								[&maybe_cycle]() -> std::string {
+									std::string result;
+									auto        cycle = maybe_cycle.value();
+									for (const auto& node_info: cycle.cycle_nodes) {
+										result += "  - Query node ";
+										result += base::strConcat(
+											node_info.node_id.q_id.getData().name,
+											".",
+											node_info.node_id.hash.val.toStringHex(),
+											"\n"
+										);
+									}
+									return result;
+								}()
+							)
 						);
 
 						// We have to repeat destructor logic here, since it will not be called
@@ -236,10 +239,8 @@ namespace query {
 				defer({ this->active = true; });
 
 				// note that this will block, until the task is completed
-				main_query_state.getTaskPool()->query(
-					internal::Task{
-						dep_id, [key](concurrent::worker::WRef) { OthQuery::internal_query(key); } }
-				);
+				main_query_state.getTaskPool()->query(internal::Task{
+					dep_id, [key](concurrent::worker::WRef) { OthQuery::internal_query(key); } });
 
 
 				// We would like to throw here, "after the return",
@@ -269,10 +270,9 @@ namespace query {
 				not OthQuery::QUERY_DATA.isInputQuery(), "Cannot schedule an input query."
 			);
 
-			auto handle = main_query_state.getTaskPool()->schedule(
-				internal::Task{ internal::makeNodeID<OthQuery>(key),
-				                [key](concurrent::worker::WRef) { OthQuery::internal_query(key); } }
-			);
+			auto handle = main_query_state.getTaskPool()->schedule(internal::Task{
+				internal::makeNodeID<OthQuery>(key),
+				[key](concurrent::worker::WRef) { OthQuery::internal_query(key); } });
 			return handle;
 		}
 
@@ -321,7 +321,7 @@ namespace query {
 				my_node.q_id.getData().tags.preserve_in_graph,
 				"Cannot add metadata to query without preserve_in_graph = true. "
 				"Query: "
-			        + std::string(my_node.q_id.getData().name)
+					+ std::string(my_node.q_id.getData().name)
 			);
 
 			main_query_state.addMetadataInternal<MetadataT>(my_node, std::forward<Args>(args)...);

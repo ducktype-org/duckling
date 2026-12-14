@@ -16,7 +16,7 @@ namespace pst::expr {
 		i64 fwd = base;
 		PST_WHILE(
 			!state[fwd].is(Token::Type::Sentinel)
-		    && !ExprClassify::isComparison(state.ctokens(), fwd)
+			&& !ExprClassify::isComparison(state.ctokens(), fwd)
 		)
 		fwd++;
 		return fwd;

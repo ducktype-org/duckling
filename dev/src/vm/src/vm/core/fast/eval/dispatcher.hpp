@@ -34,5 +34,5 @@ namespace vm::fast {
 
 namespace vm::fast {
 	using DispatcherFunction
-	    = void (*)(INSTRFUN_ARGS_BASE, [[maybe_unused]] const exec::Instruction& instr);
+		= void (*)(INSTRFUN_ARGS_BASE, [[maybe_unused]] const exec::Instruction& instr);
 }

@@ -26,7 +26,7 @@ namespace lexer {
 		dia::SourcePosition eof_pos(file->getLocation(), where);
 		dia::SourcePosition bof_pos(file->getLocation(), 0);
 		return { std::move(tokens),
-		         Token::makeSentinelBof(bof_pos),
-		         Token::makeSentinelEof(eof_pos) };
+			     Token::makeSentinelBof(bof_pos),
+			     Token::makeSentinelEof(eof_pos) };
 	}
 }

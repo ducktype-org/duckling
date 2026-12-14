@@ -44,7 +44,7 @@ private:
 			std::map<pst::ElementKind, u64> element_types_count;
 
 			auto for_all_result
-			    = compiler::helios::pstForAll(ctx, root_element, [&](const auto& element) {
+				= compiler::helios::pstForAll(ctx, root_element, [&](const auto& element) {
 					  element_types_count[element->getElementKind()]++;
 				  });
 

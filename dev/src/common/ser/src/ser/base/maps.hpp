@@ -84,7 +84,7 @@ namespace ser {
 		template<class Ar, class Self>
 		static constexpr Errc visit(Ar& ar, Self& self) {
 			using Base
-			    = ::std::conditional_t<::std::is_const_v<Self>, const ContainerType, ContainerType>;
+				= ::std::conditional_t<::std::is_const_v<Self>, const ContainerType, ContainerType>;
 			return ar(static_cast<Base&>(self));
 		}
 	};
@@ -94,7 +94,7 @@ namespace ser {
 	template<class KEY_T, class DATA_T, bool is_move, bool is_copy>
 	struct MinSerializedSize<::base::VectorMap<KEY_T, DATA_T, is_move, is_copy>> {
 		static constexpr ::std::size_t VALUE
-		    = MinSerializedSize<::std::vector<::base::Optional<DATA_T>>>::VALUE;
+			= MinSerializedSize<::std::vector<::base::Optional<DATA_T>>>::VALUE;
 	};
 
 	template<class KEY_T, class DATA_T, bool is_move, bool is_copy>

@@ -39,11 +39,11 @@ int cli(
 	dia::configureTerminalPrinterColors(true);
 
 	std::expected<i64, std::string> result
-	    = vm::api::spawn(options)
+		= vm::api::spawn(options)
 	          .and_then([&](vm::api::ProcessInfo info) -> std::expected<i64, vm::api::ApiError> {
 				  const vm::PID pid = info.pid;
 				  // Deinitialize the process and execute global destructors if the process finished
-				  // cleanly or force kill it otherwise.
+		          // cleanly or force kill it otherwise.
 				  defer({
 					  const auto res = vm::api::deinitOrKill(pid);
 					  if (not res)
@@ -53,19 +53,19 @@ int cli(
 				  });
 
 				  return std::expected<void, vm::api::ApiError>{}
-				      .and_then([&] -> std::expected<void, vm::api::ApiError> {
+		              .and_then([&] -> std::expected<void, vm::api::ApiError> {
 						  if (ffi_libs.empty()) return {};
 						  // Registered before the bytecode loads, so `ffi function` declarations
-						  // can resolve their symbols from these libraries.
+			              // can resolve their symbols from these libraries.
 						  vm::code::CodeCollection libs;
 						  for (const auto& lib: ffi_libs) libs.object_files.emplace_back(lib);
 						  return vm::api::loadCode(pid, libs);
 					  })
-				      .and_then([&] { return vm::api::loadFiles(pid, files); })
-				      .and_then([&] {
+		              .and_then([&] { return vm::api::loadFiles(pid, files); })
+		              .and_then([&] {
 						  // A panic's stack trace prints the Duckling names of the functions, when
-						  // the compiler left debug info next to the bytecode. The names only
-						  // make the trace nicer, so a broken debug info file is ignored.
+			              // the compiler left debug info next to the bytecode. The names only
+			              // make the trace nicer, so a broken debug info file is ignored.
 						  vm::api::FunctionSourceInfos function_source_info;
 						  for (const auto& file: files) {
 							  if_opt_some(
@@ -81,9 +81,9 @@ int cli(
 							  pid, std::move(function_source_info)
 						  );
 					  })
-				      .and_then([&] { return vm::api::attach(pid, std::cin, std::cout); })
-				      .and_then([&] { return vm::api::runAwait(pid, args); })
-				      .transform([](vm::api::ExitValue vm_values) {
+		              .and_then([&] { return vm::api::attach(pid, std::cin, std::cout); })
+		              .and_then([&] { return vm::api::runAwait(pid, args); })
+		              .transform([](vm::api::ExitValue vm_values) {
 						  variant_match(vm_values) {
 							  variant_case(i64, exit_code) { return exit_code; }
 							  variant_case(std::vector<Ref<vm::IVMValue>>, values) {

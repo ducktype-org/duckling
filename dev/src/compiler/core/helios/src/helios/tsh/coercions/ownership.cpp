@@ -59,12 +59,10 @@ namespace compiler::tsh::coercions {
 		 * @brief The value @p step produced, created by a coercion so it's a temporary.
 		 */
 		ValueSource producedBy(const CoercionStep& step) {
-			return ValueSource::singleValueSource(
-				{
-					step.result,
-					ValueCategory(PrimaryCategory::Temporary),
-				}
-			);
+			return ValueSource::singleValueSource({
+				step.result,
+				ValueCategory(PrimaryCategory::Temporary),
+			});
 		}
 
 		DecidedNode decideNode(query::Context& ctx, const CoercionNode& planned, ValueSource value);
@@ -88,12 +86,10 @@ namespace compiler::tsh::coercions {
 				DecidedNode part = decideNode(ctx, planned, value.partAt(index));
 
 				v_if_matches(part, CoercionError, refusal) {
-					refusals.push_back(
-						{
-							.at    = { .in = CoercionPath::In::Component, .index = index },
-							.error = std::move(*refusal),
-						}
-					);
+					refusals.push_back({
+						.at    = { .in = CoercionPath::In::Component, .index = index },
+						.error = std::move(*refusal),
+					});
 					continue;
 				}
 
@@ -114,7 +110,7 @@ namespace compiler::tsh::coercions {
 			const TupleAbstractType tuple{ type.getType() };
 			for (const ValueType<>& slot: tuple.getComponents()) {
 				const base::CRef<ValueTypeCoercion> plan
-				    = ctx.query<QueryValueTypeCoercion>({ slot, slot });
+					= ctx.query<QueryValueTypeCoercion>({ slot, slot });
 				CORE_ASSERT(plan->isValid(), "A type always coerces into itself.");
 				plans.push_back(plan->getRoot());
 			}
@@ -143,18 +139,16 @@ namespace compiler::tsh::coercions {
 			// in a tuple literal by its bytes.
 			if (value.isBuiltOutOfParts()) {
 				DecidedParts parts
-				    = decideParts(ctx, planned, planPartsInPlace(ctx, step.result), value);
+					= decideParts(ctx, planned, planPartsInPlace(ctx, step.result), value);
 
 				v_if_matches(parts, CoercionError, refusal) { return std::move(*refusal); }
 
 				std::vector<CoercionNode> handed_over
-				    = std::move(v_get(parts, std::vector<CoercionNode>));
-				decided.append(
-					{
-						.kind   = coercion_step::Elementwise{ .parts = std::move(handed_over) },
-						.result = step.result,
-					}
-				);
+					= std::move(v_get(parts, std::vector<CoercionNode>));
+				decided.append({
+					.kind   = coercion_step::Elementwise{ .parts = std::move(handed_over) },
+					.result = step.result,
+				});
 				return {};
 			}
 
@@ -219,13 +213,11 @@ namespace compiler::tsh::coercions {
 					v_if_matches(parts, CoercionError, refusal) { return std::move(*refusal); }
 
 					std::vector<CoercionNode> decided_parts
-					    = std::move(v_get(parts, std::vector<CoercionNode>));
-					decided.append(
-						{
-							.kind = coercion_step::Elementwise{ .parts = std::move(decided_parts) },
-							.result = step.result,
-						}
-					);
+						= std::move(v_get(parts, std::vector<CoercionNode>));
+					decided.append({
+						.kind   = coercion_step::Elementwise{ .parts = std::move(decided_parts) },
+						.result = step.result,
+					});
 					value = producedBy(step);
 					continue;
 				}
@@ -276,7 +268,7 @@ namespace compiler::tsh::coercions {
 		}();
 
 		const ValueTypeCoercion& plan
-		    = *ctx.query<QueryValueTypeCoercion>({ value.getValueType(), target, actual_mode });
+			= *ctx.query<QueryValueTypeCoercion>({ value.getValueType(), target, actual_mode });
 
 		// If the `ValueTypeCoercion` failed we return it's error so we don't override it with the
 		// ownership errors.

@@ -118,10 +118,10 @@ private:
 		recipe.headers   = { "vendor/foo.h", "zlib.h", outside, inside };
 		recipe.cflags    = { "-Ivendor", "-DFOO", "-I/opt/include", "-I" + (cwd / "pkg").string() };
 		recipe.libraries = { "-Lbuild",
-		                     "-lfoo",
-		                     "build/libbar.a",
-		                     "-L/usr/lib",
-		                     "-L" + (cwd / "pkg" / "libs").string() };
+			                 "-lfoo",
+			                 "build/libbar.a",
+			                 "-L/usr/lib",
+			                 "-L" + (cwd / "pkg" / "libs").string() };
 		relativize(recipe, cwd, cwd / "pkg");
 		assertTrue(
 			recipe.headers == Strings{ "../vendor/foo.h", "zlib.h", outside, "include/bar.h" },
@@ -132,7 +132,7 @@ private:
 		);
 		assertTrue(
 			recipe.libraries
-		        == Strings{ "-L../build", "-lfoo", "../build/libbar.a", "-L/usr/lib", "-Llibs" },
+				== Strings{ "-L../build", "-lfoo", "../build/libbar.a", "-L/usr/lib", "-Llibs" },
 			"libraries"
 		);
 	}
@@ -188,25 +188,25 @@ private:
 
 	void libraryKeysAreReplacedKeepingEverythingElse() {
 		const std::string manifest
-		    = "# mine\n"
-		      "metadata:\n"
-		      "  name: z\n"
-		      "  version: '1.3.0'\n"
-		      "  external-libs: [old]\n"
-		      "  external-lib-paths: [gone]\n"
-		      "  description: zlib bindings # keep\n"
-		      "dependencies:\n"
-		      "  other: '1'\n";
+			= "# mine\n"
+			  "metadata:\n"
+			  "  name: z\n"
+			  "  version: '1.3.0'\n"
+			  "  external-libs: [old]\n"
+			  "  external-lib-paths: [gone]\n"
+			  "  description: zlib bindings # keep\n"
+			  "dependencies:\n"
+			  "  other: '1'\n";
 		auto updated = withLibraryKeys(manifest, withLibraries({ "z", "m" }, {}));
 		assertEqual(
 			std::string{ "# mine\n"
-			             "metadata:\n"
-			             "  name: z\n"
-			             "  version: '1.3.0'\n"
-			             "  external-libs: [z, m]\n"
-			             "  description: zlib bindings # keep\n"
-			             "dependencies:\n"
-			             "  other: '1'\n" },
+		                 "metadata:\n"
+		                 "  name: z\n"
+		                 "  version: '1.3.0'\n"
+		                 "  external-libs: [z, m]\n"
+		                 "  description: zlib bindings # keep\n"
+		                 "dependencies:\n"
+		                 "  other: '1'\n" },
 			updated.value(),
 			"updated"
 		);
@@ -217,7 +217,7 @@ private:
 		auto added = withLibraryKeys(manifest, withLibraries({ "z" }, { "libs" })).value();
 		assertEqual(
 			std::string{ "metadata:\n    name: z\n    external-libs: [z]\n"
-			             "    external-lib-paths: [libs]\n\n# deps\ndependencies: {}\n" },
+		                 "    external-lib-paths: [libs]\n\n# deps\ndependencies: {}\n" },
 			added,
 			"added with the table's indentation, before what follows"
 		);

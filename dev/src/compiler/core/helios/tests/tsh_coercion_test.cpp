@@ -87,7 +87,7 @@ private:
 		const ReferenceCoercion ref_of{ .adjustment = RefOf, .creates_new_value = false };
 		for (const auto& [from, into, expected]: table) {
 			const ReferenceCoercion found
-			    = referenceCoercionRule(from, into, CoercionMode::ImplicitRefOf);
+				= referenceCoercionRule(from, into, CoercionMode::ImplicitRefOf);
 			const bool takes_ref = from != Ref && into == Ref;
 			assertEqual(
 				takes_ref ? ref_of : expected,
@@ -288,12 +288,12 @@ private:
 
 		// A tuple is a type when every component can be coerces into a type.
 		const NodeCheck referenced
-		    = plan("(ref type, ())", "type").succeeds().steps({ ELEMENTWISE, LIFT_TO_TYPE });
+			= plan("(ref type, ())", "type").succeeds().steps({ ELEMENTWISE, LIFT_TO_TYPE });
 		referenced.ranks(Rank::LiftToType);
 		referenced.part(0).steps({ DEREF });
 		referenced.part(1).steps({ LIFT_TO_TYPE });
 		const NodeCheck nested
-		    = plan("((), (ref type, ()))", "type").succeeds().steps({ ELEMENTWISE, LIFT_TO_TYPE });
+			= plan("((), (ref type, ()))", "type").succeeds().steps({ ELEMENTWISE, LIFT_TO_TYPE });
 		nested.part(0).steps({ LIFT_TO_TYPE });
 		nested.part(1).steps({ ELEMENTWISE, LIFT_TO_TYPE }).part(0).steps({ DEREF });
 
@@ -469,7 +469,7 @@ private:
 		// A value taken apart is handed over part by part, and a part came from wherever the
 		// value came from.
 		const NodeCheck temporary
-		    = coerce("makeBoxAndInt()", "(box i32, i64)").succeeds().steps({ ELEMENTWISE });
+			= coerce("makeBoxAndInt()", "(box i32, i64)").succeeds().steps({ ELEMENTWISE });
 		temporary.part(0).steps({ IMPLICIT_MOVE });
 		temporary.part(1).steps({ NUMERIC });
 		coerce("move t", "(box i32, i64)").succeeds().part(0).steps({});
@@ -523,13 +523,13 @@ private:
 			.because<RequiresExplicitCopyMove>();
 
 		const NodeCheck built
-		    = coerce("(makeBox(), 1i64)", "(box i32, i64)").succeeds().steps({ ELEMENTWISE });
+			= coerce("(makeBox(), 1i64)", "(box i32, i64)").succeeds().steps({ ELEMENTWISE });
 		built.part(0).steps({ IMPLICIT_MOVE });
 		built.part(1).steps({});
 		coerce("(move b, 1i64)", "(box i32, i64)").succeeds().part(0).steps({});
 
 		const NodeCheck mixed
-		    = coerce("(makeBox(), x, move b)", "(box i32, i64, box i32)").succeeds();
+			= coerce("(makeBox(), x, move b)", "(box i32, i64, box i32)").succeeds();
 		mixed.part(0).steps({ IMPLICIT_MOVE });
 		mixed.part(1).steps({ NUMERIC });
 		mixed.part(2).steps({});

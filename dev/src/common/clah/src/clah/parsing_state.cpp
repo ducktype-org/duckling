@@ -80,8 +80,7 @@ namespace clah {
 		result = clah::ParsingResult(program_name, merged_view.text);
 	}
 
-	ParsingState::MergedView ParsingState::buildMergedView(
-		const std::vector<std::string>& arguments
+	ParsingState::MergedView ParsingState::buildMergedView(const std::vector<std::string>& arguments
 	) {
 		MergedView view;
 		view.offsets.reserve(arguments.size());

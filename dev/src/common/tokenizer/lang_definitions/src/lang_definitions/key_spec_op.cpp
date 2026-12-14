@@ -37,7 +37,7 @@ namespace lang_def {
 
 	// @TODO: what if there are many instances of one keyword (vec and vector)
 	constexpr auto LANG_KEYWORDS_ARRAY
-	    = std::to_array<std::tuple<Keyword, std::string_view, KeywordFlags>>({
+		= std::to_array<std::tuple<Keyword, std::string_view, KeywordFlags>>({
 			// These are Keywords that should always indicate a start of a statement.
 			// This allows for better handling of bad parsing cases.
 			{ Keyword::Fun, "fun", KeywordFlagsOptions::IsStmtStart },
@@ -62,26 +62,26 @@ namespace lang_def {
 
 			// These Keywords also indicate start of a statement.
 			{ Keyword::Return,
-			  "return",
-			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+	          "return",
+	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Break,
-			  "break",
-			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+	          "break",
+	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Continue,
-			  "continue",
-			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+	          "continue",
+	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Redo,
-			  "redo",
-			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+	          "redo",
+	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Restart,
-			  "restart",
-			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+	          "restart",
+	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Defer,
-			  "defer",
-			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+	          "defer",
+	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Throw,
-			  "throw",
-			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+	          "throw",
+	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 
 			// These Keywords also indicate start of a statement.
 			{ Keyword::Public, "public", KeywordFlagsOptions::IsSpecifier },
@@ -114,8 +114,8 @@ namespace lang_def {
 			{ Keyword::Move, "move", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Ptrof, "ptrof", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::FRef,
-			  "fref",
-			  KeywordFlagsOptions::IsGenPrefixOp | KeywordFlagsOptions::IsIdentifierLike },
+	          "fref",
+	          KeywordFlagsOptions::IsGenPrefixOp | KeywordFlagsOptions::IsIdentifierLike },
 
 			// `not` isn't a general prefix operator,
 			// it has specific handling together with the other boolean operators
@@ -180,7 +180,7 @@ namespace lang_def {
 		});
 
 	constexpr auto BC_KEYWORDS_ARRAY
-	    = std::to_array<std::tuple<Keyword, std::string_view, KeywordFlags>>({
+		= std::to_array<std::tuple<Keyword, std::string_view, KeywordFlags>>({
 			{ Keyword::BCFunction, "function", KeywordFlags() },
 			{ Keyword::BCFfi, "ffi", KeywordFlags() },
 			{ Keyword::BCObject, "object", KeywordFlags() },
@@ -216,7 +216,7 @@ namespace lang_def {
 	// `- 1` because of `Keyword::NotAKeyword`
 	static_assert(
 		static_cast<usize>(Keyword::COUNT) - 1
-	    == LANG_KEYWORDS_ARRAY.size() + BC_KEYWORDS_ARRAY.size()
+		== LANG_KEYWORDS_ARRAY.size() + BC_KEYWORDS_ARRAY.size()
 	);
 
 	constexpr auto SPECIAL_ARRAY = std::to_array<std::pair<Special, std::string_view>>({
@@ -283,7 +283,7 @@ namespace lang_def {
 	});
 
 	constexpr auto NUMERIC_LITERAL_TYPE_SPECIFIER_ARRAY
-	    = std::to_array<std::pair<NumericLiteralTypeSpecifier, std::string_view>>({
+		= std::to_array<std::pair<NumericLiteralTypeSpecifier, std::string_view>>({
 			{ NumericLiteralTypeSpecifier::NotATypeSpecifier, "NotATypeSpecifier" },
 			{ NumericLiteralTypeSpecifier::i8, "i8" },
 			{ NumericLiteralTypeSpecifier::i16, "i16" },
@@ -369,12 +369,12 @@ namespace lang_def {
 		CORE_ASSERT(LANG_KEYWORDS_ARRAY.size() == lang_keyword_map.size(), "keyword map error");
 		CORE_ASSERT(
 			SPECIAL_ARRAY.size() == special_map.size()
-		        && SPECIAL_ARRAY.size() == rev_special_map.size(),
+				&& SPECIAL_ARRAY.size() == rev_special_map.size(),
 			"special map error"
 		);
 		CORE_ASSERT(
 			OPERATOR_ARRAY.size() == operator_map.size()
-		        && OPERATOR_ARRAY.size() == rev_operator_map.size(),
+				&& OPERATOR_ARRAY.size() == rev_operator_map.size(),
 			"operator map error"
 		);
 		CORE_ASSERT(

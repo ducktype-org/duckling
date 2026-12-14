@@ -200,13 +200,11 @@ int main(int argc, const char** argv) {
 	// 	return 0;
 	// }
 	catch (const clah::exceptions::ClahException& e) {
-		printer::StreamPrinter::print(
-			{
-				{ "playground: ", printer::Color::Default },
-				{ "error: ", printer::Color::Red },
-				{ e.what(), printer::Color::Default },
-			}
-		);
+		printer::StreamPrinter::print({
+			{ "playground: ", printer::Color::Default },
+			{ "error: ", printer::Color::Red },
+			{ e.what(), printer::Color::Default },
+		});
 		return 1;
 	} catch (const std::exception& e) {
 		std::cerr << "An unexpected error occurred: " << e.what() << '\n';
@@ -219,13 +217,11 @@ int main(int argc, const char** argv) {
 	try {
 		result = clah.parse(base::safeIntConv<usize>(argc), argv);
 	} catch (clah::exceptions::ClahException& e) {
-		printer::StreamPrinter::print(
-			{
-				{ "duckling: ", printer::Color::Default },
-				{ "error: ", printer::Color::Red },
-				{ e.what(), printer::Color::Default },
-			}
-		);
+		printer::StreamPrinter::print({
+			{ "duckling: ", printer::Color::Default },
+			{ "error: ", printer::Color::Red },
+			{ e.what(), printer::Color::Default },
+		});
 		return 1;
 	} catch (clah::exceptions::HelpException& e) {
 		// If using parse() you need to handle the HelpException yourself.

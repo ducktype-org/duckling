@@ -129,7 +129,7 @@ namespace term_ui {
 
 		for (u64 l = 0; l < section.lines.size(); ++l) {
 			auto lowered
-			    = printAndCalculateHighlights(section.lines[l], tab_space, section.pointers, out);
+				= printAndCalculateHighlights(section.lines[l], tab_space, section.pointers, out);
 
 			while (!lowered.empty()) {
 				printLineStart(tab_space, out);

@@ -42,7 +42,7 @@ private:
 	void firstCompileAndSave() {
 		// Place artifacts under the build directory (CTest working dir) to avoid touching sources
 		fs::FilePath artifacts_path
-		    = fs::FilePath(std::filesystem::current_path() / k_artifacts_dir);
+			= fs::FilePath(std::filesystem::current_path() / k_artifacts_dir);
 
 		// first clear previous artifact files
 		std::filesystem::remove_all(artifacts_path.getPath());

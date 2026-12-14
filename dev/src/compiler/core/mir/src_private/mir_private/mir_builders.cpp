@@ -39,15 +39,13 @@ namespace compiler::mir {
 	}
 
 	void BlockBuilder::InstructionHole::fillNop(ScopeRef scope) {
-		fill(
-			Instruction{
-				Operation::Nop,
-				{},
-				{},
-				{},
-				scope,
-			}
-		);
+		fill(Instruction{
+			Operation::Nop,
+			{},
+			{},
+			{},
+			scope,
+		});
 	}
 
 	BlockBuilder::BlockBuilder(usize vector_index, const std::string_view debug_name):
@@ -115,9 +113,9 @@ namespace compiler::mir {
 			  variant_match(helios_symbol) {
 				  variant_case(FunctionSymID, fun_sym) {
 					  return ctx.query<helios::QueryTypeOfSymbol>(fun_sym.id)
-					      ->valueOrThrow()
-					      .getValueType()
-					      .getType();
+				          ->valueOrThrow()
+				          .getValueType()
+				          .getType();
 				  }
 				  variant_default {
 					  CORE_PANIC(
@@ -196,12 +194,11 @@ namespace compiler::mir {
 	 * Adds a local variable to MIR function, from helios_id representing it.
 	 */
 	MIRLocalMutRef FunctionBuilder::addLocal(const helios::SymID helios_id) {
-		local_list.emplaceBack(
-			MIRLocal{ LocalID(next_local_id++),
-			          helios_id,
-			          ctx.query<helios::QueryTypeOfSymbol>(helios_id)->valueOrThrow().getValueType(),
-			          {} }
-		);
+		local_list.emplaceBack(MIRLocal{
+			LocalID(next_local_id++),
+			helios_id,
+			ctx.query<helios::QueryTypeOfSymbol>(helios_id)->valueOrThrow().getValueType(),
+			{} });
 		return makeVisible(local_list.last());
 	}
 
@@ -210,21 +207,19 @@ namespace compiler::mir {
 	 */
 	MIRLocalMutRef FunctionBuilder::addParameter(const helios::SymID helios_id, u64 parameter_index) {
 		CORE_ASSERT(kind(helios_id) == helios::SymbolKind::Parameter, "Not a parameter");
-		local_list.emplaceBack(
-			MIRLocal{
-				LocalID(next_local_id++),
-				helios_id,
-				ctx.query<helios::QueryTypeOfSymbol>(helios_id)->valueOrThrow().getValueType(),
-				LifetimeFlag::NoScopeFlags,
-				parameter_index,
-			}
-		);
+		local_list.emplaceBack(MIRLocal{
+			LocalID(next_local_id++),
+			helios_id,
+			ctx.query<helios::QueryTypeOfSymbol>(helios_id)->valueOrThrow().getValueType(),
+			LifetimeFlag::NoScopeFlags,
+			parameter_index,
+		});
 		return makeVisible(local_list.last());
 	}
 
 	MIRLocalMutRef FunctionBuilder::makeVisible(const MIRLocalMutRef local) {
 		const bool inserted
-		    = static_cast<bool>(local_frames.back().maybePut(local->helios_id.value(), local));
+			= static_cast<bool>(local_frames.back().maybePut(local->helios_id.value(), local));
 		CORE_ASSERT(inserted, "The local is already declared in this frame.");
 		return local;
 	}

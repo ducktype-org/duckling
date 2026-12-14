@@ -86,9 +86,9 @@ vm::fast::exec::ExecFunction vm::fast::FastVMThread::createStartFunctionFor(
 	exec::ExecFunction start_function{};
 	usize ret_and_args_size = function.info->return_size.asInt() + function.info->args_size.asInt();
 	start_function.data     = {
-		maker::init_pany_imm(0, ret_and_args_size),
-		maker::call_func_imm(&function, 0),
-		maker::exit(),
+        maker::init_pany_imm(0, ret_and_args_size),
+        maker::call_func_imm(&function, 0),
+        maker::exit(),
 	};
 	return start_function;
 }
@@ -100,9 +100,7 @@ i64 vm::fast::FastVMThread::createStartAndExecuteFunction(
 	return executeFunction(start_function, run_arguments);
 }
 
-i64 vm::fast::FastVMThread::executeFunction(
-	const exec::ExecFunction& start_function, const RunArguments&
-) {
+i64 vm::fast::FastVMThread::executeFunction(const exec::ExecFunction& start_function, const RunArguments&) {
 	Frame* frame       = runtime_data.pushFrame(&start_function, runtime_data.local_stack_base);
 	byte*  local_stack = runtime_data.local_stack_base;
 	FastExecutor::eval(runtime_data, local_stack, frame, *this);

@@ -54,7 +54,7 @@ namespace compiler::tsh::coercions {
 	}
 
 	using CandidateChoice
-	    = std::variant<candidate_choice::Chosen, candidate_choice::Tied, candidate_choice::NoCandidate>;
+		= std::variant<candidate_choice::Chosen, candidate_choice::Tied, candidate_choice::NoCandidate>;
 
 	/**
 	 * @brief Chooses the best candidate out of given or tells why a best candidate couldn't be

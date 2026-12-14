@@ -47,7 +47,7 @@ namespace query::external {
 		};
 
 		auto reduced
-		    = ::ser::read<::query::internal::QueryGraph::ReducedGraphData>(graph_raw_bytes);
+			= ::ser::read<::query::internal::QueryGraph::ReducedGraphData>(graph_raw_bytes);
 		if (!reduced) {
 			drop_previous_graph(reduced.error().message());
 			return;
@@ -56,7 +56,8 @@ namespace query::external {
 		// Remap NodeIDs while rebuilding so the framework keeps all QueryIDs registered and
 		// avoids unstable hash collisions.
 		auto graph = ::query::internal::QueryGraph::fromReducedGraphData(
-			std::move(*reduced).take(), [state](::query::internal::NodeID node) {
+			std::move(*reduced).take(),
+			[state](::query::internal::NodeID node) {
 				return state->remapUnstableOrUnregisteredNodes(node);
 			}
 		);
@@ -87,8 +88,8 @@ namespace query::external {
 		std::vector<byte> bytes;
 		bytes.reserve(
 			2 * sizeof(u64)
-		    + reduced_graph.nodes.size() * (sizeof(::query::internal::NodeID) + sizeof(u64))
-		    + edges * sizeof(u64)
+			+ reduced_graph.nodes.size() * (sizeof(::query::internal::NodeID) + sizeof(u64))
+			+ edges * sizeof(u64)
 		);
 		::ser::writeOrPanic(bytes, reduced_graph);
 		return bytes;

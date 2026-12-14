@@ -14,9 +14,9 @@ namespace tpc {
 	class BadKeywordError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "parser",
-			         .name          = "bad_keyword" };
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "bad_keyword" };
 		}
 
 	public:
@@ -29,9 +29,9 @@ namespace tpc {
 	class BadSpecialError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "parser",
-			         .name          = "bad_special" };
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "bad_special" };
 		}
 
 	public:
@@ -44,9 +44,9 @@ namespace tpc {
 	class BadOperatorError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "parser",
-			         .name          = "bad_operator" };
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "bad_operator" };
 		}
 
 	public:
@@ -101,9 +101,9 @@ namespace tpc {
 	class NoStringError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "parser",
-			         .name          = "no_string" };
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "no_string" };
 		}
 
 	public:
@@ -113,9 +113,9 @@ namespace tpc {
 	class NoNumericValueError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "parser",
-			         .name          = "no_numeric_value" };
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "no_numeric_value" };
 		}
 
 	public:

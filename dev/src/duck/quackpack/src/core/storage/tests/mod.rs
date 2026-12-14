@@ -9,8 +9,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use chrono::Utc;
 use duck_core::util::test_utils::duck_context_for_tests;
+use jiff::Timestamp;
 use tempfile::TempDir;
 
 use crate::DuckContext;
@@ -92,8 +92,8 @@ fn setup_mock_venv(
         basic_freeze,
         false,
         PathBuf::default(),
-        Utc::now(),
-        Utc::now(),
+        Timestamp::now(),
+        Timestamp::now(),
     );
     data_mutator(&mut basic_data);
     let venv = Venv::new(name.to_venv_id(), basic_data);
@@ -133,7 +133,7 @@ fn setup_mock_venvs(root: &Path, ctx: &DuckContext) {
         },
         |data| {
             data.set_ephemeral(true);
-            data.set_last_synchronization(Utc::now() - Duration::from_secs(2 * 24 * 60 * 60));
+            data.set_last_synchronization(Timestamp::now() - Duration::from_secs(2 * 24 * 60 * 60));
         },
         ctx,
     );
@@ -154,7 +154,7 @@ fn setup_mock_venvs(root: &Path, ctx: &DuckContext) {
             freeze.dependencies_mut().push(package);
         },
         |data| {
-            data.set_last_synchronization(Utc::now() - Duration::from_secs(2 * 24 * 60 * 60));
+            data.set_last_synchronization(Timestamp::now() - Duration::from_secs(2 * 24 * 60 * 60));
         },
         ctx,
     );

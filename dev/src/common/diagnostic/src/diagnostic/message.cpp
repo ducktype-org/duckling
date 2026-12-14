@@ -122,9 +122,9 @@ namespace dia {
 	class ExpandedFromNote final: public MessageWithCodeFragmentAndCause {
 		Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "note",
-			         .family        = "macros",
-			         .name          = "expanded_from" };
+				     .type          = "note",
+				     .family        = "macros",
+				     .name          = "expanded_from" };
 		}
 
 		int getPriority() const final { return 100; }
@@ -139,7 +139,7 @@ namespace dia {
 
 		if (location.hash_location) {
 			hash_location = dia::HashCodeLocation{ .begin_node = location.hash_location->begin_node,
-			                                       .end_node   = location.hash_location->end_node };
+				                                   .end_node   = location.hash_location->end_node };
 		}
 
 		if (expanded_from_position_chain.size() > 0) {
@@ -268,14 +268,12 @@ namespace dia {
 			usize pm_end   = pm.position.getEnd() + 1;
 
 			edge_map[pm_start].pos = pm_start;
-			edge_map[pm_start].starting.push_back(
-				PointerMessageID{ .name = pm.pointer_message_id, .message_id = pm.message_id }
-			);
+			edge_map[pm_start].starting.push_back(PointerMessageID{ .name = pm.pointer_message_id,
+			                                                        .message_id = pm.message_id });
 
 			edge_map[pm_end].pos = pm_end;
-			edge_map[pm_end].ending.push_back(
-				PointerMessageID{ .name = pm.pointer_message_id, .message_id = pm.message_id }
-			);
+			edge_map[pm_end].ending.push_back(PointerMessageID{ .name       = pm.pointer_message_id,
+			                                                    .message_id = pm.message_id });
 		}
 
 		// Convert to sorted vector for iteration.
@@ -305,12 +303,10 @@ namespace dia {
 					for (const auto& name: active_messages)
 						ptr_msgs.emplace_back(name.name, name.message_id);
 
-					code_list.emplace_back(
-						base::makeBox<dia_args::PointedComponent>(
-							makeBox<dia_args::ConcatComponent>(std::move(highlighted)),
-							std::move(ptr_msgs)
-						)
-					);
+					code_list.emplace_back(base::makeBox<dia_args::PointedComponent>(
+						makeBox<dia_args::ConcatComponent>(std::move(highlighted)),
+						std::move(ptr_msgs)
+					));
 				}
 			}
 
@@ -346,7 +342,8 @@ namespace dia {
 		msg.attached_messages.reserve(this->attached_messages.size());
 
 		std::ranges::stable_sort(
-			this->attached_messages, [&](const std::string& a, const std::string& b) {
+			this->attached_messages,
+			[&](const std::string& a, const std::string& b) {
 				auto& msg_a = this->linked_messages.at(a);
 				auto& msg_b = this->linked_messages.at(b);
 				return msg_a->getPriority() > msg_b->getPriority();

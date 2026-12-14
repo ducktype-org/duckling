@@ -478,9 +478,10 @@ private:
 				const auto results = std::array{ first.get(), second.get() };
 
 				ASSERT_EQUAL_PRINT(
-					usize{ 1 }, static_cast<usize>(std::ranges::count_if(results, [](const auto& r) {
-						return r.has_value();
-					}))
+					usize{ 1 },
+					static_cast<usize>(
+						std::ranges::count_if(results, [](const auto& r) { return r.has_value(); })
+					)
 				);
 				for (const auto& result: results) {
 					if (result.has_value()) continue;
@@ -895,7 +896,7 @@ private:
 		// `deinitOrKill` deinitializes a completed process and kills one that cannot be
 		// deinitialized. Either way the process is gone afterwards.
 		const auto completed
-		    = runTestOnVmGetResult("../common/programs/no_double_destructor.dbc", "", "");
+			= runTestOnVmGetResult("../common/programs/no_double_destructor.dbc", "", "");
 		ASSERT_HAS_VALUE(completed.run_result);
 		auto clean_teardown = api::deinitOrKill(completed.pid);
 		assertSucceeded(clean_teardown, "deinitOrKill of a completed process");

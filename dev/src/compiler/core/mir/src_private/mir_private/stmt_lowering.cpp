@@ -253,17 +253,15 @@ namespace compiler::mir {
 			auto condition_block      = function.newBlock("if.cond");
 			auto get_condition_return = condition_block->addHole();
 			auto lowered_condition
-			    = lowerExpr(*stmt.condition, condition_block, function, condition_scope, targets);
+				= lowerExpr(*stmt.condition, condition_block, function, condition_scope, targets);
 
 			auto branch_targets = targets;
-			branch_targets.push_back(
-				ControlFlowTarget{
-					.kind            = helios::code::ControlFlowKind::If,
-					.id              = stmt.control_flow_id,
-					.break_target    = continuation,
-					.continue_target = lowered_condition.begin,
-				}
-			);
+			branch_targets.push_back(ControlFlowTarget{
+				.kind            = helios::code::ControlFlowKind::If,
+				.id              = stmt.control_flow_id,
+				.break_target    = continuation,
+				.continue_target = lowered_condition.begin,
+			});
 
 			// I'm not sure if we need these scopes,
 			// maybe we could just pass parent_scope as-is.
@@ -272,39 +270,35 @@ namespace compiler::mir {
 			auto else_scope = function.newScope(parent_scope);
 
 			auto else_block = function.newBlock("if.else");
-			else_block->setTerminator(
-				Instruction{ Operation::Jump, {}, { continuation->getID() }, {}, else_scope }
-			);
+			else_block->setTerminator(Instruction{
+				Operation::Jump, {}, { continuation->getID() }, {}, else_scope });
 			auto else_body
-			    = lowerCodeBlock(stmt.else_body, else_block, function, else_scope, branch_targets)
+				= lowerCodeBlock(stmt.else_body, else_block, function, else_scope, branch_targets)
 			          .begin;
 
 			auto then_block = function.newBlock("if.then");
-			then_block->setTerminator(
-				Instruction{ Operation::Jump, {}, { continuation->getID() }, {}, then_scope }
-			);
+			then_block->setTerminator(Instruction{
+				Operation::Jump, {}, { continuation->getID() }, {}, then_scope });
 			auto then_body
-			    = lowerCodeBlock(stmt.then_body, then_block, function, then_scope, branch_targets)
+				= lowerCodeBlock(stmt.then_body, then_block, function, then_scope, branch_targets)
 			          .begin;
 
 			auto condition_value
-			    = lowerConditionValue(lowered_condition, get_condition_return, condition_scope);
+				= lowerConditionValue(lowered_condition, get_condition_return, condition_scope);
 
-			condition_block->setTerminator(
-				Instruction{
-					Operation::Branch,
-					{},
-					{
-						std::move(condition_value),
-						then_body->getID(),
-						else_body->getID(),
-					},
-					{},
-					condition_scope,
-					{},
-					{ stmt.getPosition() },
-				}
-			);
+			condition_block->setTerminator(Instruction{
+				Operation::Branch,
+				{},
+				{
+					std::move(condition_value),
+					then_body->getID(),
+					else_body->getID(),
+				},
+				{},
+				condition_scope,
+				{},
+				{ stmt.getPosition() },
+			});
 
 			// Earlier statements may be inserted into this entry during reverse lowering.
 			// Keep it separate from the condition used by continue if.
@@ -338,21 +332,19 @@ namespace compiler::mir {
 			if (stmt.control_flow_kind == hc::ControlFlowKind::For) {
 				// The generated for step runs after the body, including on continue.
 				continue_target
-				    = lowerStmt(
+					= lowerStmt(
 						  *stmt.step.value(), loop_continuation_block, function, loop_scope, targets
 					)
 				          .begin;
 			}
 
 			auto body_targets = targets;
-			body_targets.push_back(
-				ControlFlowTarget{
-					.kind            = stmt.control_flow_kind,
-					.id              = stmt.control_flow_id,
-					.break_target    = continuation,
-					.continue_target = continue_target,
-				}
-			);
+			body_targets.push_back(ControlFlowTarget{
+				.kind            = stmt.control_flow_kind,
+				.id              = stmt.control_flow_id,
+				.break_target    = continuation,
+				.continue_target = continue_target,
+			});
 			// Statements are lowered backwards and may be inserted into their continuation
 			// block. Keep the continue target separate from that mutable continuation, or
 			// a continue would also execute statements following it in the loop body.
@@ -361,7 +353,7 @@ namespace compiler::mir {
 				{ Operation::Jump, {}, { continue_target->getID() }, {}, loop_scope }
 			);
 			StmtLowerRes loop_body
-			    = lowerCodeBlock(stmt.body, body_fallthrough, function, loop_scope, body_targets);
+				= lowerCodeBlock(stmt.body, body_fallthrough, function, loop_scope, body_targets);
 
 			auto entry_block = function.newBlock("while.entry");
 
@@ -370,23 +362,21 @@ namespace compiler::mir {
 			);
 
 			auto condition_value
-			    = lowerConditionValue(expr_result, get_condition_return, condition_scope);
+				= lowerConditionValue(expr_result, get_condition_return, condition_scope);
 
-			condition_continuation_block->setTerminator(
+			condition_continuation_block->setTerminator({
+				Operation::Branch,
+				{},
 				{
-					Operation::Branch,
-					{},
-					{
-						std::move(condition_value),
-						loop_body.begin->getID(),
-						continuation->getID(),
-					},
-					{},
-					condition_scope,
-					{},
-					{ stmt.getPosition() },
-				}
-			);
+					std::move(condition_value),
+					loop_body.begin->getID(),
+					continuation->getID(),
+				},
+				{},
+				condition_scope,
+				{},
+				{ stmt.getPosition() },
+			});
 
 			output({ entry_block });
 		}
@@ -397,17 +387,15 @@ namespace compiler::mir {
 				failMissingTarget(stmt.target_selector, stmt.getPosition(), "break");
 
 			auto break_block = function.newBlock("break");
-			break_block->setTerminator(
-				{
-					Operation::Jump,
-					{},
-					{ target->break_target->getID() },
-					{},
-					parent_scope,
-					{},
-					{ stmt.getPosition() },
-				}
-			);
+			break_block->setTerminator({
+				Operation::Jump,
+				{},
+				{ target->break_target->getID() },
+				{},
+				parent_scope,
+				{},
+				{ stmt.getPosition() },
+			});
 			output({ break_block });
 		}
 
@@ -417,17 +405,15 @@ namespace compiler::mir {
 				failMissingTarget(stmt.target_selector, stmt.getPosition(), "continue");
 
 			auto continue_block = function.newBlock("continue");
-			continue_block->setTerminator(
-				{
-					Operation::Jump,
-					{},
-					{ target->continue_target->getID() },
-					{},
-					parent_scope,
-					{},
-					{ stmt.getPosition() },
-				}
-			);
+			continue_block->setTerminator({
+				Operation::Jump,
+				{},
+				{ target->continue_target->getID() },
+				{},
+				parent_scope,
+				{},
+				{ stmt.getPosition() },
+			});
 			output({ continue_block });
 		}
 
@@ -440,7 +426,7 @@ namespace compiler::mir {
 			auto local_construction_hole = continuation->addHole();
 			auto assignment_scope        = function.newScope(parent_scope);
 			auto expr_result
-			    = lowerExpr(*stmt.initial_value, continuation, function, assignment_scope, targets);
+				= lowerExpr(*stmt.initial_value, continuation, function, assignment_scope, targets);
 
 			expr_result.storeResultInGivenPlace(
 				MIRPlace(local),
@@ -466,14 +452,14 @@ namespace compiler::mir {
 			// destruct(a) <- added in the later pass
 			// a = tmp
 			bool destructor_in_between
-			    = not stmt.location_expr->expression_type.getValueType().isTriviallyDestructible(
+				= not stmt.location_expr->expression_type.getValueType().isTriviallyDestructible(
 					function.getContext()
 				);
 			base::Optional<BlockBuilder::InstructionHole> second_hole;
 			if (destructor_in_between) second_hole = continuation->addHole();
 
 			auto right_result
-			    = lowerExpr(*stmt.new_value_expr, continuation, function, assignment_scope, targets);
+				= lowerExpr(*stmt.new_value_expr, continuation, function, assignment_scope, targets);
 
 			auto left_result = lowerExpr(
 				*stmt.location_expr, right_result.begin, function, assignment_scope, targets
@@ -544,7 +530,7 @@ namespace compiler::mir {
 			if (stmt.control_flow_kind.has_value()) {
 				entry = function.newBlock(
 					stmt.control_flow_kind.value() == hc::ControlFlowKind::If ? "const.if.entry"
-					                                                          : "block.entry"
+																			  : "block.entry"
 				);
 				// Body statements are lowered into their continuation. Do not allow them to
 				// modify the destination of break from this block.
@@ -552,18 +538,16 @@ namespace compiler::mir {
 				body_continuation->setTerminator(
 					{ Operation::Jump, {}, { continuation->getID() }, {}, block_scope }
 				);
-				body_targets.push_back(
-					ControlFlowTarget{
-						.kind            = stmt.control_flow_kind.value(),
-						.id              = stmt.control_flow_id,
-						.break_target    = continuation,
-						.continue_target = entry.value(),
-					}
-				);
+				body_targets.push_back(ControlFlowTarget{
+					.kind            = stmt.control_flow_kind.value(),
+					.id              = stmt.control_flow_id,
+					.break_target    = continuation,
+					.continue_target = entry.value(),
+				});
 			}
 
 			auto block_body
-			    = lowerCodeBlock(stmt.body, body_continuation, function, block_scope, body_targets);
+				= lowerCodeBlock(stmt.body, body_continuation, function, block_scope, body_targets);
 			if (entry.has_value()) {
 				entry.value()->setTerminator(
 					{ Operation::Jump, {}, { block_body.begin->getID() }, {}, parent_scope }

@@ -34,35 +34,27 @@ namespace {
 
 int main(int argc, const char* argv[]) {
 	auto clah
-	    = clah::Clah("fs_parser_playground")
-	          .add(
-				  clah::ParamBuilder::ofValue(clah::FileParser::make("Path"))
-					  .addShortName('p')
-					  .addShortDesc("Path to start the search")
-					  .build()
-			  )
-	          .add(
-				  clah::ParamBuilder::ofFlag()
-					  .addLongName("noprint")
-					  .addShortDesc(
-						  "If this flag is passed, then do not print the filesystem structure."
-					  )
-					  .build()
-			  )
-	          .add(
-				  clah::ParamBuilder::ofValue(clah::StringParser::make("File regex"))
-					  .addShortName('f')
-					  .addLongName("fileregex")
-					  .addShortDesc("A file rejecting regex")
-					  .build()
-			  )
-	          .add(
-				  clah::ParamBuilder::ofValue(clah::StringParser::make("Directory regex"))
-					  .addShortName('d')
-					  .addLongName("dirregex")
-					  .addShortDesc("A directory rejecting regex")
-					  .build()
-			  );
+		= clah::Clah("fs_parser_playground")
+	          .add(clah::ParamBuilder::ofValue(clah::FileParser::make("Path"))
+	                   .addShortName('p')
+	                   .addShortDesc("Path to start the search")
+	                   .build())
+	          .add(clah::ParamBuilder::ofFlag()
+	                   .addLongName("noprint")
+	                   .addShortDesc(
+						   "If this flag is passed, then do not print the filesystem structure."
+					   )
+	                   .build())
+	          .add(clah::ParamBuilder::ofValue(clah::StringParser::make("File regex"))
+	                   .addShortName('f')
+	                   .addLongName("fileregex")
+	                   .addShortDesc("A file rejecting regex")
+	                   .build())
+	          .add(clah::ParamBuilder::ofValue(clah::StringParser::make("Directory regex"))
+	                   .addShortName('d')
+	                   .addLongName("dirregex")
+	                   .addShortDesc("A directory rejecting regex")
+	                   .build());
 
 	clah::ParsingResult res;
 	try {
@@ -80,5 +72,5 @@ int main(int argc, const char* argv[]) {
 	if (!res.isFlag("noprint")) std::cout << module_tree->prettyPrint();
 	countFiles(*module_tree);
 	std::cout << "Files: " << file_counter << ", directories: " << dir_counter
-	          << ", sum: " << file_counter + dir_counter << '\n';
+			  << ", sum: " << file_counter + dir_counter << '\n';
 }

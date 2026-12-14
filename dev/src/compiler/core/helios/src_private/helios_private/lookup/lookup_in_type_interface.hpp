@@ -53,9 +53,9 @@ namespace compiler::helios {
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {
 			return { type.queryUnstablePerfectHash(),
-			         name.getInnerID().asInt(),
-			         accessing_scope.map(&ScopeID::queryUnstablePerfectHash).copyValueOr(0),
-			         static_cast<u64>(mode) };
+				     name.getInnerID().asInt(),
+				     accessing_scope.map(&ScopeID::queryUnstablePerfectHash).copyValueOr(0),
+				     static_cast<u64>(mode) };
 		}
 	};
 

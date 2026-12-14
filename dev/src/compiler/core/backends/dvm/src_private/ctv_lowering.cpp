@@ -121,7 +121,7 @@ namespace compiler::backend_vm::internal {
 			}
 			variant_case(ctv::CompileTimeValue::CharSliceValue, str) {
 				auto ctor
-				    = lowerStringLiteral(pctx, global_name, inserted_global_place, str.value, false);
+					= lowerStringLiteral(pctx, global_name, inserted_global_place, str.value, false);
 				global_data.ctor_name = ctor.ctor.name;
 				pctx.extra_bytecode_functions.push_back(std::move(ctor.ctor));
 			}
@@ -175,8 +175,8 @@ namespace compiler::backend_vm::internal {
 		// Static fixed-size-table global holding the string bytes.
 		auto array_type_name = base::strConcat("arr_", typeName(element_type), "_", length);
 		vm::code::FixedSizeTableType array_type{ base::StrID(array_type_name),
-		                                         typeName(element_type),
-		                                         length };
+			                                     typeName(element_type),
+			                                     length };
 		pctx.keepVMType(array_type);
 
 		auto string_table = makeBox<vm::code::ConstantFixedSizeTable>();
@@ -197,15 +197,14 @@ namespace compiler::backend_vm::internal {
 		// ================ Part 2: build constructor to assemble the slice ================
 		auto ctor_name = base::StrID(base::strConcat(global_name.strView(), "_ctor"));
 		FunctionLoweringContext ctor_ctx
-		    = FunctionLoweringContext::getVoidParameterLessFunctionContext(pctx, ctor_name);
+			= FunctionLoweringContext::getVoidParameterLessFunctionContext(pctx, ctor_name);
 
 		// ref -> pointer to the static fixed-size table, then reinterpret as a
 		// dynamic-table pointer (the slice's `_0`).
 		const vm::code::TypeOfData& ptr_to_array_type
-		    = pctx.getOrInsertPointerType(typeName(array_type));
+			= pctx.getOrInsertPointerType(typeName(array_type));
 		DVMPlace fst_ptr = ctor_ctx.pushTempLocal(ptr_to_array_type, "str_fst_ptr");
-		ctor_ctx.pushInstruction(
-			{ OpKind::ref, fst_ptr.asArgument(), array_global.asAnyArgument() }
+		ctor_ctx.pushInstruction({ OpKind::ref, fst_ptr.asArgument(), array_global.asAnyArgument() }
 		);
 		DVMPlace dyn_ptr = ctor_ctx.pushTempLocal(dyn_ptr_type, "str_dyn_ptr");
 		ctor_ctx.pushInstruction(
@@ -228,9 +227,9 @@ namespace compiler::backend_vm::internal {
 				inserted_global_place,
 				struct_data,
 				{ DVMValue{ dyn_ptr },
-				  DVMValue{ DVMImmediate::u64(length) },
-				  DVMValue{ DVMImmediate::u64(length) },
-				  DVMValue{ DVMImmediate::u64(0) } }
+			      DVMValue{ DVMImmediate::u64(length) },
+			      DVMValue{ DVMImmediate::u64(length) },
+			      DVMValue{ DVMImmediate::u64(0) } }
 			);
 		}
 
@@ -248,15 +247,14 @@ namespace compiler::backend_vm::internal {
 	) {
 		auto ctor_name = base::StrID(base::strConcat(global_name.strView(), "_ctor"));
 		FunctionLoweringContext ctor_ctx
-		    = FunctionLoweringContext::getVoidParameterLessFunctionContext(pctx, ctor_name);
+			= FunctionLoweringContext::getVoidParameterLessFunctionContext(pctx, ctor_name);
 
 		const auto& type = inserted_global_place.getType();
 		DVMPlace    local(base::StrID("vm_value"), type, DVMPlace::AccessKind::Direct);
-		ctor_ctx.pushInstruction(
-			{ OpKind::initFromVMValue,
-			  local.asAnyArgument(),
-			  vm::opargs::Type(typeName(type)),
-			  vm::opargs::Immediate{ std::bit_cast<u64>(vm_value.val.get()) } }
+		ctor_ctx.pushInstruction({ OpKind::initFromVMValue,
+		                           local.asAnyArgument(),
+		                           vm::opargs::Type(typeName(type)),
+		                           vm::opargs::Immediate{ std::bit_cast<u64>(vm_value.val.get()) } }
 		);
 		ctor_ctx.maybeStoreResult(inserted_global_place, DVMValue{ local });
 		ctor_ctx.pushInstruction({ OpKind::deinit });
@@ -281,12 +279,10 @@ namespace compiler::backend_vm::internal {
 
 			auto ptr_to_field_type = ctor_ctx.program_context.getOrInsertPointerType(field.type);
 			DVMPlace field_ptr     = ctor_ctx.pushTempLocal(ptr_to_field_type, "str_slice_field");
-			ctor_ctx.pushInstruction(
-				{ OpKind::structLea,
-				  field_ptr,
-				  destination,
-				  vm::opargs::Field{ structure_type.name, field.name } }
-			);
+			ctor_ctx.pushInstruction({ OpKind::structLea,
+			                           field_ptr,
+			                           destination,
+			                           vm::opargs::Field{ structure_type.name, field.name } });
 
 			ctor_ctx.maybeStoreResult(
 				field_ptr.withAccessKind(DVMPlace::AccessKind::Pointer), field_value

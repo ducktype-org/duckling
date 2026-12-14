@@ -115,23 +115,23 @@ namespace ser {
 		 */
 		template<class T>
 		static constexpr bool NAMES_TRAIT_VISIT_V
-		    = requires { Serializer<::std::remove_cvref_t<T>>::visit; };
+			= requires { Serializer<::std::remove_cvref_t<T>>::visit; };
 		template<class T>
 		static constexpr bool NAMES_TRAIT_WRITE_V
-		    = requires { Serializer<::std::remove_cvref_t<T>>::write; };
+			= requires { Serializer<::std::remove_cvref_t<T>>::write; };
 		template<class T>
 		static constexpr bool NAMES_TRAIT_READ_V
-		    = requires { Serializer<::std::remove_cvref_t<T>>::read; };
+			= requires { Serializer<::std::remove_cvref_t<T>>::read; };
 		template<class T>
 		static constexpr bool NAMES_TRAIT_MAKE_V
-		    = requires { Serializer<::std::remove_cvref_t<T>>::make; };
+			= requires { Serializer<::std::remove_cvref_t<T>>::make; };
 
 		template<class T>
 		static constexpr bool NAMES_MEMBER_VISIT_V
-		    = requires { ::std::remove_cvref_t<T>::serVisit; };
+			= requires { ::std::remove_cvref_t<T>::serVisit; };
 		template<class T>
 		static constexpr bool NAMES_MEMBER_WRITE_V
-		    = requires { ::std::remove_cvref_t<T>::serWrite; };
+			= requires { ::std::remove_cvref_t<T>::serWrite; };
 		template<class T>
 		static constexpr bool NAMES_MEMBER_READ_V = requires { ::std::remove_cvref_t<T>::serRead; };
 		template<class T>
@@ -145,7 +145,7 @@ namespace ser {
 
 		template<class T, class Ar>
 		static constexpr bool CALLS_MEMBER_WRITE_V
-		    = requires(Ar& ar, const ::std::remove_cvref_t<T>& c) { c.serWrite(ar); }
+			= requires(Ar& ar, const ::std::remove_cvref_t<T>& c) { c.serWrite(ar); }
 		   || requires(Ar& ar, const ::std::remove_cvref_t<T>& c) { c.serWrite(ar, c); }
 		   || requires(Ar& ar, ::std::remove_cvref_t<T>& t) { t.serWrite(ar); };
 
@@ -156,7 +156,7 @@ namespace ser {
 
 		template<class T, class Ar>
 		static constexpr bool CALLS_MEMBER_MAKE_V
-		    = requires(Ar& ar, ::std::remove_cvref_t<T>& t) { t.serMake(ar); };
+			= requires(Ar& ar, ::std::remove_cvref_t<T>& t) { t.serMake(ar); };
 
 		/**
 		 * @brief the calls
@@ -194,7 +194,7 @@ namespace ser {
 		 */
 		template<class T>
 		static constexpr bool NAMES_MEMBER_COUNT_V
-		    = requires { ::std::remove_cvref_t<T>::ser_members::COUNT; };
+			= requires { ::std::remove_cvref_t<T>::ser_members::COUNT; };
 
 		template<class T>
 		static constexpr ::std::size_t declaredMemberCount() {
@@ -219,7 +219,7 @@ namespace ser {
 
 		template<class T>
 		static constexpr bool HAS_FIELD_NAMES_V
-		    = requires { ::std::remove_cvref_t<T>::ser_field_names; };
+			= requires { ::std::remove_cvref_t<T>::ser_field_names; };
 
 		template<class T>
 		static constexpr const char* fieldName(::std::size_t i) {
@@ -242,7 +242,7 @@ namespace ser {
 
 		template<class T>
 		static constexpr bool HAS_SERIALIZE_AS_V
-		    = requires { typename ::std::remove_cvref_t<T>::ser_serialize_as; };
+			= requires { typename ::std::remove_cvref_t<T>::ser_serialize_as; };
 
 		template<class T>
 		using SerializeAsT = typename ::std::remove_cvref_t<T>::ser_serialize_as;
@@ -271,9 +271,8 @@ namespace ser {
 		static consteval void checkArity() {
 			static_assert(
 				N <= ::base::LADDER_MAX,
-				"ser: this type has more than " STRINGIFY_2(
-					BASE_LADDER_MAX
-				) " members "
+				"ser: this type has more than " STRINGIFY_2(BASE_LADDER_MAX
+			    ) " members "
 				  "(::base::LADDER_MAX), the limit of the structured-bindings ladder. Split it, "
 				  "or give it a serVisit hook."
 			);

@@ -38,15 +38,15 @@ namespace compiler::helios {
 				accepted_types.push_back(tsh::ValueType<>::direct(tsh::getStringType(ctx)));
 
 			auto expand_hout_qresult
-			    = getHoutOfExprWithExpectedTypes(ctx, { expand_expr }, accepted_types);
+				= getHoutOfExprWithExpectedTypes(ctx, { expand_expr }, accepted_types);
 			if (expand_hout_qresult.hasFailed()) return query::Failed();
 			auto expand_hout = std::move(expand_hout_qresult).valueOrThrow();
 
 			auto expand_ctv
-			    = ctx.query<QueryEvaluateHOUTExpression>({ expand_hout.ref() }).valueOrThrow();
+				= ctx.query<QueryEvaluateHOUTExpression>({ expand_hout.ref() }).valueOrThrow();
 
 			auto get_ctv_string_content
-			    = [](ctv::CompileTimeValue& ctv) -> base::Optional<base::StrID> {
+				= [](ctv::CompileTimeValue& ctv) -> base::Optional<base::StrID> {
 				v_if_matches(
 					ctv.getStorage(), ctv::CompileTimeValue::CharSliceValue, val
 				) return val->value;
@@ -58,27 +58,25 @@ namespace compiler::helios {
 			if (auto expand_str_opt = get_ctv_string_content(expand_ctv)) {
 				auto expand_str = expand_str_opt.value();
 				auto pst        = pst::ParsedPST<pst::Stmt>::fromExpand(
-					expand->getStablePosition(),
-					expand_str.strView(),
-					makeBox<pst::LangParserContext>(expand->getContext()),
+                    expand->getStablePosition(),
+                    expand_str.strView(),
+                    makeBox<pst::LangParserContext>(expand->getContext()),
 
-					// This is a little weird, we create a path context hash by hashing the string
-					// representation of the expand argument bit256 hash.
-					// Note that this is generally correct since hash(hash) keeps all the necessary
-					// properties we need, and the expand argument hash includes the bits related to
-					// the expand path.
-					hashing::ComponentHash({}, expand->getHash().toStringHex())
-				);
+                    // This is a little weird, we create a path context hash by hashing the string
+                    // representation of the expand argument bit256 hash.
+                    // Note that this is generally correct since hash(hash) keeps all the necessary
+                    // properties we need, and the expand argument hash includes the bits related to
+                    // the expand path.
+                    hashing::ComponentHash({}, expand->getHash().toStringHex())
+                );
 				bool parse_errors = pst->hasErrors();
 
 				ctx.moveDiagnosticsFrom(*pst->getLoggerMut());
 				if (parse_errors) return query::Failed();
 
 				if (pst->getRootElement().unlockOpt(ctx).has_value()) {
-					pst->setAdditionalRootData(
-						pst::AdditionalRootData{ pst::AdditionalRootData::MacroExpansionParent{
-							.expand_element = expand } }
-					);
+					pst->setAdditionalRootData(pst::AdditionalRootData{
+						pst::AdditionalRootData::MacroExpansionParent{ .expand_element = expand } });
 				}
 
 				return pst;

@@ -72,7 +72,7 @@ namespace vm::persistent {
 				.only_2   = add_right,
 				.the_same = [](ID, usize) {},
 				.conflicts
-		        = [&](usize idx, usize val_1, usize val_2) { ans.emplace_back(idx, val_1, val_2); },
+				= [&](usize idx, usize val_1, usize val_2) { ans.emplace_back(idx, val_1, val_2); },
 			}
 		);
 
@@ -152,7 +152,7 @@ namespace vm::persistent {
 		std::ranges::sort(vals);
 
 		const auto new_root
-		    = inner.reconstructLeaves(root, idxs, [&](usize cur_idx, base::Optional<usize>) -> ID {
+			= inner.reconstructLeaves(root, idxs, [&](usize cur_idx, base::Optional<usize>) -> ID {
 				  CORE_ASSERT(vals.size(), "there must be sth");
 				  const auto [idx, val] = vals.front();
 				  vals.pop_front();

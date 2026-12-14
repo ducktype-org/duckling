@@ -182,7 +182,7 @@ namespace ser::internal {
 #define SER_INTERNAL_DESCRIBE_FIELDS(...)                                                             \
 	static constexpr ::std::size_t ser_field_count = SER_INTERNAL_FIELD_COUNT(__VA_ARGS__);           \
 	static constexpr ::std::array<const char*, SER_INTERNAL_FIELD_COUNT(__VA_ARGS__)> ser_field_names \
-	    = { FOR_EACH_COMMA(STRINGIFY_2, __VA_ARGS__) };                                               \
+		= { FOR_EACH_COMMA(STRINGIFY_2, __VA_ARGS__) };                                               \
 	static constexpr auto ser_described(auto& self) {                                                 \
 		return ::std::tuple<FOR_EACH_COMMA(SER_INTERNAL_DESCRIBED_ELEM, __VA_ARGS__)>{                \
 			FOR_EACH_COMMA(SER_INTERNAL_QUALIFY, __VA_ARGS__)                                         \

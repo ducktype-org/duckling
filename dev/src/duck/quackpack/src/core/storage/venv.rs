@@ -60,7 +60,7 @@ use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, trace, warn};
 
@@ -121,8 +121,8 @@ pub struct VenvData {
     freeze: freeze::VenvFreeze,
     is_ephemeral: bool,
     last_known_location: PathBuf,
-    last_synchronization: DateTime<Utc>,
-    last_access: DateTime<Utc>,
+    last_synchronization: Timestamp,
+    last_access: Timestamp,
 }
 
 impl VenvData {
@@ -131,8 +131,8 @@ impl VenvData {
         freeze: freeze::VenvFreeze,
         is_ephemeral: bool,
         last_known_location: PathBuf,
-        last_synchronization: DateTime<Utc>,
-        last_access: DateTime<Utc>,
+        last_synchronization: Timestamp,
+        last_access: Timestamp,
     ) -> Self {
         Self {
             freeze,
@@ -234,31 +234,27 @@ impl VenvData {
     }
 
     /// Get the last access time of this venv.
-    pub fn last_access(&self) -> DateTime<Utc> {
+    pub fn last_access(&self) -> Timestamp {
         self.last_access
     }
 
     /// Set the last access time of this venv.
-    pub fn set_last_access(&mut self, last_access: DateTime<Utc>) {
+    pub fn set_last_access(&mut self, last_access: Timestamp) {
         self.last_access = last_access;
     }
 
     /// Get the last modification time of this venv.
-    pub fn last_synchronization(&self) -> DateTime<Utc> {
+    pub fn last_synchronization(&self) -> Timestamp {
         self.last_synchronization
     }
 
     /// Set the last modification time of this venv.
-    pub fn set_last_synchronization(&mut self, last_synchronization: DateTime<Utc>) {
+    pub fn set_last_synchronization(&mut self, last_synchronization: Timestamp) {
         self.last_synchronization = last_synchronization;
     }
 
     /// Update the last access and save this data to the disk.
-    pub fn save_new_last_access(
-        &mut self,
-        last_access: DateTime<Utc>,
-        path: &Path,
-    ) -> QuackResult<()> {
+    pub fn save_new_last_access(&mut self, last_access: Timestamp, path: &Path) -> QuackResult<()> {
         self.set_last_access(last_access);
         self.save_to(path)
     }
@@ -348,7 +344,7 @@ impl Venv {
         storage: &Storage,
         id: VenvId,
         ctx: &DuckContext,
-    ) -> QuackResult<Option<(Self, DateTime<Utc>)>> {
+    ) -> QuackResult<Option<(Self, Timestamp)>> {
         let _lock = storage
             .data_locks()
             .open_exclusive(id, ctx)
@@ -362,7 +358,7 @@ impl Venv {
     fn fix_and_load_with_lock_held(
         storage: &Storage,
         id: VenvId,
-    ) -> QuackResult<Option<(Self, DateTime<Utc>)>> {
+    ) -> QuackResult<Option<(Self, Timestamp)>> {
         // NOTE: when external entity changes the storage disregarding the rules, we have
         // toctou here and an exception might be thrown later. We ignore that to keep sanity.
         if !storage.venv_dir(id).is_dir() {
@@ -387,7 +383,7 @@ impl Venv {
             if let Some(venv) = data {
                 let mut this = Self::new(id, venv);
                 let previous_now = this.data().last_access();
-                this.data_mut().set_last_access(Utc::now());
+                this.data_mut().set_last_access(Timestamp::now());
                 if let Err(e) = this.save_to_with_lock_held(storage) {
                     warn!(
                         error = ?e,
@@ -417,7 +413,7 @@ impl Venv {
                 copy_file(backup_metadata, metadata)?;
                 let mut this = Self::new(id, venv);
                 let previous_now = this.data().last_access();
-                this.data_mut().set_last_access(Utc::now());
+                this.data_mut().set_last_access(Timestamp::now());
                 if let Err(e) = this.save_to_with_lock_held(storage) {
                     warn!(
                         error = ?e,

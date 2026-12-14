@@ -23,23 +23,27 @@ pub struct Collector {
 }
 
 impl Collector {
-    /// Create a new [`ResponseCollector`].
+    /// Create a new [`Collector`].
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Get the underlying [`Response`].
     pub fn response(&self) -> &Response {
         &self.response
     }
 
+    /// Get the underlying request's body.
     pub fn request_body(&self) -> &Cursor<Vec<u8>> {
         &self.request_body
     }
 
+    /// Get a mutable reference to the underlying request's body.
     pub fn request_body_mut(&mut self) -> &mut Cursor<Vec<u8>> {
         &mut self.request_body
     }
 
+    /// Set the underlying request's body.
     pub fn set_request_body(&mut self, request_body: Vec<u8>) {
         self.request_body = Cursor::new(request_body);
     }

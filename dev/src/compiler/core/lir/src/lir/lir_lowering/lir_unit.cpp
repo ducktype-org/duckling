@@ -36,20 +36,18 @@ namespace compiler::lir {
 					// @future #1554 -- const ctors will probably be added here (or in backends), if
 					// we decide to add them. See #1554 for more details.
 
-					lir_unit.lir_globals.emplace_back(
-						LIRGlobalData{
-							.global              = lir_global,
-							.data_initialization = ctv_initial_value,
-							.metadata            = metadata,
-						}
-					);
+					lir_unit.lir_globals.emplace_back(LIRGlobalData{
+						.global              = lir_global,
+						.data_initialization = ctv_initial_value,
+						.metadata            = metadata,
+					});
 				}
 				variant_case(mir::MIRCtorDtorPair, pair) {
 					auto lir_ctor_function
-					    = ctx.query<lir::LowerToLIRFunction>({ pair.constructor });
+						= ctx.query<lir::LowerToLIRFunction>({ pair.constructor });
 					base::Optional<CRef<lir::Function>> lir_dtor_function;
 					if_opt_some(pair.destructor, mir_dtor) lir_dtor_function
-					    = ctx.query<lir::LowerToLIRFunction>({ mir_dtor });
+						= ctx.query<lir::LowerToLIRFunction>({ mir_dtor });
 					lir_unit.lir_globals.emplace_back(LIRGlobalData{
                         .global = lir_global,
                         .data_initialization = LIRGlobalData::CTorDtorPair{

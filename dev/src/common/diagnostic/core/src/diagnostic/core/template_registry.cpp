@@ -55,8 +55,7 @@ namespace dia {
 	// Template Registry Providers
 	// --------------------------------------------------------------------------------
 
-	base::Optional<std::string_view> TemplateResistryMainProvider::loadTemplate(
-		std::string_view path
+	base::Optional<std::string_view> TemplateResistryMainProvider::loadTemplate(std::string_view path
 	) {
 		auto result = dia::templates::loadTemplateFromPath(path);
 		if (result.has_value()) return result.value();
@@ -79,8 +78,7 @@ namespace dia {
 		return {};
 	}
 
-	base::Optional<std::string_view> TemplateRegistryTestProvider::loadTemplate(
-		std::string_view path
+	base::Optional<std::string_view> TemplateRegistryTestProvider::loadTemplate(std::string_view path
 	) {
 		return templates.atMaybe(std::string(path)).map([](Ref<std::string> str) {
 			return std::string_view{ *str };
@@ -123,17 +121,15 @@ namespace dia {
 
 		auto str_content_opt = provider->loadTemplate(key);
 		if (!str_content_opt.has_value()) {
-			throw TemplateEvaluationException(
-				base::strConcat(
-					"Template not found: type='",
-					metadata.type,
-					"', family='",
-					metadata.family,
-					"', name='",
-					metadata.name,
-					"'."
-				)
-			);
+			throw TemplateEvaluationException(base::strConcat(
+				"Template not found: type='",
+				metadata.type,
+				"', family='",
+				metadata.family,
+				"', name='",
+				metadata.name,
+				"'."
+			));
 		}
 		string_view_streambuf buf(str_content_opt.value());
 		std::istream          is(&buf);

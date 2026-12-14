@@ -120,11 +120,9 @@ namespace lang_def {
 		base::RawView str_view = operatorr.view();
 		CORE_ASSERT(str_view.size() > 0, "String of size zero passed to operator precedence");
 
-		throw base::NotYetImplemented(
-			base::strConcat(
-				"Generic rules for operator precedence dont yet exist for operator: ", operatorr
-			)
-		);
+		throw base::NotYetImplemented(base::strConcat(
+			"Generic rules for operator precedence dont yet exist for operator: ", operatorr
+		));
 	}
 
 	i64 operatorPrecedence(NamedOperator operatorr, OperatorType operator_type) {
@@ -141,11 +139,9 @@ namespace lang_def {
 		base::RawView str_view = operatorr.view();
 		CORE_ASSERT(str_view.size() > 0, "String of size zero passed to operator precedence");
 
-		throw base::NotYetImplemented(
-			base::strConcat(
-				"Generic rules for operator associativity dont yet exist for operator: ", operatorr
-			)
-		);
+		throw base::NotYetImplemented(base::strConcat(
+			"Generic rules for operator associativity dont yet exist for operator: ", operatorr
+		));
 	}
 
 	OperatorAssociativity operatorAssociativity(NamedOperator keyword, OperatorType operator_type) {

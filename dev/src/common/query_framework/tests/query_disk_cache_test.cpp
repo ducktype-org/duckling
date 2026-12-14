@@ -57,9 +57,9 @@ DECLARE_QUERY(
 	KeyOf_Disk,
 	u64,
 	({ .used_hashes             = query::UsedHashes::StableHash,
-	   .can_be_loaded_from_disk = true,
-	   .preserve_in_graph       = true,
-	   .uses_qresult            = false })
+       .can_be_loaded_from_disk = true,
+       .preserve_in_graph       = true,
+       .uses_qresult            = false })
 );
 
 // A regular (non-disk) query, used to check that its disk-erase hook is a safe no-op.
@@ -104,8 +104,8 @@ DECLARE_QUERY(
 	KeyOf_Disk,
 	query::QResult<u64>,
 	({ .used_hashes             = query::UsedHashes::StableHash,
-	   .can_be_loaded_from_disk = true,
-	   .preserve_in_graph       = true })
+       .can_be_loaded_from_disk = true,
+       .preserve_in_graph       = true })
 );
 
 DECLARE_QUERY(DiskCyclePartner, query::U64Key, query::QResult<u64>, ({}));
@@ -246,15 +246,13 @@ private:
 		// Build a previous graph holding all three nodes and install it. The serialized form is
 		// plain data, so it goes through `ser` and comes back as itself.
 		std::vector<std::byte> prev_bytes;
-		ser::orThrow(
-			ser::write(
-				prev_bytes,
-				query::internal::QueryGraph::ReducedGraphData{
-					.nodes     = { orphan_node, live_node, plain_node },
-					.adjacency = { {}, {}, {} },
-				}
-			)
-		);
+		ser::orThrow(ser::write(
+			prev_bytes,
+			query::internal::QueryGraph::ReducedGraphData{
+				.nodes     = { orphan_node, live_node, plain_node },
+				.adjacency = { {}, {}, {} },
+			}
+		));
 		auto prev_graph = query::internal::QueryGraph::fromReducedGraphData(
 			ser::readOrPanicForce<query::internal::QueryGraph::ReducedGraphData>(prev_bytes)
 		);

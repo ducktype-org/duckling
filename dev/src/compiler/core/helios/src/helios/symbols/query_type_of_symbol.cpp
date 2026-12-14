@@ -66,11 +66,9 @@ namespace compiler::helios {
 				if (type_ctv.hasFailed()) {
 					setFailed();
 				} else {
-					setTypeOfSymbol(
-						tsh::deductions::declarationTypeFromProvidedType(
-							type_ctv.valueOrThrow().get<tsh::ValueType<>>().value(), place_access
-						)
-					);
+					setTypeOfSymbol(tsh::deductions::declarationTypeFromProvidedType(
+						type_ctv.valueOrThrow().get<tsh::ValueType<>>().value(), place_access
+					));
 				}
 			}
 
@@ -93,11 +91,9 @@ namespace compiler::helios {
 						return;
 					}
 					const auto& expr_type = parsed->valueOrThrow()->expression_type;
-					setTypeOfSymbol(
-						tsh::deductions::declarationTypeFromInitializer(
-							expr_type, tsh::PlaceAccess::Immutable
-						)
-					);
+					setTypeOfSymbol(tsh::deductions::declarationTypeFromInitializer(
+						expr_type, tsh::PlaceAccess::Immutable
+					));
 				} else {
 					CORE_PANIC(
 						"Variable declaration without type or value, this should not parse in the "
@@ -108,7 +104,7 @@ namespace compiler::helios {
 
 			void visitVariable(pst::Access<pst::Variable> stmt) final {
 				const auto decl_access
-				    = stmt->isConst() ? tsh::PlaceAccess::Immutable : tsh::PlaceAccess::Mutable;
+					= stmt->isConst() ? tsh::PlaceAccess::Immutable : tsh::PlaceAccess::Mutable;
 				if (stmt->getType().has_value()) {
 					setSymbolTypeByTypeExpr(
 						stmt->getType().value().unlock(ctx)->getExpr(), decl_access
@@ -119,11 +115,9 @@ namespace compiler::helios {
 					)
 					                   ->valueOrThrow();
 
-					setTypeOfSymbol(
-						tsh::deductions::declarationTypeFromInitializer(
-							parsed->expression_type, decl_access
-						)
-					);
+					setTypeOfSymbol(tsh::deductions::declarationTypeFromInitializer(
+						parsed->expression_type, decl_access
+					));
 				} else {
 					CORE_PANIC(
 						"Variable declaration without type or value, this should not parse in the "
@@ -213,18 +207,18 @@ namespace compiler::helios {
 					return;
 				}
 				tsh::ValueType<> iterable_type
-				    = iterable_hout->valueOrThrow()->expression_type.getValueType();
+					= iterable_hout->valueOrThrow()->expression_type.getValueType();
 
 				auto iterable_kind = iterable_type.getType().getKind();
 				auto element_type  = [&]() -> base::Optional<tsh::ValueType<>> {
-					switch (iterable_kind) {
-					case tsh::Kind::StaticArray:
-						return iterable_type.getType()
-						    .as<tsh::StaticArrayAbstractType>()
-						    .getElementType();
-					default:
-						return {};
-					}
+                    switch (iterable_kind) {
+                    case tsh::Kind::StaticArray:
+                        return iterable_type.getType()
+                            .as<tsh::StaticArrayAbstractType>()
+                            .getElementType();
+                    default:
+                        return {};
+                    }
 				}();
 				if (!element_type.has_value()) {
 					// We don't log a NYI error here, since it's logged in the
@@ -262,11 +256,9 @@ namespace compiler::helios {
 			param_types.reserve(declaration.parameters.size());
 			for (auto& param: declaration.parameters) param_types.emplace_back(param.type);
 
-			return tsh::SymbolType::let(
-				tsh::ValueType<>::direct(ctx.query<tsh::QueryFunctionType>(
-					{ .parameter_types = param_types, .result_type = declaration.return_type }
-				))
-			);
+			return tsh::SymbolType::let(tsh::ValueType<>::direct(ctx.query<tsh::QueryFunctionType>(
+				{ .parameter_types = param_types, .result_type = declaration.return_type }
+			)));
 		}
 
 		static auto provide(Context& ctx, QKey key) -> PResult {
@@ -325,28 +317,24 @@ namespace compiler::helios {
 
 					// The self parameter and return type depend on the concrete method kind.
 					auto [arg_types, return_type]
-					    = [&]() -> std::pair<std::vector<tsh::ValueType<>>, tsh::ValueType<>> {
+						= [&]() -> std::pair<std::vector<tsh::ValueType<>>, tsh::ValueType<>> {
 						switch (method.kind) {
 						case defgen::Method::Kind::ToString:
 							return { { read_only_self },
-							         tsh::ValueType<>::direct(tsh::getStringType(ctx)) };
+								     tsh::ValueType<>::direct(tsh::getStringType(ctx)) };
 						case defgen::Method::Kind::ToHash:
 							return { { read_only_self },
-							         tsh::ValueType<>::direct(
-										 tsh::getIntegralType(
-											 ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned
-										 )
-									 ) };
+								     tsh::ValueType<>::direct(tsh::getIntegralType(
+										 ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned
+									 )) };
 						case defgen::Method::Kind::LengthMethod:
 							return { { read_only_self },
-							         tsh::ValueType<>::direct(
-										 tsh::getIntegralType(
-											 ctx, 64, tsh::IntegralAbstractType::Signedness::Signed
-										 )
-									 ) };
+								     tsh::ValueType<>::direct(tsh::getIntegralType(
+										 ctx, 64, tsh::IntegralAbstractType::Signedness::Signed
+									 )) };
 						case defgen::Method::Kind::DefaultDestructor:
 							return { { self_of(tsh::ViewAccess::ReadWrite) },
-							         tsh::ValueType<>::direct(tsh::getUnitType()) };
+								     tsh::ValueType<>::direct(tsh::getUnitType()) };
 						case defgen::Method::Kind::Equal:
 						case defgen::Method::Kind::NotEqual:
 						case defgen::Method::Kind::Lesser:
@@ -354,7 +342,7 @@ namespace compiler::helios {
 						case defgen::Method::Kind::Greater:
 						case defgen::Method::Kind::GreaterEqual:
 							return { { read_only_self, read_only_self },
-							         tsh::ValueType<>::direct(tsh::getBoolType()) };
+								     tsh::ValueType<>::direct(tsh::getBoolType()) };
 						}
 						CORE_UNREACHABLE();
 					}();
@@ -370,11 +358,11 @@ namespace compiler::helios {
 				}
 				variant_case(defgen::BuiltinTemplatedSymbol, builtin) {
 					auto [arg_types, return_type]
-					    = [&]() -> std::pair<std::vector<tsh::ValueType<>>, tsh::ValueType<>> {
+						= [&]() -> std::pair<std::vector<tsh::ValueType<>>, tsh::ValueType<>> {
 						switch (builtin.kind) {
 						case defgen::BuiltinTemplatedSymbol::Kind::MoveIn: {
 							const auto ptr_type
-							    = tsh::ValueType<>::direct(ctx.query<tsh::QueryPointerType>(
+								= tsh::ValueType<>::direct(ctx.query<tsh::QueryPointerType>(
 									{ .pointee = builtin.type, .access = tsh::ViewAccess::ReadWrite }
 								));
 							return {
@@ -397,7 +385,7 @@ namespace compiler::helios {
 				}
 				variant_case(defgen::Parameter, param) {
 					const auto function_type
-					    = ctx.query<QueryTypeOfSymbol>({ param.function_symbol })
+						= ctx.query<QueryTypeOfSymbol>({ param.function_symbol })
 					          ->valueOrThrow()
 					          .getValueType()
 					          .getType()
@@ -447,11 +435,9 @@ namespace compiler::helios {
 							// The length is signed, so it mixes with the (signed) index type
 							// without a cast.
 							return tsh::SymbolType::var(
-								tsh::ValueType<>::direct(
-									tsh::getIntegralType(
-										ctx, 64, tsh::IntegralAbstractType::Signedness::Signed
-									)
-								)
+								tsh::ValueType<>::direct(tsh::getIntegralType(
+									ctx, 64, tsh::IntegralAbstractType::Signedness::Signed
+								))
 							);
 						}
 						CORE_PANIC("Slice only has fields 0 (element) and 1 (length)");
@@ -476,7 +462,7 @@ namespace compiler::helios {
 				variant_case_novalue(defgen::ScriptMainWrapper) {
 					const auto return_type = requiredMainReturnType(ctx);
 					const auto function_abstract_type
-					    = ctx.query<tsh::QueryFunctionType>({ .parameter_types = {},
+						= ctx.query<tsh::QueryFunctionType>({ .parameter_types = {},
 					                                          .result_type     = return_type });
 					return tsh::SymbolType::let(tsh::ValueType<>::direct(function_abstract_type));
 				}

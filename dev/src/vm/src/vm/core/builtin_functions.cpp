@@ -32,14 +32,8 @@ namespace vm::builtins {
 
 	namespace {
 		template<class Ret, class... FunArgs, std::size_t... Is>
-		base::Optional<Box<SafeVMValue>> callUnpackArgsImpl(
-			Ret (*function)(SafeVMThread&, FunArgs...),
-			const std::vector<TypeCRef>&         vm_return_types,
-			SafeVMProcess&                       process,
-			SafeVMThread&                        thread,
-			const std::vector<Box<SafeVMValue>>& args,
-			std::index_sequence<Is...>
-		) {
+		base::Optional<Box<SafeVMValue>>
+			callUnpackArgsImpl(Ret (*function)(SafeVMThread&, FunArgs...), const std::vector<TypeCRef>& vm_return_types, SafeVMProcess& process, SafeVMThread& thread, const std::vector<Box<SafeVMValue>>& args, std::index_sequence<Is...>) {
 			if constexpr (std::is_void_v<Ret>) {
 				function(thread, args[Is]->template readBytes<FunArgs>()...);
 				return {};
@@ -311,7 +305,7 @@ namespace vm::builtins {
 			const SafeVMThread::ScopedBlockingWait blocking_wait(thread);
 
 			const bool interrupted
-			    = cv->wait(*mutex, [&thread] { return thread.isTerminateRequested(); });
+				= cv->wait(*mutex, [&thread] { return thread.isTerminateRequested(); });
 			if (interrupted) throw vm::KillProcessException{};
 		} catch (const vm::exceptions::VMRuntimeException&) {
 			if_opt_some(detector, d) d.markThreadAcquiredMutex(thread_id, mutex_id);
@@ -408,32 +402,32 @@ namespace vm::builtins {
 			{
 				BuiltinFunctionID::InputI64,
 				{ base::StrID("builtin_input_i64"),
-				  code::FuncSignature({ base::StrID("i64") }, {}) },
+			      code::FuncSignature({ base::StrID("i64") }, {}) },
 			},
 			{
 				BuiltinFunctionID::InputChar,
 				{ base::StrID("builtin_input_char"),
-				  code::FuncSignature({ base::StrID("i32") }, {}) },
+			      code::FuncSignature({ base::StrID("i32") }, {}) },
 			},
 			{
 				BuiltinFunctionID::OutputI64,
 				{ base::StrID("builtin_output_i64"),
-				  code::FuncSignature({ base::StrID("i64") }, { base::StrID("i64") }) },
+			      code::FuncSignature({ base::StrID("i64") }, { base::StrID("i64") }) },
 			},
 			{
 				BuiltinFunctionID::OutputI32,
 				{ base::StrID("builtin_output_i32"),
-				  code::FuncSignature({ base::StrID("i64") }, { base::StrID("i32") }) },
+			      code::FuncSignature({ base::StrID("i64") }, { base::StrID("i32") }) },
 			},
 			{
 				BuiltinFunctionID::OutputChar,
 				{ base::StrID("builtin_output_char"),
-				  code::FuncSignature({ base::StrID("i64") }, { base::StrID("i8") }) },
+			      code::FuncSignature({ base::StrID("i64") }, { base::StrID("i8") }) },
 			},
 			{
 				BuiltinFunctionID::OutputString,
 				{ base::StrID("builtin_strOutput_pptr"),
-				  code::FuncSignature({}, { base::StrID("ptr_string") }) },
+			      code::FuncSignature({}, { base::StrID("ptr_string") }) },
 			},
 			{
 				BuiltinFunctionID::Stoi,
@@ -456,7 +450,7 @@ namespace vm::builtins {
 			{
 				BuiltinFunctionID::FloatToString,
 				{ base::StrID("float_to_string"),
-				  code::FuncSignature(
+			      code::FuncSignature(
 					  { base::StrID("i64") },
 					  { base::StrID("f64"), base::StrID("ptr_dyntable_i8"), base::StrID("i64") }
 				  ) },
@@ -464,7 +458,7 @@ namespace vm::builtins {
 			{
 				BuiltinFunctionID::U64ToString,
 				{ base::StrID("u64_to_string"),
-				  code::FuncSignature(
+			      code::FuncSignature(
 					  { base::StrID("i64") },
 					  { base::StrID("i64"), base::StrID("ptr_dyntable_i8"), base::StrID("i64") }
 				  ) },
@@ -472,7 +466,7 @@ namespace vm::builtins {
 			{
 				BuiltinFunctionID::I64ToString,
 				{ base::StrID("i64_to_string"),
-				  code::FuncSignature(
+			      code::FuncSignature(
 					  { base::StrID("i64") },
 					  { base::StrID("i64"), base::StrID("ptr_dyntable_i8"), base::StrID("i64") }
 				  ) },
@@ -481,17 +475,17 @@ namespace vm::builtins {
 			{
 				BuiltinFunctionID::F64ToBits,
 				{ base::StrID("f64_to_bits"),
-				  code::FuncSignature({ base::StrID("i64") }, { base::StrID("f64") }) },
+			      code::FuncSignature({ base::StrID("i64") }, { base::StrID("f64") }) },
 			},
 			{
 				BuiltinFunctionID::StartThread,
 				{ base::StrID("builtin_start_thread"),
-				  code::FuncSignature({ base::StrID("i64") }, {}) },
+			      code::FuncSignature({ base::StrID("i64") }, {}) },
 			},
 			{
 				BuiltinFunctionID::JoinThread,
 				{ base::StrID("builtin_join_thread"),
-				  code::FuncSignature({ base::StrID("i64") }, { base::StrID("i64") }) },
+			      code::FuncSignature({ base::StrID("i64") }, { base::StrID("i64") }) },
 			},
 			{ BuiltinFunctionID::CreateMutex,
 			  { base::StrID("builtin_create_mutex"),
@@ -522,7 +516,7 @@ namespace vm::builtins {
 			{
 				BuiltinFunctionID::DestroyCV,
 				{ base::StrID("builtin_destroy_cv"),
-				  code::FuncSignature({}, { base::StrID("condition_variable") }) },
+			      code::FuncSignature({}, { base::StrID("condition_variable") }) },
 			},
 		};
 
@@ -538,7 +532,7 @@ namespace vm::builtins {
 	base::Optional<BuiltinFunctionID> getBuiltinFunctionID(base::StrID name) {
 		// Lazy initialization of the "builtin name -> id" map.
 		static const std::unordered_map<base::StrID, BuiltinFunctionID> builtin_function_indices
-		    = [] {
+			= [] {
 				  std::unordered_map<base::StrID, BuiltinFunctionID> indices;
 
 				  for (const auto& [id, func]: *getBuiltinFunctions())

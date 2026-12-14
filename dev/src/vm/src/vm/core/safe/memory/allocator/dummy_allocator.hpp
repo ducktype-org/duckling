@@ -26,8 +26,8 @@ namespace vm {
 			static_assert(sizeof(EntryT) == 1);
 			usize size = type->getSize().asInt();
 			return BlockData<EntryT>{ type,
-			                          base::TypedModRawView<EntryT>{ data.get(), size },
-			                          this };
+				                      base::TypedModRawView<EntryT>{ data.get(), size },
+				                      this };
 		}
 
 		void deallocate(Ref<BlockData<EntryT>>) final {

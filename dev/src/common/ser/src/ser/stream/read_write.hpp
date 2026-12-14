@@ -135,7 +135,7 @@ namespace ser {
 			// the end-of-buffer check can run: after the object exists, without naming it,
 			// which would cost the move this path exists to avoid.
 			return Owned<T, Ctx>{ dispatchMake<T>(ar),
-			                      (requireFullyConsumed(ar), ::std::move(ctx)) };
+				                  (requireFullyConsumed(ar), ::std::move(ctx)) };
 		}
 
 		/**

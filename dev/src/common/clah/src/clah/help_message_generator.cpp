@@ -182,7 +182,7 @@ namespace clah {
 
 		if (not command.value()->getSubcommands().empty()) {
 			output << "\nRun '" << program_name
-			       << " <COMMAND> --help for more information on a command.\n";
+				   << " <COMMAND> --help for more information on a command.\n";
 		}
 		return output.str();
 	}

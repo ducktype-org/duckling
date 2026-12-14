@@ -15,11 +15,9 @@ namespace pst {
 		auto key = state[0].asKeyword();
 
 		if (key == lang_def::Keyword::NotAKeyword) {
-			state.logInt(
-				base::makeBox<tpc::NoKeywordError>(
-					state.getPosition(), state.ctokens().peek().describe()
-				)
-			);
+			state.logInt(base::makeBox<tpc::NoKeywordError>(
+				state.getPosition(), state.ctokens().peek().describe()
+			));
 		}
 
 		Box<KeywordWrapper> out = makeBox<KeywordWrapper>(state, key);

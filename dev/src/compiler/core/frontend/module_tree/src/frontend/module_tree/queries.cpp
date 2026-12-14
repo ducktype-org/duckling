@@ -64,7 +64,7 @@ namespace compiler::frontend {
 				current_module = owner_pkg->getRootModule().unlock(ctx).getID();
 			} else {
 				auto dep_locked_opt
-				    = owner_pkg->getPackageDependencyByAlias(path.at(0)).unlock(ctx);
+					= owner_pkg->getPackageDependencyByAlias(path.at(0)).unlock(ctx);
 				if_opt_some(dep_locked_opt, dep_locked) {
 					auto dep_package_info = global_state::getPackageInfo(dep_locked.unlock(ctx));
 					current_module        = dep_package_info->getRootModule().unlock(ctx).getID();

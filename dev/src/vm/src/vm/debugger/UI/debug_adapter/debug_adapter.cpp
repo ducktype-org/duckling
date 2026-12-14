@@ -53,7 +53,7 @@ namespace vm::debugger::debug_adapter {
 						  "Wrong variant member"
 					  );
 					  const auto& exit_value
-				          = std::get<std::vector<Ref<vm::IVMValue>>>(status.exit_value);
+						  = std::get<std::vector<Ref<vm::IVMValue>>>(status.exit_value);
 					  for (CRef<IVMValue> val: exit_value) {
 						  std::string rendered_value     = "";
 						  bool        has_rendered_value = false;
@@ -106,7 +106,7 @@ namespace vm::debugger::debug_adapter {
 					length = std::stoi(line.substr(HEADER_PREFIX.length()));
 				} catch (const std::exception& e) {
 					std::cerr << "[DEBUG] ERROR: Invalid Content-Length format. " << e.what()
-					          << "\n";
+							  << "\n";
 					return;
 				}
 
@@ -126,7 +126,7 @@ namespace vm::debugger::debug_adapter {
 
 				if (std::cin.gcount() != length) {
 					std::cerr
-					    << "[DEBUG] ERROR: Stream ended before reading the full DAP payload.\n";
+						<< "[DEBUG] ERROR: Stream ended before reading the full DAP payload.\n";
 					return;
 				}
 
@@ -189,9 +189,9 @@ namespace vm::debugger::debug_adapter {
 		const nlohmann::json& req, bool success, const nlohmann::json& body
 	) {
 		nlohmann::json message = { { "type", "response" },
-		                           { "request_seq", req["seq"] },
-		                           { "success", success },
-		                           { "command", req["command"] } };
+			                       { "request_seq", req["seq"] },
+			                       { "success", success },
+			                       { "command", req["command"] } };
 
 		if (!body.is_null() && !body.empty()) message["body"] = body;
 
@@ -267,11 +267,11 @@ namespace vm::debugger::debug_adapter {
 					auto res = debugger.setBreakpoint(fs::File(file_path), line, true);
 
 					if (!res.has_value()) {  // The VM rejected the breakpoint, so we must not keep
-					                         // it in our state
+						                     // it in our state
 						dap::Breakpoint bp{ .verified = false,
-						                    .line     = line,
-						                    .message  = "Failed to set breakpoint: "
-							                          + api::errorToString(res.error()) };
+							                .line     = line,
+							                .message  = "Failed to set breakpoint: "
+							                         + api::errorToString(res.error()) };
 						failed_lines.push_back(line);
 						breakpoints_json.push_back(bp.toJson());
 						continue;
@@ -323,7 +323,7 @@ namespace vm::debugger::debug_adapter {
 			auto res = debugger.runMain();
 			if (!res.has_value()) {
 				std::string error_msg
-				    = "Failed to run main: '" + api::errorToString(res.error()) + '\'';
+					= "Failed to run main: '" + api::errorToString(res.error()) + '\'';
 
 				sendResponse(deferred_launch_req, false, { { "message", error_msg } });
 				sendEvent(dap::TerminatedEvent());
@@ -388,8 +388,8 @@ namespace vm::debugger::debug_adapter {
 
 	void DebugAdapter::handleThreads(const nlohmann::json& req) {
 		nlohmann::json body
-		    = { { "threads",
-		          nlohmann::json::array({ { { "id", 0 }, { "name", "Main Thread" } } }) } };
+			= { { "threads",
+			      nlohmann::json::array({ { { "id", 0 }, { "name", "Main Thread" } } }) } };
 
 		sendResponse(req, true, body);
 	}
@@ -544,13 +544,13 @@ namespace vm::debugger::debug_adapter {
 			}
 
 			nlohmann::json frame
-			    = { { "id", i },
-			        { "name", fun_name.str() },
-			        { "line", pos_info->start_line },
-			        { "column", pos_info->start_column },
-			        { "endLine", pos_info->end_line },
-			        { "endColumn", pos_info->end_column },
-			        { "source",
+				= { { "id", i },
+				    { "name", fun_name.str() },
+				    { "line", pos_info->start_line },
+				    { "column", pos_info->start_column },
+				    { "endLine", pos_info->end_line },
+				    { "endColumn", pos_info->end_column },
+				    { "source",
 				      { { "name", std::filesystem::path(pos_info->file_path).filename().string() },
 				        { "path", pos_info->file_path } } } };
 
@@ -566,13 +566,12 @@ namespace vm::debugger::debug_adapter {
 		std::lock_guard<std::mutex> lock(variables_mutex);
 		int                         frame_id = req["arguments"]["frameId"].get<int>();
 
-		nlohmann::json response_body = { { "scopes",
-		                                   nlohmann::json::array(
-											   { { { "name", "Locals" },
-											       { "variablesReference", frame_id + 1 },
-											       { "presentationHint", "arguments" },
-											       { "expensive", false } } }
-										   ) } };
+		nlohmann::json response_body
+			= { { "scopes",
+			      nlohmann::json::array({ { { "name", "Locals" },
+			                                { "variablesReference", frame_id + 1 },
+			                                { "presentationHint", "arguments" },
+			                                { "expensive", false } } }) } };
 
 		sendResponse(req, true, response_body);
 	}
@@ -587,8 +586,8 @@ namespace vm::debugger::debug_adapter {
 					req,
 					false,
 					{ { "command", "variables" },
-					  { "message",
-					    "invalidVariablesReference: Reference " + std::to_string(var_ref)
+				      { "message",
+				        "invalidVariablesReference: Reference " + std::to_string(var_ref)
 				            + " does not exist." } }
 				);
 				return;
@@ -615,15 +614,15 @@ namespace vm::debugger::debug_adapter {
 				}
 			}
 			const auto& variables_map
-			    = std::get<std::map<std::string, VarInfo>>(variables.at(var_ref - 1));
+				= std::get<std::map<std::string, VarInfo>>(variables.at(var_ref - 1));
 			nlohmann::json variables_json = nlohmann::json::array();
 
 			for (const auto& [key, var_info]: variables_map) {
 				nlohmann::json variable_item
-				    = { { "name", key },
-				        { "value", var_info.var->str() },
-				        { "type", var_info.var->getType()->getName().str() },
-				        { "variablesReference", var_info.var_ref } };
+					= { { "name", key },
+					    { "value", var_info.var->str() },
+					    { "type", var_info.var->getType()->getName().str() },
+					    { "variablesReference", var_info.var_ref } };
 				variables_json.push_back(variable_item);
 			}
 
@@ -686,12 +685,12 @@ namespace vm::debugger::debug_adapter {
 
 		if (!result.has_value()) {
 			std::string error_msg
-			    = "Failed to process input: " + api::errorToString(result.error());
+				= "Failed to process input: " + api::errorToString(result.error());
 			sendResponse(req, false, { { "message", error_msg } });
 			return;
 		}
 		nlohmann::json response_body
-		    = { { "result", "Input accepted: " + user_input }, { "variablesReference", 0 } };
+			= { { "result", "Input accepted: " + user_input }, { "variablesReference", 0 } };
 
 		sendResponse(req, true, response_body);
 	}

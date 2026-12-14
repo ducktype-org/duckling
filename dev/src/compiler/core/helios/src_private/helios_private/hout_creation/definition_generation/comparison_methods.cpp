@@ -36,7 +36,7 @@ namespace compiler::helios::defgen {
 
 	const ComparisonMethodInfo& comparisonMethodInfo(const Method::Kind defgen_kind) {
 		const auto* const comparison
-		    = std::ranges::find(COMPARISON_METHODS, defgen_kind, &ComparisonMethodInfo::defgen_kind);
+			= std::ranges::find(COMPARISON_METHODS, defgen_kind, &ComparisonMethodInfo::defgen_kind);
 		CORE_ASSERT(comparison != COMPARISON_METHODS.end(), "Expected a comparison method kind.");
 		return *comparison;
 	}
@@ -45,7 +45,7 @@ namespace compiler::helios::defgen {
 		query::Context& ctx, const tsh::AbstractType type, const ComparisonKind kind
 	) {
 		const auto comparison
-		    = type.getInterface(ctx)->getSpecialElement(comparisonMethodInfo(kind).special_kind);
+			= type.getInterface(ctx)->getSpecialElement(comparisonMethodInfo(kind).special_kind);
 		return comparison.value()->getSymbol();
 	}
 
@@ -378,7 +378,8 @@ namespace compiler::helios::defgen {
 
 			if (owner_type.isSimple())
 				buildSimpleComparison(body, ctx, decl->valueOrThrow(), comp_kind);
-			else if (owner_type.getKind() == tsh::Kind::Tuple || owner_type.getKind() == tsh::Kind::Class)
+			else if (owner_type.getKind() == tsh::Kind::Tuple
+			         || owner_type.getKind() == tsh::Kind::Class)
 				buildAggregateComparison(body, ctx, decl->valueOrThrow(), comp_kind);
 			else
 				// Unsupported comparisons are not present in the type interfaces.

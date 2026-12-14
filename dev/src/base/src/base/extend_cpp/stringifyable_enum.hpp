@@ -135,14 +135,14 @@ namespace base::internal {
 		template<>                                                                               \
 		inline ::namespace_name::name strToEnum<::namespace_name::name>(std::string_view str) {  \
 			static ::base::internal::StrToEnumType<namespace_name::name> mapping                 \
-			    = namespace_name::name##enum_helper::strToEnumMaker();                           \
+				= namespace_name::name##enum_helper::strToEnumMaker();                           \
 			CORE_ASSERT(mapping.contains(str), "Enum value not found");                          \
 			return mapping[str];                                                                 \
 		}                                                                                        \
 		template<>                                                                               \
 		inline std::string_view enumToStr<::namespace_name::name>(::namespace_name::name v) {    \
 			static ::base::internal::EnumToStrType<::namespace_name::name> mapping               \
-			    = namespace_name::name##enum_helper::enumToStrMaker();                           \
+				= namespace_name::name##enum_helper::enumToStrMaker();                           \
 			CORE_ASSERT(mapping.contains(v), "Enum value not found");                            \
 			return mapping[v];                                                                   \
 		}                                                                                        \

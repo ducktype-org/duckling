@@ -61,12 +61,10 @@ namespace compiler::mir {
 		}
 	}
 
-	void AddLifetimeFlagsLocalsPass::run(
-		query::Context&, Function& function, const LifetimePassArgs&
-	) {
+	void AddLifetimeFlagsLocalsPass::run(query::Context&, Function& function, const LifetimePassArgs&) {
 		// Get the local that is destructed by a DestructIf.
 		auto conditionally_destructed_local
-		    = [](const Instruction& instr) -> base::Optional<MIRLocalRef> {
+			= [](const Instruction& instr) -> base::Optional<MIRLocalRef> {
 			if (instr.operation != Operation::DestructIf) return {};
 			if (instr.arguments.size() < 2) return {};
 
@@ -130,9 +128,8 @@ namespace compiler::mir {
 					if (local->parameter_index.has_value()) {
 						auto flag = flag_of.at(local);
 						new_instructions.push_back(flag_write(flag, true, block.firstInstruction()));
-						new_instructions.back().flags.push_back(
-							OperationFlag{ .flag = OperationFlag::Flag::ScopeStart, .local = flag }
-						);
+						new_instructions.back().flags.push_back(OperationFlag{
+							.flag = OperationFlag::Flag::ScopeStart, .local = flag });
 						parameter_flags.push_back(flag);
 					}
 			}
@@ -160,17 +157,15 @@ namespace compiler::mir {
 					case ScopeStart:
 						scope_starts.push_back(flag);
 						if (flag_local.has_value()) {
-							scope_starts.push_back(
-								OperationFlag{ .flag = ScopeStart, .local = *flag_local.value() }
-							);
+							scope_starts.push_back(OperationFlag{ .flag  = ScopeStart,
+							                                      .local = *flag_local.value() });
 							flag_inits.push_back(flag_write(*flag_local.value(), false, instr));
 						}
 						break;
 					case ScopeEnd:
 						if (flag_local.has_value())
-							other_flags.push_back(
-								OperationFlag{ .flag = ScopeEnd, .local = *flag_local.value() }
-							);
+							other_flags.push_back(OperationFlag{ .flag  = ScopeEnd,
+							                                     .local = *flag_local.value() });
 						other_flags.push_back(flag);
 						break;
 					default:
@@ -217,9 +212,8 @@ namespace compiler::mir {
 			if (not getTerminatorSuccessors(terminator).empty()) continue;
 
 			for (auto flag: parameter_flags | std::views::reverse)
-				terminator.flags.push_back(
-					OperationFlag{ .flag = OperationFlag::Flag::ScopeEnd, .local = flag }
-				);
+				terminator.flags.push_back(OperationFlag{ .flag  = OperationFlag::Flag::ScopeEnd,
+				                                          .local = flag });
 		}
 	}
 
@@ -235,10 +229,10 @@ namespace compiler::mir {
 
 				auto& locals = locals_by_scope.at(scope);
 				auto  proj   = [&]() -> decltype(auto) {
-					if constexpr (reverse_local_order)
-						return std::views::reverse;
-					else
-						return std::views::all;
+                    if constexpr (reverse_local_order)
+                        return std::views::reverse;
+                    else
+                        return std::views::all;
 				}();
 
 				for (auto& local: locals | proj) {
@@ -250,10 +244,10 @@ namespace compiler::mir {
 	}
 
 	constexpr auto addStartScopeFlags  // NOLINT
-	    = addScopeFlagForScopes<OperationFlag::Flag::ScopeStart, false>;
+		= addScopeFlagForScopes<OperationFlag::Flag::ScopeStart, false>;
 
 	constexpr auto addEndScopeFlags  // NOLINT
-	    = addScopeFlagForScopes<OperationFlag::Flag::ScopeEnd, true>;
+		= addScopeFlagForScopes<OperationFlag::Flag::ScopeEnd, true>;
 
 	void AddScopeFlagsPass::run(query::Context&, Function& function, const LifetimePassArgs& args) {
 		// Idea of implementation: for each block we iterate over instructions
@@ -300,7 +294,7 @@ namespace compiler::mir {
 			if (successors.empty()) {
 				// End scope flags for function end
 				auto ending_scopes
-				    = getEndingScopes(terminator.scope, function.lifetime_scope_tree.root);
+					= getEndingScopes(terminator.scope, function.lifetime_scope_tree.root);
 				addEndScopeFlags(terminator, locals_by_scope, ending_scopes);
 				continue;
 			}
@@ -313,7 +307,7 @@ namespace compiler::mir {
 			for (auto succ: successors) {
 				auto& succ_block = function.blocks[succ];
 				auto  succ_ending_scopes
-				    = getEndingScopes(terminator.scope, succ_block.beginScope());
+					= getEndingScopes(terminator.scope, succ_block.beginScope());
 
 				if (ending_scopes.has_value()) {
 					// we have to validate that all paths have the same ending scopes
@@ -325,7 +319,7 @@ namespace compiler::mir {
 				}
 
 				auto starting_scopes
-				    = getStartingScopes(terminator.scope, succ_block.firstInstruction().scope);
+					= getStartingScopes(terminator.scope, succ_block.firstInstruction().scope);
 
 				if (auto existing_starting_scopes = starting_scopes_by_block.atMaybe(succ)) {
 					CORE_ASSERT(

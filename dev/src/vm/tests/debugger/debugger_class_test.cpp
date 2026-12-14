@@ -123,7 +123,8 @@ private:
 		vm::debugger::Debugger debugger;
 		ASSERT_HAS_VALUE(debugger.loadFiles({ fs::File(path(std::string(path_name))) }));
 
-		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status) {
+		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status
+		                                                      ) {
 			bool notify = false;
 			{
 				std::lock_guard lk(m);
@@ -149,7 +150,7 @@ private:
 						ASSERT_TRUE(position_counter < breakpoints.size());
 						ASSERT_HAS_VALUE(code_pos.value().source_position);
 						auto line
-						    = code_pos.value().source_position.value().getStartLineColumn().first;
+							= code_pos.value().source_position.value().getStartLineColumn().first;
 						ASSERT_EQUAL_PRINT(breakpoints[position_counter], line);
 					}
 				}
@@ -226,7 +227,8 @@ private:
 			altIndex(vm::api::Paused),  // pause 2
 		};
 
-		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status) {
+		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status
+		                                                      ) {
 			{
 				std::lock_guard lk(m);
 				ASSERT_TRUE(status_counter < expected_statuses.size());
@@ -239,8 +241,7 @@ private:
 		events::Listener<std::string> error_listener([&](const std::string& err) { fail(err); });
 
 		vm::debugger::Debugger debugger;
-		ASSERT_HAS_VALUE(
-			debugger.loadFiles({ fs::File(path("../common/programs/while_true.dbc")) })
+		ASSERT_HAS_VALUE(debugger.loadFiles({ fs::File(path("../common/programs/while_true.dbc")) })
 		);
 		ASSERT_HAS_VALUE(debugger.setBreakpoint(base::StrID("main"), 0));
 
@@ -309,7 +310,8 @@ private:
 
 		std::atomic<bool> all_expected_seen = false;
 
-		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status) {
+		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status
+		                                                      ) {
 			{
 				std::lock_guard lk(m);
 				ASSERT_TRUE(status_counter < expected_statuses.size());
@@ -353,8 +355,8 @@ private:
 				all_expected_seen = false;
 				if (!first_run)
 					expected_statuses = { altIndex(vm::api::NotStarted),
-					                      altIndex(vm::api::Running),
-					                      altIndex(vm::api::ExecutionCompleted) };
+						                  altIndex(vm::api::Running),
+						                  altIndex(vm::api::ExecutionCompleted) };
 				first_run = false;
 			}
 			ASSERT_HAS_VALUE(debugger.runMain());
@@ -428,7 +430,8 @@ private:
 
 		std::condition_variable cv;
 
-		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status) {
+		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status
+		                                                      ) {
 			if (status.index() == altIndex(vm::api::Paused)) cv.notify_one();
 		});
 		debugger.attachOnStatusChangedListener(status_listener);
@@ -484,7 +487,8 @@ private:
 
 		std::condition_variable cv;
 
-		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status) {
+		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status
+		                                                      ) {
 			if (v_matches(status, vm::api::ExecutionCompleted)) cv.notify_one();
 		});
 		debugger.attachOnStatusChangedListener(status_listener);

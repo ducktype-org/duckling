@@ -77,8 +77,7 @@ namespace compiler::lir::test_utils {
 
 			auto lir_unit = lir::lowerToLIRUnit(ctx, mir_unit.valueOrPanic());
 
-			result.emplace(
-				LIRModuleResult{ .module = module, .scope = scope, .lir_unit = lir_unit }
+			result.emplace(LIRModuleResult{ .module = module, .scope = scope, .lir_unit = lir_unit }
 			);
 
 			// Now we additionally to the lowering also create a mapping from HOUT functions/globals
@@ -112,7 +111,7 @@ namespace compiler::lir::test_utils {
 
 			for (const auto& hout_glob: unit.glob_data) {
 				auto mangled_name
-				    = helios::mangler::getSimpleMangledName(ctx, hout_glob->helios_symbol);
+					= helios::mangler::getSimpleMangledName(ctx, hout_glob->helios_symbol);
 
 				// This is O(n^2), but it should be fine in unit tests with small modules.
 				for (const auto& lir_global: lir_unit.lir_globals) {

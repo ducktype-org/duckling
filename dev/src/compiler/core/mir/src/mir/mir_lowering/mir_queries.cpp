@@ -187,7 +187,7 @@ namespace compiler::mir {
 
 			// second step: lifetime stuff
 			auto function_with_destructors
-			    = runAllLifetimePasses(ctx, std::move(function_no_lifetime));
+				= runAllLifetimePasses(ctx, std::move(function_no_lifetime));
 
 			// eliminating unreachable blocks
 			auto function_reachable = eliminateUnreachable(std::move(function_with_destructors));
@@ -252,17 +252,12 @@ namespace compiler::mir {
 			FunctionBuilder function_builder{
 				ctx,
 				is_ctor ? GlobalVariableCtorDtor::ctor(global_data->helios_symbol)
-				        : GlobalVariableCtorDtor::dtor(global_data->helios_symbol),
+						: GlobalVariableCtorDtor::dtor(global_data->helios_symbol),
 				function_type
 			};
-			function_builder.setName(
-				base::StrID(
-					base::strConcat(
-						is_ctor ? "constructor_of_" : "destructor_of_",
-						global_data->original_name.strView()
-					)
-				)
-			);
+			function_builder.setName(base::StrID(base::strConcat(
+				is_ctor ? "constructor_of_" : "destructor_of_", global_data->original_name.strView()
+			)));
 
 			auto last_block = function_builder.newBlock("function_end");
 			last_block->setTerminator(
@@ -284,9 +279,9 @@ namespace compiler::mir {
 			match_optional(body_expr) {
 				opt_some(expr) {
 					auto expr_scope
-					    = function_builder.newScope(function_builder.getTopLevelScope());
+						= function_builder.newScope(function_builder.getTopLevelScope());
 					auto lowerexpr_res
-					    = lowerExpr(*expr.get(), last_block, function_builder, expr_scope, {});
+						= lowerExpr(*expr.get(), last_block, function_builder, expr_scope, {});
 
 					std::ignore = lowerexpr_res.getResult(function_builder);
 					function_builder.setEntry(lowerexpr_res.begin);
@@ -298,7 +293,7 @@ namespace compiler::mir {
 
 			// second step: lifetime stuff
 			auto function_with_destructors
-			    = runAllLifetimePasses(ctx, std::move(function_no_lifetime));
+				= runAllLifetimePasses(ctx, std::move(function_no_lifetime));
 
 			// eliminating unreachable blocks
 			auto function_reachable = eliminateUnreachable(std::move(function_with_destructors));
@@ -356,7 +351,7 @@ namespace compiler::mir {
 				}
 				variant_case(helios::HOUTGlobalVariable, hout_expr_initial_value) {
 					CRef ctor_dtor
-					    = &ctx.query<mir::LowerGlobalDataToMIRCtorDtor>({ key.global_data })
+						= &ctx.query<mir::LowerGlobalDataToMIRCtorDtor>({ key.global_data })
 					           ->valueOrThrow();
 					return MIRGlobalData{
 						.global = MIRGlobal{

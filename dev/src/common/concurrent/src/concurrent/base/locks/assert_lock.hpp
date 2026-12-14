@@ -25,9 +25,8 @@ namespace concurrent {
 	class AssertLock final {
 		IF_BUILD_TYPE_DEV(std::atomic_flag atomic_flag{ false };)
 
-		IF_BUILD_TYPE_DEV(
-			std::string_view panic_message = "AssertLock: lock already acquired by another thread.";
-		)
+		IF_BUILD_TYPE_DEV(std::string_view panic_message
+		                  = "AssertLock: lock already acquired by another thread.";)
 
 	public:
 		AssertLock() = default;
@@ -37,7 +36,8 @@ namespace concurrent {
 		 * thread. Use this to make it easier to identify the source of the panic
 		 * @note In release builds this lock works like a AtomicFlagSpinlock
 		 */
-		IF_BUILD_TYPE_DEV(AssertLock(std::string_view panic_message) : panic_message(panic_message){})
+		IF_BUILD_TYPE_DEV(AssertLock(std::string_view panic_message) : panic_message(panic_message
+		){})
 
 		IF_BUILD_TYPE_RELEASE(AssertLock([[maybe_unused]] std::string_view panic_message){})
 

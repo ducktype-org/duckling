@@ -103,9 +103,9 @@ namespace concurrent::tester {
 
 						// Check if the operation's result matches the recorded one.
 						const auto& event
-						    = history->at(current_state.next_ops.at(thread_id).end).event;
+							= history->at(current_state.next_ops.at(thread_id).end).event;
 						const auto& recorded_result
-						    = std::get<typename History_::Return>(event).result;
+							= std::get<typename History_::Return>(event).result;
 						if (result != recorded_result)
 							continue; /* Mismatch, discard this branch. */
 

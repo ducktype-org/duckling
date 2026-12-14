@@ -94,7 +94,7 @@ namespace compiler::mir {
 		case Branch:
 		case BranchIfNull:
 			return { terminator.arguments.at(1).get<BlockID>(),
-			         terminator.arguments.at(2).get<BlockID>() };
+				     terminator.arguments.at(2).get<BlockID>() };
 
 		case ReturnVoid:
 		case ReturnValue:

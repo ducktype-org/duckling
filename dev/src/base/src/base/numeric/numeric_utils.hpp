@@ -26,15 +26,17 @@ namespace base {
 		constexpr bool IS_SOURCE_INTEGRAL = std::is_integral_v<SourceType>;
 		constexpr bool IS_TARGET_INTEGRAL = std::is_integral_v<TargetType>;
 
-		if constexpr (IS_SOURCE_INTEGRAL && IS_TARGET_INTEGRAL) {          // Integral to integral.
+		if constexpr (IS_SOURCE_INTEGRAL && IS_TARGET_INTEGRAL) {  // Integral to integral.
 			return std::in_range<TargetType>(value);
-		} else if constexpr (!IS_SOURCE_INTEGRAL && IS_TARGET_INTEGRAL) {  // Floating point to integral.
+		} else if constexpr (!IS_SOURCE_INTEGRAL
+		                     && IS_TARGET_INTEGRAL) {  // Floating point to integral.
 			if (std::isnan(value) || std::isinf(value)) return false;
 			[[maybe_unused]] SourceType truncated
-			    = std::trunc(value);  // Removes the floating point part. No rounding.
+				= std::trunc(value);  // Removes the floating point part. No rounding.
 			return truncated >= static_cast<SourceType>(std::numeric_limits<TargetType>::min())
 			    && truncated <= static_cast<SourceType>(std::numeric_limits<TargetType>::max());
-		} else if constexpr (IS_SOURCE_INTEGRAL && !IS_TARGET_INTEGRAL) {  // Integral to floating point.
+		} else if constexpr (IS_SOURCE_INTEGRAL
+		                     && !IS_TARGET_INTEGRAL) {  // Integral to floating point.
 			// Check if we lose no precision when casting to the desired integral type.
 			return static_cast<SourceType>(static_cast<TargetType>(value)) == value;
 		} else {  // Floating point to floating point.

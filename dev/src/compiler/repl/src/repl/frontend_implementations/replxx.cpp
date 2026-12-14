@@ -115,7 +115,7 @@ namespace compiler::repl {
 			if (m_completions_enabled) {
 				std::string input_to_cursor = line.substr(0, static_cast<usize>(cursor_pos));
 				std::string prefix
-				    = replxx_helpers::extractWordEndingAt(input_to_cursor, input_to_cursor.size());
+					= replxx_helpers::extractWordEndingAt(input_to_cursor, input_to_cursor.size());
 
 				bool has_completions = false;
 				if (!prefix.empty()) {
@@ -148,7 +148,7 @@ namespace compiler::repl {
 				cursor_pos = static_cast<int>(line.size());
 
 			const auto indent_depth
-			    = replxx_helpers::computeBraceIndentDepth(line, static_cast<usize>(cursor_pos));
+				= replxx_helpers::computeBraceIndentDepth(line, static_cast<usize>(cursor_pos));
 
 			std::string indentation;
 			indentation.reserve(indent_depth * TAB_SPACES.size());
@@ -409,7 +409,7 @@ namespace compiler::repl {
 		}
 
 		std::cout << "\n=== REPL History (" << history_size
-		          << (history_size == 1 ? " entry" : " entries") << ") ===\n";
+				  << (history_size == 1 ? " entry" : " entries") << ") ===\n";
 
 		auto  history_scan = m_replxx.history_scan();
 		usize index        = 1;

@@ -50,17 +50,17 @@ private:
 
 	void badContinuations() {
 		std::vector<std::vector<std::byte>> ins = { { 0b10000000_BT },
-		                                            { 0b10111111_BT },
-		                                            { ' '_BT, ' '_BT, 0b10101010_BT },
-		                                            { 0b10111111_BT, 'A'_BT } };
+			                                        { 0b10111111_BT },
+			                                        { ' '_BT, ' '_BT, 0b10101010_BT },
+			                                        { 0b10111111_BT, 'A'_BT } };
 		for (auto& in: ins) assumeBadDecode(base::RawView(in.data(), in.size()));
 	}
 
 	void invalidFirstBytes() {
 		std::vector<std::vector<std::byte>> ins = { { 0b11111000_BT },
-		                                            { 0b11111011_BT },
-		                                            { ' '_BT, ' '_BT, 0b11111010_BT },
-		                                            { 0b11111001_BT, 'A'_BT } };
+			                                        { 0b11111011_BT },
+			                                        { ' '_BT, ' '_BT, 0b11111010_BT },
+			                                        { 0b11111001_BT, 'A'_BT } };
 		for (auto& in: ins) assumeBadDecode(base::RawView(in.data(), in.size()));
 	}
 

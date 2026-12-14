@@ -17,11 +17,9 @@ namespace pst::expr {
 		if (not(length == 1 && state[0].isBracketGroup(lexer::Token::Round))
 		    || !state[0].getRecursive().empty()) {
 			// This should (probably) never happen with how it's called by the parser
-			state.logInt(
-				makeBox<BadUnitExprError>(
-					dia::SourcePosition(state.getPosition(), state.getPosition(length - 1).getEnd())
-				)
-			);
+			state.logInt(makeBox<BadUnitExprError>(
+				dia::SourcePosition(state.getPosition(), state.getPosition(length - 1).getEnd())
+			));
 		}
 
 		auto out = makeBox<UnitExpr>(state);

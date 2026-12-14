@@ -281,8 +281,8 @@ namespace coercion_testing {
 				.source      = source,
 				.target      = target,
 				.outcome     = tree.isValid()
-				                 ? std::variant<CoercionNode, CoercionError>{ tree.getRoot() }
-				                 : std::variant<CoercionNode, CoercionError>{ tree.getError() },
+			                     ? std::variant<CoercionNode, CoercionError>{ tree.getRoot() }
+			                     : std::variant<CoercionNode, CoercionError>{ tree.getError() },
 			});
 		}
 	};
@@ -372,7 +372,7 @@ var global_pair: (box i32, i32) = (new 1, 2);
 
 				const ValueType<> target = getValueTypeOf("into", body);
 				ValueSource       source
-				    = describeValue(*getExprOfVariable(getChain("value", body).back()));
+					= describeValue(*getExprOfVariable(getChain("value", body).back()));
 
 				// The same as HOUT does for a value at its last use, like a returned value.
 				if (kind == HandOverKind::LastUse && not source.isBuiltOutOfParts())
@@ -428,7 +428,7 @@ var global_pair: (box i32, i32) = (new 1, 2);
 			const CoercionMode     mode = CoercionMode::Default
 		) {
 			const std::string function
-			    = base::strConcat("fun coercion_case(from: ", from, ", into: ", into, ") = {\n}\n");
+				= base::strConcat("fun coercion_case(from: ", from, ", into: ", into, ") = {\n}\n");
 			return compiled(function, [&](const compiler::helios::ScopeID body) {
 				using namespace compiler::helios::test_utils;
 
@@ -513,7 +513,7 @@ var global_pair: (box i32, i32) = (new 1, 2);
 			const std::string               name   = base::strConcat("coercion_case_", next_case++);
 			const fs::File                  directory = modules_root.createSubDirectory(name);
 			[[maybe_unused]] const fs::File file
-			    = directory.createSubFile(source, base::strConcat(name, ".dk"));
+				= directory.createSubFile(source, base::strConcat(name, ".dk"));
 
 			try {
 				auto [module, root_scope] = getModule(directory);
@@ -563,15 +563,15 @@ var global_pair: (box i32, i32) = (new 1, 2);
 	inline const NodeCheck& NodeCheck::packsInto(const std::string_view alternative) const {
 		expect(
 			not node->steps.empty()
-		        && v_matches(node->steps.back().kind, coercion_step::VariantPack),
+				&& v_matches(node->steps.back().kind, coercion_step::VariantPack),
 			"expected the last step to pack the value into a variant"
 		);
 
 		const usize packed_as
-		    = v_get(node->steps.back().kind, coercion_step::VariantPack).alternative;
-		const std::string packed_into = VariantAbstractType{ node->target.getType() }
-		                                    .getUnderlyingTypes()[packed_as]
-		                                    .toString();
+			= v_get(node->steps.back().kind, coercion_step::VariantPack).alternative;
+		const std::string packed_into
+			= VariantAbstractType{ node->target.getType() }.getUnderlyingTypes()[packed_as].toString(
+			);
 		expect(
 			packed_into == alternative,
 			base::strConcat(
@@ -600,8 +600,7 @@ var global_pair: (box i32, i32) = (new 1, 2);
 		CORE_UNREACHABLE();
 	}
 
-	inline const RefusalCheck& RefusalCheck::ambiguousBetween(
-		const std::vector<usize>& alternatives
+	inline const RefusalCheck& RefusalCheck::ambiguousBetween(const std::vector<usize>& alternatives
 	) const {
 		expect(v_matches(error->reason, coercion_error::AmbiguousCoercion), "expected an ambiguity");
 		expect(

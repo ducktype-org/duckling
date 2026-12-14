@@ -201,7 +201,7 @@ namespace base {
 					free_ids.pop();
 					if constexpr (PASS_ID_TO_CONSTRUCTOR)
 						object_pool[static_cast<usize>(free_id)]
-						    = T(free_id, std::forward<Args>(args)...);
+							= T(free_id, std::forward<Args>(args)...);
 					else
 						object_pool[static_cast<usize>(free_id)] = T(std::forward<Args>(args)...);
 					is_free[static_cast<usize>(free_id)] = false;

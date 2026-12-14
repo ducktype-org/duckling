@@ -75,7 +75,8 @@ namespace query::internal {
 		 * @return ser::Errc::Ok, or the code of the first field that failed.
 		 */
 		[[nodiscard]]
-		virtual ::ser::Errc serWrite(MetadataOut& ar) const = 0;
+		virtual ::ser::Errc serWrite(MetadataOut& ar) const
+			= 0;
 
 		/**
 		 * @brief Get the type ID (StrID) of this metadata type.
@@ -83,7 +84,8 @@ namespace query::internal {
 		 * @return TypeID The unique type identifier.
 		 */
 		[[nodiscard]]
-		virtual TypeID getTypeID() const = 0;
+		virtual TypeID getTypeID() const
+			= 0;
 
 		/**
 		 * @brief Check if this metadata type uses the StrID table for optimized serialization.
@@ -195,7 +197,9 @@ namespace query::internal {
 			storage.maybePutAndUpdate(node_id, {}, [&](Ref<TypeMap> node_map) {
 				// Get or create the type's vector
 				node_map->maybePutAndUpdate(
-					type_id, {}, [&metadata](Ref<std::vector<Box<BaseMetadata>>> metadata_vector) {
+					type_id,
+					{},
+					[&metadata](Ref<std::vector<Box<BaseMetadata>>> metadata_vector) {
 						metadata_vector->push_back(std::move(metadata));
 					}
 				);
@@ -262,12 +266,13 @@ namespace query::internal {
 
 			storage.maybeCallOn(node_id, [&](CRef<TypeMap> node_map) {
 				node_map->maybeCallOn(
-					type_id, [&result](CRef<std::vector<Box<BaseMetadata>>> type_vec) {
+					type_id,
+					[&result](CRef<std::vector<Box<BaseMetadata>>> type_vec) {
 						result.reserve(type_vec->size());
 						for (const auto& metadata_ptr: *type_vec) {
 							// Safe downcast - we know the type matches because we used type id as key
 							const auto* typed_ptr
-						        = static_cast<const MetadataT*>(metadata_ptr.get());
+								= static_cast<const MetadataT*>(metadata_ptr.get());
 							result.push_back(CRef<MetadataT>(typed_ptr));
 						}
 					}
@@ -306,17 +311,16 @@ namespace query::internal {
 			// note that iteration here locks storage
 			for (const auto& [node_id, node_map]: storage) {
 				node_map.maybeCallOn(
-					type_id, [&result, node_id](CRef<std::vector<Box<BaseMetadata>>> type_vec) {
+					type_id,
+					[&result, node_id](CRef<std::vector<Box<BaseMetadata>>> type_vec) {
 						for (const auto& metadata_ptr: *type_vec) {
 							// Safe downcast - we know the type matches because we used type id as key
 							const auto* typed_ptr
-						        = static_cast<const MetadataT*>(metadata_ptr.get());
-							result.push_back(
-								MetadataInfo<MetadataT>{
-									.node_id = node_id,
-									.value   = CRef<MetadataT>(typed_ptr),
-								}
-							);
+								= static_cast<const MetadataT*>(metadata_ptr.get());
+							result.push_back(MetadataInfo<MetadataT>{
+								.node_id = node_id,
+								.value   = CRef<MetadataT>(typed_ptr),
+							});
 						}
 					}
 				);
@@ -341,9 +345,10 @@ namespace query::internal {
 
 			storage.maybeCallOn(node_id, [&](CRef<TypeMap> node_map) {
 				node_map->maybeCallOn(
-					type_id, [&result](CRef<std::vector<Box<BaseMetadata>>> type_vec) {
+					type_id,
+					[&result](CRef<std::vector<Box<BaseMetadata>>> type_vec) {
 						result = !type_vec->empty();  // this will set result to true only if there
-						                              // is at least one metadata of this type
+					                                  // is at least one metadata of this type
 					}
 				);
 			});
@@ -368,7 +373,8 @@ namespace query::internal {
 
 			storage.maybeCallOn(node_id, [&](CRef<TypeMap> node_map) {
 				node_map->maybeCallOn(
-					type_id, [&result](CRef<std::vector<Box<BaseMetadata>>> type_vec) {
+					type_id,
+					[&result](CRef<std::vector<Box<BaseMetadata>>> type_vec) {
 						result = type_vec->size();
 					}
 				);

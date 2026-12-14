@@ -108,7 +108,7 @@ private:
 		assertTrue(
 			by_value->coerce_to_type == expected,
 			std::string(ctx) + ": coerce type mismatch, got " + dump(by_value->coerce_to_type)
-		        + " want " + dump(expected)
+				+ " want " + dump(expected)
 		);
 	}
 
@@ -118,7 +118,7 @@ private:
 		assertTrue(
 			by_pointer->by_val == by_val,
 			std::string(ctx) + ": by_val mismatch, got " + std::to_string(by_pointer->by_val)
-		        + " want " + std::to_string(by_val)
+				+ " want " + std::to_string(by_val)
 		);
 	}
 
@@ -126,7 +126,7 @@ private:
 	cc::ArgInfo x86Arg(TypeArena& arena, at::AbiType arg) {
 		std::unique_ptr<cc::TargetInfo> abi = std::make_unique<cc::X86_64ABIInfo>();
 		cc::FunctionType                ft{ .return_type = arena.add(at::intType(32, false)),
-		                                    .param_types = { arena.add(std::move(arg)) } };
+			                                .param_types = { arena.add(std::move(arg)) } };
 		return std::move(abi->computeInfo(ft).param_info.at(0).info);
 	}
 
@@ -139,7 +139,7 @@ private:
 	cc::ArgInfo aarch64Arg(TypeArena& arena, at::AbiType arg) {
 		std::unique_ptr<cc::TargetInfo> abi = std::make_unique<cc::AArch64ABIInfo>();
 		cc::FunctionType                ft{ .return_type = arena.add(at::intType(32, false)),
-		                                    .param_types = { arena.add(std::move(arg)) } };
+			                                .param_types = { arena.add(std::move(arg)) } };
 		return std::move(abi->computeInfo(ft).param_info.at(0).info);
 	}
 
@@ -153,7 +153,7 @@ private:
 	// they also cover the `triple.os` dispatch inside `computeCallingConv`.
 	cc::ArgInfo dispatchArg(TypeArena& arena, const abi::TargetABI& target, at::AbiType arg) {
 		cc::FunctionType ft{ .return_type = arena.add(at::intType(32, false)),
-		                     .param_types = { arena.add(std::move(arg)) } };
+			                 .param_types = { arena.add(std::move(arg)) } };
 		return std::move(cc::computeCallingConv(target, ft).param_info.at(0).info);
 	}
 
@@ -168,12 +168,12 @@ private:
 		assertTrue(
 			by_value->sign_ext == sign_ext,
 			ctx + ": sign_ext mismatch, got " + std::to_string(by_value->sign_ext) + " want "
-		        + std::to_string(sign_ext)
+				+ std::to_string(sign_ext)
 		);
 		assertTrue(
 			by_value->zero_ext == zero_ext,
 			ctx + ": zero_ext mismatch, got " + std::to_string(by_value->zero_ext) + " want "
-		        + std::to_string(zero_ext)
+				+ std::to_string(zero_ext)
 		);
 	}
 
@@ -289,8 +289,8 @@ private:
 		// Every param classified independently and in order.
 		std::unique_ptr<cc::TargetInfo> abi = std::make_unique<cc::X86_64ABIInfo>();
 		cc::FunctionType                ft{
-			.return_type = arena.add(i(32)),
-			.param_types = { arena.add(i(8)), arena.add(s(i(64), i(64), i(8))), arena.add(f(64)) }
+						   .return_type = arena.add(i(32)),
+						   .param_types = { arena.add(i(8)), arena.add(s(i(64), i(64), i(8))), arena.add(f(64)) }
 		};
 		auto info = abi->computeInfo(ft);
 		assertTrue(info.param_info.size() == 3, "three params");

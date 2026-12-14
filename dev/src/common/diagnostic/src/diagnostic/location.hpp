@@ -29,16 +29,19 @@ namespace dia {
 		 * @brief Returns the file connected to the location.
 		 */
 		[[nodiscard]]
-		virtual fs::File getSourceFile() const = 0;
+		virtual fs::File getSourceFile() const
+			= 0;
 
 		/**
 		 * @brief Returns the file connected to the location.
 		 */
 		[[nodiscard]]
-		virtual Ref<tokenizer::TokenSource> getSource() const = 0;
+		virtual Ref<tokenizer::TokenSource> getSource() const
+			= 0;
 
 		[[nodiscard]]
-		virtual LocationType getLocationType() const = 0;
+		virtual LocationType getLocationType() const
+			= 0;
 
 		virtual ~Location() = default;
 

@@ -43,7 +43,7 @@ private:
 	void jsonComponentsRoundTrip() {
 		// Helper lambda to test component round-trip
 		auto test_round_trip
-		    = [this](Box<dia_args::Component> component, const std::string& expected_type) {
+			= [this](Box<dia_args::Component> component, const std::string& expected_type) {
 				  // Serialize to JSON
 				  json j = component->toJson();
 
@@ -105,11 +105,9 @@ private:
 		inner_elements.emplace_back(base::makeBox<dia_args::TextComponent>("Type "));
 
 		auto link_content = base::makeBox<dia_args::CodeComponent>("i32");
-		inner_elements.emplace_back(
-			base::makeBox<dia_args::LinkComponent>(
-				std::vector<std::string>{ "abc" }, std::move(link_content)
-			)
-		);
+		inner_elements.emplace_back(base::makeBox<dia_args::LinkComponent>(
+			std::vector<std::string>{ "abc" }, std::move(link_content)
+		));
 
 		auto inner_concat = base::makeBox<dia_args::ConcatComponent>(std::move(inner_elements));
 
@@ -133,7 +131,7 @@ private:
 		ASSERT_EQUAL(2, outer_concat->elements.size());
 
 		auto* inner_concat_deser
-		    = dynamic_cast<dia_args::ConcatComponent*>(outer_concat->elements[0].get());
+			= dynamic_cast<dia_args::ConcatComponent*>(outer_concat->elements[0].get());
 		ASSERT_EQUAL(false, inner_concat_deser == nullptr);
 		ASSERT_EQUAL(2, inner_concat_deser->elements.size());
 	}
@@ -145,7 +143,7 @@ private:
 	void jsonStringRoundTrip() {
 		// Helper lambda to test component JSON string round-trip
 		auto test_component_round_trip
-		    = [this](const std::string& json_str, const std::string& expected_type) {
+			= [this](const std::string& json_str, const std::string& expected_type) {
 				  // Parse and deserialize
 				  json j         = json::parse(json_str);
 				  auto component = dia_args::Component::fromJson(j);
@@ -159,7 +157,7 @@ private:
 
 		// Helper lambda to test non-component structure JSON round-trip
 		auto test_from_json_to_json_equality
-		    = [this](const std::string& json_str, auto from_json_func) {
+			= [this](const std::string& json_str, auto from_json_func) {
 				  // Parse and deserialize
 				  json j         = json::parse(json_str);
 				  auto structure = from_json_func(j);
@@ -480,14 +478,12 @@ private:
 		};
 
 		// Test TextComponent
-		test_yaml_component.template operator()<template_file::TextComponent>(
-			"\"Hello from template\""
-		);
+		test_yaml_component.template operator(
+		)<template_file::TextComponent>("\"Hello from template\"");
 
 		// Test ParamComponent
-		test_yaml_component.template operator()<template_file::ParamComponent>(
-			"param: \"type_name\""
-		);
+		test_yaml_component.template operator(
+		)<template_file::ParamComponent>("param: \"type_name\"");
 
 		// Test ConcatComponent
 		test_yaml_component.template operator()<template_file::ConcatComponent>(R"(
@@ -497,9 +493,8 @@ private:
 )");
 
 		// Test MacroComponent
-		test_yaml_component.template operator()<template_file::MacroComponent>(
-			"macro: \"format_type\""
-		);
+		test_yaml_component.template operator(
+		)<template_file::MacroComponent>("macro: \"format_type\"");
 
 		// Test CaseOfComponent
 		test_yaml_component.template operator()<template_file::CaseOfComponent>(R"(
@@ -527,9 +522,8 @@ url:
 )");
 
 		// Test IsParamProvidedComponent
-		test_yaml_component.template operator()<template_file::IsParamProvidedComponent>(
-			"is_param_provided: \"optional_param\""
-		);
+		test_yaml_component.template operator(
+		)<template_file::IsParamProvidedComponent>("is_param_provided: \"optional_param\"");
 
 		// Test complete DiagnosticTemplate (MessageTemplate variant)
 		{
@@ -587,7 +581,7 @@ pointer_messages:
 
 			// Verify it's a MessageTemplate variant
 			auto* message_template
-			    = std::get_if<template_file::MessageTemplate>(&diagnostic_template.content);
+				= std::get_if<template_file::MessageTemplate>(&diagnostic_template.content);
 			ASSERT_EQUAL(false, message_template == nullptr);
 
 			// Verify metadata
@@ -640,7 +634,7 @@ content:
 
 			// Verify it's a ComponentTemplate variant
 			auto* component_template
-			    = std::get_if<template_file::ComponentTemplate>(&diagnostic_template.content);
+				= std::get_if<template_file::ComponentTemplate>(&diagnostic_template.content);
 			ASSERT_EQUAL(false, component_template == nullptr);
 
 			// Verify metadata
@@ -681,7 +675,7 @@ pointer_messages:
 
 			// Verify it's a PointerMessageTemplate variant
 			auto* pointer_template
-			    = std::get_if<template_file::PointerMessageTemplate>(&diagnostic_template.content);
+				= std::get_if<template_file::PointerMessageTemplate>(&diagnostic_template.content);
 			ASSERT_EQUAL(false, pointer_template == nullptr);
 
 			// Verify metadata

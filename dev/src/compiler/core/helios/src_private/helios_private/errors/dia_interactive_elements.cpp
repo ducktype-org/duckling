@@ -81,11 +81,8 @@ namespace compiler::helios {
 		  value_type(value_type),
 		  pst_expr(std::move(pst_expr)) {
 		if (pst_expr.has_value()) {
-			this->displayed_name
-			    = pst_expr.value()
-			          ->getSourcePosition()
-			          .illegalAccess()
-			          .content();  // Here we should use illegalAccess, maybe serialize the PST
+			this->displayed_name = pst_expr.value()->getSourcePosition().illegalAccess().content(
+			);  // Here we should use illegalAccess, maybe serialize the PST
 		} else
 			this->displayed_name = value_type.sourceTypeName(ctx);
 	}
@@ -104,16 +101,16 @@ namespace compiler::helios {
 		msg.addEntity<TextBasedEntity>(linked_messages_ids, this->displayed_name);
 		auto content = makeBox<dia_args::TextComponent>(this->displayed_name);
 		auto link
-		    = makeBox<dia_args::LinkComponent>(std::move(linked_messages_ids), std::move(content));
+			= makeBox<dia_args::LinkComponent>(std::move(linked_messages_ids), std::move(content));
 		return link;
 	}
 
 	class FunctionDeclaredHereNote final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "note",
-			         .family        = "type_check",
-			         .name          = "function_declared_here" };
+				     .type          = "note",
+				     .family        = "type_check",
+				     .name          = "function_declared_here" };
 		}
 
 	public:
@@ -149,7 +146,7 @@ namespace compiler::helios {
 
 		auto content = makeBox<dia_args::TextComponent>(this->displayed_name);
 		auto link
-		    = makeBox<dia_args::LinkComponent>(std::move(linked_messages_ids), std::move(content));
+			= makeBox<dia_args::LinkComponent>(std::move(linked_messages_ids), std::move(content));
 		return link;
 	}
 

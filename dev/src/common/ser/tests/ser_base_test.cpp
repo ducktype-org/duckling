@@ -394,8 +394,8 @@ private:
 	 */
 	void mixedAggregate() {
 		const Mixed sample{ .maybe = base::Optional<i32>(11),
-		                    .boxed = base::makeBox<std::string>("inside"),
-		                    .blob  = base::OwningView::copy(base::RawView("bytes")) };
+			                .boxed = base::makeBox<std::string>("inside"),
+			                .blob  = base::OwningView::copy(base::RawView("bytes")) };
 
 		const auto bytes = bytesOf(sample);
 		const auto back  = ser::readOrPanicForce<Mixed>(view(bytes));
@@ -437,7 +437,7 @@ private:
 		);
 		static_assert(
 			ser::schemaHash<base::VectorMap<usize, i32>>()
-		    != ser::schemaHash<base::VectorMap<usize, f32>>()
+			!= ser::schemaHash<base::VectorMap<usize, f32>>()
 		);
 
 		// The KEY of a VectorMap is never in the stream - it is the index - so two maps keyed
@@ -447,7 +447,7 @@ private:
 		// the two keys below would both hash as sizeof + alignof and come out equal.
 		static_assert(
 			ser::schemaHash<base::VectorMap<TestKeyA, i32>>()
-		    != ser::schemaHash<base::VectorMap<TestKeyB, i32>>()
+			!= ser::schemaHash<base::VectorMap<TestKeyB, i32>>()
 		);
 		static_assert(ser::schemaHash<TestKeyA>() != ser::schemaHash<usize>());
 
@@ -456,7 +456,7 @@ private:
 		base::Map<std::string, i32> ordered;
 		ordered.put("k", 5);
 		const auto as_std
-		    = ser::readOrPanicForce<std::map<std::string, i32>>(view(bytesOf(ordered)));
+			= ser::readOrPanicForce<std::map<std::string, i32>>(view(bytesOf(ordered)));
 		ASSERT_EQUAL(usize{ 1 }, as_std.size());
 		ASSERT_EQUAL(i32{ 5 }, as_std.at("k"));
 

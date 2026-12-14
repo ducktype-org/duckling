@@ -53,15 +53,15 @@ namespace compiler::tsh {
 			auto        result   = helios::name(symbol).str();
 			const auto& instance = helios::getSymRef(symbol)->maybe_template_instance_data;
 			const auto* data
-			    = instance.has_value() and instance->maybe_unbaked_template_symbol.has_value()
+				= instance.has_value() and instance->maybe_unbaked_template_symbol.has_value()
 			        ? &*instance
 			        : nullptr;
 			if (data != nullptr) {
 				result
-				    += "["
+					+= "["
 				     + base::strJoin(
 						   data->template_arguments_symbols
-				               | std::views::transform([&](const helios::SymID argument) {
+							   | std::views::transform([&](const helios::SymID argument) {
 									 return renderCompileTimeValue(
 										 ctx,
 										 helios::getSymRef(argument)
@@ -210,8 +210,8 @@ namespace compiler::tsh {
 		case Kind::Tuple: {
 			const auto components = type.as<TupleAbstractType>().getComponents();
 			return {
-				.text       = "(" + joinSourceTypeNames(ctx, components, ", ")
-				            + (components.size() == 1 ? ",)" : ")"),
+				.text = "(" + joinSourceTypeNames(ctx, components, ", ")
+				      + (components.size() == 1 ? ",)" : ")"),
 				.precedence = TypeNamePrecedence::Atomic,
 			};
 		}
@@ -219,9 +219,9 @@ namespace compiler::tsh {
 			const auto variant = type.as<VariantAbstractType>();
 			if (variant.representsOptionalType())
 				return {
-					.text       = "?"
-					            + renderValueTypeName(ctx, variant.getOptionalValueType())
-					                  .nestedIn(TypeNamePrecedence::Prefix),
+					.text = "?"
+					      + renderValueTypeName(ctx, variant.getOptionalValueType())
+					            .nestedIn(TypeNamePrecedence::Prefix),
 					.precedence = TypeNamePrecedence::Prefix,
 				};
 			return {

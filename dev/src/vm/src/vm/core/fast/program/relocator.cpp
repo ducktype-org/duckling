@@ -110,9 +110,9 @@ exec::ExecFunctionCollection exec::linkFunctions(
 	for (const auto& [reloc_function, func_info]:
 	     std::views::zip(reloc_functions, program.functions)) {
 		ExecFunction& current_function
-		    = exec_functions[exec::execFunctionIndex(func_info.id.asInt())];
+			= exec_functions[exec::execFunctionIndex(func_info.id.asInt())];
 		current_function.data
-		    = reloc_function.data | std::views::transform([&](const reloc::Instruction& instr) {
+			= reloc_function.data | std::views::transform([&](const reloc::Instruction& instr) {
 				  return relocInstruction(
 					  program, exec_functions, current_function, reloc_function, instr
 				  );

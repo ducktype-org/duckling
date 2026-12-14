@@ -34,7 +34,7 @@ namespace base {
 		requires std::is_base_of_v<T, U> BoxOrCRef(BoxOrCRef<U>&& other) noexcept:
 			  storage(
 				  other.isBox() ? StorageType(Box<T>(std::move(other.getBox())))
-				                : StorageType(other.getRef())
+								: StorageType(other.getRef())
 			  ) {}
 
 		template<typename U>  // NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved)

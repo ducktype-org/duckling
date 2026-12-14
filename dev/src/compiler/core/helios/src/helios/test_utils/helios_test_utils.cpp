@@ -145,7 +145,7 @@ namespace compiler::helios::test_utils {
 		return base::anyCast<ScopeID>(
 			query::utils::withContextCompute([&](query::Context& ctx) -> std::any {
 				auto func_pst
-			        = maybeSymbolPst(sym).value().unlock(ctx).dynamicCast<pst::Fun>().value();
+					= maybeSymbolPst(sym).value().unlock(ctx).dynamicCast<pst::Fun>().value();
 				auto fun_body = func_pst->getBody().unlock(ctx);
 				return ctx.query<QueryPrimaryCodeScopeFor>(fun_body);
 			})

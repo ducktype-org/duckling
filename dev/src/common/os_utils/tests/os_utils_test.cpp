@@ -268,7 +268,7 @@ private:
 		assertTrue(
 			lib_path.has_value(),
 			lib_path ? std::string{}
-			         : "cannot locate the library to load from memory: " + lib_path.error()
+					 : "cannot locate the library to load from memory: " + lib_path.error()
 		);
 
 		// 2. Read the library file into memory.

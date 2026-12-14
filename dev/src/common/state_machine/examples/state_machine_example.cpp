@@ -93,7 +93,7 @@ public:
 
 private:
 	using Definition
-	    = state_machine::StateMachineDefinition<state::VMProcessState, event::VMProcessEvent>;
+		= state_machine::StateMachineDefinition<state::VMProcessState, event::VMProcessEvent>;
 	using Machine = state_machine::StateMachine<state::VMProcessState, event::VMProcessEvent>;
 
 	/**
@@ -109,7 +109,7 @@ private:
 			// LoadCode: from NotStarted or Ready, becomes Ready (or Panicked on bad payload).
 			cfg.addTransitions<event::LoadCode, state::NotStarted, state::Ready>(
 				[](const state::VMProcessState&,
-				   const event::LoadCode& load) -> state::VMProcessState {
+			       const event::LoadCode& load) -> state::VMProcessState {
 					std::cout << "Loading code (" << load.code.size() << " words)\n";
 					if (!load.code.empty() && load.code[0] == 1)
 						return state::Panicked{ "magic byte 0x1 forbidden" };

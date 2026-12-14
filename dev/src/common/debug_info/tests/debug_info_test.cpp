@@ -64,8 +64,8 @@ private:
 		};
 
 		auto pst_position = PstHashPostion{ .postion_scope_begin = base::Bit256{ 0, 1, 2, 4 },
-		                                    .postion_scope_end   = base::Optional<base::Bit256>{
-												base::Bit256{ 4, 3, 2, 1 } } };
+			                                .postion_scope_end   = base::Optional<base::Bit256>{
+                                                base::Bit256{ 4, 3, 2, 1 } } };
 
 
 		SourcePosition func_pos;
@@ -267,8 +267,7 @@ private:
 			const auto             wrote = ::ser::write(raw, makeTestDebugInfo());
 			ASSERT_HAS_VALUE(wrote, "The bare payload should still be writable");
 
-			std::istringstream iss(
-				std::string(reinterpret_cast<const char*>(raw.data()), raw.size())
+			std::istringstream iss(std::string(reinterpret_cast<const char*>(raw.data()), raw.size())
 			);
 			auto result = debug_info::loadFromStream(iss);
 			ASSERT_NO_VALUE(result, "A payload with no envelope should fail to load");
@@ -312,7 +311,7 @@ private:
 
 		const auto header = ::ser::peekHeader(
 			std::span<const std::byte>{ reinterpret_cast<const std::byte*>(whole.data()),
-			                            whole.size() },
+		                                whole.size() },
 			debug_info::DI_STREAM.user_magic
 		);
 		ASSERT_HAS_VALUE(header, "The header must read back");
@@ -383,7 +382,7 @@ private:
 		check_func("_Zbar", 2);
 
 		const auto& foo_var
-		    = info.functions.at("_Zfoo").instr_offsets_to_variable_init.at(0).second;
+			= info.functions.at("_Zfoo").instr_offsets_to_variable_init.at(0).second;
 		ASSERT_HAS_VALUE(foo_var.position, "Variable position should be present after resolve");
 		const auto& var_fp = std::get<FilePosition>(foo_var.position->line_col_position);
 		assertTrue(foo_var.name == "local_foo", "Variable name should be preserved");

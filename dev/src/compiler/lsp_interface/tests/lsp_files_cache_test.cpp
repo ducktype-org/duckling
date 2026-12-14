@@ -71,8 +71,8 @@ private:
 		auto updated = updateDocumentWithChanges(
 			"line one\nline two\n",
 			{ partialChange(0, 5, 0, 8, "ONE"),
-			  partialChange(1, 0, 1, 4, "LINE"),
-			  partialChange(2, 0, 2, 0, "tail") }
+		      partialChange(1, 0, 1, 4, "LINE"),
+		      partialChange(2, 0, 2, 0, "tail") }
 		);
 
 		assertTrue(updated == "line ONE\nLINE two\ntail", "Wrong buffer after the edits");

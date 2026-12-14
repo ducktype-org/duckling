@@ -303,7 +303,7 @@ namespace c_import {
 						auto inner = std::get<CRecordRef>(field.type->kind).index;
 						if (!model.records[inner].is_union) {
 							auto inner_fields
-							    = flattenForNatural(inner, base_bits + field.offset_bits);
+								= flattenForNatural(inner, base_bits + field.offset_bits);
 							if (!inner_fields) return inner_fields;
 							std::ranges::move(*inner_fields, std::back_inserter(result));
 							continue;
@@ -311,15 +311,13 @@ namespace c_import {
 					} else if (field.name.empty()) {
 						return std::unexpected("has an unnamed field");
 					}
-					result.push_back(
-						{ field.name,
-						  field.type,
-						  base_bits + field.offset_bits,
-						  field.bit_width,
-						  field.size,
-						  field.align,
-						  field.doc }
-					);
+					result.push_back({ field.name,
+					                   field.type,
+					                   base_bits + field.offset_bits,
+					                   field.bit_width,
+					                   field.size,
+					                   field.align,
+					                   field.doc });
 				}
 				return result;
 			}
@@ -357,12 +355,9 @@ namespace c_import {
 					                     ? std::format("__anon{}", anonymous_index++)
 					                     : localName(field.name);
 					if (!seen.insert(name).second)
-						return std::unexpected(
-							std::format(
-								"field `{}` is declared twice once anonymous members are flattened",
-								name
-							)
-						);
+						return std::unexpected(std::format(
+							"field `{}` is declared twice once anonymous members are flattened", name
+						));
 					fields.push_back({ std::move(name), std::move(*type), field.doc });
 				}
 				if (alignUp(offset, max_align) != record.size || max_align != record.align)
@@ -432,7 +427,7 @@ namespace c_import {
 							return "u8";
 						},
 						// @TODO: #3650 A function pointer is an opaque `cptr u8` until it can
-						// be called.
+				        // be called.
 						[](const auto&) -> std::string { return "u8"; },
 					},
 					pointee->kind
@@ -450,7 +445,7 @@ namespace c_import {
 							if (a.count == 0)
 								return std::unexpected("flexible array member (#3647)");
 							// Multi-dimensional arrays flatten into one: the layout is identical
-							// and no index order has to be guessed.
+					        // and no index order has to be guessed.
 							std::uint64_t count   = a.count;
 							CTypeRef      element = a.element;
 							while (const auto* inner = std::get_if<CArray>(&element->kind)) {
@@ -462,7 +457,7 @@ namespace c_import {
 							auto text = fieldTypeText(element);
 							if (!text) return text;
 							// `cptr T[N]` is a pointer to an array, so an array of pointers needs
-							// parentheses.
+					        // parentheses.
 							if (text->starts_with("cptr "))
 								return std::format("({})[{}]", *text, count);
 							return std::format("{}[{}]", *text, count);
@@ -542,15 +537,12 @@ namespace c_import {
 					const auto& record  = model.records[ref->index];
 					const auto  in_regs = isAArch64(model.target_triple) ? 32U : 16U;
 					if (containsBlob(type) && record.size <= in_regs && containsFloat(type))
-						return std::unexpected(
-							std::format(
-								"passes `{}` by value, whose ABI class a layout blob cannot "
-								"reproduce "
-								"({})",
-								names[ref->index],
-								BITFIELD_ISSUE
-							)
-						);
+						return std::unexpected(std::format(
+							"passes `{}` by value, whose ABI class a layout blob cannot reproduce "
+							"({})",
+							names[ref->index],
+							BITFIELD_ISSUE
+						));
 					return text;
 				}
 				return fieldTypeText(type);
@@ -571,22 +563,19 @@ namespace c_import {
 						break;
 					case PlanKind::Opaque:
 						claim(name);
-						out.classes.push_back(
-							{
-								name,
-								{ { .name = "_opaque", .type = "u8", .doc = {} } },
-								p.reason.empty()
-									? std::string{ "Opaque handle: only use it through a `cptr`." }
-									: std::format(
-										  "Opaque handle, since its layout cannot be expressed "
-										  "({}): "
-										  "only use it "
-										  "through a `cptr`.",
-										  p.reason
-									  ),
-								record.doc,
-							}
-						);
+						out.classes.push_back({
+							name,
+							{ { .name = "_opaque", .type = "u8", .doc = {} } },
+							p.reason.empty()
+								? std::string{ "Opaque handle: only use it through a `cptr`." }
+								: std::format(
+									  "Opaque handle, since its layout cannot be expressed ({}): "
+									  "only use it "
+									  "through a `cptr`.",
+									  p.reason
+								  ),
+							record.doc,
+						});
 						break;
 					case PlanKind::Natural: {
 						claim(name);
@@ -597,23 +586,21 @@ namespace c_import {
 					}
 					case PlanKind::Blob:
 						claim(name);
-						out.classes.push_back(
-							{
-								name,
-								{ { .name = "_storage",
-								    .type = blobStorageType(record).value(),
-								    .doc  = {} } },
-								std::format(
-									"Layout blob of {} `{}`{}: reach its members through the "
-									"generated `{}_*` functions.",
-									record.is_union ? "union" : "struct",
-									record.anonymous ? name : record.name,
-									blobReason(i),
-									name
-								),
-								record.doc,
-							}
-						);
+						out.classes.push_back({
+							name,
+							{ { .name = "_storage",
+						        .type = blobStorageType(record).value(),
+						        .doc  = {} } },
+							std::format(
+								"Layout blob of {} `{}`{}: reach its members through the "
+								"generated `{}_*` functions.",
+								record.is_union ? "union" : "struct",
+								record.anonymous ? name : record.name,
+								blobReason(i),
+								name
+							),
+							record.doc,
+						});
 						out.layouts.push_back({ name, record.size, record.align });
 						emitBlobAccessors(i);
 						break;
@@ -631,9 +618,8 @@ namespace c_import {
 			}
 
 			/// Every member of record `i`, anonymous ones spliced in, at offsets from `base_bits`.
-			void flattenAll(
-				std::size_t i, std::uint64_t base_bits, std::vector<FlatField>& result
-			) const {
+			void flattenAll(std::size_t i, std::uint64_t base_bits, std::vector<FlatField>& result)
+				const {
 				for (const auto& field: model.records[i].fields) {
 					if (isAnonymousMember(field)) {
 						flattenAll(
@@ -644,15 +630,13 @@ namespace c_import {
 						continue;
 					}
 					if (field.name.empty()) continue;
-					result.push_back(
-						{ field.name,
-						  field.type,
-						  base_bits + field.offset_bits,
-						  field.bit_width,
-						  field.size,
-						  field.align,
-						  field.doc }
-					);
+					result.push_back({ field.name,
+					                   field.type,
+					                   base_bits + field.offset_bits,
+					                   field.bit_width,
+					                   field.size,
+					                   field.align,
+					                   field.doc });
 				}
 			}
 
@@ -684,7 +668,7 @@ namespace c_import {
 			/// A pointer view for a member at an aligned offset, otherwise a getter and setter.
 			void emitMemberAccess(std::size_t i, const FlatField& member) {
 				const bool is_aligned
-				    = !member.bit_width && member.offset_bits % 8 == 0
+					= !member.bit_width && member.offset_bits % 8 == 0
 				   && (member.offset_bits / 8) % std::max<std::uint64_t>(member.align, 1) == 0;
 				if (is_aligned)
 					emitPointerView(i, member);
@@ -714,15 +698,13 @@ namespace c_import {
 					body.emplace_back("let __dk_b = __dk_p as cptr mut u8;");
 					body.push_back(std::format("return &__dk_b[{}] as {};", offset, target));
 				}
-				out.functions.push_back(
-					{
-						view_name,
-						{ { .name = "__dk_p", .type = "cptr mut " + record, .doc = {} } },
-						target,
-						std::move(body),
-						member.doc,
-					}
-				);
+				out.functions.push_back({
+					view_name,
+					{ { .name = "__dk_p", .type = "cptr mut " + record, .doc = {} } },
+					target,
+					std::move(body),
+					member.doc,
+				});
 			}
 
 			/// A getter and setter assembling a bitfield or misaligned member from single bytes.
@@ -731,7 +713,7 @@ namespace c_import {
 				auto        getter    = std::format("{}_get_{}", record, member.name);
 				auto        setter    = std::format("{}_set_{}", record, member.name);
 				auto        skip_both = [&](const std::string& reason) {
-					skip(std::format("{}.{}", record, member.name), reason);
+                    skip(std::format("{}.{}", record, member.name), reason);
 				};
 
 				auto type = fieldTypeText(member.type);
@@ -768,7 +750,7 @@ namespace c_import {
 				const std::string& type
 			) {
 				const std::uint64_t width
-				    = member.bit_width.value_or(static_cast<std::uint32_t>(member.size * 8));
+					= member.bit_width.value_or(static_cast<std::uint32_t>(member.size * 8));
 				if (width == 0) return true;
 				const std::uint64_t first = member.offset_bits / 8;
 				const std::uint64_t last  = (member.offset_bits + width - 1) / 8;
@@ -782,13 +764,11 @@ namespace c_import {
 				                              : ~(mask << shift) & bytesMask(count);
 
 				std::vector<std::string> read{ "let __dk_b = __dk_p as cptr u8;",
-				                               "var __dk_raw: u64 = 0u64;" };
+					                           "var __dk_raw: u64 = 0u64;" };
 				for (std::uint64_t k = 0; k < count; ++k)
-					read.push_back(
-						std::format(
-							"__dk_raw = __dk_raw | ((__dk_b[{}] as u64) << {}u64);", first + k, k * 8
-						)
-					);
+					read.push_back(std::format(
+						"__dk_raw = __dk_raw | ((__dk_b[{}] as u64) << {}u64);", first + k, k * 8
+					));
 
 				std::vector<std::string> get = read;
 				get.push_back(
@@ -800,23 +780,21 @@ namespace c_import {
 					get.emplace_back("return __dk_bits != 0u64;");
 				} else if (is_signed) {
 					const std::uint64_t sign = std::uint64_t{ 1 } << (width - 1);
-					get.push_back(
-						std::format(
-							"if ((__dk_bits & {}u64) != 0u64) {{ __dk_bits = __dk_bits | {}u64; }}",
-							sign,
-							~mask
-						)
-					);
+					get.push_back(std::format(
+						"if ((__dk_bits & {}u64) != 0u64) {{ __dk_bits = __dk_bits | {}u64; }}",
+						sign,
+						~mask
+					));
 					get.push_back(std::format("return (__dk_bits as i64) as {};", type));
 				} else {
 					get.push_back(std::format("return __dk_bits as {};", type));
 				}
 				out.functions.push_back(
 					{ getter,
-					  { { .name = "__dk_p", .type = "cptr " + record, .doc = {} } },
-					  type,
-					  std::move(get),
-					  member.doc }
+				      { { .name = "__dk_p", .type = "cptr " + record, .doc = {} } },
+				      type,
+				      std::move(get),
+				      member.doc }
 				);
 
 				std::vector<std::string> set = read;
@@ -825,34 +803,28 @@ namespace c_import {
 					set.emplace_back("var __dk_bits: u64 = 0u64;");
 					set.emplace_back("if (__dk_value) { __dk_bits = 1u64; }");
 				} else if (is_signed) {
-					set.push_back(
-						std::format(
-							"let __dk_bits: u64 = ((__dk_value as i64) as u64) & {}u64;", mask
-						)
-					);
+					set.push_back(std::format(
+						"let __dk_bits: u64 = ((__dk_value as i64) as u64) & {}u64;", mask
+					));
 				} else {
 					set.push_back(
 						std::format("let __dk_bits: u64 = (__dk_value as u64) & {}u64;", mask)
 					);
 				}
-				set.push_back(
-					std::format(
-						"__dk_raw = (__dk_raw & {}u64) | (__dk_bits << {}u64);", clear, shift
-					)
-				);
+				set.push_back(std::format(
+					"__dk_raw = (__dk_raw & {}u64) | (__dk_bits << {}u64);", clear, shift
+				));
 				for (std::uint64_t k = 0; k < count; ++k)
-					set.push_back(
-						std::format(
-							"__dk_b[{}] = ((__dk_raw >> {}u64) & 255u64) as u8;", first + k, k * 8
-						)
-					);
+					set.push_back(std::format(
+						"__dk_b[{}] = ((__dk_raw >> {}u64) & 255u64) as u8;", first + k, k * 8
+					));
 				out.functions.push_back(
 					{ setter,
-					  { { .name = "__dk_p", .type = "cptr mut " + record, .doc = {} },
-					    { .name = "__dk_value", .type = type, .doc = {} } },
-					  "()",
-					  std::move(set),
-					  member.doc }
+				      { { .name = "__dk_p", .type = "cptr mut " + record, .doc = {} },
+				        { .name = "__dk_value", .type = type, .doc = {} } },
+				      "()",
+				      std::move(set),
+				      member.doc }
 				);
 				return true;
 			}
@@ -872,10 +844,10 @@ namespace c_import {
 						continue;
 					}
 					DkFundecl decl{ .name        = usableName(function.name),
-					                .params      = {},
-					                .return_type = std::nullopt,
-					                .symbol_name = std::nullopt,
-					                .doc         = function.doc };
+						            .params      = {},
+						            .return_type = std::nullopt,
+						            .symbol_name = std::nullopt,
+						            .doc         = function.doc };
 					if (decl.name != function.name) decl.symbol_name = function.name;
 					std::string failure;
 					if (!std::holds_alternative<CVoid>(function.return_type->kind)) {
@@ -894,7 +866,7 @@ namespace c_import {
 							break;
 						}
 						std::string name
-						    = param.name.empty() ? std::format("arg{}", k) : localName(param.name);
+							= param.name.empty() ? std::format("arg{}", k) : localName(param.name);
 						while (!param_names.insert(name).second) name += '_';
 						decl.params.push_back({ std::move(name), std::move(*type), {} });
 					}

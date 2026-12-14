@@ -35,10 +35,8 @@ protected:
 	void fail(std::string_view err, bool critical = true) override {
 		concurrent::runOrTimeout(WorkerManager::get().testPrivateAccessReloadState, [&] {
 			message(
-				base::strConcat(
-					"WorkerManager reload state timed out during fail(). "
-					"Terminating."
-				)
+				base::strConcat("WorkerManager reload state timed out during fail(). "
+			                    "Terminating.")
 			);
 		});
 		tester::TestSuite::fail(err, critical);
@@ -78,13 +76,13 @@ private:
 		// has been called at least once per worker.
 		concurrent::runOrTimeout(
 			[&](const std::stop_token& st) {
-				while (
-					!st.stop_requested()
-			        && (task_finished_counter.load(std::memory_order_relaxed) < getWorkerCount())) {
+				while (!st.stop_requested()
+			           && (task_finished_counter.load(std::memory_order_relaxed) < getWorkerCount())
+			    ) {
 					std::cerr << "Waiting... Finished tasks: "
-				              << task_finished_counter.load(std::memory_order_relaxed)
-				              << ", No task callbacks: "
-				              << no_task_counter.load(std::memory_order_relaxed) << "\n";
+							  << task_finished_counter.load(std::memory_order_relaxed)
+							  << ", No task callbacks: "
+							  << no_task_counter.load(std::memory_order_relaxed) << "\n";
 					std::this_thread::sleep_for(std::chrono::milliseconds(10));
 				}
 			},
@@ -195,21 +193,21 @@ private:
 				while (!st.stop_requested()
 			           && total_completed_tasks.load(std::memory_order_relaxed) < TASK_COUNT) {
 					std::cerr << "Completed(inner) "
-				              << total_completed_tasks.load(std::memory_order_relaxed) << " / "
-				              << TASK_COUNT << " tasks.\n";
+							  << total_completed_tasks.load(std::memory_order_relaxed) << " / "
+							  << TASK_COUNT << " tasks.\n";
 					std::this_thread::sleep_for(std::chrono::milliseconds(100));
 				}
 			},
 			[&] {
 				std::cerr << "Leaving out of testing...\n";
 				std::cerr << "Completed " << total_completed_tasks.load(std::memory_order_relaxed)
-			              << " / " << TASK_COUNT << " tasks.\n";
+						  << " / " << TASK_COUNT << " tasks.\n";
 
 				// Print worker task counts
 				for (const auto& worker: worker_manager.getAllWorkers()) {
 					u64 count = worker_task_counts.getCopy(worker);
 					std::cerr << "Worker " << usize(worker.get()) << " completed " << count
-				              << " tasks.\n";
+							  << " tasks.\n";
 				}
 				fail("Timeout.");
 			},
@@ -218,7 +216,7 @@ private:
 
 		std::scoped_lock lock(task_mutex);
 		std::cerr << "Completed(outer) " << total_completed_tasks.load(std::memory_order_relaxed)
-		          << " / " << TASK_COUNT << " tasks.\n";
+				  << " / " << TASK_COUNT << " tasks.\n";
 
 		// Print worker task counts
 		for (const auto& worker: worker_manager.getAllWorkers()) {

@@ -4,6 +4,8 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+//! Global options from cli.
+
 use clap::ArgMatches;
 
 use crate::driver::cli_ext::ArgMatchesExt;
@@ -83,6 +85,11 @@ pub enum Color {
 }
 
 impl Color {
+    /// Parse this [`Color`] from a CLI value.
+    ///
+    /// # Panic
+    ///
+    /// Panics if `s` is an invalid colour.
     pub fn from_cli(s: &str) -> Self {
         match s.to_lowercase().as_str() {
             "always" => Self::Always,

@@ -54,11 +54,9 @@ namespace compiler::repl {
 				auto call_expr = base::makeBox<helios::code::CallExpr>(
 					ctx, helios::code::generatedOrigin(), std::move(callee), std::move(args)
 				);
-				code_block->statements.emplace_back(
-					base::makeBox<helios::code::ExprStmt>(
-						helios::code::generatedOrigin(), std::move(call_expr)
-					)
-				);
+				code_block->statements.emplace_back(base::makeBox<helios::code::ExprStmt>(
+					helios::code::generatedOrigin(), std::move(call_expr)
+				));
 			}
 
 			// Return i64 zero to satisfy the VM/LLVM main contract used by the toolchain.
@@ -68,11 +66,9 @@ namespace compiler::repl {
 			auto return_expr = base::makeBox<helios::code::LiteralNumericExpr>(
 				ctx, helios::code::generatedOrigin(), zero_value.value()
 			);
-			code_block->statements.emplace_back(
-				base::makeBox<helios::code::ReturnStmt>(
-					helios::code::generatedOrigin(), std::move(return_expr)
-				)
-			);
+			code_block->statements.emplace_back(base::makeBox<helios::code::ReturnStmt>(
+				helios::code::generatedOrigin(), std::move(return_expr)
+			));
 
 			CORE_DEV_LOG(REPL, "Script main wrapper built successfully\n");
 			return { helios::code::generatedOrigin(), &decl, code_block };

@@ -39,7 +39,7 @@ namespace {
 	 */
 	vm::code::Instruction translateInstruction(const parser::OpCode& opcode) {
 		auto instruction
-		    = vm::code::builders::makeInstructionFromArgs(opcode.opcode_name, opcode.args);
+			= vm::code::builders::makeInstructionFromArgs(opcode.opcode_name, opcode.args);
 		instruction.visit([&](auto&& i) { i.bytecode_pos = opcode.position; });
 		return instruction;
 	}
@@ -99,7 +99,7 @@ std::expected<vm::code::CodeCollection, LoaderLogger> Loader::parseFiles(
 					function.bytecode_pos = ffi_func->position;
 					function.name         = code::Identifier(ffi_func->name);
 					function.signature
-					    = makeSignature(ffi_func->parameters, ffi_func->result_types);
+						= makeSignature(ffi_func->parameters, ffi_func->result_types);
 					new_code.ffi_functions.emplace_back(function);
 				}
 
@@ -115,13 +115,9 @@ std::expected<vm::code::CodeCollection, LoaderLogger> Loader::parseFiles(
 						path = parsed_file.source_file.getFilePath().parentPath() / path;
 					if (!path.exists()) {
 						LoaderLogger log;
-						log.logSimple(
-							base::strConcat(
-								"Failed to load `ffi object` file: ",
-								path.string(),
-								": file not found."
-							)
-						);
+						log.logSimple(base::strConcat(
+							"Failed to load `ffi object` file: ", path.string(), ": file not found."
+						));
 						return std::unexpected(std::move(log));
 					}
 					new_code.object_files.emplace_back(path.string());
@@ -263,7 +259,10 @@ base::Optional<FatBytecodePosition> vm::loader::Loader::mapFileLineToCodeCollect
 
 		// Binsearch line
 		auto guess = std::ranges::lower_bound(
-			body, line, std::ranges::less{}, [&](const auto& instr) -> usize {
+			body,
+			line,
+			std::ranges::less{},
+			[&](const auto& instr) -> usize {
 				return instr.visit(get_pos)->getStartLineColumn().first;
 			}
 		);

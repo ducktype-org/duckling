@@ -232,7 +232,7 @@ pub fn try_parse_header_value(data: &[u8]) -> Option<(&str, &str)> {
     Some((header, value))
 }
 
-/// Extract a [`Response`] from a [`Easy2<Collector>`] handle.
+/// Extract a [`Response`] from an [`Easy2<Collector>`] handle.
 pub fn response_from_handler(handler: Easy2<Collector>) -> Response {
     let mut response = handler.get_ref().response().clone();
     if let Ok(status) = handler.response_code()

@@ -21,7 +21,7 @@ namespace c_import {
 		// `DEFAULT_EXTERNAL_LIB_PATHS` in duck's `unit_runner/external_libs.rs`.
 #if defined(__APPLE__)
 		constexpr auto DEFAULT_LIB_PATHS
-		    = std::to_array<std::string_view>({ "/usr/local/lib", "/opt/homebrew/lib", "/usr/lib" });
+			= std::to_array<std::string_view>({ "/usr/local/lib", "/opt/homebrew/lib", "/usr/lib" });
 #elif defined(__linux__) && defined(__x86_64__)
 		constexpr auto DEFAULT_LIB_PATHS = std::to_array<std::string_view>({
 			"/usr/local/lib",
@@ -91,19 +91,16 @@ namespace c_import {
 				}))
 				return;
 			auto inside
-			    = normal.lexically_relative(std::filesystem::absolute(root).lexically_normal());
+				= normal.lexically_relative(std::filesystem::absolute(root).lexically_normal());
 			if (!inside.empty() && *inside.begin() != "..") {
 				pushUnique(resolved.external_lib_paths, relativePath(normal, root));
 				return;
 			}
-			resolved.warnings.push_back(
-				std::format(
-					"the library directory `{}` is specific to this machine; the package only "
-					"builds "
-					"elsewhere if the library is installed in a standard location",
-					dir
-				)
-			);
+			resolved.warnings.push_back(std::format(
+				"the library directory `{}` is specific to this machine; the package only builds "
+				"elsewhere if the library is installed in a standard location",
+				dir
+			));
 			pushUnique(resolved.external_lib_paths, dir);
 		}
 
@@ -114,34 +111,27 @@ namespace c_import {
 				addLibPath(resolved, library.substr(2), root);
 			} else if (library.starts_with("-l")) {
 				if (library.starts_with("-l:"))
-					resolved.warnings.push_back(
-						std::format(
-							"`{}` names an exact file, which `external-libs` cannot express yet "
-							"(#4140); it was left out",
-							library
-						)
-					);
+					resolved.warnings.push_back(std::format(
+						"`{}` names an exact file, which `external-libs` cannot express yet "
+						"(#4140); it was left out",
+						library
+					));
 				else
 					pushUnique(resolved.external_libs, library.substr(2));
 			} else if (library.starts_with('-')) {
-				resolved.warnings.push_back(
-					std::format(
-						"the linker flag `{}` has no `external-libs` equivalent; it was left out",
-						library
-					)
-				);
+				resolved.warnings.push_back(std::format(
+					"the linker flag `{}` has no `external-libs` equivalent; it was left out",
+					library
+				));
 			} else {
 				std::filesystem::path path{ library };
 				auto                  name = libraryName(path.filename().string());
 				if (name.empty())
-					return std::unexpected(
-						std::format(
-							"`{}` is not a library; duckbind links `lib<name>.a`, `.so` or "
-							"`.dylib` "
-							"files, so wrap object files in an archive with `ar`",
-							library
-						)
-					);
+					return std::unexpected(std::format(
+						"`{}` is not a library; duckbind links `lib<name>.a`, `.so` or `.dylib` "
+						"files, so wrap object files in an archive with `ar`",
+						library
+					));
 				auto dir = path.parent_path().string();
 				addLibPath(resolved, dir.empty() ? "." : dir, root);
 				pushUnique(resolved.external_libs, name);
@@ -227,10 +217,8 @@ namespace c_import {
 			name = stem.substr(0, stem.size() - 2);
 		else if (stem.ends_with(".dylib"))
 			name = stem.substr(0, stem.size() - 6);
-		else if (
-			auto so = stem.find(".so");
-			so != std::string_view::npos && (so + 3 == stem.size() || stem[so + 3] == '.')
-		)
+		else if (auto so = stem.find(".so");
+		         so != std::string_view::npos && (so + 3 == stem.size() || stem[so + 3] == '.'))
 			name = stem.substr(0, so);
 		return std::string{ name };
 	}

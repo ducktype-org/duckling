@@ -27,7 +27,7 @@ namespace os_utils {
 	std::expected<byte*, std::string> allocatePages(usize size) {
 		int  flags = MAP_ANONYMOUS | MAP_PRIVATE;
 		auto memory
-		    = reinterpret_cast<byte*>(mmap(nullptr, size, PROT_READ | PROT_WRITE, flags, -1, 0));
+			= reinterpret_cast<byte*>(mmap(nullptr, size, PROT_READ | PROT_WRITE, flags, -1, 0));
 
 		if (memory == MAP_FAILED) return std::unexpected<std::string>("unable to allocate memory");
 

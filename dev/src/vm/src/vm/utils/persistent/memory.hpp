@@ -140,7 +140,7 @@ namespace vm::persistent {
 		using ConflictPolicy = std::function<base::Optional<usize>(usize, usize, usize)>;
 
 		inline const static ConflictPolicy DEFAULT_CONFLICT_POLICY
-		    = ConflictPolicy{ [](usize, usize, usize) -> base::Optional<usize> {
+			= ConflictPolicy{ [](usize, usize, usize) -> base::Optional<usize> {
 				  throw std::invalid_argument("no conflicts allowed");
 			  } };
 
@@ -169,7 +169,7 @@ namespace vm::persistent {
 		MemoryStateID set(MemoryStateID root, usize idx, usize val);
 
 		using diffResT
-		    = std::vector<std::tuple<usize, base::Optional<usize>, base::Optional<usize>>>;
+			= std::vector<std::tuple<usize, base::Optional<usize>, base::Optional<usize>>>;
 
 		/**
 		 * @brief Returns the active indices and their values as pairs.

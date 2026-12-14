@@ -59,7 +59,7 @@ namespace ser::internal {
 
 	template<class Ar>
 	using WriterFor
-	    = ::std::conditional_t<Writer<Ar>, Ar, Out<::std::span<::std::byte>, typename Ar::ContextType>>;
+		= ::std::conditional_t<Writer<Ar>, Ar, Out<::std::span<::std::byte>, typename Ar::ContextType>>;
 
 	/**
 	 * @brief per-level summaries
@@ -92,27 +92,27 @@ namespace ser::internal {
 	 */
 	template<class T, class Ar>
 	inline constexpr bool ANY_VISIT_WRITE_V
-	    = LVL_VISIT_WRITE_V<Access::TraitHooks, T, Ar>
+		= LVL_VISIT_WRITE_V<Access::TraitHooks, T, Ar>
 	   || LVL_VISIT_WRITE_V<Access::MemberHooks, T, Ar> || LVL_VISIT_WRITE_V<AdlHooks, T, Ar>;
 
 	template<class T, class Ar>
 	inline constexpr bool ANY_VISIT_READ_V
-	    = LVL_VISIT_READ_V<Access::TraitHooks, T, Ar>
+		= LVL_VISIT_READ_V<Access::TraitHooks, T, Ar>
 	   || LVL_VISIT_READ_V<Access::MemberHooks, T, Ar> || LVL_VISIT_READ_V<AdlHooks, T, Ar>;
 
 	template<class T, class Ar>
 	inline constexpr bool ANY_WRITE_V
-	    = LVL_WRITE_V<Access::TraitHooks, T, Ar> || LVL_WRITE_V<Access::MemberHooks, T, Ar>
+		= LVL_WRITE_V<Access::TraitHooks, T, Ar> || LVL_WRITE_V<Access::MemberHooks, T, Ar>
 	   || LVL_WRITE_V<AdlHooks, T, Ar>;
 
 	template<class T, class Ar>
 	inline constexpr bool ANY_READ_V
-	    = LVL_READ_V<Access::TraitHooks, T, Ar> || LVL_READ_V<Access::MemberHooks, T, Ar>
+		= LVL_READ_V<Access::TraitHooks, T, Ar> || LVL_READ_V<Access::MemberHooks, T, Ar>
 	   || LVL_READ_V<AdlHooks, T, Ar>;
 
 	template<class T, class Ar>
 	inline constexpr bool ANY_MAKE_V
-	    = LVL_MAKE_V<Access::TraitHooks, T, Ar> || LVL_MAKE_V<Access::MemberHooks, T, Ar>
+		= LVL_MAKE_V<Access::TraitHooks, T, Ar> || LVL_MAKE_V<Access::MemberHooks, T, Ar>
 	   || LVL_MAKE_V<AdlHooks, T, Ar>;
 
 	/**
@@ -126,7 +126,7 @@ namespace ser::internal {
 
 	template<class T, class Ar>
 	inline constexpr bool HAS_ANY_READ_HOOK_V
-	    = ANY_READ_V<T, Ar> || ANY_MAKE_V<T, Ar> || ANY_VISIT_READ_V<T, Ar>;
+		= ANY_READ_V<T, Ar> || ANY_MAKE_V<T, Ar> || ANY_VISIT_READ_V<T, Ar>;
 
 	template<class T, class Ar>
 	inline constexpr bool HAS_ANY_MAKE_HOOK_V = ANY_MAKE_V<T, Ar>;
@@ -134,7 +134,7 @@ namespace ser::internal {
 	/** @brief Every form of every level: the union of the two directions. */
 	template<class T, class Ar>
 	inline constexpr bool HAS_CUSTOM_SERIALIZER_V
-	    = HAS_ANY_WRITE_HOOK_V<T, Ar> || HAS_ANY_READ_HOOK_V<T, Ar>;
+		= HAS_ANY_WRITE_HOOK_V<T, Ar> || HAS_ANY_READ_HOOK_V<T, Ar>;
 
 	/**
 	 * @brief wrong return type
@@ -144,21 +144,21 @@ namespace ser::internal {
 	 */
 	template<class T, class Ar>
 	inline constexpr bool WRITE_WRONG_RETURN_V
-	    = (HAS_WRITE_LOOSE_V<Access::TraitHooks, T, WriterFor<Ar>>
+		= (HAS_WRITE_LOOSE_V<Access::TraitHooks, T, WriterFor<Ar>>
 	       || HAS_WRITE_LOOSE_V<Access::MemberHooks, T, WriterFor<Ar>>
 	       || HAS_WRITE_LOOSE_V<AdlHooks, T, WriterFor<Ar>>)
 	   && !ANY_WRITE_V<T, Ar>;
 
 	template<class T, class Ar>
 	inline constexpr bool READ_WRONG_RETURN_V
-	    = (HAS_READ_LOOSE_V<Access::TraitHooks, T, ReaderFor<Ar>>
+		= (HAS_READ_LOOSE_V<Access::TraitHooks, T, ReaderFor<Ar>>
 	       || HAS_READ_LOOSE_V<Access::MemberHooks, T, ReaderFor<Ar>>
 	       || HAS_READ_LOOSE_V<AdlHooks, T, ReaderFor<Ar>>)
 	   && !ANY_READ_V<T, Ar>;
 
 	template<class T, class Ar>
 	inline constexpr bool MAKE_WRONG_RETURN_V
-	    = (HAS_MAKE_LOOSE_V<Access::TraitHooks, T, ReaderFor<Ar>>
+		= (HAS_MAKE_LOOSE_V<Access::TraitHooks, T, ReaderFor<Ar>>
 	       || HAS_MAKE_LOOSE_V<Access::MemberHooks, T, ReaderFor<Ar>>
 	       || HAS_MAKE_LOOSE_V<AdlHooks, T, ReaderFor<Ar>>)
 	   && !ANY_MAKE_V<T, Ar>;
@@ -168,7 +168,7 @@ namespace ser::internal {
 	 */
 	template<class T, class Ar>
 	inline constexpr bool VISIT_WRONG_RETURN_V
-	    = (HAS_VISIT_LOOSE_V<Access::TraitHooks, T, ReaderFor<Ar>>
+		= (HAS_VISIT_LOOSE_V<Access::TraitHooks, T, ReaderFor<Ar>>
 	       || HAS_VISIT_LOOSE_V<Access::TraitHooks, const T, WriterFor<Ar>>
 	       || HAS_VISIT_LOOSE_V<Access::MemberHooks, T, ReaderFor<Ar>>
 	       || HAS_VISIT_LOOSE_V<Access::MemberHooks, const T, WriterFor<Ar>>
@@ -186,36 +186,32 @@ namespace ser::internal {
 	 */
 	template<class T, class Ar>
 	inline constexpr bool NONGENERIC_WRITE_HOOK_V
-	    = (Access::NAMES_TRAIT_WRITE_V<T> && !LVL_WRITE_V<Access::TraitHooks, T, Ar>)
+		= (Access::NAMES_TRAIT_WRITE_V<T> && !LVL_WRITE_V<Access::TraitHooks, T, Ar>)
 	   || (Access::NAMES_MEMBER_WRITE_V<T> && !LVL_WRITE_V<Access::MemberHooks, T, Ar>);
 
 	template<class T, class Ar>
 	inline constexpr bool NONGENERIC_READ_HOOK_V
-	    = (Access::NAMES_TRAIT_READ_V<T> && !LVL_READ_V<Access::TraitHooks, T, Ar>)
+		= (Access::NAMES_TRAIT_READ_V<T> && !LVL_READ_V<Access::TraitHooks, T, Ar>)
 	   || (Access::NAMES_MEMBER_READ_V<T> && !LVL_READ_V<Access::MemberHooks, T, Ar>);
 
 	template<class T, class Ar>
 	inline constexpr bool NONGENERIC_MAKE_HOOK_V
-	    = (Access::NAMES_TRAIT_MAKE_V<T> && !LVL_MAKE_V<Access::TraitHooks, T, Ar>)
+		= (Access::NAMES_TRAIT_MAKE_V<T> && !LVL_MAKE_V<Access::TraitHooks, T, Ar>)
 	   || (Access::NAMES_MEMBER_MAKE_V<T> && !LVL_MAKE_V<Access::MemberHooks, T, Ar>);
 
 	template<class T, class Ar>
 	inline constexpr bool NONGENERIC_VISIT_HOOK_V
-	    = (Access::NAMES_TRAIT_VISIT_V<T>
-	       && !(
-			   LVL_VISIT_WRITE_V<Access::TraitHooks, T, Ar>
-	           || LVL_VISIT_READ_V<Access::TraitHooks, T, Ar>
-		   ) )
+		= (Access::NAMES_TRAIT_VISIT_V<T>
+	       && !(LVL_VISIT_WRITE_V<Access::TraitHooks, T, Ar> || LVL_VISIT_READ_V<Access::TraitHooks, T, Ar>)
+	      )
 	   || (Access::NAMES_MEMBER_VISIT_V<T>
-	       && !(
-			   LVL_VISIT_WRITE_V<Access::MemberHooks, T, Ar>
-	           || LVL_VISIT_READ_V<Access::MemberHooks, T, Ar>
-		   ) );
+	       && !(LVL_VISIT_WRITE_V<Access::MemberHooks, T, Ar> || LVL_VISIT_READ_V<Access::MemberHooks, T, Ar>)
+	   );
 
 	/** @brief a hook that is not static */
 	template<class T, class Ar>
 	inline constexpr bool NONSTATIC_VISIT_HOOK_V
-	    = Access::CALLS_MEMBER_VISIT_V<T, ReaderFor<Ar>>
+		= Access::CALLS_MEMBER_VISIT_V<T, ReaderFor<Ar>>
 	   && !(LVL_VISIT_READ_V<Access::MemberHooks, T, Ar>
 	        || LVL_VISIT_WRITE_V<Access::MemberHooks, T, Ar>);
 
@@ -225,11 +221,11 @@ namespace ser::internal {
 
 	template<class T, class Ar>
 	inline constexpr bool NONSTATIC_READ_HOOK_V
-	    = Access::CALLS_MEMBER_READ_V<T, ReaderFor<Ar>> && !LVL_READ_V<Access::MemberHooks, T, Ar>;
+		= Access::CALLS_MEMBER_READ_V<T, ReaderFor<Ar>> && !LVL_READ_V<Access::MemberHooks, T, Ar>;
 
 	template<class T, class Ar>
 	inline constexpr bool NONSTATIC_MAKE_HOOK_V
-	    = Access::CALLS_MEMBER_MAKE_V<T, ReaderFor<Ar>> && !LVL_MAKE_V<Access::MemberHooks, T, Ar>;
+		= Access::CALLS_MEMBER_MAKE_V<T, ReaderFor<Ar>> && !LVL_MAKE_V<Access::MemberHooks, T, Ar>;
 
 	/**
 	 * @brief Any of the four. Dispatch uses it to stay quiet: once checkHooks has said "the
@@ -238,7 +234,7 @@ namespace ser::internal {
 	 */
 	template<class T, class Ar>
 	inline constexpr bool NONGENERIC_ANY_HOOK_V
-	    = NONGENERIC_VISIT_HOOK_V<T, Ar> || NONGENERIC_WRITE_HOOK_V<T, Ar>
+		= NONGENERIC_VISIT_HOOK_V<T, Ar> || NONGENERIC_WRITE_HOOK_V<T, Ar>
 	   || NONGENERIC_READ_HOOK_V<T, Ar> || NONGENERIC_MAKE_HOOK_V<T, Ar>
 	   || NONSTATIC_VISIT_HOOK_V<T, Ar> || NONSTATIC_WRITE_HOOK_V<T, Ar>
 	   || NONSTATIC_READ_HOOK_V<T, Ar> || NONSTATIC_MAKE_HOOK_V<T, Ar>;

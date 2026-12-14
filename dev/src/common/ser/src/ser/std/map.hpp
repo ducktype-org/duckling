@@ -203,17 +203,17 @@ namespace ser {
 
 	template<class K, class V, class C, class Al>
 	struct Serializer<::std::map<K, V, C, Al>>:
-	      internal::MapAdapter<::std::map<K, V, C, Al>, K, V> {};
+		  internal::MapAdapter<::std::map<K, V, C, Al>, K, V> {};
 
 	template<class K, class V, class H, class E, class Al>
 	struct Serializer<::std::unordered_map<K, V, H, E, Al>>:
-	      internal::MapAdapter<::std::unordered_map<K, V, H, E, Al>, K, V> {};
+		  internal::MapAdapter<::std::unordered_map<K, V, H, E, Al>, K, V> {};
 
 	template<class K, class C, class Al>
 	struct Serializer<::std::set<K, C, Al>>: internal::SetAdapter<::std::set<K, C, Al>, K> {};
 
 	template<class K, class H, class E, class Al>
 	struct Serializer<::std::unordered_set<K, H, E, Al>>:
-	      internal::SetAdapter<::std::unordered_set<K, H, E, Al>, K> {};
+		  internal::SetAdapter<::std::unordered_set<K, H, E, Al>, K> {};
 
 }  // namespace ser

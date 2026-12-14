@@ -170,7 +170,7 @@ namespace js {
 		CORE_ASSERT(
 			array.is_array(),
 			std::string("extractListOfStringsFromJsonArray: got `") + array.type_name()
-		        + "`, expected an array"
+				+ "`, expected an array"
 		);
 		std::vector<std::string> result{};
 		result.reserve(array.size());

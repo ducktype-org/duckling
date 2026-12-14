@@ -361,8 +361,8 @@ private:
             }
         })");
 		auto result    = RawPackageCompilationTask::fromJson(
-			task_json, diagnostics::makeGlobalLoggerReporter()
-		);
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
 
 		ASSERT_HAS_VALUE(result);
 		ASSERT_TRUE(logger().good());
@@ -388,8 +388,8 @@ private:
             "dvm_linking_options": { "shared_libraries": [ "libm.so.6" ] }
         })");
 		auto result    = RawPackageCompilationTask::fromJson(
-			task_json, diagnostics::makeGlobalLoggerReporter()
-		);
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
 
 		ASSERT_HAS_VALUE(result);
 		ASSERT_TRUE(logger().good());
@@ -411,8 +411,8 @@ private:
             "dvm_linking_options": { "shared_libraries": [ 123 ] }
         })");
 		auto result    = RawPackageCompilationTask::fromJson(
-			task_json, diagnostics::makeGlobalLoggerReporter()
-		);
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
 
 		ASSERT_NO_VALUE(result);
 		ASSERT_TRUE(logger().hasErrors());
@@ -462,8 +462,8 @@ private:
             "linking_options": { "linker": 123 }
         })");
 		auto result    = RawPackageCompilationTask::fromJson(
-			task_json, diagnostics::makeGlobalLoggerReporter()
-		);
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
 
 		ASSERT_NO_VALUE(result);
 		ASSERT_TRUE(logger().hasErrors());
@@ -483,8 +483,8 @@ private:
             }
         })");
 		auto result    = RawPackageCompilationTask::fromJson(
-			task_json, diagnostics::makeGlobalLoggerReporter()
-		);
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
 
 		ASSERT_HAS_VALUE(result);
 		ASSERT_TRUE(logger().good());
@@ -507,8 +507,8 @@ private:
             "archive_options": { "archiver": 123 }
         })");
 		auto result    = RawPackageCompilationTask::fromJson(
-			task_json, diagnostics::makeGlobalLoggerReporter()
-		);
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
 
 		ASSERT_NO_VALUE(result);
 		ASSERT_TRUE(logger().hasErrors());
@@ -522,8 +522,8 @@ private:
             "strategy": "dvm_exe"
         })");
 		auto result    = RawPackageCompilationTask::fromJson(
-			task_json, diagnostics::makeGlobalLoggerReporter()
-		);
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
 
 		ASSERT_NO_VALUE(result);
 		ASSERT_TRUE(logger().hasErrors());
@@ -534,8 +534,8 @@ private:
 
 		auto task_json = nlohmann::json::parse(R"({ "package": "app", "strategy": "wasm" })");
 		auto result    = RawPackageCompilationTask::fromJson(
-			task_json, diagnostics::makeGlobalLoggerReporter()
-		);
+            task_json, diagnostics::makeGlobalLoggerReporter()
+        );
 
 		ASSERT_NO_VALUE(result);
 		ASSERT_TRUE(logger().hasErrors());

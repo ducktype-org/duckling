@@ -25,9 +25,9 @@ namespace compiler::helios {
 	class DefaultArgumentUsesParameterError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "type_check",
-			         .name          = "default_argument_uses_parameter" };
+				     .type          = "error",
+				     .family        = "type_check",
+				     .name          = "default_argument_uses_parameter" };
 		}
 
 	public:

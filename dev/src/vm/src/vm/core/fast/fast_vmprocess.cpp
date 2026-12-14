@@ -18,8 +18,7 @@ namespace vm::fast {
 		vm_threads.add(*this, compiler.getProgramBase(), &functions);
 	}
 
-	Ref<IVMValue> FastVMProcess::createVMValue(
-		[[maybe_unused]] code::valid_type::ValidTypeID type_id
+	Ref<IVMValue> FastVMProcess::createVMValue([[maybe_unused]] code::valid_type::ValidTypeID type_id
 	) {
 		// @TODO: #2102 Implement this pure virtual method.
 		throw vm::VMNotImplemented("Method `createVMValue` is not implemented.");
@@ -73,9 +72,8 @@ namespace vm::fast {
 		}
 	}
 
-	std::expected<void, api::ApiError> FastVMProcess::validateRunArguments(
-		const std::string&, const RunArguments&
-	) const {
+	std::expected<void, api::ApiError> FastVMProcess::
+		validateRunArguments(const std::string&, const RunArguments&) const {
 		return {};
 	}
 
@@ -89,9 +87,8 @@ namespace vm::fast {
 
 		if (!response) {
 			// thread.setThreadCtx("");
-			return std::unexpected(
-				api::ApiError{ api::RunError{ "Failed to spawn thread for function: " + func_name } }
-			);
+			return std::unexpected(api::ApiError{
+				api::RunError{ "Failed to spawn thread for function: " + func_name } });
 		}
 		return api::Response(thread.getThreadID());
 	}
@@ -104,9 +101,8 @@ namespace vm::fast {
 		FastVMThread& thread = getMainVMThread();
 		// thread.setThreadCtx(func_name);
 		if (!thread.runNoSpawn(func_name, run_arguments)) {
-			return std::unexpected(
-				api::ApiError{ api::RunError{ "Main thread is already executing: " + func_name } }
-			);
+			return std::unexpected(api::ApiError{
+				api::RunError{ "Main thread is already executing: " + func_name } });
 		}
 		// thread.setThreadCtx("");
 
@@ -116,12 +112,10 @@ namespace vm::fast {
 			variant_case(process_state::Panicked, panicked) {
 				return std::unexpected(api::StateError{ panicked.err });
 			}
-			variant_default return std::unexpected(
-				api::StateError(
-					v_matches(state, process_state::NotStarted) ? "Execution did not start"
-					                                            : "Execution did not complete"
-				)
-			);
+			variant_default return std::unexpected(api::StateError(
+				v_matches(state, process_state::NotStarted) ? "Execution did not start"
+															: "Execution did not complete"
+			));
 		}
 		CORE_UNREACHABLE();
 	}
@@ -228,8 +222,7 @@ namespace vm::fast {
 		[[maybe_unused]] api::ThreadID thread_id
 	) {
 		// @TODO: #2102 Implement this pure virtual method.
-		throw vm::VMNotImplemented(
-			"Method `waitForBreakpointAndReportPosition` is not implemented."
+		throw vm::VMNotImplemented("Method `waitForBreakpointAndReportPosition` is not implemented."
 		);
 	}
 

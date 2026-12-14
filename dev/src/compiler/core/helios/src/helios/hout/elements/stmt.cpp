@@ -42,7 +42,7 @@ namespace compiler::helios::code {
 			else if (const auto* kind = std::get_if<KindTarget>(&selector)) {
 				auto keyword = std::string(base::enumToStr(kind->kind));
 				keyword.front()
-				    = static_cast<char>(std::tolower(static_cast<unsigned char>(keyword.front())));
+					= static_cast<char>(std::tolower(static_cast<unsigned char>(keyword.front())));
 				out << " " << keyword;
 			}
 		}

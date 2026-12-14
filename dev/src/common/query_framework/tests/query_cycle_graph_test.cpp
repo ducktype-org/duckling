@@ -92,8 +92,8 @@ DECLARE_QUERY(
 	query::U64Key,
 	u64,
 	({ .used_hashes       = query::UsedHashes::StableHash,
-	   .preserve_in_graph = true,
-	   .uses_qresult      = false })
+       .preserve_in_graph = true,
+       .uses_qresult      = false })
 );
 
 // A -> In(k), A -> B, B -> In(k + TWO_CYCLE_B_INPUT), B -> A
@@ -266,12 +266,10 @@ private:
 	 * collapseCycle() can be called on it directly.
 	 */
 	static QueryGraph twoCycleGraph(NodeID a, NodeID b, NodeID in) {
-		auto graph = QueryGraph::fromReducedGraphData(
-			{
-				.nodes     = { a, b, in },
-				.adjacency = { { 1, 2 }, { 0, 2 }, {} },
-			}
-		);
+		auto graph = QueryGraph::fromReducedGraphData({
+			.nodes     = { a, b, in },
+			.adjacency = { { 1, 2 }, { 0, 2 }, {} },
+		});
 		return std::move(graph).value();
 	}
 
@@ -314,12 +312,10 @@ private:
 		);
 
 		// Only A -> In and B -> A: there is no cycle at all.
-		auto acyclic = QueryGraph::fromReducedGraphData(
-			{
-				.nodes     = { a, b, in },
-				.adjacency = { { 2 }, { 0 }, {} },
-			}
-		);
+		auto acyclic = QueryGraph::fromReducedGraphData({
+			.nodes     = { a, b, in },
+			.adjacency = { { 2 }, { 0 }, {} },
+		});
 		assertThrows<base::Panic>(
 			[&]() { acyclic.value().collapseCycle(std::vector<NodeID>{ a, b }); },
 			"Nodes that do not form a cycle were collapsed."
@@ -338,7 +334,7 @@ private:
 
 		for (const u64 input_key: { KEY, KEY + TWO_CYCLE_B_INPUT }) {
 			const auto dependents
-			    = graph.getDependentNodes({ input(input_key) }).dependents_recursive;
+				= graph.getDependentNodes({ input(input_key) }).dependents_recursive;
 			ASSERT_TRUE(contains(dependents, node<TwoCycleA>(KEY)));
 			ASSERT_TRUE(contains(dependents, node<TwoCycleB>(KEY)));
 			ASSERT_TRUE(contains(dependents, node<CycleParent>(KEY)));
@@ -346,7 +342,7 @@ private:
 		}
 
 		const auto dependents
-		    = graph.getDependentNodes({ input(KEY + THREE_CYCLE_2_INPUT) }).dependents_recursive;
+			= graph.getDependentNodes({ input(KEY + THREE_CYCLE_2_INPUT) }).dependents_recursive;
 		ASSERT_TRUE(contains(dependents, node<ThreeCycle1>(KEY)));
 		ASSERT_TRUE(contains(dependents, node<ThreeCycle2>(KEY)));
 		ASSERT_TRUE(contains(dependents, node<ThreeCycle3>(KEY)));

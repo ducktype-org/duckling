@@ -50,6 +50,7 @@ namespace pst {
 		[[nodiscard]]
 		DeclKind isDeclaration() const final;
 
-		[[nodiscard]] base::Optional<AccessLocked<IdentifierWrapper>> getDeclSymbolIdentifier() const final;
+		[[nodiscard]] base::Optional<AccessLocked<IdentifierWrapper>> getDeclSymbolIdentifier(
+		) const final;
 	};
 }

@@ -125,7 +125,7 @@ namespace compiler::backend_vm::internal {
 		const vm::code::TypeOfData& getOrInsertPointerType(
 			base::StrID                         pointee_name,
 			tsl::PointerTypeLayout::PointerKind kind
-		    = tsl::PointerTypeLayout::PointerKind::SinglePointer
+			= tsl::PointerTypeLayout::PointerKind::SinglePointer
 		);
 
 		/**
@@ -215,7 +215,8 @@ namespace compiler::backend_vm::internal {
 		/**
 		 * @brief Capture current counts of lowered entities.
 		 */
-		[[nodiscard]] compiler::backend_vm::LoweredEntitiesSnapshot captureLoweredEntitiesSnapshot() const;
+		[[nodiscard]] compiler::backend_vm::LoweredEntitiesSnapshot captureLoweredEntitiesSnapshot(
+		) const;
 
 		/**
 		 * @brief Collect newly lowered types/functions/extra functions since a snapshot.

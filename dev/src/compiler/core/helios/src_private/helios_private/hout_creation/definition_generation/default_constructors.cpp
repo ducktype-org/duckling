@@ -40,13 +40,13 @@ namespace compiler::helios::defgen {
 			// Construct the constructor's type.
 			// @TODO: #1328 Properly handle value categories in class constructors.
 			const std::vector<tsh::InterfaceElement> fields
-			    = class_interface->getFieldsView() | to<std::vector>();
+				= class_interface->getFieldsView() | to<std::vector>();
 
 			// Prepare the ctor symbol and declaration.
 			const SymID ctor_symbol = ctx.query<QueryGeneratedSymbol>({
 				.name = name(class_symbol),
 				.generated_symbol_data
-			    = Constructor{ .type = class_type, .kind = Constructor::Kind::Default },
+				= Constructor{ .type = class_type, .kind = Constructor::Kind::Default },
 			});
 
 
@@ -61,12 +61,12 @@ namespace compiler::helios::defgen {
 			field_values.reserve(fields.size());
 
 			for (const auto& field: fields) {
-				const auto field_pst_data      = maybeSymbolPst(field.getSymbol())
-				                                     .value()
-				                                     .unlock(ctx)
-				                                     .dynamicCast<pst::Field>()
-				                                     .value();
-				auto       field_init_expr_opt = field_pst_data->getInit();
+				const auto field_pst_data = maybeSymbolPst(field.getSymbol())
+				                                .value()
+				                                .unlock(ctx)
+				                                .dynamicCast<pst::Field>()
+				                                .value();
+				auto field_init_expr_opt = field_pst_data->getInit();
 
 				match_optional(field_init_expr_opt) {
 					opt_some(field_init) {
@@ -74,7 +74,7 @@ namespace compiler::helios::defgen {
 						// initializer may be owned by a query cache, in which case it is cloned.
 						const auto field_type = field.getType(ctx);
 						auto       field_init_hout
-						    = getHoutOfExprWithExpectedType(
+							= getHoutOfExprWithExpectedType(
 								  ctx, field_init.unlock(ctx)->getExpr(), field_type
 							)
 						          .valueOrThrow();
@@ -83,7 +83,7 @@ namespace compiler::helios::defgen {
 						);
 						field_values.emplace_back(
 							field_init_hout.isBox() ? std::move(field_init_hout.getBox())
-							                        : field_init_hout->clone()
+													: field_init_hout->clone()
 						);
 					}
 					opt_none {
@@ -129,13 +129,13 @@ namespace compiler::helios::defgen {
 			auto tuple_interface = tuple_type.getInterface(ctx);
 
 			const std::vector<tsh::InterfaceElement> fields
-			    = tuple_interface->getFieldsView() | std::ranges::to<std::vector>();
+				= tuple_interface->getFieldsView() | std::ranges::to<std::vector>();
 
 			// Prepare the ctor symbol and declaration.
 			const SymID ctor_symbol = ctx.query<QueryGeneratedSymbol>({
 				.name = base::StrID("__init_tuple"),
 				.generated_symbol_data
-			    = Constructor{ .type = tuple_type, .kind = Constructor::Kind::Default },
+				= Constructor{ .type = tuple_type, .kind = Constructor::Kind::Default },
 			});
 
 
@@ -186,7 +186,7 @@ namespace compiler::helios::defgen {
 			const SymID ctor_symbol = ctx.query<QueryGeneratedSymbol>({
 				.name = base::StrID("__init_array"),
 				.generated_symbol_data
-			    = Constructor{ .type = array_type, .kind = Constructor::Kind::Default },
+				= Constructor{ .type = array_type, .kind = Constructor::Kind::Default },
 			});
 
 			const auto& ctor_decl = ctx.query<QueryDeclOfFun>(ctor_symbol)->valueOrThrow();
@@ -245,7 +245,7 @@ namespace compiler::helios::defgen {
 			case tsh::Kind::StaticArray: {
 				auto array_type = type.as<tsh::StaticArrayAbstractType>();
 				auto ctor
-				    = ctx.query<QueryDefaultStaticArrayConstructor>(array_type)->valueOrThrow();
+					= ctx.query<QueryDefaultStaticArrayConstructor>(array_type)->valueOrThrow();
 				return s.call(s.ident(ctor.declaration->original_symbol));
 			}
 			case tsh::Kind::Class: {

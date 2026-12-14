@@ -53,10 +53,10 @@ namespace compiler::helios {
 				throw base::NotYetImplemented("Naming arguments in extern() is not supported yet.");
 
 			auto expr_holder
-			    = call_arg->getArg().unlock(ctx).dynamicCast<pst::ExprHolder>().value();
+				= call_arg->getArg().unlock(ctx).dynamicCast<pst::ExprHolder>().value();
 
 			auto str_lit_opt
-			    = expr_holder->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprStrValue>();
+				= expr_holder->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprStrValue>();
 
 			match_optional(str_lit_opt) {
 				opt_none {
@@ -173,7 +173,7 @@ namespace compiler::helios {
 			query::Context& ctx, SymID sym, pst::Access<pst::CallList> extern_args
 		) {
 			std::vector<pst::AccessLocked<pst::CallArgument>> args{ extern_args->begin(),
-			                                                        extern_args->end() };
+				                                                    extern_args->end() };
 
 			if (args.empty()) {
 				ctx.log<dia::PlaceholderError>(

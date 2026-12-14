@@ -267,7 +267,7 @@ namespace lsp {
 				auto symbol = compiler::helios::ls::getSymbolOfStmt(ctx, elem);
 				if (symbol.hasFailed()) return;
 				auto qresult
-				    = ctx.query<compiler::helios::QueryTypeOfSymbol>({ symbol.valueOrPanic() });
+					= ctx.query<compiler::helios::QueryTypeOfSymbol>({ symbol.valueOrPanic() });
 				if (qresult->hasFailed()) return;
 				auto value_type = qresult->valueOrPanic().getValueType();
 				if (value_type.getType().getKind() == compiler::tsh::Kind::Meta)
@@ -413,8 +413,7 @@ namespace lsp {
 			for (const auto& arg: elem.subtypes) arg->acceptVisitor(*this);
 		}
 
-		void visitOptionalTypeConstructorExpr(
-			const code::OptionalTypeConstructorExpr& elem
+		void visitOptionalTypeConstructorExpr(const code::OptionalTypeConstructorExpr& elem
 		) override {
 			elem.value_type->acceptVisitor(*this);
 		}
@@ -504,7 +503,7 @@ namespace lsp {
 			new_local_context = precalculateTokensForNode(element);
 
 		auto& local_context
-		    = (new_local_context.has_value()) ? new_local_context.value() : token_context;
+			= (new_local_context.has_value()) ? new_local_context.value() : token_context;
 
 		for (auto sub: element->viewSubElements()) {
 			variant_match(sub) {
@@ -540,8 +539,7 @@ namespace lsp {
 		return getSemanticTokens(std::vector{ file });
 	}
 
-	std::string getSemanticTokens(
-		const std::vector<base::Ref<compiler::frontend::SourceFile>>& files
+	std::string getSemanticTokens(const std::vector<base::Ref<compiler::frontend::SourceFile>>& files
 	) {
 		std::vector<SemanticToken> tokens;
 		for (auto& file: files) {

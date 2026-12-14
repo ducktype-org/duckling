@@ -36,15 +36,15 @@ namespace global_state {
 		}
 	}
 
-	base::CRef<PackageInfo> getPackageInfo(
-		const compiler::frontend::packages::PackageAccess& package
+	base::CRef<PackageInfo> getPackageInfo(const compiler::frontend::packages::PackageAccess& package
 	) {
 		if (auto package_ref = findPackage(package.getID())) return package_ref.value();
 		CORE_PANIC("Package with ID ", package.getID(), " not found in global state!");
 		CORE_UNREACHABLE();
 	}
 
-	compiler::frontend::packages::PackageLookupAccessLocked getPackageLookup(base::StrID package_id) {
+	compiler::frontend::packages::PackageLookupAccessLocked getPackageLookup(base::StrID package_id
+	) {
 		return { package_id, findPackage(package_id).has_value() };
 	}
 

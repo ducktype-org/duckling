@@ -123,7 +123,7 @@ namespace compiler::helios {
 				const auto& layout = ctx.query<tsl::QueryValueTypeLayout>(type)->valueOrThrow();
 
 				const i64 value
-				    = (builtin.value() == BuiltinKind::SizeOf)
+					= (builtin.value() == BuiltinKind::SizeOf)
 				        ? base::safeIntConv<i64>(base::bits2bytesRoundUp(layout.getSize()).asInt())
 				        : base::safeIntConv<i64>(layout.getAlignment().asInt());
 
@@ -155,18 +155,15 @@ namespace compiler::helios {
 				if (base.getType().getKind() == tsh::Kind::StaticArray) {
 					auto static_arr = base.getType().as<tsh::StaticArrayAbstractType>();
 					auto inner_type
-					    = sinkStaticArrayDimension(ctx, static_arr.getElementType(), size);
+						= sinkStaticArrayDimension(ctx, static_arr.getElementType(), size);
 
-					return base.withType(
-						tsh::AbstractType(ctx.query<tsh::QueryStaticArrayType>(
-							{ .element_type = inner_type, .size = static_arr.getSize() }
-						))
-					);
+					return base.withType(tsh::AbstractType(ctx.query<tsh::QueryStaticArrayType>(
+						{ .element_type = inner_type, .size = static_arr.getSize() }
+					)));
 				}
-				return base.withType(
-					tsh::AbstractType(ctx.query<tsh::QueryStaticArrayType>({ .element_type = base,
-					                                                         .size = size }))
-				);
+				return base.withType(tsh::AbstractType(
+					ctx.query<tsh::QueryStaticArrayType>({ .element_type = base, .size = size })
+				));
 			}
 
 			/**
@@ -244,7 +241,7 @@ namespace compiler::helios {
 				} else if (kind(expr.symbol) == SymbolKind::Class) {
 					// Special case for type definitions.
 					result
-					    = tsh::ValueType<>::direct(ctx.query<tsh::QueryClassType>({ expr.symbol }));
+						= tsh::ValueType<>::direct(ctx.query<tsh::QueryClassType>({ expr.symbol }));
 				} else {
 					result = CouldNotShortPath{};
 				}
@@ -273,29 +270,26 @@ namespace compiler::helios {
 						using RhsT = std::decay_t<decltype(rhs)>;
 
 						// Binary operation on numeric literals.
-						if constexpr (
-							std::is_same_v<LhsT, NumericValue> && std::is_same_v<RhsT, NumericValue>
-						) {
+						if constexpr (std::is_same_v<LhsT, NumericValue>
+					                  && std::is_same_v<RhsT, NumericValue>) {
 							return std::visit(
 								[&](auto&& lhs_val) -> TreeEvalResult {
 									using LhsNumT = std::decay_t<decltype(lhs_val)>;
 
 									// @note: We assume both sides of the binary operation have the
-									// same types. If types differ, they should be casted with the
-									// cast expr beforehand.
+							        // same types. If types differ, they should be casted with the
+							        // cast expr beforehand.
 									auto maybe_rhs_val = rhs.template get<LhsNumT>();
 									if (!maybe_rhs_val.has_value()) {
-										CORE_PANIC(
-											base::strConcat(
-												"Operands on binary expression evaluated at "
-												"compile "
-												"time are of different type. This should be "
-												"prevented by casts.\nLeft side is:",
-												lhs.getTypeOfStoredValue(ctx).getType().toString(),
-												"\nRight side is: ",
-												rhs.getTypeOfStoredValue(ctx).getType().toString()
-											)
-										);
+										CORE_PANIC(base::strConcat(
+											"Operands on binary expression evaluated at "
+											"compile "
+											"time are of different type. This should be "
+											"prevented by casts.\nLeft side is:",
+											lhs.getTypeOfStoredValue(ctx).getType().toString(),
+											"\nRight side is: ",
+											rhs.getTypeOfStoredValue(ctx).getType().toString()
+										));
 									}
 
 									LhsNumT rhs_val = maybe_rhs_val.value();
@@ -423,7 +417,8 @@ namespace compiler::helios {
 								},
 								lhs.getStorage()
 							);
-						} else if constexpr (std::is_same_v<LhsT, bool> && std::is_same_v<RhsT, bool>) {
+						} else if constexpr (std::is_same_v<LhsT, bool>
+					                         && std::is_same_v<RhsT, bool>) {
 							using enum code::BuiltinBinary;
 							switch (expr.operation) {
 							case BooleanAnd:
@@ -437,10 +432,8 @@ namespace compiler::helios {
 							default:
 								return CouldNotShortPath{};
 							}
-						} else if constexpr (
-							std::is_same_v<LhsT, tsh::ValueType<>>
-					        && std::is_same_v<RhsT, tsh::ValueType<>>
-						) {
+						} else if constexpr (std::is_same_v<LhsT, tsh::ValueType<>>
+					                         && std::is_same_v<RhsT, tsh::ValueType<>>) {
 							using enum code::BuiltinBinary;
 							switch (expr.operation) {
 							case MetaEq:
@@ -485,8 +478,8 @@ namespace compiler::helios {
 											return CouldNotShortPath{};
 										else {
 											// @note: static cast is needed here. Since cpp
-											// automatically promotes small int types to i32 if any
-											// operation if performed on them.
+									        // automatically promotes small int types to i32 if any
+									        // operation if performed on them.
 											return CompileTimeValue{ NumericValue{
 												static_cast<NumT>(-num_val) } };
 										}
@@ -523,7 +516,7 @@ namespace compiler::helios {
 							case RefMut:
 								return ctv::CompileTimeValue{ val.toRef(
 									expr.operation == RefMut ? tsh::ViewAccess::ReadWrite
-									                         : tsh::ViewAccess::ReadOnly
+															 : tsh::ViewAccess::ReadOnly
 								) };
 							case Box:
 								return ctv::CompileTimeValue{ val.toBox() };
@@ -533,8 +526,8 @@ namespace compiler::helios {
 									tsh::ValueType<>::direct(ctx.query<tsh::QueryPointerType>({
 										.pointee = val,
 										.access  = expr.operation == PtrMut
-										             ? tsh::ViewAccess::ReadWrite
-										             : tsh::ViewAccess::ReadOnly,
+								                     ? tsh::ViewAccess::ReadWrite
+								                     : tsh::ViewAccess::ReadOnly,
 									}))
 								};
 							case ManyPtr:
@@ -543,8 +536,8 @@ namespace compiler::helios {
 									tsh::ValueType<>::direct(ctx.query<tsh::QueryManyPointerType>({
 										.pointee = val,
 										.access  = expr.operation == ManyPtrMut
-										             ? tsh::ViewAccess::ReadWrite
-										             : tsh::ViewAccess::ReadOnly,
+								                     ? tsh::ViewAccess::ReadWrite
+								                     : tsh::ViewAccess::ReadOnly,
 									}))
 								};
 							case CPtr:
@@ -553,8 +546,8 @@ namespace compiler::helios {
 									tsh::ValueType<>::direct(ctx.query<tsh::QueryCPointerType>({
 										.pointee = val,
 										.access  = expr.operation == CPtrMut
-										             ? tsh::ViewAccess::ReadWrite
-										             : tsh::ViewAccess::ReadOnly,
+								                     ? tsh::ViewAccess::ReadWrite
+								                     : tsh::ViewAccess::ReadOnly,
 									}))
 								};
 							case Slice:
@@ -563,8 +556,8 @@ namespace compiler::helios {
 									tsh::ValueType<>::direct(ctx.query<tsh::QuerySliceType>({
 										.pointee = val,
 										.access  = expr.operation == SliceMut
-										             ? tsh::ViewAccess::ReadWrite
-										             : tsh::ViewAccess::ReadOnly,
+								                     ? tsh::ViewAccess::ReadWrite
+								                     : tsh::ViewAccess::ReadOnly,
 									}))
 								};
 							default:
@@ -652,15 +645,16 @@ namespace compiler::helios {
 						result = query::Failed();
 						return;
 					}
-					elements.emplace_back(
-						CompileTimeValue::TypeTuple::elementFromCtv(ctv_element_result.valueOrThrow())
-					);
+					elements.emplace_back(CompileTimeValue::TypeTuple::elementFromCtv(
+						ctv_element_result.valueOrThrow()
+					));
 				}
 
 				result = CompileTimeValue{ CompileTimeValue::TypeTuple{ std::move(elements) } };
 			}
 
-			void visitVariantTypeConstructorExpr(const code::VariantTypeConstructorExpr& expr) final {
+			void visitVariantTypeConstructorExpr(const code::VariantTypeConstructorExpr& expr
+			) final {
 				std::vector<tsh::ValueType<>> subtypes;
 
 				for (auto& sub_type: expr.subtypes) {
@@ -675,9 +669,8 @@ namespace compiler::helios {
 						return;
 					}
 
-					subtypes.emplace_back(
-						sub_type_ctv.valueOrThrow().get<tsh::ValueType<>>().value()
-					);
+					subtypes.emplace_back(sub_type_ctv.valueOrThrow().get<tsh::ValueType<>>().value(
+					));
 				}
 
 				for (usize i = 0; i < subtypes.size(); i++) {
@@ -728,15 +721,14 @@ namespace compiler::helios {
 				}
 
 				result
-				    = CompileTimeValue{ tsh::ValueType<>::direct(ctx.query<tsh::QueryFunctionType>({
+					= CompileTimeValue{ tsh::ValueType<>::direct(ctx.query<tsh::QueryFunctionType>({
 						.parameter_types = std::move(parameter_types),
 						.result_type = result_ctv.valueOrThrow().get<tsh::ValueType<>>().value(),
 						.kind        = expr.kind,
 					})) };
 			}
 
-			void visitOptionalTypeConstructorExpr(
-				const code::OptionalTypeConstructorExpr& expr
+			void visitOptionalTypeConstructorExpr(const code::OptionalTypeConstructorExpr& expr
 			) final {
 				CORE_ASSERT(
 					expr.value_type->expression_type.getType().getKind() == tsh::Kind::Meta,
@@ -749,7 +741,7 @@ namespace compiler::helios {
 					return;
 				}
 				const auto value_type
-				    = value_type_ctv.valueOrThrow().get<tsh::ValueType<>>().value();
+					= value_type_ctv.valueOrThrow().get<tsh::ValueType<>>().value();
 
 				if (value_type.getType() == getOptionalNoneType(ctx).getType()) {
 					const auto position = expr.origin.getStablePosition();
@@ -790,15 +782,15 @@ namespace compiler::helios {
 					return;
 				}
 
-				const auto& target_type   = cast.target_type.getType();
-				const bool  to_numeric    = target_type.getKind() == tsh::Kind::Integral
-				                         or target_type.getKind() == tsh::Kind::Float;
-				const bool  to_char       = target_type.getKind() == tsh::Kind::Char;
-				const auto  maybe_numeric = ctv.get<NumericValue>();
-				const auto  maybe_char    = ctv.get<char>();
+				const auto& target_type = cast.target_type.getType();
+				const bool  to_numeric  = target_type.getKind() == tsh::Kind::Integral
+				                     or target_type.getKind() == tsh::Kind::Float;
+				const bool to_char       = target_type.getKind() == tsh::Kind::Char;
+				const auto maybe_numeric = ctv.get<NumericValue>();
+				const auto maybe_char    = ctv.get<char>();
 				CORE_ASSERT(
 					not((maybe_numeric or maybe_char) and (to_numeric or to_char))
-				        or cast.target_type.getRefKind() == tsh::ReferenceKind::Direct,
+						or cast.target_type.getRefKind() == tsh::ReferenceKind::Direct,
 					"A cast of a number or a char to a number or a char must give a direct value"
 				);
 
@@ -839,8 +831,8 @@ namespace compiler::helios {
 					// Creates a 0 initialized numeric by default.
 					auto numeric_result = ctv::NumericValue::createOfType(expr.type);
 					result              = ctv::CompileTimeValue(numeric_result.expect(
-						base::strConcat("Failed to create 0 of type: ", expr.type.toString())
-					));
+                        base::strConcat("Failed to create 0 of type: ", expr.type.toString())
+                    ));
 					break;
 				}
 				case tsh::Kind::Bool: {
@@ -894,13 +886,13 @@ namespace compiler::helios {
 				// Panics if the CTV cannot be lifted to a type.
 				// This is fine, because we assume that this has been checked beforehand by HOUT.
 				result
-				    = CompileTimeValue(liftCTVToTypeRecursively(ctx, ctv_to_lift.valueOrThrow()));
+					= CompileTimeValue(liftCTVToTypeRecursively(ctx, ctv_to_lift.valueOrThrow()));
 			}
 
 			void visitReusableExpr(const code::ReusableExpr& reusable) final {
 				// We use the query to cache the inner expression between reusable expressions.
 				auto inner_result
-				    = ctx.query<QueryEvaluateHOUTExpression>({ reusable.inner.ref() });
+					= ctx.query<QueryEvaluateHOUTExpression>({ reusable.inner.ref() });
 				if (inner_result.hasFailed()) {
 					result = query::Failed();
 					return;
@@ -962,10 +954,10 @@ namespace compiler::helios {
 			// Collect all function dependencies for this function. All functions needed in
 			// order to evaluate this one.
 			auto& all_dependencies
-			    = ctx.query<QueryTransitiveUsedSymbols>(function_sym_id)->valueOrThrow();
+				= ctx.query<QueryTransitiveUsedSymbols>(function_sym_id)->valueOrThrow();
 
 			auto mangled_name_function_to_call
-			    = ctx.query<mangler::QueryMangledSymbol>({ .symbol_key = function_sym_id });
+				= ctx.query<mangler::QueryMangledSymbol>({ .symbol_key = function_sym_id });
 
 			// Temporary hout unit used to lower functions to LIR. `all_dependencies` excludes the
 			// target function itself, so we lower it explicitly alongside its transitive callees.
@@ -993,7 +985,7 @@ namespace compiler::helios {
 				);
 			}
 			auto lir_unit
-			    = lir::lowerToLIRUnit(ctx, mir::lowerToMIRUnit(ctx, &hout_unit).valueOrThrow());
+				= lir::lowerToLIRUnit(ctx, mir::lowerToMIRUnit(ctx, &hout_unit).valueOrThrow());
 
 			// Note: the assumptions bellow might change,
 			// for example when we will add consts to comp time.

@@ -222,7 +222,8 @@ namespace compiler::tsh {
 		 * @return The result of comparison, dependent on the value of the pImpl pointer.
 		 */
 		[[nodiscard]]
-		auto operator<=>(const AbstractType& other) const = default;
+		auto operator<=>(const AbstractType& other) const
+			= default;
 
 		/**
 		 * @brief Get pointer to the underlying AbstractTypeImpl object.

@@ -22,7 +22,7 @@ namespace {
 			for (j = 0; j < 16; j++) {
 				if (i + j < buflen) {
 					out << std::hex << std::setw(2) << std::setfill('0')
-					    << static_cast<int>(buf[i + j]) << " ";
+						<< static_cast<int>(buf[i + j]) << " ";
 				} else {
 					out << "   ";
 				}
@@ -111,7 +111,7 @@ const byte* vm::SafeVMValue::getBytes() const { return data.data(); }
 void vm::SafeVMValue::dprint(std::ostream& out, const std::string& indent) const {
 	out << indent << "---- VMValue ----\n";
 	out << indent << "Type: " << type->getName().str() << " (Size: " << type->getSize().asInt()
-	    << " bytes)\n";
+		<< " bytes)\n";
 	out << indent << "Value:";
 
 	const auto type_name = type->getName();

@@ -357,12 +357,12 @@ namespace vm::code {
 			if (global_data.ctor_name.has_value()) {
 				maybe_newline();
 				out << lang_def::keywordToStr(lang_def::Keyword::BCGlobalConstructor).strView()
-				    << ": " << global_data.ctor_name.value().str.strView();
+					<< ": " << global_data.ctor_name.value().str.strView();
 			}
 			if (global_data.dtor_name.has_value()) {
 				maybe_newline();
 				out << lang_def::keywordToStr(lang_def::Keyword::BCGlobalDestructor).strView()
-				    << ": " << global_data.dtor_name.value().str.strView();
+					<< ": " << global_data.dtor_name.value().str.strView();
 			}
 			out << "\n}";
 		}

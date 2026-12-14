@@ -105,12 +105,12 @@ namespace c_import {
 
 			const std::string unsaved_name{ UNSAVED_FILE };
 			CXUnsavedFile     unsaved{ .Filename = unsaved_name.c_str(),
-			                           .Contents = source.c_str(),
-			                           .Length   = source.size() };
+				                       .Contents = source.c_str(),
+				                       .Length   = source.size() };
 
 			CXTranslationUnit tu = nullptr;
 			const unsigned    flags
-			    = CXTranslationUnit_SkipFunctionBodies | CXTranslationUnit_KeepGoing | extra_flags;
+				= CXTranslationUnit_SkipFunctionBodies | CXTranslationUnit_KeepGoing | extra_flags;
 			clang_parseTranslationUnit2(
 				index,
 				unsaved_name.c_str(),
@@ -235,8 +235,8 @@ namespace c_import {
 				auto found = sourceDocComment(
 					{ contents, size },
 					{ .first_line = first,
-					  .last_line  = last,
-					  .end_column = column > 0 ? column - 1 : 0 },
+				      .last_line  = last,
+				      .end_column = column > 0 ? column - 1 : 0 },
 					plain_comments
 				);
 				if (found.line == 0
@@ -277,7 +277,7 @@ namespace c_import {
 					&inclusions
 				);
 				auto is_direct
-				    = [](const Inclusion& inclusion) { return inclusion.includers.size() == 1; };
+					= [](const Inclusion& inclusion) { return inclusion.includers.size() == 1; };
 
 				for (const auto& header: headers) {
 					std::error_code ec;
@@ -354,12 +354,12 @@ namespace c_import {
 				auto name = take(clang_getCursorSpelling(cursor));
 				if (name == CHAR_PROBE) {
 					auto kind
-					    = clang_getCanonicalType(clang_getTypedefDeclUnderlyingType(cursor)).kind;
+						= clang_getCanonicalType(clang_getTypedefDeclUnderlyingType(cursor)).kind;
 					model.char_is_signed = kind == CXType_Char_S;
 					return;
 				}
 				CXType underlying
-				    = clang_getCanonicalType(clang_getTypedefDeclUnderlyingType(cursor));
+					= clang_getCanonicalType(clang_getTypedefDeclUnderlyingType(cursor));
 				if (underlying.kind == CXType_Record) {
 					auto  index  = recordIndex(clang_getTypeDeclaration(underlying));
 					auto& record = model.records[index];
@@ -411,10 +411,8 @@ namespace c_import {
 					auto kind = clang_getCursorKind(child);
 					if (kind == CXCursor_FieldDecl) {
 						fields.push_back(readField(child, index));
-					} else if (
-						(kind == CXCursor_StructDecl || kind == CXCursor_UnionDecl)
-					    && clang_Cursor_isAnonymousRecordDecl(child)
-					) {
+					} else if ((kind == CXCursor_StructDecl || kind == CXCursor_UnionDecl)
+					           && clang_Cursor_isAnonymousRecordDecl(child)) {
 						if (auto field = anonymousMember(child, type); field.has_value())
 							fields.push_back(std::move(*field));
 					}
@@ -423,10 +421,10 @@ namespace c_import {
 				auto& record  = model.records[index];
 				record.fields = std::move(fields);
 				record.size
-				    = static_cast<std::uint64_t>(std::max<long long>(clang_Type_getSizeOf(type), 0));
-				record.align = static_cast<std::uint64_t>(
-					std::max<long long>(clang_Type_getAlignOf(type), 0)
-				);
+					= static_cast<std::uint64_t>(std::max<long long>(clang_Type_getSizeOf(type), 0));
+				record.align
+					= static_cast<std::uint64_t>(std::max<long long>(clang_Type_getAlignOf(type), 0)
+				    );
 				record.location = locationOf(definition);
 				record.complete = true;
 				if (record.doc.empty()) record.doc = docOf(definition);
@@ -444,12 +442,12 @@ namespace c_import {
 				);
 				if (clang_Cursor_isBitField(cursor))
 					field.bit_width
-					    = static_cast<std::uint32_t>(clang_getFieldDeclBitWidth(cursor));
+						= static_cast<std::uint32_t>(clang_getFieldDeclBitWidth(cursor));
 				field.size
-				    = static_cast<std::uint64_t>(std::max<long long>(clang_Type_getSizeOf(type), 0));
-				field.align = static_cast<std::uint64_t>(
-					std::max<long long>(clang_Type_getAlignOf(type), 0)
-				);
+					= static_cast<std::uint64_t>(std::max<long long>(clang_Type_getSizeOf(type), 0));
+				field.align
+					= static_cast<std::uint64_t>(std::max<long long>(clang_Type_getAlignOf(type), 0)
+				    );
 
 				// `struct { ... } field;` declares a record with no tag, named after its field here.
 				if (const auto* ref = std::get_if<CRecordRef>(&field.type->kind)) {
@@ -467,8 +465,8 @@ namespace c_import {
 				auto        index = recordIndex(cursor);
 				const auto& inner = model.records[index];
 				auto        named = std::ranges::find_if(inner.fields, [](const CField& f) {
-					return !f.name.empty();
-				});
+                    return !f.name.empty();
+                });
 				if (named == inner.fields.end()) return std::nullopt;
 				long long outer_offset = clang_Type_getOffsetOf(parent_type, named->name.c_str());
 				if (outer_offset < 0) return std::nullopt;
@@ -488,7 +486,7 @@ namespace c_import {
 			CTypeRef mapType(CXType type) {
 				CXType canonical = clang_getCanonicalType(type);
 				auto   bits      = [&] {
-					return static_cast<std::uint32_t>(clang_Type_getSizeOf(canonical) * 8);
+                    return static_cast<std::uint32_t>(clang_Type_getSizeOf(canonical) * 8);
 				};
 				switch (canonical.kind) {
 				case CXType_Void:
@@ -521,21 +519,17 @@ namespace c_import {
 					return makeType(CUnsupported{ "`long double` has no mapping (#1498)" });
 				case CXType_Pointer: {
 					CXType pointee = clang_getPointeeType(canonical);
-					return makeType(
-						CPointer{ .pointee       = mapType(pointee),
-						          .pointee_const = clang_isConstQualifiedType(pointee) != 0 }
-					);
+					return makeType(CPointer{ .pointee = mapType(pointee),
+					                          .pointee_const
+					                          = clang_isConstQualifiedType(pointee) != 0 });
 				}
 				case CXType_ConstantArray:
-					return makeType(
-						CArray{ .element = mapType(clang_getArrayElementType(canonical)),
-						        .count = static_cast<std::uint64_t>(clang_getArraySize(canonical)) }
-					);
+					return makeType(CArray{
+						.element = mapType(clang_getArrayElementType(canonical)),
+						.count   = static_cast<std::uint64_t>(clang_getArraySize(canonical)) });
 				case CXType_IncompleteArray:
-					return makeType(
-						CArray{ .element = mapType(clang_getArrayElementType(canonical)),
-						        .count   = 0 }
-					);
+					return makeType(CArray{
+						.element = mapType(clang_getArrayElementType(canonical)), .count = 0 });
 				case CXType_Record:
 					return makeType(CRecordRef{ recordIndex(clang_getTypeDeclaration(canonical)) });
 				case CXType_Enum: {
@@ -547,10 +541,8 @@ namespace c_import {
 				case CXType_FunctionNoProto:
 					return makeType(CFunctionType{});
 				default:
-					return makeType(
-						CUnsupported{ std::format(
-							"`{}` has no mapping", take(clang_getTypeSpelling(canonical))
-						) }
+					return makeType(CUnsupported{
+						std::format("`{}` has no mapping", take(clang_getTypeSpelling(canonical))) }
 					);
 				}
 			}
@@ -574,7 +566,7 @@ namespace c_import {
 				enumeration.location   = locationOf(definition);
 				enumeration.doc        = docOf(definition);
 				const bool is_unsigned
-				    = enumeration.underlying.kind == ScalarKind::UnsignedInt
+					= enumeration.underlying.kind == ScalarKind::UnsignedInt
 				   || (enumeration.underlying.kind == ScalarKind::Char && !model.char_is_signed);
 				forEachChild(definition, [&](CXCursor child) {
 					if (clang_getCursorKind(child) != CXCursor_EnumConstantDecl) return;
@@ -585,7 +577,7 @@ namespace c_import {
 						enumerator.value = clang_getEnumConstantDeclUnsignedValue(child);
 					else
 						enumerator.value
-						    = static_cast<std::int64_t>(clang_getEnumConstantDeclValue(child));
+							= static_cast<std::int64_t>(clang_getEnumConstantDeclValue(child));
 					ordinary_names.insert(enumerator.name);
 					enumeration.enumerators.push_back(std::move(enumerator));
 				});
@@ -613,10 +605,8 @@ namespace c_import {
 				const int count           = clang_Cursor_getNumArguments(cursor);
 				for (int k = 0; k < count; ++k) {
 					CXCursor argument = clang_Cursor_getArgument(cursor, static_cast<unsigned>(k));
-					function.params.push_back(
-						{ take(clang_getCursorSpelling(argument)),
-						  mapType(clang_getCursorType(argument)) }
-					);
+					function.params.push_back({ take(clang_getCursorSpelling(argument)),
+					                            mapType(clang_getCursorType(argument)) });
 				}
 				model.functions.push_back(std::move(function));
 			}
@@ -669,22 +659,22 @@ namespace c_import {
 				EvalResult result{ clang_Cursor_Evaluate(cursor) };
 				if (!result) return std::nullopt;
 				CConstant constant{ .name     = std::move(name),
-				                    .type     = *scalar,
-				                    .value    = std::int64_t{ 0 },
-				                    .location = std::move(location),
-				                    .doc      = {} };
+					                .type     = *scalar,
+					                .value    = std::int64_t{ 0 },
+					                .location = std::move(location),
+					                .doc      = {} };
 				switch (clang_EvalResult_getKind(result.get())) {
 				case CXEval_Int:
 					if (clang_EvalResult_isUnsignedInt(result.get())
 					    || scalar->kind == ScalarKind::UnsignedInt
 					    || scalar->kind == ScalarKind::Bool)
-						constant.value = static_cast<std::uint64_t>(
-							clang_EvalResult_getAsUnsigned(result.get())
-						);
+						constant.value
+							= static_cast<std::uint64_t>(clang_EvalResult_getAsUnsigned(result.get()
+						    ));
 					else
-						constant.value = static_cast<std::int64_t>(
-							clang_EvalResult_getAsLongLong(result.get())
-						);
+						constant.value
+							= static_cast<std::int64_t>(clang_EvalResult_getAsLongLong(result.get())
+						    );
 					break;
 				case CXEval_Float:
 					constant.value = clang_EvalResult_getAsDouble(result.get());
@@ -745,7 +735,7 @@ namespace c_import {
 		Index      index{ clang_createIndex(0, 0) };
 		auto       source = includeSource(options.headers);
 		auto       tu
-		    = parse(index.get(), source, options, CXTranslationUnit_DetailedPreprocessingRecord);
+			= parse(index.get(), source, options, CXTranslationUnit_DetailedPreprocessingRecord);
 		if (!tu) {
 			result.errors.emplace_back("libclang could not parse the headers");
 			return result;

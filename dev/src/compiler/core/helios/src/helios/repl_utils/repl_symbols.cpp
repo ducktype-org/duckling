@@ -211,7 +211,7 @@ namespace compiler::repl {
 		std::vector<helios::SymID> declaredConstructorSymbols(const tsh::TypeInterface& interface) {
 			return symbolsOf(
 				interface.getAnyMethodsView()
-			    | std::views::filter([](const tsh::InterfaceElement& element) {
+				| std::views::filter([](const tsh::InterfaceElement& element) {
 					  return isConstructorLike(element)
 				         and helios::maybeSymbolPst(element.getSymbol()).has_value();
 				  })
@@ -286,7 +286,7 @@ namespace compiler::repl {
 				"methods",
 				symbolsOf(
 					interface.getAnyMethodsView()
-			        | std::views::filter([](const tsh::InterfaceElement& element) {
+					| std::views::filter([](const tsh::InterfaceElement& element) {
 						  return not isConstructorLike(element);
 					  })
 				)
@@ -294,7 +294,7 @@ namespace compiler::repl {
 
 			out << "declared destructor:\n";
 			const auto destructor
-			    = interface.getSpecialElement(tsh::MemberSpecialKind::UserDestructor);
+				= interface.getSpecialElement(tsh::MemberSpecialKind::UserDestructor);
 			if (destructor.has_value())
 				out << "  - " << formatSymbolSummary(ctx, destructor.value()->getSymbol()) << "\n";
 			else
@@ -327,16 +327,14 @@ namespace compiler::repl {
 
 			for (auto symbol: symbols) {
 				auto sym_kind = helios::kind(symbol);
-				output.emplace_back(
-					ReplVisibleSymbol{
-						.symbol     = symbol,
-						.module_id  = module_id,
-						.kind       = sym_kind,
-						.kind_label = symbolKindLabel(sym_kind),
-						.name       = std::string(helios::name(symbol).strView()),
-						.details    = querySymbolDetails(ctx, symbol),
-					}
-				);
+				output.emplace_back(ReplVisibleSymbol{
+					.symbol     = symbol,
+					.module_id  = module_id,
+					.kind       = sym_kind,
+					.kind_label = symbolKindLabel(sym_kind),
+					.name       = std::string(helios::name(symbol).strView()),
+					.details    = querySymbolDetails(ctx, symbol),
+				});
 			}
 		}
 

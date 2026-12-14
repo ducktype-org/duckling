@@ -46,15 +46,15 @@ namespace {
 		auto lhs_numeric = lhs_numeric_opt.value();
 		auto rhs_numeric = rhs_numeric_opt.value();
 		auto result      = std::visit(
-			[&](auto&& lhs_num) -> bool {
-				using LhsNumT    = std::decay_t<decltype(lhs_num)>;
-				auto rhs_num_opt = rhs_numeric.template get<LhsNumT>();
-				CORE_ASSERT(
-					rhs_num_opt.has_value(),
-					"Comparison between different numeric types is not supported"
-				);
-				auto rhs_num = rhs_num_opt.value();
-				// clang-format off
+            [&](auto&& lhs_num) -> bool {
+                using LhsNumT    = std::decay_t<decltype(lhs_num)>;
+                auto rhs_num_opt = rhs_numeric.template get<LhsNumT>();
+                CORE_ASSERT(
+                    rhs_num_opt.has_value(),
+                    "Comparison between different numeric types is not supported"
+                );
+                auto rhs_num = rhs_num_opt.value();
+                // clang-format off
                 switch (operation) {
                 case OpKind::cmpEq:
                 case OpKind::fcmpEq:
@@ -81,10 +81,10 @@ namespace {
                 default:
                     CORE_PANIC("Unhandled comparison operation in compTimeEvaluateComparison");
                 }
-				// clang-format on
-			},
-			lhs_numeric.getStorage()
-		);
+                // clang-format on
+            },
+            lhs_numeric.getStorage()
+        );
 		return result;
 	}
 

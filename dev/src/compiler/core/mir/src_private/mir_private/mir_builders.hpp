@@ -115,7 +115,7 @@ namespace compiler::mir {
 		base::HashMap<helios::code::HOUTExprID, MIRLocalMutRef> reusable_expr_locals;
 		/// The locals visible by their HELIoS symbol, one frame per open lexical scope.
 		std::vector<base::HashMap<helios::SymID, MIRLocalMutRef>> local_frames
-		    = std::vector<base::HashMap<helios::SymID, MIRLocalMutRef>>(1);
+			= std::vector<base::HashMap<helios::SymID, MIRLocalMutRef>>(1);
 		tsh::FunctionAbstractType function_type;
 
 		/// Local id does not use global counter, since we want to keep the same id's

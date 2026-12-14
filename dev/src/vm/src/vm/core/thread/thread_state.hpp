@@ -89,7 +89,7 @@ namespace vm {
 		};
 
 		using ThreadState
-		    = std::variant<NotStarted, Running, Sleeping, Paused, Stopped, Completed, Panicked, Joined>;
+			= std::variant<NotStarted, Running, Sleeping, Paused, Stopped, Completed, Panicked, Joined>;
 
 		[[nodiscard]] inline bool isTerminal(const ThreadState& state) {
 			return v_matches(state, Completed, Stopped, Panicked, Joined);
@@ -103,8 +103,7 @@ namespace vm {
 		 * @brief How a finished thread ended.
 		 * @return The terminal outcome, or nothing when the thread has not finished yet.
 		 */
-		[[nodiscard]] inline base::Optional<TerminalOutcome> terminalOutcome(
-			const ThreadState& state
+		[[nodiscard]] inline base::Optional<TerminalOutcome> terminalOutcome(const ThreadState& state
 		) {
 			variant_match(state) {
 				variant_case(Completed, completed) return TerminalOutcome{ completed };
@@ -150,7 +149,7 @@ namespace vm {
 		struct Join final {};
 
 		using ThreadEvent
-		    = std::variant<Spawn, Pause, Resume, EnterSleep, WakeUp, Finish, Kill, Panic, Join>;
+			= std::variant<Spawn, Pause, Resume, EnterSleep, WakeUp, Finish, Kill, Panic, Join>;
 
 		/**
 		 * @brief The transition function of the VMThread state machine.

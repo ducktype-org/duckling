@@ -30,7 +30,7 @@ namespace {
 		std::cerr << "Dependencies:\n";
 		for (auto& i: deps)
 			std::cerr << "    > query: " << i.q_id.getData().name << ",  key: " << i.hash.val
-			          << "\n";
+					  << "\n";
 	}
 
 	int notMain(int argc, const char* const* argv) {
@@ -38,28 +38,22 @@ namespace {
 
 
 		auto clah
-		    = clah::Clah("main_code_dependency_playground")
-		          .add(
-					  clah::ParamBuilder::ofValue(clah::FileParser::make("Path"))
-						  .addShortName('p')
-						  .addShortDesc("Path to Duckling source root")
-						  .required()
-						  .build()
-				  )
-		          .add(
-					  clah::ParamBuilder::ofValue(clah::StringParser::make("Name"))
-						  .addShortName('f')
-						  .addShortDesc("Name of the global function to inspect (default: main)")
-						  .optional()
-						  .build()
-				  )
-		          .add(
-					  clah::ParamBuilder::ofValue(clah::StringParser::make("Query"))
-						  .addShortName('q')
-						  .addShortDesc("Inspected query: `code` (default) or `decl`")
-						  .optional()
-						  .build()
-				  );
+			= clah::Clah("main_code_dependency_playground")
+		          .add(clah::ParamBuilder::ofValue(clah::FileParser::make("Path"))
+		                   .addShortName('p')
+		                   .addShortDesc("Path to Duckling source root")
+		                   .required()
+		                   .build())
+		          .add(clah::ParamBuilder::ofValue(clah::StringParser::make("Name"))
+		                   .addShortName('f')
+		                   .addShortDesc("Name of the global function to inspect (default: main)")
+		                   .optional()
+		                   .build())
+		          .add(clah::ParamBuilder::ofValue(clah::StringParser::make("Query"))
+		                   .addShortName('q')
+		                   .addShortDesc("Inspected query: `code` (default) or `decl`")
+		                   .optional()
+		                   .build());
 
 		clah::ParsingResult options;
 

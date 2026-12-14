@@ -52,16 +52,13 @@ namespace compiler::linker {
 
 		if (linking_result.isBad()) {
 			if ((not query::Context::areWeInsideQuery()) and global_state::hasGlobalLogger()) {
-				global_state::getGlobalLogger()->log(
-					makeBox<dia::PlaceholderError>(
-						"Linking of the final executable failed. See the linker output above. ",
-						"The common reasons for this error may include missing main function "
-						"(temporary "
-						"feature), missing linker options related to external libraries or "
-						"duplicated "
-						"declaration not detected by the compiler."
-					)
-				);
+				global_state::getGlobalLogger()->log(makeBox<dia::PlaceholderError>(
+					"Linking of the final executable failed. See the linker output above. ",
+					"The common reasons for this error may include missing main function "
+					"(temporary "
+					"feature), missing linker options related to external libraries or duplicated "
+					"declaration not detected by the compiler."
+				));
 			} else {
 				CORE_USER_LOG(
 					"\nWARNING: linker called inside a query or the global logger is not "

@@ -203,9 +203,9 @@ Tree sampleTree() {
 	bare.notes = std::nullopt;
 
 	return Tree{ .version = 0xDE'AD'BE'EF'CA'FEull,
-	             .shape   = SQUARE,
-	             .trunk   = trunk,
-	             .forest  = { trunk, bare } };
+		         .shape   = SQUARE,
+		         .trunk   = trunk,
+		         .forest  = { trunk, bare } };
 }
 
 /**
@@ -542,7 +542,7 @@ static_assert(
 );
 static_assert(
 	ser::schemaHash<std::variant<i32, double>>()
-    != ser::schemaHash<std::variant<i32, double, bool>>()
+	!= ser::schemaHash<std::variant<i32, double, bool>>()
 );
 static_assert(
 	ser::schemaHash<std::variant<i32, double>>() != ser::schemaHash<std::tuple<i32, double>>()
@@ -551,7 +551,7 @@ static_assert(
 /** A cv-qualified alternative is the same serialized type as the alternative itself. */
 static_assert(
 	ser::schemaHash<std::variant<const i32, std::string>>()
-    == ser::schemaHash<std::variant<i32, std::string>>()
+	== ser::schemaHash<std::variant<i32, std::string>>()
 );
 
 // ═══════════════════════════════════════════════════════════════════════════════════
@@ -1117,8 +1117,7 @@ private:
 		// prove is the other half: the described fields survive and the skipped one does
 		// not come back.
 		ByteBuf described;
-		ASSERT_TRUE(
-			ser::write(described, Described{ .x = 9, .s = "nine", .skipped = 7 }).has_value()
+		ASSERT_TRUE(ser::write(described, Described{ .x = 9, .s = "nine", .skipped = 7 }).has_value()
 		);
 		const auto described_back = ser::read<Described>(view(described));
 		ASSERT_TRUE(described_back.has_value());
@@ -1422,10 +1421,10 @@ private:
 
 		u64        state = 0x9E'37'79'B9'7F'4A'7C'15ull;
 		const auto next  = [&state] {
-			state ^= state << 13;
-			state ^= state >> 7;
-			state ^= state << 17;
-			return state;
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            return state;
 		};
 
 		constexpr usize ROUNDS   = 3'000;
@@ -1508,11 +1507,11 @@ private:
 
 		// Through two types, and through an optional - the shapes the hash tells apart.
 		const Branchy nested{ .value = 5,
-		                      .twig  = Twig{ .branches = { Branchy{ .value = 6, .twig = {} } } } };
+			                  .twig  = Twig{ .branches = { Branchy{ .value = 6, .twig = {} } } } };
 		ASSERT_TRUE(SER_TEST_ROUNDTRIP(nested));
 
 		const Chain chain{ .value = 7,
-		                   .rest = std::vector<Chain>{ Chain{ .value = 8, .rest = std::nullopt } } };
+			               .rest = std::vector<Chain>{ Chain{ .value = 8, .rest = std::nullopt } } };
 		ASSERT_TRUE(SER_TEST_ROUNDTRIP(chain));
 
 		// The envelope of a recursive type, end to end: the schema check is what the
@@ -1619,8 +1618,7 @@ private:
 		ASSERT_TRUE(from_std == from_c);
 
 		ByteBuf frozen;
-		ASSERT_TRUE(
-			ser::write(frozen, FrozenWithArray{ .key = 7, .codes = { 4, 5, 6 } }).has_value()
+		ASSERT_TRUE(ser::write(frozen, FrozenWithArray{ .key = 7, .codes = { 4, 5, 6 } }).has_value()
 		);
 		const auto back = ser::readOrPanic<FrozenWithArray>(view(frozen));
 		ASSERT_EQUAL(i32{ 7 }, back->key);

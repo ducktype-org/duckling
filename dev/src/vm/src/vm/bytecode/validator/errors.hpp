@@ -34,7 +34,7 @@ namespace vm::code {
 	class StackStructureMismatchError: public ValidationError {
 	public:
 		constexpr static const std::string_view ERR_MSG
-		    = "Stack structure differs between jumps and label: ";
+			= "Stack structure differs between jumps and label: ";
 		constexpr static const std::string_view NOTE_MSG = "One of the jumps.";
 		instructions::Op_label                  label;
 		std::vector<Instruction>                jumps;  /// all jumps to the label
@@ -52,7 +52,7 @@ namespace vm::code {
 	class InvalidRetError: public ValidationError {
 	public:
 		constexpr static const std::string_view ERR_MSG
-		    = "Trying to return with invalid stack state";
+			= "Trying to return with invalid stack state";
 		instructions::Op_ret return_instr;
 
 		InvalidRetError(instructions::Op_ret return_instr):
@@ -67,7 +67,7 @@ namespace vm::code {
 	class PathWithoutEndError: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "Not all code paths end with returns in function: ";
+			= "Not all code paths end with returns in function: ";
 		const base::StrID func_name;
 
 		PathWithoutEndError(base::StrID func_name):
@@ -98,16 +98,14 @@ namespace vm::code {
 		constexpr static std::string_view ERR_MSG = "Missing function declaration for ";
 
 		MissingGlobalCtorDtorError(bool is_ctor, base::StrID func_name, base::StrID global_name):
-			  ValidationError(
-				  base::strConcat(
-					  ERR_MSG,
-					  is_ctor ? "constructor '" : "destructor '",
-					  func_name,
-					  "' of global variable '",
-					  global_name,
-					  "'"
-				  )
-			  ) {}
+			  ValidationError(base::strConcat(
+				  ERR_MSG,
+				  is_ctor ? "constructor '" : "destructor '",
+				  func_name,
+				  "' of global variable '",
+				  global_name,
+				  "'"
+			  )) {}
 	};
 
 	/**
@@ -145,16 +143,14 @@ namespace vm::code {
 		InvalidConstructorDestructorSignature(
 			bool is_ctor, base::StrID func_name, base::StrID global_name
 		):
-			  ValidationError(
-				  base::strConcat(
-					  ERR_MSG,
-					  is_ctor ? "constructor '" : "destructor '",
-					  func_name,
-					  "' of global variable '",
-					  global_name,
-					  "' (expected {} -> {})"
-				  )
-			  ) {}
+			  ValidationError(base::strConcat(
+				  ERR_MSG,
+				  is_ctor ? "constructor '" : "destructor '",
+				  func_name,
+				  "' of global variable '",
+				  global_name,
+				  "' (expected {} -> {})"
+			  )) {}
 	};
 
 #define DEFINE_DUPLICATED_ELEMENT_ERROR(NAME, ELEMENT_TYPE, ERROR)                      \
@@ -189,10 +185,10 @@ namespace vm::code {
 	class FFIUnsupportedTypeError: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "Type cannot be used in an FFI function signature (expected a primitive of size 1, "
-		      "2, 4 or 8, `cptr`, or a non-empty, non-packed data structure whose fields are "
-		      "themselves FFI-compliant, including nested structures and non-empty fixed-size "
-		      "tables): ";
+			= "Type cannot be used in an FFI function signature (expected a primitive of size 1, "
+			  "2, 4 or 8, `cptr`, or a non-empty, non-packed data structure whose fields are "
+			  "themselves FFI-compliant, including nested structures and non-empty fixed-size "
+			  "tables): ";
 
 		FFIUnsupportedTypeError(const valid_type::ValidType& type):
 			  ValidationError(base::strConcat(ERR_MSG, type.getName())) {}
@@ -201,8 +197,8 @@ namespace vm::code {
 	class FFITableByValueError: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "C has no by-value arrays, so a fixed-size table cannot be passed or returned "
-		      "directly by an FFI function (wrap it in a data structure): ";
+			= "C has no by-value arrays, so a fixed-size table cannot be passed or returned "
+			  "directly by an FFI function (wrap it in a data structure): ";
 
 		FFITableByValueError(const valid_type::ValidType& type):
 			  ValidationError(base::strConcat(ERR_MSG, type.getName())) {}
@@ -211,7 +207,7 @@ namespace vm::code {
 	class FFIMultipleResultsError: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "An FFI function can return at most one value: ";
+			= "An FFI function can return at most one value: ";
 		const code::FFIFunction function;
 
 		FFIMultipleResultsError(const code::FFIFunction& function):
@@ -226,7 +222,7 @@ namespace vm::code {
 	class FFIUnknownSymbolError: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "Symbol not found in any of the loaded `ffi object` files: ";
+			= "Symbol not found in any of the loaded `ffi object` files: ";
 		const code::FFIFunction function;
 
 		FFIUnknownSymbolError(const code::FFIFunction& function):
@@ -249,8 +245,8 @@ namespace vm::code {
 	class FFIStructLayoutMismatchError: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "The VM layout of this structure does not match the C ABI layout, so it cannot be "
-		      "used in an FFI function signature: ";
+			= "The VM layout of this structure does not match the C ABI layout, so it cannot be "
+			  "used in an FFI function signature: ";
 
 		FFIStructLayoutMismatchError(const valid_type::ValidType& type):
 			  ValidationError(base::strConcat(ERR_MSG, type.getName())) {}
@@ -259,8 +255,8 @@ namespace vm::code {
 	class FFIPackedTypeError: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "A `packed` data type cannot be used in an FFI function signature by value: libffi "
-		      "can only describe the non-packed structures: ";
+			= "A `packed` data type cannot be used in an FFI function signature by value: libffi "
+			  "can only describe the non-packed structures: ";
 
 		FFIPackedTypeError(const valid_type::ValidType& type):
 			  ValidationError(base::strConcat(ERR_MSG, type.getName())) {}
@@ -269,8 +265,8 @@ namespace vm::code {
 	class TypeSizeAssertPointerDependentError: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "`assert_size` cannot be used on a type whose size depends on the pointer width "
-		      "(the safe interpreter uses 16-byte pointers, C uses 8): ";
+			= "`assert_size` cannot be used on a type whose size depends on the pointer width "
+			  "(the safe interpreter uses 16-byte pointers, C uses 8): ";
 
 		TypeSizeAssertPointerDependentError(base::StrID type_name):
 			  ValidationError(base::strConcat(ERR_MSG, type_name)) {}
@@ -281,17 +277,15 @@ namespace vm::code {
 		constexpr static std::string_view ERR_MSG = "`assert_size` mismatch for type ";
 
 		TypeSizeAssertError(base::StrID type_name, usize expected, usize actual):
-			  ValidationError(
-				  base::strConcat(
-					  ERR_MSG,
-					  type_name,
-					  ": expected ",
-					  base::toString(expected),
-					  " bytes, computed ",
-					  base::toString(actual),
-					  " bytes."
-				  )
-			  ) {}
+			  ValidationError(base::strConcat(
+				  ERR_MSG,
+				  type_name,
+				  ": expected ",
+				  base::toString(expected),
+				  " bytes, computed ",
+				  base::toString(actual),
+				  " bytes."
+			  )) {}
 	};
 
 	/**
@@ -309,7 +303,7 @@ namespace vm::code {
 	class InvalidMainReturnType: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "It's required for the `main` function to return a single value of type `i64`";
+			= "It's required for the `main` function to return a single value of type `i64`";
 		const code::FuncSignature main_signature;
 
 		const bool type_mismatch;
@@ -567,7 +561,7 @@ namespace vm::code {
 	class GlobalCtorAndInitialValueConflictError final: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "Global variable cannot have both a constructor and an initial value: ";
+			= "Global variable cannot have both a constructor and an initial value: ";
 
 		GlobalCtorAndInitialValueConflictError(Identifier global_name):
 			  ValidationError(base::strConcat(ERR_MSG, global_name.str)),
@@ -583,8 +577,8 @@ namespace vm::code {
 	class InitialValueTypeMismatchError final: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "Initial value type does not match the declared type for global variable. Expected "
-		      "type `";
+			= "Initial value type does not match the declared type for global variable. Expected "
+			  "type `";
 
 		InitialValueTypeMismatchError(
 			Identifier         global_name,

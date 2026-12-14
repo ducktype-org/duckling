@@ -17,9 +17,9 @@ namespace dia {
 	class DuplicatedDefinitionError final: public MessageBase {
 		[[nodiscard]] Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "misc",
-			         .name          = "duplicated_definition" };
+				     .type          = "error",
+				     .family        = "misc",
+				     .name          = "duplicated_definition" };
 		}
 
 	public:

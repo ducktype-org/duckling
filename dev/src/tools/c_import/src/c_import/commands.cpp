@@ -41,7 +41,7 @@ namespace c_import {
 				std::string versions;
 				for (const auto& [package, version]: resolved.versions)
 					versions
-					    += std::format("{}{} {}", versions.empty() ? "" : ", ", package, version);
+						+= std::format("{}{} {}", versions.empty() ? "" : ", ", package, version);
 				from += std::format(" ({})", versions);
 			}
 			return {
@@ -66,7 +66,7 @@ namespace c_import {
 				auto path = root / header;
 				options.read.headers.push_back(
 					std::filesystem::is_regular_file(path, ec) ? path.lexically_normal().string()
-					                                           : header
+															   : header
 				);
 			}
 			for (const auto& flag: resolved.cflags)
@@ -88,16 +88,13 @@ namespace c_import {
 		void warnWithoutLibrary(const Recipe& recipe, const DkModule& module) {
 			if (!recipe.pkg_config.empty() || !recipe.libraries.empty() || module.fundecls.empty())
 				return;
-			warning(
-				std::format(
-					"`{}` names no library, so the {} functions only link if the C library defines "
-					"them; add `pkg-config` or `libraries` to it (`--pkg-config` or `--library` "
-					"with "
-					"`new`)",
-					RECIPE_FILE,
-					module.fundecls.size()
-				)
-			);
+			warning(std::format(
+				"`{}` names no library, so the {} functions only link if the C library defines "
+				"them; add `pkg-config` or `libraries` to it (`--pkg-config` or `--library` with "
+				"`new`)",
+				RECIPE_FILE,
+				module.fundecls.size()
+			));
 		}
 
 		/// The files of `src/generated/` the recipe gives, by name, plus the layout check.
@@ -130,19 +127,15 @@ namespace c_import {
 		std::expected<Recipe, std::string> readRecipe(const PackagePaths& paths) {
 			auto text = readFile(paths.recipe());
 			if (!text)
-				return std::unexpected(
-					std::format(
-						"cannot read `{}`; create the package with `duckbind new`",
-						paths.recipe().string()
-					)
-				);
+				return std::unexpected(std::format(
+					"cannot read `{}`; create the package with `duckbind new`",
+					paths.recipe().string()
+				));
 			auto recipe = parseRecipe(*text);
 			if (!recipe)
-				return std::unexpected(
-					std::format(
-						"`{}` is not a valid recipe: {}", paths.recipe().string(), recipe.error()
-					)
-				);
+				return std::unexpected(std::format(
+					"`{}` is not a valid recipe: {}", paths.recipe().string(), recipe.error()
+				));
 			return recipe;
 		}
 
@@ -177,23 +170,19 @@ namespace c_import {
 					return std::unexpected(written.error());
 
 			const auto& module = output->generated.module;
-			info(
-				std::format(
-					"generated `{}`: {} classes, {} functions, {} constants",
-					name,
-					module.classes.size(),
-					module.fundecls.size(),
-					module.constants.size()
-				)
-			);
+			info(std::format(
+				"generated `{}`: {} classes, {} functions, {} constants",
+				name,
+				module.classes.size(),
+				module.fundecls.size(),
+				module.constants.size()
+			));
 			if (!module.skipped.empty())
-				info(
-					std::format(
-						"skipped {} declarations; the reasons are listed at the top of `{}`",
-						module.skipped.size(),
-						(paths.generated() / (name + ".dk")).string()
-					)
-				);
+				info(std::format(
+					"skipped {} declarations; the reasons are listed at the top of `{}`",
+					module.skipped.size(),
+					(paths.generated() / (name + ".dk")).string()
+				));
 			for (const auto& message: resolved.warnings) warning(message);
 			warnWithoutLibrary(recipe, module);
 			return std::move(output->generated);
@@ -212,12 +201,12 @@ namespace c_import {
 			const bool dvm = resolved.external_libs.empty();
 			if (!dvm) info("not checking on the DVM, which does not load `external-libs` yet");
 			VerifyOptions options{ .package_root = paths.root,
-			                       .name         = name,
-			                       .layout_check = generated.layout_check,
-			                       .layouts      = {},
-			                       .duck         = duck,
-			                       .native       = true,
-			                       .dvm          = dvm };
+				                   .name         = name,
+				                   .layout_check = generated.layout_check,
+				                   .layouts      = {},
+				                   .duck         = duck,
+				                   .native       = true,
+				                   .dvm          = dvm };
 			for (const auto& layout: generated.module.layouts)
 				options.layouts.push_back(layout.name);
 			if (auto checked = verify(options, info); !checked) return checked;
@@ -233,7 +222,7 @@ namespace c_import {
 
 	std::string packageNameError(const std::string& name) {
 		const bool identifier
-		    = !name.empty() && std::isalpha(static_cast<unsigned char>(name.front())) != 0
+			= !name.empty() && std::isalpha(static_cast<unsigned char>(name.front())) != 0
 		   && std::ranges::all_of(name, [](char c) {
 				  return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
 			  });
@@ -265,12 +254,10 @@ namespace c_import {
 		std::error_code ec;
 		for (const auto& existing: { paths.manifest(), paths.recipe() })
 			if (std::filesystem::exists(existing, ec))
-				return fail(
-					std::format(
-						"`{}` already exists; use `duckbind regen` to regenerate the package",
-						existing.string()
-					)
-				);
+				return fail(std::format(
+					"`{}` already exists; use `duckbind regen` to regenerate the package",
+					existing.string()
+				));
 		auto name = options.name.value_or(paths.root.filename().string());
 		if (auto error = packageNameError(name); !error.empty())
 			return fail(error + (options.name ? "" : "; pass `--name`"));
@@ -279,24 +266,24 @@ namespace c_import {
 
 		const bool created_root = !std::filesystem::exists(paths.root, ec);
 		auto       result       = [&]() -> std::expected<void, std::string> {
-			std::filesystem::create_directories(paths.root, ec);
-			if (ec)
-				return std::unexpected(
-					std::format("cannot create `{}`: {}", paths.root.string(), ec.message())
-				);
-			auto resolved = resolve(options.recipe, paths.root);
-			if (!resolved) return std::unexpected(resolved.error());
-			auto version = std::string{ DEFAULT_VERSION };
-			if (!resolved->versions.empty() && isPlainVersion(resolved->versions.front().second))
-				version = resolved->versions.front().second;
-			auto generated = generatePackage(paths, name, options.recipe, *resolved);
-			if (!generated) return std::unexpected(generated.error());
-			if (auto written = writeFile(paths.recipe(), recipeText(options.recipe)); !written)
-				return written;
-			if (auto written = writeFile(paths.manifest(), newManifest(name, version, *resolved));
-			    !written)
-				return written;
-			return finish(paths, name, *resolved, *generated, options.verify, options.duck);
+            std::filesystem::create_directories(paths.root, ec);
+            if (ec)
+                return std::unexpected(
+                    std::format("cannot create `{}`: {}", paths.root.string(), ec.message())
+                );
+            auto resolved = resolve(options.recipe, paths.root);
+            if (!resolved) return std::unexpected(resolved.error());
+            auto version = std::string{ DEFAULT_VERSION };
+            if (!resolved->versions.empty() && isPlainVersion(resolved->versions.front().second))
+                version = resolved->versions.front().second;
+            auto generated = generatePackage(paths, name, options.recipe, *resolved);
+            if (!generated) return std::unexpected(generated.error());
+            if (auto written = writeFile(paths.recipe(), recipeText(options.recipe)); !written)
+                return written;
+            if (auto written = writeFile(paths.manifest(), newManifest(name, version, *resolved));
+                !written)
+                return written;
+            return finish(paths, name, *resolved, *generated, options.verify, options.duck);
 		}();
 		if (!result) {
 			if (created_root && !std::filesystem::exists(paths.manifest(), ec))
@@ -371,30 +358,24 @@ namespace c_import {
 			return "[" + text + "]";
 		};
 		if (libraries->external_libs != resolved->external_libs)
-			differences.push_back(
-				std::format(
-					"`metadata.external-libs` is {}, the recipe gives {}",
-					list(libraries->external_libs),
-					list(resolved->external_libs)
-				)
-			);
+			differences.push_back(std::format(
+				"`metadata.external-libs` is {}, the recipe gives {}",
+				list(libraries->external_libs),
+				list(resolved->external_libs)
+			));
 		if (libraries->external_lib_paths != resolved->external_lib_paths)
-			differences.push_back(
-				std::format(
-					"`metadata.external-lib-paths` is {}, the recipe gives {}",
-					list(libraries->external_lib_paths),
-					list(resolved->external_lib_paths)
-				)
-			);
+			differences.push_back(std::format(
+				"`metadata.external-lib-paths` is {}, the recipe gives {}",
+				list(libraries->external_lib_paths),
+				list(resolved->external_lib_paths)
+			));
 
 		if (!differences.empty()) {
 			std::string text;
 			for (const auto& difference: differences) text += "\n  " + difference;
-			return fail(
-				std::format(
-					"the package is out of date with `{}`; run `duckbind regen`:{}", RECIPE_FILE, text
-				)
-			);
+			return fail(std::format(
+				"the package is out of date with `{}`; run `duckbind regen`:{}", RECIPE_FILE, text
+			));
 		}
 		info(std::format("`{}` is up to date with `{}`", *name, RECIPE_FILE));
 		return 0;

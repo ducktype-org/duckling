@@ -171,7 +171,7 @@ namespace ser {
 		                         : (::std::endian::native == ::std::endian::big)    ? 2u
 		                                                                            : 3u;
 		constexpr unsigned BITS  = ORDER | (static_cast<unsigned>(sizeof(void*)) << 2)
-		                         | (static_cast<unsigned>(sizeof(ConfigGlobal::SizeType)) << 6);
+		                        | (static_cast<unsigned>(sizeof(ConfigGlobal::SizeType)) << 6);
 		static_assert(
 			BITS <= 0xFF'FFu,
 			"ser: nativeFlags does not fit in 16 bits - a platform with a "
@@ -221,11 +221,9 @@ namespace ser {
 				return schemaNumber(schemaText(h, "bool"), WIDTH);
 			else if constexpr (::std::is_same_v<U, ::std::byte>)
 				return schemaNumber(schemaText(h, "byte"), WIDTH);
-			else if constexpr (
-				::std::is_same_v<U, char> || ::std::is_same_v<U, wchar_t>
-			    || ::std::is_same_v<U, char8_t> || ::std::is_same_v<U, char16_t>
-			    || ::std::is_same_v<U, char32_t>
-			)
+			else if constexpr (::std::is_same_v<U, char> || ::std::is_same_v<U, wchar_t>
+			                   || ::std::is_same_v<U, char8_t> || ::std::is_same_v<U, char16_t>
+			                   || ::std::is_same_v<U, char32_t>)
 				return schemaNumber(schemaText(h, "char"), WIDTH);
 			else if constexpr (::std::is_floating_point_v<U>)
 				return schemaNumber(schemaText(h, "float"), WIDTH);
@@ -270,9 +268,7 @@ namespace ser {
 		}
 
 		template<class T, class Mode, class Seen, class... Fs>
-		[[nodiscard]] consteval ::std::uint64_t schemaFieldList(
-			::std::uint64_t h, ::base::TypeList<Fs...>
-		) {
+		[[nodiscard]] consteval ::std::uint64_t schemaFieldList(::std::uint64_t h, ::base::TypeList<Fs...>) {
 			::std::size_t i = 0;
 			((h = schemaOf<Fs, Mode, Seen>(h), h = schemaFieldName<T, Mode>(h, i), ++i), ...);
 			return h;
@@ -337,7 +333,8 @@ namespace ser {
 				// SER_DESCRIBE generated next to it. A ser::Serializer<T>, or ADL hooks next to a
 				// hand-written ser_described, would write something the list does not describe.
 				else if constexpr (HAS_HOOK_OWNER_V<U, Ar>)
-					if constexpr (Access::HAS_DESCRIBED_V<U> && HOOK_OWNER_V<U, Ar> == HookLevel::Member)
+					if constexpr (Access::HAS_DESCRIBED_V<U>
+					              && HOOK_OWNER_V<U, Ar> == HookLevel::Member)
 						return schemaStruct<U, Mode, Next>(h, DescribedTypesT<U>{});
 					else
 						// @TODO: #3719 make this a compile error that names the three ways out
