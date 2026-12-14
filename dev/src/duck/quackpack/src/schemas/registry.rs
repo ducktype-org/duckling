@@ -249,7 +249,7 @@ mod tests {
         assert_eq!(metadata.version, Version::new(1, 2, 3));
         assert_eq!(metadata.authors, ["Me"]);
         assert_eq!(metadata.external_libs, ["m"]);
-        assert!(metadata.external_lib_paths.is_empty());
+        assert_eq!(metadata.external_lib_paths, Vec::<PathBuf>::new());
     }
 
     #[test]
@@ -271,15 +271,18 @@ mod tests {
             }
         );
         assert_eq!(registry_dep.kind, DependencyKind::Normal);
-        assert_eq!(registry_dep.features.len(), 2);
         assert_eq!(
-            registry_dep.features[0],
-            DependencyFeature::Simple("simple".into())
+            registry_dep.features,
+            [
+                DependencyFeature::Simple("simple".into()),
+                DependencyFeature::Detailed(OneEntryMap {
+                    key: "detailed".into(),
+                    value: DependencyCondition {
+                        package_features: Some(vec!["foo".into()]),
+                    },
+                }),
+            ]
         );
-        assert!(matches!(
-            registry_dep.features[1],
-            DependencyFeature::Detailed(_)
-        ));
         assert!(!registry_dep.pinned);
         assert_eq!(registry_dep.conditions.package_features, Some(vec![]));
         assert_eq!(registry_dep.alias, None);
@@ -304,7 +307,7 @@ mod tests {
     fn deserializes_features_and_profiles() {
         let manifest = sample_manifest();
         assert_eq!(manifest.features["foo"], ["bar"]);
-        assert!(manifest.features["bar"].is_empty());
+        assert_eq!(manifest.features["bar"], Vec::<String>::new());
 
         let foo_profile = &manifest.profiles["foo"];
         assert_eq!(foo_profile.opt_level, Some(OptLevel::S));
