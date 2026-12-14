@@ -1,6 +1,14 @@
-# root -> foo -> bar -> baz, where every edge but the first one is conditional:
-# * foo depends on bar only with its feature `use_bar`,
-# * bar depends on baz only with its feature `use_baz`, which foo turns on with `use_bar_with_baz`.
+# `root` depends on:
+# * `foo` with features:
+#   * `use_bar`, enabled by `use_bar`
+#   * `use_bar_with_baz`, enabled by `full` or `baz_without_bar`
+#
+# `foo` depends on:
+# * optionally on `bar`, enabled by `use_bar`, with features:
+#   * `use_baz`, enabled by `use_bar_with_baz`
+#
+# `bar` depends on:
+# * optionally `baz`, enabled by `use_baz`
 PreCase: |+
   @{cd-tmp-dir}
   for pkg in root foo bar baz; do @{duck-exe} init $pkg; done

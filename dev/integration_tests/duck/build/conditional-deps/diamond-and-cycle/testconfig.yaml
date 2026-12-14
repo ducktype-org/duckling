@@ -1,6 +1,15 @@
-# root depends on foo and bar, which both depend on baz only with their feature `use_baz`; root
-# turns it on with `use_foo_with_baz` / `use_bar_with_baz`. With `cycle`, root also depends on the
-# package `cycle`, which depends back on root.
+# `root` depends on:
+# * `foo`, with features:
+#   * `use_baz`, enabled by `use_foo_with_baz`,
+# * `bar`, with features:
+#   * `use_baz`, enabled by `use_bar_with_baz`,
+# * optionally `cycle`, enabled by `cycle`
+#
+# `foo` and `bar` both depend on:
+# * optionally `baz`, when `use_baz` is enabled,
+#
+# `cycle` depends on:
+# * root
 PreCase: |+
   @{cd-tmp-dir}
   for pkg in root foo bar baz cycle; do @{duck-exe} init $pkg; done

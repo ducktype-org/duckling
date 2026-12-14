@@ -1,4 +1,3 @@
-# How sync writes and reuses the venvs in the storage.
 SubDirs:
   - reuse-after-delete
   - shrinking-metadata

@@ -1,5 +1,4 @@
-# The second sync writes a shorter venv metadata file than the first one; nothing of the old, longer
-# contents may be left at its end.
+# The second sync writes a shorter venv metadata file than the first one; file should be overwritten
 PreCase: |+
   @{cd-tmp-dir}
   for pkg in foo bar baz qux; do @{duck-exe} init $pkg; done

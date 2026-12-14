@@ -1,5 +1,9 @@
-# root depends on bar only with its feature `use-bar`, and bar turns on `baz-feature` of baz.
-# Without `use-bar`, neither bar nor baz may be compiled, and the feature bar asks for is ignored.
+# `root` depends on:
+# * optionally `bar`, when `use-bar` is enabled
+#
+# `bar` depends on:
+# * `baz`, with feature:
+#   * `baz-feature`
 PreCase: |+
   @{cd-tmp-dir}
   for pkg in root bar baz; do @{duck-exe} init $pkg; done
