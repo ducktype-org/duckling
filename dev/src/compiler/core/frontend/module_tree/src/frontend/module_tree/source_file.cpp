@@ -96,7 +96,7 @@ namespace compiler::frontend {
 		std::scoped_lock lock(*state_lock);
 		if (!component_hash.has_value()) {
 			auto m_path_component_hash
-				= ModuleTree::getPathComponentHash(linked_module->getModuleID());
+			    = ModuleTree::getPathComponentHash(linked_module->getModuleID());
 			component_hash = hashing::ComponentHash(m_path_component_hash, lang_file_name);
 			file_registry.putOrAssign(component_hash->hash, self.value());
 		}
@@ -112,7 +112,7 @@ namespace compiler::frontend {
 		} else {
 			// @TODO: #1879 Program chosen as default type for non_REPL
 			auto pst_type
-				= linked_module->isReplModule() ? pst::PSTType::Script : pst::PSTType::Program;
+			    = linked_module->isReplModule() ? pst::PSTType::Script : pst::PSTType::Program;
 
 			auto parsed_pst = pst::ParsedPST<>::fromFile(file, pst_type, getComponentHash());
 
@@ -185,8 +185,7 @@ namespace compiler::frontend {
 		CORE_ASSERT(erased, "Failed to remove SourceFile from storage");
 	}
 
-	void SourceFile::checkDanglingReference([[maybe_unused]] const base::Ref<SourceFile>& candidate
-	) {
+	void SourceFile::checkDanglingReference([[maybe_unused]] const base::Ref<SourceFile>& candidate) {
 		IF_BUILD_TYPE_DEV({
 			// If we are not using module modifier, skip the check
 			if (!use_module_modifier_remove) return;

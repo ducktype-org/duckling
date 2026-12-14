@@ -19,19 +19,24 @@ namespace pst::expr {
 		i64 length = base::safeIntConv<i64>(state.ctokens().size());
 
 		if (length != 2) {
-			state.logInt(makeBox<BadAccessError>(
-				dia::SourcePosition(state.getPosition(), state.getPosition(length - 1).getEnd())
-			));
+			state.logInt(
+				makeBox<BadAccessError>(
+					dia::SourcePosition(state.getPosition(), state.getPosition(length - 1).getEnd())
+				)
+			);
 		}
 
 		auto out = makeBox<AccessExpr>(state);
 
 		// This should never occur if access parsing is called well
-		if (!state[0].asBinaryOperator().map([](auto x) { return x.isAccessOp(); }
-		    ).copyValueOr(false)) {
-			state.logInt(makeBox<BadAccessError>(
-				dia::SourcePosition(state.getPosition(), state.getPosition(length - 1).getEnd())
-			));
+		if (!state[0].asBinaryOperator().map(
+											[](auto x) { return x.isAccessOp(); }
+			).copyValueOr(false)) {
+			state.logInt(
+				makeBox<BadAccessError>(
+					dia::SourcePosition(state.getPosition(), state.getPosition(length - 1).getEnd())
+				)
+			);
 		}
 
 		PARSE().all(&out->type, &out->name);

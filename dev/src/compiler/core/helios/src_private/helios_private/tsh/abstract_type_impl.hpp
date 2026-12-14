@@ -57,8 +57,7 @@ namespace compiler::tsh {
 		 * @return The Kind of the type described by this object.
 		 */
 		[[nodiscard]]
-		virtual Kind getKind() const
-			= 0;
+		virtual Kind getKind() const = 0;
 
 		/**
 		 * Get the complete interface of the type (including default methods and user-defined ones).
@@ -89,8 +88,7 @@ namespace compiler::tsh {
 		 * @return true if the type has a trivial destructor, false otherwise.
 		 */
 		[[nodiscard]]
-		virtual bool isTriviallyDestructible(query::Context& ctx) const
-			= 0;
+		virtual bool isTriviallyDestructible(query::Context& ctx) const = 0;
 
 		/**
 		 * @brief Determines weather the type has a default constructor.
@@ -99,8 +97,7 @@ namespace compiler::tsh {
 		 * @return true if the type has a default constructor, false otherwise.
 		 */
 		[[nodiscard]]
-		virtual bool isDefaultConstructible(query::Context& ctx) const
-			= 0;
+		virtual bool isDefaultConstructible(query::Context& ctx) const = 0;
 
 		/**
 		 * @brief Determines weather the type has a trivial zero constructor.
@@ -109,8 +106,7 @@ namespace compiler::tsh {
 		 * @return true if the type can be default initialized by zeros, false otherwise
 		 */
 		[[nodiscard]]
-		virtual bool isTriviallyZeroInitializable(query::Context& ctx) const
-			= 0;
+		virtual bool isTriviallyZeroInitializable(query::Context& ctx) const = 0;
 
 		/**
 		 * @brief Checks if a value of this type can be copied.
@@ -119,8 +115,7 @@ namespace compiler::tsh {
 		 * @return True if the type is copyable, false otherwise.
 		 */
 		[[nodiscard]]
-		virtual bool isCopyable(query::Context& ctx) const
-			= 0;
+		virtual bool isCopyable(query::Context& ctx) const = 0;
 
 		/**
 		 * @brief Checks if a value of this type can be copied trivially by just copying the values
@@ -130,8 +125,7 @@ namespace compiler::tsh {
 		 * @return True if the symbol is trivially copyable, false otherwise.
 		 */
 		[[nodiscard]]
-		virtual bool isTriviallyCopyable(query::Context& ctx) const
-			= 0;
+		virtual bool isTriviallyCopyable(query::Context& ctx) const = 0;
 
 		/**
 		 * @brief Get the text representation of this type.
@@ -171,8 +165,7 @@ namespace compiler::tsh {
 		 * @return The TypeInterface of the type described by this class.
 		 */
 		[[nodiscard]]
-		virtual CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const
-			= 0;
+		virtual CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const = 0;
 
 		friend struct ImplementationOf_QueryTypeInterface;
 
@@ -892,7 +885,8 @@ namespace compiler::tsh {
 		std::vector<ClassAbstractType> getImplementedInterfaceTypes(query::Context& ctx) const;
 
 		[[nodiscard]]
-		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(query::Context& ctx
+		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(
+			query::Context& ctx
 		) const;
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;

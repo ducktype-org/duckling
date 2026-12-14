@@ -48,9 +48,9 @@ namespace query::internal {
 				"Reverse graph tracking should only be enabled when query graph is enabled"
 			);
 			node_reverse_deps->maybePutAndUpdate(
-				to,
-				std::vector<NodeID>{},
-				[from](Ref<std::vector<NodeID>> deps) { deps->emplace_back(from); }
+				to, std::vector<NodeID>{}, [from](Ref<std::vector<NodeID>> deps) {
+					deps->emplace_back(from);
+				}
 			);
 		}
 
@@ -156,9 +156,9 @@ namespace query::internal {
 
 		const auto add_reverse_edge = [this](NodeID from, NodeID to) {
 			node_reverse_deps->maybePutAndUpdate(
-				to,
-				std::vector<NodeID>{},
-				[from](Ref<std::vector<NodeID>> parents) { parents->push_back(from); }
+				to, std::vector<NodeID>{}, [from](Ref<std::vector<NodeID>> parents) {
+					parents->push_back(from);
+				}
 			);
 		};
 		for (const auto& member: cycle) add_reverse_edge(member, center);
@@ -258,7 +258,7 @@ namespace query::internal {
 			out << " Key " << n.hash.val << " :=>\n";
 			for (const auto& dep: node_data_entry) {
 				out << spacing << "(Q: \"" << dep.q_id.getData().name << "\", "
-					<< "K: " << dep.hash.val << "),\n";
+				    << "K: " << dep.hash.val << "),\n";
 			}
 			if (!node_data_entry.empty()) out << '\n';
 		}
@@ -356,7 +356,7 @@ namespace query::internal {
 			for (usize dep_index: deps) children.emplace_back(nodes.at(dep_index));
 
 			auto key_value_pair
-				= graph.node_deps->maybePut(nodes.at(node_index), std::move(children));
+			    = graph.node_deps->maybePut(nodes.at(node_index), std::move(children));
 
 			// The same NodeID twice - in the stream, or after node_mapper - is not one graph.
 			if (key_value_pair == nullptr) return {};
@@ -380,7 +380,8 @@ namespace query::internal {
 		return !deps_holder->empty();
 	}
 
-	QueryGraph::Dependents QueryGraph::getDependentNodes(const std::vector<NodeID>& start_nodes
+	QueryGraph::Dependents QueryGraph::getDependentNodes(
+		const std::vector<NodeID>& start_nodes
 	) const {
 		CORE_ASSERT(
 			getTrackReverseGraph(),

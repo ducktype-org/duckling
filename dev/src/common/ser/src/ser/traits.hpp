@@ -47,7 +47,7 @@ namespace ser {
 
 	template<class T>
 	inline constexpr ::std::size_t MIN_SERIALIZED_SIZE_V
-		= MinSerializedSize<::std::remove_cv_t<T>>::VALUE;
+	    = MinSerializedSize<::std::remove_cv_t<T>>::VALUE;
 
 	/**
 	 * @internal How `MinSerializedSize` is computed. Kept in this header because the public half
@@ -67,8 +67,10 @@ namespace ser {
 			if constexpr (Access::HAS_MIN_SIZE_V<T>) return Access::declaredMinSize<T>();
 			// The described fields are the format only when the in-class hooks own the type -
 			// the same rule as the schema hash.
-			else if constexpr (Access::HAS_DESCRIBED_V<T>
-			                   && HOOK_OWNER_V<T, CanonicalWriter<NoContext>> == HookLevel::Member)
+			else if constexpr (
+				Access::HAS_DESCRIBED_V<T>
+			    && HOOK_OWNER_V<T, CanonicalWriter<NoContext>> == HookLevel::Member
+			)
 				return sumMinSerializedSize(DescribedTypesT<T>{});
 			else {
 				static_assert(

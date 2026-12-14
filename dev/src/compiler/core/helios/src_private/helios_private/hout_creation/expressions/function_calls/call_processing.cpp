@@ -77,7 +77,7 @@ namespace compiler::helios::code {
 	};
 
 	using ArgumentOrigin
-		= std::variant<DefaultArgumentOrigin, NamedArgumentOrigin, PositionalArgumentOrigin>;
+	    = std::variant<DefaultArgumentOrigin, NamedArgumentOrigin, PositionalArgumentOrigin>;
 
 	// =================== Match Result Variants ===================
 
@@ -206,40 +206,41 @@ namespace compiler::helios::code {
 			std::vector<base::Optional<ArgumentOrigin>> argument_origin(decl.parameters.size());
 			ArgumentCoercions                           coercions(decl.parameters.size());
 			std::vector<CoercionRank>                   argument_ranks(
-                positional_arguments.size() + named_arguments.size(), CoercionRank::identity()
-            );
+				positional_arguments.size() + named_arguments.size(), CoercionRank::identity()
+			);
 
 			if (positional_arguments.size() > decl.parameters.size())
 				return NoMatch{ .function = fun,
-					            .reason   = TooManyCallArguments{
-									  .valid_arguments = decl.parameters.size(),
-									  .total_arguments = positional_arguments.size(),
-									  .function        = fun } };
+				                .reason   = TooManyCallArguments{
+									.valid_arguments = decl.parameters.size(),
+									.total_arguments = positional_arguments.size(),
+									.function        = fun } };
 
 			// Go over positional arguments.
 			for (usize i{ 0 }; i < positional_arguments.size(); i++) {
 				const tsh::ValueType expected_type = decl.parameters[i].type;
 				Coercion             coercion      = coercions::coercionOf(
-                    ctx,
-                    positional_arguments[i].ref(),
-                    expected_type,
-                    coercions::HandOverKind::Regular,
-                    coercionModeForArg(coercion_mode, i)
-                );
+					ctx,
+					positional_arguments[i].ref(),
+					expected_type,
+					coercions::HandOverKind::Regular,
+					coercionModeForArg(coercion_mode, i)
+				);
 
 				if (coercion.isRefused()) {
 					return NoMatch{ .function = fun,
-						            .reason   = ArgumentCoercionFailure{
-										  .failed         = coercion,
-										  .argument_index = i,
-										  .function       = fun,
-                                    } };
+					                .reason   = ArgumentCoercionFailure{
+										.failed         = coercion,
+										.argument_index = i,
+										.function       = fun,
+									} };
 				}
 
 				argument_ranks[i] = coercion.getRank();
 
 				// Position in the parameter list is the same as in the positional arguments list.
-				argument_origin[i].emplace(PositionalArgumentOrigin{ .index_in_positional_args = i }
+				argument_origin[i].emplace(
+					PositionalArgumentOrigin{ .index_in_positional_args = i }
 				);
 				coercions[i].emplace(std::move(coercion));
 			}
@@ -253,9 +254,9 @@ namespace compiler::helios::code {
 					if (decl.parameters[param_idx].name == name) {
 						if (argument_origin[param_idx].has_value())
 							return NoMatch{ .function = fun,
-								            .reason   = NamedArgumentProvidedByPositional{
-												  .argument_index = positional_arguments.size() + i,
-												  .function       = fun } };
+							                .reason   = NamedArgumentProvidedByPositional{
+												.argument_index = positional_arguments.size() + i,
+												.function       = fun } };
 
 						param_idx_with_matching_name = param_idx;
 						break;
@@ -265,24 +266,24 @@ namespace compiler::helios::code {
 				// Name mismatch case.
 				if (param_idx_with_matching_name.empty())
 					return NoMatch{ .function = fun,
-						            .reason   = UnknownNamedArgument{
-										  .name           = name,
-										  .argument_index = positional_arguments.size() + i,
-										  .function       = fun } };
+					                .reason   = UnknownNamedArgument{
+										.name           = name,
+										.argument_index = positional_arguments.size() + i,
+										.function       = fun } };
 
 				const usize          param_idx     = param_idx_with_matching_name.value();
 				const tsh::ValueType expected_type = decl.parameters[param_idx].type;
 				Coercion             coercion      = coercions::coercionOf(
-                    ctx, std::get<1>(named_arguments[i]).ref(), expected_type
-                );
+					ctx, std::get<1>(named_arguments[i]).ref(), expected_type
+				);
 
 				if (coercion.isRefused()) {
 					return NoMatch{ .function = fun,
-						            .reason   = ArgumentCoercionFailure{
-										  .failed         = coercion,
-										  .argument_index = positional_arguments.size() + i,
-										  .function       = fun,
-                                    } };
+					                .reason   = ArgumentCoercionFailure{
+										.failed         = coercion,
+										.argument_index = positional_arguments.size() + i,
+										.function       = fun,
+									} };
 				}
 
 				argument_ranks[positional_arguments.size() + i] = coercion.getRank();
@@ -295,26 +296,27 @@ namespace compiler::helios::code {
 			for (usize i{ 0 }; i < decl.parameters.size(); i++) {
 				if (not argument_origin[i].has_value()) {
 					if (decl.parameters[i].initial_value.has_value())
-						argument_origin[i].emplace(DefaultArgumentOrigin{
-							decl.parameters[i].initial_value.value().ref() });
+						argument_origin[i].emplace(
+							DefaultArgumentOrigin{ decl.parameters[i].initial_value.value().ref() }
+						);
 					else
 						return NoMatch{ .function = fun,
-							            .reason   = MissingCallArgument{ .parameter_index = i,
+						                .reason   = MissingCallArgument{ .parameter_index = i,
 							                                             .function        = fun } };
 				}
 			}
 
 			std::vector<ArgumentOrigin> argument_origin_final
-				= argument_origin
+			    = argument_origin
 			    | std::views::transform([](const base::Optional<ArgumentOrigin>& opt) {
 					  return opt.value();
 				  })
 			    | std::ranges::to<std::vector>();
 
 			return Match{ .function        = fun,
-				          .argument_origin = std::move(argument_origin_final),
-				          .coercions       = std::move(coercions),
-				          .argument_ranks  = std::move(argument_ranks) };
+			              .argument_origin = std::move(argument_origin_final),
+			              .coercions       = std::move(coercions),
+			              .argument_ranks  = std::move(argument_ranks) };
 		}
 
 		/**
@@ -355,9 +357,10 @@ namespace compiler::helios::code {
 							);
 						}
 						variant_case(NamedArgumentOrigin, named_argument) {
-							return std::move(std::get<1>(
-								call_arguments.named_arguments[named_argument.index_in_named_args]
-							));
+							return std::move(
+								std::get<1>(call_arguments
+								                .named_arguments[named_argument.index_in_named_args])
+							);
 						}
 						variant_case(DefaultArgumentOrigin, default_argument) {
 							return default_argument.default_value_expr->clone();
@@ -399,7 +402,7 @@ namespace compiler::helios::code {
 		) {
 			const auto call_origin = pst_origin.whole_call_origin;
 			auto       hout_op
-				= ctx.query<QueryRegularBuiltinOperatorSymbols>({})->atMaybe(fun).value()->op;
+			    = ctx.query<QueryRegularBuiltinOperatorSymbols>({})->atMaybe(fun).value()->op;
 			auto& arguments = call_arguments.positional_arguments;
 
 			std::vector<Box<Expr>> coerced_args;
@@ -462,7 +465,7 @@ namespace compiler::helios::code {
 							"Found exact candidate.",
 							base::strConcat(
 								"Candidate is compiler-generated, with type "
-								+ type.sourceTypeName(ctx) + "."
+						        + type.sourceTypeName(ctx) + "."
 							)
 						);
 					}
@@ -505,7 +508,7 @@ namespace compiler::helios::code {
 						return makeBox<dia::PlaceholderNote>(
 							"Found coercible candidate.",
 							"Candidate is compiler-generated, with type " + type.sourceTypeName(ctx)
-								+ "."
+						        + "."
 						);
 					}
 
@@ -564,11 +567,11 @@ namespace compiler::helios::code {
 					// @TODO: #2110 unify diagnostics between user-defined and generated functions.
 					if_opt_none(decl.origin.getStablePosition()) {
 						const auto type
-							= ctx.query<QueryTypeOfSymbol>(function)->valueOrThrow().getValueType();
+						    = ctx.query<QueryTypeOfSymbol>(function)->valueOrThrow().getValueType();
 						return makeBox<dia::PlaceholderNote>(
 							"Candidate failed to match.",
 							"Candidate is compiler-generated, with type " + type.sourceTypeName(ctx)
-								+ "."
+						        + "."
 						);
 					}
 
@@ -598,7 +601,7 @@ namespace compiler::helios::code {
 		}
 
 		using OverloadResolutionResult
-			= std::tuple<SymID, std::vector<ArgumentOrigin>, ArgumentCoercions>;
+		    = std::tuple<SymID, std::vector<ArgumentOrigin>, ArgumentCoercions>;
 
 		/**
 		 * @brief Performs overload resolution for a function call, taking into account coercions,
@@ -760,7 +763,7 @@ namespace compiler::helios::code {
 
 			for (const auto& arg: args) {
 				auto arg_expr_result
-					= subExprFromPST(ctx, unlockOrFail(ctx, arg->getArg().unlock(ctx)->getExpr()));
+				    = subExprFromPST(ctx, unlockOrFail(ctx, arg->getArg().unlock(ctx)->getExpr()));
 				UNPACK_QRESULT_MOVE(auto arg_expr =, arg_expr_result);
 
 				if (arg->isNamedArg()) {
@@ -820,7 +823,7 @@ namespace compiler::helios::code {
 
 		// Resolve overloads and construct call expression
 		auto overload_resolution_qresult
-			= doOverloadResolution(ctx, candidates, call_arguments, pst_origin);
+		    = doOverloadResolution(ctx, candidates, call_arguments, pst_origin);
 		UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
 		const auto [callee_sym, argument_origin, coercions] = std::move(overload_resolution_result);
 
@@ -833,9 +836,9 @@ namespace compiler::helios::code {
 		class IndirectCallArgumentCountError final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "error",
-					     .family        = "type_check",
-					     .name          = "indirect_call_argument_count" };
+				         .type          = "error",
+				         .family        = "type_check",
+				         .name          = "indirect_call_argument_count" };
 			}
 
 		public:
@@ -846,9 +849,9 @@ namespace compiler::helios::code {
 		class IndirectCallNamedArgumentError final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "error",
-					     .family        = "type_check",
-					     .name          = "indirect_call_named_argument" };
+				         .type          = "error",
+				         .family        = "type_check",
+				         .name          = "indirect_call_named_argument" };
 			}
 
 		public:
@@ -958,10 +961,10 @@ namespace compiler::helios::code {
 			// Resolve overloads and construct call expression. Every candidate is a method, so
 			// `self` may be implicitly taken by `ref`.
 			auto overload_resolution_qresult
-				= doOverloadResolution(ctx, candidates, call_arguments, pst_origin, candidates);
+			    = doOverloadResolution(ctx, candidates, call_arguments, pst_origin, candidates);
 			UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
 			const auto [callee_sym, argument_origin, coercions]
-				= std::move(overload_resolution_result);
+			    = std::move(overload_resolution_result);
 
 			return constructCallExpr(
 				ctx, callee_sym, pst_origin, std::move(call_arguments), argument_origin, coercions
@@ -977,7 +980,7 @@ namespace compiler::helios::code {
 		Box<Expr>                     self_arg
 	) {
 		auto whole_call_origin
-			= pstOriginOrdered(pstOriginOrdered(self_arg->origin, callee_element), call_expr);
+		    = pstOriginOrdered(pstOriginOrdered(self_arg->origin, callee_element), call_expr);
 		return processMethodCallWithOrigins(
 			ctx,
 			candidates,
@@ -1093,13 +1096,13 @@ namespace compiler::helios::code {
 	) {
 		CORE_ASSERT(
 			operatoriness == HOUTFunctionDeclaration::Operatoriness::Prefix
-				|| operatoriness == HOUTFunctionDeclaration::Operatoriness::Suffix,
+		        || operatoriness == HOUTFunctionDeclaration::Operatoriness::Suffix,
 			"Given operatoriness must be either prefix or suffix."
 		);
 		// Obtain the call source positions
 		const auto inner_origin = inner->origin;
 		const auto whole_call_origin
-			= operatoriness == HOUTFunctionDeclaration::Operatoriness::Prefix
+		    = operatoriness == HOUTFunctionDeclaration::Operatoriness::Prefix
 		        ? elementOriginOrdered(op_origin, inner_origin)
 		        : elementOriginOrdered(inner_origin, op_origin);
 		const CallPstOrigin pst_origin{
@@ -1112,7 +1115,7 @@ namespace compiler::helios::code {
 
 		// Resolve overloads and construct call expression
 		auto overload_resolution_qresult
-			= doOverloadResolution(ctx, candidates, call_arguments, pst_origin, method_candidates);
+		    = doOverloadResolution(ctx, candidates, call_arguments, pst_origin, method_candidates);
 		UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
 		const auto [callee_sym, argument_origin, coercions] = std::move(overload_resolution_result);
 

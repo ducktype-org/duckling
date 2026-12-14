@@ -43,7 +43,7 @@ namespace vm::loader::compiler::safe::detail {
 	 */
 	template<typename LowArg, typename HighArg>
 	concept IsTranslatableInstructionArgumentPair
-		= base::IsTupleMember<std::remove_cvref_t<HighArg>, typename LowArg::ConstructibleFrom>
+	    = base::IsTupleMember<std::remove_cvref_t<HighArg>, typename LowArg::ConstructibleFrom>
 	   && (std::constructible_from<vm::opargs::OpCodeArg, std::remove_cvref_t<HighArg>>
 	       || std::constructible_from<u64, std::remove_cvref_t<HighArg>>);
 
@@ -55,9 +55,9 @@ namespace vm::loader::compiler::safe::detail {
 
 	template<typename... LowArgs, typename... HighArgs>
 	struct AreTranslatableInstructionArgumentLists<std::tuple<LowArgs...>, HighArgs...>:
-		  std::bool_constant<
+	      std::bool_constant<
 			  (sizeof...(LowArgs) == sizeof...(HighArgs))
-			  && (IsTranslatableInstructionArgumentPair<LowArgs, HighArgs> && ...)> {};
+	          && (IsTranslatableInstructionArgumentPair<LowArgs, HighArgs> && ...)> {};
 
 	/**
 	 * @brief Validates that a micro-instruction tag `T` can be constructed from `Args...`
@@ -68,7 +68,7 @@ namespace vm::loader::compiler::safe::detail {
 	 */
 	template<typename T, typename... Args>
 	concept AreTranslatableInstructionTagArgs
-		= vm::low::instruction_tags::IsMicroInstructionTag<T>
+	    = vm::low::instruction_tags::IsMicroInstructionTag<T>
 	   && AreTranslatableInstructionArgumentLists<typename T::ArgTypes, Args...>::value;
 
 	namespace high = vm::code::instructions;
@@ -178,7 +178,7 @@ namespace vm::loader::compiler::safe::detail {
 		) const {
 			TypeCRef object_type = getPlaceType(object_ptr)->getInnerType().value();
 			TypeCRef method_type
-				= object_type->getInheritanceMetadata().value()->available_methods.at(
+			    = object_type->getInheritanceMetadata().value()->available_methods.at(
 					method.method_name
 				);
 
@@ -371,13 +371,13 @@ namespace vm::loader::compiler::safe::detail {
 			instr_case(high::Op_read_pptr_pcptr, i) {
 				// The byte count is the VM pointer's pointee size, resolved at lowering time.
 				TypeCRef pointee
-					= getPlaceType(i.dst_ptr)->get<vm::kind::Pointer>().value()->inner_type;
+				    = getPlaceType(i.dst_ptr)->get<vm::kind::Pointer>().value()->inner_type;
 				addLow<Op_cptrRead_pptr_p64>(i.dst_ptr, i.src_ptr);
 				addLow<Op_ext_imm>(vm::opargs::Immediate{ pointee->getSize().asInt() });
 			}
 			instr_case(high::Op_write_pcptr_pptr, i) {
 				TypeCRef pointee
-					= getPlaceType(i.src_ptr)->get<vm::kind::Pointer>().value()->inner_type;
+				    = getPlaceType(i.src_ptr)->get<vm::kind::Pointer>().value()->inner_type;
 				addLow<Op_cptrWrite_p64_pptr>(i.dst_ptr, i.src_ptr);
 				addLow<Op_ext_imm>(vm::opargs::Immediate{ pointee->getSize().asInt() });
 			}
@@ -668,13 +668,13 @@ namespace vm::loader::compiler::safe::detail {
 			instr_case(high::Op_variantSetInner_pptr_type, i) {
 				addLow<Op_variantSetInner_pptr_type>(i.variant_ptr, i.inner_type);
 				opargs::Type variant_type
-					= getPlaceType(i.variant_ptr)->getInnerType().value()->getName();
+				    = getPlaceType(i.variant_ptr)->getInnerType().value()->getName();
 				addLow<Op_ext_type>(variant_type);
 			}
 			instr_case(high::Op_variantGetInner_pptr_pptr_type, i) {
 				addLow<Op_variantGetInner_pptr_pptr>(i.dst_ptr, i.variant_ptr);
 				opargs::Type variant_type
-					= getPlaceType(i.variant_ptr)->getInnerType().value()->getName();
+				    = getPlaceType(i.variant_ptr)->getInnerType().value()->getName();
 				addLow<Op_ext_type_type>(i.expected_type, variant_type);
 			}
 			instr_case(high::Op_label, i) { addLabel(i.label); }
@@ -691,7 +691,7 @@ namespace vm::loader::compiler::safe::detail {
 			instr_case(high::Op_call_ffifunc, i) { addLow<Op_call_ffifunc>(i.function); }
 			instr_case(high::Op_mov_pfun_func, i) {
 				const u64 function_id
-					= compiler.high_program.functions().idOf(i.function.function_name).value();
+				    = compiler.high_program.functions().idOf(i.function.function_name).value();
 				addLow<Op_mov_p64_imm>(i.dst, vm::opargs::Immediate{ function_id });
 			}
 			instr_case(high::Op_mov_pfun_pfun, i) { addLow<Op_mov_p64_p64>(i.dst, i.src); }

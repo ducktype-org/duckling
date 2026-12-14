@@ -28,7 +28,7 @@ namespace compiler::driver {
 		js::checkForUnknownFields(json, { "packages", "tasks" }, {}, "manifest", report);
 
 		auto packages_array
-			= js::getArray(json, "packages", "Manifest requires a packages array!", report);
+		    = js::getArray(json, "packages", "Manifest requires a packages array!", report);
 		if (!packages_array) return {};
 
 		bool                            had_fatal = false;
@@ -63,8 +63,7 @@ namespace compiler::driver {
 		};
 	}
 
-	base::OkBad PackageCompilationManifest::verify(const manifest::DiagnosticReporter& report
-	) const {
+	base::OkBad PackageCompilationManifest::verify(const manifest::DiagnosticReporter& report) const {
 		base::OkBad result = base::OK;
 
 		if (packages.empty()) {

@@ -267,7 +267,7 @@ private:
 			ASSERT_EQUAL(alias_dep.value().unlock(ctx).getID().str(), std::string("lib"));
 
 			auto missing
-				= pkg_info->getPackageDependencyByAlias(base::StrID("missing")).unlock(ctx);
+			    = pkg_info->getPackageDependencyByAlias(base::StrID("missing")).unlock(ctx);
 			ASSERT_NO_VALUE(missing);
 		});
 
@@ -288,14 +288,16 @@ private:
 				RawDependencyInfo{ .package_id = base::StrID("missing"), .alias = {} },
 			},
 		});
-		packages.push_back(RawPackageInfo{
-			.package_id   = base::StrID("b"),
-			.package_name = base::StrID("b"),
-			.version      = base::StrID("1"),
-			.package_path = fs::FilePath("VFS:/packages/b"),
-			.features     = {},
-			.dependencies = {},
-		});
+		packages.push_back(
+			RawPackageInfo{
+				.package_id   = base::StrID("b"),
+				.package_name = base::StrID("b"),
+				.version      = base::StrID("1"),
+				.package_path = fs::FilePath("VFS:/packages/b"),
+				.features     = {},
+				.dependencies = {},
+			}
+		);
 
 		filterUndeclaredDependencies(packages, reporter.callback());
 		ASSERT_EQUAL(packages[0].dependencies.size(), 1);

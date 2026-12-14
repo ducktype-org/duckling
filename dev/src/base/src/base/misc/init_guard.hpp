@@ -33,7 +33,7 @@ namespace base::internal {
  */
 #define SIMPLE_INIT_GUARD_BEGIN                                                   \
 	static ::base::internal::InitState _detail_init_state                         \
-		= ::base::internal::InitState::NotInitialized;                            \
+	    = ::base::internal::InitState::NotInitialized;                            \
                                                                                   \
 	if (_detail_init_state == ::base::internal::InitState::NotInitialized) {      \
 		_detail_init_state = ::base::internal::InitState::Initializing;           \
