@@ -59,7 +59,7 @@ namespace vm::jit {
 			const low::cf::ControlFlowGraph& cfg, const low::MicroBytecode& bc
 		) {
 			auto get_opfunc_size
-				= [&](u64 opcode) -> u64 { return cnp::stencilsData().at(opcode).size; };
+			    = [&](u64 opcode) -> u64 { return cnp::stencilsData().at(opcode).size; };
 
 			std::vector<usize> block_offsets;
 			block_offsets.reserve(cfg.size() + 1);
@@ -94,10 +94,10 @@ namespace vm::jit {
 
 		byte* next          = memory.addr;
 		auto  patch_stencil = [&](u64 opcode, auto func) {
-            const auto& stencil_data = stencilsData().at(opcode);
-            auto        previous     = next;
-            next                     = relocate(stencil_data, previous);
-            stencil_data.patch(previous, func);
+			const auto& stencil_data = stencilsData().at(opcode);
+			auto        previous     = next;
+			next                     = relocate(stencil_data, previous);
+			stencil_data.patch(previous, func);
 		};
 
 		for (auto [idx, block]: std::views::enumerate(cfg.getBlocks())) {
@@ -176,7 +176,7 @@ namespace vm::jit {
 		CORE_DEV_LOG(
 			DVMDetails,  // For future knowledge, this is where you print.
 			(memory.dump("compiled_function.cnp"),
-		     "Compiled function dumped to: compiled_function.cnp")
+			 "Compiled function dumped to: compiled_function.cnp")
 		);
 
 		if (auto mark_result = memory.markExecutable(); !mark_result)

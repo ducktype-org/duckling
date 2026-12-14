@@ -106,7 +106,7 @@ private:
 		auto foo_lir = module.lirFunc("foo");
 
 		auto print_stable_position
-			= [&](const base::Optional<dia::StablePosition>& stable, std::string_view label) {
+		    = [&](const base::Optional<dia::StablePosition>& stable, std::string_view label) {
 				  if (!stable.has_value()) {
 					  std::cerr << "[LIR metadata] " << label << ": <none>\n";
 					  return;
@@ -119,8 +119,8 @@ private:
 				  auto source_end                 = position.getEnd();
 
 				  std::cerr << "[LIR metadata] " << label << ": " << start_line << ":"
-							<< start_column << " -> " << end_line << ":" << end_column << " ["
-							<< source_start << ", " << source_end << "]\n";
+			                << start_column << " -> " << end_line << ":" << end_column << " ["
+			                << source_start << ", " << source_end << "]\n";
 			  };
 
 		ASSERT_HAS_VALUE(
@@ -142,11 +142,11 @@ private:
 		print_stable_position(third_instr.metadata.position, "foo.block_0.instr_2");
 
 		auto first_pos
-			= first_instr.metadata.position.value().getActiveSourcePositionIllegalAccess();
+		    = first_instr.metadata.position.value().getActiveSourcePositionIllegalAccess();
 		auto second_pos
-			= second_instr.metadata.position.value().getActiveSourcePositionIllegalAccess();
+		    = second_instr.metadata.position.value().getActiveSourcePositionIllegalAccess();
 		auto third_pos
-			= third_instr.metadata.position.value().getActiveSourcePositionIllegalAccess();
+		    = third_instr.metadata.position.value().getActiveSourcePositionIllegalAccess();
 
 		auto [first_start_line, first_start_col] = first_pos.getStartLineColumn();
 		auto [first_end_line, first_end_col]     = first_pos.getEndLineColumn();

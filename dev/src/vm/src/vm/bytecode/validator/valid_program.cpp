@@ -29,11 +29,11 @@ vm::code::CodeCollection vm::code::ValidProgram::produceValidCodeCollection() co
 							  return valid_function.toNormal();
 						  })
 		                | std::ranges::to<std::vector>(),
-		     .types                = std::ranges::to<std::vector>(type_context.getTodTypes()),
-		     .global_data          = std::ranges::to<std::vector>(globals_map),
-		     .external_c_functions = std::ranges::to<std::vector>(ext_c_function_map),
-		     .ffi_functions        = std::ranges::to<std::vector>(ffi_function_map),
-		     .object_files = std::ranges::to<std::vector>(object_files | std::views::keys) };
+	         .types                = std::ranges::to<std::vector>(type_context.getTodTypes()),
+	         .global_data          = std::ranges::to<std::vector>(globals_map),
+	         .external_c_functions = std::ranges::to<std::vector>(ext_c_function_map),
+	         .ffi_functions        = std::ranges::to<std::vector>(ffi_function_map),
+	         .object_files = std::ranges::to<std::vector>(object_files | std::views::keys) };
 }
 
 vm::code::ValidProgram vm::code::ValidProgram::tryInsertCode(
@@ -55,8 +55,7 @@ const vm::ObjIdNameMap<vm::code::GlobalData>& vm::code::ValidProgram::globals() 
 	return globals_map;
 }
 
-const vm::ObjIdNameMap<vm::code::valid_function::ValidFunction>& vm::code::ValidProgram::functions(
-) const {
+const vm::ObjIdNameMap<vm::code::valid_function::ValidFunction>& vm::code::ValidProgram::functions() const {
 	return function_map;
 }
 
@@ -230,7 +229,7 @@ void vm::code::ValidProgram::insertFFIFunctions(const std::vector<FFIFunction>& 
 
 			std::vector<size_t> c_offsets(element_count);
 			ffi_status          offsets_status
-				= ffi_get_struct_offsets(FFI_DEFAULT_ABI, struct_type, c_offsets.data());
+			    = ffi_get_struct_offsets(FFI_DEFAULT_ABI, struct_type, c_offsets.data());
 			if (offsets_status != FFI_OK) throw FFIStructLayoutMismatchError(*tp.value());
 
 			// The pointer size never enters here (FFI-compliant fields have pointer-independent
@@ -246,7 +245,7 @@ void vm::code::ValidProgram::insertFFIFunctions(const std::vector<FFIFunction>& 
 				if (to_bytes(field.offset) != c_offsets[flattened_index])
 					throw FFIStructLayoutMismatchError(*tp.value());
 				flattened_index
-					+= ffi_detail::flattenedFFIElementCount(*types.at(field.type), types);
+				    += ffi_detail::flattenedFFIElementCount(*types.at(field.type), types);
 			}
 		}
 	};

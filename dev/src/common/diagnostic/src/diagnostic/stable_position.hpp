@@ -57,7 +57,7 @@ namespace dia {
 		ToSourcePosIllegalAccessFunc to_source_pos_illegal_access_fn;
 
 		using ToSourcePosFuncWithContextFunc
-			= dia::SourcePosition (*)(query::Context&, const StablePosition&);
+		    = dia::SourcePosition (*)(query::Context&, const StablePosition&);
 
 		/**
 		 * @brief Pointer to the function that converts this StablePosition to a

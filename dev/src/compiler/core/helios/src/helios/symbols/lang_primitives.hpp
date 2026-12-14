@@ -59,8 +59,11 @@ MAKE_STRINGIFYABLE_ENUM(compiler::helios, u32, LanguagePrimitive,
 	OptionalValueOr,
 	OptionalNonEmpty,
 	OptionalIsEmpty,
-	OptionalReset
-	// List
+	OptionalReset,
+
+	// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+	List,
+	TemporaryRange
 	// PanicOutOfBounds
 )
 

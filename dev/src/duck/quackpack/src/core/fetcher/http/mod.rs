@@ -32,7 +32,11 @@ impl<'duck> HttpClient<'duck> {
     }
 
     /// Create a common [`Easy2`] handler.
-    fn create_easy<H: Handler>(&self, handler: H, request: &Request) -> QuackResult<Easy2<H>> {
+    fn create_easy<H: Handler>(
+        &self,
+        handler: H,
+        request: &Request,
+    ) -> Result<Easy2<H>, curl::Error> {
         let mut easy = Easy2::new(handler);
         configure_easy2(&mut easy, self.ctx, request)?;
         Ok(easy)

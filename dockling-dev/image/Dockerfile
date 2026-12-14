@@ -1,12 +1,12 @@
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# LLVM 23 is not in the Ubuntu 24.04 archive, so it comes from apt.llvm.org, as in CI.
+# LLVM 23 is not in the Ubuntu 26.04 archive, so it comes from apt.llvm.org, as in CI.
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends ca-certificates wget && \
     wget -qO /etc/apt/trusted.gpg.d/apt.llvm.org.asc https://apt.llvm.org/llvm-snapshot.gpg.key && \
-    echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" > /etc/apt/sources.list.d/llvm-23.list
+    echo "deb https://apt.llvm.org/resolute/ llvm-toolchain-resolute-23 main" > /etc/apt/sources.list.d/llvm-23.list
 
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends \
@@ -31,7 +31,7 @@ RUN apt-get update -y && \
     python3-yaml \
     python3-requests \
     # g++ & clang
-    g++-14 \
+    g++-15 \
     clang-23 \
     clang++-23 \
     clang-format-23 \
@@ -62,7 +62,7 @@ RUN apt-get update -y && \
     build-essential \
     libssl-dev \
     libffi-dev \
-    libicu74 \
+    libicu78 \
     valgrind \
     libsqlite3-dev \
     libgfortran5 \
@@ -72,9 +72,9 @@ RUN apt-get update -y && \
     nano \
     gdb \
     && \
-    # Make g++-14 default
-    update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100 && \
-    update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100 && \
+    # Make g++-15 default
+    update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-15 100 && \
+    update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-15 100 && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

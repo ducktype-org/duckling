@@ -43,9 +43,9 @@ private:
 		}
 
 		auto driver_init_time
-			= time_stats::getTimeStatistic(time_stats::TimeCategories::DriverInitialization).value;
+		    = time_stats::getTimeStatistic(time_stats::TimeCategories::DriverInitialization).value;
 		auto backend_comp_time
-			= time_stats::getTimeStatistic(time_stats::TimeCategories::BackendCompilation).value;
+		    = time_stats::getTimeStatistic(time_stats::TimeCategories::BackendCompilation).value;
 
 		ASSERT_TRUE(driver_init_time >= std::chrono::milliseconds(100 - 1));
 		ASSERT_TRUE(backend_comp_time >= std::chrono::milliseconds(200 - 1));
@@ -57,7 +57,7 @@ private:
 		}
 
 		auto backend_comp_time_after
-			= time_stats::getTimeStatistic(time_stats::TimeCategories::BackendCompilation).value;
+		    = time_stats::getTimeStatistic(time_stats::TimeCategories::BackendCompilation).value;
 
 		// we only added time before the explicit end, so the time should be almost the same
 		// 20 miliseconds margin to capture cases where we lost cpu in just the right moment

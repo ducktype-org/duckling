@@ -8,7 +8,7 @@
 - **Doxygen** is used for generating documentation.
 - **Graphviz** is dependency used for generating diagrams by the compiler.
 - **CMake** and **Ninja** are used for building the project.
-- **g++** with version 14 or higher is required for building the project.
+- **g++** with version 15 or higher is required for building the project.
 - [alternatively to g++] **clang++** with version 23 or higher is required for building the project.
 - **lcov** and clang's profile runtime are used for generating coverage reports.
 - **LLVM** with version 23 is required for building the project.
@@ -18,15 +18,17 @@
 
 #### Debian/Ubuntu
 
+The supported Ubuntu release is 26.04 (it should work on older releases, assuming that required dependencies are available).
 
-Note that the dependencies listed below are listed without versions. Update the command accordingly, depending on package names on you system / you version preferences. 
+
+Note that some of the dependencies listed below are listed without versions. Update the command accordingly, depending on package names on you system / you version preferences. 
 
 ```bash
 sudo apt update -y && \
-sudo apt install python3 python3-click doxygen graphviz-dev cmake ninja-build g++-14 lcov libclang-rt-dev llvm-dev clang-tidy libzstd-dev zlib1g-dev pkg-config libffi-dev libclang-dev -y
+sudo apt install python3 python3-click doxygen graphviz-dev cmake ninja-build g++-15 lcov libclang-rt-dev llvm-dev clang-tidy libzstd-dev zlib1g-dev pkg-config libffi-dev libclang-dev -y
 ```
 
-LLVM 23 is newer than what most distributions ship (Ubuntu 24.04 has LLVM 18). Take it from
+LLVM 23 is newer than what most distributions ship (Ubuntu 26.04 has LLVM 21). Take it from
 [apt.llvm.org](https://apt.llvm.org), as the CI does: add the `llvm-toolchain-<codename>-23`
 repository and install the versioned packages (`llvm-23-dev`, `libclang-23-dev`, `clang-23`,
 `clang-tidy-23`, `clang-format-23`).

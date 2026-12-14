@@ -45,7 +45,7 @@ private:
 		ASSERT_EQUAL(queue.size(), 4ULL);
 
 		auto miss_on_odd_front
-			= queue.tryPopIf([](base::CRef<int> value) { return *value % 2 == 0; });
+		    = queue.tryPopIf([](base::CRef<int> value) { return *value % 2 == 0; });
 		ASSERT_TRUE(miss_on_odd_front.empty());
 		ASSERT_EQUAL(queue.size(), 4ULL);
 
@@ -189,7 +189,7 @@ private:
 		std::jthread even_worker([&]() {
 			while (evens_taken.load(std::memory_order_relaxed) < TOTAL_ITEMS / 2) {
 				auto popped
-					= queue.tryPopIf([](base::CRef<u64> value) { return (*value % 2) == 0; });
+				    = queue.tryPopIf([](base::CRef<u64> value) { return (*value % 2) == 0; });
 				if (!popped.has_value()) {
 					std::this_thread::yield();
 					continue;
@@ -204,7 +204,7 @@ private:
 		std::jthread odd_worker([&]() {
 			while (odds_taken.load(std::memory_order_relaxed) < TOTAL_ITEMS / 2) {
 				auto extracted
-					= queue.extractIf([](base::CRef<u64> value) { return (*value % 2) == 1; });
+				    = queue.extractIf([](base::CRef<u64> value) { return (*value % 2) == 1; });
 				if (!extracted.has_value()) {
 					std::this_thread::yield();
 					continue;
@@ -285,8 +285,8 @@ private:
 						extract_ops.fetch_add(1, std::memory_order_relaxed);
 						u64  mod_target = val_dist(rng) % 8ULL;
 						auto extracted  = queue.extractIf([mod_target](base::CRef<u64> value) {
-                            return (*value % 8ULL) == mod_target;
-                        });
+							return (*value % 8ULL) == mod_target;
+						});
 						if (extracted.has_value())
 							net_delta.fetch_sub(1, std::memory_order_relaxed);
 						break;

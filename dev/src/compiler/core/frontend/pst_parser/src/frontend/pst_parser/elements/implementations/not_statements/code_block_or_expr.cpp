@@ -25,12 +25,13 @@ namespace pst {
 				state.logInt(makeBox<SimpleExpressionNotAttributeAllowed>(state.getPosition()));
 			} else if (state[0].isKeyword()) {
 				Keyword key = state[0].asKeyword();
-				if (lang_def::keywordFlags(key).contains(lang_def::KeywordFlagsOptions::IsSpecifier
-				    )) {
+				if (lang_def::keywordFlags(key).contains(
+						lang_def::KeywordFlagsOptions::IsSpecifier
+					)) {
 					state.logInt(makeBox<SimpleExpressionNotSpecifierAllowed>(state.getPosition()));
-				} else if (lang_def::keywordFlags(key).contains(
-							   lang_def::KeywordFlagsOptions::IsStmtStart
-						   )) {
+				} else if (
+					lang_def::keywordFlags(key).contains(lang_def::KeywordFlagsOptions::IsStmtStart)
+				) {
 					state.logInt(makeBox<SimpleExpressionNotStatementAllowed>(state.getPosition()));
 				}
 			} else if (state.ctokens().size() == 0) {

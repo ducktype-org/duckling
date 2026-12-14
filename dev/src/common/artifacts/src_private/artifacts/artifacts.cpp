@@ -150,13 +150,15 @@ bool artifacts::ArtifactCollection::deleteFileArtifact(base::StrID artifact_name
 	return deleteFileArtifactNoLock(artifact_name);
 }
 
-artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAtOrNew(base::StrID artifact_name
+artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAtOrNew(
+	base::StrID artifact_name
 ) {
 	WithLock lock(*this);
 	return fileArtifactAtOrNewNoLock(artifact_name);
 }
 
-artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAt(base::StrID artifact_name
+artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAt(
+	base::StrID artifact_name
 ) const {
 	WithLock lock(*this);
 	return fileArtifactAtNoLock(artifact_name);
@@ -174,13 +176,15 @@ artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactNew(base::Str
 	return blobArtifactNewNoLock(artifact_name);
 }
 
-artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactAtOrNew(base::StrID artifact_name
+artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactAtOrNew(
+	base::StrID artifact_name
 ) {
 	WithLock lock(*this);
 	return blobArtifactAtOrNewNoLock(artifact_name);
 }
 
-artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactAt(base::StrID artifact_name
+artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactAt(
+	base::StrID artifact_name
 ) const {
 	WithLock lock(*this);
 	return blobArtifactAtNoLock(artifact_name);
@@ -351,7 +355,8 @@ base::Optional<Ref<artifacts::ArtifactCollection>> artifacts::ArtifactCollection
 	});
 }
 
-artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactNewNoLock(base::StrID artifact_name
+artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactNewNoLock(
+	base::StrID artifact_name
 ) {
 	CORE_ASSERT(!file_artifacts.contains(artifact_name), "Duplicated blob artifact");
 	auto file_path = PATH / artifact_name.strView();
@@ -379,7 +384,8 @@ artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAtOrNewNoLock
 	CORE_UNREACHABLE();
 }
 
-artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAtNoLock(base::StrID artifact_name
+artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAtNoLock(
+	base::StrID artifact_name
 ) const {
 	return file_artifacts.at(artifact_name);
 }
@@ -390,7 +396,8 @@ base::Optional<base::CRef<artifacts::FileArtifact>> artifacts::ArtifactCollectio
 	return file_artifacts.atMaybe(artifact_name);
 }
 
-artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactNewNoLock(base::StrID artifact_name
+artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactNewNoLock(
+	base::StrID artifact_name
 ) {
 	CORE_ASSERT(!blob_artifacts.contains(artifact_name), "Duplicated blob artifact");
 	blob_artifacts.put(artifact_name, BlobArtifact{ .parent = this, .name = artifact_name });
@@ -417,7 +424,8 @@ artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactAtOrNewNoLock
 	CORE_UNREACHABLE();
 }
 
-artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactAtNoLock(base::StrID artifact_name
+artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactAtNoLock(
+	base::StrID artifact_name
 ) const {
 	return blob_artifacts.at(artifact_name);
 }

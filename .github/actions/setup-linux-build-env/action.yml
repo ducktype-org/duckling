@@ -73,7 +73,7 @@ runs:
       with:
         packages: mold
 
-    - name: Install GCC 14
+    - name: Install GCC 15
       if: ${{ inputs.compiler-name == 'gcc' }}
       uses: ./.github/actions/apt-get/
       with:

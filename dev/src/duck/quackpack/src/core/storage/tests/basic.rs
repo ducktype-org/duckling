@@ -37,7 +37,6 @@ fn check_venvs_exist(root: &Path, names: &[&str]) {
     }
 }
 
-// cSpell:disable-next-line
 #[track_caller]
 #[inline(always)]
 fn check_venvs_dont_exist(root: &Path, names: &[&str]) {
