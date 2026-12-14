@@ -1,17 +1,12 @@
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# LLVM 23 is not in the Ubuntu 24.04 archive, so it comes from apt.llvm.org, as in CI.
-# GCC 15 is not in it either, so it comes from the ubuntu-toolchain-r/test PPA.
+# LLVM 23 is not in the Ubuntu 26.04 archive, so it comes from apt.llvm.org, as in CI.
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends ca-certificates wget && \
     wget -qO /etc/apt/trusted.gpg.d/apt.llvm.org.asc https://apt.llvm.org/llvm-snapshot.gpg.key && \
-    echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" > /etc/apt/sources.list.d/llvm-23.list && \
-    wget -qO /etc/apt/trusted.gpg.d/ubuntu-toolchain-r.asc \
-        "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xC8EC952E2A0E1FBDC5090F6A2C277A0A352154E5" && \
-    echo "deb https://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu noble main" \
-        > /etc/apt/sources.list.d/ubuntu-toolchain-r.list
+    echo "deb https://apt.llvm.org/resolute/ llvm-toolchain-resolute-23 main" > /etc/apt/sources.list.d/llvm-23.list
 
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends \
@@ -66,7 +61,7 @@ RUN apt-get update -y && \
     build-essential \
     libssl-dev \
     libffi-dev \
-    libicu74 \
+    libicu78 \
     valgrind \
     libsqlite3-dev \
     libgfortran5 \
