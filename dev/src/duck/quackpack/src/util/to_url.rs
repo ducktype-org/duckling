@@ -6,29 +6,42 @@
 
 use std::path::{Path, PathBuf};
 
+use thiserror::Error;
 use url::Url;
 
-use crate::{QuackResult, QuackResultContext, qp_err};
+#[derive(Debug, Error)]
+pub enum ToUrlError {
+    #[error("`{input}` is not a valid URL")]
+    Parse {
+        input: String,
+        #[source]
+        source: url::ParseError,
+    },
+    #[error("failed to turn `{}` into a URL", .0.display())]
+    NotAFileUrl(PathBuf),
+}
 
 pub trait ToUrl {
-    fn to_url(&self) -> QuackResult<Url>;
+    fn to_url(&self) -> Result<Url, ToUrlError>;
 }
 
 impl ToUrl for str {
-    fn to_url(&self) -> QuackResult<Url> {
-        Url::parse(self).with_context(|| format!("`{self}` is not a valid URL"))
+    fn to_url(&self) -> Result<Url, ToUrlError> {
+        Url::parse(self).map_err(|err| ToUrlError::Parse {
+            input: self.to_string(),
+            source: err,
+        })
     }
 }
 
 impl ToUrl for Path {
-    fn to_url(&self) -> QuackResult<Url> {
-        Url::from_file_path(self)
-            .map_err(|_| qp_err!("failed to turn `{}` into a URL", self.display()))
+    fn to_url(&self) -> Result<Url, ToUrlError> {
+        Url::from_file_path(self).map_err(|_| ToUrlError::NotAFileUrl(self.to_path_buf()))
     }
 }
 
 impl ToUrl for PathBuf {
-    fn to_url(&self) -> QuackResult<Url> {
+    fn to_url(&self) -> Result<Url, ToUrlError> {
         self.as_path().to_url()
     }
 }

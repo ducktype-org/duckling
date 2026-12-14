@@ -5,6 +5,8 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 #include "for.hpp"
+// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+#include "for_mock.hpp"
 
 #include <frontend/pst_parser/access/access_pst.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
@@ -268,6 +270,10 @@ namespace compiler::helios::desugaring {
 		base::Optional<SymID> control_flow_id,
 		const BodyProcessor&  process_body
 	) {
+		// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+		if (for_mock::isMockFor(ctx, stmt))
+			return for_mock::desugarMockFor(ctx, stmt, control_flow_id, process_body);
+
 		auto gen     = code::generatedOrigin();
 		auto ctx_opt = buildForDesugarCtx(ctx, stmt);
 		if (!ctx_opt.has_value()) return {};
