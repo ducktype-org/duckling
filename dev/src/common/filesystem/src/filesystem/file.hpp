@@ -15,7 +15,6 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
-#include <ostream>
 #include <string>
 
 namespace fs {
