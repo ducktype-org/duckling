@@ -686,6 +686,25 @@ private:
 		ASSERT_TRUE(list_properties.is_copyable);
 		ASSERT_TRUE(not list_properties.is_trivially_copyable);
 		ASSERT_TRUE(not list_properties.is_trivially_destructible);
+		// Comparing lists compares the rest of them too.
+		using compiler::tsh::ComparisonSupport;
+		ASSERT_TRUE(list_properties.supported_comparisons == ComparisonSupport::all());
+		query::utils::withContextDo([&](query::Context& ctx) {
+			ASSERT_HAS_VALUE(
+				list.getInterface(ctx)->getSpecialElement(compiler::tsh::MemberSpecialKind::Lesser)
+			);
+		});
+
+		const auto properties_of = [&](const char* class_name) {
+			const auto type = query::entryPoint<compiler::tsh::QueryClassType>(
+				getChain(class_name, root_scope).back()
+			);
+			return query::entryPoint<compiler::tsh::QueryTypeProperties>(type)->valueOrThrow();
+		};
+		ASSERT_TRUE(properties_of("Words").supported_comparisons == ComparisonSupport::none());
+		auto only_lesser   = ComparisonSupport::none();
+		only_lesser.lesser = true;
+		ASSERT_TRUE(properties_of("RankedWords").supported_comparisons == only_lesser);
 	}
 
 	void testBoxArrayTypeProperties() {
