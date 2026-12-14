@@ -1,0 +1,20 @@
+# The second sync writes a shorter venv metadata file than the first one; nothing of the old, longer
+# contents may be left at its end.
+PreCase: |+
+  @{cd-tmp-dir}
+  for pkg in foo bar baz qux; do @{duck-exe} init $pkg; done
+  for dep in bar baz qux; do @{duck-exe} -C foo add --local ../$dep $dep; done
+  @{duck-exe} -C foo sync
+  for dep in bar baz qux; do @{duck-exe} -C foo remove $dep; done
+PostCase: python3 check.py && @{cleanup_tmp_env}
+
+Tests:
+  shrinking-freeze:
+    Description: rewrites the venv metadata when dependencies are removed
+    Cases:
+      sync:
+        test-cmd: duck -C foo sync
+        Err:
+          String: |+
+            info: loaded source code of 1 package, 0 were downloaded, 1 was already present
+            info: successfully synchronized venv \`foo\`

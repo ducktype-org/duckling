@@ -1,6 +1,7 @@
 PreNode: ""
 
 SubDirs:
+  - after-venv-delete
   - basic
   - basic-with-flags
   - can-reuse-solution-with-local-deps
@@ -13,7 +14,10 @@ SubDirs:
   - errors
   - exposed-freezefile
   - exposed-freezefile-and-deps
+  - from-subdirectory
+  - git-dep
   - iis-explanation
   - legal-packages-names
   - same-dep-names-different-sources
+  - shrinking-freeze
   - warnings
