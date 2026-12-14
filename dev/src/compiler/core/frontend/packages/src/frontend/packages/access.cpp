@@ -159,7 +159,8 @@ namespace compiler::frontend::packages {
 		return m_dependencies;
 	}
 
-	std::vector<PackageDependencyAccessLocked> PackageDependenciesAccessLocked::illegalAccess() const {
+	std::vector<PackageDependencyAccessLocked> PackageDependenciesAccessLocked::illegalAccess(
+	) const {
 		return m_dependencies;
 	}
 
@@ -179,8 +180,7 @@ namespace compiler::frontend::packages {
 		return PackageAccess(m_package_id);
 	}
 
-	base::Optional<PackageAccessLocked> PackageDependencyAliasAccessLocked::unlock(
-		query::Context& ctx
+	base::Optional<PackageAccessLocked> PackageDependencyAliasAccessLocked::unlock(query::Context& ctx
 	) const {
 		ctx.query<QueryPackageDependencyAliasSideInput>(KeyOf_PackageDependencyAliasSideInput{
 			.package_hash      = PackageInfo::computeHash(m_owner_package_id),
@@ -204,7 +204,8 @@ namespace compiler::frontend::packages {
 		return m_name;
 	}
 
-	base::Optional<PackageAccessLocked> PackageLookupAccessLocked::unlock(query::Context& ctx) const {
+	base::Optional<PackageAccessLocked> PackageLookupAccessLocked::unlock(query::Context& ctx
+	) const {
 		ctx.query<QueryPackageLookupSideInput>(KeyOf_PackageLookupSideInput{
 			.package_id = m_package_id,
 			.found      = m_found,
@@ -287,7 +288,8 @@ namespace compiler::frontend::packages {
 		}
 
 		for (const auto& lookup:
-		     lookupsOf<metadata_PackageLookup, QueryPackageLookupSideInput>(from_previous_metadata)) {
+		     lookupsOf<metadata_PackageLookup, QueryPackageLookupSideInput>(from_previous_metadata
+		     )) {
 			// Lookup result is unchanged -> reuse the stored InputData.
 			if (ids.contains(lookup.value->value.package_id) == lookup.value->value.found)
 				out.emplace_back(lookup.input_data);

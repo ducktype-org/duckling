@@ -27,22 +27,22 @@ namespace {
 	 * in code points.
 	 */
 	constexpr std::string_view PROGRAM
-	    = "fun add(a: i64, b: i64) -> i64 = {\n"   // 0
-	      "    var sum = a + b;\n"                 // 1
-	      "    return sum;\n"                      // 2
-	      "}\n"                                    // 3
-	      "\n"                                     // 4
-	      "fun main() -> i64 = {\n"                // 5
-	      "    # źółć € 😀\n"                      // 6
-	      "    var typed: i64 = 1;\n"              // 7
-	      "    let flag = true;\n"                 // 8
-	      "    var b = {\n"                        // 9
-	      "        var y = typed + 2i64;\n"        // 10
-	      "        y * 2i64\n"                     // 11
-	      "    };\n"                               // 12
-	      "    if (flag) return add(b, typed);\n"  // 13
-	      "    return 0i64;\n"                     // 14
-	      "}\n";                                   // 15
+		= "fun add(a: i64, b: i64) -> i64 = {\n"   // 0
+		  "    var sum = a + b;\n"                 // 1
+		  "    return sum;\n"                      // 2
+		  "}\n"                                    // 3
+		  "\n"                                     // 4
+		  "fun main() -> i64 = {\n"                // 5
+		  "    # źółć € 😀\n"                      // 6
+		  "    var typed: i64 = 1;\n"              // 7
+		  "    let flag = true;\n"                 // 8
+		  "    var b = {\n"                        // 9
+		  "        var y = typed + 2i64;\n"        // 10
+		  "        y * 2i64\n"                     // 11
+		  "    };\n"                               // 12
+		  "    if (flag) return add(b, typed);\n"  // 13
+		  "    return 0i64;\n"                     // 14
+		  "}\n";                                   // 15
 
 	/// A range that covers the whole of every program here: an end past the last line means
 	/// the end of the file.
@@ -178,11 +178,11 @@ private:
 	 */
 	void multiByteOnTheSameLineTest() {
 		constexpr std::string_view SAME_LINE_PROGRAM
-		    = "fun main() -> i64 = {\n"
-		      "    var x: i64 = 1;\n"
-		      "    var s: str = \"ź😀\"; var y = x;\n"  // y ends at UTF-16 column 29
-		      "    return y;\n"
-		      "}\n";
+			= "fun main() -> i64 = {\n"
+			  "    var x: i64 = 1;\n"
+			  "    var s: str = \"ź😀\"; var y = x;\n"  // y ends at UTF-16 column 29
+			  "    return y;\n"
+			  "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_same_line_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
@@ -223,11 +223,11 @@ private:
 	 */
 	void unknownTypeTest() {
 		constexpr std::string_view UNKNOWN_TYPE_PROGRAM
-		    = "fun main() -> i64 = {\n"
-		      "    var ok = 1i64;\n"
-		      "    var bad = missing;\n"  // `missing` is not declared anywhere
-		      "    return ok;\n"
-		      "}\n";
+			= "fun main() -> i64 = {\n"
+			  "    var ok = 1i64;\n"
+			  "    var bad = missing;\n"  // `missing` is not declared anywhere
+			  "    return ok;\n"
+			  "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_unknown_type_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };

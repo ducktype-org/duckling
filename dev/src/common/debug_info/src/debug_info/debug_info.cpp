@@ -74,7 +74,7 @@ namespace debug_info {
 			variant_case(PstHashPostion, pst) {
 				auto out = base::strConcat("pst[", pst.postion_scope_begin.toStringHex());
 				if_opt_some(pst.postion_scope_end, end) out
-				    += base::strConcat(" .. ", end.toStringHex());
+					+= base::strConcat(" .. ", end.toStringHex());
 				return out + "]";
 			}
 			variant_case(FilePosition, file) {

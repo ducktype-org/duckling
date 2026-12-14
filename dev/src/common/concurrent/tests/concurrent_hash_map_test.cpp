@@ -428,8 +428,7 @@ private:
 		for (u64 i = 0; i < ELEMENTS_COUNT; i++)
 			if (map.contains(i)) element_count_after_erase++;
 
-		message(
-			base::strConcat("Erased elements: ", erase_count.load(), " / ", ELEMENTS_COUNT, "\n")
+		message(base::strConcat("Erased elements: ", erase_count.load(), " / ", ELEMENTS_COUNT, "\n")
 		);
 
 		ASSERT_TRUE(ELEMENTS_COUNT - erase_count == element_count_after_erase);
@@ -701,7 +700,8 @@ private:
 					const auto& cmap  = map;
 					auto        c_key = (key * 1'000'000'009) % (KEY_RANGE * 3);
 					cmap.maybeCallOn(
-						c_key, [&const_accessed_values, thread_id, c_key](CRef<u64> value_ref) {
+						c_key,
+						[&const_accessed_values, thread_id, c_key](CRef<u64> value_ref) {
 							const_accessed_values[thread_id].emplace_back(c_key, *value_ref);
 						}
 					);
@@ -872,11 +872,14 @@ private:
 		class HashMapInterface {
 		public:
 			[[nodiscard]]
-			virtual bool maybePut(const Key& key, const Value& value) = 0;
+			virtual bool maybePut(const Key& key, const Value& value)
+				= 0;
 			[[nodiscard]]
-			virtual base::Optional<Value> atMaybeCopy(const Key& key) const = 0;
+			virtual base::Optional<Value> atMaybeCopy(const Key& key) const
+				= 0;
 			[[nodiscard]]
-			virtual bool erase(const Key& key) = 0;
+			virtual bool erase(const Key& key)
+				= 0;
 
 			virtual ~HashMapInterface() = default;
 		};
@@ -943,12 +946,12 @@ private:
 
 			// Worker function that performs random operations
 			const std::function<void(u32, RaceTester::Executor_)> worker
-			    = [](u32, RaceTester::Executor_ executor) {
+				= [](u32, RaceTester::Executor_ executor) {
 					  std::minstd_rand rng(std::random_device{}());
 
 					  for (usize i = 0; i < ops_per_thread; ++i) {
 						  // Use only one key because we want to test races on a single shard.
-						  // Running the test on multiple independent shards grows the search space.
+					      // Running the test on multiple independent shards grows the search space.
 						  Key   key   = 1;
 						  Value value = rng() % 4;
 

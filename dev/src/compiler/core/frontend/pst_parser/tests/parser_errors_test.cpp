@@ -60,7 +60,8 @@ class PSTErrorTests: public tester::TestSuite {
 
 		virtual bool operator()() = 0;
 		[[nodiscard]]
-		virtual std::string message() const = 0;
+		virtual std::string message() const
+			= 0;
 
 		virtual ~GenExample() = default;
 	};
@@ -208,8 +209,8 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::Fun, true>  let_param{ "fun foo(let x: i32, y: i32) = {}" };
 	Example<pst::Fun, true>  var_param{ "fun foo(var x: i32) = {}" };
 	Example<pst::Fun, true>  writable_views{
-		"fun foo(a: ref mut i32, b: ptr mut i32, c: manyptr mut i32, d: cptr mut i32, "
-		"e: slice mut i32) = {}"
+        "fun foo(a: ref mut i32, b: ptr mut i32, c: manyptr mut i32, d: cptr mut i32, "
+		 "e: slice mut i32) = {}"
 	};
 	Example<pst::Fun, false>     mut_before_view{ "fun foo(a: mut ref i32) = {}" };
 	Example<pst::Fun, false>     mut_alone{ "fun foo(a: mut i32) = {}" };
@@ -217,7 +218,7 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::FunDecl, true>  simple_fundecl2{ "fundecl foo()" };
 	Example<pst::FunDecl, false> bad_fundecl1{ "fundecl foo(a)" };
 	Example<pst::Fun, true>      contextual_fixity_names{
-		"fun prefix(suffix: i64) -> i64 = { return suffix; }"
+        "fun prefix(suffix: i64) -> i64 = { return suffix; }"
 	};
 	Example<pst::Fun, false> fixity_on_plain_name{ "fun prefix ordinary(n: i64) -> i64 = n;" };
 
@@ -232,7 +233,7 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::Fun, true> comparison_operator_function{ "fun <(a: i64, b: i64) -> bool = {}" };
 	Example<pst::FunDecl, true> comparison_operator_fundecl{ "fundecl ==(a: i64, b: i64) -> bool" };
 	Example<pst::Class, true>   comparison_operator_method{
-		"class Foo { fun >=(rhs: Foo) -> bool = {} }"
+        "class Foo { fun >=(rhs: Foo) -> bool = {} }"
 	};
 
 	Example<pst::Class, true> bracket_operator_methods{
@@ -291,7 +292,7 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::If, true>  simple_const_if{ "if const (a == b) {c = d;}" };
 	Example<pst::If, true>  const_if_else{ "if const (a == b) {c = d;} else {c = e;}" };
 	Example<pst::If, true>  const_if_else_const_if{
-		"if const (a == b) {c = d;} else if const (a == c) {c = e;}"
+        "if const (a == b) {c = d;} else if const (a == c) {c = e;}"
 	};
 	Example<pst::If, false> const_if_no_condition{ "if const {}" };
 
@@ -343,7 +344,7 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::Stmt, true>          array_item_block_value{ "x = [{1}, 2];" };
 	Example<pst::Stmt, true>          match_value_block{ "x = match ({ y }) { case _ = 1; };" };
 	Example<pst::Stmt, true>          match_let_binding{
-		"x = match (v) { case let i : i32 = i; case _ = 0; };"
+        "x = match (v) { case let i : i32 = i; case _ = 0; };"
 	};
 	Example<pst::Stmt, true> match_var_binding{
 		"x = match (v) { case var i : i32 = i; case _ = 0; };"
@@ -451,7 +452,7 @@ class PSTErrorTests: public tester::TestSuite {
 	Example<pst::TemplateStmt, false> no_template_list{ "template class C {}" };
 	Example<pst::TemplateStmt, false> no_statement{ "template ()" };
 	Example<pst::TemplateStmt, true>  identifier_like_template_param{
-		"template (fref: funptr(type) -> type) fun a(x: fref List[u64]) -> fref u64 = x;"
+        "template (fref: funptr(type) -> type) fun a(x: fref List[u64]) -> fref u64 = x;"
 	};
 	Example<pst::TemplateStmt, true> self_template_param{
 		"template (self: type) fun b(x: self) -> self = x;"
@@ -484,7 +485,7 @@ class PSTErrorTests: public tester::TestSuite {
 	ClassStmtExample<pst::Stmt, true>    public_mut_method{ "public mut fun push(x: i32) = {}" };
 	ClassStmtExample<pst::Stmt, false>   mut_field{ "mut x: i32;" };
 	Example<pst::Class, true>            mut_methods_in_class{
-		"class Foo { mut fun a() -> i64 = 1; mut fun b() = {} fun c() = {} }"
+        "class Foo { mut fun a() -> i64 = 1; mut fun b() = {} fun c() = {} }"
 	};
 	Example<pst::Class, true>      mut_operator_method{ "class Foo { mut fun prefix -() = {} }" };
 	Example<pst::Stmt, false>      mut_fun_outside_class{ "mut fun foo() = {}" };
@@ -499,7 +500,7 @@ class PSTErrorTests: public tester::TestSuite {
 		"name.(x: i32, y: i32): z(x, y) = {}", "name"
 	};
 	ClassStmtExample<pst::Constructor, false> bad_constructor2{ "name.(x: i32, y: i32) -> i32 = {}",
-	                                                            "name" };
+		                                                        "name" };
 
 	ClassStmtExample<pst::CopyConstructor, true> simple_copy_ctor{ "name.copy() = {}", "name" };
 
@@ -507,7 +508,7 @@ class PSTErrorTests: public tester::TestSuite {
 
 	ClassStmtExample<pst::Destructor, true>  simple_destructor{ "name.destroy() = {}", "name" };
 	ClassStmtExample<pst::Destructor, false> non_empty_destructor{ "name.destroy(x: i32) = {}",
-	                                                               "name" };
+		                                                           "name" };
 
 	// @todo Some weird position bug for later
 	// Example<pst::Variable, true> simpleVariable{"var x: i32 = 5"};
@@ -668,9 +669,8 @@ class PSTErrorTests: public tester::TestSuite {
 				following_kind, statements.back().illegalAccess().value()->getElementKind()
 			);
 			if (following_kind == pst::ElementKind::Action) {
-				ASSERT_HAS_VALUE(
-					statements.back().illegalAccess().value().dynamicCast<pst::Return>()
-				);
+				ASSERT_HAS_VALUE(statements.back().illegalAccess().value().dynamicCast<pst::Return>(
+				));
 			}
 		};
 
@@ -930,7 +930,7 @@ class PSTErrorTests: public tester::TestSuite {
 		// Tests regarding the end of a file.
 		{
 			auto parsed
-			    = pst::ParsedPST<pst::FlowPattern>::fromContents("(a, b) as", pst::PSTType::Program);
+				= pst::ParsedPST<pst::FlowPattern>::fromContents("(a, b) as", pst::PSTType::Program);
 			const std::string text = renderedDiagnostics(parsed.ref());
 
 			assertTrue(

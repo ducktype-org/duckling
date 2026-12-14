@@ -46,7 +46,7 @@ namespace compiler::repl {
 	namespace {
 		constexpr std::string_view K_RESET_COMMAND = "/reset";
 		constexpr std::string_view K_RESET_ERROR_MSG
-		    = "Usage: /reset [<count>|-<relative_count>] [--silent]";
+			= "Usage: /reset [<count>|-<relative_count>] [--silent]";
 		constexpr std::string_view K_RESET_SILENT_FLAG = "--silent";
 		constexpr std::string_view K_REPL_WHITESPACE   = " \t\r\n\f\v";
 
@@ -113,9 +113,9 @@ namespace compiler::repl {
 					}
 				}
 
-				replay_count = static_cast<usize>(
-					std::stoul(std::string(value.substr(number_abs_val_start)))
-				);
+				replay_count
+					= static_cast<usize>(std::stoul(std::string(value.substr(number_abs_val_start)))
+				    );
 				has_replay_count = true;
 			}
 
@@ -189,7 +189,7 @@ namespace compiler::repl {
 			auto ok = query::runFuncWithQueryFailedHandling([&] { action(ctx); });
 			if (ok.status().isBad()) {
 				out_error
-				    = base::strConcat(std_exception_prefix, "Query failed (see diagnostics above).");
+					= base::strConcat(std_exception_prefix, "Query failed (see diagnostics above).");
 			}
 		});
 	}
@@ -214,7 +214,7 @@ namespace compiler::repl {
 			"Unexpected error while preloading the standard library: ",
 			[&](query::Context& ctx) {
 				// Reuse the persistent statement-lowering context so functions loaded here are
-				// recorded as already-lowered and are not re-emitted for later statements.
+			    // recorded as already-lowered and are not re-emitted for later statements.
 				if (!m_lowering_context.has_value()) m_lowering_context.emplace(ctx, false);
 				m_lowering_context->setContext(ctx);
 				defer(m_lowering_context->invalidateContext());
@@ -260,7 +260,7 @@ namespace compiler::repl {
 		}
 
 		std::cout << "\n=== REPL Session History (" << m_session_history.size()
-		          << (m_session_history.size() == 1 ? " entry" : " entries") << ") ===\n";
+				  << (m_session_history.size() == 1 ? " entry" : " entries") << ") ===\n";
 		for (usize i = 0; i < m_session_history.size(); ++i) {
 			std::istringstream lines(m_session_history[i].source_code);
 			std::string        line;
@@ -341,7 +341,7 @@ namespace compiler::repl {
 		}
 
 		std::cout << "\n=== " << title() << " (" << symbols.size()
-		          << (symbols.size() == 1 ? " symbol" : " symbols") << ") ===\n";
+				  << (symbols.size() == 1 ? " symbol" : " symbols") << ") ===\n";
 
 		for (usize i = 0; i < symbols.size(); ++i) {
 			const auto& symbol = symbols[i];
@@ -396,12 +396,10 @@ namespace compiler::repl {
 				for (auto& symbol: symbols) {
 					if (symbol.name == trimmed_name) {
 						auto details = formatReplSymbolDetails(ctx, symbol.symbol);
-						matches.emplace_back(
-							SymbolDetailsOutput{
-								.symbol  = std::move(symbol),
-								.details = std::move(details),
-							}
-						);
+						matches.emplace_back(SymbolDetailsOutput{
+							.symbol  = std::move(symbol),
+							.details = std::move(details),
+						});
 					}
 				}
 			},
@@ -458,7 +456,7 @@ namespace compiler::repl {
 		const auto teardown = vm::api::deinitOrKill(m_dvm_pid);
 		if (!teardown.has_value())
 			std::cerr << "Failed to teardown the DVM process: "
-			          << vm::api::errorToString(teardown.error()) << "\n";
+					  << vm::api::errorToString(teardown.error()) << "\n";
 		else if (teardown->has_value())
 			std::cerr << teardown->value().toString();
 	}
@@ -478,7 +476,7 @@ namespace compiler::repl {
 		} catch (const std::exception& e) {
 			return ReplResult::error(
 				std::string("Failed to load script file '") + std::string(trimmed_path)
-			    + "': " + e.what()
+				+ "': " + e.what()
 			);
 		}
 	}
@@ -515,7 +513,7 @@ namespace compiler::repl {
 				if (!silent) {
 					if (!result.message.empty()) std::cerr << result.message << "\n";
 					std::cerr << "Warning: stopping history replay after entry " << (i + 1)
-					          << " due to error.\n";
+							  << " due to error.\n";
 				}
 				break;
 			}
@@ -601,8 +599,8 @@ namespace compiler::repl {
 			if (has_replay_count) {
 				if (replay_count >= m_session_history.size()) {
 					std::cerr
-					    << "Error: value for reset should be smaller than session history size ("
-					    << m_session_history.size() << ")\n";
+						<< "Error: value for reset should be smaller than session history size ("
+						<< m_session_history.size() << ")\n";
 					return true;
 				}
 
@@ -757,8 +755,8 @@ namespace compiler::repl {
 				auto eval_module_id = getCurrentModuleID();
 				auto module_name    = getStatementModuleName(eval_module_id);
 				auto load_result    = compileAndLoad(
-					ctx, *hout_unit, module_name, m_dvm_pid, m_lowering_context.value()
-				);
+                    ctx, *hout_unit, module_name, m_dvm_pid, m_lowering_context.value()
+                );
 				if (!load_result.has_value()) {
 					error_message = "DVM load error: " + load_result.error();
 					return;
@@ -768,7 +766,7 @@ namespace compiler::repl {
 
 				auto return_type = hout_unit->functions[0]->declaration->return_type;
 				auto run_result
-			        = executeFunctionAndCaptureResult(m_dvm_pid, wrapper_func_name, return_type);
+					= executeFunctionAndCaptureResult(m_dvm_pid, wrapper_func_name, return_type);
 				if (run_result.has_value()) {
 					if (!m_suppress_repl) {
 						if (return_type.toString() == "()") {
@@ -855,8 +853,8 @@ namespace compiler::repl {
 				auto eval_module_id = getCurrentModuleID();
 				auto module_name    = getStatementModuleName(eval_module_id);
 				auto load_result    = compileAndLoad(
-					ctx, *hout_unit, module_name, m_dvm_pid, m_lowering_context.value()
-				);
+                    ctx, *hout_unit, module_name, m_dvm_pid, m_lowering_context.value()
+                );
 				if (!load_result.has_value()) {
 					error_message = "DVM load error: " + load_result.error();
 					return;
@@ -866,8 +864,8 @@ namespace compiler::repl {
 
 				// Instructions always return unit — run and join without reading an exit value.
 				auto run_result = vm::api::runFunction(m_dvm_pid, wrapper_func_name, {})
-				                      .and_then([&](auto) { return vm::api::join(m_dvm_pid); })
-				                      .transform_error(vm::api::errorToString);
+			                          .and_then([&](auto) { return vm::api::join(m_dvm_pid); })
+			                          .transform_error(vm::api::errorToString);
 				if (!run_result.has_value()) {
 					error_message = "Runtime error: " + run_result.error();
 					return;
@@ -897,10 +895,10 @@ namespace compiler::repl {
 				defer(m_lowering_context->invalidateContext());
 
 				const auto& hout_unit
-			        = ctx.query<helios::QueryModuleHOUT>(module_id)->valueOrThrow();
+					= ctx.query<helios::QueryModuleHOUT>(module_id)->valueOrThrow();
 				// The stmt parameter is used only here, for logging. It's not needed for
-				// the actual query since QueryModuleHOUT already compiles the entire module
-				// containing the statement.
+			    // the actual query since QueryModuleHOUT already compiles the entire module
+			    // containing the statement.
 				auto stmt_kind = stmt.unlock(ctx)->getElementKind();
 				CORE_DEV_LOG(REPL, "Definition statement kind: ", static_cast<u32>(stmt_kind), "\n");
 				std::stringstream ss;
@@ -956,9 +954,8 @@ namespace compiler::repl {
 						CORE_DEV_LOG(
 							REPL,
 							"Setting REPL parent to module #",
-							m_session_history.back()
-								.module_id.queryUnstablePerfectHash()
-								.toStringHex(),
+							m_session_history.back().module_id.queryUnstablePerfectHash().toStringHex(
+							),
 							"\n"
 						);
 					} else {

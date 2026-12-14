@@ -42,7 +42,7 @@ namespace ser::internal {
 	/** @brief Can dispatchRead write into an element that already exists? */
 	template<class T>
 	inline constexpr bool FILL_IN_PLACE_V
-	    = ::std::default_initializable<T> && ::std::is_move_assignable_v<T>;
+		= ::std::default_initializable<T> && ::std::is_move_assignable_v<T>;
 
 	/**
 	 * @brief Can a fresh element be built by dispatchMake and moved into the container?

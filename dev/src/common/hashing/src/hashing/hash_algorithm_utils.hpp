@@ -31,7 +31,7 @@ namespace hashing {
 		 */
 		template<typename T>
 		concept span_of_bytes
-		    = base::IsInstantiationOfTypeValue<T, std::span>
+			= base::IsInstantiationOfTypeValue<T, std::span>
 		   && std::same_as<std::remove_const_t<typename T::value_type>, std::byte>;
 
 		/**
@@ -39,7 +39,7 @@ namespace hashing {
 		 */
 		template<typename T>
 		concept invocable_with_byte_span
-		    = requires(T t) { t(std::declval<std::span<const std::byte>>()); };
+			= requires(T t) { t(std::declval<std::span<const std::byte>>()); };
 
 		/**
 		 * Checks if the type has a finalize() method that returns a result_type
@@ -54,7 +54,7 @@ namespace hashing {
 		 */
 		template<typename T>
 		concept hash_algorithm_impl
-		    = std::is_object_v<T> && std::is_constructible_v<T> && std::is_destructible_v<T>
+			= std::is_object_v<T> && std::is_constructible_v<T> && std::is_destructible_v<T>
 		   && requires { typename T::result_type; }
 		   && invocable_with_byte_span<T> && has_finalize<T>;
 
@@ -87,11 +87,11 @@ namespace hashing {
 		 */
 		template<typename T>
 		concept can_hash_by_representation
-		    = std::has_unique_object_representations_v<T> && (not std::is_pointer_v<T>)
+			= std::has_unique_object_representations_v<T> && (not std::is_pointer_v<T>)
 		   && (std::is_integral_v<T> || std::is_enum_v<T> ||
 
 		       // the const Monostate& here is needed, as this is
-			   // simply how it works with static constexpr members.
+		       // simply how it works with static constexpr members.
 		       requires {
 				   {
 					   T::HASHING_CAN_HASH_BY_REPRESENTATION
@@ -134,7 +134,7 @@ namespace hashing {
 		 */
 		template<typename HashAlgorithm, typename R>
 		concept can_hash_range_as_bytes
-		    = hash_algorithm<HashAlgorithm> && std::ranges::contiguous_range<R>
+			= hash_algorithm<HashAlgorithm> && std::ranges::contiguous_range<R>
 		   && can_hash_by_representation<std::ranges::range_value_t<R>>
 		   && requires(const R& r) { std::ranges::size(r); };
 

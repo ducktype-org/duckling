@@ -170,7 +170,7 @@ namespace state_machine {
 			ASSERT_TRANSITION_NOT_REGISTERED(state_idx, event_idx);
 
 			RawAction raw_action
-			    = [action = std::move(action)](const States& s, const Events& e) -> ActionResultT {
+				= [action = std::move(action)](const States& s, const Events& e) -> ActionResultT {
 				return action(std::get<State>(s), std::get<Event>(e));
 			};
 
@@ -596,7 +596,7 @@ namespace state_machine {
 		mutable std::mutex              mutex;          ///< Guards `handleEvent` and `getState*()`.
 		mutable std::condition_variable state_changed;  ///< CV for `waitForState`
 		u64                             state_change_counter{
-										0
+            0
 		};  ///< Number of times the state was changed in this state machine.
 
 		OrderedListenerExecutor ordered;

@@ -68,22 +68,18 @@ namespace formatter {
 			usize                   start = 0;
 			for (usize i = 0; i < tokens.size(); i++) {
 				if (isSpecial(tokens[i]) && isStr(tokens[i], ",")) {
-					elements.push_back(
-						{
-							.tokens         = tokens.subspan(start, i - start),
-							.trailing_comma = true,
-						}
-					);
+					elements.push_back({
+						.tokens         = tokens.subspan(start, i - start),
+						.trailing_comma = true,
+					});
 					start = i + 1;
 				}
 			}
 			if (start < tokens.size() && firstSignificant(tokens.subspan(start)) != nullptr)
-				elements.push_back(
-					{
-						.tokens         = tokens.subspan(start),
-						.trailing_comma = false,
-					}
-				);
+				elements.push_back({
+					.tokens         = tokens.subspan(start),
+					.trailing_comma = false,
+				});
 			return elements;
 		}
 
@@ -109,13 +105,9 @@ namespace formatter {
 				bool first = true;
 				for (const auto& stmt: statements) {
 					if (!first)
-						docs.push_back(
-							doc::line(
-								static_cast<u32>(
-									std::min<usize>(stmt.blank_lines_before, config.max_empty_lines)
-								)
-							)
-						);
+						docs.push_back(doc::line(static_cast<u32>(
+							std::min<usize>(stmt.blank_lines_before, config.max_empty_lines)
+						)));
 					first = false;
 					docs.push_back(statementDoc(stmt));
 				}
@@ -166,14 +158,12 @@ namespace formatter {
 				}
 				if (!block.body.empty()) inner.push_back(doc::softLine());
 				appendStatementList(inner, block.body);
-				return doc::concat(
-					{
-						doc::text("{"),
-						doc::indent(std::move(inner)),
-						doc::softLine(),
-						doc::text("}"),
-					}
-				);
+				return doc::concat({
+					doc::text("{"),
+					doc::indent(std::move(inner)),
+					doc::softLine(),
+					doc::text("}"),
+				});
 			}
 
 			/**
@@ -308,7 +298,7 @@ namespace formatter {
 					// The operator-adjacency guard outranks the unary glue rule: `++ *` glued
 					// into `++*` would re-tokenize as one different operator.
 					const bool must_separate
-					    = unary_glue && prev != nullptr && isOperator(*prev) && isOperator(t);
+						= unary_glue && prev != nullptr && isOperator(*prev) && isOperator(t);
 					const bool leading = (suppress_space && !must_separate)
 					                       ? false
 					                       : !isSuffixUse(tokens, i, prev, prev2)

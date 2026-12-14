@@ -56,8 +56,7 @@ namespace query::internal {
 		});
 	}
 
-	base::Optional<ActiveGraph::QueryCycle> ActiveGraph::cycleCheck(
-		const NodeID initial_node_id
+	base::Optional<ActiveGraph::QueryCycle> ActiveGraph::cycleCheck(const NodeID initial_node_id
 	) const {
 		/***********************************************************\
 		| Cycle detection algorithm: Floyd's Tortoise and Hare.     |
@@ -130,10 +129,8 @@ namespace query::internal {
 				return {};
 			}
 
-			cycle_nodes.push_back(
-				QueryCycle::NodeCycleInfo{ .node_id          = current_node,
-				                           .node_context_ref = node_data.value().node_context_ref }
-			);
+			cycle_nodes.push_back(QueryCycle::NodeCycleInfo{
+				.node_id = current_node, .node_context_ref = node_data.value().node_context_ref });
 
 			auto edge = node_data.value().active_edge;
 			if (edge.empty()) {

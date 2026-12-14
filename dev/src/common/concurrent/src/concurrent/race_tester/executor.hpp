@@ -38,24 +38,20 @@ namespace concurrent::tester {
 			const std::string&                                   description,
 			std::function<ResultsVariant_(Ref<TestedInterface>)> operation
 		) {
-			history->pushBack(
-				typename History_::Record{
-					thread_id,
-					typename History_::Call{
-						.operation   = operation,
-						.description = description,
-					},
-				}
-			);
+			history->pushBack(typename History_::Record{
+				thread_id,
+				typename History_::Call{
+					.operation   = operation,
+					.description = description,
+				},
+			});
 
 			auto result = operation(tested_instance);
 
-			history->pushBack(
-				typename History_::Record{
-					thread_id,
-					typename History_::Return{ std::move(result) },
-				}
-			);
+			history->pushBack(typename History_::Record{
+				thread_id,
+				typename History_::Return{ std::move(result) },
+			});
 		}
 
 		Executor(Ref<TestedInterface> tested_instance, const u32 thread_id, Ref<History_> history):

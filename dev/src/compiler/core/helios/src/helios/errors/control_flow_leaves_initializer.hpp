@@ -25,9 +25,9 @@ namespace compiler::helios {
 	class ControlFlowLeavesInitializerError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "type_check",
-			         .name          = "control_flow_leaves_initializer" };
+				     .type          = "error",
+				     .family        = "type_check",
+				     .name          = "control_flow_leaves_initializer" };
 		}
 
 	public:

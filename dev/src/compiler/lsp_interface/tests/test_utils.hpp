@@ -127,9 +127,8 @@ namespace duck_ls_test {
 
 		std::unordered_map<lsp::Uri, std::vector<lsp::Diagnostic>> pushed;
 
-		void pushDiagnostics(
-			const lsp::Uri& uri, const std::vector<lsp::Diagnostic>& diagnostics
-		) override {
+		void pushDiagnostics(const lsp::Uri& uri, const std::vector<lsp::Diagnostic>& diagnostics)
+			override {
 			pushed[uri] = diagnostics;
 		}
 

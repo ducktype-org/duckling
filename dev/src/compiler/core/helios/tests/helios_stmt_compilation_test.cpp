@@ -209,13 +209,13 @@ private:
 				ASSERT_EQUAL(block.statements.size(), 1u);
 
 				auto* while_stmt
-				    = dynamic_cast<const code::WhileStmt*>(block.statements.at(0).get());
+					= dynamic_cast<const code::WhileStmt*>(block.statements.at(0).get());
 				ASSERT_TRUE(while_stmt != nullptr);
 				ASSERT_HAS_VALUE(while_stmt->control_flow_id);
 				ASSERT_EQUAL(while_stmt->body.statements.size(), 4u);
 
 				auto* break_stmt
-				    = dynamic_cast<const code::BreakStmt*>(while_stmt->body.statements.at(0).get());
+					= dynamic_cast<const code::BreakStmt*>(while_stmt->body.statements.at(0).get());
 				auto* continue_stmt = dynamic_cast<const code::ContinueStmt*>(
 					while_stmt->body.statements.at(1).get()
 				);
@@ -223,13 +223,13 @@ private:
 				ASSERT_TRUE(continue_stmt != nullptr);
 				auto* break_target = std::get_if<code::NamedTarget>(&break_stmt->target_selector);
 				auto* continue_target
-				    = std::get_if<code::NamedTarget>(&continue_stmt->target_selector);
+					= std::get_if<code::NamedTarget>(&continue_stmt->target_selector);
 				ASSERT_TRUE(break_target != nullptr);
 				ASSERT_TRUE(continue_target != nullptr);
 				ASSERT_TRUE(break_target->name == base::StrID("target"));
 				ASSERT_TRUE(continue_target->name == base::StrID("target"));
 				auto* implicit_break
-				    = dynamic_cast<const code::BreakStmt*>(while_stmt->body.statements.at(2).get());
+					= dynamic_cast<const code::BreakStmt*>(while_stmt->body.statements.at(2).get());
 				auto* implicit_continue = dynamic_cast<const code::ContinueStmt*>(
 					while_stmt->body.statements.at(3).get()
 				);
@@ -243,7 +243,7 @@ private:
 				);
 				auto  cloned = block.clone();
 				auto* cloned_while
-				    = dynamic_cast<const code::WhileStmt*>(cloned->statements.at(0).get());
+					= dynamic_cast<const code::WhileStmt*>(cloned->statements.at(0).get());
 				ASSERT_TRUE(cloned_while != nullptr);
 				ASSERT_HAS_VALUE(cloned_while->control_flow_id);
 				ASSERT_EQUAL(
@@ -284,19 +284,19 @@ private:
 				auto* branch = dynamic_cast<const code::IfStmt*>(loop->body.statements.at(0).get());
 				ASSERT_TRUE(branch != nullptr);
 				auto* break_loop
-				    = dynamic_cast<const code::BreakStmt*>(branch->then_body.statements.at(0).get());
+					= dynamic_cast<const code::BreakStmt*>(branch->then_body.statements.at(0).get());
 				auto* continue_loop = dynamic_cast<const code::ContinueStmt*>(
 					branch->then_body.statements.at(1).get()
 				);
 				auto* break_if
-				    = dynamic_cast<const code::BreakStmt*>(branch->then_body.statements.at(2).get());
+					= dynamic_cast<const code::BreakStmt*>(branch->then_body.statements.at(2).get());
 				ASSERT_TRUE(break_loop != nullptr);
 				ASSERT_TRUE(continue_loop != nullptr);
 				ASSERT_TRUE(break_if != nullptr);
 				auto* break_loop_target
-				    = std::get_if<code::KindTarget>(&break_loop->target_selector);
+					= std::get_if<code::KindTarget>(&break_loop->target_selector);
 				auto* continue_loop_target
-				    = std::get_if<code::KindTarget>(&continue_loop->target_selector);
+					= std::get_if<code::KindTarget>(&continue_loop->target_selector);
 				auto* break_if_target = std::get_if<code::KindTarget>(&break_if->target_selector);
 				ASSERT_TRUE(break_loop_target != nullptr);
 				ASSERT_TRUE(continue_loop_target != nullptr);
@@ -306,10 +306,10 @@ private:
 				ASSERT_EQUAL(code::ControlFlowKind::If, break_if_target->kind);
 				auto  cloned = block.clone();
 				auto* cloned_loop
-				    = dynamic_cast<const code::WhileStmt*>(cloned->statements.at(0).get());
+					= dynamic_cast<const code::WhileStmt*>(cloned->statements.at(0).get());
 				ASSERT_TRUE(cloned_loop != nullptr);
 				auto* cloned_branch
-				    = dynamic_cast<const code::IfStmt*>(cloned_loop->body.statements.at(0).get());
+					= dynamic_cast<const code::IfStmt*>(cloned_loop->body.statements.at(0).get());
 				ASSERT_TRUE(cloned_branch != nullptr);
 				ASSERT_HAS_VALUE(branch->control_flow_id);
 				ASSERT_HAS_VALUE(cloned_branch->control_flow_id);
@@ -333,14 +333,14 @@ private:
 				auto* region = dynamic_cast<const code::BlockStmt*>(block.statements.at(0).get());
 				ASSERT_TRUE(region != nullptr);
 				auto* break_stmt
-				    = dynamic_cast<const code::BreakStmt*>(region->body.statements.at(0).get());
+					= dynamic_cast<const code::BreakStmt*>(region->body.statements.at(0).get());
 				ASSERT_TRUE(break_stmt != nullptr);
 				auto* break_target = std::get_if<code::KindTarget>(&break_stmt->target_selector);
 				ASSERT_TRUE(break_target != nullptr);
 				ASSERT_EQUAL(code::ControlFlowKind::Block, break_target->kind);
 				auto  cloned = block.clone();
 				auto* cloned_region
-				    = dynamic_cast<const code::BlockStmt*>(cloned->statements.at(0).get());
+					= dynamic_cast<const code::BlockStmt*>(cloned->statements.at(0).get());
 				ASSERT_TRUE(cloned_region != nullptr);
 				ASSERT_EQUAL(region->control_flow_kind, cloned_region->control_flow_kind);
 				std::stringstream printed;

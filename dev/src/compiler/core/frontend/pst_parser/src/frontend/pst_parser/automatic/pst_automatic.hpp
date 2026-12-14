@@ -232,11 +232,9 @@ namespace pst {
 		PSTAutomatic& one(tpc::Keyword* result) {
 			PST_AUTOMATIC_SKIP(*this);
 			if (!state.ctokens().peek().isKeyword()) {
-				state.logInt(
-					makeBox<tpc::NoKeywordError>(
-						state.getPosition(), state.ctokens().peek().describe()
-					)
-				);
+				state.logInt(makeBox<tpc::NoKeywordError>(
+					state.getPosition(), state.ctokens().peek().describe()
+				));
 				*result = Keyword::NotAKeyword;
 				return *this;
 			}

@@ -49,7 +49,7 @@ int main() {
 	// Outside of the query context we can safely inspect the unlocked resources.
 	if (main_source.has_value())
 		std::cout << main_source.value()->getFileIllegalAccess().getContent().view().stringView()
-		          << '\n';
+				  << '\n';
 
 	// Everything that is not the module's own source is kept by extension, outside the query
 	// graph, so it needs no context to be read.
@@ -57,12 +57,12 @@ int main() {
 	     module_tree->as<compiler::frontend::StandardModuleTreeNode>()->getOtherFiles())
 		for (const auto& file: files)
 			std::cout << extension.strView() << ": " << file.getContent().view().stringView()
-			          << '\n';
+					  << '\n';
 
 	for (const auto& submodule_ref: submodules)
 		std::cout << submodule_ref->getName().strView() << " has "
-		          << submodule_ref->as<compiler::frontend::StandardModuleTreeNode>()
-		                 ->getOtherFiles()
-		                 .size()
-		          << " kind(s) of other file" << '\n';
+				  << submodule_ref->as<compiler::frontend::StandardModuleTreeNode>()
+						 ->getOtherFiles()
+						 .size()
+				  << " kind(s) of other file" << '\n';
 }

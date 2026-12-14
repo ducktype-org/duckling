@@ -40,21 +40,19 @@ int main(int argc, const char** argv) {
 	auto clah = clah::Clah("clah_example_cat")
 	                .addPositional(clah::FileParser::make("file"))
 	                // "another_file" is an optional name for the parameter's value.
-					// Displays in i.e. a help message.
+	                // Displays in i.e. a help message.
 	                .setDefaultValueParser(clah::FileParser::make("another_file"))
 	                // This will invoke if execute() is being used.
 	                .setHandler([](const clah::ParsingResult& result) -> int {
 						catFile(result);
 						return 0;
 					})
-	                .add(
-						clah::ParamBuilder::ofValue(clah::IntParser::make())
-							.optional()  // It's the default
-							.addShortName('n')
-							.addLongName("times")
-							.addShortDesc("How many times to print each content")
-							.build()
-					);
+	                .add(clah::ParamBuilder::ofValue(clah::IntParser::make())
+	                         .optional()  // It's the default
+	                         .addShortName('n')
+	                         .addLongName("times")
+	                         .addShortDesc("How many times to print each content")
+	                         .build());
 
 	// .addPositional(FileParser) tells clah to expect at least one file.
 

@@ -49,7 +49,7 @@ namespace compiler::helios::defgen {
 	 */
 	SymID toHashSymForType(query::Context& ctx, const tsh::AbstractType type) {
 		const auto to_hash
-		    = type.getInterface(ctx)->getSpecialElement(tsh::MemberSpecialKind::ToHash);
+			= type.getInterface(ctx)->getSpecialElement(tsh::MemberSpecialKind::ToHash);
 		CORE_ASSERT(to_hash.has_value(), "Every symbol should have toHash.");
 		return to_hash.value()->getSymbol();
 	}
@@ -65,7 +65,7 @@ namespace compiler::helios::defgen {
 		return isLanguagePrimitivePresent(ctx, LanguagePrimitive::HashCombine);
 	}
 
-#define HASH_TYPE tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned)
+#define HASH_TYPE                 tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned)
 #define LANG_PRIMITIVE(primitive) getLanguagePrimitiveSymID(ctx, primitive)
 
 	struct IMPLEMENT_QUERY(QueryToHashMethod, query::QResult<HOUTFunction>) {
@@ -89,18 +89,16 @@ namespace compiler::helios::defgen {
 			const auto self_param      = to_hash_decl.parameters.at(0).helios_symbol;
 			const auto source_int_type = to_hash_decl.parameters.at(0).type;
 			const bool is_signed
-			    = source_int_type.getType().as<tsh::IntegralAbstractType>().getSignedness()
+				= source_int_type.getType().as<tsh::IntegralAbstractType>().getSignedness()
 			   == tsh::IntegralAbstractType::Signedness::Signed;
-			const auto target_int_type = tsh::ValueType<>::direct(
-				tsh::getIntegralType(
-					ctx,
-					64,
-					is_signed ? tsh::IntegralAbstractType::Signedness::Signed
-					          : tsh::IntegralAbstractType::Signedness::Unsigned
-				)
-			);
-			const auto builtin_sym = LANG_PRIMITIVE(
-				is_signed ? LanguagePrimitive::HashI64 : LanguagePrimitive::HashU64
+			const auto target_int_type = tsh::ValueType<>::direct(tsh::getIntegralType(
+				ctx,
+				64,
+				is_signed ? tsh::IntegralAbstractType::Signedness::Signed
+						  : tsh::IntegralAbstractType::Signedness::Unsigned
+			));
+			const auto builtin_sym     = LANG_PRIMITIVE(
+                is_signed ? LanguagePrimitive::HashI64 : LanguagePrimitive::HashU64
 			);
 
 			const Shorthand s{ ctx };
@@ -172,7 +170,7 @@ namespace compiler::helios::defgen {
 			auto        slice_type         = self_param.type.getType().as<tsh::SliceAbstractType>();
 			auto        slice_element_type = slice_type.getElementType();
 			const SymID callee_sym
-			    = bakeLanguagePrimitive(ctx, LanguagePrimitive::HashSlice, { slice_element_type });
+				= bakeLanguagePrimitive(ctx, LanguagePrimitive::HashSlice, { slice_element_type });
 
 			const Shorthand s{ ctx };
 			body.emplace_back(s.ret(s.call(s.ident(callee_sym), s.ident(self_param.helios_symbol))));
@@ -187,7 +185,7 @@ namespace compiler::helios::defgen {
 			const auto& self_type  = to_hash_decl.parameters.at(0).type.getType();
 			const auto  pointee    = tsh::CPointerAbstractType(self_type).getPointee();
 			const auto  builtin_sym
-			    = bakeLanguagePrimitive(ctx, LanguagePrimitive::HashCPtr, { pointee });
+				= bakeLanguagePrimitive(ctx, LanguagePrimitive::HashCPtr, { pointee });
 
 			const Shorthand s{ ctx };
 			body.emplace_back(s.ret(s.call(s.ident(builtin_sym), s.ident(self_param))));
@@ -204,9 +202,9 @@ namespace compiler::helios::defgen {
 		) {
 			const auto self_param = to_hash_decl.parameters.at(0).helios_symbol;
 			const auto array_type
-			    = to_hash_decl.parameters.at(0).type.getType().as<tsh::StaticArrayAbstractType>();
+				= to_hash_decl.parameters.at(0).type.getType().as<tsh::StaticArrayAbstractType>();
 			const auto size
-			    = numeric_value::NumericValue::createOfType(
+				= numeric_value::NumericValue::createOfType(
 					  tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed),
 					  array_type.getSize()
 				)
@@ -239,7 +237,7 @@ namespace compiler::helios::defgen {
 			const SymID     self_param  = to_hash_decl.parameters.at(0).helios_symbol;
 			const SymID     combine_sym = LANG_PRIMITIVE(LanguagePrimitive::HashCombine);
 			const auto      variant_type
-			    = to_hash_decl.parameters.at(0).type.getType().as<tsh::VariantAbstractType>();
+				= to_hash_decl.parameters.at(0).type.getType().as<tsh::VariantAbstractType>();
 			const auto& alternatives = variant_type.getUnderlyingTypes();
 
 			std::vector<code::MatchExpr::Case> cases;
@@ -251,25 +249,23 @@ namespace compiler::helios::defgen {
 				const SymID payload_sym = ctx.query<QueryGeneratedSymbol>({
 					.name = base::StrID(base::strConcat("__alternative_", i)),
 					.generated_symbol_data
-				    = GeneratedFunctionVariable{ .function_symbol = to_hash_decl.original_symbol,
+					= GeneratedFunctionVariable{ .function_symbol = to_hash_decl.original_symbol,
 				                                 .variable_index  = i,
 				                                 .type = tsh::SymbolType::var(payload_type) },
 				});
 
 				const SymID payload_to_hash = toHashSymForType(ctx, alternatives[i].getType());
 
-				cases.emplace_back(
-					Shorthand::matchCase(
-						i,
-						payload_type,
-						payload_sym,
-						s.call(
-							s.ident(combine_sym),
-							s.litNum(static_cast<u64>(i), HASH_TYPE),
-							s.call(s.ident(payload_to_hash), s.prepToPassSelf(s.ident(payload_sym)))
-						)
+				cases.emplace_back(Shorthand::matchCase(
+					i,
+					payload_type,
+					payload_sym,
+					s.call(
+						s.ident(combine_sym),
+						s.litNum(static_cast<u64>(i), HASH_TYPE),
+						s.call(s.ident(payload_to_hash), s.prepToPassSelf(s.ident(payload_sym)))
 					)
-				);
+				));
 			}
 
 			// `self` is already a reference to the variant, which is what the match wants.
@@ -312,7 +308,7 @@ namespace compiler::helios::defgen {
 				const SymID field_to_hash_sym = toHashSymForType(ctx, field_type.getType());
 
 				Box<code::Expr> accessed_field
-				    = s.prepToPassSelf(s.access(deref_self(), field.getSymbol()));
+					= s.prepToPassSelf(s.access(deref_self(), field.getSymbol()));
 
 				auto hashed_field = s.call(s.ident(field_to_hash_sym), std::move(accessed_field));
 
@@ -329,7 +325,7 @@ namespace compiler::helios::defgen {
 			std::vector<Box<code::Stmt>>&  body
 		) {
 			const auto tuple_type
-			    = to_hash_decl.parameters.at(0).type.getType().as<tsh::TupleAbstractType>();
+				= to_hash_decl.parameters.at(0).type.getType().as<tsh::TupleAbstractType>();
 			const auto tuple_interface = tuple_type.getInterface(ctx);
 
 			hashAggregate(ctx, to_hash_decl, body, tuple_interface);
@@ -341,7 +337,7 @@ namespace compiler::helios::defgen {
 			std::vector<Box<code::Stmt>>&  body
 		) {
 			const auto class_type
-			    = to_hash_decl.parameters.at(0).type.getType().as<tsh::ClassAbstractType>();
+				= to_hash_decl.parameters.at(0).type.getType().as<tsh::ClassAbstractType>();
 			const auto class_interface = class_type.getInterface(ctx);
 
 			hashAggregate(ctx, to_hash_decl, body, class_interface);

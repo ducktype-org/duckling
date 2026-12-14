@@ -41,7 +41,7 @@ namespace compiler::frontend::packages {
 
 	const std::vector<base::StrID>& standardLibraryPackageIds() {
 		static const std::vector<base::StrID> ids
-		    = standardLibraryPackages() | std::views::transform(&StandardLibraryPackage::id)
+			= standardLibraryPackages() | std::views::transform(&StandardLibraryPackage::id)
 		    | std::ranges::to<std::vector>();
 		return ids;
 	}

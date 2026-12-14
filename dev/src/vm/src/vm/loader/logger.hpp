@@ -18,7 +18,7 @@
 namespace vm::loader {
 	template<class T>
 	concept IsElementVariant = requires(T t) {
-		std::visit([](auto&& elem) { return static_cast<const code::ElementBase&>(elem); }, t);
+		std ::visit([](auto&& elem) { return static_cast<const code::ElementBase&>(elem); }, t);
 	};
 
 	/**
@@ -80,14 +80,12 @@ namespace vm::loader {
 			match_optional(elem.bytecode_pos) {
 				opt_none errors.emplace_back(header_message);
 				opt_some(pos) {
-					error->addAttachedMessage(
-						makeBox<dia::PlaceholderNote>(
-							std::string(header_message),
-							pos,
-							std::string(description),
-							std::move(pointer_message_content)
-						)
-					);
+					error->addAttachedMessage(makeBox<dia::PlaceholderNote>(
+						std::string(header_message),
+						pos,
+						std::string(description),
+						std::move(pointer_message_content)
+					));
 				}
 			}
 		}

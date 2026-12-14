@@ -59,13 +59,15 @@ namespace clah {
 		 * It is assumed that the argument[start] is a non-whitespace character.
 		 */
 		[[nodiscard]]
-		virtual ValueParsingResult parse(std::string_view argument) const = 0;
+		virtual ValueParsingResult parse(std::string_view argument) const
+			= 0;
 
 		/**
 		 * @return name of the type of a parsed value, or a custom name.
 		 */
 		[[nodiscard]]
-		virtual std::string getTypeName() const = 0;
+		virtual std::string getTypeName() const
+			= 0;
 
 	protected:
 		[[nodiscard]]
@@ -83,7 +85,7 @@ namespace clah {
 	 */
 	template<class P>
 	concept ElementValueParser
-	    = std::derived_from<P, ValueParser> && requires { typename P::Result; };
+		= std::derived_from<P, ValueParser> && requires { typename P::Result; };
 
 	/**
 	 * A value parser used for a string parsing.

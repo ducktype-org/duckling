@@ -14,9 +14,9 @@ namespace compiler::helios {
 	class ShadowedVariableLookupError: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "lookup",
-			         .name          = "shadowed_variable_lookup" };
+				     .type          = "error",
+				     .family        = "lookup",
+				     .name          = "shadowed_variable_lookup" };
 		}
 
 	public:
@@ -29,9 +29,9 @@ namespace compiler::helios {
 	class InaccessibleSymbolLookupError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "lookup",
-			         .name          = "inaccessible_symbol_lookup" };
+				     .type          = "error",
+				     .family        = "lookup",
+				     .name          = "inaccessible_symbol_lookup" };
 		}
 
 	public:
@@ -42,9 +42,9 @@ namespace compiler::helios {
 	class InaccessibleDeclarationNote final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "note",
-			         .family        = "lookup",
-			         .name          = "lookup_inaccessible_declaration" };
+				     .type          = "note",
+				     .family        = "lookup",
+				     .name          = "lookup_inaccessible_declaration" };
 		}
 
 	public:
@@ -55,9 +55,9 @@ namespace compiler::helios {
 	class ShadowingDeclarationNote final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "note",
-			         .family        = "lookup",
-			         .name          = "lookup_shadowing_declaration" };
+				     .type          = "note",
+				     .family        = "lookup",
+				     .name          = "lookup_shadowing_declaration" };
 		}
 
 	public:

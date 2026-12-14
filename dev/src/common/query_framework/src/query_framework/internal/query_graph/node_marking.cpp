@@ -159,7 +159,7 @@ namespace query::internal {
 		std::vector<NodeID> removed_inputs;
 
 		std::vector<NodeID> selected_nodes
-		    = selected_inputs | std::views::transform([](auto& input) {
+			= selected_inputs | std::views::transform([](auto& input) {
 				  return internal::NodeID(input.q_id, { input.hash });
 			  })
 		    | std::ranges::to<std::vector>();

@@ -232,7 +232,7 @@ namespace vm::opargs {
 	using OpCodeArgCRef  = base::CRefifyParams<OpCodeArg>;
 	using OpCodePlaceArg = std::variant<VM_OPARG_PLACE_TYPES>;
 	using OpCodeFunctionArg
-	    = std::variant<FunctionName, BuiltinFunctionName, ExtCFunctionName, FFIFunctionName>;
+		= std::variant<FunctionName, BuiltinFunctionName, ExtCFunctionName, FFIFunctionName>;
 	using OpCodePrimitiveArg = std::variant<Place8, Place16, Place32, Place64>;
 
 	template<typename T>

@@ -24,8 +24,8 @@ namespace pst {
 		dia::SourcePosition getPosition(LangElementConstructionData state);
 		HashType            getContextHash(LangElementConstructionData state);
 		void                parseExprIntoHolder(
-			LangParserState& state, Ref<ExprHolder> out, ExprParseFun parse_fun, u64 length
-		);
+						   LangParserState& state, Ref<ExprHolder> out, ExprParseFun parse_fun, u64 length
+					   );
 		bool               isSentinel(LangParserState& state, i64 fwd);
 		const TokenStream& getTokenStream(LangParserState& state);
 		u64                streamSize(LangParserState& state);

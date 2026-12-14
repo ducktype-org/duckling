@@ -33,7 +33,7 @@ namespace os_utils {
 			std::array<char, MAX_PATH> buffer{};
 
 			DWORD len
-			    = GetModuleFileNameA(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+				= GetModuleFileNameA(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
 			if (len == 0) CORE_PANIC("Failed to get executable path on Windows");
 
 			return std::string(buffer.data(), len);

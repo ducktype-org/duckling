@@ -19,7 +19,7 @@
 #define QUERY_ARTIFACTS_MACROS                                                                  \
 	static Ref<artifacts::ArtifactCollection> getQueryArtifactsCollection() {                   \
 		static Ref<artifacts::ArtifactCollection> collection                                    \
-		    = global_state::getRootCollection()                                                 \
+			= global_state::getRootCollection()                                                 \
 		          ->subCollectionAtOrNew(base::StrID("query"))                                  \
 		          ->subCollectionAtOrNew(                                                       \
 					  base::StrID(base::strConcat("query", QueryType::getID().asInt()).c_str()) \

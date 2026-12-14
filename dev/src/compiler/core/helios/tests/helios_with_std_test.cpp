@@ -101,7 +101,7 @@ protected:
 			{ fs::FilePath(path("test_modules/comp_time_output")), "comp_time_output" }
 		};
 		auto init_result
-		    = compiler::driver::test_utils::initializeCompilerForTests(packages, artifacts_path);
+			= compiler::driver::test_utils::initializeCompilerForTests(packages, artifacts_path);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 	}
 
@@ -162,7 +162,8 @@ private:
 	 * `new v` becomes `boxAlloc[T](v) as box T`: the primitive of `core.containers` hands the
 	 * storage back as a `ptr T`, and the cast is what turns it into the box.
 	 */
-	static const compiler::helios::code::Expr* boxAllocArg(const compiler::helios::code::Expr* expr) {
+	static const compiler::helios::code::Expr* boxAllocArg(const compiler::helios::code::Expr* expr
+	) {
 		using namespace compiler::helios;
 		const auto* cast = dynamic_cast<const code::CastExpr*>(stripImplicitMove(expr));
 		if (cast == nullptr) return nullptr;
@@ -199,11 +200,9 @@ private:
 				);
 			};
 
-			auto i32_vt = vt(
-				compiler::tsh::getIntegralType(
-					ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
-				)
-			);
+			auto i32_vt = vt(compiler::tsh::getIntegralType(
+				ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
+			));
 
 			// Primitives should be zero initialized.
 			{
@@ -231,7 +230,7 @@ private:
 			{
 				auto        trivial_vt = get_class_type(trivial_sym);
 				const auto& expr
-				    = ctx.query<QueryDefaultInitializerExpr>(trivial_vt)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(trivial_vt)->valueOrThrow();
 				ASSERT_TRUE(dynamic_cast<const DefaultValueExpr*>(expr.get()) != nullptr);
 			}
 
@@ -239,14 +238,14 @@ private:
 			{
 				auto        with_init_vt = get_class_type(with_init_sym);
 				const auto& expr
-				    = ctx.query<QueryDefaultInitializerExpr>(with_init_vt)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(with_init_vt)->valueOrThrow();
 
 				auto call = dynamic_cast<const CallExpr*>(expr.get());
 				ASSERT_TRUE(call != nullptr);
 
 				auto ctor_sym = getIdentifierExprSymID(call->callee.ref()).value();
 				auto deps
-				    = ctx.query<QueryTransitiveUsedSymbols>(ctor_sym)->valueOrThrow().used_functions;
+					= ctx.query<QueryTransitiveUsedSymbols>(ctor_sym)->valueOrThrow().used_functions;
 
 				// The ctor only assigns a literal to the field, so it transitively uses no
 				// functions (the root ctor itself is excluded from the result).
@@ -258,12 +257,12 @@ private:
 			{
 				auto        nested_vt = get_class_type(nested_sym);
 				const auto& expr
-				    = ctx.query<QueryDefaultInitializerExpr>(nested_vt)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(nested_vt)->valueOrThrow();
 
 				auto call     = dynamic_cast<const CallExpr*>(expr.get());
 				auto ctor_sym = getIdentifierExprSymID(call->callee.ref()).value();
 				auto deps
-				    = ctx.query<QueryTransitiveUsedSymbols>(ctor_sym)->valueOrThrow().used_functions;
+					= ctx.query<QueryTransitiveUsedSymbols>(ctor_sym)->valueOrThrow().used_functions;
 
 				// The top-level constructor (excluded from the result) transitively uses one
 				// function: a default ctor of `WithInit`.
@@ -280,12 +279,12 @@ private:
 			{
 				auto        arr_holder_vt = get_class_type(arr_holder_sym);
 				const auto& expr
-				    = ctx.query<QueryDefaultInitializerExpr>(arr_holder_vt)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(arr_holder_vt)->valueOrThrow();
 
 				auto call     = dynamic_cast<const CallExpr*>(expr.get());
 				auto ctor_sym = getIdentifierExprSymID(call->callee.ref()).value();
 				auto deps
-				    = ctx.query<QueryTransitiveUsedSymbols>(ctor_sym)->valueOrThrow().used_functions;
+					= ctx.query<QueryTransitiveUsedSymbols>(ctor_sym)->valueOrThrow().used_functions;
 
 				ASSERT_EQUAL_PRINT(2, deps.size());
 
@@ -304,12 +303,12 @@ private:
 			{
 				auto        tup_holder_vt = get_class_type(tup_holder_sym);
 				const auto& expr
-				    = ctx.query<QueryDefaultInitializerExpr>(tup_holder_vt)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(tup_holder_vt)->valueOrThrow();
 
 				auto call     = dynamic_cast<const CallExpr*>(expr.get());
 				auto ctor_sym = getIdentifierExprSymID(call->callee.ref()).value();
 				auto deps
-				    = ctx.query<QueryTransitiveUsedSymbols>(ctor_sym)->valueOrThrow().used_functions;
+					= ctx.query<QueryTransitiveUsedSymbols>(ctor_sym)->valueOrThrow().used_functions;
 
 				// Ctor(TupleHolder) (the root, excluded) -> Ctor((WithInit, WithInit)) ->
 				// Ctor(WithInit)
@@ -334,7 +333,7 @@ private:
 				auto call     = dynamic_cast<const CallExpr*>(expr.get());
 				auto ctor_sym = getIdentifierExprSymID(call->callee.ref()).value();
 				auto deps
-				    = ctx.query<QueryTransitiveUsedSymbols>(ctor_sym)->valueOrThrow().used_functions;
+					= ctx.query<QueryTransitiveUsedSymbols>(ctor_sym)->valueOrThrow().used_functions;
 
 				// Ctor(DeepStack) (the root, excluded) -> Ctor(Nested) -> Ctor(WithInit)
 				ASSERT_EQUAL_PRINT(2, deps.size());
@@ -346,7 +345,7 @@ private:
 			{
 				auto        deep_trivial_vt = get_class_type(deep_trivial_sym);
 				const auto& expr
-				    = ctx.query<QueryDefaultInitializerExpr>(deep_trivial_vt)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(deep_trivial_vt)->valueOrThrow();
 				ASSERT_TRUE(dynamic_cast<const DefaultValueExpr*>(expr.get()) != nullptr);
 			}
 
@@ -356,7 +355,7 @@ private:
 			{
 				auto        tup_trivial_vt = get_class_type(tup_trivial_sym);
 				const auto& expr
-				    = ctx.query<QueryDefaultInitializerExpr>(tup_trivial_vt)->valueOrThrow();
+					= ctx.query<QueryDefaultInitializerExpr>(tup_trivial_vt)->valueOrThrow();
 				ASSERT_TRUE(dynamic_cast<const DefaultValueExpr*>(expr.get()) != nullptr);
 			}
 		});
@@ -371,9 +370,9 @@ private:
 
 		auto result = query::entryPoint<compiler::helios::QueryLookupFromScope>(
 			{ .scope          = scope,
-			  .name           = base::StrID("builtin_output_i64"),
-			  .with_wildcards = true,
-			  .with_parents   = true }
+		      .name           = base::StrID("builtin_output_i64"),
+		      .with_wildcards = true,
+		      .with_parents   = true }
 		);
 		assertFalse(
 			result->valueOrThrow().isEmpty(),
@@ -431,8 +430,8 @@ private:
 		query::utils::withContextDo([&](query::Context& ctx) {
 			const compiler::tsh::AbstractType str_type = compiler::tsh::getCharSliceType(ctx);
 			const auto                        i32_type = compiler::tsh::getIntegralType(
-				ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
-			);
+                ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
+            );
 
 			for (const auto* name: { "ptr_from_slice", "slice_from_ptr_len" }) {
 				const auto& element_types = baked_element_types[base::StrID(name)];
@@ -489,12 +488,12 @@ private:
 
 		// `const a = getString();` should materialize a `String` CTV holding the source string.
 		auto a_value
-		    = getConstValueAs<compiler::ctv::CompileTimeValue::StringClassValue>("a", root_scope);
+			= getConstValueAs<compiler::ctv::CompileTimeValue::StringClassValue>("a", root_scope);
 		ASSERT_EQUAL(base::StrID("fun fromString() -> i64 = 1;"), a_value.value);
 
 		// `const b = getCharSlice();` should materialize a char-slice CTV (stored as a `StrID`).
 		auto b_value
-		    = getConstValueAs<compiler::ctv::CompileTimeValue::CharSliceValue>("b", root_scope);
+			= getConstValueAs<compiler::ctv::CompileTimeValue::CharSliceValue>("b", root_scope);
 		ASSERT_EQUAL(base::StrID("fun fromSlice() -> i64 = 2;"), b_value.value);
 
 		// The `expand`s above should have injected `fromString`/`fromSlice` into `expanded`.
@@ -591,7 +590,7 @@ private:
 		auto  module = compiler::driver::test_utils::getModuleIdFromPath("strings");
 		auto  scope  = getModuleScope(module);
 		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		auto& function   = hout.functions.at(0);
 		auto  fun_sym    = getChain("main", scope).back();
 		auto& statements = function->body->statements;
@@ -600,11 +599,11 @@ private:
 		{
 			// let ab = 'a' +: (&b);
 			const auto& prepended_stmt = dynamic_cast<const VariableStmt&>(*statements.at(1));
-			const auto  prepended_expr = dynamic_cast<const CallExpr*>(
-				stripImplicitMove(prepended_stmt.initial_value.get())
-			);
+			const auto  prepended_expr
+				= dynamic_cast<const CallExpr*>(stripImplicitMove(prepended_stmt.initial_value.get()
+			    ));
 			const auto prepended_callee
-			    = dynamic_cast<IdentifierExpr*>(prepended_expr->callee.get());
+				= dynamic_cast<IdentifierExpr*>(prepended_expr->callee.get());
 			assertEqual(
 				compiler::helios::name(prepended_callee->symbol),
 				base::StrID("+:"),
@@ -615,9 +614,9 @@ private:
 		{
 			// let bcd = (&b) :+ 'c' :+ 'd';
 			const auto& appended_stmt = dynamic_cast<const VariableStmt&>(*statements.at(2));
-			const auto  appended_expr = dynamic_cast<const CallExpr*>(
-				stripImplicitMove(appended_stmt.initial_value.get())
-			);
+			const auto  appended_expr
+				= dynamic_cast<const CallExpr*>(stripImplicitMove(appended_stmt.initial_value.get())
+			    );
 			const auto appended_callee = dynamic_cast<IdentifierExpr*>(appended_expr->callee.get());
 			assertEqual(
 				compiler::helios::name(appended_callee->symbol),
@@ -629,10 +628,10 @@ private:
 		{
 			const auto& concatenated_stmt = dynamic_cast<const VariableStmt&>(*statements.at(5));
 			const auto  concatenated_expr = dynamic_cast<const CallExpr*>(
-				stripImplicitMove(concatenated_stmt.initial_value.get())
-			);
+                stripImplicitMove(concatenated_stmt.initial_value.get())
+            );
 			const auto concatenated_callee
-			    = dynamic_cast<IdentifierExpr*>(concatenated_expr->callee.get());
+				= dynamic_cast<IdentifierExpr*>(concatenated_expr->callee.get());
 			assertEqual(
 				compiler::helios::name(concatenated_callee->symbol),
 				base::StrID("++"),
@@ -646,7 +645,7 @@ private:
 			// let format = f"Did you know that {x} plus {y} equals ({x + y})?";
 			const auto& format_stmt = dynamic_cast<const VariableStmt&>(*statements.at(8));
 			const auto  format_expr
-			    = dynamic_cast<const CallExpr*>(stripImplicitMove(format_stmt.initial_value.get()));
+				= dynamic_cast<const CallExpr*>(stripImplicitMove(format_stmt.initial_value.get()));
 			const auto format_callee = dynamic_cast<IdentifierExpr*>(format_expr->callee.get());
 			assertEqual(
 				compiler::helios::name(format_callee->symbol),
@@ -671,10 +670,10 @@ private:
 
 			// Every kind of type stringifies, and always into a `String`.
 			static constexpr std::array VARS
-			    = { "unit_string",         "bool_string",    "char_string",      "integral_string",
-			        "unsigned_string",     "float_string",   "slice_string",     "class_string",
-			        "cptr_string",         "manyptr_string", "int_slice_string", "array_string",
-			        "nested_array_string", "tuple_string",   "variant_string",   "list_string" };
+				= { "unit_string",         "bool_string",    "char_string",      "integral_string",
+				    "unsigned_string",     "float_string",   "slice_string",     "class_string",
+				    "cptr_string",         "manyptr_string", "int_slice_string", "array_string",
+				    "nested_array_string", "tuple_string",   "variant_string",   "list_string" };
 
 			for (const char* stringified: VARS)
 				assertEqual(
@@ -703,7 +702,7 @@ private:
 					);
 
 					const auto to_string_sym
-					    = compiler::helios::getIdentifierExprSymID(call->callee.ref()).value();
+						= compiler::helios::getIdentifierExprSymID(call->callee.ref()).value();
 					assertEqual(
 						base::StrID("toString"),
 						compiler::helios::name(to_string_sym),
@@ -715,7 +714,7 @@ private:
 					);
 
 					const auto& to_string_fun
-					    = ctx.query<compiler::helios::QueryCodeOfFun>(to_string_sym)->valueOrThrow();
+						= ctx.query<compiler::helios::QueryCodeOfFun>(to_string_sym)->valueOrThrow();
 					assertTrue(
 						not to_string_fun.body->statements.empty(),
 						base::strConcat("`", var_name, "`'s `toString` should have a body")
@@ -738,7 +737,7 @@ private:
 		auto  module = compiler::driver::test_utils::getModuleIdFromPath("hashes");
 		auto  scope  = getModuleScope(module);
 		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		using namespace compiler::helios::code;
 		using compiler::helios::mangler::KeyOf_MangledSymbol;
 		using compiler::helios::mangler::QueryMangledSymbol;
@@ -754,11 +753,11 @@ private:
 		const auto u64_type       = getIntegralTypeNoContext(64, Unsigned);
 
 		static constexpr std::array VARS
-		    = { "unit_hash",     "bool_hash",         "char_hash",    "integral_hash",
-		        "unsigned_hash", "float_hash",        "slice_hash",   "class_hash",
-		        "ptr_hash",      "cptr_hash",         "manyptr_hash", "int_slice_hash",
-		        "array_hash",    "nested_array_hash", "tuple_hash",   "variant_hash",
-		        "list_hash",     "string_hash",       "custom_hash" };
+			= { "unit_hash",     "bool_hash",         "char_hash",    "integral_hash",
+			    "unsigned_hash", "float_hash",        "slice_hash",   "class_hash",
+			    "ptr_hash",      "cptr_hash",         "manyptr_hash", "int_slice_hash",
+			    "array_hash",    "nested_array_hash", "tuple_hash",   "variant_hash",
+			    "list_hash",     "string_hash",       "custom_hash" };
 
 		for (const char* hashed: VARS)
 			assertEqual(
@@ -784,16 +783,16 @@ private:
 				const auto var_name = compiler::helios::name(var_stmt->helios_symbol);
 				if (not std::ranges::contains(VARS, var_name.strView())) continue;
 
-				const auto* call = dynamic_cast<const CallExpr*>(
-					stripImplicitMove(var_stmt->initial_value.get())
-				);
+				const auto* call
+					= dynamic_cast<const CallExpr*>(stripImplicitMove(var_stmt->initial_value.get())
+				    );
 				assertTrue(
 					call != nullptr,
 					base::strConcat("`", var_name, "` should be initialized with a call")
 				);
 
 				const auto to_hash_sym
-				    = compiler::helios::getIdentifierExprSymID(call->callee.ref()).value();
+					= compiler::helios::getIdentifierExprSymID(call->callee.ref()).value();
 				assertEqual(
 					base::StrID("toHash"),
 					compiler::helios::name(to_hash_sym),
@@ -805,7 +804,7 @@ private:
 				);
 
 				const auto& to_hash_fun
-				    = ctx.query<compiler::helios::QueryCodeOfFun>(to_hash_sym)->valueOrThrow();
+					= ctx.query<compiler::helios::QueryCodeOfFun>(to_hash_sym)->valueOrThrow();
 				assertTrue(
 					not to_hash_fun.body->statements.empty(),
 					base::strConcat("`", var_name, "`'s `toHash` should have a body")
@@ -814,11 +813,11 @@ private:
 				// A generated `toHash` is mangled as a special symbol. `List`, `String` and
 				// `Custom` declare their own, which are mangled like any other method.
 				static constexpr std::array USER_DEFINED
-				    = { "list_hash", "string_hash", "custom_hash" };
+					= { "list_hash", "string_hash", "custom_hash" };
 				const bool is_user_defined
-				    = std::ranges::contains(USER_DEFINED, var_name.strView());
+					= std::ranges::contains(USER_DEFINED, var_name.strView());
 				const auto mangled
-				    = ctx.query<QueryMangledSymbol>(KeyOf_MangledSymbol{ .symbol_key = to_hash_sym })
+					= ctx.query<QueryMangledSymbol>(KeyOf_MangledSymbol{ .symbol_key = to_hash_sym })
 				          .str();
 				assertEqual(
 					not is_user_defined,
@@ -835,7 +834,7 @@ private:
 					);
 					assertTrue(
 						to_hash_sym
-					        != compiler::helios::defgen::generatedToHashSymForType(ctx, custom_type),
+							!= compiler::helios::defgen::generatedToHashSymForType(ctx, custom_type),
 						"`custom_hash` should not call the generated `toHash`"
 					);
 				}
@@ -859,7 +858,7 @@ private:
 		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		auto get_global_by_name
-		    = [&](base::StrID name) -> base::Optional<CRef<compiler::helios::HOUTGlobalData>> {
+			= [&](base::StrID name) -> base::Optional<CRef<compiler::helios::HOUTGlobalData>> {
 			for (const auto& glob: hout.glob_data)
 				if (glob->original_name == name) return glob;
 			return {};
@@ -867,14 +866,13 @@ private:
 
 		auto main_file = query::entryPoint<compiler::frontend::QueryMainSourceFile>({ module });
 		base::Optional<CRef<pst::ParsedPST<>>> pst;
-		query::utils::withContextDo([&](::query::Context& ctx) {
-			pst = getFilePST(ctx, main_file);
-		});
+		query::utils::withContextDo([&](::query::Context& ctx) { pst = getFilePST(ctx, main_file); }
+		);
 		auto all_variables
-		    = pst::viewAllSubTreeElementsFilter<pst::Variable>(pst.value()->getRootElement());
+			= pst::viewAllSubTreeElementsFilter<pst::Variable>(pst.value()->getRootElement());
 
 		auto get_pst_variable_by_name
-		    = [&](base::StrID name) -> base::Optional<pst::Access<pst::Variable>> {
+			= [&](base::StrID name) -> base::Optional<pst::Access<pst::Variable>> {
 			for (const auto& var: all_variables)
 				if (var.illegalAccess().value()->getName().illegalAccess().value()->unwrap() == name)
 					return var.illegalAccess();
@@ -882,7 +880,7 @@ private:
 		};
 
 		auto get_source_pos_from_origin
-		    = [](const compiler::helios::code::ElementOrigin& origin) -> dia::SourcePosition {
+			= [](const compiler::helios::code::ElementOrigin& origin) -> dia::SourcePosition {
 			return std::any_cast<dia::SourcePosition>(query::utils::withContextCompute(
 				[&](query::Context& ctx) { return origin.getSourcePosition(ctx).value(); }
 			));
@@ -902,7 +900,7 @@ private:
 			auto var_pst           = var_opt.value();
 			auto initial_value_pst = var_pst->getValue().value().illegalAccess().value();
 			auto initial_value_expr
-			    = std::get<compiler::helios::HOUTGlobalVariable>(glob->value).initial_value.ref();
+				= std::get<compiler::helios::HOUTGlobalVariable>(glob->value).initial_value.ref();
 
 			auto expr_pos_from_origin = get_source_pos_from_origin(initial_value_expr->origin);
 			assertEqual(
@@ -930,15 +928,15 @@ private:
 		check_var_init_expr_origin(base::StrID("var8_generated"), true);
 
 		auto get_hout_function_by_name
-		    = [&](base::StrID name) -> base::Optional<CRef<compiler::helios::HOUTFunction>> {
+			= [&](base::StrID name) -> base::Optional<CRef<compiler::helios::HOUTFunction>> {
 			for (const auto& fun: hout.functions)
 				if (fun->declaration->original_name == name) return fun;
 			return {};
 		};
 		auto all_pst_functions
-		    = pst::viewAllSubTreeElementsFilter<pst::Fun>(pst.value()->getRootElement());
+			= pst::viewAllSubTreeElementsFilter<pst::Fun>(pst.value()->getRootElement());
 		auto get_pst_function_by_name
-		    = [&](base::StrID name) -> base::Optional<pst::Access<pst::Fun>> {
+			= [&](base::StrID name) -> base::Optional<pst::Access<pst::Fun>> {
 			for (const auto& fun: all_pst_functions)
 				if (fun.illegalAccess().value()->getName().illegalAccess().value()->unwrap() == name)
 					return fun.illegalAccess();
@@ -982,7 +980,7 @@ private:
 	void testBoxes() {
 		auto [module, top_scope] = getModule(fs::File(path("test_modules/boxes")));
 		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		auto& function = hout.functions.at(4);
 		auto& body     = *function->body;
 		using namespace compiler::helios::code;
@@ -1023,7 +1021,7 @@ private:
 			ASSERT_TRUE(var_stmt != nullptr);
 
 			auto* access_expr
-			    = dynamic_cast<const AccessExpr*>(stripImplicitMove(var_stmt->initial_value.get()));
+				= dynamic_cast<const AccessExpr*>(stripImplicitMove(var_stmt->initial_value.get()));
 			ASSERT_TRUE(access_expr != nullptr);
 			ASSERT_EQUAL(compiler::helios::name(access_expr->field), "x");
 
@@ -1085,22 +1083,22 @@ private:
 			ASSERT_TRUE(deref_expr != nullptr);
 
 			auto* ident_expr
-			    = dynamic_cast<const IdentifierExpr*>(stripImplicitMove(deref_expr->inner.get()));
+				= dynamic_cast<const IdentifierExpr*>(stripImplicitMove(deref_expr->inner.get()));
 			ASSERT_TRUE(ident_expr != nullptr);
 		}
 	}
 
 	void testReferenceKindCollapsing() {
 		auto [module, top_scope]
-		    = getModule(fs::File(path("test_modules/reference_kind_collapsing")));
+			= getModule(fs::File(path("test_modules/reference_kind_collapsing")));
 		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		auto& function = hout.functions.at(0);
 		auto& body     = *function->body;
 		using namespace compiler::helios::code;
 
 		auto i32_type
-		    = getIntegralTypeNoContext(32, compiler::tsh::IntegralAbstractType::Signedness::Signed);
+			= getIntegralTypeNoContext(32, compiler::tsh::IntegralAbstractType::Signedness::Signed);
 		auto ref_i32 = vt(i32_type).toRef(compiler::tsh::ViewAccess::ReadOnly);
 		auto box_i32 = vt(i32_type).toBox();
 
@@ -1117,7 +1115,7 @@ private:
 			// `&ref_a` should just copy the pointer, which is a simple assignment.
 			// The explicit `&` creates a RefOfExpr, and type system collapses the type.
 			auto* ref_of
-			    = dynamic_cast<const RefOfExpr*>(stripImplicitMove(var_stmt.initial_value.get()));
+				= dynamic_cast<const RefOfExpr*>(stripImplicitMove(var_stmt.initial_value.get()));
 			ASSERT_TRUE(ref_of != nullptr);
 		}
 		// var ref_box_a: ref i32 = &box_a; (Box -> Ref)
@@ -1125,7 +1123,7 @@ private:
 			const auto& var_stmt = get_var_stmt(4);
 			ASSERT_EQUAL(var_stmt.type, ref_i32);
 			auto* ref_of
-			    = dynamic_cast<const RefOfExpr*>(stripImplicitMove(var_stmt.initial_value.get()));
+				= dynamic_cast<const RefOfExpr*>(stripImplicitMove(var_stmt.initial_value.get()));
 			ASSERT_TRUE(ref_of != nullptr);
 		}
 		// var box_ref_a: box i32 = ref_a; (Ref -> Box)
@@ -1144,7 +1142,7 @@ private:
 			ASSERT_EQUAL(var_stmt.type, box_i32);
 			// `box = box` needs an explicit `move`.
 			auto* move_expr
-			    = dynamic_cast<const MoveExpr*>(stripImplicitMove(var_stmt.initial_value.get()));
+				= dynamic_cast<const MoveExpr*>(stripImplicitMove(var_stmt.initial_value.get()));
 			ASSERT_TRUE(move_expr != nullptr);
 			auto* ident = dynamic_cast<const IdentifierExpr*>(move_expr->inner.get());
 			ASSERT_TRUE(ident != nullptr);
@@ -1165,7 +1163,7 @@ private:
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto get_class_type
-			    = [&](SymID sym_id) { return ctx.query<compiler::tsh::QueryClassType>(sym_id); };
+				= [&](SymID sym_id) { return ctx.query<compiler::tsh::QueryClassType>(sym_id); };
 
 			// Classes, tuples and static arrays are copied by a single `create_aggregate` that the
 			// body returns, with one value per copied element.
@@ -1173,7 +1171,7 @@ private:
 				auto ret = dynamic_cast<const ReturnStmt*>(cctor.body->statements.back().get());
 				CORE_ASSERT(ret != nullptr, "The copy constructor's body must end with a return.");
 				auto aggregate
-				    = dynamic_cast<const CreateAggregateExpr*>(stripImplicitMove(ret->value.get()));
+					= dynamic_cast<const CreateAggregateExpr*>(stripImplicitMove(ret->value.get()));
 				CORE_ASSERT(aggregate != nullptr, "The copy constructor must return an aggregate.");
 				return *aggregate;
 			};
@@ -1196,7 +1194,7 @@ private:
 			{
 				auto        trivial_type = get_class_type(trivial_sym);
 				const auto& cctor
-				    = ctx.query<QueryDefaultCopyConstructor>(trivial_type)->valueOrThrow();
+					= ctx.query<QueryDefaultCopyConstructor>(trivial_type)->valueOrThrow();
 
 				// `(ref Trivial) -> Trivial`.
 				ASSERT_EQUAL_PRINT(1, cctor.declaration->parameters.size());
@@ -1222,7 +1220,7 @@ private:
 			{
 				auto        holds_type = get_class_type(holds_sym);
 				const auto& cctor
-				    = ctx.query<QueryDefaultCopyConstructor>(holds_type)->valueOrThrow();
+					= ctx.query<QueryDefaultCopyConstructor>(holds_type)->valueOrThrow();
 
 				const auto& values = returned_aggregate(cctor).values;
 				ASSERT_EQUAL_PRINT(1, values.size());
@@ -1237,10 +1235,10 @@ private:
 				);
 				auto has_box_vt = vt(get_class_type(has_box_sym));
 				auto tuple_type
-				    = ctx.query<compiler::tsh::QueryTupleType>({ { vt(i32_type), has_box_vt } });
+					= ctx.query<compiler::tsh::QueryTupleType>({ { vt(i32_type), has_box_vt } });
 
 				const auto& cctor
-				    = ctx.query<QueryDefaultCopyConstructor>(tuple_type)->valueOrThrow();
+					= ctx.query<QueryDefaultCopyConstructor>(tuple_type)->valueOrThrow();
 
 				const auto& values = returned_aggregate(cctor).values;
 				ASSERT_EQUAL_PRINT(2, values.size());
@@ -1369,7 +1367,7 @@ private:
 			// Tuple with a non-trivial element - element 0 byte-copied, element 1 via a copy ctor.
 			{
 				const auto& cctor
-				    = dump_cctor("(i32, HasBox)", field_abstract_type("nontrivial_tup"));
+					= dump_cctor("(i32, HasBox)", field_abstract_type("nontrivial_tup"));
 				const auto& values = returned_aggregate(cctor).values;
 				ASSERT_EQUAL_PRINT(2, values.size());
 				ASSERT_TRUE(
@@ -1448,7 +1446,7 @@ private:
 					if (alternatives.at(i).isTriviallyCopyable(ctx))
 						ASSERT_TRUE(
 							dynamic_cast<const DerefExpr*>(stripImplicitMove(construct->inner.get()))
-						    != nullptr
+							!= nullptr
 						);
 					else
 						assert_generated_copy(stripImplicitMove(construct->inner.get()));
@@ -1473,7 +1471,7 @@ private:
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto get_class_type
-			    = [&](SymID sym_id) { return ctx.query<compiler::tsh::QueryClassType>(sym_id); };
+				= [&](SymID sym_id) { return ctx.query<compiler::tsh::QueryClassType>(sym_id); };
 
 			auto is_method_call_expr = [&](const Expr* expr, Method::Kind kind) -> bool {
 				auto call = dynamic_cast<const CallExpr*>(expr);
@@ -1581,7 +1579,7 @@ private:
 
 				// [0] user destructor call.
 				const auto user_dtor
-				    = type.getInterface(ctx)
+					= type.getInterface(ctx)
 				          ->getSpecialElement(compiler::tsh::MemberSpecialKind::UserDestructor)
 				          .value()
 				          ->getSymbol();
@@ -1689,7 +1687,7 @@ private:
 		auto [module, _] = getModule(fs::File(path("test_modules/copy_move_ops")));
 
 		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		const HOUTFunction* fn = nullptr;
 		for (auto& f: hout.functions)
@@ -1714,7 +1712,7 @@ private:
 		const auto* c_var = dynamic_cast<const VariableStmt*>(stmts.at(2).get());
 		ASSERT_TRUE(c_var != nullptr);
 		const auto* c_move
-		    = dynamic_cast<const MoveExpr*>(stripImplicitMove(c_var->initial_value.get()));
+			= dynamic_cast<const MoveExpr*>(stripImplicitMove(c_var->initial_value.get()));
 		ASSERT_TRUE(c_move != nullptr);
 		ASSERT_EQUAL(MoveExpr::MoveKind::Explicit, c_move->kind);
 
@@ -1749,7 +1747,7 @@ private:
 			ASSERT_TRUE(var_stmt != nullptr);
 			ASSERT_TRUE(
 				dynamic_cast<const CallExpr*>(stripImplicitMove(var_stmt->initial_value.get()))
-			    != nullptr
+				!= nullptr
 			);
 		}
 
@@ -1802,7 +1800,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("test_modules/function_calls")));
 
 		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		ASSERT_EQUAL(4, hout.functions.size());
 
 		using namespace compiler::helios::code;
@@ -1853,17 +1851,16 @@ private:
 		// descends into `PtrOfExpr`'s child.
 		auto [ptr_module, ptr_scope] = getModule(fs::File(path("test_modules/pointers")));
 		auto& ptr_hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(ptr_module)->valueOrPanic();
+			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(ptr_module)->valueOrPanic();
 		auto called_from_pointers = collectCalledSymbolsFromHOUT(*ptr_hout.functions.at(0));
-		ASSERT_TRUE(
-			std::ranges::contains(called_from_pointers, getChain("index", ptr_scope).back())
+		ASSERT_TRUE(std::ranges::contains(called_from_pointers, getChain("index", ptr_scope).back())
 		);
 	}
 
 	void testPointers() {
 		auto [module, top_scope] = getModule(fs::File(path("test_modules/pointers")));
 		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		auto test_pointers_sym = getChain("test_pointers", top_scope).back();
 		auto body_scope        = getFunctionBodyScope(test_pointers_sym);
@@ -1926,18 +1923,18 @@ private:
 			using compiler::tsh::ViewAccess;
 			ASSERT_EQUAL(
 				vt(ctx.query<compiler::tsh::QueryPointerType>({ .pointee = i32_vt,
-				                                                .access = ViewAccess::ReadWrite })),
+			                                                    .access = ViewAccess::ReadWrite })),
 				pof_direct_type
 			);
 			ASSERT_EQUAL(
 				vt(ctx.query<compiler::tsh::QueryPointerType>({ .pointee = i32_vt.toBox(),
-				                                                .access = ViewAccess::ReadWrite })),
+			                                                    .access = ViewAccess::ReadWrite })),
 				pof_box_type
 			);
 			ASSERT_EQUAL(
 				vt(ctx.query<compiler::tsh::QueryPointerType>({ .pointee
 			                                                    = i32_vt.toRef(ViewAccess::ReadOnly),
-				                                                .access = ViewAccess::ReadWrite })),
+			                                                    .access = ViewAccess::ReadWrite })),
 				pof_ref_type
 			);
 			// Indexing a `manyptr i32` gives an `i32` place that may only be read through it, so
@@ -1949,7 +1946,7 @@ private:
 		ASSERT_EQUAL(base::StrID("test_pointers"), function->declaration->original_name);
 
 		auto get_var_init_expr
-		    = [&](const base::StrID& varname) -> CRef<compiler::helios::code::Expr> {
+			= [&](const base::StrID& varname) -> CRef<compiler::helios::code::Expr> {
 			for (const auto& st_box: function->body->statements) {
 				if (auto var_ptr
 				    = dynamic_cast<const compiler::helios::code::VariableStmt*>(st_box.get())) {
@@ -2006,10 +2003,10 @@ private:
 		{
 			auto expr_ptr = get_var_init_expr(base::StrID("sum"));
 			auto bin_ptr
-			    = dynamic_cast<const compiler::helios::code::BinaryOperatorExpr*>(expr_ptr.get());
+				= dynamic_cast<const compiler::helios::code::BinaryOperatorExpr*>(expr_ptr.get());
 			ASSERT_TRUE(bin_ptr != nullptr);
 			auto deref_lhs
-			    = dynamic_cast<const compiler::helios::code::DerefExpr*>(bin_ptr->lhs.get());
+				= dynamic_cast<const compiler::helios::code::DerefExpr*>(bin_ptr->lhs.get());
 			ASSERT_TRUE(deref_lhs != nullptr);
 			ASSERT_EQUAL(i32_vt, deref_lhs->expression_type.getValueType());
 		}
@@ -2072,7 +2069,7 @@ private:
 			                             ->getElementsWithName(base::StrID("boxed"))
 			                             .back()
 			                             .getSymbol();
-			const auto box_copy    = s.copyValue(s.access(s.ident(holder_var), boxed_field));
+			const auto box_copy = s.copyValue(s.access(s.ident(holder_var), boxed_field));
 			ASSERT_EQUAL(
 				box_copy->expression_type.getValueType().getRefKind(), tsh::ReferenceKind::Box
 			);
@@ -2090,12 +2087,10 @@ private:
 		std::stringstream out_v256;
 		auto              tree_v256 = getExprOfConst(sym_v256);
 		tree_v256->debugPrint(out_v256);
-		ASSERT_TRUE(
-			std::regex_match(
-				out_v256.str(),
-				std::regex{ R"(\(Symbol powi \((\d+)\)\)\(3 \+ 4 - 4 \* 16 / 5 % 7, 8\))" }
-			)
-		);
+		ASSERT_TRUE(std::regex_match(
+			out_v256.str(),
+			std::regex{ R"(\(Symbol powi \((\d+)\)\)\(3 \+ 4 - 4 \* 16 / 5 % 7, 8\))" }
+		));
 	}
 
 	/**

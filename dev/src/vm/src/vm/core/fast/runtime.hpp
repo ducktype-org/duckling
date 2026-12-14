@@ -24,7 +24,7 @@ namespace vm::fast {
 		const exec::Instruction* ip = nullptr;
 
 		byte* local_stack_base
-		    = nullptr;  /// Pointer to the start of the local stack for this frame.
+			= nullptr;  /// Pointer to the start of the local stack for this frame.
 	};
 
 	class ThreadRuntimeState {
@@ -52,7 +52,7 @@ namespace vm::fast {
 
 	public:
 		byte* const local_stack_base
-		    = local_stack_memory->data.data();  /// Pointer to the start of the local stack.
+			= local_stack_memory->data.data();  /// Pointer to the start of the local stack.
 		byte* const local_stack_end = local_stack_memory->data.data()
 		                            + LOCAL_STACK_SIZE;  /// Pointer to the end of the local stack.
 
@@ -62,8 +62,8 @@ namespace vm::fast {
 		Frame* pushFrame(const exec::ExecFunction* function, byte* local_stack_base) {
 			top_frame++;
 			*top_frame = Frame{ .flag             = false,
-			                    .ip               = function->data.data(),
-			                    .local_stack_base = local_stack_base };
+				                .ip               = function->data.data(),
+				                .local_stack_base = local_stack_base };
 			return top_frame;
 		}
 

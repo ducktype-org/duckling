@@ -140,8 +140,8 @@ namespace c_import {
 
 		auto        first = std::ranges::find_if(lines, [](auto line) { return !line.empty(); });
 		auto        last  = std::ranges::find_if(lines.rbegin(), lines.rend(), [](auto line) {
-						return !line.empty();
-							}).base();
+                        return !line.empty();
+                    }).base();
 		std::string text;
 		for (auto it = first; it < last; ++it) {
 			if (it != first) text += '\n';
@@ -169,7 +169,7 @@ namespace c_import {
 		// After the declaration, on its last line.
 		auto last = lines[span.last_line - 1];
 		auto rest
-		    = span.end_column < last.size() ? last.substr(span.end_column) : std::string_view{};
+			= span.end_column < last.size() ? last.substr(span.end_column) : std::string_view{};
 		if (auto at = rest.find_first_not_of(" \t;,"); at != std::string_view::npos) {
 			rest              = rest.substr(at);
 			const bool marked = startsWithAny(rest, TRAILING_MARKERS);

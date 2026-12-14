@@ -43,8 +43,8 @@ namespace vm {
 			usize size = type->getSize().asInt();
 			auto  ptr  = heapAllocOrThrow<EntryT>(size);
 			return BlockData<EntryT>{ type,
-			                          base::TypedModRawView<EntryT>{ ptr, size },
-			                          Ref<IAllocator<EntryT>>{ this } };
+				                      base::TypedModRawView<EntryT>{ ptr, size },
+				                      Ref<IAllocator<EntryT>>{ this } };
 		}
 
 		/**
@@ -59,8 +59,8 @@ namespace vm {
 			usize   size = table_type->getInnerType().value()->getSize().asInt() * n;
 			EntryT* ptr  = heapAllocOrThrow<EntryT>(size);
 			return BlockData<EntryT>{ table_type,
-			                          base::TypedModRawView<EntryT>{ ptr, size },
-			                          Ref<IAllocator<EntryT>>(this) };
+				                      base::TypedModRawView<EntryT>{ ptr, size },
+				                      Ref<IAllocator<EntryT>>(this) };
 		}
 
 		void deallocate(Ref<BlockData<EntryT>> data) final {

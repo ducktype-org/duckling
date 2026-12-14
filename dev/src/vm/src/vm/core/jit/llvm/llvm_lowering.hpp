@@ -131,32 +131,27 @@ namespace vm::jit {
 				std::vector<llvm::Constant*> fields;
 
 				if constexpr (switch_case_instr) {
-					fields.push_back(
-						llvm::ConstantInt::get(llvm::Type::getInt64Ty(llvm_ctx), opcode)
+					fields.push_back(llvm::ConstantInt::get(llvm::Type::getInt64Ty(llvm_ctx), opcode)
 					);
 				} else {
-					fields.push_back(
-						llvm::ConstantInt::get(
-							llvm::Type::getInt64Ty(llvm_ctx),
-							reinterpret_cast<u64>(OpFuns::OPFUNS.at(opcode))
-						)
-					);
+					fields.push_back(llvm::ConstantInt::get(
+						llvm::Type::getInt64Ty(llvm_ctx),
+						reinterpret_cast<u64>(OpFuns::OPFUNS.at(opcode))
+					));
 				}
 
-				fields.push_back(
-					llvm::ConstantInt::get(llvm::Type::getInt64Ty(llvm_ctx), inst.arg0)
+				fields.push_back(llvm::ConstantInt::get(llvm::Type::getInt64Ty(llvm_ctx), inst.arg0)
 				);
 
-				fields.push_back(
-					llvm::ConstantInt::get(llvm::Type::getInt64Ty(llvm_ctx), inst.arg1)
+				fields.push_back(llvm::ConstantInt::get(llvm::Type::getInt64Ty(llvm_ctx), inst.arg1)
 				);
 
 				llvm::Constant* c
-				    = llvm::ConstantStruct::get(llvm_data.types.microinstruction.get(), fields);
+					= llvm::ConstantStruct::get(llvm_data.types.microinstruction.get(), fields);
 				elems.push_back(c);
 			}
 			llvm::ArrayType* arr_ty
-			    = llvm::ArrayType::get(llvm_data.types.microinstruction.get(), elems.size());
+				= llvm::ArrayType::get(llvm_data.types.microinstruction.get(), elems.size());
 
 			llvm::Constant* arr_const = llvm::ConstantArray::get(arr_ty, elems);
 
@@ -173,7 +168,7 @@ namespace vm::jit {
 
 			// pointer to bc
 			llvm::Value* bc_ptr
-			    = builder.CreateInBoundsGEP(arr_ty, needed_bc, { zero, zero }, "bc_ptr");
+				= builder.CreateInBoundsGEP(arr_ty, needed_bc, { zero, zero }, "bc_ptr");
 
 			// instr becomes pointer to pointer to created compile time bc array.
 			builder.CreateStore(bc_ptr, instr_arg);
@@ -263,7 +258,7 @@ namespace vm::jit {
 			);
 
 			llvm::Value* flag_ptr
-			    = ir_builder.CreateStructGEP(llvm_data.types.flag_data.get(), flags_ptr, 0);
+				= ir_builder.CreateStructGEP(llvm_data.types.flag_data.get(), flags_ptr, 0);
 			llvm::Value* flag_value = ir_builder.CreateLoad(ir_builder.getInt1Ty(), flag_ptr);
 
 			if (block.edgeKind() == vm::low::cf::OutEdges::Kind::JmpIfNot)
@@ -307,7 +302,7 @@ namespace vm::jit {
 
 		void emitEntryBlock(llvm::BasicBlock* first_cfg_block) {
 			llvm::BasicBlock* entry_block
-			    = llvm::BasicBlock::Create(llvm_ctx, "entry", user_func_wrapper);
+				= llvm::BasicBlock::Create(llvm_ctx, "entry", user_func_wrapper);
 
 			llvm::IRBuilder<> entry_builder(entry_block);
 
@@ -350,7 +345,7 @@ namespace vm::jit {
 
 			llvm::ValueToValueMapTy       vmap;
 			std::unique_ptr<llvm::Module> used_opfuns_module
-			    = llvm::CloneModule(*llvm_data.g_module, vmap, used_opfuns_filter);
+				= llvm::CloneModule(*llvm_data.g_module, vmap, used_opfuns_filter);
 			llvm::Linker::linkModules(
 				*module, std::move(used_opfuns_module), llvm::Linker::Flags::LinkOnlyNeeded
 			);

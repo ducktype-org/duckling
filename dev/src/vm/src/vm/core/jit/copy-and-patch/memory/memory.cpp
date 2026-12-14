@@ -25,7 +25,7 @@ namespace vm::jit::cnp {
 		return os_utils::getPageSize().and_then(
 			[&](usize page_size) -> std::expected<JitFuncMemory, std::string> {
 				// Aligns the size to page boundaries
-				// ceil(a / b) = floor((a + b - 1) / b)
+			    // ceil(a / b) = floor((a + b - 1) / b)
 				size = (size + page_size - 1) / page_size * page_size;
 				CORE_ASSERT(size % page_size == 0, "should be aligned to page size");
 

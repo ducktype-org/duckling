@@ -84,7 +84,7 @@ namespace base {
 
 		if (not am_i_first_panic) {
 			what_str
-			    += "======== THIS IS NOT THE FIRST PANIC IN THE PROGRAM EXECUTION! ========\n\n";
+				+= "======== THIS IS NOT THE FIRST PANIC IN THE PROGRAM EXECUTION! ========\n\n";
 			what_str += "It most likely have been caused by panic happening durring stack unwinding OR inside another thread. ";
 			what_str += "See below for the first panic details.\n\n";
 		}
@@ -113,7 +113,7 @@ namespace base {
 		} else {
 			// append the first panic what str
 			what_str
-			    += "\n\n==================== FIRST PANIC DETAILS BELOW ====================\n\n";
+				+= "\n\n==================== FIRST PANIC DETAILS BELOW ====================\n\n";
 
 			char* first_panic_what_str_pointer = first_panic_what_str_copy.load();
 

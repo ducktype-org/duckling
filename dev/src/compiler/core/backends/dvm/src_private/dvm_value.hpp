@@ -36,7 +36,7 @@ namespace compiler::backend_vm::internal {
 		::u64                value{};
 		vm::code::TypeOfData type;
 		bool                 operator==(const DVMImmediate& other) const = default;
-							 operator vm::opargs::OpCodeArg() const;
+		operator vm::opargs::OpCodeArg() const;
 
 		[[nodiscard]] vm::opargs::OpCodeArg asArgument() const;
 	};
@@ -126,7 +126,7 @@ namespace compiler::backend_vm::internal {
 			  special_kind(special_kind) {}
 
 		bool operator==(const DVMPlace& other) const = default;
-			 operator vm::opargs::OpCodeArg() const;
+		operator vm::opargs::OpCodeArg() const;
 
 		[[nodiscard]] bool isDirect() const { return access_kind == AccessKind::Direct; }
 
@@ -158,11 +158,11 @@ namespace compiler::backend_vm::internal {
 	 * which is called through `call_pfun`.
 	 */
 	using DVMCallable
-	    = std::variant<DVMFunctionName, DVMExternCFunctionName, DVMFFIFunctionName, DVMPlace>;
+		= std::variant<DVMFunctionName, DVMExternCFunctionName, DVMFFIFunctionName, DVMPlace>;
 
 	class DVMValue {
 		using StoredValueVariant
-		    = std::variant<DVMPlace, DVMImmediate, DVMLabel, DVMFunctionName, DVMExternCFunctionName>;
+			= std::variant<DVMPlace, DVMImmediate, DVMLabel, DVMFunctionName, DVMExternCFunctionName>;
 
 		StoredValueVariant stored_value;
 

@@ -99,7 +99,7 @@ namespace compiler::backend_llvm {
 			);
 
 			llvm::ModulePassManager module_pass_manager
-			    = pass_builder.buildPerModuleDefaultPipeline(toLLVMOptLevel(level));
+				= pass_builder.buildPerModuleDefaultPipeline(toLLVMOptLevel(level));
 			module_pass_manager.run(*m, module_analysis_manager);
 		}
 

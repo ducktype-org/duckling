@@ -21,15 +21,13 @@ namespace compiler::driver::diagnostics {
 			if (!global_state::hasGlobalLogger()) return;
 			auto& logger = *global_state::getGlobalLogger();
 			if (is_error) {
-				logger.log(
-					makeBox<dia::PlaceholderError>(std::string{ header }, std::string{ description })
-				);
+				logger.log(makeBox<dia::PlaceholderError>(
+					std::string{ header }, std::string{ description }
+				));
 			} else {
-				logger.log(
-					makeBox<dia::PlaceholderWarning>(
-						std::string{ header }, std::string{ description }
-					)
-				);
+				logger.log(makeBox<dia::PlaceholderWarning>(
+					std::string{ header }, std::string{ description }
+				));
 			}
 		};
 	}

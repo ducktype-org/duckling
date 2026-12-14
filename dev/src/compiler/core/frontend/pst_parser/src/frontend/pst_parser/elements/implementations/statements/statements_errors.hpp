@@ -13,9 +13,9 @@ namespace pst {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "parser",
-			         .name          = "invalid_control_flow_target" };
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "invalid_control_flow_target" };
 		}
 
 	public:
@@ -27,9 +27,9 @@ namespace pst {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "parser",
-			         .name          = "control_flow_target_arguments" };
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "control_flow_target_arguments" };
 		}
 
 	public:
@@ -38,13 +38,13 @@ namespace pst {
 	};
 
 	class UnexpectedControlFlowTargetTokensError final:
-	      public dia::MessageWithCodeFragmentAndCause {
+		  public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "parser",
-			         .name          = "unexpected_control_flow_target_tokens" };
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "unexpected_control_flow_target_tokens" };
 		}
 
 	public:
@@ -53,13 +53,13 @@ namespace pst {
 	};
 
 	class MissingControlFlowTargetSemicolonError final:
-	      public dia::MessageWithCodeFragmentAndCause {
+		  public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "parser",
-			         .name          = "missing_control_flow_target_semicolon" };
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "missing_control_flow_target_semicolon" };
 		}
 
 	public:
@@ -70,9 +70,9 @@ namespace pst {
 	class BadSpecifierCallError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "error",
-			         .family        = "parser",
-			         .name          = "bad_specifier_call" };
+				     .type          = "error",
+				     .family        = "parser",
+				     .name          = "bad_specifier_call" };
 		}
 
 	public:
@@ -82,9 +82,9 @@ namespace pst {
 	class InvalidExternContentWarning final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-			         .type          = "warning",
-			         .family        = "parser",
-			         .name          = "invalid_extern_content" };
+				     .type          = "warning",
+				     .family        = "parser",
+				     .name          = "invalid_extern_content" };
 		}
 
 	public:

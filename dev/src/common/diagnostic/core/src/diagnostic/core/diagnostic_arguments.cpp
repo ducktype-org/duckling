@@ -38,8 +38,7 @@ namespace dia::dia_args {
 		else if (type == MessageIDComponent::typeName())
 			return MessageIDComponent::fromJson(elem);
 		else
-			throw ParsingDiagnosticFileError(
-				base::strConcat("Unknown component type '", type, "'.")
+			throw ParsingDiagnosticFileError(base::strConcat("Unknown component type '", type, "'.")
 			);
 	}
 
@@ -115,30 +114,24 @@ namespace dia::dia_args {
 			ASSUME_OBJ(hash_location_json);
 
 			auto deserialize_bit256
-			    = [](const json& hash_json, const char* field_name) -> base::Bit256 {
+				= [](const json& hash_json, const char* field_name) -> base::Bit256 {
 				ASSUME_HAS(hash_json, field_name);
 				ASSUME_ARR(hash_json, field_name);
 				if (hash_json[field_name].size() != 4)
-					throw ParsingDiagnosticFileError(
-						base::strConcat(
-							"hash_location[ ",
-							field_name,
-							" ] must be an array of 4 unsigned integers"
-						)
-					);
+					throw ParsingDiagnosticFileError(base::strConcat(
+						"hash_location[ ", field_name, " ] must be an array of 4 unsigned integers"
+					));
 
 				std::array<u64, 4> data = {};
 				for (usize i = 0; i < 4; ++i) {
 					if (!hash_json[field_name][i].is_number_unsigned())
-						throw ParsingDiagnosticFileError(
-							base::strConcat(
-								"hash_location[ ",
-								field_name,
-								" ][ ",
-								std::to_string(i),
-								" ] is not an unsigned integer"
-							)
-						);
+						throw ParsingDiagnosticFileError(base::strConcat(
+							"hash_location[ ",
+							field_name,
+							" ][ ",
+							std::to_string(i),
+							" ] is not an unsigned integer"
+						));
 					data.at(i) = hash_json[field_name][i].get<u64>();
 				}
 				return { data };
@@ -238,7 +231,7 @@ namespace dia::dia_args {
 		ASSUME_HAS(elem, "target_messages");
 		ASSUME_HAS(elem, "content");
 		std::vector<MessageID> target_messages
-		    = elem["target_messages"].get<std::vector<MessageID>>();
+			= elem["target_messages"].get<std::vector<MessageID>>();
 		auto content = Component::fromJson(elem["content"]);
 		return base::makeBox<LinkComponent>(std::move(target_messages), std::move(content));
 	}

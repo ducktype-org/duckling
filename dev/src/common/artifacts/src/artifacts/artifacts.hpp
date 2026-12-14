@@ -137,7 +137,8 @@ namespace artifacts {
 
 		FileArtifact fileArtifactAt(base::StrID artifact_name) const;
 
-		base::Optional<base::CRef<FileArtifact>> fileArtifactAtMaybe(base::StrID artifact_name) const;
+		base::Optional<base::CRef<FileArtifact>> fileArtifactAtMaybe(base::StrID artifact_name
+		) const;
 
 		bool deleteFileArtifact(base::StrID artifact_name);
 
@@ -149,7 +150,8 @@ namespace artifacts {
 
 		BlobArtifact blobArtifactAt(base::StrID artifact_name) const;
 
-		base::Optional<base::CRef<BlobArtifact>> blobArtifactAtMaybe(base::StrID artifact_name) const;
+		base::Optional<base::CRef<BlobArtifact>> blobArtifactAtMaybe(base::StrID artifact_name
+		) const;
 
 		void setBlobData(const BlobArtifact& blob, const byte* ptr, usize n_bytes);
 
@@ -171,8 +173,7 @@ namespace artifacts {
 
 		Ref<ArtifactCollection> subCollectionAtNoLock(base::StrID collection_name);
 
-		base::Optional<Ref<ArtifactCollection>> subCollectionAtMaybeNoLock(
-			base::StrID collection_name
+		base::Optional<Ref<ArtifactCollection>> subCollectionAtMaybeNoLock(base::StrID collection_name
 		);
 
 		FileArtifact fileArtifactNewNoLock(base::StrID artifact_name);
@@ -181,8 +182,7 @@ namespace artifacts {
 
 		FileArtifact fileArtifactAtNoLock(base::StrID artifact_name) const;
 
-		base::Optional<base::CRef<FileArtifact>> fileArtifactAtMaybeNoLock(
-			base::StrID artifact_name
+		base::Optional<base::CRef<FileArtifact>> fileArtifactAtMaybeNoLock(base::StrID artifact_name
 		) const;
 
 		bool deleteFileArtifactNoLock(base::StrID artifact_name);
@@ -193,8 +193,7 @@ namespace artifacts {
 
 		BlobArtifact blobArtifactAtNoLock(base::StrID artifact_name) const;
 
-		base::Optional<base::CRef<BlobArtifact>> blobArtifactAtMaybeNoLock(
-			base::StrID artifact_name
+		base::Optional<base::CRef<BlobArtifact>> blobArtifactAtMaybeNoLock(base::StrID artifact_name
 		) const;
 
 		void setBlobDataNoLock(const BlobArtifact& blob, const byte* ptr, usize n_bytes);

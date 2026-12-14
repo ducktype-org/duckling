@@ -94,7 +94,7 @@ namespace duck_ls {
 			Range range{};
 			range.start.line = static_cast<Uint>(location.line - 1);
 			range.start.character
-			    = codePointsToUtf16Units(*source, location.line, location.column - 1);
+				= codePointsToUtf16Units(*source, location.line, location.column - 1);
 
 			if (location.end_line.has_value() && location.end_column.has_value()) {
 				range.end.line      = static_cast<Uint>(location.end_line.value() - 1);
@@ -126,7 +126,7 @@ namespace duck_ls {
 			std::string     content            = "";
 			bool            found_code_section = false;
 			SectionLocation loc{ .file  = evaluation_ctx.default_error_location,
-			                     .range = wholeFileStart() };
+				                 .range = wholeFileStart() };
 
 			for (const auto& section: message.sections) {
 				variant_match(section) {
@@ -139,13 +139,11 @@ namespace duck_ls {
 							if (content.empty()) continue;
 							SectionLocation section_loc = extractLocation(section);
 
-							related_information.push_back(
-								DiagnosticRelatedInformation{
-									.location
-							        = Location{ .uri   = evaluation_ctx.resolve(section_loc.file),
-							                    .range = section_loc.range },
-									.message = content }
-							);
+							related_information.push_back(DiagnosticRelatedInformation{
+								.location
+								= Location{ .uri   = evaluation_ctx.resolve(section_loc.file),
+							                .range = section_loc.range },
+								.message = content });
 							content = "";
 						}
 					}
@@ -167,7 +165,7 @@ namespace duck_ls {
 			diag.source   = "Duckling";
 			diag.message  = "Failed to evaluate diagnostic: " + error_msg;
 			return { .diagnostic = std::move(diag),
-			         .uri        = evaluation_ctx.resolve(evaluation_ctx.default_error_location) };
+				     .uri        = evaluation_ctx.resolve(evaluation_ctx.default_error_location) };
 		}
 	}
 
@@ -205,12 +203,10 @@ namespace duck_ls {
 			std::vector<DiagnosticRelatedInformation> message_related;
 			SectionLocation msg_loc = getMessageLocation(msg, message_related, evaluation_ctx);
 
-			related_information.push_back(
-				DiagnosticRelatedInformation{
-					.location = Location{ .uri   = evaluation_ctx.resolve(msg_loc.file),
-					                      .range = msg_loc.range },
-					.message  = msg.header }
-			);
+			related_information.push_back(DiagnosticRelatedInformation{
+				.location
+				= Location{ .uri = evaluation_ctx.resolve(msg_loc.file), .range = msg_loc.range },
+				.message = msg.header });
 
 			related_information.insert(
 				related_information.end(),

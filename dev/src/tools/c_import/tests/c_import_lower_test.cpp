@@ -41,12 +41,12 @@ namespace {
 
 	CField field(std::string name, CTypeRef type, std::uint64_t offset_bytes, std::uint64_t size) {
 		return CField{ .name        = std::move(name),
-		               .type        = std::move(type),
-		               .offset_bits = offset_bytes * 8,
-		               .bit_width   = std::nullopt,
-		               .size        = size,
-		               .align       = size,
-		               .doc         = {} };
+			           .type        = std::move(type),
+			           .offset_bits = offset_bytes * 8,
+			           .bit_width   = std::nullopt,
+			           .size        = size,
+			           .align       = size,
+			           .doc         = {} };
 	}
 
 	CRecord record(
@@ -128,12 +128,12 @@ private:
 		CModel model;
 		auto   names = makeType(CArray{ .element = ptr(cI32()), .count = 13 });
 		CField field{ .name        = "names",
-		              .type        = names,
-		              .offset_bits = 0,
-		              .bit_width   = std::nullopt,
-		              .size        = 104,
-		              .align       = 8,
-		              .doc         = {} };
+			          .type        = names,
+			          .offset_bits = 0,
+			          .bit_width   = std::nullopt,
+			          .size        = 104,
+			          .align       = 8,
+			          .doc         = {} };
 		model.records.push_back(record("Locale", { field }, 104, 8));
 		auto module = lower(model, {});
 		assertEqual(
@@ -180,8 +180,8 @@ private:
 			"strtod",
 			cF64(),
 			{ { .name = "nptr", .type = constPtr(c_char) },
-			  { .name = "endptr", .type = ptr(ptr(c_char)) },
-			  { .name = "names", .type = ptr(constPtr(c_char)) } }
+		      { .name = "endptr", .type = ptr(ptr(c_char)) },
+		      { .name = "names", .type = ptr(constPtr(c_char)) } }
 		));
 		auto        module = lower(model, {});
 		const auto& params = module.fundecls.at(0).params;
@@ -196,7 +196,7 @@ private:
 			record("Key", { field("type", cU32(), 0, 4), field("code", cI32(), 4, 4) }, 8, 4)
 		);
 		auto ev
-		    = record("Event", { field("type", cU32(), 0, 4), field("key", rec(0), 0, 8) }, 8, 4);
+			= record("Event", { field("type", cU32(), 0, 4), field("key", rec(0), 0, 8) }, 8, 4);
 		ev.is_union = true;
 		model.records.push_back(ev);
 		auto module = lower(model, {});
@@ -268,7 +268,7 @@ private:
 	void completeRecordBehindPointerKeepsLayout() {
 		CModel  model;
 		CRecord mpz
-		    = record("mpz", { field("alloc", cI32(), 0, 4), field("size", cI32(), 4, 4) }, 8, 4);
+			= record("mpz", { field("alloc", cI32(), 0, 4), field("size", cI32(), 4, 4) }, 8, 4);
 		mpz.location.in_requested_headers = false;
 		model.records.push_back(mpz);
 		model.functions.push_back(
@@ -327,11 +327,11 @@ private:
 		variadic.variadic         = true;
 		auto internal             = function("helper", cI32(), {});
 		internal.internal_linkage = true;
-		model.functions = { variadic,
-		                    internal,
-		                    function("match", cI32(), { { .name = "in", .type = cI32() } }),
-		                    function("ok", cI32(), { { .name = "in", .type = cI32() } }) };
-		auto module     = lower(model, {});
+		model.functions           = { variadic,
+			                          internal,
+			                          function("match", cI32(), { { .name = "in", .type = cI32() } }),
+			                          function("ok", cI32(), { { .name = "in", .type = cI32() } }) };
+		auto module               = lower(model, {});
 		assertTrue(isSkipped(module, "log"), "variadic");
 		assertTrue(isSkipped(module, "helper"), "static");
 		const auto* match = named(module.fundecls, "match_");
@@ -364,8 +364,8 @@ private:
 	void filtersSelectDeclarations() {
 		CModel model;
 		model.functions = { function("SL_Init", cI32(), {}),
-		                    function("SL_main", cI32(), {}),
-		                    function("other", cI32(), {}) };
+			                function("SL_main", cI32(), {}),
+			                function("other", cI32(), {}) };
 		auto module     = lower(model, { .include = { "SL_*" }, .exclude = { "SL_main" } });
 		assertEqual(std::size_t{ 1 }, module.fundecls.size(), "only SL_Init passes");
 		assertEqual(std::string{ "SL_Init" }, module.fundecls[0].name, "SL_Init");
@@ -429,17 +429,17 @@ private:
 		auto text   = emitModule(module, { "generated" });
 		assertEqual(
 			std::string{ "# generated\n"
-			             "\n"
-			             "# Skipped declarations:\n"
-			             "#   log: variadic function (#3271)\n"
-			             "\n"
-			             "extern(\"C\") {\n"
-			             "    class Rect {\n"
-			             "        x: i32;\n"
-			             "    }\n"
-			             "\n"
-			             "    fundecl area(r: Rect) -> i32;\n"
-			             "}\n" },
+		                 "\n"
+		                 "# Skipped declarations:\n"
+		                 "#   log: variadic function (#3271)\n"
+		                 "\n"
+		                 "extern(\"C\") {\n"
+		                 "    class Rect {\n"
+		                 "        x: i32;\n"
+		                 "    }\n"
+		                 "\n"
+		                 "    fundecl area(r: Rect) -> i32;\n"
+		                 "}\n" },
 			text,
 			"module text"
 		);
@@ -462,14 +462,12 @@ private:
 	void docCommentsLoseTheirMarkers() {
 		assertEqual(
 			std::string{ "Creates a window.\n\n    indented\n\\param title the title." },
-			cleanDocComment(
-				"/**\n"
-				"   * Creates a window.\n"
-				"   *\n"
-				"   *     indented\n"
-				"   * \\param title the title.\n"
-				"   */"
-			),
+			cleanDocComment("/**\n"
+		                    "   * Creates a window.\n"
+		                    "   *\n"
+		                    "   *     indented\n"
+		                    "   * \\param title the title.\n"
+		                    "   */"),
 			"block comment"
 		);
 		assertEqual(
@@ -481,10 +479,8 @@ private:
 		);
 		assertEqual(
 			std::string{ "a?b" },
-			cleanDocComment(
-				"/// a\xff"
-				"b"
-			),
+			cleanDocComment("/// a\xff"
+		                    "b"),
 			"invalid UTF-8"
 		);
 		assertEqual(std::string{ "\u2014" }, cleanDocComment("/// \u2014"), "valid UTF-8");
@@ -503,27 +499,27 @@ private:
 
 	void commentsAreFoundInTheSource() {
 		const std::string source
-		    = "/** Block. */\n"  // 1
-		      "#define A 1\n"    // 2
-		      "#define B 2 /**< Trailing. */\n"
-		      "/// Line one,\n"
-		      "/// line two.\n"
-		      "#define C 3\n"  // 6
-		      "/* Plain words. */\n"
-		      "#define D 4\n"  // 8
-		      "/** Detached. */\n"
-		      "\n"
-		      "#define E 5\n"       // 11
-		      "int after(void);\n"  // 12
-		      "/* Documents `after`,\n"
-		      "   below it. */\n"
-		      "\n"
-		      "int next(void);\n"                  // 16
-		      "/* Documents `last`. */\n"
-		      "int last(void); // Same line.\n"    // 18
-		      "int plain; /* Trailing text. */\n"  // 19
-		      "int noted(void); /* implemented */\n"
-		      "#define F 6 /**< Unused. */\n";     // 21
+			= "/** Block. */\n"  // 1
+			  "#define A 1\n"    // 2
+			  "#define B 2 /**< Trailing. */\n"
+			  "/// Line one,\n"
+			  "/// line two.\n"
+			  "#define C 3\n"  // 6
+			  "/* Plain words. */\n"
+			  "#define D 4\n"  // 8
+			  "/** Detached. */\n"
+			  "\n"
+			  "#define E 5\n"       // 11
+			  "int after(void);\n"  // 12
+			  "/* Documents `after`,\n"
+			  "   below it. */\n"
+			  "\n"
+			  "int next(void);\n"                  // 16
+			  "/* Documents `last`. */\n"
+			  "int last(void); // Same line.\n"    // 18
+			  "int plain; /* Trailing text. */\n"  // 19
+			  "int noted(void); /* implemented */\n"
+			  "#define F 6 /**< Unused. */\n";     // 21
 		auto doc = [&](std::size_t line, std::size_t end_column, bool plain) {
 			return sourceDocComment(
 					   source,
@@ -576,36 +572,36 @@ private:
 		area.doc  = "Its area.\n\n\\returns the area.";
 		model.functions.push_back(area);
 		CEnum kind{ .name       = "Kind",
-		            .underlying = { .kind = ScalarKind::UnsignedInt, .bits = 32 },
-		            .enumerators
+			        .underlying = { .kind = ScalarKind::UnsignedInt, .bits = 32 },
+			        .enumerators
 			        = { { .name = "KIND_A", .value = std::uint64_t{ 0 }, .doc = {} },
 			            { .name = "KIND_B", .value = std::uint64_t{ 1 }, .doc = "B." } },
-		            .location = REQUESTED,
-		            .doc      = "The kinds." };
+			        .location = REQUESTED,
+			        .doc      = "The kinds." };
 		model.enums.push_back(kind);
 		auto text = emitModule(lower(model, {}), {});
 		assertEqual(
 			std::string{ "extern(\"C\") {\n"
-			             "    # A rectangle.\n"
-			             "    class Rect {\n"
-			             "        # The left edge.\n"
-			             "        x: i32;\n"
-			             "    }\n"
-			             "\n"
-			             "    fundecl first() -> i32;\n"
-			             "\n"
-			             "    # Its area.\n"
-			             "    #\n"
-			             "    # \\returns the area.\n"
-			             "    fundecl area(r: Rect) -> i32;\n"
-			             "}\n"
-			             "\n"
-			             "# The kinds.\n"
-			             "\n"
-			             "const KIND_A: u32 = 0u32;\n"
-			             "\n"
-			             "# B.\n"
-			             "const KIND_B: u32 = 1u32;\n" },
+		                 "    # A rectangle.\n"
+		                 "    class Rect {\n"
+		                 "        # The left edge.\n"
+		                 "        x: i32;\n"
+		                 "    }\n"
+		                 "\n"
+		                 "    fundecl first() -> i32;\n"
+		                 "\n"
+		                 "    # Its area.\n"
+		                 "    #\n"
+		                 "    # \\returns the area.\n"
+		                 "    fundecl area(r: Rect) -> i32;\n"
+		                 "}\n"
+		                 "\n"
+		                 "# The kinds.\n"
+		                 "\n"
+		                 "const KIND_A: u32 = 0u32;\n"
+		                 "\n"
+		                 "# B.\n"
+		                 "const KIND_B: u32 = 1u32;\n" },
 			text,
 			"module text"
 		);

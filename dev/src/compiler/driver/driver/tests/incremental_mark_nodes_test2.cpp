@@ -41,7 +41,7 @@ private:
 	void reinitAndVerifyGreen() {
 		// Place artifacts under the build directory (CTest working dir)
 		fs::FilePath artifacts_path
-		    = fs::FilePath(std::filesystem::current_path() / k_artifacts_dir);
+			= fs::FilePath(std::filesystem::current_path() / k_artifacts_dir);
 
 		// Re-initialize compiler which will load the previous graph from artifacts
 		auto init_result = compiler::driver::initializeTheCompiler(
@@ -80,7 +80,7 @@ private:
 				ASSERT_TRUE(prev->getNodeDeps(node).size() == 1);
 				ASSERT_TRUE(
 					*prev_colors->atMaybe(node).value()
-				    == query::internal::QueryState::PrevColor::Green
+					== query::internal::QueryState::PrevColor::Green
 				);
 			} else {
 				ASSERT_TRUE(
@@ -117,7 +117,7 @@ private:
 		// an orphan and saveArtifacts() (via driver::exit() below) must reclaim its .o from disk.
 		auto count_object_files = [&] {
 			const auto query_dir
-			    = artifacts_path.getPath() / "query"
+				= artifacts_path.getPath() / "query"
 			    / ("query" + std::to_string(driver::CompileModule::getID().asInt()));
 			u64 count = 0;
 			if (std::filesystem::exists(query_dir))
@@ -175,7 +175,7 @@ private:
 			ASSERT_TRUE(prev_colors->contains(dep_node));
 			ASSERT_TRUE(
 				*prev_colors->atMaybe(dep_node).value()
-			    == query::internal::QueryState::PrevColor::Green
+				== query::internal::QueryState::PrevColor::Green
 			);
 		}
 
@@ -187,11 +187,9 @@ private:
 		// Reconstruct the artifacts collection path used by CompileModule
 		auto root      = global_state::getRootCollection();
 		auto queries   = root->subCollectionAtOrNew(base::StrID("query"));
-		auto query_col = queries->subCollectionAtOrNew(
-			base::StrID(
-				base::strConcat("query", compiler::driver::CompileModule::getID().asInt()).c_str()
-			)
-		);
+		auto query_col = queries->subCollectionAtOrNew(base::StrID(
+			base::strConcat("query", compiler::driver::CompileModule::getID().asInt()).c_str()
+		));
 
 		auto maybe_art = query_col->fileArtifactAtMaybe(base::StrID(fname.c_str()));
 		ASSERT_HAS_VALUE(maybe_art);

@@ -141,8 +141,7 @@ namespace duck_ls {
 		 *
 		 * @return Empty when the document is not open or belongs to no loaded package.
 		 */
-		base::Optional<base::Ref<compiler::frontend::SourceFile>> openedSourceFile(
-			const lsp::Uri& uri
+		base::Optional<base::Ref<compiler::frontend::SourceFile>> openedSourceFile(const lsp::Uri& uri
 		);
 
 		friend class ::LspCompilerTest;

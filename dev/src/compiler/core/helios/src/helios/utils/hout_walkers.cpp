@@ -75,7 +75,7 @@ namespace compiler::helios::code {
 			bool operator()(const Node& node) {
 				if (found.has_value()) return false;
 				constexpr bool IS_RETURN
-				    = std::same_as<Node, ReturnStmt> || std::same_as<Node, VoidReturnStmt>;
+					= std::same_as<Node, ReturnStmt> || std::same_as<Node, VoidReturnStmt>;
 				if constexpr (IS_RETURN) {
 					found.emplace(LeavingControlFlow{ &node, "return" });
 				} else if constexpr (std::same_as<Node, BreakStmt>) {

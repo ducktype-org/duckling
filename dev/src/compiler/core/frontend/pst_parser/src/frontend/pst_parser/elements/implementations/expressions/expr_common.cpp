@@ -10,14 +10,12 @@
 
 namespace pst {
 	bool ExprClassify::isComparison(const TokenStream& state, i64 fwd) {
-		return state[fwd].asBinaryOperator().map(
-												[](auto op) { return op.isComparison(); }
+		return state[fwd].asBinaryOperator().map([](auto op) { return op.isComparison(); }
 		).copyValueOr(false);
 	}
 
 	bool ExprClassify::isAssignment(const TokenStream& state, i64 fwd) {
-		return state[fwd].asBinaryOperator().map(
-												[](auto op) { return op.isAssignment(); }
+		return state[fwd].asBinaryOperator().map([](auto op) { return op.isAssignment(); }
 		).copyValueOr(false);
 	}
 

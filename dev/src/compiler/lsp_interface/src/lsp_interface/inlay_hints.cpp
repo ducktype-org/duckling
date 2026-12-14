@@ -89,13 +89,11 @@ namespace duck_ls {
 			query::utils::withContextDo([&](query::Context& ctx) {
 				for (const auto& variable: variables) {
 					if (auto type = typeOfVariable(ctx, variable.declaration)) {
-						hints.push_back(
-							{
-								.kind   = Hint::Kind::Type,
-								.anchor = variable.name_position,
-								.label  = ": " + type.value(),
-							}
-						);
+						hints.push_back({
+							.kind   = Hint::Kind::Type,
+							.anchor = variable.name_position,
+							.label  = ": " + type.value(),
+						});
 					}
 				}
 			});

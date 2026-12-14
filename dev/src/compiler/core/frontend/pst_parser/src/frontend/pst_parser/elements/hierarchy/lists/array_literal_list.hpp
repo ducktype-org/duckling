@@ -13,7 +13,7 @@ namespace pst {
 	 * @brief Array literal list.
 	 */
 	class ArrayLiteralList final:
-	      public List<UniversalExprHolder, internal::NameGetters::arrayLiteralList> {
+		  public List<UniversalExprHolder, internal::NameGetters::arrayLiteralList> {
 		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(ArrayLiteralList, List);
 		CLONE_SUBELEMENTS();
 

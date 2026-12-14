@@ -69,16 +69,14 @@ namespace query {
 				auto  node_id = makeNodeID<QueryType>(key);
 				auto& pool    = *Context::getState().getTaskPool();
 
-				pool.addTask(
-					internal::Task{
-						node_id,
-						[key](concurrent::worker::WRef) {
-							ContextAccess::setAreWeInsideQuery(true);
-							defer({ ContextAccess::setAreWeInsideQuery(false); });
-							QueryType::internal_query(key);
-						},
-					}
-				);
+				pool.addTask(internal::Task{
+					node_id,
+					[key](concurrent::worker::WRef) {
+						ContextAccess::setAreWeInsideQuery(true);
+						defer({ ContextAccess::setAreWeInsideQuery(false); });
+						QueryType::internal_query(key);
+					},
+				});
 
 				return EntryTaskHandle{ pool, node_id };
 			}

@@ -89,9 +89,9 @@ private:
 				for (u64 j = 0; j < OPS_PER_THREAD; ++j) {
 					auto choose_query = dist(rng) % 3;
 					auto node_id      = query::internal::NodeID{
-						(choose_query == 0)   ? q_id_1
-						: (choose_query == 1) ? q_id_2
-						                      : q_id_3,
+                        (choose_query == 0)   ? q_id_1
+							 : (choose_query == 1) ? q_id_2
+												   : q_id_3,
 						{ dist(rng) % HASH_MODULO }  // Random q hash
 					};
 					auto metadata_value = dist(rng) % 1'000;
@@ -173,9 +173,9 @@ private:
 				for (u64 j = 0; j < OPS_PER_THREAD; ++j) {
 					auto choose_query = dist(rng) % 3;
 					auto node_id      = query::internal::NodeID{
-						(choose_query == 0)   ? q_id_1
-						: (choose_query == 1) ? q_id_2
-						                      : q_id_3,
+                        (choose_query == 0)   ? q_id_1
+							 : (choose_query == 1) ? q_id_2
+												   : q_id_3,
 						{ dist(rng) % HASH_MODULO }  // Random q hash
 					};
 
@@ -235,9 +235,9 @@ private:
 
 					auto choose_query = dist(rng) % 3;
 					auto node_id      = query::internal::NodeID{ (choose_query == 0)   ? q_id_1
-					                                             : (choose_query == 1) ? q_id_2
+						                                         : (choose_query == 1) ? q_id_2
 						                                                               : q_id_3,
-					                                             { dist(rng) % HASH_MODULO } };
+						                                    { dist(rng) % HASH_MODULO } };
 
 					if (task == 0) {
 						// add new metadata
@@ -252,7 +252,8 @@ private:
 					} else if (task == 2) {
 						// just check existence
 						[[maybe_unused]]
-						bool has_metadata = storage.hasMetadata<metadata_DummyMetadata1>(node_id);
+						bool has_metadata
+							= storage.hasMetadata<metadata_DummyMetadata1>(node_id);
 					} else if (task == 3) {
 						// just extract
 						auto extracted = storage.extract(node_id);

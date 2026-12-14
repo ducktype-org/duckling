@@ -153,7 +153,7 @@ namespace vm::api {
 		    .doRequest(
 				pid,
 				request::DebuggerGetStackFrameData{ .thread_id   = thread_id,
-				                                    .frame_index = frame_index }
+		                                            .frame_index = frame_index }
 			)
 		    .and_then(mapOrWrongResponse<response::StackFrameData>);
 	}
@@ -210,8 +210,8 @@ namespace vm::api {
 		    .doRequest(
 				pid,
 				request::SetBreakpoint{ .function_name     = function_name,
-				                        .instruction_index = instruction_index,
-				                        .enable            = enable }
+		                                .instruction_index = instruction_index,
+		                                .enable            = enable }
 			)
 		    .transform(ignoreResponse);
 	}
@@ -219,10 +219,8 @@ namespace vm::api {
 	std::expected<response::CodePosition, ApiError> mapFileLineToCodeCollectionPosition(
 		PID pid, fs::File file, usize line_number
 	) {
-		return REQUEST(
-				   MapFileLineToCodeCollectionPosition{ .file = std::move(file) COMMA.line_number
-		                                                = line_number }
-		)
+		return REQUEST(MapFileLineToCodeCollectionPosition{
+						   .file = std::move(file) COMMA.line_number = line_number })
 		    .and_then(mapOrWrongResponse<response::CodePosition>);
 	}
 }

@@ -45,7 +45,7 @@
 namespace compiler::tsh::coercions {
 	template<typename Source>
 	concept CoercionSource
-	    = std::same_as<Source, ValueType<>> || std::same_as<Source, ExpressionType<>>;
+		= std::same_as<Source, ValueType<>> || std::same_as<Source, ExpressionType<>>;
 
 	/**
 	 * @brief A whole coercion of a value described by @p Source, or the reason it is refused.

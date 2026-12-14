@@ -78,12 +78,12 @@ private:
 
 			ASSERT_TRUE(
 				artifacts::getData<decltype(VALUE)>(collection.blobArtifactAtOrNew(b0)).value()
-			    == VALUE
+				== VALUE
 			);
 
 			ASSERT_TRUE(
 				artifacts::getData<SimpleStruct>(collection.blobArtifactAtOrNew(b1)).value()
-			    == simple_struct
+				== simple_struct
 			);
 
 			auto          file0 = collection.fileArtifactAt(f0);

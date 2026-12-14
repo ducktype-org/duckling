@@ -19,11 +19,11 @@ namespace pst {
 	 * @brief State used for parsing Duckling to PST
 	 */
 	class LangParserState final: public tpc::ParserState {
-		bool skip_till_fallback    = false;  ///< Tells whether parser is currently skipping the
-		                                     ///< parsing steps to get back to fallback.
-		u64  skipped_entries_depth = 0;      ///< Keeps balance of skipped entries to new fallbacks.
-		                                     ///< Original fallback is only reached when it is 0.
-		bool finalized             = false;
+		bool skip_till_fallback = false;  ///< Tells whether parser is currently skipping the
+		                                  ///< parsing steps to get back to fallback.
+		u64 skipped_entries_depth = 0;    ///< Keeps balance of skipped entries to new fallbacks.
+		                                  ///< Original fallback is only reached when it is 0.
+		bool finalized = false;
 
 		void checkAllParsed();
 

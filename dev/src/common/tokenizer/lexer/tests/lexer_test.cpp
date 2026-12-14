@@ -52,8 +52,8 @@ protected:
 
 private:
 	constexpr static std::array<std::string_view, 10> GROUP_NAMES
-	    = { "",        "keyword",    "operator", "identifier", "special",
-	        "comment", "numLiteral", "string",   "char",       "formatstring" };
+		= { "",        "keyword",    "operator", "identifier", "special",
+		    "comment", "numLiteral", "string",   "char",       "formatstring" };
 
 	void testBasicStructure() {
 		assertTrue(td->getTokenData().tokens.size() == 10, "Wrong amount of top-level token groups");
@@ -105,13 +105,13 @@ private:
 			assertTrue(
 				token.getType() == token_type,
 				std::string("Type of token `") + std::string(token.getStrValue()) + "` is not a "
-			        + std::string(GROUP_NAMES[index]),
+					+ std::string(GROUP_NAMES[index]),
 				false
 			);
 			assertTrue(
 				(token.*isTokenType)(),
 				std::string("Token `") + std::string(token.getStrValue()) + "` is not a "
-			        + std::string(GROUP_NAMES[index]),
+					+ std::string(GROUP_NAMES[index]),
 				false
 			);
 		}
@@ -158,7 +158,7 @@ private:
 			for (const auto& token: td->getTokenData().tokens[group].getRecursive()) {
 				assertTrue(
 					not token.is(lang_def::Keyword::Match) and not token.is(lang_def::Keyword::If)
-				        and not token.is(lang_def::Special::Semicolon),
+						and not token.is(lang_def::Special::Semicolon),
 					base::strConcat(
 						"Literal `", token.getStrValue(), "` is read as a keyword/special"
 					)
@@ -211,9 +211,9 @@ private:
 	 * @brief Lexes `code` and checks that its top-level tokens are exactly `expected`, as text.
 	 */
 	void checkTokenTexts(std::string_view code, std::initializer_list<std::string_view> expected) {
-		auto source = tokenizer::makeTokenSource(
-			fs::FileManager::createRandomVirtualFile(std::string(code))
-		);
+		auto source
+			= tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(std::string(code))
+		    );
 		ASSERT_TRUE(source->tokenize());
 
 		std::vector<std::string_view> got;

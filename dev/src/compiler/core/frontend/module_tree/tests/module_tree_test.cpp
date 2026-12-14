@@ -143,13 +143,13 @@ private:
 
 		std::vector<std::string> resolved;
 		auto                     resolver = [&](const fs::File& disk_file) -> fs::File {
-			resolved.push_back(disk_file.name());
-			if (disk_file.name() == "awe.dk") return substitute;
-			return disk_file;
+            resolved.push_back(disk_file.name());
+            if (disk_file.name() == "awe.dk") return substitute;
+            return disk_file;
 		};
 
 		auto module_id
-		    = StandardModuleTreeBuilder::create(
+			= StandardModuleTreeBuilder::create(
 				  root, base::StrID("resolver_package_id"), resolver, test_regex, test_regex
 			)
 		          ->getModuleID();
@@ -169,7 +169,7 @@ private:
 			getFileRef(getRef(awe)->getMainSourceFile().illegalAccess().getID())
 					->getFileIllegalAccess()
 					.getFilePath()
-		        == substitute.getFilePath(),
+				== substitute.getFilePath(),
 			"The substituted file must back the module, not the one on disk"
 		);
 
@@ -188,8 +188,8 @@ private:
 	void parseModule() {
 		auto pth = fs::File(path("test_module"));
 		auto mt  = StandardModuleTreeBuilder::create(
-			pth, base::StrID("test_package_id"), identityFileResolver(), test_regex, test_regex
-		);
+            pth, base::StrID("test_package_id"), identityFileResolver(), test_regex, test_regex
+        );
 
 		ASSERT_TRUE(mt->hasMainSourceFile());
 		ASSERT_EQUAL(2, submodulesOf(mt).size());
@@ -217,16 +217,16 @@ private:
 
 	void testModuleIDInSourceFile(base::CRef<ModuleTree> module) {
 		std::cerr << "Testing module ID in source files for module: " << module->getName().strView()
-		          << '\n';
+				  << '\n';
 		auto id = module->getModuleID();
 		std::cerr << "Module id: " << id.queryUnstablePerfectHash() << '\n';
 		std::cerr << "Main source file Module ID: "
-		          << getRef(module->getMainSourceFile())
-		                 ->getModule()
-		                 .illegalAccess()
-		                 .getID()
-		                 .queryUnstablePerfectHash()
-		          << '\n';
+				  << getRef(module->getMainSourceFile())
+						 ->getModule()
+						 .illegalAccess()
+						 .getID()
+						 .queryUnstablePerfectHash()
+				  << '\n';
 		ASSERT_EQUAL(
 			id.queryUnstablePerfectHash(),
 			getRef(module->getMainSourceFile())
@@ -255,7 +255,7 @@ private:
 
 		auto another_module = getSubmodule(submodulesOf(mt), base::StrID("another"));
 		auto awesome_module
-		    = getSubmodule(submodulesOf(getRef(another_module)), base::StrID("awesome_module"));
+			= getSubmodule(submodulesOf(getRef(another_module)), base::StrID("awesome_module"));
 		auto mod_module = getSubmodule(submodulesOf(getRef(awesome_module)), base::StrID("mod"));
 
 
@@ -302,7 +302,7 @@ private:
 		auto root = compiler::frontend::createModuleTreeWithRandomPackageID(pth);
 
 		[[maybe_unused]] auto awe
-		    = query::entryPoint<QuerySubmodules>(root)->at(base::StrID("awe"));
+			= query::entryPoint<QuerySubmodules>(root)->at(base::StrID("awe"));
 
 		auto main_id = query::entryPoint<QueryMainSourceFile>(root);
 
@@ -313,12 +313,12 @@ private:
 		// This test is adapted from the old FsTree parseDirectory test.
 		const auto root = fs::File(path("test_directory_tree"));
 		auto       mt   = StandardModuleTreeBuilder::create(
-			root,
-			base::StrID("test_package_id23423423"),
-			identityFileResolver(),
-			test_regex,
-			test_regex
-		);
+            root,
+            base::StrID("test_package_id23423423"),
+            identityFileResolver(),
+            test_regex,
+            test_regex
+        );
 
 		// Only files with valid names/extensions are included as source or other files.
 		// Check that only the correct files and directories are present as submodules or files.
@@ -423,7 +423,7 @@ private:
 
 		// Build initial module tree
 		auto mt
-		    = StandardModuleTreeBuilder::create(root_dir, base::StrID("modifier_test_package_id65"));
+			= StandardModuleTreeBuilder::create(root_dir, base::StrID("modifier_test_package_id65"));
 		// Test addSourceFile
 
 
@@ -458,7 +458,7 @@ private:
 		// Test addSubmodule and setParent/removeParent
 		auto sub_dir = root_dir.createSubDirectory("submod");
 		auto sub_mod
-		    = StandardModuleTreeBuilder::create(sub_dir, base::StrID("modifier_test_package_id65"));
+			= StandardModuleTreeBuilder::create(sub_dir, base::StrID("modifier_test_package_id65"));
 		StandardModuleTreeModifier::addSubmodule(mt, sub_mod);
 		ASSERT_TRUE(hasSubmodule(submodulesOf(mt), sub_mod->getName()));
 		// Remove parent
@@ -483,8 +483,8 @@ private:
 			auto removable_sub_dir   = root_dir.createSubDirectory("removable");
 			auto removable_main_file = removable_sub_dir.createSubFile("main", "removable.dk");
 			auto removable_sub_mod   = StandardModuleTreeBuilder::create(
-				removable_sub_dir, base::StrID("modifier_test_package_id65")
-			);
+                removable_sub_dir, base::StrID("modifier_test_package_id65")
+            );
 
 			// Add as submodule
 			StandardModuleTreeModifier::addSubmodule(mt, removable_sub_mod);
@@ -495,7 +495,7 @@ private:
 			auto removable_main_id = removable_sub_mod->getMainSourceFile();
 			ASSERT_TRUE(
 				getRef(removable_main_id)->getModule().illegalAccess().getID()
-			    == removable_sub_mod->getModuleID()
+				== removable_sub_mod->getModuleID()
 			);
 
 			// Remove the submodule
@@ -507,10 +507,10 @@ private:
 			// Test changePackageID
 			root_dir = fs::FileManager::createRandomVirtualDirectory();
 			auto root_mod
-			    = StandardModuleTreeBuilder::create(root_dir, base::StrID("original_package_id"));
+				= StandardModuleTreeBuilder::create(root_dir, base::StrID("original_package_id"));
 			sub_dir = root_dir.createSubDirectory("submod");
 			sub_mod
-			    = StandardModuleTreeBuilder::create(sub_dir, base::StrID("original_package_id"));
+				= StandardModuleTreeBuilder::create(sub_dir, base::StrID("original_package_id"));
 			StandardModuleTreeModifier::addSubmodule(root_mod, sub_mod);
 
 			// Attempt to change package ID for non-root module (should throw)
@@ -572,12 +572,10 @@ private:
 			root->getModuleID(), getRef(getRef(promoted)->getParentModule().value())->getModuleID()
 		);
 
-		IF_BUILD_TYPE_DEV(
-			assertThrows<base::Panic>(
-				[&]() { std::ignore = GetModuleID_Functor::get(child_id); },
-				"Dangling ModuleTree should panic after removeModule"
-			);
-		)
+		IF_BUILD_TYPE_DEV(assertThrows<base::Panic>(
+							  [&]() { std::ignore = GetModuleID_Functor::get(child_id); },
+							  "Dangling ModuleTree should panic after removeModule"
+		);)
 
 		auto grand_ref = GetModuleID_Functor::get(grand_child_id);
 		ASSERT_EQUAL(base::StrID("removal_grand"), grand_ref->getName());
@@ -623,16 +621,14 @@ private:
 		ASSERT_EQUAL(false, hasSubmodule(submodulesOf(root), base::StrID("recursive_child")));
 		ASSERT_TRUE(submodulesOf(root).empty());
 
-		IF_BUILD_TYPE_DEV(
-			assertThrows<base::Panic>(
-				[&]() { std::ignore = GetModuleID_Functor::get(child_id); },
-				"Dangling ModuleTree should panic after removeModuleRecursive"
-			);
-			assertThrows<base::Panic>(
-				[&]() { std::ignore = GetModuleID_Functor::get(grand_child_id); },
-				"Recursive removal should also invalidate grandchildren"
-			);
-		)
+		IF_BUILD_TYPE_DEV(assertThrows<base::Panic>(
+							  [&]() { std::ignore = GetModuleID_Functor::get(child_id); },
+							  "Dangling ModuleTree should panic after removeModuleRecursive"
+		);
+		                  assertThrows<base::Panic>(
+							  [&]() { std::ignore = GetModuleID_Functor::get(grand_child_id); },
+							  "Recursive removal should also invalidate grandchildren"
+						  );)
 
 		for (auto& file: cleanup_files) fs::FileManager::deleteFile(file);
 	}
@@ -745,7 +741,7 @@ private:
 		auto root   = fs::FileManager::createRandomVirtualDirectory();
 		std::ignore = root.createSubFile("fun main() = {}", root.name() + ".dk");
 		std::ignore
-		    = root.createSubFile("var x: i32 = 1;\nfun foo() = x;\nfoo();\n", "my_script.dks");
+			= root.createSubFile("var x: i32 = 1;\nfun foo() = x;\nfoo();\n", "my_script.dks");
 
 		auto mt = StandardModuleTreeBuilder::create(root, base::StrID("script_package_id"));
 
@@ -904,27 +900,23 @@ private:
 		// hashes (and so the module identities) must differ.
 		ASSERT_TRUE(
 			ModuleTree::getPathComponentHash(below_script->getModuleID()).hash
-		    == ModuleTree::getPathComponentHash(below_chain->getModuleID()).hash
+			== ModuleTree::getPathComponentHash(below_chain->getModuleID()).hash
 		);
 		ASSERT_TRUE(
 			ModuleTree::getModuleHash(below_script->getModuleID())
-		    != ModuleTree::getModuleHash(below_chain->getModuleID())
+			!= ModuleTree::getModuleHash(below_chain->getModuleID())
 		);
 
 		// Script and REPL chain modules are not standard modules, so they have no submodules:
 		// casting them to a standard module panics.
-		IF_BUILD_TYPE_DEV(
-			assertThrows<base::Panic>(
-				[&]() { std::ignore = below_chain->as<StandardModuleTreeNode>(); },
-				"A REPL chain module is not a standard module"
-			);
-		)
-		IF_BUILD_TYPE_DEV(
-			assertThrows<base::Panic>(
-				[&]() { std::ignore = script_head->as<StandardModuleTreeNode>(); },
-				"A script module is not a standard module"
-			);
-		)
+		IF_BUILD_TYPE_DEV(assertThrows<base::Panic>(
+							  [&]() { std::ignore = below_chain->as<StandardModuleTreeNode>(); },
+							  "A REPL chain module is not a standard module"
+		);)
+		IF_BUILD_TYPE_DEV(assertThrows<base::Panic>(
+							  [&]() { std::ignore = script_head->as<StandardModuleTreeNode>(); },
+							  "A script module is not a standard module"
+		);)
 	}
 
 	void testComponentHash() {
@@ -956,7 +948,7 @@ private:
 #endif
 		ASSERT_TRUE(
 			ModuleTree::getPathComponentHash(mt1->getModuleID()).hash
-		    != ModuleTree::getPathComponentHash(mt2->getModuleID()).hash
+			!= ModuleTree::getPathComponentHash(mt2->getModuleID()).hash
 		);
 
 		// Ensure submodule hashes differ from parent and from each other
@@ -1002,8 +994,11 @@ private:
 			StandardModuleTreeModifier::setParent(mt1, getRef(subsub));
 			ASSERT_TRUE(
 				(ModuleTree::getPathComponentHash(getRef(sub2)->getModuleID()).elements()
-			     == std::vector<std::string>{
-					 "root_package_id11e3", "sub1", "subsub", "root", "sub2" })
+			     == std::vector<std::string>{ "root_package_id11e3",
+			                                  "sub1",
+			                                  "subsub",
+			                                  "root",
+			                                  "sub2" })
 			);
 			ASSERT_TRUE(
 				(ModuleTree::getPathComponentHash(mt2->getModuleID()).elements()

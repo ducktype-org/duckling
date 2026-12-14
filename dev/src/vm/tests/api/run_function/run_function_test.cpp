@@ -246,8 +246,8 @@ private:
 		const auto assert_type_tag = [&](usize type_tag_bits, usize alternative_index) {
 			const usize wanted_type_tag_value = alternative_index + 1;
 			std::string function_name         = base::strConcat(
-				"getCustomVariant", type_tag_bits, "Alternative", alternative_index
-			);
+                "getCustomVariant", type_tag_bits, "Alternative", alternative_index
+            );
 
 			assertSucceeded(
 				vm::api::runFunction(pid, function_name, { vm_value_max64.refMut() }), "runFunction"
@@ -308,9 +308,8 @@ private:
 		invalid_variant->writeBytes<u16>(257);
 		assertThrows<std::out_of_range>(
 			[&] {
-				static_cast<void>(
-					invalid_variant->readData<vm::interpreted_data_variant::Variant>()
-				);
+				static_cast<void>(invalid_variant->readData<vm::interpreted_data_variant::Variant>()
+			    );
 			},
 			"An out-of-range variant tag must not be treated as an empty variant."
 		);

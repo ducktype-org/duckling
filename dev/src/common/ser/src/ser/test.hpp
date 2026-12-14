@@ -76,9 +76,7 @@ namespace ser {
 		}
 
 		template<class Tuple, ::std::size_t... I>
-		constexpr ::std::size_t firstDifference(
-			const Tuple& a, const Tuple& b, ::std::index_sequence<I...>
-		) {
+		constexpr ::std::size_t firstDifference(const Tuple& a, const Tuple& b, ::std::index_sequence<I...>) {
 			::std::size_t bad = NO_FIELD;
 			((bad == NO_FIELD && !(::std::get<I>(a) == ::std::get<I>(b)) ? (bad = I) : 0u), ...);
 			return bad;
@@ -144,8 +142,8 @@ namespace ser {
 			);
 			const auto bad = internal::compareFields(sample, *back);
 			return RoundtripReport{ .code  = Errc::Ok,
-			                        .field = bad,
-			                        .name
+				                    .field = bad,
+				                    .name
 				                    = bad == NO_FIELD ? nullptr : internal::fieldName<T>(bad) };
 		} catch (const Exception& e) { return RoundtripReport{ .code = e.err().code }; }
 	}

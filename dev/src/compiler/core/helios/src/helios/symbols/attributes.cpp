@@ -70,7 +70,7 @@ namespace compiler::helios {
 
 			auto arg_list = args.value().unlock(ctx);
 			std::vector<pst::AccessLocked<pst::UniversalExprHolder>> holders{ arg_list->begin(),
-			                                                                  arg_list->end() };
+				                                                              arg_list->end() };
 
 			if (holders.size() != 1) {
 				ctx.log<dia::PlaceholderError>(
@@ -81,7 +81,7 @@ namespace compiler::helios {
 
 			auto holder = holders.front().unlock(ctx);
 			auto elem
-			    = code::subExprFromPST(ctx, unlockOrFail(ctx, holder->getExpr())).valueOrThrow();
+				= code::subExprFromPST(ctx, unlockOrFail(ctx, holder->getExpr())).valueOrThrow();
 			auto numeric_opt = dynamic_cast<code::LiteralNumericExpr*>(elem.get());
 
 			base::Optional<i64> value{};
@@ -115,7 +115,7 @@ namespace compiler::helios {
 		 */
 		base::StrID parseCSymbolName(query::Context& ctx, AttrArgs args) {
 			constexpr std::string_view ERROR_MSG
-			    = "Attribute 'c_symbol_name' expects exactly one string literal argument.";
+				= "Attribute 'c_symbol_name' expects exactly one string literal argument.";
 
 			if_opt_none(args) {
 				ctx.log<dia::PlaceholderError>(
@@ -126,7 +126,7 @@ namespace compiler::helios {
 
 			auto arg_list = args.value().unlock(ctx);
 			std::vector<pst::AccessLocked<pst::UniversalExprHolder>> holders{ arg_list->begin(),
-			                                                                  arg_list->end() };
+				                                                              arg_list->end() };
 
 			if (holders.size() != 1) {
 				ctx.log<dia::PlaceholderError>(
@@ -177,7 +177,7 @@ namespace compiler::helios {
 			  [](query::Context& c, AttrArgs a) -> Attribute {
 				  return CFFIVariadicFunction{
 					  .fixed_params
-				      = parseU64(c, a, "Attribute requires one, non-negative integer argument.")
+					  = parseU64(c, a, "Attribute requires one, non-negative integer argument.")
 				  };
 			  } },
 			{ "c_symbol_name",
@@ -240,15 +240,13 @@ namespace compiler::helios {
 	) {
 		if (hasAttrInVector<DVMOnlyImpl>(attributes)
 		    and hasAttrInVector<NativeOnlyImpl>(attributes)) {
-			return std::unexpected(
-				base::strConcat(
-					"The attributes `",
-					attrNameStr(NativeOnlyImpl{}),
-					"' and '",
-					attrNameStr(DVMOnlyImpl{}),
-					"' are exclusive."
-				)
-			);
+			return std::unexpected(base::strConcat(
+				"The attributes `",
+				attrNameStr(NativeOnlyImpl{}),
+				"' and '",
+				attrNameStr(DVMOnlyImpl{}),
+				"' are exclusive."
+			));
 		}
 		return {};
 	}

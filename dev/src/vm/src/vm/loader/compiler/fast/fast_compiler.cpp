@@ -27,8 +27,8 @@ CRef<vm::fast::ProgramBase> vm::loader::compiler::fast::FastCompiler::getProgram
 	return &program;
 }
 
-CRef<vm::fast::reloc::RelocFunctionCollection> vm::loader::compiler::fast::FastCompiler::
-	getRelocatableFunctions() const {
+CRef<vm::fast::reloc::RelocFunctionCollection> vm::loader::compiler::fast::FastCompiler::getRelocatableFunctions(
+) const {
 	return &reloc_functions;
 }
 
@@ -59,8 +59,8 @@ void fast::FastCompiler::compileNewFunctions(
 	for (const code::valid_function::ValidFunction& function: new_functions) {
 		// Reusable transforms: map a type name to its byte size / its fast-mode TypeID.
 		auto get_sizes    = std::views::transform([this](const auto& type_name) {
-			return program.types.at(type_name)->getSize();
-		});
+            return program.types.at(type_name)->getSize();
+        });
 		auto get_type_ids = std::views::transform([this](const auto& type_name) {
 			return program.types.at(type_name)->getID();
 		});
@@ -74,8 +74,8 @@ void fast::FastCompiler::compileNewFunctions(
 				.args_size = std::ranges::fold_left(
 					function.signature.parameters | get_sizes, Bytes(0), std::plus()
 				),
-				.arg_types    = function.signature.parameters | get_type_ids
-		                      | std::ranges::to<std::vector<vm::fast::TypeID>>(),
+				.arg_types = function.signature.parameters | get_type_ids
+		                   | std::ranges::to<std::vector<vm::fast::TypeID>>(),
 				.return_types = function.signature.result_types | get_type_ids
 		                      | std::ranges::to<std::vector<vm::fast::TypeID>>() },
 			function.name
@@ -115,7 +115,7 @@ void fast::FastCompiler::compileNewExtCFunctions(
 									   return program.types.at(param_name);
 								   })
 		                         | std::ranges::to<std::vector<vm::fast::TypeCRef>>(),
-				.result_type     = result_type
+				.result_type = result_type
 
 			},
 			func.name

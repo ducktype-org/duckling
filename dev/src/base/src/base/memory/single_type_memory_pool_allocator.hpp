@@ -90,8 +90,8 @@ namespace base {
 		SingleTypeMemoryPoolAllocator(SingleTypeMemoryPoolAllocator&& other) noexcept:
 			  buffers(std::move(other.buffers)),
 			  free_list(std::move(other.free_list)),
-			  IF_BUILD_TYPE_DEV(allocated_count(other.allocated_count)
-			                        COMMA) next_item_idx(other.next_item_idx) {
+			  IF_BUILD_TYPE_DEV(allocated_count(other.allocated_count) COMMA)
+				  next_item_idx(other.next_item_idx) {
 			IF_BUILD_TYPE_DEV(other.allocated_count = 0;)
 			other.next_item_idx = BufferItemIndex{};
 		}
@@ -126,7 +126,7 @@ namespace base {
 			CORE_ASSERT(allocation_idx.item_idx < BLOCK_ELEMENT_COUNT, "Item index out of bounds");
 
 			Ref<StorageT> new_storage
-			    = &buffers[allocation_idx.buffer_idx]->items[allocation_idx.item_idx];
+				= &buffers[allocation_idx.buffer_idx]->items[allocation_idx.item_idx];
 			new_storage->construct(std::forward<decltype(args)>(args)...);
 			return new_storage->get();
 		}
@@ -174,7 +174,7 @@ namespace base {
 				    and std::less<>{}(obj_storage.get(), buffer_pointer_end)) {
 					deallocation_idx.buffer_idx = buffer_idx;
 					deallocation_idx.item_idx
-					    = static_cast<u64>(obj_storage.get() - buffer_pointer_start);
+						= static_cast<u64>(obj_storage.get() - buffer_pointer_start);
 					found = true;
 
 					CORE_ASSERT(

@@ -89,7 +89,7 @@ private:
 		// multiple declaration kinds
 		{
 			auto result
-			    = pst::splitScriptIntoStatements("class Foo {}\nnamespace Bar {}\nfun baz() = {}");
+				= pst::splitScriptIntoStatements("class Foo {}\nnamespace Bar {}\nfun baz() = {}");
 			ASSERT_HAS_VALUE(result, "Expected success");
 			ASSERT_EQUAL(3UL, result->size());
 			ASSERT_EQUAL(std::string("class Foo {}"), (*result)[0]);

@@ -197,8 +197,8 @@ private:
                    return c + y;
                })",
 			{ "is used before it is initialized",
-			  "is not initialized on some control-flow paths reaching this use.",
-			  "Variable declared here." },
+		      "is not initialized on some control-flow paths reaching this use.",
+		      "Variable declared here." },
 			2
 		);
 	}

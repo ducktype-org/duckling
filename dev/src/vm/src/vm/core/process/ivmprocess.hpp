@@ -151,7 +151,8 @@ namespace vm {
 		 */
 		[[nodiscard]] virtual std::expected<void, api::ApiError> validateRunArguments(
 			const std::string& func_name, const RunArguments& run_arguments
-		) const = 0;
+		) const
+			= 0;
 
 		/**
 		 * @brief Creates new thread that runs a function.
@@ -225,7 +226,7 @@ namespace vm {
 
 		/// Like `pauseVMThread`, but only posts the request and doesn't pause.
 		virtual std::expected<void, api::ApiError> requestPauseOfVMThread(api::ThreadID thread_id)
-		    = 0;
+			= 0;
 
 		virtual std::expected<void, api::ApiError> resumeVMThread(api::ThreadID thread_id) = 0;
 
@@ -379,8 +380,7 @@ namespace vm {
 		 * @brief The Duckling source name of the function called `mangled_name` in the bytecode,
 		 * when one was set with `api::setFunctionSourceInfo`.
 		 */
-		[[nodiscard]] base::Optional<std::string> getFunctionSourceName(
-			base::StrID mangled_name
+		[[nodiscard]] base::Optional<std::string> getFunctionSourceName(base::StrID mangled_name
 		) const;
 
 		/**

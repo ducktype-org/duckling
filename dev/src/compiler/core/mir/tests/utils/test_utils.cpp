@@ -22,11 +22,11 @@ namespace compiler::mir::test_utils {
 	CRef<mir::Function> getMIRFunctionByName(frontend::ModuleID module_id, std::string_view name) {
 		auto result = query::utils::withContextCompute([&](query::Context& ctx) {
 			auto& unit
-			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
+				= ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
 			for (const auto& function: unit.functions) {
 				if (function->declaration->original_name.strView() == name) {
 					CRef<mir::Function> foo_mir
-					    = &ctx.query<compiler::mir::LowerToMIRFunction>({ function })->valueOrPanic();
+						= &ctx.query<compiler::mir::LowerToMIRFunction>({ function })->valueOrPanic();
 					return foo_mir;
 				}
 			}
@@ -90,7 +90,7 @@ namespace compiler::mir::test_utils {
 		const std::function<void(query::Context&, const MIRUnit&)>& check
 	) {
 		frontend::ModuleID module_id
-		    = frontend::createModuleTreeFromContents(module_content, "test_package");
+			= frontend::createModuleTreeFromContents(module_content, "test_package");
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto assert_no_errors = [](std::string_view stage) {
@@ -98,14 +98,9 @@ namespace compiler::mir::test_utils {
 				if (not logger->hasErrors()) return;
 				std::stringstream logged_messages;
 				logger->terminalPrint(logged_messages);
-				CORE_PANIC(
-					base::strConcat(
-						"Expected no errors to be logged by ",
-						stage,
-						", got:\n",
-						logged_messages.str()
-					)
-				);
+				CORE_PANIC(base::strConcat(
+					"Expected no errors to be logged by ", stage, ", got:\n", logged_messages.str()
+				));
 			};
 
 			// Diagnostics logged by whatever ran before are not ours to report on.
@@ -138,7 +133,7 @@ namespace compiler::mir::test_utils {
 		u64                                  logged_msg_count
 	) {
 		frontend::ModuleID module_id
-		    = frontend::createModuleTreeFromContents(module_content, "test_package");
+			= frontend::createModuleTreeFromContents(module_content, "test_package");
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto hout_result = ctx.query<helios::QueryTopLevelEntities>(module_id);
@@ -164,7 +159,7 @@ namespace compiler::mir::test_utils {
 				msg_count,
 				logged_msg_count,
 				"Expected logged message count to be " + std::to_string(logged_msg_count)
-			        + ", but got " + std::to_string(msg_count)
+					+ ", but got " + std::to_string(msg_count)
 			);
 			for (const auto& phrase: present_phrases) {
 				std::string logged_str = logged_messages.str();

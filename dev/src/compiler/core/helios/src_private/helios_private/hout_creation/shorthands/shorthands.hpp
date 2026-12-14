@@ -62,7 +62,7 @@ namespace compiler::helios::code::shorthands {
 		 */
 		template<typename T>
 		concept NumericLiteralValue
-		    = base::IS_VARIANT_MEMBER_V<T, numeric_value::NumericValue::Storage>;
+			= base::IS_VARIANT_MEMBER_V<T, numeric_value::NumericValue::Storage>;
 	}
 
 	/***********************
@@ -104,7 +104,7 @@ namespace compiler::helios::code::shorthands {
 
 		/** @brief From a braced list / pack of statements: enables `{ s1, s2, ... }`. */
 		template<typename... Stmts>
-		requires(sizeof...(Stmts) >= 1 && (std::is_constructible_v<Box<Stmt>, Stmts&&> && ...))
+		requires(sizeof...(Stmts) >= 1 && (std::is_constructible_v<Box<Stmt>, Stmts &&> && ...))
 		explicit(false) StmtPack(Stmts&&... stmts):
 			  statements(base::packToVector<Box<Stmt>>(std::forward<Stmts>(stmts)...)) {}
 
@@ -144,31 +144,25 @@ namespace compiler::helios::code::shorthands {
 			const std::string type = value->expression_type.getValueType().toString();
 			variant_match(coercion.getError().reason) {
 				variant_case_novalue(ce::RequiresExplicitCopyMove) {
-					CORE_PANIC(
-						base::strConcat(
-							"Generated HOUT passes a non-trivially-copyable value of type `",
-							type,
-							"` without saying how. Wrap it in `s.copy(...)` to copy it or "
-							"`s.move(...)` to move it."
-						)
-					);
+					CORE_PANIC(base::strConcat(
+						"Generated HOUT passes a non-trivially-copyable value of type `",
+						type,
+						"` without saying how. Wrap it in `s.copy(...)` to copy it or "
+						"`s.move(...)` to move it."
+					));
 				}
 				variant_case_novalue(ce::TypeNotCopyable) {
-					CORE_PANIC(
-						base::strConcat(
-							"Consumed value of type `", type, "` is not copyable. `s.move(...)` it."
-						)
-					);
+					CORE_PANIC(base::strConcat(
+						"Consumed value of type `", type, "` is not copyable. `s.move(...)` it."
+					));
 				}
 				variant_default {
 					std::ostringstream description;
 					coercion.debugPrint(description);
-					CORE_PANIC(
-						base::strConcat(
-							"Generated HOUT cannot hand a value over to its own type: ",
-							description.str()
-						)
-					);
+					CORE_PANIC(base::strConcat(
+						"Generated HOUT cannot hand a value over to its own type: ",
+						description.str()
+					));
 				}
 			}
 			CORE_UNREACHABLE();
@@ -223,10 +217,8 @@ namespace compiler::helios::code::shorthands {
 		template<internal::NumericLiteralValue T>
 		[[nodiscard]]
 		Box<LiteralNumericExpr> litNum(T value, const tsh::AbstractType& type) const {
-			return litNum(
-				numeric_value::NumericValue::createOfType(type, value)
-					.expect("litNum: value does not fit the requested type")
-			);
+			return litNum(numeric_value::NumericValue::createOfType(type, value)
+			                  .expect("litNum: value does not fit the requested type"));
 		}
 
 		/** @brief A boolean literal. */
@@ -251,7 +243,7 @@ namespace compiler::helios::code::shorthands {
 		[[nodiscard]]
 		Box<Expr> litStrObj(base::StrID value) const {
 			const SymID callee_sym
-			    = getLanguagePrimitiveSymID(*ctx, LanguagePrimitive::StringifyStr);
+				= getLanguagePrimitiveSymID(*ctx, LanguagePrimitive::StringifyStr);
 			return call(ident(callee_sym), litStr(value));
 		}
 
@@ -294,13 +286,13 @@ namespace compiler::helios::code::shorthands {
 		 * `min_arity` is the least number of expressions the builder accepts.
 		 * (`call` does not benefit here — its leading `callee` parameter gives it a different shape.)
 		 */
-#define HOUT_EXPR_PACK_OVERLOAD(builder, ReturnType, min_arity)                                 \
-	template<typename... Exprs>                                                                 \
-	requires(                                                                                   \
-		sizeof...(Exprs) >= (min_arity) && (std::is_constructible_v<Box<Expr>, Exprs&&> && ...) \
-	) [[nodiscard]]                                                                             \
-	Box<ReturnType> builder(Exprs&&... exprs) const {                                           \
-		return builder(base::packToVector<Box<Expr>>(std::forward<Exprs>(exprs)...));           \
+#define HOUT_EXPR_PACK_OVERLOAD(builder, ReturnType, min_arity)                                  \
+	template<typename... Exprs>                                                                  \
+	requires(                                                                                    \
+		sizeof...(Exprs) >= (min_arity) && (std::is_constructible_v<Box<Expr>, Exprs &&> && ...) \
+	) [[nodiscard]]                                                                              \
+	Box<ReturnType> builder(Exprs&&... exprs) const {                                            \
+		return builder(base::packToVector<Box<Expr>>(std::forward<Exprs>(exprs)...));            \
 	}
 
 		/** @brief A binary operator `lhs op rhs`. */
@@ -319,9 +311,8 @@ namespace compiler::helios::code::shorthands {
 
 		/** @brief A ternary `if condition then if_true else if_false`. */
 		[[nodiscard]]
-		Box<TernaryOperatorExpr> ternary(
-			Box<Expr> condition, Box<Expr> if_true, Box<Expr> if_false
-		) const {
+		Box<TernaryOperatorExpr> ternary(Box<Expr> condition, Box<Expr> if_true, Box<Expr> if_false)
+			const {
 			return makeBox<TernaryOperatorExpr>(
 				*ctx, generatedOrigin(), std::move(condition), std::move(if_true), std::move(if_false)
 			);
@@ -391,7 +382,7 @@ namespace compiler::helios::code::shorthands {
 
 		/** @brief A call from a callee and a pack of arguments. */
 		template<typename... Args>
-		requires(std::is_constructible_v<Box<Expr>, Args&&> && ...) [[nodiscard]]
+		requires(std::is_constructible_v<Box<Expr>, Args &&> && ...) [[nodiscard]]
 		Box<CallExpr> call(Box<Expr> callee, Args&&... arguments) const {
 			return call(
 				std::move(callee), base::packToVector<Box<Expr>>(std::forward<Args>(arguments)...)
@@ -618,7 +609,7 @@ namespace compiler::helios::code::shorthands {
 		[[nodiscard]]
 		Box<Expr> coerce(Box<Expr> expr, const tsh::ValueType<> target_type) const {
 			const tsh::coercions::Coercion coercion
-			    = coercions::coercionOf(*ctx, expr.ref(), target_type);
+				= coercions::coercionOf(*ctx, expr.ref(), target_type);
 			return coercions::applyCoercion(*ctx, coercion, std::move(expr));
 		}
 
@@ -679,9 +670,9 @@ namespace compiler::helios::code::shorthands {
 			const auto abstract_type = type.getType();
 			CORE_ASSERT(
 				abstract_type.getKind() == tsh::Kind::Class
-			        or abstract_type.getKind() == tsh::Kind::StaticArray
-			        or abstract_type.getKind() == tsh::Kind::Tuple
-			        or abstract_type.getKind() == tsh::Kind::Variant,
+					or abstract_type.getKind() == tsh::Kind::StaticArray
+					or abstract_type.getKind() == tsh::Kind::Tuple
+					or abstract_type.getKind() == tsh::Kind::Variant,
 				"Tried to generate a copy constructor for a type which shouldn't need it"
 			);
 

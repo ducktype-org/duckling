@@ -90,7 +90,7 @@ namespace dia::state {
 
 	void StartLineComponent::debugPrint(std::ostream& out, usize indent) const {
 		out << std::string(indent * 2, ' ') << "StartLineComponent("
-		    << (number ? std::to_string(*number) : "none") << ")\n";
+			<< (number ? std::to_string(*number) : "none") << ")\n";
 	}
 
 	void CodeBlockComponent::debugPrint(std::ostream& out, usize indent) const {
@@ -100,7 +100,7 @@ namespace dia::state {
 
 	void CodeLocationComponent::debugPrint(std::ostream& out, usize indent) const {
 		out << std::string(indent * 2, ' ') << "CodeLocationComponent(" << location.file.string()
-		    << ":" << location.line << ":" << location.column << ")\n";
+			<< ":" << location.line << ":" << location.column << ")\n";
 	}
 
 	void Diagnostic::debugPrint(std::ostream& out) const {
@@ -206,7 +206,7 @@ namespace dia::state {
 			out << "Pointer Messages:\n";
 			for (const auto& [id, pm]: pointer_messages) {
 				out << "  ID " << id << ": [" << pm.type << "] " << pm.content
-				    << " (prio: " << pm.priority << ")\n";
+					<< " (prio: " << pm.priority << ")\n";
 			}
 		}
 		if (!explore_links.empty()) {

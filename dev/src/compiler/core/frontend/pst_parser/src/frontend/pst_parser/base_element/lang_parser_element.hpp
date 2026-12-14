@@ -181,8 +181,7 @@ namespace pst {
 		 * @brief Given a StablePosition of an element, returns the source position of the element,
 		 * bypasses the query graph.
 		 */
-		static dia::SourcePosition getActiveSourcePositionIllegalAccess(
-			const dia::StablePosition& pos
+		static dia::SourcePosition getActiveSourcePositionIllegalAccess(const dia::StablePosition& pos
 		);
 
 		/******************************************
@@ -278,7 +277,7 @@ namespace pst {
 
 			// `viewSubElements()` yields temporaries, so the token is copied out, not referenced.
 			constexpr auto GET_TOKEN
-			    = [](const SubElement& t) -> SubToken { return std::get<SubToken>(t); };
+				= [](const SubElement& t) -> SubToken { return std::get<SubToken>(t); };
 
 			return viewSubElements() | filter(base::holds<SubToken, SubElement>)
 			     | transform(GET_TOKEN);
@@ -354,9 +353,7 @@ namespace pst {
 		/**
 		 * @brief Calculates Element paths for a completely ordered list of statements.
 		 */
-		void calcOrderedListChildPath(
-			std::vector<AccessInternalAnonymous<Stmt>>&, const hashing::ComponentHash&
-		);
+		void calcOrderedListChildPath(std::vector<AccessInternalAnonymous<Stmt>>&, const hashing::ComponentHash&);
 
 		/**********************************************
 		 * Hashes and signing

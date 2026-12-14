@@ -124,7 +124,8 @@ namespace compiler::tsl {
 		[[nodiscard]]
 		virtual std::string toStringDefinition(
 			query::Context& ctx, bool recursive = true, u32 indent = 0
-		) const = 0;
+		) const
+			= 0;
 
 		/**
 		 * @brief Get a relatively short string identifying the type layout.
@@ -280,9 +281,8 @@ namespace compiler::tsl {
 
 	public:
 		[[nodiscard]]
-		std::string toStringDefinition(
-			query::Context& ctx, bool recursive, u32 indent
-		) const override;
+		std::string toStringDefinition(query::Context& ctx, bool recursive, u32 indent)
+			const override;
 
 		/**
 		 * @return The layout of each element of the static array.
@@ -378,9 +378,8 @@ namespace compiler::tsl {
 		}
 
 		[[nodiscard]]
-		std::string toStringDefinition(
-			query::Context& ctx, bool recursive, u32 indent
-		) const override;
+		std::string toStringDefinition(query::Context& ctx, bool recursive, u32 indent)
+			const override;
 	};
 
 	/**
@@ -454,8 +453,7 @@ namespace compiler::tsl {
 		 * @return The index of the layout component corresponding to the given symbol.
 		 */
 		[[nodiscard]]
-		base::Optional<usize> getLayoutIndexOfFieldSymbol(
-			const compiler::helios::SymID symbol
+		base::Optional<usize> getLayoutIndexOfFieldSymbol(const compiler::helios::SymID symbol
 		) const {
 			return sym_id_to_layout_idx.at(symbol);
 		}
@@ -481,9 +479,8 @@ namespace compiler::tsl {
 		}
 
 		[[nodiscard]]
-		std::string toStringDefinition(
-			query::Context& ctx, bool recursive, u32 indent
-		) const override;
+		std::string toStringDefinition(query::Context& ctx, bool recursive, u32 indent)
+			const override;
 	};
 
 	/**
@@ -661,7 +658,8 @@ namespace compiler::tsl {
 		TypeLayout(T&& layout): variant(std::forward<T>(layout)) {}
 
 		[[nodiscard]]
-		bool operator==(const TypeLayout&) const = default;
+		bool operator==(const TypeLayout&) const
+			= default;
 
 		[[nodiscard]]
 		const TypeLayoutDirectVariant& getVariant() const {
@@ -711,9 +709,8 @@ namespace compiler::tsl {
 		 * @return A string describing the layout.
 		 */
 		[[nodiscard]]
-		std::string toStringDefinition(
-			query::Context& ctx, bool recursive = true, u32 indent = 0
-		) const;
+		std::string toStringDefinition(query::Context& ctx, bool recursive = true, u32 indent = 0)
+			const;
 
 		/**
 		 * @brief Get a relatively short string identifying the type layout.

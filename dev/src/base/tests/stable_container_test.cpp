@@ -83,9 +83,9 @@ private:
 	template<class StableIt>
 	void staticAssertIterator() {
 		using ::base::StableVector;
-		static_assert(
-			std::same_as<std::iter_reference_t<const StableIt>, std::iter_reference_t<StableIt>>
-		);
+		static_assert(std::same_as<
+					  std::iter_reference_t<const StableIt>,
+					  std::iter_reference_t<StableIt>>);
 		static_assert(std::same_as<
 					  std::iter_rvalue_reference_t<const StableIt>,
 					  std::iter_rvalue_reference_t<StableIt>>);
@@ -148,14 +148,14 @@ private:
 		base::HashMap<std::string, i32> map;
 
 		auto inserted
-		    = map.maybePutAndUpdate(std::string("key"), 10, [](Ref<i32> value) { *value += 5; });
+			= map.maybePutAndUpdate(std::string("key"), 10, [](Ref<i32> value) { *value += 5; });
 
 		assertTrue(inserted != nullptr, "Expected insertion for missing key");
 		ASSERT_EQUAL(1, map.size());
 		ASSERT_EQUAL(15, map["key"]);
 
 		auto not_inserted
-		    = map.maybePutAndUpdate(std::string("key"), 999, [](Ref<i32> value) { *value += 2; });
+			= map.maybePutAndUpdate(std::string("key"), 999, [](Ref<i32> value) { *value += 2; });
 
 		assertTrue(not_inserted == nullptr, "Expected no insertion for existing key");
 		ASSERT_EQUAL(1, map.size());

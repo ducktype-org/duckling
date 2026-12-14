@@ -73,7 +73,7 @@ namespace vm::debugger {
 		cp.instr_number    = pos.instr_number;
 		cp.source_position = pos.source_position;
 		cp.mapped_position
-		    = mapper.mapCodePositionToSourcePosition(pos.function_name, pos.instr_number);
+			= mapper.mapCodePositionToSourcePosition(pos.function_name, pos.instr_number);
 		return cp;
 	}
 
@@ -86,11 +86,9 @@ namespace vm::debugger {
 					}
 					variant_case_novalue(api::NotStarted) { return {}; }
 					variant_default {
-						return std::unexpected(
-							api::ApiError{ api::OtherError{
-								"Wrong VM state to run: got " + statusToString(status)
-					            + ", allowed states are NotStarted and ExecutionCompleted." } }
-						);
+						return std::unexpected(api::ApiError{ api::OtherError{
+							"Wrong VM state to run: got " + statusToString(status)
+							+ ", allowed states are NotStarted and ExecutionCompleted." } });
 					}
 				}
 			})
@@ -126,16 +124,14 @@ namespace vm::debugger {
 		fs::FilePath fp = "duck_build/package_dvm.dbc";
 		if (prefix.has_value()) fp = prefix.value() / fp;
 		if (!fp.exists())
-			return std::unexpected(
-				api::OtherError{ "No compiled program in the current directory." }
-			);
+			return std::unexpected(api::OtherError{
+				"No compiled program in the current directory." });
 
 		fs::FilePath fp_map = "duck_build/package_dvm.di";
 		if (prefix.has_value()) fp_map = prefix.value() / fp_map;
 		if (!fp_map.exists())
-			return std::unexpected(
-				api::OtherError{ "No compiled program mapping in the current directory." }
-			);
+			return std::unexpected(api::OtherError{
+				"No compiled program mapping in the current directory." });
 
 		auto resp = mapper.loadMapping(fp_map);
 		if (!resp) return resp;
@@ -161,15 +157,12 @@ namespace vm::debugger {
 	std::expected<CodePosition, api::ApiError> Debugger::pause() {
 		return api::getExecutionStatus(pid)
 		    .and_then(
-				[&](
-					const api::ProcStatus& status
-				) -> std::expected<api::response::CodePosition, api::ApiError> {
+				[&](const api::ProcStatus& status
+		        ) -> std::expected<api::response::CodePosition, api::ApiError> {
 					if (std::holds_alternative<api::Running>(status)) return api::pause(pid);
-					return std::unexpected(
-						api::ApiError{ api::OtherError{ "Wrong VM state to pause: got "
-			                                            + statusToString(status)
-			                                            + ", allowed state is Running." } }
-					);
+					return std::unexpected(api::ApiError{
+						api::OtherError{ "Wrong VM state to pause: got " + statusToString(status)
+			                             + ", allowed state is Running." } });
 				}
 			)
 		    .transform(std::bind_front(&Debugger::mapCodePosition, this));
@@ -180,11 +173,9 @@ namespace vm::debugger {
 		    .and_then([&](const api::ProcStatus& status) -> std::expected<void, api::ApiError> {
 				if (std::holds_alternative<api::Paused>(status)) return {};
 
-				return std::unexpected(
-					api::ApiError{ api::OtherError{ "Wrong VM state to resume: got "
-			                                        + statusToString(status)
-			                                        + ", allowed state is Paused." } }
-				);
+				return std::unexpected(api::ApiError{
+					api::OtherError{ "Wrong VM state to resume: got " + statusToString(status)
+			                         + ", allowed state is Paused." } });
 			})
 		    .and_then([&] { return api::resume(pid); });
 	}

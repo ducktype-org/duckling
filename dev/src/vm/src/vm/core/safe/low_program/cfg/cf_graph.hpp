@@ -134,8 +134,7 @@ namespace vm::low {
 			 * @brief Returns the block's instructions as a view into the function's bytecode.
 			 * @param bc Micro-bytecode of the lowered function this block belongs to.
 			 */
-			[[nodiscard]] std::ranges::range auto instructions(
-				const vm::low::MicroBytecode& bc
+			[[nodiscard]] std::ranges::range auto instructions(const vm::low::MicroBytecode& bc
 			) const {
 				return std::span(bc).subspan(start, end - start);
 			}

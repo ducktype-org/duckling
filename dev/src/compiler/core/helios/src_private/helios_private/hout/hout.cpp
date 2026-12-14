@@ -40,13 +40,11 @@ namespace compiler::helios {
 					a.origin.getStablePosition(),
 					detailed_reason
 				);
-				err->addAttachedMessage(
-					makeBox<dia::PlaceholderNote>(
-						"Other function declared here",
-						b.origin.getStablePosition(),
-						base::strConcat("Return type is `", b.return_type.sourceTypeName(ctx), "`.")
-					)
-				);
+				err->addAttachedMessage(makeBox<dia::PlaceholderNote>(
+					"Other function declared here",
+					b.origin.getStablePosition(),
+					base::strConcat("Return type is `", b.return_type.sourceTypeName(ctx), "`.")
+				));
 				ctx.log(std::move(err));
 			}
 			return false;
@@ -64,12 +62,10 @@ namespace compiler::helios {
 					),
 					a.origin.getStablePosition()
 				);
-				err->addAttachedMessage(
-					makeBox<dia::PlaceholderNote>(
-						base::strConcat("Other function has ", b.parameters.size(), " parameter(s)."),
-						b.origin.getStablePosition()
-					)
-				);
+				err->addAttachedMessage(makeBox<dia::PlaceholderNote>(
+					base::strConcat("Other function has ", b.parameters.size(), " parameter(s)."),
+					b.origin.getStablePosition()
+				));
 				ctx.log(std::move(err));
 			}
 			return false;
@@ -92,13 +88,11 @@ namespace compiler::helios {
 						pa.origin.getStablePosition(),
 						detailed_reason
 					);
-					err->addAttachedMessage(
-						makeBox<dia::PlaceholderNote>(
-							"Corresponding parameter declared here",
-							pb.origin.getStablePosition(),
-							base::strConcat("Parameter type is `", pb.type.sourceTypeName(ctx), "`.")
-						)
-					);
+					err->addAttachedMessage(makeBox<dia::PlaceholderNote>(
+						"Corresponding parameter declared here",
+						pb.origin.getStablePosition(),
+						base::strConcat("Parameter type is `", pb.type.sourceTypeName(ctx), "`.")
+					));
 					ctx.log(std::move(err));
 				}
 				return false;
@@ -113,13 +107,11 @@ namespace compiler::helios {
 						pa.origin.getStablePosition(),
 						detailed_reason
 					);
-					err->addAttachedMessage(
-						makeBox<dia::PlaceholderNote>(
-							"Corresponding parameter declared here",
-							pb.origin.getStablePosition(),
-							base::strConcat("Parameter is named `", pb.name, "`.")
-						)
-					);
+					err->addAttachedMessage(makeBox<dia::PlaceholderNote>(
+						"Corresponding parameter declared here",
+						pb.origin.getStablePosition(),
+						base::strConcat("Parameter is named `", pb.name, "`.")
+					));
 					ctx.log(std::move(err));
 				}
 				return false;

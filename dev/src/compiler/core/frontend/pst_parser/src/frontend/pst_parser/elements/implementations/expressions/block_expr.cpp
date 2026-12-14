@@ -18,11 +18,9 @@ namespace pst::expr {
 		i64 length = base::safeIntConv<i64>(state.ctokens().size());
 		if (not(length == 1 && state[0].isBracketGroup(lexer::Token::Curly))) {
 			// This should (probably) never happen with how it's called by the parser
-			state.logInt(
-				makeBox<BadBlockError>(
-					dia::SourcePosition(state.getPosition(), state.getPosition(length - 1).getEnd())
-				)
-			);
+			state.logInt(makeBox<BadBlockError>(
+				dia::SourcePosition(state.getPosition(), state.getPosition(length - 1).getEnd())
+			));
 		}
 
 		auto out = makeBox<BlockExpr>(state);

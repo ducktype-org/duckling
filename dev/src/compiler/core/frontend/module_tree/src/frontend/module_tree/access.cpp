@@ -64,8 +64,8 @@ namespace compiler::frontend {
 		// The PST Tree has its own access side input for its content
 		// Also: Every SourceFile has a PST associated with it
 		// This might change in the future but for now we don't need much from a SourceFile itself
-		ctx.query<QueryFileSideInput>(KeyOf_FileSideInput{
-			getFileRef(id)->getComponentHash().hash });
+		ctx.query<QueryFileSideInput>(KeyOf_FileSideInput{ getFileRef(id)->getComponentHash().hash }
+		);
 		return FileAccess(id);
 	}
 

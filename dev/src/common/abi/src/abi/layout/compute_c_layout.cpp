@@ -45,7 +45,7 @@ namespace abi::layout {
 				// missing entry here is a bug rather than a user error.
 				// This should be checked when converting types to ABI types
 				const base::Optional<SizeAlign> found
-				    = target.data_layout.float_layouts.atMaybeCopy(f.width_bits);
+					= target.data_layout.float_layouts.atMaybeCopy(f.width_bits);
 				CORE_ASSERT(
 					found.has_value(),
 					"float width not representable on this target; reject it in the converter: ",

@@ -26,7 +26,7 @@ private:
 		assertThrows<base::Panic>(
 			[&]() {
 				[[maybe_unused]] auto rc
-			        = system_command::SystemCommand("/i-really-hope-this-is-not-executable")
+					= system_command::SystemCommand("/i-really-hope-this-is-not-executable")
 			              .execute();
 			},
 			"command should panic on non-zero exit code"

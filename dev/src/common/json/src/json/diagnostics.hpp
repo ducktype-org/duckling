@@ -27,7 +27,7 @@ namespace js {
 	 * @brief Callback for reporting JSON extraction diagnostics.
 	 */
 	using DiagnosticLogger
-	    = std::function<void(std::string_view header, std::string_view description, bool is_error)>;
+		= std::function<void(std::string_view header, std::string_view description, bool is_error)>;
 
 	/** @brief Verify @p json is an object; otherwise report an error. */
 	bool checkIsObject(

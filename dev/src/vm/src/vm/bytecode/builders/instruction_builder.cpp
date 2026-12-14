@@ -42,7 +42,7 @@ namespace vm::code::builders {
 
 			return [&]<usize... Indices>(std::index_sequence<Indices...>) {
 				bool all_ok
-				    = (std::holds_alternative<std::tuple_element_t<Indices, ArgTypes>>(
+					= (std::holds_alternative<std::tuple_element_t<Indices, ArgTypes>>(
 						   args.at(Indices)
 					   )
 				       && ...);

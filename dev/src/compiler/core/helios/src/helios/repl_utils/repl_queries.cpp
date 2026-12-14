@@ -45,7 +45,7 @@ namespace compiler::repl {
 				auto element = pst::LangElement::getByStableHash(instr.stmt);
 
 				code_block
-				    = std::make_shared<helios::code::CodeBlock>(helios::compileSingleStatement(
+					= std::make_shared<helios::code::CodeBlock>(helios::compileSingleStatement(
 						ctx,
 						element.dynamicCast<pst::Stmt>(),
 						tsh::ValueType<>::direct(tsh::getUnitType())
@@ -73,11 +73,9 @@ namespace compiler::repl {
 				if (coercion.isValid())
 					hout_expr = coercions::applyCoercionFromRef(ctx, coercion, expr.expr.ref());
 
-				code_block->statements.emplace_back(
-					base::makeBox<helios::code::ReturnStmt>(
-						helios::code::generatedOrigin(), std::move(hout_expr)
-					)
-				);
+				code_block->statements.emplace_back(base::makeBox<helios::code::ReturnStmt>(
+					helios::code::generatedOrigin(), std::move(hout_expr)
+				));
 			}
 		}
 
@@ -148,7 +146,7 @@ namespace compiler::repl {
 		return ctx.query<helios::defgen::QueryGeneratedSymbol>({
 			.name = helios::name(variable_symbol),
 			.generated_symbol_data
-		    = helios::defgen::ReplEmptyVariable{ .original_variable = variable_symbol },
+			= helios::defgen::ReplEmptyVariable{ .original_variable = variable_symbol },
 		});
 	}
 

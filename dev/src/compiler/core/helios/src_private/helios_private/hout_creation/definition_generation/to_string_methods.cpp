@@ -40,7 +40,7 @@ namespace compiler::helios::defgen {
 	 */
 	SymID toStringSymForType(query::Context& ctx, const tsh::AbstractType type) {
 		const auto to_string
-		    = type.getInterface(ctx)->getSpecialElement(tsh::MemberSpecialKind::ToString);
+			= type.getInterface(ctx)->getSpecialElement(tsh::MemberSpecialKind::ToString);
 		CORE_ASSERT(to_string.has_value(), "Every symbol should have toString.");
 		return to_string.value()->getSymbol();
 	}
@@ -61,7 +61,7 @@ namespace compiler::helios::defgen {
 		// by-value (`append(other: String)`) overload depending on `arg_by_reference`.
 		auto       string_abstract_type = tsh::getStringType(ctx);
 		const auto expected_arg_type
-		    = arg_by_reference
+			= arg_by_reference
 		        ? tsh::ValueType<>::ref(string_abstract_type, tsh::ViewAccess::ReadOnly)
 		        : tsh::ValueType<>::direct(string_abstract_type);
 		const auto& lookup_result = HInterface::ofTypeInstance(string_abstract_type)
@@ -70,12 +70,12 @@ namespace compiler::helios::defgen {
 
 
 		for (const SymID candidate: lookup_result.leaves()) {
-			const auto  fn_type = ctx.query<QueryTypeOfSymbol>(candidate)
-			                          ->valueOrThrow()
-			                          .getValueType()
-			                          .getType()
-			                          .as<tsh::FunctionAbstractType>();
-			const auto& params  = fn_type.getParameterTypes();
+			const auto fn_type = ctx.query<QueryTypeOfSymbol>(candidate)
+			                         ->valueOrThrow()
+			                         .getValueType()
+			                         .getType()
+			                         .as<tsh::FunctionAbstractType>();
+			const auto& params = fn_type.getParameterTypes();
 			if (params.size() == 2 && params.at(1) == expected_arg_type) return candidate;
 		}
 		ctx.log<dia::NotYetImplementedCodeError>(
@@ -111,18 +111,16 @@ namespace compiler::helios::defgen {
 			const auto self_param      = to_string_decl.parameters.at(0).helios_symbol;
 			const auto source_int_type = to_string_decl.parameters.at(0).type;
 			const bool is_signed
-			    = source_int_type.getType().as<tsh::IntegralAbstractType>().getSignedness()
+				= source_int_type.getType().as<tsh::IntegralAbstractType>().getSignedness()
 			   == tsh::IntegralAbstractType::Signedness::Signed;
-			const auto target_int_type = tsh::ValueType<>::direct(
-				tsh::getIntegralType(
-					ctx,
-					64,
-					is_signed ? tsh::IntegralAbstractType::Signedness::Signed
-					          : tsh::IntegralAbstractType::Signedness::Unsigned
-				)
-			);
-			const auto builtin_sym = LANG_PRIMITIVE(
-				is_signed ? LanguagePrimitive::StringifyI64 : LanguagePrimitive::StringifyU64
+			const auto target_int_type = tsh::ValueType<>::direct(tsh::getIntegralType(
+				ctx,
+				64,
+				is_signed ? tsh::IntegralAbstractType::Signedness::Signed
+						  : tsh::IntegralAbstractType::Signedness::Unsigned
+			));
+			const auto builtin_sym     = LANG_PRIMITIVE(
+                is_signed ? LanguagePrimitive::StringifyI64 : LanguagePrimitive::StringifyU64
 			);
 
 			const Shorthand s{ ctx };
@@ -147,7 +145,7 @@ namespace compiler::helios::defgen {
 			const auto builtin_sym = bakeLanguagePrimitive(
 				ctx,
 				is_many_pointer ? LanguagePrimitive::StringifyManyPtr
-				                : LanguagePrimitive::StringifyPtr,
+								: LanguagePrimitive::StringifyPtr,
 				{ pointee }
 			);
 
@@ -192,7 +190,7 @@ namespace compiler::helios::defgen {
 			auto  slice_element_type = slice_type.getElementType();
 			// A `str` is text, not a sequence of characters, so it keeps its own primitive.
 			const SymID callee_sym
-			    = (slice_element_type.getType() == tsh::getCharType()
+				= (slice_element_type.getType() == tsh::getCharType()
 			       and slice_element_type.getRefKind() == tsh::ReferenceKind::Direct)
 			        ? LANG_PRIMITIVE(LanguagePrimitive::StringifyStr)
 			        : bakeLanguagePrimitive(
@@ -212,7 +210,7 @@ namespace compiler::helios::defgen {
 			const auto& self_type  = to_string_decl.parameters.at(0).type.getType();
 			const auto  pointee    = tsh::CPointerAbstractType(self_type).getPointee();
 			const auto  builtin_sym
-			    = bakeLanguagePrimitive(ctx, LanguagePrimitive::StringifyCPtr, { pointee });
+				= bakeLanguagePrimitive(ctx, LanguagePrimitive::StringifyCPtr, { pointee });
 
 			const Shorthand s{ ctx };
 			body.emplace_back(s.ret(s.call(s.ident(builtin_sym), s.ident(self_param))));
@@ -229,9 +227,9 @@ namespace compiler::helios::defgen {
 		) {
 			const auto self_param = to_string_decl.parameters.at(0).helios_symbol;
 			const auto array_type
-			    = to_string_decl.parameters.at(0).type.getType().as<tsh::StaticArrayAbstractType>();
+				= to_string_decl.parameters.at(0).type.getType().as<tsh::StaticArrayAbstractType>();
 			const auto size
-			    = numeric_value::NumericValue::createOfType(
+				= numeric_value::NumericValue::createOfType(
 					  tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed),
 					  array_type.getSize()
 				)
@@ -260,7 +258,7 @@ namespace compiler::helios::defgen {
 			const Shorthand s{ ctx };
 			const SymID     self_param = to_string_decl.parameters.at(0).helios_symbol;
 			const auto      variant_type
-			    = to_string_decl.parameters.at(0).type.getType().as<tsh::VariantAbstractType>();
+				= to_string_decl.parameters.at(0).type.getType().as<tsh::VariantAbstractType>();
 			const auto& alternatives = variant_type.getUnderlyingTypes();
 
 			std::vector<code::MatchExpr::Case> cases;
@@ -272,21 +270,19 @@ namespace compiler::helios::defgen {
 				const SymID payload_sym = ctx.query<QueryGeneratedSymbol>({
 					.name = base::StrID(base::strConcat("__alternative_", i)),
 					.generated_symbol_data
-				    = GeneratedFunctionVariable{ .function_symbol = to_string_decl.original_symbol,
+					= GeneratedFunctionVariable{ .function_symbol = to_string_decl.original_symbol,
 				                                 .variable_index  = i,
 				                                 .type = tsh::SymbolType::var(payload_type) },
 				});
 
 				const SymID payload_to_string = toStringSymForType(ctx, alternatives[i].getType());
 
-				cases.emplace_back(
-					Shorthand::matchCase(
-						i,
-						payload_type,
-						payload_sym,
-						s.call(s.ident(payload_to_string), s.prepToPassSelf(s.ident(payload_sym)))
-					)
-				);
+				cases.emplace_back(Shorthand::matchCase(
+					i,
+					payload_type,
+					payload_sym,
+					s.call(s.ident(payload_to_string), s.prepToPassSelf(s.ident(payload_sym)))
+				));
 			}
 
 			// `self` is already a reference to the variant, which is what the match wants.
@@ -317,7 +313,7 @@ namespace compiler::helios::defgen {
 			// Prelude: the class name and opening parenthesis
 			const auto result_sym = ctx.query<QueryGeneratedSymbol>(
 				{ .name = base::StrID("__result"),
-				  .generated_symbol_data
+			      .generated_symbol_data
 			      = GeneratedFunctionVariable{ .function_symbol = to_string_decl.original_symbol,
 			                                   .variable_index  = 0,
 			                                   .type = tsh::SymbolType::var(STRING_TYPE) } }
@@ -326,7 +322,7 @@ namespace compiler::helios::defgen {
 
 			// Main body: append the fields
 			const std::vector<tsh::InterfaceElement> fields
-			    = type_interface->getFieldsView() | std::ranges::to<std::vector>();
+				= type_interface->getFieldsView() | std::ranges::to<std::vector>();
 			const auto num_fields = fields.size();
 
 			for (usize idx = 0; idx < num_fields; idx++) {
@@ -336,10 +332,10 @@ namespace compiler::helios::defgen {
 				const SymID field_to_string_sym = toStringSymForType(ctx, field_type.getType());
 
 				Box<code::Expr> accessed_field
-				    = s.prepToPassSelf(s.access(deref_self(), field.getSymbol()));
+					= s.prepToPassSelf(s.access(deref_self(), field.getSymbol()));
 
 				auto stringified_field
-				    = s.call(s.ident(field_to_string_sym), std::move(accessed_field));
+					= s.call(s.ident(field_to_string_sym), std::move(accessed_field));
 
 				// Append the stringified field.
 				body.emplace_back(s.expr(s.call(
@@ -366,7 +362,7 @@ namespace compiler::helios::defgen {
 			std::vector<Box<code::Stmt>>&  body
 		) {
 			const auto tuple_type
-			    = to_string_decl.parameters.at(0).type.getType().as<tsh::TupleAbstractType>();
+				= to_string_decl.parameters.at(0).type.getType().as<tsh::TupleAbstractType>();
 			const auto tuple_interface = tuple_type.getInterface(ctx);
 
 			stringifyAggregate(ctx, to_string_decl, body, base::StrID("("), tuple_interface);
@@ -378,7 +374,7 @@ namespace compiler::helios::defgen {
 			std::vector<Box<code::Stmt>>&  body
 		) {
 			const auto class_type
-			    = to_string_decl.parameters.at(0).type.getType().as<tsh::ClassAbstractType>();
+				= to_string_decl.parameters.at(0).type.getType().as<tsh::ClassAbstractType>();
 			const auto class_name      = name(class_type.getSymbol());
 			const auto class_interface = class_type.getInterface(ctx);
 
@@ -449,7 +445,7 @@ namespace compiler::helios::defgen {
 			default: {
 				const Shorthand s{ ctx };
 				std::string     msg
-				    = "Stringification not yet implemented for " + owner_type.sourceTypeName(ctx);
+					= "Stringification not yet implemented for " + owner_type.sourceTypeName(ctx);
 				body.emplace_back(s.ret(s.litStrObj(base::StrID(msg))));
 				break;
 			}

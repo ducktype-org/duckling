@@ -7,8 +7,9 @@
 #include "bit256.hpp"
 
 #include <ostream>
-#include <ranges>
 #include <string>
+
+#include <ranges>
 
 namespace base {
 	Bit256::Bit256(std::string_view hex): Bit256() {

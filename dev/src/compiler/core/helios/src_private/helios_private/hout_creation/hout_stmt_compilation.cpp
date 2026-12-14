@@ -185,15 +185,13 @@ namespace compiler::helios {
 					);
 				}
 
-				output(
-					code::ReturnStmt(
-						code::pstOrigin(stmt),
-						coercions::applyCoercionFromRef(ctx, coercion.valueOrThrow(), expr_hout.ref())
-					)
-				);
+				output(code::ReturnStmt(
+					code::pstOrigin(stmt),
+					coercions::applyCoercionFromRef(ctx, coercion.valueOrThrow(), expr_hout.ref())
+				));
 			} else {
 				const bool returns_unit
-				    = !return_type.has_value()
+					= !return_type.has_value()
 				   || (return_type.value().getType() == tsh::getUnitType()
 				       && return_type.value().getRefKind() == tsh::ReferenceKind::Direct);
 
@@ -222,7 +220,7 @@ namespace compiler::helios {
 			auto val = assignment->getValue();
 
 			BoxOrCRef<code::Expr> location_expr
-			    = ctx.query<QueryHoutOfExpr>({ var })->valueOrThrow().ref();
+				= ctx.query<QueryHoutOfExpr>({ var })->valueOrThrow().ref();
 
 
 			// If left side of the assignment is a ref/box, we have to dereference it and store
@@ -266,13 +264,11 @@ namespace compiler::helios {
 				)
 				                                  .valueOrThrow();
 
-				output(
-					code::AssignmentStmt(
-						code::pstOrigin(assignment),
-						std::move(location_expr),
-						std::move(new_value_expr_coerced)
-					)
-				);
+				output(code::AssignmentStmt(
+					code::pstOrigin(assignment),
+					std::move(location_expr),
+					std::move(new_value_expr_coerced)
+				));
 				return;
 			}
 
@@ -349,27 +345,23 @@ namespace compiler::helios {
 			}
 
 			if (taken.valueOrThrow()) {
-				output(
-					code::BlockStmt(
-						code::pstOrigin(stmt),
-						processBlock(ctx, unlockOrFail(ctx, stmt->getThenBody()), return_type),
-						getControlFlowID(ctx, stmt),
-						code::ControlFlowKind::If
-					)
-				);
+				output(code::BlockStmt(
+					code::pstOrigin(stmt),
+					processBlock(ctx, unlockOrFail(ctx, stmt->getThenBody()), return_type),
+					getControlFlowID(ctx, stmt),
+					code::ControlFlowKind::If
+				));
 				return;
 			}
 
 			match_optional(stmt->getElseBody()) {
 				opt_some(else_body) {
-					output(
-						code::BlockStmt(
-							code::pstOrigin(stmt),
-							processBlock(ctx, unlockOrFail(ctx, else_body), return_type),
-							getControlFlowID(ctx, stmt),
-							code::ControlFlowKind::If
-						)
-					);
+					output(code::BlockStmt(
+						code::pstOrigin(stmt),
+						processBlock(ctx, unlockOrFail(ctx, else_body), return_type),
+						getControlFlowID(ctx, stmt),
+						code::ControlFlowKind::If
+					));
 				}
 				opt_none {
 					// Nothing is emitted: neither branch is compiled.
@@ -402,25 +394,21 @@ namespace compiler::helios {
 
 			match_optional(stmt->getElseBody()) {
 				opt_some(else_body) {
-					output(
-						code::IfStmt(
-							code::pstOrigin(stmt),
-							std::move(condition),
-							std::move(then_body),
-							processBlock(ctx, unlockOrFail(ctx, else_body), return_type),
-							control_flow_id
-						)
-					);
+					output(code::IfStmt(
+						code::pstOrigin(stmt),
+						std::move(condition),
+						std::move(then_body),
+						processBlock(ctx, unlockOrFail(ctx, else_body), return_type),
+						control_flow_id
+					));
 				}
 				opt_none {
-					output(
-						code::IfStmt(
-							code::pstOrigin(stmt),
-							std::move(condition),
-							std::move(then_body),
-							control_flow_id
-						)
-					);
+					output(code::IfStmt(
+						code::pstOrigin(stmt),
+						std::move(condition),
+						std::move(then_body),
+						control_flow_id
+					));
 				}
 			}
 		}
@@ -441,18 +429,16 @@ namespace compiler::helios {
 
 			auto body = processBlock(ctx, unlockOrFail(ctx, stmt->getBody()), return_type);
 
-			output(
-				code::WhileStmt(
-					code::pstOrigin(stmt), std::move(condition), std::move(body), control_flow_id
-				)
-			);
+			output(code::WhileStmt(
+				code::pstOrigin(stmt), std::move(condition), std::move(body), control_flow_id
+			));
 		}
 
 		void visitVariable(pst::Access<pst::Variable> stmt) override {
 			auto symbol = ctx.query<QuerySymbolFromPST>(stmt).valueOrThrow();
 
 			const tsh::SymbolType& symbol_type
-			    = ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow();
+				= ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow();
 			const auto& value_type = symbol_type.getValueType();
 
 			if (stmt->getValue().empty()) {
@@ -465,7 +451,7 @@ namespace compiler::helios {
 				}
 
 				auto initial_value_qresult
-				    = defgen::getDefaultInitializerExpr(ctx, value_type, stmt->getStablePosition());
+					= defgen::getDefaultInitializerExpr(ctx, value_type, stmt->getStablePosition());
 				if (initial_value_qresult.hasFailed()) {
 					is_failed = true;
 					return;
@@ -484,26 +470,22 @@ namespace compiler::helios {
 				                                 .valueOrThrow();
 
 
-				output(
-					code::VariableStmt(
-						code::pstOrigin(stmt), std::move(initial_value_coerced), value_type, symbol
-					)
-				);
+				output(code::VariableStmt(
+					code::pstOrigin(stmt), std::move(initial_value_coerced), value_type, symbol
+				));
 			}
 		}
 
 		void visitBlock(pst::Access<pst::Block> stmt) override {
 			auto control_flow_id = getControlFlowID(ctx, stmt);
 			auto block_body
-			    = processBlock(ctx, unlockOrFail(ctx, stmt->getCodeBlock()), return_type);
-			output(
-				code::BlockStmt(
-					code::pstOrigin(stmt),
-					std::move(block_body),
-					control_flow_id,
-					code::ControlFlowKind::Block
-				)
-			);
+				= processBlock(ctx, unlockOrFail(ctx, stmt->getCodeBlock()), return_type);
+			output(code::BlockStmt(
+				code::pstOrigin(stmt),
+				std::move(block_body),
+				control_flow_id,
+				code::ControlFlowKind::Block
+			));
 		}
 
 		void visitConst(pst::Access<pst::Const>) override {

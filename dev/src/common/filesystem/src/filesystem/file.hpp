@@ -193,9 +193,8 @@ namespace fs {
 		 * @return A File representing the newly created file.
 		 */
 		[[nodiscard]]
-		File createSubFile(
-			std::string_view new_file_content, std::string_view custom_name = ""
-		) const;
+		File createSubFile(std::string_view new_file_content, std::string_view custom_name = "")
+			const;
 
 		/**
 		 * @brief Checks if this file or directory exists.

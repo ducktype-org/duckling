@@ -99,12 +99,10 @@ void server(i32 port) {
 	CROW_ROUTE(app, "/data/type/<uint>/<string>")
 	([](u64 raw_pid, const std::string& type_name) {
 		vm::PID pid = vm::PID::fromU64(raw_pid);
-		return toResponse(
-			vm::api::getType(pid, type_name)
-				.transform([](const vm::api::response::Type& type_response) {
-					return type_response.type;
-				})
-		);
+		return toResponse(vm::api::getType(pid, type_name)
+		                      .transform([](const vm::api::response::Type& type_response) {
+								  return type_response.type;
+							  }));
 	});
 	app.port(base::safeIntConv<u16>(port)).run();
 }

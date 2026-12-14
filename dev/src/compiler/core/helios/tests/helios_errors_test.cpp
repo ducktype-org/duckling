@@ -97,7 +97,7 @@ protected:
 	void beforeAll() override {
 		fs::FilePath artifacts_path = fs::FileManager::createRandomTempDirectory().getFilePath();
 		auto         init_result
-		    = compiler::driver::test_utils::initializeCompilerForTests({}, artifacts_path);
+			= compiler::driver::test_utils::initializeCompilerForTests({}, artifacts_path);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 	}
 
@@ -139,7 +139,7 @@ private:
 			msg_count,
 			logged_msg_count,
 			"Expected logged message count to be " + std::to_string(logged_msg_count) + ", but got "
-		        + std::to_string(msg_count)
+				+ std::to_string(msg_count)
 		);
 		size_t      current_pos = 0;
 		std::string logged_str  = logged_messages.str();
@@ -241,7 +241,7 @@ private:
 	void testDefaultArgumentUsesParameter() {
 		const auto check = [&](std::string_view code, std::string_view parameter) {
 			const std::string message
-			    = std::format("A default argument cannot use the parameter `{}`.", parameter);
+				= std::format("A default argument cannot use the parameter `{}`.", parameter);
 			checkForErrorOnCompileModule(code, { message }, 1);
 		};
 		check("fun f(a: i64, b: i64 = a) -> i64 = b;", "a");
@@ -356,7 +356,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(fun suffix +(lhs: i64, rhs: i64) -> i64 = lhs;)",
 				{ "Unary operator declarations must take exactly one operand.",
-				  "expected 1 operand, but 2 are declared" },
+			      "expected 1 operand, but 2 are declared" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -377,7 +377,7 @@ private:
 					}
 				)",
 				{ "Unary operator declarations must take exactly one operand.",
-				  "expected 1 operand, but 2 are declared, including `self` as the first" },
+			      "expected 1 operand, but 2 are declared, including `self` as the first" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -389,10 +389,10 @@ private:
 					}
 				)",
 				{ "`contains` cannot be used as an infix operator because no matching declaration "
-				  "is "
-				  "marked `infix`.",
-				  "Found `contains` declared without `infix`.",
-				  "write `infix` before the name to allow `a contains b`" },
+			      "is "
+			      "marked `infix`.",
+			      "Found `contains` declared without `infix`.",
+			      "write `infix` before the name to allow `a contains b`" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -408,9 +408,9 @@ private:
 					}
 				)",
 				{ "`has` cannot be used as an infix operator because no matching declaration is "
-				  "marked `infix`.",
-				  "Found `has` declared without `infix`.",
-				  "write `infix` before the name to allow `a has b`" },
+			      "marked `infix`.",
+			      "Found `has` declared without `infix`.",
+			      "write `infix` before the name to allow `a has b`" },
 				1
 			);
 			{
@@ -434,16 +434,16 @@ private:
 				usize                  note_count = 0;
 				for (usize pos = logged_str.find(note); pos != std::string::npos;
 				     pos       = logged_str.find(note, pos + note.size()))
-					note_count++;
+                    note_count++;
 				assertEqual(note_count, usize{ 1 }, "Expected exactly one note per declaration.");
 			}
 			// Operators take one or two operands. The pointer counts the `self` operand of methods.
 			constexpr std::string_view BINARY_ARITY
-			    = "Binary operator declarations must take exactly two operands.";
+				= "Binary operator declarations must take exactly two operands.";
 			checkForErrorOnCompileModule(
 				R"(fun prefix +*() -> i64 = 0;)",
 				{ "Unary operator declarations must take exactly one operand.",
-				  "expected 1 operand, but 0 are declared" },
+			      "expected 1 operand, but 0 are declared" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -469,7 +469,7 @@ private:
 					}
 				)",
 				{ BINARY_ARITY,
-				  "expected 2 operands, but 3 are declared, including `self` as the first" },
+			      "expected 2 operands, but 3 are declared, including `self` as the first" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -480,7 +480,7 @@ private:
 					}
 				)",
 				{ BINARY_ARITY,
-				  "expected 2 operands, but 3 are declared, including `self` as the first" },
+			      "expected 2 operands, but 3 are declared, including `self` as the first" },
 				1
 			);
 			// Static methods have no `self` operand.
@@ -499,7 +499,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(fun +*() -> i64 = 0;)",
 				{ "Operator declarations must take at least one operand.",
-				  "expected 1 or more operands, but 0 are declared" },
+			      "expected 1 or more operands, but 0 are declared" },
 				1
 			);
 			// An identifier operator is still an ordinary function, so it collides with a plain
@@ -522,8 +522,8 @@ private:
 				fun b() = a(1.0);
 			)",
 				{ "given argument type `f64` cannot be converted",
-				  "Function declared here.",
-				  ".dk:2:9\n" },
+			      "Function declared here.",
+			      ".dk:2:9\n" },
 				1
 			);
 
@@ -533,8 +533,8 @@ private:
 				fun b() = a(1.0);
 			)",
 				{ "given argument type `f64` cannot be converted",
-				  "Function declared here.",
-				  ".dk:2:13\n" },
+			      "Function declared here.",
+			      ".dk:2:13\n" },
 				1
 			);
 
@@ -550,8 +550,8 @@ private:
 				}
 			)",
 				{ "given argument type `f64` cannot be converted",
-				  "Function declared here.",
-				  ".dk:4:10\n" },
+			      "Function declared here.",
+			      ".dk:4:10\n" },
 				1
 			);
 
@@ -600,8 +600,8 @@ private:
 				fun emit(bits: i32) -> i32 = bits(bits);
 			)",
 				{ "Found a combination of function and non-function callables",
-				  "Candidate defined here.",
-				  "Candidate defined here." },
+			      "Candidate defined here.",
+			      "Candidate defined here." },
 				1
 			);
 
@@ -619,8 +619,8 @@ private:
 				}
 			)",
 				{ "Found a combination of function and non-function callables",
-				  "Candidate defined here.",
-				  "Candidate `toString` has no source location." },
+			      "Candidate defined here.",
+			      "Candidate `toString` has no source location." },
 				1
 			);
 
@@ -646,8 +646,8 @@ private:
 				var AMBIGUOUS_COERCION_CALL: i64 = foo(get_i16());
 			)",
 				{ "Call failed due to ambiguous overload resolution",
-				  "Found coercible candidate",
-				  "Candidate failed to match" },
+			      "Found coercible candidate",
+			      "Candidate failed to match" },
 				1
 			);
 
@@ -752,7 +752,7 @@ private:
 				}
 			)",
 				{ "Found a combination of function and non-function callables in a call "
-				  "expression." },
+			      "expression." },
 				1
 			);
 
@@ -769,7 +769,7 @@ private:
 				}
 			)",
 				{ "Found a combination of function and non-function callables in a call "
-				  "expression." },
+			      "expression." },
 				1
 			);
 
@@ -812,7 +812,7 @@ private:
 				}
 			)",
 				{ "A copy constructor's parameter must be a reference to its own class "
-				  "`MyClass`." },
+			      "`MyClass`." },
 				1
 			);
 
@@ -827,7 +827,7 @@ private:
 				}
 			)",
 				{ "A copy constructor must declare exactly one parameter: a reference to the "
-				  "object being copied." },
+			      "object being copied." },
 				1
 			);
 		}
@@ -901,7 +901,7 @@ private:
 				}
 			)",
 				{ "The given argument type `type` cannot be converted to the expected type "
-				  "`()`" },
+			      "`()`" },
 				1
 			);
 
@@ -933,7 +933,7 @@ private:
 				}
 			)",
 				{ "has return type `void`, so it must never return, "
-				  "but it can reach the end of its body" },
+			      "but it can reach the end of its body" },
 				1
 			);
 
@@ -1175,7 +1175,7 @@ private:
 
 			// A match over a borrowed variant: the payloads stay owned by the subject.
 			const auto check_ref_match_error
-			    = [&](std::string_view body, const std::vector<std::string_view>& phrases) {
+				= [&](std::string_view body, const std::vector<std::string_view>& phrases) {
 					  checkForErrorOnCompileModule(
 						  base::strConcat(
 							  HOLDER,
@@ -1190,7 +1190,7 @@ private:
 
 			// A match that owns its subject: every payload has to be moved out of the variant.
 			const auto check_owning_match_error
-			    = [&](std::string_view body, const std::vector<std::string_view>& phrases) {
+				= [&](std::string_view body, const std::vector<std::string_view>& phrases) {
 					  checkForErrorOnCompileModule(
 						  base::strConcat(
 							  HOLDER,
@@ -1224,7 +1224,7 @@ private:
 			check_ref_match_error(
 				"match (v) { case b : box Holder = 1; case _ = 0; };",
 				{ "This `match` only borrows its subject, so a case cannot take a `box` payload "
-				  "out of it." }
+			      "out of it." }
 			);
 
 			// The constraint has to name one of the alternatives.
@@ -1244,7 +1244,7 @@ private:
 			check_ref_match_error(
 				"match (v) { case x : Holder = 1; case _ = 0; };",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `Holder` "
-				  "out of `ref Holder`" }
+			      "out of `ref Holder`" }
 			);
 
 			// Matching by value takes the variant's ownership, so it has to be given up
@@ -1259,15 +1259,15 @@ private:
 			check_owning_match_error(
 				"match (move v) { case x : ref Holder = 1; case y : f32 = 0; };",
 				{ "Failed to find the alternative of the variant for `ref Holder`",
-				  "The type has to match exactly the variant alternative." }
+			      "The type has to match exactly the variant alternative." }
 			);
 
 			// A wildcard binds nothing, so the payloads it covers would never be destroyed.
 			check_owning_match_error(
 				"match (move v) { case _ = 0; };",
 				{ "A bare `case _` binds nothing, so the payload it covers would never be "
-				  "destroyed, "
-				  "and the alternative `Holder` it covers has a destructor." }
+			      "destroyed, "
+			      "and the alternative `Holder` it covers has a destructor." }
 			);
 
 			// Every case yields the match's value, so they all have to agree on its type, and
@@ -1302,7 +1302,7 @@ private:
 				}
 			)",
 				{ "All `match` cases have to be of the same type,"
-				  " but this one is `bool` while an earlier one is `i32`." },
+			      " but this one is `bool` while an earlier one is `i32`." },
 				1
 			);
 		}
@@ -1371,7 +1371,7 @@ private:
 				const ARR = [42, "is the answer"];
 			)",
 				{ "Invalid array element type. Expected `i64`, but got `str`. "
-				  "All array elements must be of the same type." },
+			      "All array elements must be of the same type." },
 				1
 			);
 		}
@@ -1645,7 +1645,7 @@ private:
 				}
 			)",
 				{ "Variable name is ambiguous, because it has been defined multiple times.",
-				  "Found declaration:" },
+			      "Found declaration:" },
 				1
 			);
 
@@ -1716,10 +1716,8 @@ private:
 				module, { "Left side of assignment can't be immutable." }, 1
 			);
 		};
-		const auto access_error
-		    = [&](const std::string_view module, const std::string_view phrase) {
-				  checkForErrorOnCompileModule(module, { phrase }, 1);
-			  };
+		const auto access_error = [&](const std::string_view module, const std::string_view phrase
+		                          ) { checkForErrorOnCompileModule(module, { phrase }, 1); };
 
 		// ============================ Declared places ============================
 		assignment_error(R"(fun f() = { let x: i64 = 0; x = 1; })");
@@ -1971,7 +1969,7 @@ private:
 					}
 					fun main() -> i64 = 0; )",
 				{ "Class visibility specifier is duplicated with another one.",
-				  "Class visibility specifier is duplicated with another one." },
+			      "Class visibility specifier is duplicated with another one." },
 				2
 			);
 
@@ -2162,7 +2160,7 @@ private:
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
 			fun main() -> i64 = { let f: funptr(i64) -> i64 = add; return 0; } )",
 			{ "Type `funptr(i64, i64) -> i64` cannot be converted to type `funptr(i64) -> "
-			  "i64`." },
+		      "i64`." },
 			1
 		);
 
@@ -2211,7 +2209,7 @@ private:
 			R"( fun pass(r: ref i64) -> ref i64 = r;
 			fun main() -> i64 = { let x = 1; let r = &pass(&x); return 0; } )",
 			{ "Tried to reference a temporary",
-			  "The value is a `ref i64` already, so it can be passed without the `&`." },
+		      "The value is a `ref i64` already, so it can be passed without the `&`." },
 			1
 		);
 
@@ -2246,7 +2244,7 @@ private:
 
 	void testCopyabilityErrors() {
 		const std::string_view msg
-		    = "Cannot implicitly copy a value of non-trivially-copyable type `L`";
+			= "Cannot implicitly copy a value of non-trivially-copyable type `L`";
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
@@ -2344,28 +2342,28 @@ private:
 				return 0;
 			} )",
 			{ "Cannot implicitly copy a value of non-trivially-copyable type "
-			  "`(i32, L)`" },
+		      "`(i32, L)`" },
 			1
 		);
 	}
 
 	void testCoercionErrors() {
 		constexpr std::string_view CLASS_L
-		    = "class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }";
+			= "class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }";
 
 		// ============================ Explicit copy or move ============================
 		{
 			constexpr std::string_view BY_VALUE
-			    = "Cannot implicitly copy a value of non-trivially-copyable type `L`. Use "
-			      "`copy` to copy it or `move` to move it.";
+				= "Cannot implicitly copy a value of non-trivially-copyable type `L`. Use "
+				  "`copy` to copy it or `move` to move it.";
 			constexpr std::string_view OUT_OF_REF
-			    = "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
-			      "`ref L`. Use `copy` to copy it out, `move` cannot move a value out of a "
-			      "reference.";
+				= "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
+				  "`ref L`. Use `copy` to copy it out, `move` cannot move a value out of a "
+				  "reference.";
 			constexpr std::string_view OUT_OF_BOX
-			    = "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
-			      "`box L`. Use `copy` to copy it out, `move` cannot move a value out of a "
-			      "reference.";
+				= "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
+				  "`box L`. Use `copy` to copy it out, `move` cannot move a value out of a "
+				  "reference.";
 
 			checkForErrorOnCompileModule(
 				base::strConcat(CLASS_L, R"(
@@ -2454,8 +2452,8 @@ private:
 		// ============================ Ambiguous variant packing ============================
 		{
 			constexpr std::string_view AMBIGUOUS
-			    = "A value of type `u8` fits equally well into many alternatives of `u16 | u32`: "
-			      "`u16`, `u32`.";
+				= "A value of type `u8` fits equally well into many alternatives of `u16 | u32`: "
+				  "`u16`, `u32`.";
 
 			checkForErrorOnCompileModule(
 				R"( fun main() -> i64 = {
@@ -2493,8 +2491,8 @@ private:
 				fun main() -> i64 = g(1i32, 1i32);
 			)",
 				{ "Call failed due to ambiguous overload resolution",
-				  "Found coercible candidate",
-				  "Found coercible candidate" },
+			      "Found coercible candidate",
+			      "Found coercible candidate" },
 				1
 			);
 		}
@@ -2512,7 +2510,7 @@ private:
 				return 0;
 			} )",
 			{ "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
-			  "`ref mut L`" },
+		      "`ref mut L`" },
 			1
 		);
 
@@ -2524,8 +2522,8 @@ private:
 				return 0;
 			} )",
 			{ "Call failed because none of the candidates accepts the given arguments",
-			  "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
-			  "The given argument type `L` cannot be converted to the expected type `ref L`" },
+		      "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
+		      "The given argument type `L` cannot be converted to the expected type `ref L`" },
 			1
 		);
 	}
@@ -2551,8 +2549,8 @@ private:
 				expand " expand \" fun a \"  ";
 			)",
 			{ "Expected the opening bracket `(` of the parameter list.",
-			  "Code expanded from here.",
-			  "Code expanded from here." },
+		      "Code expanded from here.",
+		      "Code expanded from here." },
 			1
 		);
 
@@ -2921,7 +2919,7 @@ private:
 				}
 			)",
 			{ "Type `i64` is trivially copyable. No need to use the explicit `copy` "
-			  "keyword." },
+		      "keyword." },
 			1
 		);
 
@@ -2976,7 +2974,7 @@ private:
 				const A = ptrof g;
 			)",
 			{ "Expression cannot be evaluated at compile-time.",
-			  "Using the variable `g` in a constant expression is invalid." },
+		      "Using the variable `g` in a constant expression is invalid." },
 			1
 		);
 	}
@@ -3115,11 +3113,11 @@ private:
 	 */
 	void testCompTimeEvaluationErrors() {
 		const std::string_view div_by_zero
-		    = "Division by zero in compile-time expression evaluation.";
+			= "Division by zero in compile-time expression evaluation.";
 		const std::string_view mod_by_zero
-		    = "Modulo by zero in compile-time expression evaluation.";
+			= "Modulo by zero in compile-time expression evaluation.";
 		const std::string_view invalid_shift
-		    = "Invalid shift amount in compile-time expression evaluation.";
+			= "Invalid shift amount in compile-time expression evaluation.";
 
 		// ======================= Failing arithmetic in tree eval =======================
 		{
@@ -3203,7 +3201,7 @@ private:
 				const A: i64 = f(10);
 			)",
 				{ "Compile time evaluation of this function call failed or returned unsupported "
-				  "result." },
+			      "result." },
 				1
 			);
 		}
@@ -3214,37 +3212,31 @@ private:
 		constexpr char PRINTABLE     = '@';
 		constexpr char NON_PRINTABLE = '\x07f';
 
-		const auto [_, root_scope_prt] = test_utils::getModule(
-			fs::File(path(
-				base::strConcat("test_modules/error_generating/mod_w_prt_char_", PRINTABLE, "_")
-			))
-		);
-		const auto id_prt = test_utils::getChain("foo", root_scope_prt).back();
+		const auto [_, root_scope_prt] = test_utils::getModule(fs::File(
+			path(base::strConcat("test_modules/error_generating/mod_w_prt_char_", PRINTABLE, "_"))
+		));
+		const auto id_prt              = test_utils::getChain("foo", root_scope_prt).back();
 
 		// note: `Delete` is not-printable on win/linux/mac but it's allowed in filenames
 		ASSERT_TRUE(not std::isprint(static_cast<unsigned char>(NON_PRINTABLE)));
-		const auto [dummy, root_scope_nprt] = test_utils::getModule(
-			fs::File(path(
-				base::strConcat(
-					"test_modules/error_generating/mod_w_non_prt_char_", NON_PRINTABLE, "_"
-				)
-			))
-		);
-		std::ignore        = dummy;  // @todo: #761 replace `dummy` with `_`
-		const auto id_nprt = test_utils::getChain("foo", root_scope_nprt).back();
+		const auto [dummy, root_scope_nprt] = test_utils::getModule(fs::File(path(
+			base::strConcat("test_modules/error_generating/mod_w_non_prt_char_", NON_PRINTABLE, "_")
+		)));
+		std::ignore                         = dummy;  // @todo: #761 replace `dummy` with `_`
+		const auto id_nprt                  = test_utils::getChain("foo", root_scope_nprt).back();
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			ctx.query<mangler::QueryMangledSymbol>({ .symbol_key = id_prt });
 			checkForError(
 				{ "[Feature not implemented] Name of a module contains a character that is not "
-				  "allowed yet: '@' (int: 64)" },
+			      "allowed yet: '@' (int: 64)" },
 				1
 			);
 
 			ctx.query<mangler::QueryMangledSymbol>({ .symbol_key = id_nprt });
 			checkForError(
 				{ "[Feature not implemented] Name of a module contains a character that is not "
-				  "allowed yet: [not-printable] (int: 127)" },
+			      "allowed yet: [not-printable] (int: 127)" },
 				1
 			);
 		});
@@ -3254,18 +3246,16 @@ private:
 		using namespace compiler::helios;
 
 		auto [_, root_scope]
-		    = test_utils::getModule(fs::File(path("test_modules/error_generating/bad_expr")));
+			= test_utils::getModule(fs::File(path("test_modules/error_generating/bad_expr")));
 
 
 		// Stuff in this fails on the HOUT creation level instead of during the evaluation.
 		// `CHAIN_EVAL_FAILURE` below covers the failing compile-time evaluation of a chain.
 
-		ASSERT_TRUE(
-			query::entryPoint<QueryConstValueOf>(
-				test_utils::getChain("InvalidExpr", root_scope).back()
-			)
-				.hasFailed()
-		);
+		ASSERT_TRUE(query::entryPoint<QueryConstValueOf>(
+						test_utils::getChain("InvalidExpr", root_scope).back()
+		)
+		                .hasFailed());
 
 		try {
 			test_utils::getConstValueAs<i64>("InvalidSym", root_scope);
@@ -3337,7 +3327,7 @@ private:
 		query::utils::withContextDo([&](query::Context& ctx) {
 			using enum tsh::IntegralAbstractType::Signedness;
 			const auto int32_type
-			    = tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
+				= tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
 			auto st = tsh::ValueType<>::direct(int32_type);
 
 			// UndefinedBinaryOperatorError
@@ -3607,7 +3597,7 @@ private:
 	 */
 	void testCSymbolNameAttributeErrors() {
 		constexpr std::string_view EXPECTS_ONE_STRING
-		    = "Attribute 'c_symbol_name' expects exactly one string literal argument.";
+			= "Attribute 'c_symbol_name' expects exactly one string literal argument.";
 
 		checkForErrorOnCompileModule(
 			R"(extern("C") { @c_symbol_name fundecl f(a: i64) -> i64; })", { EXPECTS_ONE_STRING }, 1

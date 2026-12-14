@@ -26,8 +26,7 @@ namespace compiler::backend_vm::internal {
 
 		// Activate the alternative, then store the payload through a pointer to the
 		// variant's data.
-		ctx->pushInstruction(
-			{ OpKind::variantSetInner, op.dest.asArgument(), alternative_type_arg }
+		ctx->pushInstruction({ OpKind::variantSetInner, op.dest.asArgument(), alternative_type_arg }
 		);
 
 		// An alternative carrying no information (e.g. `()`) is fully described by being active,
@@ -35,14 +34,12 @@ namespace compiler::backend_vm::internal {
 		if (op.payload.empty()) return;
 
 		const TypeOfData& ptr_type
-		    = ctx->programCtx().getOrInsertPointerType(alternative_type_name);
+			= ctx->programCtx().getOrInsertPointerType(alternative_type_name);
 		DVMPlace payload_ptr = ctx->pushTempLocal(ptr_type, "variant_data_ptr");
-		ctx->pushInstruction(
-			{ OpKind::variantGetInner,
-			  payload_ptr.asArgument(),
-			  op.dest.asArgument(),
-			  alternative_type_arg }
-		);
+		ctx->pushInstruction({ OpKind::variantGetInner,
+		                       payload_ptr.asArgument(),
+		                       op.dest.asArgument(),
+		                       alternative_type_arg });
 
 		ctx->maybeStoreResult(
 			payload_ptr.withAccessKind(DVMPlace::AccessKind::Pointer), op.payload.value()
@@ -58,11 +55,9 @@ namespace compiler::backend_vm::internal {
 		// the loader picks the `variantGetInner_pptr_pptr_type` form, which recovers the variant
 		// type from the pointer's inner type.
 		// The VM writes the payload address into `dest`, or null on alternative mismatch.
-		ctx->pushInstruction(
-			{ OpKind::variantGetInner,
-			  op.dest.asArgument(),
-			  op.variant.asArgument(),
-			  vm::opargs::Type(alternative_type_name) }
-		);
+		ctx->pushInstruction({ OpKind::variantGetInner,
+		                       op.dest.asArgument(),
+		                       op.variant.asArgument(),
+		                       vm::opargs::Type(alternative_type_name) });
 	}
 }

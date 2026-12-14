@@ -33,7 +33,7 @@ namespace {
 		std::cerr << "Dependencies:\n";
 		for (auto& i: deps)
 			std::cerr << "    > query: " << i.q_id.getData().name << ",  key: " << i.hash.val
-			          << "\n";
+					  << "\n";
 	}
 
 	int notMain(int argc, const char* const* argv) {
@@ -41,13 +41,11 @@ namespace {
 
 
 		auto clah = clah::Clah("helios_playground")
-		                .add(
-							clah::ParamBuilder::ofValue(clah::FileParser::make("Path"))
-								.addShortName('p')
-								.addShortDesc("Path to Duckling source root")
-								.required()
-								.build()
-						);
+		                .add(clah::ParamBuilder::ofValue(clah::FileParser::make("Path"))
+		                         .addShortName('p')
+		                         .addShortDesc("Path to Duckling source root")
+		                         .required()
+		                         .build());
 
 		clah::ParsingResult options;
 
@@ -78,16 +76,16 @@ namespace {
 		std::cerr << "Inputs of entire hout:\n";
 
 		auto pst_access_id = pst::internal::PSTAccessSideInput::getID();
-		auto deps = query::Context::getState()
+		auto deps          = query::Context::getState()
 		                .getGraph()
 		                .getNodeDepsFiltered<helios::QueryTopLevelEntities>(root, pst_access_id);
 		printQueryDeps(deps);
 
 		for (auto& i: top_level.functions) {
 			std::cerr << "\nInputs of function: " << i->declaration->original_name.strView()
-			          << "\n";
+					  << "\n";
 			auto i_deps
-			    = query::Context::getState().getGraph().getNodeDepsFiltered<helios::QueryCodeOfFun>(
+				= query::Context::getState().getGraph().getNodeDepsFiltered<helios::QueryCodeOfFun>(
 					i->declaration->original_symbol, pst_access_id
 				);
 			printQueryDeps(i_deps);

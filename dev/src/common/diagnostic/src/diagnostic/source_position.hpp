@@ -60,9 +60,7 @@ namespace dia {
 	private:
 		explicit SourcePosition();
 
-		friend void printPrettySourceLinesFromPosition(
-			printer::PrinterOStream&, const SourcePosition&
-		);
+		friend void printPrettySourceLinesFromPosition(printer::PrinterOStream&, const SourcePosition&);
 
 	public:
 		/**

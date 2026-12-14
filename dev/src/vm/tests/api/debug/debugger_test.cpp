@@ -64,13 +64,13 @@ private:
 		vm::api::run(pid).value();  // "Run failed (1)"
 
 		auto execution_position
-		    = vm::api::waitForBreakpoint(pid).value();  // "Wait for breakpoint failed (1)"
+			= vm::api::waitForBreakpoint(pid).value();  // "Wait for breakpoint failed (1)"
 		ASSERT_EQUAL_PRINT(5, execution_position.instr_number);
 
 		vm::api::resume(pid).value();  // "Resume failed (1)"
 
 		execution_position
-		    = vm::api::waitForBreakpoint(pid).value();  // "Wait for breakpoint failed (1)"
+			= vm::api::waitForBreakpoint(pid).value();  // "Wait for breakpoint failed (1)"
 		ASSERT_EQUAL_PRINT(8, execution_position.instr_number);
 
 		vm::api::resume(pid).value();  // "Resume failed (2)"
@@ -117,7 +117,7 @@ private:
 		vm::api::run(pid).value();  // "Run failed (1)"
 
 		auto execution_position
-		    = vm::api::waitForBreakpoint(pid).value();  // "Wait for breakpoint failed (1)"
+			= vm::api::waitForBreakpoint(pid).value();  // "Wait for breakpoint failed (1)"
 		ASSERT_EQUAL_PRINT(5, execution_position.instr_number);
 
 		u64 line = stepAndGetLine(pid);
@@ -129,7 +129,7 @@ private:
 		vm::api::resume(pid).value();  // "Resume failed (1)"
 
 		execution_position
-		    = vm::api::waitForBreakpoint(pid).value();  // "Wait for breakpoint failed (2)"
+			= vm::api::waitForBreakpoint(pid).value();  // "Wait for breakpoint failed (2)"
 		ASSERT_EQUAL_PRINT(8, execution_position.instr_number);
 
 		vm::api::resume(pid).value();  // "Resume failed (2)"
@@ -179,7 +179,7 @@ private:
 	u64 stepAndGetLine(vm::PID pid) {
 		vm::api::step(pid).value();                      // "Step failed"
 		auto execution_position
-		    = vm::api::getCurrentPosition(pid).value();  // "Get current position failed"
+			= vm::api::getCurrentPosition(pid).value();  // "Get current position failed"
 
 		return execution_position.instr_number;
 	}
@@ -535,11 +535,11 @@ private:
 					ASSERT_HAS_VALUE(struct_pointer_data_opt);
 
 					auto struct_pointer_data
-					    = std::get<idv::Pointer>(struct_pointer_data_opt.value());
+						= std::get<idv::Pointer>(struct_pointer_data_opt.value());
 					ASSERT_HAS_VALUE(struct_pointer_data.referenced);
 
 					auto struct_data
-					    = getVMValueRefData<idv::Data>(struct_pointer_data.referenced.value());
+						= getVMValueRefData<idv::Data>(struct_pointer_data.referenced.value());
 
 #define CHECK_PRIMITIVE_FIELD(field_name, expected_type, expected_value)     \
 	{                                                                        \
@@ -573,7 +573,7 @@ private:
 						);
 						ASSERT_HAS_VALUE(table_pointer.referenced);
 						auto table
-						    = getVMValueRefData<idv::Table>(table_pointer.referenced.value());
+							= getVMValueRefData<idv::Table>(table_pointer.referenced.value());
 						auto first_elem      = table.get(0);
 						auto primitive_value = getVMValueRefData<idv::Primitive>(first_elem);
 						ASSERT_EQUAL_PRINT(primitive_value.value, 0);
@@ -587,7 +587,7 @@ private:
 						);
 						ASSERT_HAS_VALUE(table_pointer.referenced);
 						auto table
-						    = getVMValueRefData<idv::Table>(table_pointer.referenced.value());
+							= getVMValueRefData<idv::Table>(table_pointer.referenced.value());
 						auto first_elem      = table.get(0);
 						auto primitive_value = getVMValueRefData<idv::Primitive>(first_elem);
 						ASSERT_EQUAL_PRINT(primitive_value.value, 0);
@@ -599,7 +599,7 @@ private:
 						);
 						ASSERT_EQUAL_PRINT(variant.alternative_index, 0);
 						auto primitive_value
-						    = getVMValueRefData<idv::Primitive>(variant.referenced);
+							= getVMValueRefData<idv::Primitive>(variant.referenced);
 						ASSERT_EQUAL_PRINT(primitive_value.value, 42);
 					}
 				}
@@ -615,7 +615,7 @@ private:
 				std::holds_alternative<std::vector<Ref<vm::IVMValue>>>(exit_code_response.value())
 			);
 			auto& exit_value_vec
-			    = std::get<std::vector<Ref<vm::IVMValue>>>(exit_code_response.value());
+				= std::get<std::vector<Ref<vm::IVMValue>>>(exit_code_response.value());
 			ASSERT_EQUAL(exit_value_vec.size(), 1);
 			ASSERT_EQUAL_PRINT(exit_value_vec.at(0)->readBytes<i64>(), 0);
 		}

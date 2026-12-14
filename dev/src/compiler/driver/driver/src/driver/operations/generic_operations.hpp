@@ -55,14 +55,12 @@ namespace compiler::driver {
 		const compiler::frontend::packages::PackageInfo& package_info,
 		const BuildTarget&                               build_target
 	) {
-		return compilePackages(
-			{
-				PackageCompilationTask{
-					.root_module  = package_info.getRootModule().illegalAccess().getID(),
-					.build_target = build_target,
-				},
-			}
-		);
+		return compilePackages({
+			PackageCompilationTask{
+				.root_module  = package_info.getRootModule().illegalAccess().getID(),
+				.build_target = build_target,
+			},
+		});
 	}
 
 	struct RunOutput final {
@@ -135,7 +133,7 @@ namespace compiler::driver {
 			.preserve_in_graph       = true,
 
 			// We expect compile module query to not fail with query failed exception during its
-			// execution.
+	        // execution.
 			.catch_exceptions_if_using_qresult = false,
 		})
 	);

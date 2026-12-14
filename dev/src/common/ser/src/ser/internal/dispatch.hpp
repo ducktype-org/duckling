@@ -229,10 +229,11 @@ namespace ser::internal {
 		else if constexpr (OWNER == HookLevel::Trait && HAS_WRITE_V<Access::TraitHooks, U, Ar>)  // 1
 			return hookWrite<U>(ar, [&] { return Serializer<U>::write(ar, x); });
 		else if constexpr (OWNER == HookLevel::Trait && HAS_VISIT_V<Access::TraitHooks, const U, Ar>)
-			return hookWrite<U>(ar, [&] { return Serializer<U>::visit(ar, x); });          // 2
+			return hookWrite<U>(ar, [&] { return Serializer<U>::visit(ar, x); });  // 2
 		else if constexpr (OWNER == HookLevel::Member && HAS_WRITE_V<Access::MemberHooks, U, Ar>)
-			return hookWrite<U>(ar, [&] { return Access::callWrite<U>(ar, x); });          // 3
-		else if constexpr (OWNER == HookLevel::Member && HAS_VISIT_V<Access::MemberHooks, const U, Ar>)
+			return hookWrite<U>(ar, [&] { return Access::callWrite<U>(ar, x); });  // 3
+		else if constexpr (OWNER == HookLevel::Member
+		                   && HAS_VISIT_V<Access::MemberHooks, const U, Ar>)
 			return hookWrite<U>(ar, [&] { return Access::callVisit(ar, x); });             // 4
 		else if constexpr (OWNER == HookLevel::Adl && HAS_WRITE_V<AdlHooks, U, Ar>)        // 5
 			return hookWrite<U>(ar, [&] { return adl_barrier::callWrite(ar, x); });
@@ -562,7 +563,7 @@ namespace ser::internal {
 	 */
 	template<class F, class Ar>
 	inline constexpr bool HAS_OWN_ARRAY_SERIALIZER_V
-	    = ::std::is_array_v<F> && HAS_CUSTOM_SERIALIZER_V<F, Ar>
+		= ::std::is_array_v<F> && HAS_CUSTOM_SERIALIZER_V<F, Ar>
 	   && !::std::is_base_of_v<ElementwiseArray, Serializer<::std::remove_cv_t<F>>>;
 
 	template<class T, class Ar, ::std::size_t... I>
@@ -572,7 +573,7 @@ namespace ser::internal {
 
 	template<class T, class Ar>
 	inline constexpr bool AGGREGATE_MAKEABLE_V
-	    = ::std::is_aggregate_v<T> && CAN_ENUMERATE_MEMBERS_V<T>
+		= ::std::is_aggregate_v<T> && CAN_ENUMERATE_MEMBERS_V<T>
 	   && !arrayFieldHasOwnSerializer<T, Ar>(::std::make_index_sequence<MEMBER_COUNT_V<T>>{});
 
 	/**
@@ -639,10 +640,8 @@ namespace ser::internal {
 		// failing any of them falls through to step 4b, which builds T from prvalues and
 		// needs none of them. Declining here also breaks the cycle with step 9 of
 		// dispatchRead, which comes back into this function.
-		else if constexpr (
-			::std::default_initializable<T> && ::std::move_constructible<T>
-		    && !MUST_BE_BUILT_V<T, Ar>
-		) {  // 4
+		else if constexpr (::std::default_initializable<T> && ::std::move_constructible<T>
+		                   && !MUST_BE_BUILT_V<T, Ar>) {  // 4
 			T x{};
 			if (const auto e = dispatchRead<T>(ar, x); e != Errc::Ok) throwError(e, ar.position());
 			return x;

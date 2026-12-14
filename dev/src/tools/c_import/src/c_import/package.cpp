@@ -128,13 +128,11 @@ namespace c_import {
 			value.remove_prefix(prefix.size());
 			value.remove_prefix(std::min(value.find_first_not_of(' '), value.size()));
 			if (!value.starts_with('[') || !value.contains(']'))
-				return std::unexpected(
-					std::format(
-						"`metadata.{}` is not a one-line `[...]` list; set it to {} by hand",
-						key,
-						flowList(*values)
-					)
-				);
+				return std::unexpected(std::format(
+					"`metadata.{}` is not a one-line `[...]` list; set it to {} by hand",
+					key,
+					flowList(*values)
+				));
 			if (values->empty()) {
 				lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(found));
 				--end;

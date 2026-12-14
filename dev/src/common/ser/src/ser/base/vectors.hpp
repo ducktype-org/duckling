@@ -72,7 +72,7 @@ namespace ser {
 		using ElementType = ::std::remove_const_t<Data>;
 
 		static constexpr bool FILLABLE
-		    = !::std::is_const_v<Data> && internal::FILL_IN_PLACE_V<ElementType>;
+			= !::std::is_const_v<Data> && internal::FILL_IN_PLACE_V<ElementType>;
 
 		static constexpr Errc write(Writer auto& ar, const VectorType& v) {
 			if (const auto c = internal::writeLength<ElementType>(ar, v.size()); c != Errc::Ok)

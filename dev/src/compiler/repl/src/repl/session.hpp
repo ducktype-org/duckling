@@ -293,10 +293,10 @@ namespace compiler::repl {
 		 */
 		struct ResetState final {
 			bool should_reset
-			    = false;  ///< Flag used to indicate to the main run loop that reset should be done
+				= false;  ///< Flag used to indicate to the main run loop that reset should be done
 			base::Optional<usize> replay_count;  ///< Indicates how many entries from the start of
 			                                     ///< session history should be replayed.
-			bool                  replay_silent = false;  ///< Flag to suppress output during reset.
+			bool replay_silent = false;          ///< Flag to suppress output during reset.
 		};
 
 		bool m_should_exit;  ///< Flag to terminate the REPL loop. It is set by /exit command. And

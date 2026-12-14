@@ -57,7 +57,7 @@ namespace pst {
 	 * `a.b.{c, d as e}`. A trailing comma is allowed.
 	 */
 	class NestedSelectorList final:
-	      public List<Selector, internal::NameGetters::nestedSelectorList> {
+		  public List<Selector, internal::NameGetters::nestedSelectorList> {
 		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(NestedSelectorList, List);
 		CLONE_SUBELEMENTS();
 

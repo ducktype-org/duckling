@@ -45,7 +45,7 @@ namespace query {
 	template<typename KeyType>
 	struct KHashSelectorHelper<KeyType, false> final {
 		using type
-		    = decltype(std::declval<std::remove_cvref_t<KeyType>>().queryUnstablePerfectHash());
+			= decltype(std::declval<std::remove_cvref_t<KeyType>>().queryUnstablePerfectHash());
 	};
 
 	template<typename KeyType, bool USE_STABLE_HASH>

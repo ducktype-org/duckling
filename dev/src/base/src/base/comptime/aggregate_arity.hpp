@@ -141,7 +141,7 @@ namespace base {
 	 */
 	template<class T>
 	inline constexpr bool ACCEPTS_ANY_LENGTH_V
-	    = internal::listInitWith<T>(::std::make_index_sequence<LADDER_MAX + 1>{});
+		= internal::listInitWith<T>(::std::make_index_sequence<LADDER_MAX + 1>{});
 
 	namespace internal {
 

@@ -254,7 +254,7 @@ ls_db::LocalStackDb(
 		for (auto [lifetime, id]: layer | drop(1)) {
 			CORE_ASSERT(
 				prev_lifetime.deinit_idx < lifetime.init_idx
-			        || lifetime.deinit_idx < prev_lifetime.init_idx,
+					|| lifetime.deinit_idx < prev_lifetime.init_idx,
 				"in each layer, lifetimes of variables are separate"
 			);
 			prev_lifetime = lifetime;

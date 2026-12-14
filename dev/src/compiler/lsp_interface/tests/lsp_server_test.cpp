@@ -91,7 +91,7 @@ private:
 	void openCloseFileTest() {
 		const auto workspace_root = fs::File(fs::FilePath(path("modules")));
 		const auto workspace_uri
-		    = lsp::Uri::fileUriFromPath(workspace_root.getFilePath().genericString());
+			= lsp::Uri::fileUriFromPath(workspace_root.getFilePath().genericString());
 		const auto main_file = fs::File(fs::FilePath(path("modules/swap_cycle/swap_cycle.dk")));
 		const auto file_uri  = lsp::Uri::fileUriFromPath(main_file.getFilePath().genericString());
 

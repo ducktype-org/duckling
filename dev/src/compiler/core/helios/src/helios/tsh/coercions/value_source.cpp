@@ -17,12 +17,10 @@ namespace compiler::tsh::coercions {
 			not isBuiltOutOfParts(), "A value built out of parts should never be behind a reference."
 		);
 
-		return singleValueSource(
-			{
-				value.getValueType().getPointeeValueType(),
-				ValueCategory(PrimaryCategory::Dereferenced),
-			}
-		);
+		return singleValueSource({
+			value.getValueType().getPointeeValueType(),
+			ValueCategory(PrimaryCategory::Dereferenced),
+		});
 	}
 
 	ValueSource ValueSource::partAt(const usize index) const {

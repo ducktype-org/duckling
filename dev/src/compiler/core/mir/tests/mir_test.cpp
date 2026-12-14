@@ -135,7 +135,7 @@ private:
 			ASSERT_EQUAL(6u, unit.functions.size());
 
 			auto get_jump_target
-			    = [this](const compiler::mir::Function& function, std::string_view block_name) {
+				= [this](const compiler::mir::Function& function, std::string_view block_name) {
 					  base::Optional<BlockID> result;
 					  for (auto id: function.block_order) {
 						  const auto& block = function.blocks[id];
@@ -212,7 +212,7 @@ private:
 			ASSERT_EQUAL(5u, unit.functions.size());
 
 			auto jump_targets
-			    = [this](const compiler::mir::Function& function, std::string_view block_name) {
+				= [this](const compiler::mir::Function& function, std::string_view block_name) {
 					  std::vector<BlockID> result;
 					  for (auto id: function.block_order) {
 						  const auto& block = function.blocks[id];
@@ -259,7 +259,7 @@ private:
 				if (targets.size() == 2) ASSERT_EQUAL(targets[0], targets[1]);
 
 				auto& lowered
-				    = ctx.query<compiler::mir::LowerToMIRFunction>({ unit.functions.at(i) })
+					= ctx.query<compiler::mir::LowerToMIRFunction>({ unit.functions.at(i) })
 				          ->valueOrThrow();
 				ASSERT_TRUE(lowered.validateBlockIDs().isOk());
 			}
@@ -299,15 +299,16 @@ private:
 			base::HashMap<compiler::mir::BlockID, std::vector<compiler::mir::BlockID>> preds;
 			for (auto block_id: pre_mir.block_order)
 				for (auto succ:
-				     compiler::mir::getTerminatorSuccessors(pre_mir.blocks.at(block_id).terminator)) {
+				     compiler::mir::getTerminatorSuccessors(pre_mir.blocks.at(block_id).terminator
+				     )) {
 					preds.maybePut(succ, std::vector<compiler::mir::BlockID>{});
 					preds.at(succ).push_back(block_id);
 				}
 
 			auto locals_by_scope = compiler::mir::collectLocalsByScope(pre_mir);
 			auto move_states     = compiler::mir::MoveStateData::calculateGlobalInMoveStateMap(
-				pre_mir, preds, locals_by_scope
-			);
+                pre_mir, preds, locals_by_scope
+            );
 
 			// `a` is a parameter, so it is alive at the entry block.
 			auto entry     = pre_mir.block_order.front();
@@ -354,15 +355,16 @@ private:
 			base::HashMap<compiler::mir::BlockID, std::vector<compiler::mir::BlockID>> preds;
 			for (auto block_id: pre_mir.block_order)
 				for (auto succ:
-				     compiler::mir::getTerminatorSuccessors(pre_mir.blocks.at(block_id).terminator)) {
+				     compiler::mir::getTerminatorSuccessors(pre_mir.blocks.at(block_id).terminator
+				     )) {
 					preds.maybePut(succ, std::vector<compiler::mir::BlockID>{});
 					preds.at(succ).push_back(block_id);
 				}
 
 			auto locals_by_scope = compiler::mir::collectLocalsByScope(pre_mir);
 			auto move_states     = compiler::mir::MoveStateData::calculateGlobalInMoveStateMap(
-				pre_mir, preds, locals_by_scope
-			);
+                pre_mir, preds, locals_by_scope
+            );
 
 			// The `R` temporary holding the result of `makeR(1)`.
 			base::Optional<compiler::mir::LocalID> tmp_id;
@@ -448,7 +450,7 @@ private:
 			ASSERT_EQUAL(base::StrID("c"), globals.at(0)->original_name);
 
 			auto& c_data
-			    = ctx.query<compiler::mir::LowerGlobalData>({ globals.at(0) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerGlobalData>({ globals.at(0) })->valueOrThrow();
 			auto c_ctor_dtor = std::get<compiler::mir::MIRCtorDtorPair>(c_data.initial_value);
 			ASSERT_TRUE(c_ctor_dtor.constructor->name.strView() == "constructor_of_c");
 			// `c` is an i64, it is trivially destructible, so it gets no destructor.
@@ -572,7 +574,7 @@ private:
 			ASSERT_EQUAL_PRINT(base::StrID("foo"), functions.at(0)->declaration->original_name);
 
 			auto& foo_mir
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(0) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(0) })->valueOrThrow();
 
 			ASSERT_EQUAL_PRINT(foo_mir.name, base::StrID("foo"));
 			ASSERT_EQUAL_PRINT(foo_mir.local_list.size(), 3);
@@ -624,7 +626,7 @@ private:
 			ASSERT_EQUAL(2, functions.size());
 
 			auto& foo_mir
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(0) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(0) })->valueOrThrow();
 			ASSERT_TRUE(foo_mir.validateBlockIDs().isOk());
 
 			bool  saw_true     = false;
@@ -634,7 +636,7 @@ private:
 				const auto& terminator = foo_mir.blocks[id].terminator;
 				if (terminator.operation != compiler::mir::Operation::Branch) continue;
 				auto condition
-				    = terminator.arguments.at(0).get<compiler::mir::MIRConstant>().value.get<bool>();
+					= terminator.arguments.at(0).get<compiler::mir::MIRConstant>().value.get<bool>();
 				if (condition.value())
 					saw_true = true;
 				else
@@ -647,7 +649,7 @@ private:
 
 			// Don't go into details of the second function. Just validate block IDs.
 			auto& goo_mir
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(1) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(1) })->valueOrThrow();
 			ASSERT_TRUE(goo_mir.validateBlockIDs().isOk());
 		});
 	}
@@ -689,7 +691,7 @@ private:
 			// `foo` is two `if`s in a row, with entry/condition/then/else blocks plus the one
 			// holding `FunctionEnd`.
 			auto& foo_mir
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(0) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(0) })->valueOrThrow();
 			const auto foo_names = collect_names(foo_mir);
 			for (const std::string_view expected:
 			     { "function_end", "if.entry", "if.cond", "if.then", "if.else" })
@@ -701,10 +703,10 @@ private:
 
 			// `goo` ends with an `if ... then ... else` expression, which lowers as a ternary.
 			auto& goo_mir
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(1) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(1) })->valueOrThrow();
 			const auto                  goo_names = collect_names(goo_mir);
 			static constexpr std::array TERNARY_NAMES
-			    = { "ternary.cond", "ternary.then", "ternary.else" };
+				= { "ternary.cond", "ternary.then", "ternary.else" };
 			for (const std::string_view expected: TERNARY_NAMES)
 				assert_has_name(goo_names, expected, "goo");
 
@@ -728,7 +730,7 @@ private:
 			ASSERT_EQUAL(4, functions.size());
 
 			auto& foo_mir
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(2) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(2) })->valueOrThrow();
 			ASSERT_EQUAL(foo_mir.name, base::StrID("foo"));
 			ASSERT_TRUE(foo_mir.validateBlockIDs().isOk());
 
@@ -743,7 +745,7 @@ private:
 			for (auto& instruction: foo_mir.blocks[entry_block].instructions) {
 				if (instruction.operation == compiler::mir::Operation::Call) {
 					auto callee
-					    = instruction.arguments.at(0).get<compiler::mir::MIRFunctionLiteral>();
+						= instruction.arguments.at(0).get<compiler::mir::MIRFunctionLiteral>();
 					ASSERT_EQUAL(
 						compiler::helios::name(callee.helios_id),
 						functions_to_call.at(count_of_calls)
@@ -764,7 +766,7 @@ private:
 			auto& main_fun = unit.functions.at(0);
 			ASSERT_EQUAL(main_fun->declaration->original_name, base::StrID("main"));
 			auto& main_mir
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ main_fun })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ main_fun })->valueOrThrow();
 
 			auto        entry_block_id = main_mir.block_order.front();
 			const auto& entry_block    = main_mir.blocks[entry_block_id];
@@ -780,7 +782,7 @@ private:
 				const auto& value_arg = instr.arguments.at(0);
 				const auto& constant  = value_arg.get<compiler::mir::MIRConstant>();
 				const auto& numeric_val
-				    = constant.value.get<compiler::numeric_value::NumericValue>();
+					= constant.value.get<compiler::numeric_value::NumericValue>();
 
 				if (var_name == "a") {
 					ASSERT_EQUAL(numeric_val->get<i16>(), 123);
@@ -813,7 +815,7 @@ private:
 			ASSERT_EQUAL(1, functions.size());
 
 			auto& foo_mir
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(0) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(0) })->valueOrThrow();
 			ASSERT_EQUAL(foo_mir.name, base::StrID("foo"));
 
 			auto i16_type = getIntegralType(ctx, 16, Signed);
@@ -853,12 +855,12 @@ private:
 			for (auto block_id: foo_mir.block_order) {
 				const auto& block          = foo_mir.blocks[block_id];
 				auto        validate_value = [&](const compiler::mir::MIRValue& value) {
-					if (value.isLocal()) {
-						if (const auto local = value.get<compiler::mir::MIRPlace>()
-						                           .getBase<compiler::mir::MIRLocalRef>();
-						    local->parameter_index.has_value())
-							ASSERT_EQUAL(local->parameter_index.value(), 2);
-					}
+                    if (value.isLocal()) {
+                        if (const auto local = value.get<compiler::mir::MIRPlace>()
+                                                   .getBase<compiler::mir::MIRLocalRef>();
+                            local->parameter_index.has_value())
+                            ASSERT_EQUAL(local->parameter_index.value(), 2);
+                    }
 				};
 
 				for (const auto& instr: block.instructions) {
@@ -897,19 +899,19 @@ private:
 			);
 
 			auto& should_add_retvoid_fun
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(1) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(1) })->valueOrThrow();
 			ASSERT_TRUE(should_add_retvoid_fun.validateBlockIDs().isOk());
 			std::stringstream foo_str;
 			should_add_retvoid_fun.debugPrint(foo_str);
 
 			auto& last_block
-			    = should_add_retvoid_fun.blocks[should_add_retvoid_fun.block_order.back()];
+				= should_add_retvoid_fun.blocks[should_add_retvoid_fun.block_order.back()];
 			ASSERT_EQUAL_PRINT(
 				last_block.terminator.operation, compiler::mir::Operation::ReturnVoid
 			);
 
 			auto& unreachable_end_fun
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(2) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(2) })->valueOrThrow();
 			ASSERT_TRUE(unreachable_end_fun.validateBlockIDs().isOk());
 			unreachable_end_fun.debugPrint(foo_str);
 			// The explicit return makes the synthetic FunctionEnd block unreachable. The while
@@ -925,7 +927,7 @@ private:
 			ASSERT_TRUE(split_edge_count >= 4);
 
 			auto& empty
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(3) })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ functions.at(3) })->valueOrThrow();
 			ASSERT_EQUAL(empty.block_order.size(), 1);
 		});
 	}
@@ -947,7 +949,7 @@ private:
 			ASSERT_HAS_VALUE(target);
 
 			auto& function
-			    = ctx.query<compiler::mir::LowerToMIRFunction>({ target.value() })->valueOrThrow();
+				= ctx.query<compiler::mir::LowerToMIRFunction>({ target.value() })->valueOrThrow();
 
 			auto& last_block = function.blocks[function.block_order.back()];
 			ASSERT_EQUAL_PRINT(
@@ -957,7 +959,7 @@ private:
 			for (auto block_id: function.block_order)
 				ASSERT_TRUE(
 					function.blocks[block_id].terminator.operation
-				    != compiler::mir::Operation::ReturnValue
+					!= compiler::mir::Operation::ReturnValue
 				);
 		});
 	}
@@ -981,9 +983,9 @@ private:
 			};
 
 			auto check_meta_function
-			    = [&](CRef<compiler::helios::HOUTFunction> fun, MK kind, usize arg_size) {
+				= [&](CRef<compiler::helios::HOUTFunction> fun, MK kind, usize arg_size) {
 					  auto& mir_fun
-				          = ctx.query<compiler::mir::LowerToMIRFunction>({ fun })->valueOrThrow();
+						  = ctx.query<compiler::mir::LowerToMIRFunction>({ fun })->valueOrThrow();
 					  const auto& block = mir_fun.blocks[mir_fun.block_order[0]];
 					  const auto& instr = block.instructions[0];
 					  ASSERT_TRUE(instr.operation == MetaTypeOperation);
@@ -994,12 +996,12 @@ private:
 
 			{
 				CRef fun
-				    = &ctx.query<compiler::helios::QueryCodeOfFun>(size_of_sym)->valueOrThrow();
+					= &ctx.query<compiler::helios::QueryCodeOfFun>(size_of_sym)->valueOrThrow();
 				check_meta_function(fun, MK::SizeOf, 1);
 			}
 			{
 				CRef fun
-				    = &ctx.query<compiler::helios::QueryCodeOfFun>(align_of_sym)->valueOrThrow();
+					= &ctx.query<compiler::helios::QueryCodeOfFun>(align_of_sym)->valueOrThrow();
 				check_meta_function(fun, MK::AlignOf, 1);
 			}
 
@@ -1030,7 +1032,7 @@ private:
 					check_meta_function(fun, MK::CreateVariant, 4);
 				} else if (fun->declaration->original_name.str() == "createTuple") {
 					auto& mir_fun
-					    = ctx.query<compiler::mir::LowerToMIRFunction>({ fun })->valueOrThrow();
+						= ctx.query<compiler::mir::LowerToMIRFunction>({ fun })->valueOrThrow();
 					bool found_create_tuple = false;
 					for (const auto& block_id: mir_fun.block_order)
 						for (const auto& instr: mir_fun.blocks[block_id].instructions)
@@ -1041,7 +1043,7 @@ private:
 					ASSERT_TRUE(found_create_tuple);
 				} else if (fun->declaration->original_name.str() == "megaType") {
 					auto& mir_fun
-					    = ctx.query<compiler::mir::LowerToMIRFunction>({ fun })->valueOrThrow();
+						= ctx.query<compiler::mir::LowerToMIRFunction>({ fun })->valueOrThrow();
 
 					const auto& block = mir_fun.blocks[mir_fun.block_order[0]];
 
@@ -1061,10 +1063,8 @@ private:
 								create_tuple_5_arg_found = true;
 							}
 							create_tuple_count++;
-						} else if (
-							instr.operation == MetaTypeOperation
-						    && meta_kind(instr) == MK::CreateVariant
-						) {
+						} else if (instr.operation == MetaTypeOperation
+						           && meta_kind(instr) == MK::CreateVariant) {
 							// If variant is created, the tuple of its alternative should already
 							// exist.
 							ASSERT_TRUE(create_tuple_count == 1);
@@ -1091,8 +1091,8 @@ private:
 			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 			auto& hout_func = unit.functions.at(0);
 			auto& mir_func  = (compiler::mir::Function&) ctx
-			                      .query<compiler::mir::LowerToMIRFunction>({ hout_func })
-			                      ->valueOrThrow();
+			                     .query<compiler::mir::LowerToMIRFunction>({ hout_func })
+			                     ->valueOrThrow();
 
 			bool found_simple_address_of     = false;
 			bool found_address_of_with_deref = false;
@@ -1130,7 +1130,7 @@ private:
 						if (out_place.projection_chain.size() == 5) {
 							const auto& chain = out_place.projection_chain;
 							bool        pattern_ok
-							    = v_matches(chain[0].storage, MIRPlace::DerefProjection)
+								= v_matches(chain[0].storage, MIRPlace::DerefProjection)
 							   && v_matches(chain[1].storage, MIRPlace::FieldProjection)
 							   && v_matches(chain[2].storage, MIRPlace::DerefProjection)
 							   && v_matches(chain[3].storage, MIRPlace::FieldProjection)
@@ -1143,8 +1143,9 @@ private:
 								if (compiler::helios::name(f_p.field_id) == base::StrID("p")
 								    && compiler::helios::name(f_x.field_id) == base::StrID("x")) {
 									auto constant = instr.arguments[0].get<MIRConstant>();
-									auto num = constant.value
-									               .get<compiler::numeric_value::NumericValue>();
+									auto num
+										= constant.value.get<compiler::numeric_value::NumericValue>(
+										);
 									if (num->get<i64>() == 999) found_complex_assignment = true;
 								}
 							}
@@ -1180,7 +1181,7 @@ private:
 					case Operation::Call: {
 						auto  ctor_id = instr.arguments.at(0).get<MIRFunctionLiteral>().helios_id;
 						auto& fun_decl
-						    = ctx.query<compiler::helios::QueryDeclOfFun>(ctor_id)->valueOrThrow();
+							= ctx.query<compiler::helios::QueryDeclOfFun>(ctor_id)->valueOrThrow();
 						if (fun_decl.return_type.getType().getKind() == compiler::tsh::Kind::Tuple)
 							found_tuple_ctor_call = true;
 						break;
@@ -1337,7 +1338,7 @@ private:
 					const auto& function = *test_utils::functionOfUnit(unit, name);
 
 					const auto rhs_blocks
-				        = test_utils::blocksWithOperation(function, Operation::Call);
+						= test_utils::blocksWithOperation(function, Operation::Call);
 					const auto rhs_block = *rhs_blocks.begin();
 
 					// The left-hand side has to decide where to go, so its block branches.
@@ -1395,7 +1396,7 @@ private:
 					);
 
 					// Every block of a lowered function is reachable; an operand block that lost
-					// its incoming edge would show up here.
+				    // its incoming edge would show up here.
 					const auto reachable = test_utils::reachableBlocks(function);
 					for (const auto block_id: function.block_order)
 						assertTrue(
@@ -1445,7 +1446,7 @@ private:
 			auto g_data = ctx.query<compiler::mir::LowerGlobalData>({ unit.glob_data.at(0) });
 			ASSERT_TRUE(g_data->hasValue());
 			const auto& ctor
-			    = *std::get<compiler::mir::MIRCtorDtorPair>(g_data->valueOrThrow().initial_value)
+				= *std::get<compiler::mir::MIRCtorDtorPair>(g_data->valueOrThrow().initial_value)
 			           .constructor;
 			ASSERT_TRUE(std::ranges::any_of(ctor.local_list, [](const auto& local) {
 				return local.helios_id.has_value() && local.getName() == "t";

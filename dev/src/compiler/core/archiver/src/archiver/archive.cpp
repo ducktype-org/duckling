@@ -32,13 +32,11 @@ namespace compiler::archiver {
 			auto deleted = fs::FileManager::deleteFile(output.file);
 			if (!deleted && output.file.exists()) {
 				if ((not query::Context::areWeInsideQuery()) and global_state::hasGlobalLogger()) {
-					global_state::getGlobalLogger()->log(
-						makeBox<dia::PlaceholderError>(
-							"Archiving of the static library failed.",
-							"Could not remove existing output file before invoking the archiver. "
-							"Check filesystem permissions for the artifacts directory."
-						)
-					);
+					global_state::getGlobalLogger()->log(makeBox<dia::PlaceholderError>(
+						"Archiving of the static library failed.",
+						"Could not remove existing output file before invoking the archiver. "
+						"Check filesystem permissions for the artifacts directory."
+					));
 				} else {
 					CORE_USER_LOG(
 						"\nERROR: Could not remove existing output file before invoking the "
@@ -74,12 +72,10 @@ namespace compiler::archiver {
 
 		if (result.isBad()) {
 			if ((not query::Context::areWeInsideQuery()) and global_state::hasGlobalLogger()) {
-				global_state::getGlobalLogger()->log(
-					makeBox<dia::PlaceholderError>(
-						"Archiving of the static library failed. See the archiver output above.",
-						"Check that the selected archiver is installed and accessible via PATH."
-					)
-				);
+				global_state::getGlobalLogger()->log(makeBox<dia::PlaceholderError>(
+					"Archiving of the static library failed. See the archiver output above.",
+					"Check that the selected archiver is installed and accessible via PATH."
+				));
 			} else {
 				CORE_USER_LOG(
 					"\nERROR: Archiving of the static library failed. See the archiver output "

@@ -140,16 +140,11 @@ LlvmData::LlvmTypes findOrCreateTypes(llvm::LLVMContext& ctx) {
 	auto vm_thread_ptr_ty = Ref(llvm::PointerType::getUnqual(ctx));  // VMThread*
 
 	// This is strongly dependent on the type of LLVM-compiled function. (jit_compiler.hpp)
-	auto compiled_ty = Ref(
-		llvm::FunctionType::get(
-			i64_ty.get(),
-			{ mi_ptr_ptr_ty.get(),
-			  byte_ptr_ptr_ty.get(),
-			  frame_ptr_ptr_ty.get(),
-			  vm_thread_ptr_ty.get() },
-			/*IsVarArgs=*/false
-		)
-	);
+	auto compiled_ty = Ref(llvm::FunctionType::get(
+		i64_ty.get(),
+		{ mi_ptr_ptr_ty.get(), byte_ptr_ptr_ty.get(), frame_ptr_ptr_ty.get(), vm_thread_ptr_ty.get() },
+		/*IsVarArgs=*/false
+	));
 
 	// This is strongly dependent on the type of instruction definitions. (instruction.hpp)
 	auto opfun_ty = Ref(
@@ -164,11 +159,11 @@ LlvmData::LlvmTypes findOrCreateTypes(llvm::LLVMContext& ctx) {
 	);
 
 	return LlvmData::LlvmTypes{ .frame            = frame_ty,
-	                            .flag_data        = flag_data_ty,
-	                            .microinstruction = microinstruction_ty,
-	                            .vm_thread        = vm_thread_ty,
-	                            .opfun            = opfun_ty,
-	                            .compiled         = compiled_ty };
+		                        .flag_data        = flag_data_ty,
+		                        .microinstruction = microinstruction_ty,
+		                        .vm_thread        = vm_thread_ty,
+		                        .opfun            = opfun_ty,
+		                        .compiled         = compiled_ty };
 }
 
 LlvmData initLlvmJit() {
@@ -183,11 +178,9 @@ LlvmData initLlvmJit() {
 
 	auto  lljit_instance = exit_on_err(llvm::orc::LLJITBuilder().create());
 	auto& jd             = lljit_instance->getMainJITDylib();
-	jd.addGenerator(cantFail(
-		llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(
-			lljit_instance->getDataLayout().getGlobalPrefix()
-		)
-	));
+	jd.addGenerator(cantFail(llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(
+		lljit_instance->getDataLayout().getGlobalPrefix()
+	)));
 
 	registerAbsoluteJITSymbols(*lljit_instance);
 
@@ -207,11 +200,11 @@ LlvmData initLlvmJit() {
 	    = g_context->withContextDo([](llvm::LLVMContext* ctx) { return findOrCreateTypes(*ctx); });
 
 	return LlvmData{ .g_context       = std::move(g_context),
-	                 .g_module        = std::move(g_module),
-	                 .lljit_instance  = std::move(lljit_instance),
-	                 .exit_on_err     = std::move(exit_on_err),
-	                 .opcode_name_map = std::move(opcode_name_map),
-	                 .types           = types };
+		             .g_module        = std::move(g_module),
+		             .lljit_instance  = std::move(lljit_instance),
+		             .exit_on_err     = std::move(exit_on_err),
+		             .opcode_name_map = std::move(opcode_name_map),
+		             .types           = types };
 }
 
 const LlvmData& llvmData() {

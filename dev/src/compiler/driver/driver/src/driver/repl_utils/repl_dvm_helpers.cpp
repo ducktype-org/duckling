@@ -78,7 +78,7 @@ namespace compiler::repl {
 		}
 
 		vm::code::CodeCollection new_code
-		    = lowering_context.insertLIRUnitAndCollectNewlyLoweredCode(lir_data.lir_unit);
+			= lowering_context.insertLIRUnitAndCollectNewlyLoweredCode(lir_data.lir_unit);
 
 		for (const auto& func: new_code.functions)
 			CORE_DEV_LOG(REPL, "Adding lowered function: ", func.name.str, "\n");
@@ -141,7 +141,7 @@ namespace compiler::repl {
 		// Collect every module reachable from the standard library package roots.
 		std::vector<frontend::ModuleID>         modules;
 		std::function<void(frontend::ModuleID)> collect_modules
-		    = [&](frontend::ModuleID module_id) {
+			= [&](frontend::ModuleID module_id) {
 				  modules.push_back(module_id);
 				  auto submodules = ctx.query<frontend::QuerySubmodules>(module_id);
 				  for (const auto& submodule: *submodules) collect_modules(submodule.value);
@@ -187,15 +187,14 @@ namespace compiler::repl {
 		    .and_then([&](auto) { return vm::api::join(pid); })
 		    .transform_error(vm::api::errorToString)
 		    .and_then(
-				[type_view](
-					vm::api::ExitValue exit_values
-				) -> std::expected<std::string, std::string> {
+				[type_view](vm::api::ExitValue exit_values
+		        ) -> std::expected<std::string, std::string> {
 					CORE_ASSERT(
 						std::holds_alternative<std::vector<Ref<vm::IVMValue>>>(exit_values),
 						"Expecting exit values to be a vector of VMValue references"
 					);
 					const auto& exit_values_vec
-			            = std::get<std::vector<Ref<vm::IVMValue>>>(exit_values);
+						= std::get<std::vector<Ref<vm::IVMValue>>>(exit_values);
 					if (type_view == "()") {
 						CORE_ASSERT(
 							exit_values_vec.empty(),

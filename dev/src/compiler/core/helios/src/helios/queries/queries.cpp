@@ -187,7 +187,7 @@ namespace compiler::helios {
 					break;
 				case pst::ElementKind::Namespace: {
 					auto body
-					    = stmt.dynamicCast<pst::Namespace>().value()->getBody().unlockOpt(ctx);
+						= stmt.dynamicCast<pst::Namespace>().value()->getBody().unlockOpt(ctx);
 					if (body.has_value())
 						found |= reportStatementsOutsideFunctions(ctx, *body.value());
 					break;
@@ -284,8 +284,7 @@ namespace compiler::helios {
 					const auto sym_kind = kind(sym);
 					switch (sym_kind) {
 					case SymbolKind::Function:
-						scheduled_function_code_tasks.emplace_back(
-							ctx.schedule<QueryCodeOfFun>(sym)
+						scheduled_function_code_tasks.emplace_back(ctx.schedule<QueryCodeOfFun>(sym)
 						);
 						break;
 					case SymbolKind::Const:
@@ -577,7 +576,7 @@ namespace compiler::helios {
 
 			for (auto submodule: *submodules) {
 				auto sub_hout
-				    = ctx.query<QueryModuleHOUTRecursively>(submodule.value).valueOrThrow();
+					= ctx.query<QueryModuleHOUTRecursively>(submodule.value).valueOrThrow();
 				total_elements += sub_hout.size();
 
 				sub_results.emplace_back(std::move(sub_hout));
@@ -607,7 +606,7 @@ namespace compiler::helios {
 			auto main_file_root_scope = queryRootScopeOfMainModuleFile(ctx, key);
 
 			Ref symbols_in_module_root
-			    = &ctx.query<QuerySymbolsInScope>(main_file_root_scope)->valueOrThrow();
+				= &ctx.query<QuerySymbolsInScope>(main_file_root_scope)->valueOrThrow();
 
 			HOUTUnit out;
 

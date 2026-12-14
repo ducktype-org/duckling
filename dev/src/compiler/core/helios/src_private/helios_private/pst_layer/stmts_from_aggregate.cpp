@@ -39,12 +39,9 @@ namespace compiler::helios {
 		} else {
 			IF_BUILD_TYPE_DEV({
 				const auto& element = *elem;
-				CORE_PANIC(
-					base::strConcat(
-						"Bad Duckling Element in `getStmtsFromStmtAggregate`: ",
-						typeid(element).name()
-					)
-				);
+				CORE_PANIC(base::strConcat(
+					"Bad Duckling Element in `getStmtsFromStmtAggregate`: ", typeid(element).name()
+				));
 			});
 		}
 

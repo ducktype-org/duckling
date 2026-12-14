@@ -23,7 +23,7 @@ namespace debug_info {
 
 	std::expected<DebugInfo, std::string> loadFromStream(std::istream& in) {
 		const std::vector<char> raw{ std::istreambuf_iterator<char>(in),
-		                             std::istreambuf_iterator<char>() };
+			                         std::istreambuf_iterator<char>() };
 
 		// A stream that is not debug info is an answer, not a failure: nothing throws out of here,
 		// and the caller decides what to do without one.

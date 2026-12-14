@@ -81,16 +81,16 @@ namespace clah {
 
 		auto left_value_source = argument.substr(0, dot_dot_pos);
 		auto right_value_source
-		    = argument.substr(dot_dot_pos + 2, argument.size() - dot_dot_pos - 2);
+			= argument.substr(dot_dot_pos + 2, argument.size() - dot_dot_pos - 2);
 		try {
 			auto parser = IntParser::make();
 			i64  value_left
-			    = std::any_cast<i64>(parser->parse({ std::string(left_value_source) }).value);
+				= std::any_cast<i64>(parser->parse({ std::string(left_value_source) }).value);
 			i64 value_right
-			    = std::any_cast<i64>(parser->parse({ std::string(right_value_source) }).value);
+				= std::any_cast<i64>(parser->parse({ std::string(right_value_source) }).value);
 
 			return { .value      = Range{ .begin = value_left, .end = value_right },
-			         .raw_source = std::string(argument) };
+				     .raw_source = std::string(argument) };
 		} catch (clah::exceptions::ValueParsingException& e) {
 			throw exceptions::ValueParsingException(
 				getTypeName().c_str(),
@@ -111,7 +111,7 @@ namespace clah {
 				argument.empty() ? 0 : argument.size() - 1,
 				argument,
 				"argument does not match regex"  // unluckily, there is no way to extract the regex
-				                                 // from file_regex.
+			                                     // from file_regex.
 			);
 
 		std::filesystem::path path = argument;

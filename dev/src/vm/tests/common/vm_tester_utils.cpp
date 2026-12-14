@@ -124,15 +124,13 @@ void VmTestSuite::releaseUntilTerminal(vm::PID pid, const std::string& function_
 		(void) vm::api::resume(pid);
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
-	fail(
-		base::strConcat(
-			"The program never reached a terminal status. Only breakpoints in '",
-			function_name,
-			"' up to instruction ",
-			MAX_BREAKPOINT_INDEX,
-			" are cleared here, so a breakpoint outside that set keeps parking it."
-		)
-	);
+	fail(base::strConcat(
+		"The program never reached a terminal status. Only breakpoints in '",
+		function_name,
+		"' up to instruction ",
+		MAX_BREAKPOINT_INDEX,
+		" are cleared here, so a breakpoint outside that set keeps parking it."
+	));
 }
 
 void VmTestSuite::waitUntilEveryThreadRuns(vm::PID pid, usize thread_count) {
@@ -165,7 +163,7 @@ vm::PID VmTestSuiteCore::initProcess(
 	auto process_pid_response = vm::api::spawn(config);
 	assertSucceeded(process_pid_response, "spawn");
 	auto set_config_response
-	    = vm::api::setExecutionConfig(process_pid_response->pid, execution_config);
+		= vm::api::setExecutionConfig(process_pid_response->pid, execution_config);
 	assertSucceeded(set_config_response, "setExecutionConfig");
 	return process_pid_response->pid;
 }
@@ -218,13 +216,11 @@ void VmTestSuiteCore::assertExecutionPanickedWithAndKill(
 		}
 		variant_default {
 			ASSERT_NO_VALUE(test_result.run_result);
-			fail(
-				base::strConcat(
-					"Expected ",
-					TypeParseTraits<vm::api::ExecutionPanicked>::NAME.data(),
-					", but found: " + to_string(nlohmann::json(test_result.run_result.error()))
-				)
-			);
+			fail(base::strConcat(
+				"Expected ",
+				TypeParseTraits<vm::api::ExecutionPanicked>::NAME.data(),
+				", but found: " + to_string(nlohmann::json(test_result.run_result.error()))
+			));
 		}
 	}
 }
@@ -243,7 +239,7 @@ void VmTestSuiteCore::loadInvalidDbc(
 	const vm::api::ExecutionConfig       config
 ) {
 	auto loaded_file_response
-	    = vm::api::loadFiles(initProcess(process_config, config), { dbc_file });
+		= vm::api::loadFiles(initProcess(process_config, config), { dbc_file });
 	ASSERT_NO_VALUE(loaded_file_response);
 
 	auto err = loaded_file_response.error();
@@ -382,7 +378,7 @@ void VmTestSuite::assertRunFunctionRefusedWith(
 	assertTrue(
 		why.find(expected_reason) != std::string::npos,
 		"Expected to see'" + std::string(expected_reason)
-	        + "' in the error message, but the message was: " + why
+			+ "' in the error message, but the message was: " + why
 	);
 
 	auto status = vm::api::getExecutionStatus(pid);

@@ -36,7 +36,7 @@ private:
 
 	static Range parseRange(const std::string& str) {
 		auto val
-		    = std::any_cast<clah::RangeParser::Range>(clah::RangeParser::make()->parse(str).value);
+			= std::any_cast<clah::RangeParser::Range>(clah::RangeParser::make()->parse(str).value);
 		return { val.begin, val.end };
 	}
 

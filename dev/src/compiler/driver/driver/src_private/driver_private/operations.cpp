@@ -99,12 +99,10 @@ namespace compiler::driver {
 		const auto& hout_unit_qr = ctx.query<helios::QueryModuleHOUT>(module_id);
 		if (hout_unit_qr->hasFailed()) return query::Failed();
 
-		auto module_str_id = base::StrID(
-			base::strConcat(
-				"module_",
-				compiler::frontend::ModuleTree::getPathComponentHash(module_id).hash.toStringHex()
-			)
-		);
+		auto module_str_id   = base::StrID(base::strConcat(
+            "module_",
+            compiler::frontend::ModuleTree::getPathComponentHash(module_id).hash.toStringHex()
+        ));
 		auto module_id_human = base::StrID(frontend::getModuleRef(module_id)->humanReadableID(ctx));
 
 		return compileHOUTUnitToLIRModuleData(

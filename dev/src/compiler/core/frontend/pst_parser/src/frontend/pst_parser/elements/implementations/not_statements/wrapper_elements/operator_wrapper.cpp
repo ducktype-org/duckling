@@ -26,11 +26,9 @@ namespace pst {
 		auto opt = state[0].asBinaryOperator();
 
 		if (not opt.has_value()) {
-			state.logInt(
-				base::makeBox<tpc::NoOperatorError>(
-					state.getPosition(), state.ctokens().peek().describe()
-				)
-			);
+			state.logInt(base::makeBox<tpc::NoOperatorError>(
+				state.getPosition(), state.ctokens().peek().describe()
+			));
 		}
 
 		auto op = opt.has_value() ? opt.value() : NamedOperator::NotAnOperator;

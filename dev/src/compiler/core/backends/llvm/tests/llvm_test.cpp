@@ -68,15 +68,14 @@ protected:
 		fs::FilePath artifacts_path = fs::FileManager::createRandomTempDirectory().getFilePath();
 		// O2 for the whole suite: optimizedDumpPreservesObjectCodeTest needs real passes; the
 		// IR-text tests read IR before compile().
-		auto init_result = compiler::driver::test_utils::initializeCompilerForTests(
-			{},
-			artifacts_path,
-			{ .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
-			{ .llvm_backend = global_state::BackendOptions::LLVMBackend{
-				  .llvm_optimization_level
-		          = global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
-			  } }
-		);
+		auto         init_result    = compiler::driver::test_utils::initializeCompilerForTests(
+            {},
+            artifacts_path,
+            { .std_lib_type=compiler::driver::options_types::StdLibOptions::DefaultStd{} },
+            { .llvm_backend = global_state::BackendOptions::LLVMBackend{
+                .llvm_optimization_level = global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
+            } }
+        );
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 
 		dia::configureImmediatePrint(&std::cerr);
@@ -119,7 +118,7 @@ private:
 		// With optimization disabled, dumping before or after the passes would look the same.
 		assertTrue(
 			global_state::getBackendOptions()->llvm_backend->llvm_optimization_level
-		        == global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
+				== global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
 			"This test requires LLVM optimization level O2"
 		);
 
@@ -606,7 +605,7 @@ entry:
 		std::string ir = llvm_module.dumpLLVMToString();
 
 		bool has_i64_to_f64
-		    = std::regex_search(ir, std::regex{ R"(sitofp\s+i64\s+%[^\s]+\s+to\s+double)" });
+			= std::regex_search(ir, std::regex{ R"(sitofp\s+i64\s+%[^\s]+\s+to\s+double)" });
 		assertTrue(has_i64_to_f64, "Expected sitofp i64->f64 in IR");
 
 		bool has_f64_to_i32_sat = std::regex_search(
@@ -615,22 +614,22 @@ entry:
 		assertTrue(has_f64_to_i32_sat, "Expected call to llvm.fptosi.sat.i32.f64 in IR");
 
 		bool has_i64_to_i32
-		    = std::regex_search(ir, std::regex{ R"(trunc\s+i64\s+%\S+\s+to\s+i32)" });
+			= std::regex_search(ir, std::regex{ R"(trunc\s+i64\s+%\S+\s+to\s+i32)" });
 		assertTrue(has_i64_to_i32, "Expected trunc i64->i32 in IR");
 
 		bool has_i32_to_i64
-		    = std::regex_search(ir, std::regex{ R"((sext|zext)\s+i32\s+%\S+\s+to\s+i64)" });
+			= std::regex_search(ir, std::regex{ R"((sext|zext)\s+i32\s+%\S+\s+to\s+i64)" });
 		assertTrue(has_i32_to_i64, "Expected sext/zext i32-> i64 in IR");
 
 		bool has_i1_to_i32
-		    = std::regex_search(ir, std::regex{ R"((sext|zext)\s+i1\s+%\S+\s+to\s+i32)" });
+			= std::regex_search(ir, std::regex{ R"((sext|zext)\s+i1\s+%\S+\s+to\s+i32)" });
 		assertTrue(has_i1_to_i32, "Expected sext/zext i1-> i32 in IR");
 
 		bool has_i32_to_i1 = std::regex_search(ir, std::regex{ R"(icmp\sne\si64)" });
 		assertTrue(has_i32_to_i1, "Expected icmp ne i64 in IR");
 
 		bool has_i16_to_i64
-		    = std::regex_search(ir, std::regex{ R"((sext|zext)\s+i16\s+%\S+\s+to\s+i64)" });
+			= std::regex_search(ir, std::regex{ R"((sext|zext)\s+i16\s+%\S+\s+to\s+i64)" });
 		assertTrue(has_i16_to_i64, "Expected sext/zext i16-> i64 in IR");
 	}
 
@@ -732,7 +731,7 @@ entry:
 		// `()` carries no information, but the function does return.
 		assertTrue(
 			not has_attributes("returnsUnit")
-		        or function_attributes("returnsUnit").find("noreturn") == std::string::npos,
+				or function_attributes("returnsUnit").find("noreturn") == std::string::npos,
 			"'returnsUnit' (returning ()) must not be noreturn"
 		);
 	}

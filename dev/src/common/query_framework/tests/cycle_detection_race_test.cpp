@@ -91,7 +91,8 @@ struct IMPLEMENT_QUERY(CycleInitiator, query::QResult<u64>) {
 struct IMPLEMENT_QUERY(Cycle1, query::QResult<u64>) {
 	static auto provide(Context& ctx, QKey key) -> PResult {
 		[[maybe_unused]]
-		auto result = ctx.query<Cycle2>(key);
+		auto result
+			= ctx.query<Cycle2>(key);
 		CORE_PANIC("Cycle was not detected");
 	}
 
@@ -101,7 +102,8 @@ struct IMPLEMENT_QUERY(Cycle1, query::QResult<u64>) {
 struct IMPLEMENT_QUERY(Cycle2, query::QResult<u64>) {
 	static auto provide(Context& ctx, QKey key) -> PResult {
 		[[maybe_unused]]
-		auto result = ctx.query<Cycle3>(key);
+		auto result
+			= ctx.query<Cycle3>(key);
 		CORE_PANIC("Cycle was not detected");
 	}
 
@@ -111,7 +113,8 @@ struct IMPLEMENT_QUERY(Cycle2, query::QResult<u64>) {
 struct IMPLEMENT_QUERY(Cycle3, query::QResult<u64>) {
 	static auto provide(Context& ctx, QKey key) -> PResult {
 		[[maybe_unused]]
-		auto result = ctx.query<Cycle1>(key);
+		auto result
+			= ctx.query<Cycle1>(key);
 		CORE_PANIC("Cycle was not detected");
 	}
 
@@ -201,28 +204,26 @@ private:
 			assertTrue(
 				1 <= cycle_error_count and cycle_error_count <= WORKER_COUNT,
 				"Expected from 1 to WORKER_COUNT error logs, but got "
-			        + std::to_string(cycle_error_count)
+					+ std::to_string(cycle_error_count)
 			);
 
 			cycle_errors_count[cycle_error_count]++;
 		}
 
 		// Print the distribution of detected cycle errors
-		message(
-			base::strConcat(
-				"Cycle error count distribution over ",
-				std::to_string(REPEAT_COUNT),
-				" runs:\n",
-				[&]() -> std::string {
-					std::string result;
-					for (const auto& [reported_diagnostic_count, hits]: cycle_errors_count) {
-						result += std::to_string(reported_diagnostic_count)
-				                + " error: " + std::to_string(hits) + " hits\n";
-					}
-					return result;
-				}()
-			)
-		);
+		message(base::strConcat(
+			"Cycle error count distribution over ",
+			std::to_string(REPEAT_COUNT),
+			" runs:\n",
+			[&]() -> std::string {
+				std::string result;
+				for (const auto& [reported_diagnostic_count, hits]: cycle_errors_count) {
+					result += std::to_string(reported_diagnostic_count)
+				            + " error: " + std::to_string(hits) + " hits\n";
+				}
+				return result;
+			}()
+		));
 	}
 };
 

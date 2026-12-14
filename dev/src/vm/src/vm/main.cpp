@@ -42,26 +42,20 @@ const std::array<version::ExtraField, 2> EXTRA_VERSION_FIELDS{
 namespace {
 	clah::Clah getVmClah() {
 		return clah::Clah("VM", "The Duckling Virtual Machine.")
-		    .add(
-				clah::ParamBuilder::ofFlag()
-					.addShortName('v')
-					.addLongName("version")
-					.addShortDesc("Print version and exit")
-					.build()
-			)
-		    .add(
-				clah::ParamBuilder::ofFlag()
-					.addLongName("version-verbose")
-					.addShortDesc("Print version together with build information and exit")
-					.build()
-			)
+		    .add(clah::ParamBuilder::ofFlag()
+		             .addShortName('v')
+		             .addLongName("version")
+		             .addShortDesc("Print version and exit")
+		             .build())
+		    .add(clah::ParamBuilder::ofFlag()
+		             .addLongName("version-verbose")
+		             .addShortDesc("Print version together with build information and exit")
+		             .build())
 #ifdef BUILD_TYPE_DEV_DEBUG
-		    .add(
-				clah::ParamBuilder::ofFlag()
-					.addLongName("debug-logs")
-					.addShortDesc("Enables DVM debug logs.")
-					.build()
-			)
+		    .add(clah::ParamBuilder::ofFlag()
+		             .addLongName("debug-logs")
+		             .addShortDesc("Enables DVM debug logs.")
+		             .build())
 #endif
 		    .setPreHandler([](const clah::ParsingResult& options) {
 				if (options.isFlag("version-verbose")) {
@@ -82,32 +76,30 @@ namespace {
 				}
 #endif
 			})
-		    .addSubcommand(
-				clah::Clah("server", "Launch DVM as a http server.")
-					.add(
-						clah::ParamBuilder::ofValue(clah::IntParser::make())
-							.addShortName('p')
-							.addLongName("port")
-							.addShortDesc("Port to listen on.")
-							.required()
-							.build()
-					)
-					.setHandler([](const clah::ParsingResult& options) -> int {
-						vm::Supervisor::get();
-						auto port = options.getValue<i64>("port").value();
-						server(i32(port));
-						return 0;
-					})
-			)
+		    .addSubcommand(clah::Clah("server", "Launch DVM as a http server.")
+		                       .add(clah::ParamBuilder::ofValue(clah::IntParser::make())
+		                                .addShortName('p')
+		                                .addLongName("port")
+		                                .addShortDesc("Port to listen on.")
+		                                .required()
+		                                .build())
+		                       .setHandler([](const clah::ParsingResult& options) -> int {
+								   vm::Supervisor::get();
+								   auto port = options.getValue<i64>("port").value();
+								   server(i32(port));
+								   return 0;
+							   }))
 		    .addSubcommand(
 				clah::Clah("run", "Starts VM in CLI mode")
-					.setDefaultValueParser(clah::FileParser::make("dbc file", std::regex(".*\\.dbc")))
+					.setDefaultValueParser(clah::FileParser::make("dbc file", std::regex(".*\\.dbc"))
+		            )
 					.addCustomVerification(
 						[](const clah::ParsingResult& parsed) -> clah::VerificationResult {
 							if (parsed.getExtraParameterCount() == 0) {
 								if (!parsed.isFlag("debug"))
 									return std::unexpected<std::string>("Need at least one file");
-							} else if (parsed.getExtraParameterCount() != 1 && parsed.isFlag("debug"))
+							} else if (parsed.getExtraParameterCount() != 1
+			                           && parsed.isFlag("debug"))
 								// @TODO: #3020 Add support for multi-file debugging
 								return std::unexpected<std::string>(
 									"Debugger currently supports only one file"
@@ -130,59 +122,46 @@ namespace {
 							return {};
 						}
 					)
-					.add(
-						clah::ParamBuilder::ofFlag()
-							.addLongName("fast-mode")
-							.addShortDesc(
-								"Fast mode for the VM, which does not perform certain "
-								"runtime checks."
-							)
-							.build()
-					)
+					.add(clah::ParamBuilder::ofFlag()
+		                     .addLongName("fast-mode")
+		                     .addShortDesc("Fast mode for the VM, which does not perform certain "
+		                                   "runtime checks.")
+		                     .build())
 #ifndef ENABLE_JIT
 					// JIT and debugger are conflicting due to common in-place modification of the
-					// executed bytecode (JIT entrypoint patching vs breakpoints), see #3585.
-					.add(
-						clah::ParamBuilder::ofFlag()
-							.addShortName('d')
-							.addLongName("debug")
-							.addShortDesc("Start the VM CLI debugger")
-							.build()
-					)
+		            // executed bytecode (JIT entrypoint patching vs breakpoints), see #3585.
+					.add(clah::ParamBuilder::ofFlag()
+		                     .addShortName('d')
+		                     .addLongName("debug")
+		                     .addShortDesc("Start the VM CLI debugger")
+		                     .build())
 #else
-					.add(
-						clah::ParamBuilder::ofValue(
-							clah::CategoryParser::make(
-								"on|off", std::vector<std::string>{ "on", "off" }
-							)
-						)
-							.addLongName("jit")
-							.addShortDesc("Enable or disable the JIT at runtime (default: on).")
-							.build()
-					)
+					.add(clah::ParamBuilder::ofValue(clah::CategoryParser::make(
+														 "on|off",
+														 std::vector<std::string>{ "on", "off" }
+													 ))
+		                     .addLongName("jit")
+		                     .addShortDesc("Enable or disable the JIT at runtime (default: on).")
+		                     .build())
 #endif  // ENABLE_JIT
-					.add(
-						clah::ParamBuilder::ofValue(
-							clah::StringListParser::make("args", clah::StringParser::make())
-						)
-							.addShortDesc(
-								R"(Program arguments. To pass arguments such as "hello -n 5", enter them as a comma-separated list: "hello,-n,5".)"
-							)
-							.addShortName('c')
-							.addLongName("args")
-							.build()
+					.add(clah::ParamBuilder::ofValue(
+							 clah::StringListParser::make("args", clah::StringParser::make())
 					)
-					.add(
-						clah::ParamBuilder::ofValue(
-							clah::StringListParser::make("libs", clah::StringParser::make())
-						)
-							.addShortDesc(
-								R"(Shared libraries for `ffi function` symbol resolution, as a comma-separated list. A bare name (e.g. "libm.so.6") is searched in the system library paths, a path is loaded as given.)"
-							)
-							.addShortName('l')
-							.addLongName("ffi-lib")
-							.build()
+		                     .addShortDesc(
+								 R"(Program arguments. To pass arguments such as "hello -n 5", enter them as a comma-separated list: "hello,-n,5".)"
+							 )
+		                     .addShortName('c')
+		                     .addLongName("args")
+		                     .build())
+					.add(clah::ParamBuilder::ofValue(
+							 clah::StringListParser::make("libs", clah::StringParser::make())
 					)
+		                     .addShortDesc(
+								 R"(Shared libraries for `ffi function` symbol resolution, as a comma-separated list. A bare name (e.g. "libm.so.6") is searched in the system library paths, a path is loaded as given.)"
+							 )
+		                     .addShortName('l')
+		                     .addLongName("ffi-lib")
+		                     .build())
 					.setHandler([](const clah::ParsingResult& options) -> int {
 						vm::Supervisor::get();
 
@@ -192,24 +171,24 @@ namespace {
 							source_files.push_back(*options.getExtra<fs::File>(i));
 
 						std::vector<std::string> args
-			                = options.getValue<std::vector<std::string>>("args").copyValueOr({});
+							= options.getValue<std::vector<std::string>>("args").copyValueOr({});
 
 						std::vector<std::string> ffi_libs
-			                = options.getValue<std::vector<std::string>>("ffi-lib").copyValueOr({});
+							= options.getValue<std::vector<std::string>>("ffi-lib").copyValueOr({});
 
 						vm::api::ProcessConfig process_options{};
 						if (options.isFlag("fast-mode"))
 							process_options.mode = vm::api::ProcessMode::Fast;
 #ifdef ENABLE_JIT
 						process_options.enable_jit
-			                = options.getValue<std::string>("jit").copyValueOr("on") == "on";
+							= options.getValue<std::string>("jit").copyValueOr("on") == "on";
 #endif
 
 						if (options.isFlag("debug")) {
 							auto debugger = vm::debugger::cli::CLIDebugger();
 
 							auto result = source_files.size() ? debugger.load(source_files[0])
-							                                  : debugger.loadDefault();
+				                                              : debugger.loadDefault();
 							if (!result) {
 								std::string error_string;
 								variant_match(result.error()) {
@@ -219,15 +198,13 @@ namespace {
 									variant_case(std::string, error) { error_string = error; }
 								}
 
-								printer::StreamPrinter::print(
-									{
-										{ "[ERROR] ", printer::Color::Red },
-										{ "Loading file failed with message:\n",
-										  printer::Color::Default },
-										{ error_string, printer::Color::Default },
-										{ "\nAborting\n", printer::Color::Default },
-									}
-								);
+								printer::StreamPrinter::print({
+									{ "[ERROR] ", printer::Color::Red },
+									{ "Loading file failed with message:\n",
+					                  printer::Color::Default },
+									{ error_string, printer::Color::Default },
+									{ "\nAborting\n", printer::Color::Default },
+								});
 
 								return 1;
 							}
@@ -240,14 +217,12 @@ namespace {
 					})
 			)
 #ifndef ENABLE_JIT
-		    .addSubcommand(
-				clah::Clah("debug_adapter", "Start the VM debug adapter.")
-					.setHandler([](const clah::ParsingResult&) -> int {
-						vm::Supervisor::get();
-						vm::debugger::debug_adapter::DebugAdapter::get().run();
-						return 0;
-					})
-			)
+		    .addSubcommand(clah::Clah("debug_adapter", "Start the VM debug adapter.")
+		                       .setHandler([](const clah::ParsingResult&) -> int {
+								   vm::Supervisor::get();
+								   vm::debugger::debug_adapter::DebugAdapter::get().run();
+								   return 0;
+							   }))
 #endif  // ENABLE_JIT
 			;
 	}
@@ -265,33 +240,27 @@ int main(int argc, const char** argv) {
 	try {
 		return clah.execute(base::safeIntConv<usize>(argc), argv);
 	} catch (const base::Exception& e) {
-		printer::StreamPrinter::print(
-			{
-				{ "[ERROR] ", printer::Color::Red },
-				{ "DVM Exception was caught with message:\n", printer::Color::Default },
-				{ e.what(), printer::Color::Default },
-				{ "\nAborting\n", printer::Color::Default },
-			}
-		);
+		printer::StreamPrinter::print({
+			{ "[ERROR] ", printer::Color::Red },
+			{ "DVM Exception was caught with message:\n", printer::Color::Default },
+			{ e.what(), printer::Color::Default },
+			{ "\nAborting\n", printer::Color::Default },
+		});
 		return 1;
 	} catch (const std::exception& e) {
-		printer::StreamPrinter::print(
-			{
-				{ "[ERROR] ", printer::Color::Red },
-				{ "Unexpected Exception was caught with message:\n", printer::Color::Default },
-				{ e.what(), printer::Color::Default },
-				{ "\nAborting\n", printer::Color::Default },
-			}
-		);
+		printer::StreamPrinter::print({
+			{ "[ERROR] ", printer::Color::Red },
+			{ "Unexpected Exception was caught with message:\n", printer::Color::Default },
+			{ e.what(), printer::Color::Default },
+			{ "\nAborting\n", printer::Color::Default },
+		});
 		return 1;
 	} catch (...) {
-		printer::StreamPrinter::print(
-			{
-				{ "[ERROR] ", printer::Color::Red },
-				{ "Unexpected Exception not inheriting from std::exception was caught.\n",
-				  printer::Color::Default },
-			}
-		);
+		printer::StreamPrinter::print({
+			{ "[ERROR] ", printer::Color::Red },
+			{ "Unexpected Exception not inheriting from std::exception was caught.\n",
+		      printer::Color::Default },
+		});
 		return 1;
 	}
 }

@@ -476,7 +476,7 @@ struct IMPLEMENT_QUERY(StableHashTest, u64) {
 
 	static auto provide(Context&, QKey) -> PResult { return 0; }
 
-	static inline concurrent::ConHashMap<KHash, query::CacheEntry<PResult>> cache;
+	static inline concurrent ::ConHashMap<KHash, query ::CacheEntry<PResult>> cache;
 
 	static auto load(KHash key_hash) -> LoadResult {
 		last_hash = key_hash;
@@ -486,7 +486,7 @@ struct IMPLEMENT_QUERY(StableHashTest, u64) {
 		return {};
 	}
 
-	static auto store(KHash key_hash, PResult res, query::ACD acd) -> QResult {
+	static auto store(KHash key_hash, PResult res, query ::ACD acd) -> QResult {
 		cache.put(key_hash, { .data = res, .acd = acd });
 		return cache.at(key_hash)->data;
 	}
@@ -782,7 +782,7 @@ private:
 		ASSERT_EQUAL(deps2.size(), 11);
 		{
 			auto deps2_filtered
-			    = graph.getNodeDepsFiltered<CallEmptyQueryNTimes>({ 10 }, EmptyQuery::getID());
+				= graph.getNodeDepsFiltered<CallEmptyQueryNTimes>({ 10 }, EmptyQuery::getID());
 			ASSERT_EQUAL(deps2_filtered.size(), 10);
 		}
 		{
@@ -793,7 +793,7 @@ private:
 		}
 		{
 			auto deps2_filtered
-			    = graph.getNodeDepsFiltered<CallEmptyQueryNTimes>({ 10 }, Fibonacci::getID());
+				= graph.getNodeDepsFiltered<CallEmptyQueryNTimes>({ 10 }, Fibonacci::getID());
 			ASSERT_EQUAL(deps2_filtered.size(), 0);
 		}
 #endif
@@ -887,7 +887,7 @@ private:
 		});
 
 		auto res
-		    = withContextCompute([&](query::Context& ctx) { return ctx.query<Fibonacci>({ 10 }); });
+			= withContextCompute([&](query::Context& ctx) { return ctx.query<Fibonacci>({ 10 }); });
 		ASSERT_TRUE(base::anyCast<u64>(res) == 55);
 	}
 
@@ -996,15 +996,12 @@ private:
 		const NodeID a{ Fibonacci::getID(), KeyHash{ 1 } };
 		const NodeID b{ Fibonacci::getID(), KeyHash{ 2 } };
 
-		ASSERT_TRUE(
-			QueryGraph::fromReducedGraphData(
-				RGD{ .nodes = { a, b }, .adjacency = { { 1 }, {} } }
-			).has_value()
-		);
+		ASSERT_TRUE(QueryGraph::fromReducedGraphData(
+						RGD{ .nodes = { a, b }, .adjacency = { { 1 }, {} } }
+		).has_value());
 
 		// one adjacency list too few
-		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(
-						 RGD{ .nodes = { a, b }, .adjacency = { {} } }
+		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(RGD{ .nodes = { a, b }, .adjacency = { {} } }
 		).has_value());
 		// an index past the nodes
 		ASSERT_TRUE(!QueryGraph::fromReducedGraphData(
@@ -1091,13 +1088,13 @@ private:
 
 	void stableHashTest() {
 		KeyStable key{ .unstable = 0x12'34u,
-		               .stable   = query::QueryStableHash{ 0x11'11u, 0x22'22u } };
+			           .stable   = query::QueryStableHash{ 0x11'11u, 0x22'22u } };
 
 		query::entryPoint<StableHashTest>(key);
 
 		query::perfectHashKey<true>(key);
 		std::cout << ImplementationOf_StableHashTest::QueryType::QUERY_DATA.usesStableHashing()
-		          << "\n";
+				  << "\n";
 		std::cout << "Last hash: " << ImplementationOf_StableHashTest::last_hash << "\n";
 		std::cout << "Expected : " << key.stable << "\n";
 		std::cout << "Unexpected: " << key.unstable << "\n";
