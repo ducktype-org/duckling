@@ -3230,7 +3230,7 @@ private:
 				)
 			))
 		);
-		std::ignore        = dummy;  // @todo: #761 replace `dummy` with `_`
+		std::ignore        = dummy;  // @todo: #4379 replace `dummy` with `_`
 		const auto id_nprt = test_utils::getChain("foo", root_scope_nprt).back();
 
 		query::utils::withContextDo([&](query::Context& ctx) {
