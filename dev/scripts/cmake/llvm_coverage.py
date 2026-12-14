@@ -5,19 +5,32 @@
 # Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 # of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-"""Turns clang source-based coverage profiles into an lcov tracefile."""
+"""Turns clang source-based coverage profiles into an lcov tracefile.
+
+Coverage is read from object files, one llvm-cov call per CMake target, and the line counts of
+all calls are merged by taking the maximum.
+
+A single llvm-cov call keeps only the first record it loads for each function of a file. Some
+sources are compiled into several targets with different definitions (the VM's switch-case and
+tail-call variants), so one function name has a different body in each. Within one target every
+object is compiled with the same definitions, so no call sees two bodies of one function, and
+the maximum does not depend on the order of the calls.
+
+Reading objects instead of linked binaries also reports code that no binary links in.
+"""
 
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
 import time
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-# ELF and 64-bit Mach-O.
-BINARY_MAGICS = (b"\x7fELF", b"\xcf\xfa\xed\xfe")
-COVERAGE_SECTION = b"__llvm_covfun"
+LineCounts = dict[str, dict[int, int]]
 
 
 def parse_args() -> argparse.Namespace:
@@ -25,29 +38,29 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--llvm-profdata", required=True)
     parser.add_argument("--llvm-cov", required=True)
     parser.add_argument("--profile-dir", required=True, type=Path)
-    parser.add_argument("--build-dir", required=True, type=Path)
+    parser.add_argument("--compile-commands", required=True, type=Path)
     parser.add_argument("--exclude", nargs="*", default=[])
+    parser.add_argument("--jobs", type=int, default=os.cpu_count())
     parser.add_argument("-o", "--output", required=True, type=Path)
     return parser.parse_args()
 
 
-def instrumented_binaries(build_dir: Path) -> list[Path]:
-    """Linked executables and shared libraries that carry a coverage mapping."""
-    found = []
-    for root, dirs, files in os.walk(build_dir):
-        dirs[:] = [d for d in dirs if d != "CMakeFiles"]
-        for name in files:
-            path = Path(root) / name
-            if path.suffix in (".o", ".a") or path.is_symlink():
-                continue
-            if not (os.access(path, os.X_OK) or ".so" in path.suffixes or path.suffix == ".dylib"):
-                continue
-            with open(path, "rb") as file:
-                if file.read(4) not in BINARY_MAGICS:
-                    continue
-                if COVERAGE_SECTION in file.read():
-                    found.append(path)
-    return sorted(found)
+def objects_by_target(compile_commands: Path) -> tuple[list[list[str]], int]:
+    """Instrumented objects grouped by CMake target, largest group first, and the number of
+    instrumented sources whose object is not built."""
+    targets: dict[str, list[str]] = defaultdict(list)
+    not_built = 0
+    for entry in json.loads(compile_commands.read_text()):
+        if "-fcoverage-mapping" not in entry["command"]:
+            continue
+        obj = Path(entry["directory"], entry["output"])
+        if not obj.exists():
+            not_built += 1
+            continue
+        # Objects of a target live under CMakeFiles/<target>.dir/.
+        target = next((part for part in obj.parts if part.endswith(".dir")), str(obj.parent))
+        targets[target].append(str(obj))
+    return sorted(targets.values(), key=len, reverse=True), not_built
 
 
 def ere_escape(text: str) -> str:
@@ -55,37 +68,45 @@ def ere_escape(text: str) -> str:
     return re.sub(r"([.^$|()\[\]*+?{}\\])", r"\\\1", text)
 
 
-def drop_lines_past_eof(tracefile: str) -> str:
-    """llvm-cov maps X-macro .def.hpp files one line past their end, which genhtml rejects."""
-    out = []
-    line_count = None
-    found = hit = branches_found = branches_hit = 0
-    for record in tracefile.splitlines():
+def export_lines(llvm_cov: str, profdata: Path, ignored: str, objects: list[str]) -> LineCounts:
+    command = [
+        llvm_cov,
+        "export",
+        "-format=lcov",
+        "-skip-functions",
+        # Profiles name the binaries they come from; with objects as input, llvm-cov would
+        # otherwise look each one up on the servers in DEBUGINFOD_URLS.
+        "-debuginfod=false",
+        f"-instr-profile={profdata}",
+        f"-ignore-filename-regex={ignored}",
+        objects[0],
+    ]
+    for obj in objects[1:]:
+        command += ["-object", obj]
+    exported = subprocess.run(command, capture_output=True, text=True)
+    if exported.returncode != 0:
+        raise RuntimeError(f"llvm-cov export failed for {objects[0]}:\n{exported.stderr}")
+
+    lines: LineCounts = defaultdict(dict)
+    for record in exported.stdout.splitlines():
         if record.startswith("SF:"):
-            with open(record[3:], "rb") as source:
+            counts = lines[record[3:]]
+        elif record.startswith("DA:"):
+            number, count = map(int, record[3:].split(",")[:2])
+            counts[number] = max(counts.get(number, 0), count)
+    return lines
+
+
+def write_tracefile(lines: LineCounts, output: Path) -> None:
+    with output.open("w") as tracefile:
+        for path in sorted(lines):
+            # llvm-cov maps X-macro .def.hpp files one line past their end, which genhtml rejects.
+            with open(path, "rb") as source:
                 line_count = len(source.read().splitlines())
-            found = hit = branches_found = branches_hit = 0
-        elif record.startswith(("DA:", "BRDA:")):
-            number = int(record.split(":", 1)[1].split(",", 1)[0])
-            if number > line_count:
-                continue
-            if record.startswith("DA:"):
-                found += 1
-                hit += int(record.split(",")[1]) > 0
-            else:
-                taken = record.split(",")[3]
-                branches_found += 1
-                branches_hit += taken not in ("-", "0")
-        elif record.startswith("LF:"):
-            record = f"LF:{found}"
-        elif record.startswith("LH:"):
-            record = f"LH:{hit}"
-        elif record.startswith("BRF:"):
-            record = f"BRF:{branches_found}"
-        elif record.startswith("BRH:"):
-            record = f"BRH:{branches_hit}"
-        out.append(record)
-    return "\n".join(out) + "\n"
+            counts = sorted((n, c) for n, c in lines[path].items() if n <= line_count)
+            tracefile.write(f"SF:{path}\n")
+            tracefile.writelines(f"DA:{number},{count}\n" for number, count in counts)
+            tracefile.write(f"LF:{len(counts)}\nLH:{sum(c > 0 for _, c in counts)}\nend_of_record\n")
 
 
 def main() -> int:
@@ -96,42 +117,44 @@ def main() -> int:
         print(f"No profiles in {args.profile_dir}; run the tests first.", file=sys.stderr)
         return 1
 
-    started = time.monotonic()
-    binaries = instrumented_binaries(args.build_dir)
-    print(f"Found {len(binaries)} instrumented binaries in {time.monotonic() - started:.1f}s")
-    if not binaries:
-        print(f"No instrumented binaries under {args.build_dir}.", file=sys.stderr)
+    targets, not_built = objects_by_target(args.compile_commands)
+    if not targets:
+        print(f"No instrumented objects in {args.compile_commands}.", file=sys.stderr)
         return 1
 
-    profdata = args.build_dir / "coverage.profdata"
+    profdata = args.output.with_suffix(".profdata")
     started = time.monotonic()
     subprocess.run(
-        [args.llvm_profdata, "merge", "-sparse", "-o", str(profdata), *map(str, profiles)],
+        [
+            args.llvm_profdata,
+            "merge",
+            "-sparse",
+            f"--num-threads={args.jobs}",
+            "-o",
+            str(profdata),
+            *map(str, profiles),
+        ],
         check=True,
     )
     print(f"Merged {len(profiles)} profiles in {time.monotonic() - started:.1f}s")
 
-    ignored = [r"^/usr/", r"^/opt/", *(ere_escape(p) for p in args.exclude)]
-    objects = [str(binaries[0])]
-    for binary in binaries[1:]:
-        objects += ["-object", str(binary)]
-
+    ignored = "|".join([r"^/usr/", r"^/opt/", *(ere_escape(p) for p in args.exclude)])
     started = time.monotonic()
-    exported = subprocess.run(
-        [
-            args.llvm_cov,
-            "export",
-            "-format=lcov",
-            f"-instr-profile={profdata}",
-            f"-ignore-filename-regex={'|'.join(ignored)}",
-            *objects,
-        ],
-        stdout=subprocess.PIPE,
-        text=True,
-        check=True,
-    ).stdout
-    print(f"Exported coverage in {time.monotonic() - started:.1f}s")
-    args.output.write_text(drop_lines_past_eof(exported))
+    merged: LineCounts = defaultdict(dict)
+    with ThreadPoolExecutor(args.jobs) as pool:
+        exports = [pool.submit(export_lines, args.llvm_cov, profdata, ignored, t) for t in targets]
+        for export in exports:
+            for path, counts in export.result().items():
+                merged_counts = merged[path]
+                for number, count in counts.items():
+                    merged_counts[number] = max(merged_counts.get(number, 0), count)
+    objects = sum(map(len, targets))
+    print(
+        f"Exported {objects} objects of {len(targets)} targets in {time.monotonic() - started:.1f}s"
+        f" ({not_built} instrumented sources not built)"
+    )
+
+    write_tracefile(merged, args.output)
     return 0
 
 
