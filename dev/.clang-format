@@ -60,7 +60,6 @@ BreakAfterOpenBracketBracedList: true
 BreakAfterOpenBracketFunction: true
 BreakAfterOpenBracketIf: true
 BreakAfterReturnType: Automatic
-BreakArrays:     true
 BreakBeforeBinaryOperators: All
 BreakBeforeCloseBracketBracedList: true
 BreakBeforeCloseBracketFunction: true
@@ -274,19 +273,6 @@ WhitespaceSensitiveMacros:
   - MAKE_FLAG_TYPE
   - MAKE_STRINGIFYABLE_ENUM
   - MAKE_VISITOR
-  
-
-# Other languages
-BreakAfterJavaFieldAnnotations: false
-JavaScriptQuotes: Single
-JavaScriptWrapImports: true
-InsertTrailingCommas:   'Wrapped'  # it's only available for JavaScript -,-
-ObjCBinPackProtocolList: Auto
-ObjCBlockIndentWidth: 2
-ObjCBreakBeforeNestedBlockParam: true
-ObjCSpaceAfterProperty: false
-ObjCSpaceBeforeProtocolList: true
-SortJavaStaticImport: Before
 
 
 ...
