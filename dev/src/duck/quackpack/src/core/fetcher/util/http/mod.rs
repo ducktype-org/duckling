@@ -6,10 +6,11 @@
 
 use curl::easy::{self, Easy2};
 use http::header;
+use thiserror::Error;
 use tracing::{debug, trace, warn};
 
 use self::handlers::Collector;
-use crate::{DuckContext, QuackResult, qp_bail, try_curl};
+use crate::{DuckContext, try_curl};
 
 pub mod defaults;
 pub mod handlers;
@@ -19,6 +20,23 @@ pub type Request = http::Request<Vec<u8>>;
 pub type Response = http::Response<Vec<u8>>;
 
 const HTTP_DELIMITER: &str = "\r\n";
+
+#[derive(Debug, Error)]
+#[error("HTTP status {description} ({code}) for url `{path}`")]
+pub struct HttpStatusCodeError {
+    description: &'static str,
+    code: u16,
+    path: http::Uri,
+}
+
+#[derive(Debug, Error, Clone, PartialEq)]
+pub enum HttpError {
+    #[error("the curl easy interface failed")]
+    Easy(#[from] curl::Error),
+
+    #[error("the curl multi interface failed")]
+    Multi(#[from] curl::MultiError),
+}
 
 /// Configure an [`Easy2`] handler.
 pub fn configure_easy2<H>(
@@ -198,7 +216,10 @@ fn set_http_version_on_curl<H>(
 }
 
 /// Helper for checking HTTP status codes.
-pub fn check_http_status_code(response: &Response, path: &http::Uri) -> QuackResult<()> {
+pub fn check_http_status_code(
+    response: &Response,
+    path: &http::Uri,
+) -> Result<(), HttpStatusCodeError> {
     let code = response.status().as_u16();
     debug!("got an HTTP response with status code {code}");
     let description = match code {
@@ -209,7 +230,11 @@ pub fn check_http_status_code(response: &Response, path: &http::Uri) -> QuackRes
         500..600 => "server error",
         _ => "unknown error",
     };
-    qp_bail!("HTTP status {description} ({code}) for url `{path}`")
+    Err(HttpStatusCodeError {
+        description,
+        code,
+        path: path.clone(),
+    })
 }
 
 /// Try to parse an HTTP header-value pair.

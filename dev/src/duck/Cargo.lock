@@ -504,6 +504,7 @@ dependencies = [
  "serde_yaml_ng",
  "sha2 0.11.3",
  "tempfile",
+ "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
  "url",

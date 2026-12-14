@@ -274,11 +274,11 @@ fn parse_git_url(
 ) -> QuackResult<Url> {
     let git_url = manifest_git_url.to_url();
     let mut err = match git_url {
-        parsed @ Ok(_) => {
+        Ok(url) => {
             maybe_create_warning_if_url_points_to_a_file(manifest_git_url, warnings, scope);
-            return parsed;
+            return Ok(url);
         }
-        Err(err) => err,
+        Err(err) => QuackError::from(err),
     };
     // We are building error messages from the bottom to the top.
     // If an original URL points to a file, mention it to the user. Also, ignore any errors.

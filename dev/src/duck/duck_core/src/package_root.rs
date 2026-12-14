@@ -8,16 +8,17 @@
 //!
 //! Ecosystem tools (e.g. a formatter) only need to know where a package lives. Reading the
 //! manifest is QuackPack's job.
-use std::fmt::Display;
 use std::path::{Path, PathBuf};
 
+use thiserror::Error;
 use tracing::{debug, trace};
 
 /// File name of a package manifest. The directory holding it is the root of the package.
 pub const MANIFEST_NAME: &str = "quackconfig.yaml";
 
-#[derive(Debug)]
+#[derive(Debug, Error)]
 /// Error signifying that no package was found.
+#[error("no manifest has been found from the `{}` to the `{}`", start_path.display(), end_path.display())]
 pub struct PackageNotFound {
     start_path: PathBuf,
     end_path: PathBuf,
@@ -30,19 +31,6 @@ impl PackageNotFound {
             start_path: start.to_path_buf(),
             end_path: end.to_path_buf(),
         }
-    }
-}
-
-impl std::error::Error for PackageNotFound {}
-
-impl Display for PackageNotFound {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "no manifest has been found from the `{}` to the `{}`",
-            self.start_path.display(),
-            self.end_path.display()
-        )
     }
 }
 
