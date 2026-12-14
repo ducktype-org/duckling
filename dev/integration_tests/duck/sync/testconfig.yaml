@@ -1,7 +1,6 @@
 PreNode: ""
 
 SubDirs:
-  - after-venv-delete
   - basic
   - basic-with-flags
   - can-reuse-solution-with-local-deps
@@ -19,5 +18,5 @@ SubDirs:
   - iis-explanation
   - legal-packages-names
   - same-dep-names-different-sources
-  - shrinking-freeze
+  - venv
   - warnings

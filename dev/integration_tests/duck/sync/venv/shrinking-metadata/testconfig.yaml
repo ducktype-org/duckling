@@ -9,7 +9,7 @@ PreCase: |+
 PostCase: python3 check.py && @{cleanup_tmp_env}
 
 Tests:
-  shrinking-freeze:
+  shrinking-metadata:
     Description: rewrites the venv metadata when dependencies are removed
     Cases:
       sync:

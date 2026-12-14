@@ -8,7 +8,7 @@ PreCase: |+
   @{duck-exe} -C other init foo
 
 Tests:
-  after-venv-delete:
+  reuse-after-delete:
     Description: can sync a package into a venv another location used before it was removed
     Cases:
       sync:

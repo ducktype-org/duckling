@@ -22,10 +22,13 @@ from utilities import *
 PROCESSES = 4
 
 
-def run_concurrently(commands: list[list[str]]) -> list[tuple[int, str]]:
+def run_concurrently(args_per_process: list[list[str]]) -> list[tuple[int, str]]:
+    """Starts `duck clean-storage --global-storage <args>` for every entry at once."""
     processes = [
-        subprocess.Popen(["duck", "-C", "foo", *command], stderr=subprocess.PIPE, text=True)
-        for command in commands
+        subprocess.Popen(
+            ["duck", "clean-storage", "--global-storage", *args], stderr=subprocess.PIPE, text=True
+        )
+        for args in args_per_process
     ]
     return [(process.wait(), process.stderr.read()) for process in processes]
 
@@ -39,7 +42,7 @@ mode = sys.argv[1]
 if mode == "same-venv-delete":
     # The first process removes the venv. The others either find nothing left to remove, or find
     # the venv locked while the first one is still removing it.
-    results = run_concurrently([["clean-storage", "--venv", "bar"]] * PROCESSES)
+    results = run_concurrently([["--venv", "bar"]] * PROCESSES)
     failures = [stderr for code, stderr in results if code != 0]
     if len(failures) >= PROCESSES:
         print(f"every process failed: {failures}")
@@ -49,13 +52,13 @@ if mode == "same-venv-delete":
     assert_eq(venvs(), ["foo", "old"])
 elif mode == "different-venvs-delete":
     # Removing two different venvs must not block either of them.
-    results = run_concurrently([["clean-storage", "--venv", "bar"], ["clean-storage", "--venv", "old"]])
+    results = run_concurrently([["--venv", "bar"], ["--venv", "old"]])
     for code, stderr in results:
         assert_eq(code, 0, stderr)
     assert_eq(venvs(), ["foo"])
 elif mode == "clean":
     # Cleaning waits for the other cleans, so exactly one process removes the old venv.
-    results = run_concurrently([["clean-storage"]] * PROCESSES)
+    results = run_concurrently([[]] * PROCESSES)
     removed = 0
     for code, stderr in results:
         assert_eq(code, 0, stderr)

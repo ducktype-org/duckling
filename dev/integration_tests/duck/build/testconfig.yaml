@@ -8,11 +8,11 @@ SubDirs:
   - basic-deps-and-conds
   - basic-deps-but-with-normalisation
   - basic-deps-with-libs
+  - conditional-deps
   - diamond
   - dvm-deps
   - errors
   - external-libs
-  - feature-graph
   - features
   - incremental
   - local-cycle

@@ -45,7 +45,7 @@ PreCase: |+
   YAML
 
 Tests:
-  tree:
+  chain:
     Description: enables the features of a dependency tree and drops the inactive dependencies
     Cases:
       no-features:

@@ -48,7 +48,7 @@ PreCase: |+
   YAML
 
 Tests:
-  cycling:
+  diamond-and-cycle:
     Description: enables the features of a dependency graph with a cycle and drops the inactive dependencies
     Cases:
       no-features:

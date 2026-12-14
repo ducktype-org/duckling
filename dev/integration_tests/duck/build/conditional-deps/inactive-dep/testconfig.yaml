@@ -26,7 +26,7 @@ PreCase: |+
   YAML
 
 Tests:
-  unreachable-deps:
+  inactive-dep:
     Description: drops the dependencies of an inactive dependency
     Cases:
       no-features:
