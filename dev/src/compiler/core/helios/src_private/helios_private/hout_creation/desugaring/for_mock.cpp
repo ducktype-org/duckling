@@ -216,16 +216,24 @@ namespace compiler::helios::desugaring::for_mock {
 				return {};
 			}
 
-			auto element_ref = s.call(
-				s.ident(at_sym.value()),
-				s.prepToPassSelf(std::move(input.collection_next_use)),
-				s.ident(input.index_sym)
+			// The calls carry the iterable's origin, so a panic inside them points at the loop.
+			auto element_ref = code::shorthands::withOrigin(
+				input.iterable_origin,
+				s.call(
+					s.ident(at_sym.value()),
+					s.prepToPassSelf(std::move(input.collection_next_use)),
+					s.ident(input.index_sym)
+				)
 			);
 			// The `ReusableExpr` owner goes to `__len`, `__index` doesn't read the list.
 			return MockLoopParts{
 				.index_start = s.defaultValue(getI64(ctx).getType()),
-				.length      = s.call(
-					s.ident(length_sym.value()), s.prepToPassSelf(std::move(input.iterable_reusable))
+				.length      = code::shorthands::withOrigin(
+					input.iterable_origin,
+					s.call(
+						s.ident(length_sym.value()),
+						s.prepToPassSelf(std::move(input.iterable_reusable))
+					)
 				),
 				.raw_element = s.copyValue(s.deref(std::move(element_ref))),
 			};
