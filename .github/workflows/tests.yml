@@ -28,7 +28,7 @@ env:
 
 jobs:
   # Determines the build matrix based on the event type.
-  # On regular PRs only Dev/gcc runs; on push, workflow_dispatch or approved reviews the full matrix runs.
+  # On regular PRs only DevOpt/clang-coverage runs; on push, workflow_dispatch or approved reviews the full matrix runs.
   setup:
     if: >-
       (github.event_name == 'push' && github.event.pull_request.draft == false) ||

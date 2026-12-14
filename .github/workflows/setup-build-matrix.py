@@ -45,25 +45,18 @@ MACOS_CLANG: dict[str, Any] = {
     "platform": "macos",
 }
 
-# The only job an unapproved PR runs, and the one whose coverage is compared against main.
-COVERAGE: dict[str, Any] = {
-    "build-type": "DevOpt",
-    "compiler": LINUX_CLANG_COVERAGE,
-    "coverage": True,
-}
-
 FULL_MATRIX: dict[str, list[Any]] = {
     "include": [
-        COVERAGE,
-        {"build-type": "DevOpt", "compiler": MACOS_CLANG},
+        {"build-type": "DevOpt", "compiler": LINUX_CLANG_COVERAGE, "coverage": True},
+        {"build-type": "Dev", "compiler": LINUX_GCC},
+        {"build-type": "Dev", "compiler": MACOS_CLANG},
         {"build-type": "DevOpt", "compiler": LINUX_GCC},
-        {"build-type": "DevOpt", "compiler": LINUX_CLANG},
     ],
 }
 
 PR_MATRIX: dict[str, list[Any]] = {
     "include": [
-        COVERAGE,
+        {"build-type": "DevOpt", "compiler": LINUX_CLANG_COVERAGE, "coverage": True},
     ],
 }
 

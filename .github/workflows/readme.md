@@ -109,8 +109,8 @@ matrix spelled out as an `include` list rather than a `build-type` x `compiler` 
 
 * **unapproved PR** -- `DevOpt / clang-coverage` only: the coverage job.
 * **`main`, `dev`, `workflow_dispatch`, an approved PR, or the `Run All Workflows` label** -- four
-  jobs: `DevOpt / clang-coverage` (the coverage job), `DevOpt / gcc`, `DevOpt / clang` (with the JIT)
-  and `DevOpt / clang-23-macos`. Those strings are also the status-check names the `main` ruleset
+  jobs: `DevOpt / clang-coverage` (the coverage job), `Dev / gcc`, `Dev / clang-23-macos` and
+  `DevOpt / gcc`. Those strings are also the status-check names the `main` ruleset
   requires -- the check name is the JOB name, so renaming a matrix entry means editing the
   ruleset
   Approval adds the label through `add-run-all-workflows-label.yml`, whose `labeled` event is what
