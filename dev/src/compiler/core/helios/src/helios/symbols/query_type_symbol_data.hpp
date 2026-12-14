@@ -55,41 +55,12 @@ namespace compiler::helios {
 	/**
 	 * @brief Query what a class definition declares by itself: its name, members, base class and
 	 * implemented interfaces. Panics if the given `SymID` is not a class.
-	 * @note It must not depend on the properties of any type (`QueryClassTypeProperties`), because
+	 * @note It must not depend on the properties of any type (`tsh::QueryTypeProperties`), because
 	 * those are computed from it, also for classes which contain themselves through a `box`.
 	 *
 	 * \query_thread_safe_if_cache
 	 */
 	DECLARE_QUERY(QueryClassDeclarationData, SymID, CRef<QueryClassDeclarationData_Result>, ({}))
-
-	/**
-	 * @brief Struct returned by the `QueryClassTypeProperties` query: what the language allows to
-	 * do with values of the class.
-	 */
-	struct ClassTypeProperties {
-		bool is_trivially_destructible;
-		bool is_default_constructible;
-		bool is_trivially_zero_initializable;
-		bool is_copyable;
-		bool is_trivially_copyable;
-		bool carries_information;
-
-		bool operator==(const ClassTypeProperties&) const = default;
-	};
-
-	using QueryClassTypeProperties_Result = query::QResult<ClassTypeProperties>;
-
-	/**
-	 * @brief Query the type properties of a class, such as whether it is copyable.
-	 * Panics if the given `SymID` is not a class.
-	 * Fails if the class contains itself without a `box` or a `ref` in between.
-	 * @note The properties are computed together for all the classes reachable from the class,
-	 * rather than by asking for the properties of its field types. A class can contain itself
-	 * through a `box` or a `ref`, and asking would then make the query depend on itself.
-	 *
-	 * \query_thread_safe_if_cache
-	 */
-	DECLARE_QUERY(QueryClassTypeProperties, SymID, CRef<QueryClassTypeProperties_Result>, ({}))
 
 	/**
 	 * @brief Struct returned by the `QueryTupleTypeData` query.

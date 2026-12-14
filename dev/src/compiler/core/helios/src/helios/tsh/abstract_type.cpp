@@ -11,7 +11,10 @@
 
 #include "abstract_type.hpp"
 
+#include <helios/tsh/queries/type_properties.hpp>
 #include <helios_private/tsh/abstract_type_impl.hpp>
+
+#include <query_framework/standard_query/query_impl.hpp>
 
 namespace compiler::tsh {
 	[[nodiscard]]
@@ -34,33 +37,32 @@ namespace compiler::tsh {
 		return pimpl->isSimple();
 	}
 
-	[[nodiscard]]
+	const TypeProperties& AbstractType::getProperties(query::Context& ctx) const {
+		return ctx.query<QueryTypeProperties>(*this)->valueOrThrow();
+	}
+
 	bool AbstractType::isTriviallyDestructible(query::Context& ctx) const {
-		return pimpl->isTriviallyDestructible(ctx);
+		return getProperties(ctx).is_trivially_destructible;
 	}
 
-	[[nodiscard]]
 	bool AbstractType::isDefaultConstructible(query::Context& ctx) const {
-		return pimpl->isDefaultConstructible(ctx);
+		return getProperties(ctx).is_default_constructible;
 	}
 
-	[[nodiscard]]
 	bool AbstractType::isTriviallyZeroInitializable(query::Context& ctx) const {
-		return pimpl->isTriviallyZeroInitializable(ctx);
+		return getProperties(ctx).is_trivially_zero_initializable;
 	}
 
-	[[nodiscard]]
 	bool AbstractType::isCopyable(query::Context& ctx) const {
-		return pimpl->isCopyable(ctx);
+		return getProperties(ctx).is_copyable;
 	}
 
-	[[nodiscard]]
 	bool AbstractType::isTriviallyCopyable(query::Context& ctx) const {
-		return pimpl->isTriviallyCopyable(ctx);
+		return getProperties(ctx).is_trivially_copyable;
 	}
 
 	bool AbstractType::carriesInformation(query::Context& ctx) const {
-		return pimpl->carriesInformation(ctx);
+		return getProperties(ctx).carries_information;
 	}
 
 	[[nodiscard]]

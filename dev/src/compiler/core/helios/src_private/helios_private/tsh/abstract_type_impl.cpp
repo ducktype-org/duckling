@@ -387,12 +387,6 @@ namespace compiler::tsh {
 		representation = "Variant " + stringifyTypeVector(underlying_types);
 	}
 
-	bool VariantAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
-		for (const auto& type: underlying_types)
-			if (!type.isTriviallyDestructible(ctx)) return false;
-		return true;
-	}
-
 	ClassAbstractTypeImpl::ClassAbstractTypeImpl(compiler::helios::SymID symbol): symbol(symbol) {
 		representation       = "Class " + name(symbol).str();
 		const auto& instance = compiler::helios::getSymRef(symbol)->maybe_template_instance_data;
@@ -415,12 +409,6 @@ namespace compiler::tsh {
 				 )
 			     + "]";
 		}
-	}
-
-	CRef<compiler::helios::ClassTypeProperties> ClassAbstractTypeImpl::classTypeProperties(
-		query::Context& ctx
-	) const {
-		return &ctx.query<compiler::helios::QueryClassTypeProperties>(symbol)->valueOrThrow();
 	}
 
 	CRef<TypeInterface> ClassAbstractTypeImpl::getDeclaredInterface(query::Context& ctx) const {
@@ -572,117 +560,5 @@ namespace compiler::tsh {
 		};
 		auto view = std::ranges::ref_view(implements) | std::views::transform(TRANSFORMER);
 		return { view.begin(), view.end() };
-	}
-
-	bool ClassAbstractTypeImpl::isDefaultConstructible(query::Context& ctx) const {
-		return classTypeProperties(ctx)->is_default_constructible;
-	}
-
-	bool ClassAbstractTypeImpl::isTriviallyZeroInitializable(query::Context& ctx) const {
-		return classTypeProperties(ctx)->is_trivially_zero_initializable;
-	}
-
-	bool ClassAbstractTypeImpl::isCopyable(query::Context& ctx) const {
-		return classTypeProperties(ctx)->is_copyable;
-	}
-
-	bool ClassAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
-		return classTypeProperties(ctx)->is_trivially_copyable;
-	}
-
-	bool ClassAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
-		return classTypeProperties(ctx)->is_trivially_destructible;
-	}
-
-	bool ClassAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
-		return classTypeProperties(ctx)->carries_information;
-	}
-
-	bool StaticArrayAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
-		// Static arrays have trivial destructors if the inner type is trivially destructible or
-		// they are zero sized.
-		return size == 0 || element_type.getType().isTriviallyDestructible(ctx);
-	}
-
-	bool StaticArrayAbstractTypeImpl::isDefaultConstructible(query::Context& ctx) const {
-		return size == 0 || element_type.isDefaultConstructible(ctx);
-	}
-
-	bool StaticArrayAbstractTypeImpl::isTriviallyZeroInitializable(query::Context& ctx) const {
-		return size == 0 || element_type.isTriviallyZeroInitializable(ctx);
-	}
-
-	bool StaticArrayAbstractTypeImpl::isCopyable(query::Context& ctx) const {
-		return size == 0 || element_type.isCopyable(ctx);
-	}
-
-	bool StaticArrayAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
-		return size == 0 || element_type.isTriviallyCopyable(ctx);
-	}
-
-	bool StaticArrayAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
-		// Static Arrays don't carry information if they don't contain any elements or contain
-		// types that don't carry information.
-		return element_type.getType().carriesInformation(ctx) && size > 0;
-	}
-
-	bool TupleAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
-		return std::ranges::all_of(components, [&](const auto& component) {
-			return component.isTriviallyDestructible(ctx);
-		});
-	}
-
-	bool TupleAbstractTypeImpl::isDefaultConstructible(query::Context& ctx) const {
-		return std::ranges::all_of(components, [&](const auto& component) {
-			return component.isDefaultConstructible(ctx);
-		});
-	}
-
-	bool TupleAbstractTypeImpl::isTriviallyZeroInitializable(query::Context& ctx) const {
-		return std::ranges::all_of(components, [&](const auto& component) {
-			return component.isTriviallyZeroInitializable(ctx);
-		});
-	}
-
-	bool TupleAbstractTypeImpl::isCopyable(query::Context& ctx) const {
-		return std::ranges::all_of(components, [&](auto& component) {
-			return component.isCopyable(ctx);
-		});
-	}
-
-	bool TupleAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
-		return std::ranges::all_of(components, [&](auto& component) {
-			return component.isTriviallyCopyable(ctx);
-		});
-	}
-
-	bool TupleAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
-		return std::ranges::any_of(components, [&](const auto& component) {
-			return component.getRefKind() != ReferenceKind::Direct
-			    || component.getType().carriesInformation(ctx);
-		});
-	}
-
-	bool VariantAbstractTypeImpl::isDefaultConstructible(query::Context&) const {
-		// Variant must be explicitly initialized with one of it's alternatives.
-		return false;
-	}
-
-	bool VariantAbstractTypeImpl::isTriviallyZeroInitializable(query::Context&) const {
-		return false;
-	}
-
-	bool VariantAbstractTypeImpl::isCopyable(query::Context& ctx) const {
-		// Variant is copyable if all of it's underlying types are copyable.
-		return std::ranges::all_of(underlying_types, [&](const auto& type) {
-			return type.isCopyable(ctx);
-		});
-	}
-
-	bool VariantAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
-		// Variant is trivially copyable if all of it's underlying types are trivially copyable.
-		return std::ranges::all_of(underlying_types, [&](const auto& type) {
-			return type.isTriviallyCopyable(ctx);
-		});
 	}
 }

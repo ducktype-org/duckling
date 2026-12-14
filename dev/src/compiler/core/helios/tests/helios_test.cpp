@@ -29,6 +29,7 @@
 #include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/symbols/symbol_abi.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
+#include <helios/tsh/queries/type_properties.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/utils/get_expr_symid.hpp>
@@ -83,6 +84,7 @@ public:
 		TESTER_ADD_TEST(testNumericLiterals);
 		TESTER_ADD_TEST(testClassDeclarationAndTypeProperties);
 		TESTER_ADD_TEST(testRecursiveClassTypeProperties);
+		TESTER_ADD_TEST(testBoxArrayTypeProperties);
 		TESTER_ADD_TEST(testClassMemberSymbols);
 		TESTER_ADD_TEST(testStaticFieldGlobalData);
 		TESTER_ADD_TEST(testClassInteractions);
@@ -663,14 +665,28 @@ private:
 
 	void testRecursiveClassTypeProperties() {
 		auto [_, root_scope] = getModule(fs::File(path("test_modules/recursive_classes")));
-		const auto list      = getChain("List", root_scope).back();
+		const auto list
+			= query::entryPoint<compiler::tsh::QueryClassType>(getChain("List", root_scope).back());
 
 		const auto& list_properties
-			= query::entryPoint<compiler::helios::QueryClassTypeProperties>(list)->valueOrThrow();
+			= query::entryPoint<compiler::tsh::QueryTypeProperties>(list)->valueOrThrow();
 		// Copying a list copies the rest of it, which is behind a box.
 		ASSERT_TRUE(list_properties.is_copyable);
 		ASSERT_TRUE(not list_properties.is_trivially_copyable);
 		ASSERT_TRUE(not list_properties.is_trivially_destructible);
+	}
+
+	void testBoxArrayTypeProperties() {
+		query::utils::withContextDo([&](query::Context& ctx) {
+			using namespace compiler::tsh;
+			const auto i32_type
+				= getIntegralType(ctx, 32, IntegralAbstractType::Signedness::Signed);
+			const auto array
+				= ctx.query<QueryStaticArrayType>({ .element_type = ValueType<>::box(i32_type),
+			                                        .size         = 3 });
+			// The boxes in the array own memory, which has to be freed.
+			ASSERT_TRUE(not array.isTriviallyDestructible(ctx));
+		});
 	}
 
 	void testClassDeclarationAndTypeProperties() {
@@ -680,11 +696,11 @@ private:
 		const auto first_class_declaration
 			= query::entryPoint<compiler::helios::QueryClassDeclarationData>(first_class)
 		          ->valueOrThrow();
-		const auto first_class_info
-			= query::entryPoint<compiler::helios::QueryClassTypeProperties>(first_class)
-		          ->valueOrThrow();
 		const auto first_class_abstract_type
 			= query::entryPoint<compiler::tsh::QueryClassType>(first_class);
+		const auto first_class_info
+			= query::entryPoint<compiler::tsh::QueryTypeProperties>(first_class_abstract_type)
+		          ->valueOrThrow();
 
 		using compiler::tsh::MemberSpecialKind;
 		const auto& first_class_interface = first_class_declaration.members;
@@ -722,8 +738,10 @@ private:
 		ASSERT_EQUAL(first_ctor.declaration->return_type.getType(), first_class_abstract_type);
 
 		const auto second_class = getChain("Empty", root_scope).back();
-		auto       second_class_info
-			= query::entryPoint<compiler::helios::QueryClassTypeProperties>(second_class)
+		const auto second_class_type
+			= query::entryPoint<compiler::tsh::QueryClassType>(second_class);
+		auto second_class_info
+			= query::entryPoint<compiler::tsh::QueryTypeProperties>(second_class_type)
 		          ->valueOrThrow();
 
 		const auto second_class_declaration

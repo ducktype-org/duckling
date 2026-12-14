@@ -141,14 +141,14 @@ private:
 
 			const auto void_vt = vt(void_1);
 			assertFalse(
-				void_vt.isDefaultConstructible(ctx), "Void should be default constructible."
+				void_vt.isDefaultConstructible(ctx), "Void shouldn't be default constructible."
 			);
 			assertFalse(
 				void_vt.isTriviallyZeroInitializable(ctx),
-				"Void should be trivially zero-initializable."
+				"Void shouldn't be trivially zero-initializable."
 			);
-			assertFalse(void_vt.isCopyable(ctx), "Void should be copyable.");
-			assertFalse(void_vt.isTriviallyCopyable(ctx), "void should be trivially copyable.");
+			assertTrue(void_vt.isCopyable(ctx),	 "Void should be copyable.");
+			assertTrue(void_vt.isTriviallyCopyable(ctx), "Void should be trivially copyable.");
 		});
 	}
 
@@ -763,12 +763,10 @@ private:
 				nspace.isTriviallyDestructible(ctx),
 				"NamespaceType should be trivially destructible."
 			);
-			IF_BUILD_TYPE_DEV(
-				assertThrows<base::Panic>(
-					[&]() { std::ignore = module.isTriviallyDestructible(ctx); },
-					"Asking whether ModuleType is trivially destructible should panic."
-				);
-			)
+			assertFalse(
+				module.isTriviallyDestructible(ctx),
+				"ModuleType should not be trivially destructible."
+			);
 
 			assertFalse(vt(nspace).isCopyable(ctx), "Namespace should not be copyable.");
 			assertFalse(
