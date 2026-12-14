@@ -18,10 +18,10 @@
 
 #### Debian/Ubuntu
 
-The supported Ubuntu release is 26.04. It ships `g++-15`; Ubuntu 24.04 does not, and is no longer supported.
+The supported Ubuntu release is 26.04 (it should work on older releases, assuming that required dependencies are available).
 
 
-Note that the dependencies listed below are listed without versions. Update the command accordingly, depending on package names on you system / you version preferences. 
+Note that some of the dependencies listed below are listed without versions. Update the command accordingly, depending on package names on you system / you version preferences. 
 
 ```bash
 sudo apt update -y && \
