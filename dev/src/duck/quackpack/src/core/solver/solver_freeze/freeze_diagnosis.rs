@@ -323,3 +323,475 @@ impl SolverFreeze {
         reversed_graph
     }
 }
+
+#[cfg(test)]
+mod test {
+    use std::collections::{HashMap, HashSet};
+    use std::path::PathBuf;
+
+    use duck_core::util::test_utils::duck_context_for_tests;
+    use futures::executor::block_on;
+    use tempfile::{TempDir, tempdir};
+
+    use crate::StrId;
+    use crate::core::fetcher::Fetcher;
+    use crate::core::full_identity::{FullIdentity, FullOrigin};
+    use crate::core::solver::solver_freeze::{SolverFreeze, SolverPackageFreeze};
+    use crate::core::{FeatureName, PackageId, Version, parse_manifest};
+    use crate::util::filesystem::{touch, try_fsync_dir, write_file};
+    use crate::util::to_url::ToUrl;
+
+    fn prepare_manifest(contents: &str) -> (TempDir, PathBuf) {
+        let dir = tempdir().unwrap();
+        let manifest = dir.path().join("x");
+
+        touch(&manifest).unwrap();
+        write_file(&manifest, contents).unwrap();
+        try_fsync_dir(dir.path()).unwrap();
+        (dir, manifest)
+    }
+
+    #[test]
+    fn nothing_to_do() {
+        let (_dir_a, path_a) = prepare_manifest(
+            r#"
+metadata:
+  name: a
+  version: '1'
+
+dependencies:
+  b:
+    version: '2'
+    features:
+    - xd:
+        package_features: [foo]
+
+features:
+  foo: []
+"#,
+        );
+        let (_dir_b, path_b) = prepare_manifest(
+            r#"
+metadata:
+  name: b
+  version: '2'
+
+features:
+  xd: []
+"#,
+        );
+        let ctx = duck_context_for_tests();
+        let fetcher = Fetcher::new(&ctx);
+        let manifest_a = parse_manifest(&path_a, &ctx).unwrap().0;
+        let manifest_b = parse_manifest(&path_b, &ctx).unwrap().0;
+        let registry_origin = FullOrigin::for_registry("http://localhost:9001".to_url().unwrap());
+        let identity_a = FullIdentity::new("a".into(), registry_origin);
+        let identity_b = FullIdentity::new("b".into(), registry_origin);
+        let pkg_a = PackageId::new(identity_a, Version::new(1, 0, 0));
+        let pkg_b = PackageId::new(identity_b, Version::new(2, 0, 0));
+        let manifests = HashMap::from([
+            (pkg_a, manifest_a.into_manifest()),
+            (pkg_b, manifest_b.into_manifest()),
+        ]);
+        let prev_a_freeze = SolverPackageFreeze {
+            dependencies_realization: HashMap::from([(StrId::new("b"), pkg_b)]),
+            features: HashSet::from([FeatureName::new("foo")]),
+        };
+        let prev_b_freeze = SolverPackageFreeze {
+            dependencies_realization: HashMap::new(),
+            features: HashSet::from([FeatureName::new("xd")]),
+        };
+        let prev_freeze = SolverFreeze {
+            package_freezes: HashMap::from([(pkg_a, prev_a_freeze), (pkg_b, prev_b_freeze)]),
+            main_pkg: pkg_a,
+        };
+        let (new_freeze, _) = block_on(prev_freeze.clone().retain_valid_fragment(
+            ["foo".into()].into(),
+            &manifests,
+            &fetcher,
+        ))
+        .unwrap();
+        assert_eq!(new_freeze, prev_freeze);
+    }
+
+    #[test]
+    fn removed_feature_from_manifest() {
+        let (_dir_a, path_a) = prepare_manifest(
+            r#"
+metadata:
+  name: a
+  version: '1'
+
+dependencies:
+  b:
+    version: '2'
+    features:
+    - xd:
+        package_features: [foo]
+
+features:
+  foo: []
+"#,
+        );
+        let (_dir_b, path_b) = prepare_manifest(
+            r#"
+metadata:
+  name: b
+  version: '2'
+"#,
+        );
+        let ctx = duck_context_for_tests();
+        let fetcher = Fetcher::new(&ctx);
+        let manifest_a = parse_manifest(&path_a, &ctx).unwrap().0;
+        let manifest_b = parse_manifest(&path_b, &ctx).unwrap().0;
+        let registry_origin = FullOrigin::for_registry("http://localhost:9001".to_url().unwrap());
+        let identity_a = FullIdentity::new("a".into(), registry_origin);
+        let identity_b = FullIdentity::new("b".into(), registry_origin);
+        let pkg_a = PackageId::new(identity_a, Version::new(1, 0, 0));
+        let pkg_b = PackageId::new(identity_b, Version::new(2, 0, 0));
+        let manifests = HashMap::from([
+            (pkg_a, manifest_a.into_manifest()),
+            (pkg_b, manifest_b.into_manifest()),
+        ]);
+        let prev_a_freeze = SolverPackageFreeze {
+            dependencies_realization: HashMap::from([(StrId::new("b"), pkg_b)]),
+            features: HashSet::from([FeatureName::new("foo")]),
+        };
+        let prev_b_freeze = SolverPackageFreeze {
+            dependencies_realization: HashMap::new(),
+            features: HashSet::from([FeatureName::new("xd")]),
+        };
+        let prev_freeze = SolverFreeze {
+            package_freezes: HashMap::from([(pkg_a, prev_a_freeze), (pkg_b, prev_b_freeze)]),
+            main_pkg: pkg_a,
+        };
+        let (new_freeze, _) = block_on(prev_freeze.clone().retain_valid_fragment(
+            ["foo".into()].into(),
+            &manifests,
+            &fetcher,
+        ))
+        .unwrap();
+        let freeze_a = new_freeze.package_freezes.get(&pkg_a).unwrap();
+        assert_eq!(new_freeze.package_freezes.len(), 1);
+        assert!(freeze_a.dependencies_realization.is_empty());
+        assert_eq!(freeze_a.features, HashSet::from([FeatureName::new("foo")]));
+    }
+
+    #[test]
+    fn second_dependency_in_chain_unsatisfied() {
+        let (_dir_a, path_a) = prepare_manifest(
+            r#"
+metadata:
+  name: a
+  version: '1'
+
+dependencies:
+  b:
+    version: '2'
+"#,
+        );
+        let (_dir_b, path_b) = prepare_manifest(
+            r#"
+metadata:
+  name: b
+  version: '2'
+
+dependencies:
+  c:
+    version: '4'
+"#,
+        );
+        let (_dir_c, path_c) = prepare_manifest(
+            r#"
+metadata:
+  name: c
+  version: '3'
+"#,
+        );
+        let ctx = duck_context_for_tests();
+        let fetcher = Fetcher::new(&ctx);
+        let manifest_a = parse_manifest(&path_a, &ctx).unwrap().0;
+        let manifest_b = parse_manifest(&path_b, &ctx).unwrap().0;
+        let manifest_c = parse_manifest(&path_c, &ctx).unwrap().0;
+        let registry_origin = FullOrigin::for_registry("http://localhost:9001".to_url().unwrap());
+        let identity_a = FullIdentity::new("a".into(), registry_origin);
+        let identity_b = FullIdentity::new("b".into(), registry_origin);
+        let identity_c = FullIdentity::new("c".into(), registry_origin);
+        let pkg_a = PackageId::new(identity_a, Version::new(1, 0, 0));
+        let pkg_b = PackageId::new(identity_b, Version::new(2, 0, 0));
+        let pkg_c = PackageId::new(identity_c, Version::new(3, 0, 0));
+        let manifests = HashMap::from([
+            (pkg_a, manifest_a.into_manifest()),
+            (pkg_b, manifest_b.into_manifest()),
+            (pkg_c, manifest_c.into_manifest()),
+        ]);
+        let prev_a_freeze = SolverPackageFreeze {
+            dependencies_realization: HashMap::from([(StrId::new("b"), pkg_b)]),
+            features: HashSet::new(),
+        };
+        let prev_b_freeze = SolverPackageFreeze {
+            dependencies_realization: HashMap::from([(StrId::new("c"), pkg_c)]),
+            features: HashSet::new(),
+        };
+        let prev_c_freeze = SolverPackageFreeze::default();
+        let prev_freeze = SolverFreeze {
+            package_freezes: HashMap::from([
+                (pkg_a, prev_a_freeze),
+                (pkg_b, prev_b_freeze),
+                (pkg_c, prev_c_freeze),
+            ]),
+            main_pkg: pkg_a,
+        };
+        let (new_freeze, _) =
+            block_on(prev_freeze.retain_valid_fragment([].into(), &manifests, &fetcher)).unwrap();
+        let freeze_a = new_freeze.package_freezes.get(&pkg_a).unwrap();
+        let freeze_c = new_freeze.package_freezes.get(&pkg_c).unwrap();
+        assert_eq!(new_freeze.package_freezes.len(), 2);
+        assert!(freeze_a.dependencies_realization.is_empty());
+        assert!(freeze_c.dependencies_realization.is_empty());
+    }
+
+    #[test]
+    fn third_dependency_in_chain_unsatisfied() {
+        let (_dir_a, path_a) = prepare_manifest(
+            r#"
+metadata:
+  name: a
+  version: '1'
+
+dependencies:
+  b:
+    version: '2'
+"#,
+        );
+        let (_dir_b, path_b) = prepare_manifest(
+            r#"
+metadata:
+  name: b
+  version: '2'
+
+dependencies:
+  c:
+    version: '3'
+"#,
+        );
+        let (_dir_b, path_c) = prepare_manifest(
+            r#"
+metadata:
+  name: c
+  version: '2'
+
+dependencies:
+  d:
+    version: '5'
+"#,
+        );
+        let (_dir_d, path_d) = prepare_manifest(
+            r#"
+metadata:
+  name: d
+  version: '4'
+"#,
+        );
+        let ctx = duck_context_for_tests();
+        let fetcher = Fetcher::new(&ctx);
+        let manifest_a = parse_manifest(&path_a, &ctx).unwrap().0;
+        let manifest_b = parse_manifest(&path_b, &ctx).unwrap().0;
+        let manifest_c = parse_manifest(&path_c, &ctx).unwrap().0;
+        let manifest_d = parse_manifest(&path_d, &ctx).unwrap().0;
+        let registry_origin = FullOrigin::for_registry("http://localhost:9001".to_url().unwrap());
+        let identity_a = FullIdentity::new("a".into(), registry_origin);
+        let identity_b = FullIdentity::new("b".into(), registry_origin);
+        let identity_c = FullIdentity::new("c".into(), registry_origin);
+        let identity_d = FullIdentity::new("d".into(), registry_origin);
+        let pkg_a = PackageId::new(identity_a, Version::new(1, 0, 0));
+        let pkg_b = PackageId::new(identity_b, Version::new(2, 0, 0));
+        let pkg_c = PackageId::new(identity_c, Version::new(3, 0, 0));
+        let pkg_d = PackageId::new(identity_d, Version::new(4, 0, 0));
+        let manifests = HashMap::from([
+            (pkg_a, manifest_a.into_manifest()),
+            (pkg_b, manifest_b.into_manifest()),
+            (pkg_c, manifest_c.into_manifest()),
+            (pkg_d, manifest_d.into_manifest()),
+        ]);
+        let prev_a_freeze = SolverPackageFreeze {
+            dependencies_realization: HashMap::from([(StrId::new("b"), pkg_b)]),
+            features: HashSet::new(),
+        };
+        let prev_b_freeze = SolverPackageFreeze {
+            dependencies_realization: HashMap::from([(StrId::new("c"), pkg_c)]),
+            features: HashSet::new(),
+        };
+        let prev_c_freeze = SolverPackageFreeze {
+            dependencies_realization: HashMap::from([(StrId::new("c"), pkg_c)]),
+            features: HashSet::new(),
+        };
+        let prev_d_freeze = SolverPackageFreeze::default();
+        let prev_freeze = SolverFreeze {
+            package_freezes: HashMap::from([
+                (pkg_a, prev_a_freeze),
+                (pkg_b, prev_b_freeze),
+                (pkg_c, prev_c_freeze),
+                (pkg_d, prev_d_freeze),
+            ]),
+            main_pkg: pkg_a,
+        };
+        let (new_freeze, _) =
+            block_on(prev_freeze.retain_valid_fragment([].into(), &manifests, &fetcher)).unwrap();
+        let freeze_a = new_freeze.package_freezes.get(&pkg_a).unwrap();
+        let freeze_d = new_freeze.package_freezes.get(&pkg_d).unwrap();
+        assert_eq!(new_freeze.package_freezes.len(), 2);
+        assert!(freeze_a.dependencies_realization.is_empty());
+        assert!(freeze_d.dependencies_realization.is_empty());
+    }
+
+    #[test]
+    fn not_expansion_closed_features() {
+        let (_dir_a, path_a) = prepare_manifest(
+            r#"
+metadata:
+  name: a
+  version: '1'
+"#,
+        );
+        let (_dir_b, path_b) = prepare_manifest(
+            r#"
+metadata:
+  name: b
+  version: '2'
+
+features:
+  expandable: [expanded]
+  expanded: []
+"#,
+        );
+        let ctx = duck_context_for_tests();
+        let fetcher = Fetcher::new(&ctx);
+        let manifest_a = parse_manifest(&path_a, &ctx).unwrap().0;
+        let manifest_b = parse_manifest(&path_b, &ctx).unwrap().0;
+        let registry_origin = FullOrigin::for_registry("http://localhost:9001".to_url().unwrap());
+        let identity_a = FullIdentity::new("a".into(), registry_origin);
+        let identity_b = FullIdentity::new("b".into(), registry_origin);
+        let pkg_a = PackageId::new(identity_a, Version::new(1, 0, 0));
+        let pkg_b = PackageId::new(identity_b, Version::new(2, 0, 0));
+        let manifests = HashMap::from([
+            (pkg_a, manifest_a.into_manifest()),
+            (pkg_b, manifest_b.into_manifest()),
+        ]);
+        let prev_a_freeze = SolverPackageFreeze::default();
+        let prev_b_freeze = SolverPackageFreeze {
+            dependencies_realization: HashMap::new(),
+            features: HashSet::from([FeatureName::new("expandable")]),
+        };
+        let prev_freeze = SolverFreeze {
+            package_freezes: HashMap::from([
+                (pkg_a, prev_a_freeze.clone()),
+                (pkg_b, prev_b_freeze),
+            ]),
+            main_pkg: pkg_a,
+        };
+        let (new_freeze, _) = block_on(prev_freeze.clone().retain_valid_fragment(
+            [].into(),
+            &manifests,
+            &fetcher,
+        ))
+        .unwrap();
+        assert_eq!(
+            new_freeze,
+            SolverFreeze {
+                package_freezes: [(pkg_a, prev_a_freeze)].into(),
+                main_pkg: pkg_a,
+            }
+        )
+    }
+
+    #[test]
+    fn disabled_dep() {
+        let (_dir_a, path_a) = prepare_manifest(
+            r#"
+metadata:
+  name: a
+  version: '1'
+
+dependencies:
+  b:
+    version: '2'
+"#,
+        );
+        let (_dir_b, path_b) = prepare_manifest(
+            r#"
+metadata:
+  name: b
+  version: '2'
+
+dependencies:
+  c:
+    version: '3'
+    conditions:
+      package-features: [foo]
+
+features:
+  foo: []
+"#,
+        );
+        let (_dir_c, path_c) = prepare_manifest(
+            r#"
+metadata:
+  name: c
+  version: '3'
+"#,
+        );
+        let ctx = duck_context_for_tests();
+        let fetcher = Fetcher::new(&ctx);
+        let manifest_a = parse_manifest(&path_a, &ctx).unwrap().0;
+        let manifest_b = parse_manifest(&path_b, &ctx).unwrap().0;
+        let manifest_c = parse_manifest(&path_c, &ctx).unwrap().0;
+        let registry_origin = FullOrigin::for_registry("http://localhost:9001".to_url().unwrap());
+        let identity_a = FullIdentity::new("a".into(), registry_origin);
+        let identity_b = FullIdentity::new("b".into(), registry_origin);
+        let identity_c = FullIdentity::new("c".into(), registry_origin);
+        let pkg_a = PackageId::new(identity_a, Version::new(1, 0, 0));
+        let pkg_b = PackageId::new(identity_b, Version::new(2, 0, 0));
+        let pkg_c = PackageId::new(identity_c, Version::new(3, 0, 0));
+        let manifests = HashMap::from([
+            (pkg_a, manifest_a.into_manifest()),
+            (pkg_b, manifest_b.into_manifest()),
+            (pkg_c, manifest_c.into_manifest()),
+        ]);
+        let prev_a_freeze = SolverPackageFreeze {
+            dependencies_realization: [("b".into(), pkg_b)].into(),
+            features: [].into(),
+        };
+        let prev_b_freeze = SolverPackageFreeze {
+            dependencies_realization: [("c".into(), pkg_c)].into(),
+            features: [].into(),
+        };
+        let prev_c_freeze = SolverPackageFreeze::default();
+        let prev_freeze = SolverFreeze {
+            package_freezes: HashMap::from([
+                (pkg_a, prev_a_freeze.clone()),
+                (pkg_b, prev_b_freeze),
+                (pkg_c, prev_c_freeze),
+            ]),
+            main_pkg: pkg_a,
+        };
+        let (new_freeze, _) = block_on(prev_freeze.clone().retain_valid_fragment(
+            [].into(),
+            &manifests,
+            &fetcher,
+        ))
+        .unwrap();
+        assert_eq!(
+            new_freeze,
+            SolverFreeze {
+                package_freezes: [
+                    (pkg_a, prev_a_freeze),
+                    (pkg_b, SolverPackageFreeze::default()),
+                    (pkg_c, SolverPackageFreeze::default())
+                ]
+                .into(),
+                main_pkg: pkg_a,
+            }
+        )
+    }
+}

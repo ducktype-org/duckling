@@ -18,7 +18,6 @@ SubDirs:
   - git-dep
   - iis-explanation
   - legal-packages-names
-  - resync-after-dep-change
   - same-dep-names-different-sources
   - shrinking-freeze
   - warnings
