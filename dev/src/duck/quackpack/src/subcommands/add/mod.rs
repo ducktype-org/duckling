@@ -26,7 +26,7 @@ use duck_core::qp_err;
 pub struct AddOptions<'matches> {
     /// Specification of the dependency.
     pub dep_spec: DependencySpecification<'matches>,
-    /// Use a global package instead of a local one.
+    /// Use the global package instead of a local one.
     pub global: bool,
     /// Add a dev-dependency.
     pub kind: DependencyKind,
