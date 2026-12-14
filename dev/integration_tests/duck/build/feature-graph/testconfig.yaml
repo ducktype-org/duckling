@@ -1,0 +1,10 @@
+# Each subtree builds a small graph of local packages and checks, through `check_graph.py`, which
+# packages get compiled, with which features and which dependencies.
+graph: "{}"
+check: python3 @{ConfigDir}/../check_graph.py root '@{graph}'
+PostCase: "@{check} && @{cleanup_tmp_env}"
+
+SubDirs:
+  - tree
+  - cycling
+  - unreachable-deps

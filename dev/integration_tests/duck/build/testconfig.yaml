@@ -12,6 +12,7 @@ SubDirs:
   - dvm-deps
   - errors
   - external-libs
+  - feature-graph
   - features
   - incremental
   - local-cycle

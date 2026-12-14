@@ -1,0 +1,45 @@
+# root depends on bar only with its feature `use-bar`, and bar turns on `baz-feature` of baz.
+# Without `use-bar`, neither bar nor baz may be compiled, and the feature bar asks for is ignored.
+PreCase: |+
+  @{cd-tmp-dir}
+  for pkg in root bar baz; do @{duck-exe} init $pkg; done
+  cat >> root/quackconfig.yaml <<'YAML'
+  dependencies:
+    bar:
+      source:
+        path: ../bar
+      conditions:
+        package-features: [use-bar]
+  features:
+    use-bar: []
+  YAML
+  cat >> bar/quackconfig.yaml <<'YAML'
+  dependencies:
+    baz:
+      source:
+        path: ../baz
+      features: [baz-feature]
+  YAML
+  cat >> baz/quackconfig.yaml <<'YAML'
+  features:
+    baz-feature: []
+  YAML
+
+Tests:
+  unreachable-deps:
+    Description: drops the dependencies of an inactive dependency
+    Cases:
+      no-features:
+        test-cmd: duck -C root build
+        graph: |-
+          {
+            "root": {"features": [], "deps": [], "packages": ["root"]}
+          }
+      use-bar:
+        test-cmd: duck -C root build --features use-bar
+        graph: |-
+          {
+            "root": {"features": ["use-bar"], "deps": ["bar"], "packages": ["root", "bar", "baz"]},
+            "bar": {"features": [], "deps": ["baz"], "packages": ["bar", "baz"]},
+            "baz": {"features": ["baz-feature"], "deps": [], "packages": ["baz"]}
+          }

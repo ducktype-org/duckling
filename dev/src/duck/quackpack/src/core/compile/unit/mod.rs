@@ -29,9 +29,6 @@ use crate::util::hash::sha256_string;
 pub mod graph;
 pub mod graph_visitor;
 
-#[cfg(test)]
-mod tests;
-
 // Missing constants from [`std::env::consts`].
 pub(crate) const STATIC_LIB_SUFFIX: &str = ".a";
 
