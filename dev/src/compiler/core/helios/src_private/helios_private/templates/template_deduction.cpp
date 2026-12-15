@@ -67,6 +67,25 @@ namespace compiler::helios::templates {
 		}
 
 		/**
+		 * @brief The names and types of the parameters of the function baked as @p baked.
+		 */
+		std::vector<ParameterPattern> getBakedParameters(query::Context& ctx, SymID baked) {
+			const auto params = getFunctionLikeParams(stmt(ctx, baked).value()).unlock(ctx);
+
+			std::vector<ParameterPattern> parameters;
+			for (auto param_locked: *params) {
+				const auto param        = param_locked.unlock(ctx);
+				const auto param_symbol = ctx.query<QuerySymbolOfSTMT>({ param }).valueOrThrow();
+				parameters.push_back({
+					.name = name(param_symbol),
+					.type
+					= ctx.query<QueryTypeOfSymbol>({ param_symbol })->valueOrThrow().getValueType(),
+				});
+			}
+			return parameters;
+		}
+
+		/**
 		 * @brief Bakes the function template with a placeholder for each of its parameters and
 		 * returns the parameters of the baked function.
 		 */
@@ -108,20 +127,7 @@ namespace compiler::helios::templates {
 				}
 			}
 
-			const SymID baked  = ctx.query<QueryBakeTemplateSymID>(key).valueOrThrow();
-			const auto  params = getFunctionLikeParams(stmt(ctx, baked).value()).unlock(ctx);
-
-			std::vector<ParameterPattern> patterns;
-			for (auto param_locked: *params) {
-				const auto param        = param_locked.unlock(ctx);
-				const auto param_symbol = ctx.query<QuerySymbolOfSTMT>({ param }).valueOrThrow();
-				patterns.push_back({
-					.name = name(param_symbol),
-					.type
-					= ctx.query<QueryTypeOfSymbol>({ param_symbol })->valueOrThrow().getValueType(),
-				});
-			}
-			return patterns;
+			return getBakedParameters(ctx, ctx.query<QueryBakeTemplateSymID>(key).valueOrThrow());
 		}
 
 		/**
@@ -234,6 +240,22 @@ namespace compiler::helios::templates {
 			return lhs.queryUnstablePerfectHash() == rhs.queryUnstablePerfectHash();
 		}
 
+		/**
+		 * @brief The `typeoperator` value which applies @p ref_kind.
+		 */
+		ctv::CompileTimeValue::TypeOperator typeOperatorOf(tsh::ReferenceKind ref_kind) {
+			using TypeOperator = ctv::CompileTimeValue::TypeOperator;
+			switch (ref_kind) {
+			case tsh::ReferenceKind::Direct:
+				return TypeOperator::Direct{};
+			case tsh::ReferenceKind::Ref:
+				return TypeOperator::Ref{};
+			case tsh::ReferenceKind::Box:
+				return TypeOperator::Box{};
+			}
+			CORE_UNREACHABLE();
+		}
+
 		bool sameDeduced(const Solution& lhs, const Solution& rhs) {
 			return std::ranges::equal(lhs.deduced, rhs.deduced, [](const auto& l, const auto& r) {
 				return l.has_value() == r.has_value()
@@ -331,18 +353,6 @@ namespace compiler::helios::templates {
 				}
 				limit(joined);
 				return joined;
-			}
-
-			static TypeOperator typeOperatorOf(tsh::ReferenceKind ref_kind) {
-				switch (ref_kind) {
-				case tsh::ReferenceKind::Direct:
-					return TypeOperator::Direct{};
-				case tsh::ReferenceKind::Ref:
-					return TypeOperator::Ref{};
-				case tsh::ReferenceKind::Box:
-					return TypeOperator::Box{};
-				}
-				CORE_UNREACHABLE();
 			}
 
 			/**
@@ -696,6 +706,209 @@ namespace compiler::helios::templates {
 				return arguments;
 			}
 		};
+
+		/**
+		 * @brief Checks that the parameter types of a template instance are the parameter types
+		 * with placeholders with the deduced template arguments put in place of the placeholders.
+		 *
+		 * The pattern and the instance type are walked together. Outside the placeholders they
+		 * have to be equal, and at a placeholder the instance has to hold the deduced value. A
+		 * parameter type which depends on a condition on a template parameter, like
+		 * `if T != i32 then T else bool`, is built differently for the placeholder and for the
+		 * deduced type, so it fails the check. A variant is not checked, because putting a
+		 * variant or one of the other alternatives in place of a placeholder flattens it.
+		 */
+		class InstanceChecker final {
+			using TypeOperator = ctv::CompileTimeValue::TypeOperator;
+			using Placeholder  = tsh::TemplateDeductionPlaceholderAbstractType;
+
+			const std::vector<ctv::CompileTimeValue>& arguments;
+
+			[[nodiscard]] bool isDeduced(usize parameter_index, const ctv::CompileTimeValue& value)
+				const {
+				return sameValue(arguments.at(parameter_index), value);
+			}
+
+			[[nodiscard]] bool matchesTemplateType(
+				const Placeholder&      placeholder,
+				const tsh::ValueType<>& param,
+				const tsh::ValueType<>& instance
+			) const {
+				if (param.getRefKind() == tsh::ReferenceKind::Direct)
+					return isDeduced(placeholder.getParameterIndex(), instance);
+				const auto deduced
+					= arguments.at(placeholder.getParameterIndex()).get<tsh::ValueType<>>();
+				return deduced.has_value() and param.getRefKind() == instance.getRefKind()
+				   and deduced->getType() == instance.getType();
+			}
+
+			[[nodiscard]] bool matchesEach(
+				const std::vector<tsh::ValueType<>>& params,
+				const std::vector<tsh::ValueType<>>& instances
+			) const {
+				return params.size() == instances.size()
+				   and std::ranges::all_of(std::views::zip(params, instances), [&](const auto& pair) {
+						   return matches(std::get<0>(pair), std::get<1>(pair));
+					   });
+			}
+
+			[[nodiscard]] bool matchesTemplateArgument(
+				const ctv::CompileTimeValue& param, const ctv::CompileTimeValue& instance
+			) const {
+				if (not containsPlaceholder(param)) return sameValue(param, instance);
+
+				variant_match(param.getStorage()) {
+					variant_case(tsh::ValueType<>, param_type) {
+						const auto instance_type = instance.get<tsh::ValueType<>>();
+						return instance_type.has_value()
+						   and matches(param_type, instance_type.value());
+					}
+					variant_case(TypeOperator, param_operator) {
+						return isDeduced(
+							std::get<TypeOperator::Placeholder>(param_operator.kind).parameter_index,
+							instance
+						);
+					}
+					variant_case(ctv::CompileTimeValue::TypeTuple, param_tuple) {
+						const auto instance_tuple
+							= instance.get<ctv::CompileTimeValue::TypeTuple>();
+						if (not instance_tuple.has_value()
+						    or param_tuple.getElements().size()
+						           != instance_tuple->getElements().size())
+							return false;
+						return std::ranges::all_of(
+							std::views::zip(
+								param_tuple.getElements(), instance_tuple->getElements()
+							),
+							[&](const auto& pair) {
+								return matchesTemplateArgument(
+									ctv::CompileTimeValue::TypeTuple::elementToCtv(std::get<0>(pair)
+							        ),
+									ctv::CompileTimeValue::TypeTuple::elementToCtv(std::get<1>(pair))
+								);
+							}
+						);
+					}
+				}
+				return false;
+			}
+
+			[[nodiscard]] bool matchesClassTemplateInstance(
+				const tsh::AbstractType& param, const tsh::AbstractType& instance
+			) const {
+				const auto param_instance = classTemplateInstanceOf(param);
+				const auto other_instance = classTemplateInstanceOf(instance);
+				if (param_instance.empty() or other_instance.empty()
+				    or param_instance.value()->maybe_unbaked_template_symbol
+				           != other_instance.value()->maybe_unbaked_template_symbol)
+					return false;
+
+				return std::ranges::all_of(
+					std::views::zip(
+						param_instance.value()->template_arguments_symbols,
+						other_instance.value()->template_arguments_symbols
+					),
+					[&](const auto& pair) {
+						return matchesTemplateArgument(
+							templateArgumentValue(std::get<0>(pair)),
+							templateArgumentValue(std::get<1>(pair))
+						);
+					}
+				);
+			}
+
+			[[nodiscard]] bool matchesAbstractType(
+				const tsh::AbstractType& param, const tsh::AbstractType& instance
+			) const {
+				if (param.getKind() != instance.getKind()) return false;
+
+				switch (param.getKind()) {
+				case tsh::Kind::Variant:
+					return true;
+				case tsh::Kind::Pointer:
+					return matches(
+						tsh::PointerAbstractType(param).getPointee(),
+						tsh::PointerAbstractType(instance).getPointee()
+					);
+				case tsh::Kind::ManyPointer:
+					return matches(
+						tsh::ManyPointerAbstractType(param).getPointee(),
+						tsh::ManyPointerAbstractType(instance).getPointee()
+					);
+				case tsh::Kind::CPointer:
+					return matches(
+						tsh::CPointerAbstractType(param).getPointee(),
+						tsh::CPointerAbstractType(instance).getPointee()
+					);
+				case tsh::Kind::Slice:
+					return matches(
+						tsh::SliceAbstractType(param).getElementType(),
+						tsh::SliceAbstractType(instance).getElementType()
+					);
+				case tsh::Kind::StaticArray:
+					return tsh::StaticArrayAbstractType(param).getSize()
+					        == tsh::StaticArrayAbstractType(instance).getSize()
+					   and matches(
+							   tsh::StaticArrayAbstractType(param).getElementType(),
+							   tsh::StaticArrayAbstractType(instance).getElementType()
+					   );
+				case tsh::Kind::Tuple:
+					return matchesEach(
+						tsh::TupleAbstractType(param).getComponents(),
+						tsh::TupleAbstractType(instance).getComponents()
+					);
+				case tsh::Kind::Function: {
+					const tsh::FunctionAbstractType param_function(param);
+					const tsh::FunctionAbstractType instance_function(instance);
+					return param_function.getFunctionKind() == instance_function.getFunctionKind()
+					   and matchesEach(
+							   param_function.getParameterTypes(),
+							   instance_function.getParameterTypes()
+					   )
+					   and matches(
+							   param_function.getResultType(), instance_function.getResultType()
+					   );
+				}
+				case tsh::Kind::Class:
+					return matchesClassTemplateInstance(param, instance);
+				default:
+					return false;
+				}
+			}
+
+		public:
+			explicit InstanceChecker(const std::vector<ctv::CompileTimeValue>& arguments):
+				  arguments(arguments) {}
+
+			/**
+			 * @brief Whether @p instance is @p param with the deduced template arguments in place
+			 * of its placeholders.
+			 */
+			[[nodiscard]] bool matches(
+				const tsh::ValueType<>& param, const tsh::ValueType<>& instance
+			) const {
+				if (not containsPlaceholder(param.getType())) return param == instance;
+
+				const auto placeholder = param.getType().tryAs<Placeholder>();
+				if (placeholder.empty())
+					return param.getRefKind() == instance.getRefKind()
+					   and matchesAbstractType(param.getType(), instance.getType());
+
+				variant_match(placeholder->getPlaceholderKind()) {
+					variant_case(Placeholder::RefKind, ref_kind) {
+						return isDeduced(
+								   placeholder->getParameterIndex(),
+								   typeOperatorOf(instance.getRefKind())
+							   )
+						   and matches(ref_kind.operand, instance.toDirect());
+					}
+					variant_case_novalue(Placeholder::TemplateType) {
+						return matchesTemplateType(placeholder.value(), param, instance);
+					}
+				}
+				CORE_UNREACHABLE();
+			}
+		};
 	}
 
 	std::variant<std::vector<ctv::CompileTimeValue>, NotDetermined> deduceTemplateArguments(
@@ -746,9 +959,30 @@ namespace compiler::helios::templates {
 				} };
 			}
 
-			return TemplateDeductionResult{
-				std::get<std::vector<ctv::CompileTimeValue>>(std::move(result))
-			};
+			auto arguments = std::get<std::vector<ctv::CompileTimeValue>>(std::move(result));
+
+			UNPACK_QRESULT(
+				const SymID instance =,
+				ctx.query<QueryBakeTemplateSymID>({
+					.template_sym_id    = key.template_sym_id,
+					.template_arguments = arguments,
+				})
+			);
+			const auto            instance_parameters = getBakedParameters(ctx, instance);
+			const InstanceChecker checker(arguments);
+			for (const auto& [index, pair]:
+			     std::views::enumerate(std::views::zip(patterns, instance_parameters))) {
+				const auto& [pattern, instance_parameter] = pair;
+				if (not checker.matches(pattern.type, instance_parameter.type)) {
+					return TemplateDeductionResult{ TemplateDeductionFailure{
+						.reason          = TemplateDeductionFailure::Reason::ParameterTypeChanged,
+						.parameter_index = base::safeIntConv<usize>(index),
+						.parameter_name  = pattern.name,
+					} };
+				}
+			}
+
+			return TemplateDeductionResult{ std::move(arguments) };
 		}
 
 		QUERY_AUTO_CACHE_CREF

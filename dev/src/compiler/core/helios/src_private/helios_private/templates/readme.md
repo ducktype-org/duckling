@@ -138,12 +138,15 @@ foo([1, 2, 3]); # doesn't work
 
 The only deducible types are `type` and `typeoperator`.
 
-14. Some operations on types shouldn't work and currently pass, like comparing against the "T". See #4370.
+14. A parameter type can depend on a condition on a template parameter, like comparing against the `T`. The
+deduction matches the type built for the placeholder, so after baking the instance with the deduced arguments, we
+check that every parameter type is the pattern with the deduced arguments put in place of the placeholders.
 
 ```dk
 template(T: type)
 fun foo(x: if T != i32 then T else bool) -> bool = true;
 
-foo(10); # would set T = i32, then parameter type to bool
+foo(10); # deduces T = i32, but then the parameter type is bool, so the deduction fails
 ```
-We should exclude the results of a conditioning logic on the template parameter in the deduction.
+The check skips variants, because putting a variant or one of the other alternatives in place of a placeholder
+flattens the variant. A condition inside a variant parameter type is not detected. See #4370.

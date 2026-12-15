@@ -322,6 +322,8 @@ namespace compiler::helios::code {
 				return "ambiguous";
 			case templates::TemplateDeductionFailure::Reason::Overflow:
 				return "overflow";
+			case templates::TemplateDeductionFailure::Reason::ParameterTypeChanged:
+				return "parameter_type_changed";
 			}
 			CORE_UNREACHABLE();
 		}();

@@ -9,11 +9,11 @@ metadata:
 
 params:
   reason:
-    description: "Why the deduction failed: `non_type_parameter`, `undeduced`, `ambiguous` or `overflow`."
+    description: "Why the deduction failed: `non_type_parameter`, `undeduced`, `ambiguous`, `overflow` or `parameter_type_changed`."
   template_name:
     description: "The name of the called function template."
   parameter_name:
-    description: "The name of the template parameter which could not be deduced."
+    description: "The name of the template parameter which could not be deduced, or of the function parameter whose type changed for `parameter_type_changed`."
   code:
     description: "The code snippet of the call."
   code_location:
@@ -45,6 +45,12 @@ header_message:
         - "There are too many ways to match the arguments of the call with the parameters of `"
         - param: "template_name"
         - "` to deduce its template parameters."
+      "parameter_type_changed":
+        - "The type of the parameter `"
+        - param: "parameter_name"
+        - "` of `"
+        - param: "template_name"
+        - "` changes when the deduced template arguments are put in it, so they cannot be deduced from it."
       "[other]":
         - "Cannot deduce the template arguments of `"
         - param: "template_name"

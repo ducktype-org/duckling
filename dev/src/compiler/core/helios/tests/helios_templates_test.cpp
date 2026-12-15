@@ -51,6 +51,7 @@ public:
 		TESTER_ADD_TEST(testJoiningArguments);
 		TESTER_ADD_TEST(testFailures);
 		TESTER_ADD_TEST(testQueryEndToEnd);
+		TESTER_ADD_TEST(testParameterTypeChanged);
 	}
 
 private:
@@ -72,6 +73,9 @@ private:
 
 		template(T: type, refkind: typeoperator)
 		fun forward(x: refkind T) -> refkind T = x;
+
+		template(T: type)
+		fun conditional(x: if T != i32 then T else bool) -> bool = true;
 
 		fun main() -> i64 = 0;
 	)";
@@ -397,6 +401,29 @@ private:
 			assertDeduced(query(forward, i64), { i64, TypeOperator(TypeOperator::Direct{}) });
 			assertDeduced(query(forward, i64.toRef()), { i64, TypeOperator(TypeOperator::Ref{}) });
 			assertDeduced(query(forward, i64.toBox()), { i64, TypeOperator(TypeOperator::Box{}) });
+		});
+	}
+
+	/**
+	 * @brief The deduction fails when the parameter type of the instance is not the one the
+	 * argument was matched with, because it depends on a condition on the template parameter.
+	 */
+	void testParameterTypeChanged() {
+		const auto module      = frontend::createModuleTreeFromContents(FIXTURE);
+		const auto conditional = getChain("conditional", getModuleScope(module)).back();
+
+		withContextDo([&](query::Context& ctx) {
+			const auto deduction = ctx.query<templates::QueryTemplateArgumentDeduction>(
+				{ .template_sym_id           = conditional,
+			      .positional_argument_types = { tsh::ValueType<>::direct(
+					  tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed)
+				  ) },
+			      .named_argument_types      = {} }
+			);
+			const auto& failure
+				= std::get<templates::TemplateDeductionFailure>(deduction->valueOrThrow());
+			ASSERT_TRUE(failure.reason == Reason::ParameterTypeChanged);
+			ASSERT_EQUAL(0UZ, failure.parameter_index);
 		});
 	}
 

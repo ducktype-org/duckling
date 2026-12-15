@@ -2613,6 +2613,19 @@ private:
 		checkForErrorOnCompileModule(
 			R"(
 				template(T: type)
+				fun f(x: if T != i32 then T else bool) -> i64 = 0;
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "The type of the parameter `x` of `f` changes when the deduced template arguments "
+		      "are "
+		      "put in it, so they cannot be deduced from it." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
 				fun ident(x: T) -> T = x;
 
 				fun main() -> i64 = ident(undefined_thing);
@@ -3161,10 +3174,12 @@ private:
 			ss, dia::StablePosition::fakePosition(), "return", "a default argument"
 		);
 
-		for (const auto reason: { templates::TemplateDeductionFailure::Reason::NonTypeParameter,
-		                          templates::TemplateDeductionFailure::Reason::Undeduced,
-		                          templates::TemplateDeductionFailure::Reason::Ambiguous,
-		                          templates::TemplateDeductionFailure::Reason::Overflow })
+		for (const auto reason:
+		     { templates::TemplateDeductionFailure::Reason::NonTypeParameter,
+		       templates::TemplateDeductionFailure::Reason::Undeduced,
+		       templates::TemplateDeductionFailure::Reason::Ambiguous,
+		       templates::TemplateDeductionFailure::Reason::Overflow,
+		       templates::TemplateDeductionFailure::Reason::ParameterTypeChanged })
 			testDiagnosticMessage<TemplateArgumentDeductionFailedError>(
 				ss, dia::StablePosition::fakePosition(), reason, "foo", "T"
 			);

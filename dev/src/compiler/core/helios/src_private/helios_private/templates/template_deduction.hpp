@@ -65,10 +65,19 @@ namespace compiler::helios::templates {
 			 * @brief There are too many ways to match the arguments with the parameters.
 			 */
 			Overflow,
+
+			/**
+			 * @brief The type of a function parameter in the instance baked with the deduced
+			 * arguments is not the type the arguments were matched with, e.g. because it depends
+			 * on a condition on a template parameter.
+			 */
+			ParameterTypeChanged,
 		};
 
-		Reason      reason;
-		usize       parameter_index;
+		Reason reason;
+
+		usize parameter_index;
+
 		base::StrID parameter_name;
 	};
 
@@ -94,11 +103,13 @@ namespace compiler::helios::templates {
 	 * the solutions: a variant tries every assignment of its alternatives, which have to fit
 	 * exactly, and the solutions of the arguments are joined, keeping the earlier values when an
 	 * argument agrees with none of them. The deduction fails unless exactly one solution
-	 * determines all the parameters.
+	 * determines all the parameters. The template is then baked with the deduced arguments, and
+	 * the deduction fails if a parameter type of the instance differs from its type with
+	 * placeholders where the deduced arguments are put in place of the placeholders.
 	 *
 	 * @pre The template is a function template (see isFunctionTemplate).
 	 * @return The deduced arguments, ready to bake the template, or the reason why they could not
-	 * be deduced. Fails only if the template declaration itself fails to compile.
+	 * be deduced. Fails only if the template declaration or its instance fails to compile.
 	 */
 	DECLARE_QUERY(
 		QueryTemplateArgumentDeduction,
