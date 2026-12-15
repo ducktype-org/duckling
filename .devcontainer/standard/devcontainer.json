@@ -64,7 +64,8 @@
 
 				// clangd finds `dev/build/compile_commands.json` on its own; other build dirs
 				// are deliberately not picked up. --query-driver lets it ask the g++ of a compile
-				// command for its include paths, so it parses with that g++'s libstdc++.
+				// command for its include paths, so it parses with that g++'s libstdc++. No -j:
+				// clangd then runs as many workers as the machine has cores.
 				"clangd.path": "/usr/lib/llvm-23/bin/clangd",
 				"clangd.arguments": [
 					"--query-driver=/usr/bin/g++*,/usr/bin/gcc*",
@@ -74,8 +75,7 @@
 					"--background-index-priority=low",
 					"--all-scopes-completion",
 					"--completion-style=detailed",
-					"--pch-storage=memory",
-					"-j=8"
+					"--pch-storage=memory"
 				],
 				"clangd.onConfigChanged": "restart",
 				"clangd.checkUpdates": false,
@@ -86,12 +86,10 @@
 				"C_Cpp.errorSquiggles": "disabled",
 				"C_Cpp.formatting": "disabled",
 
-				// Matches `dev/.clang-format`; formats only modified lines to avoid noisy diffs.
-				// Tabs as in `dev/.editorconfig` (VS Code ignores it without an extension).
+				// Format Document uses clangd, so `dev/.clang-format`. Tabs as in `dev/.editorconfig`
+				// (VS Code ignores it without an extension).
 				"[cpp]": {
 					"editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
-					"editor.formatOnSave": true,
-					"editor.formatOnSaveMode": "modifications",
 					"editor.insertSpaces": false,
 					"editor.tabSize": 4,
 					"editor.detectIndentation": false,
@@ -107,15 +105,14 @@
 				"DucklingLanguageSupport.compilerExecutablePath": "${containerWorkspaceFolder}/dev/build/bin/duckc",
 
 				// The Cargo projects are not at the repository root, so rust-analyzer would not find
-				// them. Checks with clippy and formats on save, like the rust workflow does.
+				// them. Checks with clippy, like the rust workflow does.
 				"rust-analyzer.linkedProjects": [
 					"${containerWorkspaceFolder}/dev/src/duck/Cargo.toml",
 					"${containerWorkspaceFolder}/dev/src/tools/formatter/duck-fmt/Cargo.toml"
 				],
 				"rust-analyzer.check.command": "clippy",
 				"[rust]": {
-					"editor.defaultFormatter": "rust-lang.rust-analyzer",
-					"editor.formatOnSave": true
+					"editor.defaultFormatter": "rust-lang.rust-analyzer"
 				},
 
 				// The venv `./toolbox.py init` creates; toolbox modules import as `scripts.py...`
