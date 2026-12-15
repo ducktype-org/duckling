@@ -58,8 +58,8 @@
  *
  * @param SomeAbstractType The class name from the AbstractType hierarchy.
  */
-#define CONSTRUCT_FROM_IMPLEMENTATION(SomeAbstractType) \
-	SomeAbstractType(const CPimpl pimpl):               \
+#define CONSTRUCT_FROM_IMPLEMENTATION(SomeAbstractType)   \
+	explicit(false) SomeAbstractType(const CPimpl pimpl): \
 		  Base(CBPimpl(reinterpret_cast<const BImpl*>(pimpl.get()))) {}
 
 /**

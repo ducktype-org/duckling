@@ -210,7 +210,7 @@ namespace compiler::helios::code {
 	 * deduced from the arguments of the call.
 	 */
 	class TemplateArgumentDeductionFailedError final: public dia::MessageWithCodeFragmentAndCause {
-		dia::Metadata getMetadata() const final {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 			         .type          = "error",
 			         .family        = "type_check",

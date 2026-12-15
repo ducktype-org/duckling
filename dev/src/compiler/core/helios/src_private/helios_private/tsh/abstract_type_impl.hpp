@@ -1083,7 +1083,7 @@ namespace compiler::tsh {
 		):
 			  template_symbol(template_symbol),
 			  parameter_index(parameter_index),
-			  placeholder_kind(std::move(placeholder_kind)) {
+			  placeholder_kind(placeholder_kind) {
 			const auto* ref_kind = std::get_if<TemplateDeductionPlaceholderAbstractType::RefKind>(
 				&this->placeholder_kind
 			);

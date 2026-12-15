@@ -112,7 +112,7 @@ namespace compiler::ctv {
 
 			template<typename T>
 			requires std::constructible_from<std::variant<Direct, Ref, Box, Placeholder>, T>
-			TypeOperator(T&& value): kind(std::forward<T>(value)) {}
+			explicit(false) TypeOperator(T&& value): kind(std::forward<T>(value)) {}
 		};
 
 	private:
