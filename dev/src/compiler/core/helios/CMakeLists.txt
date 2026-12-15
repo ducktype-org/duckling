@@ -79,6 +79,7 @@ add_library(HELIOS STATIC
 	src/helios/ls_utils/ls_utils.cpp
 	src/helios/utils/go_to_definition.cpp
 	src/helios/tsh/queries/types.cpp
+	src/helios/tsh/queries/type_properties.cpp
 	src/helios/tsh/abstract_type.cpp
 	src/helios/tsh/deductions.cpp
 	src/helios/tsh/coercions/ownership.cpp

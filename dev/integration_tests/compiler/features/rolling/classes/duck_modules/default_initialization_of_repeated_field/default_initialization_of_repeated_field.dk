@@ -1,0 +1,48 @@
+# A class holding a type that cannot be default initialized cannot be default initialized either,
+# unless every field of that type has an initializing value. Here, one field of each class has an
+# initializing value and the other one does not, so none of them can be default initialized.
+
+# A slice cannot be default initialized.
+class Text {
+	value: str;
+}
+
+# The field with an initializing value comes first.
+class InitializedFirst {
+	initialized: Text = Text("hi");
+	uninitialized: Text;
+}
+
+# The field with an initializing value comes second.
+class InitializedSecond {
+	uninitialized: Text;
+	initialized: Text = Text("hi");
+}
+
+# The class is held in a field with an initializing value, inside another class.
+class Wrapper {
+	text: Text = Text("hi");
+}
+
+class InitializedInside {
+	wrapper: Wrapper;
+	uninitialized: Text;
+}
+
+# Each class is default initialized in its own function, so that each one gets its error.
+fun defaultFirst() -> i64 = {
+	var first: InitializedFirst;
+	return 0;
+}
+
+fun defaultSecond() -> i64 = {
+	var second: InitializedSecond;
+	return 0;
+}
+
+fun defaultInside() -> i64 = {
+	var inside: InitializedInside;
+	return 0;
+}
+
+fun main() -> i64 = defaultFirst() + defaultSecond() + defaultInside();

@@ -23,11 +23,6 @@
 #include <utility>
 #include <vector>
 
-namespace compiler::helios {
-	// Forwards:
-	struct ClassSymbolData;
-}
-
 namespace compiler::tsh {
 	/**
 	 * @brief The AbstractTypeImpl class and its subclasses are a heavy type implementation
@@ -82,52 +77,6 @@ namespace compiler::tsh {
 		bool isSimple() const;
 
 		/**
-		 * @brief Determines weather the type has a trivial destructor.
-		 * For more details look in `value_type.hpp`.
-		 *
-		 * @return true if the type has a trivial destructor, false otherwise.
-		 */
-		[[nodiscard]]
-		virtual bool isTriviallyDestructible(query::Context& ctx) const = 0;
-
-		/**
-		 * @brief Determines weather the type has a default constructor.
-		 * For more details look in `value_type.hpp`.
-		 *
-		 * @return true if the type has a default constructor, false otherwise.
-		 */
-		[[nodiscard]]
-		virtual bool isDefaultConstructible(query::Context& ctx) const = 0;
-
-		/**
-		 * @brief Determines weather the type has a trivial zero constructor.
-		 * For more details look in `value_type.hpp`.
-		 *
-		 * @return true if the type can be default initialized by zeros, false otherwise
-		 */
-		[[nodiscard]]
-		virtual bool isTriviallyZeroInitializable(query::Context& ctx) const = 0;
-
-		/**
-		 * @brief Checks if a value of this type can be copied.
-		 * For more details look in `value_type.hpp`.
-		 *
-		 * @return True if the type is copyable, false otherwise.
-		 */
-		[[nodiscard]]
-		virtual bool isCopyable(query::Context& ctx) const = 0;
-
-		/**
-		 * @brief Checks if a value of this type can be copied trivially by just copying the values
-		 * bytes.
-		 * For more details look in `value_type.hpp`.
-		 *
-		 * @return True if the symbol is trivially copyable, false otherwise.
-		 */
-		[[nodiscard]]
-		virtual bool isTriviallyCopyable(query::Context& ctx) const = 0;
-
-		/**
 		 * @brief Get the text representation of this type.
 		 * @return The text representation of this type.
 		 */
@@ -136,17 +85,6 @@ namespace compiler::tsh {
 			// @TODO: this is just a draft, in the future this method may
 			// have verbosity / depth given as parameter
 			return representation;
-		}
-
-		/**
-		 * @brief Whether the type carries any information, in an information-theoretic sense. For
-		 * example, the unit and void types does not carry any information, while other types do.
-		 * @param ctx Query context needed to process complex types, esp. classes.
-		 * @return Whether the type carries information.
-		 */
-		[[nodiscard]]
-		virtual bool carriesInformation(query::Context&) const {
-			return true;
 		}
 
 		[[nodiscard]]
@@ -192,20 +130,6 @@ namespace compiler::tsh {
 
 		UnitAbstractTypeImpl() { representation = "()"; }
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return false;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool carriesInformation(query::Context&) const override { return false; }
-
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
@@ -224,20 +148,6 @@ namespace compiler::tsh {
 
 		VoidAbstractTypeImpl() { representation = "void"; }
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return false;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool carriesInformation(query::Context&) const override { return false; }
-
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
 
@@ -254,18 +164,6 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Byte;
 
 		explicit ByteAbstractTypeImpl() { representation = "byte"; }
-
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return true;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -285,18 +183,6 @@ namespace compiler::tsh {
 
 		explicit BoolAbstractTypeImpl() { representation = "bool"; }
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return true;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
-
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
@@ -314,18 +200,6 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Char;
 
 		explicit CharAbstractTypeImpl() { representation = "char"; }
-
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return true;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -367,18 +241,6 @@ namespace compiler::tsh {
 			return signedness;
 		}
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return true;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
-
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
@@ -406,18 +268,6 @@ namespace compiler::tsh {
 			representation = base::strConcat("f", size);
 		}
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return true;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
-
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
@@ -442,18 +292,6 @@ namespace compiler::tsh {
 		ViewAccess getAccess() const {
 			return access;
 		}
-
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return true;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -499,18 +337,6 @@ namespace compiler::tsh {
 				viewOperator(lang_def::Keyword::Ptr, access), component.toString()
 			);
 		}
-
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return true;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -598,18 +424,6 @@ namespace compiler::tsh {
 			);
 		}
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return false;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
-
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context&) const override;
 	};
@@ -649,13 +463,6 @@ namespace compiler::tsh {
 			return size;
 		}
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
-		[[nodiscard]] bool isDefaultConstructible(query::Context& ctx) const override;
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context& ctx) const override;
-		[[nodiscard]] bool isCopyable(query::Context& ctx) const override;
-		[[nodiscard]] bool isTriviallyCopyable(query::Context& ctx) const override;
-		[[nodiscard]] bool carriesInformation(query::Context& ctx) const override;
-
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
@@ -680,19 +487,6 @@ namespace compiler::tsh {
 		}
 
 		TupleAbstractTypeImpl(std::vector<ValueType<>> components);
-
-		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
-		[[nodiscard]] bool isDefaultConstructible(query::Context& ctx) const override;
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context& ctx) const override;
-		[[nodiscard]] bool isCopyable(query::Context& ctx) const override;
-		[[nodiscard]] bool isTriviallyCopyable(query::Context& ctx) const override;
-
-		/**
-		 * @brief A tuple carries information when at least one of its components does. A
-		 * reference or a box component always does, as it is stored as a pointer. So `((), ())`
-		 * carries no information, like `()`, while `((), i32)` and `(ref (), ())` do.
-		 */
-		[[nodiscard]] bool carriesInformation(query::Context& ctx) const override;
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -741,32 +535,6 @@ namespace compiler::tsh {
 			bool                     pure          = false,
 			FunctionKind             function_kind = FunctionKind::Raw
 		);
-
-		/**
-		 * @brief Function values are only pointers to the code of a function, so destroying them is
-		 * a no-op.
-		 */
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		/**
-		 * @brief Function types are not default constructible, cause what even is a default function?
-		 */
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return false;
-		}
-
-		/**
-		 * @brief Function types are copyable, as they require a pointer/closure copy.
-		 */
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		/**
-		 * @brief Function values are only pointers to the code of a function, so copying them is a
-		 * pointer copy.
-		 */
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -833,12 +601,6 @@ namespace compiler::tsh {
 			return underlying_types[idx];
 		}
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override;
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override;
-		[[nodiscard]] bool isCopyable(query::Context& ctx) const override;
-		[[nodiscard]] bool isTriviallyCopyable(query::Context& ctx) const override;
-
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
@@ -888,21 +650,6 @@ namespace compiler::tsh {
 		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(
 			query::Context& ctx
 		) const;
-
-		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override;
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override;
-		[[nodiscard]] bool isCopyable(query::Context&) const override;
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override;
-		[[nodiscard]] bool carriesInformation(query::Context& ctx) const override;
-
-	private:
-		/**
-		 * @brief The data of the class the type describes, holding its interface and the
-		 * properties precomputed from it.
-		 */
-		[[nodiscard]]
-		CRef<compiler::helios::ClassSymbolData> classSymbolData(query::Context& ctx) const;
 	};
 
 	class NamespaceAbstractTypeImpl final: public AbstractTypeImpl {
@@ -918,18 +665,6 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Namespace;
 
 		NamespaceAbstractTypeImpl() = default;
-
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return false;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return false; }
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -949,21 +684,6 @@ namespace compiler::tsh {
 
 		ModuleAbstractTypeImpl() = default;
 
-		/**
-		 * @brief Panics: no one calls it currently.
-		 */
-		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return false;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return false; }
-
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
@@ -982,21 +702,6 @@ namespace compiler::tsh {
 
 		explicit MetaAbstractTypeImpl() { representation = "type"; }
 
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		/**
-		 * @brief Meta type is default constructible with a `void` type.
-		 */
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return false;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
-
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
@@ -1014,18 +719,6 @@ namespace compiler::tsh {
 		static constexpr Kind STATIC_KIND = Kind::Import;
 
 		explicit ImportAbstractTypeImpl() = default;
-
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return false;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return false; }
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -1046,20 +739,6 @@ namespace compiler::tsh {
 		}
 
 		[[nodiscard]] Source getSource() const { return source; }
-
-		[[nodiscard]] bool carriesInformation(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
-
-		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
-			return false;
-		}
-
-		[[nodiscard]] bool isCopyable(query::Context&) const override { return false; }
-
-		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return false; }
 
 		CRef<TypeInterface> getDeclaredInterface(query::Context&) const override;
 	};

@@ -15,6 +15,7 @@
 #pragma once
 
 #include "kind.hpp"
+#include "type_properties.hpp"
 
 #include <base/pointers/ref.hpp>
 #include <base/types/ints.hpp>
@@ -128,6 +129,13 @@ namespace compiler::tsh {
 		 */
 		[[nodiscard]]
 		bool isSimple() const;
+
+		/**
+		 * @brief The properties of the type, such as whether it is copyable.
+		 * @note Uses `QueryTypeProperties`, and throws its failure.
+		 */
+		[[nodiscard]]
+		const TypeProperties& getProperties(query::Context& ctx) const;
 
 		/**
 		 * @brief Determines weather the type has a trivial destructor.
