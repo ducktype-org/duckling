@@ -6,79 +6,101 @@
 
 /**
  * @file lookup_result.hpp
- *
- * @note Current lookup system assumes that every rhs of "." operator is
- * well looked-up single symbol.
  */
 
 #pragma once
 
+#include <helios/hout/origin.hpp>
 #include <helios/symbols/symbol_id.hpp>
-#include <helios/utils/symbol_list.hpp>
 
+#include <base/pointers/box.hpp>
+
+#include <query_framework/context/context_fd.hpp>
 #include <query_framework/query_result.hpp>
 
-#include <cstdint>
 #include <vector>
 
+namespace compiler::helios::code {
+	struct Expr;
+}
+
 namespace compiler::helios {
-
 	/**
-	 * @brief Possible errors during lookupExpectUnique.
+	 * @brief One symbol found by a lookup, together with the symbols it is accessed through and the
+	 * `using`/`import` symbols it was found through.
 	 */
-	namespace errors {
-		class Ambiguity final {};
-
-		class SymbolNotFound final {};
+	struct LookupPath final {
+		// @TODO: #4319 Use a short vector for `symbols` and `via`.
+		/**
+		 * @brief The symbols that are actually needed for the expression from the path.
+		 * For example:
+		 * `ns1.ns2.value` -> [value]
+		 * `Cls.f1 (static field).f2 (non-static field)` -> [f1, f2]
+		 * `module1.var1.foo (non-static method)` -> [var1, foo]
+		 *
+		 */
+		std::vector<SymID> symbols;
 
 		/**
-		 * @brief The name was found, but every symbol of that name is hidden by its visibility.
+		 * @brief The `using`/`import` symbols the found symbol was found through, the outermost
+		 * first. They do not take part in the access, they are only for diagnostics and tooling.
+		 * For example:
+		 * @code
+		 * var a: Cls;
+		 * namespace N { using a.*; }  # u2
+		 * using N.*;                  # u1
+		 * @endcode
+		 * -> `via = [u1, u2]`
 		 */
-		class Inaccessible final {};
-	}
+		std::vector<SymID> via{};
 
-	struct NestedResult;
+		/**
+		 * @brief The found symbol.
+		 */
+		[[nodiscard]]
+		SymID leaf() const;
 
-	using GetAsSingleLookupQResult = query::QResult<
-		std::variant<SymbolList, errors::Ambiguity, errors::SymbolNotFound, errors::Inaccessible>>;
+		/**
+		 * @brief Whether the path stands for an access expression on a value, i.e. there are
+		 * symbols above the leaf, like the `v` of `v.x`.
+		 */
+		[[nodiscard]]
+		bool constructsAccessExpr() const;
+
+		/**
+		 * @brief The expression evaluating to the found symbol.
+		 * For example when path is like `[var1, f1 (non-static field)]` it constructs
+		 * `AccessExpr(f1, var1)`.
+		 *
+		 * @note Fails, with a logged error, for a path that does not contain such a symbol or has
+		 * something else than fields below it.
+		 */
+		query::QResult<Box<code::Expr>> asExpression(
+			query::Context& ctx, code::ElementOrigin origin
+		) const;
+	};
 
 	/**
-	 * @brief Tree like structure storing lookup result.
-	 * Actual results are always stored in "leaves", while
-	 * children are responsible for storing results hidden under some aliases.
-	 *
-	 * Intuitively LookupResult is a result of a single "." operator.
+	 * @brief The symbols found by a lookup, every path being one found symbol.
 	 */
 	struct LookupResult final {
-		/**
-		 * Direct symbols found.
-		 */
-		std::vector<SymID> leaves;
+		std::vector<LookupPath> paths;
 
 		/**
-		 * Symbols found under the looked-up name, that are not accessible from the scope the
-		 * lookup was performed in.
-		 *
-		 * They are kept so that the error can say that the symbol exists but cannot be used,
-		 * instead of saying that no such symbol exists. They are never treated as a result of the
-		 * lookup, so an otherwise successful lookup ignores them.
+		 * @brief Paths to the symbols of the looked-up name that are hidden by their visibility
+		 * from the scope the lookup was performed in. They are never a result of the lookup.
 		 */
-		std::vector<SymID> inaccessible;
+		std::vector<LookupPath> inaccessible;
 
 		/**
-		 * Symbols through which results were found.
-		 */
-		std::vector<NestedResult> children;
-
-		/**
-		 * Check if lookup actually found something.
-		 * @return True if it has found something, false otherwise.
+		 * Check if lookup hasn't found anything (inaccessible are ignored)
+		 * @return True if empty, false otherwise.
 		 */
 		[[nodiscard]]
 		bool isEmpty() const;
 
 		/**
-		 * Check if lookup has found exactly one symbol.
+		 * Check if lookup has found exactly one symbol (inaccessible are ignored).
 		 * @return True if exactly one, false otherwise.
 		 */
 		[[nodiscard]]
@@ -92,46 +114,38 @@ namespace compiler::helios {
 		bool hasInaccessible() const;
 
 		/**
-		 * Returns a path to the symbol.
-		 * Panics on ambiguity.
-		 * @return A SymbolList representing a path to the symbol.
+		 * @brief The found symbols, which are the leaves of all the paths.
 		 */
 		[[nodiscard]]
-		GetAsSingleLookupQResult getAsSingle() const;
+		std::vector<SymID> leaves() const;
 
 		/**
-		 * Adds another LookupResult to self (leaves to leaves, children ot children).
-		 */
-		void merge(LookupResult other);
-
-		/**
-		 * Turns LookupResult into NestedResult referencing node.
-		 * @param node SymID, that the NestedResult represents.
-		 * @return New NestedResult from self with node.
+		 * @brief The only found symbol.
+		 * @warning Panics if the result is not single.
 		 */
 		[[nodiscard]]
-		NestedResult toNode(SymID node) const;
+		SymID uniqueLeaf() const;
 
 		/**
-		 * Count the number of found symbols.
-		 * @return The number of found symbols.
+		 * @brief Whether some path stands for an access expression (@see
+		 * LookupPath::constructsAccessExpr).
 		 */
 		[[nodiscard]]
-		u64 symbolCount() const;
+		bool constructsAccessExpr() const;
+
+		/**
+		 * @brief The expressions of all the paths (@see LookupPath::asExpression).
+		 */
+		query::QResult<std::vector<Box<code::Expr>>> asExpressions(
+			query::Context& ctx, code::ElementOrigin origin
+		) const;
 	};
 
 	/**
-	 * @brief NestedResult is used to represent result of lookup that was hidden
-	 * behind some alias. "node" represent the alias, while "inner" represent
-	 * lookup result behind the alias.
+	 * @brief The path to the leaf of @p inner, which was found in what @p outer leads to.
+	 *
+	 * Keeps the minimal information required to construct an expression in the merged path,
+	 * so it is stripped down. It is only used in the LookupFromScope.
 	 */
-	struct NestedResult final {
-		SymID        node;  ///< node should always be alias-like of using-like thing
-		LookupResult inner;
-
-		NestedResult(SymID node, LookupResult inner);
-	};
-
-	// @TODO: do we want ChainLookupResult for stuff like aliases, usings etc?
-
+	LookupPath joinPaths(query::Context& ctx, LookupPath outer, const LookupPath& inner);
 }

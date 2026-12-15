@@ -67,15 +67,14 @@ namespace compiler::helios::test_utils {
 	T getConstValueAs(const std::string_view chain, ScopeID scope) {
 		static_assert(
 			std::is_constructible_v<ctv::CompileTimeValue, T>
-				|| std::is_constructible_v<numeric_value::NumericValue, T>,
+		        || std::is_constructible_v<numeric_value::NumericValue, T>,
 			"getConstValueAs was called with a type which doesn't exist in CTV and NumericValue"
 		);
 
 		auto ctv_result = getConstValue(chain, scope);
 
 		base::Optional<T> maybe_value{};
-		if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>
-		              && !std::is_same_v<T, char>) {
+		if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char>) {
 			auto maybe_numeric_value = ctv_result.get<numeric_value::NumericValue>();
 			maybe_value              = maybe_numeric_value->get<T>();
 		} else {

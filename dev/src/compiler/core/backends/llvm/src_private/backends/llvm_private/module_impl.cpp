@@ -28,7 +28,7 @@ namespace compiler::backend_llvm {
 		const std::string target_triple = llvm::sys::getDefaultTargetTriple();
 		setTargetMachine(target_triple);
 		this->module->setDataLayout(target_machine->createDataLayout());
-		this->module->setTargetTriple(target_machine->getTargetTriple().getTriple());
+		this->module->setTargetTriple(target_machine->getTargetTriple());
 	}
 
 	namespace {
@@ -69,7 +69,8 @@ namespace compiler::backend_llvm {
 			}
 			opt_none {
 				std::string error;
-				auto        target = llvm::TargetRegistry::lookupTarget(target_triple, error);
+				auto        target
+				    = llvm::TargetRegistry::lookupTarget(llvm::Triple(target_triple), error);
 
 				// Error if we couldn't find the requested target.
 				if (!target) CORE_PANIC("LLVM error: " + error);
@@ -79,8 +80,8 @@ namespace compiler::backend_llvm {
 
 				llvm::TargetOptions opt;
 				this->target_machine
-					= Box<llvm::TargetMachine>::fromPointer(target->createTargetMachine(
-						target_triple,
+				    = Box<llvm::TargetMachine>::fromPointer(target->createTargetMachine(
+						llvm::Triple(target_triple),
 						cpu,
 						features,
 						opt,

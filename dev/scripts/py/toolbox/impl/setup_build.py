@@ -28,9 +28,9 @@ def setup_build_impl(
     docs,
     cxx_compiler,
     cc_compiler,
-    gcov_version,
     ccache,
     coverage,
+    coverage_opt_level,
     linker,
     allocator,
     shared_libs,
@@ -56,7 +56,7 @@ def setup_build_impl(
             exit_with_error(
                 f"Link-time optimization (LTO) requires Clang compiler. "
                 f"Current compiler: {cxx_compiler}. "
-                f"Please use --cxx-compiler to specify a Clang compiler (e.g., clang++-19)."
+                f"Please use --cxx-compiler to specify a Clang compiler (e.g., clang++-23)."
             )
         if linker != "lld":
             log_info("LTO enabled: Setting linker to lld")
@@ -106,7 +106,7 @@ def setup_build_impl(
     if sanitizer:
         cmd_parts.append(f"-D SANITIZER={sanitizer.upper()}")
     if coverage:
-        cmd_parts.append(f"-D GCOV_VERSION={gcov_version}")
+        cmd_parts.append(f"-D COVERAGE_OPT_LEVEL={coverage_opt_level or ''}")
     if clang_for_builtins:
         cmd_parts.append(f"-D CLANG_BIN={clang_for_builtins}")
 

@@ -46,16 +46,6 @@ pub struct Package {
     pub version: Version,
 }
 
-impl From<&registry::Manifest> for Package {
-    fn from(value: &registry::Manifest) -> Self {
-        let name = &value.metadata.name;
-        Self {
-            name: name.into(),
-            version: value.metadata.version,
-        }
-    }
-}
-
 #[derive(Debug)]
 /// Response of the [`Fetcher::clone_from_git_to_directory`] and [`Fetcher::clone_from_git`].
 ///

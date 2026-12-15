@@ -13,6 +13,8 @@
 #include "source_file.hpp"
 #include "standard_module_tree.hpp"
 
+#include <frontend/pst_parser/repl_utils/statement_sources.hpp>
+
 #include <base/except/exceptions.hpp>
 #include <base/str/str_utils.hpp>
 
@@ -104,7 +106,7 @@ namespace compiler::frontend {
 
 				// build sub-module from directory
 				base::Box<StandardModuleTreeBuilder> submodule_builder
-					= StandardModuleTreeBuilder::create();
+				    = StandardModuleTreeBuilder::create();
 				submodule_builder->buildFromDirectory(
 					file, package_id, file_resolver, file_reject, dir_reject
 				);
@@ -160,16 +162,16 @@ namespace compiler::frontend {
 				setMainSourceFile(file);
 			} else {
 				base::Box<StandardModuleTreeBuilder> submodule_builder
-					= StandardModuleTreeBuilder::create();
+				    = StandardModuleTreeBuilder::create();
 				submodule_builder->buildFromSingleFile(file, this->m_package_id);
 				auto submodule = submodule_builder->finalize();
 				CORE_ASSERT(submodule->getName() == stem_id, "Submodule name does not match");
 				addSubmodule(base::Ref<ModuleTree>(submodule));
 			}
 		} else if (extension == LANG_SCRIPT_FILE) {
-			// @TODO: #2762 handle script files
-			// mock for now:
-			addOtherFile(file);
+			// Script file
+			auto script = ScriptModuleTreeBuilder::createFromScriptFile(file, this->m_package_id);
+			addSubmodule(script);
 		} else {
 			// Other file
 			addOtherFile(file);
@@ -285,7 +287,7 @@ namespace compiler::frontend {
 		// Create SourceFiles from stored paths
 		if (m_main_source_file_path.has_value())
 			node->m_main_source_file
-				= SourceFile::create(m_main_source_file_path.value(), module_ref);
+			    = SourceFile::create(m_main_source_file_path.value(), module_ref);
 
 		for (const auto& [name, submodule]: m_submodules)
 			StandardModuleTreeModifier::addSubmodule(module_ref, submodule);
@@ -299,6 +301,49 @@ namespace compiler::frontend {
 
 	base::Box<ScriptModuleTreeBuilder> ScriptModuleTreeBuilder::create() {
 		return base::makeBox<ScriptModuleTreeBuilder>(ScriptModuleTreeBuilder());
+	}
+
+	Ref<ModuleTree> ScriptModuleTreeBuilder::createFromScriptFile(
+		const fs::File& file, base::StrID package_id
+	) {
+		CORE_ASSERT(
+			file.extension() == LANG_SCRIPT_FILE,
+			"Expected a script file, got: " + file.getFilePath().string()
+		);
+		const std::string contents   = file.getContent().view().stdString();
+		auto              statements = pst::splitScriptIntoStatements(contents);
+		// @TODO: #2762 report the parse errors of a script in a package
+		if (!statements.has_value())
+			throw base::NotYetImplemented(
+				base::strConcat(
+					"Script files with parse errors are not supported in packages yet: ",
+					file.getFilePath().string()
+				)
+			);
+
+		const std::string stem = file.stem();
+
+		base::Box<ScriptModuleTreeBuilder> script_builder = ScriptModuleTreeBuilder::create();
+		script_builder->setName(base::StrID(stem));
+		script_builder->setPackageID(package_id);
+		Ref<ModuleTree> script = script_builder->finalize();
+
+		// @TODO: #4280 unify building the chain with ReplSession::executeInput() and
+		// compileScriptToLIRModuleData().
+		// Each chain module is the child of the previous one, the first one is the script's.
+		Ref<ModuleTree> chain_end = script;
+		for (usize i = 0; i < statements->size(); i++) {
+			auto builder = SyntheticReplChainModuleTreeBuilder::create();
+			builder->setName(base::StrID(base::strConcat(stem, "_", std::to_string(i))));
+			builder->setPackageID(package_id);
+			builder->setSyntheticSourceFile(
+				fs::FileManager::createRandomVirtualFile(statements->at(i))
+			);
+			builder->setParent(chain_end);
+			chain_end = builder->finalize();
+		}
+
+		return script;
 	}
 
 	void ScriptModuleTreeBuilder::setParent(base::Ref<ModuleTree> parent) {
@@ -343,9 +388,9 @@ namespace compiler::frontend {
 	}
 
 	void SyntheticReplChainModuleTreeBuilder::setParent(ModuleID parent) {
-		setParent(GetModuleID_Functor::getModRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
-			parent
-		));
+		setParent(
+			GetModuleID_Functor::getModRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(parent)
+		);
 	}
 
 	base::Ref<ModuleTree> SyntheticReplChainModuleTreeBuilder::finalize() {
@@ -361,7 +406,7 @@ namespace compiler::frontend {
 			SyntheticReplChainModuleTreeModifier::setParent(module_ref, m_parent.value());
 
 		module_ref->as<SyntheticReplChainModuleTreeNode>()->m_synthetic_source_file
-			= SourceFile::create(m_synthetic_source_file_path.value(), module_ref);
+		    = SourceFile::create(m_synthetic_source_file_path.value(), module_ref);
 
 		return module_ref;
 	}

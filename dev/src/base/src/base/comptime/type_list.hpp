@@ -79,7 +79,7 @@ namespace base {
 
 		template<class... A, class... B, class... Rest>
 		struct CatLists<TypeList<A...>, TypeList<B...>, Rest...>:
-			  CatLists<TypeList<A..., B...>, Rest...> {};
+		      CatLists<TypeList<A..., B...>, Rest...> {};
 
 		/** @brief The index is there only to give the pack something to expand over. */
 		template<class L, ::std::size_t>

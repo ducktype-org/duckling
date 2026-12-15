@@ -21,7 +21,7 @@ use crate::util::Pluralize;
 use crate::util::extend::QpExtend;
 use crate::util::interning::QpJoin;
 use crate::util::with_version::WithVersion;
-use crate::{QuackError, QuackResult, QuackResultContext, qp_bail_internal, qp_err};
+use crate::{QuackResult, qp_err};
 
 /// Gathered information about a particular package.
 #[derive(Debug)]
@@ -39,9 +39,9 @@ pub struct PackageData {
 impl PackageData {
     /// Returns a list of requests for possible realizations of package's dependencies,
     /// given already requested features of the package.
-    fn dep_requests(&self) -> QuackResult<Vec<ManifestsRequest>> {
+    fn dep_requests(&self) -> Vec<ManifestsRequest> {
         if !self.referenced_by_requests {
-            return Ok(vec![]);
+            return vec![];
         }
         let mut result = vec![];
         for dependency in self
@@ -53,13 +53,9 @@ impl PackageData {
             let features: HashSet<FeatureName> =
                 HashSet::from_iter(dependency.enabled_features(&self.requested_features));
             if dependency.is_pinned() {
-                let version = dependency
-                    .versions()
-                    .first()
-                    .copied()
-                    .with_context_internal(|| {
-                        format!("pinned dependency without version: {dependency:#?}")
-                    })?;
+                let version = dependency.versions().first().copied().unwrap_or_else(|| {
+                    panic!("pinned dependency without version: {dependency:#?}")
+                });
                 result.push(ManifestsRequest::new_pinned(
                     source,
                     dependency.name(),
@@ -81,7 +77,7 @@ impl PackageData {
                 ));
             }
         }
-        Ok(result)
+        result
     }
 }
 
@@ -159,19 +155,19 @@ impl GathererState {
             );
             return Ok(RequestAction::Fetch);
         };
-        match fetch_state {
+        Ok(match fetch_state {
             QueryState::Failed => {
                 // The fetch has already failed before.
-                Ok(RequestAction::default())
+                RequestAction::default()
             }
             QueryState::Pending { requests } => {
                 requests.push(ManifestsRequest::NotPinned(not_pinned_request));
-                Ok(RequestAction::default())
+                RequestAction::default()
             }
-            QueryState::Done => Ok(self
+            QueryState::Done => self
                 .update_pkg_data_for_not_pinned(not_pinned_request, errors)?
-                .into()),
-        }
+                .into(),
+        })
     }
 
     /// Returns what action to perform for a given pinned request.
@@ -185,26 +181,25 @@ impl GathererState {
             // This request comes for the first time.
             return self.get_request_action_fresh_pinned(request_pkg, pinned_request, errors);
         };
-        match fetch_state {
+        Ok(match fetch_state {
             QueryState::Failed => {
                 // The fetch has already failed before.
-                Ok(RequestAction::default())
+                RequestAction::default()
             }
             QueryState::Pending { requests } => {
                 requests.push(ManifestsRequest::Pinned(pinned_request));
-                Ok(RequestAction::default())
+                RequestAction::default()
             }
             QueryState::Done => {
                 let answer_pkg = request_pkg
                     .resolve(&self.source_to_origin_resolver)
-                    .with_context_internal(|| {
-                        format!("could not expand the package {request_pkg:#?} {self:#?}")
-                    })?;
-                Ok(self
-                    .update_pkg_data(answer_pkg, pinned_request.features, errors)?
-                    .into())
+                    .unwrap_or_else(|| {
+                        panic!("could not expand the package {request_pkg:#?} {self:#?}")
+                    });
+                self.update_pkg_data(answer_pkg, pinned_request.features, errors)?
+                    .into()
             }
-        }
+        })
     }
 
     /// Returns what action to perform for a given pinned request, if it is the first time this request comes.
@@ -222,12 +217,12 @@ impl GathererState {
                 .insert(request_pkg, QueryState::pending_pinned(pinned_request));
             return Ok(RequestAction::Fetch);
         };
-        match not_pinned_fetch_state {
+        Ok(match not_pinned_fetch_state {
             QueryState::Failed => {
                 // The not pinned fetch has failed but maybe the pinned one will be successful.
                 self.pinned_fetches
                     .insert(request_pkg, QueryState::pending_pinned(pinned_request));
-                Ok(RequestAction::Fetch)
+                RequestAction::Fetch
             }
             QueryState::Pending { requests } => {
                 // We are adding a pinned request to the requests chained to an unpinned fetch.
@@ -235,24 +230,23 @@ impl GathererState {
                 // for handling chained requests for both types of fetches, so this pinned
                 // request will be properly handled when the not pinned fetch completes.
                 requests.push(ManifestsRequest::Pinned(pinned_request));
-                Ok(RequestAction::default())
+                RequestAction::default()
             }
             QueryState::Done => {
                 let answer_pkg = request_pkg
                     .resolve(&self.source_to_origin_resolver)
-                    .with_context_internal(|| {
-                        format!("could not expand the package {request_pkg:#?} {self:#?}")
-                    })?;
+                    .unwrap_or_else(|| {
+                        panic!("could not expand the package {request_pkg:#?} {self:#?}")
+                    });
                 if !self.pkgs_data.contains_key(&answer_pkg) {
-                    qp_bail_internal!(
+                    panic!(
                         "pinned package {answer_pkg:?} was supposed to be already fetched by a not pinned fetch but has no data {self:#?}"
                     );
                 }
-                Ok(self
-                    .update_pkg_data(answer_pkg, pinned_request.features, errors)?
-                    .into())
+                self.update_pkg_data(answer_pkg, pinned_request.features, errors)?
+                    .into()
             }
-        }
+        })
     }
 
     /// Given a not pinned request, selects versions satisfying the selector and updates pkg_data for them.
@@ -268,7 +262,7 @@ impl GathererState {
         let mut result = vec![];
         let mut any_matched = false;
         let Some(answer_origin) = self.source_to_origin_resolver.get(&id.source).copied() else {
-            qp_bail_internal!("could not resolve source {:?} {self:#?}", id.source);
+            panic!("could not resolve source {:?} {self:#?}", id.source);
         };
         let answer_identity = FullIdentity::new(id.name, answer_origin);
         let versions: Vec<Version> = self
@@ -322,7 +316,7 @@ impl GathererState {
         errors: &mut ErrorsLogger,
     ) -> QuackResult<Vec<ManifestsRequest>> {
         let Some(pkg_data) = self.pkgs_data.get_mut(&pkg) else {
-            qp_bail_internal!("fetched package {pkg:?} without PackageData {self:#?}")
+            panic!("fetched package {pkg:?} without PackageData {self:#?}")
         };
         // Collect features which were requested but the package does not have them.
         let mut nonexistent_features = vec![];
@@ -349,7 +343,7 @@ impl GathererState {
             || !pkg_data.referenced_by_requests
         {
             pkg_data.referenced_by_requests = true;
-            pkg_data.dep_requests()
+            Ok(pkg_data.dep_requests())
         } else {
             Ok(vec![])
         }
@@ -370,7 +364,10 @@ impl GathererState {
     ) -> QuackResult<Vec<ManifestsRequest>> {
         match response {
             FetchResponse::Success(success) => self.handle_fetch_success(success, errors),
-            FetchResponse::Failed(failure) => self.handle_fetch_failure(failure),
+            FetchResponse::Failed(failure) => {
+                self.handle_fetch_failure(failure);
+                Ok(vec![])
+            }
         }
     }
 
@@ -397,15 +394,13 @@ impl GathererState {
     ) -> QuackResult<Vec<ManifestsRequest>> {
         let request_pkg = WithVersion::new(pinned_success.origin_id, pinned_success.origin_version);
         let Some(state) = self.pinned_fetches.get_mut(&request_pkg) else {
-            qp_bail_internal!(
-                "response `{request_pkg:?}` with no associated request state {self:#?}"
-            );
+            panic!("response `{request_pkg:?}` with no associated request state {self:#?}");
         };
         let QueryState::Pending { requests } = state else {
             // HACK: Otherwise we get `cannot borrow self as immutable`, because state is mutable.
             // However, other two states are trivially copyable.
             let state = state.clone();
-            qp_bail_internal!("query not in PENDING state {state:?}, {request_pkg:?}, {self:#?}");
+            panic!("query not in PENDING state {state:?}, {request_pkg:?}, {self:#?}");
         };
         let requests = requests.clone();
         *state = QueryState::Done;
@@ -431,17 +426,13 @@ impl GathererState {
             .not_pinned_fetches
             .get_mut(&not_pinned_response.origin_id)
         else {
-            qp_bail_internal!(
-                "response {not_pinned_response:?} with no associated request state {self:#?}"
-            );
+            panic!("response {not_pinned_response:?} with no associated request state {self:#?}");
         };
         let QueryState::Pending { requests } = state else {
             // HACK: Otherwise we get `cannot borrow self as immutable`, because state is mutable.
             // However, other two states are trivially copyable.
             let state = state.clone();
-            qp_bail_internal!(
-                "query not in PENDING state: `{state:?}` `{not_pinned_response:?}` {self:#?}"
-            );
+            panic!("query not in PENDING state: `{state:?}` `{not_pinned_response:?}` {self:#?}");
         };
         let requests = requests.clone();
         *state = QueryState::Done;
@@ -452,7 +443,7 @@ impl GathererState {
             .next()
             .map(|pkg| pkg.identity())
         else {
-            qp_bail_internal!(
+            panic!(
                 "successful not pinned fetch result despite no manifests: {not_pinned_response:?}"
             );
         };
@@ -465,10 +456,7 @@ impl GathererState {
     }
 
     /// After a failed fetch, updates the state and decides what further requests to make.
-    fn handle_fetch_failure(
-        &mut self,
-        failure_response: FetchFailure,
-    ) -> QuackResult<Vec<ManifestsRequest>> {
+    fn handle_fetch_failure(&mut self, failure_response: FetchFailure) {
         match failure_response {
             FetchFailure::Pinned(pinned_failure) => self.handle_failure_pinned(pinned_failure),
             FetchFailure::NotPinned(not_pinned_failure) => {
@@ -478,38 +466,28 @@ impl GathererState {
     }
 
     /// Handles a failed pinned fetch.
-    fn handle_failure_pinned(
-        &mut self,
-        failure_pinned_response: PinnedFailure,
-    ) -> QuackResult<Vec<ManifestsRequest>> {
+    fn handle_failure_pinned(&mut self, failure_pinned_response: PinnedFailure) {
         let origin_package = WithVersion::new(
             failure_pinned_response.origin_id,
             failure_pinned_response.origin_version,
         );
         let Some(state) = self.pinned_fetches.get_mut(&origin_package) else {
-            qp_bail_internal!(
-                "response with no associated request state `{origin_package:?}` {self:#?}"
-            );
+            panic!("response with no associated request state `{origin_package:?}` {self:#?}");
         };
         *state = QueryState::Failed;
-        Ok(vec![])
     }
 
     /// Handles a failed not pinned request.
-    fn handle_failure_not_pinned(
-        &mut self,
-        failure_not_pinned_response: NotPinnedFailure,
-    ) -> QuackResult<Vec<ManifestsRequest>> {
+    fn handle_failure_not_pinned(&mut self, failure_not_pinned_response: NotPinnedFailure) {
         let Some(state) = self
             .not_pinned_fetches
             .get_mut(&failure_not_pinned_response.origin_id)
         else {
-            qp_bail_internal!(
+            panic!(
                 "response with no associated request state `{failure_not_pinned_response:?}` {self:#?}"
             );
         };
         *state = QueryState::Failed;
-        Ok(vec![])
     }
 
     /// Inserts manifests, gotten in a fetch response, into the GathererState.
@@ -548,13 +526,11 @@ impl GathererState {
                         .source_to_origin_resolver
                         .get(&pinned_request.id.source)
                     else {
-                        qp_bail_internal!("could not resolve source `{pinned_request:?}` {self:#?}")
+                        panic!("could not resolve source `{pinned_request:?}` {self:#?}")
                     };
                     let answer_identity = FullIdentity::new(pinned_request.id.name, *answer_origin);
                     let Some(versions) = self.versions_for_identity.get(&answer_identity) else {
-                        qp_bail_internal!(
-                            "no gathered versions for identity {answer_identity:?} {self:#?}"
-                        )
+                        panic!("no gathered versions for identity {answer_identity:?} {self:#?}")
                     };
                     if !versions.contains(&pinned_request.version) {
                         errors.log(qp_err!(
@@ -590,10 +566,8 @@ pub struct GatheredInfo {
     pub source_to_origin_resolver: HashMap<Source, FullOrigin>,
 }
 
-impl TryFrom<GathererState> for GatheredInfo {
-    type Error = QuackError;
-
-    fn try_from(mut value: GathererState) -> QuackResult<Self> {
+impl From<GathererState> for GatheredInfo {
+    fn from(mut value: GathererState) -> Self {
         let mut unnecessary_pkgs = Vec::new();
         value.pkgs_data.retain(|pkg, data| {
             if !data.referenced_by_requests {
@@ -604,17 +578,17 @@ impl TryFrom<GathererState> for GatheredInfo {
         });
         for pkg in unnecessary_pkgs {
             let Some(versions) = value.versions_for_identity.get_mut(&pkg.identity()) else {
-                qp_bail_internal!(
+                panic!(
                     "unnecessary package's identity not present in the versions for identity map {pkg:?} {:#?}",
                     value.versions_for_identity
                 );
             };
             versions.remove(&pkg.version());
         }
-        Ok(GatheredInfo {
+        GatheredInfo {
             packages_data: value.pkgs_data,
             versions_for_identity: value.versions_for_identity,
             source_to_origin_resolver: value.source_to_origin_resolver,
-        })
+        }
     }
 }

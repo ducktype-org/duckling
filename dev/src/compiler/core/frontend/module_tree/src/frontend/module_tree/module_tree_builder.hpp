@@ -218,6 +218,19 @@ namespace compiler::frontend {
 		static base::Box<ScriptModuleTreeBuilder> create();
 
 		/**
+		 * @brief Builds a script module from a script file: the script node and its synthetic REPL
+		 * chain, one chain module per top-level statement, in source order.
+		 *
+		 * The script node is named after the file stem and has no parent yet. An empty script has
+		 * no chain.
+		 * @param file The script file.
+		 * @param package_id The package ID of the script and of its chain modules.
+		 * @return The script module.
+		 * @throws base::NotYetImplemented when the script does not parse.
+		 */
+		static Ref<ModuleTree> createFromScriptFile(const fs::File& file, base::StrID package_id);
+
+		/**
 		 * @brief Sets the parent module.
 		 * @param parent The parent module, must be a standard module.
 		 */

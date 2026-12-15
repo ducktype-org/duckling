@@ -18,6 +18,7 @@
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
 #include <helios_private/hout_creation/definition_generation/length_methods.hpp>
+#include <helios_private/hout_creation/definition_generation/to_hash_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/symbols/generated_symbol_data.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
@@ -97,8 +98,7 @@ namespace compiler::tsh {
 			case Tuple:
 			case Class:
 				return std::ranges::all_of(
-					declared->getFieldsView(),
-					[&](const InterfaceElement& field) {
+					declared->getFieldsView(), [&](const InterfaceElement& field) {
 						return fieldSupportsComparison(
 							ctx, field.getType(ctx).getType(), comparison
 						);
@@ -135,28 +135,45 @@ namespace compiler::tsh {
 			using helios::defgen::generatedComparisonSymForType;
 			using helios::defgen::generatedCopyConstructorSymForType;
 			using helios::defgen::generatedDestructSymForType;
+			using helios::defgen::generatedToHashSymForType;
 			using helios::defgen::generatedToStringSymForType;
+			using helios::defgen::isHashingPresent;
 
 			// The generated `toString` returns a `String`, which lives in `core.containers`. It
 			// only exists when a standard library is available, so skip it otherwise (e.g. no-std
 			// builds) — resolving its type would fail to find the `String` language primitive.
 			const bool string_type_present = isStringTypePresent(ctx);
+			// Likewise, the generated `toHash` is built from the hashing primitives of the
+			// standard library, so it only exists when they are available.
+			const bool hashing_present = isHashingPresent(ctx);
 
 			// @TODO: #1956 Methods don't work for zero-sized types yet, due to taking ref to self
 			if (not type.carriesInformation(ctx)) {
-				if (type.getKind() == Kind::Unit && string_type_present) {
-					// The unit type has a `toString` method, even though it doesn't carry
-					// information, because it is a simple type and it's passed by value.
-					return TypeInterface{ std::vector{ InterfaceElement{
+				if (type.getKind() != Kind::Unit) return {};
+				// The unit type has `toString` and `toHash` methods, even though it doesn't carry
+				// information, because it is a simple type and it's passed by value.
+				std::vector<InterfaceElement> unit_elements;
+				if (string_type_present) {
+					unit_elements.emplace_back(
 						generatedToStringSymForType(ctx, type),
 						type,
 						0,
 						InterfaceElement::InterfaceElementKind::Method,
 						MemberVisibility::Public,
-						MemberSpecialKind::ToString,
-					} } };
+						MemberSpecialKind::ToString
+					);
 				}
-				return {};
+				if (hashing_present) {
+					unit_elements.emplace_back(
+						generatedToHashSymForType(ctx, type),
+						type,
+						0,
+						InterfaceElement::InterfaceElementKind::Method,
+						MemberVisibility::Public,
+						MemberSpecialKind::ToHash
+					);
+				}
+				return TypeInterface(unit_elements);
 			}
 
 			std::vector<InterfaceElement> elements;
@@ -170,6 +187,19 @@ namespace compiler::tsh {
 					InterfaceElement::InterfaceElementKind::Method,
 					MemberVisibility::Public,
 					MemberSpecialKind::ToString
+				);
+			}
+
+			// Every type has a `toHash` method (when a standard library provides the hashing
+			// primitives).
+			if (hashing_present) {
+				elements.emplace_back(
+					generatedToHashSymForType(ctx, type),
+					type,
+					0,
+					InterfaceElement::InterfaceElementKind::Method,
+					MemberVisibility::Public,
+					MemberSpecialKind::ToHash
 				);
 			}
 
@@ -239,7 +269,8 @@ namespace compiler::tsh {
 		return &getInterfaceResult(ctx)->valueOrThrow();
 	}
 
-	CRef<query::QResult<TypeInterface>> AbstractTypeImpl::getInterfaceResult(query::Context& ctx
+	CRef<query::QResult<TypeInterface>> AbstractTypeImpl::getInterfaceResult(
+		query::Context& ctx
 	) const {
 		return ctx.query<QueryTypeInterface>(AbstractType(this));
 	}
@@ -283,7 +314,7 @@ namespace compiler::tsh {
 			}
 
 			const TypeInterface default_interface
-				= getDefaultTypeInterfaceForType(ctx, key, declared);
+			    = getDefaultTypeInterfaceForType(ctx, key, declared);
 			for (auto& elem: default_interface.getElements()) {
 				if (elem.specialKind() != MemberSpecialKind::None
 				    && declared_specials.contains(elem.specialKind()))
@@ -339,7 +370,7 @@ namespace compiler::tsh {
 			const AbstractType none_type = helios::getOptionalNoneType(ctx).getType();
 			CORE_ASSERT(
 				variant_types.size() == 2 and variant_types.front().getType() != none_type
-					and variant_types.back().getType() == none_type,
+			        and variant_types.back().getType() == none_type,
 				"An optional type has to consist of exactly one value type and the None type."
 			);
 			representation = "?" + getOptionalValueType().toString();
@@ -366,19 +397,18 @@ namespace compiler::tsh {
 		representation       = "Class " + name(symbol).str();
 		const auto& instance = compiler::helios::getSymRef(symbol)->maybe_template_instance_data;
 		const auto* data
-			= instance.has_value() and instance->maybe_unbaked_template_symbol.has_value()
+		    = instance.has_value() and instance->maybe_unbaked_template_symbol.has_value()
 		        ? &*instance
 		        : nullptr;
 		if (data != nullptr) {
 			representation
-				+= "["
+			    += "["
 			     + base::strJoin(
 					   data->template_arguments_symbols
-						   | std::views::transform([](const compiler::helios::SymID arg) {
+			               | std::views::transform([](const compiler::helios::SymID arg) {
 								 return compiler::helios::getSymRef(arg)
-				                     ->getGeneratedData<compiler::helios::defgen::GeneratedConstant>(
-									 )
-				                     ->value.toString();
+								     ->getGeneratedData<compiler::helios::defgen::GeneratedConstant>()
+								     ->value.toString();
 							 }),
 					   ", "
 				 )
@@ -386,7 +416,8 @@ namespace compiler::tsh {
 		}
 	}
 
-	CRef<compiler::helios::ClassSymbolData> ClassAbstractTypeImpl::classSymbolData(query::Context& ctx
+	CRef<compiler::helios::ClassSymbolData> ClassAbstractTypeImpl::classSymbolData(
+		query::Context& ctx
 	) const {
 		return &ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow();
 	}
@@ -460,8 +491,7 @@ namespace compiler::tsh {
 		return &ctx.query<QueryInterfaceOfSlice>(type)->valueOrThrow();
 	}
 
-	CRef<TypeInterface> StaticArrayAbstractTypeImpl::getDeclaredInterface(query::Context& ctx
-	) const {
+	CRef<TypeInterface> StaticArrayAbstractTypeImpl::getDeclaredInterface(query::Context& ctx) const {
 		const auto type = toAbstractType().as<StaticArrayAbstractType>();
 		return &ctx.query<QueryInterfaceOfStaticArray>(type)->valueOrThrow();
 	}
@@ -515,7 +545,8 @@ namespace compiler::tsh {
 		throw base::NotYetImplemented("Type template interface not yet implemented");
 	}
 
-	base::Optional<ClassAbstractType> ClassAbstractTypeImpl::getBaseClassType(query::Context& ctx
+	base::Optional<ClassAbstractType> ClassAbstractTypeImpl::getBaseClassType(
+		query::Context& ctx
 	) const {
 		auto& base = ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().base;
 		if (base.has_value()) return { ClassAbstractType(base.value()) };
@@ -530,7 +561,7 @@ namespace compiler::tsh {
 		query::Context& ctx
 	) const {
 		auto& implements
-			= ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().implements;
+		    = ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().implements;
 		return { implements.begin(), implements.end() };
 	}
 
@@ -538,7 +569,7 @@ namespace compiler::tsh {
 		query::Context& ctx
 	) const {
 		auto& implements
-			= ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().implements;
+		    = ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().implements;
 		// @TODO: change cast type to InterfaceInfo when interface type is created.
 		constexpr auto TRANSFORMER = [](const AbstractType& interface) {
 			return ClassAbstractType(interface).getSymbol();

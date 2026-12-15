@@ -170,7 +170,7 @@ impl Unit {
         previous_timestamp: SystemTime,
         runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<bool> {
-        let artifacts_file = runner.unit_output(self)?;
+        let artifacts_file = runner.unit_output(self);
         if artifacts_file.exists() {
             let mtime = modification_time(&artifacts_file)?;
             let ctime = change_time(artifacts_file)?;

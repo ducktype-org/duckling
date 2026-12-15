@@ -27,6 +27,7 @@ pub trait TryFileVisitor {
 
 impl<V: TryFileVisitor + ?Sized> TryFileVisitor for &mut V {
     type Break = V::Break;
+
     fn visit(&mut self, path: PathBuf) -> QuackResult<ControlFlow<Self::Break>> {
         (*self).visit(path)
     }
@@ -34,6 +35,7 @@ impl<V: TryFileVisitor + ?Sized> TryFileVisitor for &mut V {
 
 impl<V: TryFileVisitor + ?Sized> TryFileVisitor for Box<V> {
     type Break = V::Break;
+
     fn visit(&mut self, path: PathBuf) -> QuackResult<ControlFlow<Self::Break>> {
         (**self).visit(path)
     }

@@ -25,8 +25,8 @@ namespace abi::calling_conv {
 
 	ArgInfo ArgInfo::byValue(types::AbiType type, bool sign_ext, bool zero_ext) {
 		return ArgInfo{ .kind = ByValue{ .coerce_to_type = std::move(type),
-			                             .sign_ext       = sign_ext,
-			                             .zero_ext       = zero_ext } };
+		                                 .sign_ext       = sign_ext,
+		                                 .zero_ext       = zero_ext } };
 	}
 
 	namespace {
@@ -175,7 +175,7 @@ namespace abi::calling_conv {
 
 			std::vector<types::AbiTypePtr> fields;
 			Bytes                          current_offset{ 0 };
-			Bytes                          total_size = expanded_layout.field_offsets.back()
+			Bytes total_size = expanded_layout.field_offsets.back()
 			                 + layout::sizeAlignOf(target, flattened.back()).size;
 			for (u64 i{ 0 }; i < 2; i++) {
 				switch (classes.at(i)) {
@@ -187,7 +187,7 @@ namespace abi::calling_conv {
 				case Eightbyte::Integer: {
 					// LLVM takes care of rounding the int to the correct size.
 					u64 int_with_bits
-						= base::bytes2bits(
+					    = base::bytes2bits(
 							  roundUpIntBytes(std::min(total_size - current_offset, Bytes(8)))
 						)
 					          .asInt();
@@ -257,9 +257,9 @@ namespace abi::calling_conv {
 			return RETURN_ENTRY(std::move(arg_info.info), passed_as_param);
 		};
 		return FunctionInfo{ .return_info = ft.return_type.map(compute_return_entry),
-			                 .param_info = ft.param_types | std::views::transform(compute_arg_entry)
+		                     .param_info = ft.param_types | std::views::transform(compute_arg_entry)
 			                             | std::ranges::to<std::vector>(),
-			                 .num_fixed_params = ft.num_fixed_params };
+		                     .num_fixed_params = ft.num_fixed_params };
 	}
 
 	FunctionInfo AArch64ABIInfo::computeInfo(const FunctionType& ft) const {
@@ -341,9 +341,9 @@ namespace abi::calling_conv {
 
 
 		return FunctionInfo{ .return_info = ft.return_type.map(compute_return_entry),
-			                 .param_info = ft.param_types | std::views::transform(compute_arg_entry)
+		                     .param_info = ft.param_types | std::views::transform(compute_arg_entry)
 			                             | std::ranges::to<std::vector>(),
-			                 .num_fixed_params = ft.num_fixed_params };
+		                     .num_fixed_params = ft.num_fixed_params };
 	}
 
 	FunctionInfo computeCallingConv(const TargetABI& target, const FunctionType& ft) {

@@ -31,7 +31,7 @@ namespace pst {
 
 	query::external::InputData SourcePositionLocked::getQueryInputNode() {
 		return { FileSourcePositionsSideInput::getID(),
-			     KeyOf_FileSourcePositions{}.queryStablePerfectHash() };
+		         KeyOf_FileSourcePositions{}.queryStablePerfectHash() };
 	}
 
 	dia::SourcePosition SourcePositionLocked::unlock(query::Context& ctx) const {

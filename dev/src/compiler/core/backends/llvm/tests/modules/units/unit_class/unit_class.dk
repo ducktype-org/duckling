@@ -14,5 +14,5 @@ fun foo(u: Unit) -> Unit = {
 
 fun main() -> i64 = {
 	foo(a);
-	return 0i64;
+	return 0;
 }

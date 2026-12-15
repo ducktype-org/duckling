@@ -2,7 +2,7 @@ namespace Nmspc {
 	var B = 4 + 4;
 }
 
-fun foooo(a: i32) -> i32 = {
+fun foooo(a: i64) -> i64 = {
 	return a;
 }
 

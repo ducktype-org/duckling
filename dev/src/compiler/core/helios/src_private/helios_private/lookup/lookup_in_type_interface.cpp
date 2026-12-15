@@ -113,16 +113,16 @@ namespace compiler::helios {
 			const auto& elements  = interface->getElementsWithName(key.name);
 
 			base::Optional<tsh::ClassAbstractType> accessing_class
-				= enclosingClassOf(ctx, key.accessing_scope);
+			    = enclosingClassOf(ctx, key.accessing_scope);
 
 			LookupResult result;
 			for (const auto& element: elements) {
 				if (not isReachable(key.mode, element)) continue;
 
 				if (isVisible(ctx, element, accessing_class))
-					result.leaves.emplace_back(element.getSymbol());
+					result.paths.push_back(LookupPath{ .symbols = { element.getSymbol() } });
 				else
-					result.inaccessible.emplace_back(element.getSymbol());
+					result.inaccessible.push_back(LookupPath{ .symbols = { element.getSymbol() } });
 			}
 
 			return result;

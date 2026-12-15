@@ -1,7 +1,7 @@
 var copies: i64 = 0;
 
 class Counter {
-	id: i32 = 0;
+	id: i64 = 0;
 	Counter.copy(other: ref Counter) = {
 		copies = copies + 1;
 		return Counter(other.id);
@@ -14,15 +14,15 @@ class TwoCounters {
 }
 
 class Mixed {
-	n: i32 = 0;
+	n: i64 = 0;
 	c: Counter;
 	ref_c: ref Counter;
 	ptr_c: ptr Counter;
 }
 
 fun aggregates() -> i64 = {
-	var t: (i32, Counter) = (1, Counter(2));
-	var t2: (i32, Counter) = copy t; # +1
+	var t: (i64, Counter) = (1, Counter(2));
+	var t2: (i64, Counter) = copy t; # +1
 	builtin_output_i64(copies); # 1
 
 	var two: TwoCounters = TwoCounters(Counter(1), Counter(2));
@@ -74,8 +74,8 @@ fun list_copies() -> i64 = {
 
 	# The copied references still alias the original counters.
 	c1.id = 40;
-	builtin_output_i64(ref_lst2.at(0i64).id as i64); # 40
-	builtin_output_i64(ref_lst2.at(1i64).id as i64); # 5
+	builtin_output_i64(ref_lst2.at(0).id as i64); # 40
+	builtin_output_i64(ref_lst2.at(1).id as i64); # 5
 
 	return 0;
 }

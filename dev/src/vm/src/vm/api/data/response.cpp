@@ -37,10 +37,10 @@ namespace vm::api::response {
 		while (group_begin != unjoined_program_threads.end()) {
 			const usize run       = group_begin->run_number;
 			const auto  group_end = std::ranges::find_if(
-                group_begin,
-                unjoined_program_threads.end(),
-                [run](const UnjoinedThread& unjoined) { return unjoined.run_number != run; }
-            );
+				group_begin, unjoined_program_threads.end(), [run](const UnjoinedThread& unjoined) {
+					return unjoined.run_number != run;
+				}
+			);
 
 			report += base::strConcat(
 				"The program started ",
@@ -50,7 +50,7 @@ namespace vm::api::response {
 				),
 				several_runs ? base::strConcat(" in run ", run) : std::string(),
 				std::distance(group_begin, group_end) == 1 ? " and never joined it.\n"
-														   : " and never joined them.\n"
+				                                           : " and never joined them.\n"
 			);
 			group_begin = group_end;
 		}

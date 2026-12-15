@@ -71,13 +71,13 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
 
         let Some(previous_freeze) = self.previous_solver_freeze(&root)? else {
             return self
-                .solve_from(&root, SolverFreeze::empty_with_root(root.id)?, true)
+                .solve_from(&root, SolverFreeze::empty_with_root(root.id), true)
                 .await;
         };
         match self.solve_from(&root, previous_freeze, false).await {
             Err(e) if e.has_in_chain::<NoSolutionError>() => {
                 ctx.info_verbose("no solution found, retrying without previous freeze")?;
-                self.solve_from(&root, SolverFreeze::empty_with_root(root.id)?, true)
+                self.solve_from(&root, SolverFreeze::empty_with_root(root.id), true)
                     .await
             }
             result => result,
@@ -126,7 +126,7 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
             .await?;
         if is_root_satisfied {
             debug!("the previous freeze still satisfies the root, trimming it");
-            let new_freeze = valid_freeze.trim(&manifests, root.features.clone())?;
+            let new_freeze = valid_freeze.trim(&manifests, root.features.clone());
             ctx.info_verbose("no need to run the gathering or the solver engine")?;
             return Ok(SolverAnswer {
                 new_freeze,
@@ -159,13 +159,17 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
         let gathered_info = gatherer
             .explore(
                 root.path.clone(),
-                root.manifest_for_gathering(valid_freeze)?,
+                root.manifest_for_gathering(valid_freeze),
                 root.features.clone(),
                 self.mode,
             )
             .await?;
         trace!(?gathered_info, "finished gathering");
-        SolverInput::from_freeze_and_gathered_info(valid_freeze, freeze_manifests, gathered_info)
+        Ok(SolverInput::from_freeze_and_gathered_info(
+            valid_freeze,
+            freeze_manifests,
+            gathered_info,
+        ))
     }
 
     /// Steps 5-7: runs the [`SolverEngine`] and builds the new, trimmed freeze from its output.
@@ -182,7 +186,7 @@ impl<'duck, 'ctx, Access: GitAccess> Solver<'duck, 'ctx, Access> {
         let (solution, manifests) =
             SolverEngine::run_engine(input, root, generate_iis, self.root_pcx.ctx())?;
         debug!(?solution);
-        let new_freeze = solution.trim(&manifests, root.features.clone())?;
+        let new_freeze = solution.trim(&manifests, root.features.clone());
         Ok(SolverAnswer {
             new_freeze,
             pkgs_manifests: manifests,

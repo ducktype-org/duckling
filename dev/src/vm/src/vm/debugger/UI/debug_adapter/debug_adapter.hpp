@@ -65,7 +65,7 @@ namespace vm::debugger::debug_adapter {
 		};
 
 		using VariablesReferenceState
-			= std::variant<u64, SharedBox<IVMValueRef>, std::map<std::string, VarInfo>>;
+		    = std::variant<u64, SharedBox<IVMValueRef>, std::map<std::string, VarInfo>>;
 		// vector of variables references
 		std::vector<VariablesReferenceState> variables;
 

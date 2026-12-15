@@ -110,7 +110,7 @@ private:
 			ASSERT_NO_VALUE(result, "Expected error for non-single-statement input");
 			assertTrue(
 				result.error().find("Expected exactly one classified statement")
-					!= std::string::npos,
+			        != std::string::npos,
 				"Expected a useful error message"
 			);
 		});
@@ -125,7 +125,7 @@ private:
 				ASSERT_NO_VALUE(result, "Expected action statement to be unclassified");
 				assertTrue(
 					result.error().find("Unsupported single statement kind for REPL classification")
-						!= std::string::npos,
+				        != std::string::npos,
 					"Expected explicit unsupported-kind error"
 				);
 				assertTrue(
@@ -184,7 +184,7 @@ private:
 			ASSERT_NO_VALUE(wrapped, "Definition wrapper build should fail");
 			assertTrue(
 				wrapped.error().find("Definitions do not have executable wrappers")
-					!= std::string::npos,
+			        != std::string::npos,
 				"Expected definition-wrapper error"
 			);
 		});
@@ -214,7 +214,7 @@ private:
 			ASSERT_HAS_VALUE(classified, "Classification should succeed");
 
 			auto variable_info
-				= std::get<repl::VariableSingleStatementInfo>(std::move(classified).value());
+			    = std::get<repl::VariableSingleStatementInfo>(std::move(classified).value());
 			auto built = repl::buildVariableWrapper(ctx, variable_info, 404);
 			ASSERT_HAS_VALUE(built, "Variable wrapper build should succeed");
 
@@ -227,10 +227,10 @@ private:
 			);
 
 			auto initializer_name
-				= helios::mangler::getSimpleMangledName(ctx, built->initializer_function);
+			    = helios::mangler::getSimpleMangledName(ctx, built->initializer_function);
 			assertTrue(
 				std::string(initializer_name.strView()).find("__repl_input_wrapper_404")
-					!= std::string::npos,
+			        != std::string::npos,
 				"Initializer function name should include the wrapper counter"
 			);
 
@@ -267,7 +267,7 @@ private:
 	void testCreateSyntheticChainedStatementModule() {
 		auto session_id = repl::ReplSessionID::next();
 		auto first_ref
-			= repl::createSyntheticChainedStatementModule("1 + 2;", {}, 7, "repl_", session_id);
+		    = repl::createSyntheticChainedStatementModule("1 + 2;", {}, 7, "repl_", session_id);
 		assertTrue(first_ref->isReplModule(), "Chained module should be marked as a REPL module");
 		ASSERT_EQUAL(
 			"repl_" + std::to_string(session_id.asInt()) + "_7", first_ref->getName().strView()

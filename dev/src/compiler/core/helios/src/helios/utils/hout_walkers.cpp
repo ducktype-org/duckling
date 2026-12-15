@@ -75,7 +75,7 @@ namespace compiler::helios::code {
 			bool operator()(const Node& node) {
 				if (found.has_value()) return false;
 				constexpr bool IS_RETURN
-					= std::same_as<Node, ReturnStmt> || std::same_as<Node, VoidReturnStmt>;
+				    = std::same_as<Node, ReturnStmt> || std::same_as<Node, VoidReturnStmt>;
 				if constexpr (IS_RETURN) {
 					found.emplace(LeavingControlFlow{ &node, "return" });
 				} else if constexpr (std::same_as<Node, BreakStmt>) {
@@ -143,5 +143,19 @@ namespace compiler::helios::code {
 		HoutTreeWalker<LeavingControlFlowFinder> walker(finder);
 		walker.walk(expr);
 		return finder.found;
+	}
+
+	base::Optional<CRef<IdentifierExpr>> findParameterUseInExpr(
+		const Expr& expr, const std::vector<SymID>& parameters
+	) {
+		base::Optional<CRef<IdentifierExpr>> found;
+		walkExprTree(expr, [&found, &parameters](const auto& node) -> bool {
+			if (found.has_value()) return false;
+			if constexpr (std::same_as<std::remove_cvref_t<decltype(node)>, IdentifierExpr>) {
+				if (std::ranges::contains(parameters, node.symbol)) found.emplace(&node);
+			}
+			return true;
+		});
+		return found;
 	}
 }

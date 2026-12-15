@@ -61,8 +61,8 @@ namespace vm::low::cf {
 		);
 
 		if (block_beginnings.back() == bc.size()) {
-			block_beginnings.pop_back(
-			);  // Remove the last block beginning if it points to the end of the bytecode
+			block_beginnings.pop_back();  // Remove the last block beginning if it points to the end
+			                              // of the bytecode
 		}
 		return block_beginnings;
 	}

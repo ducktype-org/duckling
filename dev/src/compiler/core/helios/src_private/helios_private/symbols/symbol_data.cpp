@@ -33,6 +33,7 @@ namespace compiler::helios {
 			case Method::Kind::DefaultDestructor:
 			case Method::Kind::LengthMethod:
 			case Method::Kind::ToString:
+			case Method::Kind::ToHash:
 				return false;
 			}
 			CORE_UNREACHABLE();

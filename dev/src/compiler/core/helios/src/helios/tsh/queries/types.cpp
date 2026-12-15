@@ -90,18 +90,17 @@ namespace compiler::tsh {
 
 	RawPointerAbstractType getRawPointerType(const ViewAccess access) {
 		static auto raw_pointer_impl
-			= std::array{ RawPointerAbstractTypeImpl{ ViewAccess::ReadOnly },
-			              RawPointerAbstractTypeImpl{ ViewAccess::ReadWrite } };
+		    = std::array{ RawPointerAbstractTypeImpl{ ViewAccess::ReadOnly },
+		                  RawPointerAbstractTypeImpl{ ViewAccess::ReadWrite } };
 		return RawPointerAbstractType{ &raw_pointer_impl.at(access == ViewAccess::ReadWrite) };
 	}
 
 	ClassAbstractType getStringType(query::Context& ctx) {
 		// The `String` type is the `String` class from `core.containers`, looked up as a
 		// language primitive rather than being a compiler-builtin abstract type.
-		const auto sym = ctx.query<compiler::helios::QueryLanguagePrimitiveSymID>(
-								{ compiler::helios::LanguagePrimitive::String }
-		)
-		                     ->valueOrThrow();
+		const auto sym = compiler::helios::getLanguagePrimitiveSymID(
+			ctx, compiler::helios::LanguagePrimitive::String
+		);
 		return ctx.query<QueryClassType>(sym);
 	}
 

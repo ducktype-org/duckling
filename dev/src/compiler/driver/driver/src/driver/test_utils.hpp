@@ -33,7 +33,7 @@ namespace compiler::driver::test_utils {
 		const std::vector<PackagePathAndName>& packages,
 		const fs::FilePath&                    artifacts_path,
 		const options_types::StdLibOptions&    stdlib_options
-		= { options_types::StdLibOptions::DefaultStd{} },
+	    = { options_types::StdLibOptions::DefaultStd{} },
 		const global_state::BackendOptions& backend_options = {}
 	);
 

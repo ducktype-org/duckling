@@ -13,8 +13,8 @@ fun show(value: bool) = {
 fun main() -> i64 = {
 	var a: List[i64];
 	var b: List[i64];
-	a.push(1i64);
-	b.push(1i64);
+	a.push(1);
+	b.push(1);
 	# Equal elements in different buffers.
 	show(a == b); # 1
 	show(a != b); # 0
@@ -22,13 +22,13 @@ fun main() -> i64 = {
 	show(a < b); # 0
 
 	# A proper prefix comes before the longer list.
-	b.push(2i64);
+	b.push(2);
 	show(a < b); # 1
 	show(a >= b); # 0
 
 	# The first differing element decides, not the length.
-	a.push(3i64);
-	a.push(0i64);
+	a.push(3);
+	a.push(0);
 	show(a > b); # 1
 	show(a <= b); # 0
 

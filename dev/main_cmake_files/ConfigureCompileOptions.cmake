@@ -37,7 +37,7 @@ endfunction()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	message("-- GNU compiler")
 
-	check_minimum_compiler_version("GCC" 14)
+	check_minimum_compiler_version("GCC" 15)
 
 
 	string(CONCAT ADDITIONAL_GNU_FLAGS
@@ -70,7 +70,7 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL
 	message("-- ${CMAKE_CXX_COMPILER_ID} compiler")
 
 	if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-		check_minimum_compiler_version("Clang" 19)
+		check_minimum_compiler_version("Clang" 23)
 	elseif (CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
 		check_minimum_compiler_version("Apple Clang" 17.0)
 	else()

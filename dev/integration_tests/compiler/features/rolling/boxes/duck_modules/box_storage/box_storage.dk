@@ -13,12 +13,12 @@ class Counter {
 
 fun main() -> i64 = {
 	# Many boxes of a trivial type, taken and released one after another.
-	var i = 0i64;
-	var total = 0i64;
-	while (i < 100i64) {
+	var i = 0;
+	var total = 0;
+	while (i < 100) {
 		var b: box i64 = new i;
 		total = total + b;
-		i = i + 1i64;
+		i = i + 1;
 	}
 	builtin_output_i64(total); # 4950
 
@@ -27,7 +27,7 @@ fun main() -> i64 = {
 	builtin_output_i64(boxed.value); # 7
 
 	# A box holding a box, so the storage is released from the inside out.
-	var nested: box box i64 = new (new 11i64);
+	var nested: box box i64 = new (new 11);
 	builtin_output_i64(*nested); # 11
 
 	return 0;

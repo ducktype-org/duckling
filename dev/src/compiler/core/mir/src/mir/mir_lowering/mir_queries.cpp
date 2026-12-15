@@ -18,6 +18,7 @@
 #include <helios/queries/global_data_queries.hpp>
 #include <helios/symbols/lang_primitives.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
+#include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
 #include <mir_private/expr_lowering.hpp>
@@ -121,8 +122,12 @@ namespace compiler::mir {
 		 * * if block is reachable, but function returns void it is replaced with ReturnVoid
 		 * * if block is reachable and function returns value, throws missing return error
 		 * @note It is assumed that the last block is the last in the block order.
+		 * @note The errors point at the name of @p hout_function, or at the whole function when it
+		 * has no name in the code (e.g. it was generated).
 		 */
-		query::QResult<Function> finalizeFunctionEnd(query::Context& ctx, Function function) {
+		query::QResult<Function> finalizeFunctionEnd(
+			query::Context& ctx, Function function, const helios::HOUTFunction& hout_function
+		) {
 			CORE_ASSERT(
 				function.blocks.size() > 0, "Function should have at least one block after lowering"
 			);
@@ -135,6 +140,12 @@ namespace compiler::mir {
 				function.blocks[last_block_id].terminator.operation == Operation::FunctionEnd,
 				"Last block doesn't have FunctionEnd terminator"
 			);
+
+			// Only called when an error is logged, so a function that compiles does not read its PST.
+			const auto error_position = [&] {
+				return helios::declaredNamePosition(ctx, hout_function.declaration->original_symbol)
+				    .orElse([&] { return hout_function.origin.getStablePosition(); });
+			};
 
 			if (function.return_type.getType().getKind() == tsh::Kind::Unit) {
 				function.blocks[last_block_id].terminator.operation = Operation::ReturnVoid;
@@ -151,6 +162,7 @@ namespace compiler::mir {
 						"end "
 						"of its body."
 					),
+					error_position(),
 					"Provide an explicit `-> ()` return type if it is meant to return."
 				);
 				return query::Failed();
@@ -161,7 +173,7 @@ namespace compiler::mir {
 						function.name,
 						"` is missing a return statement or does not always return."
 					),
-					""
+					error_position()
 				);
 				return query::Failed();
 			}
@@ -175,14 +187,15 @@ namespace compiler::mir {
 
 			// second step: lifetime stuff
 			auto function_with_destructors
-				= runAllLifetimePasses(ctx, std::move(function_no_lifetime));
+			    = runAllLifetimePasses(ctx, std::move(function_no_lifetime));
 
 			// eliminating unreachable blocks
 			auto function_reachable = eliminateUnreachable(std::move(function_with_destructors));
 
 			// change FunctionEnd to proper return
 			UNPACK_QRESULT_MOVE(
-				auto function_no_func_end =, finalizeFunctionEnd(ctx, std::move(function_reachable))
+				auto function_no_func_end =,
+				finalizeFunctionEnd(ctx, std::move(function_reachable), *key.function)
 			);
 
 			if (validateFunction(ctx, function_no_func_end).isBad()) return query::Failed();
@@ -239,12 +252,17 @@ namespace compiler::mir {
 			FunctionBuilder function_builder{
 				ctx,
 				is_ctor ? GlobalVariableCtorDtor::ctor(global_data->helios_symbol)
-						: GlobalVariableCtorDtor::dtor(global_data->helios_symbol),
+				        : GlobalVariableCtorDtor::dtor(global_data->helios_symbol),
 				function_type
 			};
-			function_builder.setName(base::StrID(base::strConcat(
-				is_ctor ? "constructor_of_" : "destructor_of_", global_data->original_name.strView()
-			)));
+			function_builder.setName(
+				base::StrID(
+					base::strConcat(
+						is_ctor ? "constructor_of_" : "destructor_of_",
+						global_data->original_name.strView()
+					)
+				)
+			);
 
 			auto last_block = function_builder.newBlock("function_end");
 			last_block->setTerminator(
@@ -266,9 +284,9 @@ namespace compiler::mir {
 			match_optional(body_expr) {
 				opt_some(expr) {
 					auto expr_scope
-						= function_builder.newScope(function_builder.getTopLevelScope());
+					    = function_builder.newScope(function_builder.getTopLevelScope());
 					auto lowerexpr_res
-						= lowerExpr(*expr.get(), last_block, function_builder, expr_scope, {});
+					    = lowerExpr(*expr.get(), last_block, function_builder, expr_scope, {});
 
 					std::ignore = lowerexpr_res.getResult(function_builder);
 					function_builder.setEntry(lowerexpr_res.begin);
@@ -280,7 +298,7 @@ namespace compiler::mir {
 
 			// second step: lifetime stuff
 			auto function_with_destructors
-				= runAllLifetimePasses(ctx, std::move(function_no_lifetime));
+			    = runAllLifetimePasses(ctx, std::move(function_no_lifetime));
 
 			// eliminating unreachable blocks
 			auto function_reachable = eliminateUnreachable(std::move(function_with_destructors));
@@ -338,7 +356,7 @@ namespace compiler::mir {
 				}
 				variant_case(helios::HOUTGlobalVariable, hout_expr_initial_value) {
 					CRef ctor_dtor
-						= &ctx.query<mir::LowerGlobalDataToMIRCtorDtor>({ key.global_data })
+					    = &ctx.query<mir::LowerGlobalDataToMIRCtorDtor>({ key.global_data })
 					           ->valueOrThrow();
 					return MIRGlobalData{
 						.global = MIRGlobal{

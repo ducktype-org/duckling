@@ -7,8 +7,7 @@
 #include "standard_module_tree.hpp"
 
 namespace compiler::frontend {
-	const base::HashMap<base::StrID, std::vector<fs::File>>& StandardModuleTreeNode::getOtherFiles(
-	) const {
+	const base::HashMap<base::StrID, std::vector<fs::File>>& StandardModuleTreeNode::getOtherFiles() const {
 		return m_other_files;
 	}
 

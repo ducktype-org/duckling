@@ -55,7 +55,7 @@ fun segmentLess(s: Segment, t: Segment) -> bool = {
 
 class Boxed {
 	n: i64 = 0;
-	b: box i64 = new 0i64;
+	b: box i64 = new 0;
 }
 
 fun boxedEqual(x: Boxed, y: Boxed) -> bool = {

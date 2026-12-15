@@ -1,2 +1,2 @@
-var sx: i32 = 7;
+var sx: i64 = 7;
 sx = sx + 5;

@@ -1,9 +1,14 @@
-# Same release as the self-hosted runners (ducktype-org/gh-runner-config): Ubuntu 26.04. The
-# versioned toolchain below is what CI asks for by name (g++-14, clang/llvm 19), so builds in here
-# match the runners even though 26.04's defaults are newer (gcc 15, clang 21).
+# Same release as CI and the self-hosted runners (ducktype-org/gh-runner-config), with the same
+# versioned toolchain: GCC 15 and clang/LLVM 23.
 FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
+
+# LLVM 23 is not in the Ubuntu 26.04 archive, so it comes from apt.llvm.org, as in CI.
+RUN apt-get update -y && \
+    apt-get install -y --no-install-recommends ca-certificates wget && \
+    wget -qO /etc/apt/trusted.gpg.d/apt.llvm.org.asc https://apt.llvm.org/llvm-snapshot.gpg.key && \
+    echo "deb https://apt.llvm.org/resolute/ llvm-toolchain-resolute-23 main" > /etc/apt/sources.list.d/llvm-23.list
 
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends \
@@ -28,14 +33,14 @@ RUN apt-get update -y && \
     python3-yaml \
     python3-requests \
     # g++ & clang
-    gcc-14 \
-    g++-14 \
-    clang-19 \
-    clang++-19 \
-    clang-tools-19 \
-    clang-format-19 \
-    clang-tidy-19 \
-    clangd-19 \
+    gcc-15 \
+    g++-15 \
+    clang-23 \
+    clang++-23 \
+    clang-tools-23 \
+    clang-format-23 \
+    clang-tidy-23 \
+    clangd-23 \
     # Linker used by gh runners
     mold \
     # Build tools
@@ -45,19 +50,19 @@ RUN apt-get update -y && \
     # Embeds LLVM bitcode into duckc sources
     xxd \
     # LLVM
-    llvm-19 \
-    llvm-19-dev \
-    libclang-19-dev \
-    llvm-19-runtime \
+    llvm-23 \
+    llvm-23-dev \
+    libclang-23-dev \
+    llvm-23-runtime \
     # Docs deps
     doxygen \
     graphviz \
     libgraphviz-dev \
-    # Coverage deps
+    # Coverage deps: genhtml, and the profile runtime of -fprofile-instr-generate
     lcov \
-    # Linters (format_repo_py.sh, linting workflow)
+    libclang-rt-23-dev \
+    # Python formatter (format_repo_py.sh)
     black \
-    cppcheck \
     # Libraries
     libzstd-dev \
     zlib1g-dev \
@@ -67,7 +72,7 @@ RUN apt-get update -y && \
     libssl-dev \
     libffi-dev \
     libicu78 \
-    # ICU headers: 24.04 pulled them in through llvm-19-dev, 26.04 does not (CI installs it too)
+    # System ICU; without it the build compiles ICU itself (dev/dependencies/ICU.cmake), as CI does
     libicu-dev \
     valgrind \
     libsqlite3-dev \
@@ -77,21 +82,17 @@ RUN apt-get update -y && \
     nlohmann-json3-dev \
     nano \
     gdb \
-    # Profiling & diagnostics. Since 26.04 perf is its own package: a real /usr/bin/perf that runs
-    # on any host kernel (linux-tools-* no longer ship it, nor the version-checking wrapper).
+    # Profiling & diagnostics. linux-perf is a real /usr/bin/perf that runs on any host kernel.
     linux-perf \
     heaptrack \
     strace \
     htop \
     && \
-    # Make g++-14 default
-    update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100 && \
-    update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100 && \
+    # Make g++-15 default
+    update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-15 100 && \
+    update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-15 100 && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
-
-# Coverage builds require fastcov (ConfigureTests.cmake); it is not packaged, the runners pip it too.
-RUN pip3 install --no-input --no-cache-dir --break-system-packages fastcov
 
 # install rust
 ENV RUSTUP_HOME=/var/rustup
@@ -103,7 +104,7 @@ RUN for attempt in 1 2 3 4 5; do \
     done; exit 1
 # The toolchain dev/rust-toolchain.toml pins, the one CI's clippy and rustfmt run, preinstalled so
 # cargo under dev/ needs no download. Keep in sync with that file. Do NOT set RUSTUP_TOOLCHAIN: it
-# overrides the toolchain file, which put every container on stable instead of CI's version.
+# overrides the toolchain file, so cargo would no longer use CI's version.
 ARG DUCK_RUST_TOOLCHAIN=1.90.0
 RUN for attempt in 1 2 3 4 5; do \
         /root/.cargo/bin/rustup toolchain install "$DUCK_RUST_TOOLCHAIN" --profile default \
@@ -129,8 +130,8 @@ RUN echo 'alias ls="ls --color=auto"' >> /etc/bash.bashrc
 SHELL ["/bin/bash", "-c"]
 WORKDIR /duckling
 
-ENV LLVM_DIR=/usr/lib/llvm-19
-ENV PATH=/home/ubuntu/.local/bin:/root/.cargo/bin:/usr/lib/llvm-19/bin:$PATH
+ENV LLVM_DIR=/usr/lib/llvm-23
+ENV PATH=/home/ubuntu/.local/bin:/root/.cargo/bin:/usr/lib/llvm-23/bin:$PATH
 ENV HOME=/home/ubuntu
 
 # ssh reads keys from the passwd home (/root for root), not from $HOME, so point root at the

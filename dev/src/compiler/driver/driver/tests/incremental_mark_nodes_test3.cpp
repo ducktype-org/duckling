@@ -40,7 +40,7 @@ private:
 	void initChangedFunctionsAndCountColors() {
 		// Place artifacts under the build directory (CTest working dir)
 		fs::FilePath artifacts_path
-			= fs::FilePath(std::filesystem::current_path() / k_artifacts_dir);
+		    = fs::FilePath(std::filesystem::current_path() / k_artifacts_dir);
 
 		// Initialize with changed functions path (same package name as previous step)
 		auto init_result = compiler::driver::initializeTheCompiler(
@@ -78,8 +78,7 @@ private:
 				if (*prev_colors->atMaybe(node).value()
 				    == query::internal::QueryState::PrevColor::Green)
 					green_count++;
-				else if (*prev_colors->atMaybe(node).value()
-				         == query::internal::QueryState::PrevColor::Red)
+				else if (*prev_colors->atMaybe(node).value() == query::internal::QueryState::PrevColor::Red)
 					red_count++;
 				else
 					ASSERT_TRUE(false);

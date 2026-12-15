@@ -22,14 +22,14 @@ use std::ffi::CStr;
 use duck_core::util::interning::InternedUrl;
 use russcip::ffi::Scip;
 use russcip::{Model, Retcode, Solved, ffi, scip_call};
-use tracing::debug;
+use tracing::error;
 
 use crate::core::PackageId;
 use crate::core::full_identity::FullKind;
 use crate::core::solver::solving::solver_model::Constraint;
 use crate::util::Pluralize;
 use crate::util::interning::QpJoin;
-use crate::{DuckContext, QuackResult, QuackResultContext, StrId, qp_bail, qp_bail_internal};
+use crate::{DuckContext, QuackResult, QuackResultContext, StrId, qp_bail};
 
 /// Finds the IIS, generates its explanation and returns it.
 pub fn generate_iis_explanation(
@@ -44,9 +44,9 @@ pub fn generate_iis_explanation(
         .into_iter()
         .map(|name| {
             name.parse::<usize>()
-                .with_context_internal(|| format!("constraint name `{name}` is not a valid number"))
+                .unwrap_or_else(|e| panic!("constraint name `{name}` is not a valid number: {e}"))
         })
-        .collect::<QuackResult<HashSet<usize>>>()?;
+        .collect::<HashSet<usize>>();
     // Create empty IISExplainer.
     let mut explainer = IISExplainer::new(root, ctx)?;
     // Register constraints.
@@ -64,12 +64,12 @@ fn iis_constraint_names(model: &Model<Solved>) -> QuackResult<Vec<String>> {
     // SAFETY: `scip` lives as long as `model` and is not null.
     let scip = model.scip_ptr();
     if let Err(retcode) = unsafe { generate_iis(scip) } {
-        debug!(?retcode, "SCIP retcode");
+        error!(?retcode, "SCIP retcode");
         qp_bail!("obtaining IIS for the dependency problem failed");
     }
-    let iis_subscip = unsafe { get_iis_subscip(scip) }?;
+    let iis_subscip = unsafe { get_iis_subscip(scip) };
     // SAFETY: `iis_subscip` is not null.
-    unsafe { get_names(iis_subscip) }
+    Ok(unsafe { get_names(iis_subscip) })
 }
 
 /// Generates the IIS from solved [`Scip`] instance.
@@ -81,58 +81,56 @@ unsafe fn generate_iis(scip: *mut Scip) -> Result<(), Retcode> {
 
 /// After the IIS is generated, gets its subscip.
 /// SAFETY: requires that `scip` is not null, guarentees that the returned subscip pointer is not null.
-unsafe fn get_iis_subscip(scip: *mut Scip) -> QuackResult<*mut Scip> {
+unsafe fn get_iis_subscip(scip: *mut Scip) -> *mut Scip {
     // SAFETY: `iis` and `subscip` are owned by `scip`.
     // We check that `iis` and `subscip` are not null.
     // `scip` is solved, so it satisfies the requirements of `SCIPgetIIS`.
     unsafe {
         let iis = ffi::SCIPgetIIS(scip);
         if iis.is_null() {
-            qp_bail_internal!("`SCIPgetIIS` returned a null");
+            panic!("`SCIPgetIIS` returned a null");
         }
         if ffi::SCIPiisIsSubscipInfeasible(iis) != ffi::TRUE {
-            qp_bail_internal!("`SCIPgetIIS` did not return an infeasible subproblem");
+            panic!("`SCIPgetIIS` did not return an infeasible subproblem");
         }
         let subscip = ffi::SCIPiisGetSubscip(iis);
         if subscip.is_null() {
-            qp_bail_internal!("`SCIPiisGetSubscip` returned a null");
+            panic!("`SCIPiisGetSubscip` returned a null");
         }
-        Ok(subscip)
+        subscip
     }
 }
 
 /// Collects constraint names inside the iis' subscip.
 /// SAFETY: requires that `iis_subscip` is not null.
-unsafe fn get_names(iis_subscip: *mut Scip) -> QuackResult<Vec<String>> {
+unsafe fn get_names(iis_subscip: *mut Scip) -> Vec<String> {
     // SAFETY: constraint names are cloned from raw pointers, before returning.
     // `SCIPgetOrigConss` has the lenght returned by `SCIPgetNOrigConss`, which we check is positive.
     unsafe {
         let n_conss = ffi::SCIPgetNOrigConss(iis_subscip);
         if n_conss <= 0 {
-            qp_bail_internal!("the IIS has {n_conss} constraints");
+            panic!("the IIS has {n_conss} constraints");
         }
         let conss = ffi::SCIPgetOrigConss(iis_subscip);
         if conss.is_null() {
-            qp_bail_internal!("`SCIPgetOrigConss` returned a null pointer")
+            panic!("`SCIPgetOrigConss` returned a null pointer")
         }
         let conss = std::slice::from_raw_parts(conss, n_conss as usize);
         conss
             .iter()
             .map(|&cons| {
                 if cons.is_null() {
-                    qp_bail_internal!(
-                        "`SCIPgetOrigConss` returned a slice containing a null pointer"
-                    );
+                    panic!("`SCIPgetOrigConss` returned a slice containing a null pointer");
                 }
                 // SAFETY: we checked that `cons` is not null.
                 let name_ptr = ffi::SCIPconsGetName(cons);
                 if name_ptr.is_null() {
-                    qp_bail_internal!("`SCIPconsGetName` returned a null pointer");
+                    panic!("`SCIPconsGetName` returned a null pointer");
                 }
                 // SAFETY: we checked that `name_ptr` is not null.
-                Ok(CStr::from_ptr(name_ptr).to_string_lossy().into_owned())
+                CStr::from_ptr(name_ptr).to_string_lossy().into_owned()
             })
-            .collect::<QuackResult<Vec<String>>>()
+            .collect::<Vec<String>>()
     }
 }
 
