@@ -28,7 +28,7 @@ env:
 
 jobs:
   # Determines the build matrix based on the event type.
-  # On regular PRs only Dev/gcc runs; on push, workflow_dispatch or approved reviews the full matrix runs.
+  # On regular PRs only DevOpt/clang-coverage runs; on push, workflow_dispatch or approved reviews the full matrix runs.
   setup:
     if: >-
       (github.event_name == 'push' && github.event.pull_request.draft == false) ||
@@ -102,8 +102,8 @@ jobs:
       labels: ${{ matrix.compiler.platform == 'macos' && 'macOS' || 'big' }}
 
     env:
-      BUILD_DEPLOYABLES: ${{ matrix.build-type == 'DevOpt' }}
-      COVERAGE_ENABLED: ${{ matrix.build-type == 'Dev' && matrix.compiler.name == 'gcc' }}
+      BUILD_DEPLOYABLES: ${{ matrix.build-type == 'DevOpt' && !matrix.coverage }}
+      COVERAGE_ENABLED: ${{ matrix.coverage && 'true' || 'false' }}
       PLATFORM: ${{ matrix.compiler.platform }}
 
     steps:
@@ -157,7 +157,6 @@ jobs:
         run: |
           ${{ matrix.compiler.cxx }} --version
           ${{ matrix.compiler.cc }} --version
-          ${{ matrix.compiler.name == 'gcc' && format('{0} --version', matrix.compiler.gcov) || 'echo "No gcov for clang"' }}
 
       # Generate a timestamp and save it to a variable.
       # Timestamp is appended to the key in caching, so each cache has a unique key.
@@ -217,20 +216,21 @@ jobs:
           ./toolbox.py init
 
 
-      # Enables coverage only in case of Debug build.
       - name: Additional setup-build flags
         id: setup-build-flags
         # Env here is used for readability only
         env:
-          flags: ${{ env.COVERAGE_ENABLED == 'true' && format('--coverage --gcov-version {0}', matrix.compiler.gcov) || '--no-coverage' }}
+          flags: ${{ env.COVERAGE_ENABLED == 'true' && '--coverage --coverage-opt-level 1' || '--no-coverage' }}
         run: echo flags=${{ env.flags }} >> $GITHUB_OUTPUT
 
         # JIT should be enabled if build type is DevOpt and compiler is clang, otherwise it should be disabled.
+        # Coverage builds skip it: the instrumentation flags would leak into the JIT's bitcode.
       - name: Check should enable JIT
         id: check-jit
         run: |
             echo jit-flag=$( [ "${{ matrix.build-type }}" = "DevOpt" ] && \
                                 [ "${{ matrix.compiler.name }}" = "clang" ] && \
+                                [ "${{ env.COVERAGE_ENABLED }}" != "true" ] && \
                                 echo "--jit llvm-only" || echo "--jit no" ) >> $GITHUB_OUTPUT
 
       # Configure CMake. Using toolbox instead of direct command, because it
@@ -352,20 +352,19 @@ jobs:
         working-directory: ${{ env.WORKSPACE }}
         run: |
           cmake --build ${{ env.BUILD_DIR }} -- coverage
-          echo coverage-percent=$(python3 ${{ env.WORKSPACE }}/scripts/cmake/coverage_info_parser.py ${{ env.BUILD_DIR }}/coverage/index.html) > $GITHUB_OUTPUT
+          percent=$(python3 ${{ env.WORKSPACE }}/scripts/cmake/coverage_info_parser.py ${{ env.BUILD_DIR }}/coverage/index.html)
+          echo "Unit test line coverage: ${percent}%" >> $GITHUB_STEP_SUMMARY
+          echo "Measured with: $(${{ matrix.compiler.cxx }} --version | head -n 1)" >> $GITHUB_STEP_SUMMARY
+          echo coverage-percent=$percent > $GITHUB_OUTPUT
 
       - name: Delete coverage data files
         if: ${{ env.COVERAGE_ENABLED == 'true' }}
         working-directory: ${{ env.WORKSPACE }}
-        run: |
-          # Remove only .gcda files, so that .gcno files are still present for integration tests
-          find ${{ env.BUILD_DIR }} -name '*.gcda' -type f -delete
+        run: cmake --build ${{ env.BUILD_DIR }} -- coverage_reset
 
       - name: Integration Tests
         id: integration-tests
         working-directory: ${{ env.WORKSPACE }}
-        # Coverage-instrumented binaries are much slower, and concurrent duckc
-        # processes serialize on .gcda profile writes.
         run: |
           # One log directory per account.
           log_dir="/tmp/dit-log-$(id -un)"
@@ -388,7 +387,9 @@ jobs:
         working-directory: ${{ env.WORKSPACE }}
         run: |
           cmake --build ${{ env.BUILD_DIR }} -- coverage
-          echo coverage-percent=$(python3 ${{ env.WORKSPACE }}/scripts/cmake/coverage_info_parser.py ${{ env.BUILD_DIR }}/coverage/index.html) > $GITHUB_OUTPUT
+          percent=$(python3 ${{ env.WORKSPACE }}/scripts/cmake/coverage_info_parser.py ${{ env.BUILD_DIR }}/coverage/index.html)
+          echo "Integration test line coverage: ${percent}%" >> $GITHUB_STEP_SUMMARY
+          echo coverage-percent=$percent > $GITHUB_OUTPUT
 
       - name: Test TODO Count
         id: todo-counter
