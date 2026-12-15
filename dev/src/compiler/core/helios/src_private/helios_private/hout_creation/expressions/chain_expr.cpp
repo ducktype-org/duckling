@@ -85,7 +85,7 @@ namespace compiler::helios::code {
 			};
 
 			auto template_signature_qr
-				= templates::getTemplateDeclarationSignature(query_ctx, template_sym_id);
+			    = templates::getTemplateDeclarationSignature(query_ctx, template_sym_id);
 			if (template_signature_qr.hasFailed()) return query::Failed();
 			const auto& template_signature = template_signature_qr.valueOrPanic();
 
@@ -136,7 +136,7 @@ namespace compiler::helios::code {
 			}
 
 			auto resulting_symbol
-				= query_ctx.query<helios::templates::QueryBakeTemplateSymID>({ key });
+			    = query_ctx.query<helios::templates::QueryBakeTemplateSymID>({ key });
 
 			if (resulting_symbol.hasFailed()) return query::Failed();
 			return resulting_symbol.valueOrPanic();
@@ -149,9 +149,9 @@ namespace compiler::helios::code {
 	class FunctionRefBuiltinError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "function_ref_builtin" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "function_ref_builtin" };
 		}
 
 	public:
@@ -166,18 +166,18 @@ namespace compiler::helios::code {
 	class CallInvalidCallablesError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_invalid_callables" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_invalid_callables" };
 		}
 
 	public:
 		class InvalidCallableReferenceDocs final: public dia::MessageBase {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "docs",
-					     .family        = "expressions",
-					     .name          = "invalid_callable_reference" };
+				         .type          = "docs",
+				         .family        = "expressions",
+				         .name          = "invalid_callable_reference" };
 			}
 
 		public:
@@ -187,9 +187,9 @@ namespace compiler::helios::code {
 		class CandidateNote final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "note",
-					     .family        = "type_check",
-					     .name          = "callable_candidate" };
+				         .type          = "note",
+				         .family        = "type_check",
+				         .name          = "callable_candidate" };
 			}
 
 		public:
@@ -204,9 +204,9 @@ namespace compiler::helios::code {
 		class CandidateWithoutSourceNote final: public dia::MessageBase {
 			[[nodiscard]] dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "note",
-					     .family        = "type_check",
-					     .name          = "callable_candidate_without_source" };
+				         .type          = "note",
+				         .family        = "type_check",
+				         .name          = "callable_candidate_without_source" };
 			}
 
 		public:
@@ -243,12 +243,23 @@ namespace compiler::helios::code {
 		}
 
 		/**
+		 * @brief Whether @p symbol is called by an overload resolution: a function, a method or a
+		 * function template, whose template arguments are deduced from the call.
+		 */
+		bool isValidForOverloadResolution(SymID symbol) {
+			if (kind(symbol) == SymbolKind::Template) return templates::isFunctionTemplate(symbol);
+			return isFunctionLike(kind(symbol));
+		}
+
+		/**
 		 * @brief Whether a round call may use @p symbol, found by the lookup of the called name.
 		 *
 		 * Values are always kept, their type decides later whether they can be called.
 		 */
 		bool isCallCandidate(SymID symbol) {
 			switch (kind(symbol)) {
+			case SymbolKind::Template:
+				return templates::isFunctionTemplate(symbol);
 			case SymbolKind::Function:
 			case SymbolKind::FunctionDeclaration:
 			case SymbolKind::Method:
@@ -647,7 +658,7 @@ namespace compiler::helios::code {
 			const bool all_without_self = std::ranges::all_of(leaves, [&](SymID symbol) {
 				return kind(symbol) == SymbolKind::Function
 				    or kind(symbol) == SymbolKind::FunctionDeclaration
-				    or isStaticMethod(ctx, symbol);
+				    or kind(symbol) == SymbolKind::Template or isStaticMethod(ctx, symbol);
 			});
 			if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
 			if (all_without_self) return processFunctionCall(ctx, leaves, element, call);
@@ -712,7 +723,7 @@ namespace compiler::helios::code {
 
 			// This is just a normal function call.
 			auto symbol = getIdentifierExprSymID(callee.ref());
-			if (symbol.has_value() and isFunctionLike(kind(symbol.value()))) {
+			if (symbol.has_value() and isValidForOverloadResolution(symbol.value())) {
 				const auto path = LookupPath::ofSymbol(symbol.value());
 				return callFunctions(chain, {}, { &path }, element, call);
 			}
@@ -843,7 +854,7 @@ namespace compiler::helios::code {
 
 				// We found exactly one value and it's not a function but a value.
 				if (candidates.size() == 1
-				    and not isFunctionLike(kind(candidates.front()->leaf()))) {
+				    and not isValidForOverloadResolution(candidates.front()->leaf())) {
 					UNPACK_QRESULT_MOVE(
 						auto callee =,
 						constructExprFromPath(

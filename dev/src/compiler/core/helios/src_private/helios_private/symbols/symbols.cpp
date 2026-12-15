@@ -691,6 +691,17 @@ namespace compiler::helios {
 				data.maybe_builtin_data = BuiltinData{ builtin->builtin };
 			}
 
+			if_opt_some(stmt.dynamicCast<pst::TemplateStmt>(), template_stmt) {
+				UNPACK_QRESULT_MOVE(
+					const CommonSymbolData inner =,
+					commonSymbolDataFromStatement(
+						ctx, template_stmt->getInnerStatement().unlock(ctx)
+					)
+				);
+				data.maybe_template_declaration_data
+				    = TemplateDeclarationData{ .inner_kind = inner.kind };
+			}
+
 			if (isClassMember(data.common_data.kind)) {
 				auto owner_class_element = maybeOwnerClassElement(ctx, stmt);
 				if_opt_none(owner_class_element) {

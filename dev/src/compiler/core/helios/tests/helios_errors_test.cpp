@@ -225,9 +225,9 @@ private:
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(template(a: i64) fun t() -> i64 = a; fun main() -> i64 = t();)",
-			{ "Template `t` cannot be called before it is given its parameters, like "
-			  "`t[...](...)`." },
+			R"(template(a: i64) class C { v: i64 = a; } fun main() -> i64 = C().v;)",
+			{ "Template `C` cannot be called before it is given its parameters, like "
+			  "`C[...](...)`." },
 			1
 		);
 		checkForErrorOnCompileModule(
