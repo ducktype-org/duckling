@@ -10,7 +10,7 @@
 - **CMake** and **Ninja** are used for building the project.
 - **g++** with version 15 or higher is required for building the project.
 - [alternatively to g++] **clang++** with version 23 or higher is required for building the project.
-- **lcov** is used for generating coverage reports.
+- **lcov** and clang's profile runtime are used for generating coverage reports.
 - **LLVM** with version 23 is required for building the project.
 - **pkg-config** and **libffi** (development headers) are required for the dynamic foreign function interface.
 - **libclang** (development headers, same version as LLVM) is required for `duckbind`, which generates Duckling packages from C headers. It ships with LLVM from `toolbox.py download-llvm`/`install-llvm`, with Homebrew's `llvm@23` and with Arch's `clang`; on Debian/Ubuntu install `libclang-23-dev`.
@@ -25,7 +25,7 @@ Note that some of the dependencies listed below are listed without versions. Upd
 
 ```bash
 sudo apt update -y && \
-sudo apt install python3 python3-click doxygen graphviz-dev cmake ninja-build g++-15 lcov llvm-dev clang-tidy libzstd-dev zlib1g-dev pkg-config libffi-dev libclang-dev -y
+sudo apt install python3 python3-click doxygen graphviz-dev cmake ninja-build g++-15 lcov libclang-rt-dev llvm-dev clang-tidy libzstd-dev zlib1g-dev pkg-config libffi-dev libclang-dev -y
 ```
 
 LLVM 23 is newer than what most distributions ship (Ubuntu 26.04 has LLVM 21). Take it from
@@ -179,7 +179,6 @@ The installed library is placed in the `scripts/downloads` directory.
 
 Press "enter" on every prompt to leave default options. The setup now automatically:
 - Detects and uses the best available linker (mold/lld if available)
-- Infers GCOV version from your compiler version
 - Disables documentation building by default (use `--docs` flag to enable)
 
 Advanced options like unity compilation, LTO, and symbol stripping are available as command-line flags only (use `--help` to see all options).
@@ -312,10 +311,12 @@ ctest -L compiler
 
 ## Testing coverage
 
-Before running this command make sure you build folder has enabled coverage.
+Coverage uses clang source-based coverage (`llvm-cov`) and needs clang 23 or newer. It records only whether each code region ran, not how often, which keeps multithreaded code fast. The report does not depend on the optimisation level, so CI measures an optimised build:
 
-```bash	
+```bash
 # This is only needed if build folder was not prepared for coverage.
-./toolbox.py setup-build --coverage
+./toolbox.py setup-build -t DevOpt --coverage --coverage-opt-level 1 -c clang-23 -x clang++-23
 ./toolbox.py coverage
 ```
+
+It needs the clang profile runtime (`libclang-rt-<version>-dev` on Ubuntu, `compiler-rt` on Arch, included in Homebrew's `llvm`) and the matching `llvm-profdata` and `llvm-cov`.
