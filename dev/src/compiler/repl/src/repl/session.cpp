@@ -738,6 +738,8 @@ namespace compiler::repl {
 			error_message
 		);
 
+		if (!error_message.empty()) return failWithMessage(error_message);
+
 
 		runWithContextErrorHandling(
 			"Unexpected error: ",
@@ -837,6 +839,8 @@ namespace compiler::repl {
 			},
 			error_message
 		);
+
+		if (!error_message.empty()) return failWithMessage(error_message);
 
 		runWithContextErrorHandling(
 			"Unexpected error: ",
