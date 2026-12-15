@@ -46,3 +46,11 @@ Tests:
         Output:
           String: "1\n0\n"
         ExitCode: 0
+
+  recursive_comparisons:
+    Description: Classes which hold themselves through a `box` or a `ref` get generated comparisons.
+    Cases:
+      all:
+        Output:
+          String: "1\n"
+        ExitCode: 0
