@@ -7,16 +7,49 @@
 
 """Turns clang source-based coverage profiles into an lcov tracefile.
 
-Coverage is read from object files, one llvm-cov call per CMake target, and the line counts of
-all calls are merged by taking the maximum.
+The profiles are merged into one .profdata. The objects of every instrumented source are taken
+from compile_commands.json and grouped by CMake target. Each target gets its own `llvm-cov
+export`, run in parallel, and the report is the union of the exports.
 
-A single llvm-cov call keeps only the first record it loads for each function of a file. Some
-sources are compiled into several targets with different definitions (the VM's switch-case and
-tail-call variants), so one function name has a different body in each. Within one target every
-object is compiled with the same definitions, so no call sees two bodies of one function, and
-the maximum does not depend on the order of the calls.
+One export per target
+---------------------
+llvm-cov identifies a function by its name and the source files of its code. Within one call it
+keeps the first record it loads for each such function and drops later ones without a warning,
+even when they have a different body and their own counts in the profile.
 
-Reading objects instead of linked binaries also reports code that no binary links in.
+One build can hold several bodies under one name when a source is compiled into several targets
+with different preprocessor definitions. The VM is built that way: LibThreadVM_tc and
+LibThreadVM_sc (and their tests) compile the same sources with USE_TAIL_CALLS and
+USE_SWITCH_CASE. For example, makeLowInstruction in instruction.cpp returns a different
+MicroInstruction in each. A single call over all binaries reports only the variant whose binary
+it loaded first, so which lines are reported depends on the order of the inputs. Any other code
+whose body depends on per-target definitions behaves the same.
+
+All objects of one target are compiled with the same definitions, so no call sees two bodies of
+one function. This needs every target to keep its definitions the same for all of its sources;
+a definition set on single source files would bring the problem back inside one target.
+
+Merging the exports
+-------------------
+The report is the union of the exports: its lines are the union of the lines any export reports,
+and its covered lines are the union of the lines any export reports as covered. A line is covered
+if any variant ran it, and the lines of every variant are in the report (the tail-call branch of
+makeLowInstruction from LibThreadVM_tc, the switch-case one from LibThreadVM_sc). The result does
+not depend on the order of the exports.
+
+The counters are single-byte, so the counts in the tracefile are not execution counts: only
+whether a count is zero matters. A line's count is non-zero exactly when some export covers it.
+
+Why not one call
+----------------
+Giving every VM variant its own symbol names, for instance through a namespace chosen by the same
+macro, would make one call correct for the VM, but not for other code that depends on target
+definitions. One call is also slower. It loads its inputs in a single thread and decodes every
+record before it drops the duplicates. Every test binary carries the records of all the
+libraries it links, so one call decodes a library function once per binary that links it.
+Objects hold each translation unit once, and the per-target calls run in parallel.
+
+Objects also cover code that no binary links in: it is reported as not covered.
 """
 
 import argparse
