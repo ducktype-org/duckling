@@ -24,7 +24,7 @@ jobs:
   # parse, so this check must live outside tests.yml to report its breakage.
   # Runs on drafts too - broken workflows should surface as early as possible.
   workflows-lint:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v7
@@ -43,7 +43,7 @@ jobs:
     uses: ./.github/workflows/determine-runners.yml
     with:
       self-hosted-labels: '["small", "small"]'
-      github-labels: '["ubuntu-24.04", "ubuntu-24.04"]'
+      github-labels: '["ubuntu-26.04", "ubuntu-26.04"]'
     secrets: inherit
 
   cpp-linter:

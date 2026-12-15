@@ -93,6 +93,7 @@ pub const DUCKLING_KEYWORDS: &[&str] = &[
     "true",
     "try",
     "type",
+    "typeoperator",
     "u128",
     "u16",
     "u32",

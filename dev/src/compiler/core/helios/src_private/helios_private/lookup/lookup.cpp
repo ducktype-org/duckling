@@ -162,7 +162,7 @@ namespace compiler::helios {
 			for (; names_taken < path_idents.size(); names_taken++) {
 				auto lookup_name = path_idents.at(names_taken).unlock(ctx)->unwrap();
 				auto maybe_imported_module
-					= frontend::getRelativeModule(ctx, current_module, { lookup_name });
+				    = frontend::getRelativeModule(ctx, current_module, { lookup_name });
 				if (not maybe_imported_module) {
 					// The first name has to be a module, the rest may already be its contents.
 					if (names_taken == 0) {

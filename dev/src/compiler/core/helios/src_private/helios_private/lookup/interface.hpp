@@ -49,7 +49,7 @@ namespace compiler::helios {
 		 * inaccessible and ambiguous symbols, are always reported in the same way.
 		 */
 		std::function<void(query::Context&, dia::StablePosition, base::StrID)> log_not_found
-			= &logSymbolNotFound;
+		    = &logSymbolNotFound;
 
 		LookupErrorArgs(dia::StablePosition error_position): error_position(error_position) {}
 

@@ -129,10 +129,10 @@ int main() {
 	hasher2(7, std::string{ "hello" }, 42);
 
 	constexpr auto HASH_VALUE
-		= hashing::StatefulHash<hashing::SHA256>{}(7, type2{}, 7, std::string{ "hello" }, 42)
+	    = hashing::StatefulHash<hashing::SHA256>{}(7, type2{}, 7, std::string{ "hello" }, 42)
 	          .finalize();
 	std::cout << "stateful hash:\n"
-			  << hasher2.finalize() << "\n\t(constexpr) hash value: " << HASH_VALUE << '\n';
+	          << hasher2.finalize() << "\n\t(constexpr) hash value: " << HASH_VALUE << '\n';
 
 
 	std::cout << "hash of type_with_bases: " << hashing::Hash{}(type_with_bases{}) << '\n';
@@ -142,17 +142,17 @@ int main() {
 	// note the explicit string_view: `std::tuple{ 42, 3.14, "hello" }` would deduce a
 	// `const char*` member, and raw pointers are not hashable - see below
 	std::cout << "hashing tuple-like types:\n"
-			  << hashing::StatefulHash<hashing::DebugHash>{}(
+	          << hashing::StatefulHash<hashing::DebugHash>{}(
 					 std::tuple{ 42, 3.14, std::string_view{ "hello" } },
 					 std::pair<std::string, char>{ "abc", 'x' }
 				 )
-					 .finalize()
-			  << '\n';
+	                 .finalize()
+	          << '\n';
 
 	// pointers are never hashed implicitly - either hash the pointee, or say explicitly that
 	// the address (i.e. the identity of the pointee) is what should be hashed
 	const type1        t1;
 	const type1* const ptr = &t1;
 	std::cout << "hash of the pointee: " << hashing::Hash{}(*ptr) << '\n'
-			  << "hash of the address: " << hashing::Hash{}(hashing::HashByAddress{ ptr }) << '\n';
+	          << "hash of the address: " << hashing::Hash{}(hashing::HashByAddress{ ptr }) << '\n';
 }

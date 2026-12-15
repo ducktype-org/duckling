@@ -60,8 +60,7 @@ namespace compiler::helios::code {
 		}
 
 		[[nodiscard]]
-		virtual Box<Stmt> clone() const
-			= 0;
+		virtual Box<Stmt> clone() const = 0;
 	};
 
 	/**

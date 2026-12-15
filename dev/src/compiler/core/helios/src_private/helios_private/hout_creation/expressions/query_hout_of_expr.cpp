@@ -11,6 +11,7 @@
 #include "hout_of_subexpr.hpp"
 #include "numeric_literals.hpp"
 
+#include <ctv/ctv.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/all_expr.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/format_string_sub_elements/format_sub_expression.hpp>
@@ -63,17 +64,17 @@ namespace compiler::helios::code {
 		class UnknownEscapeSequenceError final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "error",
-					     .family        = "parser",
-					     .name          = "unknown_escape_sequence" };
+				         .type          = "error",
+				         .family        = "parser",
+				         .name          = "unknown_escape_sequence" };
 			}
 
 			class SupportedEscapeSequencesDocs final: public dia::MessageBase {
 				dia::Metadata getMetadata() const final {
 					return { .template_type = "message",
-						     .type          = "docs",
-						     .family        = "expressions",
-						     .name          = "supported_escape_sequences" };
+					         .type          = "docs",
+					         .family        = "expressions",
+					         .name          = "supported_escape_sequences" };
 				}
 
 			public:
@@ -95,15 +96,25 @@ namespace compiler::helios::code {
 		class InvalidCharacterLiteralError final: public dia::MessageWithCodeFragment {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "error",
-					     .family        = "parser",
-					     .name          = "invalid_character_literal" };
+				         .type          = "error",
+				         .family        = "parser",
+				         .name          = "invalid_character_literal" };
 			}
 
 		public:
 			explicit InvalidCharacterLiteralError(dia::StablePosition source_position):
 				  MessageWithCodeFragment(source_position) {}
 		};
+
+		/**
+		 * @brief Whether a value of @p type can be coerced into a type, like a type itself or a
+		 * tuple of types.
+		 */
+		bool coercibleToType(query::Context& ctx, const tsh::ValueType<>& type) {
+			const auto meta_type = tsh::ValueType<>::direct(tsh::getMetaType());
+			return not ctx.query<tsh::coercions::QueryValueTypeCoercion>({ type, meta_type })
+			               ->isRefused();
+		}
 
 		void getVariantSubExprsInPlace(
 			query::Context&                                   ctx,
@@ -209,7 +220,7 @@ namespace compiler::helios::code {
 					opt_some(result) {
 						if (result.value.size() == 1) {
 							node
-								= makeBox<LiteralCharExpr>(ctx, pstOrigin(stmt), result.value.at(0));
+							    = makeBox<LiteralCharExpr>(ctx, pstOrigin(stmt), result.value.at(0));
 						} else {
 							ctx.log<InvalidCharacterLiteralError>(stmt->getStablePosition());
 						}
@@ -319,7 +330,7 @@ namespace compiler::helios::code {
 				// The `append` chain yields a `ref String`; convert it to an owned `String` value
 				// via `toString()`.
 				const auto string_to_string_sym
-					= defgen::toStringSymForType(ctx, tsh::getStringType(ctx));
+				    = defgen::toStringSymForType(ctx, tsh::getStringType(ctx));
 				result_expr = withOrigin(
 					pstOrigin(stmt).generatedFrom(),
 					s.call(
@@ -348,6 +359,89 @@ namespace compiler::helios::code {
 				);
 			}
 
+			/**
+			 * @brief Creates the type `<operator> <operand>` of @p stmt. The operator is looked up
+			 * by @p operator_name and must be a single constant holding a `typeoperator` value,
+			 * like `refkind` in `template(T: type, refkind: typeoperator) fun f(x: refkind T)`.
+			 */
+			void applyRefKindOperator(
+				pst::Access<pst::expr::PrefixOperator> stmt, base::StrID operator_name
+			) {
+				using TypeOperator = ctv::CompileTimeValue::TypeOperator;
+
+				const SymID symbol
+				    = HInterface::ofScopeWithParents(ctx.query<QueryPrimaryCodeScopeFor>({ stmt }))
+				          .lookupExpectSingleSym(stmt->getStablePosition(), ctx, operator_name)
+				          .valueOrThrow();
+
+				TypeOperator type_operator = [&] {
+					if (kind(symbol) != SymbolKind::Const) {
+						ctx.log<dia::PlaceholderError>(
+							base::strConcat("`", operator_name.strView(), "` must be a constant."),
+							stmt->getStablePosition()
+						);
+						query::throwFailed();
+					}
+					auto ctv        = ctx.query<QueryConstValueOf>({ symbol }).valueOrThrow();
+					auto typeop_opt = ctv.get<TypeOperator>();
+					if_opt_none(typeop_opt) {
+						ctx.log<dia::PlaceholderError>(
+							base::strConcat(
+								"`", operator_name.strView(), "` must be a `typeoperator`."
+							),
+							stmt->getStablePosition()
+						);
+						query::throwFailed();
+					}
+					return typeop_opt.value();
+				}();
+				variant_match(type_operator.kind) {
+					variant_case(TypeOperator::Placeholder, pl) {
+						using Placeholder  = tsh::TemplateDeductionPlaceholderAbstractType;
+						auto operand_ctv   = getTypeCTVFromPST(ctx, stmt->getExpr()).valueOrThrow();
+						const auto operand = operand_ctv.get<tsh::ValueType<>>().value();
+						const auto placeholder
+						    = ctx.query<tsh::QueryTemplateDeductionPlaceholderType>({
+								.template_symbol  = pl.template_decl,
+								.parameter_index  = pl.parameter_index,
+								.placeholder_kind = Placeholder::RefKind{ .operand = operand },
+							});
+						node = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), placeholder);
+						return;
+					}
+					variant_case_novalue(
+						TypeOperator::Direct, TypeOperator::Ref, TypeOperator::Box
+					) {
+						auto operand = subExprFromPSTWithType(
+										   ctx,
+										   unlockOrFail(ctx, stmt->getExpr()),
+										   tsh::ValueType<>::direct(tsh::getMetaType())
+						)
+						                   .valueOrThrow();
+
+
+						if (base::holds<TypeOperator::Direct>(type_operator.kind)) {
+							node = std::move(operand);
+							return;
+						}
+						if (base::holds<TypeOperator::Ref>(type_operator.kind)) {
+							node = makeBox<UnaryOperatorExpr>(
+								ctx, pstOrigin(stmt), BuiltinUnary::Ref, std::move(operand)
+							);
+							return;
+						}
+						if (base::holds<TypeOperator::Box>(type_operator.kind)) {
+							node = makeBox<UnaryOperatorExpr>(
+								ctx, pstOrigin(stmt), BuiltinUnary::Box, std::move(operand)
+							);
+							return;
+						}
+					}
+				}
+
+				CORE_UNREACHABLE();
+			}
+
 			void visitPrefixOperator(pst::Access<pst::expr::PrefixOperator> stmt) override {
 				const auto op = stmt->getOperator().unlock(ctx);
 
@@ -360,12 +454,17 @@ namespace compiler::helios::code {
 					return;
 				}
 
-				// A `-` before a numeric literal is a part of the literal. If not for that values
-				// like `-128i8` couldn't be parsed since `128` does not fit into `i8` (same for
-				// other INT_MIN flavours).
+				if (op->unwrap() == lang_def::keywordToStr(lang_def::Keyword::RefKind)) {
+					applyRefKindOperator(stmt, op->unwrap());
+					return;
+				}
+
+				// A `-` before a numeric literal is a part of the literal. If not for that
+				// values like `-128i8` couldn't be parsed since `128` does not fit into `i8`
+				// (same for other INT_MIN flavours).
 				if (op->unwrap() == lang_def::NamedOperator::Minus) {
 					const auto literal
-						= stmt->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprNumericValue>();
+					    = stmt->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprNumericValue>();
 					if (literal.has_value() && canBeNegative(literal.value())) {
 						createNumericLiteral(
 							literal.value(),
@@ -383,8 +482,8 @@ namespace compiler::helios::code {
 				// Handle taking references
 				if (op->unwrap() == lang_def::NamedOperator::Ampersand) {
 					// @TODO: #1956 remove the check bellow.
-					// This is a temporary check to prevent us from taking reference of types that
-					// do not carry information.
+					// This is a temporary check to prevent us from taking reference of types
+					// that do not carry information.
 					if (not inner_type.getType().carriesInformation(ctx)) {
 						ctx.log<dia::NotYetImplementedCodeError>(
 							"Taking reference of type that does not carry information is not "
@@ -398,7 +497,7 @@ namespace compiler::helios::code {
 						// E.g. `&words.at(0)`: `at` already returns a `ref`, which is passed on
 						// as it is.
 						const bool is_reference
-							= inner_type.getRefKind() != tsh::ReferenceKind::Direct;
+						    = inner_type.getRefKind() != tsh::ReferenceKind::Direct;
 						ctx.log<dia::PlaceholderError>(
 							"Tried to reference a temporary",
 							stmt->getStablePosition(),
@@ -407,7 +506,7 @@ namespace compiler::helios::code {
 											   inner_type.sourceTypeName(ctx),
 											   "` already, so it can be passed without the `&`."
 										   )
-										 : ""
+							             : ""
 						);
 						return;
 					}
@@ -416,9 +515,16 @@ namespace compiler::helios::code {
 				}
 
 				if (op->unwrap() == lang_def::NamedOperator::QuestionMark
-				    and inner_type.getType().getKind() == tsh::Kind::Meta) {
+				    and coercibleToType(ctx, inner_type)) {
+					auto inner_as_type = coercions::coerceFromBox(
+						ctx,
+						std::move(inner),
+						tsh::ValueType<>::direct(tsh::getMetaType()),
+						stmt->getExpr().unlock(ctx)->getStablePosition()
+					);
+					if (inner_as_type.hasFailed()) return;
 					node = makeBox<OptionalTypeConstructorExpr>(
-						ctx, pstOrigin(stmt), std::move(inner)
+						ctx, pstOrigin(stmt), std::move(inner_as_type).valueOrThrow()
 					);
 					return;
 				}
@@ -427,8 +533,8 @@ namespace compiler::helios::code {
 				// operand, so `ptrof` of a `box T` place is a `ptr box T` addressing the box itself.
 				if (op->unwrap() == lang_def::keywordToStr(lang_def::Keyword::Ptrof)) {
 					// @TODO: #1956 remove the check below.
-					// This is a temporary check to prevent us from taking the address of types that
-					// do not carry information.
+					// This is a temporary check to prevent us from taking the address of types
+					// that do not carry information.
 					if (not inner_type.getType().carriesInformation(ctx)) {
 						ctx.log<dia::NotYetImplementedCodeError>(
 							"Taking a pointer to a type that does not carry information is not "
@@ -474,7 +580,8 @@ namespace compiler::helios::code {
 					    == tsh::PrimaryCategory::Temporary) {
 						// The move is not needed, and should be discouraged.
 						ctx.log<dia::PlaceholderError>(
-							"A temporary is moved out of implicitly, `move` is not needed here.",
+							"A temporary is moved out of implicitly, `move` is not needed "
+							"here.",
 							stmt->getStablePosition()
 						);
 						return;
@@ -508,7 +615,7 @@ namespace compiler::helios::code {
 					// copy: box T -> T
 					const bool is_indirect = inner_type.getRefKind() != tsh::ReferenceKind::Direct;
 					const tsh::ValueType<> copied_type
-						= is_indirect ? inner_type.getPointeeValueType() : inner_type;
+					    = is_indirect ? inner_type.getPointeeValueType() : inner_type;
 
 					if (copied_type.isTriviallyCopyable(ctx)) {
 						if (is_indirect) {
@@ -544,7 +651,7 @@ namespace compiler::helios::code {
 					const auto kind          = abstract_type.getKind();
 					CORE_ASSERT(
 						kind == tsh::Kind::Class or kind == tsh::Kind::StaticArray
-							or kind == tsh::Kind::Tuple or kind == tsh::Kind::Variant,
+					        or kind == tsh::Kind::Tuple or kind == tsh::Kind::Variant,
 						"Tried to call a copy constructor of a type which shouldn't need one"
 					);
 
@@ -627,7 +734,7 @@ namespace compiler::helios::code {
 
 				// Handle variant type construction
 				if (op->unwrap() == lang_def::NamedOperator::Pipe
-				    && lhs->expression_type.getType().getKind() == tsh::Kind::Meta) {
+				    && coercibleToType(ctx, lhs->expression_type.getValueType())) {
 					auto                   sub_exprs = getVariantSubExprs(ctx, stmt);
 					std::vector<Box<Expr>> all_subtypes;
 
@@ -665,8 +772,8 @@ namespace compiler::helios::code {
 			}
 
 			/**
-			 * @brief Creates the function type `<parameters> -> <result>` of @p arrow. It is a raw
-			 * function when the parameters are prefixed with `funptr`, otherwise a closure.
+			 * @brief Creates the function type `<parameters> -> <result>` of @p arrow. It is a
+			 * raw function when the parameters are prefixed with `funptr`, otherwise a closure.
 			 */
 			void createFunctionType(pst::Access<pst::expr::BinaryOperator> arrow) {
 				auto parameters_expr = arrow->getLeftOperand();
@@ -687,7 +794,7 @@ namespace compiler::helios::code {
 				std::vector<Box<Expr>> parameters;
 				for (auto parameter: getFunctionTypeParameterExprs(ctx, parameters_expr)) {
 					auto parameter_hout
-						= subExprFromPSTWithType(ctx, unlockOrFail(ctx, parameter), meta_type);
+					    = subExprFromPSTWithType(ctx, unlockOrFail(ctx, parameter), meta_type);
 					if (parameter_hout.hasFailed()) return;
 					parameters.emplace_back(std::move(parameter_hout).valueOrThrow());
 				}
@@ -735,11 +842,17 @@ namespace compiler::helios::code {
 
 				case pst::Keyword::Str:
 					node
-						= makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getCharSliceType(ctx));
+					    = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getCharSliceType(ctx));
 					break;
 
 				case pst::Keyword::Type:
 					node = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getMetaType());
+					break;
+
+				case pst::Keyword::TypeOperator:
+					node = makeBox<LiteralTypeExpr>(
+						ctx, pstOrigin(stmt), tsh::getTypeOperatorType(ctx)
+					);
 					break;
 
 				case pst::Keyword::Void:
@@ -800,7 +913,7 @@ namespace compiler::helios::code {
 
 				case pst::Keyword::f80:
 					node
-						= makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 80));
+					    = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 80));
 					break;
 				case pst::Keyword::f128:
 					node = makeBox<LiteralTypeExpr>(
@@ -809,15 +922,15 @@ namespace compiler::helios::code {
 					break;
 				case pst::Keyword::f64:
 					node
-						= makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 64));
+					    = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 64));
 					break;
 				case pst::Keyword::f32:
 					node
-						= makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 32));
+					    = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 32));
 					break;
 				case pst::Keyword::f16:
 					node
-						= makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 16));
+					    = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 16));
 					break;
 				default:
 					ctx.log<dia::NotYetImplementedCodeError>(
@@ -844,8 +957,8 @@ namespace compiler::helios::code {
 			 * @brief Compiles `if const condition then if_true else if_false`, evaluating the
 			 * condition at compile time and compiling only the taken branch.
 			 *
-			 * The branch that is not taken is never lowered to HOUT, so it may contain code that
-			 * would not compile for the current instantiation.
+			 * The branch that is not taken is never lowered to HOUT, so it may contain code
+			 * that would not compile for the current instantiation.
 			 */
 			void compileConstTernary(pst::Access<pst::expr::Ternary> stmt) {
 				auto condition = unlockOrFail(ctx, stmt->getCondition());
@@ -867,8 +980,8 @@ namespace compiler::helios::code {
 
 				const auto bool_type     = tsh::ValueType<>::direct(tsh::getBoolType());
 				auto       condition_res = subExprFromPSTWithType(
-                    ctx, unlockOrFail(ctx, stmt->getCondition()), bool_type
-                );
+					ctx, unlockOrFail(ctx, stmt->getCondition()), bool_type
+				);
 				auto if_true_res  = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getIfTrue()));
 				auto if_false_res = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getIfFalse()));
 
@@ -894,12 +1007,12 @@ namespace compiler::helios::code {
 				    and true_type.getType() == false_type.getType()) {
 					const auto read_only     = true_type.toRef(tsh::ViewAccess::ReadOnly);
 					auto       coerce_branch = [&](Box<Expr>& branch) {
-                        auto coerced = coercions::coerceFromBox(
-                            ctx, std::move(branch), read_only, stmt->getStablePosition()
-                        );
-                        if (coerced.hasFailed()) return false;
-                        branch = std::move(coerced).valueOrThrow();
-                        return true;
+						auto coerced = coercions::coerceFromBox(
+							ctx, std::move(branch), read_only, stmt->getStablePosition()
+						);
+						if (coerced.hasFailed()) return false;
+						branch = std::move(coerced).valueOrThrow();
+						return true;
 					};
 					if (not coerce_branch(if_true) or not coerce_branch(if_false)) return;
 					true_type  = read_only;
@@ -908,8 +1021,8 @@ namespace compiler::helios::code {
 				if (!true_void and !false_void and true_type != false_type) {
 					ctx.log<dia::PlaceholderError>(
 						base::strConcat(
-							"Both branches of an `if ... then ... else ...` expression have to be "
-							"of the same type, but the `then` branch is `",
+							"Both branches of an `if ... then ... else ...` expression have to "
+							"be of the same type, but the `then` branch is `",
 							true_type.sourceTypeName(ctx),
 							"` and the `else` branch is `",
 							false_type.sourceTypeName(ctx),
@@ -923,7 +1036,7 @@ namespace compiler::helios::code {
 				}
 
 				const auto result_type
-					= true_void ? if_false->expression_type : if_true->expression_type;
+				    = true_void ? if_false->expression_type : if_true->expression_type;
 				node = makeBox<TernaryOperatorExpr>(
 					result_type,
 					pstOrigin(stmt),
@@ -949,8 +1062,8 @@ namespace compiler::helios::code {
 
 				// Comparison chain construction is unusual, because it reuses some of its
 				// arguments. Thus, we need to appropriately construct ReusableExpr instances,
-				// which we pass to operator resolution. The resolved expressions (binary operators
-				// or calls) are then passed to the final ChainComparisonExpr.
+				// which we pass to operator resolution. The resolved expressions (binary
+				// operators or calls) are then passed to the final ChainComparisonExpr.
 
 				// The lhs argument of the comparison to be processed.
 				auto lhs = std::move(result_exprs.at(0));
@@ -960,8 +1073,9 @@ namespace compiler::helios::code {
 				std::vector<Box<Expr>> comparisons;
 				comparisons.reserve(operator_count);
 
-				// Perform operator resolution for each operator in the chain. Reuse the expressions
-				// which are between two operators. The last expressions is not reused, but that's fine.
+				// Perform operator resolution for each operator in the chain. Reuse the
+				// expressions which are between two operators. The last expressions is not
+				// reused, but that's fine.
 				for (usize op_idx = 0; op_idx < operator_count; op_idx++) {
 					// clang-format off
 					const auto op = stmt->getOperator(op_idx).unlock(ctx);
@@ -1052,7 +1166,7 @@ namespace compiler::helios::code {
 
 				auto type = ctx.query<tsh::QueryStaticArrayType>(
 					{ .element_type = elem_type.copyValueOr(elem_type_of_empty_array),
-				      .size         = elems.size() }
+					  .size         = elems.size() }
 				);
 				node = makeBox<CreateAggregateExpr>(ctx, pstOrigin(stmt), type, std::move(elems));
 			}
@@ -1130,7 +1244,7 @@ namespace compiler::helios {
 
 		for (const tsh::ValueType<>& expected_type: expected_types) {
 			tsh::coercions::Coercion coercion
-				= coercions::coercionOf(ctx, expr_hout, expected_type);
+			    = coercions::coercionOf(ctx, expr_hout, expected_type);
 			if (coercion.isValid())
 				return coercions::applyCoercionFromRef(ctx, coercion, expr_hout);
 

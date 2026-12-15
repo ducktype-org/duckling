@@ -79,18 +79,18 @@ namespace {
 		compiler::backend_vm::internal::ProgramLoweringContext& program_context
 	) {
 		base::Optional<vm::code::TypeOfData> called_result_type
-			= program_context.lowerAndKeepReturnTslType(return_type_layout)
+		    = program_context.lowerAndKeepReturnTslType(return_type_layout)
 		          .map([](CRef<vm::code::TypeOfData> ref) { return *ref; });
 
 		std::vector<vm::code::TypeOfData> param_types
-			= parameter_layouts | std::views::transform([&](const auto& layout) {
+		    = parameter_layouts | std::views::transform([&](const auto& layout) {
 				  return *program_context.lowerAndKeepTslType(layout);
 			  })
 		    | std::ranges::to<std::vector>();
 
 		return { .call_target = std::move(call_target),
-			     .return_type = std::move(called_result_type),
-			     .param_types = std::move(param_types) };
+		         .return_type = std::move(called_result_type),
+		         .param_types = std::move(param_types) };
 	}
 }
 
@@ -139,7 +139,7 @@ namespace compiler::backend_vm::internal {
 		}
 
 		std::vector<vm::code::TypeOfData> param_types
-			= ext_func.signature.parameters | std::views::transform([&](const auto& type_name) {
+		    = ext_func.signature.parameters | std::views::transform([&](const auto& type_name) {
 				  return vm::code::getBuiltinTypeByName(type_name).value();
 			  })
 		    | std::ranges::to<std::vector>();
@@ -221,12 +221,12 @@ namespace compiler::backend_vm::internal {
 								 return ctx.lowerLirValue(lir_arg);
 							 })
 			               | std::ranges::to<std::deque>();
-			auto dest = lower_opt_dest();
+			auto dest      = lower_opt_dest();
 
 
 			if_opt_some(func_literal.builtin_kind_opt, builtin) {
 				base::Optional<vm::code::TypeOfData> return_type
-					= ctx.program_context.lowerAndKeepReturnTslType(func_literal.return_type_layout)
+				    = ctx.program_context.lowerAndKeepReturnTslType(func_literal.return_type_layout)
 				          .map([](CRef<vm::code::TypeOfData> ref) { return *ref; });
 				return BuiltinCallOperation{
 					.kind        = builtin,
@@ -237,7 +237,7 @@ namespace compiler::backend_vm::internal {
 			}
 
 			auto dvm_call_info
-				= FunctionCallInfo::fromLirFunction(func_literal, ctx.program_context);
+			    = FunctionCallInfo::fromLirFunction(func_literal, ctx.program_context);
 			return CallOperation{
 				.call_info = dvm_call_info,
 				.args      = std::move(call_args),

@@ -68,8 +68,9 @@ namespace base {
 		};
 
 		[[nodiscard]]
-		static KeyHash keyHash(const KEY_T& key
-		) noexcept(::base::IS_BUILD_TYPE_RELEASE && noexcept(HASH_T{}(key))) {
+		static KeyHash keyHash(const KEY_T& key) noexcept(
+			::base::IS_BUILD_TYPE_RELEASE && noexcept(HASH_T{}(key))
+		) {
 			return HASH_T{}(key);
 		}
 
@@ -170,8 +171,9 @@ namespace base {
 		 */
 		template<typename K, typename D = DATA_T>
 		requires std::same_as<std::remove_cvref_t<K>, KEY_T>
-		MRef<KeyValuePair> maybePutAssumingHash(K&& key, D&& value, KeyHash key_hash)
-			RELEASE_NOEXCEPT {
+		MRef<KeyValuePair> maybePutAssumingHash(
+			K&& key, D&& value, KeyHash key_hash
+		) RELEASE_NOEXCEPT {
 			u64        bucket_index = hashToBucket(key_hash);
 			MRef<Node> current_node = buckets.at(bucket_index);
 			while (current_node) {
@@ -228,8 +230,9 @@ namespace base {
 		 * @param key_hash Precomputed hash of the key.
 		 */
 		[[nodiscard]]
-		base::Optional<CRef<DATA_T>> atMaybeAssumingHash(const KEY_T& key, KeyHash key_hash) const
-			RELEASE_NOEXCEPT {
+		base::Optional<CRef<DATA_T>> atMaybeAssumingHash(
+			const KEY_T& key, KeyHash key_hash
+		) const RELEASE_NOEXCEPT {
 			auto current_node = buckets.at(hashToBucket(key_hash));
 			while (current_node) {
 				if (current_node->key_value.key == key) return &current_node->key_value.value;
@@ -243,8 +246,9 @@ namespace base {
 		 * @param key_hash Precomputed hash of the key.
 		 */
 		[[nodiscard]]
-		base::Optional<Ref<DATA_T>> atMaybeAssumingHash(const KEY_T& key, KeyHash key_hash)
-			RELEASE_NOEXCEPT {
+		base::Optional<Ref<DATA_T>> atMaybeAssumingHash(
+			const KEY_T& key, KeyHash key_hash
+		) RELEASE_NOEXCEPT {
 			auto current_node = buckets.at(hashToBucket(key_hash));
 			while (current_node) {
 				if (current_node->key_value.key == key) return &current_node->key_value.value;
@@ -258,8 +262,9 @@ namespace base {
 		 * @param key_hash Precomputed hash of the key.
 		 */
 		[[nodiscard]]
-		base::Optional<DATA_T> atMaybeCopyAssumingHash(const KEY_T& key, KeyHash key_hash) const
-			RELEASE_NOEXCEPT {
+		base::Optional<DATA_T> atMaybeCopyAssumingHash(
+			const KEY_T& key, KeyHash key_hash
+		) const RELEASE_NOEXCEPT {
 			auto current_node = buckets.at(hashToBucket(key_hash));
 			while (current_node) {
 				if (current_node->key_value.key == key) return current_node->key_value.value;
