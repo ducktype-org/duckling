@@ -73,14 +73,17 @@ impl FullIdentity {
         }
     }
 
+    /// Returns `true` if this package's origin is [`FullKind::Local`].
     pub fn is_local(self) -> bool {
         self.origin().is_local()
     }
 
+    /// Returns `true` if this package's origin is [`FullKind::Git`].
     pub fn is_git(self) -> bool {
         self.origin().is_git()
     }
 
+    /// Returns `true` if this package's origin is [`FullKind::Registry`].
     pub fn is_registry(self) -> bool {
         self.origin().is_registry()
     }
@@ -226,7 +229,7 @@ impl OriginSatisfiesSource {
                 let reference_commit = match fast_path_client.get_commit_hash(reference).await {
                     Ok(commit) => commit,
                     Err(e) => {
-                        fetcher.ctx().warning(e)?;
+                        fetcher.ctx().warning(e.display())?;
                         return Ok(false);
                     }
                 };

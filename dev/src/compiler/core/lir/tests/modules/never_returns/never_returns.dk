@@ -11,5 +11,5 @@ fun returnsUnit() -> () = {
 fun caller(b: bool) -> i64 = {
 	returnsUnit();
 	if (b) return fails();
-	return 0i64;
+	return 0;
 }

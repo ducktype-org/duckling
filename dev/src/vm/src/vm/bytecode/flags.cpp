@@ -33,6 +33,7 @@ namespace vm::code {
 			return FunctionFlag(IOWrite) | RequiresGIL;
 		case builtins::BuiltinFunctionID::Stoi:
 		case builtins::BuiltinFunctionID::Strtod:
+		case builtins::BuiltinFunctionID::F64ToBits:
 			// pure conversion, no observable effects
 			return {};
 		case builtins::BuiltinFunctionID::FloatToString:
@@ -87,7 +88,7 @@ namespace vm::code {
 
 		auto is_global = [&](base::StrID n) { return globals.contains(n); };
 		auto rd        = [&](const auto& place) {
-            if (is_global(place.var_name)) flags |= GlobalRead;
+			if (is_global(place.var_name)) flags |= GlobalRead;
 		};
 		auto wr = [&](const auto& place) {
 			if (is_global(place.var_name)) flags |= GlobalWrite;
@@ -496,7 +497,7 @@ namespace vm::code {
 			}
 			instr_case(ins::Op_setThreadCtx_func, i) {
 				flags
-					|= Call | InstructionFlag(Multithread) | InstructionFlag(ControlFlowModifying);
+				    |= Call | InstructionFlag(Multithread) | InstructionFlag(ControlFlowModifying);
 			}
 			instr_case(ins::Op_retTailcall_func, i) {
 				flags |= Call | InstructionFlag(ControlFlowModifying);

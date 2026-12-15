@@ -43,6 +43,8 @@ pub(crate) fn run(ctx: &mut DuckContext) -> QuackResult<()> {
         })?;
         ctx.reload_cwd()?;
     }
+    // Load user config after changing CWD, but before using it.
+    ctx.load_config()?;
     let args = fix_typos(matches, ctx, &external)?;
     let args = expand_aliases(args, ctx, vec![])?;
     global_opts.update_with_subcommand_matches(&args);

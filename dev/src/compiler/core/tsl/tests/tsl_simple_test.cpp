@@ -143,7 +143,7 @@ private:
 			}
 
 			const FunctionAbstractType function_type
-				= ctx.query<QueryFunctionType>({ {}, vt(unit_type) });
+			    = ctx.query<QueryFunctionType>({ {}, vt(unit_type) });
 			auto functional_layout = queryLayout(ctx, function_type);
 			assertTrue(
 				functional_layout->getSize() == POINTER_SIZE,
@@ -159,7 +159,7 @@ private:
 			}
 			testPrinting(functional_layout, ctx);
 
-			const RawPointerAbstractType raw_pointer_type = getRawPointerType(false);
+			const RawPointerAbstractType raw_pointer_type = getRawPointerType(ViewAccess::ReadOnly);
 
 			auto raw_pointer_layout = queryLayout(ctx, raw_pointer_type);
 			assertTrue(
@@ -179,7 +179,8 @@ private:
 			testPrinting(raw_pointer_layout, ctx);
 
 			const PointerAbstractType unit_pointer_type
-				= ctx.query<QueryPointerType>({ vt(unit_type) });
+			    = ctx.query<QueryPointerType>({ .pointee = vt(unit_type),
+			                                    .access  = ViewAccess::ReadOnly });
 			auto unit_pointer_layout = queryLayout(ctx, unit_pointer_type);
 			assertTrue(
 				unit_pointer_layout->getSize() == POINTER_SIZE,
@@ -207,12 +208,12 @@ private:
 	void staticArrayTest() {
 		withContextDo([&](query::Context& ctx) -> void {
 			const IntegralAbstractType i32_type
-				= getIntegralType(ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed);
+			    = getIntegralType(ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed);
 			const auto  i32_layout = queryLayout(ctx, i32_type);
 			const usize count      = 10;
 
 			const StaticArrayAbstractType static_array_type
-				= ctx.query<QueryStaticArrayType>({ vt(i32_type), count });
+			    = ctx.query<QueryStaticArrayType>({ vt(i32_type), count });
 
 			const auto static_array_layout = queryLayout(ctx, static_array_type);
 
@@ -263,7 +264,7 @@ private:
 			ValueType<> f16_type = vt(getFloatType(ctx, 16));
 
 			const VariantAbstractType variant_type
-				= ctx.query<QueryVariantType>({ { i8_type, f16_type } });
+			    = ctx.query<QueryVariantType>({ { i8_type, f16_type } });
 			auto variant_layout = queryLayout(ctx, variant_type);
 
 			assertTrue(
@@ -290,7 +291,7 @@ private:
 					);
 					assertTrue(
 						l.getLayoutOfIndex(0)->getSourceType().getType()
-							!= l.getLayoutOfIndex(1)->getSourceType().getType(),
+					        != l.getLayoutOfIndex(1)->getSourceType().getType(),
 						"Different indices should correspond to different types."
 					);
 				}
@@ -306,13 +307,13 @@ private:
 			alternatives.reserve(256);
 			for (usize count = 1; count <= 256; ++count) {
 				const StaticArrayAbstractType array_type
-					= ctx.query<QueryStaticArrayType>({ vt(getByteType()), count });
+				    = ctx.query<QueryStaticArrayType>({ vt(getByteType()), count });
 				alternatives.push_back(vt(array_type));
 
 				if (count != 255 && count != 256) continue;
 
 				const VariantAbstractType variant_type
-					= ctx.query<QueryVariantType>({ alternatives });
+				    = ctx.query<QueryVariantType>({ alternatives });
 				const auto layout = queryLayout(ctx, variant_type);
 				variant_match(layout->getVariant()) {
 					variant_case(VariantTypeLayout, variant_layout) {
@@ -341,9 +342,9 @@ private:
 				getIntegralType(ctx, 8, compiler::tsh::IntegralAbstractType::Signedness::Signed)
 			);
 			const StaticArrayAbstractType bytes_type
-				= ctx.query<QueryStaticArrayType>({ vt(getByteType()), 5 });
+			    = ctx.query<QueryStaticArrayType>({ vt(getByteType()), 5 });
 			const VariantAbstractType variant_type
-				= ctx.query<QueryVariantType>({ { i8_type, vt(bytes_type) } });
+			    = ctx.query<QueryVariantType>({ { i8_type, vt(bytes_type) } });
 			const auto layout = queryLayout(ctx, variant_type);
 
 			assertEqual(
@@ -372,13 +373,14 @@ private:
 			const ValueType<> i8_type = vt(
 				getIntegralType(ctx, 8, compiler::tsh::IntegralAbstractType::Signedness::Signed)
 			);
-			const ValueType<>       f16_type     = vt(getFloatType(ctx, 16));
-			const ValueType<>       f64_type     = vt(getFloatType(ctx, 64));
-			const ValueType<>       f16_ref      = ValueType<>::ref(getFloatType(ctx, 16));
+			const ValueType<> f16_type = vt(getFloatType(ctx, 16));
+			const ValueType<> f64_type = vt(getFloatType(ctx, 64));
+			const ValueType<> f16_ref
+			    = ValueType<>::ref(getFloatType(ctx, 16), ViewAccess::ReadOnly);
 			const ValueType<>       f16_box      = ValueType<>::box(getFloatType(ctx, 16));
 			const TupleAbstractType tuple_type   = ctx.query<QueryTupleType>({
-                { i8_type, f16_type, f64_type, f16_ref, f16_box },
-            });
+				{ i8_type, f16_type, f64_type, f16_ref, f16_box },
+			});
 			auto                    tuple_layout = queryLayout(ctx, tuple_type);
 
 			assertTrue(
@@ -414,8 +416,8 @@ private:
 				variant_case(ClassTypeLayout, l) {
 					assertTrue(
 						l.getOffsetOfFieldSymbol(first) == Bytes(0)
-							&& l.getOffsetOfFieldSymbol(second) == Bytes(2)
-							&& l.getOffsetOfFieldSymbol(third) == Bytes(8),
+					        && l.getOffsetOfFieldSymbol(second) == Bytes(2)
+					        && l.getOffsetOfFieldSymbol(third) == Bytes(8),
 						"Tuple layout should align its component layouts."
 					);
 
@@ -493,10 +495,10 @@ private:
 				variant_case(ClassTypeLayout, l) {
 					assertTrue(
 						l.getOffsetOfFieldSymbol(a_field_symbol) == Bytes(0)
-							&& l.getOffsetOfFieldSymbol(b_field_symbol) == Bytes(2)
-							&& l.getOffsetOfFieldSymbol(c_field_symbol) == Bytes(8)
-							&& l.getOffsetOfFieldSymbol(d_field_symbol) == Bytes(16)
-							&& l.getOffsetOfFieldSymbol(e_field_symbol) == Bytes(24),
+					        && l.getOffsetOfFieldSymbol(b_field_symbol) == Bytes(2)
+					        && l.getOffsetOfFieldSymbol(c_field_symbol) == Bytes(8)
+					        && l.getOffsetOfFieldSymbol(d_field_symbol) == Bytes(16)
+					        && l.getOffsetOfFieldSymbol(e_field_symbol) == Bytes(24),
 						"Class layout should align its component layouts."
 					);
 				}
@@ -548,9 +550,9 @@ private:
 					// size (8 bytes).
 					assertTrue(
 						l.getOffsetOfFieldSymbol(element1_symbol) == Bytes(0)
-							&& l.getOffsetOfFieldSymbol(element2_symbol) == Bytes(4)
-							&& l.getOffsetOfFieldSymbol(element3_symbol) == Bytes(8)
-							&& l.getOffsetOfFieldSymbol(elements_symbol) == Bytes(12),
+					        && l.getOffsetOfFieldSymbol(element2_symbol) == Bytes(4)
+					        && l.getOffsetOfFieldSymbol(element3_symbol) == Bytes(8)
+					        && l.getOffsetOfFieldSymbol(elements_symbol) == Bytes(12),
 						"Array field offset must use element alignment, not total array size."
 					);
 				}
@@ -565,7 +567,7 @@ private:
 			auto i64 = ValueType<>::direct(
 				getIntegralType(ctx, 64, compiler::tsh::IntegralAbstractType::Signedness::Signed)
 			);
-			auto ref_i64 = i64.toRef();
+			auto ref_i64 = i64.toRef(ViewAccess::ReadOnly);
 			auto box_i64 = i64.toBox();
 
 			auto i64_layout     = queryValueTypeLayout(ctx, i64);

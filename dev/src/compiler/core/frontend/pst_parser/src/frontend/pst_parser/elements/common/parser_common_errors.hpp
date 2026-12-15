@@ -14,9 +14,9 @@ namespace pst::error {
 	class BlockStartError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "block_start_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "block_start_error" };
 		}
 
 	public:
@@ -26,9 +26,9 @@ namespace pst::error {
 	class DuplicateSemicolon final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "warning",
-				     .family        = "parser",
-				     .name          = "duplicate_semicolon" };
+			         .type          = "warning",
+			         .family        = "parser",
+			         .name          = "duplicate_semicolon" };
 		}
 
 	public:
@@ -38,9 +38,9 @@ namespace pst::error {
 	class MisplacedMutError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "misplaced_mut" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "misplaced_mut" };
 		}
 
 	public:
@@ -50,9 +50,9 @@ namespace pst::error {
 	class MutBeforeViewError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "mut_before_view" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "mut_before_view" };
 		}
 
 	public:
@@ -69,13 +69,33 @@ namespace pst::error {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "bracket_operator_fixity" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "bracket_operator_fixity" };
 		}
 
 	public:
 		BracketOperatorFixityError(dia::SourcePosition pos):
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
+	};
+
+	/**
+	 * @brief Error for a `prefix` or `suffix` specifier before a named operator
+	 * (which can only take `infix`).
+	 */
+	class NamedOperatorFixityError final: public dia::MessageWithCodeFragmentAndCause {
+		[[nodiscard]]
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "named_operator_fixity" };
+		}
+
+	public:
+		NamedOperatorFixityError(dia::SourcePosition pos, std::string fixity):
+			  dia::MessageWithCodeFragmentAndCause(pos) {
+			addArgument<dia::TextArgument>("fixity", std::move(fixity));
+		}
 	};
 }

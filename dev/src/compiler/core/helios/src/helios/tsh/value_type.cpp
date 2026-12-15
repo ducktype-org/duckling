@@ -25,6 +25,8 @@ namespace compiler::tsh {
 			return abstract_type.template as<tsh::ManyPointerAbstractType>().getPointee();
 		case tsh::Kind::CPointer:
 			return abstract_type.template as<tsh::CPointerAbstractType>().getPointee();
+		case tsh::Kind::Slice:
+			return abstract_type.template as<tsh::SliceAbstractType>().getElementType();
 		default:
 			CORE_PANIC("Cannot dereference a non-pointer like type");
 		}

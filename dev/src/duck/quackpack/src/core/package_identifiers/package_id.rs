@@ -6,12 +6,14 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::StrId;
+use url::Url;
+
 use crate::core::full_identity::{FullIdentity, FullKind, FullOrigin};
 use crate::core::identity::Identity;
 use crate::core::short_name_for_host;
 use crate::util::interning::InternedUrl;
 use crate::util::with_version::WithVersion;
+use crate::{DuckContext, QuackResult, StrId};
 
 /// Unique identifier of a package, used throughout the whole project.
 pub type PackageId = WithVersion<FullIdentity>;
@@ -40,6 +42,17 @@ impl PackageId {
     /// Get the package's kind.
     pub fn kind(self) -> FullKind {
         self.origin().kind()
+    }
+
+    /// Checks if the package comes from the default registry.
+    pub fn is_from_given_registry(self, url: &Url) -> bool {
+        self.identity().is_registry() && self.url() == url
+    }
+
+    /// Checks if the package comes from the default registry as specified in [`DuckCfg`](crate::duck_context::duck_cfg::DuckCfg).
+    pub fn is_default_registry_with_ctx(self, ctx: &DuckContext) -> QuackResult<bool> {
+        let url = ctx.duck_cfg().registry_url()?;
+        Ok(self.is_from_given_registry(&url))
     }
 
     #[track_caller]

@@ -10,6 +10,11 @@ class Grid {
 		return &b;
 	}
 
+	mut fun [](i: i64) -> ref mut i64 = {
+		if (i == 0) return &a;
+		return &b;
+	}
+
 	fun [](i: i64, j: i64) -> i64 = i * 10 + j;
 
 	fun []() -> i64 = a + b;
@@ -33,6 +38,11 @@ class Pair {
 	second: T;
 
 	fun [](i: i64) -> ref T = {
+		if (i == 0) return &first;
+		return &second;
+	}
+
+	mut fun [](i: i64) -> ref mut T = {
 		if (i == 0) return &first;
 		return &second;
 	}

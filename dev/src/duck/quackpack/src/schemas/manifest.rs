@@ -14,6 +14,7 @@ use serde::{Deserialize, de};
 use serde_untagged::UntaggedEnumVisitor;
 use yaml_edit::{Mapping, MappingBuilder, SequenceBuilder};
 
+use crate::QuackResult;
 use crate::core::Version;
 use crate::schemas::OneEntryMap;
 
@@ -195,8 +196,8 @@ impl<'de> Deserialize<'de> for OredSemver {
             {
                 v.split(" or ")
                     .map(|x| x.trim().parse())
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(|e| de::Error::custom(e))
+                    .collect::<QuackResult<Vec<_>>>()
+                    .map_err(|e| de::Error::custom(e.display()))
             }
 
             fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>

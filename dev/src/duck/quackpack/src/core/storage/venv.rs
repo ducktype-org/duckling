@@ -60,8 +60,9 @@ use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 use tracing::{debug, trace, warn};
 
 use crate::core::storage::freeze::{self, VenvFreeze};
@@ -71,46 +72,34 @@ use crate::util::filesystem::{
     MkdirOptions, copy_file, mkdir, read_from_path_to_string, remove_tree, touch, try_fsync_dir,
 };
 use crate::util::hash;
-use crate::{DuckContext, QuackError, QuackResult, QuackResultContext};
+use crate::{DuckContext, QuackResult, QuackResultContext};
 
 #[derive(Debug)]
 pub enum CorruptedVenvReason {
     MissingNewLine,
-    InvalidChecksum { expected: String, actual: String },
-    Other,
+    InvalidChecksum { calculated: String, got: String },
+    InvalidJson(serde_json::Error),
 }
 
 impl fmt::Display for CorruptedVenvReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::MissingNewLine => write!(f, "is missing a newline"),
-            Self::InvalidChecksum { expected, actual } => write!(
+            Self::MissingNewLine => write!(f, "newline is missing"),
+            Self::InvalidChecksum { calculated, got } => write!(
                 f,
-                "checksums don't match: expected: {expected}, actual: {actual}"
+                "checksums don't match; calculated: `{calculated}`, got: `{got}`"
             ),
-            Self::Other => write!(f, "unknown reason"),
+            Self::InvalidJson(error) => write!(f, "JSON is invalid: {error}"),
         }
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Error)]
+#[error("venv metadata located at `{}` is malformed because {reason}", path.display())]
 pub struct CorruptedVenvError {
     pub path: PathBuf,
     pub reason: CorruptedVenvReason,
 }
-
-impl fmt::Display for CorruptedVenvError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "venv metadata located at `{}` is malformed, because: {}",
-            self.path.display(),
-            self.reason
-        )
-    }
-}
-
-impl std::error::Error for CorruptedVenvError {}
 
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Hash)]
 #[serde(rename_all = "kebab-case")]
@@ -121,8 +110,8 @@ pub struct VenvData {
     freeze: freeze::VenvFreeze,
     is_ephemeral: bool,
     last_known_location: PathBuf,
-    last_synchronization: DateTime<Utc>,
-    last_access: DateTime<Utc>,
+    last_synchronization: Timestamp,
+    last_access: Timestamp,
 }
 
 impl VenvData {
@@ -131,8 +120,8 @@ impl VenvData {
         freeze: freeze::VenvFreeze,
         is_ephemeral: bool,
         last_known_location: PathBuf,
-        last_synchronization: DateTime<Utc>,
-        last_access: DateTime<Utc>,
+        last_synchronization: Timestamp,
+        last_access: Timestamp,
     ) -> Self {
         Self {
             freeze,
@@ -154,31 +143,31 @@ impl VenvData {
             }
             .into());
         };
-        let expected_checksum = hash::sha256_string(data);
-        if expected_checksum != found_checksum {
+        let calculated_checksum = hash::sha256_string(data);
+        if calculated_checksum != found_checksum {
             return Err(CorruptedVenvError {
                 reason: CorruptedVenvReason::InvalidChecksum {
-                    actual: found_checksum.to_string(),
-                    expected: expected_checksum,
+                    got: found_checksum.to_string(),
+                    calculated: calculated_checksum,
                 },
                 path: path.to_path_buf(),
             }
             .into());
         }
         serde_json::from_str(data).map_err(|e| {
-            let mut err = QuackError::from(e);
-            err.context(CorruptedVenvError {
-                reason: CorruptedVenvReason::Other,
+            CorruptedVenvError {
+                reason: CorruptedVenvReason::InvalidJson(e),
                 path: path.to_path_buf(),
-            });
-            err
+            }
+            .into()
         })
     }
 
     /// Save to the given path.
     fn save_to(&self, path: &Path) -> QuackResult<()> {
         trace!("saving venv data to `{}`", path.display());
-        let data = serde_json::to_string(self)?;
+        let data = serde_json::to_string(self)
+            .unwrap_or_else(|e| panic!("failed to convert venv into a JSON string: {self:#?} {e}"));
         let checksum = hash::sha256_string(&data);
         let mut file = touch(path)?;
         file.set_len(0)
@@ -233,31 +222,27 @@ impl VenvData {
     }
 
     /// Get the last access time of this venv.
-    pub fn last_access(&self) -> DateTime<Utc> {
+    pub fn last_access(&self) -> Timestamp {
         self.last_access
     }
 
     /// Set the last access time of this venv.
-    pub fn set_last_access(&mut self, last_access: DateTime<Utc>) {
+    pub fn set_last_access(&mut self, last_access: Timestamp) {
         self.last_access = last_access;
     }
 
     /// Get the last modification time of this venv.
-    pub fn last_synchronization(&self) -> DateTime<Utc> {
+    pub fn last_synchronization(&self) -> Timestamp {
         self.last_synchronization
     }
 
     /// Set the last modification time of this venv.
-    pub fn set_last_synchronization(&mut self, last_synchronization: DateTime<Utc>) {
+    pub fn set_last_synchronization(&mut self, last_synchronization: Timestamp) {
         self.last_synchronization = last_synchronization;
     }
 
     /// Update the last access and save this data to the disk.
-    pub fn save_new_last_access(
-        &mut self,
-        last_access: DateTime<Utc>,
-        path: &Path,
-    ) -> QuackResult<()> {
+    pub fn save_new_last_access(&mut self, last_access: Timestamp, path: &Path) -> QuackResult<()> {
         self.set_last_access(last_access);
         self.save_to(path)
     }
@@ -347,7 +332,7 @@ impl Venv {
         storage: &Storage,
         id: VenvId,
         ctx: &DuckContext,
-    ) -> QuackResult<Option<(Self, DateTime<Utc>)>> {
+    ) -> QuackResult<Option<(Self, Timestamp)>> {
         let _lock = storage
             .data_locks()
             .open_exclusive(id, ctx)
@@ -361,7 +346,7 @@ impl Venv {
     fn fix_and_load_with_lock_held(
         storage: &Storage,
         id: VenvId,
-    ) -> QuackResult<Option<(Self, DateTime<Utc>)>> {
+    ) -> QuackResult<Option<(Self, Timestamp)>> {
         // NOTE: when external entity changes the storage disregarding the rules, we have
         // toctou here and an exception might be thrown later. We ignore that to keep sanity.
         if !storage.venv_dir(id).is_dir() {
@@ -386,10 +371,10 @@ impl Venv {
             if let Some(venv) = data {
                 let mut this = Self::new(id, venv);
                 let previous_now = this.data().last_access();
-                this.data_mut().set_last_access(Utc::now());
+                this.data_mut().set_last_access(Timestamp::now());
                 if let Err(e) = this.save_to_with_lock_held(storage) {
                     warn!(
-                        error = %e,
+                        error = ?e,
                         "failed to update the last access time, restoring the previous one: {previous_now}"
                     );
                     this.data_mut().set_last_access(previous_now);
@@ -416,10 +401,10 @@ impl Venv {
                 copy_file(backup_metadata, metadata)?;
                 let mut this = Self::new(id, venv);
                 let previous_now = this.data().last_access();
-                this.data_mut().set_last_access(Utc::now());
+                this.data_mut().set_last_access(Timestamp::now());
                 if let Err(e) = this.save_to_with_lock_held(storage) {
                     warn!(
-                        error = %e,
+                        error = ?e,
                         "failed to update the last access time, restoring the previous one: {previous_now}"
                     );
                     this.data_mut().set_last_access(previous_now);
@@ -458,9 +443,9 @@ impl Venv {
         let metadata = storage.venv_metadata(self.id);
         let backup_metadata = storage.venv_backup_metadata(self.id);
         let existed = metadata.exists();
-        let parent = metadata.parent().with_context_internal(|| {
-            format!("path `{}` does not have a parent?", metadata.display())
-        })?;
+        let parent = metadata
+            .parent()
+            .unwrap_or_else(|| panic!("path `{}` does not have a parent?", metadata.display()));
         if !parent.exists() {
             mkdir(parent, MkdirOptions::WithParents)?;
         }

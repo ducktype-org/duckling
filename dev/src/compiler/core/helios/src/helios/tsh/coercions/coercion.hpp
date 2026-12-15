@@ -45,7 +45,7 @@
 namespace compiler::tsh::coercions {
 	template<typename Source>
 	concept CoercionSource
-		= std::same_as<Source, ValueType<>> || std::same_as<Source, ExpressionType<>>;
+	    = std::same_as<Source, ValueType<>> || std::same_as<Source, ExpressionType<>>;
 
 	/**
 	 * @brief A whole coercion of a value described by @p Source, or the reason it is refused.
@@ -127,8 +127,7 @@ namespace compiler::tsh::coercions {
 		}
 
 		/**
-		 * @brief Whether nothing at all happens to the value, so that it may be used as it is (i.e.
-		 * a coercion that only relaxes mutability)
+		 * @brief Whether the coercion does nothing at all.
 		 */
 		[[nodiscard]]
 		bool isNoOp() const {

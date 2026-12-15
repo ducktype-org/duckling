@@ -369,11 +369,10 @@ namespace compiler::helios::code {
 			) {
 				using TypeOperator = ctv::CompileTimeValue::TypeOperator;
 
-				auto symbol
+				const SymID symbol
 				    = HInterface::ofScopeWithParents(ctx.query<QueryPrimaryCodeScopeFor>({ stmt }))
-				          .lookupExpectUnique(stmt->getStablePosition(), ctx, operator_name)
-				          .valueOrThrow()
-				          .back();
+				          .lookupExpectSingleSym(stmt->getStablePosition(), ctx, operator_name)
+				          .valueOrThrow();
 
 				TypeOperator type_operator = [&] {
 					if (kind(symbol) != SymbolKind::Const) {
@@ -495,8 +494,19 @@ namespace compiler::helios::code {
 					}
 					// @TODO: #3109 Take `unique`/`leaking` specifiers into consideration.
 					if (not inner->expression_type.getValueCategory().addressable()) {
+						// E.g. `&words.at(0)`: `at` already returns a `ref`, which is passed on
+						// as it is.
+						const bool is_reference
+						    = inner_type.getRefKind() != tsh::ReferenceKind::Direct;
 						ctx.log<dia::PlaceholderError>(
-							"Tried to reference a temporary", stmt->getStablePosition()
+							"Tried to reference a temporary",
+							stmt->getStablePosition(),
+							is_reference ? base::strConcat(
+											   "The value is a `",
+											   inner_type.sourceTypeName(ctx),
+											   "` already, so it can be passed without the `&`."
+										   )
+							             : ""
 						);
 						return;
 					}
@@ -608,20 +618,23 @@ namespace compiler::helios::code {
 					    = is_indirect ? inner_type.getPointeeValueType() : inner_type;
 
 					if (copied_type.isTriviallyCopyable(ctx)) {
-						ctx.log<dia::PlaceholderWarning>(
-							base::strConcat(
-								"Type `",
-								copied_type.sourceTypeName(ctx),
-								"` is trivially copyable. No need to use the explicit `copy` "
-								"keyword."
-							),
-							stmt->getStablePosition()
-						);
-						// Trivially copyable, so we just deref.
-						if (is_indirect)
+						if (is_indirect) {
+							// On a `ref` or a `box` the `copy` turns the value into a direct one.
+							// It may change the behaviour of the code (e.g. which overload is
+							// picked), so it is never reported as redundant here.
 							node = s.deref(std::move(inner));
-						else
+						} else {
+							ctx.log<dia::PlaceholderWarning>(
+								base::strConcat(
+									"Type `",
+									copied_type.sourceTypeName(ctx),
+									"` is trivially copyable. No need to use the explicit `copy` "
+									"keyword."
+								),
+								stmt->getStablePosition()
+							);
 							node = std::move(inner);
+						}
 						return;
 					}
 					if (not copied_type.getType().isCopyable(ctx)) {
@@ -979,12 +992,30 @@ namespace compiler::helios::code {
 
 				// Both if-else-then branches must produce the same type (note that backend may
 				// assume this). For now we just enforce it here by an error.
-				// @TODO: #4029 In the future we might want to introduce some kind of
-				// common-type and coerce all branches to common type.
-				const auto true_type  = if_true->expression_type.getValueType();
-				const auto false_type = if_false->expression_type.getValueType();
+				// @TODO: #4029 In the future we might want to introduce some kind of common-type
+				// and coerce all branches to common type.
+				auto       true_type  = if_true->expression_type.getValueType();
+				auto       false_type = if_false->expression_type.getValueType();
 				const bool true_void  = true_type.getType().getKind() == tsh::Kind::Void;
 				const bool false_void = false_type.getType().getKind() == tsh::Kind::Void;
+
+				// @TODO: #4029 Proper common type logic.
+				if (true_type != false_type and true_type.getRefKind() == tsh::ReferenceKind::Ref
+				    and false_type.getRefKind() == tsh::ReferenceKind::Ref
+				    and true_type.getType() == false_type.getType()) {
+					const auto read_only     = true_type.toRef(tsh::ViewAccess::ReadOnly);
+					auto       coerce_branch = [&](Box<Expr>& branch) {
+						auto coerced = coercions::coerceFromBox(
+							ctx, std::move(branch), read_only, stmt->getStablePosition()
+						);
+						if (coerced.hasFailed()) return false;
+						branch = std::move(coerced).valueOrThrow();
+						return true;
+					};
+					if (not coerce_branch(if_true) or not coerce_branch(if_false)) return;
+					true_type  = read_only;
+					false_type = read_only;
+				}
 				if (!true_void and !false_void and true_type != false_type) {
 					ctx.log<dia::PlaceholderError>(
 						base::strConcat(

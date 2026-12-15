@@ -33,7 +33,7 @@ fun code(c: char) -> i64 = c as i64;
 fun sumPair(p: (i64, i64)) -> i64 = p._1 + p._2;
 fun pickBigger(v: i64 | bool) -> i64 = match (v) {
 	case x: i64 = x;
-	case _ = -1i64;
+	case _ = -1;
 };
 fun pair(t: type) -> (type, type) = (t, t);
 fun second(t: (type, type)) -> type = t._2;
@@ -46,10 +46,10 @@ const ARRAY_PLUS_TUPLE: i64 = makeArray()[2] + (1, 5)._2;
 const PAIR_SUM: i64 = sumPair((7, 8));
 
 # Match on a variant built at compile time.
-fun mkVariant() -> i64 | bool = 42i64;
+fun mkVariant() -> i64 | bool = 42;
 const MATCHED: i64 = match (mkVariant()) {
 	case x: i64 = x;
-	case _ = 0i64;
+	case _ = 0;
 };
 const MATCHED_CALL: i64 = pickBigger(mkVariant());
 
@@ -68,7 +68,7 @@ const RES_ARG: i64 = idOf(Res(9));
 const RES_TERNARY: i64 = (if two() > 1 then Res(11) else Res(12)).id;
 
 # A type tuple returned from and passed to a function.
-var PAIR_VAR: pair(i32) = (123, 456);
+var PAIR_VAR: pair(i64) = (123, 456);
 const PAIR_SIZE: i64 = size_of(pair(i64));
 const SECOND_OF_LITERAL: type = second((i64, i32));
 const SECOND_OF_CALL: type = second(pair(i16));

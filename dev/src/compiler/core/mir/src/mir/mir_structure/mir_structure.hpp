@@ -153,10 +153,15 @@ MAKE_STRINGIFYABLE_ENUM(compiler::mir, u64, Operation,
 MAKE_STRINGIFYABLE_ENUM(compiler::mir, u32, MetaKind,
 	CreateBox,
 	CreateRef,
+	CreateRefMut,
 	CreatePtr,
+	CreatePtrMut,
 	CreateManyPtr,
+	CreateManyPtrMut,
 	CreateCPtr,
+	CreateCPtrMut,
 	CreateSlice,
+	CreateSliceMut,
 	CreateTuple,
 	CreateVariant,
 	CreateOptional,
@@ -718,7 +723,7 @@ namespace compiler::mir {
 	 * from which type to which type it is casting.
 	 */
 	using InstrParameters
-		= std::variant<NoInstrParameters, CastParameters, VariantParameters, MetaParameters>;
+	    = std::variant<NoInstrParameters, CastParameters, VariantParameters, MetaParameters>;
 
 	/**
 	 * @brief Single instruction of MIR code.

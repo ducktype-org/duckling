@@ -31,9 +31,9 @@ namespace compiler::helios::coercions {
 	class IncompatibleTypesError final: public dia::MessageWithCodeFragment {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "incompatible_types" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "incompatible_types" };
 		}
 
 	public:
@@ -52,9 +52,9 @@ namespace compiler::helios::coercions {
 	class NoMatchingExpectedTypeError final: public dia::MessageWithCodeFragment {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "no_matching_expected_type" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "no_matching_expected_type" };
 		}
 
 	public:
@@ -77,8 +77,8 @@ namespace compiler::helios::coercions {
 
 		/// Override for `tsh::coercions::coercion_error::IncompatibleTypes`.
 		base::Optional<MessageReturner> incompatible_types = {};
-		/// Override for `tsh::coercions::coercion_error::MutabilityMismatch`.
-		base::Optional<MessageReturner> mutability_mismatch = {};
+		/// Override for `tsh::coercions::coercion_error::ViewAccessMismatch`.
+		base::Optional<MessageReturner> view_access_mismatch = {};
 		/// Override for `tsh::coercions::coercion_error::NotImplemented`.
 		base::Optional<MessageReturner> not_implemented = {};
 		/// Override for `tsh::coercions::coercion_error::AmbiguousCoercion`.

@@ -46,9 +46,11 @@ namespace pst::expr {
 		} else {
 			i64 length = base::safeIntConv<i64>(state.ctokens().size());
 
-			state.logInt(makeBox<NoAtomError>(
-				dia::SourcePosition(state.getPosition(), state.getPosition(length - 1).getEnd())
-			));
+			state.logInt(
+				makeBox<NoAtomError>(
+					dia::SourcePosition(state.getPosition(), state.getPosition(length - 1).getEnd())
+				)
+			);
 			return nullptr;
 		}
 	}

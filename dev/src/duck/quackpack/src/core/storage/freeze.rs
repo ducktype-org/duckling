@@ -343,7 +343,10 @@ impl<'de> Deserialize<'de> for DepIdWithAlias {
     {
         serde_untagged::UntaggedEnumVisitor::new()
             .expecting("a simple identity")
-            .string(|s| s.parse().map_err(de::Error::custom))
+            .string(|s| {
+                s.parse()
+                    .map_err(|err: QuackError| de::Error::custom(err.display()))
+            })
             .deserialize(deserializer)
     }
 }

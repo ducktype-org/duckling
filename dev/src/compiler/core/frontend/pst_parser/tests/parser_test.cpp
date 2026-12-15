@@ -88,6 +88,7 @@ public:
 		TESTER_ADD_TEST(testFunDeclFFI);
 		TESTER_ADD_TEST(testOperatorFun);
 		TESTER_ADD_TEST(testMutMethod);
+		TESTER_ADD_TEST(testInfixOperators);
 		TESTER_ADD_TEST(testSimpleExpand);
 		TESTER_ADD_TEST(testKeywordAsIdentifierName);
 		TESTER_ADD_TEST(testKeywordAsExpression);
@@ -219,14 +220,14 @@ private:
 			for (const auto& test_case: cases) {
 				for (const auto terminator: { ";", "" }) {
 					const auto code
-						= base::strConcat(action_name, " ", test_case.target, terminator);
+					    = base::strConcat(action_name, " ", test_case.target, terminator);
 					auto parsed = pst::ParsedPST<>::fromContents(code, pst::PSTType::Program);
 					assertTrue(
 						parsed->getLogger()->good(), base::strConcat("Failed to parse ", code)
 					);
 
 					auto statements
-						= parsed->getRootElement().illegalAccess().value()->getStatements();
+					    = parsed->getRootElement().illegalAccess().value()->getStatements();
 					ASSERT_EQUAL(usize{ 1 }, statements.size());
 					auto stmt   = statements[0].illegalAccess().value();
 					auto action = stmt.dynamicCast<pst::Action>();
@@ -259,8 +260,9 @@ private:
 						ASSERT_HAS_VALUE(stmt.dynamicCast<pst::Break>(), code);
 					else
 						ASSERT_HAS_VALUE(stmt.dynamicCast<pst::Continue>(), code);
-					const auto cloning = pst::testElementCloning(CRef{
-						&*parsed->getRootElement().illegalAccess().value() });
+					const auto cloning = pst::testElementCloning(
+						CRef{ &*parsed->getRootElement().illegalAccess().value() }
+					);
 					ASSERT_TRUE(cloning.isOk());
 				}
 			}
@@ -307,6 +309,10 @@ private:
 	void testOperatorFun() { testJsonRelativePath("operator_fun.duck", "operator_fun.json"); }
 
 	void testMutMethod() { testJsonRelativePath("mut_method.duck", "mut_method.json"); }
+
+	void testInfixOperators() {
+		testJsonRelativePath("infix_operators.duck", "infix_operators.json");
+	}
 
 	void testNumericLiteralParsing() {
 		testJsonRelativePath("numeric_literals.duck", "numeric_literals.json");
@@ -356,12 +362,12 @@ private:
 			assertTrue(
 				rendered.find(c.needle) != std::string::npos,
 				"expected `" + std::string(c.needle) + "` for `" + std::string(c.code) + "`, got:\n"
-					+ rendered
+			        + rendered
 			);
 			assertTrue(
 				rendered.find("the end of the statement") == std::string::npos,
 				"expected the keyword, not the statement boundary, for `" + std::string(c.code)
-					+ "`, got:\n" + rendered
+			        + "`, got:\n" + rendered
 			);
 		}
 	}
@@ -391,7 +397,7 @@ private:
 			assertTrue(
 				rendered.find(c.needle) != std::string::npos,
 				"expected `" + std::string(c.needle) + "` for `" + std::string(c.code) + "`, got:\n"
-					+ rendered
+			        + rendered
 			);
 		}
 	}
@@ -441,8 +447,8 @@ private:
 		auto pos      = dia::StablePosition::fakePosition();
 		auto contents = "var a: T = 5;";
 		auto pst      = pst::ParsedPST<>::fromExpand(
-            pos, contents, pst::LangParserContext::programBaseContext()
-        );
+			pos, contents, pst::LangParserContext::programBaseContext()
+		);
 		assertTrue(pst->getLogger()->messageCount() == 0, "Expected 0 errors");
 	}
 

@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use crate::core::compile::profiles::PREDEFINED_PROFILES;
 use crate::schemas::registry;
 use crate::util::interning::QpJoin;
-use crate::{QuackError, QuackResult, StrId, qp_bail, qp_bail_internal, qp_err};
+use crate::{QuackError, QuackResult, StrId, qp_bail, qp_err};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// List of specific options which should be passed to the compiler.
@@ -134,9 +134,7 @@ impl Profiles {
         counter: usize,
     ) -> QuackResult<()> {
         let Some(profile) = self.0.get(&profile_name) else {
-            qp_bail_internal!(
-                "no profile `{profile_name}`, but already checked, that it exists? {self:#?}"
-            );
+            panic!("no profile `{profile_name}`, but already checked, that it exists? {self:#?}");
         };
         if let Some(previous_occurrence) = current_visit.get(&profile_name) {
             return Err(create_cycle_error_msg(
@@ -275,7 +273,7 @@ mod test {
             "Inheritance in user-defined profiles cycles: c <- d <- b <- c",
             "Inheritance in user-defined profiles cycles: d <- b <- c <- d",
         ];
-        assert!(possible_error_msgs.contains(&err.to_string().as_str()));
+        assert!(possible_error_msgs.contains(&err.display().to_string().as_str()));
     }
 
     #[test]
@@ -289,7 +287,10 @@ mod test {
         };
         let profiles_map = [("a".into(), prof_a)].into();
         let err = Profiles::new(profiles_map).unwrap_err();
-        assert!(err.to_string() == "Inheritance in user-defined profiles cycles: a <- a");
+        assert_eq!(
+            err.display().to_string(),
+            "Inheritance in user-defined profiles cycles: a <- a"
+        );
     }
 
     #[test]
@@ -327,7 +328,7 @@ mod test {
             "Inheritance in user-defined profiles cycles: a <- dev <- a",
             "Inheritance in user-defined profiles cycles: dev <- a <- dev",
         ];
-        assert!(possible_error_msgs.contains(&err.to_string().as_str()));
+        assert!(possible_error_msgs.contains(&err.display().to_string().as_str()));
     }
 
     #[test]
@@ -341,6 +342,9 @@ mod test {
         };
         let profiles_map = [("a".into(), prof_a)].into();
         let err = Profiles::new(profiles_map).unwrap_err();
-        assert!(err.to_string() == "Profile `a` inherits from a non-existent profile `b`");
+        assert_eq!(
+            err.display().to_string(),
+            "Profile `a` inherits from a non-existent profile `b`"
+        );
     }
 }

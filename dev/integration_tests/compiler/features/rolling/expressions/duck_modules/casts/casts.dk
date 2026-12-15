@@ -33,7 +33,7 @@ fun main() -> i64 = {
 	builtin_output_i64(satpos64); # 2147483647
 
 	# 6) large negative -> f64 -> i32 (saturate to INT32_MIN)
-	var bigneg: i64 = -3000000000i64; # < INT32_MIN
+	var bigneg: i64 = -3000000000; # < INT32_MIN
 	var bignegf: f64 = bigneg as f64;
 	var satneg32: i32 = bignegf as i32; # saturating
 	var satneg64: i64 = satneg32 as i64;
@@ -55,7 +55,7 @@ fun main() -> i64 = {
 	var bool_i64b: i64 = bool_val as i64;
 	builtin_output_i64(bool_i64b); # 1
 
-	var bool_zero: bool = 0i64 as bool;
+	var bool_zero: bool = 0 as bool;
 	builtin_output_i64(bool_zero as i64); # 0
 
 	# A `bool` takes a whole byte, so a cast to an 8-bit integer keeps its 0 or 1 as it is.
@@ -72,5 +72,23 @@ fun main() -> i64 = {
 	builtin_output_i64((third as i64) - (first as i64)); # 2
 	builtin_output_i64(((first as u32) as u64 == address % 4294967296u64) as i64); # 1
 
-	return 0i64;
+	# 10) A `ref` or a `box` casts like the value it points to: the value is read, then cast.
+	var numbers: List[i64];
+	numbers.push(300);
+	builtin_output_i64((numbers.at(0) as i32) as i64); # 300
+	builtin_output_i64((numbers.at(0) as u8) as i64); # 44
+
+	var small: i16 = (-5) as i16;
+	var small_ref: ref i16 = &small;
+	builtin_output_i64(((small_ref as f64) as i32) as i64); # -5
+
+	var boxed: box i64 = new 300;
+	builtin_output_i64((boxed as u8) as i64); # 44
+
+	# Not only numbers: a `ref` to a `cptr` converts to an integer like the `cptr` itself.
+	var first_copy = first;
+	var first_ref: ref cptr u8 = &first_copy;
+	builtin_output_i64(((first_ref as u64) == address) as i64); # 1
+
+	return 0;
 }

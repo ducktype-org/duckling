@@ -229,7 +229,7 @@ namespace concurrent::worker {
 		 * Shared with worker loop and setter so the callback can be replaced safely.
 		 */
 		std::shared_ptr<NoTasksCallback> no_tasks_callback
-			= std::make_shared<NoTasksCallback>([](WRef) {});
+		    = std::make_shared<NoTasksCallback>([](WRef) {});
 
 		std::queue<Task> task_queue;
 

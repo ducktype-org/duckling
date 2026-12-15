@@ -112,7 +112,7 @@ impl<'duck> GithubApiClient<'duck> {
 
     /// Create a `GET` request for the specified `url`.
     async fn request(&self, url: &Url) -> QuackResult<Response> {
-        let mut request = Self::create_http_request(url, http::Method::GET, vec![])?;
+        let mut request = Self::create_http_request(url, http::Method::GET, vec![]);
         // Add header for the right API version.
         request.headers_mut().insert(
             HeaderName::from_static("x-github-api-version"),
@@ -126,15 +126,15 @@ impl<'duck> GithubApiClient<'duck> {
     }
 
     /// Helper for [`Self::request`].
-    fn create_http_request(url: &Url, method: http::Method, body: Vec<u8>) -> QuackResult<Request> {
+    fn create_http_request(url: &Url, method: http::Method, body: Vec<u8>) -> Request {
         debug!("building a `{method}` request to `{url}`");
         trace!(?body);
         http::Request::builder()
             .uri(url.as_str())
             .method(&method)
             .body(body)
-            .with_context_internal(|| {
-                format!("failed to build an HTTP request: url: `{url}`, method: `{method:#?}`")
+            .unwrap_or_else(|e| {
+                panic!("failed to build an HTTP request: url: `{url}`, method: `{method:#?}`; {e}")
             })
     }
 

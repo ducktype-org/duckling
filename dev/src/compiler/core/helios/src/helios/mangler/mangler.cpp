@@ -35,6 +35,7 @@
 #include <base/misc/anycast.hpp>
 
 #include <hashing/hash.hpp>
+#include <lexer/token_common.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 #include <unicode_classification/classifications.hpp>
@@ -194,34 +195,20 @@ namespace compiler::helios::mangler {
 
 				// package/module prefix
 				const auto module_id = module(scope(symbol_id));
-				// @TODO: #3505 - currently changing package name/version doesn't invalidate old symbols
 				const auto package_id
 				    = ctx.query<compiler::frontend::QueryPackageOfModule>(module_id)
 				          .unlock(ctx)
 				          .getID();
 
-				// @TODO: #3505 - currently changing package name/version doesn't invalidate old symbols
-				if (const auto package_ref_opt = global_state::getPackageRefOpt(package_id)) {
+				if (global_state::getPackageLookup(package_id).unlock(ctx).has_value()) {
 					/* we're in a package */
-					// @TODO: #3505 - currently changing package name/version doesn't invalidate old
-					// symbols
-					auto raw_package_name = package_ref_opt.value()->getName().str();
-
-					// @TODO: #3286 for now we allow '-' and just treat it as '_'
-					if (raw_package_name.contains('-') && raw_package_name.contains('_'))
-						ctx.log<dia::NotYetImplementedCodeError>(
-							"Currently it is not allowed to mix '-' and '_' in package names."
-						);
-					std::ranges::replace(raw_package_name, '-', '_');
-					auto package_name = identifier(raw_package_name);
-
-					if (const auto c = findExtendedChar(package_name)) {
-						ctx.log<dia::NotYetImplementedCodeError>(base::strConcat(
-							"Name of a package contains a character that is not allowed yet: ",
-							quoteExtendedChar(c.value())
-						));
-					}
-					ret_ss << 'P' << package_name;
+					// Symbols carry the package id, not the name: the id is unique.
+					CORE_ASSERT(
+						frontend::packages::isValidPackageID(package_id.strView()),
+						"Invalid package id in a mangled name: ",
+						package_id
+					);
+					ret_ss << 'P' << identifier(package_id.strView());
 				} else {
 					/* standalone module */
 					ret_ss << 'M';
@@ -384,19 +371,22 @@ namespace compiler::helios::mangler {
 
 			/**
 			 * @brief Returns the bare name of the symbol prefixed with its size, or the mangled
-			 * `<operator-name>` if the symbol is an operator function/method.
+			 * `<operator-name>` if the symbol is an operator function/method whose name is not an
+			 * identifier.
+			 * @note Identifier operators (`fun infix contains(...)`) are mangled like ordinary
+			 * functions: they stay callable as such, so `fun foo(a, b)` and `fun infix foo(a, b)`
+			 * with the same signature must collide.
 			 * @note: See mangling-scheme.md for details
 			 */
 			std::string unscopedName(query::Context& ctx, SymID symbol_id) {
 				// @TODO: #3285 add backreferences
-				if (isFunctionLike(kind(symbol_id))) {
-					const auto& fun_decl = ctx.query<compiler::helios::QueryDeclOfFun>(symbol_id)
-					                           .get()
-					                           ->valueOrPanic();
-					if (fun_decl.operatoriness != HOUTFunctionDeclaration::Operatoriness::None)
-						return operatorNameEncoding(fun_decl);
+				const auto symbol_name = name(symbol_id).strView();
+				if (isFunctionLike(kind(symbol_id)) && !lexer::isIdentifierString(symbol_name)) {
+					const auto& fun_decl
+					    = ctx.query<QueryDeclOfFun>(symbol_id).get()->valueOrPanic();
+					return operatorNameEncoding(fun_decl);
 				}
-				return identifier(compiler::helios::name(symbol_id).strView());
+				return identifier(symbol_name);
 			}
 
 			std::string func(query::Context& ctx, SymID symbol_id);
@@ -418,7 +408,7 @@ namespace compiler::helios::mangler {
 				const auto val = ancestor.template dynamicCast<ElemT>().value();
 
 				if constexpr (std::same_as<ElemT, pst::Fun>) {
-					auto sym = ctx.template query<QuerySymbolOfSTMT>({ val }).valueOrPanic();
+					auto sym = ctx.template query<QuerySymbolFromPST>({ val }).valueOrPanic();
 					ret += unscopedName(ctx, sym);
 
 					ret += func(ctx, sym);
@@ -653,6 +643,8 @@ namespace compiler::helios::mangler {
 								return "Hdd" + func(ctx, symbol_id) + "E";
 							case defgen::Method::Kind::ToString:
 								return "HtoString" + func(ctx, symbol_id) + "E";
+							case defgen::Method::Kind::ToHash:
+								return "HtoHash" + func(ctx, symbol_id) + "E";
 							case defgen::Method::Kind::LengthMethod:
 								return "Hlength" + func(ctx, symbol_id) + "E";
 							case defgen::Method::Kind::Equal:
@@ -1006,29 +998,46 @@ namespace compiler::helios::mangler {
 			}
 		}
 
+		/**
+		 * @brief The modifier of a view type - `W` for read-write views, nothing for read-only views.
+		 */
+		static std::string_view viewModifier(const tsh::ViewAccess access) {
+			return access == tsh::ViewAccess::ReadWrite ? "W" : "";
+		}
+
 		static std::string mangle(query::Context&, tsh::RawPointerAbstractType) { return "p"; }
 
 		static std::string mangle(query::Context& ctx, tsh::PointerAbstractType type) {
 			return base::strConcat(
-				"P", ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(), "E"
+				"P",
+				viewModifier(type.getAccess()),
+				ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(),
+				"E"
 			);
 		}
 
 		static std::string mangle(query::Context& ctx, tsh::ManyPointerAbstractType type) {
 			return base::strConcat(
-				"MP", ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(), "E"
+				"MP",
+				viewModifier(type.getAccess()),
+				ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(),
+				"E"
 			);
 		}
 
 		static std::string mangle(query::Context& ctx, tsh::CPointerAbstractType type) {
 			return base::strConcat(
-				"CP", ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(), "E"
+				"CP",
+				viewModifier(type.getAccess()),
+				ctx.query<QueryMangledType>({ type.getPointee() })->valueOrThrow().str(),
+				"E"
 			);
 		}
 
 		static std::string mangle(query::Context& ctx, tsh::SliceAbstractType type) {
 			return base::strConcat(
 				"S",
+				viewModifier(type.getAccess()),
 				ctx.query<QueryMangledType>({ type.getElementType() })->valueOrThrow().str(),
 				"E"
 			);
@@ -1139,9 +1148,10 @@ namespace compiler::helios::mangler {
 		static auto provide(Context& ctx, const QKey& key) -> PResult {
 			// @TODO: #3285 add backreferences
 			return base::StrID{ base::strConcat(
-				key.getRefKind() == tsh::ReferenceKind::Direct ? ""
-				: key.getRefKind() == tsh::ReferenceKind::Box  ? "X"
-				                                               : "R",
+				key.getRefKind() == tsh::ReferenceKind::Direct      ? ""
+				: key.getRefKind() == tsh::ReferenceKind::Box       ? "X"
+				: key.getViewAccess() == tsh::ViewAccess::ReadWrite ? "RK"
+				                                                    : "R",
 				mangle(ctx, key.getType()).valueOrThrow()
 			) };
 		}

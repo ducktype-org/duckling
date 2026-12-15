@@ -15,7 +15,7 @@ use crate::{DuckContext, QuackError, QuackResult, StrId, qp_bail};
 pub struct RemoveOptions<'matches> {
     /// Effective name of the dependency
     pub ename: &'matches str,
-    /// Use a global package instead of a local one.
+    /// Use the global package instead of a local one.
     pub global: bool,
     /// Kind of the dependency to remove.
     pub kind: DependencyKind,
@@ -59,7 +59,7 @@ fn remove_dep(
     pkg_name: StrId,
     pkg_root: &Path,
 ) -> QuackResult<()> {
-    match editable_manifest.remove_dependency(ename, kind)? {
+    match editable_manifest.remove_dependency(ename, kind) {
         DependencyRemoved::Yes => Ok(()),
         DependencyRemoved::NoDependency => qp_bail!(
             "there is no {kind}dependency `{ename}` in the project `{pkg_name}` at `{}`",

@@ -113,7 +113,7 @@ foo(a); # ambiguous
 template(T: type, refkind2: typeoperator)
 fun foo(arg: refkind2 T) -> bool = true;
 
-foo(10); # error: `refkind2 T` is read as the suffix operator `T` applied to `refkind2`, no matching functions are found
+foo(10); # error: `refkind2 T` is read as the suffix operator `T` applied to `refkind2`, but `T` is not an operator
 ```
 
 12. Also when we have too many solutions (like 5! when we have 5 variants alternatives) we give up.

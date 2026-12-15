@@ -75,7 +75,7 @@ namespace compiler::helios::templates {
 			std::vector<ParameterPattern> parameters;
 			for (auto param_locked: *params) {
 				const auto param        = param_locked.unlock(ctx);
-				const auto param_symbol = ctx.query<QuerySymbolOfSTMT>({ param }).valueOrThrow();
+				const auto param_symbol = ctx.query<QuerySymbolFromPST>({ param }).valueOrThrow();
 				parameters.push_back(
 					{
 						.name = name(param_symbol),

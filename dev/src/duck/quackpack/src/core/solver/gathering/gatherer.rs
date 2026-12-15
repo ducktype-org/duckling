@@ -37,10 +37,7 @@ use crate::error::{ErrorsLogger, MessageError};
 use crate::util::interning::InternedUrl;
 use crate::util::to_path_buf::ToPathBuf;
 use crate::util::to_url::ToUrl;
-use crate::{
-    DuckContext, QuackError, QuackResult, QuackResultContext, StrId, qp_bail, qp_bail_internal,
-    qp_err,
-};
+use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, StrId, qp_bail, qp_err};
 
 type FetchFuture<'a> = Pin<Box<dyn Future<Output = QuackResult<FetchResponse>> + 'a>>;
 
@@ -82,7 +79,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
 
         self.explore_deps(root_fetch_result, &mut state, mode, errors)
             .await?;
-        state.try_into()
+        Ok(state.into())
     }
 
     async fn explore_deps(
@@ -105,7 +102,10 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
             if mode.suppress_foreign_manifests_errors {
                 for e in logger.take() {
                     self.fetcher.ctx().info_verbose(format!(
-                        "error\n{e}\nsuppressed due to the Merciful mode of the solver",
+                        "error\n\
+                        {}\n\
+                        suppressed due to the Merciful mode of the solver",
+                        e.display()
                     ))?;
                 }
             } else {
@@ -156,9 +156,9 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
         if cfg!(debug_assertions) {
             assert_root_features_are_expanded(&root_manifest, &root_features);
         }
-        let root_url = root_path.to_url().with_context_internal(|| {
-            format!("failed to generate url from a path `{root_path:?}`")
-        })?;
+        let root_url = root_path
+            .to_url()
+            .with_context(|| format!("failed to generate url from a path `{root_path:?}`"))?;
         let root_source = Source::for_local_with_url(root_url);
         if does_package_depend_on_itself(&[root_source], &root_manifest) {
             return Err(self_dependent_root_package_error());
@@ -183,7 +183,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
                     PackageId::new(
                         FullIdentity::new(
                             root_name,
-                            FullOrigin::for_local(&root_path).with_context_internal(|| {
+                            FullOrigin::for_local(&root_path).with_context(|| {
                                 format!("failed to translate root path into url `{root_path:?}`")
                             })?,
                         ),
@@ -246,9 +246,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
     ) -> QuackResult<FetchResponse> {
         trace!("fetching a pinned package from the registry");
         if !matches!(request.id.source.kind(), SourceKind::Registry) {
-            qp_bail_internal!(
-                "tried to make pinned registry fetch for a non-registry source: {request:#?}"
-            );
+            panic!("tried to make pinned registry fetch for a non-registry source: {request:#?}");
         };
         let pkg_to_fetch = PackageWithUrl {
             name: request.id.name,
@@ -270,7 +268,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
         let FetcherResponse::Some(registry_manifest) = fetcher_response else {
             return Ok(FetchResponse::failed_pinned(request.id, request.version));
         };
-        let manifest: QuackResult<Manifest> = (registry_manifest, self.fetcher.ctx()).try_into();
+        let manifest = Manifest::from_registry(registry_manifest, self.fetcher.ctx());
         match manifest
             .and_then(|manifest| manifest.bail_if_incoherent_with_request_pinned(&request))
         {
@@ -283,7 +281,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
                 },
             ))),
             Err(e) => {
-                debug!(error = %e, "failed to fetch a pinned package");
+                debug!(error = ?e, "failed to fetch a pinned package");
                 errors.borrow_mut().log(e);
                 Ok(FetchResponse::failed_pinned(request.id, request.version))
             }
@@ -319,7 +317,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
         };
         for manifest in fetcher_response.packages_metadata {
             let version = manifest.metadata.version;
-            let manifest: QuackResult<Manifest> = (manifest, self.fetcher.ctx()).try_into()
+            let manifest = Manifest::from_registry(manifest, self.fetcher.ctx())
                 .with_context(|| {
                     format!("registry `{url}` has responded with an invalid JSON for the package multimetadata of `{real_name}` version `{version}")
                 });
@@ -334,7 +332,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
                 }
                 Err(e) => {
                     // We log errors and filter only good manifests.
-                    debug!(error = %e, "skipping a bad manifest");
+                    debug!(error = ?e, "skipping a bad manifest");
                     errors.borrow_mut().log(e);
                 }
             }
@@ -400,7 +398,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
         if !self.git_access.is_stored(package_id)
             && let Err(e) = self.git_access.store(package_id, path_where_cloned.path())
         {
-            debug!(error = %e, "failed to store the cloned repository");
+            debug!(error = ?e, "failed to store the cloned repository");
             errors.borrow_mut().log(e);
             return Ok(FetchResponse::failed_not_pinned(request.id));
         }
@@ -512,7 +510,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
     ) -> QuackResult<Option<FetchResponse>> {
         match self.try_git_fastpath_inner(request, url, reference).await {
             Err(e) => {
-                debug!(error = %e, "git fast path failed");
+                debug!(error = ?e, "git fast path failed");
                 // We swallow errors on git fast path as this is a general way of handling them in all of the codebase,
                 // as it is well ... a fast path.
                 display_git_fast_path_failure_warning(&e, request, self.fetcher.ctx()).map(|_| None)
@@ -634,6 +632,7 @@ impl Manifest {
 }
 
 #[track_caller]
+/// Assert that root features are expanded.
 fn assert_root_features_are_expanded(
     root_manifest: &Manifest,
     root_features: &HashSet<FeatureName>,
@@ -647,6 +646,7 @@ fn assert_root_features_are_expanded(
     );
 }
 
+/// Display a warning about git fast path failure.
 fn display_git_fast_path_failure_warning(
     error: &QuackError,
     request: &NotPinnedRequest,
@@ -656,7 +656,8 @@ fn display_git_fast_path_failure_warning(
     let name = identifier.name;
     let source = identifier.source;
     ctx.warning(format!(
-        "git fast path for `{name} {source}` failed: {error}"
+        "git fast path for `{name} {source}` failed: {}",
+        error.display()
     ))?;
     ctx.info("switching to cloning git repository")?;
     Ok(())
@@ -679,10 +680,12 @@ fn does_package_depend_on_itself(sources: &[Source], manifest: &Manifest) -> boo
         .any(|dep| sources.contains(&dep.source()))
 }
 
+/// Make an error about self dependent package.
 fn self_dependent_root_package_error() -> QuackError {
     qp_err!("root package depends on itself")
 }
 
+/// Make an error about self dependent dependency.
 fn self_dependent_dependency_error(id: RequestIdentifier) -> QuackError {
     qp_err!("dependency `{} {}` depends on itself", id.name, id.source)
 }

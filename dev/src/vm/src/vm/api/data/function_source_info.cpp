@@ -22,10 +22,10 @@ namespace vm::api {
 		 */
 		base::Optional<SourceLine> toSourceLine(const debug_info::SourcePosition& position) {
 			const auto* file_position
-				= std::get_if<debug_info::FilePosition>(&position.line_col_position);
+			    = std::get_if<debug_info::FilePosition>(&position.line_col_position);
 			if (file_position == nullptr) return {};
 			return SourceLine{ .file = base::StrID(file_position->file_path),
-				               .line = file_position->start_line };
+			                   .line = file_position->start_line };
 		}
 	}
 
@@ -89,7 +89,7 @@ namespace vm::api {
 
 	base::Optional<fs::FilePath> findDebugInfoNextToBytecode(const std::string& dbc_path) {
 		constexpr std::string_view DBC_EXTENSION = ".dbc";
-		constexpr std::string_view DI_EXTENSION  = ".di.json";
+		constexpr std::string_view DI_EXTENSION  = ".di";
 
 		if (!dbc_path.ends_with(DBC_EXTENSION)) return {};
 

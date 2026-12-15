@@ -28,7 +28,7 @@ namespace compiler::driver {
 		js::checkForUnknownFields(json, { "packages", "tasks" }, {}, "manifest", report);
 
 		auto packages_array
-			= js::getArray(json, "packages", "Manifest requires a packages array!", report);
+		    = js::getArray(json, "packages", "Manifest requires a packages array!", report);
 		if (!packages_array) return {};
 
 		bool                            had_fatal = false;
@@ -63,8 +63,7 @@ namespace compiler::driver {
 		};
 	}
 
-	base::OkBad PackageCompilationManifest::verify(const manifest::DiagnosticReporter& report
-	) const {
+	base::OkBad PackageCompilationManifest::verify(const manifest::DiagnosticReporter& report) const {
 		base::OkBad result = base::OK;
 
 		if (packages.empty()) {
@@ -76,8 +75,9 @@ namespace compiler::driver {
 			result = base::BAD;
 		}
 
+		// Package names may repeat: a name is only the import name of a package (symbols carry
+		// the id), and clashing imports inside one package are caught by the alias check below.
 		std::unordered_set<base::StrID>              package_ids;
-		std::unordered_set<base::StrID>              package_names;
 		std::unordered_map<base::StrID, base::StrID> id_to_name;
 		for (const auto& pkg: packages) {
 			if (!package_ids.insert(pkg.package_id).second) {
@@ -85,15 +85,6 @@ namespace compiler::driver {
 					base::strConcat("Duplicate package id in manifest: ", pkg.package_id.str()),
 					"Two or more packages share the same id in the packages list. "
 					"Each package id must be unique.",
-					true
-				);
-				result = base::BAD;
-			}
-			if (!package_names.insert(pkg.package_name).second) {
-				report(
-					base::strConcat("Duplicate package name in manifest: ", pkg.package_name.str()),
-					"Two or more packages share the same name in the packages list. "
-					"Each package name must be unique.",
 					true
 				);
 				result = base::BAD;

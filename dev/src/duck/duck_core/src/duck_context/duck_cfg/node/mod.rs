@@ -12,14 +12,17 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::{fmt, io};
 
-use serde::Deserialize;
 use tracing::{debug, trace};
 
 use crate::util::filesystem::read_from_path_to_string;
-use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_bail_internal, qp_err};
+use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 pub mod de;
+pub mod dotted_key;
 pub use de::Sourced;
+use de::error::DeserializerError;
+
+use self::dotted_key::DottedKey;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Default)]
 /// Source of the [`Node`].
@@ -34,8 +37,8 @@ pub enum Source {
 impl fmt::Display for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Builtin => write!(f, "builtin source"),
-            Self::Path(path_buf) => write!(f, "file at `{}`", path_buf.display()),
+            Self::Builtin => write!(f, "builtin configuration"),
+            Self::Path(path_buf) => write!(f, "`{}`", path_buf.display()),
         }
     }
 }
@@ -63,14 +66,14 @@ impl Node {
     ///
     /// Always returns [`Node::Map`].
     pub fn from_path(path: PathBuf) -> QuackResult<Option<Self>> {
-        debug!("parsing the user config at `{}`", path.display());
+        trace!("parsing the user config at `{}`", path.display());
         let content = match read_from_path_to_string(&path) {
             Ok(string) => string,
             Err(e) => {
                 if let Some(err) = e.downcast_ref_in_chain::<io::Error>()
                     && err.kind() == io::ErrorKind::NotFound
                 {
-                    debug!("no user config at `{}`", path.display());
+                    trace!("no user config at `{}`", path.display());
                     return Ok(None);
                 } else {
                     return Err(e).context(format!(
@@ -81,6 +84,7 @@ impl Node {
             }
         };
 
+        debug!("found user config at `{}`", path.display());
         let content: serde_yaml_ng::Value =
             serde_yaml_ng::from_str(&content).with_context(|| {
                 format!(
@@ -102,7 +106,6 @@ impl Node {
     /// Create a [`Node`] from a YAML [`Value`].
     ///
     /// [`Value`]: serde_yaml_ng::Value
-    #[track_caller]
     fn from_yaml(value: serde_yaml_ng::Value, source: Source) -> QuackResult<Option<Self>> {
         match value {
             serde_yaml_ng::Value::Null => Ok(None),
@@ -177,87 +180,35 @@ impl Node {
         }
     }
 
-    /// Try to deserialize a `T` from the given `key`.
+    /// Get the value under the dotted key.
     ///
-    /// Returns [`None`] if the key was not found.
+    /// Returns [`None`] if any part of the key is absent, and an error if a part of the key (except
+    /// the last one) is not a table.
     ///
-    /// Use [`deserialize_or_default`] if you want a fallback.
+    /// # Panics
     ///
-    /// [`deserialize_or_default`]: Self::deserialize_or_default
-    pub fn deserialize<'de, T>(&'de self, key: &str) -> QuackResult<Option<T>>
-    where
-        T: Deserialize<'de>,
-    {
-        let node = match self.get(key)? {
-            Some(node) => node,
-            None => return Ok(None),
-        };
-
-        T::deserialize(de::NodeDeserializer { node })
-            // @TODO: #4243 Move this to `de.rs` (and make more precise).
-            // Also use internal errors when appropriate.
-            .with_context(|| {
-                format!(
-                    "failed to parse the configuration from the {}",
-                    self.source()
+    /// Panics if this [`Node`] is not a [`Node::Map`].
+    fn get(&self, key: &DottedKey) -> Result<Option<&Node>, DeserializerError> {
+        trace!(%key, "looking up a config key");
+        assert!(matches!(self, Node::Map(..)), "Node {self:?} is not a map");
+        let mut current = self;
+        for (i, part) in key.parts().iter().enumerate() {
+            let Node::Map(map, _) = current else {
+                let current_table_key = DottedKey::from_parts(&key.parts()[..i]);
+                return Err(DeserializerError::invalid_type(
+                    current.unexpected(),
+                    &"a table",
+                    current.source().clone(),
                 )
-            })
-            .map(Some)
-    }
-
-    /// Try to deserialize `T` from the given `key`.
-    ///
-    /// If `key` was not found, returns `Ok(Default::default())`.
-    pub fn deserialize_or_default<'de, T>(&'de self, key: &str) -> QuackResult<T>
-    where
-        T: Deserialize<'de> + Default,
-    {
-        let value = self.deserialize(key)?.unwrap_or_default();
-        Ok(value)
-    }
-
-    #[track_caller]
-    /// Get the value from the dotted key.
-    fn get(&self, key: &str) -> QuackResult<Option<&Node>> {
-        trace!(%key, ?self);
-        if key.is_empty() {
-            qp_bail_internal!("empty key in `get`")
-        }
-        let parts = key.split('.').collect::<Vec<_>>();
-        let [ref parts @ .., last] = parts[..] else {
-            unreachable!(
-                "we've just asserted that the key is not empty, so split should return at least one element"
-            )
-        };
-        let mut current = match self {
-            Node::Map(map, _) => map,
-            _ => unreachable!("Node {self:?} is not a map"),
-        };
-        for (i, &part) in parts.iter().enumerate() {
-            if part.is_empty() {
-                return Err(make_empty_key_fragment_error(i, key));
-            }
-            let Some(next) = current.get(part) else {
-                debug!(
-                    table = %part,
-                    chain = ?parts[0..=i],
-                    "there is no table in chain",
-                );
-                return Ok(None);
+                .with_key(current_table_key));
             };
-            let Node::Map(next, _) = next else {
-                return Err(add_note_about_source(
-                    qp_err!(
-                        "in the chain `{}` expected a table, not {}",
-                        parts[0..=i].join("."),
-                        describe_node_with_article(next)
-                    ),
-                    next.source(),
-                ));
+            let Some(next) = map.get(part) else {
+                debug!(%key, missing = %part, "the key is absent");
+                return Ok(None);
             };
             current = next;
         }
-        Ok(current.get(last))
+        Ok(Some(current))
     }
 
     /// Try to cast this [`Node`] to an [`i64`].
@@ -347,6 +298,50 @@ impl Node {
             _ => None,
         }
     }
+
+    /// Try to merge this [`Node`] with another.
+    /// Some rules:
+    /// * if there's a type mismatch, an error is returned,
+    /// * integers, booleans, and strings are *unchanged*,
+    /// * lists are merged,
+    /// * for maps, if a key is:
+    ///   * in both maps, we [`merge`] their values,
+    ///   * in `other` but not in `self`, we insert a new value,
+    ///   * in `self` but not in `other`, we do nothing.
+    ///
+    /// [`merge`]: Self::merge
+    pub fn merge(&mut self, other: Self) -> QuackResult<()> {
+        match (self, other) {
+            // Ignore
+            (Self::Integer(..), Self::Integer(..))
+            | (Self::Boolean(..), Self::Boolean(..))
+            | (Self::String(..), Self::String(..)) => Ok(()),
+            // Merge
+            (Self::Seq(this_seq, _), Self::Seq(other_seq, _)) => {
+                this_seq.extend(other_seq);
+                Ok(())
+            }
+            (Self::Map(this_map, _), Self::Map(other_map, _)) => {
+                for (other_key, other_value) in other_map {
+                    if let Some(this_value) = this_map.get_mut(&other_key) {
+                        this_value.merge(other_value)?;
+                    } else {
+                        this_map.insert(other_key, other_value);
+                    }
+                }
+                Ok(())
+            }
+            (this, other) => {
+                qp_bail!(
+                    "expected {} (from the {}), but got {} (from the {})",
+                    describe_node_with_article(this),
+                    this.source(),
+                    describe_node_with_article(&other),
+                    other.source()
+                )
+            }
+        }
+    }
 }
 
 /// Describe [`Value`] without an article.
@@ -383,21 +378,6 @@ fn describe_node_with_article(node: &Node) -> &'static str {
     }
 }
 
-/// Make an error message, if i-th part of the key is empty (there are two consecutive dots).
-fn make_empty_key_fragment_error(mut i: usize, key: &str) -> QuackError {
-    i += 1;
-    let last_two = i % 100;
-    let digit = last_two % 10;
-    let decimal = last_two - digit;
-    let suffix = match digit {
-        1 if decimal != 10 => "st",
-        2 if decimal != 10 => "nd",
-        3 if decimal != 10 => "rd",
-        _ => "th",
-    };
-    qp_err!("{i}{suffix} part of the key `{key}` is empty")
-}
-
 /// Add a note about source to the [`QuackError`].
 fn add_note_about_source(mut err: QuackError, source: &Source) -> QuackError {
     err.add_note(format!("encountered in the {source}"));
@@ -419,7 +399,7 @@ mod tests {
     #[test]
     fn test_empty() {
         let node = Node::default();
-        let value = node.get("a").unwrap();
+        let value = node.get(&DottedKey::split("a")).unwrap();
         assert_eq!(value, None);
     }
 
@@ -436,127 +416,12 @@ foo:
     a: 1
 "#,
         );
-        let a = node.get("foo.a.a").unwrap().unwrap();
+        let a = node
+            .get(&DottedKey::from_parts(["foo", "a", "a"]))
+            .unwrap()
+            .unwrap();
         assert_eq!(a, &Node::Integer(1, SOURCE));
-        let c = node.get("c").unwrap().unwrap();
+        let c = node.get(&DottedKey::split("c")).unwrap().unwrap();
         assert_eq!(c, &Node::String("xd".into(), SOURCE));
-    }
-
-    #[test]
-    fn deserializer_tests() {
-        // cSpell:disable
-        use serde::de;
-
-        let node = make_node(
-            r#"
-
-a: 1
-c: xd
-d: dx
-foo:
-  bar: xd
-  xd: c
-  a:
-    a: 1
-"#,
-        );
-        let a = node.deserialize::<i32>("a").unwrap();
-        assert_eq!(a, Some(1));
-        let empty = node.deserialize::<Vec<i32>>("nonexistentkey").unwrap();
-        assert_eq!(empty, None);
-
-        #[derive(Deserialize, Eq, PartialEq, Debug)]
-        struct Foo {
-            bar: String,
-            xd: Option<String>,
-            nonexistent: Option<i32>,
-        }
-
-        #[derive(Deserialize, Eq, PartialEq, Debug)]
-        struct A {
-            a: i32,
-        }
-
-        #[derive(Deserialize, Eq, PartialEq, Debug)]
-        struct FooWithA {
-            bar: String,
-            xd: Option<String>,
-            nonexistent: Option<i32>,
-            a: A,
-        }
-
-        let foo = node.deserialize::<Foo>("foo").unwrap();
-        assert_eq!(
-            foo,
-            Some(Foo {
-                bar: "xd".into(),
-                xd: Some("c".into()),
-                nonexistent: None
-            })
-        );
-
-        let a = node.deserialize::<A>("foo.a").unwrap();
-        assert_eq!(a, Some(A { a: 1 }));
-
-        let fooa = node.deserialize::<FooWithA>("foo").unwrap();
-        assert_eq!(
-            fooa,
-            Some(FooWithA {
-                bar: "xd".into(),
-                xd: Some("c".into()),
-                nonexistent: None,
-                a: A { a: 1 },
-            })
-        );
-
-        let err = node.deserialize::<FooWithA>("a").unwrap_err();
-        assert_eq!(
-            err.to_string(),
-            "failed to parse the configuration from the builtin source
-invalid type: integer `1`, expected struct FooWithA"
-        );
-
-        #[derive(Eq, PartialEq, Debug)]
-        enum IntOrString {
-            Int(i32),
-            String(String),
-        }
-
-        impl<'de> de::Deserialize<'de> for IntOrString {
-            fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-            where
-                D: serde::Deserializer<'de>,
-            {
-                serde_untagged::UntaggedEnumVisitor::new()
-                    .expecting("an int or a string")
-                    .i32(|x| Ok(Self::Int(x)))
-                    .string(|str| Ok(Self::String(str.into())))
-                    .deserialize(deserializer)
-            }
-        }
-
-        let a = node.deserialize::<IntOrString>("a").unwrap();
-        assert_eq!(a, Some(IntOrString::Int(1)));
-        let c = node.deserialize::<IntOrString>("c").unwrap();
-        assert_eq!(c, Some(IntOrString::String("xd".into())));
-
-        let a = node.deserialize::<Sourced<IntOrString>>("a").unwrap();
-        assert_eq!(
-            a,
-            Some(Sourced {
-                value: IntOrString::Int(1),
-                source: SOURCE
-            })
-        );
-
-        let err = node.deserialize::<IntOrString>("foo").unwrap_err();
-        assert_eq!(
-            err.to_string(),
-            "failed to parse the configuration from the builtin source
-invalid type: map, expected an int or a string"
-        );
-
-        let value = node.deserialize::<IntOrString>("nonexistentkey").unwrap();
-        assert_eq!(value, None);
     }
 }

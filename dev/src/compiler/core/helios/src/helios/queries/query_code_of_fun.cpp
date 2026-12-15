@@ -30,6 +30,7 @@
 #include <helios_private/hout_creation/definition_generation/default_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/default_destructors.hpp>
 #include <helios_private/hout_creation/definition_generation/length_methods.hpp>
+#include <helios_private/hout_creation/definition_generation/to_hash_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/tuple_constructor.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
@@ -62,14 +63,16 @@ namespace compiler::helios {
 			auto as_expr = stmt.dynamicCast<pst::ExprStmt>();
 			if (as_expr) {
 				auto expr_coerced
-					= getHoutOfExprWithExpectedType(
+				    = getHoutOfExprWithExpectedType(
 						  ctx, as_expr.value()->getExpr().unlock(ctx)->getExpr(), return_type
 					)
 				          .valueOrThrow();
 
-				block.statements.emplace_back(makeBox<code::ReturnStmt>(
-					expr_coerced->origin.generatedFrom(), std::move(expr_coerced)
-				));
+				block.statements.emplace_back(
+					makeBox<code::ReturnStmt>(
+						expr_coerced->origin.generatedFrom(), std::move(expr_coerced)
+					)
+				);
 				return block;
 			} else {
 				ctx.log<SingleStmtFunctionMustBeExprError>(stmt->getStablePosition());
@@ -95,7 +98,7 @@ namespace compiler::helios {
 				if (unlocked_body->getType() == pst::CodeBlockOrStmt::Type::SingleStmt) {
 					// The `fun abc() = expr;` case.
 					auto function_body
-						= queryCodeOfSingleStmtFunctionBody(ctx, unlocked_body, decl.return_type);
+					    = queryCodeOfSingleStmtFunctionBody(ctx, unlocked_body, decl.return_type);
 
 					return std::make_shared<const code::CodeBlock>(std::move(function_body));
 				}
@@ -108,7 +111,7 @@ namespace compiler::helios {
 				auto output_body = compileCodeOfCodeBlock(ctx, unlocked_body, decl.return_type);
 
 				const bool ends_with_return
-					= !output_body->statements.empty()
+				    = !output_body->statements.empty()
 				   && dynamic_cast<const code::ReturnStmt*>(output_body->statements.back().get())
 				          != nullptr;
 
@@ -199,7 +202,7 @@ namespace compiler::helios {
 				const auto other_type   = decl.parameters.at(0).type;
 				const bool is_reference = other_type.getRefKind() == tsh::ReferenceKind::Ref;
 				const bool is_matching_class
-					= other_type.getType().getKind() == tsh::Kind::Class
+				    = other_type.getType().getKind() == tsh::Kind::Class
 				   && other_type.getType().as<tsh::ClassAbstractType>().getSymbol()
 				          == class_type.getSymbol();
 				// @TODO: #2104 Require the reference to be read-only once read-only references are
@@ -298,6 +301,9 @@ namespace compiler::helios {
 					case defgen::Method::Kind::ToString:
 						return ctx.query<defgen::QueryToStringMethod>(method.owner_type)
 						    ->valueOrThrow();
+					case defgen::Method::Kind::ToHash:
+						return ctx.query<defgen::QueryToHashMethod>(method.owner_type)
+						    ->valueOrThrow();
 					case defgen::Method::Kind::LengthMethod:
 						return ctx.query<defgen::QueryLengthMethod>(method.owner_type)
 						    ->valueOrThrow();
@@ -316,11 +322,13 @@ namespace compiler::helios {
 					return repl::getReplInputFunction(ctx, sym_id, input);
 				}
 				variant_default {
-					CORE_PANIC(base::strConcat(
-						"QueryCodeOfFun: symbol '",
-						prettyDebugPrint(sym_id, ctx),
-						"' is neither a PST nor a supported generated function"
-					));
+					CORE_PANIC(
+						base::strConcat(
+							"QueryCodeOfFun: symbol '",
+							prettyDebugPrint(sym_id, ctx),
+							"' is neither a PST nor a supported generated function"
+						)
+					);
 				}
 			}
 		}

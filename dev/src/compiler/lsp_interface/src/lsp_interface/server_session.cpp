@@ -33,20 +33,25 @@ namespace duck_ls {
 			try {
 				std::cerr << "duck_ls: fatal while handling " << method << ":\n" << what << "\n";
 
-				endpoint.windowLogMessage({
-					.type = lsp::MessageType::Error,
-					.message
-					= base::strConcat("duck_ls failed while handling ", method, ":\n", what),
-				});
-				endpoint.windowShowMessage({
-					.type    = lsp::MessageType::Error,
-					.message = base::strConcat(
-						"The Duckling language server failed while handling ",
-						method,
-						" and is shutting down. See the Duckling Language Server output for the "
-						"details."
-					),
-				});
+				endpoint.windowLogMessage(
+					{
+						.type = lsp::MessageType::Error,
+						.message
+				        = base::strConcat("duck_ls failed while handling ", method, ":\n", what),
+					}
+				);
+				endpoint.windowShowMessage(
+					{
+						.type    = lsp::MessageType::Error,
+						.message = base::strConcat(
+							"The Duckling language server failed while handling ",
+							method,
+							" and is shutting down. See the Duckling Language Server output for "
+							"the "
+							"details."
+						),
+					}
+				);
 			} catch (...) {
 				// The connection is the only way to reach the client, so when it is the thing
 				// that broke there is nowhere left to report to.
@@ -102,7 +107,8 @@ namespace duck_ls {
 								.openClose = true,
 								.change    = lsp::TextDocumentSyncKind::Incremental,
 							},
-							.hoverProvider = true,
+							.hoverProvider     = true,
+							.inlayHintProvider = true,
 						},
 						.serverInfo = lsp::ServerInfo{
 							.name    = "duck_ls",
@@ -140,7 +146,7 @@ namespace duck_ls {
 				});
 			})
 			// @TODO: #3607 watched-file notifications are best-effort: clients are not required
-		    // to support file watching, so creations and deletions on disk can go unnoticed.
+			// to support file watching, so creations and deletions on disk can go unnoticed.
 			.onWorkspaceDidChangeWatchedFiles(
 				[this, &compiler](lsp::DidChangeWatchedFilesParams&& params) {
 					orAbort(*endpoint, "workspace/didChangeWatchedFiles", [&] {
@@ -159,6 +165,14 @@ namespace duck_ls {
 				[this, &compiler](lsp::HoverParams&& params) -> lsp::TextDocumentHoverResult {
 					return orAbort(*endpoint, "textDocument/hover", [&] {
 						return compiler.hover(params.textDocument.uri, params.position);
+					});
+				}
+			)
+			.onTextDocumentInlayHint(
+				[this,
+				 &compiler](lsp::InlayHintParams&& params) -> lsp::TextDocumentInlayHintResult {
+					return orAbort(*endpoint, "textDocument/inlayHint", [&] {
+						return compiler.inlayHints(params.textDocument.uri, params.range);
 					});
 				}
 			)

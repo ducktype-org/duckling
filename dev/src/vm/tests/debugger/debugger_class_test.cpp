@@ -4,6 +4,10 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include "simple_debug_info.hpp"
+
+#include <debug_info/debug_info_io.hpp>
+
 #include <base/comptime/type_traits.hpp>
 
 #include <tester/tester.hpp>
@@ -73,17 +77,14 @@ private:
 		ASSERT_TRUE(!debugger.loadDefault(package).has_value());
 		ASSERT_TRUE(debugger.getLoadedFiles().empty());
 
-		// Real mappings contain absolute paths, the fixture has relative ones
-		auto             source = fs::File(path("simple.dk"));
-		std::ifstream    fixture(path("package_dvm.di.json"));
-		std::string      mapping((std::istreambuf_iterator<char>(fixture)), {});
-		std::string_view relative    = "\"simple.dk\"";
-		std::string      replacement = "\"" + source.getFilePath().string() + "\"";
-		for (usize pos = 0; (pos = mapping.find(relative, pos)) != std::string::npos;) {
-			mapping.replace(pos, relative.size(), replacement);
-			pos += replacement.size();
-		}
-		std::ofstream(build.getPath() / "package_dvm.di.json") << mapping;
+		// Real mappings contain absolute paths
+		auto source = fs::File(path("simple.dk"));
+		// binary: a .di is raw bytes, and text mode on Windows would rewrite every \n in them
+		std::ofstream out(build.getPath() / "package_dvm.di", std::ios::binary);
+		debug_info::saveToStream(
+			debugger_test_data::simpleDebugInfo(source.getFilePath().string()), out
+		);
+		out.close();
 
 		ASSERT_HAS_VALUE(debugger.loadDefault(package));
 
@@ -122,8 +123,7 @@ private:
 		vm::debugger::Debugger debugger;
 		ASSERT_HAS_VALUE(debugger.loadFiles({ fs::File(path(std::string(path_name))) }));
 
-		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status
-		                                                      ) {
+		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status) {
 			bool notify = false;
 			{
 				std::lock_guard lk(m);
@@ -149,7 +149,7 @@ private:
 						ASSERT_TRUE(position_counter < breakpoints.size());
 						ASSERT_HAS_VALUE(code_pos.value().source_position);
 						auto line
-							= code_pos.value().source_position.value().getStartLineColumn().first;
+						    = code_pos.value().source_position.value().getStartLineColumn().first;
 						ASSERT_EQUAL_PRINT(breakpoints[position_counter], line);
 					}
 				}
@@ -226,8 +226,7 @@ private:
 			altIndex(vm::api::Paused),  // pause 2
 		};
 
-		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status
-		                                                      ) {
+		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status) {
 			{
 				std::lock_guard lk(m);
 				ASSERT_TRUE(status_counter < expected_statuses.size());
@@ -240,7 +239,8 @@ private:
 		events::Listener<std::string> error_listener([&](const std::string& err) { fail(err); });
 
 		vm::debugger::Debugger debugger;
-		ASSERT_HAS_VALUE(debugger.loadFiles({ fs::File(path("../common/programs/while_true.dbc")) })
+		ASSERT_HAS_VALUE(
+			debugger.loadFiles({ fs::File(path("../common/programs/while_true.dbc")) })
 		);
 		ASSERT_HAS_VALUE(debugger.setBreakpoint(base::StrID("main"), 0));
 
@@ -309,8 +309,7 @@ private:
 
 		std::atomic<bool> all_expected_seen = false;
 
-		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status
-		                                                      ) {
+		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status) {
 			{
 				std::lock_guard lk(m);
 				ASSERT_TRUE(status_counter < expected_statuses.size());
@@ -354,8 +353,8 @@ private:
 				all_expected_seen = false;
 				if (!first_run)
 					expected_statuses = { altIndex(vm::api::NotStarted),
-						                  altIndex(vm::api::Running),
-						                  altIndex(vm::api::ExecutionCompleted) };
+					                      altIndex(vm::api::Running),
+					                      altIndex(vm::api::ExecutionCompleted) };
 				first_run = false;
 			}
 			ASSERT_HAS_VALUE(debugger.runMain());
@@ -429,8 +428,7 @@ private:
 
 		std::condition_variable cv;
 
-		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status
-		                                                      ) {
+		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status) {
 			if (status.index() == altIndex(vm::api::Paused)) cv.notify_one();
 		});
 		debugger.attachOnStatusChangedListener(status_listener);
@@ -486,8 +484,7 @@ private:
 
 		std::condition_variable cv;
 
-		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status
-		                                                      ) {
+		events::Listener<vm::api::ProcStatus> status_listener([&](const vm::api::ProcStatus& status) {
 			if (v_matches(status, vm::api::ExecutionCompleted)) cv.notify_one();
 		});
 		debugger.attachOnStatusChangedListener(status_listener);

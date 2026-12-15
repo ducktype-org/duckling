@@ -97,18 +97,20 @@ struct CppParser {
 
 int main(int argc, const char** argv) {
 	auto clah
-		= clah::Clah("count_tokens_cpp_playground").addPositional(clah::FileParser::make("file"));
+	    = clah::Clah("count_tokens_cpp_playground").addPositional(clah::FileParser::make("file"));
 
 	clah::ParsingResult input;
 
 	try {
 		input = clah.parse(base::safeIntConv<usize>(argc), argv);
 	} catch (clah::exceptions::ClahException& e) {
-		printer::StreamPrinter::print({
-			{ "duckling: ", printer::Color::Default },
-			{ "error: ", printer::Color::Red },
-			{ e.what(), printer::Color::Default },
-		});
+		printer::StreamPrinter::print(
+			{
+				{ "duckling: ", printer::Color::Default },
+				{ "error: ", printer::Color::Red },
+				{ e.what(), printer::Color::Default },
+			}
+		);
 		return 1;
 	} catch (clah::exceptions::HelpException& e) {
 		std::string help_message = clah::HelpMessageGenerator::generate(clah, e.parsing_result);

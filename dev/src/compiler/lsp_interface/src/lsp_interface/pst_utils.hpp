@@ -8,6 +8,7 @@
 
 #include <frontend/module_tree/source_file.hpp>
 #include <frontend/pst_parser/access/access_pst.hpp>
+#include <frontend/pst_parser/base_element/lang_parser_element.hpp>
 #include <frontend/pst_parser/elements/hierarchy/meta.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/expr_element.hpp>
 
@@ -17,6 +18,8 @@
 
 #include <diagnostic/source_position.hpp>
 
+#include <functional>
+
 namespace duck_ls {
 
 	/**
@@ -24,6 +27,34 @@ namespace duck_ls {
 	 * of a source position is the offset of its last character.
 	 */
 	bool covers(const dia::SourcePosition& position, usize offset);
+
+	/**
+	 * @brief Whether `position` shares a code point with the range from `first` up to, but not
+	 * including `last`. The end of a source position is the offset of its last character.
+	 */
+	bool overlaps(const dia::SourcePosition& position, usize first, usize last);
+
+	/**
+	 * @brief Calls `handler` for `element` and for every element under it whose source position
+	 * overlaps the range from `first` up to, but not including, `last`, parents before
+	 * children. A subtree outside the range is skipped as a whole.
+	 *
+	 * The PST is read with `illegalAccess`, as in `getPstPath`.
+	 */
+	void forEachElementIn(
+		pst::Access<pst::LangElement>                             element,
+		usize                                                     first,
+		usize                                                     last,
+		const std::function<void(pst::Access<pst::LangElement>)>& handler
+	);
+
+	/**
+	 * @brief The root of the PST of `file`, or empty when the file has parse errors, because
+	 * HELIOS only runs on code that parses.
+	 */
+	base::Optional<pst::Access<pst::LangElement>> rootOf(
+		base::Ref<compiler::frontend::SourceFile> file
+	);
 
 	/**
 	 * @brief The two places under the cursor that a hover can describe, found on the way

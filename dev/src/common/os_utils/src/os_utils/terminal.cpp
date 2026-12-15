@@ -66,7 +66,7 @@ namespace os_utils {
 
 		auto new_term = guard.m_orig_term;
 		auto flags_mask
-			= static_cast<tcflag_t>(static_cast<tcflag_t>(ECHO) | static_cast<tcflag_t>(ICANON));
+		    = static_cast<tcflag_t>(static_cast<tcflag_t>(ECHO) | static_cast<tcflag_t>(ICANON));
 		new_term.c_lflag &= static_cast<tcflag_t>(~flags_mask);
 		new_term.c_cc[VMIN]  = 1;
 		new_term.c_cc[VTIME] = 0;
@@ -143,7 +143,7 @@ namespace os_utils {
 		}
 
 		const DWORD cells_count
-			= static_cast<DWORD>(buffer_info.dwSize.X) * static_cast<DWORD>(buffer_info.dwSize.Y);
+		    = static_cast<DWORD>(buffer_info.dwSize.X) * static_cast<DWORD>(buffer_info.dwSize.Y);
 		const COORD home{ 0, 0 };
 		DWORD       written = 0;
 
@@ -204,7 +204,7 @@ namespace os_utils {
 		SetConsoleMode(hIn, new_in_mode);
 
 		DWORD new_out_mode
-			= guard.m_orig_out_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT;
+		    = guard.m_orig_out_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT;
 		SetConsoleMode(hOut, new_out_mode);
 
 		guard.m_raw_mode_set = true;

@@ -179,6 +179,6 @@ namespace compiler::helios::code {
 		/// argument.
 		std::vector<ElementOrigin>
 			arguments_origin;  // whole arguments, with the name if it is a named argument, for
-		                       // example `arg1`, `arg2` or `name: arg3`
+			                   // example `arg1`, `arg2` or `name: arg3`
 	};
 }

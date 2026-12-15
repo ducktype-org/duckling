@@ -1,6 +1,7 @@
 SubDirs:
   - absent-flag
   - always_false_conditions
+  - duplicated-names
   - frozen-unsatisfied-root
   - gatherer-checks-self-dependence
   - illegal-packages-names

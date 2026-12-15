@@ -13,9 +13,9 @@ from typing import Any
 
 LINUX_GCC: dict[str, Any] = {
     "name": "gcc",
-    "cxx": "g++-14",
-    "cc": "gcc-14",
-    "gcov": "gcov-14",
+    "cxx": "g++-15",
+    "cc": "gcc-15",
+    "gcov": "gcov-15",
     "linker": "mold",
     "cache-prefix": "gcc-build",
     "platform": "linux",
@@ -23,8 +23,8 @@ LINUX_GCC: dict[str, Any] = {
 
 LINUX_CLANG: dict[str, Any] = {
     "name": "clang",
-    "cxx": "clang++-19",
-    "cc": "clang-19",
+    "cxx": "clang++-23",
+    "cc": "clang-23",
     "linker": "mold",
     "cache-prefix": "clang-build",
     "platform": "linux",

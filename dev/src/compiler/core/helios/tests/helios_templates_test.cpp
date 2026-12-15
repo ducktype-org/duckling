@@ -150,7 +150,7 @@ private:
 		}
 
 		[[nodiscard]] tsh::ValueType<> cptr(const tsh::ValueType<>& pointee) const {
-			return direct(ctx.query<tsh::QueryCPointerType>(pointee));
+			return direct(ctx.query<tsh::QueryCPointerType>({ .pointee = pointee }));
 		}
 
 		[[nodiscard]] tsh::ValueType<> tuple(std::vector<tsh::ValueType<>> components) const {
@@ -234,7 +234,14 @@ private:
 			const auto param_t = t.param(0);
 			const auto param_u = t.param(1);
 
-			assertDeduced(deduce(1, { param_t.toRef() }, { t.i32().toRef() }), { t.i32() });
+			assertDeduced(
+				deduce(
+					1,
+					{ param_t.toRef(tsh::ViewAccess::ReadOnly) },
+					{ t.i32().toRef(tsh::ViewAccess::ReadOnly) }
+				),
+				{ t.i32() }
+			);
 			assertDeduced(deduce(1, { t.cptr(param_t) }, { t.cptr(t.i32()) }), { t.i32() });
 			assertDeduced(
 				deduce(2, { t.tuple({ param_t, param_u }) }, { t.tuple({ t.i32(), t.boolean() }) }),
@@ -269,7 +276,7 @@ private:
 			const auto refkind_t = t.applied(1, t.param(0));
 
 			assertDeduced(
-				deduce(2, { refkind_t }, { t.i64().toRef() }),
+				deduce(2, { refkind_t }, { t.i64().toRef(tsh::ViewAccess::ReadOnly) }),
 				{ t.i64(), TypeOperator(TypeOperator::Ref{}) }
 			);
 			assertDeduced(
@@ -399,7 +406,10 @@ private:
 
 			assertDeduced(query(ident, i64), { i64 });
 			assertDeduced(query(forward, i64), { i64, TypeOperator(TypeOperator::Direct{}) });
-			assertDeduced(query(forward, i64.toRef()), { i64, TypeOperator(TypeOperator::Ref{}) });
+			assertDeduced(
+				query(forward, i64.toRef(tsh::ViewAccess::ReadOnly)),
+				{ i64, TypeOperator(TypeOperator::Ref{}) }
+			);
 			assertDeduced(query(forward, i64.toBox()), { i64, TypeOperator(TypeOperator::Box{}) });
 		});
 	}

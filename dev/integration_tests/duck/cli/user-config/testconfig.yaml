@@ -1,0 +1,36 @@
+# CWD has bu alias, but foo has additional bui alias
+PreCase: |+
+  mkdir -p ${DIT_TMP_DIR}/.duck/
+  mkdir -p ${DIT_TMP_DIR}/foo/.duck/
+  echo "aliases:
+    bu: build" > ${DIT_TMP_DIR}/.duck/config.yaml
+
+  echo "aliases:
+    bui: build" > ${DIT_TMP_DIR}/foo/.duck/config.yaml
+
+Tests:
+  mergin-user-configs:
+    Description: Checks that user configs are merged
+    Cases:
+      alias-cwd:
+        test-cmd: duck bu
+        ExitCode: 1
+        Err:
+          Run: 'echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"'
+      invalid-cmd:
+        test-cmd: duck bui
+        ExitCode: 1
+        Err:
+          String: |+
+            error: no such command as \`bui\`; did you mean:
+                   - \`bu\`?
+      overwritten-works:
+        test-cmd: duck -C foo bu
+        ExitCode: 1
+        Err:
+          Run: 'echo "error: no manifest has been found from the \`${DIT_TMP_DIR}/foo\` to the \`/\`"'
+      from-different-config:
+        test-cmd: duck -C foo bui
+        ExitCode: 1
+        Err:
+          Run: 'echo "error: no manifest has been found from the \`${DIT_TMP_DIR}/foo\` to the \`/\`"'

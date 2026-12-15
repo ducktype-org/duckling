@@ -15,9 +15,11 @@ namespace pst {
 		bool good = state[0].isIdentifierLike();
 
 		if (not good) {
-			state.logInt(base::makeBox<tpc::NoIdentifierError>(
-				state.getPosition(), state.ctokens().describe()
-			));
+			state.logInt(
+				base::makeBox<tpc::NoIdentifierError>(
+					state.getPosition(), state.ctokens().describe()
+				)
+			);
 		}
 
 		auto op = good ? name : base::StrID("bad identifier");
@@ -77,10 +79,6 @@ namespace pst {
 	HashAlg& IdentifierWrapper::addElementDataToStableHash(HashAlg& partial_hash) const {
 		addToHash(partial_hash, name);
 		return partial_hash;
-	}
-
-	void IdentifierWrapper::acceptVisitor(PstVisitor& visitor) const {
-		visitor.visitIdentifierWrapper(*this);
 	}
 
 	void IdentifierWrapper::dprint(std::ostream& out) const {

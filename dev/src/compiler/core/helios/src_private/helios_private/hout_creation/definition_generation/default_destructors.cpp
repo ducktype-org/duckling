@@ -41,7 +41,7 @@ namespace compiler::helios::defgen {
 		return ctx.query<QueryGeneratedSymbol>({
 			.name = base::StrID("__destruct"),
 			.generated_symbol_data
-			= Method{ .owner_type = type, .kind = Method::Kind::DefaultDestructor },
+		    = Method{ .owner_type = type, .kind = Method::Kind::DefaultDestructor },
 		});
 	}
 
@@ -81,8 +81,9 @@ namespace compiler::helios::defgen {
 			// then frees the memory, so the box itself is all it needs.
 			if (type.getRefKind() == tsh::ReferenceKind::Box) {
 				const auto pointee_type = tsh::ValueType<>::direct(type.getType());
-				const auto storage_type
-					= tsh::ValueType<>::direct(ctx.query<tsh::QueryPointerType>({ pointee_type }));
+				const auto storage_type = tsh::ValueType<>::direct(ctx.query<tsh::QueryPointerType>(
+					{ .pointee = pointee_type, .access = tsh::ViewAccess::ReadWrite }
+				));
 
 				body.emplace_back(s.expr(s.call(
 					s.ident(boxFreeSymFor(ctx, type.getType())),
@@ -95,9 +96,9 @@ namespace compiler::helios::defgen {
 			const auto abstract_type = type.getType();
 			CORE_ASSERT(
 				abstract_type.getKind() == tsh::Kind::Class
-					or abstract_type.getKind() == tsh::Kind::StaticArray
-					or abstract_type.getKind() == tsh::Kind::Tuple
-					or abstract_type.getKind() == tsh::Kind::Variant,
+			        or abstract_type.getKind() == tsh::Kind::StaticArray
+			        or abstract_type.getKind() == tsh::Kind::Tuple
+			        or abstract_type.getKind() == tsh::Kind::Variant,
 				"Tried to generate a destructor call for a type which shouldn't need one"
 			);
 
@@ -136,7 +137,7 @@ namespace compiler::helios::defgen {
 			}
 
 			const std::vector<tsh::InterfaceElement> fields
-				= owner_type.getInterface(ctx)->getFieldsView() | std::ranges::to<std::vector>();
+			    = owner_type.getInterface(ctx)->getFieldsView() | std::ranges::to<std::vector>();
 
 			// (*self).field.__destruct(...) for each non-trivial field, in reverse.
 			for (const auto& field: std::views::reverse(fields))
@@ -172,13 +173,13 @@ namespace compiler::helios::defgen {
 			for (usize i = 0; i < alternatives.size(); i++) {
 				if (alternatives[i].isTriviallyDestructible(ctx)) continue;
 
-				const auto payload_type = alternatives[i].toRef();
+				const auto payload_type = alternatives[i].toRef(tsh::ViewAccess::ReadWrite);
 
 				const SymID payload_sym = ctx.query<QueryGeneratedSymbol>({
 					.name                  = base::StrID(base::strConcat("__alternative_", i)),
 					.generated_symbol_data = Variable{ .function_symbol = dtor_sym,
-				                                       .variable_index  = i,
-				                                       .type = tsh::SymbolType::var(payload_type) },
+					                                   .variable_index  = i,
+					                                   .type = tsh::SymbolType::var(payload_type) },
 				});
 
 				// The binding already is the reference the destructor wants. Going through
@@ -188,14 +189,16 @@ namespace compiler::helios::defgen {
 				// A `box T` alternative stores the box itself, so the binding holds that box and
 				// the box destructor - which takes it as a `ref T` - is the one to call.
 				const SymID alternative_dtor
-					= destructSymForValueType(ctx, alternatives[i]).value();
+				    = destructSymForValueType(ctx, alternatives[i]).value();
 
-				cases.emplace_back(Shorthand::matchCase(
-					i,
-					payload_type,
-					payload_sym,
-					s.call(s.ident(alternative_dtor), s.ident(payload_sym))
-				));
+				cases.emplace_back(
+					Shorthand::matchCase(
+						i,
+						payload_type,
+						payload_sym,
+						s.call(s.ident(alternative_dtor), s.ident(payload_sym))
+					)
+				);
 			}
 
 			// Nothing owns anything, so there is nothing to match on. An empty match would
@@ -220,17 +223,17 @@ namespace compiler::helios::defgen {
 			using Variable = GeneratedFunctionVariable;
 
 			const auto i64_abs_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 			const auto i64_type = tsh::ValueType<>::direct(i64_abs_type);
 
 			const SymID i_sym    = ctx.query<QueryGeneratedSymbol>({
-				   .name                  = base::StrID("__i"),
-				   .generated_symbol_data = Variable{ .function_symbol = dtor_sym,
-			                                          .variable_index  = 0,
-			                                          .type = tsh::SymbolType::var(i64_type) },
-            });
+				.name                  = base::StrID("__i"),
+				.generated_symbol_data = Variable{ .function_symbol = dtor_sym,
+				                                   .variable_index  = 0,
+				                                   .type = tsh::SymbolType::var(i64_type) },
+			});
 			auto        zero_val = numeric_value::NumericValue::createOfType(i64_abs_type)
-			                    .expect("i64 creation failed");
+			                           .expect("i64 creation failed");
 
 			const Shorthand s{ ctx };
 			body.emplace_back(s.var(i_sym, i64_type, s.litNum(zero_val)));
@@ -240,9 +243,9 @@ namespace compiler::helios::defgen {
 		// `__i = __i + 1;`.
 		Box<code::Stmt> buildLoopIncrement(query::Context& ctx, SymID i_sym) {
 			const auto i64_abs_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
-			auto one_val = numeric_value::NumericValue::createOfType(i64_abs_type, 1)
-			                   .expect("i64 creation failed");
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			auto            one_val = numeric_value::NumericValue::createOfType(i64_abs_type, 1)
+			                              .expect("i64 creation failed");
 			const Shorthand s{ ctx };
 			return s.assign(
 				s.ident(i_sym),
@@ -271,13 +274,13 @@ namespace compiler::helios::defgen {
 			// 		__i = __i + 1;
 			// }
 			const auto i64_abs_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 			auto size_val = numeric_value::NumericValue::createOfType(i64_abs_type, size)
 			                    .expect("i64 creation failed");
 
 			const Shorthand s{ ctx };
 			auto            condition
-				= s.binOp(s.ident(i_sym), code::BuiltinBinary::IntegerLt, s.litNum(size_val));
+			    = s.binOp(s.ident(i_sym), code::BuiltinBinary::IntegerLt, s.litNum(size_val));
 
 			std::vector<Box<code::Stmt>> loop_body;
 			appendDestruction(

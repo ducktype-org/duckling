@@ -59,22 +59,22 @@ class Nested {
 
 fun main() -> i64 = {
 	var a = AfterBool(true, 7 as i64);
-	check(a.b as i64, 1i64, 1i64);
-	check(asI64(a.v), 7i64, 2i64);
+	check(a.b as i64, 1, 1);
+	check(asI64(a.v), 7, 2);
 	a.v = 2.0;
-	check(asI64(a.v), 2i64, 3i64);
-	check(a.b as i64, 1i64, 4i64);
+	check(asI64(a.v), 2, 3);
+	check(a.b as i64, 1, 4);
 
 	var b = AfterI32(5i32, 6i32, 7i8);
-	check(b.a as i64, 5i64, 10i64);
-	check(asI32(b.v), 6i64, 11i64);
-	check(b.c as i64, 7i64, 12i64);
+	check(b.a as i64, 5, 10);
+	check(asI32(b.v), 6, 11);
+	check(b.c as i64, 7, 12);
 
 	var n = Nested(true, AfterBool(false, 11 as i64), 12i32);
-	check(n.flag as i64, 1i64, 20i64);
-	check(n.inner.b as i64, 0i64, 21i64);
-	check(asI64(n.inner.v), 11i64, 22i64);
-	check(n.tail as i64, 12i64, 23i64);
+	check(n.flag as i64, 1, 20);
+	check(n.inner.b as i64, 0, 21);
+	check(asI64(n.inner.v), 11, 22);
+	check(n.tail as i64, 12, 23);
 
 	# Arrays step over each element by its full size, padding included.
 	var arr: AfterBool[3] = [
@@ -82,28 +82,28 @@ fun main() -> i64 = {
 		AfterBool(false, 2 as i64),
 		AfterBool(true, 3 as i64)
 	];
-	check(asI64(arr[0].v) + asI64(arr[1].v) * 10i64 + asI64(arr[2].v) * 100i64, 321i64, 30i64);
-	check(arr[2].b as i64, 1i64, 31i64);
+	check(asI64(arr[0].v) + asI64(arr[1].v) * 10 + asI64(arr[2].v) * 100, 321, 30);
+	check(arr[2].b as i64, 1, 31);
 
 	var t: (bool, i64 | f64, i8) = (true, 4 as i64, 9i8);
-	check(asI64(t._2), 4i64, 40i64);
-	check(t._3 as i64, 9i64, 41i64);
+	check(asI64(t._2), 4, 40);
+	check(t._3 as i64, 9, 41);
 
 	var o = BeforeI8((1i8, 2i8, 3i8, 4i8, 5i8), 6i8);
-	check(asSum(o.v), 15i64, 50i64);
-	check(o.c as i64, 6i64, 51i64);
+	check(asSum(o.v), 15, 50);
+	check(o.c as i64, 6, 51);
 	var odd: BeforeI8[2] = [BeforeI8(3i8, 7i8), BeforeI8((1i8, 1i8, 1i8, 1i8, 1i8), 8i8)];
-	check(asSum(odd[0].v) * 10i64 + asSum(odd[1].v), 35i64, 52i64);
-	check(odd[0].c as i64 * 10i64 + odd[1].c as i64, 78i64, 53i64);
+	check(asSum(odd[0].v) * 10 + asSum(odd[1].v), 35, 52);
+	check(odd[0].c as i64 * 10 + odd[1].c as i64, 78, 53);
 
 	var p = OptionalBoxAfterBool(true, new (5 as i64));
-	check(p.b as i64, 1i64, 60i64);
-	check(p.v.value(), 5i64, 61i64);
+	check(p.b as i64, 1, 60);
+	check(p.v.value(), 5, 61);
 	p.v = none;
-	check(p.v.isEmpty() as i64, 1i64, 62i64);
-	check(p.b as i64, 1i64, 63i64);
+	check(p.v.isEmpty() as i64, 1, 62);
+	check(p.b as i64, 1, 63);
 	p.v = new (8 as i64);
-	check(p.v.value(), 8i64, 64i64);
+	check(p.v.value(), 8, 64);
 
-	return 0i64;
+	return 0;
 }

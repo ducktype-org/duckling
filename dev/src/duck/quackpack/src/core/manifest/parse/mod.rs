@@ -160,9 +160,9 @@ impl DerefMut for ScopeGuard<'_> {
 
 /// Helper for [`parse_manifest`].
 fn parse_inner(path: &Path, ctx: &DuckContext) -> QuackResult<(Package, Warnings, Errors)> {
-    let package_root = path.parent().with_context_internal(|| {
-        format!("path `{path:?}` does not have a parent folder, but we checked that earlier?")
-    })?;
+    let package_root = path.parent().unwrap_or_else(|| {
+        panic!("path `{path:?}` does not have a parent folder, but we checked that earlier?")
+    });
     let content = read_from_path_to_string(path)?;
     let mut warnings = Warnings::default();
     let mut errors = Errors::default();
@@ -189,7 +189,10 @@ fn parse_inner(path: &Path, ctx: &DuckContext) -> QuackResult<(Package, Warnings
 
 /// Turn YAML string into the [`ManifestSchema`].
 /// This function also collects unused items in the [`ManifestSchema`].
-pub fn parse_schema(yaml_content: &str, errors: &mut Errors) -> QuackResult<ManifestSchema> {
+pub fn parse_schema(
+    yaml_content: &str,
+    errors: &mut Errors,
+) -> Result<ManifestSchema, serde_yaml_ng::Error> {
     // Reject duplicate keys.
     // As of 26.10.2026, map-typed fields (`dependencies`, `features`, …) silently keep the last
     // duplicate when deserialized into `HashMap`/`BTreeMap`.

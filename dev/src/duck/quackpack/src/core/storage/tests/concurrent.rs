@@ -38,7 +38,7 @@ fn concurrent_delete() {
                 if let Err(e) = result {
                     lock_failures.fetch_add(1, Ordering::SeqCst);
                     assert_eq!(
-                        e.to_string(),
+                        e.display().to_string(),
                         "another synchronization operation is ongoing in venv `venv1`"
                     );
                 }

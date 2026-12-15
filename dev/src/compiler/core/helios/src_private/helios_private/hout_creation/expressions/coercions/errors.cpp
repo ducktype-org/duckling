@@ -112,7 +112,7 @@ namespace compiler::helios::coercions {
 		return VARIANT_VISIT(
 			reason,
 			[&](const IncompatibleTypes&) -> Override { return incompatible_types; },
-			[&](const MutabilityMismatch&) -> Override { return mutability_mismatch; },
+			[&](const ViewAccessMismatch&) -> Override { return view_access_mismatch; },
 			[&](const NotImplemented&) -> Override { return not_implemented; },
 			[&](const AmbiguousCoercion&) -> Override { return ambiguous_coercion; },
 			[&](const TypeNotCopyable&) -> Override { return type_not_copyable; },
@@ -134,7 +134,7 @@ namespace compiler::helios::coercions {
 
 		// Use the caller's override if one is set, otherwise the default message.
 		const base::Optional<CoercionErrorOverrides::MessageReturner>& override
-			= error_overrides.overrideFor(cause.reason);
+		    = error_overrides.overrideFor(cause.reason);
 		if_opt_some(override, message) { return message(); }
 
 		using namespace refusal_reason;
@@ -150,7 +150,7 @@ namespace compiler::helios::coercions {
 					coercion_expects_pos
 				);
 			},
-			[&](const MutabilityMismatch&) -> Message {
+			[&](const ViewAccessMismatch&) -> Message {
 				return makeBox<dia::PlaceholderError>(
 					base::strConcat(
 						"Cannot hand a value of type `",
@@ -201,9 +201,9 @@ namespace compiler::helios::coercions {
 			},
 			[&](const RequiresExplicitCopyMove& explicit_copy) -> Message {
 				// Reading a value out of a `ref`/`box` copies the pointee. `move` out of ref/box
-			    // isn't possible.
+				// isn't possible.
 				const std::string advice
-					= explicit_copy.copied.is_pointee
+			        = explicit_copy.copied.is_pointee
 			            ? base::strConcat(
 							  "` out of `",
 							  cause.source.sourceTypeName(ctx),
@@ -232,7 +232,7 @@ namespace compiler::helios::coercions {
 		const CoercionErrorOverrides&       error_overrides
 	) {
 		auto error
-			= getCoercionError(ctx, failed, source_position, coercion_expects_pos, error_overrides);
+		    = getCoercionError(ctx, failed, source_position, coercion_expects_pos, error_overrides);
 		ctx.log(std::move(error));
 	}
 

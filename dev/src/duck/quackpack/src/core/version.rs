@@ -181,7 +181,9 @@ impl<'de> de::Deserialize<'de> for Version {
     {
         serde_untagged::UntaggedEnumVisitor::new()
             .expecting("a semver string")
-            .string(|s| Self::from_str(s).map_err(de::Error::custom))
+            .string(|s| {
+                Self::from_str(s).map_err(|err: QuackError| de::Error::custom(err.display()))
+            })
             .deserialize(deserializer)
     }
 }
@@ -190,57 +192,50 @@ impl<'de> de::Deserialize<'de> for Version {
 mod tests {
     use super::*;
 
+    fn err(s: &str) -> String {
+        s.parse::<Version>().unwrap_err().display().to_string()
+    }
+
+    fn ok(s: &str) -> Version {
+        s.parse().unwrap()
+    }
+
     #[test]
     fn deserialize() {
-        assert_eq!("1".parse::<Version>().unwrap(), Version::new(1, 0, 0));
-        assert_eq!("1.0".parse::<Version>().unwrap(), Version::new(1, 0, 0));
-        assert_eq!("1.1".parse::<Version>().unwrap(), Version::new(1, 1, 0));
-        assert_eq!(
-            "1.12.24".parse::<Version>().unwrap(),
-            Version::new(1, 12, 24)
-        );
+        assert_eq!(ok("1"), Version::new(1, 0, 0));
+        assert_eq!(ok("1.0"), Version::new(1, 0, 0));
+        assert_eq!(ok("1.1"), Version::new(1, 1, 0));
+        assert_eq!(ok("1.12.24"), Version::new(1, 12, 24));
 
         assert_eq!(
-            "1.12.24.".parse::<Version>().unwrap_err().to_string(),
+            err("1.12.24."),
             "expected a version in the format `X`, `X.Y`, or `X.Y.Z`"
         );
         assert_eq!(
-            "1.12.24.1".parse::<Version>().unwrap_err().to_string(),
+            err("1.12.24.1"),
+            "expected a version in the format `X`, `X.Y`, or `X.Y.Z`"
+        );
+        assert_eq!(err("a"), "invalid digit found in string");
+        assert_eq!(
+            err("1.a.24."),
             "expected a version in the format `X`, `X.Y`, or `X.Y.Z`"
         );
         assert_eq!(
-            "a".parse::<Version>().unwrap_err().to_string(),
-            "invalid digit found in string"
-        );
-        assert_eq!(
-            "1.a.24.".parse::<Version>().unwrap_err().to_string(),
+            err("1.12.b."),
             "expected a version in the format `X`, `X.Y`, or `X.Y.Z`"
         );
         assert_eq!(
-            "1.12.b.".parse::<Version>().unwrap_err().to_string(),
+            err("1.12.."),
             "expected a version in the format `X`, `X.Y`, or `X.Y.Z`"
         );
-        assert_eq!(
-            "1.12..".parse::<Version>().unwrap_err().to_string(),
-            "expected a version in the format `X`, `X.Y`, or `X.Y.Z`"
-        );
-        assert_eq!(
-            "-1".parse::<Version>().unwrap_err().to_string(),
-            "invalid digit found in string"
-        );
-        assert_eq!(
-            "1.-12".parse::<Version>().unwrap_err().to_string(),
-            "invalid digit found in string"
-        );
-        assert_eq!(
-            "1.".parse::<Version>().unwrap_err().to_string(),
-            "cannot parse integer from empty string"
-        );
+        assert_eq!(err("-1"), "invalid digit found in string");
+        assert_eq!(err("1.-12"), "invalid digit found in string");
+        assert_eq!(err("1."), "cannot parse integer from empty string");
     }
 
     #[test]
     fn compare() {
-        let v = Version::from_str("1.2.3").unwrap();
+        let v = ok("1.2.3");
         let x = Version::new(1, 2, 3);
         assert_eq!(v, x);
         let x = Version::new(1, 2, 0);

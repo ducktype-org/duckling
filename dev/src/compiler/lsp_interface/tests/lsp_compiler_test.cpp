@@ -48,14 +48,14 @@ private:
 	duck_ls_test::CollectingSession session{ base::Ref<lsp::ServerEndpoint>(&endpoint) };
 	duck_ls::FilesCache             files{ duck_ls_test::VfsWorkspace::vfs() };
 	duck_ls::Compiler               compiler{
-        base::Ref<duck_ls::ServerSession>(&session),
-        base::Ref<duck_ls::FilesCache>(&files),
-        compiler::driver::CompilerModeOfOperationAndOptions::LanguageServerMode{
-						  .debug_options     = {},
-						  .execution_options = {},
-						  .stdlib_options
-            = { .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
-        },
+		base::Ref<duck_ls::ServerSession>(&session),
+		base::Ref<duck_ls::FilesCache>(&files),
+		compiler::driver::CompilerModeOfOperationAndOptions::LanguageServerMode{
+			.debug_options     = {},
+			.execution_options = {},
+			.stdlib_options
+		    = { .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
+		},
 	};
 
 	/**
@@ -64,7 +64,7 @@ private:
 	void initializeAddsStdPackagesTest() {
 		for (const auto& std_id: compiler::frontend::packages::standardLibraryPackageIds())
 			assertTrue(
-				global_state::getPackageRefOpt(std_id).has_value(),
+				global_state::getPackageLookup(std_id).illegalAccess().has_value(),
 				"Missing standard library package " + std_id.str()
 			);
 	}
@@ -80,10 +80,13 @@ private:
 		compiler.addWorkspace(workspace.uriOf());
 		compiler.reloadPackageOwning(workspace.pathOf("pkg/pkg.dk"));
 
-		auto package = global_state::getPackageRefOpt(duck_ls::packageIdForRoot(package_root));
+		auto package = global_state::getPackageLookup(duck_ls::packageIdForRoot(package_root))
+		                   .illegalAccess();
 		assertTrue(package.has_value(), "The loaded package must be registered");
 
-		auto dependencies = package.value()->getDependencies().illegalAccess();
+		auto dependencies = global_state::getPackageInfo(package.value().illegalAccess())
+		                        ->getDependencies()
+		                        .illegalAccess();
 		for (const auto& std_id: compiler::frontend::packages::standardLibraryPackageIds())
 			assertTrue(
 				std::ranges::any_of(
@@ -102,23 +105,23 @@ private:
 	 */
 	void stdTypesDiagnosticsTest() {
 		constexpr auto VALID_CONTENT
-			= "import std.math;\n"
-			  "fun main() -> i64 = {\n"
-			  "    var m: i64 = math.abs(-1);\n"
-			  "    var text: String = \"abc\".toString();\n"
-			  "    var list: List[i64];\n"
-			  "    list.push(1);\n"
-			  "    return list.at(0);\n"
-			  "}\n";
+		    = "import std.math;\n"
+		      "fun main() -> i64 = {\n"
+		      "    var m: i64 = math.abs(-1);\n"
+		      "    var text: String = \"abc\".toString();\n"
+		      "    var list: List[i64];\n"
+		      "    list.push(1);\n"
+		      "    return list.at(0);\n"
+		      "}\n";
 		constexpr auto INVALID_CONTENT
-			= "import std.math;\n"
-			  "fun main() -> i64 = {\n"
-			  "    var m: i64 = math.abs(-1);\n"
-			  "    var text: String = \"abc\".toString();\n"
-			  "    var list: List[i64];\n"
-			  "    list.add(1);\n"
-			  "    return list.at(0);\n"
-			  "}\n";
+		    = "import std.math;\n"
+		      "fun main() -> i64 = {\n"
+		      "    var m: i64 = math.abs(-1);\n"
+		      "    var text: String = \"abc\".toString();\n"
+		      "    var list: List[i64];\n"
+		      "    list.add(1);\n"
+		      "    return list.at(0);\n"
+		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_std_ws");
 		workspace.add("pkg/pkg.dk", VALID_CONTENT);
@@ -149,9 +152,10 @@ private:
 	 * packages importing it still compile.
 	 */
 	void reloadedStdPackageKeepsItsIdTest() {
-		auto std_path
-			= compiler::driver::resolveStdPath(compiler::driver::options_types::StdLibOptions{
-				.std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} });
+		auto std_path = compiler::driver::resolveStdPath(
+			compiler::driver::options_types::StdLibOptions{
+				.std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} }
+		);
 		assertTrue(std_path.has_value(), "The default standard library path must resolve");
 
 		const auto std_root = std_path.value().join(fs::FilePath("std"));
@@ -159,13 +163,17 @@ private:
 		compiler.reloadPackageOwning(std_root.join(fs::FilePath("std.dk")));
 
 		assertFalse(
-			global_state::getPackageRefOpt(duck_ls::packageIdForRoot(std_root)).has_value(),
+			global_state::getPackageLookup(duck_ls::packageIdForRoot(std_root))
+				.illegalAccess()
+				.has_value(),
 			"The standard library must not be registered as a workspace package"
 		);
-		auto std_package = global_state::getPackageRefOpt(base::StrID("std"));
+		auto std_package = global_state::getPackageLookup(base::StrID("std")).illegalAccess();
 		assertTrue(std_package.has_value(), "The std package must stay registered");
 
-		auto dependencies = std_package.value()->getDependencies().illegalAccess();
+		auto dependencies = global_state::getPackageInfo(std_package.value().illegalAccess())
+		                        ->getDependencies()
+		                        .illegalAccess();
 		assertTrue(
 			std::ranges::any_of(
 				dependencies,
@@ -177,10 +185,10 @@ private:
 		);
 
 		constexpr auto CONTENT
-			= "import std.math;\n"
-			  "fun main() -> i64 = {\n"
-			  "    return math.abs(-1);\n"
-			  "}\n";
+		    = "import std.math;\n"
+		      "fun main() -> i64 = {\n"
+		      "    return math.abs(-1);\n"
+		      "}\n";
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_std_reload_ws");
 		workspace.add("pkg/pkg.dk", CONTENT);
 		const auto main_uri = workspace.uriOf("pkg/pkg.dk");
@@ -197,10 +205,10 @@ private:
 	 */
 	void reloadingStdUsedByLoadedPackageTest() {
 		constexpr auto CONTENT
-			= "import std.math;\n"
-			  "fun main() -> i64 = {\n"
-			  "    return math.abs(-1);\n"
-			  "}\n";
+		    = "import std.math;\n"
+		      "fun main() -> i64 = {\n"
+		      "    return math.abs(-1);\n"
+		      "}\n";
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_std_reload_after_use_ws");
 		workspace.add("pkg/pkg.dk", CONTENT);
 		const auto main_uri = workspace.uriOf("pkg/pkg.dk");
@@ -210,9 +218,10 @@ private:
 		compiler.publishDiagnostics(main_uri);
 		assertTrue(session.noErrors(main_uri), "Using std before its reload must not report errors");
 
-		auto std_path
-			= compiler::driver::resolveStdPath(compiler::driver::options_types::StdLibOptions{
-				.std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} });
+		auto std_path = compiler::driver::resolveStdPath(
+			compiler::driver::options_types::StdLibOptions{
+				.std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} }
+		);
 		assertTrue(std_path.has_value(), "The default standard library path must resolve");
 
 		files.addWorkspaceRoot(std_path.value());
@@ -229,9 +238,9 @@ private:
 	 */
 	void semanticErrorRangeInUtf16Test() {
 		constexpr auto CONTENT
-			= "fun main() -> i64 = {\n"
-			  "    let s = \"😀😀\"; return x;\n"
-			  "}\n";
+		    = "fun main() -> i64 = {\n"
+		      "    let s = \"😀😀\"; return x;\n"
+		      "}\n";
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_utf16_semantic_ws");
 		workspace.add("pkg/pkg.dk", CONTENT);
 		const auto main_uri = workspace.uriOf("pkg/pkg.dk");
@@ -244,7 +253,7 @@ private:
 		const auto& range = session.pushed.at(main_uri).front().range;
 		assertTrue(
 			range.start.line == 1 && range.start.character == 27 && range.end.line == 1
-				&& range.end.character == 28,
+		        && range.end.character == 28,
 			"The range must be 1:27-1:28 in UTF-16 code units"
 		);
 	}
@@ -255,9 +264,9 @@ private:
 	 */
 	void decodeErrorRangeAtFileStartTest() {
 		constexpr auto CONTENT
-			= "fun main() -> i64 = {\n"
-			  "    return 0; \xff\n"
-			  "}\n";
+		    = "fun main() -> i64 = {\n"
+		      "    return 0; \xff\n"
+		      "}\n";
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_decode_error_ws");
 		workspace.add("pkg/pkg.dk", CONTENT);
 		const auto main_uri = workspace.uriOf("pkg/pkg.dk");

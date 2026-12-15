@@ -47,7 +47,7 @@ fun testPopUntilEmpty() -> () = {
 	l.push(1);
 	l.push(2);
 
-	while (l.length() > 0i64) {
+	while (l.length() > 0) {
 		l.pop();
 	}
 	builtin_output_i64(l.length()); # 0

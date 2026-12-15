@@ -9,8 +9,8 @@
 use std::io;
 use std::path::PathBuf;
 
-use chrono::Utc;
 use futures::executor::block_on;
+use jiff::Timestamp;
 use load_deps::{LoadedFreezePackages, load_packages_in_freeze};
 use tracing::debug;
 
@@ -101,7 +101,7 @@ pub fn sync(pcx: &PackageContext<'_>, options: StorageSyncOptions) -> QuackResul
         .keys()
         .copied()
         .collect();
-    let new_freeze = solver_answer.new_freeze.generate_storage_freeze()?;
+    let new_freeze = solver_answer.new_freeze.generate_storage_freeze();
 
     let LoadedFreezePackages {
         pkgs,
@@ -114,15 +114,11 @@ pub fn sync(pcx: &PackageContext<'_>, options: StorageSyncOptions) -> QuackResul
     venv.save_to(&storage, pcx.ctx())?;
 
     if expose_freezefile && !options.frozen {
-        let json = serde_json::to_string_pretty(venv.data().freeze())?;
-        write_file(
-            freeze_name(
-                pcx.package()
-                    .try_get_package()
-                    .context_internal("`expose-freezefile` set on a script")?,
-            ),
-            json,
-        )?;
+        let freeze = venv.data().freeze();
+        let json = serde_json::to_string_pretty(freeze).unwrap_or_else(|e| {
+            panic!("failed to convert freeze into a JSON string: {freeze:#?} {e}")
+        });
+        write_file(freeze_name(pcx.package().get_package()), json)?;
     }
     make_success_message(pcx, id)?;
     Ok(SyncOutput {
@@ -167,7 +163,7 @@ fn check_if_overwrites(
             (replaces, context)
         }
         Err(e) => {
-            debug!(error = %e, "failed to load the package at `{}`", dir.display());
+            debug!(error = ?e, "failed to load the package at `{}`", dir.display());
             if let Some(io_error) = e.downcast_ref_in_chain::<io::Error>() {
                 // Maybe we missed something, check, if package has been moved.
                 let replaces = ![io::ErrorKind::NotFound, io::ErrorKind::NotADirectory]
@@ -215,11 +211,7 @@ fn load_external_freezefile(
     if !is_exposed {
         return Ok(None);
     }
-    let freeze_path = freeze_name(
-        pcx.package()
-            .try_get_package()
-            .context_internal("`expose-freezefile` set on a script")?,
-    );
+    let freeze_path = freeze_name(pcx.package().get_package());
     if !freeze_path.is_file() {
         return Ok(None);
     }
@@ -271,7 +263,7 @@ fn update_venv(
     id: VenvId,
     pcx: &PackageContext<'_>,
 ) -> Venv {
-    let now = Utc::now();
+    let now = Timestamp::now();
     if let Some(mut venv) = venv {
         let data = venv.data_mut();
         data.set_last_synchronization(now);

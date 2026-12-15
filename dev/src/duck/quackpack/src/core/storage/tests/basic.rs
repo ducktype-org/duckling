@@ -37,7 +37,6 @@ fn check_venvs_exist(root: &Path, names: &[&str]) {
     }
 }
 
-// cSpell:disable-next-line
 #[track_caller]
 #[inline(always)]
 fn check_venvs_dont_exist(root: &Path, names: &[&str]) {
@@ -337,7 +336,7 @@ fn sync_overwrite_fail() {
     )
     .unwrap_err();
     assert_eq!(
-        err.to_string(),
+        err.display().to_string(),
         format!(
             "tried to overwrite an existing virtual environment from another location
 synchronizing the package at `{}` would overwrite the venv of the package at `{}`

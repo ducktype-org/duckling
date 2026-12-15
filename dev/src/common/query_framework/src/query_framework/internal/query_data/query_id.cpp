@@ -61,7 +61,7 @@ namespace query::internal {
 	QueryID registerQuery(QueryData query_data) {
 		CORE_ASSERT(
 			query_data.kind != QueryKind::Dummy
-				|| query_data.tags.used_hashes == UsedHashes::UnstableHash,
+		        || query_data.tags.used_hashes == UsedHashes::UnstableHash,
 			"Dummy queries must use unstable hashes"
 		);
 		auto ret_id = next;

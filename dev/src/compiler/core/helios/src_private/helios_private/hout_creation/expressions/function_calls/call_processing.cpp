@@ -86,20 +86,8 @@ namespace compiler::helios::code {
 	using tsh::coercions::Coercion;
 	using tsh::coercions::CoercionMode;
 	using tsh::coercions::CoercionRank;
-	using tsh::coercions::Rank;
 
 	using ArgumentCoercions = std::vector<base::Optional<Coercion>>;
-
-	namespace {
-		/**
-		 * @brief Whether @p rank means that the argument is passed as is with no runtime effects,
-		 * which at most relaxes the mutability it is seen with.
-		 * @TODO: #1488 Revisit this.
-		 */
-		bool isExactRank(const CoercionRank rank) {
-			return rank.getRank() <= Rank::MutabilityChange;
-		}
-	}
 
 	struct Match final {
 		/**
@@ -127,7 +115,9 @@ namespace compiler::helios::code {
 		 */
 		[[nodiscard]]
 		bool isExact() const {
-			return std::ranges::all_of(argument_ranks, isExactRank);
+			return std::ranges::all_of(argument_ranks, [](const CoercionRank rank) {
+				return rank.isIdentity();
+			});
 		}
 
 		/**
@@ -455,10 +445,10 @@ namespace compiler::helios::code {
 		}
 
 		void appendExactMatchesErrors(
-			query::Context&             ctx,
-			Box<AmbiguousMatchesError>& main_msg,
-			const std::vector<Match>&   exact_matches,
-			bool                        as_a_link = false
+			query::Context&                    ctx,
+			Box<OverloadCandidatesMatchError>& main_msg,
+			const std::vector<Match>&          exact_matches,
+			bool                               as_a_link = false
 		) {
 			if (exact_matches.empty()) return;
 			// We have to differentiate between first candidate because all the other candidates
@@ -499,10 +489,10 @@ namespace compiler::helios::code {
 		}
 
 		void appendCoercibleMatchesErrors(
-			query::Context&             ctx,
-			Box<AmbiguousMatchesError>& main_msg,
-			const std::vector<Match>&   coercible_matches,
-			bool                        as_a_link
+			query::Context&                    ctx,
+			Box<OverloadCandidatesMatchError>& main_msg,
+			const std::vector<Match>&          coercible_matches,
+			bool                               as_a_link
 		) {
 			if (coercible_matches.empty()) return;
 			// We have to differentiate between first candidate because all the other candidates
@@ -530,7 +520,7 @@ namespace compiler::helios::code {
 					for (usize i{ 0 }; i < match.coercions.size(); i++) {
 						if_opt_none(match.coercions[i]) continue;
 						const Coercion& coercion = match.coercions[i].value();
-						if (not isExactRank(coercion.getRank())) {
+						if (not coercion.getRank().isIdentity()) {
 							if_opt_none(decl.parameters[i].origin.getStablePosition()) continue;
 							auto param_pos = decl.parameters[i].origin.getStablePosition().value();
 
@@ -562,11 +552,11 @@ namespace compiler::helios::code {
 		}
 
 		void appendFailedMatchesErrors(
-			query::Context&             ctx,
-			Box<AmbiguousMatchesError>& main_msg,
-			const CallPstOrigin&        call_pst_origin,
-			const std::vector<NoMatch>& failed_matches,
-			bool                        as_a_link
+			query::Context&                    ctx,
+			Box<OverloadCandidatesMatchError>& main_msg,
+			const CallPstOrigin&               call_pst_origin,
+			const std::vector<NoMatch>&        failed_matches,
+			bool                               as_a_link
 		) {
 			if (failed_matches.empty()) return;
 			// We have to differentiate between first candidate because all the other candidates
@@ -701,7 +691,7 @@ namespace compiler::helios::code {
 					else
 						coercible.push_back(std::move(matches.at(i)));
 
-				auto main_msg = makeBox<AmbiguousMatchesError>(
+				auto main_msg = makeBox<OverloadCandidatesMatchError>(
 					pst_origin.whole_call_origin.getStablePosition().value()
 				);
 
@@ -727,8 +717,9 @@ namespace compiler::helios::code {
 					false
 				));
 			} else {
-				auto main_msg = makeBox<AmbiguousMatchesError>(
-					pst_origin.whole_call_origin.getStablePosition().value()
+				auto main_msg = makeBox<OverloadCandidatesMatchError>(
+					pst_origin.whole_call_origin.getStablePosition().value(),
+					OverloadCandidatesMatchError::OverloadFailureKind::NoneMatched
 				);
 				appendFailedMatchesErrors(ctx, main_msg, pst_origin, no_match, false);
 				ctx.log(std::move(main_msg));
@@ -1108,10 +1099,10 @@ namespace compiler::helios::code {
 		UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
 		// The operators exist, but none of them can be used here.
-		if (lookup_result->leaves.empty() && lookup_result->hasInaccessible()) {
+		if (lookup_result->isEmpty() && lookup_result->hasInaccessible()) {
 			auto msg = makeBox<InaccessibleSymbolLookupError>(call_expr->getStablePosition());
-			for (const auto hidden: lookup_result->inaccessible) {
-				if_opt_some(getSymRef(hidden)->maybePstElement(), pst_elem) {
+			for (const LookupPath& hidden: lookup_result->inaccessible) {
+				if_opt_some(getSymRef(hidden.leaf())->maybePstElement(), pst_elem) {
 					auto decl_pos = pst_elem.unlock(ctx)->getStablePosition();
 					msg->addAttachedMessage(makeBox<InaccessibleDeclarationNote>(decl_pos));
 				}
@@ -1120,7 +1111,7 @@ namespace compiler::helios::code {
 			return query::Failed();
 		}
 
-		return lookup_result->leaves;
+		return lookup_result->leaves();
 	}
 
 	query::QResult<Box<Expr>> processBracketOperatorCall(

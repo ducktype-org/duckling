@@ -12,7 +12,7 @@
 # the ones it calls.
 
 case_build_c: "$DIT_TMP_DIR/build_c"
-c_compiler: "$(command -v clang-19 || command -v clang)"
+c_compiler: "$(command -v clang-23 || command -v clang)"
 # Compile both sides at -O3: the C callee then trusts the caller's sub-word extension
 # (no defensive re-extend), and duckc's optimized codegen is the path under test.
 compile_c_object: "@{c_compiler} -O3 -c -o @{case_build_c}/c_lib.o c_lib.c"

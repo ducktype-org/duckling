@@ -40,7 +40,7 @@ namespace compiler::lir {
 		const base::Optional<u64> new_parameter_index
 	) {
 		auto type_layout
-			= CRef<tsl::TypeLayout>(&ctx.query<tsl::QueryValueTypeLayout>(mir_local->type)
+		    = CRef<tsl::TypeLayout>(&ctx.query<tsl::QueryValueTypeLayout>(mir_local->type)
 		                                 ->valueOrPanicMsg("layout query failed at LIR stage"));
 		LIRVariableMetadata metadata;
 		if_opt_some(mir_local->helios_id, helios_id) {
@@ -53,17 +53,18 @@ namespace compiler::lir {
 	}
 
 	LIRLocal LIRLocal::refLocal(query::Context& ctx, const tsh::ValueType<> pointee_type) {
-		const auto ref_type   = pointee_type.toRef();
+		// The right of the reference does not change its layout so it doesn't make a difference.
+		const auto ref_type   = pointee_type.toRef(tsh::ViewAccess::ReadWrite);
 		auto&      ref_layout = ctx.query<tsl::QueryValueTypeLayout>(ref_type)->valueOrPanicMsg(
-            "layout query failed at LIR stage"
-        );
+			"layout query failed at LIR stage"
+		);
 
 		return LIRLocal{ CRef<tsl::TypeLayout>(&ref_layout) };
 	}
 
 	LIRGlobal LIRGlobal::fromMIR(query::Context& ctx, mir::MIRGlobal mir_global) {
 		auto type_layout
-			= CRef<tsl::TypeLayout>(&ctx.query<tsl::QueryValueTypeLayout>(mir_global.type)
+		    = CRef<tsl::TypeLayout>(&ctx.query<tsl::QueryValueTypeLayout>(mir_global.type)
 		                                 ->valueOrPanicMsg("layout query failed at LIR stage"));
 
 		auto mangled_name  = helios::mangler::getSimpleMangledName(ctx, mir_global.helios_id);
@@ -72,7 +73,7 @@ namespace compiler::lir {
 		                       : LIRGlobalType::Variable;
 
 		const bool link_once
-			= helios::emissionPolicy(mir_global.helios_id) == helios::EmissionPolicy::Replicated;
+		    = helios::emissionPolicy(mir_global.helios_id) == helios::EmissionPolicy::Replicated;
 
 		return LIRGlobal{
 			type_layout,
@@ -90,16 +91,16 @@ namespace compiler::lir {
 		  base(base),
 		  layout([&]() -> CRef<tsl::TypeLayout> {
 			  // Calculate the end layout of LIRPlace. Start with the root layout and go through the
-		      // projections.
+			  // projections.
 			  CRef<tsl::TypeLayout> current_layout = getBaseLayout();
 
 			  for (const auto& proj: projection_chain) {
 				  variant_match(proj.storage) {
 					  variant_case(FieldProjection, field) {
 						  const auto& class_layout
-							  = std::get<tsl::ClassTypeLayout>(current_layout->getVariant());
+					          = std::get<tsl::ClassTypeLayout>(current_layout->getVariant());
 						  const auto layout_idx
-							  = class_layout.getLayoutIndexOfFieldSymbol(field.field_id).value();
+					          = class_layout.getLayoutIndexOfFieldSymbol(field.field_id).value();
 						  current_layout = class_layout.getFieldLayoutOfLayoutIndex(layout_idx);
 					  }
 					  variant_case(IndexProjection, index) {
@@ -120,7 +121,7 @@ namespace compiler::lir {
 					  }
 					  variant_case_novalue(DerefProjection) {
 						  const auto& pointer_layout
-							  = std::get<tsl::PointerTypeLayout>(current_layout->getVariant());
+					          = std::get<tsl::PointerTypeLayout>(current_layout->getVariant());
 						  current_layout = pointer_layout.getPointee(ctx);
 					  }
 				  }
@@ -301,16 +302,16 @@ namespace compiler::lir {
 				variant_case_novalue(NoInstrParameters) { /* nothing */ }
 				variant_case(CastParameters, params) {
 					output << "{ from:" << params.source_type.toString()
-						   << ", to:" << params.target_type.toString() << " }";
+					       << ", to:" << params.target_type.toString() << " }";
 				}
 				variant_case(VariantParameters, params) {
 					output << "{ alt:" << params.alternative_index << " ("
-						   << params.alternative_type.toString() << ") }";
+					       << params.alternative_type.toString() << ") }";
 				}
 				variant_case(IndirectCallParameters, params) {
 					output << "{ params:" << params.parameter_layouts->size()
-						   << ", ret:" << params.return_type_layout->getSourceType().toString()
-						   << " }";
+					       << ", ret:" << params.return_type_layout->getSourceType().toString()
+					       << " }";
 				}
 			}
 			output << " ";
@@ -322,7 +323,7 @@ namespace compiler::lir {
 			output << " [";
 			for (const auto& flag: flags) {
 				std::string flag_str
-					= (flag.flag == ScopeFlag::Flag::ScopeStart) ? "ScopeStart" : "ScopeEnd";
+				    = (flag.flag == ScopeFlag::Flag::ScopeStart) ? "ScopeStart" : "ScopeEnd";
 				output << flag_str << "(";
 				printLocal(flag.local, output);
 				output << "), ";
@@ -367,9 +368,9 @@ namespace compiler::lir {
 			useFunctionIDs(function);
 
 			output << "[LIR] Function \"" << function.mangled_name.strView() << "\""
-				   << (function.link_once ? " (link once)" : "")
-				   << (function.ignore_on_dvm ? " (ignore on dvm)" : "")
-				   << (function.ignore_on_llvm ? " (ignore on llvm)" : "") << "\n";
+			       << (function.link_once ? " (link once)" : "")
+			       << (function.ignore_on_dvm ? " (ignore on dvm)" : "")
+			       << (function.ignore_on_llvm ? " (ignore on llvm)" : "") << "\n";
 
 			for (const auto& local: function.local_list) {
 				printLocalDesc(&local);
@@ -483,7 +484,7 @@ namespace compiler::lir {
 		std::vector<CRef<Function>>     result_functions;
 		for (auto lir_func: lir_functions) {
 			const bool needed_on_dvm
-				= not lir_func->ignore_on_dvm and seen_on_dvm.insert(lir_func->mangled_name).second;
+			    = not lir_func->ignore_on_dvm and seen_on_dvm.insert(lir_func->mangled_name).second;
 			const bool needed_on_llvm = not lir_func->ignore_on_llvm
 			                        and seen_on_llvm.insert(lir_func->mangled_name).second;
 
@@ -546,8 +547,9 @@ namespace compiler::lir {
 		LIRPrinter{ output, {}, function }.printValue(*this, output);
 	}
 
-	void Instruction::debugPrint(std::ostream& output, base::Optional<CRef<Function>> function)
-		const {
+	void Instruction::debugPrint(
+		std::ostream& output, base::Optional<CRef<Function>> function
+	) const {
 		LIRPrinter{ output, {}, function }.printInstruction(*this);
 	}
 }

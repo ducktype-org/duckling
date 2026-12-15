@@ -20,7 +20,7 @@ use crate::util::filesystem::resolve;
 use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-/// Is [`PackageLoader`] allowed to return a global package, if it doesn't find any package.
+/// Is [`PackageLoader`] allowed to return the global package, if it doesn't find any package.
 pub enum AllowGlobalPackage {
     No,
     Yes,
@@ -36,6 +36,7 @@ impl From<bool> for AllowGlobalPackage {
 }
 
 impl AllowGlobalPackage {
+    /// Returns true if this [`AllowGlobalPackage`] is [`AllowGlobalPackage::Yes`].
     pub fn allows(self) -> bool {
         matches!(self, AllowGlobalPackage::Yes)
     }
@@ -144,7 +145,6 @@ impl PackageLoader {
     }
 
     /// Loads the appropriate venv of the script.
-    #[track_caller]
     pub fn load_script<'duck>(
         ctx: &'duck DuckContext,
         script_path: &Path,
@@ -162,8 +162,8 @@ impl PackageLoader {
                 errors,
             ))
         };
-        let global_package = PackageLoader::global_package(ctx)
-            .context_internal("failed to load the global package")?;
+        let global_package =
+            PackageLoader::global_package(ctx).context("failed to load the global package")?;
         let has_frontmatter = Script::has_frontmatter(script_path)?;
         // If this is `Ok(_)` then the script lies inside a package.
         let possible_package =
@@ -218,7 +218,7 @@ metadata:
         let err =
             PackageLoader::find_from_directory(tmp_file.path(), &ctx, false.into()).unwrap_err();
         assert_eq!(
-            format!("{err}"),
+            err.display().to_string(),
             format!(
                 "no manifest has been found from the `{}` to the `{}`",
                 normalize(tmp_file.path()).display(),
@@ -234,7 +234,7 @@ metadata:
         let ctx = duck_context_for_tests();
         let err = PackageLoader::find_from_directory(&file, &ctx, false.into()).unwrap_err();
         assert_eq!(
-            format!("{err}"),
+            err.display().to_string(),
             format!(
                 "the path `{}` is not a directory",
                 normalize(file).display()
@@ -288,7 +288,7 @@ metadata:
         );
     }
 
-    #[test] // cSpell:disable-next-line
+    #[test]
     fn finds_at_exact_directory_notadir() {
         let tmp_file = tempdir().unwrap();
         let file = tmp_file.path().join("xd");
@@ -296,7 +296,7 @@ metadata:
         let ctx = duck_context_for_tests();
         let err = PackageLoader::find_at_exact_directory(&file, &ctx).unwrap_err();
         assert_eq!(
-            format!("{err}"),
+            err.display().to_string(),
             format!("the path `{}` is not a directory", file.display())
         );
 
@@ -305,7 +305,7 @@ metadata:
 
         let err = PackageLoader::find_at_exact_directory(&file, &ctx).unwrap_err();
         assert_eq!(
-            format!("{err}"),
+            err.display().to_string(),
             format!("the path `{}` is not a directory", file.display())
         );
     }

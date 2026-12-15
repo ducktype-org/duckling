@@ -44,7 +44,7 @@ private:
 			std::map<pst::ElementKind, u64> element_types_count;
 
 			auto for_all_result
-				= compiler::helios::pstForAll(ctx, root_element, [&](const auto& element) {
+			    = compiler::helios::pstForAll(ctx, root_element, [&](const auto& element) {
 					  element_types_count[element->getElementKind()]++;
 				  });
 
@@ -110,7 +110,7 @@ private:
 
 			for (size_t i = 0; i < n_body_stmts.size(); i++) {
 				auto stmt        = n_body_stmts.at(i);
-				auto stmt_symbol = ctx.query<compiler::helios::QuerySymbolOfSTMT>(stmt);
+				auto stmt_symbol = ctx.query<compiler::helios::QuerySymbolFromPST>(stmt);
 				ASSERT_EQUAL(
 					compiler::helios::name(stmt_symbol.valueOrPanic()),
 					base::StrID(expected_stmt_names.at(i))

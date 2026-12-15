@@ -52,7 +52,7 @@ namespace vm::jit::cnp {
 
 		JitFuncMemory(): addr{ nullptr }, size{ 0 } {}
 
-		static void swap(JitFuncMemory& a, JitFuncMemory& b) {
+		static void swap(JitFuncMemory& a, JitFuncMemory& b) noexcept {
 			std::swap(a.addr, b.addr);
 			std::swap(a.size, b.size);
 		}

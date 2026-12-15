@@ -21,12 +21,13 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #define ESC "\x1b"
 
 namespace {
 	inline constexpr std::string_view CURSOR_LEFT_SEQ
-		= ESC "[D";  // \x1b is start of ANSI escape sequence - needed to control terminal.
+	    = ESC "[D";  // \x1b is start of ANSI escape sequence - needed to control terminal.
 	inline constexpr std::string_view CURSOR_RIGHT_SEQ     = ESC "[C";
 	inline constexpr std::string_view CURSOR_UP_SEQ        = ESC "[A";
 	inline constexpr char             BACKSPACE_CHAR       = 0x7f;  // DEL
@@ -85,7 +86,7 @@ namespace compiler::repl {
 		return concatLines(
 			lines,
 			(for_history) ? compiler::repl::ReplConfig::HISTORY_MULTILINE_CONTINUATION
-						  : compiler::repl::ReplConfig::CONTINUATION
+			              : compiler::repl::ReplConfig::CONTINUATION
 		);
 	}
 
@@ -173,7 +174,7 @@ namespace compiler::repl {
 		}
 
 		std::cout << "\n=== REPL History (" << m_history.size()
-				  << (m_history.size() == 1 ? " statement" : " statements") << ") ===\n";
+		          << (m_history.size() == 1 ? " statement" : " statements") << ") ===\n";
 		for (usize i = 0; i < m_history.size(); ++i)
 			std::cout << "[" << (i + 1) << "] " << m_history[i].print(true) << '\n';
 		std::cout << '\n';
@@ -197,7 +198,7 @@ namespace compiler::repl {
 		state.prev_state_row = state.row;
 		state.prev_state_col = state.col;
 
-		m_history.push_back(state);
+		m_history.push_back(std::move(state));
 		m_hist_idx = m_history.size();
 	}
 
@@ -393,7 +394,7 @@ namespace compiler::repl {
 		if (m_editor_state.row > 0) {
 			m_editor_state.row--;
 			m_editor_state.col
-				= std::min(m_editor_state.col, m_editor_state.lines[m_editor_state.row].size());
+			    = std::min(m_editor_state.col, m_editor_state.lines[m_editor_state.row].size());
 		}
 	}
 
@@ -401,7 +402,7 @@ namespace compiler::repl {
 		if (m_editor_state.row < m_editor_state.lines.size() - 1) {
 			m_editor_state.row++;
 			m_editor_state.col
-				= std::min(m_editor_state.col, m_editor_state.lines[m_editor_state.row].size());
+			    = std::min(m_editor_state.col, m_editor_state.lines[m_editor_state.row].size());
 		}
 	}
 

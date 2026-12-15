@@ -16,6 +16,8 @@ Current workflow files:
 * `add-run-all-workflows-label.yml` -- puts the `Run All Workflows` label on an approved PR, which
   is what re-triggers `tests.yml` with the full matrix
 * `copilot-setup-steps.yml` -- the environment GitHub Copilot's agent gets
+* `duckling_ls_publish.yml` -- packages the DucklingLS VS Code extension and, when asked, publishes it to
+  the Visual Studio Marketplace (see also `dev/src/DucklingLS/testing-and-packaging.md`)
 
 Two helpers live here as well, next to the workflows that call them: `setup-build-matrix.py` and
 `prune-caches.py`.
@@ -77,6 +79,28 @@ Each job is containerized, and sharing data between jobs in not trivial, which i
 ### Runs-on
 
 `runs-on` property defines image of OS the job will run on.
+
+#### Self-hosted runner labels
+
+Self-hosted runners are in the `SelfHostedRunners` group (configured in
+[ducktype-org/gh-runner-config](https://github.com/ducktype-org/gh-runner-config)) and carry
+one of these labels:
+
+* `big` -- Linux, 6-8 CPUs: the `tests.yml` build matrix.
+* `small` -- Linux, 2 CPUs: the linting and rust jobs, chosen through `determine-runners.yml`,
+  which falls back to a GitHub-hosted `ubuntu-26.04` when no `small` runner is idle.
+* `macOS` -- the mac minis.
+* `quacker-bot` -- the Quacker agent.
+
+A self-hosted label must never be named like a GitHub-hosted image (`ubuntu-26.04`,
+`ubuntu-latest`, ...). Such a label says nothing true about the runner (the runner image is
+not that Ubuntu release), and a plain `runs-on: ubuntu-26.04` job could be picked up by a
+self-hosted runner instead of a GitHub-hosted one.
+
+Jobs with a plain `runs-on: ubuntu-26.04` / `ubuntu-latest` run on GitHub-hosted runners on
+purpose: they are short (`workflows-lint`, `prune-caches`, `code-statistics`, `publish`), must
+not depend on our runners (`workflows-lint`), hold deploy secrets (`docs`), or build a package
+for users that must run on Ubuntu 26.04's glibc (the Linux weekly dev build).
 
 #### The build matrix
 

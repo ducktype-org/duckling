@@ -4,10 +4,13 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <base/str/str_utils.hpp>
+
 #include <clah/clah.hpp>
 #include <tester/tester.hpp>
 
 #include <array>
+#include <string_view>
 
 class ClahTester: public tester::TestSuite {
 #undef TESTER_CLASS
@@ -18,6 +21,7 @@ public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(simpleTest);
 		TESTER_ADD_TEST(positionalTest);
+		TESTER_ADD_TEST(emptyArgumentsTest);
 		TESTER_ADD_TEST(namedTest);
 		TESTER_ADD_TEST(flagTest);
 		TESTER_ADD_TEST(multipleFlagsTest);
@@ -34,10 +38,12 @@ public:
 		TESTER_ADD_TEST(globalOptionsTest);
 		TESTER_ADD_TEST(preHandlerAndHandlerExecutionOrder);
 		TESTER_ADD_TEST(requiredParameterValidation);
+		TESTER_ADD_TEST(nestedCommandValidationTest);
 		TESTER_ADD_TEST(executeReturnValueTest);
 		TESTER_ADD_TEST(executeArgsReturnValueTest);
 		TESTER_ADD_TEST(coexistingSubcommandsAndPositionals);
 		TESTER_ADD_TEST(duplicateSubcommand);
+		TESTER_ADD_TEST(parameterAliasValidationTest);
 		TESTER_ADD_TEST(conditionalParameterTest);
 		TESTER_ADD_TEST(mixedGlobalAndLocalParameters);
 		TESTER_ADD_TEST(argumentParsingTest);
@@ -68,30 +74,70 @@ private:
 	void positionalTest() {
 		auto par = clah::Clah("prog")
 		               .addPositional(clah::StringParser::make())
-		               .addPositional(clah::IntParser::make());
+		               .addPositional(clah::IntParser::make())
+		               .addPositional(clah::RangeParser::make())
+		               .setDefaultValueParser(clah::RangeParser::make());
 
-		std::array argv{ "prog", "test", "2" };
+		std::array argv{ "prog", "test", "2", "-2..3", "-5..-1" };
 		auto       res = par.parse(argv.size(), argv.begin());
 
 		ASSERT_EQUAL("prog", res.getFilePath());  // now, prog is invoked without "./"
 		ASSERT_EQUAL(0, res.getNamedParameterCount());
 		ASSERT_EQUAL(0, res.getFlagCount());
-		ASSERT_EQUAL(2, res.getPositionalParameterCount());
-		ASSERT_EQUAL(0, res.getExtraParameterCount());
+		ASSERT_EQUAL(3, res.getPositionalParameterCount());
+		ASSERT_EQUAL(1, res.getExtraParameterCount());
 
 		ASSERT_EQUAL("test", res.getPositional<std::string>(0));
 		ASSERT_EQUAL(2, res.getPositional<i64>(1));
+
+		const auto range = res.getPositional<clah::RangeParser::Range>(2);
+		ASSERT_EQUAL(-2, range.begin);
+		ASSERT_EQUAL(3, range.end);
+
+		const auto extra_range = res.getExtra<clah::RangeParser::Range>(0).value();
+		ASSERT_EQUAL(-5, extra_range.begin);
+		ASSERT_EQUAL(-1, extra_range.end);
+
+		argv.back() = "-2..x";
+		assertThrows<clah::exceptions::InvalidParameterName>(
+			[&]() { par.parse(argv.size(), argv.begin()); },
+			"A malformed range should be rejected as an unknown option."
+		);
+	}
+
+	void emptyArgumentsTest() {
+		auto clah = clah::Clah("prog").add(
+			clah::ParamBuilder::ofValue(clah::StringParser::make())
+				.addLongName("value")
+				.addShortDesc("A string value.")
+				.build()
+		);
+		const std::string        args  = R"("" "" --value "" tail "" "")";
+		const auto               words = base::strSplit(args);
+		std::vector<const char*> argv{ "./prog" };
+		for (const auto& word: words) argv.push_back(word == "\"\"" ? "" : word.c_str());
+
+		const std::array results{ clah.parse(argv.size(), argv.data()), clah.parseArgs(args) };
+		const std::array expected_extras{ "", "", "tail", "", "" };
+		for (const auto& result: results) {
+			ASSERT_EQUAL("", result.getValue<std::string>("value").value());
+			ASSERT_EQUAL(expected_extras.size(), result.getExtraParameterCount());
+			for (usize i = 0; i < expected_extras.size(); ++i)
+				ASSERT_EQUAL(expected_extras.at(i), result.getExtra<std::string>(i).value());
+		}
 	}
 
 	void namedTest() {
-		auto par = clah::Clah("prog")
-		               .setDefaultValueParser(clah::IntParser::make())
-		               .add(clah::ParamBuilder::ofValue(clah::IntParser::make())
-		                        .addShortName('n')
-		                        .addLongName("nnn")
-		                        .addShortDesc("Desc")
-		                        .required()
-		                        .build());
+		auto       par = clah::Clah("prog")
+		                     .setDefaultValueParser(clah::IntParser::make())
+		                     .add(
+								 clah::ParamBuilder::ofValue(clah::IntParser::make())
+									 .addShortName('n')
+									 .addLongName("nnn")
+									 .addShortDesc("Desc")
+									 .required()
+									 .build()
+							 );
 		std::array argv{ "./prog", "-1", "-n", "-20" };
 		auto       res = par.parse(argv.size(), argv.begin());
 
@@ -110,13 +156,15 @@ private:
 	}
 
 	void flagTest() {
-		auto par = clah::Clah("prog")
-		               .setDefaultValueParser(clah::IntParser::make())
-		               .add(clah::ParamBuilder::ofFlag()
-		                        .addShortName('f')
-		                        .addLongName("flag")
-		                        .addShortDesc("Desc")
-		                        .build());
+		auto       par = clah::Clah("prog")
+		                     .setDefaultValueParser(clah::IntParser::make())
+		                     .add(
+								 clah::ParamBuilder::ofFlag()
+									 .addShortName('f')
+									 .addLongName("flag")
+									 .addShortDesc("Desc")
+									 .build()
+							 );
 		std::array argv{ "./prog" };
 		auto       res = par.parse(argv.size(), argv.begin());
 
@@ -140,14 +188,16 @@ private:
 
 	void multipleFlagsTest() {
 		auto par
-			= clah::Clah("prog")
+		    = clah::Clah("prog")
 		          .setDefaultValueParser(clah::IntParser::make())
 		          .add(clah::ParamBuilder::ofFlag().addShortName('a').addShortDesc("Desc").build())
 		          .add(clah::ParamBuilder::ofFlag().addShortName('b').addShortDesc("Desc").build())
-		          .add(clah::ParamBuilder::ofValue(clah::IntParser::make())
-		                   .addShortName('c')
-		                   .addShortDesc("Desc")
-		                   .build());
+		          .add(
+					  clah::ParamBuilder::ofValue(clah::IntParser::make())
+						  .addShortName('c')
+						  .addShortDesc("Desc")
+						  .build()
+				  );
 
 		std::array argv{ "./prog", "-abc", "-123" };
 		auto       res = par.parse(argv.size(), argv.begin());
@@ -183,11 +233,13 @@ private:
 		ASSERT_EQUAL(1, res.getPositionalParameterCount());
 		ASSERT_EQUAL(-123, res.getPositional<i64>(0));
 
-		std::array argv2{ "./prog", "-123", "1231", "test" };
-		assertThrows<clah::exceptions::NoDefaultValueParser>(
-			[&]() { clah.parse(argv2.size(), argv2.begin()); },
-			"Should throw NoDefaultValueParser exception."
-		);
+		try {
+			clah.parseArgs(R"(-123 "" tail)");
+		} catch (const clah::exceptions::NoDefaultValueParser& e) {
+			ASSERT_TRUE(std::string_view(e.what()).ends_with(R"(Extra values: "..."" tail")"));
+			return;
+		}
+		fail("Should throw NoDefaultValueParser for a quoted extra argument.");
 	}
 
 	void escapingTest() {
@@ -196,14 +248,16 @@ private:
 /// - const char* can't be automatically concatenated by the compiler with the string literal
 #define STR_ARG "a \" b"
 
-		auto clah = clah::Clah("prog").add(clah::ParamBuilder::ofValue(clah::StringParser::make())
-		                                       .addShortName('f')
-		                                       .addLongName("file")
-		                                       .addShortDesc("test")
-		                                       .build());
+		auto clah = clah::Clah("prog").add(
+			clah::ParamBuilder::ofValue(clah::StringParser::make())
+				.addShortName('f')
+				.addLongName("file")
+				.addShortDesc("test")
+				.build()
+		);
 		// The const char* has to stay because the clah.parse requires this signature.
 		auto correctly_parses_argument
-			= [&](const std::vector<const char*>& argv, const std::string& expected) {
+		    = [&](const std::vector<const char*>& argv, const std::string& expected) {
 				  auto res = clah.parse(argv.size(), argv.data());
 				  ASSERT_EQUAL(expected, *res.getValue<std::string>('f'));
 			  };
@@ -220,10 +274,12 @@ private:
 
 	void helpMessageLongEntryWrappingTest() {
 		auto clah = clah::Clah("prog")
-		                .add(clah::ParamBuilder::ofFlag()
-		                         .addLongName("option-name-that-exceeds-padding")
-		                         .addShortDesc("Option description.")
-		                         .build())
+		                .add(
+							clah::ParamBuilder::ofFlag()
+								.addLongName("option-name-that-exceeds-padding")
+								.addShortDesc("Option description.")
+								.build()
+						)
 		                .addSubcommand(
 							clah::Clah("command-name-that-exceeds-padding", "Command description.")
 						)
@@ -238,23 +294,23 @@ private:
 			help_message.find(
 				"  --option-name-that-exceeds-padding\n" + indentation + "Option description."
 			)
-			!= std::string::npos
+		    != std::string::npos
 		);
 		ASSERT_TRUE(
 			help_message.find(
 				" command-name-that-exceeds-padding\n" + indentation + "Command description."
 			)
-			!= std::string::npos
+		    != std::string::npos
 		);
 		ASSERT_TRUE(
 			help_message.find(" short                     Short command description.")
-			!= std::string::npos
+		    != std::string::npos
 		);
 	}
 
 	void positionalHelpDocumentationTest() {
 		auto clah
-			= clah::Clah("prog")
+		    = clah::Clah("prog")
 		          .addPositional(
 					  clah::CategoryParser::make("option", std::vector<std::string>{ "set", "del" }),
 					  "Breakpoint operation. Possible values are: set, del."
@@ -272,29 +328,29 @@ private:
 		ASSERT_TRUE(
 			help_message.find(
 				"Command arguments:\n- <option>" + std::string(17, ' ')
-				+ "Breakpoint operation. Possible values are: set, del."
+		        + "Breakpoint operation. Possible values are: set, del."
 			)
-			!= std::string::npos
+		    != std::string::npos
 		);
 		ASSERT_TRUE(
 			help_message.find("- <line>" + std::string(19, ' ') + "Source line number.")
-			!= std::string::npos
+		    != std::string::npos
 		);
 		ASSERT_TRUE(
 			help_message.find(
 				"- <argument-name-that-exceeds-padding>\n" + std::string(27, ' ')
-				+ "Long argument description."
+		        + "Long argument description."
 			)
-			!= std::string::npos
+		    != std::string::npos
 		);
 
 		auto undocumented
-			= clah::Clah("undocumented").addPositional(clah::StringParser::make("value"));
+		    = clah::Clah("undocumented").addPositional(clah::StringParser::make("value"));
 		std::array undocumented_argv{ "./undocumented", "value" };
 		auto       undocumented_result
-			= undocumented.parse(undocumented_argv.size(), undocumented_argv.data());
+		    = undocumented.parse(undocumented_argv.size(), undocumented_argv.data());
 		auto undocumented_help
-			= clah::HelpMessageGenerator::generate(undocumented, undocumented_result);
+		    = clah::HelpMessageGenerator::generate(undocumented, undocumented_result);
 
 		ASSERT_TRUE(undocumented_help.find("Command arguments:") == std::string::npos);
 	}
@@ -321,9 +377,11 @@ private:
 	void subcommandNestedTest() {
 		auto clah = clah::Clah("git").addSubcommand(
 			clah::Clah("remote", "Manage remotes")
-				.addSubcommand(clah::Clah("add", "Add a remote")
-		                           .addPositional(clah::StringParser::make("name"))
-		                           .addPositional(clah::StringParser::make("url")))
+				.addSubcommand(
+					clah::Clah("add", "Add a remote")
+						.addPositional(clah::StringParser::make("name"))
+						.addPositional(clah::StringParser::make("url"))
+				)
 		);
 
 		std::array argv{ "./git", "remote", "add", "origin", "http://git.com" };
@@ -344,10 +402,12 @@ private:
 	void invalidCommandNameTest() {
 		auto clah = clah::Clah("prog").addSubcommand(
 			clah::Clah("compile_package", "Compile a package")
-				.add(clah::ParamBuilder::ofValue(clah::StringParser::make())
-		                 .addShortName('n')
-		                 .addShortDesc("Package name")
-		                 .build())
+				.add(
+					clah::ParamBuilder::ofValue(clah::StringParser::make())
+						.addShortName('n')
+						.addShortDesc("Package name")
+						.build()
+				)
 		);
 
 		std::array argv{ "./prog", "comple_package", "-n", "main" };
@@ -355,15 +415,34 @@ private:
 			[&]() { clah.parse(argv.size(), argv.data()); },
 			"Clah did not reject an invalid command name."
 		);
+
+		auto check_help = [&](const std::vector<const char*>& args, const char* command) {
+			try {
+				clah.parse(args.size(), args.data());
+			} catch (const clah::exceptions::HelpException& e) {
+				const auto& result = e.parsing_result;
+				ASSERT_EQUAL(command, result.getMatchedCommand().value()->getName());
+				return;
+			}
+			fail("Clah should stop parsing after the help option.");
+		};
+
+		check_help({ "./prog", "--help", "comple_package" }, "prog");
+		check_help({ "./prog", "compile_package", "--help", "--unknown" }, "compile_package");
+		check_help({ "./prog", "compile_package", "-hx" }, "compile_package");
+		ASSERT_EQUAL(0, clah.execute("compile_package --help --unknown"));
 	}
 
 	void globalOptionsTest() {
 		auto clah
-			= clah::Clah("prog")
-		          .add(clah::ParamBuilder::ofFlag().addLongName("verbose").addShortDesc("desc").build(
-				  ))
-		          .addSubcommand(clah::Clah("upload", "Upload a file")
-		                             .addPositional(clah::StringParser::make("file")));
+		    = clah::Clah("prog")
+		          .add(
+					  clah::ParamBuilder::ofFlag().addLongName("verbose").addShortDesc("desc").build()
+				  )
+		          .addSubcommand(
+					  clah::Clah("upload", "Upload a file")
+						  .addPositional(clah::StringParser::make("file"))
+				  );
 
 		std::array argv{ "./prog", "--verbose", "upload", "data.zip" };
 		auto       res = clah.parse(argv.size(), argv.data());
@@ -376,15 +455,17 @@ private:
 	void preHandlerAndHandlerExecutionOrder() {
 		std::vector<std::string> call_order;
 		auto                     clah = clah::Clah("prog")
-		                .setPreHandler([&](const clah::ParsingResult&) -> int {
+		                                    .setPreHandler([&](const clah::ParsingResult&) -> int {
 							call_order.emplace_back("pre_handler");
 							return 421;
-						})
-		                .addSubcommand(clah::Clah("cmd", "A command")
-		                                   .setHandler([&](const clah::ParsingResult&) -> int {
-											   call_order.emplace_back("handler");
-											   return 123;
-										   }));
+											})
+		                                    .addSubcommand(
+												clah::Clah("cmd", "A command")
+													.setHandler([&](const clah::ParsingResult&) -> int {
+									call_order.emplace_back("handler");
+									return 123;
+													})
+											);
 
 		std::array argv{ "./prog", "cmd" };
 		int        exit_code = clah.execute(argv.size(), argv.data());
@@ -398,11 +479,13 @@ private:
 	void requiredParameterValidation() {
 		auto clah = clah::Clah("prog").addSubcommand(
 			clah::Clah("login", "Log in")
-				.add(clah::ParamBuilder::ofValue(clah::StringParser::make())
-		                 .addLongName("user")
-		                 .addShortDesc("desc")
-		                 .required()
-		                 .build())
+				.add(
+					clah::ParamBuilder::ofValue(clah::StringParser::make())
+						.addLongName("user")
+						.addShortDesc("desc")
+						.required()
+						.build()
+				)
 		);
 
 		// Missing --user param.
@@ -421,6 +504,52 @@ private:
 		ASSERT_EQUAL("login", path[1]->getName());
 		ASSERT_EQUAL("login", res.getMatchedCommand().value()->getName());
 		ASSERT_EQUAL("admin", res.getValue<std::string>("user").value());
+	}
+
+	void nestedCommandValidationTest() {
+		auto clah = clah::Clah("prog").addSubcommand(
+			clah::Clah("remote")
+				.add(
+					clah::ParamBuilder::ofValue(clah::StringParser::make())
+						.addLongName("context")
+						.addShortDesc("Select a context.")
+						.required()
+						.build()
+				)
+				.addCustomVerification(
+					[](const clah::ParsingResult& result) -> clah::VerificationResult {
+						if (result.getValue<std::string>("context").value() != "demo")
+							return std::unexpected("Unknown context.");
+						return clah::VerificationPassed{};
+					}
+				)
+				.addSubcommand(
+					clah::Clah("add").add(
+						clah::ParamBuilder::ofValue(clah::StringParser::make())
+							.addLongName("target")
+							.addShortDesc("Select a target.")
+							.required()
+							.build()
+					)
+				)
+		);
+
+		try {
+			clah.parseArgs("remote add");
+			fail("Clah should report the missing leaf parameter first.");
+		} catch (const clah::exceptions::MissingRequiredParameter& e) {
+			ASSERT_EQUAL(R"(Missing parameter: "target")", std::string_view(e.what()));
+		}
+
+		assertThrows<clah::exceptions::MissingRequiredParameter>(
+			[&]() { clah.parseArgs("remote add --target origin"); },
+			"Clah should require --context on the intermediate command."
+		);
+		assertThrows<clah::exceptions::CustomVerificationFailed>(
+			[&]() { clah.parseArgs("remote --context invalid add --target origin"); },
+			"Clah should run the intermediate command's custom verification."
+		);
+		clah.parseArgs("remote --context demo add --target origin");
 	}
 
 	void coexistingSubcommandsAndPositionals() {
@@ -451,7 +580,7 @@ private:
 		assertThrows<clah::exceptions::DuplicateSubcommand>(
 			[&]() {
 				auto clah
-					= clah::Clah("prog")
+			        = clah::Clah("prog")
 			              .addSubcommand(
 							  clah::Clah("test", "desc").addPositional(clah::IntParser::make())
 						  )
@@ -460,6 +589,59 @@ private:
 						  );
 			},
 			"Clah did not find a coexisting subcommand and positional argument."
+		);
+	}
+
+	void parameterAliasValidationTest() {
+		auto flag = [](char short_name, base::RawView long_name) {
+			return clah::ParamBuilder::ofFlag()
+			    .addShortName(short_name)
+			    .addLongName(long_name)
+			    .addShortDesc("")
+			    .build();
+		};
+		auto clah = clah::Clah("prog").add(flag('n', "namespace"));
+		assertThrows<clah::exceptions::ClahException>(
+			[&]() { clah.add(flag('n', "name")); },
+			"Clah should reject a short alias shared by two options on the same command."
+		);
+		try {
+			clah.add(flag('h', "host"));
+			fail("Clah should reject reuse of -h.");
+		} catch (const clah::exceptions::ClahException& e) {
+			ASSERT_TRUE(std::string_view(e.what()).contains("conflicts with '--help'"));
+		}
+		assertThrows<clah::exceptions::ClahException>(
+			[&]() { clah.add(flag('x', "help")); }, "Clah should reject reuse of --help."
+		);
+
+		assertThrows<clah::exceptions::ClahException>(
+			[&]() {
+				clah.addSubcommand(
+					clah::Clah("remote").addSubcommand(clah::Clah("add").add(flag('n', "name")))
+				);
+			},
+			"Clah should reject a short alias shared by an ancestor and a descendant."
+		);
+
+		assertThrows<clah::exceptions::ClahException>(
+			[&]() { clah.addSubcommand(clah::Clah("sub").add(flag('m', "namespace"))); },
+			"Clah should reject a long alias shared by an ancestor and a descendant."
+		);
+
+		clah.addSubcommand(
+			clah::Clah("list")
+				.add(flag('a', "app"))
+				.addSubcommand(clah::Clah("nested").add(flag('z', "zed")))
+		);
+		clah.addSubcommand(clah::Clah("show").add(flag('a', "app")));
+		assertThrows<clah::exceptions::ClahException>(
+			[&]() { clah.add(flag('b', "app")); },
+			"Clah should reject a long alias already used by a subcommand."
+		);
+		assertThrows<clah::exceptions::ClahException>(
+			[&]() { clah.add(flag('y', "zed")); },
+			"Clah should reject a long alias already used by a grandchild."
 		);
 	}
 
@@ -483,16 +665,18 @@ private:
 
 	void conditionalParameterTest() {
 		auto clah
-			= clah::Clah("prog")
+		    = clah::Clah("prog")
 		          .add(clah::ParamBuilder::ofFlag().addShortName('a').addShortDesc("desc").build())
-		          .add(clah::ParamBuilder::ofFlag()
-		                   .addShortName('b')
-		                   .addShortDesc("desc")
-		                   .conditional(
-							   [](const clah::ParsingResult& res) { return res.isFlag('a'); },
-							   "Flag -b requires flag -a"
-						   )
-		                   .build());
+		          .add(
+					  clah::ParamBuilder::ofFlag()
+						  .addShortName('b')
+						  .addShortDesc("desc")
+						  .conditional(
+							  [](const clah::ParsingResult& res) { return res.isFlag('a'); },
+							  "Flag -b requires flag -a"
+						  )
+						  .build()
+				  );
 		std::array argv1{ "./prog", "-b" };
 		assertThrows<clah::exceptions::MissingConditionalParameter>(
 			[&]() { clah.parse(argv1.size(), argv1.data()); },
@@ -511,17 +695,22 @@ private:
 	}
 
 	void mixedGlobalAndLocalParameters() {
-		auto clah
-			= clah::Clah("prog")
-		          .add(clah::ParamBuilder::ofValue(clah::StringParser::make())
-		                   .addLongName("global")
-		                   .addShortDesc("desc")
-		                   .build())
-		          .addSubcommand(clah::Clah("cmd", "desc")
-		                             .add(clah::ParamBuilder::ofValue(clah::StringParser::make())
-		                                      .addLongName("local")
-		                                      .addShortDesc("desc")
-		                                      .build()));
+		auto clah = clah::Clah("prog")
+		                .add(
+							clah::ParamBuilder::ofValue(clah::StringParser::make())
+								.addLongName("global")
+								.addShortDesc("desc")
+								.build()
+						)
+		                .addSubcommand(
+							clah::Clah("cmd", "desc")
+								.add(
+									clah::ParamBuilder::ofValue(clah::StringParser::make())
+										.addLongName("local")
+										.addShortDesc("desc")
+										.build()
+								)
+						);
 
 		std::array argv{ "./prog", "--global", "g_val", "cmd", "--local", "l_val" };
 		auto       res = clah.parse(argv.size(), argv.data());
@@ -539,16 +728,20 @@ private:
 
 	void argumentParsingTest() {
 		auto clah1 = clah::Clah()
-		                 .add(clah::ParamBuilder::ofFlag()
-		                          .addShortName('v')
-		                          .addLongName("verbose")
-		                          .addShortDesc("desc")
-		                          .build())
-		                 .add(clah::ParamBuilder::ofValue(clah::StringParser::make())
-		                          .addLongName("config")
-		                          .addShortDesc("desc")
-		                          .required()
-		                          .build());
+		                 .add(
+							 clah::ParamBuilder::ofFlag()
+								 .addShortName('v')
+								 .addLongName("verbose")
+								 .addShortDesc("desc")
+								 .build()
+						 )
+		                 .add(
+							 clah::ParamBuilder::ofValue(clah::StringParser::make())
+								 .addLongName("config")
+								 .addShortDesc("desc")
+								 .required()
+								 .build()
+						 );
 
 		std::string args1 = "-v --config ~/.config/nvim/init.lua";
 		auto        res1  = clah1.parseArgs(args1);
@@ -561,12 +754,13 @@ private:
 		ASSERT_EQUAL(0, res1.getExtraParameterCount());
 
 		auto clah2
-			= clah::Clah()
+		    = clah::Clah()
 		          .add(clah::ParamBuilder::ofFlag().addLongName("version").addShortDesc("").build())
 		          .addSubcommand(
 					  clah::Clah("remote", "Manage remotes")
-						  .add(clah::ParamBuilder::ofFlag().addShortName('v').addShortDesc("").build(
-						  ))
+						  .add(
+							  clah::ParamBuilder::ofFlag().addShortName('v').addShortDesc("").build()
+						  )
 						  .addPositional(clah::StringParser::make("name"))
 				  );
 
@@ -580,8 +774,9 @@ private:
 
 	void categoryParserTest() {
 		auto clah = clah::Clah("prog").add(
-			clah::ParamBuilder::ofValue(clah::CategoryParser::make(std::vector<std::string>{
-											"low", "medium", "high" }))
+			clah::ParamBuilder::ofValue(
+				clah::CategoryParser::make(std::vector<std::string>{ "low", "medium", "high" })
+			)
 				.addLongName("priority")
 				.addShortDesc("Priority level")
 				.required()
@@ -600,9 +795,11 @@ private:
 	}
 
 	void categoryListParserTest() {
-		auto clah = clah::Clah("prog").addPositional(clah::CategoryListParser::make(
-			clah::CategoryParser::make(std::vector<std::string>{ "cpu", "memory", "disk" })
-		));
+		auto clah = clah::Clah("prog").addPositional(
+			clah::CategoryListParser::make(
+				clah::CategoryParser::make(std::vector<std::string>{ "cpu", "memory", "disk" })
+			)
+		);
 
 		std::array argv_ok{ "./prog", "cpu, memory,disk" };
 		auto       res_ok = clah.parse(argv_ok.size(), argv_ok.data());
@@ -623,21 +820,25 @@ private:
 	clah::Clah makeAttachedValueClah() {
 		return clah::Clah("prog")
 		    .add(clah::ParamBuilder::ofFlag().addShortName('v').addShortDesc("Verbose").build())
-		    .add(clah::ParamBuilder::ofValue(clah::IntParser::make())
-		             .addShortName('O')
-		             .addShortDesc("Optimization level")
-		             .build())
-		    .add(clah::ParamBuilder::ofValue(clah::StringParser::make())
-		             .addShortName('o')
-		             .addShortDesc("Output")
-		             .build());
+		    .add(
+				clah::ParamBuilder::ofValue(clah::IntParser::make())
+					.addShortName('O')
+					.addShortDesc("Optimization level")
+					.build()
+			)
+		    .add(
+				clah::ParamBuilder::ofValue(clah::StringParser::make())
+					.addShortName('o')
+					.addShortDesc("Output")
+					.build()
+			);
 	}
 
 	void shortParameterAttachedValueTest() {
 		auto clah = makeAttachedValueClah();
 
 		auto parses_optimization_level
-			= [&](const std::vector<const char*>& argv, i64 expected, bool verbose) {
+		    = [&](const std::vector<const char*>& argv, i64 expected, bool verbose) {
 				  auto res = clah.parse(argv.size(), argv.data());
 				  ASSERT_EQUAL(expected, res.getValue<i64>('O').value());
 				  ASSERT_EQUAL(verbose, res.isFlag('v'));

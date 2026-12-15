@@ -11,6 +11,7 @@
 #include <base/collections/optional.hpp>
 #include <base/config/build_type.hpp>
 #include <base/misc/ignore.hpp>
+#include <base/misc/no_unique_address.hpp>
 #include <base/pointers/shared_box.hpp>
 
 #include <string_id/string_id.hpp>
@@ -57,7 +58,7 @@ namespace hashing {
 			base::Optional<base::CSharedBox<PathElement>>,
 			base::Ignore>;
 
-		[[no_unique_address]]
+		NO_UNIQUE_ADDRESS
 		LastElementType last_element;
 
 		// Default constructible so containers holding ComponentHash can be value-initialized
@@ -123,7 +124,8 @@ namespace hashing {
 				std::ranges::reverse(out);
 				return out;
 			} else {
-				throw std::logic_error("ComponentHash::elements() is not available in Release build"
+				throw std::logic_error(
+					"ComponentHash::elements() is not available in Release build"
 				);
 			}
 		}
@@ -142,7 +144,7 @@ namespace hashing {
 		void addElementToPath([[maybe_unused]] std::string_view name) {
 			if constexpr (base::IS_BUILD_TYPE_DEV) {
 				last_element
-					= base::makeSharedBox<PathElement>(std::string(name), std::move(last_element));
+				    = base::makeSharedBox<PathElement>(std::string(name), std::move(last_element));
 			} else {
 				throw std::logic_error(
 					"ComponentHash::addElementToPath() is not available in Release build"
