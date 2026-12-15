@@ -18,6 +18,7 @@
 #include <helios/tsh/types.hpp>
 #include <helios_private/errors/errors.hpp>
 #include <helios_private/hout_creation/expressions/errors.hpp>
+#include <helios_private/hout_creation/expressions/function_calls/errors.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
@@ -65,6 +66,7 @@ public:
 		TESTER_ADD_TEST(testErrorLoggingExpandStatements);
 		TESTER_ADD_TEST(testErrorLoggingCyclicErrors);
 		TESTER_ADD_TEST(testErrorLoggingTemplates);
+		TESTER_ADD_TEST(testTemplateArgumentDeductionErrors);
 		TESTER_ADD_TEST(testPointerCastErrors);
 		TESTER_ADD_TEST(testPtrOfErrors);
 		TESTER_ADD_TEST(testMoveOperandErrors);
@@ -2868,6 +2870,176 @@ private:
 		);
 	}
 
+	/// @brief Template arguments of a called function template that cannot be deduced, and
+	/// `refkind` applied to something other than a `typeoperator`.
+	void testTemplateArgumentDeductionErrors() {
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				fun make() -> i64 = 0;
+
+				fun main() -> i64 = make();
+			)",
+			{ "Cannot deduce the template parameter `T` of `make` from the arguments of the "
+			  "call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(A: type, B: type)
+				fun second(a: A) -> A = a;
+
+				fun main() -> i64 = second(1i64);
+			)",
+			{ "Cannot deduce the template parameter `B` of `second` from the arguments of the "
+			  "call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(n: i64)
+				fun times(x: i64) -> i64 = x * n;
+
+				fun main() -> i64 = times(2i64);
+			)",
+			{ "Cannot deduce the template parameter `n` of `times`, because it is not a type." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				fun f(x: if T != i32 then T else bool) -> i64 = 0;
+
+				fun main() -> i64 = f(1i32);
+			)",
+			{ "The type of the parameter `x` of `f` changes when the deduced template arguments "
+			  "are "
+			  "put in it, so they cannot be deduced from it." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				fun ident(x: T) -> T = x;
+
+				fun main() -> i64 = ident(undefined_thing);
+			)",
+			{ "Symbol 'undefined_thing' not found in lookup" },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(refkind: type)
+				fun f(x: refkind i64) -> i64 = 0;
+
+				fun main() -> i64 = f[i64](1);
+			)",
+			{ "`refkind` must be a `typeoperator`." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				fun f(refkind: i64) -> i64 = {
+					var x: refkind i64 = 0;
+					return x;
+				}
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "`refkind` must be a constant." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				fun f(x: refkind i64) -> i64 = 0;
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "Symbol 'refkind' not found in lookup" },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(refkind: typeoperator)
+				fun f(v: str | refkind i64) -> i64 = 0;
+
+				fun main() -> i64 = f("lit");
+			)",
+			{ "Cannot deduce the template parameter `refkind` of `f` from the arguments of the "
+			  "call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				class A { v: T; }
+
+				template(T: type)
+				class B { v: T; }
+
+				template(T: type)
+				fun f(x: A[T]) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var b: B[i64];
+					return f(b);
+				}
+			)",
+			{ "Cannot deduce the template parameter `T` of `f` from the arguments of the call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type, U: type)
+				fun f(x: T | U) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var a: i32 | i64 = 0i32;
+					return f(a);
+				}
+			)",
+			{ "The arguments of the call allow more than one value of the template parameter `T` "
+			  "of `f`." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T1: type, T2: type, T3: type, T4: type, T5: type)
+				fun f(x: T1 | T2 | T3 | T4 | T5) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var a: i8 | u8 | i16 | u16 | i32 = 0i32;
+					return f(a);
+				}
+			)",
+			{ "There are too many ways to match the arguments of the call with the parameters of "
+			  "`f` to deduce its template parameters." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type, refkind2: typeoperator)
+				fun f(x: refkind2 T) -> i64 = 0;
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "`T` is used as an operator here, but it is not an operator." },
+			1
+		);
+	}
+
 	/// @brief `move` only accepts values that own themselves, i.e. locals and temporaries.
 	void testMoveOperandErrors() {
 		const std::string_view msg = "`move` can only be applied to an owned local variable.";
@@ -3333,6 +3505,16 @@ private:
 		testDiagnosticMessage<DefaultArgumentUsesParameterError>(
 			ss, dia::StablePosition::fakePosition(), "a"
 		);
+
+		for (const auto reason:
+		     { templates::TemplateDeductionFailure::Reason::NonTypeParameter,
+		       templates::TemplateDeductionFailure::Reason::Undeduced,
+		       templates::TemplateDeductionFailure::Reason::Ambiguous,
+		       templates::TemplateDeductionFailure::Reason::Overflow,
+		       templates::TemplateDeductionFailure::Reason::ParameterTypeChanged })
+			testDiagnosticMessage<TemplateArgumentDeductionFailedError>(
+				ss, dia::StablePosition::fakePosition(), reason, "foo", "T"
+			);
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			using enum tsh::IntegralAbstractType::Signedness;
