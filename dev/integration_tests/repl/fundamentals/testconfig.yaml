@@ -27,6 +27,12 @@ Tests:
           String: "2 + 2\n3 + 3\n/reset 1\n"
         Output:
           String: "4\n6\n4\n"
+      # A template that fails to bake reports diagnostics, and the session keeps going.
+      template-bake-error:
+        Input:
+          File: "compile_errors/template_bake_error.rtf"
+        Output:
+          String: "4\n"
 
   simple_numeric:
     Cases:
