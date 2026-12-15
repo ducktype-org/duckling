@@ -39,17 +39,19 @@
 
 /**
  * @brief Several type definitions for quick reference,
- * like Impl=SomeAbstractType##Impl and Pimpl=Impl*.
+ * like Impl=SomeAbstractType##Impl and Pimpl=Impl*, and the KIND constant.
  * @param SomeAbstractType The class name from the AbstractType hierarchy.
  * @param BaseAbstractType The base class of SomeAbstractType. Since AbstractType itself does not
  * have a base class, this macro should not be used in the definition of AbstractType.
+ * @param TypeKind The Kind of the types described by SomeAbstractType.
  */
-#define SETUP_TYPE_WITH_BASE(SomeAbstractType, BaseAbstractType) \
-	SETUP_TYPE(SomeAbstractType)                                 \
-	using BImpl   = BaseAbstractType##Impl;                      \
-	using Base    = BaseAbstractType;                            \
-	using BPimpl  = Ref<BImpl>;                                  \
-	using CBPimpl = CRef<BImpl>;
+#define SETUP_TYPE_WITH_BASE(SomeAbstractType, BaseAbstractType, TypeKind) \
+	SETUP_TYPE(SomeAbstractType)                                           \
+	using BImpl   = BaseAbstractType##Impl;                                \
+	using Base    = BaseAbstractType;                                      \
+	using BPimpl  = Ref<BImpl>;                                            \
+	using CBPimpl = CRef<BImpl>;                                           \
+	static constexpr Kind KIND = Kind::TypeKind;
 
 /**
  * @brief Constructor from SomeAbstractType##Impl*.
@@ -100,17 +102,6 @@ namespace compiler::tsh {
 	class AbstractType {
 	public:
 		SETUP_TYPE(AbstractType)
-
-		/**
-		 * @brief This type as @p ABSTRACT_TYPE, or empty if it is another kind of type. Unlike
-		 * as(), it does not panic on another kind of type.
-		 */
-		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
-		[[nodiscard]]
-		base::Optional<ABSTRACT_TYPE> tryAs() const {
-			if (getKind() != ABSTRACT_TYPE::KIND) return {};
-			return as<ABSTRACT_TYPE>();
-		}
 
 		/**
 		 * @brief Get the Kind of the type described by this object.
@@ -223,6 +214,17 @@ namespace compiler::tsh {
 		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
 		ABSTRACT_TYPE as() const {
 			return ABSTRACT_TYPE(*this);
+		}
+
+		/**
+		 * @brief This type as @p ABSTRACT_TYPE, or empty if it is another kind of type. Unlike
+		 * as(), it does not panic on another kind of type.
+		 */
+		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
+		[[nodiscard]]
+		base::Optional<ABSTRACT_TYPE> tryAs() const {
+			if (getKind() != ABSTRACT_TYPE::KIND) return {};
+			return as<ABSTRACT_TYPE>();
 		}
 
 		/**
