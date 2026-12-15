@@ -143,8 +143,8 @@ private:
 		[[nodiscard]] tsh::ValueType<> applied(usize index, const tsh::ValueType<>& operand) const {
 			return direct(ctx.query<tsh::QueryTemplateDeductionPlaceholderType>(
 				{ .template_symbol = target,
-			      .parameter_index = index,
-			      .placeholder_kind
+				  .parameter_index = index,
+				  .placeholder_kind
 			      = tsh::TemplateDeductionPlaceholderAbstractType::RefKind{ .operand = operand } }
 			));
 		}
@@ -176,9 +176,9 @@ private:
 		 */
 		[[nodiscard]] tsh::ValueType<> listOf(const tsh::ValueType<>& element) const {
 			const SymID instance
-				= ctx.query<templates::QueryBakeTemplateSymID>(
+			    = ctx.query<templates::QueryBakeTemplateSymID>(
 						 { .template_sym_id    = list,
-			               .template_arguments = { ctv::CompileTimeValue(element) } }
+						   .template_arguments = { ctv::CompileTimeValue(element) } }
 				).valueOrThrow();
 			return direct(ctx.query<tsh::QueryClassType>(instance));
 		}
@@ -388,8 +388,8 @@ private:
 				return std::get<std::vector<ctv::CompileTimeValue>>(
 					ctx.query<templates::QueryTemplateArgumentDeduction>(
 						   { .template_sym_id           = function,
-				             .positional_argument_types = { arg },
-				             .named_argument_types      = {} }
+						     .positional_argument_types = { arg },
+						     .named_argument_types      = {} }
 					)->valueOrThrow()
 				);
 			};
@@ -415,13 +415,13 @@ private:
 		withContextDo([&](query::Context& ctx) {
 			const auto deduction = ctx.query<templates::QueryTemplateArgumentDeduction>(
 				{ .template_sym_id           = conditional,
-			      .positional_argument_types = { tsh::ValueType<>::direct(
+				  .positional_argument_types = { tsh::ValueType<>::direct(
 					  tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed)
 				  ) },
-			      .named_argument_types      = {} }
+				  .named_argument_types      = {} }
 			);
 			const auto& failure
-				= std::get<templates::TemplateDeductionFailure>(deduction->valueOrThrow());
+			    = std::get<templates::TemplateDeductionFailure>(deduction->valueOrThrow());
 			ASSERT_TRUE(failure.reason == Reason::ParameterTypeChanged);
 			ASSERT_EQUAL(0UZ, failure.parameter_index);
 		});

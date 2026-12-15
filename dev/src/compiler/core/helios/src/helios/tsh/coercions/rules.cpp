@@ -155,10 +155,12 @@ namespace compiler::tsh::coercions {
 				const base::CRef<ValueTypeCoercion> into = planPart(ctx, source, alternative);
 
 				if (into->isRefused()) {
-					refusals.push_back({
-						.at    = { .in = CoercionPath::In::Alternative, .index = index },
-						.error = into->getError(),
-					});
+					refusals.push_back(
+						{
+							.at    = { .in = CoercionPath::In::Alternative, .index = index },
+							.error = into->getError(),
+						}
+					);
 					continue;
 				}
 
@@ -184,10 +186,12 @@ namespace compiler::tsh::coercions {
 					// The value is coerced into the alternative and then packed.
 					CoercionNode node = planPart(ctx, source, alternatives[chosen.id])->getRoot();
 					node.target       = target;
-					node.append({
-						.kind   = coercion_step::VariantPack{ .alternative = chosen.id },
-						.result = target,
-					});
+					node.append(
+						{
+							.kind   = coercion_step::VariantPack{ .alternative = chosen.id },
+							.result = target,
+						}
+					);
 					return accepted(std::move(node));
 				}
 			}
@@ -260,10 +264,12 @@ namespace compiler::tsh::coercions {
 				const base::CRef<ValueTypeCoercion> part = planPart(ctx, from, into);
 
 				if (part->isRefused()) {
-					refusals.push_back({
-						.at    = { .in = CoercionPath::In::Component, .index = index },
-						.error = part->getError(),
-					});
+					refusals.push_back(
+						{
+							.at    = { .in = CoercionPath::In::Component, .index = index },
+							.error = part->getError(),
+						}
+					);
 					continue;
 				}
 
@@ -295,10 +301,12 @@ namespace compiler::tsh::coercions {
 				return accepted(std::move(node));
 			}
 
-			node.append({
-				.kind   = coercion_step::Elementwise{ .parts = std::move(parts) },
-				.result = target,
-			});
+			node.append(
+				{
+					.kind   = coercion_step::Elementwise{ .parts = std::move(parts) },
+					.result = target,
+				}
+			);
 			return accepted(std::move(node));
 		}
 
@@ -326,7 +334,7 @@ namespace compiler::tsh::coercions {
 					ctx.query<QueryTupleType>({ std::vector(components.size(), target) })
 				);
 				const base::CRef<ValueTypeCoercion> into_types
-					= planPart(ctx, source, tuple_of_types);
+				    = planPart(ctx, source, tuple_of_types);
 
 				if (into_types->isRefused()) {
 					CoercionError error = into_types->getError();

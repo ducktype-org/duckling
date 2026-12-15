@@ -532,7 +532,8 @@ namespace compiler::tsh {
 		// @TODO: change return type to InterfaceAbstractType when interface type is created.
 
 		[[nodiscard]]
-		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(query::Context& ctx
+		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(
+			query::Context& ctx
 		) const;
 
 		CONSTRUCT_WITH_CHECKED_CAST(ClassAbstractType)
@@ -630,7 +631,9 @@ namespace compiler::tsh {
 	 */
 	class TemplateDeductionPlaceholderAbstractType: public AbstractType {
 	public:
-		SETUP_TYPE_WITH_BASE(TemplateDeductionPlaceholderAbstractType, AbstractType, TemplateDeductionPlaceholder)
+		SETUP_TYPE_WITH_BASE(
+			TemplateDeductionPlaceholderAbstractType, AbstractType, TemplateDeductionPlaceholder
+		)
 
 		/**
 		 * @brief The template whose parameter this placeholder stands for.
@@ -647,8 +650,7 @@ namespace compiler::tsh {
 		 */
 		struct TemplateType final {
 			[[nodiscard]]
-			auto operator<=>(const TemplateType&) const
-				= default;
+			auto operator<=>(const TemplateType&) const = default;
 		};
 
 		/**
@@ -662,8 +664,7 @@ namespace compiler::tsh {
 			ValueType<> operand;
 
 			[[nodiscard]]
-			auto operator<=>(const RefKind&) const
-				= default;
+			auto operator<=>(const RefKind&) const = default;
 		};
 
 		/**

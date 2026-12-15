@@ -28,7 +28,6 @@ namespace compiler::helios::code {
 	 * messages.
 	 */
 
-
 	struct RepeatedNamedArgument final {
 		usize argument_index;
 	};
@@ -78,14 +77,14 @@ namespace compiler::helios::code {
 	 * failures depending on the declaration should be stored in `FunctionMatchFailure`.
 	 */
 	using CallFailure
-		= std::variant<PositionalAfterNamedArgument, RepeatedNamedArgument, FunctionMatchFailure>;
+	    = std::variant<PositionalAfterNamedArgument, RepeatedNamedArgument, FunctionMatchFailure>;
 
 	class AmbiguousMatchesError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_ambiguous_matches" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_ambiguous_matches" };
 		}
 
 	public:
@@ -122,9 +121,9 @@ namespace compiler::helios::code {
 	class CoercibleCandidateCoercionPointerMessage final: public dia::MessageBase {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "pointer_message",
-				     .type          = "note",
-				     .family        = "type_check",
-				     .name          = "coercible_candidate_coercion_pm" };
+			         .type          = "note",
+			         .family        = "type_check",
+			         .name          = "coercible_candidate_coercion_pm" };
 		}
 
 	public:
@@ -140,9 +139,9 @@ namespace compiler::helios::code {
 	class CoercibleCandidateNote final: public dia::MessageWithCodeFragment {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "note",
-				     .family        = "type_check",
-				     .name          = "coercible_candidate" };
+			         .type          = "note",
+			         .family        = "type_check",
+			         .name          = "coercible_candidate" };
 		}
 
 	public:
@@ -153,9 +152,9 @@ namespace compiler::helios::code {
 	class ExactCandidateNote final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "note",
-				     .family        = "type_check",
-				     .name          = "exact_candidate" };
+			         .type          = "note",
+			         .family        = "type_check",
+			         .name          = "exact_candidate" };
 		}
 
 	public:
@@ -166,9 +165,9 @@ namespace compiler::helios::code {
 	class FailedCandidateNote final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "note",
-				     .family        = "type_check",
-				     .name          = "failed_candidate" };
+			         .type          = "note",
+			         .family        = "type_check",
+			         .name          = "failed_candidate" };
 		}
 
 	public:
@@ -179,9 +178,9 @@ namespace compiler::helios::code {
 	class NoCandidatesFoundError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "no_candidates_found" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "no_candidates_found" };
 		}
 
 	public:
@@ -196,9 +195,9 @@ namespace compiler::helios::code {
 	class TemplateArgumentDeductionFailedError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "template_argument_deduction_failed" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "template_argument_deduction_failed" };
 		}
 
 	public:

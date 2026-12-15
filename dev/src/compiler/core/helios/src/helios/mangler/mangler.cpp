@@ -78,7 +78,7 @@ namespace compiler::helios::mangler {
 	namespace internal {
 		namespace {
 			constexpr auto BASE_62_DIGITS
-				= "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"sv;
+			    = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"sv;
 
 			/**
 			 * @brief The name a symbol links under when it is not mangled (C/DVM linkage), or none
@@ -196,7 +196,7 @@ namespace compiler::helios::mangler {
 				const auto module_id = module(scope(symbol_id));
 				// @TODO: #3505 - currently changing package name/version doesn't invalidate old symbols
 				const auto package_id
-					= ctx.query<compiler::frontend::QueryPackageOfModule>(module_id)
+				    = ctx.query<compiler::frontend::QueryPackageOfModule>(module_id)
 				          .unlock(ctx)
 				          .getID();
 
@@ -374,7 +374,7 @@ namespace compiler::helios::mangler {
 				}();
 
 				const std::string translit
-					= transliterateOperatorName(fun_decl.original_name.strView());
+				    = transliterateOperatorName(fun_decl.original_name.strView());
 
 				std::stringstream ret;
 				ret << "O" << operatoriness_tag << translit.size() << translit;
@@ -390,9 +390,9 @@ namespace compiler::helios::mangler {
 			std::string unscopedName(query::Context& ctx, SymID symbol_id) {
 				// @TODO: #3285 add backreferences
 				if (isFunctionLike(kind(symbol_id))) {
-					const auto& fun_decl
-						= ctx.query<compiler::helios::QueryDeclOfFun>(symbol_id).get()->valueOrPanic(
-						);
+					const auto& fun_decl = ctx.query<compiler::helios::QueryDeclOfFun>(symbol_id)
+					                           .get()
+					                           ->valueOrPanic();
 					if (fun_decl.operatoriness != HOUTFunctionDeclaration::Operatoriness::None)
 						return operatorNameEncoding(fun_decl);
 				}
@@ -450,15 +450,15 @@ namespace compiler::helios::mangler {
 
 					// @TODO: #2587 adjust code here
 					const auto const_data
-						= getSymRef(symbol_id)->getGeneratedData<defgen::GeneratedConstant>();
+					    = getSymRef(symbol_id)->getGeneratedData<defgen::GeneratedConstant>();
 					auto ancestor
-						= ScopeAccess_Functor::get(const_data->scope)->relatedPSTElement().value();
+					    = ScopeAccess_Functor::get(const_data->scope)->relatedPSTElement().value();
 					return PSTParentResult{ ancestor };
 				}();
 
 				// it's not compiler-generated and it's ancestor is a template statement
 				const bool is_template
-					= maybeSymbolPst(symbol_id).has_value() && ancestor_opt.isLangElement()
+				    = maybeSymbolPst(symbol_id).has_value() && ancestor_opt.isLangElement()
 				   && ancestor_opt.getAsLangElement().unlock(ctx)->getElementKind()
 				          == pst::ElementKind::TemplateStmt;
 
@@ -514,7 +514,7 @@ namespace compiler::helios::mangler {
 					}
 					case TemplateStmt: {
 						const auto template_stmt_v
-							= ancestor.dynamicCast<pst::TemplateStmt>().value();
+						    = ancestor.dynamicCast<pst::TemplateStmt>().value();
 
 						ret += identifier(template_stmt_v->getInnerStatement()
 						                      .unlock(ctx)
@@ -534,7 +534,7 @@ namespace compiler::helios::mangler {
 						ret += "I";
 						for (const auto& bake_argument: instance->template_arguments_symbols) {
 							auto value
-								= ctx.query<helios::QueryConstValueOf>(bake_argument).valueOrThrow();
+							    = ctx.query<helios::QueryConstValueOf>(bake_argument).valueOrThrow();
 							ret += mangleCTV(ctx, value);
 						}
 						ret += "E";
@@ -573,12 +573,12 @@ namespace compiler::helios::mangler {
 					// @TODO: #2255 Function qualifiers?
 
 					auto function_type
-						= ctx.query<QueryTypeOfSymbol>(symbol_id)->valueOrThrow().getValueType();
+					    = ctx.query<QueryTypeOfSymbol>(symbol_id)->valueOrThrow().getValueType();
 					ret << ctx.query<QueryMangledType>({ function_type })->valueOrThrow().str();
 
-					const auto& fun_decl
-						= ctx.query<compiler::helios::QueryDeclOfFun>(symbol_id).get()->valueOrPanic(
-						);
+					const auto& fun_decl = ctx.query<compiler::helios::QueryDeclOfFun>(symbol_id)
+					                           .get()
+					                           ->valueOrPanic();
 
 					for (const auto& param: fun_decl.parameters)
 						identifier(ret, param.name.strView());
@@ -626,7 +626,7 @@ namespace compiler::helios::mangler {
 							// (works for any kind: class, tuple, static array, ...). The infix tag
 							// distinguishes the implicit, default and copy constructors.
 							const auto mangled_type
-								= ctx.query<QueryMangledType>(tsh::ValueType<>::direct(ctor.type))
+							    = ctx.query<QueryMangledType>(tsh::ValueType<>::direct(ctor.type))
 							          ->valueOrThrow()
 							          .str();
 
@@ -930,14 +930,14 @@ namespace compiler::helios::mangler {
 			constexpr auto LANGUAGE_PREFIX = "_Q"sv;
 
 			const auto mangling_scheme_version
-				= internal::compactNumber(key.mangling_scheme_version);
+			    = internal::compactNumber(key.mangling_scheme_version);
 
 			const std::string encoding = internal::encoding(ctx, key);
 
 			const std::string metadata = internal::optMetadata(key.additional_metadata);
 
 			std::string mangled_name
-				= base::strConcat(LANGUAGE_PREFIX, mangling_scheme_version, encoding, metadata);
+			    = base::strConcat(LANGUAGE_PREFIX, mangling_scheme_version, encoding, metadata);
 
 			return base::StrID{ mangled_name.c_str() };
 		}
@@ -962,7 +962,7 @@ namespace compiler::helios::mangler {
 			// note: new integers' names are not updated in the scheme
 			// it will be done in #3417
 			const bool is_signed
-				= type.getSignedness() == tsh::IntegralAbstractType::Signedness::Signed;
+			    = type.getSignedness() == tsh::IntegralAbstractType::Signedness::Signed;
 			const auto  size = type.getSize().asInt();
 			std::string ret  = (is_signed ? "i" : "j");
 			switch (size) {
@@ -1037,7 +1037,7 @@ namespace compiler::helios::mangler {
 		static std::string mangle(query::Context& ctx, tsh::FunctionAbstractType type) {
 			std::stringstream res;
 			res << "F"
-				<< ctx.query<QueryMangledType>({ type.getResultType() })->valueOrThrow().str();
+			    << ctx.query<QueryMangledType>({ type.getResultType() })->valueOrThrow().str();
 			// @TODO: #2255 Function qualifiers?
 			for (auto& param: type.getParameterTypes())
 				res << ctx.query<QueryMangledType>({ param })->valueOrThrow().str();
@@ -1069,10 +1069,10 @@ namespace compiler::helios::mangler {
 			std::stringstream res;
 			if (type.representsOptionalType()) {
 				res << "Q"
-					<< ctx.query<QueryMangledType>({ type.getOptionalValueType() })
-						   ->valueOrThrow()
-						   .str()
-					<< "E";
+				    << ctx.query<QueryMangledType>({ type.getOptionalValueType() })
+				           ->valueOrThrow()
+				           .str()
+				    << "E";
 				return res.str();
 			}
 			res << "V";
@@ -1141,7 +1141,7 @@ namespace compiler::helios::mangler {
 			return base::StrID{ base::strConcat(
 				key.getRefKind() == tsh::ReferenceKind::Direct ? ""
 				: key.getRefKind() == tsh::ReferenceKind::Box  ? "X"
-															   : "R",
+				                                               : "R",
 				mangle(ctx, key.getType()).valueOrThrow()
 			) };
 		}

@@ -90,8 +90,8 @@ namespace compiler::tsh {
 
 	RawPointerAbstractType getRawPointerType(bool mutable_pointer) {
 		static auto raw_pointer_impl
-			= std::array{ RawPointerAbstractTypeImpl{ Mutability::Immutable },
-			              RawPointerAbstractTypeImpl{ Mutability::Mutable } };
+		    = std::array{ RawPointerAbstractTypeImpl{ Mutability::Immutable },
+		                  RawPointerAbstractTypeImpl{ Mutability::Mutable } };
 		return RawPointerAbstractType{ &raw_pointer_impl.at(mutable_pointer) };
 	}
 

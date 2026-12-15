@@ -76,11 +76,14 @@ namespace compiler::helios::templates {
 			for (auto param_locked: *params) {
 				const auto param        = param_locked.unlock(ctx);
 				const auto param_symbol = ctx.query<QuerySymbolOfSTMT>({ param }).valueOrThrow();
-				parameters.push_back({
-					.name = name(param_symbol),
-					.type
-					= ctx.query<QueryTypeOfSymbol>({ param_symbol })->valueOrThrow().getValueType(),
-				});
+				parameters.push_back(
+					{
+						.name = name(param_symbol),
+						.type = ctx.query<QueryTypeOfSymbol>({ param_symbol })
+						            ->valueOrThrow()
+						            .getValueType(),
+					}
+				);
 			}
 			return parameters;
 		}
@@ -110,19 +113,23 @@ namespace compiler::helios::templates {
 				}
 				case tsh::Kind::Function: {
 					if (param_type == tsh::getTypeOperatorType(ctx)) {
-						key.template_arguments.emplace_back(TypeOperator(TypeOperator::Placeholder{
-							.template_decl   = template_sym_id,
-							.parameter_index = base::safeIntConv<usize>(index) }));
+						key.template_arguments.emplace_back(TypeOperator(
+							TypeOperator::Placeholder{ .template_decl = template_sym_id,
+							                           .parameter_index
+						                               = base::safeIntConv<usize>(index) }
+						));
 						break;
 					}
 					[[fallthrough]];
 				}
 				default: {
-					return std::unexpected(TemplateDeductionFailure{
-						.reason          = TemplateDeductionFailure::Reason::NonTypeParameter,
-						.parameter_index = base::safeIntConv<usize>(index),
-						.parameter_name  = parameter.name,
-					});
+					return std::unexpected(
+						TemplateDeductionFailure{
+							.reason          = TemplateDeductionFailure::Reason::NonTypeParameter,
+							.parameter_index = base::safeIntConv<usize>(index),
+							.parameter_name  = parameter.name,
+						}
+					);
 				}
 				}
 			}
@@ -139,7 +146,7 @@ namespace compiler::helios::templates {
 		) {
 			if (type.getKind() != tsh::Kind::Class) return {};
 			const auto& instance
-				= getSymRef(tsh::ClassAbstractType(type).getSymbol())->maybe_template_instance_data;
+			    = getSymRef(tsh::ClassAbstractType(type).getSymbol())->maybe_template_instance_data;
 			if (not instance.has_value() or not instance->maybe_unbaked_template_symbol.has_value())
 				return {};
 			return CRef<TemplateInstanceData>{ &*instance };
@@ -215,8 +222,7 @@ namespace compiler::helios::templates {
 				const auto instance = classTemplateInstanceOf(type);
 				return instance.has_value()
 				   and std::ranges::any_of(
-						   instance.value()->template_arguments_symbols,
-						   [](SymID argument) {
+						   instance.value()->template_arguments_symbols, [](SymID argument) {
 							   return containsPlaceholder(templateArgumentValue(argument));
 						   }
 				   );
@@ -644,7 +650,7 @@ namespace compiler::helios::templates {
 					const auto& first = list.front().deduced.at(i);
 					if (not first.has_value()) return i;
 					const bool determined
-						= std::ranges::all_of(list, [&](const Solution& solution) {
+					    = std::ranges::all_of(list, [&](const Solution& solution) {
 							  const auto& value = solution.deduced.at(i);
 							  return value.has_value() and sameValue(value.value(), first.value());
 						  });
@@ -680,8 +686,7 @@ namespace compiler::helios::templates {
 			 * @brief The deduced template arguments if exactly one solution binds all the template
 			 * parameters.
 			 */
-			[[nodiscard]] std::variant<std::vector<ctv::CompileTimeValue>, NotDetermined> result(
-			) const {
+			[[nodiscard]] std::variant<std::vector<ctv::CompileTimeValue>, NotDetermined> result() const {
 				Solutions complete = solutions;
 				// We erase those solutions that have some parameter not determined.
 				std::erase_if(complete, [](const Solution& solution) {
@@ -724,8 +729,9 @@ namespace compiler::helios::templates {
 
 			const std::vector<ctv::CompileTimeValue>& arguments;
 
-			[[nodiscard]] bool isDeduced(usize parameter_index, const ctv::CompileTimeValue& value)
-				const {
+			[[nodiscard]] bool isDeduced(
+				usize parameter_index, const ctv::CompileTimeValue& value
+			) const {
 				return sameValue(arguments.at(parameter_index), value);
 			}
 
@@ -737,7 +743,7 @@ namespace compiler::helios::templates {
 				if (param.getRefKind() == tsh::ReferenceKind::Direct)
 					return isDeduced(placeholder.getParameterIndex(), instance);
 				const auto deduced
-					= arguments.at(placeholder.getParameterIndex()).get<tsh::ValueType<>>();
+				    = arguments.at(placeholder.getParameterIndex()).get<tsh::ValueType<>>();
 				return deduced.has_value() and param.getRefKind() == instance.getRefKind()
 				   and deduced->getType() == instance.getType();
 			}
@@ -747,9 +753,11 @@ namespace compiler::helios::templates {
 				const std::vector<tsh::ValueType<>>& instances
 			) const {
 				return params.size() == instances.size()
-				   and std::ranges::all_of(std::views::zip(params, instances), [&](const auto& pair) {
-						   return matches(std::get<0>(pair), std::get<1>(pair));
-					   });
+				   and std::ranges::all_of(
+						   std::views::zip(params, instances), [&](const auto& pair) {
+							   return matches(std::get<0>(pair), std::get<1>(pair));
+						   }
+				   );
 			}
 
 			[[nodiscard]] bool matchesTemplateArgument(
@@ -771,7 +779,7 @@ namespace compiler::helios::templates {
 					}
 					variant_case(ctv::CompileTimeValue::TypeTuple, param_tuple) {
 						const auto instance_tuple
-							= instance.get<ctv::CompileTimeValue::TypeTuple>();
+						    = instance.get<ctv::CompileTimeValue::TypeTuple>();
 						if (not instance_tuple.has_value()
 						    or param_tuple.getElements().size()
 						           != instance_tuple->getElements().size())
@@ -782,8 +790,7 @@ namespace compiler::helios::templates {
 							),
 							[&](const auto& pair) {
 								return matchesTemplateArgument(
-									ctv::CompileTimeValue::TypeTuple::elementToCtv(std::get<0>(pair)
-							        ),
+									ctv::CompileTimeValue::TypeTuple::elementToCtv(std::get<0>(pair)),
 									ctv::CompileTimeValue::TypeTuple::elementToCtv(std::get<1>(pair))
 								);
 							}
@@ -938,7 +945,7 @@ namespace compiler::helios::templates {
 			);
 
 			const auto signature
-				= getTemplateDeclarationSignature(ctx, key.template_sym_id).valueOrThrow();
+			    = getTemplateDeclarationSignature(ctx, key.template_sym_id).valueOrThrow();
 
 			const auto patterns_result = getParameterPatterns(ctx, key.template_sym_id, signature);
 			if (not patterns_result.has_value())

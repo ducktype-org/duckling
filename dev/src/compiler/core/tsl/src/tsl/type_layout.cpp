@@ -288,7 +288,7 @@ namespace compiler::tsl {
 
 			for (const auto& element: field_elements) {
 				const auto& conversion
-					= ctx.query<QueryCAbiTypeOf>(element.getType(ctx))->valueOrThrow();
+				    = ctx.query<QueryCAbiTypeOf>(element.getType(ctx))->valueOrThrow();
 
 				if (!conversion.has_value()) {
 					any_failed = true;
@@ -307,7 +307,7 @@ namespace compiler::tsl {
 			if (any_failed) query::throwFailed();
 
 			const abi::layout::ComputedLayout computed
-				= abi::layout::computeCLayout(compilerTargetABI(), abi_fields);
+			    = abi::layout::computeCLayout(compilerTargetABI(), abi_fields);
 
 			std::vector<base::Optional<Bytes>> result_offsets;
 			result_offsets.reserve(field_elements.size());
@@ -362,9 +362,11 @@ namespace compiler::tsl {
 		  mangled_name(ctx.query<helios::mangler::QueryMangledType>(source_type)->valueOrThrow()) {}
 
 	Bits TypeLayoutABC::roundUpToDefaultAlignment(const Bits size_in_bits) {
-		return bytes2bits(base::bytesRoundTo(
-			base::bits2bytesRoundUp(size_in_bits), computeDefaultAlignment(size_in_bits)
-		));
+		return bytes2bits(
+			base::bytesRoundTo(
+				base::bits2bytesRoundUp(size_in_bits), computeDefaultAlignment(size_in_bits)
+			)
+		);
 	}
 
 	StaticArrayTypeLayout::StaticArrayTypeLayout(
@@ -374,7 +376,7 @@ namespace compiler::tsl {
 			  ctx.query<QueryValueTypeLayout>(static_array_type.getElementType())
 					  ->valueOrThrow()
 					  .getSize()
-				  * static_array_type.getSize(),
+	              * static_array_type.getSize(),
 			  ctx.query<QueryValueTypeLayout>(static_array_type.getElementType())
 				  ->valueOrThrow()
 				  .getAlignment(),
@@ -502,8 +504,9 @@ namespace compiler::tsl {
 		 */
 		Bytes max_alignment;
 
-		static std::vector<tsh::InterfaceElement> getFieldsOfInterface(CRef<tsh::TypeInterface>
-		                                                                   interface) {
+		static std::vector<tsh::InterfaceElement> getFieldsOfInterface(
+			CRef<tsh::TypeInterface> interface
+		) {
 			const auto&                        elements = interface->getElements();
 			std::vector<tsh::InterfaceElement> fields;
 			fields.reserve(elements.size());
@@ -535,7 +538,7 @@ namespace compiler::tsl {
 			// proper offsets/size/alignment. For other aggregate-like types the
 			// corresponding constructor (e.g. tuple) will handle layout differently.
 			PickedClassLayout picked
-				= pickClassLayout(class_type, field_elements, field_layouts, ctx);
+			    = pickClassLayout(class_type, field_elements, field_layouts, ctx);
 			field_offsets           = std::move(picked.offsets);
 			layout_idx_to_field_idx = offsetsToPermutation(field_offsets);
 			layout_idx_to_sym_id    = getLayoutIndicesToSymIDs(field_elements, field_offsets);
@@ -625,9 +628,9 @@ namespace compiler::tsl {
 		for (const auto field_sym_id: layout_idx_to_sym_id) {
 			const base::Optional<Bytes> field_offset = getOffsetOfFieldSymbol(field_sym_id);
 			const tsh::ValueType<>      field_type
-				= ctx.query<helios::QueryTypeOfSymbol>(field_sym_id)->valueOrThrow().getValueType();
+			    = ctx.query<helios::QueryTypeOfSymbol>(field_sym_id)->valueOrThrow().getValueType();
 			const auto field_layout
-				= CRef<TypeLayout>(&ctx.query<QueryValueTypeLayout>(field_type)->valueOrThrow());
+			    = CRef<TypeLayout>(&ctx.query<QueryValueTypeLayout>(field_type)->valueOrThrow());
 			if (recursive)
 				ss << field_layout->toStringDefinition(ctx, recursive, indent + 1);
 			else
@@ -664,7 +667,7 @@ namespace compiler::tsl {
 		  pointee_type(pointer_type.getPointee()),
 		  pointer_kind(PointerKind::CPointer) {
 		auto& pointee_cabi_type
-			= ctx.query<QueryCAbiTypeOf>(pointer_type.getPointee())->valueOrThrow();
+		    = ctx.query<QueryCAbiTypeOf>(pointer_type.getPointee())->valueOrThrow();
 		if (not pointee_cabi_type.has_value()) {
 			ctx.log<dia::PlaceholderError>("Invalid cptr type.", pointee_cabi_type.error());
 			query::throwFailed();
@@ -711,7 +714,8 @@ namespace compiler::tsl {
 		}
 	}
 
-	std::vector<CRef<TypeLayout>> FunctionalTypeLayout::getParameterLayouts(query::Context& ctx
+	std::vector<CRef<TypeLayout>> FunctionalTypeLayout::getParameterLayouts(
+		query::Context& ctx
 	) const {
 		const tsh::FunctionAbstractType function_type = getSourceType().getType();
 
@@ -742,8 +746,9 @@ namespace compiler::tsl {
 		return VISIT(variant, l, return l.getSourceType());
 	}
 
-	std::string TypeLayout::toStringDefinition(query::Context& ctx, bool recursive, u32 indent)
-		const {
+	std::string TypeLayout::toStringDefinition(
+		query::Context& ctx, bool recursive, u32 indent
+	) const {
 		return VISIT(variant, l, return l.toStringDefinition(ctx, recursive, indent));
 	}
 

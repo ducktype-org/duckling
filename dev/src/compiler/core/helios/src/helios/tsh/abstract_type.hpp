@@ -47,10 +47,10 @@
  */
 #define SETUP_TYPE_WITH_BASE(SomeAbstractType, BaseAbstractType, TypeKind) \
 	SETUP_TYPE(SomeAbstractType)                                           \
-	using BImpl   = BaseAbstractType##Impl;                                \
-	using Base    = BaseAbstractType;                                      \
-	using BPimpl  = Ref<BImpl>;                                            \
-	using CBPimpl = CRef<BImpl>;                                           \
+	using BImpl                = BaseAbstractType##Impl;                   \
+	using Base                 = BaseAbstractType;                         \
+	using BPimpl               = Ref<BImpl>;                               \
+	using CBPimpl              = CRef<BImpl>;                              \
 	static constexpr Kind KIND = Kind::TypeKind;
 
 /**
@@ -237,8 +237,7 @@ namespace compiler::tsh {
 		 * @return The result of comparison, dependent on the value of the pImpl pointer.
 		 */
 		[[nodiscard]]
-		auto operator<=>(const AbstractType& other) const
-			= default;
+		auto operator<=>(const AbstractType& other) const = default;
 
 		/**
 		 * @brief Get pointer to the underlying AbstractTypeImpl object.

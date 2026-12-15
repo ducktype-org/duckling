@@ -86,7 +86,7 @@ namespace compiler::helios::templates {
 	 * of the failure.
 	 */
 	using TemplateDeductionResult
-		= std::variant<std::vector<ctv::CompileTimeValue>, TemplateDeductionFailure>;
+	    = std::variant<std::vector<ctv::CompileTimeValue>, TemplateDeductionFailure>;
 
 	/**
 	 * @brief Deduces the template arguments of a function template from the argument types of a
