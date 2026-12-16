@@ -106,10 +106,12 @@ namespace duck_ls {
 
 		// A point is a range of one code point, so only the elements on the way down to it
 		// overlap it, one on each level.
-		forEachElementIn(root.value(), offset, offset + 1, [&](pst::Access<pst::LangElement> element) {
-			recordStep(element, offset, path);
-			return true;
-		});
+		forEachElementIn(
+			root.value(), offset, offset + 1, [&](pst::Access<pst::LangElement> element) {
+				recordStep(element, offset, path);
+				return true;
+			}
+		);
 		return path;
 	}
 

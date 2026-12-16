@@ -34,5 +34,6 @@ duck_add_test(common active_graph tests/active_graph_test.cpp USES QueryFramewor
 duck_add_test(common concurrent_metadata_storage tests/concurrent_metadata_storage_test.cpp USES QueryFramework)
 duck_add_test(common query_invalidation tests/query_invalidation_test.cpp USES QueryFramework)
 duck_add_test(common query_disk_cache tests/query_disk_cache_test.cpp USES QueryFramework)
+duck_add_test(common query_cycle_graph tests/query_cycle_graph_test.cpp USES QueryFramework)
 duck_add_test(common task_pool tests/task_pool_test.cpp USES QueryFramework)
 duck_add_test(common cycle_detection_race tests/cycle_detection_race_test.cpp USES QueryFramework)

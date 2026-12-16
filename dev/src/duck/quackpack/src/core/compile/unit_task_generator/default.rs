@@ -18,7 +18,6 @@ use crate::core::compile::unit_task_generator::UnitTaskGenerator;
 pub struct DefaultTaskGenerator;
 
 impl UnitTaskGenerator for DefaultTaskGenerator {
-    #[track_caller]
     fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()> {
         let root = runner.graph.root_unit();
         assert_eq!(

@@ -148,6 +148,7 @@ impl BuildData {
         self.build_end = timestamp;
     }
 
+    /// Register that `package` has a given number of source files.
     pub fn add_number_of_source_files(&mut self, package: Identity, number_of_source_files: u32) {
         self.number_of_source_files
             .insert(package, number_of_source_files);

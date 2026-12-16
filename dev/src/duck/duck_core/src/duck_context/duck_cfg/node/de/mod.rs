@@ -4,7 +4,14 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-//! # Deserialization of [`Node`].
+//! # Deserialization of [`DuckCfg`].
+//!
+//! [`CfgDeserializer`] deserializes the value under a [`DottedKey`] of a [`DuckCfg`]. Since with
+//! [`DottedKey`] we can ask for individual fields of a map, nonexistent maps are indistinguishable
+//! from empty maps, as all keys accessors will yield [`None`].
+//!
+//! Since [`DottedKey`] does not (yet) allow to index into a list, for lists we use
+//! [`NodeSeqAccess`]. It's currently only created in [`CfgDeserializer::deserialize_any`].
 //!
 //! Most functions are taken from [`IntoDeserializer`] impls, as we're just pushing everything
 //! through [`serde`]'s machinery.
@@ -17,7 +24,8 @@
 //! It probably won't work with other [`Deserializer`]s.
 //!
 //! How it works: idea is very simple: we manually implement [`Deserialize`] for [`Sourced`] with a
-//! special syntax, and [`NodeDeserializer::deserialize_struct`] checks for that. If it recognises
+//! special syntax, and [`CfgDeserializer::deserialize_struct`] (or
+//! [`node::NodeDeserializer`]'s) checks for that. If it recognises
 //! that we're about to handle a [`Sourced`], it forwards to [`SourcedMapAccess`]. See its
 //! documentation for more details.
 //!
@@ -59,16 +67,22 @@
 //! like slices (though with different elements). Due to [`serde`]'s choices, we also have to
 //! implement [`TupleSeqAccess`].
 
-use std::collections::{HashMap, hash_map};
+use std::fmt;
 use std::marker::PhantomData;
 use std::path::PathBuf;
-use std::{fmt, slice};
 
+use serde::de::value::StrDeserializer;
 use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, forward_to_deserialize_any};
 
-use super::error::DeserializerError;
+use self::error::DeserializerError;
+use self::node::NodeSeqAccess;
+use super::dotted_key::DottedKey;
 use super::{Node, Source};
+use crate::duck_context::duck_cfg::DuckCfg;
+
+pub mod error;
+mod node;
 
 // -----------------------------------------------------------------------------
 // Deserializers
@@ -80,11 +94,49 @@ const SOURCE_FIELD: &str = "$__private_source";
 const SOURCED_FIELDS: &[&str] = &[VALUE_FIELD, SOURCE_FIELD];
 
 #[derive(Debug)]
-pub struct NodeDeserializer<'a> {
-    pub node: &'a Node,
+/// A deserializer of the value under a [`DottedKey`] of a [`DuckCfg`].
+///
+/// See [the module level documentation](self) for more information.
+pub struct CfgDeserializer<'a> {
+    cfg: &'a DuckCfg,
+    key: DottedKey,
 }
 
-/// Forward a simple deserialize method to a cast on the [`Node`].
+impl<'a> CfgDeserializer<'a> {
+    /// Create a new [`CfgDeserializer`] for the value under `key`.
+    pub fn new(cfg: &'a DuckCfg, key: DottedKey) -> Self {
+        Self { cfg, key }
+    }
+
+    /// Get the [`Node`] under our key, if there is one.
+    fn maybe_node(&self) -> Result<Option<&'a Node>, DeserializerError> {
+        self.cfg.inner.get(&self.key)
+    }
+
+    /// Get the [`Node`] under our key, or a "missing key" error.
+    fn node(&self) -> Result<&'a Node, DeserializerError> {
+        self.maybe_node()?
+            .ok_or_else(|| DeserializerError::missing(self.key.clone()))
+    }
+
+    /// Get a [`CfgDeserializer`] for the value under `<our key>.<part>`.
+    fn child(&self, part: &str) -> Self {
+        Self::new(self.cfg, self.key.clone().child(part))
+    }
+
+    /// Attach our key and the [`Source`] of `node` (if any) to `err`, unless it already has them.
+    fn locate(self, err: DeserializerError, node: Option<&Node>) -> DeserializerError {
+        err.at(self.key, node.map(|node| node.source().clone()))
+    }
+
+    /// An "invalid type" error for `node`, which is under our key.
+    fn invalid_type(self, node: &Node, exp: &dyn de::Expected) -> DeserializerError {
+        DeserializerError::invalid_type(node.unexpected(), exp, node.source().clone())
+            .with_key(self.key)
+    }
+}
+
+/// Forward a simple deserialize method to a cast on the [`Node`] under the key.
 macro_rules! forward_to_node {
     ($($serde:ident $visit:ident $cast:ident $expected:literal)*) => {
         $(
@@ -92,36 +144,32 @@ macro_rules! forward_to_node {
             where
                 V: Visitor<'de>,
             {
-                let value = self.node
-                            .$cast()
-                            .ok_or_else(|| {
-                                DeserializerError::invalid_type(
-                                    self.node.unexpected(),
-                                    &$expected,
-                                    self.node.source().clone()
-                                )
-                            })?;
-                visitor.$visit(value).map_err(|err: DeserializerError| err.with_source(self.node.source().clone()))
+                let node = self.node()?;
+                let Some(value) = node.$cast() else {
+                    return Err(self.invalid_type(node, &$expected));
+                };
+                visitor.$visit(value).map_err(|err| self.locate(err, Some(node)))
             }
         )*
     };
 }
 
-impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
+impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
     type Error = DeserializerError;
 
     fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
     where
         V: Visitor<'de>,
     {
-        match self.node {
+        let node = self.node()?;
+        match node {
             Node::Integer(i64, _) => visitor.visit_i64(*i64),
             Node::Boolean(bool, _) => visitor.visit_bool(*bool),
             Node::String(str, _) => visitor.visit_str(str),
             Node::Seq(seq, _) => visitor.visit_seq(NodeSeqAccess::new(seq)),
-            Node::Map(map, _) => visitor.visit_map(NodeMapAccess::new(map)),
+            Node::Map(map, _) => visitor.visit_map(CfgMapAccess::new(&self, map.keys())),
         }
-        .map_err(|err: DeserializerError| err.with_source(self.node.source().clone()))
+        .map_err(|err| self.locate(err, Some(node)))
     }
 
     fn deserialize_struct<V>(
@@ -134,17 +182,37 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
         V: Visitor<'de>,
     {
         if name == SOURCED_NAME && fields == SOURCED_FIELDS {
-            visitor.visit_map(SourcedMapAccess::new(self.node))
+            let source = self.node()?.source();
+            visitor.visit_map(SourcedMapAccess::new(self, source))
         } else {
-            self.deserialize_any(visitor)
+            self.deserialize_map(visitor)
         }
+    }
+
+    fn deserialize_map<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+    where
+        V: Visitor<'de>,
+    {
+        let node = self.maybe_node()?;
+        let keys = match node {
+            // An absent map is an empty map.
+            None => None,
+            Some(Node::Map(map, _)) => Some(map.keys()),
+            Some(node) => return Err(self.invalid_type(node, &"a table")),
+        };
+        visitor
+            .visit_map(CfgMapAccess::new(&self, keys.into_iter().flatten()))
+            .map_err(|err| self.locate(err, node))
     }
 
     fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Self::Error>
     where
         V: Visitor<'de>,
     {
-        visitor.visit_some(self)
+        match self.maybe_node()? {
+            Some(_) => visitor.visit_some(self),
+            None => visitor.visit_none(),
+        }
     }
 
     forward_to_node! {
@@ -183,19 +251,16 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
     {
         let _ = name;
         let _ = variants;
-        match self.node {
+        let node = self.node()?;
+        match node {
             Node::String(str, _) => visitor.visit_enum(str.as_str().into_deserializer()),
             Node::Map(map, _) => {
-                let access = NodeMapAccess::new(map);
-                let deserializer = de::value::MapAccessDeserializer::new(access);
-                visitor.visit_enum(deserializer)
+                let access = CfgMapAccess::new(&self, map.keys());
+                visitor.visit_enum(de::value::MapAccessDeserializer::new(access))
             }
-            _ => Err(DeserializerError::invalid_type(
-                self.node.unexpected(),
-                &"an enum",
-                self.node.source().clone(),
-            )),
+            _ => return Err(self.invalid_type(node, &"an enum")),
         }
+        .map_err(|err| self.locate(err, Some(node)))
     }
 
     forward_to_deserialize_any! {
@@ -204,14 +269,68 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
         f32 f64 char string
         bytes byte_buf unit unit_struct
         seq tuple tuple_struct
-        map identifier ignored_any
+        identifier ignored_any
+    }
+}
+
+#[derive(Debug)]
+/// A [`MapAccess`] yielding the `keys` of a table, and their values as [`CfgDeserializer`]s of
+/// `<table key>.<key>`.
+///
+/// Since a struct is essentially a map with compile-time known keys, it's shared by both structs
+/// and maps.
+struct CfgMapAccess<'a, 'de, I> {
+    /// The deserializer of the whole table.
+    de: &'a CfgDeserializer<'de>,
+    keys: I,
+    /// The deserializer of the value whose key was yielded last.
+    value: Option<CfgDeserializer<'de>>,
+}
+
+impl<'a, 'de, I> CfgMapAccess<'a, 'de, I> {
+    /// Create a new [`CfgMapAccess`] over the `keys` of the table deserialized by `de`.
+    fn new(de: &'a CfgDeserializer<'de>, keys: I) -> Self {
+        Self {
+            de,
+            keys,
+            value: None,
+        }
+    }
+}
+
+impl<'de, I> MapAccess<'de> for CfgMapAccess<'_, 'de, I>
+where
+    I: Iterator<Item = &'de String>,
+{
+    type Error = DeserializerError;
+
+    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Self::Error>
+    where
+        K: DeserializeSeed<'de>,
+    {
+        let Some(part) = self.keys.next() else {
+            return Ok(None);
+        };
+        self.value = Some(self.de.child(part));
+        seed.deserialize(StrDeserializer::new(part)).map(Some)
+    }
+
+    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Self::Error>
+    where
+        V: DeserializeSeed<'de>,
+    {
+        let value = self
+            .value
+            .take()
+            .expect("`next_value_seed` without `next_key_seed`");
+        seed.deserialize(value)
     }
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 /// Helper for tracking the state of [`SourcedMapAccess`].
 enum SourcedMapAccessState {
-    /// We should deserialize field (i.e. [`Node`]) next.
+    /// We should deserialize the value next.
     Field,
     /// We should deserialize [`Source`] next.
     Source,
@@ -222,25 +341,31 @@ enum SourcedMapAccessState {
 #[derive(Debug)]
 /// A deserializer used by [`Sourced::deserialize`].
 ///
-/// Firstly yields the node, then the source.
+/// Firstly yields the value, then the source.
 ///
-/// Constructed by special-casing in [`NodeDeserializer::deserialize_struct`].
-struct SourcedMapAccess<'a> {
-    node: &'a Node,
+/// Constructed by special-casing in [`CfgDeserializer::deserialize_struct`] (and in
+/// [`node::NodeDeserializer`]'s).
+struct SourcedMapAccess<'a, D> {
+    value: Option<D>,
+    source: &'a Source,
     state: SourcedMapAccessState,
 }
 
-impl<'a> SourcedMapAccess<'a> {
+impl<'a, D> SourcedMapAccess<'a, D> {
     /// Create a new [`SourcedMapAccess`].
-    fn new(node: &'a Node) -> Self {
+    fn new(value: D, source: &'a Source) -> Self {
         Self {
-            node,
+            value: Some(value),
+            source,
             state: SourcedMapAccessState::Field,
         }
     }
 }
 
-impl<'de> MapAccess<'de> for SourcedMapAccess<'de> {
+impl<'de, D> MapAccess<'de> for SourcedMapAccess<'de, D>
+where
+    D: Deserializer<'de, Error = DeserializerError>,
+{
     type Error = DeserializerError;
 
     fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Self::Error>
@@ -263,15 +388,19 @@ impl<'de> MapAccess<'de> for SourcedMapAccess<'de> {
         match self.state {
             SourcedMapAccessState::Field => {
                 self.state = SourcedMapAccessState::Source;
-                seed.deserialize(NodeDeserializer { node: self.node })
+                let value = self
+                    .value
+                    .take()
+                    .expect("the value is taken only in `SourcedMapAccessState::Field`");
+                seed.deserialize(value)
             }
             SourcedMapAccessState::Source => {
                 self.state = SourcedMapAccessState::Finished;
-                let helper = self.node.source().as_deserialize_helper();
+                let helper = self.source.as_deserialize_helper();
                 seed.deserialize(TupleDeserializer(helper.0, helper.1))
             }
             SourcedMapAccessState::Finished => {
-                panic!("asked for more than 2 values for `Sourced`",)
+                panic!("asked for more than 2 values for `Sourced`")
             }
         }
     }
@@ -346,90 +475,6 @@ where
         }
 
         Ok(None)
-    }
-}
-
-#[derive(Debug)]
-struct NodeSeqAccess<'a> {
-    iter: slice::Iter<'a, Node>,
-}
-
-impl<'a> NodeSeqAccess<'a> {
-    /// Create a new [`NodeSeqAccess`].
-    fn new(slice: &'a [Node]) -> Self {
-        Self { iter: slice.iter() }
-    }
-}
-
-impl<'de> SeqAccess<'de> for NodeSeqAccess<'de> {
-    type Error = DeserializerError;
-
-    fn next_element_seed<T>(&mut self, seed: T) -> Result<Option<T::Value>, Self::Error>
-    where
-        T: DeserializeSeed<'de>,
-    {
-        match self.iter.next() {
-            Some(node) => seed.deserialize(NodeDeserializer { node }).map(Some),
-            None => Ok(None),
-        }
-    }
-}
-
-#[derive(Debug)]
-struct NodeMapAccess<'a> {
-    iter: hash_map::Iter<'a, String, Node>,
-    value: Option<&'a Node>,
-}
-
-impl<'a> NodeMapAccess<'a> {
-    /// Create a new [`NodeMapAccess`].
-    fn new(map: &'a HashMap<String, Node>) -> Self {
-        Self {
-            iter: map.iter(),
-            value: None,
-        }
-    }
-}
-
-impl<'de> MapAccess<'de> for NodeMapAccess<'de> {
-    type Error = DeserializerError;
-
-    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Self::Error>
-    where
-        K: DeserializeSeed<'de>,
-    {
-        match self.iter.next() {
-            Some((key, value)) => {
-                self.value = Some(value);
-                seed.deserialize(key.as_str().into_deserializer()).map(Some)
-            }
-            None => Ok(None),
-        }
-    }
-
-    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Self::Error>
-    where
-        V: DeserializeSeed<'de>,
-    {
-        let node = self
-            .value
-            .take()
-            .unwrap_or_else(|| panic!("`next_value_seed` without `next_key_seed`",));
-
-        seed.deserialize(NodeDeserializer { node })
-    }
-}
-
-impl Node {
-    /// Helper for [`de::Error::invalid_type`].
-    fn unexpected(&self) -> de::Unexpected<'_> {
-        match self {
-            Node::Integer(num, _) => de::Unexpected::Signed(*num),
-            Node::Boolean(b, _) => de::Unexpected::Bool(*b),
-            Node::String(str, _) => de::Unexpected::Str(str),
-            Node::Seq(..) => de::Unexpected::Seq,
-            Node::Map(..) => de::Unexpected::Map,
-        }
     }
 }
 
@@ -514,5 +559,18 @@ where
         }
 
         deserializer.deserialize_struct(SOURCED_NAME, SOURCED_FIELDS, SourcedVisitor(PhantomData))
+    }
+}
+
+impl Node {
+    /// Helper for [`de::Error::invalid_type`].
+    pub(in super::super) fn unexpected(&self) -> de::Unexpected<'_> {
+        match self {
+            Node::Integer(num, _) => de::Unexpected::Signed(*num),
+            Node::Boolean(b, _) => de::Unexpected::Bool(*b),
+            Node::String(str, _) => de::Unexpected::Str(str),
+            Node::Seq(..) => de::Unexpected::Seq,
+            Node::Map(..) => de::Unexpected::Map,
+        }
     }
 }

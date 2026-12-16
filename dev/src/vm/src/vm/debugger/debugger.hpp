@@ -145,7 +145,7 @@ namespace vm::debugger {
 		 *
 		 * @param frame_idx Index of the target frame.
 		 *                  The active/current function has the highest frame index.
-		 *                  If not provided (std::nullopt), defaults to the current (top-most) frame.
+		 *                  If not provided (std::nullopt), defaults to the current (top-most)  frame.
 		 **/
 		std::expected<CodePosition, api::ApiError> getCurrentPosition(
 			base::Optional<usize> frame_idx = std::nullopt

@@ -26,8 +26,7 @@ class LexerErrorTests: public tester::TestSuite {
 
 		virtual bool operator()() = 0;
 		[[nodiscard]]
-		virtual std::string message() const
-			= 0;
+		virtual std::string message() const = 0;
 
 		virtual ~GenExample() = default;
 	};
@@ -94,7 +93,7 @@ class LexerErrorTests: public tester::TestSuite {
 	};
 
 	std::array<std::unique_ptr<GenExample>, 1> bad_type_specifier
-		= { std::make_unique<Example<false>>("123abc") };
+	    = { std::make_unique<Example<false>>("123abc") };
 
 	Example<false> bad_char_start{ "\xCC\x80" };
 

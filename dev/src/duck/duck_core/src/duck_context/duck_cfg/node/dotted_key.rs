@@ -8,6 +8,7 @@ use std::fmt;
 
 use itertools::Itertools;
 
+/// Prefix used by [`DottedKey`] for creating environmental variables.
 const ENV_PREFIX: &str = "DUCK";
 
 #[derive(Debug, Clone)]
@@ -42,6 +43,12 @@ impl DottedKey {
     /// Get the last part of this [`DottedKey`].
     pub fn current(&self) -> &str {
         self.parts.last().unwrap()
+    }
+
+    /// Get the key of the `part` inside this one, i.e. `<self>.<part>`.
+    pub fn child(mut self, part: impl Into<String>) -> Self {
+        self.push(part.into());
+        self
     }
 
     /// Get environment key corresponding to this [`DottedKey`].

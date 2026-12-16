@@ -1,3 +1,4 @@
 SubDirs:
+- errors
 - storage
 - venv

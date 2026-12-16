@@ -80,8 +80,8 @@ namespace {
 #define HANDLE_INSTR_ARGS(NAME, ...)                                                               \
 	[[maybe_unused]] vm::fast::reloc::Instruction CAT(MakerHelper_, NAME)(                         \
 		[[maybe_unused]] Context                                                                   \
-		& ctx __VA_OPT__(, )                                                                       \
-			FOR_EACH_CUSTOM_LAST(PUSH_HELPER_ARG EXPAND, PUSH_HELPER_ARG_LAST EXPAND, __VA_ARGS__) \
+	    & ctx __VA_OPT__(, )                                                                       \
+	        FOR_EACH_CUSTOM_LAST(PUSH_HELPER_ARG EXPAND, PUSH_HELPER_ARG_LAST EXPAND, __VA_ARGS__) \
 	) {                                                                                            \
 		return vm::fast::reloc::maker::NAME(                                                       \
 			FOR_EACH_CUSTOM_LAST(MAKE_ARG EXPAND, MAKE_ARG_LAST EXPAND, __VA_ARGS__)               \
@@ -164,10 +164,10 @@ std::vector<vm::fast::reloc::Instruction> vm::loader::compiler::fast::lowerInstr
 	std::vector<vm::fast::reloc::Instruction> new_instructions;
 
 	Context ctx{ .high_program = high_program,
-		         .program      = program,
-		         .stack_ctx    = stack_ctx,
-		         .func_info    = func_info,
-		         .stack_sid    = code::StackStateID(0) };
+	             .program      = program,
+	             .stack_ctx    = stack_ctx,
+	             .func_info    = func_info,
+	             .stack_sid    = code::StackStateID(0) };
 
 	namespace high = vm::code::instructions;
 	base::HashMap<i64, usize> label_id_to_offset;
@@ -195,9 +195,9 @@ std::vector<vm::fast::reloc::Instruction> vm::loader::compiler::fast::lowerInstr
 			instr_case(high::Op_mod_p64_imm, mod) PUSH(mod_p64_imm, mod.dst, mod.src);
 			instr_case(high::Op_call_func, call) {
 				const vm::fast::FunctionInfo& called_func_info
-					= *program.functions.at(call.function.function_name);
+				    = *program.functions.at(call.function.function_name);
 				const usize func_ret_args_size
-					= (called_func_info.args_size + called_func_info.return_size).asInt();
+				    = (called_func_info.args_size + called_func_info.return_size).asInt();
 				const usize stack_top = getByteSize(ctx.getStack().byteSize(ctx.stack_sid));
 				PUSH(call_func_imm, call.function, stack_top - func_ret_args_size);
 			}

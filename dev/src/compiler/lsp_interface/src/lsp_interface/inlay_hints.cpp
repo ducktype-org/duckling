@@ -98,7 +98,8 @@ namespace duck_ls {
 		 * @note Never call on an element inside a template: HELIOS logs errors when asked about
 		 * one. `untypedDeclarationsIn` must not go into templates.
 		 */
-		base::Optional<UntypedDeclaration> untypedDeclarationOf(pst::Access<pst::LangElement> element
+		base::Optional<UntypedDeclaration> untypedDeclarationOf(
+			pst::Access<pst::LangElement> element
 		) {
 			if (auto variable = element.dynamicCast<pst::Variable>()) {
 				return untypedVariableOf(
@@ -198,11 +199,13 @@ namespace duck_ls {
 						break;
 					}
 					if (type.empty()) continue;
-					hints.push_back({
-						.kind   = untyped.kind,
-						.anchor = untyped.anchor,
-						.label  = type.value(),
-					});
+					hints.push_back(
+						{
+							.kind   = untyped.kind,
+							.anchor = untyped.anchor,
+							.label  = type.value(),
+						}
+					);
 				}
 			});
 			return hints;

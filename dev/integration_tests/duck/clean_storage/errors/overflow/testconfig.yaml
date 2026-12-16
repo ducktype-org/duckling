@@ -1,0 +1,19 @@
+duck-cfg: 'storage: {temporary-lifetime: 500000 weeks}'
+
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo --ephemeral
+  @{duck-exe} -C foo sync
+  echo @{duck-cfg} > $DUCK_HOME/config.yaml
+
+Tests:
+  basic:
+    Description: does not panic if adding temporary lifetime to the last synchronization would overflow
+    Cases:
+      basic:
+        test-cmd: duck -C foo clean-storage
+        Err:
+          String: |+
+            warning: not removing venv \`foo\`, as adding temporary lifetime \`500000 weeks\` to the last synchronization time would overflow
+            info: successfully cleaned the storage
+            Removed 0 venvs

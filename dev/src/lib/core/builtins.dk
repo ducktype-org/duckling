@@ -10,6 +10,10 @@ template(T: type)
 fundecl ptr_from_slice(s: slice T) -> manyptr T;
 
 template(T: type)
+@builtin("ptr_from_slice")
+fundecl ptr_from_slice_mut(s: slice mut T) -> manyptr mut T;
+
+template(T: type)
 @builtin("slice_from_ptr_len")
 fundecl slice_from_ptr_len(p: manyptr T, l: i64) -> slice T;
 
@@ -97,6 +101,13 @@ fundecl dvm_is_nullmanyptr(pointer: manyptr T) -> bool;
 template(T: type)
 @builtin("dvm_nullptr")
 fundecl dvm_nullmanyptr() -> manyptr T;
+
+#{
+    The `manyptr mut` counterpart of `dvm_nullptr`.
+#}
+template(T: type)
+@builtin("dvm_nullptr")
+fundecl dvm_nullmanyptr_mut() -> manyptr mut T;
 
 @builtin("alignment_of")
 fundecl alignment_of(v: type) -> i64;

@@ -82,13 +82,12 @@ impl QuackError {
         self.sources().filter_map(<dyn Error>::downcast_ref).next()
     }
 
-    /// Check, if errors' chain contains `T`.
-    /// Any [`ContextError`] is silently *ignored* (it's treated as its context).
+    /// Check if errors' chain contains `T`.
     pub fn has_in_chain<T: Error + 'static>(&self) -> bool {
         self.downcast_ref_in_chain::<T>().is_some()
     }
 
-    /// Gets the exit code of the error.
+    /// Get the exit code of the error.
     pub fn exit_code(&self) -> i32 {
         match self.downcast_ref_in_chain::<clap::Error>() {
             Some(clap_err) if !clap_err.use_stderr() => 0,
@@ -96,7 +95,7 @@ impl QuackError {
         }
     }
 
-    /// Iterates over the messages stack, from the top to the bottom.
+    /// Iterate over the messages stack, from the top to the bottom.
     pub fn sources<'a>(&'a self) -> impl Iterator<Item = &'a (dyn Error + 'static)> {
         self.errors
             .iter()

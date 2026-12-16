@@ -35,8 +35,8 @@ namespace compiler::repl {
 			"fundecl", "global", "hides", "if", "implements", "import", "in", "lambda", "let", "loop",
 			"match", "move", "mut", "namespace", "not", "or", "pattern", "private",
 			"protected", "public", "redo", "ref", "slice", "ptr", "manyptr", "cptr", 
-			"ptrof", "fref", "restart", "return", "set", "sizeof", "str", "switch",
-			"then", "this", "throw", "true", "try", "type", "using", "var",
+			"ptrof", "refkind", "restart", "return", "set", "sizeof", "str", "switch",
+			"then", "this", "throw", "true", "try", "type", "typeoperator", "using", "var",
 			"vec", "while", "with", "xor"
 		};
 
@@ -44,7 +44,7 @@ namespace compiler::repl {
 			"i8", "i16", "i32", "i64", "i128",
 			"u8", "u16", "u32", "u64", "u128",
 			"f16", "f32", "f64", "f80", "f128",
-			"char", "bool", "str", "type",
+			"char", "bool", "str", "type", "typeoperator",
 			"vec", "set", "dict", "array"
 		};
 	}
@@ -115,7 +115,7 @@ namespace compiler::repl {
 			if (m_completions_enabled) {
 				std::string input_to_cursor = line.substr(0, static_cast<usize>(cursor_pos));
 				std::string prefix
-					= replxx_helpers::extractWordEndingAt(input_to_cursor, input_to_cursor.size());
+				    = replxx_helpers::extractWordEndingAt(input_to_cursor, input_to_cursor.size());
 
 				bool has_completions = false;
 				if (!prefix.empty()) {
@@ -148,7 +148,7 @@ namespace compiler::repl {
 				cursor_pos = static_cast<int>(line.size());
 
 			const auto indent_depth
-				= replxx_helpers::computeBraceIndentDepth(line, static_cast<usize>(cursor_pos));
+			    = replxx_helpers::computeBraceIndentDepth(line, static_cast<usize>(cursor_pos));
 
 			std::string indentation;
 			indentation.reserve(indent_depth * TAB_SPACES.size());
@@ -409,7 +409,7 @@ namespace compiler::repl {
 		}
 
 		std::cout << "\n=== REPL History (" << history_size
-				  << (history_size == 1 ? " entry" : " entries") << ") ===\n";
+		          << (history_size == 1 ? " entry" : " entries") << ") ===\n";
 
 		auto  history_scan = m_replxx.history_scan();
 		usize index        = 1;
