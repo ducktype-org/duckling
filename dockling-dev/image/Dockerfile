@@ -136,6 +136,9 @@ WORKDIR /duckling
 ENV LLVM_DIR=/usr/lib/llvm-23
 ENV PATH=/home/ubuntu/.local/bin:/root/.cargo/bin:/usr/lib/llvm-23/bin:$PATH
 ENV HOME=/home/ubuntu
+# The only UTF-8 locale the image has. VS Code's terminal sets LANG=en_US.UTF-8 when LANG is unset,
+# and every shell then warns that it cannot change to that locale.
+ENV LANG=C.UTF-8
 
 # ssh reads keys from the passwd home (/root for root), not from $HOME, so point root at the
 # mounted /home/ubuntu/.ssh as well. Under rootless docker the container runs as root
