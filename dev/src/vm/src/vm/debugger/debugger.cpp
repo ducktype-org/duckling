@@ -125,14 +125,14 @@ namespace vm::debugger {
 	) {
 		fs::FilePath fp = "duck_build/package_dvm.dbc";
 		if (prefix.has_value()) fp = prefix.value() / fp;
-		if (!fp.exists())
+		if (fp.targetKind() == fs::EntryKind::Missing)
 			return std::unexpected(
 				api::OtherError{ "No compiled program in the current directory." }
 			);
 
 		fs::FilePath fp_map = "duck_build/package_dvm.di";
 		if (prefix.has_value()) fp_map = prefix.value() / fp_map;
-		if (!fp_map.exists())
+		if (fp_map.targetKind() == fs::EntryKind::Missing)
 			return std::unexpected(
 				api::OtherError{ "No compiled program mapping in the current directory." }
 			);

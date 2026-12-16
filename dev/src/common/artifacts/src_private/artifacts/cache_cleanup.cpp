@@ -45,6 +45,8 @@ namespace artifacts::detail {
 			case fs::EntryKind::Other:
 			case fs::EntryKind::Unknown:
 				break;
+			default:
+				CORE_PANIC("Unhandled EntryKind");
 			}
 		}
 

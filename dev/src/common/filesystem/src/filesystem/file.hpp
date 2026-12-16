@@ -226,16 +226,6 @@ namespace fs {
 			std::string_view new_file_content, std::string_view custom_name = ""
 		) const;
 
-		/**
-		 * @brief Checks if this file or directory exists.
-		 *
-		 * This method works for all file types (physical, virtual, temporary).
-		 *
-		 * @return True if the file or directory exists, false otherwise.
-		 */
-		[[nodiscard]]
-		bool exists() const;
-
 		[[nodiscard]]
 		std::string extension() const;
 

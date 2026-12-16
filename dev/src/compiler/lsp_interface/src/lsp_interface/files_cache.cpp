@@ -88,7 +88,7 @@ namespace duck_ls {
 	}
 
 	bool FilesCache::isOpened(const fs::FilePath& source_file) {
-		return cachePath(source_file).isRegularFile();
+		return cachePath(source_file).targetKind() == fs::EntryKind::File;
 	}
 
 	bool FilesCache::isOpened(const lsp::Uri& uri) {
@@ -126,7 +126,7 @@ namespace duck_ls {
 				.cache_path      = cache_path,
 				.language_id     = std::string(language_id),
 				.version         = version,
-				.existed_on_disk = source.value().isRegularFile(),
+				.existed_on_disk = source.value().targetKind() == fs::EntryKind::File,
 			}
 		);
 
@@ -172,7 +172,7 @@ namespace duck_ls {
 			return base::BAD;
 		}
 
-		if (!cache_path.exists()) {
+		if (cache_path.targetKind() == fs::EntryKind::Missing) {
 			std::cerr << "duck_ls: change for a document with no buffer: " << cache_path.strView()
 			          << "\n";
 			return base::BAD;
@@ -207,7 +207,7 @@ namespace duck_ls {
 		auto cache_path = cachePathFor(uri);
 		if (cache_path.empty()) return base::BAD;
 
-		if (cache_path.value().exists()) {
+		if (cache_path.value().targetKind() != fs::EntryKind::Missing) {
 			// A buffer left behind is only memory; the document is closed either way.
 			if (auto deleted = fs::FileManager::deleteFile(fs::File(cache_path.value()));
 			    !deleted.has_value())

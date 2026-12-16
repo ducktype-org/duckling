@@ -87,7 +87,8 @@ namespace {
 			std::string name;
 			for (usize i = 0; i < NAME_LENGTH; i++) name.push_back(NAME_CHARS[dist(rng)]);
 			auto candidate = directory / fs::FilePath(name);
-			if (!candidate.exists()) return candidate;
+			// Only a name nothing uses - not even a dangling link - is free.
+			if (candidate.entryKind() == fs::EntryKind::Missing) return candidate;
 		}
 		CORE_PANIC("Couldn't create a new name in: " + directory.absolute().string());
 	}
@@ -109,8 +110,10 @@ namespace {
 		const fs::FilePath dir_path = directory.getFilePath();
 		if (custom_name.empty()) return randomName(dir_path);
 
-		auto candidate = dir_path / custom_name;
-		if (candidate.exists()) {
+		auto       candidate = dir_path / custom_name;
+		const auto kind      = candidate.entryKind();
+		// A name that cannot be checked is left to the creation, which reports why.
+		if (kind != fs::EntryKind::Missing && kind != fs::EntryKind::Unknown) {
 			return std::unexpected(
 				base::strConcat(
 					"cannot create \"",
@@ -126,7 +129,7 @@ namespace {
 
 namespace fs {
 	File::File(const FilePath& path): path(path) {
-		if (!path.exists())
+		if (path.targetKind() == EntryKind::Missing)
 			CORE_PANIC(
 				base::strConcat(
 					"Cannot create file because the path does not point to an existing file: "
@@ -141,12 +144,15 @@ namespace fs {
 		} else {
 			this->path     = base::valueOrPanic(path.canonical(), "resolving an existing file");
 			this->type     = FileType::Physical;
-			this->category = path.isDirectory() ? FileCategory::Directory : FileCategory::File;
+			this->category = path.targetKind() == EntryKind::Directory ? FileCategory::Directory
+			                                                           : FileCategory::File;
 		}
 	}
 
 	std::expected<File, std::string> File::open(const FilePath& path) {
-		if (!path.exists()) return std::unexpected(path.string() + ": no such file or folder");
+		// What cannot be checked is left to `canonical`, which reports why.
+		if (path.targetKind() == EntryKind::Missing)
+			return std::unexpected(path.string() + ": no such file or folder");
 		if (path.isPhysical() || path.getType() == PathType::Relative) {
 			if (auto resolved = path.canonical(); !resolved.has_value())
 				return std::unexpected(resolved.error());
@@ -311,7 +317,8 @@ namespace fs {
 		if (isDirectory()) return std::unexpected(path.string() + ": it is a directory");
 
 		if (type == FileType::Virtual) {
-			if (!exists()) return std::unexpected(path.string() + ": no such virtual file");
+			if (path.targetKind() == EntryKind::Missing)
+				return std::unexpected(path.string() + ": no such virtual file");
 			auto content = vfsOf(path)->readFile(path);
 
 			auto r_array = new byte[content.size()];
@@ -339,8 +346,6 @@ namespace fs {
 		}
 		return base::SharedView{ r_array, file_size };
 	}
-
-	bool File::exists() const { return path.exists(); }
 
 	std::string File::name() const { return path.name(); }
 

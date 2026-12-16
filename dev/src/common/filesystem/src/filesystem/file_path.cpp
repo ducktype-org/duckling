@@ -52,7 +52,7 @@ namespace fs {
 	PathType FilePath::determinePathType(const std::filesystem::path& path) {
 		if (VFS::isVirtualPath(path))
 			return PathType::Virtual;
-		else if (!path.is_absolute())
+		else if (!path.has_root_path())
 			return PathType::Relative;
 		else
 			return PathType::Physical;
@@ -78,56 +78,45 @@ namespace fs {
 		return hasTemporaryPrefix(path);
 	}
 
-	bool FilePath::isSymlink() const {
-		if (type == PathType::Virtual) return false;  // Virtual paths are never symbolic links
-		std::error_code ec;
-		return std::filesystem::is_symlink(std::filesystem::symlink_status(path, ec));
+	namespace {
+		EntryKind kindOf(const std::filesystem::file_status& status) {
+			switch (status.type()) {
+			case std::filesystem::file_type::not_found:
+				return EntryKind::Missing;
+			case std::filesystem::file_type::regular:
+				return EntryKind::File;
+			case std::filesystem::file_type::directory:
+				return EntryKind::Directory;
+			case std::filesystem::file_type::symlink:
+				return EntryKind::Symlink;
+			case std::filesystem::file_type::none:
+				return EntryKind::Unknown;
+			default:
+				// The standard library's own enum: devices, sockets, pipes and the like.
+				return EntryKind::Other;
+			}
+		}
+
+		EntryKind virtualKindOf(const base::Ref<VFS>& vfs, const std::filesystem::path& path) {
+			if (vfs->isFile(path)) return EntryKind::File;
+			if (vfs->isDirectory(path)) return EntryKind::Directory;
+			return vfs->exists(path) ? EntryKind::Other : EntryKind::Missing;
+		}
 	}
 
 	EntryKind FilePath::entryKind() const {
-		if (type == PathType::Virtual) {
-			const auto& virtual_fs = vfs.value();
-			if (virtual_fs->isFile(path)) return EntryKind::File;
-			if (virtual_fs->isDirectory(path)) return EntryKind::Directory;
-			return virtual_fs->exists(path) ? EntryKind::Other : EntryKind::Missing;
-		}
+		// Virtual files have no symbolic links.
+		if (type == PathType::Virtual) return virtualKindOf(vfs.value(), path);
 		// The error code is set also for a path that does not exist, so the type is what tells
 		// a missing path apart from one that cannot be checked.
 		std::error_code ec;
-		switch (std::filesystem::symlink_status(path, ec).type()) {
-		case std::filesystem::file_type::not_found:
-			return EntryKind::Missing;
-		case std::filesystem::file_type::regular:
-			return EntryKind::File;
-		case std::filesystem::file_type::directory:
-			return EntryKind::Directory;
-		case std::filesystem::file_type::symlink:
-			return EntryKind::Symlink;
-		case std::filesystem::file_type::none:
-			return EntryKind::Unknown;
-		default:
-			return EntryKind::Other;
-		}
+		return kindOf(std::filesystem::symlink_status(path, ec));
 	}
 
-	bool FilePath::passesThroughSymlink(const FilePath& relative) const {
-		auto current = *this;
-		for (const auto& part: relative.parts()) {
-			current = current / FilePath(part);
-			switch (current.entryKind()) {
-			case EntryKind::Missing:
-				// Nothing below a missing part exists either.
-				return false;
-			case EntryKind::Symlink:
-			case EntryKind::Unknown:
-				return true;
-			case EntryKind::File:
-			case EntryKind::Directory:
-			case EntryKind::Other:
-				break;
-			}
-		}
-		return false;
+	EntryKind FilePath::targetKind() const {
+		if (type == PathType::Virtual) return virtualKindOf(vfs.value(), path);
+		std::error_code ec;
+		return kindOf(std::filesystem::status(path, ec));
 	}
 
 	std::vector<std::string> FilePath::parts() const {
@@ -191,24 +180,6 @@ namespace fs {
 	FilePath FilePath::lexicallyNormal() const { return { path.lexically_normal(), type, vfs }; }
 
 	bool FilePath::isAbsolute() const noexcept { return type != PathType::Relative; }
-
-	bool FilePath::exists() const {
-		if (type == PathType::Virtual) return vfs.value()->exists(path);
-		std::error_code ec;
-		return std::filesystem::exists(path, ec);
-	}
-
-	bool FilePath::isRegularFile() const {
-		if (type == PathType::Virtual) return vfs.value()->isFile(path);
-		std::error_code ec;
-		return std::filesystem::is_regular_file(path, ec);
-	}
-
-	bool FilePath::isDirectory() const {
-		if (type == PathType::Virtual) return vfs.value()->isDirectory(path);
-		std::error_code ec;
-		return std::filesystem::is_directory(path, ec);
-	}
 
 	std::expected<timer::Duration, std::string> FilePath::timeSinceModified() const {
 		CORE_ASSERT(type != PathType::Virtual, "Virtual files have no modification time");

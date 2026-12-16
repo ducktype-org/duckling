@@ -61,10 +61,12 @@ if (path.isVirtual()) {
 
 Every operation that touches the disk can fail for reasons outside the program - a missing file,
 no permission, a full disk. Such an operation reports the failure in its result
-(`std::expected<T, std::string>`, with the reason), and the caller decides what it means. Queries
-such as `exists()` or `isDirectory()` just answer `false` when they cannot tell. Code that decides
-whether it may remove something uses `FilePath::entryKind()` instead, whose `EntryKind::Unknown`
-it has to handle. Where a failure really is a broken invariant - e.g. scratch space a test
+(`std::expected<T, std::string>`, with the reason), and the caller decides what it means. What is
+on disk is asked with `FilePath::entryKind()`, which reports a symbolic link as a link, or
+`FilePath::targetKind()`, which follows it. Both can answer `EntryKind::Unknown` - the path
+cannot be checked - and each caller decides what that means: code about to open the path can go
+on and let the operation report why, code deciding whether it may remove something leaves it
+alone. Where a failure really is a broken invariant - e.g. scratch space a test
 needs - `base::valueOrPanic` gives up on it, visibly at the call site:
 
 ```cpp

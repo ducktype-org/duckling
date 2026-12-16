@@ -26,17 +26,39 @@ namespace artifacts::detail {
 	bool staysInsideCollection(std::string_view name) {
 		if (name.empty() || name.find('\n') != std::string_view::npos) return false;
 		const fs::FilePath path{ std::string(name) };
-		if (path.hasRoot() || !path.isRelative()) return false;
+		if (!path.isRelative()) return false;
 		const auto parts = path.lexicallyNormal().parts();
 		// After normalization a `..` can only be left at the front.
 		return !parts.empty() && parts.front() != ".." && parts.front() != "."
 		    && !parts.back().empty();
 	}
 
+	bool reachedThroughSymlink(const fs::FilePath& dir, const fs::FilePath& relative) {
+		auto current = dir;
+		for (const auto& part: relative.parts()) {
+			current = current / fs::FilePath(part);
+			switch (current.entryKind()) {
+			case fs::EntryKind::Missing:
+				// Nothing below a missing part exists either.
+				return false;
+			case fs::EntryKind::Symlink:
+			case fs::EntryKind::Unknown:
+				return true;
+			case fs::EntryKind::File:
+			case fs::EntryKind::Directory:
+			case fs::EntryKind::Other:
+				break;
+			default:
+				CORE_PANIC("Unhandled EntryKind");
+			}
+		}
+		return false;
+	}
+
 	bool isOwnable(const fs::FilePath& dir, std::string_view name) {
 		if (!staysInsideCollection(name)) return false;
 		const fs::FilePath entry{ std::string(name) };
-		if (!dir.passesThroughSymlink(entry)) return true;
+		if (!reachedThroughSymlink(dir, entry)) return true;
 		CORE_DEV_LOG(
 			Artifacts,
 			"Skipping artifact entry reached through a symlink: ",
@@ -88,12 +110,12 @@ namespace artifacts::detail {
 
 		// A new list starts with its header. If another process creates the list first, this
 		// one appends to that instead.
-		if (!list.exists()) {
+		if (list.targetKind() == fs::EntryKind::Missing) {
 			const auto created = fs::FileManager::createPhysicalFile(
 				list.absolute(), std::string(OWNED_LIST_HEADER) + '\n' + line
 			);
 			if (created.has_value()) return true;
-			if (!list.exists()) {
+			if (list.targetKind() == fs::EntryKind::Missing) {
 				reportCacheWriteFailure(created.error());
 				return false;
 			}

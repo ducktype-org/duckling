@@ -106,7 +106,10 @@ private:
 		constexpr auto CHANGED_CONTENT = "fun main() -> i64 = { return 0; } // changed\n";
 
 		under_test.compiler.openDocument(file_uri, "duckling", 1, OPENED_CONTENT);
-		assertTrue(cache_path.exists(), "The cache twin must exist after didOpen");
+		assertTrue(
+			cache_path.targetKind() != fs::EntryKind::Missing,
+			"The cache twin must exist after didOpen"
+		);
 
 		const auto cache_file = fs::File(cache_path);
 		assertHasModuleLoadedFor(cache_path);
@@ -122,7 +125,10 @@ private:
 
 		// Closing swaps back and drops the twin, leaving the file behind it untouched.
 		assertTrue(under_test.compiler.closeDocument(file_uri).isOk(), "The document must close");
-		assertTrue(!cache_path.exists(), "The cache twin must be gone after didClose");
+		assertTrue(
+			cache_path.targetKind() == fs::EntryKind::Missing,
+			"The cache twin must be gone after didClose"
+		);
 
 		assertHasModuleLoadedFor(main_file.getFilePath());
 		assertNoModuleLoadedFor(cache_path);

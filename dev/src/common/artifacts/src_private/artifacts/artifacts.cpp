@@ -53,13 +53,29 @@ artifacts::CacheRemoval artifacts::removeCache(const fs::FilePath& root) {
 	const auto quoted = base::strConcat("\"", root.string(), "\"");
 	using Outcome     = CacheRemoval::Outcome;
 	// Without the list nothing in the folder is the cache's, so nothing is touched at all.
-	if (!root.exists() || !cacheFilePath(root, CacheFile::OwnedList).exists()) {
-		if (root.exists() && !root.isDirectory())
-			return { .outcome = Outcome::NotAFolder,
-			         .message = base::strConcat("Error: ", quoted, " is not a folder.") };
-		return { .outcome = Outcome::NothingToRemove,
-		         .message = base::strConcat("Nothing to clean in ", quoted, ".") };
+	const auto nothing_to_remove = CacheRemoval{
+		.outcome = Outcome::NothingToRemove,
+		.message = base::strConcat("Nothing to clean in ", quoted, "."),
+	};
+	switch (root.targetKind()) {
+	case fs::EntryKind::Missing:
+		return nothing_to_remove;
+	case fs::EntryKind::Directory:
+		break;
+	case fs::EntryKind::Unknown:
+		return { .outcome = Outcome::NotAFolder,
+		         .message = base::strConcat("Error: ", quoted, " cannot be checked.") };
+	case fs::EntryKind::File:
+	case fs::EntryKind::Symlink:
+	case fs::EntryKind::Other:
+		return { .outcome = Outcome::NotAFolder,
+		         .message = base::strConcat("Error: ", quoted, " is not a folder.") };
+	default:
+		CORE_PANIC("Unhandled EntryKind");
 	}
+	// Without the list nothing in the folder is the cache's, so nothing is touched at all.
+	if (cacheFilePath(root, CacheFile::OwnedList).targetKind() != fs::EntryKind::File)
+		return nothing_to_remove;
 	if (removeOwnedContents(root))
 		return { .outcome = Outcome::Removed,
 		         .message = base::strConcat("Removed the build artifacts in ", quoted, ".") };
@@ -74,7 +90,10 @@ artifacts::CacheRemoval artifacts::removeCache(const fs::FilePath& root) {
 //////////// COLLECTION EXTERNALLY VISIBLE METHODS ////////////
 
 artifacts::ArtifactCollection::ArtifactCollection(fs::FilePath root): folder(std::move(root)) {
-	CORE_ASSERT(folder.isDirectory(), "ArtifactCollection path is not an existing directory");
+	CORE_ASSERT(
+		folder.targetKind() == fs::EntryKind::Directory,
+		"ArtifactCollection path is not an existing directory"
+	);
 	if constexpr (CHECK_BUILD_ID) validateOrWipeBuildId();
 	loadData();
 }
@@ -203,7 +222,7 @@ artifacts::ArtifactCollection::ArtifactCollection(
 void artifacts::ArtifactCollection::validateOrWipeBuildId() {
 	const auto  build_id_path = cacheFilePath(folder, CacheFile::BuildId);
 	std::string stored_id;
-	const bool  has_file = build_id_path.exists();
+	const bool  has_file = build_id_path.targetKind() != fs::EntryKind::Missing;
 	if (has_file) {
 		// An unreadable build id is as good as a wrong one: the cache cannot be trusted.
 		const auto content = fs::File::open(build_id_path).and_then([](const fs::File& file) {
@@ -227,7 +246,7 @@ void artifacts::ArtifactCollection::validateOrWipeBuildId() {
 			std::string(BUILD_ID).substr(0, 12),
 			"...). Removing the cached artifacts and starting fresh.\n"
 		);
-	} else if (cacheFilePath(folder, CacheFile::OwnedList).exists()) {
+	} else if (cacheFilePath(folder, CacheFile::OwnedList).targetKind() != fs::EntryKind::Missing) {
 		CORE_USER_LOG(
 			"The artifacts cache at '",
 			folder.string(),
@@ -245,7 +264,7 @@ void artifacts::ArtifactCollection::loadData() {
 	if (!owned.has_value()) return;
 
 	const auto artc_path = cacheFilePath(folder, CacheFile::Artc);
-	if (artc_path.exists()) {
+	if (artc_path.targetKind() != fs::EntryKind::Missing) {
 		const auto content = fs::File::open(artc_path).and_then([](const fs::File& file) {
 			return file.getContent();
 		});
@@ -271,9 +290,9 @@ void artifacts::ArtifactCollection::loadData() {
 		if (!isOwnable(folder, entry.name)) continue;
 		const auto path = entryPath(entry.name);
 		const auto name = base::StrID(entry.name);
-		if (entry.kind == OWNED_COLLECTION && path.isDirectory())
+		if (entry.kind == OWNED_COLLECTION && path.targetKind() == fs::EntryKind::Directory)
 			subCollectionNewNoLock(name, true);
-		else if (entry.kind == OWNED_FILE && path.isRegularFile())
+		else if (entry.kind == OWNED_FILE && path.targetKind() == fs::EntryKind::File)
 			fileArtifactNewNoLock(name, true);
 	}
 }
@@ -318,7 +337,7 @@ void artifacts::ArtifactCollection::flushDown() {
 	// keep. A folder that cannot be made shows up as a failure to write the `.artc` below.
 	const bool has_blobs = !blob_artifacts.empty();
 	if (has_blobs) std::ignore = ensureFolder(false);
-	if (has_blobs || folder.isDirectory()) {
+	if (has_blobs || folder.targetKind() == fs::EntryKind::Directory) {
 		writeArtcFile();
 		updateOwnedList();
 	}
@@ -372,7 +391,9 @@ void artifacts::ArtifactCollection::updateOwnedList() {
 		// An entry whose file is gone (e.g. through `deleteFileArtifact`, or never written) has
 		// nothing left to own.
 		const auto path = entryPath(entry.name);
-		if (!path.exists() && !with_leftovers.contains(path.lexicallyNormal().string())) continue;
+		if (path.targetKind() == fs::EntryKind::Missing
+		    && !with_leftovers.contains(path.lexicallyNormal().string()))
+			continue;
 		kept_names.insert(entry.name);
 		kept.push_back(std::move(entry));
 	}
@@ -415,7 +436,7 @@ bool artifacts::ArtifactCollection::recordOwnedEntry(char kind, std::string_view
 std::expected<void, std::string> artifacts::ArtifactCollection::ensureFolder(bool lock_parent) {
 	if (!parent.has_value()) {
 		// The root's folder is the one the user chose; it is never made here.
-		if (folder.isDirectory()) return {};
+		if (folder.targetKind() == fs::EntryKind::Directory) return {};
 		return std::unexpected(folder.string() + ": the artifacts folder is gone");
 	}
 	auto& parent_collection = *parent.value();
@@ -433,10 +454,11 @@ std::expected<void, std::string> artifacts::ArtifactCollection::ensureFolder(boo
 		record();
 	}
 
-	if (folder.isDirectory()) return {};
+	if (folder.targetKind() == fs::EntryKind::Directory) return {};
 	const auto created = fs::FileManager::createPhysicalFolder(folder.absolute());
 	// Another build sharing the folder may have made it meanwhile.
-	if (!created.has_value() && !folder.isDirectory()) return std::unexpected(created.error());
+	if (!created.has_value() && folder.targetKind() != fs::EntryKind::Directory)
+		return std::unexpected(created.error());
 	return {};
 }
 
@@ -455,10 +477,11 @@ std::expected<fs::FilePath, std::string> artifacts::ArtifactCollection::prepareF
 	// name that leads out of the collection is written where it asks to be, into a folder that
 	// has to be there already.
 	const auto& path = stored.artifact.path;
-	if (staysInsideCollection(artifact_name.strView()) && !path.parentPath().isDirectory()) {
+	if (staysInsideCollection(artifact_name.strView())
+	    && path.parentPath().targetKind() != fs::EntryKind::Directory) {
 		const auto created = fs::FileManager::createPhysicalFolder(path.parentPath());
 		// Another build sharing the folder may have created it meanwhile.
-		if (!created.has_value() && !path.parentPath().isDirectory())
+		if (!created.has_value() && path.parentPath().targetKind() != fs::EntryKind::Directory)
 			return std::unexpected(created.error());
 	}
 	return tempPathFor(path);
@@ -471,7 +494,7 @@ fs::FilePath artifacts::ArtifactCollection::entryPath(std::string_view name) con
 	// such a name is its own path. It is never owned (see `staysInsideCollection`), so the cache
 	// writes it but does not remove it later.
 	fs::FilePath path{ std::string(name) };
-	if (path.hasRoot() || !path.isRelative()) return path;
+	if (!path.isRelative()) return path;
 	return folder / path;
 }
 
@@ -521,7 +544,7 @@ base::Optional<artifacts::FileArtifact> artifacts::ArtifactCollection::findAndMa
 		// Only a file that is gone - e.g. removed by another build - is a miss. One that merely
 		// cannot be marked as used (a read-only mount, no write permission) is still a valid
 		// cache entry; at worst it is removed early as unused, and rebuilt.
-		if (!artifact.path.exists()) {
+		if (artifact.path.targetKind() == fs::EntryKind::Missing) {
 			file_artifacts.erase(artifact_name);
 			return {};
 		}

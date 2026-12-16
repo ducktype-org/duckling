@@ -54,8 +54,9 @@ namespace duck_ls {
 
 	namespace {
 		bool hasDirectoryMainModuleFile(const fs::FilePath& dir_path) {
-			if (!dir_path.exists()) return false;
-			return dir_path.join(dir_path.name() + std::string(LANG_MODULE_FILE)).exists();
+			if (dir_path.targetKind() == fs::EntryKind::Missing) return false;
+			return dir_path.join(dir_path.name() + std::string(LANG_MODULE_FILE)).targetKind()
+			    != fs::EntryKind::Missing;
 		}
 
 		void collectInputsFor(const fs::File& file, std::vector<query::external::InputData>& out) {
@@ -300,7 +301,7 @@ namespace duck_ls {
 
 		auto source = files->sourcePath(cache_path.value());
 
-		if (!source.isRegularFile()) {
+		if (source.targetKind() != fs::EntryKind::File) {
 			std::cerr << "duck_ls: a document with no file behind it is not supported yet: "
 			          << uri.toString() << "\n";
 			return;
@@ -329,7 +330,7 @@ namespace duck_ls {
 		const lsp::Array<lsp::TextDocumentContentChangeEvent>& changes
 	) {
 		auto cache_path = files->cachePathFor(uri);
-		if (cache_path.empty() || !cache_path.value().exists()) {
+		if (cache_path.empty() || cache_path.value().targetKind() == fs::EntryKind::Missing) {
 			std::cerr << "duck_ls: change for a document with no buffer: " << uri.toString()
 			          << "\n";
 			return base::BAD;
@@ -359,7 +360,7 @@ namespace duck_ls {
 		auto cache_file = fs::File(cache_path.value());
 		auto source     = files->sourcePath(cache_path.value());
 
-		if (!source.isRegularFile()) {
+		if (source.targetKind() != fs::EntryKind::File) {
 			files->closeDocument(uri);
 			reloadPackageOwning(source);
 			return base::OK;

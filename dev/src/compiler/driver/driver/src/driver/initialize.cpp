@@ -82,7 +82,9 @@ namespace compiler::driver {
 		 * @throws base::LogicError If `path` is missing and virtual.
 		 */
 		base::OkBad ensureArtifactsFolder(const fs::FilePath& path, std::string_view what) {
-			if (path.exists()) return base::OK;
+			// A folder that cannot be checked is left to the creation below, which reports why.
+			const auto kind = path.targetKind();
+			if (kind != fs::EntryKind::Missing && kind != fs::EntryKind::Unknown) return base::OK;
 			if (path.isVirtual())
 				throw base::LogicError(
 					base::strConcat(what, " must be on disk, but got a virtual one: ", path.string())

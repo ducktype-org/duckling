@@ -32,7 +32,8 @@ MAKE_STRINGIFYABLE_ENUM(fs, u64, PathType,
 
 namespace fs {
 	/**
-	 * @brief What a path names on disk, as `FilePath::entryKind` finds it.
+	 * @brief What a path names on disk, as `FilePath::entryKind` and `FilePath::targetKind`
+	 * find it.
 	 */
 	enum class EntryKind {
 		/** @brief Nothing is there. */
@@ -194,36 +195,24 @@ namespace fs {
 		[[nodiscard]] std::expected<FilePath, std::string> canonical() const;
 
 		/**
-		 * @brief Checks if the path is a symbolic link. The link itself is checked, not its
-		 * target.
-		 * @return True if the path is a symbolic link; false otherwise, also when it cannot be
-		 * checked.
-		 */
-		[[nodiscard]] bool isSymlink() const;
-
-		/**
-		 * @brief Finds what this path names. A symbolic link is reported as a link, not followed.
+		 * @brief Finds what this path names, without following a symbolic link at its end: a
+		 * link is reported as `EntryKind::Symlink`. Folders on the way are followed, links or
+		 * not.
 		 *
-		 * The predicates `exists`, `isDirectory` and the like answer false when a path cannot
-		 * be checked, which is right for deciding whether to try an operation - the operation
-		 * then reports what is wrong. Code deciding whether it may remove or replace something
-		 * uses this instead: a `switch` over the result has to handle `EntryKind::Unknown`.
+		 * This, with `targetKind`, is the one way to ask what is on disk. The answer can be
+		 * `EntryKind::Unknown` - the path cannot be checked, e.g. a folder on the way has no
+		 * read permission - and each caller decides what that means for it: code that is about to
+		 * open the path can treat it as there, and let the operation report the reason; code that
+		 * decides whether it may remove something must leave it alone.
 		 */
 		[[nodiscard]] EntryKind entryKind() const;
 
 		/**
-		 * @brief Checks whether `relative`, joined to this path, goes through a symbolic link at
-		 * any of its parts - not only the last one.
-		 *
-		 * The system follows a symlink in the middle of a path silently, so `link/file` with
-		 * `link` pointing elsewhere names a file somewhere else entirely, although the file itself
-		 * is not a link. Parts that do not exist are not links. A part that cannot be checked
-		 * (see `EntryKind::Unknown`) counts as one: the answer is used to decide whether the
-		 * path is safe to remove.
-		 *
-		 * @param relative A relative path below this one.
+		 * @brief Finds what this path names, following symbolic links: a link to a folder is
+		 * `EntryKind::Directory`, a link that leads nowhere is `EntryKind::Missing`. Never
+		 * `EntryKind::Symlink`. See `entryKind`.
 		 */
-		[[nodiscard]] bool passesThroughSymlink(const FilePath& relative) const;
+		[[nodiscard]] EntryKind targetKind() const;
 
 		/**
 		 * @brief Safely joins this path with another FilePath.
@@ -313,8 +302,11 @@ namespace fs {
 		[[nodiscard]] bool isAbsolute() const noexcept;
 
 		/**
-		 * @brief Checks if the path is relative.
-		 * @note Virtual paths are never considered relative.
+		 * @brief Checks if the path is relative: written without a root, so that it can be
+		 * joined to another path (see `join`). `..` can still lead it out of the folder it is
+		 * joined to.
+		 * @note Virtual paths are never considered relative. On Windows `\dir` and `C:dir` are
+		 * not relative either - they are not absolute, but joined to a path they replace its root.
 		 * @return True if the path is relative, false otherwise.
 		 */
 		[[nodiscard]] bool isRelative() const noexcept { return !isAbsolute(); }
@@ -326,38 +318,10 @@ namespace fs {
 		[[nodiscard]] bool empty() const noexcept { return path.empty(); }
 
 		/**
-		 * @brief Checks if the path has a root (`/`, or e.g. `C:` on Windows). Unlike
-		 * `isAbsolute`, which goes by the path's type, this is purely about how the path is
-		 * written: on Windows `\dir` and `C:dir` have a root but are not absolute. Either way
-		 * such a path does not stay inside the folder it is joined to.
-		 */
-		[[nodiscard]] bool hasRoot() const { return path.has_root_path(); }
-
-		/**
 		 * @brief The parts of the path as written, e.g. `{"a", "..", "b"}` for `a/../b`. A path
 		 * ending with a separator has an empty last part.
 		 */
 		[[nodiscard]] std::vector<std::string> parts() const;
-
-		/**
-		 * @brief Checks if the path exists.
-		 * @return True if the path exists; false otherwise, also when it cannot be checked.
-		 */
-		[[nodiscard]] bool exists() const;
-
-		/**
-		 * @brief Checks if the path points to an existing regular file.
-		 * @return True if the path is a regular file, false otherwise (a directory, a special
-		 * file, a path that does not exist, or one that cannot be checked).
-		 */
-		[[nodiscard]] bool isRegularFile() const;
-
-		/**
-		 * @brief Checks if the path points to an existing directory.
-		 * @return True if the path is a directory; false otherwise, also when it cannot be
-		 * checked.
-		 */
-		[[nodiscard]] bool isDirectory() const;
 
 		/**
 		 * @brief How long ago the file at this path was last modified.

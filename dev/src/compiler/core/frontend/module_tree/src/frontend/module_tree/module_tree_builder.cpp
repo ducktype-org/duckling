@@ -106,7 +106,7 @@ namespace compiler::frontend {
 		// Process all files and directories in the current directory
 		for (const auto& path: entries.value()) {
 			// Skip symlinks to avoid cycles
-			if (path.isSymlink()) continue;
+			if (path.entryKind() == fs::EntryKind::Symlink) continue;
 
 			fs::File file(path);
 

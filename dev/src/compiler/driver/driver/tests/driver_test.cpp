@@ -457,7 +457,7 @@ private:
 			    = ctx.query<driver::CompileModule>({ module, driver::BackendType::LLVM, false })
 			          ->valueOrPanic();
 
-			ASSERT_TRUE(artifacts.object_art.path.exists());
+			ASSERT_TRUE(artifacts.object_art.path.targetKind() == fs::EntryKind::File);
 			ASSERT_TRUE(artifacts.debug_info.empty());
 			std::ignore = fs::FileManager::removeEntry(artifacts.object_art.path);
 		});
@@ -475,7 +475,7 @@ private:
 			    = ctx.query<driver::CompileModule>({ module, driver::BackendType::DVM, true })
 			          ->valueOrPanic();
 
-			ASSERT_TRUE(artifacts.object_art.path.exists());
+			ASSERT_TRUE(artifacts.object_art.path.targetKind() == fs::EntryKind::File);
 			ASSERT_HAS_VALUE(artifacts.debug_info);
 			std::ignore = fs::FileManager::removeEntry(artifacts.object_art.path);
 			std::ignore = fs::FileManager::deleteFile(

@@ -59,6 +59,19 @@ namespace artifacts::detail {
 	[[nodiscard]] bool staysInsideCollection(std::string_view name);
 
 	/**
+	 * @brief Whether `relative`, joined to `dir`, goes through a symbolic link at any of its
+	 * parts - not only the last one. A part that cannot be checked counts as a link.
+	 *
+	 * Only the parts below `dir` are checked, on purpose. `dir` itself is the user's: the
+	 * artifacts folder given with `-a`, or a folder under a linked `/home`, may well be reached
+	 * through symlinks, and that must not cost the user the cache. Below it the compiler creates
+	 * no symlinks, so one there is not the cache's: the system would follow it silently, and
+	 * `link/file` would name a file somewhere else entirely, although the file itself is not a
+	 * link.
+	 */
+	[[nodiscard]] bool reachedThroughSymlink(const fs::FilePath& dir, const fs::FilePath& relative);
+
+	/**
 	 * @brief Whether the entry `name` in `dir` is one the cache may load, record and remove: it
 	 * stays inside the collection and is not reached through a symlink.
 	 *

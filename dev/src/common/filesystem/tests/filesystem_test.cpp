@@ -316,21 +316,21 @@ private:
 		auto file_in_dir = base::valueOrPanic(temp_dir.createSubFile("content", "test.txt"));
 		auto sub_dir     = base::valueOrPanic(temp_dir.createSubFile("subdir"));
 
-		assertTrue(temp_dir.exists(), "Temp directory should exist");
+		assertTrue(exists(temp_dir), "Temp directory should exist");
 
 		// Deleting a non-empty directory without force fails, with the reason in the result
 		auto not_deleted = fs::FileManager::deleteFolder(temp_dir, false);
 		assertTrue(
 			!not_deleted.has_value(), "Deleting a non-empty directory without force must fail"
 		);
-		assertTrue(temp_dir.exists(), "Directory should still exist after failed deletion");
+		assertTrue(exists(temp_dir), "Directory should still exist after failed deletion");
 
 		// Test deletion with force
 		assertTrue(
 			base::valueOrPanic(fs::FileManager::deleteFolder(temp_dir, true)),
 			"Failed to delete directory with force"
 		);
-		assertTrue(!temp_dir.exists(), "Directory should not exist after deletion with force");
+		assertTrue(!exists(temp_dir), "Directory should not exist after deletion with force");
 
 		// Test path conversions
 		auto virtual_dir = fs::FileManager::createRandomVirtualDirectory();
@@ -433,11 +433,11 @@ private:
 		assertTrue(temp_folder2.isDirectory(), "Temp folder should be recreated with override");
 
 		// Test folderExists with path
-		assertTrue(virtual_folder_path.exists(), "Virtual folder should exist");
-		assertTrue(temp_folder_path.exists(), "Temp folder should exist");
+		assertTrue(exists(virtual_folder_path), "Virtual folder should exist");
+		assertTrue(exists(temp_folder_path), "Temp folder should exist");
 
 		// Test folderExists with virtual File
-		assertTrue(virtual_folder.exists(), "Virtual folder File should exist");
+		assertTrue(exists(virtual_folder), "Virtual folder File should exist");
 
 		// Test path conversions
 		fs::FilePath simple_physical_path = current_dir / "simple_test.txt";
@@ -521,20 +521,20 @@ private:
 
 		// Test file/folder existence checks
 		auto temp_file = base::valueOrPanic(fs::FileManager::createRandomTempFile("Test content"));
-		assertTrue(temp_file.exists(), "File should exist");
+		assertTrue(exists(temp_file), "File should exist");
 
 		auto temp_dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory());
-		assertTrue(temp_dir.exists(), "Folder should exist");
+		assertTrue(exists(temp_dir), "Folder should exist");
 
 		// Test file deletion
 		assertTrue(base::valueOrPanic(fs::FileManager::deleteFile(temp_file)), "Should delete file");
-		assertTrue(!temp_file.exists(), "File should not exist after deletion");
+		assertTrue(!exists(temp_file), "File should not exist after deletion");
 
 		// Test folder deletion
 		assertTrue(
 			base::valueOrPanic(fs::FileManager::deleteFolder(temp_dir, true)), "Should delete folder"
 		);
-		assertTrue(!temp_dir.exists(), "Folder should not exist after deletion");
+		assertTrue(!exists(temp_dir), "Folder should not exist after deletion");
 
 		// Test physical file creation with override
 		fs::FilePath physical_file_path = current_dir / "test_physical.txt";
@@ -575,13 +575,16 @@ private:
 		assertTrue(!file_failure.error().empty(), "The failure should carry a reason");
 
 		// Test symlink detection
-		assertTrue(!physical_file_path.isSymlink(), "Physical file should not be symlink");
+		assertTrue(
+			physical_file_path.entryKind() != fs::EntryKind::Symlink,
+			"Physical file should not be symlink"
+		);
 
 		// Cleanup test directories
 		std::ignore = fs::FileManager::deleteFolder(test_virtual_dir, true);
 		std::ignore = fs::FileManager::deleteFolder(test_temp_dir, true);
 		std::ignore = fs::FileManager::deleteFolder(physical_folder2, true);
-		assertFalse(physical_folder2.exists(), "Physical folder should not exist after deletion");
+		assertFalse(exists(physical_folder2), "Physical folder should not exist after deletion");
 
 		std::filesystem::remove_all(physical_folder_path);
 		std::filesystem::remove_all(temp_folder_path);
@@ -673,7 +676,10 @@ private:
 		std::filesystem::remove_all(physical_folder_path);
 
 		// Test symlink detection (should be false for all our test files)
-		assertTrue(!test_file.getFilePath().isSymlink(), "Test files should not be symlinks");
+		assertTrue(
+			test_file.getFilePath().entryKind() != fs::EntryKind::Symlink,
+			"Test files should not be symlinks"
+		);
 
 		// Cleanup
 		std::filesystem::remove_all(physical_folder_path);
@@ -692,8 +698,8 @@ private:
 		);
 
 		fs::FileManager::createVirtualFile(in_other, "other content", true);
-		assertTrue(in_other.exists(), "File must exist in the explicitly bound VFS");
-		assertTrue(!in_singleton.exists(), "File must not leak into the singleton VFS");
+		assertTrue(exists(in_other), "File must exist in the explicitly bound VFS");
+		assertTrue(!exists(in_singleton), "File must not leak into the singleton VFS");
 		assertTrue(
 			base::valueOrPanic(fs::File(in_other).getContent()).view().stringView()
 		        == "other content",
@@ -737,7 +743,7 @@ private:
 		// `/dev/full` opens fine but fails every write with ENOSPC - a full disk on demand. It is
 		// Linux-only, so elsewhere there is nothing to check.
 		const fs::FilePath dev_full("/dev/full");
-		if (!dev_full.exists()) return;
+		if (!exists(dev_full)) return;
 
 		// A write small enough to sit in the stream's buffer only fails when that buffer is
 		// flushed on close, so these catch a check made before the close.
@@ -754,6 +760,12 @@ private:
 		auto created = fs::FileManager::createPhysicalFile(dev_full, "small", true);
 		assertTrue(!created.has_value(), "Creating a file on a full device must fail");
 	}
+
+	static bool exists(const fs::FilePath& path) {
+		return path.targetKind() != fs::EntryKind::Missing;
+	}
+
+	static bool exists(const fs::File& file) { return exists(file.getFilePath()); }
 
 	static std::string readWhole(const std::filesystem::path& path) {
 		std::ifstream     in(path, std::ios::binary);
@@ -837,7 +849,7 @@ private:
 			assertTrue(std::move(file).discard().has_value(), "Discarding succeeds");
 		}
 		assertTrue(readWhole(target.getPath()) == "new", "The previous file stays");
-		assertTrue(!temp.exists(), "A discarded temporary file is removed");
+		assertTrue(!exists(temp), "A discarded temporary file is removed");
 
 		// A writer that created nothing is discarded without a fuss.
 		assertTrue(
@@ -852,7 +864,7 @@ private:
 			throw std::runtime_error("the writer failed");
 		} catch (const std::runtime_error&) {}
 		assertTrue(readWhole(target.getPath()) == "new", "The previous file stays");
-		assertTrue(!temp.exists(), "An unwound temporary file is removed");
+		assertTrue(!exists(temp), "An unwound temporary file is removed");
 
 		// A writer that created nothing cannot be committed.
 		{
@@ -878,9 +890,7 @@ private:
 			readWhole((real / fs::FilePath("through")).getPath()) == "through",
 			"The file is where the system resolves the path"
 		);
-		assertTrue(
-			!(dir / fs::FilePath("through")).exists(), "Not where the normalized path points"
-		);
+		assertTrue(!exists(dir / fs::FilePath("through")), "Not where the normalized path points");
 		std::filesystem::remove_all(real.getPath());
 		std::filesystem::remove((dir / fs::FilePath("link")).getPath());
 		assertTrue(readWhole(target.getPath()) == "new", "The previous file stays");
@@ -925,7 +935,7 @@ private:
 		assertTrue(readWhole(target.getPath()) == "first", "The new file holds the content");
 		assertTrue(write("second").has_value(), "Overwriting succeeds");
 		assertTrue(readWhole(target.getPath()) == "second", "The file holds the new content");
-		assertTrue(!temp.exists(), "The temporary file was renamed into place");
+		assertTrue(!exists(temp), "The temporary file was renamed into place");
 
 		const auto missing_dir = dir / fs::FilePath("missing");
 		auto       failed      = fs::writeFileAtomically(
@@ -972,10 +982,6 @@ private:
 		std::filesystem::permissions(locked.getPath(), std::filesystem::perms::owner_all);
 		if (hidden == fs::EntryKind::File) return;
 		assertTrue(hidden == fs::EntryKind::Unknown, "What cannot be checked is unknown");
-		std::filesystem::permissions(locked.getPath(), std::filesystem::perms::none);
-		const bool passes = dir.passesThroughSymlink(fs::FilePath("locked/inside"));
-		std::filesystem::permissions(locked.getPath(), std::filesystem::perms::owner_all);
-		assertTrue(passes, "A part that cannot be checked counts as a link");
 	}
 
 	// Failures the environment can cause are reported with a reason.
@@ -1027,16 +1033,16 @@ private:
 		std::ofstream(file.getPath()) << "content";
 		const auto missing = dir / fs::FilePath("missing");
 
-		assertTrue(dir.isDirectory() && !file.isDirectory(), "isDirectory tells folders apart");
-		assertTrue(
-			!missing.exists() && !missing.isRegularFile() && !missing.isDirectory(), "Nothing there"
-		);
+		assertTrue(dir.targetKind() == fs::EntryKind::Directory, "A folder");
+		assertTrue(file.targetKind() == fs::EntryKind::File, "A file");
+		assertTrue(missing.targetKind() == fs::EntryKind::Missing, "Nothing there");
 		assertTrue(!missing.canonical().has_value(), "A missing path has no canonical form");
 		assertTrue(file.canonical().has_value(), "An existing path has a canonical form");
 		assertTrue(!fs::File::open(missing).has_value(), "A missing file cannot be opened");
 		assertTrue(fs::File::open(file).has_value(), "An existing file can be opened");
 
-		assertTrue(fs::FilePath("/a/b").hasRoot() && !fs::FilePath("a/b").hasRoot(), "hasRoot");
+		assertTrue(fs::FilePath("a/b").isRelative() && !fs::FilePath("/a/b").isRelative(), "Root");
+		assertTrue(fs::FilePath("../b").isRelative(), "Relative can still lead out");
 		assertTrue(
 			(fs::FilePath("a/../b").parts() == std::vector<std::string>{ "a", "..", "b" }), "parts"
 		);
@@ -1051,15 +1057,23 @@ private:
 		assertTrue(age.has_value() && age.value() > timer::Duration::fromDays(2), "Three days old");
 		assertTrue(!missing.timeSinceModified().has_value(), "A missing file has no age");
 
-		// A symlink anywhere in a path is noticed, not only at its end.
+		// A link is seen by `entryKind` and followed by `targetKind`; folders on the way are
+		// followed by both.
 		std::filesystem::create_directory(dir.getPath() / "real");
 		std::ofstream(dir.getPath() / "real" / "inside") << "x";
 		std::filesystem::create_directory_symlink(dir.getPath() / "real", dir.getPath() / "link");
-		assertTrue(dir.passesThroughSymlink(fs::FilePath("link/inside")), "Link in the middle");
-		assertTrue(dir.passesThroughSymlink(fs::FilePath("link")), "Link at the end");
-		assertTrue(!dir.passesThroughSymlink(fs::FilePath("real/inside")), "No link");
-		assertTrue(!dir.passesThroughSymlink(fs::FilePath("missing/x")), "Missing parts");
-		assertTrue((dir / fs::FilePath("link")).isSymlink(), "isSymlink sees the link itself");
+		const auto link = dir / fs::FilePath("link");
+		assertTrue(link.entryKind() == fs::EntryKind::Symlink, "The link itself");
+		assertTrue(link.targetKind() == fs::EntryKind::Directory, "What it points to");
+		assertTrue(
+			(link / fs::FilePath("inside")).entryKind() == fs::EntryKind::File,
+			"A link on the way is followed"
+		);
+		std::filesystem::create_symlink(dir.getPath() / "gone", dir.getPath() / "dangling");
+		const auto dangling = dir / fs::FilePath("dangling");
+		assertTrue(dangling.entryKind() == fs::EntryKind::Symlink, "A dangling link is a link");
+		assertTrue(dangling.targetKind() == fs::EntryKind::Missing, "...that leads nowhere");
+		std::filesystem::remove(dangling.getPath());
 
 		auto listed = base::valueOrPanic(fs::File(dir).listFilePaths());
 		assertTrue(listed.size() == 3, "file, real and link are listed");

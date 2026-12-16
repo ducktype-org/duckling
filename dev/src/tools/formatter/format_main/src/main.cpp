@@ -53,7 +53,7 @@ namespace {
 	base::Optional<formatter::FormatConfig> loadConfig(const std::string& config_path) {
 		// fs::File's constructor panics on a missing path, so validate first.
 		fs::FilePath config_file_path(config_path);
-		if (not config_file_path.exists()) {
+		if (config_file_path.targetKind() == fs::EntryKind::Missing) {
 			std::cerr << "Error: formatter config file does not exist: " << config_path << "\n";
 			return {};
 		}

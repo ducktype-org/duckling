@@ -72,7 +72,7 @@ namespace compiler::driver {
 			object_files.push_back(std::move(file).value());
 		}
 		for (const auto& link_library: dvm_linking_options.link_libraries) {
-			if (!link_library.isRegularFile()) {
+			if (link_library.targetKind() != fs::EntryKind::File) {
 				CORE_USER_LOG(
 					"DVM linking failed: library to link `",
 					link_library.string(),

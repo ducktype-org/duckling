@@ -103,7 +103,7 @@ namespace compiler::driver {
 		for (const auto& std_package: frontend::packages::standardLibraryPackages()) {
 			// A standard library package lives in a directory named after its id.
 			auto package_path = std_path.join(fs::FilePath(std::string(std_package.id.strView())));
-			if (not package_path.exists()) {
+			if (package_path.targetKind() == fs::EntryKind::Missing) {
 				report(
 					"Standard library package path does not exist.",
 					base::strConcat("Expected standard library package at: ", package_path.string()),

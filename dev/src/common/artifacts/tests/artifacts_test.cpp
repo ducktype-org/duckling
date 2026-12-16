@@ -651,7 +651,7 @@ private:
 
 		artifacts::ArtifactCollection collection(root);
 		const auto                    fresh = collection.fileArtifactAtOrNew(base::StrID("fresh"));
-		ASSERT_TRUE(!fresh.path.exists());
+		ASSERT_TRUE(fresh.path.targetKind() == fs::EntryKind::Missing);
 		ASSERT_TRUE(fresh.path.isAbsolute());
 
 		std::filesystem::remove(root / "f0");

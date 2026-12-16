@@ -113,7 +113,7 @@ std::expected<vm::code::CodeCollection, LoaderLogger> Loader::parseFiles(
 					}
 					if (!path.getPath().is_absolute())
 						path = parsed_file.source_file.getFilePath().parentPath() / path;
-					if (!path.exists()) {
+					if (path.targetKind() == fs::EntryKind::Missing) {
 						LoaderLogger log;
 						log.logSimple(
 							base::strConcat(

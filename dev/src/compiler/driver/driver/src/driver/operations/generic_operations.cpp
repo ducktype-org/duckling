@@ -159,7 +159,7 @@ namespace compiler::driver {
 			// could not write itself, and then there is nothing to put in place.
 			const auto finish_optimized_dump = [&](bool keep) {
 				if_opt_some(optimized_dump, dump) {
-					if (keep && dump.tempPath().exists())
+					if (keep && dump.tempPath().entryKind() == fs::EntryKind::File)
 						reportDebugDumpFailure(std::move(dump).commit());
 					else
 						std::ignore = std::move(dump).discard();
