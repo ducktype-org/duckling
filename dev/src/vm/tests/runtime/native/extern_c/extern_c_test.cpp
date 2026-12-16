@@ -152,8 +152,7 @@ namespace hybrid {
 	vm::ExtCValueReturn copyArg(vm::ExtCContext& ctx, vm::ExtCValueArgs args) {
 		auto result = ctx.createResultVMValue(0);
 		if (!result.has_value()) return std::unexpected(result.error());
-		// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
-		(*result)->importDataFrom(*args[0]);
+		(*result)->importDataFrom(*args.front());
 		vm::ExtCValueResults results;
 		results.push_back(std::move(*result));
 		return results;
