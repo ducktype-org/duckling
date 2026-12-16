@@ -17,9 +17,9 @@ use serde::{Deserialize, Serialize};
 
 use self::graph::GraphNodeId;
 use super::duckc::multipackage_schema;
+use super::unit_runner::UnitRunner;
 use crate::StrId;
 use crate::core::compile::BuildContext;
-use crate::core::compile::unit::graph::UnitGraph;
 use crate::core::compile::unit_runner::CompilationTarget;
 use crate::core::identity::Identity;
 use crate::core::valid_package_name::sanitize_duckc_package_id;
@@ -196,7 +196,10 @@ impl PackageData {
     }
 
     /// Get a single [`multipackage_schema::Package`] for this package.
-    pub fn multipackage_schema_package(&self, graph: &UnitGraph) -> multipackage_schema::Package {
+    pub fn multipackage_schema_package(
+        &self,
+        runner: &UnitRunner<'_, '_>,
+    ) -> multipackage_schema::Package {
         let package = &self.package;
         let import_name = package.normalised_name();
         let version = package.version();
@@ -209,7 +212,7 @@ impl PackageData {
             .deps_realization
             .iter()
             .map(|(dep, alias)| multipackage_schema::Dependency {
-                id: graph.package_data(*dep).unique_name().into(),
+                id: runner.graph.package_data(*dep).unique_name().into(),
                 alias: alias.map(|alias| alias.to_string()),
             })
             .collect();

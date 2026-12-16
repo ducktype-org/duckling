@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 
 use duck_core::util::filesystem::{FileLockManager, LockedFile};
 
+use super::unit_runner::UnitRunner;
 use super::unit_runner::incremental::FingerprintManager;
 use crate::core::compile::profiles::Profile;
-use crate::core::compile::unit::graph::{GraphNodeId, UnitGraph};
+use crate::core::compile::unit::graph::GraphNodeId;
 use crate::{DuckContext, QuackResult};
 
 pub mod shared;
@@ -57,7 +58,7 @@ pub trait ProfileLayout: fmt::Debug {
     fn for_dependency(
         &self,
         unit_id_in_graph: GraphNodeId,
-        graph: &UnitGraph,
+        runner: &UnitRunner<'_, '_>,
     ) -> Box<dyn DependencyLayout>;
 
     /// Get the root directory [`Path`] for this layout.

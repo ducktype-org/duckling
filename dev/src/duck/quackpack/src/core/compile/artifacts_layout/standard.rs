@@ -24,7 +24,8 @@ use std::path::PathBuf;
 
 use super::{ArtifactsLayout, DependencyLayout, ProfileLayout};
 use crate::core::compile::profiles::Profile;
-use crate::core::compile::unit::graph::{GraphNodeId, UnitGraph};
+use crate::core::compile::unit::graph::GraphNodeId;
+use crate::core::compile::unit_runner::UnitRunner;
 use crate::util::filesystem::FileLockManager;
 
 #[derive(Clone, Debug)]
@@ -72,9 +73,9 @@ impl ProfileLayout for StandardProfileLayout {
     fn for_dependency(
         &self,
         unit_id_in_graph: GraphNodeId,
-        graph: &UnitGraph,
+        runner: &UnitRunner<'_, '_>,
     ) -> Box<dyn DependencyLayout> {
-        let unit = graph.unit_for(unit_id_in_graph);
+        let unit = runner.graph.unit_for(unit_id_in_graph);
         Box::new(StandardDependencyLayout {
             root: self.root.join(unit.pkg_unique_name()),
         })

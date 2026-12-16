@@ -222,7 +222,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
     ) -> QuackResult<()> {
         let name = unit.package().name();
         let status = (|| {
-            let unit_layout = self.profile_layout.for_dependency(unit.id(), &self.graph);
+            let unit_layout = self.profile_layout.for_dependency(unit.id(), self);
             let builder =
                 self.finished_builder_for_layout_and_profile(&*unit_layout, self.bcx.profile);
             let _lock = unit_layout.acquire_lock(self.ctx())?;

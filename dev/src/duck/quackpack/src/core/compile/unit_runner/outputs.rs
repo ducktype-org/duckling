@@ -39,7 +39,7 @@ impl UnitRunner<'_, '_> {
                 .root_directory()
                 .join(unit.output_file_name(self.bcx))
         } else {
-            let layout = self.profile_layout.for_dependency(unit.id(), &self.graph);
+            let layout = self.profile_layout.for_dependency(unit.id(), self);
             layout
                 .root_directory()
                 .join(unit.output_file_name(self.bcx))
@@ -67,7 +67,7 @@ impl UnitRunner<'_, '_> {
             };
             let CompilationInputData::PackageSourceCode(identity) = input.data();
             let pkg = self.graph.package_data(*identity);
-            packages.push(pkg.multipackage_schema_package(&self.graph));
+            packages.push(pkg.multipackage_schema_package(self));
         }
         trace!(?packages);
         packages
