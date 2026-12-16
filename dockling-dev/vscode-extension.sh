@@ -45,10 +45,16 @@ name="$(node -p "require('$ext_dir/package.json').name")"
 version="$(node -p "require('$ext_dir/package.json').version")"
 id="$(node -p "require('$ext_dir/package.json').publisher").$name"
 
-# The extension's files as they are in the working tree (tracked and new, not ignored), plus vsce.
+# The extension's files as they are in the working tree (tracked and new, not ignored; tracked files
+# deleted in the working tree are skipped), plus vsce.
 sources="$(
 	{
-		git -C "$repo" ls-files -co --exclude-standard -z -- "$ext_rel" | (cd "$repo" && xargs -0 sha256sum)
+		git -C "$repo" ls-files -co --exclude-standard -z -- "$ext_rel" |
+			while IFS= read -r -d '' file; do
+				if [[ -e "$repo/$file" ]]; then
+					(cd "$repo" && sha256sum -- "$file")
+				fi
+			done
 		echo "vsce $vsce_version"
 	} | sha256sum | cut -d ' ' -f 1
 )"
