@@ -20,7 +20,7 @@ PreCase: |+
   git_commit() {
     echo "@{gitdep-manifest}" > gitdep/quackconfig.yaml
     git -C gitdep add -A
-    git -C gitdep commit -q -m "version $1"
+    git -C gitdep -c user.name=random-username -c user.email=invalid-email commit -q -m "version $1"
   }
   git -C gitdep init -q
   git_commit 1.0.0
