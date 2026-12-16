@@ -87,12 +87,12 @@ namespace artifacts::detail {
 		for (auto line_end = rest.find('\n'); line_end != std::string_view::npos;
 		     rest = rest.substr(line_end + 1), line_end = rest.find('\n')) {
 			const auto line        = rest.substr(0, line_end);
-			const bool well_formed = line.size() > 2 && line[1] == ' '
-			                      && (line[0] == OWNED_FILE || line[0] == OWNED_COLLECTION);
+			const bool well_formed = line.size() > 2 && line.at(1) == ' '
+			                      && (line.at(0) == OWNED_FILE || line.at(0) == OWNED_COLLECTION);
 			if (!well_formed) continue;
 			auto name = std::string(line.substr(2));
 			if (!staysInsideCollection(name) || !seen.insert(name).second) continue;
-			entries.push_back({ .kind = line[0], .name = std::move(name) });
+			entries.push_back({ .kind = line.at(0), .name = std::move(name) });
 		}
 		const bool canonical = whole == formatOwnedList(entries);
 		return OwnedList{ .entries = std::move(entries), .canonical = canonical };

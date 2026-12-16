@@ -169,7 +169,7 @@ namespace artifacts {
 		 * compiler's build id, the artifacts the cache owns there are removed before loading
 		 * (controlled by the compile-time flag `artifacts::CHECK_BUILD_ID`).
 		 */
-		ArtifactCollection(fs::FilePath root);
+		explicit ArtifactCollection(fs::FilePath root);
 
 		ArtifactCollection(const ArtifactCollection&)            = delete;
 		ArtifactCollection(ArtifactCollection&&)                 = delete;

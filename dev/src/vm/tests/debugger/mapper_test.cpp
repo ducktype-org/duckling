@@ -33,7 +33,7 @@ namespace {
 		debug_info::saveToStream(debugger_test_data::simpleDebugInfo(), out);
 		out.close();
 
-		return { fs::FilePath(di_path) };
+		return { fs::File(fs::FilePath(di_path)) };
 	}
 }
 

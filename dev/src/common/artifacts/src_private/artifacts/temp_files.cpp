@@ -31,7 +31,8 @@ namespace artifacts::detail {
 		std::uniform_int_distribution<usize> dist(0, NAME_CHARS.size() - 1);
 
 		std::string name = target.fileName() + '.';
-		for (usize i = 0; i < TEMP_FILE_RANDOM_LENGTH; i++) name.push_back(NAME_CHARS[dist(rng)]);
+		for (usize i = 0; i < TEMP_FILE_RANDOM_LENGTH; i++)
+			name.push_back(NAME_CHARS.at(dist(rng)));
 		name.append(TEMP_SUFFIX);
 		return target.parentPath() / fs::FilePath(name);
 	}

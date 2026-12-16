@@ -107,7 +107,8 @@ namespace fs {
 			}
 			errno = 0;
 			out.write(
-				reinterpret_cast<const char*>(content.data()), std::streamsize(content.size())
+				reinterpret_cast<const char*>(content.data()),
+				static_cast<std::streamsize>(content.size())
 			);
 			// The close is part of the check: a stream buffers small writes, so a failure such
 			// as a full disk often surfaces only when the buffer is flushed on close.

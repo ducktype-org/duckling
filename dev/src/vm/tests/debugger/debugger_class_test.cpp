@@ -93,7 +93,7 @@ private:
 		ASSERT_EQUAL_PRINT(debugger.getLoadedFiles().size(), usize(1));
 		ASSERT_TRUE(debugger.isFileAvailable(source));
 		ASSERT_TRUE(!debugger.isFileAvailable(fs::File(path("../common/programs/while_true.dbc"))));
-		std::ignore = fs::FileManager::deleteFolder(package, true);
+		std::ignore = fs::FileManager::deleteFolder(fs::File(package), true);
 	}
 
 	void noRunTest() {

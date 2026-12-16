@@ -240,7 +240,7 @@ namespace compiler::frontend::packages {
 		auto root_module = override_root_module.has_value()
 		                     ? *override_root_module
 		                     : compiler::frontend::createModuleTree(
-								   package_info.package_path, package_info.package_id
+								   fs::File(package_info.package_path), package_info.package_id
 							   );
 
 		if (!getModuleRef(root_module)->hasMainSourceFile()) {

@@ -478,7 +478,7 @@ private:
 			ASSERT_TRUE(artifacts.object_art.path.targetKind() == fs::EntryKind::File);
 			ASSERT_HAS_VALUE(artifacts.debug_info);
 			std::ignore = fs::FileManager::removeEntry(artifacts.object_art.path);
-			std::ignore = fs::FileManager::deleteFile(
+			std::ignore = fs::FileManager::removeEntry(
 				artifacts.object_art.path.parentPath()
 			    / artifacts.object_art.path.stem().append(driver::DEBUG_INFO_STABLE_EXTENSION)
 			);

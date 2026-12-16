@@ -50,7 +50,7 @@ artifacts::CacheRemoval artifacts::removeCache(const fs::FilePath& root) {
 	const auto quoted = base::strConcat("\"", root.string(), "\"");
 	using Outcome     = CacheRemoval::Outcome;
 	// Without the list nothing in the folder is the cache's, so nothing is touched at all.
-	const auto nothing_to_remove = CacheRemoval{
+	auto nothing_to_remove = CacheRemoval{
 		.outcome = Outcome::NothingToRemove,
 		.message = base::strConcat("Nothing to clean in ", quoted, "."),
 	};
@@ -202,13 +202,13 @@ void artifacts::ArtifactCollection::setBlobData(
 ) {
 	WithLock lock(*this);
 	CORE_ASSERT(blob.parent.get() == this, "Blob does not belong to this collection");
-	blob_data[blob.name] = makeBox<Bytes>(ptr, ptr + n_bytes);
+	blob_data.at(blob.name) = makeBox<Bytes>(ptr, ptr + n_bytes);
 }
 
 base::RawView artifacts::ArtifactCollection::getBlobDataView(const BlobArtifact& blob) const {
 	WithLock lock(*this);
 	CORE_ASSERT(blob.parent.get() == this, "Blob does not belong to this collection");
-	const auto& data = blob_data[blob.name];
+	const auto& data = blob_data.at(blob.name);
 	return { data->data(), data->size() };
 }
 
@@ -282,8 +282,8 @@ void artifacts::ArtifactCollection::loadData() {
 			return;
 		}
 		for (const auto& stored: blobs.value()) {
-			const auto blob      = blobArtifactNewNoLock(base::StrID(stored.name));
-			blob_data[blob.name] = makeBox<Bytes>(stored.data);
+			const auto blob         = blobArtifactNewNoLock(base::StrID(stored.name));
+			blob_data.at(blob.name) = makeBox<Bytes>(stored.data);
 		}
 	}
 
@@ -344,7 +344,7 @@ void artifacts::ArtifactCollection::writeArtcFile() const {
 	std::vector<std::pair<std::string_view, base::RawView>> blobs;
 	blobs.reserve(blob_artifacts.size());
 	for (const auto& [name, _]: blob_artifacts) {
-		const auto& data = blob_data[name];
+		const auto& data = blob_data.at(name);
 		blobs.emplace_back(name.strView(), base::RawView{ data->data(), data->size() });
 	}
 	writeCacheFile(folder, CacheFile::Artc, formatArtc(blobs));
@@ -398,7 +398,8 @@ void artifacts::ArtifactCollection::updateOwnedList() {
 		writeCacheFile(folder, CacheFile::OwnedList, formatOwnedList(kept));
 		return;
 	}
-	for (auto it = kept.begin() + std::ptrdiff_t(listed.size()); it != kept.end(); ++it) {
+	for (auto it = kept.begin() + static_cast<std::ptrdiff_t>(listed.size()); it != kept.end();
+	     ++it) {
 		if (auto appended = appendOwnedEntry(folder, *it); !appended.has_value()) {
 			reportCacheWriteFailure(appended.error());
 			return;

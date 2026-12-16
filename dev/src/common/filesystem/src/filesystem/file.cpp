@@ -85,7 +85,7 @@ namespace {
 		// This is 64, but usually it will not loop more than once.
 		for (usize try_no = 0; try_no < 64; try_no++) {
 			std::string name;
-			for (usize i = 0; i < NAME_LENGTH; i++) name.push_back(NAME_CHARS[dist(rng)]);
+			for (usize i = 0; i < NAME_LENGTH; i++) name.push_back(NAME_CHARS.at(dist(rng)));
 			auto candidate = directory / fs::FilePath(name);
 			// Only a name nothing uses - not even a dangling link - is free.
 			if (candidate.entryKind() == fs::EntryKind::Missing) return candidate;
@@ -179,7 +179,7 @@ namespace fs {
 			return std::unexpected(streamFailureReason(abs_path, "could not be opened for writing"));
 		if (auto written = writeAndClose(ofs, abs_path, content); !written)
 			return std::unexpected(written.error());
-		return abs_path;
+		return File(abs_path);
 	}
 
 	std::expected<File, std::string> FileManager::createPhysicalFolder(
@@ -200,7 +200,7 @@ namespace fs {
 		// path that already exists and for a failure; the error code is what distinguishes them.
 		std::filesystem::create_directories(abs_path.getPath(), ec);
 		if (ec) return std::unexpected(abs_path.string() + ": " + ec.message());
-		return abs_path;
+		return File(abs_path);
 	}
 
 	File FileManager::createVirtualFile(
@@ -218,7 +218,7 @@ namespace fs {
 			vfs->createFile(path.getPath());
 		}
 		vfs->writeFile(path.getPath(), content);
-		return path;
+		return File(path);
 	}
 
 	File FileManager::createVirtualFolder(const FilePath& path, bool allow_overwrite) {
@@ -233,7 +233,7 @@ namespace fs {
 			vfs->deleteDirectory(path.getPath(), true);
 		}
 		vfs->createDirectory(path.getPath());
-		return path;
+		return File(path);
 	}
 
 	std::expected<File, std::string> FileManager::createRandomTempDirectory() {
@@ -244,7 +244,7 @@ namespace fs {
 		FilePath root(vfs->getRootPath(), vfs);
 		auto     rand_path = randomName(root);
 		vfs->createDirectory(rand_path.getPath());
-		return rand_path;
+		return File(rand_path);
 	}
 
 	File FileManager::createRandomVirtualFile(
@@ -339,8 +339,8 @@ namespace fs {
 		file.seekg(0, std::ios::beg);
 
 		auto r_array = new byte[file_size];
-		file.read(reinterpret_cast<char*>(r_array), std::streamsize(file_size));
-		if (file.gcount() != std::streamsize(file_size)) {
+		file.read(reinterpret_cast<char*>(r_array), static_cast<std::streamsize>(file_size));
+		if (file.gcount() != static_cast<std::streamsize>(file_size)) {
 			delete[] r_array;
 			return std::unexpected(streamFailureReason(path, "could not be read"));
 		}

@@ -137,10 +137,10 @@ namespace vm::debugger {
 				api::OtherError{ "No compiled program mapping in the current directory." }
 			);
 
-		auto resp = mapper.loadMapping(fp_map);
+		auto resp = mapper.loadMapping(fs::File(fp_map));
 		if (!resp) return resp;
 
-		return loadFiles({ fp });
+		return loadFiles({ fs::File(fp) });
 	}
 
 	void Debugger::setProgramArguments(const ProgramRunArguments& args) { main_args = args; }

@@ -347,7 +347,7 @@ private:
 		// FileManager specific tests from uncoveredCodeTest
 
 		// Test default directory getters
-		fs::File temp_default = fs::FilePath::getDefaultTempDirectoryPath();
+		fs::File temp_default(fs::FilePath::getDefaultTempDirectoryPath());
 		assertTrue(
 			temp_default.getType() == fs::FileType::Physical,
 			"Default temp dir lives on the physical filesystem"

@@ -368,7 +368,7 @@ namespace duck_ls {
 		}
 
 		if_opt_some(findModuleForFile(cache_file), module_ref) {
-			swapMainSourceFile(module_ref, cache_file, source);
+			swapMainSourceFile(module_ref, fs::File(cache_file), fs::File(source));
 		}
 
 		files->closeDocument(uri);
@@ -537,7 +537,7 @@ namespace duck_ls {
 	compiler::frontend::FileResolver Compiler::getResolver() const {
 		return [this](const fs::File& source_file) -> fs::File {
 			auto source_path = source_file.getFilePath();
-			if (files->isOpened(source_path)) return { files->cachePath(source_path) };
+			if (files->isOpened(source_path)) return { fs::File(files->cachePath(source_path)) };
 			return source_file;
 		};
 	}

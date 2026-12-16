@@ -117,7 +117,7 @@ namespace fs {
 		 * @brief Makes a `File` for an existing file or directory.
 		 * @note Panics if nothing exists at `path`; use `open` where it may be missing.
 		 */
-		File(const FilePath& path);
+		explicit File(const FilePath& path);
 
 		/**
 		 * @brief Makes a `File` for a file or directory that may be missing.
