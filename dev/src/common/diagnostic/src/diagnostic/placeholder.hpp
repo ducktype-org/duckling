@@ -123,9 +123,9 @@ namespace dia {
 	class PlaceholderNote final: public MessageBase {
 		Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "note",
-				     .family        = "misc",
-				     .name          = "placeholder" };
+			         .type          = "note",
+			         .family        = "misc",
+			         .name          = "placeholder" };
 		}
 
 	public:
@@ -152,9 +152,9 @@ namespace dia {
 	class PlaceholderWarning final: public MessageBase {
 		Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "warning",
-				     .family        = "misc",
-				     .name          = "placeholder" };
+			         .type          = "warning",
+			         .family        = "misc",
+			         .name          = "placeholder" };
 		}
 
 	public:

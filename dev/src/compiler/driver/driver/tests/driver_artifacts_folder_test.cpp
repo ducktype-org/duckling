@@ -31,21 +31,22 @@ private:
 	// environment's fault, not a compiler bug: initialization fails with a reason, and nothing
 	// is left to flush at exit.
 	void folderThatCannotBeCreatedFailsCleanly() {
-		const auto dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
-		                     .getFilePath()
-		                     .getPath();
+		const auto dir  = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		                      .getFilePath()
+		                      .getPath();
 		const auto file = dir / "a_file";
 		std::ofstream(file) << "in the way";
 
-		auto initialized
-			= driver::initializeTheCompiler(driver::CompilerModeOfOperationAndOptions::ScriptMode{
+		auto initialized = driver::initializeTheCompiler(
+			driver::CompilerModeOfOperationAndOptions::ScriptMode{
 				.script_file     = fs::FileManager::createRandomVirtualFile(""),
 				.backend_options = { .llvm_backend = global_state::BackendOptions::LLVMBackend{} },
 				.compilation_artifacts = { .artifacts_path = fs::FilePath(file / "artifacts") },
 				.debug_options         = {},
 				.execution_options     = { .worker_count = 1 },
 				.stdlib_options        = {},
-			});
+			}
+		);
 		ASSERT_TRUE(initialized.status().isBad());
 		ASSERT_TRUE(!global_state::hasRootCollection());
 		driver::exit();

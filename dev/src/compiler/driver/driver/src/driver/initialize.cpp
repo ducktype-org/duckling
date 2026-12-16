@@ -84,9 +84,9 @@ namespace compiler::driver {
 		base::OkBad ensureArtifactsFolder(const fs::FilePath& path, std::string_view what) {
 			if (path.exists()) return base::OK;
 			if (path.isVirtual())
-				throw base::LogicError(base::strConcat(
-					what, " must be on disk, but got a virtual one: ", path.string()
-				));
+				throw base::LogicError(
+					base::strConcat(what, " must be on disk, but got a virtual one: ", path.string())
+				);
 			auto folder = fs::FileManager::createPhysicalFolder(path.absolute());
 			if (not folder.has_value()) {
 				// The reason already names the folder.
@@ -190,7 +190,7 @@ namespace compiler::driver {
 
 				// Load previous metadata (must be called after graph)
 				auto maybe_metadata_blob
-					= query_col->blobArtifactAtMaybe(base::StrID("query_metadata"));
+				    = query_col->blobArtifactAtMaybe(base::StrID("query_metadata"));
 
 				// Metadata should exist if graph exists, even if it's empty.
 				CORE_ASSERT(
@@ -255,7 +255,7 @@ namespace compiler::driver {
 		 */
 		std::vector<compiler::frontend::packages::RawPackageInfo> getScriptStubPackage() {
 			auto package_root_file
-				= fs::FileManager::createRandomVirtualFile("", compiler::frontend::LANG_MODULE_FILE);
+			    = fs::FileManager::createRandomVirtualFile("", compiler::frontend::LANG_MODULE_FILE);
 			std::vector<compiler::frontend::packages::RawPackageInfo> repl_packages_info{
 				compiler::frontend::packages::RawPackageInfo{
 					.package_id   = base::StrID("repl_session"),
@@ -314,7 +314,7 @@ namespace compiler::driver {
 				auto repl_packages_info = getScriptStubPackage();
 
 				auto package_success
-					= handlePackageOptions(repl_packages_info, repl_options.stdlib_options);
+				    = handlePackageOptions(repl_packages_info, repl_options.stdlib_options);
 				if (package_success.isBad()) return base::BAD;
 
 				handleDebugOptions(repl_options.debug_options);
@@ -328,7 +328,7 @@ namespace compiler::driver {
 				if (handleArtifactsOptions(script_options.compilation_artifacts).isBad())
 					return base::BAD;
 				auto package_success
-					= handlePackageOptions(repl_packages_info, script_options.stdlib_options);
+				    = handlePackageOptions(repl_packages_info, script_options.stdlib_options);
 				if (package_success.isBad()) return base::BAD;
 				handleBackendOptions(script_options.backend_options);
 				handleScriptContext(script_options.script_file);
@@ -339,7 +339,7 @@ namespace compiler::driver {
 
 				std::vector<compiler::frontend::packages::RawPackageInfo> no_packages_info;
 				auto                                                      package_success
-					= handlePackageOptions(no_packages_info, ls_options.stdlib_options);
+				    = handlePackageOptions(no_packages_info, ls_options.stdlib_options);
 				if (package_success.isBad()) return base::BAD;
 			}
 			variant_default { CORE_PANIC("Unknown compiler mode of operation"); }

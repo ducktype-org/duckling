@@ -114,12 +114,12 @@ private:
 
 			ASSERT_TRUE(
 				artifacts::getData<decltype(VALUE)>(collection.blobArtifactAtOrNew(b0)).value()
-				== VALUE
+			    == VALUE
 			);
 
 			ASSERT_TRUE(
 				artifacts::getData<SimpleStruct>(collection.blobArtifactAtOrNew(b1)).value()
-				== simple_struct
+			    == simple_struct
 			);
 
 			auto          file0 = collection.fileArtifactAtMaybe(f0).value();
@@ -132,14 +132,14 @@ private:
 			auto sub = collection.subCollectionAtMaybe(s0).value();
 			ASSERT_TRUE(
 				artifacts::getData<decltype(VALUE)>(sub->blobArtifactAtMaybe(b0).value()).value()
-				== VALUE + 1
+			    == VALUE + 1
 			);
 		}
 	}
 
 	void damagedBlobReadsAsEmpty() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 
@@ -234,7 +234,7 @@ private:
 
 	void buildIdMismatchRemovesOnlyOwnedArtifacts() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -255,13 +255,13 @@ private:
 		// The build id is the cache's own bookkeeping, not an artifact.
 		ASSERT_TRUE(
 			readFile(root / artifacts::ArtifactCollection::OWNED_LIST_FILE).find(".build_id")
-			== std::string::npos
+		    == std::string::npos
 		);
 	}
 
 	void missingBuildIdRemovesOwnedArtifacts() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -276,7 +276,7 @@ private:
 	// The `-a .` case: the artifacts folder is a folder of the user's own files.
 	void foreignFolderIsLeftAlone() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		writeFile(root / "main.dk", "source");
@@ -297,7 +297,7 @@ private:
 
 	void corruptedArtcIsDiscarded() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -321,7 +321,7 @@ private:
 				collection.blobArtifactAtMaybe(base::StrID("b0")).value()
 			)
 				.value()
-			== VALUE
+		    == VALUE
 		);
 	}
 
@@ -329,7 +329,7 @@ private:
 	// that size is allocated.
 	void oversizedSizeFieldIsRejected() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -341,14 +341,14 @@ private:
 
 	void leftoverTempFilesAreNotAdopted() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
 		const auto temp_name = artcOf(root).filename().string() + ".Leftover12345678.tmp";
 		writeFile(root / temp_name, "half a cache");
 		const auto build_id_temp_name
-			= std::string(artifacts::ArtifactCollection::BUILD_ID_FILE) + ".Leftover12345678.tmp";
+		    = std::string(artifacts::ArtifactCollection::BUILD_ID_FILE) + ".Leftover12345678.tmp";
 		writeFile(root / build_id_temp_name, "half a build id");
 
 		{
@@ -366,7 +366,7 @@ private:
 	// leaves nothing the next cleanup does not know about.
 	void unflushedArtifactsAreRemoved() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		{
@@ -389,7 +389,7 @@ private:
 	// `main.o` cut to `main` would point at a file that is not ours.
 	void truncatedListLineIsIgnored() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		writeFile(
@@ -406,7 +406,7 @@ private:
 	// its `.artc` must not be loaded into a new collection of that name.
 	void artcWithoutOwnedListIsNotLoaded() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -426,7 +426,7 @@ private:
 	// owned: flushing, the temporary-file cleanup and clearing the cache leave it alone.
 	void absoluteOutputNameIsNotOwned() {
 		std::filesystem::path outer
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		const auto root = outer / "cache";
@@ -442,7 +442,7 @@ private:
 		}
 		ASSERT_TRUE(
 			readFile(root / artifacts::ArtifactCollection::OWNED_LIST_FILE).find("elsewhere_app")
-			== std::string::npos
+		    == std::string::npos
 		);
 		std::filesystem::remove(root / artifacts::ArtifactCollection::BUILD_ID_FILE);
 		artifacts::ArtifactCollection collection(root);
@@ -453,7 +453,7 @@ private:
 	// itself until the path got too long, and the build would crash on every run.
 	void dotEntryIsIgnored() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -476,7 +476,7 @@ private:
 	// A name that only looks different (`./f0`) is still ours.
 	void normalizedNamesAreOwned() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		{
@@ -493,7 +493,7 @@ private:
 	// there, but clearing the cache must not remove it.
 	void artifactOutsideTheCacheIsNotOwned() {
 		std::filesystem::path outer
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		const auto root = outer / "cache";
@@ -505,7 +505,7 @@ private:
 		}
 		ASSERT_TRUE(
 			readFile(root / artifacts::ArtifactCollection::OWNED_LIST_FILE).find("app")
-			== std::string::npos
+		    == std::string::npos
 		);
 		std::filesystem::remove(root / artifacts::ArtifactCollection::BUILD_ID_FILE);
 		artifacts::ArtifactCollection collection(root);
@@ -517,7 +517,7 @@ private:
 	// not ours, wherever the symlink sits in the path.
 	void entriesThroughSymlinksAreSkipped() {
 		std::filesystem::path outer
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		const auto root = outer / "cache";
@@ -555,7 +555,7 @@ private:
 	// is relative too.
 	void relativeRootWorks() {
 		std::filesystem::path outer
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		const auto old_cwd = std::filesystem::current_path();
@@ -582,7 +582,7 @@ private:
 	// too; recently used ones, and files that are not ours, stay.
 	void unusedFileArtifactsAreRemoved() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -604,7 +604,7 @@ private:
 		// The removed artifacts are dropped from the list on flush.
 		ASSERT_TRUE(
 			readFile(root / artifacts::ArtifactCollection::OWNED_LIST_FILE).find("f0")
-			== std::string::npos
+		    == std::string::npos
 		);
 	}
 
@@ -612,7 +612,7 @@ private:
 	// leave an artifact in use looking unused to the cleanup.
 	void lookedUpArtifactsAreKept() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -644,7 +644,7 @@ private:
 	// while `fileArtifactAtMaybe` treats it as a cache miss.
 	void newArtifactIsOnlyAPath() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -664,7 +664,7 @@ private:
 	// file artifact pointing at nothing.
 	void reuseOfRemovedFileIsAMiss() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -679,7 +679,7 @@ private:
 	// `duckc clean`: everything the cache owns goes, nothing else does.
 	void removeCacheRemovesOnlyOwned() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -701,7 +701,7 @@ private:
 	void removeCacheWithoutCache() {
 		using Result = artifacts::CacheRemoval::Outcome;
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 
@@ -720,11 +720,11 @@ private:
 	// What `duckc clean` prints, and whether it exits with an error.
 	void removeCacheIsDescribed() {
 		const std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		const auto quoted
-			= [](const std::filesystem::path& path) { return "\"" + path.string() + "\""; };
+		    = [](const std::filesystem::path& path) { return "\"" + path.string() + "\""; };
 
 		auto removal = artifacts::removeCache(root);
 		ASSERT_TRUE(removal.message == "Nothing to clean in " + quoted(root) + ".");
@@ -755,7 +755,7 @@ private:
 	// the list stays so that a later cleanup still knows about what is left.
 	void removeCacheThatCannotFinish() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -774,7 +774,7 @@ private:
 	// A file artifact that cannot be removed is reported, and stays an artifact.
 	void deleteFileArtifactThatCannotBeRemoved() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -792,7 +792,7 @@ private:
 	// failure is reported and the flush carries on.
 	void flushIntoRemovedFolderIsReported() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		artifacts::ArtifactCollection collection(root);
@@ -808,7 +808,7 @@ private:
 	// Files that only look similar, or sit next to the user's files, are not ours.
 	void removeCacheRemovesLeftoverTempFiles() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -833,7 +833,7 @@ private:
 	// In a normal build, only leftovers too old to belong to a write still in progress go.
 	void staleTempFilesAreRemoved() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -861,7 +861,7 @@ private:
 	// Names are read back from disk, so the cleanup must not follow one out of the cache.
 	void listEntriesOutsideTheCacheAreIgnored() {
 		std::filesystem::path outer
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		const auto root = outer / "cache";
@@ -880,7 +880,7 @@ private:
 	// replaces the previous one, and the temporary file is named so that the cleanup finds it.
 	void toolWritesThroughBeginWrite() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		artifacts::ArtifactCollection collection(root);
@@ -915,7 +915,7 @@ private:
 	// list as it is: no rewrite, and so no chance of losing an entry another build appends.
 	void upToDateListIsNotRewritten() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -934,7 +934,7 @@ private:
 		// An up-to-date list is not rewritten.
 		ASSERT_TRUE(
 			(std::filesystem::status(list).permissions() & std::filesystem::perms::others_exec)
-			!= std::filesystem::perms::none
+		    != std::filesystem::perms::none
 		);
 
 		// A list that names a file that is gone is rewritten without it.
@@ -950,7 +950,7 @@ private:
 	// that is a folder now, or a folder recorded as a sub-collection that is a file now, stays.
 	void entryOfAnotherKindIsLeftAlone() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		buildCache(root);
@@ -969,7 +969,7 @@ private:
 	// appears with the first file written to it, recorded in the parent's list.
 	void subCollectionFolderIsMadeOnWrite() {
 		std::filesystem::path root
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
 		artifacts::ArtifactCollection collection(root);
@@ -981,12 +981,12 @@ private:
 		ASSERT_TRUE(readFile(root / "outer" / "inner" / "f") == "content");
 		ASSERT_TRUE(
 			readFile(root / artifacts::ArtifactCollection::OWNED_LIST_FILE).find("c outer\n")
-			!= std::string::npos
+		    != std::string::npos
 		);
 		ASSERT_TRUE(
 			readFile(root / "outer" / artifacts::ArtifactCollection::OWNED_LIST_FILE)
 				.find("c inner\n")
-			!= std::string::npos
+		    != std::string::npos
 		);
 
 		// A sub-collection nothing was written to leaves nothing on disk, also after a flush.

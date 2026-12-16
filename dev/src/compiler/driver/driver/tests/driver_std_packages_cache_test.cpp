@@ -35,9 +35,9 @@ class StdPackagesCacheTest final: public tester::TestSuite {
 #define TESTER_CLASS StdPackagesCacheTest
 
 	fs::FilePath artifacts_path
-		= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+	    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 	fs::FilePath std_artifacts_path
-		= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+	    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 	driver::PackageCompilationManifest manifest{};
 
 public:
@@ -61,8 +61,8 @@ protected:
 		std::ifstream  in(manifest_path.getPath());
 		nlohmann::json manifest_json = nlohmann::json::parse(in, nullptr, true, true);
 		auto           manifest_opt  = driver::PackageCompilationManifest::fromJson(
-            manifest_json, compiler::driver::diagnostics::makeGlobalLoggerReporter()
-        );
+			manifest_json, compiler::driver::diagnostics::makeGlobalLoggerReporter()
+		);
 		ASSERT_HAS_VALUE(manifest_opt, "Failed to parse packages manifest");
 		assertTrue(
 			manifest_opt->verify(compiler::driver::diagnostics::makeGlobalLoggerReporter()).isOk(),
@@ -117,8 +117,10 @@ private:
 			base::Optional<Ref<artifacts::ArtifactCollection>> custom_art_collection;
 			if (auto* dvm_target = std::get_if<driver::BuildTargetDVMLibrary>(&task.build_target))
 				custom_art_collection = dvm_target->custom_art_collection;
-			else if (auto* lib_target
-			         = std::get_if<driver::BuildTargetLLVMStaticLibrary>(&task.build_target))
+			else if (
+				auto* lib_target
+			    = std::get_if<driver::BuildTargetLLVMStaticLibrary>(&task.build_target)
+			)
 				custom_art_collection = lib_target->custom_art_collection;
 			else
 				assertTrue(false, "Unexpected build target type for a std lib compilation task");

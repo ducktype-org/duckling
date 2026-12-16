@@ -78,7 +78,7 @@ namespace {
 		// Thread-local: callers on different threads must not share (and race on) one generator.
 		thread_local std::mt19937         rng(std::random_device{}());
 		static constexpr std::string_view NAME_CHARS
-			= "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+		    = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 		static constexpr usize               NAME_LENGTH = 16;
 		std::uniform_int_distribution<usize> dist(0, NAME_CHARS.length() - 1);
 
@@ -111,12 +111,14 @@ namespace {
 
 		auto candidate = dir_path / custom_name;
 		if (candidate.exists()) {
-			return std::unexpected(base::strConcat(
-				"cannot create \"",
-				custom_name,
-				"\": there already is a file or folder with this name in ",
-				dir_path.native()
-			));
+			return std::unexpected(
+				base::strConcat(
+					"cannot create \"",
+					custom_name,
+					"\": there already is a file or folder with this name in ",
+					dir_path.native()
+				)
+			);
 		}
 		return candidate;
 	}
@@ -135,7 +137,7 @@ namespace fs {
 		if (path.isVirtual()) {
 			this->type = FileType::Virtual;
 			this->category
-				= vfsOf(path)->isDirectory(path) ? FileCategory::Directory : FileCategory::File;
+			    = vfsOf(path)->isDirectory(path) ? FileCategory::Directory : FileCategory::File;
 		} else {
 			this->path     = base::valueOrPanic(path.canonical(), "resolving an existing file");
 			this->type     = FileType::Physical;
@@ -352,8 +354,9 @@ namespace fs {
 
 	std::string File::extension() const { return path.extension(); }
 
-	std::expected<void, std::string> File::writeToFile(std::string_view new_content, bool append)
-		const {
+	std::expected<void, std::string> File::writeToFile(
+		std::string_view new_content, bool append
+	) const {
 		requireFile(*this);
 
 		if (type == FileType::Virtual) {

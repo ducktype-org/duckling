@@ -116,7 +116,7 @@ namespace compiler::frontend {
 
 				// build sub-module from directory
 				base::Box<StandardModuleTreeBuilder> submodule_builder
-					= StandardModuleTreeBuilder::create();
+				    = StandardModuleTreeBuilder::create();
 				submodule_builder->buildFromDirectory(
 					file, package_id, file_resolver, file_reject, dir_reject
 				);
@@ -172,7 +172,7 @@ namespace compiler::frontend {
 				setMainSourceFile(file);
 			} else {
 				base::Box<StandardModuleTreeBuilder> submodule_builder
-					= StandardModuleTreeBuilder::create();
+				    = StandardModuleTreeBuilder::create();
 				submodule_builder->buildFromSingleFile(file, this->m_package_id);
 				auto submodule = submodule_builder->finalize();
 				CORE_ASSERT(submodule->getName() == stem_id, "Submodule name does not match");
@@ -297,7 +297,7 @@ namespace compiler::frontend {
 		// Create SourceFiles from stored paths
 		if (m_main_source_file_path.has_value())
 			node->m_main_source_file
-				= SourceFile::create(m_main_source_file_path.value(), module_ref);
+			    = SourceFile::create(m_main_source_file_path.value(), module_ref);
 
 		for (const auto& [name, submodule]: m_submodules)
 			StandardModuleTreeModifier::addSubmodule(module_ref, submodule);
@@ -321,14 +321,16 @@ namespace compiler::frontend {
 			"Expected a script file, got: " + file.getFilePath().string()
 		);
 		const std::string contents
-			= base::valueOrPanic(file.getContent(), "reading a source file").view().stdString();
+		    = base::valueOrPanic(file.getContent(), "reading a source file").view().stdString();
 		auto statements = pst::splitScriptIntoStatements(contents);
 		// @TODO: #2762 report the parse errors of a script in a package
 		if (!statements.has_value())
-			throw base::NotYetImplemented(base::strConcat(
-				"Script files with parse errors are not supported in packages yet: ",
-				file.getFilePath().string()
-			));
+			throw base::NotYetImplemented(
+				base::strConcat(
+					"Script files with parse errors are not supported in packages yet: ",
+					file.getFilePath().string()
+				)
+			);
 
 		const std::string stem = file.stem();
 
@@ -397,9 +399,9 @@ namespace compiler::frontend {
 	}
 
 	void SyntheticReplChainModuleTreeBuilder::setParent(ModuleID parent) {
-		setParent(GetModuleID_Functor::getModRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
-			parent
-		));
+		setParent(
+			GetModuleID_Functor::getModRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(parent)
+		);
 	}
 
 	base::Ref<ModuleTree> SyntheticReplChainModuleTreeBuilder::finalize() {
@@ -415,7 +417,7 @@ namespace compiler::frontend {
 			SyntheticReplChainModuleTreeModifier::setParent(module_ref, m_parent.value());
 
 		module_ref->as<SyntheticReplChainModuleTreeNode>()->m_synthetic_source_file
-			= SourceFile::create(m_synthetic_source_file_path.value(), module_ref);
+		    = SourceFile::create(m_synthetic_source_file_path.value(), module_ref);
 
 		return module_ref;
 	}

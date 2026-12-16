@@ -3,13 +3,12 @@
 # Project settings
 Language:        Cpp
 
-# TODO: change to c++23 when possible, clang-format 18 for some reason does not like it
-Standard:       'c++20'
+Standard:       'c++23'
 
 
 # Alignments
 AlignArrayOfStructures: None  # this option is kinda broken, don't change it
-AlignAfterOpenBracket: BlockIndent
+AlignAfterOpenBracket: true
 AlignConsecutiveAssignments:
   Enabled:         true
   AcrossEmptyLines: false
@@ -55,13 +54,16 @@ AllowShortLoopsOnASingleLine: true
 
 
 # Breaks, newlines and empty lines
-AlwaysBreakAfterDefinitionReturnType: None
-AlwaysBreakAfterReturnType: None
 AlwaysBreakBeforeMultilineStrings: true
-AlwaysBreakTemplateDeclarations: Yes
 BreakAfterAttributes: Leave
-BreakArrays:     true
+BreakAfterOpenBracketBracedList: true
+BreakAfterOpenBracketFunction: true
+BreakAfterOpenBracketIf: true
+BreakAfterReturnType: Automatic
 BreakBeforeBinaryOperators: All
+BreakBeforeCloseBracketBracedList: true
+BreakBeforeCloseBracketFunction: true
+BreakBeforeCloseBracketIf: true
 BreakBeforeConceptDeclarations: Always
 BreakBeforeBraces: Attach
 BreakBeforeInlineASMColon: OnlyMultiline
@@ -69,19 +71,23 @@ BreakBeforeTernaryOperators: true
 BreakConstructorInitializers: AfterColon
 BreakInheritanceList: AfterColon
 BreakStringLiterals: true
+BreakTemplateDeclarations: Yes
 CompactNamespaces: false
 EmptyLineAfterAccessModifier: Never
 EmptyLineBeforeAccessModifier: Always
-KeepEmptyLinesAtTheStartOfBlocks: false
+KeepEmptyLines:
+  AtStartOfBlock:  false
 MaxEmptyLinesToKeep: 2
 PackConstructorInitializers: CurrentLine
-ReflowComments:  true
+ReflowComments:  Always
 SeparateDefinitionBlocks: Always
 
 
 # Braces
-BinPackArguments: false
-BinPackParameters: false
+PackArguments:
+  BinPack:         OnePerLine
+PackParameters:
+  BinPack:         OnePerLine
 BraceWrapping:
   AfterCaseLabel:  false
   AfterClass:      false
@@ -106,7 +112,7 @@ InsertBraces:    false
 
 # Spaces
 BitFieldColonSpacing: After
-Cpp11BracedListStyle: false
+Cpp11BracedListStyle: Block
 SpaceAfterCStyleCast: true
 SpaceAfterLogicalNot: false
 SpaceAfterTemplateKeyword: false
@@ -129,17 +135,14 @@ SpaceBeforeParensOptions:
   BeforeNonEmptyParentheses: false
 SpaceBeforeRangeBasedForLoopColon: false
 SpaceBeforeSquareBrackets: false
-SpaceInEmptyBlock: false
-SpaceInEmptyParentheses: false
+SpaceInEmptyBraces: Never
 SpacesBeforeTrailingComments: 2
 SpacesInAngles:  Never
-SpacesInConditionalStatement: false
 SpacesInContainerLiterals: false
-SpacesInCStyleCastParentheses: false
 SpacesInLineCommentPrefix:
   Minimum:         1
   Maximum:         -1
-SpacesInParentheses: false
+SpacesInParens:  Never
 SpacesInSquareBrackets: false
 
 
@@ -149,11 +152,11 @@ FixNamespaceComments: false  # @true
 InsertNewlineAtEOF: true
 IntegerLiteralSeparator:
   Binary:          8
-  BinaryMinDigits: 0
+  BinaryMinDigitsInsert: 0
   Decimal:         3
-  DecimalMinDigits: 0
+  DecimalMinDigitsInsert: 0
   Hex:             2
-  HexMinDigits:    0
+  HexMinDigitsInsert: 0
 LineEnding:      LF  # @Why not CRLF
 RemoveSemicolon: true
 ShortNamespaceLines: 4
@@ -170,7 +173,7 @@ IndentAccessModifiers: false
 IndentCaseBlocks: false
 IndentCaseLabels: false
 IndentExternBlock: Indent
-IndentGotoLabels: true
+IndentGotoLabels: OuterIndent
 IndentRequiresClause: false
 IndentWrappedFunctionNames: true
 LambdaBodyIndentation: Signature
@@ -230,7 +233,9 @@ MacroBlockEnd:   ''
 
 # Sorting
 SortUsingDeclarations: LexicographicNumeric
-SortIncludes:    CaseInsensitive
+SortIncludes:
+  Enabled:         true
+  IgnoreCase:      true
 
 
 # Penalties
@@ -268,19 +273,6 @@ WhitespaceSensitiveMacros:
   - MAKE_FLAG_TYPE
   - MAKE_STRINGIFYABLE_ENUM
   - MAKE_VISITOR
-  
-
-# Other languages
-BreakAfterJavaFieldAnnotations: false
-JavaScriptQuotes: Single
-JavaScriptWrapImports: true
-InsertTrailingCommas:   'Wrapped'  # it's only available for JavaScript -,-
-ObjCBinPackProtocolList: Auto
-ObjCBlockIndentWidth: 2
-ObjCBreakBeforeNestedBlockParam: true
-ObjCSpaceAfterProperty: false
-ObjCSpaceBeforeProtocolList: true
-SortJavaStaticImport: Before
 
 
 ...

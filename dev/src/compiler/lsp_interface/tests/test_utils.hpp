@@ -98,7 +98,7 @@ namespace duck_ls_test {
 
 		VfsWorkspace& remove(std::string_view relative) {
 			std::ignore
-				= fs::FileManager::deleteFile(fs::File(root_path.join(std::string(relative))));
+			    = fs::FileManager::deleteFile(fs::File(root_path.join(std::string(relative))));
 			return *this;
 		}
 
@@ -128,8 +128,9 @@ namespace duck_ls_test {
 
 		std::unordered_map<lsp::Uri, std::vector<lsp::Diagnostic>> pushed;
 
-		void pushDiagnostics(const lsp::Uri& uri, const std::vector<lsp::Diagnostic>& diagnostics)
-			override {
+		void pushDiagnostics(
+			const lsp::Uri& uri, const std::vector<lsp::Diagnostic>& diagnostics
+		) override {
 			pushed[uri] = diagnostics;
 		}
 

@@ -51,7 +51,7 @@ namespace compiler::driver {
 		void removeUnusedQueryArtifacts(Ref<artifacts::ArtifactCollection> root) {
 			if_opt_some(root->subCollectionAtMaybe(base::StrID("query")), query_collection) {
 				const usize removed
-					= query_collection->removeFileArtifactsUnusedFor(UNUSED_QUERY_ARTIFACT_MAX_AGE);
+				    = query_collection->removeFileArtifactsUnusedFor(UNUSED_QUERY_ARTIFACT_MAX_AGE);
 				CORE_DEV_LOG(Artifacts, "Removed ", removed, " unused query artifact(s)\n");
 			}
 		}
@@ -61,7 +61,7 @@ namespace compiler::driver {
 
 			// Save query graph
 			auto query_graph_blob
-				= query_collection->blobArtifactAtOrNew(base::StrID("query_graph"));
+			    = query_collection->blobArtifactAtOrNew(base::StrID("query_graph"));
 
 			std::vector<byte> serialized = query::external::optAndSerializeQueryGraph();
 
@@ -69,7 +69,7 @@ namespace compiler::driver {
 
 			// Save metadata
 			auto metadata_blob
-				= query_collection->blobArtifactAtOrNew(base::StrID("query_metadata"));
+			    = query_collection->blobArtifactAtOrNew(base::StrID("query_metadata"));
 
 			std::vector<byte> metadata_serialized = query::external::serializeMetadata();
 
@@ -80,7 +80,7 @@ namespace compiler::driver {
 
 	void removeStaleTemporaryFiles(Ref<artifacts::ArtifactCollection> collection) {
 		const usize removed
-			= collection->removeTemporaryFilesOlderThan(STALE_TEMPORARY_FILE_MAX_AGE);
+		    = collection->removeTemporaryFilesOlderThan(STALE_TEMPORARY_FILE_MAX_AGE);
 		CORE_DEV_LOG(Artifacts, "Removed ", removed, " stale temporary file(s)\n");
 	}
 

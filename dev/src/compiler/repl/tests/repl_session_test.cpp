@@ -210,7 +210,7 @@ namespace compiler::repl {
 
 			auto var_result = session.processLine("var sym_x: i64 = 10;");
 			auto fun_result
-				= session.processLine("fun sym_add(a: i64, b: i64) -> i64 = { return a + b; }");
+			    = session.processLine("fun sym_add(a: i64, b: i64) -> i64 = { return a + b; }");
 			auto ns_result = session.processLine("namespace SymNs {}");
 
 			assertTrue(
@@ -241,7 +241,7 @@ namespace compiler::repl {
 			);
 			assertTrue(
 				output.find("[history #2] function sym_add(a: i64, b: i64) -> i64")
-					!= std::string::npos,
+			        != std::string::npos,
 				"/symbols should list the function with its signature"
 			);
 			assertTrue(
@@ -303,7 +303,7 @@ namespace compiler::repl {
 
 			auto var_result = session.processLine("var only_var_x: i64 = 10;");
 			auto fun_result
-				= session.processLine("fun only_fun_add(a: i64, b: i64) -> i64 = a + b;");
+			    = session.processLine("fun only_fun_add(a: i64, b: i64) -> i64 = a + b;");
 			auto ns_result = session.processLine("namespace OnlyVarNs {}");
 
 			assertTrue(
@@ -387,9 +387,9 @@ namespace compiler::repl {
 			ReplSession session;
 
 			auto var_result = session.processLine("var only_func_x: i64 = 10;");
-			auto fun_result
-				= session.processLine("fun only_func_add(a: i64, b: i64) -> i64 = { return a + b; }"
-			    );
+			auto fun_result = session.processLine(
+				"fun only_func_add(a: i64, b: i64) -> i64 = { return a + b; }"
+			);
 			auto ns_result = session.processLine("namespace OnlyFuncNs {}");
 
 			assertTrue(
@@ -416,7 +416,7 @@ namespace compiler::repl {
 			);
 			assertTrue(
 				output.find("[history #2] function only_func_add(a: i64, b: i64) -> i64")
-					!= std::string::npos,
+			        != std::string::npos,
 				"/functions should list the function with its signature"
 			);
 			assertTrue(
@@ -469,7 +469,7 @@ namespace compiler::repl {
 			ReplSession session;
 
 			auto fun_result
-				= session.processLine("fun detail_mul(a: i64, b: i64) -> i64 = { return a * b; }");
+			    = session.processLine("fun detail_mul(a: i64, b: i64) -> i64 = { return a * b; }");
 			assertTrue(
 				fun_result.status == ReplResult::Status::Success,
 				"Function declaration should succeed before /details"
@@ -594,7 +594,7 @@ namespace compiler::repl {
 			ReplSession session;
 
 			auto namespace_result
-				= session.processLine("namespace MemberPathNs { var inner: i64 = 1; }");
+			    = session.processLine("namespace MemberPathNs { var inner: i64 = 1; }");
 			assertTrue(
 				namespace_result.status == ReplResult::Status::Success,
 				"Namespace declaration should succeed before member-path /details check"
@@ -636,7 +636,7 @@ namespace compiler::repl {
 				assertTrue(result.status == ReplResult::Status::Success, "/details should succeed");
 				assertTrue(
 					capture.str().find("No visible symbol named `missing_detail_symbol`.")
-						!= std::string::npos,
+				        != std::string::npos,
 					"/details should report an unknown symbol"
 				);
 			}
@@ -701,7 +701,7 @@ namespace compiler::repl {
 			);
 			assertTrue(
 				session.getResetReplayCount().has_value()
-					&& session.getResetReplayCount().value() == 2,
+			        && session.getResetReplayCount().value() == 2,
 				"/reset 2 should set replay count to 2"
 			);
 
@@ -761,7 +761,7 @@ namespace compiler::repl {
 			);
 			assertTrue(
 				session.getResetReplayCount().has_value()
-					&& session.getResetReplayCount().value() == 2,
+			        && session.getResetReplayCount().value() == 2,
 				"/reset -2 should set replay count to size - 2"
 			);
 
@@ -948,7 +948,7 @@ namespace compiler::repl {
 				auto setup_b = session.processLine("var b: i64 = a + 1;");
 				assertTrue(
 					setup_a.status == ReplResult::Status::Success
-						&& setup_b.status == ReplResult::Status::Success,
+				        && setup_b.status == ReplResult::Status::Success,
 					"Setup should succeed before reset validation"
 				);
 				ScopedStreamCapture capture(std::cerr);
@@ -1009,9 +1009,9 @@ namespace compiler::repl {
 
 			// Test various inputs to verify command detection
 			std::vector<std::string_view> commands
-				= { "/exit",    "/help",    "/h",         "/history", "/hist",
-				    "/symbols", "/syms",    "/variables", "/vars",    "/functions",
-				    "/fns",     "/details", "/clear",     "/c" };
+			    = { "/exit",    "/help",    "/h",         "/history", "/hist",
+			        "/symbols", "/syms",    "/variables", "/vars",    "/functions",
+			        "/fns",     "/details", "/clear",     "/c" };
 
 			std::vector<std::string_view> code_snippets = { "var x = 4;", "x;", "" };
 
@@ -1076,7 +1076,7 @@ namespace compiler::repl {
 		void testLoadScriptFileInvalidContents() {
 			ReplSession session;
 			auto        script_file
-				= base::valueOrPanic(fs::FileManager::createRandomTempFile("var x = ;"));
+			    = base::valueOrPanic(fs::FileManager::createRandomTempFile("var x = ;"));
 
 			auto result = session.loadScriptFile(script_file.getFilePath().string());
 
@@ -1170,22 +1170,22 @@ namespace compiler::repl {
 			};
 
 			std::vector<ArithmeticTest> tests
-				= { { .input = "2 + 2", .description = "2 + 2 should equal 4" },
-				    { .input = "2 - 4", .description = "2 - 4 should equal -2" },
-				    { .input = "5 * 3", .description = "5 * 3 should equal 15" },
-				    { .input = "10 / 2", .description = "10 / 2 should equal 5" },
-				    { .input       = "2 + 3 * 4",
+			    = { { .input = "2 + 2", .description = "2 + 2 should equal 4" },
+			        { .input = "2 - 4", .description = "2 - 4 should equal -2" },
+			        { .input = "5 * 3", .description = "5 * 3 should equal 15" },
+			        { .input = "10 / 2", .description = "10 / 2 should equal 5" },
+			        { .input       = "2 + 3 * 4",
 				      .description = "2 + 3 * 4 should equal 14 (multiplication first)" },
-				    { .input       = "10 - 2 * 3",
+			        { .input       = "10 - 2 * 3",
 				      .description = "10 - 2 * 3 should equal 4 (multiplication first)" },
-				    { .input       = "2 * 3 * 4",
+			        { .input       = "2 * 3 * 4",
 				      .description = "2 * 3 * 4 should equal 24 (left associative)" },
-				    { .input = "2 * 2387 + 1", .description = "2 * 2387 + 1 should equal 4775" },
-				    { .input = "100 / 2 - 5", .description = "100 / 2 - 5 should equal 45" },
-				    { .input = "1 + 2 * 3 + 4", .description = "1 + 2 * 3 + 4 should equal 11" },
-				    { .input = "42", .description = "Integer literal 42 should output 42" },
-				    { .input = "0", .description = "Zero should output 0" },
-				    { .input = "1", .description = "One should output 1" } };
+			        { .input = "2 * 2387 + 1", .description = "2 * 2387 + 1 should equal 4775" },
+			        { .input = "100 / 2 - 5", .description = "100 / 2 - 5 should equal 45" },
+			        { .input = "1 + 2 * 3 + 4", .description = "1 + 2 * 3 + 4 should equal 11" },
+			        { .input = "42", .description = "Integer literal 42 should output 42" },
+			        { .input = "0", .description = "Zero should output 0" },
+			        { .input = "1", .description = "One should output 1" } };
 
 			for (const auto& test: tests) {
 				auto result = session.processLine(test.input);
@@ -1219,11 +1219,11 @@ namespace compiler::repl {
 			};
 
 			std::vector<VariableLookupTest> tests
-				= { { .input = "var x = 4;", .description = "Declare x with value 4" },
-				    { .input = "x;", .description = "Look up x" },
-				    { .input = "var y = 5;", .description = "Declare y with value 5" },
-				    { .input = "var z = 6;", .description = "Declare z with value 6" },
-				    { .input = "y;", .description = "Look up y" } };
+			    = { { .input = "var x = 4;", .description = "Declare x with value 4" },
+			        { .input = "x;", .description = "Look up x" },
+			        { .input = "var y = 5;", .description = "Declare y with value 5" },
+			        { .input = "var z = 6;", .description = "Declare z with value 6" },
+			        { .input = "y;", .description = "Look up y" } };
 
 			// Track initial state
 			usize initial_history_size = session.m_session_history.size();
@@ -1267,7 +1267,7 @@ namespace compiler::repl {
 				);
 				assertTrue(
 					result.message.find("Unsupported single statement kind for REPL classification")
-						!= std::string::npos,
+				        != std::string::npos,
 					"Expected explicit unsupported classification error"
 				);
 				assertTrue(
@@ -1336,7 +1336,7 @@ namespace compiler::repl {
 			auto setup_b = session.processLine("var y_b = 2;");
 			assertTrue(
 				setup_a.status == ReplResult::Status::Success
-					&& setup_b.status == ReplResult::Status::Success,
+			        && setup_b.status == ReplResult::Status::Success,
 				"Setup should succeed"
 			);
 
@@ -1372,7 +1372,7 @@ namespace compiler::repl {
 				session.replayHistoryEntries(1, false);
 				assertTrue(
 					capture.str().find("Warning: no REPL session history entries found to replay.")
-						!= std::string::npos,
+				        != std::string::npos,
 					"Should print warning when no history exists"
 				);
 			}

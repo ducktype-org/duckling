@@ -13,6 +13,7 @@ use tracing::warn;
 use crate::StrId;
 use crate::cli::{flag, optional};
 
+/// Name of the default profile.
 const DEFAULT_PROFILE: &str = "dev";
 
 pub trait CommandExt: Sized {

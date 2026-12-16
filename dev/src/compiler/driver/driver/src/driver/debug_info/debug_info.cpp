@@ -40,7 +40,7 @@ namespace compiler::driver {
 			                        .unlock(ctx)
 			                        ->getSourcePosition()
 			                        .unlock(ctx);
-			source_position = dia::SourcePosition::merge(source_position, end_position);
+			source_position   = dia::SourcePosition::merge(source_position, end_position);
 		}
 
 		auto [start_line, start_column] = source_position.getStartLineColumn();

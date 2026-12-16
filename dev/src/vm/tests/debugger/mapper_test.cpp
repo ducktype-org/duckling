@@ -72,7 +72,7 @@ private:
 		ASSERT_TRUE(mapper.containsFile(simple));
 
 		auto assert_mapping
-			= [&](usize line, base::StrID function, usize index, bool bidirectional = false) {
+		    = [&](usize line, base::StrID function, usize index, bool bidirectional = false) {
 				  {
 					  auto map_response = mapper.mapSourcePositionToCodePosition(simple, line);
 

@@ -118,9 +118,11 @@ private:
 		// saved position.
 		const std::string stderr_output = captured.str();
 		assertTrue(
-			stderr_output.contains("DVM stack trace (most recent call first):\n"
-		                           "  #0 divideByZero\n"
-		                           "  #1 forward at "),
+			stderr_output.contains(
+				"DVM stack trace (most recent call first):\n"
+				"  #0 divideByZero\n"
+				"  #1 forward at "
+			),
 			"The innermost frames are listed first: " + stderr_output
 		);
 		assertTrue(
@@ -164,9 +166,11 @@ private:
 
 		const std::string stderr_output = captured.str();
 		assertTrue(
-			stderr_output.contains("DVM stack trace (most recent call first):\n"
-		                           "  #0 divide\n"
-		                           "  #1 passOn at "),
+			stderr_output.contains(
+				"DVM stack trace (most recent call first):\n"
+				"  #0 divide\n"
+				"  #1 passOn at "
+			),
 			"Functions with a source name are printed by it: " + stderr_output
 		);
 		assertTrue(
@@ -180,10 +184,10 @@ private:
 	 */
 	static debug_info::SourcePosition lineIn(const std::string& file, u64 line) {
 		return { .line_col_position = debug_info::FilePosition{ .file_path    = file,
-			                                                    .start_line   = line,
-			                                                    .start_column = 1,
-			                                                    .end_line     = line,
-			                                                    .end_column   = 2 } };
+		                                                        .start_line   = line,
+		                                                        .start_column = 1,
+		                                                        .end_line     = line,
+		                                                        .end_column   = 2 } };
 	}
 
 	void panicStackTracePrintsSourceLines() {
@@ -201,8 +205,8 @@ private:
 		forward.function_name             = "forward";
 		forward.position                  = lineIn("math.dk", 5);
 		forward.instr_offsets_to_metadata = { { 0, { lineIn("math.dk", 6) } },
-			                                  { 1, { lineIn("math.dk", 7) } },
-			                                  { 4, { lineIn("math.dk", 8) } } };
+		                                      { 1, { lineIn("math.dk", 7) } },
+		                                      { 4, { lineIn("math.dk", 8) } } };
 		debug_info.functions.put("forward", std::move(forward));
 
 		debug_info::FunctionMetadata main;
@@ -226,10 +230,12 @@ private:
 		// The innermost frame has no saved position, so it says where its function is.
 		const std::string stderr_output = captured.str();
 		assertTrue(
-			stderr_output.contains("DVM stack trace (most recent call first):\n"
-		                           "  #0 divide (defined at math.dk:1)\n"
-		                           "  #1 forward at math.dk:7\n"
-		                           "  #2 main at main.dk:12\n"),
+			stderr_output.contains(
+				"DVM stack trace (most recent call first):\n"
+				"  #0 divide (defined at math.dk:1)\n"
+				"  #1 forward at math.dk:7\n"
+				"  #2 main at main.dk:12\n"
+			),
 			"Each frame shows its Duckling file and line: " + stderr_output
 		);
 	}
@@ -258,8 +264,8 @@ private:
 		using vm::api::StackFrame;
 		const auto at = [](std::string file, u64 line, base::Optional<u64> column = {}) {
 			return vm::api::SourceLocation{ .file   = std::move(file),
-				                            .line   = line,
-				                            .column = column };
+			                                .line   = line,
+			                                .column = column };
 		};
 		vm::api::StackTrace trace;
 		trace.frames = {
@@ -297,11 +303,13 @@ private:
 		// A source name wins over the mangled one, a call site over the definition, and the
 		// depths skipped between two frames are counted.
 		ASSERT_EQUAL(
-			std::string("DVM stack trace (most recent call first):\n"
-		                "  #0 divide (defined at math.dk:1)\n"
-		                "  #1 _Q_forward at math.dbc:19:5\n"
-		                "  ... 3 frames omitted ...\n"
-		                "  #5 main\n"),
+			std::string(
+				"DVM stack trace (most recent call first):\n"
+				"  #0 divide (defined at math.dk:1)\n"
+				"  #1 _Q_forward at math.dbc:19:5\n"
+				"  ... 3 frames omitted ...\n"
+				"  #5 main\n"
+			),
 			printed(sampleStackTrace())
 		);
 	}
@@ -347,7 +355,7 @@ private:
 
 		// A missing or broken file is reported, and adds nothing.
 		const auto missing
-			= vm::api::addFunctionSourceInfoFromFile(infos, fs::FilePath(dir / "missing.di"));
+		    = vm::api::addFunctionSourceInfoFromFile(infos, fs::FilePath(dir / "missing.di"));
 		ASSERT_TRUE(!missing.has_value());
 		assertTrue(missing.error().starts_with("Cannot open"), missing.error());
 
@@ -356,7 +364,7 @@ private:
 			output << "not debug info";
 		}
 		const auto broken
-			= vm::api::addFunctionSourceInfoFromFile(infos, fs::FilePath(dir / "broken.di"));
+		    = vm::api::addFunctionSourceInfoFromFile(infos, fs::FilePath(dir / "broken.di"));
 		ASSERT_TRUE(!broken.has_value());
 		assertTrue(broken.error().starts_with("Cannot read"), broken.error());
 		ASSERT_EQUAL(usize{ 1 }, infos.size());

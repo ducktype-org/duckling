@@ -67,7 +67,7 @@ public:
 
 	void beforeAll() override {
 		fs::FilePath artifacts_path
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 		std::vector<compiler::driver::test_utils::PackagePathAndName> packages{
 			{ fs::FilePath(path("test_modules/function_calls")), "function_calls" },
 			{ fs::FilePath(path("test_modules/shorthands/access")), "access" },
@@ -75,7 +75,7 @@ public:
 			{ fs::FilePath(path("test_modules/shorthands/dummy")), "dummy" }
 		};
 		auto init_result
-			= compiler::driver::test_utils::initializeCompilerForTests(packages, artifacts_path);
+		    = compiler::driver::test_utils::initializeCompilerForTests(packages, artifacts_path);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 	}
 
@@ -113,14 +113,14 @@ public:
 
 			// - The sole argument is the char-slice string literal carrying the value.
 			const auto* arg
-				= dynamic_cast<const LiteralStringExpr*>(call_expr->arguments.at(0).get());
+			    = dynamic_cast<const LiteralStringExpr*>(call_expr->arguments.at(0).get());
 			ASSERT_TRUE(arg != nullptr);
 			ASSERT_EQUAL(arg->value.str(), std::string("hi"));
 			ASSERT_EQUAL(arg->expression_type.getType().getKind(), tsh::Kind::Slice);
 
 			// A type literal is itself a `meta` value, wrapping the `i64` type it carries.
 			const auto i64_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 			const auto i64_literal = s.litType(i64_type);
 			ASSERT_EQUAL(i64_literal->expression_type.getType().getKind(), tsh::Kind::Meta);
 			ASSERT_EQUAL(i64_literal->value_type.getType().getKind(), tsh::Kind::Integral);
@@ -133,7 +133,7 @@ public:
 			using enum BuiltinBinary;
 			const Shorthand s{ ctx };
 			const auto      i64_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 			const auto bool_type = tsh::getBoolType();
 
 			ASSERT_EQUAL(
@@ -146,7 +146,7 @@ public:
 
 			// Nesting composes as expected: (40 + 2) * 3.
 			const auto nested
-				= s.binOp(s.binOp(s.litNum(40), IntegerAdd, s.litNum(2)), IntegerMul, s.litNum(3));
+			    = s.binOp(s.binOp(s.litNum(40), IntegerAdd, s.litNum(2)), IntegerMul, s.litNum(3));
 			ASSERT_EQUAL(dprint(nested), std::string("40 + 2 * 3"));
 			ASSERT_EQUAL(nested->expression_type.getType().getKind(), tsh::Kind::Integral);
 
@@ -181,7 +181,7 @@ public:
 			const auto variant_ctor = s.variant(s.litType(i64_type), s.litType(bool_type));
 			ASSERT_EQUAL(variant_ctor->expression_type.getType().getKind(), tsh::Kind::Meta);
 			const auto* variant_expr
-				= dynamic_cast<const VariantTypeConstructorExpr*>(variant_ctor.get());
+			    = dynamic_cast<const VariantTypeConstructorExpr*>(variant_ctor.get());
 			ASSERT_TRUE(variant_expr != nullptr);
 			ASSERT_EQUAL(variant_expr->subtypes.size(), 2UL);
 
@@ -206,9 +206,9 @@ public:
 			const Shorthand s{ ctx };
 
 			const auto u8_type
-				= tsh::getIntegralType(ctx, 8, tsh::IntegralAbstractType::Signedness::Unsigned);
+			    = tsh::getIntegralType(ctx, 8, tsh::IntegralAbstractType::Signedness::Unsigned);
 			const auto sum
-				= s.binOp(s.litChar('a'), BuiltinBinary::IntegerAdd, s.litNum(1, u8_type));
+			    = s.binOp(s.litChar('a'), BuiltinBinary::IntegerAdd, s.litNum(1, u8_type));
 			ASSERT_EQUAL(sum->expression_type.getType().getKind(), tsh::Kind::Char);
 		});
 	}
@@ -237,7 +237,7 @@ public:
 			const Shorthand s{ ctx };
 
 			const auto i64_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 			const auto square_call = s.call(s.ident(square_symbol), s.litNum(5, i64_type));
 
 			// The call's type is square's i64 return type.
@@ -259,7 +259,7 @@ public:
 			const Shorthand s{ ctx };
 
 			const auto i32_type
-				= tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
 			const auto i64_sym_type = tsh::ValueType<>::direct(
 				tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
 			);
@@ -301,7 +301,7 @@ public:
 			const Shorthand s{ ctx };
 
 			const auto i64_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 
 			// A default value carries the given type.
 			const auto zero = s.defaultValue(i64_type);
@@ -370,7 +370,7 @@ public:
 			const Shorthand s{ ctx };
 
 			const auto i64_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 			const auto i64_sym_type = tsh::ValueType<>::direct(i64_type);
 
 			// Simple statements wrap their expression operand.
@@ -384,7 +384,7 @@ public:
 			const auto decl_no_type = s.var(dummy_symbol, s.litNum(0, i64_type));
 			ASSERT_TRUE(
 				dynamic_cast<LiteralNumericExpr*>(decl_no_type->initial_value.getBox().get())
-				!= nullptr
+			    != nullptr
 			);
 			ASSERT_EQUAL(decl_no_type->type, i64_sym_type);
 			ASSERT_EQUAL(decl_no_type->helios_symbol, dummy_symbol);
@@ -392,7 +392,7 @@ public:
 			const auto decl_no_value = s.var(dummy_symbol, i64_sym_type);
 			ASSERT_TRUE(
 				dynamic_cast<DefaultValueExpr*>(decl_no_value->initial_value.getBox().get())
-				!= nullptr
+			    != nullptr
 			);
 			ASSERT_EQUAL(decl_no_value->type, i64_sym_type);
 			ASSERT_EQUAL(decl_no_value->helios_symbol, dummy_symbol);
@@ -445,7 +445,7 @@ public:
 			const Shorthand s{ ctx };
 
 			const auto i32_type
-				= tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
 			const auto i64_sym_type = tsh::ValueType<>::direct(
 				tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
 			);
@@ -483,7 +483,7 @@ public:
 			const Shorthand s{ ctx };
 
 			const auto i64_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 
 			// Simple + direct: methods on simple types take a copy, so it is passed as-is.
 			const auto simple_direct = s.prepToPassSelf(s.litNum(5, i64_type));
@@ -538,7 +538,7 @@ public:
 
 			// Get a genuine, positioned (non-generated) origin taken from dummy's PST declaration.
 			const auto pst_origin
-				= pstOrigin(compiler::helios::maybeSymbolPst(dummy_symbol).value().unlock(ctx));
+			    = pstOrigin(compiler::helios::maybeSymbolPst(dummy_symbol).value().unlock(ctx));
 			ASSERT_TRUE(!pst_origin.isGenerated());
 			ASSERT_HAS_VALUE(pst_origin.getStablePosition());
 

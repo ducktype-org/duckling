@@ -190,7 +190,7 @@ private:
 		// Create multiple source files
 		for (int i = 0; i < 5; ++i) {
 			auto content
-				= "fn function" + std::to_string(i) + "() { return " + std::to_string(i) + "; }";
+			    = "fn function" + std::to_string(i) + "() { return " + std::to_string(i) + "; }";
 			auto temp_file = base::valueOrPanic(fs::FileManager::createRandomTempFile(content));
 			temp_files.push_back(temp_file);
 			source_files.push_back(SourceFile::create(temp_file, dummy_module));
@@ -229,7 +229,7 @@ private:
 	void testSourceFileWithDifferentModules() {
 		// Test source files belonging to different modules
 		auto temp_file
-			= base::valueOrPanic(fs::FileManager::createRandomTempFile("fn shared_function() {}"));
+		    = base::valueOrPanic(fs::FileManager::createRandomTempFile("fn shared_function() {}"));
 
 		auto dummy_module1 = StandardModuleTreeBuilder::createWithRandomPackageID()->finalize();
 		auto dummy_module2 = StandardModuleTreeBuilder::createWithRandomPackageID()->finalize();
@@ -251,7 +251,7 @@ private:
 		);
 		assertTrue(
 			source_file1->getModule().illegalAccess().getID()
-				!= source_file2->getModule().illegalAccess().getID(),
+		        != source_file2->getModule().illegalAccess().getID(),
 			"Should belong to different modules"
 		);
 
@@ -281,9 +281,9 @@ private:
 		StandardModuleTreeModifier::fileModified(temp_file);
 
 		std::cerr << "After modification, temp_file content: "
-				  << base::valueOrPanic(temp_file.getContent()).view().stringView() << '\n';
+		          << base::valueOrPanic(temp_file.getContent()).view().stringView() << '\n';
 		std::cerr << "After modification, sourcefile content: "
-				  << source_file->getCachedContentIllegalAccess().view().stringView() << '\n';
+		          << source_file->getCachedContentIllegalAccess().view().stringView() << '\n';
 		// SourceFile should have updated cached content
 		ASSERT_EQUAL(
 			"new content", source_file->getCachedContentIllegalAccess().view().stringView()
@@ -347,10 +347,12 @@ private:
 
 		StandardModuleTreeModifier::removeModuleRecursive(module);
 
-		IF_BUILD_TYPE_DEV(assertThrows<base::Panic>(
-							  [&]() { std::ignore = GetFileID_Functor::get(file_id.getID()); },
-							  "Dangling SourceFile should panic after removal"
-		);)
+		IF_BUILD_TYPE_DEV(
+			assertThrows<base::Panic>(
+				[&]() { std::ignore = GetFileID_Functor::get(file_id.getID()); },
+				"Dangling SourceFile should panic after removal"
+			);
+		)
 
 		for (auto& file: cleanup_files) std::ignore = fs::FileManager::deleteFile(file);
 	}

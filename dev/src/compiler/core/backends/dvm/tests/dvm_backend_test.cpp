@@ -62,7 +62,7 @@ public:
 protected:
 	void         testWithLIR(query::Context& ctx, CRef<compiler::lir::Function> lir_function);
 	fs::FilePath artifacts_path
-		= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+	    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 
 	/**
 	 * Initialize the compiler to have the ability to import from the standard library in tests.
@@ -90,7 +90,7 @@ protected:
 			{ fs::FilePath(path("modules/function_pointers/")), "function_pointers" },
 		};
 		auto init_result
-			= compiler::driver::test_utils::initializeCompilerForTests(packages, artifacts_path);
+		    = compiler::driver::test_utils::initializeCompilerForTests(packages, artifacts_path);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 	}
 
@@ -189,9 +189,11 @@ private:
 		ASSERT_NO_VALUE(result.run_result);
 		auto err_str = to_string(nlohmann::json(result.run_result.error()));
 		if (not err_str.contains(fail_msg)) {
-			fail(base::strConcat(
-				"Expected error message to contain: \"", fail_msg, "\", but got: ", err_str
-			));
+			fail(
+				base::strConcat(
+					"Expected error message to contain: \"", fail_msg, "\", but got: ", err_str
+				)
+			);
 		}
 
 		ASSERT_HAS_VALUE(vm::api::kill(result.pid));
@@ -208,13 +210,13 @@ private:
 		query::utils::withContextDo([&](query::Context& ctx) {
 			const auto unit_type = tsh::ValueType<>::direct(tsh::getUnitType());
 			const auto i64_type  = tsh::ValueType<>::direct(
-                tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
-            );
+				tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed)
+			);
 			const tsh::VariantAbstractType variant_type
-				= ctx.query<tsh::QueryVariantType>({ { unit_type, i64_type } });
+			    = ctx.query<tsh::QueryVariantType>({ { unit_type, i64_type } });
 
 			CRef<tsl::TypeLayout> layout
-				= &ctx.query<tsl::QueryAbstractTypeLayout>(variant_type)->valueOrThrow();
+			    = &ctx.query<tsl::QueryAbstractTypeLayout>(variant_type)->valueOrThrow();
 
 			backend_vm::internal::ProgramLoweringContext program_ctx(
 				ctx, base::StrID("variant_unit_alternative_test"), false, false
@@ -228,9 +230,11 @@ private:
 				&ctx.query<tsl::QueryAbstractTypeLayout>(unit_type.getType())->valueOrThrow()
 			);
 			ASSERT_HAS_VALUE(vm::code::getTypeKind<vm::code::OpaqueType>(unit_dvm_type));
-			ASSERT_TRUE(std::ranges::contains(
-				dvm_variant.value().variant_alternatives, typeName(unit_dvm_type)
-			));
+			ASSERT_TRUE(
+				std::ranges::contains(
+					dvm_variant.value().variant_alternatives, typeName(unit_dvm_type)
+				)
+			);
 		});
 	}
 

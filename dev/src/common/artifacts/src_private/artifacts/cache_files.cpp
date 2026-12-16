@@ -47,7 +47,7 @@ namespace artifacts::detail {
 	void writeCacheFile(const fs::FilePath& dir, CacheFile file, std::string_view content) {
 		const auto path = cacheFilePath(dir, file);
 		const auto written
-			= fs::writeFileAtomically(path, tempPathFor(path), std::as_bytes(std::span(content)));
+		    = fs::writeFileAtomically(path, tempPathFor(path), std::as_bytes(std::span(content)));
 		if (!written.has_value()) reportCacheWriteFailure(written.error());
 	}
 }

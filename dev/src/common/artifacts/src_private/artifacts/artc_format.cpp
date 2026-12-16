@@ -33,7 +33,7 @@ namespace artifacts::detail {
 
 				u64 value = 0;
 				const auto [stop, ec]
-					= std::from_chars(field.data(), field.data() + field.size(), value);
+				    = std::from_chars(field.data(), field.data() + field.size(), value);
 				// The whole field has to be the number: a trailing character means the file is
 				// not what we think it is.
 				if (ec != std::errc{} || stop != field.data() + field.size()) return {};
@@ -69,8 +69,10 @@ namespace artifacts::detail {
 			if (!data.has_value()) return {};
 
 			const auto* begin = reinterpret_cast<const byte*>(data.value().data());
-			blobs.push_back({ .name = std::string(name.value()),
-			                  .data = std::vector<byte>(begin, begin + data.value().size()) });
+			blobs.push_back(
+				{ .name = std::string(name.value()),
+				  .data = std::vector<byte>(begin, begin + data.value().size()) }
+			);
 		}
 		return blobs;
 	}

@@ -53,7 +53,7 @@ namespace compiler::helios::defgen {
 			query::Context& ctx, const tsh::AbstractType& owner_type, const SymID source_symbol
 		) {
 			const std::vector<tsh::InterfaceElement> fields
-				= owner_type.getInterface(ctx)->getFieldsView() | std::ranges::to<std::vector>();
+			    = owner_type.getInterface(ctx)->getFieldsView() | std::ranges::to<std::vector>();
 
 			const Shorthand s{ ctx };
 
@@ -101,8 +101,8 @@ namespace compiler::helios::defgen {
 				const SymID payload_sym = ctx.query<QueryGeneratedSymbol>({
 					.name                  = base::StrID(base::strConcat("__alternative_", i)),
 					.generated_symbol_data = Variable{ .function_symbol = copy_sym,
-				                                       .variable_index  = i,
-				                                       .type = tsh::SymbolType::var(payload_type) },
+					                                   .variable_index  = i,
+					                                   .type = tsh::SymbolType::var(payload_type) },
 				});
 
 				auto copy_through = [&](const tsh::ValueType<>& value_type) -> Box<code::Expr> {
@@ -132,14 +132,20 @@ namespace compiler::helios::defgen {
 					CORE_UNREACHABLE();
 				}();
 
-				cases.emplace_back(Shorthand::matchCase(
-					i,
-					payload_type,
-					payload_sym,
-					makeBox<code::VariantConstructExpr>(
-						ctx, code::generatedOrigin(), std::move(payload_value), result_value_type, i
+				cases.emplace_back(
+					Shorthand::matchCase(
+						i,
+						payload_type,
+						payload_sym,
+						makeBox<code::VariantConstructExpr>(
+							ctx,
+							code::generatedOrigin(),
+							std::move(payload_value),
+							result_value_type,
+							i
+						)
 					)
-				));
+				);
 			}
 
 			// `source` is already a reference to the variant, which is what the match wants.
@@ -169,7 +175,7 @@ namespace compiler::helios::defgen {
 			}
 
 			const auto i64_abs_type
-				= tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 			const auto i64_type = tsh::ValueType<>::direct(i64_abs_type);
 
 			// The elements of the aggregate differ only in the index they copy, so the whole array
@@ -177,13 +183,13 @@ namespace compiler::helios::defgen {
 			// element by the per-element statements.
 			// var __i: i64 = 0;
 			const SymID i_sym    = ctx.query<QueryGeneratedSymbol>({
-				   .name                  = base::StrID("__i"),
-				   .generated_symbol_data = Variable{ .function_symbol = copy_sym,
-			                                          .variable_index  = 0,
-			                                          .type = tsh::SymbolType::var(i64_type) },
-            });
+				.name                  = base::StrID("__i"),
+				.generated_symbol_data = Variable{ .function_symbol = copy_sym,
+				                                   .variable_index  = 0,
+				                                   .type = tsh::SymbolType::var(i64_type) },
+			});
 			auto        zero_val = numeric_value::NumericValue::createOfType(i64_abs_type)
-			                    .expect("i64 creation failed");
+			                           .expect("i64 creation failed");
 			body.emplace_back(s.var(i_sym, i64_type, s.litNum(zero_val)));
 
 			auto one_val = numeric_value::NumericValue::createOfType(i64_abs_type, 1)

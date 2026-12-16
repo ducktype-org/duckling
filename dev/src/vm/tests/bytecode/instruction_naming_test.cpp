@@ -60,7 +60,7 @@ public:
 		const auto base = name.substr(0, name.find('_'));
 
 		const bool camel_case
-			= !base.empty() && base.front() >= 'a' && base.front() <= 'z'
+		    = !base.empty() && base.front() >= 'a' && base.front() <= 'z'
 		   && std::ranges::all_of(base, [](const char c) {
 				  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
 			  });

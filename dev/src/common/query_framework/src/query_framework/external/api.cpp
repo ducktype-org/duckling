@@ -47,7 +47,7 @@ namespace query::external {
 		};
 
 		auto reduced
-			= ::ser::read<::query::internal::QueryGraph::ReducedGraphData>(graph_raw_bytes);
+		    = ::ser::read<::query::internal::QueryGraph::ReducedGraphData>(graph_raw_bytes);
 		if (!reduced) {
 			drop_previous_graph(reduced.error().message());
 			return;
@@ -56,8 +56,7 @@ namespace query::external {
 		// Remap NodeIDs while rebuilding so the framework keeps all QueryIDs registered and
 		// avoids unstable hash collisions.
 		auto graph = ::query::internal::QueryGraph::fromReducedGraphData(
-			std::move(*reduced).take(),
-			[state](::query::internal::NodeID node) {
+			std::move(*reduced).take(), [state](::query::internal::NodeID node) {
 				return state->remapUnstableOrUnregisteredNodes(node);
 			}
 		);
@@ -88,8 +87,8 @@ namespace query::external {
 		std::vector<byte> bytes;
 		bytes.reserve(
 			2 * sizeof(u64)
-			+ reduced_graph.nodes.size() * (sizeof(::query::internal::NodeID) + sizeof(u64))
-			+ edges * sizeof(u64)
+		    + reduced_graph.nodes.size() * (sizeof(::query::internal::NodeID) + sizeof(u64))
+		    + edges * sizeof(u64)
 		);
 		::ser::writeOrPanic(bytes, reduced_graph);
 		return bytes;
@@ -179,6 +178,9 @@ namespace query::external {
 
 		// Step 3: Erase values of the invalidated nodes from their cache
 		for (const auto& node: nodes_to_invalidate.dependents_recursive) {
+			// A dummy node is not a query, so there is nothing to erase: see QueryKind::Dummy.
+			if (node.q_id.getData().kind == internal::QueryKind::Dummy) continue;
+
 			if (not node.q_id.getData().isInputQuery()) {
 				internal::ContextAccess::getState()->getTaskPool()->invalidateTask(node);
 				// Disk-cached queries also leave an on-disk artifact; remove it too so invalidated

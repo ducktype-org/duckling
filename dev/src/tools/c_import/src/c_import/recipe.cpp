@@ -18,10 +18,10 @@ namespace c_import {
 	namespace {
 
 		constexpr std::string_view RECIPE_HEADER
-			= "# Recipe of `duckbind`: how the bindings in `src/generated/` are made from C "
-			  "headers.\n"
-			  "# Edit it and run `duckbind regen` to update them. Paths are relative to this "
-			  "file.\n";
+		    = "# Recipe of `duckbind`: how the bindings in `src/generated/` are made from C "
+		      "headers.\n"
+		      "# Edit it and run `duckbind regen` to update them. Paths are relative to this "
+		      "file.\n";
 
 		/// `path`, relative to `cwd`, made relative to `root`; an absolute path outside it is kept.
 		std::string packagePath(

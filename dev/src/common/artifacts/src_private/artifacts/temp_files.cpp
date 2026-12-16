@@ -22,7 +22,7 @@ namespace artifacts::detail {
 	namespace {
 		constexpr std::string_view TEMP_SUFFIX = ".tmp";
 		constexpr std::string_view NAME_CHARS
-			= "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+		    = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 	}
 
 	fs::FilePath tempPathFor(const fs::FilePath& target) {
@@ -44,7 +44,7 @@ namespace artifacts::detail {
 		if (dot == std::string_view::npos || dot == 0) return {};
 		const auto random = without_suffix.substr(dot + 1);
 		const bool is_random
-			= random.size() == TEMP_FILE_RANDOM_LENGTH && std::ranges::all_of(random, [](char c) {
+		    = random.size() == TEMP_FILE_RANDOM_LENGTH && std::ranges::all_of(random, [](char c) {
 				  return std::isalnum(static_cast<unsigned char>(c)) != 0;
 			  });
 		if (!is_random) return {};

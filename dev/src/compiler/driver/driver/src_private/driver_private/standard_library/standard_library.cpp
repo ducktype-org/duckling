@@ -83,10 +83,12 @@ namespace compiler::driver {
 				);
 				return base::BAD;
 			}
-			package_info.dependencies.push_back(compiler::frontend::packages::RawDependencyInfo{
-				.package_id = std_id,
-				.alias      = {},
-			});
+			package_info.dependencies.push_back(
+				compiler::frontend::packages::RawDependencyInfo{
+					.package_id = std_id,
+					.alias      = {},
+				}
+			);
 		}
 		return base::OK;
 	}
@@ -119,10 +121,12 @@ namespace compiler::driver {
 			};
 
 			for (const auto& dependency_id: std_package.dependencies) {
-				raw_package_info.dependencies.push_back(RawDependencyInfo{
-					.package_id = dependency_id,
-					.alias      = {},
-				});
+				raw_package_info.dependencies.push_back(
+					RawDependencyInfo{
+						.package_id = dependency_id,
+						.alias      = {},
+					}
+				);
 			}
 			packages_info.push_back(std::move(raw_package_info));
 		}
@@ -208,7 +212,7 @@ namespace compiler::driver {
 		StdLibArtifacts getStdLibArtifacts(std::string_view extension) {
 			std::vector<artifacts::FileArtifact>     artifacts;
 			base::Ref<artifacts::ArtifactCollection> root_collection
-				= global_state::getRootCollection();
+			    = global_state::getRootCollection();
 			if_opt_some(global_state::getStdArtifactsCollection(), std_art_collection) {
 				root_collection = std_art_collection;
 			}
@@ -235,8 +239,8 @@ namespace compiler::driver {
 			// we expect exp, std, core here in good order:
 			CORE_ASSERT(
 				result.at(0).path.stem().find("exp") != std::string::npos
-					&& result.at(1).path.stem().find("std") != std::string::npos
-					&& result.at(2).path.stem().find("core") != std::string::npos,
+			        && result.at(1).path.stem().find("std") != std::string::npos
+			        && result.at(2).path.stem().find("core") != std::string::npos,
 				"Unexpected order of standard library native artifacts"
 			);
 		}

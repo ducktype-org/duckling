@@ -53,14 +53,16 @@ namespace compiler::archiver {
 		command.addArg(archive->tempPath().native());
 		for (const auto& object_file_path: inputs) command.addArg(object_file_path.path.native());
 		const bool archiver_failed
-			= command.execute(system_command::SystemCommand::ExitCodeHandling::Warn) != 0;
+		    = command.execute(system_command::SystemCommand::ExitCodeHandling::Warn) != 0;
 
 		if (archiver_failed) {
 			if ((not query::Context::areWeInsideQuery()) and global_state::hasGlobalLogger()) {
-				global_state::getGlobalLogger()->log(makeBox<dia::PlaceholderError>(
-					"Archiving of the static library failed. See the archiver output above.",
-					"Check that the selected archiver is installed and accessible via PATH."
-				));
+				global_state::getGlobalLogger()->log(
+					makeBox<dia::PlaceholderError>(
+						"Archiving of the static library failed. See the archiver output above.",
+						"Check that the selected archiver is installed and accessible via PATH."
+					)
+				);
 			} else {
 				CORE_USER_LOG(
 					"\nERROR: Archiving of the static library failed. See the archiver output "

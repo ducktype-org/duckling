@@ -52,7 +52,7 @@ private:
 		auto point = DataType(
 			base::StrID("Point"),
 			{ Field(base::StrID("x"), base::StrID("i32")),
-		      Field(base::StrID("y"), base::StrID("i32")) }
+			  Field(base::StrID("y"), base::StrID("i32")) }
 		);
 		point.packed      = true;
 		point.assert_size = 8;

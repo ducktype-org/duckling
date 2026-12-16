@@ -269,7 +269,7 @@ private:
 
 		// Create a virtual file inside the directory
 		auto virtual_file
-			= base::valueOrPanic(virtual_dir.createSubFile("Hello, Virtual File!", "testFile.txt"));
+		    = base::valueOrPanic(virtual_dir.createSubFile("Hello, Virtual File!", "testFile.txt"));
 		assertTrue(virtual_file.isFile(), "Virtual file was not created correctly");
 		assertTrue(virtual_file.name() == "testFile.txt", "Virtual file name is incorrect");
 
@@ -302,7 +302,7 @@ private:
 		// Test creating a file with duplicate name (should throw)
 		try {
 			std::ignore
-				= base::valueOrPanic(virtual_dir.createSubFile("Duplicate content", "testFile.txt"));
+			    = base::valueOrPanic(virtual_dir.createSubFile("Duplicate content", "testFile.txt"));
 			assertTrue(false, "Creating a file with duplicate name should throw");
 		} catch (const base::Panic&) {
 			// Expected behavior
@@ -356,13 +356,13 @@ private:
 		// Test createFileIn with random name generation
 		auto virtual_dir = fs::FileManager::createRandomVirtualDirectory();
 		auto random_file
-			= base::valueOrPanic(virtual_dir.createSubFile("random content"));  // no custom_name
+		    = base::valueOrPanic(virtual_dir.createSubFile("random content"));  // no custom_name
 		assertTrue(random_file.isFile(), "Random file should be created");
 
 		// Test physical folder creation with unique name
 		auto current_dir = std::filesystem::current_path();
 		auto unique_folder_name
-			= "test_physical_folder_"
+		    = "test_physical_folder_"
 		    + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 		auto physical_folder_path = current_dir / unique_folder_name;
 
@@ -370,18 +370,18 @@ private:
 		std::filesystem::remove_all(physical_folder_path);
 
 		auto physical_folder
-			= base::valueOrPanic(fs::FileManager::createPhysicalFolder(physical_folder_path, false));
+		    = base::valueOrPanic(fs::FileManager::createPhysicalFolder(physical_folder_path, false));
 		assertTrue(physical_folder.isDirectory(), "Physical folder should be created");
 
 		// Test physical folder with override
 		auto physical_folder2
-			= base::valueOrPanic(fs::FileManager::createPhysicalFolder(physical_folder_path, true));
+		    = base::valueOrPanic(fs::FileManager::createPhysicalFolder(physical_folder_path, true));
 		assertTrue(
 			physical_folder2.isDirectory(), "Physical folder should be recreated with override"
 		);
 
 		auto new_phisical_file
-			= base::valueOrPanic(physical_folder2.createSubFile("content", "duplicate.txt"));
+		    = base::valueOrPanic(physical_folder2.createSubFile("content", "duplicate.txt"));
 		auto new_phisical_dir = base::valueOrPanic(physical_folder2.createSubDirectory("some_dir"));
 		assertTrue(
 			new_phisical_file.getType() == fs::FileType::Physical,
@@ -397,7 +397,7 @@ private:
 		auto virtual_file_path = virtual_dir.getFilePath().native() + "/allow_overwritetest.txt";
 		fs::FileManager::createVirtualFile(virtual_file_path, "original");
 		auto overridden_virtual
-			= fs::FileManager::createVirtualFile(virtual_file_path, "overridden", true);
+		    = fs::FileManager::createVirtualFile(virtual_file_path, "overridden", true);
 		assertTrue(
 			base::valueOrPanic(overridden_virtual.getContent()).view().stringView() == "overridden",
 			"Virtual file should be overridden"
@@ -405,7 +405,7 @@ private:
 
 		// Test virtual folder creation
 		fs::FilePath virtual_folder_path
-			= virtual_dir.getFilePath().genericString() + "/test_folder";
+		    = virtual_dir.getFilePath().genericString() + "/test_folder";
 		auto virtual_folder = fs::FileManager::createVirtualFolder(virtual_folder_path);
 		assertTrue(virtual_folder.isDirectory(), "Virtual folder should be created");
 
@@ -418,17 +418,17 @@ private:
 		// A folder in the temp directory is created by the physical factory like any other:
 		// the temp directory has no factory of its own.
 		auto unique_temp_name
-			= "test_temp_folder_"
+		    = "test_temp_folder_"
 		    + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 		fs::FilePath temp_folder_path = std::filesystem::temp_directory_path() / unique_temp_name;
 		auto         temp_folder
-			= base::valueOrPanic(fs::FileManager::createPhysicalFolder(temp_folder_path));
+		    = base::valueOrPanic(fs::FileManager::createPhysicalFolder(temp_folder_path));
 		assertTrue(temp_folder.isDirectory(), "Temp folder should be created");
 		assertTrue(temp_folder.isTemporary(), "Folder in the temp dir should report as temporary");
 
 		// Test temp folder with override
 		auto temp_folder2
-			= base::valueOrPanic(fs::FileManager::createPhysicalFolder(temp_folder_path, true));
+		    = base::valueOrPanic(fs::FileManager::createPhysicalFolder(temp_folder_path, true));
 		assertTrue(temp_folder2.isDirectory(), "Temp folder should be recreated with override");
 
 		// Test folderExists with path
@@ -478,10 +478,10 @@ private:
 		// Test createFileIn with duplicate name in virtual directory
 		auto test_virtual_dir = fs::FileManager::createRandomVirtualDirectory();
 		std::ignore
-			= base::valueOrPanic(test_virtual_dir.createSubFile("content", "duplicate.txt"));
+		    = base::valueOrPanic(test_virtual_dir.createSubFile("content", "duplicate.txt"));
 		try {
 			std::ignore
-				= base::valueOrPanic(test_virtual_dir.createSubFile("content", "duplicate.txt"));
+			    = base::valueOrPanic(test_virtual_dir.createSubFile("content", "duplicate.txt"));
 			assertTrue(false, "Should fail to create duplicate file in virtual directory");
 		} catch (const base::Panic&) {
 			// Expected: CORE_PANIC("File already exists in virtual directory: ...")
@@ -492,7 +492,7 @@ private:
 		base::valueOrPanic(test_temp_dir.createSubFile("content", "duplicate.txt"));
 		try {
 			std::ignore
-				= base::valueOrPanic(test_temp_dir.createSubFile("content", "duplicate.txt"));
+			    = base::valueOrPanic(test_temp_dir.createSubFile("content", "duplicate.txt"));
 			assertTrue(false, "Should fail to create duplicate file in physical directory");
 		} catch (const base::Panic&) {
 			// Expected: CORE_PANIC("File already exists in directory: ...")
@@ -538,8 +538,8 @@ private:
 		// Test physical file creation with override
 		fs::FilePath physical_file_path = current_dir / "test_physical.txt";
 		auto         physical_file1     = base::valueOrPanic(
-            fs::FileManager::createPhysicalFile(physical_file_path, "content1", false)
-        );
+			fs::FileManager::createPhysicalFile(physical_file_path, "content1", false)
+		);
 		assertTrue(physical_file1.getType() == fs::FileType::Physical, "File should be physical");
 
 		// Test override functionality
@@ -594,7 +594,7 @@ private:
 
 		// Test writeToFile functionality
 		auto temp_file
-			= base::valueOrPanic(fs::FileManager::createRandomTempFile("Initial content"));
+		    = base::valueOrPanic(fs::FileManager::createRandomTempFile("Initial content"));
 		assertTrue(temp_file.isFile(), "Temp file was not created correctly");
 		assertTrue(
 			temp_file.getType() == fs::FileType::Physical, "Temp file should be a physical file"
@@ -642,7 +642,7 @@ private:
 		auto virtual_new_content_appended = base::valueOrPanic(virtual_file.getContent());
 		assertTrue(
 			virtual_new_content_appended.view().stringView()
-				== "Virtual new content should not fail",
+		        == "Virtual new content should not fail",
 			"Virtual content was not appended"
 		);
 
@@ -664,7 +664,7 @@ private:
 		// Test getModifyTime for non-virtual file
 		auto current_dir = std::filesystem::current_path();
 		auto unique_folder_name
-			= "test_physical_folder_"
+		    = "test_physical_folder_"
 		    + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 		auto physical_folder_path = current_dir / unique_folder_name;
 
@@ -695,7 +695,7 @@ private:
 		assertTrue(!in_singleton.exists(), "File must not leak into the singleton VFS");
 		assertTrue(
 			base::valueOrPanic(fs::File(in_other).getContent()).view().stringView()
-				== "other content",
+		        == "other content",
 			"Content must be read back from the bound VFS"
 		);
 
@@ -762,9 +762,9 @@ private:
 	}
 
 	void removeEntryTest() {
-		const auto dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
-		                     .getFilePath()
-		                     .getPath();
+		const auto dir  = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		                      .getFilePath()
+		                      .getPath();
 		const auto file = dir / "file";
 		std::ofstream(file) << "content";
 
@@ -790,9 +790,9 @@ private:
 	}
 
 	void touchExistingFileTest() {
-		const auto dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
-		                     .getFilePath()
-		                     .getPath();
+		const auto dir  = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		                      .getFilePath()
+		                      .getPath();
 		const auto file = dir / "file";
 		std::ofstream(file) << "content";
 		const auto old_time = std::filesystem::file_time_type::clock::now() - std::chrono::days(30);
@@ -816,7 +816,7 @@ private:
 	// path, and only a committed file replaces the previous one.
 	void atomicFileTest() {
 		const auto dir
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 		const auto target = dir / fs::FilePath("app");
 		const auto temp   = dir / fs::FilePath("app.new");
 		std::ofstream(target.getPath()) << "previous";
@@ -873,11 +873,11 @@ private:
 
 	void atomicFileContentTest() {
 		const auto dir
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 		const auto target = dir / fs::FilePath("cache");
 		const auto temp   = dir / fs::FilePath("cache.tmp");
 		const auto write  = [&](std::string_view text) {
-            return fs::writeFileAtomically(target, temp, std::as_bytes(std::span(text)));
+			return fs::writeFileAtomically(target, temp, std::as_bytes(std::span(text)));
 		};
 
 		assertTrue(write("first").has_value(), "Writing a new file succeeds");
@@ -888,10 +888,10 @@ private:
 
 		const auto missing_dir = dir / fs::FilePath("missing");
 		auto       failed      = fs::writeFileAtomically(
-            missing_dir / fs::FilePath("cache"),
-            missing_dir / fs::FilePath("cache.tmp"),
-            std::as_bytes(std::span(std::string_view("x")))
-        );
+			missing_dir / fs::FilePath("cache"),
+			missing_dir / fs::FilePath("cache.tmp"),
+			std::as_bytes(std::span(std::string_view("x")))
+		);
 		assertTrue(!failed.has_value(), "Writing into a missing folder fails");
 		assertTrue(
 			failed.error().find("missing") != std::string::npos,
@@ -901,7 +901,7 @@ private:
 
 	void entryKindTest() {
 		const auto dir
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 		const auto file = dir / fs::FilePath("file");
 		std::ofstream(file.getPath()) << "content";
 		const auto link = dir / fs::FilePath("link");
@@ -940,7 +940,7 @@ private:
 	// Failures the environment can cause are reported with a reason.
 	void reportedFailuresTest() {
 		const auto dir
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 
 		const fs::FilePath virtual_path("vfs:/not_on_disk");
 		assertTrue(
@@ -981,7 +981,7 @@ private:
 	// Queries on paths answer without throwing, also for paths that do not exist.
 	void pathQueriesTest() {
 		const auto dir
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 		const auto file = dir / fs::FilePath("file");
 		std::ofstream(file.getPath()) << "content";
 		const auto missing = dir / fs::FilePath("missing");

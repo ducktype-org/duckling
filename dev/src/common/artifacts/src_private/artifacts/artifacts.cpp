@@ -37,8 +37,7 @@ base::RawView artifacts::BlobArtifact::getDataView() const {
 	return parent->getBlobDataView(*this);
 }
 
-std::expected<void, std::string> artifacts::FileArtifact::write(std::span<const byte> content
-) const {
+std::expected<void, std::string> artifacts::FileArtifact::write(std::span<const byte> content) const {
 	const auto temp = parent->prepareFileWrite(name);
 	if (!temp.has_value()) return std::unexpected(temp.error());
 	return fs::writeFileAtomically(path, temp.value(), content);
@@ -57,13 +56,13 @@ artifacts::CacheRemoval artifacts::removeCache(const fs::FilePath& root) {
 	if (!root.exists() || !cacheFilePath(root, CacheFile::OwnedList).exists()) {
 		if (root.exists() && !root.isDirectory())
 			return { .outcome = Outcome::NotAFolder,
-				     .message = base::strConcat("Error: ", quoted, " is not a folder.") };
+			         .message = base::strConcat("Error: ", quoted, " is not a folder.") };
 		return { .outcome = Outcome::NothingToRemove,
-			     .message = base::strConcat("Nothing to clean in ", quoted, ".") };
+		         .message = base::strConcat("Nothing to clean in ", quoted, ".") };
 	}
 	if (removeOwnedContents(root))
 		return { .outcome = Outcome::Removed,
-			     .message = base::strConcat("Removed the build artifacts in ", quoted, ".") };
+		         .message = base::strConcat("Removed the build artifacts in ", quoted, ".") };
 	return {
 		.outcome = Outcome::Incomplete,
 		.message = base::strConcat(
@@ -135,7 +134,8 @@ base::Optional<Ref<artifacts::ArtifactCollection>> artifacts::ArtifactCollection
 	});
 }
 
-artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAtOrNew(base::StrID artifact_name
+artifacts::FileArtifact artifacts::ArtifactCollection::fileArtifactAtOrNew(
+	base::StrID artifact_name
 ) {
 	WithLock lock(*this);
 	// For writing: a file another build removed meanwhile is simply written again.
@@ -158,7 +158,8 @@ bool artifacts::ArtifactCollection::deleteFileArtifact(base::StrID artifact_name
 	return deleteFileArtifactNoLock(artifact_name);
 }
 
-artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactAtOrNew(base::StrID artifact_name
+artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactAtOrNew(
+	base::StrID artifact_name
 ) {
 	WithLock lock(*this);
 	if (auto existing = blob_artifacts.atMaybe(artifact_name); existing.has_value())
@@ -342,7 +343,7 @@ void artifacts::ArtifactCollection::writeArtcFile() const {
 void artifacts::ArtifactCollection::updateOwnedList() {
 	const auto              on_disk = readOwnedList(folder);
 	std::vector<OwnedEntry> listed
-		= on_disk.has_value() ? on_disk->entries : std::vector<OwnedEntry>{};
+	    = on_disk.has_value() ? on_disk->entries : std::vector<OwnedEntry>{};
 
 	// What the list has to name: what it names already - other processes sharing this folder
 	// may have added entries this one never loaded - and everything this collection holds.
@@ -381,7 +382,7 @@ void artifacts::ArtifactCollection::updateOwnedList() {
 	const bool nothing_to_drop = on_disk.has_value() && on_disk->canonical
 	                          && kept.size() >= listed.size()
 	                          && std::equal(listed.begin(), listed.end(), kept.begin());
-	bool all_listed = true;
+	bool       all_listed      = true;
 	if (nothing_to_drop)
 		for (auto it = kept.begin() + std::ptrdiff_t(listed.size()); it != kept.end(); ++it)
 			all_listed &= appendOwnedEntry(folder, *it);
@@ -483,8 +484,8 @@ Ref<artifacts::ArtifactCollection> artifacts::ArtifactCollection::subCollectionN
 	// Only in memory: the folder is made when something is written to the collection (see
 	// `ensureFolder`).
 	auto collection                = Box<ArtifactCollection>::fromPointer(new ArtifactCollection(
-        entryPath(collection_name.strView()), this, std::string(collection_name.strView())
-    ));
+		entryPath(collection_name.strView()), this, std::string(collection_name.strView())
+	));
 	collection->listed_in_parent   = listed;
 	Ref<ArtifactCollection> result = collection.refMut();
 	sub_collections.put(collection_name, std::move(collection));
@@ -542,7 +543,8 @@ bool artifacts::ArtifactCollection::deleteFileArtifactNoLock(base::StrID artifac
 	return removed.value();
 }
 
-artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactNewNoLock(base::StrID artifact_name
+artifacts::BlobArtifact artifacts::ArtifactCollection::blobArtifactNewNoLock(
+	base::StrID artifact_name
 ) {
 	CORE_ASSERT(!blob_artifacts.contains(artifact_name), "Duplicated blob artifact");
 	BlobArtifact blob{ .parent = this, .name = artifact_name };

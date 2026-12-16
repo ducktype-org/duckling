@@ -66,7 +66,7 @@ protected:
 	void beforeAll() override {
 		// Initialize the compiler so the standard library is loaded and select the LLVM backend.
 		fs::FilePath artifacts_path
-			= base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 		// O2 for the whole suite: optimizedDumpPreservesObjectCodeTest needs real passes; the
 		// IR-text tests read IR before compile().
 		auto init_result = compiler::driver::test_utils::initializeCompilerForTests(
@@ -75,7 +75,7 @@ protected:
 			{ .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
 			{ .llvm_backend = global_state::BackendOptions::LLVMBackend{
 				  .llvm_optimization_level
-				  = global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
+		          = global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
 			  } }
 		);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
@@ -120,7 +120,7 @@ private:
 		// With optimization disabled, dumping before or after the passes would look the same.
 		assertTrue(
 			global_state::getBackendOptions()->llvm_backend->llvm_optimization_level
-				== global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
+		        == global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel::O2,
 			"This test requires LLVM optimization level O2"
 		);
 
@@ -149,13 +149,13 @@ entry:
 		));
 
 		const auto optimized
-			= base::valueOrPanic(fs::File(directory / "saved.opt.ll").getContent());
+		    = base::valueOrPanic(fs::File(directory / "saved.opt.ll").getContent());
 		ASSERT_TRUE(optimized.view().stringView().find("ret i64") != std::string::npos);
 		ASSERT_TRUE(optimized.view().stringView().find("alloca") == std::string::npos);
 		const auto original_object
-			= base::valueOrPanic(fs::File(directory / "without_dump.o").getContent());
+		    = base::valueOrPanic(fs::File(directory / "without_dump.o").getContent());
 		const auto dumped_object
-			= base::valueOrPanic(fs::File(directory / "with_dump.o").getContent());
+		    = base::valueOrPanic(fs::File(directory / "with_dump.o").getContent());
 		assertTrue(
 			original_object.view().stringView() == dumped_object.view().stringView(),
 			"Optimized LLVM dump changed object code"
@@ -612,7 +612,7 @@ entry:
 		std::string ir = llvm_module.dumpLLVMToString();
 
 		bool has_i64_to_f64
-			= std::regex_search(ir, std::regex{ R"(sitofp\s+i64\s+%[^\s]+\s+to\s+double)" });
+		    = std::regex_search(ir, std::regex{ R"(sitofp\s+i64\s+%[^\s]+\s+to\s+double)" });
 		assertTrue(has_i64_to_f64, "Expected sitofp i64->f64 in IR");
 
 		bool has_f64_to_i32_sat = std::regex_search(
@@ -621,22 +621,22 @@ entry:
 		assertTrue(has_f64_to_i32_sat, "Expected call to llvm.fptosi.sat.i32.f64 in IR");
 
 		bool has_i64_to_i32
-			= std::regex_search(ir, std::regex{ R"(trunc\s+i64\s+%\S+\s+to\s+i32)" });
+		    = std::regex_search(ir, std::regex{ R"(trunc\s+i64\s+%\S+\s+to\s+i32)" });
 		assertTrue(has_i64_to_i32, "Expected trunc i64->i32 in IR");
 
 		bool has_i32_to_i64
-			= std::regex_search(ir, std::regex{ R"((sext|zext)\s+i32\s+%\S+\s+to\s+i64)" });
+		    = std::regex_search(ir, std::regex{ R"((sext|zext)\s+i32\s+%\S+\s+to\s+i64)" });
 		assertTrue(has_i32_to_i64, "Expected sext/zext i32-> i64 in IR");
 
 		bool has_i1_to_i32
-			= std::regex_search(ir, std::regex{ R"((sext|zext)\s+i1\s+%\S+\s+to\s+i32)" });
+		    = std::regex_search(ir, std::regex{ R"((sext|zext)\s+i1\s+%\S+\s+to\s+i32)" });
 		assertTrue(has_i1_to_i32, "Expected sext/zext i1-> i32 in IR");
 
 		bool has_i32_to_i1 = std::regex_search(ir, std::regex{ R"(icmp\sne\si64)" });
 		assertTrue(has_i32_to_i1, "Expected icmp ne i64 in IR");
 
 		bool has_i16_to_i64
-			= std::regex_search(ir, std::regex{ R"((sext|zext)\s+i16\s+%\S+\s+to\s+i64)" });
+		    = std::regex_search(ir, std::regex{ R"((sext|zext)\s+i16\s+%\S+\s+to\s+i64)" });
 		assertTrue(has_i16_to_i64, "Expected sext/zext i16-> i64 in IR");
 	}
 
@@ -738,7 +738,7 @@ entry:
 		// `()` carries no information, but the function does return.
 		assertTrue(
 			not has_attributes("returnsUnit")
-				or function_attributes("returnsUnit").find("noreturn") == std::string::npos,
+		        or function_attributes("returnsUnit").find("noreturn") == std::string::npos,
 			"'returnsUnit' (returning ()) must not be noreturn"
 		);
 	}

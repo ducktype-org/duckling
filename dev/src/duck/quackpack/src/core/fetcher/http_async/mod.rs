@@ -39,7 +39,7 @@ use tracing::{debug, error, trace, warn};
 
 use super::util::http::handlers::Collector;
 use super::util::http::{
-    Request, Response, check_http_status_code, configure_easy2, response_from_handler,
+    HttpError, Request, Response, check_http_status_code, configure_easy2, response_from_handler,
 };
 use crate::{DuckContext, QuackResult, QuackResultContext, try_curl};
 
@@ -48,8 +48,10 @@ struct IncomingConnectionRequest {
     sender: async_oneshot::Sender<CompletedRequest>,
 }
 
+type HttpResult<T> = Result<T, HttpError>;
+
 struct CompletedRequest {
-    response: QuackResult<Response>,
+    response: HttpResult<Response>,
 }
 
 #[derive(Debug)]
@@ -113,12 +115,17 @@ impl<'duck> AsyncHttpClient<'duck> {
     }
 
     /// Create a common [`Easy2`] handler.
-    fn create_easy<H: Handler>(&self, handler: H, request: &Request) -> QuackResult<Easy2<H>> {
+    fn create_easy<H: Handler>(
+        &self,
+        handler: H,
+        request: &Request,
+    ) -> Result<Easy2<H>, curl::Error> {
         let mut easy = Easy2::new(handler);
-        configure_easy2(&mut easy, self.ctx, request).context("failed to configure curl handle")?;
+        configure_easy2(&mut easy, self.ctx, request)?;
         Ok(easy)
     }
 
+    /// Get the underlying [`DuckContext`].
     pub fn ctx(&self) -> &DuckContext {
         self.ctx
     }
@@ -140,6 +147,7 @@ enum ShouldCheckForClosedChannel {
 }
 
 impl ShouldCheckForClosedChannel {
+    /// Returns `true` if we should check for a closed channel after processing a request.
     fn should_check_for_closed_channel(self) -> bool {
         matches!(self, Self::Yes)
     }
@@ -230,11 +238,8 @@ impl Worker {
     fn register_new_handler_in_multi(
         &mut self,
         handler: Easy2<Collector>,
-    ) -> QuackResult<(usize, Easy2Handle<Collector>)> {
-        let mut handle = self
-            .multi
-            .add2(handler)
-            .context("failed to add a handle to a multi")?;
+    ) -> HttpResult<(usize, Easy2Handle<Collector>)> {
+        let mut handle = self.multi.add2(handler)?;
         let token = self.next_token;
         self.next_token += 1;
         try_curl!(handle.set_token(token), "failed to set token to `{token}`");
@@ -248,7 +253,6 @@ impl Worker {
     ///
     /// Also an example usage of multi might be useful:
     /// <https://github.com/alexcrichton/curl-rust/blob/main/examples/multi-dl.rs>.
-    #[track_caller]
     fn handle_completed_connections(&mut self) -> ShouldCheckForClosedChannel {
         const DEFAULT_DELAY: Duration = Duration::from_millis(100);
         // Firstly, try to poll pending requests.
@@ -327,7 +331,7 @@ impl Worker {
         // NOTE: Handles are detached/removed when dropped.
         for (_, (_, sender)) in self.connections.drain() {
             let _ = sender.send(CompletedRequest {
-                response: Err(error.clone()).context("failed to execute curl multi"),
+                response: Err(HttpError::Multi(error.clone())),
             });
         }
     }

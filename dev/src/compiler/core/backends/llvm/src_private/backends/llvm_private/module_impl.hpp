@@ -39,7 +39,8 @@ namespace compiler::backend_llvm {
 		 * @return Nothing on success, or a message describing why the file could not be written.
 		 */
 		[[nodiscard]]
-		std::expected<void, std::string> dumpLLVMToFile(const std::filesystem::path& output_file
+		std::expected<void, std::string> dumpLLVMToFile(
+			const std::filesystem::path& output_file
 		) const;
 
 		[[nodiscard]]

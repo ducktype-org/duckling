@@ -20,11 +20,14 @@ namespace pst {
 	template<typename /*std::derived_from<LangElement>*/ T = LangElement>
 	struct GenericPSTQueryKey final {
 		template<typename E>
-		GenericPSTQueryKey(const AccessLocked<E>& element) noexcept: element(element){};
+		GenericPSTQueryKey(const AccessLocked<E>& element) noexcept: element(element) {}
+
 		template<typename E>
-		GenericPSTQueryKey(const Access<E>& element) noexcept: element(element){};
+		GenericPSTQueryKey(const Access<E>& element) noexcept: element(element) {}
+
 		template<typename E>
-		GenericPSTQueryKey(const MCRef<E>& ref) noexcept: element(ref){};
+		GenericPSTQueryKey(const MCRef<E>& ref) noexcept: element(ref) {}
+
 		/**
 		 * @brief Element for which the query is run.
 		 * @TODO: this is an MCRef, since all keys ware defined like this

@@ -152,6 +152,10 @@ namespace query::internal {
 			);
 
 			if constexpr (QueryImplType::USES_QRESULT and QueryImplType::ALLOW_CYCLES) {
+				// The artifact on disk may be from an earlier compilation or written by provide()
+				// before it reached the cycle; either way it must not be loaded next time.
+				if constexpr (QueryImplType::CAN_BE_LOADED_FROM_DISK)
+					QueryImplType::deleteFromDisk(perfect_hash);
 				return QueryImplType::store(perfect_hash, query::Failed(), acd);
 
 			} else {
@@ -175,8 +179,7 @@ namespace query::internal {
 			if constexpr (QueryImplType::CAN_BE_LOADED_FROM_DISK)
 				QueryImplType::deleteFromDisk(perfect_hash);
 
-			if constexpr (QueryImplType::USES_QRESULT
-			              && QueryImplType::CATCH_EXCEPTIONS_IF_USING_QRESULT) {
+			if constexpr (QueryImplType::USES_QRESULT && QueryImplType::CATCH_EXCEPTIONS_IF_USING_QRESULT) {
 				return QueryImplType::store(perfect_hash, query::Failed(), acd);
 			} else {
 				CORE_PANIC(qfe.what());
@@ -209,10 +212,10 @@ namespace query::internal {
 		// Some forwards used to simplify the code:
 		constexpr static bool IS_HASH_STABLE = QueryType_tp::QUERY_DATA.usesStableHashing();
 		constexpr static bool CAN_BE_LOADED_FROM_DISK
-			= QueryType_tp::QUERY_DATA.tags.can_be_loaded_from_disk;
+		    = QueryType_tp::QUERY_DATA.tags.can_be_loaded_from_disk;
 		constexpr static bool USES_QRESULT = QueryType_tp::QUERY_DATA.tags.uses_qresult;
 		constexpr static bool CATCH_EXCEPTIONS_IF_USING_QRESULT
-			= QueryType_tp::QUERY_DATA.tags.catch_exceptions_if_using_qresult;
+		    = QueryType_tp::QUERY_DATA.tags.catch_exceptions_if_using_qresult;
 		constexpr static bool ALLOW_CYCLES = QueryType_tp::QUERY_DATA.tags.allow_cycles;
 
 
@@ -283,7 +286,7 @@ namespace query::internal {
  */
 #define IMPLEMENT_QUERY(query_type, PResult) \
 	ImplementationOf_##query_type final:     \
-		  public query::internal::QueryImplementation<query_type, PResult>
+	      public query::internal::QueryImplementation<query_type, PResult>
 
 
 /**
@@ -293,84 +296,96 @@ namespace query::internal {
  * @param type Name of a struct with query implementation
  * @param pretty_name Pretty name of the Query
  */
-#define INTERNAL_QUERY_IMPLEMENTATION_BOILERPLATE(type)                                                                                  \
-	auto type::QueryType::internal_query(const type::QKey& key) -> type::QResult {                                                       \
-		return ::query::internal::standardQueryEntry<type>(key);                                                                         \
-	}                                                                                                                                    \
-	auto type::QueryType::internal_load(::query::QueryStableHash hash) -> type::QResult {                                                \
-		return type::load(type::KHash(hash)).value().data;                                                                               \
-	}                                                                                                                                    \
-	auto type::QueryType::internal_erase(::query::QueryStableHash hash) -> bool {                                                        \
-		return type::erase(type::KHash(hash));                                                                                           \
-	}                                                                                                                                    \
-	auto type::QueryType::internal_disk_erase(::query::QueryStableHash hash) -> bool {                                                   \
-		return ::query::internal::eraseFromDiskByHash<type>(hash);                                                                       \
-	}                                                                                                                                    \
-	static_assert(                                                                                                                       \
-		not std::is_reference_v<type::QResult>,                                                                                          \
-		"Query result type should not be a reference (use CRef instead)"                                                                 \
-	);                                                                                                                                   \
-	static_assert(                                                                                                                       \
-		std::is_copy_constructible_v<type::QResult>,                                                                                     \
-		"Query result type should be copy constructible"                                                                                 \
-	);                                                                                                                                   \
-	static_assert(                                                                                                                       \
-		not std::is_reference_v<type::PResult>,                                                                                          \
-		"Provider result type should not be a reference (use CRef instead)"                                                              \
-	);                                                                                                                                   \
-	static_assert(                                                                                                                       \
-		std::is_same_v<                                                                                                                  \
-			std::invoke_result_t<decltype(type::store), type::KHash, type::PResult, ::query::ACD>,                                       \
-			type::QResult>,                                                                                                              \
-		"Bad store result."                                                                                                              \
-	);                                                                                                                                   \
-	static_assert(                                                                                                                       \
-		std::is_same_v<                                                                                                                  \
-			std::invoke_result_t<decltype(type::provide), ::query::Context&, type::QKey>,                                                \
-			type::PResult>,                                                                                                              \
-		"Bad provide result."                                                                                                            \
-	);                                                                                                                                   \
-	static_assert(                                                                                                                       \
-		not std::is_reference_v<type::QKey>,                                                                                             \
-		"Query key type should not be a reference (use custom struct instead)"                                                           \
-	);                                                                                                                                   \
-                                                                                                                                         \
-	static_assert(                                                                                                                       \
-		std::is_same_v<std::invoke_result_t<decltype(type::load), type::KHash>, type::LoadResult>,                                       \
-		"Bad load result."                                                                                                               \
-	);                                                                                                                                   \
-	static_assert(type::QueryType::QUERY_DATA.verify().isOk(), "Query data is inconsistent.");                                           \
-	static_assert(                                                                                                                       \
-		LAZY_IMPLIES(type::QueryType::QUERY_DATA.usesUnstableHashing(), ::query::HasUnstablePerfectHash<type::QKey>),                    \
-		"queryUnstablePerfectHash must be implemented and return u64 or Bit256"                                                          \
-	);                                                                                                                                   \
-	static_assert(                                                                                                                       \
-		LAZY_IMPLIES(type::QueryType::QUERY_DATA.usesStableHashing(), ::query::HasStablePerfectHash<type::QKey>),                        \
-		"queryStablePerfectHash must be implemented and return QueryStableHash"                                                          \
-	);                                                                                                                                   \
-	static_assert(                                                                                                                       \
-		LAZY_IMPLIES(type::QueryType::QUERY_DATA.tags.can_be_loaded_from_disk, ::query::internal::HasLoadFromDiskWithSignature<type>),   \
-		"loadFromDisk must be implemented for queries that are cached on disk"                                                           \
-	);                                                                                                                                   \
-	static_assert(                                                                                                                       \
-		LAZY_IMPLIES(type::QueryType::QUERY_DATA.tags.can_be_loaded_from_disk, ::query::internal::HasDeleteFromDiskWithSignature<type>), \
-		"deleteFromDisk must be implemented for queries that are cached on disk"                                                         \
-	);                                                                                                                                   \
-	static_assert(                                                                                                                       \
-		LAZY_IMPLIES(                                                                                                                    \
-			type::QueryType::QUERY_DATA.tags.uses_qresult, ::query::IsQResult<type::PResult>::value                                      \
-		),                                                                                                                               \
-		"PResult must be a QResult if uses_qresult is true"                                                                              \
-	);                                                                                                                                   \
-	static_assert(                                                                                                                       \
-		LAZY_IMPLIES(                                                                                                                    \
-			not type::QueryType::QUERY_DATA.tags.uses_qresult,                                                                           \
-			not query::IsQResult<type::PResult>::value                                                                                   \
-		),                                                                                                                               \
-		"PResult must not be a QResult if uses_qresult is false"                                                                         \
-	);                                                                                                                                   \
-	decltype(type::QueryType::id) type::QueryType::id                                                                                    \
-		= ::query::internal::registerQuery(type::QueryType::QUERY_DATA);
+#define INTERNAL_QUERY_IMPLEMENTATION_BOILERPLATE(type)                                             \
+	auto type::QueryType::internal_query(const type::QKey& key) -> type::QResult {                  \
+		return ::query::internal::standardQueryEntry<type>(key);                                    \
+	}                                                                                               \
+	auto type::QueryType::internal_load(::query::QueryStableHash hash) -> type::QResult {           \
+		return type::load(type::KHash(hash)).value().data;                                          \
+	}                                                                                               \
+	auto type::QueryType::internal_erase(::query::QueryStableHash hash) -> bool {                   \
+		return type::erase(type::KHash(hash));                                                      \
+	}                                                                                               \
+	auto type::QueryType::internal_disk_erase(::query::QueryStableHash hash) -> bool {              \
+		return ::query::internal::eraseFromDiskByHash<type>(hash);                                  \
+	}                                                                                               \
+	static_assert(                                                                                  \
+		not std::is_reference_v<type::QResult>,                                                     \
+		"Query result type should not be a reference (use CRef instead)"                            \
+	);                                                                                              \
+	static_assert(                                                                                  \
+		std::is_copy_constructible_v<type::QResult>,                                                \
+		"Query result type should be copy constructible"                                            \
+	);                                                                                              \
+	static_assert(                                                                                  \
+		not std::is_reference_v<type::PResult>,                                                     \
+		"Provider result type should not be a reference (use CRef instead)"                         \
+	);                                                                                              \
+	static_assert(                                                                                  \
+		std::is_same_v<                                                                             \
+			std::invoke_result_t<decltype(type::store), type::KHash, type::PResult, ::query::ACD>,  \
+			type::QResult>,                                                                         \
+		"Bad store result."                                                                         \
+	);                                                                                              \
+	static_assert(                                                                                  \
+		std::is_same_v<                                                                             \
+			std::invoke_result_t<decltype(type::provide), ::query::Context&, type::QKey>,           \
+			type::PResult>,                                                                         \
+		"Bad provide result."                                                                       \
+	);                                                                                              \
+	static_assert(                                                                                  \
+		not std::is_reference_v<type::QKey>,                                                        \
+		"Query key type should not be a reference (use custom struct instead)"                      \
+	);                                                                                              \
+                                                                                                    \
+	static_assert(                                                                                  \
+		std::is_same_v<std::invoke_result_t<decltype(type::load), type::KHash>, type::LoadResult>,  \
+		"Bad load result."                                                                          \
+	);                                                                                              \
+	static_assert(type::QueryType::QUERY_DATA.verify().isOk(), "Query data is inconsistent.");      \
+	static_assert(                                                                                  \
+		LAZY_IMPLIES(                                                                               \
+			type::QueryType::QUERY_DATA.usesUnstableHashing(),                                      \
+			::query::HasUnstablePerfectHash<type::QKey>                                             \
+		),                                                                                          \
+		"queryUnstablePerfectHash must be implemented and return u64 or Bit256"                     \
+	);                                                                                              \
+	static_assert(                                                                                  \
+		LAZY_IMPLIES(                                                                               \
+			type::QueryType::QUERY_DATA.usesStableHashing(),                                        \
+			::query::HasStablePerfectHash<type::QKey>                                               \
+		),                                                                                          \
+		"queryStablePerfectHash must be implemented and return QueryStableHash"                     \
+	);                                                                                              \
+	static_assert(                                                                                  \
+		LAZY_IMPLIES(                                                                               \
+			type::QueryType::QUERY_DATA.tags.can_be_loaded_from_disk,                               \
+			::query::internal::HasLoadFromDiskWithSignature<type>                                   \
+		),                                                                                          \
+		"loadFromDisk must be implemented for queries that are cached on disk"                      \
+	);                                                                                              \
+	static_assert(                                                                                  \
+		LAZY_IMPLIES(                                                                               \
+			type::QueryType::QUERY_DATA.tags.can_be_loaded_from_disk,                               \
+			::query::internal::HasDeleteFromDiskWithSignature<type>                                 \
+		),                                                                                          \
+		"deleteFromDisk must be implemented for queries that are cached on disk"                    \
+	);                                                                                              \
+	static_assert(                                                                                  \
+		LAZY_IMPLIES(                                                                               \
+			type::QueryType::QUERY_DATA.tags.uses_qresult, ::query::IsQResult<type::PResult>::value \
+		),                                                                                          \
+		"PResult must be a QResult if uses_qresult is true"                                         \
+	);                                                                                              \
+	static_assert(                                                                                  \
+		LAZY_IMPLIES(                                                                               \
+			not type::QueryType::QUERY_DATA.tags.uses_qresult,                                      \
+			not query::IsQResult<type::PResult>::value                                              \
+		),                                                                                          \
+		"PResult must not be a QResult if uses_qresult is false"                                    \
+	);                                                                                              \
+	decltype(type::QueryType::id) type::QueryType::id                                               \
+	    = ::query::internal::registerQuery(type::QueryType::QUERY_DATA);
 
 /**
  * @brief Macro used to define boilerplate implementation elements of given Query. This is

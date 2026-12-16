@@ -63,12 +63,12 @@ int main() {
 
 		assert(
 			artifacts::getData<decltype(VALUE)>(collection.blobArtifactAtMaybe(b0).value()).value()
-			== VALUE
+		    == VALUE
 		);
 
 		assert(
 			artifacts::getData<SimpleStruct>(collection.blobArtifactAtMaybe(b1).value()).value()
-			== simple_struct
+		    == simple_struct
 		);
 
 		auto          file0 = collection.fileArtifactAtMaybe(f0).value();
@@ -81,7 +81,7 @@ int main() {
 		auto sub = collection.subCollectionAtMaybe(s0).value();
 		assert(
 			artifacts::getData<decltype(VALUE)>(sub->blobArtifactAtMaybe(b0).value()).value()
-			== VALUE + 1
+		    == VALUE + 1
 		);
 	}
 

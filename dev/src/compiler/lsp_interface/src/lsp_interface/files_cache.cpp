@@ -149,7 +149,7 @@ namespace duck_ls {
 		auto document = find(cache_path);
 		if (document.empty()) {
 			std::cerr << "duck_ls: change for a document that is not open: " << cache_path.strView()
-					  << "\n";
+			          << "\n";
 			return base::BAD;
 		}
 
@@ -160,7 +160,7 @@ namespace duck_ls {
 				return std::holds_alternative<lsp::TextDocumentContentChangeWholeDocument>(change);
 			})) {
 			std::cerr << "duck_ls: change for an out of sync document: " << cache_path.strView()
-					  << ", waiting for a full resync\n";
+			          << ", waiting for a full resync\n";
 			return base::BAD;
 		}
 
@@ -168,13 +168,13 @@ namespace duck_ls {
 		// splicing at the client's offsets would silently corrupt the text.
 		if (version <= document.value()->version) {
 			std::cerr << "duck_ls: out of order version for " << cache_path.strView() << ": got "
-					  << version << " after " << document.value()->version << ", ignoring\n";
+			          << version << " after " << document.value()->version << ", ignoring\n";
 			return base::BAD;
 		}
 
 		if (!cache_path.exists()) {
 			std::cerr << "duck_ls: change for a document with no buffer: " << cache_path.strView()
-					  << "\n";
+			          << "\n";
 			return base::BAD;
 		}
 
@@ -189,7 +189,7 @@ namespace duck_ls {
 		for (const auto& change: changes)
 			if (!applyChange(text, change)) {
 				std::cerr << "duck_ls: change out of range for " << cache_path.strView()
-						  << ", the buffer is left as it was\n";
+				          << ", the buffer is left as it was\n";
 				document.value()->out_of_sync = true;
 				return base::BAD;
 			}

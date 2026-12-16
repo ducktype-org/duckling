@@ -75,7 +75,7 @@ private:
 	using LightDefinition = state_machine::StateMachineDefinition<LightState, LightEvent>;
 	using LightMachine    = state_machine::StateMachine<LightState, LightEvent>;
 	using LightActionFn
-		= std::function<std::expected<LightState, std::string>(const Red&, const Tick&)>;
+	    = std::function<std::expected<LightState, std::string>(const Red&, const Tick&)>;
 
 	void basicTransitionTest() {
 		LightDefinition def;
@@ -368,7 +368,7 @@ private:
 		for (auto& t: threads) t.join();
 
 		i32 final_value
-			= m.withState([](const CounterState& s) { return std::get<Counter>(s).value; });
+		    = m.withState([](const CounterState& s) { return std::get<Counter>(s).value; });
 		assertTrue(final_value == N_THREADS * N_PER_THREAD, "All increments should be performed");
 	}
 
@@ -522,8 +522,8 @@ private:
 			m.handleEvent(Increment{ 1 });
 		});
 		auto        state = m.waitForFreshState(start_version, [](const CounterState& s) {
-            return v_matches(s, Counter);
-        });
+			return v_matches(s, Counter);
+		});
 		waker.join();
 
 		assertTrue(m.getStateChangeCount() > start_version, "Version should have advanced");
@@ -563,7 +563,7 @@ private:
 		for (auto& t: threads) t.join();
 
 		i32 final_value
-			= m.withState([](const CounterState& s) { return std::get<Counter>(s).value; });
+		    = m.withState([](const CounterState& s) { return std::get<Counter>(s).value; });
 		assertTrue(final_value == N_THREADS * N_PER_THREAD, "All increments should be performed");
 		// Init plus every Increment committed, so one listener call per state change.
 		assertTrue(

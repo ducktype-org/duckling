@@ -60,7 +60,7 @@ namespace {
 		auto config_content = fs::File(config_file_path).getContent();
 		if (!config_content.has_value()) {
 			std::cerr << "Error: cannot read the formatter config: " << config_content.error()
-					  << "\n";
+			          << "\n";
 			return {};
 		}
 		// As chars, not raw bytes: libc++ has no std::char_traits<std::byte> for the parser.
@@ -95,7 +95,7 @@ namespace {
 		auto source_content = file_to_format.getContent();
 		if (!source_content.has_value()) {
 			std::cerr << "Error: cannot read the file to format: " << source_content.error()
-					  << "\n";
+			          << "\n";
 			return EXIT_ERROR;
 		}
 		const auto source_view = source_content->view().stringView();
@@ -176,30 +176,36 @@ namespace {
 
 	clah::Clah getClahForDuckfmt() {
 		constexpr std::string_view DESCRIPTION
-			= "Formats Duckling source files and prints the result to cout. With several files, "
-			  "each output starts with a `==> <file> <==` line.";
+		    = "Formats Duckling source files and prints the result to cout. With several files, "
+		      "each output starts with a `==> <file> <==` line.";
 		return clah::Clah("duckfmt", std::string(DESCRIPTION))
 		    .addPositional(clah::FileParser::make("file"))
 		    .setDefaultValueParser(clah::FileParser::make("file"))
-		    .add(clah::ParamBuilder::ofValue(clah::StringParser::make("config"))
-		             .addShortName('c')
-		             .addLongName("config")
-		             .addShortDesc("Path to a JSON formatter configuration file.")
-		             .optional()
-		             .build())
-		    .add(clah::ParamBuilder::ofFlag()
-		             .addShortName('i')
-		             .addLongName("in-place")
-		             .addShortDesc("Write the result back to the files instead of stdout.")
-		             .build())
-		    .add(clah::ParamBuilder::ofFlag()
-		             .addShortName('k')
-		             .addLongName("check")
-		             .addShortDesc(
-						 "Do not rewrite the files; report each unformatted file on stderr and "
-						 "exit non-zero if any of them is not already formatted."
-					 )
-		             .build())
+		    .add(
+				clah::ParamBuilder::ofValue(clah::StringParser::make("config"))
+					.addShortName('c')
+					.addLongName("config")
+					.addShortDesc("Path to a JSON formatter configuration file.")
+					.optional()
+					.build()
+			)
+		    .add(
+				clah::ParamBuilder::ofFlag()
+					.addShortName('i')
+					.addLongName("in-place")
+					.addShortDesc("Write the result back to the files instead of stdout.")
+					.build()
+			)
+		    .add(
+				clah::ParamBuilder::ofFlag()
+					.addShortName('k')
+					.addLongName("check")
+					.addShortDesc(
+						"Do not rewrite the files; report each unformatted file on stderr and "
+						"exit non-zero if any of them is not already formatted."
+					)
+					.build()
+			)
 		    .setHandler(formatFiles);
 	}
 }
@@ -212,28 +218,34 @@ int main(int argc, const char* argv[]) {
 	try {
 		return clah.execute(base::safeIntConv<usize>(argc), argv);
 	} catch (const base::Exception& e) {
-		printer::StreamPrinter::print({
-			{ "[ERROR] ", printer::Color::Red },
-			{ "Formatter Exception was caught with message:\n", printer::Color::Default },
-			{ e.what(), printer::Color::Default },
-			{ "\nAborting\n", printer::Color::Default },
-		});
+		printer::StreamPrinter::print(
+			{
+				{ "[ERROR] ", printer::Color::Red },
+				{ "Formatter Exception was caught with message:\n", printer::Color::Default },
+				{ e.what(), printer::Color::Default },
+				{ "\nAborting\n", printer::Color::Default },
+			}
+		);
 		return EXIT_ERROR;
 	} catch (const std::exception& e) {
-		printer::StreamPrinter::print({
-			{ "[ERROR] ", printer::Color::Red },
-			{ "Unexpected Exception was caught with message:\n", printer::Color::Default },
-			{ e.what(), printer::Color::Default },
-			{ "\nAborting\n", printer::Color::Default },
-		});
+		printer::StreamPrinter::print(
+			{
+				{ "[ERROR] ", printer::Color::Red },
+				{ "Unexpected Exception was caught with message:\n", printer::Color::Default },
+				{ e.what(), printer::Color::Default },
+				{ "\nAborting\n", printer::Color::Default },
+			}
+		);
 		return EXIT_ERROR;
 	} catch (...) {
-		printer::StreamPrinter::print({
-			{ "[ERROR] ", printer::Color::Red },
-			{ "Unexpected Exception not inheriting from std::exception was "
-		      "caught.\n",
-		      printer::Color::Default },
-		});
+		printer::StreamPrinter::print(
+			{
+				{ "[ERROR] ", printer::Color::Red },
+				{ "Unexpected Exception not inheriting from std::exception was "
+				  "caught.\n",
+				  printer::Color::Default },
+			}
+		);
 		return EXIT_ERROR;
 	}
 }

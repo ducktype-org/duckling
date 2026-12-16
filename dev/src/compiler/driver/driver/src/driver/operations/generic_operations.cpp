@@ -159,12 +159,12 @@ namespace compiler::driver {
 				// compilation to object file is done here.
 				time_stats::TrackCategoryTime _(time_stats::TimeCategories::BackendCompilation);
 				auto                          compiled = llvm_module.compile(
-                    output->tempPath().getPath(),
-                    backend_llvm::CompilationOutputType::Object,
-                    optimized_dump.map([](const fs::AtomicFile& dump) {
-                        return dump.tempPath().getPath();
-                    })
-                );
+					output->tempPath().getPath(),
+					backend_llvm::CompilationOutputType::Object,
+					optimized_dump.map([](const fs::AtomicFile& dump) {
+						return dump.tempPath().getPath();
+					})
+				);
 				if (!compiled.has_value()) return compiled;
 			}
 			// The compilation reports a dump it could not write itself; only a written one is
@@ -319,8 +319,8 @@ namespace compiler::driver {
 
 			auto output_names = getModuleOutputName(key);
 			auto code_output  = getQueryArtifactsCollection()->fileArtifactAtOrNew(
-                base::StrID(output_names.object_file)
-            );
+				base::StrID(output_names.object_file)
+			);
 
 			base::Optional<debug_info::DebugInfo>   debug_info_output;
 			base::Optional<artifacts::FileArtifact> debug_info_artifact;
@@ -329,7 +329,7 @@ namespace compiler::driver {
 			case BackendType::LLVM: {
 				auto llvm_module = compileLIRModuleToLLVM(ctx, &lir_data);
 				auto compiled
-					= compileLLVMModuleToObject(llvm_module, code_output, lir_data.module_id_human);
+				    = compileLLVMModuleToObject(llvm_module, code_output, lir_data.module_id_human);
 				if (!compiled.has_value()) {
 					CORE_USER_LOG("Error: could not write an object file: ", compiled.error(), "\n");
 					return query::Failed();
@@ -338,13 +338,15 @@ namespace compiler::driver {
 			}
 			case BackendType::DVM: {
 				if_opt_some(output_names.debug_info_file, di_file) {
-					debug_info_artifact.emplace(getQueryArtifactsCollection()->fileArtifactAtOrNew(
-						base::StrID(di_file.c_str())
-					));
+					debug_info_artifact.emplace(
+						getQueryArtifactsCollection()->fileArtifactAtOrNew(
+							base::StrID(di_file.c_str())
+						)
+					);
 				}
 
 				auto serialize_to_artifact
-					= [&](artifacts::FileArtifact& art, auto& source, auto serialize_fn) {
+				    = [&](artifacts::FileArtifact& art, auto& source, auto serialize_fn) {
 						  std::ostringstream serialized;
 						  serialize_fn(source, serialized);
 						  auto written = art.write(serialized.view());
@@ -384,7 +386,7 @@ namespace compiler::driver {
 			}
 
 			return CompileModuleResult{ .object_art = std::move(code_output),
-				                        .debug_info = std::move(debug_info_output) };
+			                            .debug_info = std::move(debug_info_output) };
 		}
 
 		/**
@@ -398,7 +400,7 @@ namespace compiler::driver {
 			// The lookup also marks the files as used, which keeps the unused-artifact cleanup
 			// (see `saveArtifacts`) from removing them.
 			auto output_maybe
-				= collection->fileArtifactAtMaybe(base::StrID(output_name.object_file.c_str()));
+			    = collection->fileArtifactAtMaybe(base::StrID(output_name.object_file.c_str()));
 
 			if (!output_maybe.has_value()) {
 				moduleLog(key, "artifact not found in artifacts collection");
@@ -410,7 +412,7 @@ namespace compiler::driver {
 
 			if_opt_some(output_name.debug_info_file, di_file) {
 				auto debug_info_maybe
-					= collection->fileArtifactAtMaybe(base::StrID(di_file.c_str()));
+				    = collection->fileArtifactAtMaybe(base::StrID(di_file.c_str()));
 
 				if (!debug_info_maybe.has_value()) {
 					moduleLog(key, "debug info artifact not found in artifacts collection");
@@ -551,7 +553,7 @@ namespace compiler::driver {
 				}
 			};
 			auto fail
-				= [&](std::string message) -> std::expected<LIRUnitWithBackendName, std::string> {
+			    = [&](std::string message) -> std::expected<LIRUnitWithBackendName, std::string> {
 				flush_dumps();
 				return std::unexpected(std::move(message));
 			};
@@ -565,7 +567,7 @@ namespace compiler::driver {
 				// Empty input should still produce a valid synthetic script main wrapper with
 				// no statement calls.
 				auto empty_script_module
-					= repl::createSyntheticChainedStatementModule("", {}, 0, "script_", session_id);
+				    = repl::createSyntheticChainedStatementModule("", {}, 0, "script_", session_id);
 				parent_module_id = empty_script_module->getModuleID();
 			}
 
@@ -585,9 +587,9 @@ namespace compiler::driver {
 					const auto before     = std::string_view(script_source).substr(0, statement_at);
 					const auto line_break = before.rfind('\n');
 					const auto line_begin
-						= line_break == std::string_view::npos ? 0 : line_break + 1;
+					    = line_break == std::string_view::npos ? 0 : line_break + 1;
 					const auto statement_file
-						= frontend::getFileRef(
+					    = frontend::getFileRef(
 							  module_ref->getMainSourceFile().illegalAccess().getID()
 						)
 					          ->getFileIllegalAccess();
@@ -648,7 +650,7 @@ namespace compiler::driver {
 						);
 
 						auto hout_unit_result
-							= repl::makeExecutableHOUTUnit(ctx, wrapper_result->wrapper_function);
+						    = repl::makeExecutableHOUTUnit(ctx, wrapper_result->wrapper_function);
 						if (not hout_unit_result.has_value()) return fail(hout_unit_result.error());
 
 						auto lir_result = compileHOUTUnitToLIRModuleData(
@@ -669,7 +671,7 @@ namespace compiler::driver {
 						CORE_DEV_LOG(REPL, "compile_script: classified as variable statement\n");
 
 						auto wrapper_result
-							= repl::buildVariableWrapper(ctx, value, statement_counter);
+						    = repl::buildVariableWrapper(ctx, value, statement_counter);
 						if (not wrapper_result.has_value()) return fail(wrapper_result.error());
 
 						wrapper_symbols.push_back(wrapper_result->initializer_function);
@@ -702,7 +704,7 @@ namespace compiler::driver {
 			// main-file root scope that represents the full script context.
 			auto main_scope = repl::queryScriptMainRootScope(ctx, parent_module_id.value());
 			auto main_fun
-				= repl::buildScriptMainWrapper(ctx, merged.module_id, main_scope, wrapper_symbols);
+			    = repl::buildScriptMainWrapper(ctx, merged.module_id, main_scope, wrapper_symbols);
 			helios::HOUTUnit main_unit;
 			main_unit.functions.emplace_back(&main_fun);
 			auto main_lir = compileHOUTUnitToLIRModuleData(
@@ -747,7 +749,7 @@ namespace compiler::driver {
 
 				auto llvm_module = compileLIRModuleToLLVM(ctx, &script_lir.value());
 				auto compiled
-					= compileLLVMModuleToObject(llvm_module, object_artifact, script_lir->module_id);
+				    = compileLLVMModuleToObject(llvm_module, object_artifact, script_lir->module_id);
 				if (!compiled.has_value()) {
 					error_message = "Error: could not write the object file: " + compiled.error();
 					return;
@@ -764,7 +766,7 @@ namespace compiler::driver {
 				objects.push_back(object_artifact);
 
 				auto linking_result
-					= linker::linkExecutable(output_artifact, objects, linking_options);
+				    = linker::linkExecutable(output_artifact, objects, linking_options);
 				if (linking_result.isBad()) {
 					error_message = "Linking failed";
 					return;
@@ -801,7 +803,7 @@ namespace compiler::driver {
 				auto written = script_obj_artifact.write(serialized.view());
 				if (!written.has_value()) {
 					error_message
-						= "Error: could not write the script bytecode: " + written.error();
+					    = "Error: could not write the script bytecode: " + written.error();
 					return;
 				}
 
@@ -809,8 +811,8 @@ namespace compiler::driver {
 
 				auto& script_context = global_state::getScriptContext();
 				auto  output_file    = global_state::getRootCollection()->fileArtifactAtOrNew(
-                    base::StrID(base::strConcat(script_context.script_file.stem(), ".dbc"))
-                );
+					base::StrID(base::strConcat(script_context.script_file.stem(), ".dbc"))
+				);
 
 				std::vector<artifacts::FileArtifact> dvm_objs = { std::move(script_obj_artifact) };
 
@@ -883,7 +885,7 @@ namespace compiler::driver {
 				auto parse_result = vm::loader::Loader{}.parseCodeCollectionFromFiles(std_files);
 				if (!parse_result.has_value()) {
 					error_message
-						= base::strConcat("Failed to load std bytecode: ", parse_result.error());
+					    = base::strConcat("Failed to load std bytecode: ", parse_result.error());
 					return;
 				}
 				dvm_module.code.mergeFrom(std::move(parse_result).value());
@@ -898,12 +900,12 @@ namespace compiler::driver {
 			for (const auto& lir_function: script_lir->lir_unit.lir_functions) {
 				if_opt_some(lir_function->metadata.source_code_name, source_name) {
 					function_source_info.put(lir_function->mangled_name).first->second.name
-						= source_name.str();
+					    = source_name.str();
 				}
 			}
 			if_opt_some(dvm_module.debug_info, script_debug_info) {
 				const auto script_path
-					= global_state::getScriptContext().script_file.getFilePath().string();
+				    = global_state::getScriptContext().script_file.getFilePath().string();
 				script_debug_info.resolvePositions(
 					[&](const debug_info::PstHashPostion& position) -> debug_info::FilePosition {
 						return toScriptFilePosition(
@@ -921,14 +923,15 @@ namespace compiler::driver {
 			}
 
 			auto run_result
-				= vm::api::spawn()
+			    = vm::api::spawn()
 			          .and_then(
-						  [&](vm::api::ProcessInfo process
-			              ) -> std::expected<RunOutput, vm::api::ApiError> {
+						  [&](
+							  vm::api::ProcessInfo process
+						  ) -> std::expected<RunOutput, vm::api::ApiError> {
 							  const vm::PID pid = process.pid;
 
 							  // Deinitialize the process and execute global destructors if the
-				              // process finished cleanly or force kill it otherwise.
+							  // process finished cleanly or force kill it otherwise.
 							  defer({
 								  const auto res = vm::api::deinitOrKill(pid);
 								  if (not res)
@@ -938,23 +941,23 @@ namespace compiler::driver {
 							  });
 
 							  return vm::api::loadCode(pid, dvm_module.code)
-				                  .and_then([&] {
+							      .and_then([&] {
 									  return vm::api::setFunctionSourceInfo(
 										  pid, std::move(function_source_info)
 									  );
 								  })
-				                  .and_then([&] {
+							      .and_then([&] {
 									  return vm::api::attach(pid, std::cin, std::cout);
 								  })
-				                  .and_then([&] { return vm::api::run(pid); })
-				                  .and_then([&] { return vm::api::join(pid); })
-				                  .transform([](vm::api::ExitValue exit_values) {
+							      .and_then([&] { return vm::api::run(pid); })
+							      .and_then([&] { return vm::api::join(pid); })
+							      .transform([](vm::api::ExitValue exit_values) {
 									  CORE_ASSERT(
 										  v_matches(exit_values, std::vector<Ref<vm::IVMValue>>),
 										  "Expected exit value to be vector"
 									  );
 									  const auto& exit_values_vec
-										  = std::get<std::vector<Ref<vm::IVMValue>>>(exit_values);
+					                      = std::get<std::vector<Ref<vm::IVMValue>>>(exit_values);
 									  CORE_ASSERT(
 										  exit_values_vec.size() == 1, "Expected single exit value"
 									  );
@@ -1067,12 +1070,14 @@ namespace compiler::driver {
 		std::vector<ScheduledModule> compile_handles;
 		compile_handles.reserve(modules_to_compile.size());
 		for (const auto& module: modules_to_compile) {
-			compile_handles.push_back({
-				module,
-				query::scheduleEntryPoint<CompileModule>(
-					{ module.module_id, module.backend, module.build_debug_info }
-				),
-			});
+			compile_handles.push_back(
+				{
+					module,
+					query::scheduleEntryPoint<CompileModule>(
+						{ module.module_id, module.backend, module.build_debug_info }
+					),
+				}
+			);
 		}
 
 		std::vector<ScheduledModule> debug_info_handles;
@@ -1091,10 +1096,11 @@ namespace compiler::driver {
 
 				// We schedule debug info here, to only schedule it for correctly compiled modules.
 				if (module.build_debug_info) {
-					debug_info_handles.push_back({ module,
-					                               query::scheduleEntryPoint<DebugInfoForModule>(
-													   { module.module_id, module.backend }
-												   ) });
+					debug_info_handles.push_back(
+						{ module,
+						  query::scheduleEntryPoint<DebugInfoForModule>({ module.module_id,
+						                                                  module.backend }) }
+					);
 				}
 			} else {
 				result = base::BAD;
@@ -1138,12 +1144,12 @@ namespace compiler::driver {
 					if (linking_result.isBad()) {
 						CORE_USER_LOG(
 							"Linking for package "
-							+ compiler::frontend::getModuleRef(task.root_module)
-								  ->getPackage()
-								  .illegalAccess()
-								  .getID()
-								  .str()
-							+ " failed!\n"
+						    + compiler::frontend::getModuleRef(task.root_module)
+						          ->getPackage()
+						          .illegalAccess()
+						          .getID()
+						          .str()
+						    + " failed!\n"
 						);
 						result = base::BAD;
 					}
@@ -1158,7 +1164,7 @@ namespace compiler::driver {
 					// Note, if you change this convention, please also change the one in the
 					// `getStdLibArtifacts`
 					auto output_file
-						= root_collection->fileArtifactAtOrNew(target_lib.output_file_name);
+					    = root_collection->fileArtifactAtOrNew(target_lib.output_file_name);
 
 					auto archive_result = archiver::createArchive(
 						output_file,
@@ -1169,12 +1175,12 @@ namespace compiler::driver {
 					if (archive_result.isBad()) {
 						CORE_USER_LOG(
 							"Archiving for package "
-							+ compiler::frontend::getModuleRef(task.root_module)
-								  ->getPackage()
-								  .illegalAccess()
-								  .getID()
-								  .str()
-							+ " failed!\n"
+						    + compiler::frontend::getModuleRef(task.root_module)
+						          ->getPackage()
+						          .illegalAccess()
+						          .getID()
+						          .str()
+						    + " failed!\n"
 						);
 						result = base::BAD;
 					}
@@ -1190,15 +1196,15 @@ namespace compiler::driver {
 						root_collection = custom_art_collection;
 					}
 					auto output_file
-						= root_collection->fileArtifactAtOrNew(target_dvm.output_file_name);
+					    = root_collection->fileArtifactAtOrNew(target_dvm.output_file_name);
 
 					auto debug_info_opt
-						= debug_info_artifacts_by_root_module.atMaybe(task.root_module);
+					    = debug_info_artifacts_by_root_module.atMaybe(task.root_module);
 
 					if (linkDVMPackage(
 							*dvm_objects_by_root_module.atMaybe(task.root_module).value(),
 							debug_info_opt.has_value() ? *debug_info_opt.value()
-													   : std::vector<artifacts::FileArtifact>(),
+							                           : std::vector<artifacts::FileArtifact>(),
 							target_dvm.dvm_linking_options,
 							output_file
 						)
@@ -1211,7 +1217,7 @@ namespace compiler::driver {
 					// The standard library (and any other dependency) is linked in through
 					// `dvm_linking_options.link_libraries`.
 					const std::vector<artifacts::FileArtifact>& dbc_arts
-						= *dvm_objects_by_root_module.atMaybe(task.root_module).value();
+					    = *dvm_objects_by_root_module.atMaybe(task.root_module).value();
 
 					std::vector<artifacts::FileArtifact> debug_info_arts;
 
