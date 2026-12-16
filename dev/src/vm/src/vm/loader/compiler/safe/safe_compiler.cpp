@@ -343,16 +343,14 @@ namespace vm::loader::compiler::safe {
 		const std::vector<code::ExternalCFunction>& new_functions
 	) {
 		for (const auto& new_func: new_functions) {
-			std::vector<TypeCRef> params = new_func.signature.parameters
-			                             | std::views::transform([this](const auto& param_name) {
-											   return low_program.types->at(param_name);
-										   })
-			                             | std::ranges::to<std::vector<TypeCRef>>();
-			std::vector<TypeCRef> rets   = new_func.signature.result_types
-			                             | std::views::transform([this](const auto& param_name) {
-											 return low_program.types->at(param_name);
-										   })
-			                             | std::ranges::to<std::vector<TypeCRef>>();
+			const auto to_types = [this](const auto& type_names) {
+				return type_names | std::views::transform([this](const auto& name) {
+						   return low_program.types->at(name);
+					   })
+				     | std::ranges::to<std::vector<TypeCRef>>();
+			};
+			std::vector<TypeCRef> params = to_types(new_func.signature.parameters);
+			std::vector<TypeCRef> rets   = to_types(new_func.signature.result_types);
 
 			low_program.extern_c_functions.insert(
 				low::LowExternCFunction{
