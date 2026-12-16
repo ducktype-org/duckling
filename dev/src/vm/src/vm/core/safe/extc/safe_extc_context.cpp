@@ -232,6 +232,7 @@ std::expected<vm::ExtCValueResults, vm::ExtCError> vm::SafeExtCContext::call(
 	const auto& functions = process.getLoadedProgram()->getFunctions();
 	if (!functions.contains(function_handle.raw))
 		return std::unexpected(ExtCError{ "calling an invalid function handle" });
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 	const auto& called = functions[function_handle.raw];
 
 	if (args.size() != called.parameters.size())
@@ -241,24 +242,31 @@ std::expected<vm::ExtCValueResults, vm::ExtCError> vm::SafeExtCContext::call(
 	FunctionRunArguments run_args;
 	run_args.reserve(args.size());
 	for (usize i = 0; i < args.size(); i++) {
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 		const auto* arg = dynamic_cast<const SafeVMValue*>(&*args[i]);
 		if (arg == nullptr || arg->getPID() != process.getPID())
-			return std::unexpected(ExtCError{
-				base::strConcat("argument ", i, " does not belong to this process") });
-		if (arg->type.get() != called.parameters[i].get())
-			return std::unexpected(ExtCError{ base::strConcat(
-				"argument ",
-				i,
-				" of '",
-				called.name,
-				"' has type '",
-				arg->type->getName(),
-				"', expected '",
-				called.parameters[i]->getName(),
-				"'"
-			) });
+			return std::unexpected(
+				ExtCError{ base::strConcat("argument ", i, " does not belong to this process") }
+			);
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+		const TypeCRef& expected = called.parameters[i];
+		if (arg->type.get() != expected.get())
+			return std::unexpected(
+				ExtCError{ base::strConcat(
+					"argument ",
+					i,
+					" of '",
+					called.name,
+					"' has type '",
+					arg->type->getName(),
+					"', expected '",
+					expected->getName(),
+					"'"
+				) }
+			);
 		if (arg->pointer.isNull())
 			return std::unexpected(ExtCError{ base::strConcat("argument ", i, " was freed") });
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 		run_args.push_back(args[i]);
 	}
 

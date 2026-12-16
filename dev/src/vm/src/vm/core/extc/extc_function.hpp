@@ -629,6 +629,7 @@ namespace vm::extc {
 			(detail::IS_VM_VALUE<RS> ? usize{ 0 } : sizeof(RS))...
 		};
 		for (usize i = 0; i < expected_types.size(); i++) {
+			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 			const auto actual_type = (*results)[i]->getType()->getName();
 			if (actual_type != expected_types[i]) {
 				detail::freeValues(ctx, *results);
@@ -642,6 +643,7 @@ namespace vm::extc {
 					"'"
 				) });
 			}
+			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 			if (expected_sizes[i] != 0 && (*results)[i]->getDataSize() != Bytes(expected_sizes[i])) {
 				detail::freeValues(ctx, *results);
 				return std::unexpected(ExtCError(base::strConcat(
@@ -651,6 +653,7 @@ namespace vm::extc {
 		}
 
 		auto decoded = [&]<usize... IS>(std::index_sequence<IS...>) {
+			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 			return std::tuple<RS...>{ detail::takeResult<RS>(ctx, (*results)[IS])... };
 		}(std::index_sequence_for<RS...>());
 
@@ -671,7 +674,7 @@ namespace vm::extc {
 	std::expected<typename detail::CallResult<RS...>::Type, ExtCError> call(
 		ExtCContext& ctx, std::string_view name, const ARGS&... args
 	) {
-		auto function = ctx.findFunction(base::StrID(std::string(name)));
+		auto function = ctx.findFunction(base::StrID(name));
 		if (!function.has_value())
 			return std::unexpected(ExtCError{ base::strConcat("no VM function named '", name, "'") }
 			);
