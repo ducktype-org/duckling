@@ -12,7 +12,7 @@
 	"workspaceMount": "source=${localWorkspaceFolder},target=/duckling,type=bind,consistency=cached",
 	"workspaceFolder": "/duckling",
 
-	"runArgs": [ "--cap-add=SYS_PTRACE", "--cap-add=PERFMON", "--hostname", "dockling"],
+	"runArgs": [ "--cap-add=SYS_PTRACE", "--hostname", "dockling"],
 
 	// Creates dockling-dev/home, and makes VS Code re-apply this file to it when it changed.
 	"initializeCommand": ["bash", "${localWorkspaceFolder}/dockling-dev/devcontainer-init.sh",

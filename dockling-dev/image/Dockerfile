@@ -46,7 +46,6 @@ RUN apt-get update -y && \
     # Build tools
     cmake \
     ninja-build \
-    ccache \
     # Embeds LLVM bitcode into duckc sources
     xxd \
     # LLVM
