@@ -2,13 +2,25 @@
 # * tag `v1.0.0` (also the commit passed to `--commit`): 1.0.0,
 # * branch `test-branch`: 2.0.0,
 # * the default branch: 3.0.0.
+
+# $1 is  bash syntax for the first argument
+gitdep-manifest: |+
+  metadata:
+    name: gitdep
+    version: '$1'
+use-git-cli: false
+git-cli-config: |+
+  network:
+    use-git-cli: @{use-git-cli}
 PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init gitdep
+  mkdir -p .duck/
+  echo "@{git-cli-config}" > .duck/config.yaml
   git_commit() {
-    sed -i "s/^  version: .*/  version: $1/" gitdep/quackconfig.yaml
+    echo "@{gitdep-manifest}" > gitdep/quackconfig.yaml
     git -C gitdep add -A
-    git -C gitdep -c user.name=duck -c user.email=duck@localhost commit -q -m "version $1"
+    git -C gitdep commit -q -m "version $1"
   }
   git -C gitdep init -q
   git_commit 1.0.0
@@ -25,6 +37,26 @@ PostCase: python3 check.py @{expected-version} && @{cleanup_tmp_env}
 Tests:
   git-dep:
     Description: can sync a project with a git dependency on every kind of reference
+    Cases:
+      default:
+        ref: ""
+        expected-version: 3.0.0
+        test-cmd: duck -C foo sync
+      branch:
+        ref: --branch test-branch
+        expected-version: 2.0.0
+        test-cmd: duck -C foo sync
+      tag:
+        ref: --tag v1.0.0
+        expected-version: 1.0.0
+        test-cmd: duck -C foo sync
+      commit:
+        ref: --commit "$(cat first-commit)"
+        expected-version: 1.0.0
+        test-cmd: duck -C foo sync
+  git-dep-with-cli:
+    use-git-cli: true
+    Description: can sync a project with a git dependency on every kind of reference over cli
     Cases:
       default:
         ref: ""
