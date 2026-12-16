@@ -106,8 +106,9 @@ private:
 		vm::SafeVMProcess process(vm::PID::fromU64(0), false, false);
 		vm::SafeVMProcess other_process(vm::PID::fromU64(1), false, false);
 		for (auto* loaded: { &process, &other_process }) {
-			ASSERT_HAS_VALUE(loaded->doRequest(vm::api::request::LoadFiles{
-				{ fs::File(path("variant_destructor.dbc")) } }));
+			ASSERT_HAS_VALUE(loaded->doRequest(
+				vm::api::request::LoadFiles{ { fs::File(path("variant_destructor.dbc")) } }
+			));
 		}
 		auto&       memory       = process.getMemory();
 		const auto& types        = process.getLoadedProgram()->getTypes();
@@ -117,8 +118,8 @@ private:
 
 		std::array<byte, 64> source_bytes{};
 		vm::LocalSlot        source_slot{ .type  = variant_type.get(),
-			                              .data  = source_bytes.data(),
-			                              .block = nullptr };
+		                                  .data  = source_bytes.data(),
+		                                  .block = nullptr };
 		memory.setNestedViewBlock(vm::createLocalSlotBlock(source_slot, memory), tag_size, i64_type);
 		source_bytes.at(0) = byte{ 1 };  // The `i64` alternative, as tags start at 1.
 		const i64 payload  = 42;
@@ -165,8 +166,9 @@ private:
 
 		for (auto* value: { &variant_copy, &number })
 			ASSERT_HAS_VALUE(process.doRequest(vm::api::request::FreeVMValue{ value->refMut() }));
-		ASSERT_HAS_VALUE(other_process.doRequest(vm::api::request::FreeVMValue{
-			foreign_process.refMut() }));
+		ASSERT_HAS_VALUE(
+			other_process.doRequest(vm::api::request::FreeVMValue{ foreign_process.refMut() })
+		);
 		vm::releaseLocalSlot(source_slot, memory);
 		ASSERT_TRUE(memory.validateMemoryState());
 		ASSERT_TRUE(other_process.getMemory().validateMemoryState());

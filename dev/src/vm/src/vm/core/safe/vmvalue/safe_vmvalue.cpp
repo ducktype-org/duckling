@@ -79,18 +79,21 @@ void vm::SafeVMValue::importFromSlot(const LocalSlot& slot) {
 void vm::SafeVMValue::importDataFrom(const IVMValue& source) {
 	const auto* safe_source = dynamic_cast<const SafeVMValue*>(&source);
 	if (safe_source == nullptr)
-		throw exceptions::VMValueMismatchException("the source belongs to another VM implementation"
+		throw exceptions::VMValueMismatchException(
+			"the source belongs to another VM implementation"
 		);
 	if (safe_source->my_process.get() != my_process.get())
 		throw exceptions::VMValueMismatchException("the source belongs to another process");
 	if (safe_source->type.get() != type.get())
-		throw exceptions::VMValueMismatchException(base::strConcat(
-			"the source has type '",
-			safe_source->type->getName().str(),
-			"', expected '",
-			type->getName().str(),
-			"'"
-		));
+		throw exceptions::VMValueMismatchException(
+			base::strConcat(
+				"the source has type '",
+				safe_source->type->getName().str(),
+				"', expected '",
+				type->getName().str(),
+				"'"
+			)
+		);
 	if (pointer.isNull() || safe_source->pointer.isNull())
 		throw exceptions::VMUseAfterFreeException();
 	// Copying releases the destination's child blocks first, which would be the source's too.
