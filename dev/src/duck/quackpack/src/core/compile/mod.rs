@@ -34,18 +34,14 @@ pub mod unit_runner;
 pub mod unit_task_generator;
 
 /// A common message for panicking when a manifest is missing a dependency.
-pub fn missing_depenendcy_in_manifest(
-    root_name: &str,
-    dep_ename: &str,
-    context: &dyn fmt::Debug,
-) -> ! {
+fn missing_depenendcy_in_manifest(root_name: &str, dep_ename: &str, context: &dyn fmt::Debug) -> ! {
     panic!(
         "malformed manifest of `{root_name}`: missing dependency `{dep_ename}` in the manifest {context:#?}"
     )
 }
 
 /// A common message for panicking when any graph is missing a key.
-pub fn missing_depenendcy_in_graph(id: Identity, context: &dyn fmt::Debug) -> ! {
+fn missing_depenendcy_in_graph(id: Identity, context: &dyn fmt::Debug) -> ! {
     panic!("missing dependency `{id}` in the graph {context:#?}")
 }
 
