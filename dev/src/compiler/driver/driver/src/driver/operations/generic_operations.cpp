@@ -137,7 +137,10 @@ namespace compiler::driver {
 							assembly.tempPath().getPath(),
 							backend_llvm::CompilationOutputType::Assembly
 						);
-						if (!compiled.has_value()) return compiled;
+						if (!compiled.has_value()) {
+							std::ignore = std::move(assembly).discard();
+							return compiled;
+						}
 						return std::move(assembly).commit();
 					}
 				));
@@ -152,8 +155,22 @@ namespace compiler::driver {
 					reportDebugDumpFailure(std::unexpected(started.error()));
 			}
 
+			// Puts the `.opt.ll` dump in place, or gives it up. The compilation reports a dump it
+			// could not write itself, and then there is nothing to put in place.
+			const auto finish_optimized_dump = [&](bool keep) {
+				if_opt_some(optimized_dump, dump) {
+					if (keep && dump.tempPath().exists())
+						reportDebugDumpFailure(std::move(dump).commit());
+					else
+						std::ignore = std::move(dump).discard();
+				}
+			};
+
 			auto output = object.beginWrite();
-			if (!output.has_value()) return std::unexpected(output.error());
+			if (!output.has_value()) {
+				finish_optimized_dump(false);
+				return std::unexpected(output.error());
+			}
 			{
 				// compileLIRModuleToLLVM time is added on its own, but tracking time of the actual
 				// compilation to object file is done here.
@@ -165,14 +182,14 @@ namespace compiler::driver {
 						return dump.tempPath().getPath();
 					})
 				);
-				if (!compiled.has_value()) return compiled;
+				if (!compiled.has_value()) {
+					std::ignore = std::move(*output).discard();
+					finish_optimized_dump(false);
+					return compiled;
+				}
 			}
-			// The compilation reports a dump it could not write itself; only a written one is
-			// put in place.
-			if_opt_some(optimized_dump, dump) {
-				if (dump.tempPath().exists()) reportDebugDumpFailure(std::move(dump).commit());
-			}
-			return std::move(output).value().commit();
+			finish_optimized_dump(true);
+			return std::move(*output).commit();
 		}
 
 		/**

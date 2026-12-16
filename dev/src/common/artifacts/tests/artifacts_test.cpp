@@ -897,7 +897,8 @@ private:
 				return std::isalnum(static_cast<unsigned char>(c)) != 0;
 			}));
 			writeFile(output.tempPath().getPath(), "half");
-			// The tool failed: no commit.
+			// The tool failed.
+			base::valueOrPanic(std::move(output).discard(), "discarding the output");
 		}
 		ASSERT_TRUE(readFile(root / "app") == "previous");
 

@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <system_error>
+#include <tuple>
 #include <utility>
 
 namespace {
@@ -32,18 +33,22 @@ namespace fs {
 
 	AtomicFile AtomicFile::begin(const FilePath& target, const FilePath& temp) {
 		// Absolute, but relative paths (the default `./duck_build/`) are fine to pass in.
-		auto abs_target = target.absolute().lexicallyNormal();
-		auto abs_temp   = temp.absolute().lexicallyNormal();
+		auto abs_target = target.absolute();
+		auto abs_temp   = temp.absolute();
 		if (!abs_target.isPhysical() || !abs_temp.isPhysical())
 			CORE_PANIC("An atomic file must be on disk: ", target.string(), ", ", temp.string());
-		if (abs_target.parentPath() != abs_temp.parentPath())
+		// Normalized only to be compared: `link/..` names another folder than the normalized
+		// path does when `link` is a symlink, so the paths are used as they are.
+		const auto target_folder = abs_target.lexicallyNormal().parentPath();
+		const auto temp_folder   = abs_temp.lexicallyNormal().parentPath();
+		if (target_folder != temp_folder)
 			CORE_PANIC(
 				"An atomic file must be written in the folder of its target: ",
 				target.string(),
 				", ",
 				temp.string()
 			);
-		if (abs_target == abs_temp)
+		if (abs_target.lexicallyNormal() == abs_temp.lexicallyNormal())
 			CORE_PANIC("An atomic file needs a temporary path other than its target");
 		return { std::move(abs_target), std::move(abs_temp) };
 	}
@@ -51,21 +56,41 @@ namespace fs {
 	AtomicFile::AtomicFile(AtomicFile&& other) noexcept:
 		  target(std::move(other.target)),
 		  temp(std::move(other.temp)),
-		  owns_temp(std::exchange(other.owns_temp, false)) {}
+		  pending(std::exchange(other.pending, false)),
+		  exceptions_at_begin(other.exceptions_at_begin) {}
 
 	AtomicFile::~AtomicFile() {
-		if (!owns_temp) return;
+		if (!pending) return;
+		std::ignore = removeTemp();
+		// While an exception unwinds the stack, the code that would have committed or discarded
+		// the file never runs; anything else is a write that was forgotten.
+		if (std::uncaught_exceptions() > exceptions_at_begin) return;
+		CORE_ASSERT_NOEXCEPT(
+			false, "An atomic file was neither committed nor discarded: ", target.string()
+		);
+	}
+
+	std::expected<void, std::string> AtomicFile::removeTemp() const {
 		std::error_code ec;
 		std::filesystem::remove(temp.getPath(), ec);
+		if (ec) return std::unexpected(temp.string() + ": " + ec.message());
+		return {};
 	}
 
 	std::expected<void, std::string> AtomicFile::commit() && {
-		CORE_ASSERT(owns_temp, "An atomic file can be committed only once");
+		CORE_ASSERT(pending, "An atomic file can be committed or discarded only once");
+		pending = false;
 		std::error_code ec;
 		std::filesystem::rename(temp.getPath(), target.getPath(), ec);
-		if (ec) return std::unexpected(target.string() + ": " + ec.message());
-		owns_temp = false;
-		return {};
+		if (!ec) return {};
+		std::ignore = removeTemp();
+		return std::unexpected(target.string() + ": " + ec.message());
+	}
+
+	std::expected<void, std::string> AtomicFile::discard() && {
+		CORE_ASSERT(pending, "An atomic file can be committed or discarded only once");
+		pending = false;
+		return removeTemp();
 	}
 
 	std::expected<void, std::string> writeFileAtomically(
@@ -75,8 +100,11 @@ namespace fs {
 		{
 			errno = 0;
 			std::ofstream out(file.tempPath().getPath(), std::ios::binary | std::ios::trunc);
-			if (!out)
-				return std::unexpected(streamFailureReason(file.tempPath(), "could not be opened"));
+			if (!out) {
+				auto reason = streamFailureReason(file.tempPath(), "could not be opened");
+				std::ignore = std::move(file).discard();
+				return std::unexpected(std::move(reason));
+			}
 			errno = 0;
 			out.write(
 				reinterpret_cast<const char*>(content.data()), std::streamsize(content.size())
@@ -84,8 +112,11 @@ namespace fs {
 			// The close is part of the check: a stream buffers small writes, so a failure such
 			// as a full disk often surfaces only when the buffer is flushed on close.
 			out.close();
-			if (!out)
-				return std::unexpected(streamFailureReason(file.tempPath(), "could not be written"));
+			if (!out) {
+				auto reason = streamFailureReason(file.tempPath(), "could not be written");
+				std::ignore = std::move(file).discard();
+				return std::unexpected(std::move(reason));
+			}
 		}
 		return std::move(file).commit();
 	}

@@ -71,7 +71,10 @@ namespace compiler::archiver {
 			}
 		}
 
-		if (archiver_failed) return base::BAD;
+		if (archiver_failed) {
+			std::ignore = std::move(*archive).discard();
+			return base::BAD;
+		}
 		if (auto committed = std::move(*archive).commit(); !committed.has_value()) {
 			CORE_USER_LOG("Error: could not put the archive in place: ", committed.error(), "\n");
 			return base::BAD;

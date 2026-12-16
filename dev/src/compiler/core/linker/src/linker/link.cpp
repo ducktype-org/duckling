@@ -86,7 +86,10 @@ namespace compiler::linker {
 			}
 		}
 
-		if (linker_failed) return base::BAD;
+		if (linker_failed) {
+			std::ignore = std::move(*executable).discard();
+			return base::BAD;
+		}
 		if (auto committed = std::move(*executable).commit(); !committed.has_value()) {
 			CORE_USER_LOG("Error: could not put the executable in place: ", committed.error(), "\n");
 			return base::BAD;

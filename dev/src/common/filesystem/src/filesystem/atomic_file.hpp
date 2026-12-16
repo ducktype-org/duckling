@@ -10,6 +10,7 @@
 
 #include <base/types/ints.hpp>
 
+#include <exception>
 #include <expected>
 #include <span>
 #include <string>
@@ -22,8 +23,16 @@ namespace fs {
 	 * The writer - this program, or a tool such as a linker - creates the file at `tempPath()`,
 	 * and `commit` renames it to the target. A rename within one folder is atomic, so a reader
 	 * sees either the previous file or the new one, never a part of it, and concurrent writers
-	 * cannot mix their bytes: the last commit wins, whole. An `AtomicFile` destroyed without
-	 * `commit` removes the temporary file, which keeps the previous file as it was.
+	 * cannot mix their bytes: the last commit wins, whole. A write that failed is given up with
+	 * `discard`, which removes the temporary file and keeps the previous file as it was.
+	 *
+	 * Every `AtomicFile` has to end in `commit` or `discard`: one destroyed with neither is a
+	 * bug, and panics. Only while an exception unwinds the stack is the temporary file removed
+	 * quietly.
+	 *
+	 * Symlinks: folders on the way to the target may be symlinks - the target and the temporary
+	 * file are still in one folder, so the rename stays atomic. A target that is itself a symlink
+	 * is replaced: the link is renamed over, never written through.
 	 *
 	 * This guards against other processes and against a write that fails or is killed midway,
 	 * not against a power loss: nothing is synced to the disk.
@@ -34,8 +43,10 @@ namespace fs {
 	 * ### Example:
 	 * ```cpp
 	 * auto output = fs::AtomicFile::begin(target, temp);
-	 * runLinker("-o", output.tempPath());
-	 * if (linker_failed) return;  // `output` removes what the linker left at `temp`
+	 * if (!runLinker("-o", output.tempPath())) {
+	 *     std::ignore = std::move(output).discard();  // removes what the linker left at `temp`
+	 *     return BAD;
+	 * }
 	 * auto committed = std::move(output).commit();
 	 * ```
 	 */
@@ -56,7 +67,7 @@ namespace fs {
 		AtomicFile& operator=(AtomicFile&&)      = delete;
 
 		/**
-		 * @brief Removes the temporary file, unless it was committed.
+		 * @brief Panics if the file was neither committed nor discarded (see the class doc).
 		 */
 		~AtomicFile();
 
@@ -84,16 +95,36 @@ namespace fs {
 		[[nodiscard]]
 		std::expected<void, std::string> commit() &&;
 
+		/**
+		 * @brief Gives up the write: removes the temporary file, so the target stays as it was.
+		 * @return Nothing if the temporary file is gone (also when the writer never created it),
+		 * or a message describing why it could not be removed. Such a file is left behind like
+		 * one of a killed process.
+		 */
+		[[nodiscard]]
+		std::expected<void, std::string> discard() &&;
+
 	private:
 		AtomicFile(FilePath target, FilePath temp);
+
+		/**
+		 * @brief Removes the temporary file, if it is there.
+		 */
+		[[nodiscard]]
+		std::expected<void, std::string> removeTemp() const;
 
 		FilePath target;
 		FilePath temp;
 		/**
-		 * @brief False once the temporary file was committed or handed over to another
-		 * `AtomicFile`: there is nothing left for the destructor to remove.
+		 * @brief True until the file is committed, discarded or handed over to another
+		 * `AtomicFile`.
 		 */
-		bool owns_temp = true;
+		bool pending = true;
+		/**
+		 * @brief Exceptions in flight when the file was begun, so that the destructor can tell
+		 * whether one is unwinding the stack now.
+		 */
+		int exceptions_at_begin = std::uncaught_exceptions();
 	};
 
 	/**

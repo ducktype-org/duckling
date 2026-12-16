@@ -14,6 +14,7 @@
 #include <fstream>
 #include <span>
 #include <sstream>
+#include <stdexcept>
 
 class SimpleFileSystemTest: public tester::TestSuite {
 #undef TESTER_CLASS
@@ -829,19 +830,59 @@ private:
 		}
 		assertTrue(readWhole(target.getPath()) == "new", "The committed file is in place");
 
-		// A failing tool may leave a partial file; without a commit it is thrown away.
+		// A failing tool may leave a partial file; discarding throws it away.
 		{
 			auto file = fs::AtomicFile::begin(target, temp);
 			std::ofstream(file.tempPath().getPath()) << "half";
+			assertTrue(std::move(file).discard().has_value(), "Discarding succeeds");
 		}
 		assertTrue(readWhole(target.getPath()) == "new", "The previous file stays");
-		assertTrue(!temp.exists(), "An uncommitted temporary file is removed");
+		assertTrue(!temp.exists(), "A discarded temporary file is removed");
+
+		// A writer that created nothing is discarded without a fuss.
+		assertTrue(
+			fs::AtomicFile::begin(target, temp).discard().has_value(), "Discarding nothing succeeds"
+		);
+
+		// An exception that unwinds past an unfinished file removes its temporary file; only a
+		// file forgotten outside of that panics.
+		try {
+			auto file = fs::AtomicFile::begin(target, temp);
+			std::ofstream(file.tempPath().getPath()) << "half";
+			throw std::runtime_error("the writer failed");
+		} catch (const std::runtime_error&) {}
+		assertTrue(readWhole(target.getPath()) == "new", "The previous file stays");
+		assertTrue(!temp.exists(), "An unwound temporary file is removed");
 
 		// A writer that created nothing cannot be committed.
 		{
 			auto committed = fs::AtomicFile::begin(target, temp).commit();
 			assertTrue(!committed.has_value(), "Committing nothing fails");
 		}
+
+		// A target reached through `link/..` is the folder above the link's target, not the
+		// folder that normalizing the path would name.
+		const auto real = dir / fs::FilePath("real");
+		std::filesystem::create_directories((real / fs::FilePath("inner")).getPath());
+		std::filesystem::create_directory_symlink(
+			(real / fs::FilePath("inner")).getPath(), (dir / fs::FilePath("link")).getPath()
+		);
+		{
+			auto file = fs::AtomicFile::begin(
+				dir / fs::FilePath("link/../through"), dir / fs::FilePath("link/../through.tmp")
+			);
+			std::ofstream(file.tempPath().getPath()) << "through";
+			assertTrue(std::move(file).commit().has_value(), "Committing through a link succeeds");
+		}
+		assertTrue(
+			readWhole((real / fs::FilePath("through")).getPath()) == "through",
+			"The file is where the system resolves the path"
+		);
+		assertTrue(
+			!(dir / fs::FilePath("through")).exists(), "Not where the normalized path points"
+		);
+		std::filesystem::remove_all(real.getPath());
+		std::filesystem::remove((dir / fs::FilePath("link")).getPath());
 		assertTrue(readWhole(target.getPath()) == "new", "The previous file stays");
 
 		// A moved-from file leaves the temporary file to the one it was moved to.
