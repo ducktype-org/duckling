@@ -6,6 +6,8 @@
 
 #include <vm_tester_utils.hpp>
 
+#include <base/extend_cpp/variant_match.hpp>
+
 #include <vm/api/vm.hpp>
 #include <vm/core/extc/extc_function.hpp>
 
@@ -80,7 +82,7 @@ namespace hybrid {
 
 	/// Returns an `i32` value for its `i64` result.
 	vm::ExtCValueReturn wrongResultType(vm::ExtCContext& ctx, vm::ExtCValueArgs /*args*/) {
-		auto value = ctx.createValue(base::StrID("i32"));
+		auto value = ctx.createVMValue(base::StrID("i32"));
 		if (!value.has_value()) return std::unexpected(value.error());
 		vm::ExtCValueResults results;
 		results.push_back(std::move(*value));
@@ -134,7 +136,7 @@ namespace hybrid {
 
 	vm::ExtCValueReturn failsThenReturns(vm::ExtCContext& ctx, vm::ExtCValueArgs /*args*/) {
 		[[maybe_unused]] auto ignored = ctx.fail(vm::ExtCError{ "not lost either" });
-		auto                  result  = ctx.createResult(0);
+		auto                  result  = ctx.createResultVMValue(0);
 		if (!result.has_value()) return std::unexpected(std::move(result.error()));
 		vm::ExtCValueResults results;
 		results.push_back(std::move(*result));
@@ -148,7 +150,7 @@ namespace hybrid {
 
 	/// Returns a copy of its only argument.
 	vm::ExtCValueReturn copyArg(vm::ExtCContext& ctx, vm::ExtCValueArgs args) {
-		auto result = ctx.createResult(0);
+		auto result = ctx.createResultVMValue(0);
 		if (!result.has_value()) return std::unexpected(result.error());
 		(*result)->importDataFrom(*args[0]);
 		vm::ExtCValueResults results;
@@ -507,13 +509,9 @@ private:
 
 	/// Typed functions use the raw convention, unless a parameter is a `Value`.
 	void conventionSelection() {
+		ASSERT_TRUE(base::holds<Ref<vm::ExtCRawFunction>>(VM_EXT_C_FUNC(simple::add).function));
 		ASSERT_TRUE(
-			std::holds_alternative<Ref<vm::ExtCRawFunction>>(VM_EXT_C_FUNC(simple::add).function)
-		);
-		ASSERT_TRUE(
-			std::holds_alternative<Ref<vm::ExtCValueFunction>>(
-				VM_EXT_C_FUNC(hybrid::addValue).function
-			)
+			base::holds<Ref<vm::ExtCValueFunction>>(VM_EXT_C_FUNC(hybrid::addValue).function)
 		);
 	}
 

@@ -244,7 +244,7 @@ namespace vm::extc {
 		}
 
 		inline void freeResults(ExtCContext& ctx, ExtCValueResults& results) {
-			for (auto& result: results) ctx.freeValue(std::move(result));
+			for (auto& result: results) ctx.freeVMValue(std::move(result));
 			results.clear();
 		}
 
@@ -253,7 +253,7 @@ namespace vm::extc {
 			ExtCContext& ctx, const T& value, ExtCValueResults& results, ExtCError& error
 		) {
 			static_assert(!IsValue<T>::value, "`vm::extc::Value` can only be a parameter.");
-			auto result = ctx.createResult(results.size());
+			auto result = ctx.createResultVMValue(results.size());
 			if (!result.has_value()) {
 				error = std::move(result.error());
 				return false;

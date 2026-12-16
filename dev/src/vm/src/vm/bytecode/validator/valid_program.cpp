@@ -8,6 +8,8 @@
 
 #include "errors.hpp"
 
+#include <base/extend_cpp/variant_match.hpp>
+
 #include <string_id/string_id.hpp>
 
 #include <vm/bytecode/builtin_types.hpp>
@@ -166,7 +168,7 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 		if (ext_c_function_map.contains(new_func.name))
 			throw DuplicatedExtCFunctionError(new_func, *ext_c_function_map.at(new_func.name));
 
-		const bool is_raw = std::holds_alternative<Ref<ExtCRawFunction>>(new_func.function);
+		const bool is_raw = base::holds<Ref<ExtCRawFunction>>(new_func.function);
 
 		const auto check_types = [&](const std::vector<Identifier>& type_names,
 		                             const std::vector<usize>&      cpp_sizes,

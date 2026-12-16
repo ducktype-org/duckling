@@ -7,6 +7,7 @@
 #include "safe_extc_context.hpp"
 
 #include <base/extend_cpp/defer.hpp>
+#include <base/extend_cpp/variant_match.hpp>
 
 #include <vm/core/extc/extc_invoke.hpp>
 #include <vm/core/safe/exceptions.hpp>
@@ -35,10 +36,10 @@ void vm::SafeExtCContext::callRaw(
 	};
 
 	CORE_ASSERT(
-		std::holds_alternative<Ref<ExtCRawFunction>>(function.function),
+		base::holds<Ref<ExtCRawFunction>>(function.function),
 		"the lowering picked the raw convention"
 	);
-	const auto      raw_function = *std::get_if<Ref<ExtCRawFunction>>(&function.function);
+	const auto      raw_function = std::get<Ref<ExtCRawFunction>>(function.function);
 	SafeExtCContext ctx(process, function, true);
 	const auto      returned = invokeExtCFunction(
 		[&] { return (*raw_function)(ctx, call); },
@@ -59,7 +60,7 @@ void vm::SafeExtCContext::callValue(
 	LocalSlot*  first_result = first_arg - result_count;
 
 	CORE_ASSERT(
-		std::holds_alternative<Ref<ExtCValueFunction>>(function.function),
+		base::holds<Ref<ExtCValueFunction>>(function.function),
 		"the lowering picked the value convention"
 	);
 	SafeExtCContext ctx(process, function, false);
@@ -74,7 +75,7 @@ void vm::SafeExtCContext::callValue(
 		arg_refs.emplace_back(args.back().get());
 	}
 
-	const auto value_function = *std::get_if<Ref<ExtCValueFunction>>(&function.function);
+	const auto value_function = std::get<Ref<ExtCValueFunction>>(function.function);
 	auto       returned       = invokeExtCFunction(
 		[&] { return (*value_function)(ctx, arg_refs); },
 		[](ExtCError error) -> ExtCValueReturn { return std::unexpected(std::move(error)); }
@@ -129,7 +130,9 @@ base::StrID vm::SafeExtCContext::functionName() const { return function.name; }
 
 void* vm::SafeExtCContext::userData() const { return function.user_data; }
 
-std::expected<Box<vm::IVMValue>, vm::ExtCError> vm::SafeExtCContext::createResult(usize index) {
+std::expected<Box<vm::IVMValue>, vm::ExtCError> vm::SafeExtCContext::createResultVMValue(
+	usize index
+) {
 	if (raw)
 		return std::unexpected(
 			ExtCError{ "a raw-convention function writes its results instead of creating them" }
@@ -147,7 +150,7 @@ std::expected<Box<vm::IVMValue>, vm::ExtCError> vm::SafeExtCContext::createResul
 	return Box<IVMValue>(process.createOwnedVMValue(function.result_types[index]));
 }
 
-std::expected<Box<vm::IVMValue>, vm::ExtCError> vm::SafeExtCContext::createValue(
+std::expected<Box<vm::IVMValue>, vm::ExtCError> vm::SafeExtCContext::createVMValue(
 	base::StrID vm_type
 ) {
 	auto type = process.getLoadedProgram()->getTypes().atMaybe(vm_type);
@@ -156,7 +159,7 @@ std::expected<Box<vm::IVMValue>, vm::ExtCError> vm::SafeExtCContext::createValue
 	return Box<IVMValue>(process.createOwnedVMValue(type.value()));
 }
 
-void vm::SafeExtCContext::freeValue(Box<IVMValue>&& value) {
+void vm::SafeExtCContext::freeVMValue(Box<IVMValue>&& value) {
 	Box<IVMValue> owned = std::move(value);
 	auto*         safe  = dynamic_cast<SafeVMValue*>(owned.get());
 	if (safe == nullptr || safe->getPID() != process.getPID())

@@ -121,7 +121,7 @@ vm::ExtCRawReturn add(vm::ExtCContext& ctx, const vm::ExtCRawCall& call) {
 }
 
 vm::ExtCValueReturn copy(vm::ExtCContext& ctx, vm::ExtCValueArgs args) {
-    auto result = ctx.createResult(0);
+    auto result = ctx.createResultVMValue(0);
     if (!result.has_value()) return std::unexpected(std::move(result.error()));
     (*result)->importDataFrom(*args[0]);
     vm::ExtCValueResults results;
@@ -132,9 +132,9 @@ vm::ExtCValueReturn copy(vm::ExtCContext& ctx, vm::ExtCValueArgs args) {
 
 - A raw function's result variables hold the caller's current values, so it must write every
   result.
-- A value function returns one value per result type, in order, made with `createResult` or
-  `createValue`. The VM takes the returned values. Any other value it creates must be freed with
-  `ExtCContext::freeValue`, also on an error path, or it leaks.
+- A value function returns one value per result type, in order, made with `createResultVMValue` or
+  `createVMValue`. The VM takes the returned values. Any other value it creates must be freed with
+  `ExtCContext::freeVMValue`, also on an error path, or it leaks.
 
 ## Limits
 

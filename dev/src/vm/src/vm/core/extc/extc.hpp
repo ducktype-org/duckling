@@ -84,9 +84,10 @@ namespace vm {
 		/**
 		 * @brief Creates a zeroed value for the `index`-th result of the called function. Fails in
 		 * the raw convention and for an `index` past the last result.
-		 * @note The value belongs to the function until it is returned or freed with `freeValue`.
+		 * @note The value belongs to the function until it is returned or freed with `freeVMValue`.
 		 */
-		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createResult(usize index) = 0;
+		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createResultVMValue(usize index)
+		    = 0;
 
 		/**
 		 * @brief Ends a raw-convention call with `error`: `return ctx.fail(error);`.
@@ -97,16 +98,17 @@ namespace vm {
 
 		/**
 		 * @brief Creates a zeroed value of the VM type named `vm_type`. Fails for an unknown type.
-		 * @note The value belongs to the function until it is returned or freed with `freeValue`.
+		 * @note The value belongs to the function until it is returned or freed with `freeVMValue`.
 		 */
-		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createValue(base::StrID vm_type)
-		    = 0;
+		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createVMValue(
+			base::StrID vm_type
+		) = 0;
 
 		/**
-		 * @brief Frees a value created with `createResult` or `createValue`.
+		 * @brief Frees a value created with `createResultVMValue` or `createVMValue`.
 		 * @note A created value that is neither returned nor freed leaks, also when the function
 		 * throws. Throws for a value of another process or one already freed.
 		 */
-		virtual void freeValue(Box<IVMValue>&& value) = 0;
+		virtual void freeVMValue(Box<IVMValue>&& value) = 0;
 	};
 }

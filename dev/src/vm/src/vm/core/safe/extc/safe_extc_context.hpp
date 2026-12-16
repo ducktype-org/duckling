@@ -34,6 +34,7 @@ namespace vm {
 		 * the topmost slots of `frame`, letting it write its results into the slots right below
 		 * them. The argument slots are left to the caller.
 		 * @throws exceptions::VMExtCFunctionPanic when the function fails.
+		 * @note Kept out of line, so the opfun stays small.
 		 */
 		[[gnu::noinline]] static void callRaw(
 			SafeVMProcess& process, Frame* frame, const low::LowExternCFunction& function
@@ -56,12 +57,14 @@ namespace vm {
 
 		[[nodiscard]] void* userData() const override;
 
-		[[nodiscard]] std::expected<Box<IVMValue>, ExtCError> createResult(usize index) override;
+		[[nodiscard]] std::expected<Box<IVMValue>, ExtCError> createResultVMValue(
+			usize index
+		) override;
 
-		[[nodiscard]] std::expected<Box<IVMValue>, ExtCError> createValue(
+		[[nodiscard]] std::expected<Box<IVMValue>, ExtCError> createVMValue(
 			base::StrID vm_type
 		) override;
 
-		void freeValue(Box<IVMValue>&& value) override;
+		void freeVMValue(Box<IVMValue>&& value) override;
 	};
 }
