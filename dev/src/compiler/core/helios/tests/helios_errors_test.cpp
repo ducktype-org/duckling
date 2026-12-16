@@ -1837,6 +1837,103 @@ private:
 			"`ptr i64` over to `ptr mut i64`"
 		);
 
+		// ============================ Deep references ============================
+		const std::string holder = R"(
+			class H {
+				x: ref mut i64;
+				t: (ref mut i64, i32);
+			}
+		)";
+		assignment_error(holder + R"(fun f(r: ref H) = { r.x = 1; })");
+		assignment_error(holder + R"(fun f(r: ref H) = { r.t._1 = 1; })");
+		assignment_error(R"(fun f(r: ref (ref mut i64)[2]) = { r[0] = 1; })");
+		assignment_error(R"(
+			class S {
+				x: ref mut i64;
+				fun f() = { x = 3; }
+			}
+		)");
+		access_error(
+			holder + R"(
+				fun g(p: ref mut i64) = {}
+				fun f(r: ref H) = { g(r.x); }
+			)",
+			"`ref i64` over to `ref mut i64`"
+		);
+		access_error(
+			holder + R"(fun f(r: ref H) -> ref mut i64 = r.x;)", "`ref i64` over to `ref mut i64`"
+		);
+		access_error(
+			holder + R"(fun f(r: ref H) -> (ref mut i64, i32) = r.t;)",
+			"`ref i64` over to `ref mut i64`"
+		);
+		access_error(
+			R"(fun f(r: ref (ref mut i64, i32)) -> (ref mut i64, i32) = r;)",
+			"`ref i64` over to `ref mut i64`"
+		);
+		access_error(
+			R"(
+				class S {
+					n: i64;
+					mut fun bump() = { n = 1; }
+				}
+				class H { s: ref mut S; }
+				fun f(r: ref H) = { r.s.bump(); }
+			)",
+			"`ref S` over to `ref mut S`"
+		);
+
+		const auto copy_error = [&](const std::string_view module) {
+			checkForErrorOnCompileModule(
+				module, { "out of a read-only view, because it holds a `ref mut`" }, 1
+			);
+		};
+		const std::string handle = R"(
+			class Handle {
+				x: ref mut i64;
+				n: i64;
+			}
+		)";
+		copy_error(handle + R"(fun f(r: ref Handle) -> Handle = r;)");
+		copy_error(handle + R"(fun f(r: ref Handle) = { var d: Handle = r; })");
+		copy_error(handle + R"(fun f(r: ref Handle) = { var d = copy r; })");
+		copy_error(handle + R"(fun f(r: ref (Handle, i32)) -> (Handle, i32) = r;)");
+		copy_error(handle + R"(
+			class Outer { h: Handle; }
+			fun f(r: ref Outer) -> Handle = r.h;
+		)");
+		copy_error(handle + R"(
+			class Owner {
+				h: Handle;
+				fun get() -> Handle = h;
+			}
+		)");
+
+		const std::string counted_handle = R"(
+			class Counted {
+				id: i64 = 0;
+				Counted.copy(other: ref Counted) = { return Counted(other.id); }
+			}
+			class CountedHandle {
+				x: ref mut i64;
+				c: Counted;
+			}
+		)";
+		copy_error(counted_handle + R"(fun f(r: ref CountedHandle) -> CountedHandle = copy *r;)");
+		copy_error(counted_handle + R"(fun f(r: ref CountedHandle) -> CountedHandle = copy r;)");
+		copy_error(counted_handle + R"(fun f(r: ref CountedHandle) -> CountedHandle = copyof *r;)");
+		copy_error(counted_handle + R"(
+			class Outer { h: CountedHandle; }
+			fun f(r: ref Outer) -> Outer = copy *r;
+		)");
+		copy_error(counted_handle + R"(
+			fun f(r: ref (CountedHandle, i32)) -> (CountedHandle, i32) = copy *r;
+		)");
+		copy_error(counted_handle + R"(
+			class Boxed { b: box CountedHandle; }
+			fun f(r: ref Boxed) -> CountedHandle = copy r.b;
+		)");
+
 		// ============================ Methods ============================
 		// Only a `mut fun` may change its `self`.
 		assignment_error(R"(
