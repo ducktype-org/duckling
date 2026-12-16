@@ -1,0 +1,31 @@
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo && @{duck-exe} -C foo sync
+  @{duck-exe} init bar --ephemeral && @{duck-exe} -C bar sync
+  @{duck-exe} init baz && @{duck-exe} -C baz sync
+
+Tests:
+  delete-venvs:
+    Description: removes exactly the requested venv, ignores a nonexistent one
+    Cases:
+      one-by-one:
+        test-cmd: |+
+          duck -C foo clean-storage --venv foo && ls $DUCK_HOME/storage/venv
+          duck -C foo clean-storage --venv nonexistent && ls $DUCK_HOME/storage/venv
+          duck -C foo clean-storage --venv bar && ls $DUCK_HOME/storage/venv
+          duck -C foo clean-storage --venv baz && ls $DUCK_HOME/storage/venv
+          duck -C foo clean-storage
+        Output:
+          String: |+
+            bar
+            baz
+            bar
+            baz
+            baz
+        Err:
+          String: |+
+            info: successfully removed venv \`foo\`
+            info: successfully removed venv \`bar\`
+            info: successfully removed venv \`baz\`
+            info: successfully cleaned the storage
+            Removed 0 venvs
