@@ -12,10 +12,11 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 
 use clap::ArgMatches;
+use duck_core::util::filesystem::DucklingFilesVisitor;
 
 use crate::duckfmt::DuckFmt;
 use crate::package_root::find_package_root;
-use crate::util::filesystem::{TryFileVisitor, visit_duckling_source_files};
+use crate::util::filesystem::{TryFileVisitor, visit_tree};
 use crate::{DuckContext, QuackResult};
 
 #[derive(Debug)]
@@ -88,8 +89,9 @@ impl<'a> PackageFormatter<'a> {
         }
 
         let src = self.root.join("src");
-        let mut collector = SourceFilesCollector { inner: vec![] };
-        visit_duckling_source_files(src, &mut collector)?;
-        Ok(collector.inner)
+        let collector = SourceFilesCollector { inner: vec![] };
+        let mut visitor = DucklingFilesVisitor(collector);
+        visit_tree(src, &mut visitor)?;
+        Ok(visitor.0.inner)
     }
 }

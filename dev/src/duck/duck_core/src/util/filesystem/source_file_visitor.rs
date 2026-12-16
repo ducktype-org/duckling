@@ -14,9 +14,11 @@ use crate::QuackResult;
 use crate::util::duckling_consts::{DUCKLING_MODULE_EXT, DUCKLING_SCRIPT_EXT};
 use crate::util::filesystem::create_dir_iterator;
 
+use super::metadata;
+
 /// A visitor of [`PathBuf`].
 ///
-/// Its implementors can be used by [visit_duckling_source_files].
+/// Its implementors can be used by [visit_tree].
 pub trait TryFileVisitor {
     /// Value reported by visitor if it stops visiting, for any reason.
     type Break;
@@ -41,35 +43,52 @@ impl<V: TryFileVisitor + ?Sized> TryFileVisitor for Box<V> {
     }
 }
 
-/// Visit all Duckling source inside a [`PathBuf`].
+#[derive(Debug, Clone, Copy, Default)]
+#[repr(transparent)]
+/// A wrapper around [`TryFileVisitor`] which visits only Duckling source files.
+pub struct DucklingFilesVisitor<V: ?Sized>(pub V);
+
+impl<V: TryFileVisitor + ?Sized> TryFileVisitor for DucklingFilesVisitor<V> {
+    type Break = V::Break;
+
+    fn visit(&mut self, path: PathBuf) -> QuackResult<ControlFlow<Self::Break>> {
+        if let Some(extension) = path.extension()
+            && [DUCKLING_MODULE_EXT, DUCKLING_SCRIPT_EXT]
+                .iter()
+                .any(|&e| e == extension)
+        {
+            self.0.visit(path)
+        } else {
+            Ok(ControlFlow::Continue(()))
+        }
+    }
+}
+
+/// Visit all files inside a [`PathBuf`].
 ///
 /// If visitor returns an `Err(e)`, we short circuit to `Err(e)`
 ///
 /// If it returns `Ok(ControlFlow::Break(b))`, we short circuit to `Ok(Some(b))`.
 ///
 /// Otherwise (no errors + no breaks), we return `Ok(None)`
-pub fn visit_duckling_source_files<V: TryFileVisitor>(
+pub fn visit_tree<V: TryFileVisitor>(
     path: PathBuf,
     visitor: &mut V,
 ) -> QuackResult<Option<V::Break>> {
     let mut paths_to_visit: VecDeque<PathBuf> = [path].into();
     while let Some(path) = paths_to_visit.pop_front() {
-        if path.is_file() {
-            // Check if Duckling file, if so visit it.
-            if let Some(extention) = path.extension()
-                && [DUCKLING_MODULE_EXT, DUCKLING_SCRIPT_EXT]
-                    .iter()
-                    .any(|&e| e == extention)
-                && let ControlFlow::Break(b) = visitor.visit(path)?
-            {
-                return Ok(Some(b));
-            }
-        } else {
+        // `path_ops::metadata` traverses symlinks.
+        let metadata = metadata(&path)?;
+        if metadata.is_dir() {
             // If a directory, mark all its entries as to be visited.
             for entry in create_dir_iterator(&path)? {
                 let entry = entry?;
                 paths_to_visit.push_back(entry.path());
             }
+        }
+        // Treat every non-directory file as a regular file.
+        else if let ControlFlow::Break(b) = visitor.visit(path)? {
+            return Ok(Some(b));
         }
     }
     Ok(None)

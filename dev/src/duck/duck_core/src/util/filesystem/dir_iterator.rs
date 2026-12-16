@@ -54,7 +54,7 @@ pub fn create_dir_iterator(path: &Path) -> QuackResult<DirContents> {
             path: path.to_path_buf(),
         }),
         Err(e) => match e.kind() {
-            std::io::ErrorKind::NotFound => Ok(DirContents::Empty),
+            io::ErrorKind::NotFound => Ok(DirContents::Empty),
             _ => Err(e)
                 .with_context(|| format!("failed to read the entries in `{}`", path.display())),
         },

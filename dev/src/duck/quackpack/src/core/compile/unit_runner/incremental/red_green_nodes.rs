@@ -33,7 +33,7 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use duck_core::util::filesystem::{TryFileVisitor, visit_duckling_source_files};
+use duck_core::util::filesystem::{DucklingFilesVisitor, TryFileVisitor, visit_tree};
 
 use crate::QuackResult;
 use crate::core::compile::unit::Unit;
@@ -112,13 +112,15 @@ impl CompilationInput {
         current_build_data: &mut BuildData,
     ) -> QuackResult<bool> {
         let CompilationInputData::PackageSourceCode(identity) = self.data();
-        let mut check_visitor = InputCheckVisitor::new(incremental_data.prev_build_start());
+        let check_visitor = InputCheckVisitor::new(incremental_data.prev_build_start());
         let src_path = graph
             .package_data(*identity)
             .package()
             .src()
             .expect("always package"); // @TODO: #2900 make script-units work.
-        visit_duckling_source_files(src_path.to_path_buf(), &mut check_visitor)?;
+        let mut visitor = DucklingFilesVisitor(check_visitor);
+        visit_tree(src_path.to_path_buf(), &mut visitor)?;
+        let check_visitor = visitor.0;
         current_build_data
             .add_number_of_source_files(*identity, check_visitor.number_of_source_files);
         Ok(check_visitor.all_mtimes_ok
