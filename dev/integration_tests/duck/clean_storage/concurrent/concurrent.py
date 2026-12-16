@@ -69,8 +69,8 @@ elif mode == "clean":
             if not line.startswith("info: waiting for file lock")
         )
         if "venv with id `old`" in stderr:
-            # @TODO: #4383 Check output
             removed += 1
+            assert_eq(stderr, "info: successfully cleaned the storage\nRemoved 1 venv\n  venv with id `old`\n")
         else:
             assert_eq(stderr, "info: successfully cleaned the storage\nRemoved 0 venvs\n")
     assert_eq(removed, 1)
