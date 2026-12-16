@@ -41,7 +41,7 @@ namespace vm {
 			SafeVMProcess& process, TypeCRef element_type, Pointer begin, usize size
 		) {
 			return { .elements = makeSharedBox<SafeTableElementAccess>(process, element_type, begin),
-				     .size = size };
+			         .size = size };
 		}
 	}
 }
@@ -81,7 +81,7 @@ base::Optional<vm::InterpretedDataVariant> vm::SafeVMValueRef::readData() const 
 			auto block_data = memory->requestBlockData(block_id);
 
 			usize tbl_size
-				= block_data.size() / static_cast<usize>(dyntable_kind.inner_type->getSize());
+			    = block_data.size() / static_cast<usize>(dyntable_kind.inner_type->getSize());
 
 			return makeInterpretedTable(
 				*my_process.get(), dyntable_kind.inner_type, pointed_data, tbl_size
@@ -93,7 +93,7 @@ base::Optional<vm::InterpretedDataVariant> vm::SafeVMValueRef::readData() const 
 			auto block_data = memory->requestBlockData(block_id);
 
 			usize tbl_size
-				= block_data.size() / static_cast<usize>(fixtable_kind.inner_type->getSize());
+			    = block_data.size() / static_cast<usize>(fixtable_kind.inner_type->getSize());
 
 			return makeInterpretedTable(
 				*my_process.get(), fixtable_kind.inner_type, pointed_data, tbl_size
@@ -105,13 +105,15 @@ base::Optional<vm::InterpretedDataVariant> vm::SafeVMValueRef::readData() const 
 
 			fields.reserve(data_kind.fields.size());
 			for (const auto& field_desc: data_kind.fields) {
-				fields.push_back(vm::interpreted_data_variant::Data::FieldDesc{
-					.offset = field_desc.offset,
-					.value  = makeShared(
-                        *my_process.get(),
-                        field_desc.type,
-                        pointed_data.movedPointer(static_cast<u64>(field_desc.offset.asInt()))
-                    ) });
+				fields.push_back(
+					vm::interpreted_data_variant::Data::FieldDesc{
+						.offset = field_desc.offset,
+						.value  = makeShared(
+							*my_process.get(),
+							field_desc.type,
+							pointed_data.movedPointer(static_cast<u64>(field_desc.offset.asInt()))
+						) }
+				);
 			}
 
 			return vm::interpreted_data_variant::Data{
@@ -123,24 +125,24 @@ base::Optional<vm::InterpretedDataVariant> vm::SafeVMValueRef::readData() const 
 		variant_case(vm::kind::Variant, variant_kind) {
 			u64  alternative_type_tag = 0;
 			auto type_tag_data_view   = memory->getPointerData(
-                pointed_data, static_cast<usize>(variant_kind.type_tag_size)
-            );
+				pointed_data, static_cast<usize>(variant_kind.type_tag_size)
+			);
 			switch (static_cast<usize>(variant_kind.type_tag_size)) {
 			case 1:
 				alternative_type_tag
-					= static_cast<u64>(safeReadPointerBytes<u8>(type_tag_data_view.getBegin(), 0));
+				    = static_cast<u64>(safeReadPointerBytes<u8>(type_tag_data_view.getBegin(), 0));
 				break;
 			case 2:
 				alternative_type_tag
-					= static_cast<u64>(safeReadPointerBytes<u16>(type_tag_data_view.getBegin(), 0));
+				    = static_cast<u64>(safeReadPointerBytes<u16>(type_tag_data_view.getBegin(), 0));
 				break;
 			case 4:
 				alternative_type_tag
-					= static_cast<u64>(safeReadPointerBytes<u32>(type_tag_data_view.getBegin(), 0));
+				    = static_cast<u64>(safeReadPointerBytes<u32>(type_tag_data_view.getBegin(), 0));
 				break;
 			case 8:
 				alternative_type_tag
-					= static_cast<u64>(safeReadPointerBytes<u64>(type_tag_data_view.getBegin(), 0));
+				    = static_cast<u64>(safeReadPointerBytes<u64>(type_tag_data_view.getBegin(), 0));
 				break;
 			default:
 				throw "Invalid variant type tag size!";

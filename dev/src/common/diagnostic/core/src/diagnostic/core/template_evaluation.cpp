@@ -111,8 +111,9 @@ namespace dia {
 		state::PointerMessageID evaluatePointerMessage(const dia_args::PointerMessage& pm);
 
 		[[nodiscard]]
-		const base::HashMap<state::PointerMessageID, state::PointerMessage>& getEvaluatedPointerMessages(
-		) const {
+		const base::HashMap<
+			state::PointerMessageID,
+			state::PointerMessage>& getEvaluatedPointerMessages() const {
 			return evaluated_pointer_messages;
 		}
 	};
@@ -152,7 +153,8 @@ namespace dia {
 		void visitTextComponent(const template_file::TextComponent& el) override;
 		void visitConcatComponent(const template_file::ConcatComponent& el) override;
 		void visitParamComponent(const template_file::ParamComponent& el) override;
-		void visitIsParamProvidedComponent(const template_file::IsParamProvidedComponent& el
+		void visitIsParamProvidedComponent(
+			const template_file::IsParamProvidedComponent& el
 		) override;
 		void visitMacroComponent(const template_file::MacroComponent& el) override;
 		void visitCaseOfComponent(const template_file::CaseOfComponent& el) override;
@@ -201,8 +203,7 @@ namespace dia {
 		void visitPointedComponent(const dia_args::PointedComponent& el) override;
 		void visitVariantComponent(const dia_args::VariantComponent& el) override;
 		void visitLinkComponent(const dia_args::LinkComponent& el) override;
-		void visitEvaluatedTemplateComponent(const dia_args::EvaluatedTemplateComponent& el
-		) override;
+		void visitEvaluatedTemplateComponent(const dia_args::EvaluatedTemplateComponent& el) override;
 		void visitMessageIDComponent(const dia_args::MessageIDComponent& el) override;
 
 		static Box<state::Component> evaluate(
@@ -240,8 +241,7 @@ namespace dia {
 		res = base::makeBox<state::TextComponent>(el.text, current_message_ids);
 	}
 
-	void EvaluateTemplateFileVisitor::visitConcatComponent(const template_file::ConcatComponent& el
-	) {
+	void EvaluateTemplateFileVisitor::visitConcatComponent(const template_file::ConcatComponent& el) {
 		usize initial_message_ids = current_message_ids.size();
 		usize initial_pointer_ids = current_pointer_message_ids.size();
 
@@ -279,8 +279,8 @@ namespace dia {
 
 		auto argument = ctx.arguments.at(el.param).ref();
 		res           = EvaluateDiagnosticFileVisitor::evaluate(
-            ctx, argument, current_message_ids, current_pointer_message_ids
-        );
+			ctx, argument, current_message_ids, current_pointer_message_ids
+		);
 
 		if (not ctx.parameters.contains(el.param)) {
 			throw TemplateEvaluationException(
@@ -290,15 +290,17 @@ namespace dia {
 		const auto& param = ctx.parameters.at(el.param);
 		if (param.argument_expected_type.has_value()
 		    && param.argument_expected_type.value() != argument->getTypeName()) {
-			throw TemplateEvaluationException(base::strConcat(
-				"Parameter '",
-				el.param,
-				"' has incorrect type. Expected: '",
-				param.argument_expected_type.value(),
-				"', got: '",
-				argument->getTypeName(),
-				"'."
-			));
+			throw TemplateEvaluationException(
+				base::strConcat(
+					"Parameter '",
+					el.param,
+					"' has incorrect type. Expected: '",
+					param.argument_expected_type.value(),
+					"', got: '",
+					argument->getTypeName(),
+					"'."
+				)
+			);
 		}
 	}
 
@@ -313,12 +315,12 @@ namespace dia {
 		if (auto macro = ctx.macros.atMaybe(el.macro); macro.has_value())
 			(*macro.value())->acceptVisitor(*this);
 		else
-			throw TemplateEvaluationException(base::strConcat("Macro '", el.macro, "' not defined.")
+			throw TemplateEvaluationException(
+				base::strConcat("Macro '", el.macro, "' not defined.")
 			);
 	}
 
-	void EvaluateTemplateFileVisitor::visitCaseOfComponent(const template_file::CaseOfComponent& el
-	) {
+	void EvaluateTemplateFileVisitor::visitCaseOfComponent(const template_file::CaseOfComponent& el) {
 		el.pattern->acceptVisitor(*this);
 
 		if (!this->res.toOpt().has_value())
@@ -370,18 +372,19 @@ namespace dia {
 		std::string message_id_str = constructTextView(this->res.toOpt().value());
 
 		if (not ctx.thread_ctx.message_mapping.contains(message_id_str))
-			throw TemplateEvaluationException(base::strConcat(
-				"Message link target ID '", message_id_str, "' not found in thread."
-			));
+			throw TemplateEvaluationException(
+				base::strConcat("Message link target ID '", message_id_str, "' not found in thread.")
+			);
 
 		current_message_ids.push_back(ctx.thread_ctx.message_mapping.at(message_id_str));
 		std::cout << "Visiting MessageLinkComponent, pushing message ID: "
-				  << ctx.thread_ctx.message_mapping.at(message_id_str) << "\n";
+		          << ctx.thread_ctx.message_mapping.at(message_id_str) << "\n";
 		el.content->acceptVisitor(*this);
 		current_message_ids.pop_back();
 	}
 
-	void EvaluateTemplateFileVisitor::visitVariantComponent(const template_file::VariantComponent& el
+	void EvaluateTemplateFileVisitor::visitVariantComponent(
+		const template_file::VariantComponent& el
 	) {
 		el.content->acceptVisitor(*this);
 		auto primary = std::move(res).toOptBox();
@@ -428,7 +431,8 @@ namespace dia {
 		res = base::makeBox<state::CodeLocationComponent>(el.location);
 	}
 
-	void EvaluateDiagnosticFileVisitor::visitStartLineComponent(const dia_args::StartLineComponent& el
+	void EvaluateDiagnosticFileVisitor::visitStartLineComponent(
+		const dia_args::StartLineComponent& el
 	) {
 		res = base::makeBox<state::StartLineComponent>(el.number);
 	}
@@ -503,9 +507,13 @@ namespace dia {
 	) {
 		auto attached_msg = ctx.thread_ctx.diagnostic.linked_messages.atMaybe(el.message_id);
 		if (!attached_msg.has_value()) {
-			throw TemplateEvaluationException(base::strConcat(
-				"Evaluated template message ID '", el.message_id, "' not found in diagnostic thread."
-			));
+			throw TemplateEvaluationException(
+				base::strConcat(
+					"Evaluated template message ID '",
+					el.message_id,
+					"' not found in diagnostic thread."
+				)
+			);
 		}
 
 		const auto& msg = *attached_msg.value();
@@ -514,7 +522,8 @@ namespace dia {
 		res = evaluateTemplateIfComponent(ctx.thread_ctx, diagnostic_template, msg);
 	}
 
-	void EvaluateDiagnosticFileVisitor::visitMessageIDComponent(const dia_args::MessageIDComponent& el
+	void EvaluateDiagnosticFileVisitor::visitMessageIDComponent(
+		const dia_args::MessageIDComponent& el
 	) {
 		res = base::makeBox<state::TextComponent>(el.message_id);
 		if (!ctx.thread_ctx.diagnostic.linked_messages.contains(el.message_id)) {
@@ -566,7 +575,7 @@ namespace dia {
 			);
 
 			auto header
-				= EvaluateTemplateFileVisitor::evaluate(ctx, message_template.header_message.ref());
+			    = EvaluateTemplateFileVisitor::evaluate(ctx, message_template.header_message.ref());
 
 			base::MBox<state::Component> description;
 			if (message_template.description.ref().toOpt().has_value()) {
@@ -579,9 +588,11 @@ namespace dia {
 			std::vector<state::ExploreEdge> evaluated_explore_links;
 			for (const auto& edge_input: message.explore_links) {
 				if (not message_template.explore_links.contains(edge_input.name)) {
-					throw TemplateEvaluationException(base::strConcat(
-						"Explore edge '", edge_input.name, "' not defined in template."
-					));
+					throw TemplateEvaluationException(
+						base::strConcat(
+							"Explore edge '", edge_input.name, "' not defined in template."
+						)
+					);
 				}
 
 				const auto& edge_template = message_template.explore_links.at(edge_input.name);
@@ -591,9 +602,10 @@ namespace dia {
 				);
 
 				auto content
-					= EvaluateTemplateFileVisitor::evaluate(edge_ctx, edge_template.content.ref());
-				evaluated_explore_links.emplace_back(state::ExploreEdge{
-					.name = edge_input.name, .content = std::move(content) });
+				    = EvaluateTemplateFileVisitor::evaluate(edge_ctx, edge_template.content.ref());
+				evaluated_explore_links.emplace_back(
+					state::ExploreEdge{ .name = edge_input.name, .content = std::move(content) }
+				);
 			}
 
 			state::Message result(
@@ -659,15 +671,17 @@ namespace dia {
 								tmpl.pointer_messages
 							);
 							if (!tmpl.pointer_messages.contains(pm_id)) {
-								throw TemplateEvaluationException(base::strConcat(
-									"Pointer message ID '", pm_id, "' not found in template."
-								));
+								throw TemplateEvaluationException(
+									base::strConcat(
+										"Pointer message ID '", pm_id, "' not found in template."
+									)
+								);
 							}
 
 							auto& dia_args_pointer_message = tmpl.pointer_messages.at(pm_id);
 							auto  content_component        = EvaluateTemplateFileVisitor::evaluate(
-                                ctx, dia_args_pointer_message.content.ref()
-                            );
+								ctx, dia_args_pointer_message.content.ref()
+							);
 							auto text_view = constructTextView(content_component.ref());
 							return state::PointerMessage{
 								.type     = dia_args_pointer_message.type,
@@ -683,9 +697,11 @@ namespace dia {
 					generic_template.content
 				);
 			} catch (const TemplateEvaluationException& e) {
-				throw TemplateEvaluationException(base::strConcat(
-					"Error while evaluating pointer message '", pm_id, "': ", e.what()
-				));
+				throw TemplateEvaluationException(
+					base::strConcat(
+						"Error while evaluating pointer message '", pm_id, "': ", e.what()
+					)
+				);
 			}
 		}
 
@@ -723,12 +739,12 @@ namespace dia {
 					ctx,
 					evaluated_messages,
 					output,
-					ctx.diagnostic.linked_messages.at(std::ranges::find_if(
-														  ctx.message_mapping,
-														  [&](const auto& pair) {
-															  return pair.value == msg_id;
-														  }
-					)->key),
+					ctx.diagnostic.linked_messages.at(
+						std::ranges::find_if(
+							ctx.message_mapping,
+							[&](const auto& pair) { return pair.value == msg_id; }
+						)->key
+					),
 					evaluated_messages[msg_id]
 				);
 			}
@@ -743,16 +759,16 @@ namespace dia {
 		if (pm.message_id.empty()) {
 			auto& pointer_message_content = pointer_messages.at(pm.pointer_message_id);
 			auto  evaluated_component     = EvaluateTemplateFileVisitor::evaluate(
-                *this, pointer_message_content.content.ref()
-            );
+				*this, pointer_message_content.content.ref()
+			);
 
 			auto text_view = constructTextView(evaluated_component.ref());
 			auto new_id    = getNewID<state::PointerMessageID>();
 			this->evaluated_pointer_messages.put(
 				new_id,
 				state::PointerMessage{ .type    = pointer_message_content.type,
-			                           .content = std::move(text_view),
-			                           .priority
+				                       .content = std::move(text_view),
+				                       .priority
 			                           = static_cast<u32>(pointer_message_content.priority) }
 			);
 			this->pointer_message_mapping.insertOrAssign(pm, new_id);
@@ -761,8 +777,8 @@ namespace dia {
 			const auto& message = thread_ctx.diagnostic.linked_messages.at(pm.message_id.value());
 			auto&       diagnostic_template = thread_ctx.registry.loadTemplate(message.metadata);
 			auto        evaluated_pointer_message = evaluateTemplateIfPointerMessage(
-                thread_ctx, diagnostic_template, message, pm.pointer_message_id
-            );
+				thread_ctx, diagnostic_template, message, pm.pointer_message_id
+			);
 			auto new_id = getNewID<state::PointerMessageID>();
 			this->evaluated_pointer_messages.put(new_id, std::move(evaluated_pointer_message));
 			this->pointer_message_mapping.insertOrAssign(pm, new_id);

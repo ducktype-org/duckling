@@ -1,0 +1,73 @@
+metadata:
+  type: "error"
+  family: "type_check"
+  name: "template_argument_deduction_failed"
+  code: "0"
+  active_from: "0.0.1"
+  active_until: "now"
+  template_type: "message"
+
+params:
+  reason:
+    description: "Why the deduction failed: `non_type_parameter`, `undeduced`, `ambiguous`, `overflow` or `parameter_type_changed`."
+  template_name:
+    description: "The name of the called function template."
+  parameter_name:
+    description: "The name of the template parameter which could not be deduced, or of the function parameter whose type changed for `parameter_type_changed`."
+  code:
+    description: "The code snippet of the call."
+  code_location:
+    description: "The location of the call code snippet."
+
+header_message:
+  - case:
+      param: "reason"
+    of:
+      "non_type_parameter":
+        - "Cannot deduce the template parameter `"
+        - param: "parameter_name"
+        - "` of `"
+        - param: "template_name"
+        - "`, because it is not a type."
+      "undeduced":
+        - "Cannot deduce the template parameter `"
+        - param: "parameter_name"
+        - "` of `"
+        - param: "template_name"
+        - "` from the arguments of the call."
+      "ambiguous":
+        - "The arguments of the call allow more than one value of the template parameter `"
+        - param: "parameter_name"
+        - "` of `"
+        - param: "template_name"
+        - "`."
+      "overflow":
+        - "There are too many ways to match the arguments of the call with the parameters of `"
+        - param: "template_name"
+        - "` to deduce its template parameters."
+      "parameter_type_changed":
+        - "The type of the parameter `"
+        - param: "parameter_name"
+        - "` of `"
+        - param: "template_name"
+        - "` changes when the deduced template arguments are put in it, so they cannot be deduced from it."
+      "[other]":
+        - "Cannot deduce the template arguments of `"
+        - param: "template_name"
+        - "`."
+
+description:
+  - codeblock:
+      param: "code"
+    location:
+      param: "code_location"
+  - "Pass the template arguments explicitly, like `"
+  - param: "template_name"
+  - "[...](...)`."
+
+pointer_messages:
+  cause:
+    priority: 1
+    type: "error"
+    content:
+      - "in this call"

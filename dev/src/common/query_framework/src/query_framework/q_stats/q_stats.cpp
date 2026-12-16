@@ -75,9 +75,9 @@ namespace query {
 		for (const auto& [query_id, stat_data]: data) {
 			std::cerr << "Query ID: " << query_id.getData().name << "\n";
 			std::cerr << "    Number of Calls:   "
-					  << stat_data.num_calls.load(std::memory_order_relaxed) << "\n";
+			          << stat_data.num_calls.load(std::memory_order_relaxed) << "\n";
 			std::cerr << "    Number of P-Calls: "
-					  << stat_data.num_provide_calls.load(std::memory_order_relaxed) << "\n";
+			          << stat_data.num_provide_calls.load(std::memory_order_relaxed) << "\n";
 			std::cerr << "    Total Call Time:   ";
 			timer::printAs(
 				std::cerr, stat_data.total_call_time.toDuration(), timer::TimeUnit::Milliseconds

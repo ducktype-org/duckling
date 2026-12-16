@@ -245,11 +245,13 @@ namespace compiler::helios {
 
 			if (element_scope_kind == ElementScopeKind::Invalid) {
 				[[maybe_unused]] auto element_ptr = &*element;
-				CORE_PANIC(base::strConcat(
-					"Scope of element for which scope does not make sense (or was not "
-					"added.): ",
-					typeid(*element_ptr).name()
-				));
+				CORE_PANIC(
+					base::strConcat(
+						"Scope of element for which scope does not make sense (or was not "
+						"added.): ",
+						typeid(*element_ptr).name()
+					)
+				);
 			}
 
 			ScopeID parent = [&]() -> ScopeID {
@@ -352,11 +354,11 @@ namespace compiler::helios {
 					if (auto stmt_specifier_opt = stmt.template dynamicCast<pst::SpecifierBlock>()) {
 						auto stmt_specifier = stmt_specifier_opt.value();
 						auto inner_symbols  = filterSymbolsFromStmtList(
-                            ctx,
-                            getStmtsFromStmtAggregate(
-                                ctx, unlockOrFail(ctx, stmt_specifier->getBlock())
-                            )
-                        );
+							ctx,
+							getStmtsFromStmtAggregate(
+								ctx, unlockOrFail(ctx, stmt_specifier->getBlock())
+							)
+						);
 						symbols.insert(symbols.end(), inner_symbols.begin(), inner_symbols.end());
 					} else if (auto using_opt = stmt.template dynamicCast<pst::Using>()) {
 						// Using has DeclType::Transparent if it ends in .*
@@ -524,7 +526,7 @@ namespace compiler::helios {
 							template_parent.template_bake_data
 						);
 						auto postponed_data
-							= proper_data.postponed_data->load(std::memory_order_acquire);
+						    = proper_data.postponed_data->load(std::memory_order_acquire);
 
 						for (const auto& param: postponed_data->template_arguments_symbols)
 							out.emplace_back(param);
@@ -695,6 +697,8 @@ namespace compiler::helios {
 				{ .package_id = base::StrID("core"), .path = { base::StrID("containers") } },
 				{ .package_id = base::StrID("core"), .path = { base::StrID("prints") } },
 				{ .package_id = base::StrID("core"), .path = { base::StrID("optional") } },
+				// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+				{ .package_id = base::StrID("core"), .path = { base::StrID("temporary_range") } },
 			};
 			return imports;
 		}
@@ -786,7 +790,7 @@ namespace compiler::helios {
 		auto main_source_pst  = getFilePST(ctx, main_source_file);
 
 		auto main_file_root_scope
-			= ctx.query<QueryPrimaryCodeScopeFor>({ main_source_pst->getRootElement() });
+		    = ctx.query<QueryPrimaryCodeScopeFor>({ main_source_pst->getRootElement() });
 
 		return main_file_root_scope;
 	}

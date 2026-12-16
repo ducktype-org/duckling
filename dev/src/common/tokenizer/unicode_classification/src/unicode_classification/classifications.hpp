@@ -53,7 +53,7 @@ namespace unicode {
 
 		static icu::UnicodeSet
 			syntax;  ///< set of codepoints that have meaning outside of text. They start operators
-		             ///< or have meaning in code (commas, brackets, semicolons,...)
+			         ///< or have meaning in code (commas, brackets, semicolons,...)
 
 		static icu::UnicodeSet open_bracket;
 		static icu::UnicodeSet close_bracket;
@@ -68,9 +68,9 @@ namespace unicode {
 
 		// NOLINTBEGIN(cppcoreguidelines-interfaces-global-init)
 		inline static const std::array<icu::UnicodeSet*, 13> CLASSES
-			= { &name_start,   &name_continue, &operator_start, &operator_continue, &vertical_space,
-			    &newline,      &whitespace,    &format_control, &special,           &syntax,
-			    &open_bracket, &close_bracket, &end_of_file };
+		    = { &name_start,   &name_continue, &operator_start, &operator_continue, &vertical_space,
+		        &newline,      &whitespace,    &format_control, &special,           &syntax,
+		        &open_bracket, &close_bracket, &end_of_file };
 		// NOLINTEND(cppcoreguidelines-interfaces-global-init)
 
 		/**

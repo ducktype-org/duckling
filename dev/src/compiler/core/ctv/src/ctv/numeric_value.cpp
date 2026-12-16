@@ -57,7 +57,8 @@ namespace compiler::numeric_value {
 		);
 	}
 
-	base::Optional<NumericValue> NumericValue::castTo(const tsh::AbstractType& target_abstract_type
+	base::Optional<NumericValue> NumericValue::castTo(
+		const tsh::AbstractType& target_abstract_type
 	) const {
 		using namespace tsh;
 

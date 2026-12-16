@@ -154,7 +154,7 @@ namespace base {
 	 */
 	template<typename T>
 	concept IsNumber
-		= std::is_arithmetic_v<T>
+	    = std::is_arithmetic_v<T>
 	   && not IsOneOf<std::remove_cv_t<T>, bool, char, char8_t, char16_t, char32_t, wchar_t>;
 
 	template<typename T>
@@ -187,7 +187,7 @@ namespace base {
 
 	template<typename T, typename... Types>
 	struct is_variant_member<T, std::variant<Types...>>:
-		  std::disjunction<std::is_same<T, Types>...> {};
+	      std::disjunction<std::is_same<T, Types>...> {};
 
 	/**
 	 * @brief Helper variable template for `is_variant_member`.
