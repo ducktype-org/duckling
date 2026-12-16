@@ -11,6 +11,7 @@
  */
 
 #include "../queries/types.hpp"
+#include "../read_only_view.hpp"
 #include "../types.hpp"
 #include "best_coercion.hpp"
 #include "passing.hpp"
@@ -78,7 +79,16 @@ namespace compiler::tsh::coercions {
 
 			// @TODO: #1711  A function type does not know whether it is trivially copyable yet and
 			// throws NYI. Remove this edge case.
-			if (value.getType().getKind() != Kind::Function && isCopiedByBytes(ctx, value)) return;
+			const bool copied_by_bytes
+			    = value.getType().getKind() != Kind::Function && isCopiedByBytes(ctx, value);
+
+			// Whether the copy may take a `ref mut` out of a read-only view depends on where the
+			// value comes from, so it is decided for the `HandOver` which we have to insert.
+			// A `ref` read through a read-only view was already made read-only, so only a direct
+			// value may still carry one a read-only view.
+			const bool may_copy_write_access
+			    = value.getRefKind() == ReferenceKind::Direct and value.copyCarriesRefMut(ctx);
+			if (copied_by_bytes and not may_copy_write_access) return;
 
 			node.append({ .kind = coercion_step::HandOver{}, .result = value });
 		}
@@ -215,8 +225,14 @@ namespace compiler::tsh::coercions {
 			query::Context& ctx, const ValueType<>& source, const ValueType<>& target
 		) {
 			// Check if we can coerce the derefed type.
-			const ValueType<>                   pointee = source.getPointeeValueType();
-			const base::CRef<ValueTypeCoercion> rest    = planPart(ctx, pointee, target);
+			const bool read_only_ref = source.getRefKind() == ReferenceKind::Ref
+			                       and source.getViewAccess() == ViewAccess::ReadOnly;
+			// What is read through a read-only reference is seen as read-only so we have to degrade
+			// the accesses.
+			const ValueType<> pointee = read_only_ref
+			                              ? withReadOnlyRefs(ctx, source.getPointeeValueType())
+			                              : source.getPointeeValueType();
+			const base::CRef<ValueTypeCoercion> rest = planPart(ctx, pointee, target);
 
 			if (rest->isRefused()) {
 				CoercionError error = rest->getError();
