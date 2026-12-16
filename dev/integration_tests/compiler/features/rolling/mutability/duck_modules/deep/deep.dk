@@ -1,0 +1,125 @@
+# Deep references and shallow pointers tests.
+class Holder {
+	target: ref mut i64;
+	pair: (ref mut i64, i32);
+	out: ptr mut i64;
+}
+
+# A `ref mut` read through a read-only view is a `ref`.
+fun readThrough(h: ref Holder) -> ref i64 = h.target;
+fun readPair(h: ref Holder) -> (ref i64, i32) = h.pair;
+
+# Pointers may be written through an immutable ref.
+fun writeThroughPointer(h: ref Holder) = {
+	*h.out = 20;
+}
+# Both references and pointers may be written through a mutable reference.
+fun writeThroughMut(h: ref mut Holder) = {
+	h.target = 30;
+	h.pair._1 = 40;
+}
+
+class Counter {
+	target: ref mut i64;
+	out: ptr mut i64;
+
+	fun read() -> i64 = target;
+
+	fun writeOut() = {
+		*out = 50;
+	}
+
+	mut fun bump() = {
+		target = target + 1;
+	}
+}
+
+# A class holding a pointer can be copied out of a read-only view.
+class PointerOnly {
+	out: ptr mut i64;
+}
+
+fun copyOut(p: ref PointerOnly) -> PointerOnly = p;
+
+class Counted {
+	id: i64 = 0;
+	Counted.copy(other: ref Counted) = {
+		return Counted(other.id);
+	}
+}
+
+# Not trivially copyable, so it is copied by its generated copy constructor.
+class CountedHandle {
+	target: ref mut i64;
+	counted: Counted;
+}
+
+# A user-defined copy constructor gets a read-only `ref`, so it cannot take the `ref mut` out and
+# the class may be copied out of a read-only view.
+class WithCopyCtor {
+	target: ref mut i64;
+	counted: Counted;
+
+	WithCopyCtor.copy(other: ref WithCopyCtor) = {
+		return WithCopyCtor(&fallback, copy other.counted);
+	}
+}
+
+var fallback: i64 = 0;
+
+fun copyWithCopyCtor(d: ref WithCopyCtor) -> WithCopyCtor = copy *d;
+
+fun main() -> i64 = {
+	var a: i64 = 1;
+	var b: i64 = 2;
+	var c: i64 = 3;
+
+	# `let` refers to the place storing the reference. If a `ref mut` is held in `Holder` we can
+	# still write.
+	let h = Holder(&a, (&b, 7i32), ptrof c);
+	h.target = 10;
+	builtin_output_i64(a); # 10
+	builtin_output_i64(readThrough(&h)); # 10
+	builtin_output_i64(readPair(&h)._2 as i64); # 7
+
+	writeThroughPointer(&h);
+	builtin_output_i64(c); # 20
+
+	var m = Holder(&a, (&b, 7i32), ptrof c);
+	writeThroughMut(&m);
+	builtin_output_i64(a); # 30
+	builtin_output_i64(b); # 40
+
+	# A copy of a class holding a `ref mut` out of a writable place is fine.
+	var copied = m;
+	copied.target = 31;
+	builtin_output_i64(a); # 31
+
+	var counter = Counter(&a, ptrof c);
+	counter.bump();
+	builtin_output_i64(counter.read()); # 32
+	counter.writeOut();
+	builtin_output_i64(c); # 50
+
+	# A class holding just pointers can still be copied out of an immutable reference, since
+	# pointers are shallow.
+	let pointer_only = PointerOnly(ptrof b);
+	var pointer_copy = copyOut(&pointer_only);
+	*pointer_copy.out = 60;
+	builtin_output_i64(b); # 60
+
+	# A class copied by its generated copy constructor out of a writable place is allowed and keeps
+	# the `ref mut`.
+	var counted = CountedHandle(&a, Counted(1));
+	var counted_copy = copy counted;
+	counted_copy.target = 70;
+	builtin_output_i64(a); # 70
+
+	let with_ctor = WithCopyCtor(&a, Counted(2));
+	# This is fine since WithCopyCtor has a user defined copy constructor.
+	var with_ctor_copy = copyWithCopyCtor(&with_ctor);
+	with_ctor_copy.target = 80;
+	builtin_output_i64(a); # 70
+	builtin_output_i64(fallback); # 80
+	return 0;
+}

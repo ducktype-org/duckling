@@ -18,3 +18,9 @@ Tests:
         Output:
           String: "1\n2\n5\n0\n0\n"
         ExitCode: 0
+  deep:
+    Cases:
+      all:
+        Output:
+          String: "10\n10\n7\n20\n30\n40\n31\n32\n50\n60\n70\n70\n80\n"
+        ExitCode: 0
