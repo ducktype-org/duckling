@@ -677,9 +677,11 @@ namespace vm {
 		const FunctionRunArguments& args
 	) {
 		if (native_depth >= MAX_NATIVE_DEPTH)
-			return std::unexpected(ExtCError{ base::strConcat(
-				"more than ", MAX_NATIVE_DEPTH, " nested calls from external C functions"
-			) });
+			return std::unexpected(
+				ExtCError{ base::strConcat(
+					"more than ", MAX_NATIVE_DEPTH, " nested calls from external C functions"
+				) }
+			);
 
 		// The frame running the call buffer, like a start function, right above the caller.
 		Frame* const boundary   = caller + 1;
@@ -715,8 +717,8 @@ namespace vm {
 		defer(native_depth--);
 		std::vector<Box<SafeVMValue>> results;
 		const auto                    drop_results = [&] {
-            for (auto& result: results) result->freeData();
-            results.clear();
+			for (auto& result: results) result->freeData();
+			results.clear();
 		};
 		base::Optional<ExtCError> panic;
 		try {

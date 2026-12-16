@@ -25,8 +25,9 @@
  * the size of its C++ type.
  *
  * A function uses the raw convention, unless a parameter is a `vm::extc::Value` or a result is a
- * `vm::extc::Owned`, which need the value convention. The loader checks the raw convention's VM
- * types against the backend's rule, see `vm/core/extc/extc.hpp`.
+ * `vm::extc::Owned`, which need the value convention. Parameters and results of C++ types are
+ * copied as bytes in both conventions, so the loader checks their VM types against the backend's
+ * raw rule, see `vm/core/extc/extc.hpp`.
  *
  * @note An overloaded function needs a name and a cast to a function reference:
  * `VM_EXT_C_FUNC_AS("name", static_cast<R (&)(ARGS...)>(f))`.
@@ -100,7 +101,7 @@ namespace vm::extc {
 		void free() noexcept {
 			if (!value.has_value()) return;
 			try {
-				ctx->freeValue(*value.take());
+				ctx->freeVMValue(*value.take());
 			} catch (...) {  // NOLINT(bugprone-empty-catch): a value that is not ours is dropped
 			}
 		}
@@ -110,8 +111,8 @@ namespace vm::extc {
 	};
 
 	/**
-	 * @brief The VM type of a C++ type: `NAME` and the C++ `SIZE` the loader checks it against
-	 * (0 skips the check).
+	 * @brief The VM type of a C++ type: `NAME` and the C++ `SIZE` the loader checks it against.
+	 * Only `Value` and `Owned` have `SIZE` 0, as they are not copied as bytes.
 	 */
 	template<class T>
 	struct VmType final {
@@ -298,7 +299,7 @@ namespace vm::extc {
 			/// Whether every element of a C++ type has the size its `VmType` declares, which the
 			/// loader checks against the VM type.
 			static constexpr bool SIZES_MATCH
-				= ((IS_VM_VALUE<std::remove_cvref_t<TS>>
+			    = ((IS_VM_VALUE<std::remove_cvref_t<TS>>
 			        || VmType<std::remove_cvref_t<TS>>::SIZE == sizeof(std::remove_cvref_t<TS>))
 			       && ...);
 		};
@@ -324,7 +325,7 @@ namespace vm::extc {
 			if constexpr (IsOwned<T>::value) {
 				results.push_back(value.release());
 			} else {
-				auto result = ctx.createResult(results.size());
+				auto result = ctx.createResultVMValue(results.size());
 				if (!result.has_value()) {
 					error = std::move(result.error());
 					return false;
@@ -352,15 +353,20 @@ namespace vm::extc {
 				ExtCValueResults results;
 				ExtCError        error;
 				bool             encoded = true;
-				if constexpr (IsTuple<Plain>::value) {
-					std::apply(
-						[&](auto&... values) {
-							encoded = (encodeResult(ctx, values, results, error) && ...);
-						},
-						result
-					);
-				} else {
-					encoded = encodeResult(ctx, result, results, error);
+				try {
+					if constexpr (IsTuple<Plain>::value) {
+						std::apply(
+							[&](auto&... values) {
+								encoded = (encodeResult(ctx, values, results, error) && ...);
+							},
+							result
+						);
+					} else {
+						encoded = encodeResult(ctx, result, results, error);
+					}
+				} catch (...) {
+					freeResults(ctx, results);
+					throw;
 				}
 				if (!encoded) {
 					freeResults(ctx, results);
@@ -473,7 +479,8 @@ namespace vm::extc {
 	/**
 	 * @brief Makes an external C function from the C++ function `F`, registered as `name`. It uses
 	 * the raw convention, unless a parameter is a `Value` or a result is an `Owned`.
-	 * @param user_data What `ExtCContext::userData` returns during the calls.
+	 * @param user_data What `ExtCContext::userData` returns during the calls. It must stay valid
+	 * while the function is loaded.
 	 */
 	template<auto F>
 	code::ExternalCFunction function(base::StrID name, void* user_data = nullptr) {
@@ -494,8 +501,10 @@ namespace vm::extc {
 		);
 
 		const auto pointer = [] -> ExtCFunction {
-			if constexpr (detail::TupleSignature<VmParams>::ANY_VALUE
-			              || detail::TupleSignature<Results>::ANY_OWNED)
+			if constexpr (
+				detail::TupleSignature<VmParams>::ANY_VALUE
+			    || detail::TupleSignature<Results>::ANY_OWNED
+			)
 				return Ref<ExtCValueFunction>(&detail::valueWrapper<F>);
 			else
 				return Ref<ExtCRawFunction>(&detail::rawWrapper<F>);
@@ -516,13 +525,15 @@ namespace vm::extc {
 		template<class T>
 		std::expected<Box<IVMValue>, ExtCError> encodeArg(ExtCContext& ctx, const T& value) {
 			static_assert(VmType<T>::SIZE == sizeof(T), "Only mapped C++ types can be passed.");
-			auto created = ctx.createValue(base::StrID(VmType<T>::NAME));
+			auto created = ctx.createVMValue(base::StrID(VmType<T>::NAME));
 			if (!created.has_value()) return created;
 			if ((*created)->getDataSize() != Bytes(sizeof(T))) {
-				ctx.freeValue(std::move(*created));
-				return std::unexpected(ExtCError(base::strConcat(
-					"the VM type '", VmType<T>::NAME, "' does not have the size of its C++ type"
-				)));
+				ctx.freeVMValue(std::move(*created));
+				return std::unexpected(ExtCError(
+					base::strConcat(
+						"the VM type '", VmType<T>::NAME, "' does not have the size of its C++ type"
+					)
+				));
 			}
 			if constexpr (std::is_same_v<T, bool>)
 				(*created)->writeBytes<uint8_t>(value ? 1 : 0);
@@ -547,13 +558,13 @@ namespace vm::extc {
 				return T(ctx, std::move(value));
 			} else {
 				T decoded = decodeResult<T>(*value);
-				ctx.freeValue(std::move(value));
+				ctx.freeVMValue(std::move(value));
 				return decoded;
 			}
 		}
 
 		inline void freeValues(ExtCContext& ctx, ExtCValueResults& values) {
-			for (auto& value: values) ctx.freeValue(std::move(value));
+			for (auto& value: values) ctx.freeVMValue(std::move(value));
 			values.clear();
 		}
 
@@ -605,8 +616,7 @@ namespace vm::extc {
 					arg_refs.emplace_back(created.back().get());
 				}
 			}(),
-			...
-		);
+			...);
 		if (error.has_value()) {
 			detail::freeValues(ctx, created);
 			return std::unexpected(std::move(*error));
@@ -616,13 +626,19 @@ namespace vm::extc {
 		detail::freeValues(ctx, created);
 		if (!results.has_value()) return std::unexpected(std::move(results.error()));
 
-		const std::array<base::StrID, sizeof...(RS)> expected_types{ base::StrID(VmType<RS>::NAME
-		)... };
+		const std::array<base::StrID, sizeof...(RS)> expected_types{
+			base::StrID(VmType<RS>::NAME)...
+		};
 		if (const usize returned = results->size(); returned != expected_types.size()) {
 			detail::freeValues(ctx, *results);
-			return std::unexpected(ExtCError{ base::strConcat(
-				"the VM function returned ", returned, " results, expected ", expected_types.size()
-			) });
+			return std::unexpected(
+				ExtCError{ base::strConcat(
+					"the VM function returned ",
+					returned,
+					" results, expected ",
+					expected_types.size()
+				) }
+			);
 		}
 		// `Value` and `Owned` results are not decoded as bytes.
 		const std::array<usize, sizeof...(RS)> expected_sizes{
@@ -633,22 +649,28 @@ namespace vm::extc {
 			const auto actual_type = (*results)[i]->getType()->getName();
 			if (actual_type != expected_types[i]) {
 				detail::freeValues(ctx, *results);
-				return std::unexpected(ExtCError{ base::strConcat(
-					"result ",
-					i,
-					" of the VM function has type '",
-					actual_type,
-					"', expected '",
-					expected_types[i],
-					"'"
-				) });
+				return std::unexpected(
+					ExtCError{ base::strConcat(
+						"result ",
+						i,
+						" of the VM function has type '",
+						actual_type,
+						"', expected '",
+						expected_types[i],
+						"'"
+					) }
+				);
 			}
 			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 			if (expected_sizes[i] != 0 && (*results)[i]->getDataSize() != Bytes(expected_sizes[i])) {
 				detail::freeValues(ctx, *results);
-				return std::unexpected(ExtCError(base::strConcat(
-					"the VM type '", expected_types[i], "' does not have the size of its C++ type"
-				)));
+				return std::unexpected(ExtCError(
+					base::strConcat(
+						"the VM type '",
+						expected_types[i],
+						"' does not have the size of its C++ type"
+					)
+				));
 			}
 		}
 
@@ -676,7 +698,8 @@ namespace vm::extc {
 	) {
 		auto function = ctx.findFunction(base::StrID(name));
 		if (!function.has_value())
-			return std::unexpected(ExtCError{ base::strConcat("no VM function named '", name, "'") }
+			return std::unexpected(
+				ExtCError{ base::strConcat("no VM function named '", name, "'") }
 			);
 		return call<RS...>(ctx, function.value(), args...);
 	}

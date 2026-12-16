@@ -364,9 +364,9 @@ namespace reentrant {
 		if (result.has_value() || !result.error().vm_stack_trace.has_value()) return 0;
 		const auto& frames = result.error().vm_stack_trace.value().frames;
 		const auto  at     = [&](std::string_view name) {
-            return std::ranges::find_if(frames, [&](const auto& frame) {
-                return frame.function_name.str() == name;
-            });
+			return std::ranges::find_if(frames, [&](const auto& frame) {
+				return frame.function_name.str() == name;
+			});
 		};
 		const auto callee   = at("explode");
 		const auto boundary = at("[native] explode_trace");
@@ -400,9 +400,9 @@ namespace reentrant {
 
 	/// VM types the natives above use, loaded before the natives are registered.
 	constexpr std::string_view TYPES
-		= "type fun: fn_i64 { i64 } { i64 }\n"
-		  "type primitive: i8 1\n"
-		  "type variant: num_or_flag { i64, i8 }\n";
+	    = "type fun: fn_i64 { i64 } { i64 }\n"
+	      "type primitive: i8 1\n"
+	      "type variant: num_or_flag { i64, i8 }\n";
 
 	/// VM functions the natives above call.
 	constexpr std::string_view PRELUDE = R"(
@@ -544,6 +544,12 @@ public:
 		TESTER_ADD_TEST(rawFailureThenOk);
 		TESTER_ADD_TEST(userData);
 		TESTER_ADD_TEST(rawRejectsNonTriviallyCopyable);
+		TESTER_ADD_TEST(valuePassesPointer);
+		TESTER_ADD_TEST(valuePassesVariant);
+		TESTER_ADD_TEST(valueRejectsPointerBytes);
+		TESTER_ADD_TEST(valueRejectsVariantBytes);
+		TESTER_ADD_TEST(sizeMismatchRejected);
+		TESTER_ADD_TEST(wrongResultCountPanics);
 		TESTER_ADD_TEST(callVmByName);
 		TESTER_ADD_TEST(callVmByHandleLoop);
 		TESTER_ADD_TEST(callVmByFunctionValue);
@@ -730,7 +736,7 @@ private:
 		std::string_view prelude = ""
 	) {
 		std::string body
-			= base::strConcat(prelude, "function main { i64, ptr_argv } -> { i64 } {\n");
+		    = base::strConcat(prelude, "function main { i64, ptr_argv } -> { i64 } {\n");
 		for (usize i = 0; i < result_count; i++)
 			body += base::strConcat("    init_pany_type r", i, ", i64;\n");
 		for (usize i = 0; i < args.size(); i++) {
@@ -783,11 +789,11 @@ private:
 				vm::api::loadCode(
 					pid,
 					{ .functions            = {},
-			          .types                = {},
-			          .global_data          = {},
-			          .external_c_functions = { VM_EXT_C_FUNC(simple::add) },
-			          .ffi_functions        = {},
-			          .object_files         = {} }
+					  .types                = {},
+					  .global_data          = {},
+					  .external_c_functions = { VM_EXT_C_FUNC(simple::add) },
+					  .ffi_functions        = {},
+					  .object_files         = {} }
 				),
 				"Registering the C functions"
 			);
@@ -1158,9 +1164,9 @@ private:
 	/// A native gets a variant made by a VM function, reads it, passes it to another VM function
 	/// and returns that one's result.
 	void variantFromVm() {
-		ASSERT_TRUE(std::holds_alternative<Ref<vm::ExtCValueFunction>>(
-			VM_EXT_C_FUNC(variant_roundtrip::bump).function
-		));
+		ASSERT_TRUE(
+			base::holds<Ref<vm::ExtCValueFunction>>(VM_EXT_C_FUNC(variant_roundtrip::bump).function)
+		);
 		runTestOnVm(
 			loadWith(
 				{ VM_EXT_C_FUNC(variant_roundtrip::bump) },

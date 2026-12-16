@@ -60,7 +60,7 @@ void vm::SafeExtCContext::callRaw(ExtCCallSite site, const low::LowExternCFuncti
 		base::holds<Ref<ExtCRawFunction>>(function.function),
 		"the lowering picked the raw convention"
 	);
-	const auto      raw_function = *std::get_if<Ref<ExtCRawFunction>>(&function.function);
+	const auto      raw_function = std::get<Ref<ExtCRawFunction>>(function.function);
 	SafeExtCContext ctx(site, function, true);
 	const auto      returned = invokeExtCFunction(
 		[&] { return (*raw_function)(ctx, call); },
@@ -98,9 +98,9 @@ void vm::SafeExtCContext::callValue(ExtCCallSite site, const low::LowExternCFunc
 
 	const auto value_function = std::get<Ref<ExtCValueFunction>>(function.function);
 	auto       returned       = invokeExtCFunction(
-        [&] { return (*value_function)(ctx, arg_refs); },
-        [](ExtCError error) -> ExtCValueReturn { return std::unexpected(std::move(error)); }
-    );
+		[&] { return (*value_function)(ctx, arg_refs); },
+		[](ExtCError error) -> ExtCValueReturn { return std::unexpected(std::move(error)); }
+	);
 	if (!returned.has_value()) panic(function, std::move(returned.error()));
 
 	auto& results = returned.value();
@@ -206,9 +206,11 @@ std::expected<vm::ExtCFunctionHandle, vm::ExtCError> vm::SafeExtCContext::functi
 	if (safe == nullptr || safe->getPID() != process.getPID())
 		return std::unexpected(ExtCError{ "the function value belongs to another process" });
 	if (safe->type->getKind() != Type::Kind::Function)
-		return std::unexpected(ExtCError{ base::strConcat(
-			"a value of type '", safe->type->getName(), "' is not a function value"
-		) });
+		return std::unexpected(
+			ExtCError{ base::strConcat(
+				"a value of type '", safe->type->getName(), "' is not a function value"
+			) }
+		);
 	if (safe->pointer.isNull()) return std::unexpected(ExtCError{ "the function value was freed" });
 	return functionFromBytes(value.getBytes());
 }
@@ -236,9 +238,11 @@ std::expected<vm::ExtCValueResults, vm::ExtCError> vm::SafeExtCContext::call(
 	const auto& called = functions[function_handle.raw];
 
 	if (args.size() != called.parameters.size())
-		return std::unexpected(ExtCError{ base::strConcat(
-			"'", called.name, "' takes ", called.parameters.size(), " arguments, got ", args.size()
-		) });
+		return std::unexpected(
+			ExtCError{ base::strConcat(
+				"'", called.name, "' takes ", called.parameters.size(), " arguments, got ", args.size()
+			) }
+		);
 	FunctionRunArguments run_args;
 	run_args.reserve(args.size());
 	for (usize i = 0; i < args.size(); i++) {

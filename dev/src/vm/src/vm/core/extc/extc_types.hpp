@@ -7,6 +7,7 @@
 #pragma once
 
 #include <base/collections/optional.hpp>
+#include <base/except/exceptions.hpp>
 #include <base/pointers/box.hpp>
 #include <base/pointers/ref.hpp>
 #include <base/types/ints.hpp>
@@ -35,6 +36,7 @@ namespace vm {
 			  message(std::move(message)),
 			  vm_stack_trace(std::move(vm_stack_trace)) {}
 
+		/// Shown in the panic.
 		std::string message;
 		/// The VM call stack of a panic in VM code the function called, if that is the cause.
 		base::Optional<api::StackTrace> vm_stack_trace;

@@ -111,8 +111,13 @@ namespace vm {
 			base::StrID vm_type
 		) = 0;
 
-		/** @brief Frees a value created with `createResult`, `createValue` or returned by `call`. */
-		virtual void freeValue(Box<IVMValue>&& value) = 0;
+		/**
+		 * @brief Frees a value created with `createResultVMValue`, `createVMValue` or returned by
+		 * `call`.
+		 * @note A created value that is neither returned nor freed leaks, also when the function
+		 * throws. Throws for a value of another process or one already freed.
+		 */
+		virtual void freeVMValue(Box<IVMValue>&& value) = 0;
 
 		/** @brief The VM function named `name`, if there is one. */
 		[[nodiscard]] virtual base::Optional<ExtCFunctionHandle> findFunction(base::StrID name) = 0;
@@ -129,7 +134,7 @@ namespace vm {
 
 		/**
 		 * @brief Calls the VM function `function` with `args`, which must have its parameter types.
-		 * @return Its results, which belong to the caller (free them with `freeValue`), or why
+		 * @return Its results, which belong to the caller (free them with `freeVMValue`), or why
 		 * the call failed: the panic it ended with, or an invalid handle or argument, too deeply
 		 * nested calls or a VM stack overflow, in which case it did not run.
 		 * @note The VM code it runs can let other VM threads of the process run before it returns.

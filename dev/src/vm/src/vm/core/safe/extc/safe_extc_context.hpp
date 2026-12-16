@@ -69,7 +69,11 @@ namespace vm {
 			usize index
 		) override;
 
-		void freeValue(Box<IVMValue>&& value) override;
+		[[nodiscard]] std::expected<Box<IVMValue>, ExtCError> createVMValue(
+			base::StrID vm_type
+		) override;
+
+		void freeVMValue(Box<IVMValue>&& value) override;
 
 		[[nodiscard]] base::Optional<ExtCFunctionHandle> findFunction(base::StrID name) override;
 
@@ -77,7 +81,8 @@ namespace vm {
 			const IVMValue& value
 		) override;
 
-		[[nodiscard]] std::expected<ExtCFunctionHandle, ExtCError> functionFromBytes(const byte* value
+		[[nodiscard]] std::expected<ExtCFunctionHandle, ExtCError> functionFromBytes(
+			const byte* value
 		) override;
 
 		[[nodiscard]] std::expected<ExtCValueResults, ExtCError> call(
