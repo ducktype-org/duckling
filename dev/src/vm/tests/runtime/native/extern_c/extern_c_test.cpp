@@ -444,7 +444,7 @@ private:
 			body += base::strConcat("    init_pany_type r", i, ", i64;\n");
 		for (usize i = 0; i < args.size(); i++) {
 			body += base::strConcat("    init_pany_type a", i, ", i64;\n");
-			body += base::strConcat("    mov_p64_imm a", i, ", ", args[i], ";\n");
+			body += base::strConcat("    mov_p64_imm a", i, ", ", args.at(i), ";\n");
 		}
 		body += base::strConcat("    call_cfunc ", native, ";\n");
 		for (usize i = 0; i < result_count; i++)

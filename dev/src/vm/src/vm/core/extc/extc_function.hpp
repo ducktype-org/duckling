@@ -445,7 +445,7 @@ namespace vm::extc {
 	inline base::StrID unqualifiedName(std::string_view name) {
 		const auto separator = name.rfind("::");
 		if (separator != std::string_view::npos) name.remove_prefix(separator + 2);
-		return base::StrID(std::string(name));
+		return base::StrID(name);
 	}
 }
 
