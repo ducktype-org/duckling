@@ -1107,8 +1107,7 @@ namespace compiler::helios::code {
 						ctx, location_expr->origin.generatedFrom(), std::move(location_expr)
 					);
 
-				if (location_expr->expression_type.getValueCategory().getPlaceAccess()
-				    == tsh::PlaceAccess::Immutable) {
+				if (not location_expr->expression_type.getValueCategory().isMutable()) {
 					ctx.log<dia::PlaceholderError>(
 						"Left side of assignment can't be immutable.", stmt->getStablePosition()
 					);

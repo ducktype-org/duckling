@@ -94,6 +94,14 @@ namespace compiler::tsh {
 		}
 
 		/**
+		 * @brief Whether the place of the symbol may be written to.
+		 */
+		[[nodiscard]]
+		bool isMutable() const {
+			return place_access == PlaceAccess::Mutable;
+		}
+
+		/**
 		 * @brief Whether the value of the symbol may leak outside the defining scope.
 		 */
 		[[nodiscard]]
@@ -131,7 +139,7 @@ namespace compiler::tsh {
 			return base::strConcat(
 				uniqueness == Uniqueness::Unique ? "unique " : "",
 				leakage == Leakage::Leaking ? "leaking " : "",
-				place_access == PlaceAccess::Immutable ? "let " : "",
+				isMutable() ? "" : "let ",
 				value_type.toString()
 			);
 		}
