@@ -59,7 +59,9 @@
 				"cmake.automaticReconfigure": false,
 				"cmake.buildBeforeRun": true,
 				"cmake.ctest.testExplorerIntegrationEnabled": true,
-				"cmake.parallelJobs": 0,
+				// Builds get no -j, so ninja runs its default nproc + 2 jobs. Test Explorer runs ctest
+				// with -j<nproc> instead of one test at a time.
+				"cmake.ctest.allowParallelJobs": true,
 				"cmake.clearOutputBeforeBuild": true,
 				"cmake.options.statusBarVisibility": "compact",
 				"cmake.showConfigureWithDebuggerNotification": false,
@@ -67,7 +69,7 @@
 				// clangd finds `dev/build/compile_commands.json` on its own; other build dirs
 				// are deliberately not picked up. --query-driver lets it ask the g++ of a compile
 				// command for its include paths, so it parses with that g++'s libstdc++. No -j:
-				// clangd then runs as many workers as the machine has cores.
+				// clangd then runs one worker per physical core, for requests and the background index.
 				"clangd.path": "/usr/lib/llvm-23/bin/clangd",
 				"clangd.arguments": [
 					"--query-driver=/usr/bin/g++*,/usr/bin/gcc*",
