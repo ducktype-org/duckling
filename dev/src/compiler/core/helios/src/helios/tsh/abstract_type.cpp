@@ -61,6 +61,10 @@ namespace compiler::tsh {
 		return pimpl->isTriviallyCopyable(ctx);
 	}
 
+	bool AbstractType::copyCarriesRefMut(query::Context& ctx) const {
+		return pimpl->copyCarriesRefMut(ctx);
+	}
+
 	bool AbstractType::carriesInformation(query::Context& ctx) const {
 		return pimpl->carriesInformation(ctx);
 	}

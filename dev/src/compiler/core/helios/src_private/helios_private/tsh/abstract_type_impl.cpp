@@ -606,6 +606,10 @@ namespace compiler::tsh {
 		return classSymbolData(ctx)->is_trivially_copyable;
 	}
 
+	bool ClassAbstractTypeImpl::copyCarriesRefMut(query::Context& ctx) const {
+		return classSymbolData(ctx)->copy_carries_ref_mut;
+	}
+
 	bool ClassAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
 		return classSymbolData(ctx)->is_trivially_destructible;
 	}
@@ -634,6 +638,10 @@ namespace compiler::tsh {
 
 	bool StaticArrayAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
 		return size == 0 || element_type.isTriviallyCopyable(ctx);
+	}
+
+	bool StaticArrayAbstractTypeImpl::copyCarriesRefMut(query::Context& ctx) const {
+		return size != 0 and element_type.copyCarriesRefMut(ctx);
 	}
 
 	bool StaticArrayAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
@@ -672,6 +680,12 @@ namespace compiler::tsh {
 		});
 	}
 
+	bool TupleAbstractTypeImpl::copyCarriesRefMut(query::Context& ctx) const {
+		return std::ranges::any_of(components, [&](const auto& component) {
+			return component.copyCarriesRefMut(ctx);
+		});
+	}
+
 	bool TupleAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
 		return std::ranges::any_of(components, [&](const auto& component) {
 			return component.getRefKind() != ReferenceKind::Direct
@@ -699,6 +713,12 @@ namespace compiler::tsh {
 		// Variant is trivially copyable if all of it's underlying types are trivially copyable.
 		return std::ranges::all_of(underlying_types, [&](const auto& type) {
 			return type.isTriviallyCopyable(ctx);
+		});
+	}
+
+	bool VariantAbstractTypeImpl::copyCarriesRefMut(query::Context& ctx) const {
+		return std::ranges::any_of(underlying_types, [&](const auto& type) {
+			return type.copyCarriesRefMut(ctx);
 		});
 	}
 }

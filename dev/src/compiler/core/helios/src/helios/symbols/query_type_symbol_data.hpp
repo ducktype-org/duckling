@@ -50,6 +50,7 @@ namespace compiler::helios {
 		bool is_trivially_zero_initializable;
 		bool is_copyable;
 		bool is_trivially_copyable;
+		bool copy_carries_ref_mut;
 		bool carries_information;
 
 		// =============== Currently unused ===============

@@ -381,6 +381,27 @@ namespace compiler::helios {
 		}
 
 		/**
+		 * @brief Whether a copy of this class may carry out a `ref mut` out of it.
+		 */
+		static bool copyCarriesRefMut(
+			query::Context&           ctx,
+			const tsh::TypeInterface& class_interface,
+			UserDefinedMembers        user_members
+		) {
+			// A class with a user-defined copy constructor gets the copied value as a immutable
+			// `ref`, so the references it reads out of it are read-only too and they cannot carry a
+			// `ref mut` out of the copied value, thus if a class has a copy constructor than the
+			// copy will never carry a `ref mut` out of the class.
+			if (user_members.has_copy_constructor) return false;
+
+			// Otherwise the class is copied field by field, we may copy the `ref mut` out of it if
+			// a copy any of its fields does so.
+			return std::ranges::any_of(class_interface.getFieldsView(), [&](const auto& field) {
+				return field.getType(ctx).copyCarriesRefMut(ctx);
+			});
+		}
+
+		/**
 		 * @brief A user-defined destructor means destruction runs user code, so the class is never
 		 * trivially destructible. Otherwise the destructor is a no-op only when all of the fields
 		 * are trivially destructible.
@@ -502,6 +523,7 @@ namespace compiler::helios {
 			class_info.is_copyable = isCopyable(ctx, tmp_interface, user_members);
 			class_info.is_trivially_copyable
 			    = isTriviallyCopyable(ctx, tmp_interface, user_members);
+			class_info.copy_carries_ref_mut = copyCarriesRefMut(ctx, tmp_interface, user_members);
 			class_info.is_trivially_destructible
 			    = isTriviallyDestructible(ctx, tmp_interface, user_members);
 			class_info.carries_information = carriesInformation(ctx, tmp_interface);
