@@ -10,6 +10,7 @@
 
 #include <base/collections/hashmap.hpp>
 #include <base/comptime/type_traits.hpp>
+#include <base/extend_cpp/variant_match.hpp>
 #include <base/preproc/for_each.hpp>
 
 #include <vm/bytecode/instructions.hpp>
@@ -687,7 +688,14 @@ namespace vm::loader::compiler::safe::detail {
 				);
 			}
 			instr_case(high::Op_call_builtinfunc, i) { addLow<Op_call_builtinfunc>(i.function); }
-			instr_case(high::Op_call_cfunc, i) { addLow<Op_call_cfunc>(i.function); }
+			instr_case(high::Op_call_cfunc, i) {
+				const auto ext_func
+				    = compiler.low_program.getExternCFunctions().at(i.function.function_name);
+				if (base::holds<Ref<ExtCRawFunction>>(ext_func->function))
+					addLow<Op_rawCall_cfunc>(i.function);
+				else
+					addLow<Op_valueCall_cfunc>(i.function);
+			}
 			instr_case(high::Op_call_ffifunc, i) { addLow<Op_call_ffifunc>(i.function); }
 			instr_case(high::Op_mov_pfun_func, i) {
 				const u64 function_id
