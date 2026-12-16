@@ -80,13 +80,17 @@ files live in memory, so creating them cannot fail for environmental reasons.
 
 `fs::AtomicFile` replaces a file so that a reader sees either the previous file or the new one,
 never a part of it. The file is written under a temporary name in the same folder - by this
-program, or by a tool such as a linker - and `commit()` renames it into place. Without a commit,
-the temporary file is removed and the previous file stays:
+program, or by a tool such as a linker - and `commit()` renames it into place; `discard()` gives
+the write up and keeps the previous file. Every `AtomicFile` ends in one of the two - one dropped
+without either is a bug and panics:
 
 ```cpp
 auto output = fs::AtomicFile::begin(target, temp);  // both in one folder
-runLinker("-o", output.tempPath());
-if (linker_ok) std::ignore = std::move(output).commit();
+if (!runLinker("-o", output.tempPath())) {
+    std::ignore = std::move(output).discard();
+    return BAD;
+}
+auto committed = std::move(output).commit();
 ```
 
 `fs::writeFileAtomically(target, temp, content)` does the same for content already in memory.
@@ -94,6 +98,17 @@ The caller picks the temporary name, so that it can recognise a temporary file a
 left behind; the artifacts cache does this for every file it writes (see
 `artifacts::FileArtifact::write`). Nothing is synced to the disk: this guards against other
 processes and failed writes, not against a power loss.
+
+## Symbolic Links
+
+- `FilePath::entryKind()` reports a link as `EntryKind::Symlink`; `FilePath::targetKind()`
+  follows it. Folders on the way are followed by both.
+- `AtomicFile` works in a folder reached through links: the file and its temporary file are in
+  one folder either way. A target that is itself a link is replaced by the rename, never written
+  through.
+- `FileManager::removeEntry` removes a link itself, never what it points to.
+- Which links the artifacts cache follows is its own rule: see
+  `artifacts::ArtifactCollection::OWNED_LIST_FILE`.
 
 ## Virtual Filesystem Usage
 

@@ -139,10 +139,22 @@ namespace artifacts {
 		 * each artifact, because some artifacts are files whose format is not ours to extend:
 		 * executables, archives, object files, LLVM IR.
 		 *
-		 * An entry is never owned if it leads out of the directory (absolute, `..`), back to the
-		 * directory itself (`.`), or through a symlink at any part of its path. The compiler
-		 * creates none of those, so such an entry is skipped, like the module tree builder
-		 * skips symlinks among source files.
+		 * An entry is never owned if it leads out of the directory (absolute, `..`) or back to
+		 * the directory itself (`.`).
+		 *
+		 * Symbolic links follow one rule: above a collection's folder they are the user's, below
+		 * it the cache never goes through one.
+		 *  - The artifacts folder itself, and every folder on the way to it, may be reached
+		 *    through links (`-a` given as a link, a linked `/home`), and are followed like any
+		 *    path.
+		 *  - Below it the compiler creates no links, so a part of an entry's path that is a link -
+		 *    or that cannot be checked - means the entry is not the cache's: such an entry is not
+		 *    loaded, not removed by the cleanup, and cannot be made (`fileArtifactAtOrNew` and
+		 *    `subCollectionAtOrNew` fail), so nothing is ever written where the link points. The
+		 *    module tree builder skips links among source files the same way.
+		 *  - Writing a file never follows a link at the file itself either: the file is replaced
+		 *    by a rename (see `fs::AtomicFile`), and removing one removes the link, not its target
+		 *    (see `fs::FileManager::removeEntry`).
 		 *
 		 * Format: the header line `duckling-artifacts 1`, then one entry per line - `f <name>`
 		 * for a file artifact, `c <name>` for a sub-collection.
