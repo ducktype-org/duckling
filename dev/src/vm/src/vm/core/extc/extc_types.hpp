@@ -60,7 +60,7 @@ namespace vm {
 			  stride(stride),
 			  count(count) {}
 
-		ExtCPointerList(std::span<const POINTER> pointers):
+		explicit ExtCPointerList(std::span<const POINTER> pointers):
 			  ExtCPointerList(pointers.data(), sizeof(POINTER), pointers.size()) {}
 
 		[[nodiscard]] POINTER operator[](usize index) const {

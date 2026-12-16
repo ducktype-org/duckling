@@ -80,7 +80,7 @@ namespace vm::exceptions {
 	struct name final: public VMRuntimeException {                       \
 		type                              value;                         \
 		constexpr static std::string_view ERR_MSG = msg;                 \
-		name(const type& value):                                         \
+		explicit name(const type& value):                                \
 			  VMRuntimeException(base::strConcat(ERR_MSG, ": ", value)), \
 			  value(value) {}                                            \
 	}

@@ -98,10 +98,13 @@ void vm::SafeExtCContext::callValue(
 		);
 
 	for (usize i = 0; i < result_count; i++) {
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 		const auto* result = dynamic_cast<const SafeVMValue*>(results[i].get());
 		if (result == nullptr || result->getPID() != process.getPID())
 			panic(function, base::strConcat("result ", i, " does not belong to this process"));
-		if (result->type.get() != function.result_types[i].get())
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+		const TypeCRef& expected = function.result_types[i];
+		if (result->type.get() != expected.get())
 			panic(
 				function,
 				base::strConcat(
@@ -110,7 +113,7 @@ void vm::SafeExtCContext::callValue(
 					" has type '",
 					result->type->getName(),
 					"', expected '",
-					function.result_types[i]->getName(),
+					expected->getName(),
 					"'"
 				)
 			);
@@ -147,6 +150,7 @@ std::expected<Box<vm::IVMValue>, vm::ExtCError> vm::SafeExtCContext::createResul
 				" results"
 			) }
 		);
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 	return Box<IVMValue>(process.createOwnedVMValue(function.result_types[index]));
 }
 

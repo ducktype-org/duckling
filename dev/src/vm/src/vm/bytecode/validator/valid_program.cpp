@@ -192,6 +192,7 @@ void vm::code::ValidProgram::insertExternalCFunctions(
 				auto tp = type_context.getCurrentTypes().atMaybe(type_name);
 				if (!tp) throw UnknownTypeError(opargs::Type(type_name));
 
+				// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 				const usize cpp_size = cpp_sizes.empty() ? 0 : cpp_sizes[static_cast<usize>(i)];
 				// A C++ type is copied as bytes in both conventions.
 				const bool as_bytes = is_raw || cpp_size != 0;

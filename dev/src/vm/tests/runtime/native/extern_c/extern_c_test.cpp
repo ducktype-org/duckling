@@ -152,6 +152,7 @@ namespace hybrid {
 	vm::ExtCValueReturn copyArg(vm::ExtCContext& ctx, vm::ExtCValueArgs args) {
 		auto result = ctx.createResultVMValue(0);
 		if (!result.has_value()) return std::unexpected(result.error());
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 		(*result)->importDataFrom(*args[0]);
 		vm::ExtCValueResults results;
 		results.push_back(std::move(*result));
@@ -577,7 +578,7 @@ private:
 		std::vector<usize>                parameter_sizes = {},
 		std::vector<usize>                result_sizes    = {}
 	) {
-		return { .name      = vm::code::Identifier(base::StrID(std::string(name))),
+		return { .name      = vm::code::Identifier(base::StrID(name)),
 		         .function  = function,
 		         .user_data = nullptr,
 		         .signature

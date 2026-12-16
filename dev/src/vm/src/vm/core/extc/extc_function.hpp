@@ -333,12 +333,14 @@ namespace vm::extc {
 				std::apply(
 					[&](const auto&... values) {
 						usize index = 0;
+						// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 						(encodeRawResult(results[index++], values), ...);
 					},
 					result
 				);
 				return {};
 			} else {
+				// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 				encodeRawResult(results[0], result);
 				return {};
 			}
@@ -363,6 +365,7 @@ namespace vm::extc {
 				return callWithContext<F>(
 					ctx,
 					decodeRawArg<std::remove_cvref_t<std::tuple_element_t<IS, VmParams>>>(
+						// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 						raw_call.args[IS]
 					)...
 				);
@@ -385,6 +388,7 @@ namespace vm::extc {
 			auto call = [&]<usize... IS>(std::index_sequence<IS...>) -> decltype(auto) {
 				return callWithContext<F>(
 					ctx,
+					// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 					decodeArg<std::remove_cvref_t<std::tuple_element_t<IS, VmParams>>>(*args[IS])...
 				);
 			};
