@@ -40,6 +40,12 @@ def write_cmake_user_preset(
     if existing is None:
         presets.append(preset)
     elif TOOLBOX_VENDOR in existing.get("vendor", {}):
+        # The name is the build dir's last path component, so two build dirs can share it.
+        if existing.get("binaryDir") != preset["binaryDir"]:
+            log_info(
+                f'CMake preset "{preset["name"]}" was for {existing.get("binaryDir")}; '
+                f'it is now for {preset["binaryDir"]}.'
+            )
         presets[presets.index(existing)] = preset
     else:
         log_info(f'{USER_PRESETS_FILE} already has a preset "{preset["name"]}" of your own; left it as it is.')
