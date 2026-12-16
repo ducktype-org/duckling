@@ -19,6 +19,8 @@
 		"${localWorkspaceFolder}/.devcontainer/rootless/devcontainer.json"],
 	// Records when this container was created; devcontainer-init.sh compares it with this file.
 	"postCreateCommand": "touch \"$HOME/.devcontainer-created\"",
+	// Builds the Duckling extension from dev/src/DucklingLS and installs it when it changed.
+	"postAttachCommand": ["bash", "${containerWorkspaceFolder}/dockling-dev/vscode-extension.sh"],
 
 	"mounts": [
 		"source=${localWorkspaceFolder}/dockling-dev/home/,target=/home/ubuntu/,type=bind",
@@ -38,9 +40,9 @@
 				"ms-python.vscode-pylance",
 				"ms-python.debugpy",
 				"github.vscode-github-actions",
-				"rust-lang.rust-analyzer",
-				// Our own: .dk/.duck/.dks/.dbc highlighting, `duck_ls`, Run/Debug of a Duckling file.
-				"DuckType.duckling-language-support"
+				"rust-lang.rust-analyzer"
+				// Our own extension (DuckType.duckling-language-support) is not listed: postAttachCommand
+				// builds it from this checkout.
 			],
 
 			// Container-scoped, so a fresh clone works without anyone hand-editing their

@@ -93,6 +93,17 @@ the directory yet; later starts do). Its *Configure* and *Delete Cache and Recon
 the same way `setup-build` did, and its targets, launch targets and tests (Test Explorer) come from
 that directory. To change the configuration, run `toolbox setup-build` again; it updates the preset.
 
+### Duckling extension in VS Code
+
+The devcontainers build the Duckling extension (`DuckType.duckling-language-support`) from
+`dev/src/DucklingLS` instead of installing it from the Marketplace, so it always matches the checkout.
+Whenever VS Code opens or reloads a window, `dockling-dev/vscode-extension.sh` (`postAttachCommand`)
+checks the extension's files and, if they changed since the last install, packages and installs it
+again (about 10 s). Run **Developer: Reload Window** afterwards to load the new build. To rebuild
+by hand: `dockling-dev/vscode-extension.sh --force`.
+
+The extension runs `duck_ls`, `VM` and `duckc` from `dev/build` (`ninja duck_ls VM duckc`).
+
 ### Toolbox command
 
 `toolbox` always runs `toolbox.py` in `/duckling/dev`.

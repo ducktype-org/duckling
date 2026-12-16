@@ -62,6 +62,10 @@ RUN apt-get update -y && \
     libclang-rt-23-dev \
     # Python formatter (format_repo_py.sh)
     black \
+    # Builds the Duckling VS Code extension (dockling-dev/vscode-extension.sh); node 22 as in
+    # the duckling_ls_publish workflow
+    nodejs \
+    npm \
     # Libraries
     libzstd-dev \
     zlib1g-dev \
