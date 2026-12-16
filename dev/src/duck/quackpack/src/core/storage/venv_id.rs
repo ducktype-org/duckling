@@ -220,14 +220,14 @@ impl Ord for VenvId {
             (Self::Global, Self::Global) => Ordering::Equal,
 
             // Trivial greater.
-            (Self::Package(..), Self::Script { .. }) => Ordering::Greater,
-            (Self::Package(..), Self::Global) => Ordering::Greater,
-            (Self::Script { .. }, Self::Global) => Ordering::Greater,
+            (Self::Package(..), Self::Script { .. })
+            | (Self::Package(..), Self::Global)
+            | (Self::Script { .. }, Self::Global) => Ordering::Greater,
 
             // Trivial less.
-            (Self::Script { .. }, Self::Package(..)) => Ordering::Less,
-            (Self::Global, Self::Package(..)) => Ordering::Less,
-            (Self::Global, Self::Script { .. }) => Ordering::Less,
+            (Self::Script { .. }, Self::Package(..))
+            | (Self::Global, Self::Package(..))
+            | (Self::Global, Self::Script { .. }) => Ordering::Less,
         }
     }
 }
