@@ -99,19 +99,19 @@ RUN apt-get update -y && \
 
 # install rust
 ENV RUSTUP_HOME=/var/rustup
-# rustup's own TLS client intermittently fails to reach static.rust-lang.org ("received corrupt
-# message of type InvalidContentType") while curl to the same host works, so its network steps retry.
-RUN for attempt in 1 2 3 4 5; do \
-        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && exit 0; \
-        sleep 5; \
-    done; exit 1
-# The toolchain dev/rust-toolchain.toml pins, the one CI's clippy and rustfmt run, preinstalled so
-# cargo under dev/ needs no download. Keep in sync with that file. Do NOT set RUSTUP_TOOLCHAIN: it
+# Only the toolchain dev/rust-toolchain.toml pins, the one CI's clippy and rustfmt run, so cargo
+# under dev/ needs no download. Keep in sync with that file. Do NOT set RUSTUP_TOOLCHAIN: it
 # overrides the toolchain file, so cargo would no longer use CI's version.
+# The installer is saved to a file first, so a failed download fails the attempt (`curl | sh` would
+# run an empty script and succeed). rustup's own TLS client also fails intermittently here
+# ("received corrupt message of type InvalidContentType"), so the whole step retries.
 ARG DUCK_RUST_TOOLCHAIN=1.90.0
 RUN for attempt in 1 2 3 4 5; do \
-        /root/.cargo/bin/rustup toolchain install "$DUCK_RUST_TOOLCHAIN" --profile default \
-            --no-self-update --component clippy,rustfmt,rust-src,rust-analyzer && exit 0; \
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh && \
+        sh /tmp/rustup-init.sh -y --no-modify-path --profile default \
+            --default-toolchain "$DUCK_RUST_TOOLCHAIN" \
+            --component clippy,rustfmt,rust-src,rust-analyzer && \
+        rm /tmp/rustup-init.sh && exit 0; \
         sleep 5; \
     done; exit 1
 # World-writable, so a bumped toolchain file auto-installs whichever user the container runs as.
