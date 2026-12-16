@@ -6,23 +6,19 @@
 
 #include "value_source.hpp"
 
+#include "../read_only_view.hpp"
 #include "../types.hpp"
 #include "../value_category.hpp"
 
 #include <base/except/exceptions.hpp>
 
 namespace compiler::tsh::coercions {
-	ValueSource ValueSource::dereferenced() const {
+	ValueSource ValueSource::dereferenced(query::Context& ctx) const {
 		CORE_ASSERT(
 			not isBuiltOutOfParts(), "A value built out of parts should never be behind a reference."
 		);
 
-		return singleValueSource(
-			{
-				value.getValueType().getPointeeValueType(),
-				ValueCategory(PrimaryCategory::Dereferenced),
-			}
-		);
+		return singleValueSource(dereferencedExpressionType(ctx, value));
 	}
 
 	ValueSource ValueSource::partAt(const usize index) const {

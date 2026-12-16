@@ -16,6 +16,7 @@
  * error. For more information on which is done when @see `coercion_step::HandOver` docs.
  */
 
+#include "../read_only_view.hpp"
 #include "../types.hpp"
 #include "../value_category.hpp"
 #include "passing.hpp"
@@ -165,6 +166,9 @@ namespace compiler::tsh::coercions {
 
 			switch (passingMethod(ctx, value.getValue())) {
 			case PassingMethod::ByteCopy:
+				// A copy of bytes read through a read-only view may not take a `ref mut` out of it.
+				if (copiesWriteAccessFromRef(ctx, value.getValue()))
+					return refusalOf(planned, coercion_error::CopiesWriteAccess{ .copied = copied });
 				return {};
 			case PassingMethod::ImplicitMove:
 				decided.append({ .kind = coercion_step::ImplicitMove{}, .result = step.result });
@@ -199,7 +203,7 @@ namespace compiler::tsh::coercions {
 				// A `Deref` only reads the pointee out, so the steps after it are about that.
 				if (v_matches(step.kind, coercion_step::Deref)) {
 					decided.append(step);
-					value = value.dereferenced();
+					value = value.dereferenced(ctx);
 					continue;
 				}
 
@@ -268,10 +272,8 @@ namespace compiler::tsh::coercions {
 			//
 			// If we just passed one `ImplicitRefOf` mode to the `ValueTypeCoercion` it would rank
 			// both overloads as `RefOf` and the `mut fun` overload would be picked for both `a` and `b`.
-			if (mode == CoercionMode::ImplicitRefOf
-			    and value.getValueCategory().getPlaceAccess() != PlaceAccess::Mutable) {
+			if (mode == CoercionMode::ImplicitRefOf and not value.getValueCategory().isMutable())
 				return CoercionMode::ImplicitReadOnlyRefOf;
-			}
 			return mode;
 		}();
 

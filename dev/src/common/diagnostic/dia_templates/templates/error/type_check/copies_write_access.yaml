@@ -1,0 +1,37 @@
+metadata:
+  type: "error"
+  family: "type_check"
+  name: "copies_write_access"
+  code: "0"
+  active_from: "0.0.1"
+  active_until: "now"
+  template_type: "message"
+
+
+params:
+  copied_type:
+    description: "The type of the value that would be copied out of the read-only view."
+  code:
+    description: "The code snippet where the copy happens."
+  code_location:
+    description: "The location of the code snippet."
+
+
+header_message:
+  - "Cannot copy a value of type `"
+  - param: "copied_type"
+  - "` out of a read-only view, because it holds a `ref mut` which would let the copy modify what the view may only read."
+
+description:
+  - codeblock:
+      param: "code"
+    location:
+      param: "code_location"
+
+
+pointer_messages:
+  cause:
+    priority: 1
+    type: "error"
+    content:
+      - "copied here"

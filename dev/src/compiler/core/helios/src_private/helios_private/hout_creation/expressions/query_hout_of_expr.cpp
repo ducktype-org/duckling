@@ -23,10 +23,12 @@
 #include <helios/symbols/lang_primitives.hpp>
 #include <helios/tsh/queries.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <helios/tsh/read_only_view.hpp>
 #include <helios/tsh/value_category.hpp>
 #include <helios/tsh/value_type.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/errors/dia_interactive_elements.hpp>
+#include <helios_private/errors/errors.hpp>
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/hout_creation/desugaring/match.hpp>
@@ -617,6 +619,18 @@ namespace compiler::helios::code {
 					const tsh::ValueType<> copied_type
 					    = is_indirect ? inner_type.getPointeeValueType() : inner_type;
 
+					// The copy may not copy out a `ref mut` out of a read-only view.
+					const tsh::ExpressionType<> copied
+					    = is_indirect ? tsh::dereferencedExpressionType(ctx, inner->expression_type)
+					                  : inner->expression_type;
+					if (tsh::copiesWriteAccessFromRef(ctx, copied)) {
+						ctx.log<CopiesWriteAccessError>(
+							stmt->getStablePosition(),
+							makeBox<InteractiveType>(ctx, copied.getValueType())
+						);
+						return;
+					}
+
 					if (copied_type.isTriviallyCopyable(ctx)) {
 						if (is_indirect) {
 							// On a `ref` or a `box` the `copy` turns the value into a direct one.
@@ -672,6 +686,13 @@ namespace compiler::helios::code {
 					// copyof: T -> T
 					// copyof: ref T -> ref T
 					// copyof: box T -> box T
+					if (tsh::copiesWriteAccessFromRef(ctx, inner->expression_type)) {
+						ctx.log<CopiesWriteAccessError>(
+							stmt->getStablePosition(),
+							makeBox<InteractiveType>(ctx, inner->expression_type.getValueType())
+						);
+						return;
+					}
 					// `ValueType::isCopyable` answers this for the value as a whole: a `ref` is
 					// always copyable (the reference is copied), while a `box` follows its pointee.
 					if (not inner_type.isCopyable(ctx)) {
