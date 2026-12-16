@@ -138,7 +138,7 @@ namespace artifacts {
 		 * files in it (`-a .`), so the cache never assumes that what it finds there is its own.
 		 * Only what this list names is ever loaded as an artifact or removed when the cache is
 		 * cleared; everything else is left alone. The list cannot be replaced by a marker inside
-		 * each artifact, because most artifacts are files whose format is not ours to extend:
+		 * each artifact, because some artifacts are files whose format is not ours to extend:
 		 * executables, archives, object files, LLVM IR.
 		 *
 		 * An entry is never owned if it leads out of the directory (absolute, `..`), back to the
