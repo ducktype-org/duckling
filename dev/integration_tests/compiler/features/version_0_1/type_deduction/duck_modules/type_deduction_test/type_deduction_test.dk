@@ -1,7 +1,7 @@
 fun main() -> i64 = {
 	# Test type deduction for integers
 	var a = 42; # deduced as default int
-	var b = 42i64; # explicit i64 literal
+	var b = 42; # explicit i64 literal
 	var c = 42i32; # explicit i32 literal
 	var d = 100u64; # explicit u64 literal
 

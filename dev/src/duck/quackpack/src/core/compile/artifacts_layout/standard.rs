@@ -23,7 +23,6 @@
 use std::path::PathBuf;
 
 use super::{ArtifactsLayout, DependencyLayout, ProfileLayout};
-use crate::QuackResult;
 use crate::core::compile::profiles::Profile;
 use crate::core::compile::unit::graph::{GraphNodeId, UnitGraph};
 use crate::util::filesystem::FileLockManager;
@@ -74,11 +73,11 @@ impl ProfileLayout for StandardProfileLayout {
         &self,
         unit_id_in_graph: GraphNodeId,
         graph: &UnitGraph,
-    ) -> QuackResult<Box<dyn DependencyLayout>> {
+    ) -> Box<dyn DependencyLayout> {
         let unit = graph.unit_for(unit_id_in_graph);
-        Ok(Box::new(StandardDependencyLayout {
+        Box::new(StandardDependencyLayout {
             root: self.root.join(unit.pkg_unique_name()),
-        }))
+        })
     }
 }
 

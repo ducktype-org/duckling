@@ -3,9 +3,9 @@
 # use-after-move / use-of-possibly-moved error.
 
 class R {
-	v: i32 = 0;
+	v: i64 = 0;
 	R.destroy() = {
-		var t: i32 = v;
+		var t: i64 = v;
 	}
 }
 
@@ -74,9 +74,9 @@ fun bad3(c: i64) = {
 	borrow(&b);
 }
 
-fun borrow(x: ref R) -> i32 = x.v;
+fun borrow(x: ref R) -> i64 = x.v;
 
-fun eat(r: R) -> i32 = r.v;
+fun eat(r: R) -> i64 = r.v;
 
 # `reinit*` functions exercise reinitialization by assignment: a local is moved out and then
 # reassigned (a bare-local store, which carries a `Reinit` flag), so a later read is valid.

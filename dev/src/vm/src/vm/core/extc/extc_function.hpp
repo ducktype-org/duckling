@@ -127,7 +127,7 @@ namespace vm::extc {
 	template<class T>
 	requires(
 		(std::is_same_v<T, float> && !std::is_same_v<float, f32>)
-		|| (std::is_same_v<T, double> && !std::is_same_v<double, f64>)
+	    || (std::is_same_v<T, double> && !std::is_same_v<double, f64>)
 	)
 	struct VmType<T> final {
 		static constexpr const char* NAME = std::is_same_v<T, float> ? "f32" : "f64";
@@ -228,7 +228,7 @@ namespace vm::extc {
 			/// Whether every non-`Value` element has the size its `VmType` declares, which the
 			/// loader checks against the VM type.
 			static constexpr bool SIZES_MATCH
-				= ((IsValue<std::remove_cvref_t<TS>>::value
+			    = ((IsValue<std::remove_cvref_t<TS>>::value
 			        || VmType<std::remove_cvref_t<TS>>::SIZE == sizeof(std::remove_cvref_t<TS>))
 			       && ...);
 		};
@@ -412,7 +412,7 @@ namespace vm::extc {
 		using Results  = typename detail::VmResults<typename Traits::Result>::Types;
 		static_assert(
 			detail::TupleSignature<VmParams>::SIZES_MATCH
-				&& detail::TupleSignature<Results>::SIZES_MATCH,
+		        && detail::TupleSignature<Results>::SIZES_MATCH,
 			"A `vm::extc::VmType` declares a size different from its C++ type."
 		);
 		static_assert(

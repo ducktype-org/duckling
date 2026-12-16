@@ -98,7 +98,14 @@ The package does not contain `duck_ls`, `VM` or `duckc`. Users have to install t
 
 The extension is published under the `DuckType` publisher (the `publisher` field in `package.json`).
 
-1. Get access to the `DuckType` publisher at https://marketplace.visualstudio.com/manage (or create it there).
+### With the workflow
+
+1. Bump `version` in `package.json` and merge it to `main`. A version can be published only once.
+2. Run the `duckling_ls_publish` workflow on `main`
+
+### By hand
+
+1. Get access to the `DuckType` publisher at https://marketplace.visualstudio.com/manage.
 2. Create a Personal Access Token in Azure DevOps (https://dev.azure.com, User settings → Personal access tokens)
    with organization `All accessible organizations` and the `Marketplace → Manage` scope.
 3. Log in and publish. A version can be published only once, so bump `version` in `package.json` first, or let

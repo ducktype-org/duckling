@@ -1,5 +1,5 @@
 fun simple_auto_deref() -> () = {
-	var x = 10i64;
+	var x = 10;
 	let r: ref i64 = &x;
 	builtin_output_i64(x); # 10
 

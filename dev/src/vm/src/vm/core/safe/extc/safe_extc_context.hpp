@@ -58,7 +58,8 @@ namespace vm {
 
 		[[nodiscard]] std::expected<Box<IVMValue>, ExtCError> createResult(usize index) override;
 
-		[[nodiscard]] std::expected<Box<IVMValue>, ExtCError> createValue(base::StrID vm_type
+		[[nodiscard]] std::expected<Box<IVMValue>, ExtCError> createValue(
+			base::StrID vm_type
 		) override;
 
 		void freeValue(Box<IVMValue>&& value) override;

@@ -3,13 +3,13 @@ import core.builtins as builtins;
 
 class Person {
 	name: str;
-	age: i32;
+	age: i64;
 	height: f64
 }
 
 class Pair {
-	a: i32;
-	b: i32
+	a: i64;
+	b: i64
 }
 
 #{
@@ -34,17 +34,17 @@ fun main() -> i64 = {
 	print(" ");
 	print((1, 2).toHash().toString());
 	print(" ");
-	print(Custom(5).toHash().toString());
+	print(Custom(5i32).toHash().toString());
 	print("\n");
 
 	# Scalars
-	print((1).toHash() == (1i64).toHash());
+	print((1).toHash() == (1).toHash());
 	print(" ");
 	print((1).toHash() != (2).toHash());
 	print(" ");
 	print((5u8).toHash() == (5u64).toHash());
 	print(" ");
-	print((-5i8).toHash() == (-5i64).toHash());
+	print((-5i8).toHash() == (-5).toHash());
 	print(" ");
 	print(true.toHash() != false.toHash());
 	print(" ");
@@ -64,7 +64,7 @@ fun main() -> i64 = {
 	var p = Person("John Smith", 42, 1.69);
 	print((&p as ptr Person).toHash() == (&p as ptr Person).toHash());
 	print(" ");
-	var x = 5;
+	var x: i32 = 5i32;
 	let cp = (&x as ptr i32) as cptr i32;
 	print(cp.toHash() == cp.toHash());
 	print(" ");
@@ -94,9 +94,9 @@ fun main() -> i64 = {
 	# A class hashes similarly to a tuple of its fields.
 	print(Pair(1, 2).toHash() == (1, 2).toHash());
 	print(" ");
-	var h1 = Holder("a".toString(), copy l, Custom(1));
-	var h2 = Holder("a".toString(), copy l, Custom(2));
-	var h3 = Holder("b".toString(), copy l, Custom(1));
+	var h1 = Holder("a".toString(), copy l, Custom(1i32));
+	var h2 = Holder("a".toString(), copy l, Custom(2i32));
+	var h3 = Holder("b".toString(), copy l, Custom(1i32));
 	print(h1.toHash() == h2.toHash());
 	print(" ");
 	print(h1.toHash() != h3.toHash());
@@ -104,7 +104,7 @@ fun main() -> i64 = {
 
 	# Variants mix in the alternative, so equal payloads of different alternatives differ.
 	var v1: i32 | i64 = 1i32;
-	var v2: i32 | i64 = 1i64;
+	var v2: i32 | i64 = 1;
 	var v3: i32 | i64 = 1i32;
 	print(v1.toHash() != v2.toHash());
 	print(" ");

@@ -7,7 +7,7 @@ class Pair {
 }
 
 fun isOutOfRange(i: i64, len: i64) -> bool = {
-	let out = i < 0i64 or i >= len;
+	let out = i < 0 or i >= len;
 	return out;
 }
 

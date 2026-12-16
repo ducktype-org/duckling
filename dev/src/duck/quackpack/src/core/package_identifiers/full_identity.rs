@@ -73,14 +73,17 @@ impl FullIdentity {
         }
     }
 
+    /// Returns `true` if this package's origin is [`FullKind::Local`].
     pub fn is_local(self) -> bool {
         self.origin().is_local()
     }
 
+    /// Returns `true` if this package's origin is [`FullKind::Git`].
     pub fn is_git(self) -> bool {
         self.origin().is_git()
     }
 
+    /// Returns `true` if this package's origin is [`FullKind::Registry`].
     pub fn is_registry(self) -> bool {
         self.origin().is_registry()
     }
@@ -316,9 +319,7 @@ impl<'de> Deserialize<'de> for FullOrigin {
             ("git", None) => return Err(expected_commit_error("git")),
             (kind, _) => return Err(unexpected_kind_error(kind)),
         };
-        let url = url
-            .to_url()
-            .map_err(|err| de::Error::custom(err.display()))?;
+        let url = url.to_url().map_err(de::Error::custom)?;
         if kind.is_local() && !url.is_local_file() {
             let msg = format!(
                 "inferred kind=`local`, but url scheme is `{}`",

@@ -67,7 +67,7 @@ namespace pointer_hashing {
 		if (builtins.dvm_is_nullptr[T](pointer)) return hashU64(0u64);
 
 		let parts = builtins.dvm_ptr_parts[T](pointer);
-		return combine(hashU64(parts[0i64]), parts[1i64]);
+		return combine(hashU64(parts[0]), parts[1]);
 	}
 
 	@native_only_impl

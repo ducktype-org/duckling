@@ -37,6 +37,8 @@ add_library(HELIOS STATIC
 	src_private/helios_private/hout_creation/definition_generation/to_string_methods.cpp
 	src_private/helios_private/hout_creation/definition_generation/to_hash_methods.cpp
 	src_private/helios_private/hout_creation/desugaring/for.cpp
+	# @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+	src_private/helios_private/hout_creation/desugaring/for_mock.cpp
 	src_private/helios_private/hout_creation/desugaring/match.cpp
 	src_private/helios_private/hout_creation/hout_stmt_compilation.cpp
 	src_private/helios_private/errors/dia_interactive_elements.cpp
@@ -45,9 +47,11 @@ add_library(HELIOS STATIC
 	src_private/helios_private/tsh/source_type_name.cpp
 	src_private/helios_private/tsh/queries.cpp
 	src_private/helios_private/templates/templates.cpp
+	src_private/helios_private/templates/template_deduction.cpp
 	src/helios/utils/main_return_type.cpp
 
 	src/helios/errors/control_flow_leaves_initializer.cpp
+	src/helios/errors/default_argument_uses_parameter.cpp
 	src/helios/errors/extern_c_class_empty.cpp
 	src/helios/errors/field_not_c_compatible.cpp
 	src/helios/queries/queries.cpp
@@ -126,6 +130,10 @@ duck_add_test(compiler helios_lookup tests/helios_lookup_test.cpp
 	INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")
 
 duck_add_test(compiler helios_pst_layer tests/helios_pst_layer_test.cpp
+	USES Base PstParser HELIOS
+	INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")
+
+duck_add_test(compiler helios_templates tests/helios_templates_test.cpp
 	USES Base PstParser HELIOS
 	INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")
 

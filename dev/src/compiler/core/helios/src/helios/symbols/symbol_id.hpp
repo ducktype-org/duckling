@@ -20,8 +20,10 @@
 #include <helios/tsh/value_type.hpp>
 
 #include <base/collections/hashmap.hpp>
+#include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 
+#include <diagnostic/stable_position.hpp>
 #include <hashing/add_to_hash.hpp>
 #include <string_id/string_id.hpp>
 
@@ -205,6 +207,12 @@ namespace compiler::helios {
 	 * or empty optional if the symbol was not created from a PST element.
 	 */
 	base::Optional<pst::AccessLocked<pst::LangElement>> maybeSymbolPst(SymID id);
+
+	/**
+	 * @brief Position of the name in the declaration of a symbol (e.g. `foo` in `fun foo(...)`).
+	 * @return An empty optional when the symbol was not declared by a named statement in the code.
+	 */
+	base::Optional<dia::StablePosition> declaredNamePosition(query::Context&, SymID);
 
 	/**
 	 * @brief Pretty prints the symbol.

@@ -110,12 +110,12 @@ private:
 			vm::api::loadCode(
 				pid,
 				{ .functions   = {},
-		          .types       = {},
-		          .global_data = {},
-		          .external_c_functions
+				  .types       = {},
+				  .global_data = {},
+				  .external_c_functions
 		          = { VM_EXT_C_FUNC(jit_extc::add), VM_EXT_C_FUNC(jit_extc::panicAtZero) },
-		          .ffi_functions = {},
-		          .object_files  = {} }
+				  .ffi_functions = {},
+				  .object_files  = {} }
 			),
 			"Registering the C functions"
 		);
@@ -138,8 +138,9 @@ private:
 	/// patched into the executed bytecode and no JIT data (CFGs) built, yet correct output.
 	void testJitDisabled() {
 		vm::SafeVMProcess process(vm::PID::fromU64(0), false, false);
-		ASSERT_HAS_VALUE(process.doRequest(vm::api::request::LoadFiles{
-			{ fs::File(path("mega_test.dbc")) } }));
+		ASSERT_HAS_VALUE(
+			process.doRequest(vm::api::request::LoadFiles{ { fs::File(path("mega_test.dbc")) } })
+		);
 		for (const auto& func: process.getLoadedProgram()->getFunctions()) {
 			ASSERT_TRUE(func.jit_data.cfgs.empty());
 			for (const auto& instr: func.bc) {

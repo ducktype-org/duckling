@@ -88,14 +88,14 @@ namespace {
 		duck_ls::ServerSession session{ base::Ref<lsp::ServerEndpoint>(&endpoint) };
 		duck_ls::FilesCache    files;
 		duck_ls::Compiler      compiler{
-            base::Ref<duck_ls::ServerSession>(&session),
-            base::Ref<duck_ls::FilesCache>(&files),
-            compiler::driver::CompilerModeOfOperationAndOptions::LanguageServerMode{
-					 .debug_options     = {},
-					 .execution_options = {},
-					 .stdlib_options
-                = { .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
-            },
+			base::Ref<duck_ls::ServerSession>(&session),
+			base::Ref<duck_ls::FilesCache>(&files),
+			compiler::driver::CompilerModeOfOperationAndOptions::LanguageServerMode{
+				.debug_options     = {},
+				.execution_options = {},
+				.stdlib_options
+			    = { .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
+			},
 		};
 
 		compiler::driver::initializeGlobalLogger();
@@ -118,20 +118,28 @@ namespace {
 
 	clah::Clah getDuckLsClah() {
 		return clah::Clah("duck_ls", "The Duckling language server.")
-		    .add(clah::ParamBuilder::ofFlag()
-		             .addShortName('v')
-		             .addLongName("version")
-		             .addShortDesc("Print version and exit")
-		             .build())
-		    .add(clah::ParamBuilder::ofFlag()
-		             .addLongName("version-verbose")
-		             .addShortDesc("Print version together with build information and exit")
-		             .build())
-		    .add(clah::ParamBuilder::ofFlag()
-		             .addLongName("stdio")
-		             .addShortDesc("Serve on stdio. The only transport, accepted for the clients "
-		                           "that pass it explicitly.")
-		             .build())
+		    .add(
+				clah::ParamBuilder::ofFlag()
+					.addShortName('v')
+					.addLongName("version")
+					.addShortDesc("Print version and exit")
+					.build()
+			)
+		    .add(
+				clah::ParamBuilder::ofFlag()
+					.addLongName("version-verbose")
+					.addShortDesc("Print version together with build information and exit")
+					.build()
+			)
+		    .add(
+				clah::ParamBuilder::ofFlag()
+					.addLongName("stdio")
+					.addShortDesc(
+						"Serve on stdio. The only transport, accepted for the clients "
+						"that pass it explicitly."
+					)
+					.build()
+			)
 		    .setPreHandler([](const clah::ParsingResult& options) {
 				if (options.isFlag("version-verbose")) {
 					std::cout << version::renderVerbose("duck_ls") << '\n';

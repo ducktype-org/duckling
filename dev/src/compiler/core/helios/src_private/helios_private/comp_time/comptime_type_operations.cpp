@@ -182,13 +182,13 @@ namespace compiler::helios::comptime_ops {
 
 		i64 sizeOf(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
 			const auto& layout
-				= ctx_ptr->query<tsl::QueryValueTypeLayout>(*type_ptr)->valueOrThrow();
+			    = ctx_ptr->query<tsl::QueryValueTypeLayout>(*type_ptr)->valueOrThrow();
 			return base::safeIntConv<i64>(base::bits2bytesRoundUp(layout.getSize()).asInt());
 		}
 
 		i64 alignOf(query::Context* ctx_ptr, tsh::ValueType<>* type_ptr) {
 			const auto& layout
-				= ctx_ptr->query<tsl::QueryValueTypeLayout>(*type_ptr)->valueOrThrow();
+			    = ctx_ptr->query<tsl::QueryValueTypeLayout>(*type_ptr)->valueOrThrow();
 			return base::safeIntConv<i64>(layout.getAlignment().asInt());
 		}
 
@@ -251,7 +251,7 @@ namespace compiler::helios::comptime_ops {
 		init_global_context.name = base::StrID("comptime_set_ctx");
 		init_global_context.body = { mov_popq_popq, ret };
 		init_global_context.signature
-			= { .result_types = {}, .parameters = { base::StrID("opaque_ptr") } };
+		    = { .result_types = {}, .parameters = { base::StrID("opaque_ptr") } };
 
 		return {
 			.functions            = { init_global_context },

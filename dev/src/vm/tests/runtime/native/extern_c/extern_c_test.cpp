@@ -162,7 +162,7 @@ namespace hybrid {
 
 	i64 readThrough(vm::extc::Value<"ptr_i64"> pointer) {
 		const auto pointed
-			= pointer.value.readData<vm::interpreted_data_variant::Pointer>().value();
+		    = pointer.value.readData<vm::interpreted_data_variant::Pointer>().value();
 		return static_cast<i64>(pointed.referenced.value()
 		                            ->readData<vm::interpreted_data_variant::Primitive>()
 		                            .value()
@@ -189,7 +189,7 @@ namespace hybrid {
 							  "    load_pany_pptr out, res;\n"
 							  "    output_p64 out;\n"
 							  "    deinit;\n"
-							: "    output_p64 res;\n",
+			                : "    output_p64 res;\n",
 			"    deinit;\n"
 			"    deinit;\n"
 			"    mov_p64_imm ret0, 0;\n"
@@ -201,8 +201,8 @@ namespace hybrid {
 	}
 
 	constexpr std::string_view VARIANT_TYPES
-		= "type primitive: i8 1\n"
-		  "type variant: num_or_flag { i64, i8 }\n";
+	    = "type primitive: i8 1\n"
+	      "type variant: num_or_flag { i64, i8 }\n";
 
 	/// Passes a variant holding 42 to `copy_variant` and prints the `i64` of its result.
 	constexpr std::string_view VARIANT_PROGRAM = R"(
@@ -279,11 +279,11 @@ private:
 				vm::api::loadCode(
 					pid,
 					{ .functions            = {},
-			          .types                = {},
-			          .global_data          = {},
-			          .external_c_functions = { VM_EXT_C_FUNC(simple::add) },
-			          .ffi_functions        = {},
-			          .object_files         = {} }
+					  .types                = {},
+					  .global_data          = {},
+					  .external_c_functions = { VM_EXT_C_FUNC(simple::add) },
+					  .ffi_functions        = {},
+					  .object_files         = {} }
 				),
 				"Registering the C functions"
 			);
@@ -465,11 +465,11 @@ private:
 			vm::api::loadCode(
 				pid,
 				{ .functions            = {},
-		          .types                = {},
-		          .global_data          = {},
-		          .external_c_functions = std::move(functions),
-		          .ffi_functions        = {},
-		          .object_files         = {} }
+				  .types                = {},
+				  .global_data          = {},
+				  .external_c_functions = std::move(functions),
+				  .ffi_functions        = {},
+				  .object_files         = {} }
 			),
 			"Registering the C functions"
 		);
@@ -480,7 +480,7 @@ private:
 	/// `double` and `float` map to `f64` and `f32`.
 	void floatTypes() {
 		const auto types
-			= inlineDbc("float_types", "type primitive: f64 8\ntype primitive: f32 4\n");
+		    = inlineDbc("float_types", "type primitive: f64 8\ntype primitive: f32 4\n");
 		const auto program = inlineDbc(
 			"sum_floats",
 			"function main { i64, ptr_argv } -> { i64 } {\n"
@@ -510,9 +510,11 @@ private:
 		ASSERT_TRUE(
 			std::holds_alternative<Ref<vm::ExtCRawFunction>>(VM_EXT_C_FUNC(simple::add).function)
 		);
-		ASSERT_TRUE(std::holds_alternative<Ref<vm::ExtCValueFunction>>(
-			VM_EXT_C_FUNC(hybrid::addValue).function
-		));
+		ASSERT_TRUE(
+			std::holds_alternative<Ref<vm::ExtCValueFunction>>(
+				VM_EXT_C_FUNC(hybrid::addValue).function
+			)
+		);
 	}
 
 	void valueConvention() {
@@ -578,12 +580,12 @@ private:
 		std::vector<usize>                result_sizes    = {}
 	) {
 		return { .name      = vm::code::Identifier(base::StrID(std::string(name))),
-			     .function  = function,
-			     .user_data = nullptr,
-			     .signature
+		         .function  = function,
+		         .user_data = nullptr,
+		         .signature
 			     = { .result_types = std::move(results), .parameters = std::move(parameters) },
-			     .parameter_sizes = std::move(parameter_sizes),
-			     .result_sizes    = std::move(result_sizes) };
+		         .parameter_sizes = std::move(parameter_sizes),
+		         .result_sizes    = std::move(result_sizes) };
 	}
 
 	/// Loads `function` alone, after `types`, which must fail, and returns why.
@@ -595,11 +597,11 @@ private:
 		auto loaded = vm::api::loadCode(
 			pid,
 			{ .functions            = {},
-		      .types                = {},
-		      .global_data          = {},
-		      .external_c_functions = { std::move(function) },
-		      .ffi_functions        = {},
-		      .object_files         = {} }
+			  .types                = {},
+			  .global_data          = {},
+			  .external_c_functions = { std::move(function) },
+			  .ffi_functions        = {},
+			  .object_files         = {} }
 		);
 		assertSucceeded(vm::api::kill(pid), "Killing the process");
 		assertTrue(!loaded.has_value(), "Loading succeeded");

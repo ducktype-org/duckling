@@ -515,14 +515,14 @@ namespace vm {
 					// The pristine bytecode copy (used for compilation) lives on the function.
 					const auto&            original_bc = current_func_obj.orig_bc;
 					MRef<jit::JitLLVMFunc> compiled    = jit::compileLLVM(
-                        my_data.cfgs[cfg_offset], original_bc, current_func_obj.name
-                    );
+						my_data.cfgs[cfg_offset], original_bc, current_func_obj.name
+					);
 					if (compiled) {
 						llvm_compiled_code_ptr              = compiled;
 						const MicroInstruction* saved_instr = instr;
 						const Frame*            saved_frame = frame;
 						i64                     offset
-							= (*llvm_compiled_code_ptr)(&instr, &local_stack, &frame, &thread);
+						    = (*llvm_compiled_code_ptr)(&instr, &local_stack, &frame, &thread);
 						if (saved_frame == frame) instr = saved_instr + offset;
 					} else {
 						// Dev builds must never see a failed compilation; in prod we fall back
@@ -566,7 +566,7 @@ namespace vm {
 			std::vector<Box<SafeVMValue>> args;
 			args.reserve(arg_count);
 			auto slot_stack_count
-				= usize(frame->local_slot_stack_end - frame->local_slot_stack_base);
+			    = usize(frame->local_slot_stack_end - frame->local_slot_stack_base);
 			u64 first_arg_idx = slot_stack_count - arg_count;
 
 			// Verification guarantees each argument's type matches what the builtin expects.
@@ -608,7 +608,7 @@ namespace vm {
 	RETURN_TYPE OpFuns::OPCODE_NAME(rawCall_cfunc)(FUNCTION_ARGS) {
 		{
 			const auto& ext_func
-				= *READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
+			    = *READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
 			const usize arg_count = ext_func.parameters.size();
 			SafeExtCContext::callRaw(thread.safe_process, frame, ext_func);
 			// Raw arguments are trivially copyable, so there is nothing to destruct.
@@ -621,7 +621,7 @@ namespace vm {
 	RETURN_TYPE OpFuns::OPCODE_NAME(valueCall_cfunc)(FUNCTION_ARGS) {
 		{
 			const auto& ext_func
-				= *READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
+			    = *READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
 			const usize arg_count = ext_func.parameters.size();
 			SafeExtCContext::callValue(thread.safe_process, frame, ext_func);
 			for (usize i = 0; i < arg_count; i++) performDeinitDtor(frame, thread);
@@ -701,7 +701,7 @@ namespace vm {
 			const auto implementation_name = inh_metadata->vtable[method_name];
 
 			const usize function_id
-				= *thread.process_program->getFunctions().idOf(implementation_name);
+			    = *thread.process_program->getFunctions().idOf(implementation_name);
 
 			CORE_ASSERT(
 				SafeVMThread::isCallableFunctionID(function_id),
@@ -739,7 +739,7 @@ namespace vm {
 			// stack are its return values, which the caller took care of and keeps using.
 			CORE_ASSERT(
 				usize(callee_frame->local_slot_stack_end - callee_frame->local_slot_stack_base)
-					== callee_frame->current_function->result_types.size(),
+			        == callee_frame->current_function->result_types.size(),
 				"On return only the function's return values may be left on the slot stack"
 			);
 
@@ -929,8 +929,8 @@ namespace vm {
 		{
 			const auto type_size = instr[1].arg0;
 			auto       dst       = getBytePtrFromPlaceArg(
-                local_stack, thread.runtime_data.global_data_buffer_base, instr->arg0
-            );
+				local_stack, thread.runtime_data.global_data_buffer_base, instr->arg0
+			);
 			auto src = getBytePtrFromPlaceArg(
 				local_stack, thread.runtime_data.global_data_buffer_base, instr->arg1
 			);
@@ -976,7 +976,7 @@ namespace vm {
 		{
 			const auto    dst = READ_FROM_PLACE_ARG(Pointer, instr->arg0);
 			const Pointer new_dst
-				= thread.process_memory.updatePointerAssignment(dst, Pointer::null());
+			    = thread.process_memory.updatePointerAssignment(dst, Pointer::null());
 			WRITE_TO_PLACE_ARG(Pointer, instr->arg0, new_dst);
 		}
 		FUNCTION_CONT(1);
@@ -1229,7 +1229,7 @@ namespace vm {
 			auto       offset    = READ_FROM_DIRECT_ARG(u64, instr[1].arg0);
 
 			const Pointer new_dst
-				= thread.process_memory.updatePointerAssignment(dst, { src_block, offset });
+			    = thread.process_memory.updatePointerAssignment(dst, { src_block, offset });
 			WRITE_TO_PLACE_ARG(Pointer, instr->arg0, new_dst);
 		}
 		FUNCTION_CONT(2);
@@ -1329,7 +1329,7 @@ namespace vm {
 			u64        data_offset = index * elem_type->getSize().asInt();
 
 			const Pointer new_dst
-				= thread.process_memory.updatePointerAssignment(dst, { tbl_block, data_offset });
+			    = thread.process_memory.updatePointerAssignment(dst, { tbl_block, data_offset });
 			WRITE_TO_PLACE_ARG(Pointer, instr->arg0, new_dst);
 		}
 		FUNCTION_CONT(2);

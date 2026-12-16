@@ -20,7 +20,7 @@ fun printPointList(list: ref List[Point]) -> () = {
 	}
 }
 
-fun printMatrix(list: ref List[i32[3]]) -> () = {
+fun printMatrix(list: ref List[i64[3]]) -> () = {
 	var i = 0;
 	while (i < list.length()) {
 		var j = 0;
@@ -33,7 +33,7 @@ fun printMatrix(list: ref List[i32[3]]) -> () = {
 }
 
 fun integersTest() -> () = {
-	var integers: List[i32];
+	var integers: List[i64];
 	integers.push(111);
 	integers.push(222);
 	integers.push(333);
@@ -72,13 +72,13 @@ fun classesTest() -> () = {
 }
 
 fun staticArraysTest() -> () = {
-	var matrix: List[i32[3]];
+	var matrix: List[i64[3]];
 
-	var row1: i32[3];
+	var row1: i64[3];
 	row1[0] = 100;
 	row1[1] = 200;
 	row1[2] = 300;
-	var row2: i32[3];
+	var row2: i64[3];
 	row2[0] = 101;
 	row2[1] = 201;
 	row2[2] = 301;
@@ -92,12 +92,12 @@ fun staticArraysTest() -> () = {
 }
 
 fun dynamicArraysTest() -> () = {
-	var nested: List[List[i32]];
-	var inner1: List[i32];
+	var nested: List[List[i64]];
+	var inner1: List[i64];
 	inner1.push(1);
 	inner1.push(2);
 
-	var inner2: List[i32];
+	var inner2: List[i64];
 	inner2.push(3);
 
 	nested.push(copy inner1);

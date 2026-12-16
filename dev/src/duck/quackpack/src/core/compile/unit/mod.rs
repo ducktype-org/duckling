@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use self::graph::GraphNodeId;
 use super::duckc::multipackage_schema;
+use crate::StrId;
 use crate::core::compile::BuildContext;
 use crate::core::compile::unit::graph::UnitGraph;
 use crate::core::compile::unit_runner::CompilationTarget;
@@ -24,7 +25,6 @@ use crate::core::identity::Identity;
 use crate::core::valid_package_name::sanitize_duckc_package_id;
 use crate::core::{AnyPackage, FeatureName};
 use crate::util::hash::sha256_string;
-use crate::{QuackResult, StrId, qp_bail_internal};
 
 pub mod graph;
 pub mod graph_visitor;
@@ -199,10 +199,7 @@ impl PackageData {
     }
 
     /// Get a single [`multipackage_schema::Package`] for this package.
-    pub fn multipackage_schema_package(
-        &self,
-        graph: &UnitGraph,
-    ) -> QuackResult<multipackage_schema::Package> {
+    pub fn multipackage_schema_package(&self, graph: &UnitGraph) -> multipackage_schema::Package {
         let package = &self.package;
         let import_name = package.normalised_name();
         let version = package.version();
@@ -220,17 +217,15 @@ impl PackageData {
             })
             .collect();
         let Some(source_directory) = package.src() else {
-            qp_bail_internal!(
-                "asked for src directory of the global package or a script: {package:#?}"
-            )
+            panic!("asked for src directory of the global package or a script: {package:#?}")
         };
-        Ok(multipackage_schema::Package {
+        multipackage_schema::Package {
             id: self.unique_name().into(),
             import_name,
             version,
             features,
             path_to_the_src_directory: source_directory.to_path_buf(),
             dependencies,
-        })
+        }
     }
 }

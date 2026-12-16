@@ -15,7 +15,8 @@
 
 namespace {
 	[[noreturn]] void panic(const vm::low::LowExternCFunction& function, std::string_view reason) {
-		throw vm::exceptions::VMExtCFunctionPanic(base::strConcat("'", function.name, "': ", reason)
+		throw vm::exceptions::VMExtCFunctionPanic(
+			base::strConcat("'", function.name, "': ", reason)
 		);
 	}
 }
@@ -40,9 +41,9 @@ void vm::SafeExtCContext::callRaw(
 	const auto      raw_function = *std::get_if<Ref<ExtCRawFunction>>(&function.function);
 	SafeExtCContext ctx(process, function, true);
 	const auto      returned = invokeExtCFunction(
-        [&] { return (*raw_function)(ctx, call); },
-        [&](ExtCError error) { return ctx.fail(std::move(error)); }
-    );
+		[&] { return (*raw_function)(ctx, call); },
+		[&](ExtCError error) { return ctx.fail(std::move(error)); }
+	);
 	if (returned != ExtCRawReturn::Ok || ctx.raw_error.has_value()) [[unlikely]] {
 		if (!ctx.raw_error.has_value()) panic(function, "failed without an error");
 		panic(function, std::string_view(ctx.raw_error.value().message));
@@ -75,9 +76,9 @@ void vm::SafeExtCContext::callValue(
 
 	const auto value_function = *std::get_if<Ref<ExtCValueFunction>>(&function.function);
 	auto       returned       = invokeExtCFunction(
-        [&] { return (*value_function)(ctx, arg_refs); },
-        [](ExtCError error) -> ExtCValueReturn { return std::unexpected(std::move(error)); }
-    );
+		[&] { return (*value_function)(ctx, arg_refs); },
+		[](ExtCError error) -> ExtCValueReturn { return std::unexpected(std::move(error)); }
+	);
 	if (!returned.has_value()) panic(function, returned.error().message);
 
 	auto& results = returned.value();
@@ -130,20 +131,24 @@ void* vm::SafeExtCContext::userData() const { return function.user_data; }
 
 std::expected<Box<vm::IVMValue>, vm::ExtCError> vm::SafeExtCContext::createResult(usize index) {
 	if (raw)
-		return std::unexpected(ExtCError{
-			"a raw-convention function writes its results instead of creating them" });
+		return std::unexpected(
+			ExtCError{ "a raw-convention function writes its results instead of creating them" }
+		);
 	if (index >= function.result_types.size())
-		return std::unexpected(ExtCError{ base::strConcat(
-			"result ",
-			index,
-			" requested from a function with ",
-			function.result_types.size(),
-			" results"
-		) });
+		return std::unexpected(
+			ExtCError{ base::strConcat(
+				"result ",
+				index,
+				" requested from a function with ",
+				function.result_types.size(),
+				" results"
+			) }
+		);
 	return Box<IVMValue>(process.createOwnedVMValue(function.result_types[index]));
 }
 
-std::expected<Box<vm::IVMValue>, vm::ExtCError> vm::SafeExtCContext::createValue(base::StrID vm_type
+std::expected<Box<vm::IVMValue>, vm::ExtCError> vm::SafeExtCContext::createValue(
+	base::StrID vm_type
 ) {
 	auto type = process.getLoadedProgram()->getTypes().atMaybe(vm_type);
 	if (!type.has_value())

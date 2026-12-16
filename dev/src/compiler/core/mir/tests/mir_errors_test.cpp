@@ -83,12 +83,12 @@ private:
 
 	void testReturnFromBlockExpr() {
 		compiler::mir::test_utils::checkForErrorOnCompileModule(
-			R"(fun foo() -> i64 = { let a = { return 5i32; }; return 1i64; })",
+			R"(fun foo() -> i64 = { let a = { return 5i32; }; return 1; })",
 			{ "Returned value of type `i32` does not match the result type `i64`" },
 			1
 		);
 		compiler::mir::test_utils::checkForErrorOnCompileModule(
-			R"(fun foo() -> i64 = { let a = { return; }; return 1i64; })",
+			R"(fun foo() -> i64 = { let a = { return; }; return 1; })",
 			{ "Returned value of type `()` does not match the result type `i64`" },
 			1
 		);
@@ -96,7 +96,7 @@ private:
 
 	void testBlockExprInGlobal() {
 		compiler::mir::test_utils::checkForErrorOnCompileModule(
-			R"(let g: i64 = { if (true) return; 1i64 };)",
+			R"(let g: i64 = { if (true) return; 1 };)",
 			{ "`return` cannot jump out of a global initializer." },
 			1
 		);
@@ -197,8 +197,8 @@ private:
                    return c + y;
                })",
 			{ "is used before it is initialized",
-		      "is not initialized on some control-flow paths reaching this use.",
-		      "Variable declared here." },
+			  "is not initialized on some control-flow paths reaching this use.",
+			  "Variable declared here." },
 			2
 		);
 	}

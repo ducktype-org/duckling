@@ -3,12 +3,12 @@ fundecl getValue() -> i64;
 
 @dvm_only_impl
 fun getValue() = {
-	return 10i64;
+	return 10;
 }
 
 @native_only_impl
 fun getValue() = {
-	return 20i64;
+	return 20;
 }
 
 fun main() -> i64 = {

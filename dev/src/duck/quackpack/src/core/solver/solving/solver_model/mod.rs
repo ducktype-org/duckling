@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use russcip::prelude::var;
 use russcip::{Model, ProblemCreated, Solution, Solved, Status, Variable, WithSolutions};
+use thiserror::Error;
 use tracing::debug;
 
 use crate::core::solver::solver_freeze::SolverFreeze;
@@ -31,16 +32,9 @@ pub use constraints::Constraint;
 /// Error signifying that no solution was found by SCIP.
 /// Contains the resulting [`Status`].
 /// Introduced so that callers can check if error was caused by no solution or anything else.
-#[derive(Debug)]
+#[derive(Debug, Error)]
+#[error("no solution to the dependency problem found")]
 pub struct NoSolutionError();
-
-impl std::fmt::Display for NoSolutionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "no solution to the dependency problem found",)
-    }
-}
-
-impl std::error::Error for NoSolutionError {}
 
 type PresentFeature = Option<FeatureName>;
 
@@ -97,25 +91,21 @@ impl<'a> SolverModel<'a, ProblemCreated> {
     /// Returns the variable associated with the given pair (package, optional feature).
     /// If the feature is not supplied, returns the variable associated with the package,
     /// otherwise returns the variable associated with the pair (package, feature).
-    fn get_package_variable(
-        &self,
-        pkg: PackageId,
-        feature: PresentFeature,
-    ) -> QuackResult<Rc<Variable>> {
+    fn get_package_variable(&self, pkg: PackageId, feature: PresentFeature) -> Rc<Variable> {
         match feature {
             None => self
                 .package_vars
                 .get(&pkg)
                 .cloned()
-                .with_context_internal(|| {
-                    format!("package variable `{pkg:?}` was not added to the model before retrieval attempt; {self:#?}")
+                .unwrap_or_else(|| {
+                    panic!("package variable `{pkg:?}` was not added to the model before retrieval attempt; {self:#?}")
                 }),
             Some(feature) => {
-                let feature_to_var_map = self.package_to_feature_vars.get(&pkg).with_context_internal(|| {
-                    format!("package `{pkg:?}` and feature variable `{feature:?}` was not added to the model before retrieval attempt; {self:#?}")
-                })?;
-                feature_to_var_map.get(&feature).cloned().with_context_internal(|| {
-                    format!("package `{pkg:?}` and feature variable `{feature:?}` was not added to the model before retrieval attempt; {self:#?}")
+                let feature_to_var_map = self.package_to_feature_vars.get(&pkg).unwrap_or_else(|| {
+                    panic!("package `{pkg:?}` and feature variable `{feature:?}` was not added to the model before retrieval attempt; {self:#?}")
+                });
+                feature_to_var_map.get(&feature).cloned().unwrap_or_else(|| {
+                    panic!("package `{pkg:?}` and feature variable `{feature:?}` was not added to the model before retrieval attempt; {self:#?}")
                 })
             }
         }
@@ -163,13 +153,13 @@ impl<'a> SolverModel<'a, ProblemCreated> {
         let model = self.model.minimize().set_param("iis/silent", true).solve();
         let solution = get_solution(&model, self.root, self.constraints, generate_iis, ctx)?;
         debug!(?solution);
-        freeze_from_solution(
+        Ok(freeze_from_solution(
             self.package_vars,
             self.package_to_feature_vars,
             self.input,
             &solution,
             self.root,
-        )
+        ))
     }
 }
 

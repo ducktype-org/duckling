@@ -130,20 +130,20 @@ impl<'duck> GitlabApiClient<'duck> {
 
     /// Create a `GET` request for the specified `url`.
     async fn request(&self, url: &Url) -> QuackResult<Response> {
-        let request = Self::create_http_request(url, http::Method::GET, vec![])?;
+        let request = Self::create_http_request(url, http::Method::GET, vec![]);
         self.client.request(request).await
     }
 
     /// Helper for [`Self::request`].
-    fn create_http_request(url: &Url, method: http::Method, body: Vec<u8>) -> QuackResult<Request> {
+    fn create_http_request(url: &Url, method: http::Method, body: Vec<u8>) -> Request {
         debug!("building a `{method}` request to `{url}`");
         trace!(?body);
         http::Request::builder()
             .uri(url.as_str())
             .method(&method)
             .body(body)
-            .with_context_internal(|| {
-                format!("failed to build an HTTP request: url: `{url}`, method: `{method:#?}`")
+            .unwrap_or_else(|e| {
+                panic!("failed to build an HTTP request: url: `{url}`, method: `{method:#?}`; {e}")
             })
     }
 

@@ -99,8 +99,8 @@ namespace vm {
 		 * @brief Creates a zeroed value of the VM type named `vm_type`. Fails for an unknown type.
 		 * @note The value belongs to the function until it is returned or freed with `freeValue`.
 		 */
-		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createValue(base::StrID vm_type
-		) = 0;
+		[[nodiscard]] virtual std::expected<Box<IVMValue>, ExtCError> createValue(base::StrID vm_type)
+		    = 0;
 
 		/**
 		 * @brief Frees a value created with `createResult` or `createValue`.

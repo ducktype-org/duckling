@@ -12,9 +12,9 @@ fun stringifyStr(x: str) -> String = {
 }
 
 fun stringifyChar(x: char) -> String = {
-	var result = stringReserve(1i64);
+	var result = stringReserve(1);
 	result.pointer[0] = x;
-	result.len = 1i64;
+	result.len = 1;
 	return result;
 }
 
@@ -57,8 +57,8 @@ namespace pointer_stringification {
 		}
 
 		let parts = builtins.dvm_ptr_parts[T](pointer);
-		let block_id = parts[0i64];
-		let offset = parts[1i64];
+		let block_id = parts[0];
+		let offset = parts[1];
 
 		result.append('b');
 		result.append(stringifyU64(block_id));
@@ -163,21 +163,21 @@ fun stringifyManyPtr(pointer: manyptr T) -> String = {
 # characters. 21 bytes hold the 20-character extremes of `i64`/`u64` plus the NUL, and
 # `%g` never exceeds that for a double.
 fun stringifyI64(x: i64) -> String = {
-	let buffer_cap = 21i64;
+	let buffer_cap = 21;
 	var result = stringReserve(buffer_cap);
 	result.len = runtime.i64_to_string(x, result.pointer, buffer_cap);
 	return result;
 }
 
 fun stringifyU64(x: u64) -> String = {
-	let buffer_cap = 21i64;
+	let buffer_cap = 21;
 	var result = stringReserve(buffer_cap);
 	result.len = runtime.u64_to_string(x, result.pointer, buffer_cap);
 	return result;
 }
 
 fun stringifyF64(x: f64) -> String = {
-	let buffer_cap = 21i64;
+	let buffer_cap = 21;
 	var result = stringReserve(buffer_cap);
 	result.len = runtime.float_to_string(x, result.pointer, buffer_cap);
 	return result;

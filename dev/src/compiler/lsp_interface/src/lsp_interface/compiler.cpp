@@ -24,6 +24,7 @@
 #include <lsp_interface/compiler.hpp>
 #include <lsp_interface/diagnostics.hpp>
 #include <lsp_interface/hover.hpp>
+#include <lsp_interface/inlay_hints.hpp>
 #include <lsp_interface/positions.hpp>
 #include <mir/mir_lowering/mir_unit.hpp>
 
@@ -42,6 +43,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -85,7 +87,8 @@ namespace duck_ls {
 			return getRootModule(source_files.back()->getModule().illegalAccess().getID());
 		}
 
-		dia::CodeLocation updatePositionWithHashCodeLocation(dia::HashCodeLocation hash_code_location
+		dia::CodeLocation updatePositionWithHashCodeLocation(
+			dia::HashCodeLocation hash_code_location
 		) {
 			dia::StablePosition stable_position(
 				pst::LangElement::getActiveSourcePosition,
@@ -95,7 +98,7 @@ namespace duck_ls {
 			);
 			auto updated_source_pos = stable_position.getActiveSourcePositionIllegalAccess();
 			auto updated_code_location
-				= dia::CodeLocationArgument::FileLocation::fromSourcePosition(updated_source_pos);
+			    = dia::CodeLocationArgument::FileLocation::fromSourcePosition(updated_source_pos);
 			return updated_code_location.toCodeLocation();
 		}
 
@@ -103,7 +106,7 @@ namespace duck_ls {
 			base::CRef<ModuleTree> module, std::vector<CRef<dia::dia_args::Diagnostic>>& out
 		) {
 			auto main_file
-				= GetFileID_Functor::getFileRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
+			    = GetFileID_Functor::getFileRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
 					module->getMainSourceFile().illegalAccess().getID()
 				);
 			main_file->getPST()->getLogger()->collectDiagnostics(out);
@@ -117,7 +120,7 @@ namespace duck_ls {
 
 		bool isModuleTreeParsedSuccessfully(base::CRef<ModuleTree> module) {
 			auto main_file
-				= GetFileID_Functor::getFileRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
+			    = GetFileID_Functor::getFileRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
 					module->getMainSourceFile().illegalAccess().getID()
 				);
 
@@ -167,7 +170,7 @@ namespace duck_ls {
 
 		if_opt_some(compiler::driver::resolveStdPath(options.stdlib_options), std_path) {
 			raw_package_infos
-				= compiler::driver::getStandardLibraryPackages(std_path, report).copyValueOr({});
+			    = compiler::driver::getStandardLibraryPackages(std_path, report).copyValueOr({});
 		}
 
 		return compiler::driver::initializeTheCompiler(options).status();
@@ -203,7 +206,7 @@ namespace duck_ls {
 		                     ->getModuleID();
 
 		auto package_info
-			= packages::createPackageInfo(raw_package_info, raw_package_infos, report, module_id);
+		    = packages::createPackageInfo(raw_package_info, raw_package_infos, report, module_id);
 		CORE_ASSERT(package_info.has_value(), "should always be valid");
 		global_state::setters::addPackage(*package_info);
 		tracked_packages.push_back(module_id);
@@ -220,7 +223,7 @@ namespace duck_ls {
 		// Tear the package down and walk it again: rebuilding is affordable for watcher events,
 		// and incremental structural edits are where the subtle bugs live.
 		auto root_module_file
-			= package_root.value().join(package_root.value().name() + std::string(LANG_MODULE_FILE));
+		    = package_root.value().join(package_root.value().name() + std::string(LANG_MODULE_FILE));
 		auto root_file = files->isOpened(root_module_file)
 		                   ? fs::File(files->cachePath(root_module_file))
 		                   : fs::File(root_module_file);
@@ -254,7 +257,7 @@ namespace duck_ls {
 
 			if (stdActive()) {
 				auto result
-					= compiler::driver::addDependenciesOnStandardLibraryForPackage(*rpi, report);
+				    = compiler::driver::addDependenciesOnStandardLibraryForPackage(*rpi, report);
 				CORE_ASSERT(result.isOk(), "Should always be valid.");
 			}
 		}
@@ -299,7 +302,7 @@ namespace duck_ls {
 
 		if (!source.isRegularFile()) {
 			std::cerr << "duck_ls: a document with no file behind it is not supported yet: "
-					  << uri.toString() << "\n";
+			          << uri.toString() << "\n";
 			return;
 		}
 
@@ -328,7 +331,7 @@ namespace duck_ls {
 		auto cache_path = files->cachePathFor(uri);
 		if (cache_path.empty() || !cache_path.value().exists()) {
 			std::cerr << "duck_ls: change for a document with no buffer: " << uri.toString()
-					  << "\n";
+			          << "\n";
 			return base::BAD;
 		}
 
@@ -384,7 +387,7 @@ namespace duck_ls {
 			if (cache_path.empty()) return;
 
 			queried_file_opt
-				= files->isOpened(uri) ? cache_path.value() : files->sourcePath(cache_path.value());
+			    = files->isOpened(uri) ? cache_path.value() : files->sourcePath(cache_path.value());
 
 			if_opt_some(findLoadedPackageOf(queried_file_opt.value()), root_module)
 				modules.push_back(root_module);
@@ -400,9 +403,9 @@ namespace duck_ls {
 
 		for (auto root_module: modules) {
 			auto main_source_file
-				= getFileRef(root_module->getMainSourceFile().illegalAccess().getID());
+			    = getFileRef(root_module->getMainSourceFile().illegalAccess().getID());
 			if_opt_none(main_path_opt) main_path_opt
-				= main_source_file->getFileIllegalAccess().getFilePath();
+			    = main_source_file->getFileIllegalAccess().getFilePath();
 
 			collectErrorsFromModuleTree(root_module, collected);
 
@@ -410,7 +413,7 @@ namespace duck_ls {
 			if (isModuleTreeParsedSuccessfully(root_module))
 				query::utils::withContextDo([&](query::Context& ctx) -> void {
 					auto hout
-						= ctx.query<helios::QueryModuleHOUTRecursively>(root_module->getModuleID());
+					    = ctx.query<helios::QueryModuleHOUTRecursively>(root_module->getModuleID());
 
 					// MIR lowering can produce errors, so it has to run as well.
 					if (hout.hasValue())
@@ -445,15 +448,21 @@ namespace duck_ls {
 		last_published_diagnostics = std::move(published);
 	}
 
-	lsp::TextDocumentHoverResult Compiler::hover(const lsp::Uri& uri, const lsp::Position& position) {
-		if (!files->isOpened(uri)) return nullptr;
+	base::Optional<base::Ref<SourceFile>> Compiler::openedSourceFile(const lsp::Uri& uri) {
+		if (!files->isOpened(uri)) return {};
 
 		auto cache_path = files->cachePathFor(uri);
-		if (cache_path.empty()) return nullptr;
+		if (cache_path.empty()) return {};
 
 		auto source_files = SourceFile::getSourceFilesFromPath(cache_path.value());
-		if (source_files.empty()) return nullptr;
-		auto source_file = source_files.back();
+		if (source_files.empty()) return {};
+		return source_files.back();
+	}
+
+	lsp::TextDocumentHoverResult Compiler::hover(const lsp::Uri& uri, const lsp::Position& position) {
+		auto source_file_opt = openedSourceFile(uri);
+		if (source_file_opt.empty()) return nullptr;
+		auto source_file = source_file_opt.value();
 
 		const auto content = source_file->getFileIllegalAccess().getContent();
 		auto       offset  = toCodePointOffset(content.view().stringView(), position);
@@ -472,6 +481,37 @@ namespace duck_ls {
 			result.range = toLspRange(hover.value().position.value());
 
 		return result;
+	}
+
+	lsp::TextDocumentInlayHintResult Compiler::inlayHints(
+		const lsp::Uri& uri, const lsp::Range& range
+	) {
+		auto source_file_opt = openedSourceFile(uri);
+		if (source_file_opt.empty()) return nullptr;
+		auto source_file = source_file_opt.value();
+
+		const auto content = source_file->getFileIllegalAccess().getContent();
+		const auto text    = content.view().stringView();
+
+		auto first = toCodePointOffset(text, range.start);
+		if (first.empty()) return nullptr;
+		// An end past the last line means the range runs to the end of the file.
+		auto last
+		    = toCodePointOffset(text, range.end).copyValueOr(std::numeric_limits<usize>::max());
+
+		std::vector<lsp::InlayHint> hints;
+		for (auto& hint: inlayHintsIn(source_file, first.value(), last)) {
+			const auto anchor_range = toLspRange(hint.anchor);
+			const bool type         = hint.kind == Hint::Kind::Type;
+			hints.push_back(
+				lsp::InlayHint{
+					.position = type ? anchor_range.end : anchor_range.start,
+					.label    = std::move(hint.label),
+					.kind     = type ? lsp::InlayHintKind::Type : lsp::InlayHintKind::Parameter,
+				}
+			);
+		}
+		return hints;
 	}
 
 	bool Compiler::stdActive() const { return options.stdlib_options.stdActive(); }

@@ -37,10 +37,7 @@ use crate::error::{ErrorsLogger, MessageError};
 use crate::util::interning::InternedUrl;
 use crate::util::to_path_buf::ToPathBuf;
 use crate::util::to_url::ToUrl;
-use crate::{
-    DuckContext, QuackError, QuackResult, QuackResultContext, StrId, qp_bail, qp_bail_internal,
-    qp_err,
-};
+use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, StrId, qp_bail, qp_err};
 
 type FetchFuture<'a> = Pin<Box<dyn Future<Output = QuackResult<FetchResponse>> + 'a>>;
 
@@ -82,7 +79,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
 
         self.explore_deps(root_fetch_result, &mut state, mode, errors)
             .await?;
-        state.try_into()
+        Ok(state.into())
     }
 
     async fn explore_deps(
@@ -159,9 +156,9 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
         if cfg!(debug_assertions) {
             assert_root_features_are_expanded(&root_manifest, &root_features);
         }
-        let root_url = root_path.to_url().with_context_internal(|| {
-            format!("failed to generate url from a path `{root_path:?}`")
-        })?;
+        let root_url = root_path
+            .to_url()
+            .with_context(|| format!("failed to generate url from a path `{root_path:?}`"))?;
         let root_source = Source::for_local_with_url(root_url);
         if does_package_depend_on_itself(&[root_source], &root_manifest) {
             return Err(self_dependent_root_package_error());
@@ -186,7 +183,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
                     PackageId::new(
                         FullIdentity::new(
                             root_name,
-                            FullOrigin::for_local(&root_path).with_context_internal(|| {
+                            FullOrigin::for_local(&root_path).with_context(|| {
                                 format!("failed to translate root path into url `{root_path:?}`")
                             })?,
                         ),
@@ -249,9 +246,7 @@ impl<'duck, 'a, Access: GitAccess> Gatherer<'duck, 'a, Access> {
     ) -> QuackResult<FetchResponse> {
         trace!("fetching a pinned package from the registry");
         if !matches!(request.id.source.kind(), SourceKind::Registry) {
-            qp_bail_internal!(
-                "tried to make pinned registry fetch for a non-registry source: {request:#?}"
-            );
+            panic!("tried to make pinned registry fetch for a non-registry source: {request:#?}");
         };
         let pkg_to_fetch = PackageWithUrl {
             name: request.id.name,
@@ -637,6 +632,7 @@ impl Manifest {
 }
 
 #[track_caller]
+/// Assert that root features are expanded.
 fn assert_root_features_are_expanded(
     root_manifest: &Manifest,
     root_features: &HashSet<FeatureName>,
@@ -650,6 +646,7 @@ fn assert_root_features_are_expanded(
     );
 }
 
+/// Display a warning about git fast path failure.
 fn display_git_fast_path_failure_warning(
     error: &QuackError,
     request: &NotPinnedRequest,
@@ -683,10 +680,12 @@ fn does_package_depend_on_itself(sources: &[Source], manifest: &Manifest) -> boo
         .any(|dep| sources.contains(&dep.source()))
 }
 
+/// Make an error about self dependent package.
 fn self_dependent_root_package_error() -> QuackError {
     qp_err!("root package depends on itself")
 }
 
+/// Make an error about self dependent dependency.
 fn self_dependent_dependency_error(id: RequestIdentifier) -> QuackError {
     qp_err!("dependency `{} {}` depends on itself", id.name, id.source)
 }
