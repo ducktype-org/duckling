@@ -64,7 +64,8 @@ public:
 		TESTER_ADD_TEST(toolWritesThroughBeginWrite);
 		TESTER_ADD_TEST(upToDateListIsNotRewritten);
 		TESTER_ADD_TEST(entryOfAnotherKindIsLeftAlone);
-		TESTER_ADD_TEST(subCollectionFolderIsMadeOnWrite);
+		TESTER_ADD_TEST(entriesAreRecordedWhenMade);
+		TESTER_ADD_TEST(entriesThroughSymlinksCannotBeMade);
 	}
 
 private:
@@ -98,10 +99,10 @@ private:
 			artifacts::setData(blob1, simple_struct);
 
 			// Create a file artifact
-			auto file0 = collection.fileArtifactAtOrNew(f0);
+			auto file0 = base::valueOrPanic(collection.fileArtifactAtOrNew(f0));
 			writeArtifact(file0, "Hello!\n");
 
-			auto sub_collection = collection.subCollectionAtOrNew(s0);
+			auto sub_collection = base::valueOrPanic(collection.subCollectionAtOrNew(s0));
 			auto sub_blob0      = sub_collection->blobArtifactAtOrNew(b0);
 			artifacts::setData(sub_blob0, VALUE + 1);
 
@@ -171,6 +172,12 @@ private:
 	}
 
 	// Writes a file artifact the way the compiler does.
+	static void writeArtifact(
+		const std::expected<artifacts::FileArtifact, std::string>& artifact, std::string_view content
+	) {
+		writeArtifact(base::valueOrPanic(artifact, "making an artifact"), content);
+	}
+
 	static void writeArtifact(const artifacts::FileArtifact& artifact, std::string_view content) {
 		base::valueOrPanic(artifact.write(std::as_bytes(std::span(content))), "writing an artifact");
 	}
@@ -200,7 +207,7 @@ private:
 		auto                          blob = collection.blobArtifactAtOrNew(base::StrID("b0"));
 		artifacts::setData(blob, VALUE);
 		writeArtifact(collection.fileArtifactAtOrNew(base::StrID("f0")), "f0");
-		auto sub      = collection.subCollectionAtOrNew(base::StrID("s0"));
+		auto sub      = base::valueOrPanic(collection.subCollectionAtOrNew(base::StrID("s0")));
 		auto sub_blob = sub->blobArtifactAtOrNew(base::StrID("b0"));
 		artifacts::setData(sub_blob, VALUE + 1);
 		writeArtifact(sub->fileArtifactAtOrNew(base::StrID("f1")), "f1");
@@ -373,7 +380,7 @@ private:
 			artifacts::ArtifactCollection collection(root);
 			writeArtifact(collection.fileArtifactAtOrNew(base::StrID("f0")), "f0");
 			writeArtifact(
-				collection.subCollectionAtOrNew(base::StrID("s0"))
+				base::valueOrPanic(collection.subCollectionAtOrNew(base::StrID("s0")))
 					->fileArtifactAtOrNew(base::StrID("f1")),
 				"f1"
 			);
@@ -418,7 +425,7 @@ private:
 		);
 
 		artifacts::ArtifactCollection collection(root);
-		auto                          sub = collection.subCollectionAtOrNew(base::StrID("s0"));
+		auto sub = base::valueOrPanic(collection.subCollectionAtOrNew(base::StrID("s0")));
 		ASSERT_TRUE(sub->blobArtifactAtMaybe(base::StrID("b0")).empty());
 	}
 
@@ -434,7 +441,8 @@ private:
 		const auto app = outer / "elsewhere_app";
 		{
 			artifacts::ArtifactCollection collection(root);
-			const auto artifact = collection.fileArtifactAtOrNew(base::StrID(app.string()));
+			const auto                    artifact
+			    = base::valueOrPanic(collection.fileArtifactAtOrNew(base::StrID(app.string())));
 			ASSERT_TRUE(artifact.path.getPath() == app);
 			writeArtifact(artifact, "user binary");
 			ASSERT_TRUE(collection.removeTemporaryFilesOlderThan(timer::Duration::fromDays(1)) == 0);
@@ -481,7 +489,7 @@ private:
 		          .getPath();
 		{
 			artifacts::ArtifactCollection collection(root);
-			collection.fileArtifactAtOrNew(base::StrID("./f0"));
+			std::ignore = base::valueOrPanic(collection.fileArtifactAtOrNew(base::StrID("./f0")));
 			collection.flush();
 		}
 		std::filesystem::remove(root / artifacts::ArtifactCollection::BUILD_ID_FILE);
@@ -619,9 +627,9 @@ private:
 		writeFile(root / "s0" / "f2", "f2");
 		{
 			artifacts::ArtifactCollection collection(root);
-			collection.subCollectionAtMaybe(base::StrID("s0"))
-				.value()
-				->fileArtifactAtOrNew(base::StrID("f2"));
+			std::ignore = base::valueOrPanic(collection.subCollectionAtMaybe(base::StrID("s0"))
+			                                     .value()
+			                                     ->fileArtifactAtOrNew(base::StrID("f2")));
 			collection.flush();
 		}
 		for (const auto& file: { root / "f0", root / "s0" / "f1", root / "s0" / "f2" })
@@ -631,7 +639,7 @@ private:
 		auto sub = collection.subCollectionAtMaybe(base::StrID("s0")).value();
 		ASSERT_HAS_VALUE(collection.fileArtifactAtMaybe(base::StrID("f0")));
 		std::ignore = sub->fileArtifactAtMaybe(base::StrID("f1")).value();
-		std::ignore = sub->fileArtifactAtOrNew(base::StrID("f2"));
+		std::ignore = base::valueOrPanic(sub->fileArtifactAtOrNew(base::StrID("f2")));
 		ASSERT_TRUE(collection.removeFileArtifactsUnusedFor(timer::Duration::fromDays(7)) == 0);
 		ASSERT_TRUE(readFile(root / "f0") == "f0");
 		ASSERT_TRUE(readFile(root / "s0" / "f1") == "f1");
@@ -650,12 +658,12 @@ private:
 		buildCache(root);
 
 		artifacts::ArtifactCollection collection(root);
-		const auto                    fresh = collection.fileArtifactAtOrNew(base::StrID("fresh"));
+		const auto fresh = base::valueOrPanic(collection.fileArtifactAtOrNew(base::StrID("fresh")));
 		ASSERT_TRUE(fresh.path.targetKind() == fs::EntryKind::Missing);
 		ASSERT_TRUE(fresh.path.isAbsolute());
 
 		std::filesystem::remove(root / "f0");
-		const auto removed = collection.fileArtifactAtOrNew(base::StrID("f0"));
+		const auto removed = base::valueOrPanic(collection.fileArtifactAtOrNew(base::StrID("f0")));
 		ASSERT_TRUE(removed.path.getPath().filename() == "f0");
 		ASSERT_TRUE(collection.fileArtifactAtMaybe(base::StrID("fresh")).empty());
 	}
@@ -884,11 +892,11 @@ private:
 		          .getFilePath()
 		          .getPath();
 		artifacts::ArtifactCollection collection(root);
-		const auto                    app = collection.fileArtifactAtOrNew(base::StrID("app"));
+		const auto app = base::valueOrPanic(collection.fileArtifactAtOrNew(base::StrID("app")));
 		writeArtifact(app, "previous");
 
 		{
-			auto       output    = base::valueOrPanic(app.beginWrite());
+			auto       output    = app.beginWrite();
 			const auto temp_name = output.tempPath().fileName();
 			ASSERT_TRUE(temp_name.starts_with("app.") && temp_name.ends_with(".tmp"));
 			const auto random = std::string_view(temp_name).substr(4, temp_name.size() - 8);
@@ -903,7 +911,7 @@ private:
 		ASSERT_TRUE(readFile(root / "app") == "previous");
 
 		{
-			auto output = base::valueOrPanic(app.beginWrite());
+			auto output = app.beginWrite();
 			writeFile(output.tempPath().getPath(), "linked");
 			base::valueOrPanic(std::move(output).commit(), "committing the output");
 		}
@@ -966,34 +974,53 @@ private:
 		ASSERT_TRUE(readFile(root / "s0") == "keep me");
 	}
 
-	// A sub-collection is made in memory; its folder - and those of the collections above it -
-	// appears with the first file written to it, recorded in the parent's list.
-	void subCollectionFolderIsMadeOnWrite() {
+	// A collection has its folder, recorded in the parent's list, as soon as it is made; a file
+	// artifact is recorded in the list as soon as it is made, before anything is written.
+	void entriesAreRecordedWhenMade() {
 		std::filesystem::path root
 		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
 		          .getFilePath()
 		          .getPath();
+		const auto list_of = [](const std::filesystem::path& dir) {
+			return readFile(dir / artifacts::ArtifactCollection::OWNED_LIST_FILE);
+		};
 		artifacts::ArtifactCollection collection(root);
-		auto                          outer = collection.subCollectionAtOrNew(base::StrID("outer"));
-		auto                          inner = outer->subCollectionAtOrNew(base::StrID("inner"));
-		ASSERT_TRUE(!std::filesystem::exists(root / "outer"));
+		auto outer = base::valueOrPanic(collection.subCollectionAtOrNew(base::StrID("outer")));
+		auto inner = base::valueOrPanic(outer->subCollectionAtOrNew(base::StrID("inner")));
+		ASSERT_TRUE(std::filesystem::is_directory(root / "outer" / "inner"));
+		ASSERT_TRUE(list_of(root).find("c outer\n") != std::string::npos);
+		ASSERT_TRUE(list_of(root / "outer").find("c inner\n") != std::string::npos);
 
-		writeArtifact(inner->fileArtifactAtOrNew(base::StrID("f")), "content");
-		ASSERT_TRUE(readFile(root / "outer" / "inner" / "f") == "content");
-		ASSERT_TRUE(
-			readFile(root / artifacts::ArtifactCollection::OWNED_LIST_FILE).find("c outer\n")
-		    != std::string::npos
-		);
-		ASSERT_TRUE(
-			readFile(root / "outer" / artifacts::ArtifactCollection::OWNED_LIST_FILE)
-				.find("c inner\n")
-		    != std::string::npos
-		);
+		const auto app = base::valueOrPanic(inner->fileArtifactAtOrNew(base::StrID("bin/app")));
+		ASSERT_TRUE(std::filesystem::is_directory(root / "outer" / "inner" / "bin"));
+		ASSERT_TRUE(!std::filesystem::exists(app.path.getPath()));
+		ASSERT_TRUE(list_of(root / "outer" / "inner").find("f bin/app\n") != std::string::npos);
+	}
 
-		// A sub-collection nothing was written to leaves nothing on disk, also after a flush.
-		std::ignore = collection.subCollectionAtOrNew(base::StrID("unused"));
-		collection.flush();
-		ASSERT_TRUE(!std::filesystem::exists(root / "unused"));
+	// Below the artifacts folder the cache never goes through a symbolic link: an entry that
+	// would be reached through one cannot be made, so nothing is written where the link points.
+	void entriesThroughSymlinksCannotBeMade() {
+		std::filesystem::path outer
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		          .getFilePath()
+		          .getPath();
+		const auto root = outer / "cache";
+		std::filesystem::create_directories(root);
+		std::filesystem::create_directories(outer / "elsewhere");
+		std::filesystem::create_directory_symlink(outer / "elsewhere", root / "bin");
+
+		artifacts::ArtifactCollection collection(root);
+		auto                          file = collection.fileArtifactAtOrNew(base::StrID("bin/app"));
+		ASSERT_NO_VALUE(file);
+		ASSERT_TRUE(file.error().find("symbolic link") != std::string::npos);
+		auto sub = collection.subCollectionAtOrNew(base::StrID("bin"));
+		ASSERT_NO_VALUE(sub);
+		ASSERT_TRUE(std::filesystem::is_empty(outer / "elsewhere"));
+
+		// The artifacts folder itself may well be reached through a link: that is the user's.
+		std::filesystem::create_directory_symlink(root, outer / "linked_cache");
+		artifacts::ArtifactCollection through_link(outer / "linked_cache");
+		ASSERT_HAS_VALUE(through_link.fileArtifactAtOrNew(base::StrID("f0")));
 	}
 };
 

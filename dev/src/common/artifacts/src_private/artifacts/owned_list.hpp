@@ -10,6 +10,7 @@
 
 #include <filesystem/file_path.hpp>
 
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -100,7 +101,9 @@ namespace artifacts::detail {
 	 * Appending, not rewriting: each entry is one short write, so entries that concurrent
 	 * processes append to the same list do not overwrite each other.
 	 *
-	 * @return False if the entry could not be written; that is reported to the user.
+	 * @return Nothing on success, or a message describing why the entry could not be written.
 	 */
-	bool appendOwnedEntry(const fs::FilePath& dir, const OwnedEntry& entry);
+	[[nodiscard]] std::expected<void, std::string> appendOwnedEntry(
+		const fs::FilePath& dir, const OwnedEntry& entry
+	);
 }

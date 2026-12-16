@@ -968,11 +968,19 @@ namespace {
 							});
 							}
 							if (not options.isFlag("no-link")) {
-								libraries_to_link.push_back(
-									global_state::getRootCollection()
-										->fileArtifactAtOrNew(library_name)
-										.path
-								);
+								const auto library
+					                = global_state::getRootCollection()->fileArtifactAtOrNew(
+										library_name
+									);
+								if (!library.has_value()) {
+									std::cerr << logger::fileFailureMessage(
+										logger::FileFailure::Error,
+										"prepare the library",
+										library.error()
+									) << "\n";
+									return 1;
+								}
+								libraries_to_link.push_back(library->path);
 							}
 						}
 

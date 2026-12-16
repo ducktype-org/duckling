@@ -263,7 +263,7 @@ private:
 		auto temp_path = temp_dir.getFilePath().getPath();
 
 		auto collection = makeBox<artifacts::ArtifactCollection>(temp_path);
-		auto output     = collection->fileArtifactAtOrNew(base::StrID("out.a"));
+		auto output     = base::valueOrPanic(collection->fileArtifactAtOrNew(base::StrID("out.a")));
 
 		archiver::ArchivingOptions bad_archiver_opts{ .archiver_path = std::string("/no/such/ar") };
 		auto command_result = archiver::createArchive(output, {}, bad_archiver_opts);

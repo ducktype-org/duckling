@@ -38,10 +38,11 @@ namespace compiler::driver {
 	}
 
 	DebugDump::~DebugDump() {
-		const auto artifact = getDebugArtifactCollection()->fileArtifactAtOrNew(artifact_name);
-		logger::reportIfFailed(
-			logger::FileFailure::Warning, "write a debug dump", artifact.write(view())
-		);
+		const auto written
+		    = getDebugArtifact(artifact_name).and_then([&](const artifacts::FileArtifact& artifact) {
+				  return artifact.write(view());
+			  });
+		logger::reportIfFailed(logger::FileFailure::Warning, "write a debug dump", written);
 	}
 
 	query::QResult<LIRUnitWithBackendName> compileHOUTUnitToLIRModuleData(

@@ -12,6 +12,7 @@
 #include <base/types/ints.hpp>
 
 #include <artifacts/artifacts.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/external/api.hpp>
 #include <string_id/string_id.hpp>
@@ -57,7 +58,17 @@ namespace compiler::driver {
 		}
 
 		void saveQueryStateData(Ref<artifacts::ArtifactCollection> root) {
-			Ref query_collection = root->subCollectionAtOrNew(base::StrID("query"));
+			const auto query_collection_or_error = root->subCollectionAtOrNew(base::StrID("query"));
+			if (!query_collection_or_error.has_value()) {
+				logger::reportFileFailure(
+					logger::FileFailure::Warning,
+					"save the query graph",
+					query_collection_or_error.error(),
+					"The next build will not be able to reuse it."
+				);
+				return;
+			}
+			Ref query_collection = query_collection_or_error.value();
 
 			// Save query graph
 			auto query_graph_blob

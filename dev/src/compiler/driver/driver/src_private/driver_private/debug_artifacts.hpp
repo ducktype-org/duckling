@@ -11,11 +11,14 @@
 namespace compiler::driver {
 
 	/**
-	 * @brief Get the artifact collection where the compiler should save its own
-	 * debug artifacts,such as IR dumps. Note that it is not for the debug info of the
-	 * compiled code, but rather about the insights of the compiler itself.
+	 * @brief The file artifact `artifact_name` in the collection where the compiler saves its
+	 * own debug artifacts, such as IR dumps - not the debug info of the compiled code, but
+	 * insights into the compiler itself. Made if needed (see
+	 * `artifacts::ArtifactCollection::fileArtifactAtOrNew`).
 	 *
-	 * @return Ref<artifacts::ArtifactCollection>
+	 * @return The artifact, or a message describing why it cannot be made.
 	 */
-	Ref<artifacts::ArtifactCollection> getDebugArtifactCollection();
+	[[nodiscard]] std::expected<artifacts::FileArtifact, std::string> getDebugArtifact(
+		base::StrID artifact_name
+	);
 }

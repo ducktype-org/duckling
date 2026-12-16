@@ -47,13 +47,7 @@ namespace compiler::archiver {
 		// members of a previous archive, another build sharing the folder never reads a
 		// half-written archive, and a failed `ar` leaves the previous one intact.
 		auto archive = output.beginWrite();
-		if (!archive.has_value()) {
-			logger::reportFileFailure(
-				logger::FileFailure::Error, "write the archive", archive.error()
-			);
-			return base::BAD;
-		}
-		command.addArg(archive->tempPath().native());
+		command.addArg(archive.tempPath().native());
 		for (const auto& object_file_path: inputs) command.addArg(object_file_path.path.native());
 		const bool archiver_failed
 		    = command.execute(system_command::SystemCommand::ExitCodeHandling::Warn) != 0;
@@ -76,14 +70,12 @@ namespace compiler::archiver {
 
 		if (archiver_failed) {
 			logger::reportIfFailed(
-				logger::FileFailure::Warning,
-				"remove a temporary file",
-				std::move(*archive).discard()
+				logger::FileFailure::Warning, "remove a temporary file", std::move(archive).discard()
 			);
 			return base::BAD;
 		}
 		const bool committed = logger::reportIfFailed(
-			logger::FileFailure::Error, "put the archive in place", std::move(*archive).commit()
+			logger::FileFailure::Error, "put the archive in place", std::move(archive).commit()
 		);
 		return committed ? base::OK : base::BAD;
 	}

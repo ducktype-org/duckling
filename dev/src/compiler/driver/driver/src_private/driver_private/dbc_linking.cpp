@@ -158,8 +158,17 @@ namespace compiler::driver {
 				// outside the artifact collection, and the VM looks for the debug info next to it.
 				auto di_name
 				    = std::filesystem::path(output_file.name.str()).replace_extension(".di");
-				auto di_output
+				auto di_output_or_error
 				    = output_file.parent->fileArtifactAtOrNew(base::StrID(di_name.string().c_str()));
+				if (!di_output_or_error.has_value()) {
+					logger::reportFileFailure(
+						logger::FileFailure::Error,
+						"prepare the DVM package's debug info",
+						di_output_or_error.error()
+					);
+					return base::BAD;
+				}
+				const auto&        di_output = di_output_or_error.value();
 				std::ostringstream serialized_debug_info;
 				debug_info::saveToStream(*merged_debug_info, serialized_debug_info);
 				auto di_written = di_output.write(serialized_debug_info.view());

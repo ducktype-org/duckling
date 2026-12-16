@@ -200,12 +200,12 @@ private:
 
 		// Reconstruct the artifacts collection path used by CompileModule
 		auto root      = global_state::getRootCollection();
-		auto queries   = root->subCollectionAtOrNew(base::StrID("query"));
-		auto query_col = queries->subCollectionAtOrNew(
+		auto queries   = base::valueOrPanic(root->subCollectionAtOrNew(base::StrID("query")));
+		auto query_col = base::valueOrPanic(queries->subCollectionAtOrNew(
 			base::StrID(
 				base::strConcat("query", compiler::driver::CompileModule::getID().asInt()).c_str()
 			)
-		);
+		));
 
 		auto maybe_art = query_col->fileArtifactAtMaybe(base::StrID(fname.c_str()));
 		ASSERT_HAS_VALUE(maybe_art);

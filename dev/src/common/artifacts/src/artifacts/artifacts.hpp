@@ -51,8 +51,9 @@ namespace artifacts {
 
 		/**
 		 * @brief Where this artifact's file is: for reading it, or for handing it to a tool that
-		 * reads it. The file exists once it has been written; a new artifact is only a place in
-		 * the cache. The file is written only through `write` or `beginWrite`.
+		 * reads it. The file exists once it has been written; a new artifact is a place in the
+		 * cache, already recorded as the cache's (see `ArtifactCollection::fileArtifactAtOrNew`),
+		 * whose folder is there. The file is written only through `write` or `beginWrite`.
 		 */
 		const fs::FilePath path;
 
@@ -60,9 +61,9 @@ namespace artifacts {
 		 * @brief Writes `content` as this artifact's file.
 		 *
 		 * The write is atomic (see `fs::AtomicFile`): another build sharing the folder never
-		 * reads a part of the file, and a failed write keeps the previous one. The artifact is
-		 * recorded as the cache's before anything is created on disk, so that a build killed
-		 * midway leaves nothing the cleanup does not know about.
+		 * reads a part of the file, and a failed write keeps the previous one. A build killed
+		 * midway leaves only a temporary file, which the cleanup knows to remove: the artifact was
+		 * recorded as the cache's when it was made.
 		 *
 		 * @return Nothing on success, or a message describing why the file could not be written.
 		 */
@@ -79,14 +80,11 @@ namespace artifacts {
 
 		/**
 		 * @brief Starts writing this artifact's file by a tool that creates the file itself, such
-		 * as a linker: the tool writes `tempPath()` of the result, and its `commit` puts the
-		 * file in place. Gives the same guarantees as `write`.
-		 *
-		 * @return The file to write, or a message describing why it cannot be written (e.g. its
-		 * folder cannot be created).
+		 * as a linker: the tool writes `tempPath()` of the result, and `commit` puts the file in
+		 * place, or `discard` gives it up. Gives the same guarantees as `write`.
 		 */
 		[[nodiscard]]
-		std::expected<fs::AtomicFile, std::string> beginWrite() const;
+		fs::AtomicFile beginWrite() const;
 	};
 
 	/**
@@ -203,13 +201,18 @@ namespace artifacts {
 		/////////////////////////// SUB COLLECTIONS /////////////////////////
 
 		/**
-		 * @brief Returns the sub-collection `collection_name`, or a new one if it is not there.
+		 * @brief Returns the sub-collection `collection_name`, or makes a new one: records it in
+		 * this collection's `OWNED_LIST_FILE` and creates its folder, before it is returned. So
+		 * every collection has its folder on disk, recorded as the cache's.
 		 *
-		 * This cannot fail: a new sub-collection exists only in memory. Its folder is made when
-		 * something is written to it, and a folder that cannot be made fails that write, which
-		 * reports why.
+		 * @return The collection, or a message describing why it cannot be made: its folder
+		 * cannot be created or recorded (no permission, a full disk), or it would be reached
+		 * through a symbolic link inside this collection (see `OWNED_LIST_FILE`).
 		 */
-		Ref<ArtifactCollection> subCollectionAtOrNew(base::StrID collection_name);
+		[[nodiscard]]
+		std::expected<Ref<ArtifactCollection>, std::string> subCollectionAtOrNew(
+			base::StrID collection_name
+		);
 
 		base::Optional<Ref<ArtifactCollection>> subCollectionAtMaybe(base::StrID collection_name);
 
@@ -224,10 +227,21 @@ namespace artifacts {
 		 */
 
 		/**
-		 * @brief Returns the file artifact `artifact_name`, marked as used, or a new one if it is
-		 * not there. Meant for writing: the caller writes the file at the artifact's path.
+		 * @brief Returns the file artifact `artifact_name`, marked as used, or makes a new one:
+		 * records it in `OWNED_LIST_FILE` and creates its folder, for a name such as `bin/app`.
+		 * Meant for writing (see `FileArtifact::write`).
+		 *
+		 * So every file artifact is recorded as the cache's before its file is ever written. A
+		 * name that leads out of the collection, such as an absolute output name, is the
+		 * exception: it is written where it asks to be, into a folder that has to be there, and
+		 * never recorded or removed.
+		 *
+		 * @return The artifact, or a message describing why it cannot be made: it cannot be
+		 * recorded or its folder created, or it would be reached through a symbolic link inside
+		 * this collection (see `OWNED_LIST_FILE`).
 		 */
-		FileArtifact fileArtifactAtOrNew(base::StrID artifact_name);
+		[[nodiscard]]
+		std::expected<FileArtifact, std::string> fileArtifactAtOrNew(base::StrID artifact_name);
 
 		/**
 		 * @brief Looks up a file artifact, e.g. a previous build's output that is still up to
@@ -258,18 +272,8 @@ namespace artifacts {
 		/////////////////////////// PRIVATE /////////////////////////
 
 	private:
-		// A blob's data is set and read through the blob itself, and a file is written through
-		// the file artifact.
+		// A blob's data is set and read through the blob itself.
 		friend struct BlobArtifact;
-		friend struct FileArtifact;
-
-		/**
-		 * @brief Gets the file artifact `artifact_name` ready to be written: records it in
-		 * `OWNED_LIST_FILE` and creates its folder, if either is missing.
-		 * @return The temporary path to write the file through, or a message describing why
-		 * its folder cannot be created.
-		 */
-		std::expected<fs::FilePath, std::string> prepareFileWrite(base::StrID artifact_name);
 
 		void setBlobData(const BlobArtifact& blob, const byte* ptr, usize n_bytes);
 
@@ -278,19 +282,35 @@ namespace artifacts {
 		/////////////////// NO LOCK INTERNAL API ///////////////////
 		// Called with the collection's lock held, or from the constructor.
 
-		void flushNoLock();
+		/**
+		 * @brief Makes a new sub-collection: see `subCollectionAtOrNew`.
+		 */
+		std::expected<Ref<ArtifactCollection>, std::string> subCollectionNewNoLock(
+			base::StrID collection_name
+		);
 
 		/**
-		 * @param listed Whether the parent's `OWNED_LIST_FILE` names it already, i.e. whether
-		 * it is loaded from there.
+		 * @brief Attaches a sub-collection `OWNED_LIST_FILE` names and whose folder is there.
 		 */
-		Ref<ArtifactCollection> subCollectionNewNoLock(base::StrID collection_name, bool listed);
+		Ref<ArtifactCollection> attachSubCollectionNoLock(base::StrID collection_name);
 
 		/**
-		 * @param listed Whether `OWNED_LIST_FILE` names it already, i.e. whether it is loaded
-		 * from there.
+		 * @brief Makes a new file artifact: see `fileArtifactAtOrNew`.
 		 */
-		FileArtifact fileArtifactNewNoLock(base::StrID artifact_name, bool listed);
+		std::expected<FileArtifact, std::string> fileArtifactNewNoLock(base::StrID artifact_name);
+
+		/**
+		 * @brief Attaches a file artifact `OWNED_LIST_FILE` names and whose file is there.
+		 */
+		FileArtifact attachFileArtifactNoLock(base::StrID artifact_name);
+
+		/**
+		 * @brief The path of a new entry `name`, or a message describing why it cannot be one:
+		 * an entry inside this collection must not be reached through a symbolic link.
+		 */
+		[[nodiscard]] std::expected<fs::FilePath, std::string> newEntryPath(
+			std::string_view name
+		) const;
 
 		/**
 		 * @brief Finds the file artifact `artifact_name` and marks it as used: sets its file's
@@ -334,19 +354,7 @@ namespace artifacts {
 		 * @note Accessed by \ref getRootCollection and \ref setRootCollection
 		 * @{
 		 */
-		/**
-		 * @brief A file artifact, and whether this directory's `OWNED_LIST_FILE` names it.
-		 */
-		struct StoredFile final {
-			FileArtifact artifact;
-			/**
-			 * @brief Set once the artifact is recorded in `OWNED_LIST_FILE`, so that it is
-			 * appended there once, not on every write.
-			 */
-			bool listed = false;
-		};
-
-		base::HashMap<base::StrID, StoredFile>   file_artifacts;
+		base::HashMap<base::StrID, FileArtifact> file_artifacts;
 		base::HashMap<base::StrID, BlobArtifact> blob_artifacts;
 		base::HashMap<base::StrID, Box<Bytes>>   blob_data;
 
@@ -361,18 +369,6 @@ namespace artifacts {
 
 		const base::Optional<Ref<ArtifactCollection>> parent;
 
-		/**
-		 * @brief The name the parent knows this collection by; empty for the root.
-		 */
-		const std::string name_in_parent;
-
-		/**
-		 * @brief Whether the parent's `OWNED_LIST_FILE` names this collection, so that it is
-		 * appended there once. Guarded by the parent's lock. Always false for the root, which
-		 * no list names.
-		 */
-		bool listed_in_parent = false;
-
 
 		/**
 		 * True if the build_id was not present or was invalid
@@ -381,9 +377,12 @@ namespace artifacts {
 		bool flush_build_id = true;
 
 		/**
-		 * @brief Implementation that writes the blob data on the disk and propagates down the
-		 * ArtifactCollection tree.
-		 * @note It is a helper method for `flush()`.
+		 * @brief Writes this collection's `.artc` and brings its `OWNED_LIST_FILE` in line, then
+		 * does the same for every sub-collection, each under its own lock.
+		 *
+		 * Locks are taken from the root down, never up - the order `removeFileArtifactsUnusedFor`
+		 * takes them in too - so that two such calls cannot wait for each other.
+		 * @note Called with this collection's lock held.
 		 */
 		void flushDown();
 
@@ -401,8 +400,8 @@ namespace artifacts {
 		 * @brief Brings this collection's `OWNED_LIST_FILE` in line with what is on disk: it has
 		 * to name every owned entry that is still there, and should name nothing else.
 		 *
-		 * Entries are appended when they are written, so usually the list is right already and
-		 * is left as it is. Entries it misses - e.g. because an append failed - are appended.
+		 * Entries are appended when they are made, so usually the list is right already and is
+		 * left as it is. Entries it misses - e.g. lost to another build's rewrite - are appended.
 		 * Only a list that names entries whose file is gone (e.g. through `deleteFileArtifact`)
 		 * or names one twice is rewritten, atomically, so that it does not grow without bound.
 		 * An entry stays while a killed write's temporary file is left of its file: the entry
@@ -410,7 +409,7 @@ namespace artifacts {
 		 *
 		 * An entry another process appends between a rewrite's read and its rename is lost.
 		 * That process restores it on its own flush; if it is killed first, the file is left
-		 * on disk unowned: never removed by mistake, and recorded again when it is next written.
+		 * on disk unowned: never removed by mistake, and recorded again when it is next made.
 		 */
 		void updateOwnedList();
 
@@ -418,33 +417,19 @@ namespace artifacts {
 		 * @brief Appends `name` to `OWNED_LIST_FILE`.
 		 *
 		 * Called before the entry is created on disk, so that even a build killed right after
-		 * leaves nothing behind that the next cleanup would not know about. An entry that leads
-		 * out of the collection is not ownable and is not recorded.
+		 * leaves nothing behind that the next cleanup would not know about.
 		 *
 		 * @param kind `'f'` for a file artifact, `'c'` for a sub-collection.
-		 * @return True if the list names `name` now.
+		 * @return Nothing on success, or a message describing why it could not be recorded.
 		 */
-		bool recordOwnedEntry(char kind, std::string_view name);
+		[[nodiscard]]
+		std::expected<void, std::string> recordOwnedEntry(char kind, std::string_view name);
 
 		/**
-		 * @brief Constructs the sub-collection `name_in_parent` of `parent_collection`, kept in
+		 * @brief Constructs a sub-collection of `parent_collection`, kept in the existing folder
 		 * `path`, and loads what is saved there.
 		 */
-		ArtifactCollection(
-			fs::FilePath path, Ref<ArtifactCollection> parent_collection, std::string name_in_parent
-		);
-
-		/**
-		 * @brief Makes sure this collection's folder is on disk, making it - and the folders of
-		 * the collections above - if needed, after recording it in the parent's
-		 * `OWNED_LIST_FILE`. The root's folder is never made: it is the one the user chose.
-		 *
-		 * @param lock_parent Whether to take the parent's lock to record the entry. Never takes
-		 * this collection's own lock, so a writer calls it before taking it; a flush, which
-		 * holds the root's lock for the whole tree, passes false.
-		 * @return Nothing if the folder is there, or a message describing why it cannot be.
-		 */
-		std::expected<void, std::string> ensureFolder(bool lock_parent);
+		ArtifactCollection(fs::FilePath path, Ref<ArtifactCollection> parent_collection);
 
 		/**
 		 * @brief If the stored build id at `<folder>/.build_id` differs from the current

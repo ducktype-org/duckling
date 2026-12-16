@@ -46,11 +46,11 @@ int main() {
 
 		// Create a file artifact. Its file is written through the artifact, which makes the
 		// write atomic and records the file as the cache's.
-		auto                       file0   = collection.fileArtifactAtOrNew(f0);
+		auto                       file0   = base::valueOrPanic(collection.fileArtifactAtOrNew(f0));
 		constexpr std::string_view CONTENT = "Hello!\n";
 		base::valueOrPanic(file0.write(std::as_bytes(std::span(CONTENT))), "writing f0");
 
-		auto sub_collection = collection.subCollectionAtOrNew(s0);
+		auto sub_collection = base::valueOrPanic(collection.subCollectionAtOrNew(s0));
 		auto sub_blob0      = sub_collection->blobArtifactAtOrNew(b0);
 		artifacts::setData(sub_blob0, VALUE + 1);
 

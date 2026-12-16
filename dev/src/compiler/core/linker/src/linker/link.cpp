@@ -50,14 +50,8 @@ namespace compiler::linker {
 		// user running the executable - never sees a half-written one, and a failed link leaves
 		// the previous executable intact.
 		auto executable = output.beginWrite();
-		if (!executable.has_value()) {
-			logger::reportFileFailure(
-				logger::FileFailure::Error, "write the executable", executable.error()
-			);
-			return base::BAD;
-		}
 		command.addArg("-o");
-		command.addArg(executable->tempPath().native());
+		command.addArg(executable.tempPath().native());
 		const bool linker_failed
 		    = command.execute(system_command::SystemCommand::ExitCodeHandling::Warn) != 0;
 
@@ -93,14 +87,12 @@ namespace compiler::linker {
 			logger::reportIfFailed(
 				logger::FileFailure::Warning,
 				"remove a temporary file",
-				std::move(*executable).discard()
+				std::move(executable).discard()
 			);
 			return base::BAD;
 		}
 		const bool committed = logger::reportIfFailed(
-			logger::FileFailure::Error,
-			"put the executable in place",
-			std::move(*executable).commit()
+			logger::FileFailure::Error, "put the executable in place", std::move(executable).commit()
 		);
 		return committed ? base::OK : base::BAD;
 	}

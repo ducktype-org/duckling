@@ -97,9 +97,15 @@ namespace compiler::driver {
 				}
 			);
 
-			auto output = getQueryArtifactsCollection()->fileArtifactAtOrNew(
-				base::StrID(outputArtifactName(key).c_str())
-			);
+			auto output_or_error
+			    = getQueryFileArtifact(base::StrID(outputArtifactName(key).c_str()));
+			if (!output_or_error.has_value()) {
+				logger::reportFileFailure(
+					logger::FileFailure::Error, "prepare a debug-info file", output_or_error.error()
+				);
+				return query::Failed();
+			}
+			auto output = std::move(output_or_error).value();
 
 			std::ostringstream serialized;
 			debug_info::saveToStream(debug_info, serialized);
@@ -116,9 +122,11 @@ namespace compiler::driver {
 		static auto loadFromDisk(const QKey& key) -> base::Optional<PResult> {
 			auto artifact_name = outputArtifactName(key);
 			auto collection    = getQueryArtifactsCollection();
+			if (!collection.has_value()) return {};
 
 			// Also marks the file as used, so the unused-artifact cleanup keeps it.
-			auto output_maybe = collection->fileArtifactAtMaybe(base::StrID(artifact_name.c_str()));
+			auto output_maybe
+			    = collection.value()->fileArtifactAtMaybe(base::StrID(artifact_name.c_str()));
 			if (!output_maybe.has_value()) return {};
 
 			return output_maybe.value();
@@ -128,9 +136,9 @@ namespace compiler::driver {
 		 * Deletes the on-disk debug-info artifact identified by its stable key hash.
 		 */
 		static auto deleteFromDisk(query::QueryStableHash hash) -> bool {
-			return getQueryArtifactsCollection()->deleteFileArtifact(
-				base::StrID(artifactName(hash).c_str())
-			);
+			auto collection = getQueryArtifactsCollection();
+			if (!collection.has_value()) return false;
+			return collection.value()->deleteFileArtifact(base::StrID(artifactName(hash).c_str()));
 		}
 	};
 

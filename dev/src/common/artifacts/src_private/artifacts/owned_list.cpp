@@ -104,7 +104,9 @@ namespace artifacts::detail {
 		return content;
 	}
 
-	bool appendOwnedEntry(const fs::FilePath& dir, const OwnedEntry& entry) {
+	std::expected<void, std::string> appendOwnedEntry(
+		const fs::FilePath& dir, const OwnedEntry& entry
+	) {
 		const auto list = cacheFilePath(dir, CacheFile::OwnedList);
 		const auto line = ownedListLine(entry);
 
@@ -114,22 +116,13 @@ namespace artifacts::detail {
 			const auto created = fs::FileManager::createPhysicalFile(
 				list.absolute(), std::string(OWNED_LIST_HEADER) + '\n' + line
 			);
-			if (created.has_value()) return true;
-			if (list.targetKind() == fs::EntryKind::Missing) {
-				reportCacheWriteFailure(created.error());
-				return false;
-			}
+			if (created.has_value()) return {};
+			if (list.targetKind() == fs::EntryKind::Missing)
+				return std::unexpected(created.error());
 		}
 
-		auto file = fs::File::open(list);
-		if (!file.has_value()) {
-			reportCacheWriteFailure(file.error());
-			return false;
-		}
-		if (auto written = file->writeToFile(line, /*append=*/true); !written.has_value()) {
-			reportCacheWriteFailure(written.error());
-			return false;
-		}
-		return true;
+		return fs::File::open(list).and_then([&](const fs::File& file) {
+			return file.writeToFile(line, /*append=*/true);
+		});
 	}
 }
