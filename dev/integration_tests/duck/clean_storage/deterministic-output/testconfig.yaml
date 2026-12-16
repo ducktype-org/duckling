@@ -12,7 +12,7 @@ Tests:
     Description: Output of clean storage is deterministic
     Cases:
       basic:
-        test-cmd: duck clean-storage --global-storage
+        test-cmd: duck clean-storage
         Err:
           String: |+
             info: successfully cleaned the storage

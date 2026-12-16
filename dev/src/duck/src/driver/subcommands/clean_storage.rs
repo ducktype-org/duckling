@@ -4,7 +4,10 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+use std::path::PathBuf;
+
 use clap::{ArgMatches, Command};
+use duck_core::package_root::PackageNotFound;
 use quackpack::core::storage::venv_id::ToVenvId;
 use quackpack::core::{AllowGlobalPackage, PackageLoader};
 use quackpack::subcommands::clean_storage::{CleanStorageMode, CleanStorageOptions, clean_storage};
@@ -25,24 +28,35 @@ pub fn get_parser() -> Command {
 
 /// Logic for executing the `clean-storage` subcommand.
 pub fn execute(ctx: &DuckContext, matches: &ArgMatches) -> QuackResult<()> {
-    let storage_path = if matches.get_flag("global-storage") {
-        ctx.default_storage_root().into_not_locked_path()
-    } else {
-        let pcx =
-            PackageLoader::find_from_cwd(ctx, AllowGlobalPackage::No).map_err(|mut err| {
-                err.add_hint("to clean the global storage use `--global-storage` flag");
-                err
-            })?;
-        pcx.storage_path().to_path_buf()
-    };
     let clean_mode = match matches.get_one::<String>("venv") {
         None => CleanStorageMode::CleanStorage,
         Some(venv) => CleanStorageMode::RemoveVenv(venv.to_venv_id()),
     };
+    let storage_path = get_storage_path(
+        /*use_global_storage=*/ matches.get_flag("global-storage"),
+        ctx,
+    )?;
     let options = CleanStorageOptions {
         ctx,
         mode: clean_mode,
         storage_path,
     };
     clean_storage(options)
+}
+
+fn get_storage_path(use_global_storage: bool, ctx: &DuckContext) -> QuackResult<PathBuf> {
+    if use_global_storage {
+        return Ok(ctx.default_storage_root().into_not_locked_path());
+    }
+    let pcx = PackageLoader::find_from_cwd(ctx, AllowGlobalPackage::No);
+    match pcx {
+        Ok(pcx) => Ok(pcx.storage_path().to_path_buf()),
+        Err(err) if err.has_in_chain::<PackageNotFound>() => {
+            Ok(ctx.default_storage_root().into_not_locked_path())
+        }
+        Err(mut err) => {
+            err.add_hint("to clean the global storage use `--global-storage` flag");
+            Err(err)
+        }
+    }
 }
