@@ -18,7 +18,7 @@ use crate::core::compile::unit::graph::{
 use crate::core::compile::unit::{PackageData, Unit, UnitType};
 use crate::core::compile::unit_runner::UnitRunner;
 use crate::core::identity::Identity;
-use crate::core::{FeatureName, Version};
+use crate::core::{DependencyKind, FeatureName, Version};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -131,10 +131,33 @@ pub enum SerializableCompilationInputData {
 /// A simplified, easily serializable version of [`PackageData`].
 pub struct SerializablePackageData {
     pub root_path: PathBuf,
-    pub deps_realization: Vec<(Identity, Option<StrId>)>,
+    pub deps_realization: Vec<SerializableDependencyRealization>,
     pub enabled_features: HashSet<FeatureName>,
     pub identity: Identity,
     pub version: Version,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SerializableDependencyRealization {
+    pub identity: Identity,
+    pub alias: Option<StrId>,
+    pub ename: StrId,
+    pub kind: SerializableDependencyKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SerializableDependencyKind {
+    Normal,
+    Dev,
+}
+
+impl From<DependencyKind> for SerializableDependencyKind {
+    fn from(value: DependencyKind) -> Self {
+        match value {
+            DependencyKind::Normal => Self::Normal,
+            DependencyKind::Dev => Self::Dev,
+        }
+    }
 }
 
 impl SerializableUnitGraph {
@@ -192,7 +215,16 @@ impl SerializablePackageData {
     pub fn from_package_data(data: &PackageData) -> Self {
         Self {
             root_path: data.package().root().to_path_buf(),
-            deps_realization: data.deps_realization().to_vec(),
+            deps_realization: data
+                .deps_realization()
+                .iter()
+                .map(|dep| SerializableDependencyRealization {
+                    identity: dep.identity(),
+                    alias: dep.alias(),
+                    ename: dep.ename(),
+                    kind: dep.kind().into(),
+                })
+                .collect(),
             enabled_features: data.enabled_features().clone(),
             identity: data.identity(),
             version: data.package().version(),

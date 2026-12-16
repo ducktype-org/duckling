@@ -223,7 +223,7 @@ pub fn create_early_graph_from_bcx(
     pkgs: Vec<(PackageId, AnyPackage)>,
 ) -> QuackResult<EarlyGraph> {
     let mut graph = EarlyGraph::new_early(bcx, pkgs)?;
-    graph.populate_features(&bcx.used_features)?;
-    graph.remove_disabled_dependencies();
+    graph.populate_features(&bcx.used_features, bcx.intent)?;
+    graph.remove_disabled_dependencies(bcx.intent);
     Ok(graph)
 }

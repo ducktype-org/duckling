@@ -12,6 +12,7 @@
 //! - [`duckc`][]: executing the compiler itself, it handles different compiler execution modes.
 use std::fmt;
 
+pub use intent::BuildIntent;
 use tracing::trace;
 
 use self::early_graph::creating_graph::create_early_graph_from_bcx;
@@ -28,6 +29,7 @@ pub mod artifacts_layout;
 pub mod compiler_package;
 pub mod duckc;
 pub mod early_graph;
+pub mod intent;
 pub mod profiles;
 pub mod unit;
 pub mod unit_runner;
@@ -44,7 +46,6 @@ fn missing_depenendcy_in_manifest(root_name: &str, dep_ename: &str, context: &dy
 fn missing_depenendcy_in_graph(id: Identity, context: &dyn fmt::Debug) -> ! {
     panic!("missing dependency `{id}` in the graph {context:#?}")
 }
-
 #[derive(Debug)]
 /// All informations required to compile a project.
 pub struct BuildContext<'duck, 'ctx> {
@@ -57,6 +58,7 @@ pub struct BuildContext<'duck, 'ctx> {
     pub profile: Profile,
     pub shared: bool,
     pub jobs: usize,
+    pub intent: BuildIntent,
 }
 
 impl BuildContext<'_, '_> {

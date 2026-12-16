@@ -4,5 +4,6 @@ PostCase: "@{check} && @{cleanup_tmp_env}"
 
 SubDirs:
   - chain
+  - dev-deps-are-not-included
   - diamond-and-cycle
   - inactive-dep

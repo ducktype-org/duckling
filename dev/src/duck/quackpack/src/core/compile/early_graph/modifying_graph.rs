@@ -12,26 +12,28 @@ use tracing::{debug, instrument, trace};
 
 use super::{DependencyGraph, EarlyGraph, HashMap, HashSet, PackagesSet, QuackResult};
 use crate::core::FeatureName;
-use crate::core::compile::missing_depenendcy_in_manifest;
+use crate::core::compile::{BuildIntent, missing_depenendcy_in_manifest};
 use crate::util::extend::QpExtend;
 
 impl DependencyGraph {
     /// Same as [`EarlyGraph::remove_disabled_dependencies`].
-    fn remove_disabled_dependencies(&mut self, packages: &PackagesSet) {
+    fn remove_disabled_dependencies(&mut self, packages: &PackagesSet, intent: BuildIntent) {
         let mut enabled_deps = HashSet::from([self.root]);
         for (k, v) in self.graph.iter_mut() {
             let mut to_remove = HashSet::new();
             let this = packages.package(k);
             for (ename, dep) in &v.dependencies {
-                let is_enabled = this
+                let dep_in_manifest = this
                     .package()
                     .manifest()
                     .dependencies()
                     .get_by_effective_name(*ename)
                     .unwrap_or_else(|| {
                         missing_depenendcy_in_manifest(&this.package().name(), ename, this)
-                    })
-                    .is_enabled_for(this.enabled_features());
+                    });
+
+                let is_enabled = intent.enables_kind_for_compilation(dep_in_manifest.kind())
+                    && dep_in_manifest.is_enabled_for(this.enabled_features());
                 trace!(
                     %k,
                     features = ?this.enabled_features(),
@@ -77,7 +79,11 @@ impl DependencyGraph {
 impl EarlyGraph {
     /// Recursively populate enabled features, starting from the root of the graph.
     #[instrument(skip_all)]
-    pub(super) fn populate_features(&mut self, root_features: &[FeatureName]) -> QuackResult<()> {
+    pub(super) fn populate_features(
+        &mut self,
+        root_features: &[FeatureName],
+        intent: BuildIntent,
+    ) -> QuackResult<()> {
         let root_package = self.package_mut(&self.graph.root());
         let root_features =
             root_package.features_that_would_be_added(root_features.iter().copied())?;
@@ -110,7 +116,8 @@ impl EarlyGraph {
                         });
                     (
                         entry_in_dep_manifest.enabled_features(this_features),
-                        entry_in_dep_manifest.is_enabled_for(this_features),
+                        intent.enables_kind_for_compilation(entry_in_dep_manifest.kind())
+                            && entry_in_dep_manifest.is_enabled_for(this_features),
                     )
                 };
                 let became_available = if is_enabled {
@@ -149,8 +156,9 @@ impl EarlyGraph {
     ///
     /// This method should be called __after__ [`populate_features`](Self::populate_features).
     #[instrument(skip_all)]
-    pub(super) fn remove_disabled_dependencies(&mut self) {
-        self.graph.remove_disabled_dependencies(&self.packages);
+    pub(super) fn remove_disabled_dependencies(&mut self, intent: BuildIntent) {
+        self.graph
+            .remove_disabled_dependencies(&self.packages, intent);
         self.graph.remove_unreachable_dependencies();
         // Also clear identity cache.
         self.packages.inner.retain(|dep, _| {

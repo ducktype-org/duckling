@@ -13,7 +13,7 @@ use std::sync::Arc;
 use crate::core::compile::compiler_package::CompilerPackage;
 use crate::core::compile::early_graph::{DependencyGraph, EarlyGraph};
 use crate::core::compile::unit::graph_visitor::{GraphVisitor, TryGraphVisitor};
-use crate::core::compile::unit::{PackageData, Unit, UnitType};
+use crate::core::compile::unit::{DependencyRealization, PackageData, Unit, UnitType};
 use crate::core::identity::Identity;
 
 /// Graph encapsulating dependencies between different tasks to be done in the compilation workflow.
@@ -491,14 +491,18 @@ fn construct_package_data(
     let direct_pkg_deps = direct_pkg_deps
         .iter()
         .map(|(ename, dep)| {
-            let alias = package
+            let dep_in_manfiest = package
                 .manifest()
                 .dependencies()
                 .get_by_effective_name(*ename)
-                .unwrap_or_else(|| panic!("{name} has no dependency `{ename}`"))
-                .normalised_alias()
-                .map(Into::into);
-            (*dep, alias)
+                .unwrap_or_else(|| panic!("{name} has no dependency `{ename}`"));
+            let alias = dep_in_manfiest.normalised_alias().map(Into::into);
+            DependencyRealization {
+                identity: *dep,
+                alias,
+                ename: *ename,
+                kind: dep_in_manfiest.kind(),
+            }
         })
         .collect();
     PackageData {

@@ -7,7 +7,7 @@
 //! `build` subcommand execution logic.
 use crate::core::compile::profiles::Profile;
 use crate::core::compile::unit_runner::CompilationOutput;
-use crate::core::compile::{self, BuildContext};
+use crate::core::compile::{self, BuildContext, BuildIntent};
 use crate::core::storage::{StorageSyncOptions, SyncOutput, sync};
 use crate::core::{FeatureName, PackageContext};
 use crate::{QuackResult, StrId};
@@ -71,6 +71,7 @@ pub fn compile(options: BuildOptions<'_>) -> QuackResult<CompilationOutput> {
         profile,
         shared,
         jobs,
+        intent: BuildIntent::Build,
     };
     compile::compile(bcx, loaded_packages)
 }

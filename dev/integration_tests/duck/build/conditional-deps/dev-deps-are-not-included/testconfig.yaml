@@ -1,0 +1,54 @@
+# `root` depends on:
+# * `bar`, as a dev dependency
+# * `baz` as a normal dependency
+#
+# `bar` depends on:
+# * `baz`, with feature:
+#   * `baz-feature`
+# * `foo`
+#
+# `foo` and `baz` have no deps
+root-manifest: |
+  dependencies:
+    baz:
+      source:
+        path: ../baz
+  dev-dependencies:
+    bar:
+      source:
+        path: ../bar
+
+bar-manifest: |
+  dependencies:
+    baz:
+      source:
+        path: ../baz
+      features: [baz-feature]
+    foo:
+      source:
+        path: ../foo
+
+baz-manifest: |
+  features:
+    baz-feature: []
+
+PreCase: |+
+  @{cd-tmp-dir}
+  for pkg in root bar baz foo; do @{duck-exe} init $pkg; done
+  echo '@{root-manifest}' >> root/quackconfig.yaml
+  echo '@{bar-manifest}' >> bar/quackconfig.yaml
+  echo '@{baz-manifest}' >> baz/quackconfig.yaml
+
+Tests:
+  dev-deps:
+    # `bar` nor `foo` should be active, as `bar` is a dev dependency, and `foo` is only used by `bar`
+    # also, `baz` shouldn't have feature `baz-feature`, as it's only enabled by dev-dep `bar`
+    Description: drops the dependencies and pulled features of a dev dependency
+    Cases:
+      not-included-by-default:
+        test-cmd: duck -C root build
+        graph: |-
+          {
+            "baz": {"features": [], "deps": [], "packages": ["baz"]},
+            "root": {"features": [], "deps": ["baz"], "packages": ["baz", "root"]}
+          }

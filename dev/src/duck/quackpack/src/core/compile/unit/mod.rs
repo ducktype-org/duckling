@@ -23,7 +23,7 @@ use crate::core::compile::BuildContext;
 use crate::core::compile::unit_runner::CompilationTarget;
 use crate::core::identity::Identity;
 use crate::core::valid_package_name::sanitize_duckc_package_id;
-use crate::core::{AnyPackage, FeatureName};
+use crate::core::{AnyPackage, DependencyKind, FeatureName};
 use crate::util::hash::sha256_string;
 
 pub mod graph;
@@ -153,8 +153,7 @@ impl Unit {
 #[derive(Clone, Debug)]
 pub struct PackageData {
     package: AnyPackage,
-    /// Pairs `(pkg, alias)`.
-    deps_realization: Vec<(Identity, Option<StrId>)>,
+    deps_realization: Vec<DependencyRealization>,
     enabled_features: HashSet<FeatureName>,
     identity: Identity,
 }
@@ -166,7 +165,7 @@ impl PackageData {
     }
 
     /// Get the underlying mapping for dependencies' realizations.
-    pub fn deps_realization(&self) -> &[(Identity, Option<StrId>)] {
+    pub fn deps_realization(&self) -> &[DependencyRealization] {
         &self.deps_realization
     }
 
@@ -211,9 +210,10 @@ impl PackageData {
         let dependencies = self
             .deps_realization
             .iter()
-            .map(|(dep, alias)| multipackage_schema::Dependency {
-                id: runner.graph.package_data(*dep).unique_name().into(),
-                alias: alias.map(|alias| alias.to_string()),
+            .filter(|dep| runner.bcx.intent.enables_kind_for_compilation(dep.kind))
+            .map(|dep| multipackage_schema::Dependency {
+                id: runner.graph.package_data(dep.identity).unique_name().into(),
+                alias: dep.alias.map(|alias| alias.to_string()),
             })
             .collect();
         let Some(source_directory) = package.src() else {
@@ -227,5 +227,32 @@ impl PackageData {
             path_to_the_src_directory: source_directory.to_path_buf(),
             dependencies,
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+/// A single dependency realization of a package.
+pub struct DependencyRealization {
+    identity: Identity,
+    alias: Option<StrId>,
+    ename: StrId,
+    kind: DependencyKind,
+}
+
+impl DependencyRealization {
+    pub fn identity(&self) -> Identity {
+        self.identity
+    }
+
+    pub fn alias(&self) -> Option<StrId> {
+        self.alias
+    }
+
+    pub fn ename(&self) -> StrId {
+        self.ename
+    }
+
+    pub fn kind(&self) -> DependencyKind {
+        self.kind
     }
 }
