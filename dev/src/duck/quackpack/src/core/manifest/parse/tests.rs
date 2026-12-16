@@ -944,6 +944,7 @@ profiles:
 }
 
 #[test]
+#[ignore = "@TODO: #3336 Reenable"]
 fn duplicated_effective_names() {
     let (err, dir) = err(r#"
 metadata:
@@ -967,6 +968,7 @@ dev-dependencies:
 }
 
 #[test]
+#[ignore = "@TODO: #3336 Reenable"]
 fn duplicated_identities_registry() {
     let (err, dir) = err(r#"
 metadata:
@@ -1254,7 +1256,7 @@ dependencies:
                     "illegal fields `metadata`, `features` in the frontmatter at `{}`",
                     frontmatter_path.display()
                 ),
-                "remove all the fields besides `dependencies`, `dev-dependencies` and `profiles`",
+                "remove all the fields besides `dependencies` and `profiles`",
             ]
         )
     );

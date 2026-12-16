@@ -146,20 +146,7 @@ impl<'duck> EditableManifest<'duck> {
         let manifest = self.as_mapping();
         // Mapping for `kind` and a slice of pairs (other kind, mapping for it).
         let (my_dep_map, other_dep_maps) = match kind {
-            DependencyKind::Normal => (
-                manifest.get(DependencyKind::Normal.key_in_manifest()),
-                [(
-                    DependencyKind::Dev,
-                    manifest.get(DependencyKind::Dev.key_in_manifest()),
-                )],
-            ),
-            DependencyKind::Dev => (
-                manifest.get(DependencyKind::Dev.key_in_manifest()),
-                [(
-                    DependencyKind::Normal,
-                    manifest.get(DependencyKind::Normal.key_in_manifest()),
-                )],
-            ),
+            DependencyKind::Normal => (manifest.get(DependencyKind::Normal.key_in_manifest()), []),
         };
         // Try to remove the dependency from the map matching the kind.
         if let Some(my_dep_map) = my_dep_map {
@@ -283,7 +270,7 @@ impl<'duck> EditableManifest<'duck> {
     /// `ename` would introduce duplicates.
     fn check_duplicated_dependencies(&self, ename: &str) -> Option<DependencyAlreadyExistsReason> {
         let manifest = self.as_mapping();
-        for dep_kind in [DependencyKind::Normal, DependencyKind::Dev] {
+        for dep_kind in [DependencyKind::Normal] {
             let key = dep_kind.key_in_manifest();
             let Some(dep_map) = manifest.get(key) else {
                 continue;

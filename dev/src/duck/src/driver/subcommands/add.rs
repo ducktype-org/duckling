@@ -22,7 +22,7 @@ pub fn get_parser() -> Command {
     subcommand("add")
         .about("Add a dependency to the current venv")
         .arg(flag("global", "Add a dependency from the global venv instead").short('g'))
-        .arg(flag("dev", "Add a dev dependency instead"))
+        // .arg(flag("dev", "Add a dev dependency instead"))
         .arg(flag("pinned", "Pin the dependency's version"))
         .arg(optional("alias", "How to alias the dependency"))
         .arg(optional("local", "Add a local dependency, specified by path").value_hint(ValueHint::DirPath))
@@ -98,10 +98,6 @@ fn get_source_specification(matches: &ArgMatches) -> SourceSpecification<'_> {
 }
 
 /// Determine the kind of the dependency to add.
-fn determine_kind(matches: &ArgMatches) -> DependencyKind {
-    if matches.get_flag("dev") {
-        DependencyKind::Dev
-    } else {
-        DependencyKind::Normal
-    }
+fn determine_kind(_matches: &ArgMatches) -> DependencyKind {
+    DependencyKind::Normal
 }

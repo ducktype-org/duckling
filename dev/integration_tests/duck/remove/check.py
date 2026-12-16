@@ -20,19 +20,11 @@ dependencies:
   a:
     source:
       path: ../a
-dev-dependencies:
-  b:
-    source:
-      path: ../b
 """
 
 expected_manifest_only_b = """metadata:
   name: foo
   version: '1.0.0'
-dev-dependencies:
-  b:
-    source:
-      path: ../b
 """
 
 expected_manifest_only_a = """metadata:
