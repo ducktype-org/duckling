@@ -19,8 +19,9 @@
 	// Creates dockling-dev/home, and makes VS Code re-apply this file to it when it changed.
 	"initializeCommand": ["bash", "${localWorkspaceFolder}/dockling-dev/devcontainer-init.sh",
 		"${localWorkspaceFolder}/.devcontainer/standard/devcontainer.json"],
-	// Records when this container was created; devcontainer-init.sh compares it with this file.
-	"postCreateCommand": "touch \"$HOME/.devcontainer-created\"",
+	// Keeps the config this container was created with; devcontainer-init.sh compares it with this file.
+	"postCreateCommand": ["cp", "${containerWorkspaceFolder}/.devcontainer/standard/devcontainer.json",
+		"/home/ubuntu/.devcontainer-created.json"],
 	// Builds the Duckling extension from dev/src/DucklingLS and installs it when it changed.
 	"postAttachCommand": ["bash", "${containerWorkspaceFolder}/dockling-dev/vscode-extension.sh"],
 
