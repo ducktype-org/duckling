@@ -26,6 +26,7 @@ LLVM_INCLUDE_END()
 #include <base/except/exceptions.hpp>
 #include <base/pointers/box.hpp>
 
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 
 namespace compiler::backend_llvm {
@@ -157,9 +158,11 @@ namespace compiler::backend_llvm {
 
 		if (llvm_opt_output.has_value()) {
 			// The dump is only for the user to read, so the object is compiled without it.
-			auto dumped = module_impl->dumpLLVMToFile(llvm_opt_output.value());
-			if (!dumped.has_value())
-				CORE_USER_LOG("Warning: could not write a debug dump: ", dumped.error(), "\n");
+			logger::reportIfFailed(
+				logger::FileFailure::Warning,
+				"write a debug dump",
+				module_impl->dumpLLVMToFile(llvm_opt_output.value())
+			);
 		}
 
 		std::error_code error_code;

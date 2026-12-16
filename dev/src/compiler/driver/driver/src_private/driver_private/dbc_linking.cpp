@@ -17,6 +17,7 @@
 
 #include <artifacts/artifacts.hpp>
 #include <filesystem/file.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <string_id/string_id.hpp>
 
@@ -64,8 +65,8 @@ namespace compiler::driver {
 		for (const auto& object: objects) {
 			auto file = fs::File::open(object.path);
 			if (!file.has_value()) {
-				CORE_USER_LOG(
-					"DVM linking failed: cannot open the module bytecode ", file.error(), "\n"
+				logger::reportFileFailure(
+					logger::FileFailure::Error, "open the module bytecode to link", file.error()
 				);
 				return base::BAD;
 			}
@@ -107,8 +108,8 @@ namespace compiler::driver {
 		vm::code::serializeCode(merged_code, serialized);
 		auto written = output_file.write(serialized.view());
 		if (!written.has_value()) {
-			CORE_USER_LOG(
-				"DVM linking failed: could not write the package: ", written.error(), "\n"
+			logger::reportFileFailure(
+				logger::FileFailure::Error, "write the DVM package", written.error()
 			);
 			return base::BAD;
 		}
@@ -163,10 +164,10 @@ namespace compiler::driver {
 				debug_info::saveToStream(*merged_debug_info, serialized_debug_info);
 				auto di_written = di_output.write(serialized_debug_info.view());
 				if (!di_written.has_value()) {
-					CORE_USER_LOG(
-						"DVM linking failed: could not write the package debug info: ",
-						di_written.error(),
-						"\n"
+					logger::reportFileFailure(
+						logger::FileFailure::Error,
+						"write the DVM package's debug info",
+						di_written.error()
 					);
 					return base::BAD;
 				}

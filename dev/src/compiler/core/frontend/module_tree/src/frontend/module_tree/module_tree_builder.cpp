@@ -19,6 +19,7 @@
 #include <base/str/str_utils.hpp>
 #include <base/types/expected_utils.hpp>
 
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <string_id/string_id.hpp>
 
@@ -99,7 +100,9 @@ namespace compiler::frontend {
 		// modules; that is reported, not a reason to stop.
 		auto entries = directory.listFilePaths();
 		if (!entries.has_value()) {
-			CORE_USER_LOG("Warning: cannot read the folder ", entries.error(), "\n");
+			logger::reportFileFailure(
+				logger::FileFailure::Warning, "read the folder", entries.error()
+			);
 			return;
 		}
 

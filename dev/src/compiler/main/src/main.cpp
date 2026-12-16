@@ -53,6 +53,7 @@
 #include <filesystem/file.hpp>
 #include <filesystem/file_path.hpp>
 #include <init/init.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <os_utils/exec_self.hpp>
 #include <printer/stream_printer.hpp>
@@ -1237,9 +1238,11 @@ namespace {
 
 						auto manifest_content = manifest_file.getContent();
 						if (!manifest_content.has_value()) {
-							std::cerr
-				                << "Error: cannot read the manifest: " << manifest_content.error()
-				                << "\n";
+							std::cerr << logger::fileFailureMessage(
+								logger::FileFailure::Error,
+								"read the manifest",
+								manifest_content.error()
+							) << "\n";
 							return 1;
 						}
 						auto file_content = manifest_content->view();
@@ -1444,8 +1447,11 @@ namespace {
 						auto run_temp_artifacts_folder
 			                = fs::FileManager::createRandomTempDirectory();
 						if (!run_temp_artifacts_folder.has_value()) {
-							std::cerr << "Error: cannot create a temporary folder: "
-				                      << run_temp_artifacts_folder.error() << "\n";
+							std::cerr << logger::fileFailureMessage(
+								logger::FileFailure::Error,
+								"create a temporary folder",
+								run_temp_artifacts_folder.error()
+							) << "\n";
 							return 1;
 						}
 						auto run_temp_artifacts_path = run_temp_artifacts_folder->getFilePath();

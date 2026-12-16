@@ -12,6 +12,7 @@
 #include <diagnostic/logger.hpp>
 #include <diagnostic/placeholder.hpp>
 #include <filesystem/atomic_file.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/context/context.hpp>
 #include <system_command/system_command.hpp>
@@ -50,7 +51,9 @@ namespace compiler::linker {
 		// the previous executable intact.
 		auto executable = output.beginWrite();
 		if (!executable.has_value()) {
-			CORE_USER_LOG("Error: cannot write the executable: ", executable.error(), "\n");
+			logger::reportFileFailure(
+				logger::FileFailure::Error, "write the executable", executable.error()
+			);
 			return base::BAD;
 		}
 		command.addArg("-o");
@@ -87,13 +90,18 @@ namespace compiler::linker {
 		}
 
 		if (linker_failed) {
-			std::ignore = std::move(*executable).discard();
+			logger::reportIfFailed(
+				logger::FileFailure::Warning,
+				"remove a temporary file",
+				std::move(*executable).discard()
+			);
 			return base::BAD;
 		}
-		if (auto committed = std::move(*executable).commit(); !committed.has_value()) {
-			CORE_USER_LOG("Error: could not put the executable in place: ", committed.error(), "\n");
-			return base::BAD;
-		}
-		return base::OK;
+		const bool committed = logger::reportIfFailed(
+			logger::FileFailure::Error,
+			"put the executable in place",
+			std::move(*executable).commit()
+		);
+		return committed ? base::OK : base::BAD;
 	}
 }

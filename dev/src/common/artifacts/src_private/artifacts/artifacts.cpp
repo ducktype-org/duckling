@@ -18,6 +18,7 @@
 #include <artifacts/build_id.hpp>
 #include <artifacts/module_flags/module_flags.hpp>
 #include <filesystem/file.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 
 #include <algorithm>
@@ -559,7 +560,9 @@ bool artifacts::ArtifactCollection::deleteFileArtifactNoLock(base::StrID artifac
 	const auto removed = fs::FileManager::removeEntry(maybe_artifact.value()->artifact.path);
 	if (!removed.has_value()) {
 		// Still on disk, so still ours: keep it, and the list keeps naming it.
-		CORE_USER_LOG("Warning: failed to remove artifact ", removed.error(), "\n");
+		logger::reportFileFailure(
+			logger::FileFailure::Warning, "remove an artifact", removed.error()
+		);
 		return false;
 	}
 	file_artifacts.erase(artifact_name);

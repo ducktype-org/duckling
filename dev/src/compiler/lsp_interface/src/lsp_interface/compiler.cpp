@@ -32,6 +32,7 @@
 #include <diagnostic/core/diagnostic_arguments_forward.hpp>
 #include <diagnostic/message.hpp>
 #include <diagnostic/stable_position.hpp>
+#include <logger/file_failures.hpp>
 #include <query_framework/context/context_fd.hpp>
 #include <query_framework/entry/query_entry_point.hpp>
 #include <query_framework/entry/with_context_do.hpp>
@@ -467,7 +468,11 @@ namespace duck_ls {
 
 		const auto content = source_file->getFileIllegalAccess().getContent();
 		if (!content.has_value()) {
-			std::cerr << "duck_ls: cannot read the buffer " << content.error() << "\n";
+			std::cerr << "duck_ls: "
+			          << logger::fileFailureMessage(
+							 logger::FileFailure::Warning, "read the buffer", content.error()
+						 )
+			          << "\n";
 			return nullptr;
 		}
 		auto offset = toCodePointOffset(content->view().stringView(), position);
@@ -497,7 +502,11 @@ namespace duck_ls {
 
 		const auto content = source_file->getFileIllegalAccess().getContent();
 		if (!content.has_value()) {
-			std::cerr << "duck_ls: cannot read the buffer " << content.error() << "\n";
+			std::cerr << "duck_ls: "
+			          << logger::fileFailureMessage(
+							 logger::FileFailure::Warning, "read the buffer", content.error()
+						 )
+			          << "\n";
 			return nullptr;
 		}
 		const auto text = content->view().stringView();

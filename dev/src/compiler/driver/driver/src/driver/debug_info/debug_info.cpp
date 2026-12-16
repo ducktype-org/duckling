@@ -14,6 +14,7 @@
 
 #include <filesystem/file.hpp>
 #include <hashing/hash.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/input_query/query_input.hpp>
 #include <query_framework/input_query/query_input_impl.hpp>
@@ -104,7 +105,9 @@ namespace compiler::driver {
 			debug_info::saveToStream(debug_info, serialized);
 			auto written = output.write(serialized.view());
 			if (!written.has_value()) {
-				CORE_USER_LOG("Error: could not write a debug-info file: ", written.error(), "\n");
+				logger::reportFileFailure(
+					logger::FileFailure::Error, "write a debug-info file", written.error()
+				);
 				return query::Failed();
 			}
 			return output;

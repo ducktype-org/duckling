@@ -34,6 +34,7 @@
 #include <diagnostic/module_flags/module_flags.hpp>
 #include <diagnostic/placeholder.hpp>
 #include <lexer/lexer_class.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/external/api.hpp>
 #include <query_framework/module_flags/module_flags.hpp>
@@ -92,7 +93,9 @@ namespace compiler::driver {
 			auto folder = fs::FileManager::createPhysicalFolder(path.absolute());
 			if (not folder.has_value()) {
 				// The reason already names the folder.
-				CORE_USER_LOG("Error: cannot create the ", what, " ", folder.error(), "\n");
+				logger::reportFileFailure(
+					logger::FileFailure::Error, base::strConcat("create the ", what), folder.error()
+				);
 				return base::BAD;
 			}
 			return base::OK;

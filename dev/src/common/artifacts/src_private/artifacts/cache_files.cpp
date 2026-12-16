@@ -12,6 +12,7 @@
 
 #include <artifacts/artifacts.hpp>
 #include <filesystem/atomic_file.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 
 namespace artifacts::detail {
@@ -37,10 +38,11 @@ namespace artifacts::detail {
 	}
 
 	void reportCacheWriteFailure(std::string_view reason) {
-		CORE_USER_LOG(
-			"Warning: could not save the artifacts cache: ",
+		logger::reportFileFailure(
+			logger::FileFailure::Warning,
+			"save the artifacts cache",
 			reason,
-			". The next build will not be able to reuse it.\n"
+			"The next build will not be able to reuse it."
 		);
 	}
 

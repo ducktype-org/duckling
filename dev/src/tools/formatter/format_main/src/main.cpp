@@ -24,6 +24,7 @@
 #include <filesystem/file.hpp>
 #include <filesystem/file_path.hpp>
 #include <init/init.hpp>
+#include <logger/file_failures.hpp>
 #include <printer/stream_printer.hpp>
 #include <token_source/source.hpp>
 
@@ -59,8 +60,9 @@ namespace {
 		}
 		auto config_content = fs::File(config_file_path).getContent();
 		if (!config_content.has_value()) {
-			std::cerr << "Error: cannot read the formatter config: " << config_content.error()
-			          << "\n";
+			std::cerr << logger::fileFailureMessage(
+				logger::FileFailure::Error, "read the formatter config", config_content.error()
+			) << "\n";
 			return {};
 		}
 		// As chars, not raw bytes: libc++ has no std::char_traits<std::byte> for the parser.
@@ -94,8 +96,9 @@ namespace {
 
 		auto source_content = file_to_format.getContent();
 		if (!source_content.has_value()) {
-			std::cerr << "Error: cannot read the file to format: " << source_content.error()
-			          << "\n";
+			std::cerr << logger::fileFailureMessage(
+				logger::FileFailure::Error, "read the file to format", source_content.error()
+			) << "\n";
 			return EXIT_ERROR;
 		}
 		const auto source_view = source_content->view().stringView();
@@ -126,7 +129,9 @@ namespace {
 			// A file that cannot be written - read-only, a full disk - is the user's to hear about,
 			// not a reason to crash; the error already names the file.
 			if (auto written = file_to_format.writeToFile(formatted); not written) {
-				std::cerr << "Error: cannot write the formatted file: " << written.error() << "\n";
+				std::cerr << logger::fileFailureMessage(
+					logger::FileFailure::Error, "write the formatted file", written.error()
+				) << "\n";
 				return EXIT_ERROR;
 			}
 			return EXIT_OK;

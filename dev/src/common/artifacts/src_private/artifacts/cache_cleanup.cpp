@@ -11,13 +11,16 @@
 #include "temp_files.hpp"
 
 #include <filesystem/file.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 
 namespace artifacts::detail {
 	bool removeOrWarn(const fs::FilePath& path) {
 		const auto removed = fs::FileManager::removeEntry(path);
 		if (removed.has_value()) return true;
-		CORE_USER_LOG("Warning: failed to remove stale artifact entry ", removed.error(), "\n");
+		logger::reportFileFailure(
+			logger::FileFailure::Warning, "remove an artifact", removed.error()
+		);
 		return false;
 	}
 

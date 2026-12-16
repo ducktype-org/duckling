@@ -14,6 +14,7 @@
 #include <diagnostic/logger.hpp>
 #include <diagnostic/placeholder.hpp>
 #include <filesystem/atomic_file.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/context/context.hpp>
 #include <system_command/system_command.hpp>
@@ -47,7 +48,9 @@ namespace compiler::archiver {
 		// half-written archive, and a failed `ar` leaves the previous one intact.
 		auto archive = output.beginWrite();
 		if (!archive.has_value()) {
-			CORE_USER_LOG("Error: cannot write the archive: ", archive.error(), "\n");
+			logger::reportFileFailure(
+				logger::FileFailure::Error, "write the archive", archive.error()
+			);
 			return base::BAD;
 		}
 		command.addArg(archive->tempPath().native());
@@ -72,13 +75,16 @@ namespace compiler::archiver {
 		}
 
 		if (archiver_failed) {
-			std::ignore = std::move(*archive).discard();
+			logger::reportIfFailed(
+				logger::FileFailure::Warning,
+				"remove a temporary file",
+				std::move(*archive).discard()
+			);
 			return base::BAD;
 		}
-		if (auto committed = std::move(*archive).commit(); !committed.has_value()) {
-			CORE_USER_LOG("Error: could not put the archive in place: ", committed.error(), "\n");
-			return base::BAD;
-		}
-		return base::OK;
+		const bool committed = logger::reportIfFailed(
+			logger::FileFailure::Error, "put the archive in place", std::move(*archive).commit()
+		);
+		return committed ? base::OK : base::BAD;
 	}
 }

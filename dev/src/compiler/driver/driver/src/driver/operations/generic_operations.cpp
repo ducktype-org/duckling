@@ -53,6 +53,7 @@
 #include <filesystem/atomic_file.hpp>
 #include <filesystem/file.hpp>
 #include <hashing/component_hash.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/entry/query_entry_point.hpp>
 #include <query_framework/entry/with_context_do.hpp>
@@ -99,8 +100,7 @@ namespace compiler::driver {
 		 * A dump is only for the user to read, so the build goes on without it.
 		 */
 		void reportDebugDumpFailure(const std::expected<void, std::string>& written) {
-			if (!written.has_value())
-				CORE_USER_LOG("Warning: could not write a debug dump: ", written.error(), "\n");
+			logger::reportIfFailed(logger::FileFailure::Warning, "write a debug dump", written);
 		}
 
 		/**
@@ -138,7 +138,11 @@ namespace compiler::driver {
 							backend_llvm::CompilationOutputType::Assembly
 						);
 						if (!compiled.has_value()) {
-							std::ignore = std::move(assembly).discard();
+							logger::reportIfFailed(
+								logger::FileFailure::Warning,
+								"remove a temporary file",
+								std::move(assembly).discard()
+							);
 							return compiled;
 						}
 						return std::move(assembly).commit();
@@ -162,7 +166,11 @@ namespace compiler::driver {
 					if (keep && dump.tempPath().entryKind() == fs::EntryKind::File)
 						reportDebugDumpFailure(std::move(dump).commit());
 					else
-						std::ignore = std::move(dump).discard();
+						logger::reportIfFailed(
+							logger::FileFailure::Warning,
+							"remove a temporary file",
+							std::move(dump).discard()
+						);
 				}
 			};
 
@@ -183,7 +191,11 @@ namespace compiler::driver {
 					})
 				);
 				if (!compiled.has_value()) {
-					std::ignore = std::move(*output).discard();
+					logger::reportIfFailed(
+						logger::FileFailure::Warning,
+						"remove a temporary file",
+						std::move(*output).discard()
+					);
 					finish_optimized_dump(false);
 					return compiled;
 				}
@@ -348,7 +360,9 @@ namespace compiler::driver {
 				auto compiled
 				    = compileLLVMModuleToObject(llvm_module, code_output, lir_data.module_id_human);
 				if (!compiled.has_value()) {
-					CORE_USER_LOG("Error: could not write an object file: ", compiled.error(), "\n");
+					logger::reportFileFailure(
+						logger::FileFailure::Error, "write the object file", compiled.error()
+					);
 					return query::Failed();
 				}
 				break;
@@ -366,12 +380,11 @@ namespace compiler::driver {
 				    = [&](artifacts::FileArtifact& art, auto& source, auto serialize_fn) {
 						  std::ostringstream serialized;
 						  serialize_fn(source, serialized);
-						  auto written = art.write(serialized.view());
-						  if (!written.has_value())
-							  CORE_USER_LOG(
-								  "Error: could not write a bytecode file: ", written.error(), "\n"
-							  );
-						  return written.has_value();
+						  return logger::reportIfFailed(
+							  logger::FileFailure::Error,
+							  "write a bytecode file",
+							  art.write(serialized.view())
+						  );
 					  };
 
 				auto dvm_module_data = compileLIRModuleToDVM(&lir_data, ctx, key.build_debug_info);
@@ -768,7 +781,9 @@ namespace compiler::driver {
 				auto compiled
 				    = compileLLVMModuleToObject(llvm_module, object_artifact, script_lir->module_id);
 				if (!compiled.has_value()) {
-					error_message = "Error: could not write the object file: " + compiled.error();
+					error_message = logger::fileFailureMessage(
+						logger::FileFailure::Error, "write the object file", compiled.error()
+					);
 					return;
 				}
 
@@ -819,8 +834,9 @@ namespace compiler::driver {
 				vm::code::serializeCode(dvm_module.code, serialized);
 				auto written = script_obj_artifact.write(serialized.view());
 				if (!written.has_value()) {
-					error_message
-					    = "Error: could not write the script bytecode: " + written.error();
+					error_message = logger::fileFailureMessage(
+						logger::FileFailure::Error, "write the script bytecode", written.error()
+					);
 					return;
 				}
 

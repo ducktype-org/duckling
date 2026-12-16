@@ -22,6 +22,7 @@
 
 #include <artifacts/artifacts.hpp>
 #include <hashing/component_hash.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/context/context.hpp>
 #include <query_framework/standard_query/query_cache_macros.hpp>
@@ -38,8 +39,9 @@ namespace compiler::driver {
 
 	DebugDump::~DebugDump() {
 		const auto artifact = getDebugArtifactCollection()->fileArtifactAtOrNew(artifact_name);
-		if (auto written = artifact.write(view()); !written.has_value())
-			CORE_USER_LOG("Warning: could not write a debug dump: ", written.error(), "\n");
+		logger::reportIfFailed(
+			logger::FileFailure::Warning, "write a debug dump", artifact.write(view())
+		);
 	}
 
 	query::QResult<LIRUnitWithBackendName> compileHOUTUnitToLIRModuleData(

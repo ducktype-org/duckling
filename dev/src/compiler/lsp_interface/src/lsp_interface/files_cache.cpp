@@ -8,6 +8,7 @@
 #include <lsp_interface/positions.hpp>
 
 #include <filesystem/file.hpp>
+#include <logger/file_failures.hpp>
 
 #include <algorithm>
 #include <iostream>
@@ -181,7 +182,11 @@ namespace duck_ls {
 		auto       file    = fs::File(cache_path);
 		const auto content = file.getContent();
 		if (!content.has_value()) {
-			std::cerr << "duck_ls: cannot read the buffer " << content.error() << "\n";
+			std::cerr << "duck_ls: "
+			          << logger::fileFailureMessage(
+							 logger::FileFailure::Warning, "read the buffer", content.error()
+						 )
+			          << "\n";
 			return base::BAD;
 		}
 		std::string text{ content->view().stringView() };
@@ -195,7 +200,11 @@ namespace duck_ls {
 			}
 
 		if (auto written = file.writeToFile(text); !written.has_value()) {
-			std::cerr << "duck_ls: cannot write the buffer " << written.error() << "\n";
+			std::cerr << "duck_ls: "
+			          << logger::fileFailureMessage(
+							 logger::FileFailure::Warning, "write the buffer", written.error()
+						 )
+			          << "\n";
 			return base::BAD;
 		}
 		document.value()->version     = version;
