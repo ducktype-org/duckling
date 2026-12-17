@@ -70,6 +70,7 @@ public:
 		TESTER_ADD_TEST(returnTypesTest);
 		TESTER_ADD_TEST(templatesTest);
 		TESTER_ADD_TEST(forLoopVariablesTest);
+		TESTER_ADD_TEST(textEditsTest);
 	}
 
 protected:
