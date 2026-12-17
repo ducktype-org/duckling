@@ -7,10 +7,12 @@
 //! Utilities for visiting Duckling source files inside a [`PathBuf`].
 
 use std::collections::VecDeque;
+use std::fs::Metadata;
+use std::io;
 use std::ops::ControlFlow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use super::metadata;
+use super::{metadata, symlink_metadata};
 use crate::QuackResult;
 use crate::util::duckling_consts::{DUCKLING_MODULE_EXT, DUCKLING_SCRIPT_EXT};
 use crate::util::filesystem::create_dir_iterator;
@@ -76,9 +78,8 @@ pub fn visit_tree<V: TryFileVisitor>(
 ) -> QuackResult<Option<V::Break>> {
     let mut paths_to_visit: VecDeque<PathBuf> = [path].into();
     while let Some(path) = paths_to_visit.pop_front() {
-        // `path_ops::metadata` traverses symlinks.
-        let metadata = metadata(&path)?;
-        if metadata.is_dir() {
+        let kind = get_path_kind(&path)?;
+        if matches!(kind, FileKind::Directory) {
             // If a directory, mark all its entries as to be visited.
             for entry in create_dir_iterator(&path)? {
                 let entry = entry?;
@@ -101,4 +102,50 @@ pub fn visit_duckling_source_files<V: TryFileVisitor>(
     visitor: &mut V,
 ) -> QuackResult<Option<V::Break>> {
     visit_tree(path, &mut DucklingFilesVisitor(visitor))
+}
+
+#[derive(Debug, Clone, Copy)]
+/// A generic kind of a file.
+enum FileKind {
+    File,
+    Directory,
+    Symlink,
+    BrokenSymlink,
+}
+
+impl FileKind {
+    /// Get a file kind from [`Metadata`].
+    fn from_metadata(metadata: &Metadata) -> Self {
+        if metadata.is_dir() {
+            Self::Directory
+        } else if metadata.is_symlink() {
+            Self::Symlink
+        } else {
+            Self::File
+        }
+    }
+}
+
+/// Get a [`FileKind`] of a [`Path`].
+fn get_path_kind(path: &Path) -> QuackResult<FileKind> {
+    let symlink_metadata = symlink_metadata(path)?;
+    // If it's not a symlink, short circuit.
+    if !symlink_metadata.is_symlink() {
+        return Ok(FileKind::from_metadata(&symlink_metadata));
+    }
+    // `path_ops::metadata` traverses symlinks.
+    match metadata(path) {
+        Ok(metadata) => Ok(FileKind::from_metadata(&metadata)),
+        Err(err) => {
+            if let Some(io_err) = err.downcast_ref_in_chain::<io::Error>()
+                // @TODO: #3318 Use also `FilesystemLoop` too, when stable.
+                // Treat symlinks pointing to non-existent file as broken.
+                && [io::ErrorKind::NotFound].contains(&io_err.kind())
+            {
+                Ok(FileKind::BrokenSymlink)
+            } else {
+                Err(err)
+            }
+        }
+    }
 }
