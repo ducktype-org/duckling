@@ -421,10 +421,11 @@ namespace compiler::helios::code {
 		}
 
 		/**
-		 * @brief Keeps the expressions cut off from a chain, to be evaluated before its result.
+		 * @brief Keeps the expressions from the chain in a vector. From this vector we will create 
+		 * SequenceExpr.
 		 *
-		 * In `foo().Namespace.value` the `foo()` is not needed for the `value`, but it is still
-		 * evaluated, so the chain becomes a sequence of `foo()` and `value`.
+		 * In `foo().Namespace.value` the chain will hold vector like ["foo()", "value"], since
+		 * Namespace doesn't create any side-effect during the expression evaluation.
 		 */
 		class Chain final {
 		public:
@@ -459,8 +460,12 @@ namespace compiler::helios::code {
 		};
 
 		/**
-		 * @brief A lookup of a name, not performed yet, as the `.b` of `a.b` before it is known
-		 * whether `a.b` is called.
+		 * @brief A lookup of a name, not performed yet. Used as a State in the chain processing,
+		 * to be performed on top of some expression. We need this as a separate state so we 
+		 * can change the parameters of a lookup depending on what is the future chain elements.
+		 * For example: "a.b" is PendingLookup[name="b", interface(of a), stop_when_found = true].
+		 * Then we see the next chain element like "a.b()" and we can perform a lookup, but with a different
+		 * lookup parameters (stop_when_found = false).
 		 */
 		struct PendingLookup final {
 			HInterface                 interface;
@@ -755,12 +760,19 @@ namespace compiler::helios::code {
 		}
 
 		/**
-		 * @brief The state of a chain after some of its elements, read as "the lookup applied on
-		 * the expression".
+		 * @brief The state of a chain after some of its elements: an expression and a pending
+		 * lookup, which is still to be performed and applied on top of the expression to get the
+		 * final expression.
 		 *
-		 * At the start of the chain there is no expression, and the lookup is in the scope. After
-		 * an access the lookup is in the interface of the expression. After a call there is only
-		 * the expression.
+		 * An access `<expr>.ident` becomes `State{ <expr>, Lookup{ "ident", stop_when_found } }`.
+		 * The lookup is not performed yet, because what follows decides how it is done:
+		 * - when the chain ends after `<expr>.ident`, @ref evaluate performs the pending lookup,
+		 *   stopping at the nearest level where the name is found, and builds the expression,
+		 * - when `<expr>.ident` is called, as in `<expr>.ident()`, @ref evaluateCall turns off
+		 *   `stop_when_found` and performs the full lookup, so all the overloads are found.
+		 *
+		 * At the start of the chain there is no expression and the lookup is in the scope. After
+		 * a call there is only the expression.
 		 */
 		class State final {
 			base::MBox<Expr>              expr;
@@ -1005,6 +1017,41 @@ namespace compiler::helios::code {
 
 			UNPACK_QRESULT_MOVE(auto last =, std::move(state).evaluate(chain));
 			return std::move(chain).finish(std::move(last), whole);
+		}
+	}
+
+	query::QResult<Box<Expr>> exprOfSymbol(
+		query::Context&               ctx,
+		SymID                         symbol,
+		code::ElementOrigin           origin,
+		pst::Access<pst::LangElement> element
+	) {
+		switch (kind(symbol)) {
+		case SymbolKind::Namespace:
+		case SymbolKind::Module:
+		case SymbolKind::Template:
+		case SymbolKind::Variable:
+		case SymbolKind::Parameter:
+		case SymbolKind::Field:
+		case SymbolKind::Function:
+		case SymbolKind::FunctionDeclaration:
+		case SymbolKind::Const:
+		case SymbolKind::Class:
+			return Box<Expr>(makeBox<IdentifierExpr>(ctx, origin, symbol));
+		case SymbolKind::Method:
+			ctx.log<dia::NotYetImplementedCodeError>(
+				"Handling of access to method without a call is not implemented yet",
+				element->getStablePosition()
+			);
+			return query::Failed();
+		default:
+			ctx.log<dia::PlaceholderError>(
+				base::strConcat(
+					"Unsupported kind of the symbol `", name(symbol), "` in chain expression."
+				),
+				element->getStablePosition()
+			);
+			return query::Failed();
 		}
 	}
 

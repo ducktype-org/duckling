@@ -10,10 +10,10 @@
 #include <helios/hout/elements/expr.hpp>
 #include <helios/symbols/symbol_kind.hpp>
 #include <helios/tsh/types.hpp>
+#include <helios_private/hout_creation/expressions/chain_expr.hpp>
 
 #include <base/except/exceptions.hpp>
 #include <base/extend_cpp/vector_utils.hpp>
-#include <base/str/str_utils.hpp>
 
 #include <diagnostic/placeholder.hpp>
 #include <query_framework/context/context.hpp>
@@ -22,41 +22,6 @@
 #include <ranges>
 
 namespace compiler::helios {
-	query::QResult<Box<code::Expr>> exprOfSymbol(
-		query::Context&               ctx,
-		SymID                         symbol,
-		code::ElementOrigin           origin,
-		pst::Access<pst::LangElement> element
-	) {
-		switch (kind(symbol)) {
-		case SymbolKind::Namespace:
-		case SymbolKind::Module:
-		case SymbolKind::Template:
-		case SymbolKind::Variable:
-		case SymbolKind::Parameter:
-		case SymbolKind::Field:
-		case SymbolKind::Function:
-		case SymbolKind::FunctionDeclaration:
-		case SymbolKind::Const:
-		case SymbolKind::Class:
-			return Box<code::Expr>(makeBox<code::IdentifierExpr>(ctx, origin, symbol));
-		case SymbolKind::Method:
-			ctx.log<dia::NotYetImplementedCodeError>(
-				"Handling of access to method without a call is not implemented yet",
-				element->getStablePosition()
-			);
-			return query::Failed();
-		default:
-			ctx.log<dia::PlaceholderError>(
-				base::strConcat(
-					"Unsupported kind of the symbol `", name(symbol), "` in chain expression."
-				),
-				element->getStablePosition()
-			);
-			return query::Failed();
-		}
-	}
-
 	LookupPath LookupPath::ofSymbol(SymID symbol) { return { .symbols = { symbol } }; }
 
 	SymID LookupPath::leaf() const {
@@ -80,7 +45,9 @@ namespace compiler::helios {
 
 		auto members = symbols | std::views::drop(on_object ? 0 : 1);
 		if_opt_none(object) {
-			UNPACK_QRESULT_MOVE(auto root =, exprOfSymbol(ctx, symbols.front(), origin, element));
+			UNPACK_QRESULT_MOVE(
+				auto root =, code::exprOfSymbol(ctx, symbols.front(), origin, element)
+			);
 			object = std::move(root);
 		}
 		Box<code::Expr> expr = std::move(object.value());

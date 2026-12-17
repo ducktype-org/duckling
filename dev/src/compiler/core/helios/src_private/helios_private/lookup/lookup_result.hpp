@@ -81,7 +81,7 @@ namespace compiler::helios {
 		 * of the path.
 		 *
 		 * When the first symbol is an instance member, the path is accessed on @p object, otherwise
-		 * the first symbol is named on its own (@see exprOfSymbol). For example
+		 * the first symbol is named on its own (@see code::exprOfSymbol). For example
 		 * `[var1, f1 (non-static field)]` constructs `AccessExpr(var1, f1)` and `[p, x]` on the
 		 * object `c` constructs `AccessExpr(AccessExpr(c, p), x)`.
 		 *
@@ -150,22 +150,6 @@ namespace compiler::helios {
 		[[nodiscard]]
 		bool constructsAccessExpr() const;
 	};
-
-	/**
-	 * @brief The expression that is naming @p symbol.
-	 * i.e.: this is the expression that should result from just witting `the-symbol` in the source
-	 * code.
-	 *
-	 * @note @p symbol must not be an instance member, it must be valid to use it in an expression
-	 * in isolation.
-	 *
-	 */
-	query::QResult<Box<code::Expr>> exprOfSymbol(
-		query::Context&               ctx,
-		SymID                         symbol,
-		code::ElementOrigin           origin,
-		pst::Access<pst::LangElement> element
-	);
 
 	/**
 	 * @brief The path to the leaf of @p inner, which was found in what @p outer leads to.
