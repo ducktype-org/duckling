@@ -10,6 +10,8 @@
 #include <tester/tester.hpp>
 
 #include <array>
+#include <iostream>
+#include <sstream>
 #include <string_view>
 
 class ClahTester: public tester::TestSuite {
@@ -41,6 +43,10 @@ public:
 		TESTER_ADD_TEST(nestedCommandValidationTest);
 		TESTER_ADD_TEST(executeReturnValueTest);
 		TESTER_ADD_TEST(executeArgsReturnValueTest);
+		TESTER_ADD_TEST(executeReportsErrorsTest);
+		TESTER_ADD_TEST(executeSuccessExitTest);
+		TESTER_ADD_TEST(missingPositionalTest);
+		TESTER_ADD_TEST(unnamedSubcommandTest);
 		TESTER_ADD_TEST(coexistingSubcommandsAndPositionals);
 		TESTER_ADD_TEST(duplicateSubcommand);
 		TESTER_ADD_TEST(parameterAliasValidationTest);
@@ -661,6 +667,115 @@ private:
 		std::string args      = "test";
 		int         exit_code = clah.execute(args);
 		ASSERT_EQUAL(42, exit_code);
+	}
+
+	/** @brief Runs `run` with `std::cerr` redirected and returns what it printed there. */
+	template<typename Func>
+	static std::string captureCerr(const Func& run) {
+		std::stringstream captured;
+		auto*             original_cerr = std::cerr.rdbuf(captured.rdbuf());
+		try {
+			run();
+		} catch (...) {
+			std::cerr.rdbuf(original_cerr);
+			throw;
+		}
+		std::cerr.rdbuf(original_cerr);
+		return captured.str();
+	}
+
+	void executeReportsErrorsTest() {
+		auto clah = clah::Clah("prog")
+		                .addSubcommand(
+							clah::Clah("remote", "Manage remotes")
+								.addSubcommand(
+									clah::Clah("add", "Add a remote")
+										.setHandler([](const clah::ParsingResult&) { return 7; })
+								)
+						)
+		                .addSubcommand(clah::Clah("build", "Has no handler"));
+
+		// A command that has subcommands cannot run on its own.
+		int         exit_code = 0;
+		std::string output    = captureCerr([&]() { exit_code = clah.execute("remote"); });
+		ASSERT_EQUAL(1, exit_code);
+		ASSERT_TRUE(output.contains(
+			R"(Command "remote" cannot be executed on its own. Please specify a subcommand.)"
+		));
+		ASSERT_TRUE(output.contains(R"(Use "--help" for available options.)"));
+
+		// The same holds for the root command.
+		std::array argv_root{ "./prog" };
+		output
+		    = captureCerr([&]() { exit_code = clah.execute(argv_root.size(), argv_root.data()); });
+		ASSERT_EQUAL(1, exit_code);
+		ASSERT_TRUE(output.contains(R"(Command "prog" cannot be executed on its own.)"));
+
+		// A leaf command without a handler is reported, with the program name in the hint.
+		std::array argv_build{ "./prog", "build" };
+		output = captureCerr([&]() {
+			exit_code = clah.execute(argv_build.size(), argv_build.data());
+		});
+		ASSERT_EQUAL(1, exit_code);
+		ASSERT_TRUE(output.contains(R"(No handler specified for the executed command: "build".)"));
+		ASSERT_TRUE(output.contains(R"(Use "./prog --help" for available options.)"));
+
+		// A parsing error is reported the same way instead of escaping execute().
+		output = captureCerr([&]() { exit_code = clah.execute("remote ad"); });
+		ASSERT_EQUAL(1, exit_code);
+		ASSERT_TRUE(output.contains("[Clah error]: "));
+
+		ASSERT_EQUAL(7, clah.execute("remote add"));
+	}
+
+	void executeSuccessExitTest() {
+		bool handler_ran = false;
+		auto clah        = clah::Clah("prog").addSubcommand(
+			clah::Clah("version", "desc").setHandler([&](const clah::ParsingResult& result) -> int {
+				handler_ran = true;
+				throw clah::exceptions::SuccessExitException(result);
+			})
+		);
+
+		std::string output = captureCerr([&]() { ASSERT_EQUAL(0, clah.execute("version")); });
+		ASSERT_TRUE(handler_ran);
+		ASSERT_EQUAL("", output);
+	}
+
+	void missingPositionalTest() {
+		auto clah = clah::Clah("prog")
+		                .addPositional(clah::IntParser::make())
+		                .addPositional(clah::StringParser::make("name"));
+
+		try {
+			clah.parseArgs("1");
+			fail("Clah did not find a missing positional parameter.");
+		} catch (const clah::exceptions::PositionalParameterExpected& e) {
+			ASSERT_EQUAL(
+				"Expected positional parameter at position: 1, of type: <name>",
+				std::string_view(e.what())
+			);
+		}
+
+		assertThrows<clah::exceptions::PositionalParameterExpected>(
+			[&]() { clah.parseArgs(""); }, "Clah did not find two missing positional parameters."
+		);
+
+		auto res = clah.parseArgs("1 duck");
+		ASSERT_EQUAL(1, res.getPositional<i64>(0));
+		ASSERT_EQUAL("duck", res.getPositional<std::string>(1));
+	}
+
+	void unnamedSubcommandTest() {
+		try {
+			auto clah = clah::Clah("prog").addSubcommand(clah::Clah(""));
+			fail("Clah accepted a subcommand without a name.");
+		} catch (const clah::exceptions::UnnamedSubcommand& e) {
+			ASSERT_EQUAL(
+				R"(Tried to add a subcommand with no name to command:"prog".)",
+				std::string_view(e.what())
+			);
+		}
 	}
 
 	void conditionalParameterTest() {
