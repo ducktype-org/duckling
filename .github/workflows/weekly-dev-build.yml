@@ -66,12 +66,6 @@ jobs:
             
             llvm-config: llvm-config-23
 
-            # The package must also run on this older Ubuntu, so it may not need a newer glibc or
-            # libstdc++ than this one has.
-            oldest-ubuntu: "24.04"
-            max-glibc: "2.39"
-            max-glibcxx: "3.4.33"
-
           - platform: macos
             
             package: duckling-dev-macos-arm64
@@ -200,14 +194,16 @@ jobs:
             exit 1
           fi
 
-      - name: Check the package runs on the oldest supported Ubuntu
+      # The package is built on a newer Ubuntu, but must also run on 24.04: its binaries may not need
+      # a newer glibc or libstdc++ than 24.04 has. ldd reports such a binary as "version ... not found".
+      - name: Check the package loads on Ubuntu 24.04
         if: matrix.platform == 'linux'
         run: |
-          python3 .github/workflows/check-linux-package.py "_packaging/output/$PACKAGE_NAME" \
-            --repo "$GITHUB_WORKSPACE" \
-            --max-glibc '${{ matrix.max-glibc }}' \
-            --max-glibcxx '${{ matrix.max-glibcxx }}' \
-            --ubuntu '${{ matrix.oldest-ubuntu }}'
+          docker run --rm -v "$PWD/_packaging/output/$PACKAGE_NAME:/package:ro" ubuntu:24.04 bash -c '
+            for bin in /package/bin/*; do
+              [ -f "$bin" ] || continue
+              if ldd "$bin" 2>&1 | grep "not found"; then echo "::error::$bin does not load on Ubuntu 24.04"; exit 1; fi
+            done'
 
       - name: Disk usage
         if: always()
