@@ -52,10 +52,9 @@ namespace query::internal {
 template<>
 struct std::hash<query::internal::NodeID> final {
 	std::size_t operator()(const query::internal::NodeID& key) const {
-		// Mixes the query id into the key hash, so equal keys of different queries land in
-		// unrelated buckets.
-		return base::hashCombine64(
-			std::hash<base::Bit256>{}(key.hash.val), static_cast<u64>(key.q_id.asInt())
-		);
+		// Consecutive query ids are spread far apart, so equal keys of different queries get
+		// unrelated hashes.
+		return std::hash<base::Bit256>{}(key.hash.val)
+		     + static_cast<u64>(key.q_id.asInt()) * base::HASH_GOLDEN_RATIO_64;
 	}
 };

@@ -13,6 +13,9 @@
 #include <base/types/ints.hpp>
 
 namespace base {
+	/** 2^64 / golden ratio, odd: multiplying by it spreads consecutive integers far apart. */
+	inline constexpr u64 HASH_GOLDEN_RATIO_64 = 0x9e'37'79'b9'7f'4a'7c'15ULL;
+
 	/**
 	 * @brief Mixes all bits of @p x into all bits of the result (murmur3 fmix64 finalizer).
 	 *
@@ -37,6 +40,6 @@ namespace base {
 	 */
 	[[nodiscard]]
 	constexpr u64 hashCombine64(u64 seed, u64 value) noexcept {
-		return hashMix64(seed ^ (value + 0x9e'37'79'b9'7f'4a'7c'15ULL + (seed << 6) + (seed >> 2)));
+		return hashMix64(seed ^ (value + HASH_GOLDEN_RATIO_64 + (seed << 6) + (seed >> 2)));
 	}
 }

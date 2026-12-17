@@ -106,10 +106,11 @@ namespace std {
 	template<>
 	struct hash<base::Bit256> {
 		std::size_t operator()(const base::Bit256& bit256) const noexcept {
-			// Order-dependent mixing of all words, so structured keys (e.g. {scope id, name id,
-			// flag}) spread over the whole value space.
+			// Order-dependent polynomial over the words, so structured keys (e.g. {scope id, name
+			// id, flag}) with equal or swapped words still hash differently. Not avalanche-mixed:
+			// base::HashMap and concurrent::ConHashMap mix every hash themselves (hashMix64).
 			std::size_t hash = 0;
-			for (const auto& value: bit256.data) hash = base::hashCombine64(hash, value);
+			for (const auto& value: bit256.data) hash = hash * base::HASH_GOLDEN_RATIO_64 + value;
 			return hash;
 		}
 	};
