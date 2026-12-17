@@ -691,7 +691,7 @@ namespace compiler::helios {
 				};
 				for (usize i = 0; i < subtypes.size(); i++) {
 					for (usize j = 0; j < i; j++) {
-						if (alternative(subtypes[i]) == alternative(subtypes[j])) {
+						if (alternative(subtypes.at(i)) == alternative(subtypes.at(j))) {
 							const auto position = expr.origin.getStablePosition();
 							CORE_ASSERT(
 								position.has_value(),
@@ -699,8 +699,8 @@ namespace compiler::helios {
 							);
 							ctx.log<DuplicateVariantAlternativeError>(
 								position.value(),
-								makeBox<InteractiveType>(ctx, subtypes[j]),
-								makeBox<InteractiveType>(ctx, subtypes[i])
+								makeBox<InteractiveType>(ctx, subtypes.at(j)),
+								makeBox<InteractiveType>(ctx, subtypes.at(i))
 							);
 							result = query::Failed();
 							return;
