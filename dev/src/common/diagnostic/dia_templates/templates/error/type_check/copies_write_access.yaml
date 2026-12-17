@@ -20,7 +20,7 @@ params:
 header_message:
   - "Cannot copy a value of type `"
   - param: "copied_type"
-  - "` out of a read-only view, because it holds a `ref mut` which would let the copy modify what the view may only read."
+  - "` out of a read-only view, because it holds a `ref mut` or a `slice mut` which would let the copy modify what the view may only read."
 
 description:
   - codeblock:

@@ -87,7 +87,7 @@ namespace compiler::tsh::coercions {
 			// A `ref` read through a read-only view was already made read-only, so only a direct
 			// value may still carry one out of a read-only view.
 			const bool may_copy_write_access
-			    = value.getRefKind() == ReferenceKind::Direct and value.copyCarriesRefMut(ctx);
+			    = value.getRefKind() == ReferenceKind::Direct and value.copyCarriesRefSliceMut(ctx);
 			if (copied_by_bytes and not may_copy_write_access) return;
 
 			node.append({ .kind = coercion_step::HandOver{}, .result = value });

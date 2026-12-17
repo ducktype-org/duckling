@@ -62,9 +62,9 @@ MAKE_STRINGIFYABLE_ENUM(compiler::tsh, uint8_t, PlaceAccess,
 	/// The place may not be written to.
 	Immutable,
 	/// The place is reached through a read-only view. It may not be written and the references
-	/// held in it can't be written as well (references are deeply immutable). Pointers, on the 
-	/// other hand, are shallow, which means pointers which are `BehindReadOnlyView` can still
-	/// be written to (if their access allows it).
+	/// and slices held in it can't be written as well (references and slices are deeply
+	/// immutable). Pointers, on the other hand, are shallow, which means pointers which are
+	/// `BehindReadOnlyView` can still be written to (if their access allows it).
 	///
 	/// @note This is not used in SymbolType. It only exists when describing expressions.
 	BehindReadOnlyView

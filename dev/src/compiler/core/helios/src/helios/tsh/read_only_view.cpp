@@ -51,8 +51,13 @@ namespace compiler::tsh {
 				{ .underlying_types = strip_all(variant.getUnderlyingTypes()) }
 			));
 		}
+		case Kind::Slice: {
+			const auto slice = of.as<SliceAbstractType>();
+			return type.withType(ctx.query<QuerySliceType>({ .pointee = slice.getElementType(),
+			                                                 .access  = ViewAccess::ReadOnly }));
+		}
 		default:
-			// Pointers are shallow, classes can't be changes and nothing else holds a reference.
+			// Pointers are shallow, classes can't be changed and nothing else holds a reference.
 			return type;
 		}
 	}
@@ -139,7 +144,7 @@ namespace compiler::tsh {
 	bool copiesWriteAccessFromRef(query::Context& ctx, const ExpressionType<>& value) {
 		// We only care when we copy from behind a read-only reference.
 		return value.getValueCategory().getPlaceAccess() == PlaceAccess::BehindReadOnlyView
-		   and value.getValueType().copyCarriesRefMut(ctx);
+		   and value.getValueType().copyCarriesRefSliceMut(ctx);
 	}
 
 	ExpressionType<> dereferencedExpressionType(

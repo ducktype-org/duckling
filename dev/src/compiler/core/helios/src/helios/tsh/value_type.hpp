@@ -233,7 +233,7 @@ namespace compiler::tsh {
 		}
 
 		/**
-		 * @brief Checks if a copy of a value of this type would carry a `ref mut` out of it.
+		 * @brief Checks if a copy of a value of this type would carry a `ref/slice mut` out of it.
 		 *
 		 * @note This is needed to determine whether a value of this type can be copied out from a
 		 * immutable reference. Since the copy may add a write access to something which was only
@@ -255,10 +255,10 @@ namespace compiler::tsh {
 		 * @return True if the copied value carries a `ref mut`, false otherwise.
 		 */
 		[[nodiscard]]
-		bool copyCarriesRefMut(query::Context& ctx) const {
+		bool copyCarriesRefSliceMut(query::Context& ctx) const {
 			if (reference_kind == ReferenceKind::Ref)
 				return view_access.value() == ViewAccess::ReadWrite;
-			return abstract_type.copyCarriesRefMut(ctx);
+			return abstract_type.copyCarriesRefSliceMut(ctx);
 		}
 
 		/**

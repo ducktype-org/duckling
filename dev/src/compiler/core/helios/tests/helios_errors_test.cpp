@@ -1953,6 +1953,45 @@ private:
 			fun f(r: ref (ref mut i64, Counted)) = { var t = copy r; t._1 = 99; }
 		)");
 
+		// ============================ Deep slices ============================
+		// Slices are deep like references, so a `slice mut` reached through a read-only view is
+		// seen as a `slice`.
+		const std::string slice_holder = R"(
+			class SliceHolder {
+				s: slice mut i64;
+			}
+		)";
+		assignment_error(slice_holder + R"(fun f(h: ref SliceHolder) = { h.s[0] = 1; })");
+		assignment_error(R"(fun f(r: ref (slice mut i64)) = { (*r)[0] = 1; })");
+		assignment_error(R"(fun f(t: ref (slice mut i64, i32)) = { t._1[0] = 1; })");
+		assignment_error(slice_holder + R"(
+			class Outer { h: SliceHolder; }
+			fun f(o: ref Outer) = { o.h.s[0] = 1; }
+		)");
+		// A method which is not `mut` sees its `self` through a read-only view.
+		assignment_error(R"(
+			class S {
+				s: slice mut i64;
+				fun set() = { s[0] = 1; }
+			}
+		)");
+		access_error(
+			R"(fun f(t: ref (slice mut i64, i32)) -> slice mut i64 = t._1;)",
+			"Cannot hand a value of type `slice i64` over to `slice mut i64`"
+		);
+		access_error(
+			R"(
+				fun g(s: slice mut i64) = {}
+				fun f(r: ref (slice mut i64)) = g(r);
+			)",
+			"Cannot hand a value of type `ref slice mut i64` over to `slice mut i64`"
+		);
+		copy_error(slice_holder + R"(fun f(h: ref SliceHolder) -> SliceHolder = *h;)");
+		copy_error(slice_holder + R"(fun f(h: ref SliceHolder) = { var c = copy h; })");
+		copy_error(slice_holder + R"(
+			fun f(t: ref (SliceHolder, i32)) -> (SliceHolder, i32) = t;
+		)");
+
 		// ============================ Methods ============================
 		// Only a `mut fun` may change its `self`.
 		assignment_error(R"(

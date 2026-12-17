@@ -8,30 +8,32 @@
  * @file read_only_view.hpp
  * @brief What can be done with a place reached through a read-only view (`ref T`, `ptr T`, etc.).
  *
- * References are deeply immutable and pointers are shallow, which means through a read-only
- * view nothing reachable through references may be written to, while a pointer keeps its own
- * access.
+ * References and slices are deeply immutable and pointers are shallow, which means through a
+ * read-only view nothing reachable through references or slices may be written to, while a pointer
+ * keeps its own access.
  *
  * In order to achieve that, we need three things:
  * - (1) A place reached through a read-only view (BehindReadOnlyView) may not be written to.
- * - (2) The references held by value in such a place are read-only too (since they are deep), also
- *       inside tuples, variants, optionals and static arrays (@see `withReadOnlyRefs`). Pointers do
- *       not become read-only, since they are shallow.
+ * - (2) The references and slices held by value in such a place are read-only too (since they are
+ *       deep), also inside tuples, variants, optionals and static arrays (@see `withReadOnlyRefs`).
+ *       Pointers do not become read-only, since they are shallow.
  * - (3) One problem with the above is that we can't just change classes field types like we can
- *       with other types. Thus a copy of a class holding a `ref mut` out of an immutable place is
- *       refused (@see `copiesWriteAccessFromRef`).
+ *       with other types. Thus a copy of a class holding a `ref mut` or a `slice mut` out of an
+ *       immutable place is refused (@see `copiesWriteAccessFromRef`).
  *
  * @example
  * ```
  * class Holder {
  *     target: ref mut i64;
  *     pair: (ref mut i64, i32);
+ *     items: slice mut i64;
  *     out: ptr mut i64;
  * }
  *
  * fun f(h: ref Holder) = {
  *     h.target = 1;       # Error, because (1).
  *     let p = h.pair;     # Error, because (1). `p` is a `(ref i64, i32)`
+ *     h.items[0] = 1;     # Error, because (2). `h.items` is a `slice i64`.
  *     var c: Holder = h;  # Error, because (3), `c.target` would let us write to what `h` could
  *                         # only read
  *     *h.out = 1;         # Ok, the pointer keeps its own access since it's shallow.
@@ -50,8 +52,9 @@ namespace compiler::tsh {
 	 * @brief How a value of @p type is seen when it is reached through a read-only view (see (2)
 	 * in the file's doc comment).
 	 *
-	 * Every `ref mut` held by value becomes a `ref`, also inside tuples, variants, optionals,
-	 * static arrays and boxes. Pointers are shallow, so they keep their access.
+	 * Every `ref mut` held by value becomes a `ref` and every `slice mut` becomes a `slice`, also
+	 * inside tuples, variants, optionals, static arrays and boxes. Pointers are shallow, so they
+	 * keep their access.
 	 *
 	 * Classes cannot be seen as another type, so they stay as they are, because a copy of
 	 * such a class out of a read-only view is refused instead. See (3) in the file's doc comment.

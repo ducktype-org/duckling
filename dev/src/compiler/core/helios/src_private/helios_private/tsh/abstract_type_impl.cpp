@@ -613,7 +613,7 @@ namespace compiler::tsh {
 		return classSymbolData(ctx)->is_trivially_copyable;
 	}
 
-	bool ClassAbstractTypeImpl::copyCarriesRefMut(query::Context& ctx) const {
+	bool ClassAbstractTypeImpl::copyCarriesRefSliceMut(query::Context& ctx) const {
 		return classSymbolData(ctx)->copy_carries_ref_mut;
 	}
 
@@ -647,8 +647,8 @@ namespace compiler::tsh {
 		return size == 0 || element_type.isTriviallyCopyable(ctx);
 	}
 
-	bool StaticArrayAbstractTypeImpl::copyCarriesRefMut(query::Context& ctx) const {
-		return size != 0 and element_type.copyCarriesRefMut(ctx);
+	bool StaticArrayAbstractTypeImpl::copyCarriesRefSliceMut(query::Context& ctx) const {
+		return size != 0 and element_type.copyCarriesRefSliceMut(ctx);
 	}
 
 	bool StaticArrayAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
@@ -687,9 +687,9 @@ namespace compiler::tsh {
 		});
 	}
 
-	bool TupleAbstractTypeImpl::copyCarriesRefMut(query::Context& ctx) const {
+	bool TupleAbstractTypeImpl::copyCarriesRefSliceMut(query::Context& ctx) const {
 		return std::ranges::any_of(components, [&](const auto& component) {
-			return component.copyCarriesRefMut(ctx);
+			return component.copyCarriesRefSliceMut(ctx);
 		});
 	}
 
@@ -723,9 +723,9 @@ namespace compiler::tsh {
 		});
 	}
 
-	bool VariantAbstractTypeImpl::copyCarriesRefMut(query::Context& ctx) const {
+	bool VariantAbstractTypeImpl::copyCarriesRefSliceMut(query::Context& ctx) const {
 		return std::ranges::any_of(underlying_types, [&](const auto& type) {
-			return type.copyCarriesRefMut(ctx);
+			return type.copyCarriesRefSliceMut(ctx);
 		});
 	}
 }

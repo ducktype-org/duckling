@@ -134,7 +134,7 @@ namespace compiler::tsh {
 		 * @return True if a copy carries a `ref mut`, false otherwise.
 		 */
 		[[nodiscard]]
-		virtual bool copyCarriesRefMut(query::Context&) const {
+		virtual bool copyCarriesRefSliceMut(query::Context&) const {
 			return false;
 		}
 
@@ -621,6 +621,11 @@ namespace compiler::tsh {
 
 		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return true; }
 
+		[[nodiscard]] bool copyCarriesRefSliceMut(query::Context&) const override {
+			// A slice is deep like a reference
+			return access == ViewAccess::ReadWrite;
+		}
+
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context&) const override;
 	};
@@ -665,7 +670,7 @@ namespace compiler::tsh {
 		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context& ctx) const override;
 		[[nodiscard]] bool isCopyable(query::Context& ctx) const override;
 		[[nodiscard]] bool isTriviallyCopyable(query::Context& ctx) const override;
-		[[nodiscard]] bool copyCarriesRefMut(query::Context& ctx) const override;
+		[[nodiscard]] bool copyCarriesRefSliceMut(query::Context& ctx) const override;
 		[[nodiscard]] bool carriesInformation(query::Context& ctx) const override;
 
 		[[nodiscard]]
@@ -698,7 +703,7 @@ namespace compiler::tsh {
 		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context& ctx) const override;
 		[[nodiscard]] bool isCopyable(query::Context& ctx) const override;
 		[[nodiscard]] bool isTriviallyCopyable(query::Context& ctx) const override;
-		[[nodiscard]] bool copyCarriesRefMut(query::Context& ctx) const override;
+		[[nodiscard]] bool copyCarriesRefSliceMut(query::Context& ctx) const override;
 
 		/**
 		 * @brief A tuple carries information when at least one of its components does. A
@@ -851,7 +856,7 @@ namespace compiler::tsh {
 		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override;
 		[[nodiscard]] bool isCopyable(query::Context& ctx) const override;
 		[[nodiscard]] bool isTriviallyCopyable(query::Context& ctx) const override;
-		[[nodiscard]] bool copyCarriesRefMut(query::Context& ctx) const override;
+		[[nodiscard]] bool copyCarriesRefSliceMut(query::Context& ctx) const override;
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -908,7 +913,7 @@ namespace compiler::tsh {
 		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override;
 		[[nodiscard]] bool isCopyable(query::Context&) const override;
 		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override;
-		[[nodiscard]] bool copyCarriesRefMut(query::Context& ctx) const override;
+		[[nodiscard]] bool copyCarriesRefSliceMut(query::Context& ctx) const override;
 		[[nodiscard]] bool carriesInformation(query::Context& ctx) const override;
 
 	private:

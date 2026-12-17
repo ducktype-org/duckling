@@ -14,6 +14,7 @@
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <helios/tsh/read_only_view.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/errors/duplicated_definition.hpp>
 #include <helios_private/errors/errors.hpp>
@@ -383,7 +384,7 @@ namespace compiler::helios {
 		/**
 		 * @brief Whether a copy of this class may carry a `ref mut` out of it.
 		 */
-		static bool copyCarriesRefMut(
+		static bool copyCarriesRefSliceMut(
 			query::Context&           ctx,
 			const tsh::TypeInterface& class_interface,
 			UserDefinedMembers        user_members
@@ -397,7 +398,7 @@ namespace compiler::helios {
 			// Otherwise the class is copied field by field, we may copy the `ref mut` out of it if
 			// a copy of any of its fields does so.
 			return std::ranges::any_of(class_interface.getFieldsView(), [&](const auto& field) {
-				return field.getType(ctx).copyCarriesRefMut(ctx);
+				return field.getType(ctx).copyCarriesRefSliceMut(ctx);
 			});
 		}
 
@@ -523,7 +524,8 @@ namespace compiler::helios {
 			class_info.is_copyable = isCopyable(ctx, tmp_interface, user_members);
 			class_info.is_trivially_copyable
 			    = isTriviallyCopyable(ctx, tmp_interface, user_members);
-			class_info.copy_carries_ref_mut = copyCarriesRefMut(ctx, tmp_interface, user_members);
+			class_info.copy_carries_ref_mut
+			    = copyCarriesRefSliceMut(ctx, tmp_interface, user_members);
 			class_info.is_trivially_destructible
 			    = isTriviallyDestructible(ctx, tmp_interface, user_members);
 			class_info.carries_information = carriesInformation(ctx, tmp_interface);

@@ -1,4 +1,5 @@
-# Deep references and shallow pointers tests.
+# Deep references and slices and shallow pointers tests.
+import core.containers.*;
 class Holder {
 	target: ref mut i64;
 	pair: (ref mut i64, i32);
@@ -87,6 +88,32 @@ fun val(v: (ref i32 | ref i64)) -> i64 = {
 
 fun pass(r: ref (ref mut i32 | ref i64)) -> i64 = val(*r);
 
+# Reading a field of a tuple which is seen with read-only references.
+fun nestedFirst(h: ref ((ref mut i64, i32), i32)) -> i64 = h._1._1;
+fun nestedSecond(h: ref ((ref mut i64, i32), i32)) -> i32 = h._1._2;
+
+# Slices are deep like references.
+class SliceHolder {
+	items: slice mut i64;
+
+	# A `slice mut` read through a read-only `self` is a `slice`, which may still be read.
+	fun first() -> i64 = items[0];
+
+	mut fun setFirst(value: i64) = {
+		items[0] = value;
+	}
+}
+
+fun readItems(h: ref SliceHolder) -> slice i64 = h.items;
+
+fun writeItems(h: ref mut SliceHolder) = {
+	h.items[1] = 91;
+}
+
+fun writeThroughSliceRef(r: ref mut (slice mut i64)) = {
+	(*r)[0] = 92;
+}
+
 fun main() -> i64 = {
 	var a: i64 = 1;
 	var b: i64 = 2;
@@ -144,5 +171,25 @@ fun main() -> i64 = {
 	let alternatives: ref mut i32 | ref i64 = &small;
 	builtin_output_i64(which(&alternatives)); # 32
 	builtin_output_i64(pass(&alternatives)); # 7
+
+	var nested_target: i64 = 94;
+	let nested = ((&nested_target, 95i32), 96i32);
+	builtin_output_i64(nestedFirst(&nested)); # 94
+	builtin_output_i64(nestedSecond(&nested) as i64); # 95
+
+	var buffer = allocation[i64].many_alloc(2);
+	var items = builtins.slice_mut_from_ptr_len[i64](buffer, 2);
+	var holder = SliceHolder(items);
+	holder.setFirst(90);
+	builtin_output_i64(holder.first()); # 90
+	writeItems(&holder);
+	builtin_output_i64(readItems(&holder)[1]); # 91
+	writeThroughSliceRef(&items);
+	builtin_output_i64(buffer[0]); # 92
+	# A copy out of a writable place keeps the `slice mut`.
+	var holder_copy = holder;
+	holder_copy.items[1] = 93;
+	builtin_output_i64(buffer[1]); # 93
+	allocation[i64].many_free(buffer);
 	return 0;
 }

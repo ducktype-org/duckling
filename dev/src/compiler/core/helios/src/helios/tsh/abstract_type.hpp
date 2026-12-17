@@ -183,7 +183,7 @@ namespace compiler::tsh {
 		 * @return True if a copy carries a `ref mut`, false otherwise.
 		 */
 		[[nodiscard]]
-		bool copyCarriesRefMut(query::Context& ctx) const;
+		bool copyCarriesRefSliceMut(query::Context& ctx) const;
 
 		/**
 		 * @brief Check if the type is a numeric type.

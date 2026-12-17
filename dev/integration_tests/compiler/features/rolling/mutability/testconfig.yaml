@@ -22,5 +22,5 @@ Tests:
     Cases:
       all:
         Output:
-          String: "10\n10\n7\n20\n30\n40\n31\n32\n50\n60\n70\n70\n80\n32\n7\n"
+          String: "10\n10\n7\n20\n30\n40\n31\n32\n50\n60\n70\n70\n80\n32\n7\n94\n95\n90\n91\n92\n93\n"
         ExitCode: 0
