@@ -71,10 +71,12 @@ namespace duck_ls {
 		TokenType constType(query::Context& ctx, compiler::helios::SymID symbol) {
 			auto qresult = ctx.query<compiler::helios::QueryTypeOfSymbol>({ symbol });
 			if (qresult->hasFailed()) return TokenType::Variable;
-			if (qresult->valueOrPanic().getValueType().getType().getKind() == compiler::tsh::Kind::Meta)
+			if (qresult->valueOrPanic().getValueType().getType().getKind()
+			    == compiler::tsh::Kind::Meta)
 				return TokenType::Type;
 			return TokenType::Variable;
 		}
+
 		/**
 		 * @brief The modifiers of a constant: one holding a value is read-only, one holding a type
 		 * is just a name for that type.
@@ -82,7 +84,6 @@ namespace duck_ls {
 		lsp::Uint constModifiers(TokenType const_type) {
 			return const_type == TokenType::Type ? 0 : READONLY;
 		}
-
 
 		struct ClassifiedToken {
 			dia::SourcePosition position;
@@ -104,8 +105,6 @@ namespace duck_ls {
 			 * position.
 			 */
 			[[nodiscard]] bool isPrecalculatedFor(const CRef<lexer::Token>& token) const {
-				// @TODO: #2301 Maybe in the futurue fix this to compare against whole position,
-				// not just end.
 				return token->getPosition().getEnd() == position.getEnd();
 			}
 		};
@@ -176,16 +175,16 @@ namespace duck_ls {
 			~TokenTopLevelVisitor() override = default;
 
 			void out(dia::SourcePosition position, TokenType correct_type, lsp::Uint modifiers) {
-				identified_tokens.push_back({ position, correct_type, modifiers });
+				identified_tokens.push_back(
+					{ .position = position, .correct_type = correct_type, .modifiers = modifiers }
+				);
 			}
 
 			template<typename Name>
 			void outName(const Name& name, TokenType correct_type, lsp::Uint modifiers) {
-				out(
-					name.illegalAccess().value()->getSourcePosition().illegalAccess(),
-					correct_type,
-					modifiers
-				);
+				out(name.illegalAccess().value()->getSourcePosition().illegalAccess(),
+				    correct_type,
+				    modifiers);
 			}
 
 			/**
@@ -282,10 +281,12 @@ namespace duck_ls {
 					// expression position. This is needed because things like "default parameter
 					// value" are in the HOUT in the call, but their source position is in the
 					// function declaration.
-					std::erase_if(result.precalculated, [&](const PrecalculatedSemanticToken& token) {
-						return token.position.getStart() < whole_expr_pos.getStart()
-						    || token.position.getEnd() > whole_expr_pos.getEnd();
-					});
+					std::erase_if(
+						result.precalculated, [&](const PrecalculatedSemanticToken& token) {
+							return token.position.getStart() < whole_expr_pos.getStart()
+						        || token.position.getEnd() > whole_expr_pos.getEnd();
+						}
+					);
 				}
 			}
 
@@ -304,8 +305,11 @@ namespace duck_ls {
 			void out(
 				const code::ElementOrigin& origin, TokenType correct_type, lsp::Uint modifiers = 0
 			) {
-				if_opt_some(getOriginPosition(origin), position)
-					identified_tokens.push_back({ position, correct_type, modifiers });
+				if_opt_some(getOriginPosition(origin), position) {
+					identified_tokens.push_back(
+						{ .position = position, .correct_type = correct_type, .modifiers = modifiers }
+					);
+				}
 			}
 
 			void visitIdentifierExpr(const code::IdentifierExpr& elem) override {
@@ -368,12 +372,14 @@ namespace duck_ls {
 				for (const auto& item: elem.elements) item->acceptVisitor(*this);
 			}
 
-			void visitVariantTypeConstructorExpr(const code::VariantTypeConstructorExpr& elem
+			void visitVariantTypeConstructorExpr(
+				const code::VariantTypeConstructorExpr& elem
 			) override {
 				for (const auto& arg: elem.subtypes) arg->acceptVisitor(*this);
 			}
 
-			void visitOptionalTypeConstructorExpr(const code::OptionalTypeConstructorExpr& elem
+			void visitOptionalTypeConstructorExpr(
+				const code::OptionalTypeConstructorExpr& elem
 			) override {
 				elem.value_type->acceptVisitor(*this);
 			}
@@ -473,13 +479,16 @@ namespace duck_ls {
 				new_local_context = precalculateTokensForNode(ctx, element);
 
 			auto& local_context
-				= (new_local_context.has_value()) ? new_local_context.value() : token_context;
+			    = (new_local_context.has_value()) ? new_local_context.value() : token_context;
 
 			auto emit = [&](const CRef<lexer::Token>& token,
-			                base::Optional<TokenType>  type,
-			                lsp::Uint                  modifiers) {
-				if_opt_some(type, known)
-					result.push_back({ token->getPosition(), known, modifiers });
+			                base::Optional<TokenType> type,
+			                lsp::Uint                 modifiers) {
+				if_opt_some(type, known) {
+					result.push_back(
+						{ .position = token->getPosition(), .type = known, .modifiers = modifiers }
+					);
+				}
 			};
 
 			for (auto sub: element->viewSubElements()) {
@@ -573,9 +582,7 @@ namespace duck_ls {
 		std::vector<ClassifiedToken> tokens;
 		TokenContext                 token_context;
 		std::unordered_set<usize>    argument_names;
-		classifyTokens(
-			ctx, file->getPST()->getRootElement(), tokens, token_context, argument_names
-		);
+		classifyTokens(ctx, file->getPST()->getRootElement(), tokens, token_context, argument_names);
 		return encode(tokens);
 	}
 }

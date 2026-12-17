@@ -22,11 +22,11 @@
 #include <global_state/packages.hpp>
 #include <helios/queries/queries.hpp>
 #include <lsp_interface/compiler.hpp>
-#include <lsp_interface/semantic_tokens.hpp>
 #include <lsp_interface/diagnostics.hpp>
 #include <lsp_interface/hover.hpp>
 #include <lsp_interface/inlay_hints.hpp>
 #include <lsp_interface/positions.hpp>
+#include <lsp_interface/semantic_tokens.hpp>
 #include <mir/mir_lowering/mir_unit.hpp>
 
 #include <diagnostic/core/common_classes.hpp>
@@ -461,7 +461,7 @@ namespace duck_ls {
 		if (cache_path.empty()) return { .kind = Kind::NoDocument };
 
 		auto path
-			= files->isOpened(uri) ? cache_path.value() : files->sourcePath(cache_path.value());
+		    = files->isOpened(uri) ? cache_path.value() : files->sourcePath(cache_path.value());
 
 		auto source_files = SourceFile::getSourceFilesFromPath(path);
 		if (source_files.empty()) return { .kind = Kind::NoDocument };
@@ -482,7 +482,7 @@ namespace duck_ls {
 		if (analyze && files->isOpened(uri)) analysed_tokens_sent.insert(uri);
 		return answer;
 	}
-	
+
 	base::Optional<base::Ref<SourceFile>> Compiler::openedSourceFile(const lsp::Uri& uri) {
 		if (!files->isOpened(uri)) return {};
 

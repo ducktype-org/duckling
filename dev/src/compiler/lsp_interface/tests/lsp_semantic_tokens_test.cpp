@@ -34,7 +34,10 @@ namespace {
 	 * @brief A compiler over the singleton VFS, wired to a session that collects what it is
 	 * asked to push.
 	 *
-	 * Every test builds its own, so that no test sees the workspaces another one added.
+	 * One is shared by the whole suite. The query context, the loaded packages and the VFS are
+	 * global anyway, so diagnostics of earlier tests reach later ones; a compiler per test would
+	 * give each a files cache that cannot name the cache twins of the documents earlier tests
+	 * opened. Every test uses its own workspace instead.
 	 */
 	struct CompilerUnderTest final {
 		CompilerUnderTest():
@@ -59,12 +62,12 @@ namespace {
 		lsp::Uint   modifiers = 0;
 		std::string text{};
 		/// False when the token reaches past the end of its line, or past the last line.
-		bool        in_range = true;
+		bool in_range = true;
 	};
 
 	using AnswerKind = duck_ls::SemanticTokensAnswer::Kind;
 
-	std::string kindName(AnswerKind kind) {
+	std::string_view kindName(AnswerKind kind) {
 		switch (kind) {
 		case AnswerKind::Tokens:
 			return "tokens";
@@ -87,8 +90,9 @@ namespace {
 			if ((bits & (lsp::Uint{ 1 } << i)) == 0) continue;
 			if (!names.empty()) names += ',';
 			names += i < static_cast<usize>(TokenModifier::MAX_VALUE)
-			           ? std::string(lsp::SemanticTokenModifiersEnum(static_cast<TokenModifier>(i))
-			                             .value())
+			           ? std::string(
+							 lsp::SemanticTokenModifiersEnum(static_cast<TokenModifier>(i)).value()
+						 )
 			           : "<invalid bit " + std::to_string(i) + ">";
 		}
 		return names.empty() ? names : "[" + names + "]";
@@ -123,12 +127,12 @@ namespace {
 	std::vector<std::string> codePoints(std::string_view line) {
 		std::vector<std::string> result;
 		for (usize i = 0; i < line.size();) {
-			const auto lead  = static_cast<unsigned char>(line[i]);
-			usize      width = lead < 0x80          ? 1
+			const auto lead  = static_cast<unsigned char>(line.at(i));
+			usize      width = lead < 0x80           ? 1
 			                 : (lead >> 5) == 0b110  ? 2
 			                 : (lead >> 4) == 0b1110 ? 3
 			                                         : 4;
-			width = std::min(width, line.size() - i);
+			width            = std::min(width, line.size() - i);
 			result.emplace_back(line.substr(i, width));
 			i += width;
 		}
@@ -160,21 +164,22 @@ namespace {
 		lsp::Uint                 line      = 0;
 		lsp::Uint                 character = 0;
 		for (usize i = 0; i + 5 <= tokens.data.size(); i += 5) {
-			const auto delta_line = tokens.data[i];
+			const auto delta_line = tokens.data.at(i);
 			line += delta_line;
-			character = delta_line == 0 ? character + tokens.data[i + 1] : tokens.data[i + 1];
+			character = delta_line == 0 ? character + tokens.data.at(i + 1) : tokens.data.at(i + 1);
 
 			DecodedToken token{
 				.line      = line,
 				.character = character,
-				.length    = tokens.data[i + 2],
-				.type      = static_cast<TokenType>(tokens.data[i + 3]),
-				.modifiers = tokens.data[i + 4],
+				.length    = tokens.data.at(i + 2),
+				.type      = static_cast<TokenType>(tokens.data.at(i + 3)),
+				.modifiers = tokens.data.at(i + 4),
 			};
 			token.in_range
-				= line < lines.size() && character + token.length <= lines[line].size();
+			    = line < lines.size() && character + token.length <= lines.at(line).size();
 			if (token.in_range)
-				for (lsp::Uint k = 0; k < token.length; k++) token.text += lines[line][character + k];
+				for (lsp::Uint k = 0; k < token.length; k++)
+					token.text += lines.at(line).at(character + k);
 			result.push_back(std::move(token));
 		}
 		return result;
@@ -268,6 +273,8 @@ protected:
 	}
 
 private:
+	CompilerUnderTest under_test;
+
 	/**
 	 * @brief A workspace name no other test in this process uses: the VFS is a singleton and
 	 * never forgets a file.
@@ -278,9 +285,9 @@ private:
 	}
 
 	Opened openPackage(
-		CompilerUnderTest&                                                      c,
-		std::string_view                                                        label,
-		std::string_view                                                        main_content,
+		CompilerUnderTest&                                                   c,
+		std::string_view                                                     label,
+		std::string_view                                                     main_content,
 		std::initializer_list<std::pair<std::string_view, std::string_view>> others = {}
 	) {
 		duck_ls_test::VfsWorkspace workspace(uniqueName(label));
@@ -290,7 +297,7 @@ private:
 
 		c.compiler.addWorkspace(workspace.uriOf());
 		c.compiler.openDocument(main_uri, "duckling", 1, main_content);
-		return { workspace, main_uri };
+		return { .workspace = workspace, .main_uri = main_uri };
 	}
 
 	/**
@@ -303,21 +310,22 @@ private:
 		auto answer = c.compiler.semanticTokens(uri);
 		assertTrue(
 			answer.kind == AnswerKind::Tokens,
-			"An opened document must have semantic tokens, was: " + kindName(answer.kind)
+			"An opened document must have semantic tokens, was: "
+		        + std::string(kindName(answer.kind))
 		);
 		const auto& raw = answer.tokens;
 
 		assertTrue(raw.data.size() % 5 == 0, "The data must be made of groups of five");
 		const auto known_modifiers
-			= (lsp::Uint{ 1 } << static_cast<lsp::Uint>(TokenModifier::MAX_VALUE)) - 1;
+		    = (lsp::Uint{ 1 } << static_cast<lsp::Uint>(TokenModifier::MAX_VALUE)) - 1;
 		for (usize i = 4; i < raw.data.size(); i += 5)
 			assertTrue(
-				(raw.data[i] & ~known_modifiers) == 0, "Only modifiers in the legend may be set"
+				(raw.data.at(i) & ~known_modifiers) == 0, "Only modifiers in the legend may be set"
 			);
 
 		auto tokens = decode(raw, content);
 		for (usize i = 0; i < tokens.size(); i++) {
-			const auto& token = tokens[i];
+			const auto& token = tokens.at(i);
 			assertTrue(
 				token.in_range && looksLikeName(token.text),
 				"Only names may be reported: " + render(tokens)
@@ -325,13 +333,14 @@ private:
 			assertTrue(token.length > 0, "A token must not be empty: " + render(tokens));
 			assertTrue(token.in_range, "A token must end on its own line: " + render(tokens));
 			assertTrue(
-				token.type < TokenType::MAX_VALUE, "A token must have a legend type: " + render(tokens)
+				token.type < TokenType::MAX_VALUE,
+				"A token must have a legend type: " + render(tokens)
 			);
 			if (i == 0) continue;
-			const auto& previous = tokens[i - 1];
+			const auto& previous = tokens.at(i - 1);
 			assertTrue(
 				previous.line < token.line
-					|| (previous.line == token.line
+			        || (previous.line == token.line
 			            && previous.character + previous.length <= token.character),
 				"Tokens must be sorted and must not overlap: " + render(tokens)
 			);
@@ -339,7 +348,9 @@ private:
 		return tokens;
 	}
 
-	std::vector<DecodedToken> tokensOf(CompilerUnderTest& c, const Opened& opened, std::string_view content) {
+	std::vector<DecodedToken> tokensOf(
+		CompilerUnderTest& c, const Opened& opened, std::string_view content
+	) {
 		return tokensOf(c, opened.main_uri, content);
 	}
 
@@ -350,7 +361,7 @@ private:
 		assertTrue(
 			actual == expected,
 			"Names of line " + std::to_string(line) + "\n\t\texpected: " + std::string(expected)
-				+ "\n\t\tactual:   " + actual
+		        + "\n\t\tactual:   " + actual
 		);
 	}
 
@@ -362,7 +373,8 @@ private:
 		c.compiler.publishDiagnostics(uri);
 		auto it = c.session.pushed.find(uri);
 		assertTrue(
-			it != c.session.pushed.end(), "The queried file must always be published: " + uri.toString()
+			it != c.session.pushed.end(),
+			"The queried file must always be published: " + uri.toString()
 		);
 		return it->second;
 	}
@@ -386,7 +398,7 @@ private:
 			diagnostics.empty(),
 			"Precondition: the snippet must compile without diagnostics. Fix the snippet, not the "
 			"classifier:"
-				+ renderDiagnostics(diagnostics)
+		        + renderDiagnostics(diagnostics)
 		);
 	}
 
@@ -405,9 +417,9 @@ private:
 		);
 		for (usize i = 0; i < legend.tokenTypes.size(); i++)
 			assertTrue(
-				legend.tokenTypes[i] == typeName(static_cast<TokenType>(i)),
+				legend.tokenTypes.at(i) == typeName(static_cast<TokenType>(i)),
 				"Index " + std::to_string(i) + " must name the type it encodes, was "
-					+ legend.tokenTypes[i]
+			        + legend.tokenTypes.at(i)
 			);
 
 		assertTrue(
@@ -416,9 +428,9 @@ private:
 		);
 		for (usize i = 0; i < legend.tokenModifiers.size(); i++)
 			assertTrue(
-				modifierNames(lsp::Uint{ 1 } << i) == "[" + legend.tokenModifiers[i] + "]",
+				modifierNames(lsp::Uint{ 1 } << i) == "[" + legend.tokenModifiers.at(i) + "]",
 				"Bit " + std::to_string(i) + " must name the modifier it encodes, was "
-					+ legend.tokenModifiers[i]
+			        + legend.tokenModifiers.at(i)
 			);
 	}
 
@@ -426,12 +438,12 @@ private:
 	 * @brief Keywords, literals, operators and built-in types are left to the client's grammar.
 	 */
 	void onlyNamesAreReportedTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "fun main() -> i64 = {\n"
-			  "    var s = \"abc\";\n"
-			  "    return 40 + 2;\n"
-			  "}\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "fun main() -> i64 = {\n"
+		      "    var s = \"abc\";\n"
+		      "    return 40 + 2;\n"
+		      "}\n";
 		auto opened = openPackage(c, "only_names", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -443,13 +455,13 @@ private:
 	}
 
 	void functionsAndParametersTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "fun add(a: i64, b: i64) -> i64 = { return a + b; }\n"
-			  "fun main() -> i64 = {\n"
-			  "    var total: i64 = add(1, 2);\n"
-			  "    return total;\n"
-			  "}\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "fun add(a: i64, b: i64) -> i64 = { return a + b; }\n"
+		      "fun main() -> i64 = {\n"
+		      "    var total: i64 = add(1, 2);\n"
+		      "    return total;\n"
+		      "}\n";
 		auto opened = openPackage(c, "functions", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -471,10 +483,10 @@ private:
 	 * rejects a parameter shadowing a top-level function.
 	 */
 	void namesResolveByScopeTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "fun g(n: i64) -> i64 = { return n; }\n"
-			  "fun h() -> i64 = { var n = 1; return n; }\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "fun g(n: i64) -> i64 = { return n; }\n"
+		      "fun h() -> i64 = { var n = 1; return n; }\n";
 		auto opened = openPackage(c, "scope", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -487,10 +499,10 @@ private:
 	 * @brief A namespace keeps its type where it is declared and where it qualifies a name.
 	 */
 	void namespaceTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "namespace stuff { fun f() -> i64 = { return 1; } }\n"
-			  "fun main() -> i64 = { return stuff.f(); }\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "namespace stuff { fun f() -> i64 = { return 1; } }\n"
+		      "fun main() -> i64 = { return stuff.f(); }\n";
 		auto opened = openPackage(c, "namespace", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -500,16 +512,16 @@ private:
 	}
 
 	void classMembersTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "class Foo {\n"
-			  "    x: i64 = 0;\n"
-			  "    fun get() -> i64 = { return x; }\n"
-			  "}\n"
-			  "fun main() -> i64 = {\n"
-			  "    var foo = Foo(7);\n"
-			  "    return foo.x + foo.get();\n"
-			  "}\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "class Foo {\n"
+		      "    x: i64 = 0;\n"
+		      "    fun get() -> i64 = { return x; }\n"
+		      "}\n"
+		      "fun main() -> i64 = {\n"
+		      "    var foo = Foo(7);\n"
+		      "    return foo.x + foo.get();\n"
+		      "}\n";
 		auto opened = openPackage(c, "class", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -528,11 +540,11 @@ private:
 	 * answer can be hard-coded.
 	 */
 	void constTypeAndValueTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "const Num: type = i64;\n"
-			  "const limit = 10;\n"
-			  "fun main() -> Num = { return limit; }\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "const Num: type = i64;\n"
+		      "const limit = 10;\n"
+		      "fun main() -> Num = { return limit; }\n";
 		auto opened = openPackage(c, "const", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -543,10 +555,10 @@ private:
 	}
 
 	void importedModuleTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "import helper;\n"
-			  "fun main() -> i64 = { return helper.value(); }\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "import helper;\n"
+		      "fun main() -> i64 = { return helper.value(); }\n";
 		auto opened = openPackage(
 			c, "import", CONTENT, { { "pkg/helper.dk", "fun value() -> i64 = { return 1; }\n" } }
 		);
@@ -562,13 +574,13 @@ private:
 	 * out as a parameter, which the lexical fallback would never produce.
 	 */
 	void assignmentTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "fun set(p: i64) -> i64 = {\n"
-			  "    var a: i64 = 0;\n"
-			  "    a = p;\n"
-			  "    return a;\n"
-			  "}\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "fun set(p: i64) -> i64 = {\n"
+		      "    var a: i64 = 0;\n"
+		      "    a = p;\n"
+		      "    return a;\n"
+		      "}\n";
 		auto opened = openPackage(c, "assignment", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -581,18 +593,18 @@ private:
 	 * positional, named, and named out of order. It is not a declaration.
 	 */
 	void namedArgumentsTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "fun add(a: i64 = 5, b: i64 = 10) = a + b;\n"
-			  "\n"
-			  "fun main() = {\n"
-			  "    add();\n"
-			  "    add(2);\n"
-			  "    add(2, 3);\n"
-			  "\n"
-			  "    add(b = 3);\n"
-			  "    add(b = 3, a = 2);\n"
-			  "}\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "fun add(a: i64 = 5, b: i64 = 10) = a + b;\n"
+		      "\n"
+		      "fun main() = {\n"
+		      "    add();\n"
+		      "    add(2);\n"
+		      "    add(2, 3);\n"
+		      "\n"
+		      "    add(b = 3);\n"
+		      "    add(b = 3, a = 2);\n"
+		      "}\n";
 		auto opened = openPackage(c, "named_arguments", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -616,11 +628,11 @@ private:
 	 * of `f`. It must not leak into the call, nor block the tokens after it.
 	 */
 	void defaultArgumentStaysInDeclarationTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "const limit = 1;\n"
-			  "fun f(a: i64 = limit) -> i64 = { return a; }\n"
-			  "fun main(p: i64) -> i64 = { return f() + p; }\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "const limit = 1;\n"
+		      "fun f(a: i64 = limit) -> i64 = { return a; }\n"
+		      "fun main(p: i64) -> i64 = { return f() + p; }\n";
 		auto opened = openPackage(c, "default_arg", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -632,9 +644,7 @@ private:
 			"a:parameter"
 		);
 		assertLine(
-			tokens,
-			2,
-			"main:function[declaration] p:parameter[declaration] f:function p:parameter"
+			tokens, 2, "main:function[declaration] p:parameter[declaration] f:function p:parameter"
 		);
 	}
 
@@ -643,11 +653,11 @@ private:
 	 * expression goes unreported.
 	 */
 	void typeErrorDegradesOnlyItsExpressionTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "fun add(a: i64) -> i64 = { return a; }\n"
-			  "fun main() -> i64 = { return missing + add(1); }\n"
-			  "fun after(p: i64) -> i64 = { return p; }\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "fun add(a: i64) -> i64 = { return a; }\n"
+		      "fun main() -> i64 = { return missing + add(1); }\n"
+		      "fun after(p: i64) -> i64 = { return p; }\n";
 		auto opened = openPackage(c, "type_error", CONTENT);
 		requireErrors(c, opened.main_uri);
 		const auto diagnostics_before = diagnosticsOf(c, opened.main_uri).size();
@@ -674,13 +684,13 @@ private:
 	 * misclassifies them and adds errors the compiler never reports.
 	 */
 	void failedExpressionIsNotSplitTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "namespace stuff { fun f() -> i64 = { return 1; } }\n"
-			  "fun main() -> i64 = {\n"
-			  "    var v = fluff + stuff.f();\n"
-			  "    return 0;\n"
-			  "}\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "namespace stuff { fun f() -> i64 = { return 1; } }\n"
+		      "fun main() -> i64 = {\n"
+		      "    var v = fluff + stuff.f();\n"
+		      "    return 0;\n"
+		      "}\n";
 		auto opened = openPackage(c, "not_split", CONTENT);
 		requireErrors(c, opened.main_uri);
 		const auto diagnostics_before = diagnosticsOf(c, opened.main_uri).size();
@@ -698,10 +708,10 @@ private:
 	 * names. Opened that way, the client has no tokens to keep, so it gets an empty response.
 	 */
 	void brokenPackageReportsNothingTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "fun main() -> i64 = { return 0; }\n"
-			  "fun broken( -> i64 = { return 1 }\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "fun main() -> i64 = { return 0; }\n"
+		      "fun broken( -> i64 = { return 1 }\n";
 		auto opened = openPackage(c, "broken", CONTENT);
 		requireErrors(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -714,21 +724,21 @@ private:
 	 * is the encoder run backwards and would share its mistakes.
 	 */
 	void wireFormatTest() {
-		CompilerUnderTest c;
-		constexpr auto    CONTENT
-			= "fun f(a: i64) -> i64 = { return a; }\n"
-			  "fun g() -> i64 = {\n"
-			  "    return f(2);\n"
-			  "}\n";
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "fun f(a: i64) -> i64 = { return a; }\n"
+		      "fun g() -> i64 = {\n"
+		      "    return f(2);\n"
+		      "}\n";
 		auto opened = openPackage(c, "wire", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto answer = c.compiler.semanticTokens(opened.main_uri);
 		assertTrue(answer.kind == AnswerKind::Tokens, "An opened document must have tokens");
 
-		const auto FUNCTION  = static_cast<lsp::Uint>(TokenType::Function);
-		const auto PARAMETER = static_cast<lsp::Uint>(TokenType::Parameter);
+		constexpr auto FUNCTION  = static_cast<lsp::Uint>(TokenType::Function);
+		constexpr auto PARAMETER = static_cast<lsp::Uint>(TokenType::Parameter);
 		// Modifiers are a bit set indexed like the legend: `declaration` is bit 0.
-		const auto DECL = lsp::Uint{ 1 } << static_cast<lsp::Uint>(TokenModifier::Declaration);
+		constexpr auto DECL = lsp::Uint{ 1 } << static_cast<lsp::Uint>(TokenModifier::Declaration);
 		const std::vector<lsp::Uint> expected{
 			0, 4,  1, FUNCTION,  DECL,  // `f` at 0:4: relative to the start of the file
 			0, 2,  1, PARAMETER, DECL,  // `a` at 0:6: same line, relative to the start of `f`
@@ -747,11 +757,11 @@ private:
 	 * by code point, so a byte-based column would cover the wrong characters.
 	 */
 	void columnsCountCodePointsTest() {
-		CompilerUnderTest c;
+		auto& c = under_test;
 		// "żółw" spelled in UTF-8 bytes, so that the test does not depend on the encoding of this
 		// source file: 4 code points, 7 bytes.
 		constexpr auto CONTENT
-			= "fun main(p: i64) -> i64 = { var s = \"\xC5\xBC\xC3\xB3\xC5\x82w\"; return p; }\n";
+		    = "fun main(p: i64) -> i64 = { var s = \"\xC5\xBC\xC3\xB3\xC5\x82w\"; return p; }\n";
 		auto opened = openPackage(c, "unicode", CONTENT);
 		requireClean(c, opened.main_uri);
 		auto tokens = tokensOf(c, opened, CONTENT);
@@ -765,15 +775,17 @@ private:
 	}
 
 	void followsWholeDocumentEditsTest() {
-		CompilerUnderTest c;
-		constexpr auto    BEFORE = "fun main() -> i64 = { return 0; }\n";
-		constexpr auto    AFTER  = "\nfun other() -> i64 = { return 0; }\n";
-		auto              opened = openPackage(c, "whole_edit", BEFORE);
+		auto&          c      = under_test;
+		constexpr auto BEFORE = "fun main() -> i64 = { return 0; }\n";
+		constexpr auto AFTER  = "\nfun other() -> i64 = { return 0; }\n";
+		auto           opened = openPackage(c, "whole_edit", BEFORE);
 
 		assertTrue(
 			c.compiler
 				.updateDocument(
-					opened.main_uri, 2, { lsp::TextDocumentContentChangeWholeDocument{ .text = AFTER } }
+					opened.main_uri,
+					2,
+					{ lsp::TextDocumentContentChangeWholeDocument{ .text = AFTER } }
 				)
 				.isOk(),
 			"The change must be applied"
@@ -785,10 +797,10 @@ private:
 	}
 
 	void followsRangeEditsTest() {
-		CompilerUnderTest c;
+		auto&             c        = under_test;
 		constexpr auto    BEFORE   = "fun main() -> i64 = { return 0; }\n";
 		constexpr auto    INSERTED = "fun other() -> i64 = { return 1; }\n";
-		const std::string AFTER    = std::string(INSERTED) + BEFORE;
+		const std::string after    = std::string(INSERTED) + BEFORE;
 		auto              opened   = openPackage(c, "range_edit", BEFORE);
 
 		assertTrue(
@@ -798,14 +810,14 @@ private:
 					2,
 					{ lsp::TextDocumentContentChangePartial{
 						.range = { .start = { .line = 0, .character = 0 },
-				                   .end   = { .line = 0, .character = 0 } },
+						           .end   = { .line = 0, .character = 0 } },
 						.text  = INSERTED,
 					} }
 				)
 				.isOk(),
 			"The change must be applied"
 		);
-		auto tokens = tokensOf(c, opened, AFTER);
+		auto tokens = tokensOf(c, opened, after);
 
 		assertLine(tokens, 0, "other:function[declaration]");
 		assertLine(tokens, 1, "main:function[declaration]");
@@ -829,7 +841,8 @@ private:
 		const auto kind = c.compiler.semanticTokens(uri).kind;
 		assertTrue(
 			kind == AnswerKind::KeepPrevious,
-			std::string(why) + ": the client must keep its tokens, was: " + kindName(kind)
+			std::string(why)
+		        + ": the client must keep its tokens, was: " + std::string(kindName(kind))
 		);
 	}
 
@@ -839,10 +852,10 @@ private:
 	 * invalidated.
 	 */
 	void recoversWhenPackageParsesAgainTest() {
-		CompilerUnderTest c;
-		constexpr auto    VALID  = "fun main() -> i64 = { return 0; }\n";
-		constexpr auto    BROKEN = "fun main() -> i64 = { return 0; }\nfun ( \n";
-		auto              opened = openPackage(c, "recover", VALID);
+		auto&          c      = under_test;
+		constexpr auto VALID  = "fun main() -> i64 = { return 0; }\n";
+		constexpr auto BROKEN = "fun main() -> i64 = { return 0; }\nfun ( \n";
+		auto           opened = openPackage(c, "recover", VALID);
 		assertLine(tokensOf(c, opened, VALID), 0, "main:function[declaration]");
 
 		replaceDocument(c, opened.main_uri, 2, BROKEN);
@@ -858,10 +871,10 @@ private:
 	 * sent instead.
 	 */
 	void keepsPreviousOnlyAfterAnAnalysisTest() {
-		CompilerUnderTest c;
-		constexpr auto    VALID  = "fun main() -> i64 = { return 0; }\n";
-		constexpr auto    BROKEN = "fun main() -> i64 = { return 0; }\nfun ( \n";
-		auto              opened = openPackage(c, "keep_previous", BROKEN);
+		auto&          c      = under_test;
+		constexpr auto VALID  = "fun main() -> i64 = { return 0; }\n";
+		constexpr auto BROKEN = "fun main() -> i64 = { return 0; }\nfun ( \n";
+		auto           opened = openPackage(c, "keep_previous", BROKEN);
 
 		auto tokens = tokensOf(c, opened, BROKEN);
 		assertTrue(tokens.empty(), "Nothing may be reported: " + render(tokens));
@@ -883,10 +896,10 @@ private:
 	 * this document keeps its tokens as well.
 	 */
 	void brokenOtherFileKeepsPreviousTest() {
-		CompilerUnderTest c;
-		constexpr auto    MAIN
-			= "import helper;\n"
-			  "fun main() -> i64 = { return helper.value(); }\n";
+		auto&          c = under_test;
+		constexpr auto MAIN
+		    = "import helper;\n"
+		      "fun main() -> i64 = { return helper.value(); }\n";
 		constexpr auto HELPER = "fun value() -> i64 = { return 1; }\n";
 		auto           opened = openPackage(c, "other_file", MAIN, { { "pkg/helper.dk", HELPER } });
 		const auto     helper_uri = opened.workspace.uriOf("pkg/helper.dk");
@@ -906,13 +919,13 @@ private:
 	 * must change it here.
 	 */
 	void followsEditsInAnotherFileTest() {
-		CompilerUnderTest c;
-		constexpr auto    MAIN
-			= "import helper;\n"
-			  "fun main() -> i64 = { return helper.value(); }\n";
+		auto&          c = under_test;
+		constexpr auto MAIN
+		    = "import helper;\n"
+		      "fun main() -> i64 = { return helper.value(); }\n";
 		constexpr auto HELPER  = "fun value() -> i64 = { return 1; }\n";
 		constexpr auto RENAMED = "fun renamed() -> i64 = { return 1; }\n";
-		auto           opened  = openPackage(c, "cross_file", MAIN, { { "pkg/helper.dk", HELPER } });
+		auto           opened = openPackage(c, "cross_file", MAIN, { { "pkg/helper.dk", HELPER } });
 		const auto     helper_uri = opened.workspace.uriOf("pkg/helper.dk");
 
 		assertTrue(
@@ -938,16 +951,16 @@ private:
 	}
 
 	void unknownDocumentTest() {
-		CompilerUnderTest          c;
+		auto&                      c = under_test;
 		duck_ls_test::VfsWorkspace workspace(uniqueName("unknown"));
 		assertTrue(
 			c.compiler.semanticTokens(workspace.uriOf("nowhere/nothing.dk")).kind
-				== AnswerKind::NoDocument,
+		        == AnswerKind::NoDocument,
 			"A document outside of every package has no tokens"
 		);
 		assertTrue(
 			c.compiler.semanticTokens(lsp::Uri::parse("untitled:Untitled-1")).kind
-				== AnswerKind::NoDocument,
+		        == AnswerKind::NoDocument,
 			"An unsupported URI has no tokens"
 		);
 	}

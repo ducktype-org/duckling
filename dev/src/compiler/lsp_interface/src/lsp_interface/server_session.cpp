@@ -20,7 +20,7 @@ namespace duck_ls {
 	namespace {
 		/// LSP's `ServerCancelled` error code, written out: the generated `lsp::LSPErrorCodes`
 		/// may number its values by position rather than by their protocol value.
-		constexpr int SERVER_CANCELLED = -32802;
+		constexpr int SERVER_CANCELLED = -32'802;
 
 		/**
 		 * @brief What the server reports as its version when it greets the client.
@@ -155,8 +155,9 @@ namespace duck_ls {
 				});
 			})
 			.onTextDocumentSemanticTokensFull(
-				[this, &compiler](lsp::SemanticTokensParams&& params
-		        ) -> lsp::TextDocumentSemanticTokensFullResult {
+				[this, &compiler](
+					lsp::SemanticTokensParams&& params
+				) -> lsp::TextDocumentSemanticTokensFullResult {
 					return orAbort(*endpoint, "textDocument/semanticTokens/full", [&] {
 						auto answer = compiler.semanticTokens(params.textDocument.uri);
 

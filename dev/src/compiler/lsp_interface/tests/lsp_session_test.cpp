@@ -391,7 +391,7 @@ private:
 		);
 		assertTrue(
 			written.find(R"("tokenModifiers":["declaration","definition","readonly")")
-				!= std::string::npos,
+		        != std::string::npos,
 			"initialize must advertise the standard token modifiers in order: " + written
 		);
 		assertTrue(
@@ -402,10 +402,12 @@ private:
 
 	void semanticTokensFullTest() {
 		auto run = runSession(
-			session({
-				R"({"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":)"
-				R"({"textDocument":{"uri":"file:///ws/a.dk"}}})",
-			}),
+			session(
+				{
+					R"({"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":)"
+					R"({"textDocument":{"uri":"file:///ws/a.dk"}}})",
+				}
+			),
 			base::OK,
 			base::OK,
 			duck_ls::SemanticTokensAnswer{
@@ -415,7 +417,7 @@ private:
 		);
 
 		assertMethodCalls(run, { "semanticTokens" }, "semanticTokens/full");
-		assertTrue(run.calls[0].uri == "file:///ws/a.dk", "The request must name the document");
+		assertTrue(run.calls.at(0).uri == "file:///ws/a.dk", "The request must name the document");
 
 		auto written = compact(run.written);
 		assertTrue(
@@ -425,10 +427,12 @@ private:
 	}
 
 	void semanticTokensFullUnknownDocumentTest() {
-		auto run = runSession(session({
-			R"({"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":)"
-			R"({"textDocument":{"uri":"file:///ws/a.dk"}}})",
-		}));
+		auto run = runSession(session(
+			{
+				R"({"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":)"
+				R"({"textDocument":{"uri":"file:///ws/a.dk"}}})",
+			}
+		));
 
 		assertMethodCalls(run, { "semanticTokens" }, "semanticTokens/full without tokens");
 		auto written = compact(run.written);
@@ -445,13 +449,16 @@ private:
 	 */
 	void semanticTokensFullKeepPreviousTest() {
 		auto run = runSession(
-			session({
-				R"({"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":)"
-				R"({"textDocument":{"uri":"file:///ws/a.dk"}}})",
-			}),
+			session(
+				{
+					R"({"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":)"
+					R"({"textDocument":{"uri":"file:///ws/a.dk"}}})",
+				}
+			),
 			base::OK,
 			base::OK,
-			duck_ls::SemanticTokensAnswer{ .kind = duck_ls::SemanticTokensAnswer::Kind::KeepPrevious }
+			duck_ls::SemanticTokensAnswer{ .kind
+		                                   = duck_ls::SemanticTokensAnswer::Kind::KeepPrevious }
 		);
 
 		assertMethodCalls(run, { "semanticTokens" }, "semanticTokens/full keeping the previous");

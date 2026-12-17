@@ -139,7 +139,7 @@ namespace duck_ls {
 		 * a fallback.
 		 */
 		virtual SemanticTokensAnswer semanticTokens(const lsp::Uri& uri);
-		
+
 		/**
 		 * @brief The hover for `position` in the document at `uri`: the type of what is under it.
 		 *
