@@ -501,13 +501,31 @@ namespace duck_ls {
 
 		std::vector<lsp::InlayHint> hints;
 		for (auto& hint: inlayHintsIn(source_file, first.value(), last)) {
-			const auto anchor_range = toLspRange(hint.anchor);
-			const bool type         = hint.kind == Hint::Kind::Type;
+			std::string_view prefix;
+			bool             padding_left = false;
+			switch (hint.kind) {
+			case Hint::Kind::VariableType:
+				prefix = ": ";
+				break;
+			case Hint::Kind::ReturnType:
+				prefix       = "-> ";
+				padding_left = true;
+				break;
+			}
+			const auto position = toLspRange(hint.anchor).end;
+			auto       label    = base::strConcat(prefix, hint.label);
+			// A double click writes the hint into the code, where the padding is a space.
+			auto inserted = padding_left ? base::strConcat(" ", label) : label;
 			hints.push_back(
 				lsp::InlayHint{
-					.position = type ? anchor_range.end : anchor_range.start,
-					.label    = std::move(hint.label),
-					.kind     = type ? lsp::InlayHintKind::Type : lsp::InlayHintKind::Parameter,
+					.position    = position,
+					.label       = label,
+					.kind        = lsp::InlayHintKind::Type,
+					.textEdits   = std::vector{ lsp::TextEdit{
+						.range   = { .start = position, .end = position },
+						.newText = std::move(inserted),
+					} },
+					.paddingLeft = padding_left,
 				}
 			);
 		}
