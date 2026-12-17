@@ -66,6 +66,12 @@ jobs:
             
             llvm-config: llvm-config-23
 
+            # The package must also run on this older Ubuntu, so it may not need a newer glibc or
+            # libstdc++ than this one has.
+            oldest-ubuntu: "24.04"
+            max-glibc: "2.39"
+            max-glibcxx: "3.4.33"
+
           - platform: macos
             
             package: duckling-dev-macos-arm64
@@ -193,6 +199,15 @@ jobs:
             echo "::error::The package needs macOS ${actual:-? (no min_os_version in duckling-package.json)}, expected ${MACOSX_DEPLOYMENT_TARGET}"
             exit 1
           fi
+
+      - name: Check the package runs on the oldest supported Ubuntu
+        if: matrix.platform == 'linux'
+        run: |
+          python3 .github/workflows/check-linux-package.py "_packaging/output/$PACKAGE_NAME" \
+            --repo "$GITHUB_WORKSPACE" \
+            --max-glibc '${{ matrix.max-glibc }}' \
+            --max-glibcxx '${{ matrix.max-glibcxx }}' \
+            --ubuntu '${{ matrix.oldest-ubuntu }}'
 
       - name: Disk usage
         if: always()
