@@ -89,7 +89,7 @@ private:
 			= { .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
 		},
 	};
-	
+
 	/**
 	 * @brief Writes `program` as `pkg/pkg.dk` of a fresh workspace and opens it.
 	 */
@@ -353,6 +353,51 @@ private:
 		under_test.compiler.publishDiagnostics(uri);
 		assertTrue(under_test.session.noErrors(uri), "FOR_PROGRAM must compile without errors");
 		assertHints(under_test, uri, WHOLE_FILE, "3:14 : i64\n4:14 : i64\n");
+	}
+
+	/**
+	 * @brief Every hint carries the edit that writes it into the code: applying all of them
+	 * gives the program with its types written out.
+	 */
+	void textEditsTest() {
+		constexpr std::string_view EDITS_PROGRAM
+		    = "fun twice(n: i64) = n * 2;\n"
+		      "fun main() -> i64 = {\n"
+		      "    var x = twice(1);\n"
+		      "    return x;\n"
+		      "}\n";
+		constexpr std::string_view EDITED_PROGRAM
+		    = "fun twice(n: i64) -> i64 = n * 2;\n"
+		      "fun main() -> i64 = {\n"
+		      "    var x: i64 = twice(1);\n"
+		      "    return x;\n"
+		      "}\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_text_edits_ws");
+		auto                       uri = openProgram(workspace, under_test, EDITS_PROGRAM);
+
+		const auto result = under_test.compiler.inlayHints(uri, WHOLE_FILE);
+		assertTrue(!result.isNull(), "The document is open, so the result must not be null");
+
+		std::vector<std::string> lines;
+		for (std::string_view rest = EDITS_PROGRAM; !rest.empty();) {
+			const auto end = rest.find('\n') + 1;
+			lines.emplace_back(rest.substr(0, end));
+			rest.remove_prefix(end);
+		}
+
+		for (const auto& hint: std::views::reverse(result.value())) {
+			assertTrue(hint.textEdits.has_value(), "Every hint must have a text edit");
+			for (const auto& edit: hint.textEdits.value())
+				lines.at(edit.range.start.line).insert(edit.range.start.character, edit.newText);
+		}
+
+		std::string edited;
+		for (const auto& line: lines) edited += line;
+		assertTrue(
+			edited == EDITED_PROGRAM,
+			base::strConcat("Expected after the edits:\n", EDITED_PROGRAM, "got:\n", edited)
+		);
 	}
 };
 

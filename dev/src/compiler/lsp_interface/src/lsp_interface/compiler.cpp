@@ -512,11 +512,19 @@ namespace duck_ls {
 				padding_left = true;
 				break;
 			}
+			const auto position = toLspRange(hint.anchor).end;
+			auto       label    = base::strConcat(prefix, hint.label);
+			// A double click writes the hint into the code, where the padding is a space.
+			auto inserted = padding_left ? base::strConcat(" ", label) : label;
 			hints.push_back(
 				lsp::InlayHint{
-					.position    = toLspRange(hint.anchor).end,
-					.label       = base::strConcat(prefix, hint.label),
+					.position    = position,
+					.label       = label,
 					.kind        = lsp::InlayHintKind::Type,
+					.textEdits   = std::vector{ lsp::TextEdit{
+						.range   = { .start = position, .end = position },
+						.newText = std::move(inserted),
+					} },
 					.paddingLeft = padding_left,
 				}
 			);
