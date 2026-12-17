@@ -69,7 +69,9 @@
 #include <array>
 #include <fstream>
 #include <iostream>
+#include <mutex>
 #include <sstream>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -123,8 +125,52 @@ namespace compiler::driver {
 		QUERY_ARTIFACTS_MACROS
 		QUERY_AUTO_CACHE_CREF
 
-		/** Helper variable for printing user logs, change freely if needed */
-		constinit static inline std::atomic<u64> total_module_count = 0;
+		// Every real backend type; the set allPossibleArtifactNames() enumerates when building the
+		// deletable artifact names. Keep in sync with typeExtension() when adding a backend.
+		static constexpr std::array ALL_BACKEND_TYPES{ BackendType::LLVM, BackendType::DVM };
+
+		/**
+		 * @brief Progress counter for the `[current/total]` prefix of the compilation user logs.
+		 *
+		 * One counter covers exactly the jobs of one compilePackages() call: reset() sets the total
+		 * to the number of (module, backend) jobs about to be compiled and restarts the numbering,
+		 * so the current number of a job stays within the total.
+		 */
+		struct ModuleProgress final {
+			std::mutex mutex;
+			// A module compiled by both backends is two jobs, so it gets one number per backend.
+			base::HashMap<frontend::ModuleID, std::array<u64, ALL_BACKEND_TYPES.size()>> numbers;
+			u64 next_number = 1;
+			u64 total       = 0;
+
+			/** @brief Restarts the numbering for a new batch of `job_count` jobs. */
+			void reset(u64 job_count) {
+				std::scoped_lock lock(mutex);
+				numbers.clear();
+				next_number = 1;
+				total       = job_count;
+			}
+
+			/**
+			 * @brief Returns the `[current/total]` prefix for a job; a job keeps its number across
+			 * several log lines. The total is `?` when the job is not part of the counted batch.
+			 */
+			std::string prefixFor(frontend::ModuleID module_id, BackendType backend) {
+				std::scoped_lock lock(mutex);
+				numbers.maybePut(module_id, std::array<u64, ALL_BACKEND_TYPES.size()>{});
+				auto& number = numbers.at(module_id).at(static_cast<usize>(backend));
+				if (number == 0) number = next_number++;
+				const bool known_total = total != 0 && number <= total;
+				return "[" + std::to_string(number) + "/"
+				     + (known_total ? std::to_string(total) : std::string("?")) + "]";
+			}
+		};
+
+		/** @brief The progress counter shared by every CompileModule of the current batch. */
+		static ModuleProgress& moduleProgress() {
+			static ModuleProgress progress;
+			return progress;
+		}
 
 		/**
 		 * Helper function to get full module name for logging purposes.
@@ -145,26 +191,9 @@ namespace compiler::driver {
 		 * Helper function to log module compilation info.
 		 */
 		static void moduleLog(const QKey& key, std::string_view info) {
-			/** Helper variables for printing user logs, change freely if needed */
-			static concurrent::ConHashMap<frontend::ModuleID, u64> module_number_cache;
-			static std::atomic<u64>                                next_module_number = 1;
-
-			u64 id = 0;
-			module_number_cache.maybePutAndUpdate(key.module_id, u64{ 0 }, [&](Ref<u64> number) {
-				if (*number == 0) {
-					// this is a new module
-					*number = next_module_number.fetch_add(1, std::memory_order_relaxed);
-				}
-				id = *number;
-			});
-
-			auto total = total_module_count.load(std::memory_order_relaxed);
 			CORE_USER_LOG(
-				"[",
-				id,
-				"/",
-				total == 0 ? "?" : std::to_string(total),
-				"] ",
+				moduleProgress().prefixFor(key.module_id, key.backend_type),
+				" ",
 				" Compiling ",
 				getModuleFullName(key.module_id),
 				" (",
@@ -186,10 +215,6 @@ namespace compiler::driver {
 				CORE_PANIC("bad backend type");
 			}
 		}
-
-		// Every real backend type; the set allPossibleArtifactNames() enumerates when building the
-		// deletable artifact names. Keep in sync with typeExtension() when adding a backend.
-		static constexpr std::array ALL_BACKEND_TYPES{ BackendType::LLVM, BackendType::DVM };
 
 		/**
 		 * @brief Every on-disk artifact name a CompileModule can produce for a given stable hash.
@@ -1038,7 +1063,7 @@ namespace compiler::driver {
 			std::ranges::unique(modules_to_compile).begin(), modules_to_compile.end()
 		);
 
-		ImplementationOf_CompileModule::total_module_count.store(modules_to_compile.size());
+		ImplementationOf_CompileModule::moduleProgress().reset(modules_to_compile.size());
 
 		// Schedule compilation of every module up front so worker threads can run
 		// them concurrently, then collect the results in a second pass.

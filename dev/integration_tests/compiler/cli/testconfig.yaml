@@ -294,6 +294,28 @@ Tests:
         output_file: "package_dvm.dbc"
         ExitCode: 0
 
+  compile-package-progress-counter:
+    # The `[current/total]` prefix of the "Compiling" logs (stderr) counts the jobs of one
+    # compilation batch. The std packages are an earlier batch, so they must not shift the
+    # numbering of the user package: a one-module package is `[1/1]`, and no counter ever goes
+    # past its total.
+    PreCase: "@{copy_std_artifacts}"
+    Run: |
+      log="$(@{duckc_path} compile_package ./duck_modules/inferred_name @{backend_flags} \
+      --no-link -O 0 -w 4 -a @{case_build} \
+      --custom-std-artifacts-path @{case_std_artifacts} 2>&1 >/dev/null)" || exit 1
+
+      printf '%s\n' "$log" | grep -q '^\[1/1\]  Compiling inferred_name ' || exit 1
+      printf '%s\n' "$log" | grep -o '^\[[0-9]*/[0-9]*\]' | tr -d '[]' \
+        | awk -F/ '$1 < 1 || $1 > $2 { bad = 1 } END { exit bad || NR == 0 }'
+    Cases:
+      llvm:
+        backend_flags: ""
+        ExitCode: 0
+      dvm:
+        backend_flags: "--dvm-backend"
+        ExitCode: 0
+
   compile-packages-dump-ir:
     PreCase: "@{copy_std_artifacts}"
     package_manifest: "$DIT_TMP_DIR/packages.json"
