@@ -108,39 +108,34 @@ private:
 	}
 
 	/**
-	 * @brief The hints for `range`, one `line:character label` per line, in the order the
-	 * server sent them; `<null>` for a null result.
+	 * @brief Asserts that the hints for `range` are `expected`: one `line:character label` per
+	 * line, in the order the server sent them, or `<null>` for a null result.
 	 */
-	std::string hintsAsText(
-		CompilerUnderTest& under_test, const lsp::Uri& uri, const lsp::Range& range
-	) {
-		const auto result = under_test.compiler.inlayHints(uri, range);
-		if (result.isNull()) return "<null>";
-
-		std::string text;
-		for (const auto& hint: result.value()) {
-			const auto* label = std::get_if<std::string>(&hint.label);
-			text += base::strConcat(
-				std::to_string(hint.position.line),
-				":",
-				std::to_string(hint.position.character),
-				" ",
-				label != nullptr ? *label : "<a label that is not a string>",
-				"\n"
-			);
-		}
-		return text;
-	}
-
 	void assertHints(
 		CompilerUnderTest& under_test,
 		const lsp::Uri&    uri,
 		const lsp::Range&  range,
 		std::string_view   expected
 	) {
-		const auto actual = hintsAsText(under_test, uri, range);
+		const auto  result = under_test.compiler.inlayHints(uri, range);
+		std::string text   = result.isNull() ? "<null>" : "";
+
+		if (!result.isNull()) {
+			for (const auto& hint: result.value()) {
+				const auto* label = std::get_if<std::string>(&hint.label);
+				text += base::strConcat(
+					std::to_string(hint.position.line),
+					":",
+					std::to_string(hint.position.character),
+					" ",
+					label != nullptr ? *label : "<a label that is not a string>",
+					"\n"
+				);
+			}
+		}
+
 		assertTrue(
-			actual == expected, base::strConcat("Expected the hints:\n", expected, "got:\n", actual)
+			text == expected, base::strConcat("Expected the hints:\n", expected, "got:\n", text)
 		);
 	}
 
