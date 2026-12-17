@@ -28,8 +28,7 @@ namespace duck_ls {
 		};
 
 		Kind kind;
-		/// The code the hint belongs to: a type hint goes right after it, a parameter hint
-		/// right before it.
+		/// The code the hint goes right after.
 		dia::SourcePosition anchor;
 		/// The type to show, like `i64`, without the `: ` or `-> ` in front.
 		std::string label;
