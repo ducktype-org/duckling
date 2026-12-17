@@ -1945,6 +1945,14 @@ private:
 			fun f(r: ref Boxed) -> CountedHandle = copy r.b;
 		)");
 
+		assignment_error(R"(
+			class Counted {
+				id: i64 = 0;
+				Counted.copy(other: ref Counted) = { return Counted(other.id); }
+			}
+			fun f(r: ref (ref mut i64, Counted)) = { var t = copy r; t._1 = 99; }
+		)");
+
 		// ============================ Methods ============================
 		// Only a `mut fun` may change its `self`.
 		assignment_error(R"(
