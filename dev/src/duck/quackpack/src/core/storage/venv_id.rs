@@ -52,36 +52,8 @@ impl VenvId {
     }
 
     /// Compare two [`VenvId`]s lexicographically.
-    /// Among different kinds, it's guaranteed that [`VenvId::Package`] > [`VenvId::Script`] >
-    /// [`VenvId::Global`].
     pub fn compare_lexicographically(&self, other: &Self) -> Ordering {
-        match (self, other) {
-            // Order is Package > Script > Global.
-
-            // Same type.
-            (Self::Package(id), Self::Package(other_id)) => id.cmp(other_id),
-            (
-                Self::Script {
-                    script_name,
-                    venv_name,
-                },
-                Self::Script {
-                    script_name: other_script_name,
-                    venv_name: other_venv_name,
-                },
-            ) => (script_name, venv_name).cmp(&(other_script_name, other_venv_name)),
-            (Self::Global, Self::Global) => Ordering::Equal,
-
-            // Trivial greater.
-            (Self::Package(..), Self::Script { .. })
-            | (Self::Package(..), Self::Global)
-            | (Self::Script { .. }, Self::Global) => Ordering::Greater,
-
-            // Trivial less.
-            (Self::Script { .. }, Self::Package(..))
-            | (Self::Global, Self::Package(..))
-            | (Self::Global, Self::Script { .. }) => Ordering::Less,
-        }
+        self.name().cmp(&other.name())
     }
 }
 
