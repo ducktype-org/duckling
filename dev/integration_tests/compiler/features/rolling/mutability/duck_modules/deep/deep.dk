@@ -69,6 +69,24 @@ var fallback: i64 = 0;
 
 fun copyWithCopyCtor(d: ref WithCopyCtor) -> WithCopyCtor = copy *d;
 
+# The alternatives of a variant are ordered without their view access, so reading a variant through
+# a read-only view (which makes `ref mut i32` a `ref i32`) doesn't change the tag of every alternative.
+fun which(r: ref (ref mut i32 | ref i64)) -> i64 = {
+	return match (*r) {
+		case x: ref i32 = 32;
+		case y: ref i64 = 64;
+	};
+}
+
+fun val(v: (ref i32 | ref i64)) -> i64 = {
+	return match (v) {
+		case x: ref i32 = (*x) as i64;
+		case y: ref i64 = *y + 1000;
+	};
+}
+
+fun pass(r: ref (ref mut i32 | ref i64)) -> i64 = val(*r);
+
 fun main() -> i64 = {
 	var a: i64 = 1;
 	var b: i64 = 2;
@@ -121,5 +139,10 @@ fun main() -> i64 = {
 	with_ctor_copy.target = 80;
 	builtin_output_i64(a); # 70
 	builtin_output_i64(fallback); # 80
+
+	var small: i32 = 7i32;
+	let alternatives: ref mut i32 | ref i64 = &small;
+	builtin_output_i64(which(&alternatives)); # 32
+	builtin_output_i64(pass(&alternatives)); # 7
 	return 0;
 }

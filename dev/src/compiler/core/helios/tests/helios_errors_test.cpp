@@ -1151,7 +1151,7 @@ private:
 					return 0;
 				}
 			)",
-				{ "Variant type lists type `i32` more than once." },
+				{ "Variant type alternatives `i32` and `i32` are the same." },
 				1
 			);
 
@@ -1164,7 +1164,18 @@ private:
 					return 0;
 				}
 			)",
-				{ "Variant type lists type `i32` more than once." },
+				{ "Variant type alternatives `i32` and `ref i32` are the same." },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				fun main() -> i64 = {
+					var v: ptr mut i64 | ptr i64 = nullptr;
+					return 0;
+				}
+			)",
+				{ "Variant type alternatives `ptr mut i64` and `ptr i64` are the same." },
 				1
 			);
 
