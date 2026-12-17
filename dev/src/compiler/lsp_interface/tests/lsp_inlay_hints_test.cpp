@@ -73,7 +73,7 @@ public:
 	}
 
 protected:
-	void beforeAll() override { 
+	void beforeAll() override {
 		duck_ls_test::setUpCompilerGlobals();
 		assertTrue(under_test.compiler.initialize().isOk(), "The compiler must initialize");
 	}
@@ -86,7 +86,7 @@ private:
 			.debug_options     = {},
 			.execution_options = {},
 			.stdlib_options
-			= { .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
+		    = { .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
 		},
 	};
 
@@ -254,9 +254,9 @@ private:
 	 */
 	void constantsTest() {
 		constexpr std::string_view CONST_PROGRAM
-			= "const LIMIT = 10;\n"  // LIMIT ends at column 11
-			  "const TYPED: i64 = 20;\n"
-			  "fun main() -> i64 = LIMIT + TYPED;\n";
+		    = "const LIMIT = 10;\n"  // LIMIT ends at column 11
+		      "const TYPED: i64 = 20;\n"
+		      "fun main() -> i64 = LIMIT + TYPED;\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_const_ws");
 		auto                       uri = openProgram(workspace, under_test, CONST_PROGRAM);
@@ -273,19 +273,19 @@ private:
 	 */
 	void returnTypesTest() {
 		constexpr std::string_view RETURN_PROGRAM
-			= "fun twice(n: i64) = n * 2;\n"  // `)` ends at column 17
-			  "fun record(n: i64) = {\n"      // `)` ends at column 18, returns nothing
-			  "    var kept: i64 = n;\n"
-			  "}\n"
-			  "fun typed(n: i64) -> i64 = n;\n"
-			  "class Counter {\n"
-			  "    count: i64 = 0;\n"
-			  "    fun get() = count;\n"  // `)` ends at column 13
-			  "}\n"
-			  "fun main() = {\n"          // `)` ends at column 10
-			  "    record(1);\n"
-			  "    return twice(2) + typed(3) + Counter(4).get();\n"
-			  "}\n";
+		    = "fun twice(n: i64) = n * 2;\n"  // `)` ends at column 17
+		      "fun record(n: i64) = {\n"      // `)` ends at column 18, returns nothing
+		      "    var kept: i64 = n;\n"
+		      "}\n"
+		      "fun typed(n: i64) -> i64 = n;\n"
+		      "class Counter {\n"
+		      "    count: i64 = 0;\n"
+		      "    fun get() = count;\n"  // `)` ends at column 13
+		      "}\n"
+		      "fun main() = {\n"          // `)` ends at column 10
+		      "    record(1);\n"
+		      "    return twice(2) + typed(3) + Counter(4).get();\n"
+		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_return_ws");
 		auto                       uri = openProgram(workspace, under_test, RETURN_PROGRAM);
@@ -309,17 +309,17 @@ private:
 	 */
 	void templatesTest() {
 		constexpr std::string_view TEMPLATE_PROGRAM
-			= "template(T: type)\n"
-			  "fun same(x: T) = x;\n"
-			  "template(T: type)\n"
-			  "fun withLocal(x: T) = {\n"
-			  "    var local = 3;\n"
-			  "    return local;\n"
-			  "}\n"
-			  "fun main() -> i64 = {\n"
-			  "    var s = same[i64](4);\n"  // s ends at column 9
-			  "    return s + withLocal[i64](1);\n"
-			  "}\n";
+		    = "template(T: type)\n"
+		      "fun same(x: T) = x;\n"
+		      "template(T: type)\n"
+		      "fun withLocal(x: T) = {\n"
+		      "    var local = 3;\n"
+		      "    return local;\n"
+		      "}\n"
+		      "fun main() -> i64 = {\n"
+		      "    var s = same[i64](4);\n"  // s ends at column 9
+		      "    return s + withLocal[i64](1);\n"
+		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_template_ws");
 		auto                       uri = openProgram(workspace, under_test, TEMPLATE_PROGRAM);

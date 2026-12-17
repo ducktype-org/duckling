@@ -60,9 +60,10 @@ namespace duck_ls {
 		base::Optional<UntypedDeclaration> untypedDeclarationOf(
 			pst::Access<pst::LangElement> element
 		) {
-			auto untypedVariableOf = [&](bool type_written,
-			                           pst::AccessLocked<pst::IdentifierWrapper> name
-			                       ) -> base::Optional<UntypedDeclaration> {
+			auto untyped_variable_of
+			    = [&](
+					  bool type_written, pst::AccessLocked<pst::IdentifierWrapper> name
+				  ) -> base::Optional<UntypedDeclaration> {
 				if (type_written) return {};
 				auto name_element = name.illegalAccess();
 				if (name_element.empty()) return {};
@@ -75,8 +76,9 @@ namespace duck_ls {
 
 			// A template, because `pst::Fun` and `pst::Method` both have `getRet` and
 			// `getParams`, but no common base class with them.
-			auto untypedFunctionOf = [&]<class Function>(pst::Access<Function> function
-			                       ) -> base::Optional<UntypedDeclaration> {
+			auto untyped_function_of = [&]<class Function>(
+										   pst::Access<Function> function
+									   ) -> base::Optional<UntypedDeclaration> {
 				if (function->getRet().has_value()) return {};
 				auto params = function->getParams().illegalAccess();
 				if (params.empty()) return {};
@@ -88,27 +90,25 @@ namespace duck_ls {
 			};
 
 			if (auto variable = element.dynamicCast<pst::Variable>()) {
-				return untypedVariableOf(
+				return untyped_variable_of(
 					variable.value()->getType().has_value(), variable.value()->getName()
 				);
 			}
 			if (auto constant = element.dynamicCast<pst::Const>()) {
-				return untypedVariableOf(
+				return untyped_variable_of(
 					constant.value()->getType().has_value(), constant.value()->getName()
 				);
 			}
 			if (auto iteration = element.dynamicCast<pst::ForIteration>()) {
-				return untypedVariableOf(
+				return untyped_variable_of(
 					iteration.value()->getIteratorType().illegalAccess().has_value(),
 					iteration.value()->getIteratorIdentifier()
 				);
 			}
-			if (auto function = element.dynamicCast<pst::Fun>()) {
-				return untypedFunctionOf(function.value());
-			}
-			if (auto method = element.dynamicCast<pst::Method>()) {
-				return untypedFunctionOf(method.value());
-			}
+			if (auto function = element.dynamicCast<pst::Fun>())
+				return untyped_function_of(function.value());
+			if (auto method = element.dynamicCast<pst::Method>())
+				return untyped_function_of(method.value());
 			return {};
 		}
 

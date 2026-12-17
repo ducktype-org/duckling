@@ -291,7 +291,6 @@ private:
 	lsp::TextDocumentContentChangeEvent wholeDocument(std::string text) {
 		return lsp::TextDocumentContentChangeWholeDocument{ .text = std::move(text) };
 	}
-
 };
 
 TESTER_COMMON_MAIN("/src/compiler/lsp_interface/tests/");
