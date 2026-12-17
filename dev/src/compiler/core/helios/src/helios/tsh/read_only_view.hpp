@@ -65,6 +65,25 @@ namespace compiler::tsh {
 	[[nodiscard]] ValueType<> withReadOnlyRefs(query::Context& ctx, const ValueType<>& type);
 
 	/**
+	 * @brief The type @p type with every view in it read-only. Removes the view access of refs,
+	 * pointers and slices, also inside tuples, variants, optionals, static arrays and function
+	 * types.
+	 *
+	 * The ViewAccess does not change the layout of the value and we need that in two places:
+	 * - When creating layout names with the mangler: if not for that a `slice mut T` and a `slice
+	 *   T` would be different structs (because of different mangled names, since one variant
+	 *   includes mutable while other doesn't) in LLVM and DVM and would fail the LLVM and DVM type
+	 *   check. The same holds for a tuple, a variant or an array holding a view, like `(ptr mut
+	 *   i64, i64)` seen as `(ptr i64, i64)`.
+	 * - When ordering variant alternatives and checking for duplicates: we make the alternatives
+	 *   read-only, so seeing the variant as read-only never changes the order of the alternative
+	 *   and the tag.
+	 *
+	 * @note Functions are still mangled with the view access in consideration.
+	 */
+	[[nodiscard]] ValueType<> withReadOnlyViews(query::Context& ctx, const ValueType<>& type);
+
+	/**
 	 * @brief The type of an expression denoting a place of @p type with the given @p category. If
 	 * the place is behind a read-only view, the references held in it are read-only too (see
 	 * `withReadOnlyRefs`). Otherwise the type stays as it is.

@@ -62,10 +62,13 @@ namespace compiler::helios {
 
 	public:
 		DuplicateVariantAlternativeError(
-			dia::StablePosition source_position, Box<InteractiveType> duplicated_type
+			dia::StablePosition  source_position,
+			Box<InteractiveType> first_type,
+			Box<InteractiveType> second_type
 		):
 			  MessageWithCodeFragmentAndCause(source_position) {
-			addArgument<dia::InteractiveArgument>("duplicated_type", std::move(duplicated_type));
+			addArgument<dia::InteractiveArgument>("first_type", std::move(first_type));
+			addArgument<dia::InteractiveArgument>("second_type", std::move(second_type));
 		}
 	};
 

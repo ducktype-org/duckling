@@ -13,6 +13,7 @@
 #include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/symbols/symbol_abi.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <helios/tsh/read_only_view.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios_private/hout_creation/definition_generation/comparison_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
@@ -386,8 +387,14 @@ namespace compiler::tsh {
 		// (= index into getUnderlyingTypes()) does not depend on construction order.
 		// Sorting must not use queryUnstablePerfectHash: it differs between compiler
 		// processes, which would make the emitted code non-deterministic.
-		std::ranges::stable_sort(underlying_types, [](const ValueType<>& a, const ValueType<>& b) {
-			return a.toString() < b.toString();
+		//
+		// The order ignores the view access of the alternatives. This is needed so seeing a variant
+		// with different view accesses doesn't change the alternative. For example, with
+		// `toString()` alone `ref mut i32 | ref i64` would be ordered as `[ref i64, ref mut i32]`
+		// and (e.g. after a coercion) `ref i32 | ref i64` would be ordered as `[ref i32, ref i64]`
+		// so we would need a runtime tag change.
+		std::ranges::stable_sort(underlying_types, [&](const ValueType<>& a, const ValueType<>& b) {
+			return withReadOnlyViews(ctx, a).toString() < withReadOnlyViews(ctx, b).toString();
 		});
 		representation = "Variant " + stringifyTypeVector(underlying_types);
 	}

@@ -21,7 +21,7 @@ namespace compiler::tsh {
 		if (type.getRefKind() == ReferenceKind::Ref)
 			return ValueType<>::ref(type.getType(), ViewAccess::ReadOnly);
 
-		const auto degrade_all = [&](const std::vector<ValueType<>>& parts) {
+		const auto strip_all = [&](const std::vector<ValueType<>>& parts) {
 			return parts | std::views::transform([&](const ValueType<>& part) {
 					   return withReadOnlyRefs(ctx, part);
 				   })
@@ -39,7 +39,7 @@ namespace compiler::tsh {
 		}
 		case Kind::Tuple:
 			return type.withType(ctx.query<QueryTupleType>(
-				{ .components = degrade_all(of.as<TupleAbstractType>().getComponents()) }
+				{ .components = strip_all(of.as<TupleAbstractType>().getComponents()) }
 			));
 		case Kind::Variant: {
 			const auto variant = of.as<VariantAbstractType>();
@@ -48,13 +48,83 @@ namespace compiler::tsh {
 					{ .value_type = withReadOnlyRefs(ctx, variant.getOptionalValueType()) }
 				));
 			return type.withType(ctx.query<QueryVariantType>(
-				{ .underlying_types = degrade_all(variant.getUnderlyingTypes()) }
+				{ .underlying_types = strip_all(variant.getUnderlyingTypes()) }
 			));
 		}
 		default:
 			// Pointers are shallow, classes can't be changes and nothing else holds a reference.
 			return type;
 		}
+	}
+
+	ValueType<> withReadOnlyViews(query::Context& ctx, const ValueType<>& type) {
+		const auto strip = [&](const ValueType<>& part) { return withReadOnlyViews(ctx, part); };
+		const auto strip_all = [&](const std::vector<ValueType<>>& parts) {
+			return parts | std::views::transform(strip) | std::ranges::to<std::vector>();
+		};
+		constexpr auto READ_ONLY = ViewAccess::ReadOnly;
+
+		const AbstractType abstract_type = [&]() -> AbstractType {
+			const AbstractType of = type.getType();
+			switch (of.getKind()) {
+			case Kind::RawPointer:
+				return getRawPointerType(READ_ONLY);
+			case Kind::Pointer:
+				return ctx.query<QueryPointerType>(
+					{ .pointee = strip(of.as<PointerAbstractType>().getPointee()),
+					  .access  = READ_ONLY }
+				);
+			case Kind::ManyPointer:
+				return ctx.query<QueryManyPointerType>({
+					.pointee = strip(of.as<ManyPointerAbstractType>().getPointee()),
+					.access  = READ_ONLY,
+				});
+			case Kind::CPointer:
+				return ctx.query<QueryCPointerType>({
+					.pointee = strip(of.as<CPointerAbstractType>().getPointee()),
+					.access  = READ_ONLY,
+				});
+			case Kind::Slice:
+				return ctx.query<QuerySliceType>({
+					.pointee = strip(of.as<SliceAbstractType>().getElementType()),
+					.access  = READ_ONLY,
+				});
+			case Kind::StaticArray: {
+				const auto array = of.as<StaticArrayAbstractType>();
+				return ctx.query<QueryStaticArrayType>(
+					{ .element_type = strip(array.getElementType()), .size = array.getSize() }
+				);
+			}
+			case Kind::Tuple:
+				return ctx.query<QueryTupleType>(
+					{ .components = strip_all(of.as<TupleAbstractType>().getComponents()) }
+				);
+			case Kind::Variant: {
+				const auto variant = of.as<VariantAbstractType>();
+				if (variant.representsOptionalType())
+					return ctx.query<QueryOptionalType>(
+						{ .value_type = strip(variant.getOptionalValueType()) }
+					);
+				return ctx.query<QueryVariantType>({ .underlying_types
+				                                     = strip_all(variant.getUnderlyingTypes()) });
+			}
+			case Kind::Function: {
+				const auto function = of.as<FunctionAbstractType>();
+				return ctx.query<QueryFunctionType>({
+					.parameter_types = strip_all(function.getParameterTypes()),
+					.result_type     = strip(function.getResultType()),
+					.pure            = function.isPure(),
+					.kind            = function.getFunctionKind(),
+				});
+			}
+			default:
+				return of;
+			}
+		}();
+
+		if (type.getRefKind() == ReferenceKind::Ref)
+			return ValueType<>::ref(abstract_type, READ_ONLY);
+		return type.withType(abstract_type);
 	}
 
 	ExpressionType<> placeExpressionType(
