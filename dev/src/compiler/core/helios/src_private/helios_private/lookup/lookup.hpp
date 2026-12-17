@@ -113,6 +113,8 @@ namespace compiler::helios {
 		/**
 		 * @brief Stop at the first searched scope, together with what its `using`/`import`
 		 * symbols lead to, where the name is found.
+		 *
+		 * The lookup priorities are to be revisited in #3790.
 		 */
 		bool stop_when_found = true;
 

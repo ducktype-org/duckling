@@ -68,6 +68,10 @@ namespace compiler::helios {
 		 * @brief Stop at the nearest scope level where the name is found, returning everything
 		 * found on that level. When false, all the levels are searched, as for the overloads of a
 		 * called function.
+		 *
+		 * @note A name and a call of the same name can find different symbols: with a local
+		 * `let foo = 5;` and a global `fun foo()`, `foo` is the local, while `foo()` finds both,
+		 * which is an invalid set of callables.
 		 */
 		bool stop_when_found = true;
 
@@ -177,7 +181,8 @@ namespace compiler::helios {
 		HInterface(const HInterface&) = delete;
 		HInterface(HInterface&&)      = default;
 
-		HInterface& operator=(HInterface&&) = default;
+		HInterface& operator=(const HInterface&) = delete;
+		HInterface& operator=(HInterface&&)      = default;
 
 		/**
 		 * Performs a lookup in a given interface.

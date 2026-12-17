@@ -7,6 +7,7 @@
 #include <driver/test_utils.hpp>
 #include <frontend/module_tree/module_id.hpp>
 #include <frontend/module_tree/module_tree.hpp>
+#include <frontend/module_tree/module_tree_builder.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
 #include <helios/errors/control_flow_leaves_initializer.hpp>
@@ -94,6 +95,7 @@ public:
 		TESTER_ADD_TEST(testMissingReturnPointsAtName);
 		TESTER_ADD_TEST(testRuntimeStaticArrayType);
 		TESTER_ADD_TEST(testChainLookupErrors);
+		TESTER_ADD_TEST(testModuleAsValueOrType);
 	}
 
 protected:
@@ -197,6 +199,38 @@ private:
 			{ "The function `noReturn` is missing a return statement", ".dk:2:9" },
 			1
 		);
+	}
+
+	/**
+	 * @brief A module used as a value or as a type is reported with an error, it does not panic
+	 * (#4103).
+	 */
+	void testModuleAsValueOrType() {
+		const auto check = [&](std::string_view source, std::string_view message) {
+			const auto package_id  = base::StrID(base::generateRandomString(32));
+			const auto make_module = [&](std::string_view name, std::string_view contents) {
+				auto builder = frontend::StandardModuleTreeBuilder::create();
+				builder->setPackageID(package_id);
+				builder->setName(base::StrID(name));
+				builder->setMainSourceFile(
+					fs::FileManager::createRandomVirtualFile(contents, ".dk")
+				);
+				return builder;
+			};
+			auto module = make_module("root", source);
+			module->addSubmodule(make_module("other", "const a: i64 = 1;")->finalize());
+
+			auto result
+			    = query::entryPoint<helios::QueryModuleHOUT>(module->finalize()->getModuleID());
+			assertTrue(result->hasFailed(), "Expected HOUT query to fail for module content.");
+			checkForError({ message }, 1);
+		};
+
+		check(
+			"import other; fun main() -> i64 = { let r = other; return 0; }",
+			"Type `module` cannot be copied."
+		);
+		check("import other; var x: other;", "Type `module` cannot be converted to type `type`.");
 	}
 
 	/**
@@ -828,7 +862,7 @@ private:
 					}
 				}
 			)",
-				{ "Call failed because no matching functions were found." },
+				{ "Value of type `ref MyClass` has no member `goo`." },
 				1
 			);
 
@@ -2144,7 +2178,7 @@ private:
 						var x: i64 = C.nope();
 						return 0;
 					} )",
-				{ "Call failed because no matching functions were found." },
+				{ "Type `C` has no static member `nope`." },
 				1
 			);
 
@@ -2162,7 +2196,7 @@ private:
 						var x: i64 = c.nope();
 						return 0;
 					} )",
-				{ "Call failed because no matching functions were found." },
+				{ "Value of type `C` has no member `nope`." },
 				1
 			);
 		}

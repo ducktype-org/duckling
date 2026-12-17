@@ -230,7 +230,7 @@ namespace compiler::helios::code {
 		query::QResult<base::Optional<tsh::ValueType<>>> getTypeFromExpr(
 			query::Context& ctx, CRef<Expr> expr
 		) {
-			if_dynamic_cast(expr, LiteralTypeExpr, type_literal) {
+			if_opt_some(expr.dynamicCast<LiteralTypeExpr>(), type_literal) {
 				return base::Optional(type_literal->value_type);
 			}
 			auto symbol = getIdentifierExprSymID(expr);
@@ -260,9 +260,13 @@ namespace compiler::helios::code {
 		}
 
 		/**
-		 * @brief Whether a round call may use @p symbol, found by the lookup of the called name.
+		 * @brief Whether @p symbol, found by the lookup of a name called with `()`, is kept as a
+		 * candidate of the call.
 		 *
-		 * Values are always kept, their type decides later whether they can be called.
+		 * Unlike @ref isValidForOverloadResolution, which accepts only what an overload resolution
+		 * calls, it also keeps a class, called through its constructor, and values, whose type
+		 * decides later whether they can be called. Namespaces, modules and templates without
+		 * parameters are dropped.
 		 */
 		bool isCallCandidate(SymID symbol) {
 			switch (kind(symbol)) {
@@ -283,8 +287,12 @@ namespace compiler::helios::code {
 		}
 
 		/**
-		 * @brief Fails, with a logged error, when @p expr names a function that cannot be used as
-		 * a value: a builtin or a function with a non-default ABI.
+		 * @brief Checks that @p expr, the value a chain ends with, can be used as a value.
+		 *
+		 * Every expression is valid except an identifier of a function that cannot be referenced:
+		 * a builtin or a function with a non-default ABI.
+		 *
+		 * @return @p expr when it is valid, a failure with an error logged at @p element otherwise.
 		 */
 		query::QResult<Box<Expr>> checkValueIsValid(
 			query::Context& ctx, Box<Expr> expr, pst::Access<pst::LangElement> element
@@ -336,21 +344,23 @@ namespace compiler::helios::code {
 		}
 
 		/**
-		 * @brief Attaches to @p error a note at the declaration of each of @p candidates.
+		 * @brief Attaches to @p error a note at the declared name of each of @p candidates, or at
+		 * its whole PST element when it has no declared name. A candidate without a PST element
+		 * gets a note with its name only.
 		 */
 		void attachCandidateNotes(
 			query::Context& ctx, dia::MessageBase& error, const std::vector<SymID>& candidates
 		) {
-			// A candidate is not always declared by a statement (e.g. a parameter), and a
-			// symbol created by the compiler has no PST element at all: such a candidate gets
-			// a note with its name only.
 			for (const auto& candidate: candidates) {
-				auto candidate_pst = maybeSymbolPst(candidate);
-				if (candidate_pst.has_value()) {
+				auto position = declaredNamePosition(ctx, candidate);
+				if (not position.has_value()) {
+					position = maybeSymbolPst(candidate).map([&](const auto& candidate_pst) {
+						return candidate_pst.unlock(ctx)->getStablePosition();
+					});
+				}
+				if (position.has_value()) {
 					error.addAttachedMessage(
-						makeBox<CallInvalidCallablesError::CandidateNote>(
-							candidate_pst.value().unlock(ctx)->getStablePosition()
-						)
+						makeBox<CallInvalidCallablesError::CandidateNote>(position.value())
 					);
 				} else {
 					error.addAttachedMessage(
@@ -421,7 +431,7 @@ namespace compiler::helios::code {
 		}
 
 		/**
-		 * @brief Keeps the expressions from the chain in a vector. From this vector we will create 
+		 * @brief Keeps the expressions from the chain in a vector. From this vector we will create
 		 * SequenceExpr.
 		 *
 		 * In `foo().Namespace.value` the chain will hold vector like ["foo()", "value"], since
@@ -440,7 +450,7 @@ namespace compiler::helios::code {
 			 */
 			void addResult(Box<Expr> expr) {
 				const auto is_discardable = [](CRef<Expr> discarded) {
-					return base::dynamicCastCRef<LiteralTypeExpr>(discarded).has_value()
+					return discarded.dynamicCast<LiteralTypeExpr>().has_value()
 					    or getIdentifierExprSymID(discarded).has_value();
 				};
 				if (not is_discardable(expr.ref())) results.push_back(std::move(expr));
@@ -461,11 +471,11 @@ namespace compiler::helios::code {
 
 		/**
 		 * @brief A lookup of a name, not performed yet. Used as a State in the chain processing,
-		 * to be performed on top of some expression. We need this as a separate state so we 
+		 * to be performed on top of some expression. We need this as a separate state so we
 		 * can change the parameters of a lookup depending on what is the future chain elements.
 		 * For example: "a.b" is PendingLookup[name="b", interface(of a), stop_when_found = true].
-		 * Then we see the next chain element like "a.b()" and we can perform a lookup, but with a different
-		 * lookup parameters (stop_when_found = false).
+		 * Then we see the next chain element like "a.b()" and we can perform a lookup, but with a
+		 * different lookup parameters (stop_when_found = false).
 		 */
 		struct PendingLookup final {
 			HInterface                 interface;
@@ -481,6 +491,10 @@ namespace compiler::helios::code {
 		 * its static members, a namespace or a module into its contents
 		 * and any other value into the members of its type. The not-found error names what was
 		 * searched. Fails for a type that is not direct and for a template without parameters.
+		 *
+		 * @param chain The chain being constructed, giving the scope the lookup is written in.
+		 * @param receiver The expression the name is accessed on, the `a` of `a.b`.
+		 * @param name The accessed name, the `b` of `a.b`, where a not-found error is reported.
 		 */
 		query::QResult<PendingLookup> prepareLookupForExpr(
 			Chain& chain, CRef<Expr> receiver, pst::Access<pst::IdentifierWrapper> name
@@ -579,6 +593,14 @@ namespace compiler::helios::code {
 		 *
 		 * A receiver that is not part of the expression is cut off to @p chain, to be evaluated
 		 * before it.
+		 *
+		 * @param chain The chain being constructed, receiving the cut off receiver.
+		 * @param receiver The expression the lookup of @p path was done on, empty for a lookup
+		 *                 in the scope. Without it, an instance member uses the implicit `self`.
+		 * @param path The path found by the lookup, from the first symbol under @p receiver to
+		 *             the found symbol.
+		 * @param element The looked-up name, the origin of the expression and the place of
+		 *                errors.
 		 */
 		query::QResult<Box<Expr>> constructExprFromPath(
 			Chain&                        chain,
@@ -775,8 +797,21 @@ namespace compiler::helios::code {
 		 * a call there is only the expression.
 		 */
 		class State final {
-			base::MBox<Expr>              expr;
+			/**
+			 * @brief The expression of the chain so far, empty at the start of the chain.
+			 */
+			base::MBox<Expr> expr;
+
+			/**
+			 * @brief The lookup still to be applied on @ref expr, or in the scope when @ref expr is
+			 * empty. Empty after a call.
+			 */
 			base::Optional<PendingLookup> lookup;
+
+			/**
+			 * @brief The last PST element of the state: the looked-up name, or the element that
+			 * made @ref expr.
+			 */
 			pst::Access<pst::LangElement> element;
 
 			State(
@@ -857,12 +892,15 @@ namespace compiler::helios::code {
 					lookup->interface.lookup(ctx, lookup->name, lookup->params)
 				);
 
-				// When nothing is found we just log an error (the error logging seats in the
-				// processFunctionCall)
+				// When nothing is found, a call without a receiver logs the error of a function
+				// call, and a call on a receiver the error saying what was searched.
 				if (found.isEmpty() and not found.hasInaccessible()) {
-					auto receiver = std::move(expr).toOptBox();
-					if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
-					return processFunctionCall(ctx, {}, element, call);
+					if (not expr.toOpt().has_value())
+						return processFunctionCall(ctx, {}, element, call);
+					lookup->error_args.log_not_found(
+						ctx, lookup->error_args.error_position, lookup->name
+					);
+					return query::Failed();
 				}
 
 				// We filter out the candidates that are not candidates like module or namespace.
