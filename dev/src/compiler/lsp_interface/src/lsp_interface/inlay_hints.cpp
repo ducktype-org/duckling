@@ -52,47 +52,6 @@ namespace duck_ls {
 		};
 
 		/**
-		 * @brief `declaration` of a variable as an untyped declaration, or empty when its type is
-		 * written.
-		 *
-		 * @param type_written Whether the declaration has `: T`.
-		 * @param name The name of the variable, which the hint goes right after.
-		 */
-		base::Optional<UntypedDeclaration> untypedVariableOf(
-			pst::Access<pst::LangElement>             declaration,
-			bool                                      type_written,
-			pst::AccessLocked<pst::IdentifierWrapper> name
-		) {
-			if (type_written) return {};
-			auto name_element = name.illegalAccess();
-			if (name_element.empty()) return {};
-			return UntypedDeclaration{
-				.kind        = Hint::Kind::VariableType,
-				.declaration = declaration,
-				.anchor      = name_element.value()->getSourcePosition().illegalAccess(),
-			};
-		}
-
-		/**
-		 * @brief `function`, a function or a method, as an untyped declaration, or empty when
-		 * its return type is written.
-		 *
-		 * A template because `pst::Fun` and `pst::Method` both have `getRet` and `getParams`,
-		 * but get them from no common base class.
-		 */
-		template<class Function>
-		base::Optional<UntypedDeclaration> untypedFunctionOf(pst::Access<Function> function) {
-			if (function->getRet().has_value()) return {};
-			auto params = function->getParams().illegalAccess();
-			if (params.empty()) return {};
-			return UntypedDeclaration{
-				.kind        = Hint::Kind::ReturnType,
-				.declaration = function,
-				.anchor      = params.value()->getSourcePosition().illegalAccess(),
-			};
-		}
-
-		/**
 		 * @brief `element` as an untyped declaration, or empty when it isn't one.
 		 *
 		 * @note Never call on an element inside a template: HELIOS logs errors when asked about
@@ -101,27 +60,55 @@ namespace duck_ls {
 		base::Optional<UntypedDeclaration> untypedDeclarationOf(
 			pst::Access<pst::LangElement> element
 		) {
+			auto untypedVariableOf = [&](bool type_written,
+			                           pst::AccessLocked<pst::IdentifierWrapper> name
+			                       ) -> base::Optional<UntypedDeclaration> {
+				if (type_written) return {};
+				auto name_element = name.illegalAccess();
+				if (name_element.empty()) return {};
+				return UntypedDeclaration{
+					.kind        = Hint::Kind::VariableType,
+					.declaration = element,
+					.anchor      = name_element.value()->getSourcePosition().illegalAccess(),
+				};
+			};
+
+			// A template, because `pst::Fun` and `pst::Method` both have `getRet` and
+			// `getParams`, but no common base class with them.
+			auto untypedFunctionOf = [&]<class Function>(pst::Access<Function> function
+			                       ) -> base::Optional<UntypedDeclaration> {
+				if (function->getRet().has_value()) return {};
+				auto params = function->getParams().illegalAccess();
+				if (params.empty()) return {};
+				return UntypedDeclaration{
+					.kind        = Hint::Kind::ReturnType,
+					.declaration = element,
+					.anchor      = params.value()->getSourcePosition().illegalAccess(),
+				};
+			};
+
 			if (auto variable = element.dynamicCast<pst::Variable>()) {
 				return untypedVariableOf(
-					element, variable.value()->getType().has_value(), variable.value()->getName()
+					variable.value()->getType().has_value(), variable.value()->getName()
 				);
 			}
 			if (auto constant = element.dynamicCast<pst::Const>()) {
 				return untypedVariableOf(
-					element, constant.value()->getType().has_value(), constant.value()->getName()
+					constant.value()->getType().has_value(), constant.value()->getName()
 				);
 			}
 			if (auto iteration = element.dynamicCast<pst::ForIteration>()) {
 				return untypedVariableOf(
-					element,
 					iteration.value()->getIteratorType().illegalAccess().has_value(),
 					iteration.value()->getIteratorIdentifier()
 				);
 			}
-			if (auto function = element.dynamicCast<pst::Fun>())
+			if (auto function = element.dynamicCast<pst::Fun>()) {
 				return untypedFunctionOf(function.value());
-			if (auto method = element.dynamicCast<pst::Method>())
+			}
+			if (auto method = element.dynamicCast<pst::Method>()) {
 				return untypedFunctionOf(method.value());
+			}
 			return {};
 		}
 
