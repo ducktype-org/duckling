@@ -261,7 +261,10 @@ namespace lexer {
 
 	Token::BracketType Token::getBracketType() const { return bracket_type; }
 
-	Token::CommentKind Token::getCommentKind() const { return comment_kind; }
+	Token::CommentKind Token::getCommentKind() const {
+		CORE_ASSERT(isComment(), "getCommentKind called on non-comment token");
+		return comment_kind;
+	}
 
 	base::StrID Token::getValue() const { return str_id; }
 

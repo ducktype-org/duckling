@@ -70,6 +70,7 @@ namespace lexer {
 			Angle  = 0x30'08,
 		};
 
+		/** @brief Distinguishes line comments from named and unnamed block comments. */
 		enum class CommentKind { Line, Block };
 
 		/**
@@ -142,8 +143,14 @@ namespace lexer {
 		Type getType() const;
 		[[nodiscard]]
 		BracketType getBracketType() const;
+
+		/**
+		 * @brief Returns the kind of this comment.
+		 * @pre isComment() is true.
+		 */
 		[[nodiscard]]
 		CommentKind getCommentKind() const;
+
 		[[nodiscard]]
 		base::StrID getValue() const;
 		[[nodiscard]]

@@ -4,6 +4,9 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <base/config/build_type.hpp>
+#include <base/except/exceptions.hpp>
+
 #include <filesystem/file.hpp>
 #include <lexer/token.hpp>
 #include <tester/tester.hpp>
@@ -12,6 +15,7 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -293,6 +297,12 @@ private:
 		ASSERT_EQUAL(tokens.at(1).getPosition().getEnd(), 6 + comment.size() - 1);
 		ASSERT_EQUAL(tokens.at(2).getStrValue(), "after");
 		ASSERT_EQUAL(tokens.at(2).getPosition().getStart(), 6 + comment.size());
+		if constexpr (base::IS_BUILD_TYPE_DEV) {
+			assertThrows<base::Panic>(
+				[&] { std::ignore = tokens.at(2).getCommentKind(); },
+				"getCommentKind accepted an identifier"
+			);
+		}
 		ASSERT_TRUE(tokens.at(3).getCommentKind() == Token::CommentKind::Block);
 	}
 
