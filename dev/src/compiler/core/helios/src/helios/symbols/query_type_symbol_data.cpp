@@ -23,6 +23,9 @@
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
+#include <base/except/exceptions.hpp>
+#include <base/extend_cpp/variant_match.hpp>
+
 #include <lang_definitions/key_spec_op.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
 
@@ -610,5 +613,38 @@ namespace compiler::helios {
 	};
 
 	QUERY_IMPLEMENTATION_BOILERPLATE(QuerySliceTypeData);
+
+	SymID fieldInType(query::Context& ctx, const SymID field, const tsh::AbstractType& type) {
+		const auto& generated = getSymRef(field)->maybe_generated_data;
+		if (not generated.has_value() or not v_matches(generated.value(), defgen::Field))
+			return field;
+
+		const auto& [parent_type, index] = v_get(generated.value(), defgen::Field);
+		if (parent_type == type) return field;
+
+		// Only a type which differs in the view access is allowed here.
+		CORE_ASSERT(
+			tsh::withReadOnlyViews(ctx, tsh::ValueType<>::direct(parent_type))
+		        == tsh::withReadOnlyViews(ctx, tsh::ValueType<>::direct(type)),
+			"A field of `",
+			parent_type.toString(),
+			"` is accessed on a place of an unrelated type `",
+			type.toString(),
+			"`"
+		);
+
+		switch (type.getKind()) {
+		case tsh::Kind::Tuple:
+			return ctx.query<QueryTupleTypeData>(type.as<tsh::TupleAbstractType>())
+			    ->valueOrThrow()
+			    .members.at(index);
+		case tsh::Kind::Slice: {
+			const auto slice = ctx.query<QuerySliceTypeData>(type.as<tsh::SliceAbstractType>());
+			return index == 0 ? slice->ptr : slice->len;
+		}
+		default:
+			CORE_PANIC("Only the fields of tuples and slices are generated for every type.");
+		}
+	}
 
 }
