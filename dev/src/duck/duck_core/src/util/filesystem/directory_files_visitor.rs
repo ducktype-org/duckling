@@ -10,11 +10,10 @@ use std::collections::VecDeque;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
+use super::metadata;
 use crate::QuackResult;
 use crate::util::duckling_consts::{DUCKLING_MODULE_EXT, DUCKLING_SCRIPT_EXT};
 use crate::util::filesystem::create_dir_iterator;
-
-use super::metadata;
 
 /// A visitor of [`PathBuf`].
 ///
@@ -23,7 +22,7 @@ pub trait TryFileVisitor {
     /// Value reported by visitor if it stops visiting, for any reason.
     type Break;
 
-    /// Visits one Duckling source file at `path`.
+    /// Visits a file at `path`.
     fn visit(&mut self, path: PathBuf) -> QuackResult<ControlFlow<Self::Break>>;
 }
 
@@ -92,4 +91,14 @@ pub fn visit_tree<V: TryFileVisitor>(
         }
     }
     Ok(None)
+}
+
+/// Visit all Duckling source files inside a [`PathBuf`].
+///
+/// Otherwise this function is equivalent to [`visit_tree`].
+pub fn visit_duckling_source_files<V: TryFileVisitor>(
+    path: PathBuf,
+    visitor: &mut V,
+) -> QuackResult<Option<V::Break>> {
+    visit_tree(path, &mut DucklingFilesVisitor(visitor))
 }
