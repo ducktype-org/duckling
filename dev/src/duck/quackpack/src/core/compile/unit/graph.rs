@@ -105,10 +105,13 @@ impl UnitGraph {
     }
 
     /// Get the [`PackageData`] for a package specified by an [`Identity`].
-    pub fn package_data(&self, identity: Identity) -> &PackageData {
+    ///
+    /// # Panics
+    /// Panics if `name` does not refer to any package.
+    pub fn package_data(&self, name: Identity) -> &PackageData {
         self.packages
-            .get(&identity)
-            .unwrap_or_else(|| panic!("no package data for {identity}"))
+            .get(&name)
+            .unwrap_or_else(|| panic!("no package data for {name}"))
     }
 
     /// Get the compilation order (topological order of the nodes of the graph).
@@ -342,27 +345,27 @@ impl UnitGraphBuilder {
     }
 
     /// Get a mutable access to the [`NodesForIdentity`] associated with the given [`Identity`].
-    fn nodes_for_identity_mut(&mut self, identity: Identity) -> &mut NodesForIdentity {
-        self.identity_to_nodes.entry(identity).or_default()
+    fn nodes_for_identity_mut(&mut self, name: Identity) -> &mut NodesForIdentity {
+        self.identity_to_nodes.entry(name).or_default()
     }
 
     /// Get [`PackageData`] assocatied with a given [`Identity`].
-    fn get_package_data(&self, identity: Identity) -> Arc<PackageData> {
+    fn get_package_data(&self, name: Identity) -> Arc<PackageData> {
         self.identity_to_pkg_data
-            .get(&identity)
+            .get(&name)
             .expect("no data for package")
             .clone()
     }
 
     /// Add [`PackageData`] of a package to the graph.
-    pub(crate) fn add_package(&mut self, identity: Identity, package: Arc<PackageData>) {
-        self.identity_to_pkg_data.insert(identity, package);
+    pub(crate) fn add_package(&mut self, name: Identity, package: Arc<PackageData>) {
+        self.identity_to_pkg_data.insert(name, package);
     }
 
     /// Add to the graph an input of package's source code.
-    pub(crate) fn add_source_code_input(&mut self, identity: Identity) -> GraphNodeId {
-        let new_node = self.add_new_input(CompilationInputData::PackageSourceCode(identity));
-        self.nodes_for_identity_mut(identity).source_code_input = Some(new_node);
+    pub(crate) fn add_source_code_input(&mut self, name: Identity) -> GraphNodeId {
+        let new_node = self.add_new_input(CompilationInputData::PackageSourceCode(name));
+        self.nodes_for_identity_mut(name).source_code_input = Some(new_node);
         new_node
     }
 
@@ -372,7 +375,7 @@ impl UnitGraphBuilder {
     /// Panics if any of this unit's dependencies (namely source-code inputs) were not added to the graph beforehand.
     pub(crate) fn add_compile_dependency_unit(
         &mut self,
-        identity: Identity,
+        name: Identity,
         all_deps: HashSet<Identity>,
     ) -> GraphNodeId {
         let mut src_deps = all_deps
@@ -384,12 +387,9 @@ impl UnitGraphBuilder {
             })
             .collect::<Vec<_>>();
         src_deps.sort();
-        let new_node = self.add_new_unit(
-            self.get_package_data(identity),
-            UnitType::Dependency,
-            src_deps,
-        );
-        self.nodes_for_identity_mut(identity).compile_dependency = Some(new_node);
+        let new_node =
+            self.add_new_unit(self.get_package_data(name), UnitType::Dependency, src_deps);
+        self.nodes_for_identity_mut(name).compile_dependency = Some(new_node);
         new_node
     }
 
@@ -400,7 +400,7 @@ impl UnitGraphBuilder {
     /// were not added to the graph beforehand.
     pub(crate) fn add_compile_binary_unit(
         &mut self,
-        identity: Identity,
+        name: Identity,
         all_deps: HashSet<Identity>,
     ) -> GraphNodeId {
         let src_deps: Vec<GraphNodeId> = all_deps
@@ -414,7 +414,7 @@ impl UnitGraphBuilder {
         let compilation_deps: Vec<GraphNodeId> = all_deps
             .into_iter()
             .filter_map(|dep| {
-                if dep != identity {
+                if dep != name {
                     Some(
                         self.nodes_for_identity_mut(dep)
                             .compile_dependency
@@ -427,12 +427,11 @@ impl UnitGraphBuilder {
             .collect::<Vec<_>>();
         let mut all_deps = [&src_deps[..], &compilation_deps[..]].concat();
         all_deps.sort();
-        let root_id =
-            self.add_new_unit(self.get_package_data(identity), UnitType::Binary, all_deps);
+        let root_id = self.add_new_unit(self.get_package_data(name), UnitType::Binary, all_deps);
         self.root
             .set(root_id)
             .expect("UnitGraphBuilder supports only one root package");
-        self.nodes_for_identity_mut(identity).compile_binary = Some(root_id);
+        self.nodes_for_identity_mut(name).compile_binary = Some(root_id);
         root_id
     }
 
@@ -483,12 +482,12 @@ pub fn lower_early_graph(graph: EarlyGraph) -> UnitGraph {
 
 /// Construct [`PackageData`] from [`CompilerPackage`].
 fn construct_package_data(
-    identity: Identity,
+    name: Identity,
     package: CompilerPackage,
     graph: &DependencyGraph,
 ) -> PackageData {
     let (package, features, _) = package.decompose();
-    let direct_pkg_deps = graph.dependencies_for_package(&identity).dependencies();
+    let direct_pkg_deps = graph.dependencies_for_package(&name).dependencies();
     let direct_pkg_deps = direct_pkg_deps
         .iter()
         .map(|(ename, dep)| {
@@ -496,7 +495,7 @@ fn construct_package_data(
                 .manifest()
                 .dependencies()
                 .get_by_effective_name(*ename)
-                .unwrap_or_else(|| panic!("{identity} has no dependency `{ename}`"))
+                .unwrap_or_else(|| panic!("{name} has no dependency `{ename}`"))
                 .normalised_alias()
                 .map(Into::into);
             (*dep, alias)
@@ -506,6 +505,6 @@ fn construct_package_data(
         package,
         deps_realization: direct_pkg_deps,
         enabled_features: features,
-        identity,
+        identity: name,
     }
 }

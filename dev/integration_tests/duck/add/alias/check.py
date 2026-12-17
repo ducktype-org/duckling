@@ -12,14 +12,13 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 from utilities import *
 
-# There is a space after `source:`.
 # If the checks fail it might be due to a subtle change in whitespaces added by yaml-edit.
 expected_manifest_1 = """metadata:
   name: foo
   version: '1.0.0'
 dependencies:
   b:
-    source: 
+    source:
       name: a
       path: ../a
 """
@@ -29,11 +28,11 @@ expected_manifest_2 = """metadata:
   version: '1.0.0'
 dependencies:
   dep1:
-    source: 
+    source:
       name: dep
       path: ../dep1
   dep2:
-    source: 
+    source:
       name: dep
       path: ../dep2
 """

@@ -173,3 +173,156 @@ pub struct DependencyCondition {
     /// Required root package features.
     pub package_features: Option<Vec<String>>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A manifest as a registry sends it, with every kind of source, feature and profile.
+    const MANIFEST_JSON: &str = r#"{
+    "metadata": {
+        "authors": ["Me"],
+        "version": "1.2.3",
+        "name": "quackpack",
+        "license": "GPS",
+        "description": "",
+        "external-libs": ["m"]
+    },
+    "dependencies": [
+        {
+            "name": "pkg1",
+            "version": ["2.3.4", "2.3.5"],
+            "source": {
+                "inner": {
+                    "type": "registry",
+                    "registry-url": "https://localhost:9001"
+                }
+            },
+            "kind": "normal",
+            "features": ["simple", {"detailed": {"package-features": ["foo"]}}],
+            "pinned": false,
+            "conditions": {
+                "package-features": []
+            }
+        },
+        {
+            "name": "pkg2",
+            "version": ["1.0.0"],
+            "source": {
+                "inner": {
+                    "type": "git",
+                    "git-url": "https://localhost/pkg2.git",
+                    "commit": null,
+                    "tag": "v1.0.0",
+                    "branch": null
+                }
+            },
+            "kind": "dev",
+            "features": [],
+            "pinned": true,
+            "conditions": {
+                "package-features": null
+            },
+            "alias": "renamed"
+        }
+    ],
+    "features": {"foo": ["bar"], "bar": []},
+    "profiles": {
+      "dev": {
+        "opt-level": "zero"
+      },
+      "foo": {
+        "opt-level": "s",
+        "inherits": "dev"
+      }
+    }
+}"#;
+
+    fn sample_manifest() -> Manifest {
+        serde_json::from_str(MANIFEST_JSON).expect("statically known json")
+    }
+
+    #[test]
+    fn deserializes_metadata() {
+        let metadata = sample_manifest().metadata;
+        assert_eq!(metadata.name, "quackpack");
+        assert_eq!(metadata.version, Version::new(1, 2, 3));
+        assert_eq!(metadata.authors, ["Me"]);
+        assert_eq!(metadata.external_libs, ["m"]);
+        assert_eq!(metadata.external_lib_paths, [] as [PathBuf; _]);
+    }
+
+    #[test]
+    fn deserializes_dependencies() {
+        let Dependencies(dependencies) = sample_manifest().dependencies;
+        let [registry_dep, git_dep] = dependencies.as_slice() else {
+            panic!("expected two dependencies, got {dependencies:?}");
+        };
+
+        assert_eq!(registry_dep.name, "pkg1");
+        assert_eq!(
+            registry_dep.version,
+            [Version::new(2, 3, 4), Version::new(2, 3, 5)]
+        );
+        assert_eq!(
+            registry_dep.source.inner,
+            SourceInner::Registry {
+                registry_url: "https://localhost:9001".into()
+            }
+        );
+        assert_eq!(registry_dep.kind, DependencyKind::Normal);
+        assert_eq!(
+            registry_dep.features,
+            [
+                DependencyFeature::Simple("simple".into()),
+                DependencyFeature::Detailed(OneEntryMap {
+                    key: "detailed".into(),
+                    value: DependencyCondition {
+                        package_features: Some(vec!["foo".into()]),
+                    },
+                }),
+            ]
+        );
+        assert!(!registry_dep.pinned);
+        assert_eq!(registry_dep.conditions.package_features, Some(vec![]));
+        assert_eq!(registry_dep.alias, None);
+
+        assert_eq!(git_dep.name, "pkg2");
+        assert_eq!(
+            git_dep.source.inner,
+            SourceInner::Git {
+                git_url: "https://localhost/pkg2.git".into(),
+                commit: None,
+                tag: Some("v1.0.0".into()),
+                branch: None,
+            }
+        );
+        assert_eq!(git_dep.kind, DependencyKind::Dev);
+        assert!(git_dep.pinned);
+        assert_eq!(git_dep.conditions.package_features, None);
+        assert_eq!(git_dep.alias.as_deref(), Some("renamed"));
+    }
+
+    #[test]
+    fn deserializes_features_and_profiles() {
+        let manifest = sample_manifest();
+        assert_eq!(manifest.features["foo"], ["bar"]);
+        assert_eq!(manifest.features["bar"], [] as [String; _]);
+
+        let foo_profile = &manifest.profiles["foo"];
+        assert_eq!(foo_profile.opt_level, Some(OptLevel::S));
+        assert_eq!(foo_profile.inherits.as_deref(), Some("dev"));
+
+        let dev_profile = &manifest.profiles["dev"];
+        assert_eq!(dev_profile.opt_level, Some(OptLevel::Zero));
+        assert_eq!(dev_profile.inherits, None);
+    }
+
+    #[test]
+    fn serialization_round_trips() {
+        let manifest = sample_manifest();
+        let json = serde_json::to_string(&manifest).unwrap();
+        let deserialized: Manifest = serde_json::from_str(&json).unwrap();
+        assert_eq!(deserialized, manifest);
+    }
+}

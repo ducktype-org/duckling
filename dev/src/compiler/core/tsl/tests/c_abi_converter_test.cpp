@@ -86,11 +86,11 @@ private:
 		withContextDo([&](query::Context& ctx) -> void {
 			for (usize width: { usize(8), usize(16), usize(32), usize(64) }) {
 				const auto t
-					= getIntegralType(ctx, width, IntegralAbstractType::Signedness::Signed);
+				    = getIntegralType(ctx, width, IntegralAbstractType::Signedness::Signed);
 				expectInt(queryConv(ctx, directOf(t)), width, true);
 			}
 			const auto u32_type
-				= getIntegralType(ctx, 32, IntegralAbstractType::Signedness::Unsigned);
+			    = getIntegralType(ctx, 32, IntegralAbstractType::Signedness::Unsigned);
 			expectInt(queryConv(ctx, directOf(u32_type)), 32, false);
 
 			// `byte` converts to an unsigned 8-bit integer.
@@ -128,7 +128,7 @@ private:
 			assertTrue(base::holds<ats::CharType>(char_conv->value), "expected CharType");
 
 			const CPointerAbstractType c_pointer
-				= ctx.query<QueryCPointerType>({ .pointee = directOf(i32Of(ctx)),
+			    = ctx.query<QueryCPointerType>({ .pointee = directOf(i32Of(ctx)),
 			                                     .access  = ViewAccess::ReadOnly });
 			const auto& ptr_conv = queryConv(ctx, directOf(c_pointer));
 			ASSERT_HAS_VALUE(ptr_conv);
@@ -141,7 +141,7 @@ private:
 			// Accepted: a static array converts to an ArrayType whose element
 			// borrows the element type's cached conversion (no clone).
 			const StaticArrayAbstractType arr_type
-				= ctx.query<QueryStaticArrayType>({ directOf(i32Of(ctx)), 4 });
+			    = ctx.query<QueryStaticArrayType>({ directOf(i32Of(ctx)), 4 });
 			const auto& r = queryConv(ctx, directOf(arr_type));
 			ASSERT_HAS_VALUE(r);
 			ASSERT_TRUE(base::holds<ats::ArrayType>(r->value));
@@ -163,10 +163,10 @@ private:
 
 			// Rejected: zero-length arrays and arrays of non-C-compatible elements.
 			const StaticArrayAbstractType zero_len
-				= ctx.query<QueryStaticArrayType>({ directOf(i32Of(ctx)), 0 });
+			    = ctx.query<QueryStaticArrayType>({ directOf(i32Of(ctx)), 0 });
 			expectRejected(ctx, directOf(zero_len), "zero-length array");
 			const StaticArrayAbstractType ref_array
-				= ctx.query<QueryStaticArrayType>({ refOf(i32Of(ctx)), 4 });
+			    = ctx.query<QueryStaticArrayType>({ refOf(i32Of(ctx)), 4 });
 			expectRejected(ctx, directOf(ref_array), "array of ref");
 		});
 	}
@@ -175,17 +175,17 @@ private:
 		withContextDo([&](query::Context& ctx) -> void {
 			const auto i32_type = i32Of(ctx);
 			const auto i128_type
-				= getIntegralType(ctx, 128, IntegralAbstractType::Signedness::Signed);
+			    = getIntegralType(ctx, 128, IntegralAbstractType::Signedness::Signed);
 			const PointerAbstractType typed_pointer
-				= ctx.query<QueryPointerType>({ .pointee = directOf(i32_type),
+			    = ctx.query<QueryPointerType>({ .pointee = directOf(i32_type),
 			                                    .access  = ViewAccess::ReadOnly });
 			const ManyPointerAbstractType many_pointer
-				= ctx.query<QueryManyPointerType>({ .pointee = directOf(i32_type),
+			    = ctx.query<QueryManyPointerType>({ .pointee = directOf(i32_type),
 			                                        .access  = ViewAccess::ReadOnly });
 			const TupleAbstractType tuple
-				= ctx.query<QueryTupleType>({ { directOf(i32_type), directOf(i32_type) } });
+			    = ctx.query<QueryTupleType>({ { directOf(i32_type), directOf(i32_type) } });
 			const FunctionAbstractType function
-				= ctx.query<QueryFunctionType>({ {}, directOf(getUnitType()) });
+			    = ctx.query<QueryFunctionType>({ {}, directOf(getUnitType()) });
 
 			const std::vector<std::pair<ValueType<>, std::string>> rejected = {
 				{ directOf(i128_type), "i128" },

@@ -1,4 +1,3 @@
-
 Tests:
   same-local-sources:
     Description: emits errors about same source dependencies

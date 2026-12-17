@@ -59,7 +59,7 @@ namespace vm {
 
 		// Wait for some terminal state.
 		const ThreadState terminal
-			= getProcessStateManager().waitForThreadState(thread_id, ts::isTerminal);
+		    = getProcessStateManager().waitForThreadState(thread_id, ts::isTerminal);
 		// Now join the OS thread. Only the caller which actually took the handle gets the exit
 		// value: a concurrent `join` may have passed the check above too and reaped it first.
 		if (!joinExecutionThread()) return std::unexpected(api::ApiError{ api::JoinError{} });
@@ -137,8 +137,9 @@ namespace vm {
 			exec_thread = std::thread(&IVMThread::safeRun, this, func_name, run_arguments);
 		} catch (const std::system_error& e) {
 			// OS thread creation failed.
-			applyEvent(te::Panic{
-				base::strConcat("Failed to create the execution thread: ", e.what()) });
+			applyEvent(
+				te::Panic{ base::strConcat("Failed to create the execution thread: ", e.what()) }
+			);
 			return false;
 		}
 		return true;
@@ -162,14 +163,16 @@ namespace vm {
 		const ThreadState state = getThreadState();
 
 		const auto refuse = [&](std::string_view why) {
-			return std::unexpected(base::strConcat(
-				"Invalid request '",
-				ThreadSignal::requestName(request),
-				"' for a thread in state '",
-				ts::threadStateName(state),
-				"': ",
-				why
-			));
+			return std::unexpected(
+				base::strConcat(
+					"Invalid request '",
+					ThreadSignal::requestName(request),
+					"' for a thread in state '",
+					ts::threadStateName(state),
+					"': ",
+					why
+				)
+			);
 		};
 
 		switch (request) {
@@ -200,7 +203,7 @@ namespace vm {
 	std::expected<void, std::string> IVMThread::awaitPause() {
 		// Wait for the paused state or a terminal.
 		const ThreadState state
-			= getProcessStateManager().waitForThreadState(thread_id, [](const ts::ThreadState& s) {
+		    = getProcessStateManager().waitForThreadState(thread_id, [](const ts::ThreadState& s) {
 				  return v_matches(s, ts::Paused) || ts::isTerminal(s);
 			  });
 
@@ -246,9 +249,9 @@ namespace vm {
 			return std::unexpected("Another control request is in flight");
 
 		(void) getProcessStateManager().waitForFreshThreadState(
-			thread_id,
-			version,
-			[](const ts::ThreadState& s) { return v_matches(s, ts::Paused) || ts::isTerminal(s); }
+			thread_id, version, [](const ts::ThreadState& s) {
+				return v_matches(s, ts::Paused) || ts::isTerminal(s);
+			}
 		);
 		return {};
 	}

@@ -90,8 +90,8 @@ namespace compiler::tsh {
 
 	RawPointerAbstractType getRawPointerType(const ViewAccess access) {
 		static auto raw_pointer_impl
-			= std::array{ RawPointerAbstractTypeImpl{ ViewAccess::ReadOnly },
-			              RawPointerAbstractTypeImpl{ ViewAccess::ReadWrite } };
+		    = std::array{ RawPointerAbstractTypeImpl{ ViewAccess::ReadOnly },
+		                  RawPointerAbstractTypeImpl{ ViewAccess::ReadWrite } };
 		return RawPointerAbstractType{ &raw_pointer_impl.at(access == ViewAccess::ReadWrite) };
 	}
 
@@ -131,6 +131,15 @@ namespace compiler::tsh {
 	ImportAbstractType getImportType() {
 		static auto import_impl = ImportAbstractTypeImpl{};
 		return ImportAbstractType{ &import_impl };
+	}
+
+	FunctionAbstractType getTypeOperatorType(query::Context& ctx) {
+		const auto meta_type = ValueType<>::direct(getMetaType());
+		return ctx.query<QueryFunctionType>({
+			.parameter_types = { meta_type },
+			.result_type     = meta_type,
+			.kind            = FunctionKind::TypeOperator,
+		});
 	}
 
 	struct IMPLEMENT_QUERY(QueryPointerType, PointerAbstractType::Impl) {
@@ -239,4 +248,16 @@ namespace compiler::tsh {
 	};
 
 	QUERY_IMPLEMENTATION_BOILERPLATE(QueryTypeTemplateType)
+
+	struct IMPLEMENT_QUERY(
+		QueryTemplateDeductionPlaceholderType, TemplateDeductionPlaceholderAbstractType::Impl
+	) {
+		static auto provide(Context&, const QKey& key) -> PResult {
+			return { key.template_symbol, key.parameter_index, key.placeholder_kind };
+		}
+
+		QUERY_AUTO_CACHE_CONSTRUCT_FROM_CREF
+	};
+
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryTemplateDeductionPlaceholderType)
 }

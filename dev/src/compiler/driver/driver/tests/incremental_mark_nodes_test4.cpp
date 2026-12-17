@@ -40,7 +40,7 @@ private:
 	void initChangedFunctionsAndCountColors() {
 		// Place artifacts under the build directory (CTest working dir)
 		fs::FilePath artifacts_path
-			= fs::FilePath(std::filesystem::current_path() / k_artifacts_dir);
+		    = fs::FilePath(std::filesystem::current_path() / k_artifacts_dir);
 
 		// Initialize with changed functions path (same package name as previous step)
 		auto init_result = compiler::driver::initializeTheCompiler(
@@ -77,8 +77,7 @@ private:
 				if (*prev_colors->atMaybe(node).value()
 				    == query::internal::QueryState::PrevColor::Green)
 					green_count++;
-				else if (*prev_colors->atMaybe(node).value()
-				         == query::internal::QueryState::PrevColor::Red)
+				else if (*prev_colors->atMaybe(node).value() == query::internal::QueryState::PrevColor::Red)
 					red_count++;
 				else
 					ASSERT_TRUE(false);
@@ -103,19 +102,21 @@ private:
 		// Check the location of .o object in artifacts before compilation, it should be present
 		// because of previous compilation step
 		compiler::driver::KeyOf_CompileModule key{ .module_id = module,
-			                                       .backend_type
+		                                           .backend_type
 			                                       = compiler::driver::BackendType::LLVM,
-			                                       .build_debug_info = false };
+		                                           .build_debug_info = false };
 
 		auto output_name = key.queryStablePerfectHash().toStringHex() + ".o";
 
 		auto collection
-			= global_state::getRootCollection()
+		    = global_state::getRootCollection()
 		          ->subCollectionAtOrNew(base::StrID("query"))
-		          ->subCollectionAtOrNew(base::StrID(
-					  base::strConcat("query", compiler::driver::CompileModule::getID().asInt())
-						  .c_str()
-				  ));
+		          ->subCollectionAtOrNew(
+					  base::StrID(
+						  base::strConcat("query", compiler::driver::CompileModule::getID().asInt())
+							  .c_str()
+					  )
+				  );
 		auto output_maybe = collection->fileArtifactAtMaybe(base::StrID(output_name.c_str()));
 
 		// Validate that .o file from previous compilation is present before we run the compilation

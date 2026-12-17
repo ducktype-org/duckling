@@ -226,7 +226,7 @@ namespace lexer {
 		const dia::SourcePosition& position
 	) {
 		return { Type::BracketGroup,      std::move(tokens), std::move(sentinel_begin),
-			     std::move(sentinel_end), position,          group_type };
+		         std::move(sentinel_end), position,          group_type };
 	}
 
 	Token Token::asSentinel() const { return { Type::Sentinel, "", source_position }; }

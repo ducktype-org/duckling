@@ -19,6 +19,7 @@
 #include <base/pointers/ref.hpp>
 
 #include <ostream>
+#include <span>
 #include <type_traits>
 #include <vector>
 
@@ -42,8 +43,9 @@ namespace query::internal {
 		struct ChildrenData final {
 		private:
 			std::vector<NodeID> children;
-			IF_BUILD_TYPE_DEV(mutable base::Box<concurrent::AssertLock> lock
-			                  = base::makeBox<concurrent::AssertLock>();  // protects children vector
+			IF_BUILD_TYPE_DEV(
+				mutable base::Box<concurrent::AssertLock> lock
+			    = base::makeBox<concurrent::AssertLock>();  // protects children vector
 			)
 
 		public:
@@ -224,6 +226,29 @@ namespace query::internal {
 		void addDependency(internal::NodeID from, internal::NodeID to);
 
 		/**
+		 * @brief Rewrites the dependencies of the query cycle @p cycle into a star, so the graph
+		 * stays acyclic.
+		 *
+		 * A new node, the center of the cycle, gets every dependency of the cycle that is not on
+		 * the cycle, and every node of the cycle gets the center as its only dependency. Every node
+		 * of the cycle can then still reach exactly the nodes outside of the cycle it could reach
+		 * before, so it gets the same color in the red-green sweep, and the edges from outside into
+		 * the cycle are kept. The center is a dummy node, see isCycleCenter(). Calling it again for
+		 * the same cycle changes nothing.
+		 *
+		 * @param cycle All nodes of the cycle, in its order: each node depends on the next one and
+		 * the last one on the first one, or the cycle is already a star. Each of them has to be in
+		 * the graph, and no dependency may be added to them during the call.
+		 */
+		void collapseCycle(std::span<const NodeID> cycle);
+
+		/**
+		 * @brief Whether @p node is the center of a query cycle made by collapseCycle(). Such a
+		 * node is a QueryKind::Dummy node.
+		 */
+		[[nodiscard]] static bool isCycleCenter(const NodeID& node);
+
+		/**
 		 * Returns all dependencies of a @p node_id.
 		 */
 		[[nodiscard]]
@@ -233,8 +258,9 @@ namespace query::internal {
 		 * Returns all dependencies of a @p node_id of type @p dependency_id.
 		 */
 		[[nodiscard]]
-		std::vector<NodeID> getNodeDepsFiltered(internal::NodeID node_id, QueryID dependency_id)
-			const;
+		std::vector<NodeID> getNodeDepsFiltered(
+			internal::NodeID node_id, QueryID dependency_id
+		) const;
 
 		/**
 		 * @brief Returns the immediate dependencies of a @p node_id.

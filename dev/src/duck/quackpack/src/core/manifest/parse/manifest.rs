@@ -30,7 +30,6 @@ use crate::util::Pluralize;
 use crate::{DuckContext, QuackResult, QuackResultContext, StrId, qp_bail, qp_err};
 
 /// Parse [`Manifest`] from given [`ManifestSchema`].
-#[track_caller]
 pub(crate) fn parse(
     schema: &ManifestSchema,
     mode: ParseMode<'_>,

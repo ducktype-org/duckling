@@ -23,9 +23,6 @@ use crate::{QuackResult, QuackResultContext, StrId};
 
 mod endpoints;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Debug)]
 /// General client communicating with a registry instance over HTTP.
 pub struct DucknestClient<'duck> {

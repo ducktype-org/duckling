@@ -83,6 +83,9 @@ impl BuildContext<'_, '_> {
 /// Note:
 /// -----
 /// `pkgs` should be all packages present in the freeze, including the root package.
+///
+/// # Panics
+/// Panics if we're compiling a script.
 #[tracing::instrument(skip_all)]
 pub fn compile(
     bcx: BuildContext<'_, '_>,

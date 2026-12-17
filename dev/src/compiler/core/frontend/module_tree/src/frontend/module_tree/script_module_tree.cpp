@@ -7,8 +7,7 @@
 #include "script_module_tree.hpp"
 
 namespace compiler::frontend {
-	std::vector<base::Ref<ModuleTree>> SyntheticReplChainModuleTreeNode::collectChildrenModules(
-	) const {
+	std::vector<base::Ref<ModuleTree>> SyntheticReplChainModuleTreeNode::collectChildrenModules() const {
 		// @TODO: #4253 bring this back maybe!
 		// CORE_ASSERT(
 		// 	!query::Context::areWeInsideQuery(), "collectChildrenModules called from within query!"
@@ -19,8 +18,7 @@ namespace compiler::frontend {
 		return children;
 	}
 
-	std::vector<base::Ref<SourceFile>> SyntheticReplChainModuleTreeNode::collectOwnedSourceFiles(
-	) const {
+	std::vector<base::Ref<SourceFile>> SyntheticReplChainModuleTreeNode::collectOwnedSourceFiles() const {
 		std::vector<base::Ref<SourceFile>> source_files;
 		if (m_synthetic_source_file.has_value())
 			source_files.push_back(m_synthetic_source_file.value());
@@ -31,8 +29,8 @@ namespace compiler::frontend {
 		kind = ModuleKind::ReplChain;
 	}
 
-	const base::Optional<base::Ref<SourceFile>>& SyntheticReplChainModuleTreeNode::getSyntheticSourceFile(
-	) const {
+	const base::Optional<base::Ref<SourceFile>>& SyntheticReplChainModuleTreeNode::
+		getSyntheticSourceFile() const {
 		return m_synthetic_source_file;
 	}
 
@@ -40,7 +38,7 @@ namespace compiler::frontend {
 		hashing::ComponentHash::HashAlg& partial
 	) const {
 		const bool parent_is_chain_node
-			= m_parent.has_value() and m_parent.value()->getKind() == ModuleKind::ReplChain;
+		    = m_parent.has_value() and m_parent.value()->getKind() == ModuleKind::ReplChain;
 		hashing::addToHash(partial, parent_is_chain_node);
 		if (parent_is_chain_node)
 			hashing::addToHash(partial, ModuleTree::getModuleHash(m_parent.value()->getModuleID()));

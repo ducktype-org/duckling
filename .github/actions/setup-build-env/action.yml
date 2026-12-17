@@ -15,13 +15,13 @@ inputs:
     description: C++ compiler from the build matrix; also the apt package name for gcc.
     required: true
   compiler-name:
-    description: "Compiler family. Only gcc needs its packages installed; clang comes from llvm-19."
+    description: "Compiler family. Only gcc needs its packages installed; clang comes with LLVM (clang-23)."
     required: true
   linker:
     description: Linker from the build matrix.
     required: true
   coverage-enabled:
-    description: '"true" to install the coverage tooling (lcov + fastcov).'
+    description: '"true" to install the coverage tooling (lcov + the clang profile runtime).'
     required: false
     default: "false"
   build-deployables:

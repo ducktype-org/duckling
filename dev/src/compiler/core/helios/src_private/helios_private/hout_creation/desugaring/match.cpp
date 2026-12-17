@@ -155,10 +155,13 @@ namespace compiler::helios::desugaring {
 						pos
 					);
 					if (match_subject.expr->expression_type.getValueCategory().mustMove())
-						error_msg->addAttachedMessage(makeBox<dia::PlaceholderNote>(
-							"You can also pass the expression by reference by adding `&` prefix.",
-							match_subject.expr->origin.getStablePosition()
-						));
+						error_msg->addAttachedMessage(
+							makeBox<dia::PlaceholderNote>(
+								"You can also pass the expression by reference by adding `&` "
+								"prefix.",
+								match_subject.expr->origin.getStablePosition()
+							)
+						);
 					ctx.log(std::move(error_msg));
 				} else {
 					logError(
@@ -187,18 +190,21 @@ namespace compiler::helios::desugaring {
 			// The reference to the variant payload is writable if the subject is. A `ref` subject
 			// gives its own access, any other subject gives the access of its place.
 			if (not match_subject.moves_ownership)
-				source_type = source_type.toRef(
-					match_subject.whole_type.getViewAccess().copyValueOr(tsh::viewAccessOfPlace(
-						match_subject.expr->expression_type.getValueCategory().getPlaceAccess()
-					))
-				);
+				source_type
+				    = source_type.toRef(match_subject.whole_type.getViewAccess().copyValueOr(
+						tsh::viewAccessOfPlace(
+							match_subject.expr->expression_type.getValueCategory().getPlaceAccess()
+						)
+					));
 
 			const auto coercion = coercions::validCoercionOf(
 				ctx,
-				tsh::coercions::ValueSource::singleValueSource({
-					source_type,
-					match_subject.expr->expression_type.getValueCategory(),
-				}),
+				tsh::coercions::ValueSource::singleValueSource(
+					{
+						source_type,
+						match_subject.expr->expression_type.getValueCategory(),
+					}
+				),
 				constraint,
 				pos
 			);
@@ -387,11 +393,13 @@ namespace compiler::helios::desugaring {
 				)
 			);
 
-			lowered_cases.push_back(LoweredCase{ .alternative_index = alternative_index,
-			                                     .constraint        = constraint_type,
-			                                     .binding           = binding_sym,
-			                                     .result            = std::move(result),
-			                                     .position = result_holder->getStablePosition() });
+			lowered_cases.push_back(
+				LoweredCase{ .alternative_index = alternative_index,
+				             .constraint        = constraint_type,
+				             .binding           = binding_sym,
+				             .result            = std::move(result),
+				             .position          = result_holder->getStablePosition() }
+			);
 		}
 
 		const auto covered_count = static_cast<usize>(std::ranges::count(covered, true));
@@ -427,9 +435,11 @@ namespace compiler::helios::desugaring {
 				result = std::move(coerced).valueOrThrow();
 			}
 
-			cases.emplace_back(Shorthand::matchCase(
-				lowered.alternative_index, lowered.constraint, lowered.binding, std::move(result)
-			));
+			cases.emplace_back(
+				Shorthand::matchCase(
+					lowered.alternative_index, lowered.constraint, lowered.binding, std::move(result)
+				)
+			);
 		}
 
 		return Box<code::Expr>(withOrigin(
