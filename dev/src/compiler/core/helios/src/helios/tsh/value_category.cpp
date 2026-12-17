@@ -37,6 +37,8 @@ namespace compiler::tsh {
 			out += base::strConcat(", allows ", allows_semantic.toString());
 		if (not force_semantic.toString().empty())
 			out += base::strConcat(", forces ", force_semantic.toString());
+		if (place_access != PlaceAccess::Mutable)
+			out += base::strConcat(", ", base::enumToStr(place_access));
 
 		return out;
 	}
@@ -70,7 +72,7 @@ namespace compiler::tsh {
 			// can be read and assigned to, but not moved out of.
 			is_pure = false;
 			allows_semantic
-				= COPY | REINIT | USE
+			    = COPY | REINIT | USE
 			    | REFERENCE;  // Same as Global (but it's not a global) - non-owned lvalue.
 			break;
 		case PrimaryCategory::Literal:

@@ -28,33 +28,21 @@ fn main() {
     emit_duck_version_info(info);
 }
 
-/// Adds an `rpath` to the `libscip` dll to the `duck` binary.
+/// Adds an `rpath` to the bundled `libscip` DLL to the `duck` binary.
+///
+/// `cargo:rustc-link-arg` only applies to the binaries of the package whose build script emits it,
+/// so this must stay in `duck`'s build script. The feature-combination checks live in
+/// `quackpack/build.rs` and still run for every `duck` build.
 fn add_rpath_for_bundled_scip() {
-    let russcip_bundled = std::env::var("CARGO_FEATURE_BUNDLED_SCIP").is_ok();
-    let russcip_static = std::env::var("CARGO_FEATURE_STATIC_SCIP").is_ok();
-    if russcip_static && russcip_bundled {
-        panic!(
-            "scip is bundled and built from source at the same time, but bundled will take precedence, which is not intended\n\
-            hint: pass `--no-default-features` to cargo to disable bundled scip\n\
-            hint: don't pass `--features=static-scip` nor `--features=bundled-all` to disable static scip"
-        )
-    }
-    if !russcip_bundled && !russcip_static {
-        panic!(
-            "scip is neither bundled nor built from source, which is not intended\
-            hint: don't pass `--no-default-features` to cargo to build bundled scip\n\
-            hint: pass `--features=static-scip` or `--features=bundled-all` to build static scip"
-        )
-    }
-    // We don't compile scip statically, link against local DLL.
-    if russcip_bundled {
+    if std::env::var("CARGO_FEATURE_BUNDLED_SCIP").is_ok() {
         let libscip_dir = std::env::var("DEP_SCIP_LIBDIR")
             .expect("`scip-sys` is not a direct dependency in Cargo.toml");
-        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", libscip_dir);
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{libscip_dir}");
         println!("cargo:rerun-if-changed={libscip_dir}");
     }
 }
 
+/// Information used to *build* this version of `duck`.
 struct DuckVersionInfo {
     commit_info: DuckCommitInfo,
     rustc_target: String,
@@ -64,12 +52,14 @@ struct DuckVersionInfo {
     profile: String,
 }
 
+/// Information about which git commit was used to *build* this version of `duck`.
 struct DuckCommitInfo {
     long_hash: String,
     short_hash: String,
     hash_date: String,
 }
 
+/// Get the current [`DuckCommitInfo`].
 fn get_commit_info() -> DuckCommitInfo {
     let long_hash = {
         let mut command = Command::new("git");
@@ -116,6 +106,7 @@ fn get_commit_info() -> DuckCommitInfo {
     }
 }
 
+/// Get the current [`DuckVersionInfo`].
 fn get_duck_version_info() -> DuckVersionInfo {
     use std::env::var;
     let commit_info = get_commit_info();
@@ -135,7 +126,7 @@ fn get_duck_version_info() -> DuckVersionInfo {
     }
 }
 
-/// Note: `duck::duck::version::Version::get` depends on these names.
+/// Note: `duck::version::Version::get` depends on these names.
 fn emit_duck_version_info(info: DuckVersionInfo) {
     println!(
         "cargo:rustc-env=DUCK_LONG_COMMIT={}",

@@ -29,9 +29,9 @@ namespace compiler::helios::code {
 	class PositionalAfterNamedArgumentError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_arg_pos_after_named" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_arg_pos_after_named" };
 		}
 
 	public:
@@ -42,9 +42,9 @@ namespace compiler::helios::code {
 	class RepeatedNamedArgumentError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_arg_named_repeated" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_arg_named_repeated" };
 		}
 
 	public:
@@ -56,9 +56,9 @@ namespace compiler::helios::code {
 		// show given type and expected type
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_arg_incompatible_type" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_arg_incompatible_type" };
 		}
 
 	public:
@@ -79,12 +79,12 @@ namespace compiler::helios::code {
 	};
 
 	class NamedArgumentProvidedByPositionalError final:
-		  public dia::MessageWithCodeFragmentAndCause {
+	      public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_arg_named_repeats_pos" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_arg_named_repeats_pos" };
 		}
 
 	public:
@@ -103,9 +103,9 @@ namespace compiler::helios::code {
 	class CallMissingArgumentError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_arg_missing_argument" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_arg_missing_argument" };
 		}
 
 	public:
@@ -125,9 +125,9 @@ namespace compiler::helios::code {
 	class TooManyCallArgumentsError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_arg_too_many_args" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_arg_too_many_args" };
 		}
 
 	public:
@@ -146,9 +146,9 @@ namespace compiler::helios::code {
 	class UnknownNamedArgumentError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_arg_unknown_named" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_arg_unknown_named" };
 		}
 
 	public:
@@ -181,7 +181,7 @@ namespace compiler::helios::code {
 			}
 			variant_case(FunctionMatchFailure, data) {
 				auto get_interactive_function
-					= [&](SymID function_symbol) -> base::Optional<Box<InteractiveFunction>> {
+				    = [&](SymID function_symbol) -> base::Optional<Box<InteractiveFunction>> {
 					if (is_for_candidate_function)
 						return std::nullopt;
 					else
@@ -190,20 +190,20 @@ namespace compiler::helios::code {
 				variant_match(data) {
 					variant_case(TooManyCallArguments, data) {
 						auto first_arg_pos
-							= arguments_origin[data.valid_arguments].getStablePosition().value();
+						    = arguments_origin[data.valid_arguments].getStablePosition().value();
 						auto last_arg_pos
-							= arguments_origin[data.total_arguments - 1].getStablePosition().value();
+						    = arguments_origin[data.total_arguments - 1].getStablePosition().value();
 
 						base::Optional<Box<InteractiveFunction>> function
-							= get_interactive_function(data.function);
+						    = get_interactive_function(data.function);
 						auto pos = first_arg_pos.extendedWithSubsequentPos(last_arg_pos);
 						return makeBox<TooManyCallArgumentsError>(pos, std::move(function));
 					}
 					variant_case(UnknownNamedArgument, data) {
 						auto arg_pos
-							= arguments_origin[data.argument_index].getStablePosition().value();
+						    = arguments_origin[data.argument_index].getStablePosition().value();
 						base::Optional<Box<InteractiveFunction>> function_name
-							= get_interactive_function(data.function);
+						    = get_interactive_function(data.function);
 						return makeBox<UnknownNamedArgumentError>(
 							arg_pos, data.name.str(), std::move(function_name)
 						);
@@ -230,7 +230,7 @@ namespace compiler::helios::code {
 										pos,
 										makeBox<InteractiveType>(ctx, data.failed.getTarget()),
 										makeBox<InteractiveType>(
-											ctx, data.failed.getSource().getSymbolType()
+											ctx, data.failed.getSource().getValueType()
 										),
 										get_interactive_function(data.function)
 									);
@@ -256,9 +256,9 @@ namespace compiler::helios::code {
 					}
 					variant_case(NamedArgumentProvidedByPositional, data) {
 						auto arg_pos
-							= arguments_origin[data.argument_index].getStablePosition().value();
+						    = arguments_origin[data.argument_index].getStablePosition().value();
 						base::Optional<Box<InteractiveFunction>> function_name
-							= get_interactive_function(data.function);
+						    = get_interactive_function(data.function);
 						return makeBox<NamedArgumentProvidedByPositionalError>(
 							arg_pos, std::move(function_name)
 						);
@@ -269,39 +269,69 @@ namespace compiler::helios::code {
 		CORE_UNREACHABLE();
 	}
 
-	void AmbiguousMatchesError::addExploreExactCandidates(
+	void OverloadCandidatesMatchError::addExploreExactCandidates(
 		usize no_candidates, Box<dia::MessageBase> candidate_list
 	) {
 		auto id = dia::MessageBase::getUniqueID();
 		this->addLinkedMessage(id, std::move(candidate_list));
 		std::vector<Box<dia::Argument>> args;
-		args.emplace_back(makeBox<dia::TextArgument>("no_candidates", std::to_string(no_candidates))
+		args.emplace_back(
+			makeBox<dia::TextArgument>("no_candidates", std::to_string(no_candidates))
 		);
 		args.emplace_back(makeBox<dia::TextArgument>("message_id", id));
 		this->addExploreLink("exact_candidates", std::move(args));
 	}
 
-	void AmbiguousMatchesError::addExploreCoercibleCandidates(
+	void OverloadCandidatesMatchError::addExploreCoercibleCandidates(
 		usize no_candidates, Box<dia::MessageBase> candidate_list
 	) {
 		auto id = dia::MessageBase::getUniqueID();
 		this->addLinkedMessage(id, std::move(candidate_list));
 		std::vector<Box<dia::Argument>> args;
-		args.emplace_back(makeBox<dia::TextArgument>("no_candidates", std::to_string(no_candidates))
+		args.emplace_back(
+			makeBox<dia::TextArgument>("no_candidates", std::to_string(no_candidates))
 		);
 		args.emplace_back(makeBox<dia::TextArgument>("message_id", id));
 		this->addExploreLink("coercible_candidates", std::move(args));
 	}
 
-	void AmbiguousMatchesError::addExploreFailedCandidates(
+	void OverloadCandidatesMatchError::addExploreFailedCandidates(
 		usize no_candidates, Box<dia::MessageBase> candidate_list
 	) {
 		auto id = dia::MessageBase::getUniqueID();
 		this->addLinkedMessage(id, std::move(candidate_list));
 		std::vector<Box<dia::Argument>> args;
-		args.emplace_back(makeBox<dia::TextArgument>("no_candidates", std::to_string(no_candidates))
+		args.emplace_back(
+			makeBox<dia::TextArgument>("no_candidates", std::to_string(no_candidates))
 		);
 		args.emplace_back(makeBox<dia::TextArgument>("message_id", id));
 		this->addExploreLink("failed_candidates", std::move(args));
+	}
+
+	TemplateArgumentDeductionFailedError::TemplateArgumentDeductionFailedError(
+		dia::StablePosition                         source_position,
+		templates::TemplateDeductionFailure::Reason reason,
+		std::string_view                            template_name,
+		std::string_view                            parameter_name
+	):
+		  MessageWithCodeFragmentAndCause(source_position) {
+		const auto reason_name = [&] {
+			switch (reason) {
+			case templates::TemplateDeductionFailure::Reason::NonTypeParameter:
+				return "non_type_parameter";
+			case templates::TemplateDeductionFailure::Reason::Undeduced:
+				return "undeduced";
+			case templates::TemplateDeductionFailure::Reason::Ambiguous:
+				return "ambiguous";
+			case templates::TemplateDeductionFailure::Reason::Overflow:
+				return "overflow";
+			case templates::TemplateDeductionFailure::Reason::ParameterTypeChanged:
+				return "parameter_type_changed";
+			}
+			CORE_UNREACHABLE();
+		}();
+		addArgument<dia::TextArgument>("reason", reason_name);
+		addArgument<dia::TextArgument>("template_name", std::string(template_name));
+		addArgument<dia::TextArgument>("parameter_name", std::string(parameter_name));
 	}
 }

@@ -26,34 +26,37 @@ namespace dia {
 	// Helper Functions
 	// --------------------------------------------------------------------------------
 
-	static bool checkMetadataMatch(
-		const template_file::DiagnosticTemplate& tmpl, const dia_args::Metadata& metadata
-	) {
-		auto& template_metadata = tmpl.getMetadata();
+	namespace {
+		bool checkMetadataMatch(
+			const template_file::DiagnosticTemplate& tmpl, const dia_args::Metadata& metadata
+		) {
+			auto& template_metadata = tmpl.getMetadata();
 
-		if (template_metadata.type != metadata.type) return false;
-		if (template_metadata.family != metadata.family) return false;
-		if (template_metadata.name != metadata.name) return false;
+			if (template_metadata.type != metadata.type) return false;
+			if (template_metadata.family != metadata.family) return false;
+			if (template_metadata.name != metadata.name) return false;
 
-		variant_match(tmpl.content) {
-			variant_case_novalue(template_file::MessageTemplate) {
-				return metadata.template_type == "message";
+			variant_match(tmpl.content) {
+				variant_case_novalue(template_file::MessageTemplate) {
+					return metadata.template_type == "message";
+				}
+				variant_case_novalue(template_file::ComponentTemplate) {
+					return metadata.template_type == "component";
+				}
+				variant_case_novalue(template_file::PointerMessageTemplate) {
+					return metadata.template_type == "pointer_message";
+				}
 			}
-			variant_case_novalue(template_file::ComponentTemplate) {
-				return metadata.template_type == "component";
-			}
-			variant_case_novalue(template_file::PointerMessageTemplate) {
-				return metadata.template_type == "pointer_message";
-			}
+			return false;
 		}
-		return false;
 	}
 
 	// --------------------------------------------------------------------------------
 	// Template Registry Providers
 	// --------------------------------------------------------------------------------
 
-	base::Optional<std::string_view> TemplateResistryMainProvider::loadTemplate(std::string_view path
+	base::Optional<std::string_view> TemplateResistryMainProvider::loadTemplate(
+		std::string_view path
 	) {
 		auto result = dia::templates::loadTemplateFromPath(path);
 		if (result.has_value()) return result.value();
@@ -76,7 +79,8 @@ namespace dia {
 		return {};
 	}
 
-	base::Optional<std::string_view> TemplateRegistryTestProvider::loadTemplate(std::string_view path
+	base::Optional<std::string_view> TemplateRegistryTestProvider::loadTemplate(
+		std::string_view path
 	) {
 		return templates.atMaybe(std::string(path)).map([](Ref<std::string> str) {
 			return std::string_view{ *str };
@@ -119,15 +123,17 @@ namespace dia {
 
 		auto str_content_opt = provider->loadTemplate(key);
 		if (!str_content_opt.has_value()) {
-			throw TemplateEvaluationException(base::strConcat(
-				"Template not found: type='",
-				metadata.type,
-				"', family='",
-				metadata.family,
-				"', name='",
-				metadata.name,
-				"'."
-			));
+			throw TemplateEvaluationException(
+				base::strConcat(
+					"Template not found: type='",
+					metadata.type,
+					"', family='",
+					metadata.family,
+					"', name='",
+					metadata.name,
+					"'."
+				)
+			);
 		}
 		string_view_streambuf buf(str_content_opt.value());
 		std::istream          is(&buf);

@@ -10,7 +10,7 @@
 #include <frontend/module_tree/module_tree_builder.hpp>
 #include <frontend/module_tree/queries.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/assignment.hpp>
-#include <frontend/pst_parser/utility.hpp>
+#include <frontend/pst_parser/repl_utils/extractors.hpp>
 #include <helios/mangler/mangler.hpp>
 #include <helios/queries/function_queries.hpp>
 #include <helios/queries/global_data_queries.hpp>
@@ -32,18 +32,19 @@ namespace compiler::repl {
 		std::string_view                          module_name_prefix,
 		ReplSessionID                             session_id
 	) {
-		auto builder = frontend::ModuleTreeBuilder::create();
+		// @TODO: #2762 the first statement of a chain should have a script module node as its
+		// parent, inside a package (a synthetic one if needed), instead of being a root module of
+		// a fake package.
+		auto builder = frontend::SyntheticReplChainModuleTreeBuilder::create();
 		builder->setPackageID(base::StrID("repl_session"));
-		builder->setMainSourceFile(fs::FileManager::createRandomVirtualFile(input));
+		builder->setSyntheticSourceFile(fs::FileManager::createRandomVirtualFile(input));
 
 		auto module_name = base::strConcat(
 			module_name_prefix, std::to_string(session_id.asInt()), "_", std::to_string(line_counter)
 		);
 		builder->setName(base::StrID(module_name));
 
-		frontend::ReplData repl_data;
-		if (parent_module_id.has_value()) repl_data.m_repl_module_parent = parent_module_id.value();
-		builder->setReplModule(repl_data);
+		if_opt_some(parent_module_id, parent) { builder->setParent(parent); }
 
 		return builder->finalize();
 	}
@@ -119,12 +120,14 @@ namespace compiler::repl {
 		auto single_stmt_opt = pst::extractSingleStatement(ctx, root);
 		if (single_stmt_opt.has_value()) {
 			auto stmt = single_stmt_opt.value().unlock(ctx);
-			return std::unexpected(base::strConcat(
-				"Unsupported single statement kind for REPL classification: ",
-				stmt->elementType(),
-				". Expected expression, instruction (if/while/for/block), or "
-				"definition/declaration."
-			));
+			return std::unexpected(
+				base::strConcat(
+					"Unsupported single statement kind for REPL classification: ",
+					stmt->elementType(),
+					". Expected expression, instruction (if/while/for/block), or "
+					"definition/declaration."
+				)
+			);
 		}
 
 		return std::unexpected(
@@ -160,7 +163,7 @@ namespace compiler::repl {
 			);
 
 		const auto& function_result
-			= ctx.query<helios::QueryCodeOfFun>(symbol_result.valueOrPanic());
+		    = ctx.query<helios::QueryCodeOfFun>(symbol_result.valueOrPanic());
 		if (function_result->hasFailed())
 			return std::unexpected(
 				"Failed to build REPL expression wrapper (see diagnostics above)."
@@ -168,7 +171,7 @@ namespace compiler::repl {
 		auto function = function_result->valueOrPanic();
 
 		auto mangled_name
-			= helios::mangler::getSimpleMangledName(ctx, function.declaration->original_symbol);
+		    = helios::mangler::getSimpleMangledName(ctx, function.declaration->original_symbol);
 		return StatementWrapperBuildResult{
 			.wrapper_function  = std::move(function),
 			.wrapper_func_name = std::string(mangled_name.strView()),
@@ -179,7 +182,7 @@ namespace compiler::repl {
 		query::Context& ctx, const VariableSingleStatementInfo& statement_info, u64 counter
 	) {
 		auto initializer_symbol_result
-			= queryReplGlobalInitializerWrapperSymbol(ctx, statement_info.variable_stmt, counter);
+		    = queryReplGlobalInitializerWrapperSymbol(ctx, statement_info.variable_stmt, counter);
 		if (initializer_symbol_result.hasFailed())
 			return std::unexpected("Failed to build REPL variable wrapper.");
 		const auto  initializer_symbol = initializer_symbol_result.valueOrPanic();
@@ -190,10 +193,10 @@ namespace compiler::repl {
 		// The declared initial value is constructed by the initializer function, so what the
 		// declaration itself contributes is the storage holding an empty (zero) value.
 		auto empty_variable_symbol
-			= queryReplEmptyVariableSymbol(ctx, getVariableSymID(ctx, statement_info.variable_stmt));
+		    = queryReplEmptyVariableSymbol(ctx, getVariableSymID(ctx, statement_info.variable_stmt));
 
 		const auto& global_data_result
-			= ctx.query<helios::QueryHOUTGlobalData>(empty_variable_symbol);
+		    = ctx.query<helios::QueryHOUTGlobalData>(empty_variable_symbol);
 		if (global_data_result->hasFailed())
 			return std::unexpected("Failed to build REPL variable wrapper.");
 
@@ -205,6 +208,6 @@ namespace compiler::repl {
 			return std::unexpected("Failed to build REPL variable wrapper.");
 
 		return VariableBuildResult{ .hout_unit            = std::move(result),
-			                        .initializer_function = initializer_symbol };
+		                            .initializer_function = initializer_symbol };
 	}
 }

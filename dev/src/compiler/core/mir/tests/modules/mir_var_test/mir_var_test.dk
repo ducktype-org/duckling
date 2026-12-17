@@ -14,7 +14,7 @@ fun foo() = {
 }
 
 fun goo() = {
-	var a: i32 = 23;
+	var a: i64 = 23;
 	a = 24;
 	c = hoo();
 }

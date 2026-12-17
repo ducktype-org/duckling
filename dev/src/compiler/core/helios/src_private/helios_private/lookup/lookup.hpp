@@ -8,73 +8,121 @@
 
 #include "lookup_result.hpp"
 
+#include <helios/scope_id.hpp>
 #include <helios/symbols/symbol_id.hpp>
 
+#include <base/types/bit256.hpp>
+
+#include <query_framework/context/context_fd.hpp>
 #include <query_framework/query_int.hpp>
 #include <query_framework/query_result.hpp>
+#include <string_id/string_id.hpp>
+
+#include <variant>
+#include <vector>
 
 namespace compiler::helios {
-	struct KeyOf_LookupInNamespaceOrModule final {
-		/**
-		 * @brief Symbol of the module or the namespace.
-		 */
+	struct TargetScope final {
+		/// The scope the using points to.
+		ScopeID scope;
+		/// The lookup path that we went through to get to the scope.
+		LookupPath chain;
+	};
+
+	struct TargetExpr final {
+		/// The path that should build the expression.
+		LookupPath chain;
+	};
+
+	struct WildcardExpr final {
+		/// The path that should build the expression.
+		LookupPath chain;
+	};
+
+	/**
+	 * @brief A compiled `using`/`import`.
+	 * They differ based on the symbol they point to (ex. a module or a variable)
+	 * and if they have a wildcard at the end (ex. `using a.*` vs `using a.b`).
+	 * * `TargetScope` -- the module or namespace followed by a wildcard selector, ex. `using
+	 * ns1.ns2.*`.
+	 * * `TargetExpr` -- the path that points to some symbol or expression that is not followed by a
+	 * wildcard, ex. `using var1.var2;` or `using ns1.ns2`
+	 * * `WildcardExpr` -- when we use a wildcard on a expression-value, for example `using var1.*;`
+	 */
+	using UsingImportTarget = std::variant<TargetScope, TargetExpr, WildcardExpr>;
+
+	struct KeyOf_ResolveUsingImport final {
 		SymID symbol;
 
 		/**
-		 * @brief Name to lookup
+		 * @brief Keep the whole chains named by the selector. When false, the chains keep only
+		 * the symbols taking part in the access to their leaf. For example the chain of
+		 * a `TargetScope` is empty. True useful for Language Server.
+		 * Example: `using ns1.ns2.*`.
+		 * With this false this evaluates to `TargetScope{scope = ns2, chain = {}}`, with this true
+		 * it evaluates to `TargetScope{scope = ns2, chain = {ns1, ns2}}`.
 		 */
-		base::StrID name;
-
-		/**
-		 * @brief Should wildcards be included in lookup
-		 */
-		bool with_wildcards;
+		bool keep_whole_chains{};
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const;
 	};
 
 	/**
-	 * @brief Query result of lookup of single name within the namespace or module.
+	 * @brief Resolves what the selector of a `using`/`import` symbol points at.
+	 * It is independent of the looked-up name, nothing is looked up inside the target. Every name
+	 * of the selector has to be found uniquely.
 	 *
-	 * \query_thread_safe_if_cache_and_struct
+	 * \query_thread_safe_if_cache
 	 */
 	DECLARE_QUERY(
-		QueryLookupInNamespaceOrModule,
-		KeyOf_LookupInNamespaceOrModule,
-		CRef<query::QResult<LookupResult>>,
+		QueryResolveUsingImport,
+		KeyOf_ResolveUsingImport,
+		CRef<query::QResult<UsingImportTarget>>,
 		({})
 	);
 
-	struct KeyOf_LookupInUsingOrImport final {
-		/**
-		 * @brief Symbol to lookup in
-		 */
-		SymID symbol;
+	/**
+	 * @brief Can the `using`/`import` @p symbol provide @p name, judging by its selector alone.
+	 * Wildcard selectors provide every name when @p with_wildcards is set.
+	 */
+	query::QResult<bool> usingImportProvidesName(
+		query::Context& ctx, SymID symbol, base::StrID name, bool with_wildcards
+	);
 
-		/**
-		 * @brief Name to lookup
-		 */
+	/**
+	 * @brief Scope holding the contents of the module or namespace @p symbol.
+	 */
+	ScopeID scopeOfNamespaceLike(query::Context& ctx, SymID symbol);
+
+	struct KeyOf_LookupFromScope final {
+		ScopeID     scope;
 		base::StrID name;
 
 		/**
-		 * @brief Should wildcards be included in lookup
+		 * @brief Include the wildcard usings and imports (`using a.*`). Disabled for the lookup
+		 * of the using target - the `a` in the example above - otherwise it would cycle.
 		 */
-		bool follow_wildcards;
+		bool with_wildcards;
+
+		/**
+		 * @brief Continue the lookup in the enclosing scopes, the REPL history and the prelude.
+		 */
+		bool with_parents;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const;
 	};
 
 	/**
-	 * @brief Query result of lookup of single name within the using or import statement.
+	 * @brief Performs lookup of single name starting from given scope.
 	 *
-	 * \query_thread_safe_if_cache_and_struct
+	 * Follows the using/imports based on the query key and builds the LookupResult.
+	 * Goes through the parents of the scopes.
+	 *
+	 * \query_thread_safe_if_cache
 	 */
 	DECLARE_QUERY(
-		QueryLookupInUsingImport,
-		KeyOf_LookupInUsingOrImport,
-		CRef<query::QResult<LookupResult>>,
-		({})
+		QueryLookupFromScope, KeyOf_LookupFromScope, CRef<query::QResult<LookupResult>>, ({})
 	);
 }

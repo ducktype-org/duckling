@@ -36,7 +36,7 @@ namespace compiler::backend_vm::internal {
 		::u64                value{};
 		vm::code::TypeOfData type;
 		bool                 operator==(const DVMImmediate& other) const = default;
-		operator vm::opargs::OpCodeArg() const;
+							 operator vm::opargs::OpCodeArg() const;
 
 		[[nodiscard]] vm::opargs::OpCodeArg asArgument() const;
 	};
@@ -74,8 +74,6 @@ namespace compiler::backend_vm::internal {
 
 		[[nodiscard]] vm::opargs::OpCodeArg asArgument() const;
 	};
-
-	using DVMCallable = std::variant<DVMFunctionName, DVMExternCFunctionName, DVMFFIFunctionName>;
 
 	/**
 	 * @brief Structure representing a place (L-value) in the generated DVM bytecode (which includes
@@ -128,7 +126,7 @@ namespace compiler::backend_vm::internal {
 			  special_kind(special_kind) {}
 
 		bool operator==(const DVMPlace& other) const = default;
-		operator vm::opargs::OpCodeArg() const;
+			 operator vm::opargs::OpCodeArg() const;
 
 		[[nodiscard]] bool isDirect() const { return access_kind == AccessKind::Direct; }
 
@@ -147,16 +145,24 @@ namespace compiler::backend_vm::internal {
 		[[nodiscard]] vm::opargs::OpCodeArg asArgument() const;
 		[[nodiscard]] vm::opargs::OpCodeArg asAnyArgument() const;
 
+		base::StrID name;
+
 	private:
-		base::StrID          name;
 		vm::code::TypeOfData type;
 		AccessKind           access_kind;
 		SpecialKind          special_kind;
 	};
 
+	/**
+	 * @brief The target of a call: a named function, or a direct place holding a function value
+	 * which is called through `call_pfun`.
+	 */
+	using DVMCallable
+	    = std::variant<DVMFunctionName, DVMExternCFunctionName, DVMFFIFunctionName, DVMPlace>;
+
 	class DVMValue {
 		using StoredValueVariant
-			= std::variant<DVMPlace, DVMImmediate, DVMLabel, DVMFunctionName, DVMExternCFunctionName>;
+		    = std::variant<DVMPlace, DVMImmediate, DVMLabel, DVMFunctionName, DVMExternCFunctionName>;
 
 		StoredValueVariant stored_value;
 

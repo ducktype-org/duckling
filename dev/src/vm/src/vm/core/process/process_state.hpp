@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
@@ -67,7 +68,7 @@ namespace vm {
 		};  ///< At least one VMThread panicked.
 
 		using ProcessState
-			= std::variant<NotStarted, Running, Paused, Sleeping, Stopping, Completed, Stopped, Panicked>;
+		    = std::variant<NotStarted, Running, Paused, Sleeping, Stopping, Completed, Stopped, Panicked>;
 
 		/**
 		 * @note When changing the behaviour of these function remember to change ones in
@@ -142,7 +143,7 @@ namespace vm {
 
 		/// Adds a thread in the `NotStarted` state with a zeroed counter.
 		void registerThread(api::ThreadID tid) {
-			threads.insert_or_assign(
+			threads.insertOrAssign(
 				tid,
 				ThreadEntry{
 					.state                = thread_state::NotStarted{},
@@ -159,7 +160,7 @@ namespace vm {
 			// The first panic is the one the aggregate reports, so we save it here.
 			if (!first_panic_err.has_value())
 				v_if_matches(state, thread_state::Panicked, panicked) first_panic_err
-					= panicked->err;
+				    = panicked->err;
 
 			const auto entry = threads.atMaybe(tid);
 			if (!entry.has_value()) CORE_PANIC(base::strConcat("Unknown ThreadID: ", tid.asInt()));
@@ -193,7 +194,7 @@ namespace vm {
 			if (first_panic_err.has_value()) return Panicked{ *first_panic_err };
 
 			const bool any_started_active = std::ranges::any_of(threads, [](const auto& p) {
-				return ts::isActive(p.second.state);
+				return ts::isActive(p.value.state);
 			});
 
 			// Stop in progress.
@@ -201,7 +202,7 @@ namespace vm {
 				return any_started_active ? ProcessState{ Stopping{} } : ProcessState{ Stopped{} };
 
 			const bool any_started = std::ranges::any_of(threads, [](const auto& p) {
-				return ts::hasStarted(p.second.state);
+				return ts::hasStarted(p.value.state);
 			});
 
 			// Nothing started.
@@ -221,7 +222,7 @@ namespace vm {
 				for (const auto& [tid, entry]: threads)
 					CORE_ASSERT(
 						ts::isTerminal(entry.state)
-							|| v_matches(entry.state, thread_state::NotStarted),
+					        || v_matches(entry.state, thread_state::NotStarted),
 						"Unhandled state: ",
 						threadStateName(entry.state)
 					);
@@ -233,7 +234,7 @@ namespace vm {
 			if (!main_entry.has_value()) return Stopped{};
 
 			const base::Optional<ts::TerminalOutcome> main_outcome
-				= ts::terminalOutcome(main_entry.value()->state);
+			    = ts::terminalOutcome(main_entry.value()->state);
 			if (!main_outcome.has_value()) return Stopped{};
 
 			v_if_matches(

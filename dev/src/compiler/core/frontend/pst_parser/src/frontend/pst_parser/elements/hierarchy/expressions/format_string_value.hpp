@@ -21,7 +21,7 @@ namespace pst::expr {
 		std::vector<AccessInternalAnonymous<FormatSubElement>> sub_elements;
 
 	public:
-		explicit ExprFormatStrValue(const LangParserState& state): ExprElement(state, 0) {}
+		explicit ExprFormatStrValue(LangElementConstructionData state): ExprElement(state, 0) {}
 
 		static MBox<ExprElement> parse(LangParserState& state);
 
@@ -35,7 +35,7 @@ namespace pst::expr {
 		auto getSubElements() const {
 			using namespace std::views;
 			static auto give_one
-				= [](const auto& ref) -> AccessLocked<FormatSubElement> { return ref.give(); };
+			    = [](const auto& ref) -> AccessLocked<FormatSubElement> { return ref.give(); };
 			return std::ranges::ref_view(sub_elements) | transform(give_one);
 		}
 

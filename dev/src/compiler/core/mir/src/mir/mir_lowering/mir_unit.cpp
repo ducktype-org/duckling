@@ -18,7 +18,7 @@ namespace compiler::mir {
 		// Functions:
 		for (const auto& hout_function: hout_unit->functions) {
 			CRef<LowerToMIRFunctionResult> mir_function
-				= ctx.query<mir::LowerToMIRFunction>({ hout_function });
+			    = ctx.query<mir::LowerToMIRFunction>({ hout_function });
 
 			if (mir_function->hasFailed())
 				is_failed = true;
@@ -28,6 +28,7 @@ namespace compiler::mir {
 
 		for (const auto& hout_global: hout_unit->glob_data) {
 			// Discard information-less globals.
+			// @TODO: #4261 this also discards their initializer, so its side effects never happen.
 			if (not hout_global->type.getType().carriesInformation(ctx)) continue;
 			auto mir_data_result = ctx.query<LowerGlobalData>({ hout_global });
 			if (mir_data_result->hasFailed())

@@ -23,6 +23,8 @@
 #include <vm/core/thread/thread_state.hpp>
 
 #include <expected>
+#include <mutex>
+#include <string>
 #include <variant>
 
 namespace vm {
@@ -70,6 +72,11 @@ namespace vm {
 		ProcessStateManager state_manager{ api::MAIN_THREAD_ID };
 
 		api::ExecutionConfig execution_config;
+
+		/// Set by `api::setFunctionSourceInfo`. Read by a panicking thread, so it has its own lock
+		/// instead of the process's API lock.
+		api::FunctionSourceInfos function_source_info;
+		mutable std::mutex       function_source_info_lock;
 
 		IVMProcess(PID my_pid);
 
@@ -144,8 +151,7 @@ namespace vm {
 		 */
 		[[nodiscard]] virtual std::expected<void, api::ApiError> validateRunArguments(
 			const std::string& func_name, const RunArguments& run_arguments
-		) const
-			= 0;
+		) const = 0;
 
 		/**
 		 * @brief Creates new thread that runs a function.
@@ -219,7 +225,7 @@ namespace vm {
 
 		/// Like `pauseVMThread`, but only posts the request and doesn't pause.
 		virtual std::expected<void, api::ApiError> requestPauseOfVMThread(api::ThreadID thread_id)
-			= 0;
+		    = 0;
 
 		virtual std::expected<void, api::ApiError> resumeVMThread(api::ThreadID thread_id) = 0;
 
@@ -368,6 +374,31 @@ namespace vm {
 		 * @brief Get the PID of the process.
 		 */
 		[[nodiscard]] PID getPID() const;
+
+		/**
+		 * @brief The Duckling source name of the function called `mangled_name` in the bytecode,
+		 * when one was set with `api::setFunctionSourceInfo`.
+		 */
+		[[nodiscard]] base::Optional<std::string> getFunctionSourceName(
+			base::StrID mangled_name
+		) const;
+
+		/**
+		 * @brief The Duckling source line where the function called `mangled_name` is defined, when
+		 * one was set with `api::setFunctionSourceInfo`.
+		 */
+		[[nodiscard]] base::Optional<api::SourceLine> getFunctionDefinitionLine(
+			base::StrID mangled_name
+		) const;
+
+		/**
+		 * @brief The Duckling source line of the instruction at `instruction_index` (in the code
+		 * collection) of the function called `mangled_name`, when one was set with
+		 * `api::setFunctionSourceInfo`.
+		 */
+		[[nodiscard]] base::Optional<api::SourceLine> getInstructionSourceLine(
+			base::StrID mangled_name, u64 instruction_index
+		) const;
 
 		/**
 		 * @brief Creates an empty VMValue of a given type and registers it in this VMProcess.

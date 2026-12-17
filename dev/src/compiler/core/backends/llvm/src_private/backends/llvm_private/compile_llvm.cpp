@@ -31,99 +31,119 @@ LLVM_INCLUDE_END()
 namespace compiler::backend_llvm {
 	using LLVMOptimizationLevel = global_state::BackendOptions::LLVMBackend::LLVMOptimizationLevel;
 
-	/**
-	 * @brief Convert our OptimizationLevel enum to LLVM's OptimizationLevel for IR generation.
-	 */
-	llvm::OptimizationLevel toLLVMOptLevel(const LLVMOptimizationLevel level) {
-		switch (level) {
-		case LLVMOptimizationLevel::O0:
-			return llvm::OptimizationLevel::O0;
-		case LLVMOptimizationLevel::O1:
-			return llvm::OptimizationLevel::O1;
-		case LLVMOptimizationLevel::O2:
-			return llvm::OptimizationLevel::O2;
-		case LLVMOptimizationLevel::O3:
-			return llvm::OptimizationLevel::O3;
-		case LLVMOptimizationLevel::Os:
-			return llvm::OptimizationLevel::Os;
-		case LLVMOptimizationLevel::Oz:
-			return llvm::OptimizationLevel::Oz;
+	namespace {
+		/**
+		 * @brief Convert our OptimizationLevel enum to LLVM's OptimizationLevel for IR generation.
+		 * Os and Oz use the O2 pipeline: LLVM optimizes for size by function attributes
+		 * (see addSizeAttributes), as clang does for -Os and -Oz.
+		 */
+		llvm::OptimizationLevel toLLVMOptLevel(const LLVMOptimizationLevel level) {
+			switch (level) {
+			case LLVMOptimizationLevel::O0:
+				return llvm::OptimizationLevel::O0;
+			case LLVMOptimizationLevel::O1:
+				return llvm::OptimizationLevel::O1;
+			case LLVMOptimizationLevel::O2:
+				return llvm::OptimizationLevel::O2;
+			case LLVMOptimizationLevel::O3:
+				return llvm::OptimizationLevel::O3;
+			case LLVMOptimizationLevel::Os:
+			case LLVMOptimizationLevel::Oz:
+				return llvm::OptimizationLevel::O2;
+			}
+			CORE_UNREACHABLE();
 		}
-		CORE_UNREACHABLE();
-	}
 
-	/**
-	 * @brief Run LLVM IR optimization passes on the module.
-	 */
-	void runOptimizationPasses(
-		const Ref<llvm::Module>        m,
-		const Ref<llvm::TargetMachine> target_machine,
-		const LLVMOptimizationLevel    level
-	) {
-		if (level == LLVMOptimizationLevel::O0) return;  // Skip optimization for O0
+		/**
+		 * @brief Marks every function defined in the module `optsize` (Os) or `optsize` and
+		 * `minsize` (Oz), which is what makes the passes optimize for size.
+		 */
+		void addSizeAttributes(llvm::Module& m, const LLVMOptimizationLevel level) {
+			if (level != LLVMOptimizationLevel::Os && level != LLVMOptimizationLevel::Oz) return;
 
-		llvm::LoopAnalysisManager     loop_analysis_manager;
-		llvm::FunctionAnalysisManager function_analysis_manager;
-		llvm::CGSCCAnalysisManager    cgscc_analysis_manager;
-		llvm::ModuleAnalysisManager   module_analysis_manager;
+			for (auto& fun: m) {
+				if (fun.isDeclaration()) continue;
+				fun.addFnAttr(llvm::Attribute::OptimizeForSize);
+				if (level == LLVMOptimizationLevel::Oz) fun.addFnAttr(llvm::Attribute::MinSize);
+			}
+		}
 
-		llvm::PassBuilder pass_builder(target_machine.get());
+		/**
+		 * @brief Run LLVM IR optimization passes on the module.
+		 */
+		void runOptimizationPasses(
+			const Ref<llvm::Module>        m,
+			const Ref<llvm::TargetMachine> target_machine,
+			const LLVMOptimizationLevel    level
+		) {
+			if (level == LLVMOptimizationLevel::O0) return;  // Skip optimization for O0
 
-		pass_builder.registerModuleAnalyses(module_analysis_manager);
-		pass_builder.registerCGSCCAnalyses(cgscc_analysis_manager);
-		pass_builder.registerFunctionAnalyses(function_analysis_manager);
-		pass_builder.registerLoopAnalyses(loop_analysis_manager);
-		pass_builder.crossRegisterProxies(
-			loop_analysis_manager,
-			function_analysis_manager,
-			cgscc_analysis_manager,
-			module_analysis_manager
-		);
+			addSizeAttributes(*m, level);
 
-		llvm::ModulePassManager module_pass_manager
-			= pass_builder.buildPerModuleDefaultPipeline(toLLVMOptLevel(level));
-		module_pass_manager.run(*m, module_analysis_manager);
-	}
+			llvm::LoopAnalysisManager     loop_analysis_manager;
+			llvm::FunctionAnalysisManager function_analysis_manager;
+			llvm::CGSCCAnalysisManager    cgscc_analysis_manager;
+			llvm::ModuleAnalysisManager   module_analysis_manager;
 
-	void emitCode(
-		Ref<llvm::Module>            m,
-		Ref<llvm::TargetMachine>     target_machine,
-		Ref<llvm::raw_pwrite_stream> output_stream,
-		llvm::CodeGenFileType        file_type
-	) {
-		// It's the only way to emit a file with a target machine (despite the "legacy" name)
-		llvm::legacy::PassManager pass;
+			llvm::PassBuilder pass_builder(target_machine.get());
 
-		if (target_machine->addPassesToEmitFile(pass, *output_stream, nullptr, file_type))
-			CORE_PANIC("TargetMachine can't emit a file of this type");
+			pass_builder.registerModuleAnalyses(module_analysis_manager);
+			pass_builder.registerCGSCCAnalyses(cgscc_analysis_manager);
+			pass_builder.registerFunctionAnalyses(function_analysis_manager);
+			pass_builder.registerLoopAnalyses(loop_analysis_manager);
+			pass_builder.crossRegisterProxies(
+				loop_analysis_manager,
+				function_analysis_manager,
+				cgscc_analysis_manager,
+				module_analysis_manager
+			);
 
-		pass.run(*m);
-		output_stream->flush();
-	}
+			llvm::ModulePassManager module_pass_manager
+			    = pass_builder.buildPerModuleDefaultPipeline(toLLVMOptLevel(level));
+			module_pass_manager.run(*m, module_analysis_manager);
+		}
 
-	void emitObject(
-		Ref<llvm::Module>            m,
-		Ref<llvm::TargetMachine>     target_machine,
-		Ref<llvm::raw_pwrite_stream> output_stream
-	) {
-		emitCode(m, target_machine, output_stream, llvm::CodeGenFileType::ObjectFile);
-	}
+		void emitCode(
+			Ref<llvm::Module>            m,
+			Ref<llvm::TargetMachine>     target_machine,
+			Ref<llvm::raw_pwrite_stream> output_stream,
+			llvm::CodeGenFileType        file_type
+		) {
+			// It's the only way to emit a file with a target machine (despite the "legacy" name)
+			llvm::legacy::PassManager pass;
 
-	void emitAssembly(
-		Ref<llvm::Module>            m,
-		Ref<llvm::TargetMachine>     target_machine,
-		Ref<llvm::raw_pwrite_stream> output_stream
-	) {
-		emitCode(m, target_machine, output_stream, llvm::CodeGenFileType::AssemblyFile);
+			if (target_machine->addPassesToEmitFile(pass, *output_stream, nullptr, file_type))
+				CORE_PANIC("TargetMachine can't emit a file of this type");
+
+			pass.run(*m);
+			output_stream->flush();
+		}
+
+		void emitObject(
+			Ref<llvm::Module>            m,
+			Ref<llvm::TargetMachine>     target_machine,
+			Ref<llvm::raw_pwrite_stream> output_stream
+		) {
+			emitCode(m, target_machine, output_stream, llvm::CodeGenFileType::ObjectFile);
+		}
+
+		void emitAssembly(
+			Ref<llvm::Module>            m,
+			Ref<llvm::TargetMachine>     target_machine,
+			Ref<llvm::raw_pwrite_stream> output_stream
+		) {
+			emitCode(m, target_machine, output_stream, llvm::CodeGenFileType::AssemblyFile);
+		}
 	}
 
 	/**
 	 * @brief Compiles the module to an object file or assembly file.
 	 */
 	void compileModuleToObject(
-		const Ref<ModuleImpl>        module_impl,
-		const std::filesystem::path& output_file,
-		const CompilationOutputType  output_type
+		const Ref<ModuleImpl>                        module_impl,
+		const std::filesystem::path&                 output_file,
+		const CompilationOutputType                  output_type,
+		const base::Optional<std::filesystem::path>& llvm_opt_output
 	) {
 		const auto m              = module_impl->module.refMut();
 		const auto target_machine = module_impl->getTargetMachine().toOpt().value();
@@ -134,6 +154,8 @@ namespace compiler::backend_llvm {
 			target_machine,
 			global_state::getBackendOptions()->llvm_backend->llvm_optimization_level
 		);
+
+		if (llvm_opt_output.has_value()) module_impl->dumpLLVMToFile(llvm_opt_output.value());
 
 		std::error_code error_code;
 

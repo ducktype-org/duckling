@@ -19,6 +19,7 @@
 #include <os_utils/executable_path.hpp>
 
 #include <algorithm>
+#include <ranges>
 
 namespace compiler::driver {
 
@@ -82,10 +83,12 @@ namespace compiler::driver {
 				);
 				return base::BAD;
 			}
-			package_info.dependencies.push_back(compiler::frontend::packages::RawDependencyInfo{
-				.package_id = std_id,
-				.alias      = {},
-			});
+			package_info.dependencies.push_back(
+				compiler::frontend::packages::RawDependencyInfo{
+					.package_id = std_id,
+					.alias      = {},
+				}
+			);
 		}
 		return base::OK;
 	}
@@ -118,10 +121,12 @@ namespace compiler::driver {
 			};
 
 			for (const auto& dependency_id: std_package.dependencies) {
-				raw_package_info.dependencies.push_back(RawDependencyInfo{
-					.package_id = dependency_id,
-					.alias      = {},
-				});
+				raw_package_info.dependencies.push_back(
+					RawDependencyInfo{
+						.package_id = dependency_id,
+						.alias      = {},
+					}
+				);
 			}
 			packages_info.push_back(std::move(raw_package_info));
 		}
@@ -195,7 +200,7 @@ namespace compiler::driver {
 		/**
 		 * @brief Result of collecting standard library artifacts for an extension.
 		 */
-		struct StdLibArtifacts {
+		struct StdLibArtifacts final {
 			std::vector<artifacts::FileArtifact> artifacts;
 			/// Whether an artifact was found for every standard library package.
 			bool all_present;
@@ -208,7 +213,7 @@ namespace compiler::driver {
 		StdLibArtifacts getStdLibArtifacts(std::string_view extension) {
 			std::vector<artifacts::FileArtifact>     artifacts;
 			base::Ref<artifacts::ArtifactCollection> root_collection
-				= global_state::getRootCollection();
+			    = global_state::getRootCollection();
 			if_opt_some(global_state::getStdArtifactsCollection(), std_art_collection) {
 				root_collection = std_art_collection;
 			}
@@ -226,11 +231,30 @@ namespace compiler::driver {
 	}
 
 	std::vector<artifacts::FileArtifact> getStdLibNativeArtifacts() {
-		return getStdLibArtifacts(".a").artifacts;
+		// The linker resolves symbols from static libraries in a single left-to-right pass, so
+		// a library must come before the libraries it depends on.
+		auto result = getStdLibArtifacts(".a").artifacts | std::views::reverse
+		            | std::ranges::to<std::vector>();
+
+		if (result.size() == 3) {
+			// we expect exp, std, core here in good order:
+			CORE_ASSERT(
+				result.at(0).file.getFilePath().stem().find("exp") != std::string::npos
+			        && result.at(1).file.getFilePath().stem().find("std") != std::string::npos
+			        && result.at(2).file.getFilePath().stem().find("core") != std::string::npos,
+				"Unexpected order of standard library native artifacts"
+			);
+		}
+
+		return result;
 	}
 
 	std::vector<artifacts::FileArtifact> getStdLibDVMArtifacts() {
 		return getStdLibArtifacts(".dbc").artifacts;
+	}
+
+	std::vector<artifacts::FileArtifact> getStdLibDebugInfoArtifacts() {
+		return getStdLibArtifacts(".di").artifacts;
 	}
 
 	std::vector<fs::FilePath> getStdLibDVMLinkingDependencies(
@@ -250,7 +274,7 @@ namespace compiler::driver {
 	bool allStdlibArtifactsPresent() {
 		bool native = getStdLibArtifacts(".a").all_present;
 		bool dvm    = getStdLibArtifacts(".dbc").all_present;
-		bool di     = getStdLibArtifacts(".di.json").all_present;
+		bool di     = getStdLibArtifacts(".di").all_present;
 		return native && dvm && di;
 	}
 }

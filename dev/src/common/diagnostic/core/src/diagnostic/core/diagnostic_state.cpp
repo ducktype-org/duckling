@@ -6,20 +6,24 @@
 
 #include "diagnostic_state.hpp"
 
+#include <base/collections/hashmap.hpp>
+
 #include <unordered_set>
 
 namespace dia::state {
-	static std::string expandTabs(const std::string& s, usize tab_width = 4) {
-		std::string out;
-		out.reserve(s.size());  // small optimization
+	namespace {
+		std::string expandTabs(const std::string& s, usize tab_width = 4) {
+			std::string out;
+			out.reserve(s.size());  // small optimization
 
-		for (char c: s)
-			if (c == '\t')
-				out.append(tab_width, ' ');  // append N spaces
-			else
-				out.push_back(c);
+			for (char c: s)
+				if (c == '\t')
+					out.append(tab_width, ' ');  // append N spaces
+				else
+					out.push_back(c);
 
-		return out;
+			return out;
+		}
 	}
 
 	void TextComponent::debugPrint(std::ostream& out, usize indent) const {
@@ -86,7 +90,7 @@ namespace dia::state {
 
 	void StartLineComponent::debugPrint(std::ostream& out, usize indent) const {
 		out << std::string(indent * 2, ' ') << "StartLineComponent("
-			<< (number ? std::to_string(*number) : "none") << ")\n";
+		    << (number ? std::to_string(*number) : "none") << ")\n";
 	}
 
 	void CodeBlockComponent::debugPrint(std::ostream& out, usize indent) const {
@@ -95,8 +99,8 @@ namespace dia::state {
 	}
 
 	void CodeLocationComponent::debugPrint(std::ostream& out, usize indent) const {
-		out << std::string(indent * 2, ' ') << "CodeLocationComponent(" << location.file << ":"
-			<< location.line << ":" << location.column << ")\n";
+		out << std::string(indent * 2, ' ') << "CodeLocationComponent(" << location.file.string()
+		    << ":" << location.line << ":" << location.column << ")\n";
 	}
 
 	void Diagnostic::debugPrint(std::ostream& out) const {
@@ -202,7 +206,7 @@ namespace dia::state {
 			out << "Pointer Messages:\n";
 			for (const auto& [id, pm]: pointer_messages) {
 				out << "  ID " << id << ": [" << pm.type << "] " << pm.content
-					<< " (prio: " << pm.priority << ")\n";
+				    << " (prio: " << pm.priority << ")\n";
 			}
 		}
 		if (!explore_links.empty()) {

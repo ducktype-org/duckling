@@ -20,6 +20,7 @@
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/except/exceptions.hpp>
 #include <base/str/str_utils.hpp>
@@ -51,6 +52,13 @@ namespace compiler::helios {
 				{ "dvm_nullptr", BuiltinKind::DvmNullptr },
 			};
 			return mapping;
+		}
+
+		/**
+		 * @brief Map a builtin name to its BuiltinKind, empty when the name is unknown.
+		 */
+		base::Optional<BuiltinKind> builtinKindFromStr(base::StrID name) {
+			return builtinNameMapping().atMaybeCopy(name.strView());
 		}
 	}
 
@@ -88,54 +96,47 @@ namespace compiler::helios {
 		CORE_UNREACHABLE();
 	}
 
-	/**
-	 * @brief Map a builtin name to its BuiltinKind, empty when the name is unknown.
-	 */
-	base::Optional<BuiltinKind> builtinKindFromStr(base::StrID name) {
-		return builtinNameMapping().atMaybeCopy(name.strView());
-	}
-
 	BuiltinKind parseBuiltinAttr(
 		query::Context& ctx, base::Optional<pst::AccessLocked<pst::AtrArgList>> args
 	) {
 		if_opt_none(args) {
-			ctx.logInt(makeBox<dia::PlaceholderError>(
+			ctx.log<dia::PlaceholderError>(
 				"Attribute 'builtin' expects exactly one argument, got 0.",
 				base::Optional<dia::StablePosition>{}
-			));
+			);
 			query::throwFailed();
 		}
 
 		auto arg_list = args.value().unlock(ctx);
 		std::vector<pst::AccessLocked<pst::UniversalExprHolder>> holders{ arg_list->begin(),
-			                                                              arg_list->end() };
+		                                                                  arg_list->end() };
 
 		if (holders.size() != 1) {
-			ctx.logInt(makeBox<dia::PlaceholderError>(
+			ctx.log<dia::PlaceholderError>(
 				base::strConcat(
 					"Attribute 'builtin' expects exactly one argument, got ", holders.size(), "."
 				),
 				arg_list->getStablePosition()
-			));
+			);
 			query::throwFailed();
 		}
 
 		auto holder  = holders.front().unlock(ctx);
 		auto str_lit = holder->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprStrValue>();
 		if_opt_none(str_lit) {
-			ctx.logInt(makeBox<dia::PlaceholderError>(
+			ctx.log<dia::PlaceholderError>(
 				"Attribute 'builtin' expects a string literal naming the builtin.",
 				holder->getStablePosition()
-			));
+			);
 			query::throwFailed();
 		}
 
 		auto builtin = builtinKindFromStr(str_lit.value()->getValue().value);
 		if_opt_none(builtin) {
-			ctx.logInt(makeBox<dia::PlaceholderError>(
+			ctx.log<dia::PlaceholderError>(
 				base::strConcat("Unknown builtin '", str_lit.value()->getValue().value.str(), "'."),
 				holder->getStablePosition()
-			));
+			);
 			query::throwFailed();
 		}
 
@@ -153,7 +154,7 @@ namespace compiler::helios {
 			auto  slice_fields = ctx.query<QuerySliceTypeData>(slice_type);
 
 			auto body
-				= StmtPack{ s.ret(s.access(
+			    = StmtPack{ s.ret(s.access(
 								s.ident(decl.parameters.at(0).helios_symbol), slice_fields->ptr
 							)) }
 			          .toCodeBlock();
@@ -164,25 +165,25 @@ namespace compiler::helios {
 			};
 		}
 		case BuiltinKind::SliceFromPtrLen: {
-			auto&      decl            = ctx.query<QueryDeclOfFun>(symbol)->valueOrThrow();
-			const auto result_sym_type = decl.return_type;
-			auto       slice_type      = result_sym_type.getType().as<tsh::SliceAbstractType>();
-			auto       slice_fields    = ctx.query<QuerySliceTypeData>(slice_type);
+			auto&      decl              = ctx.query<QueryDeclOfFun>(symbol)->valueOrThrow();
+			const auto result_value_type = decl.return_type;
+			auto       slice_type        = result_value_type.getType().as<tsh::SliceAbstractType>();
+			auto       slice_fields      = ctx.query<QuerySliceTypeData>(slice_type);
 
 			using Variable = defgen::GeneratedFunctionVariable;
 
 			// var __result: slice T = <default>;
 			const SymID result_symbol = ctx.query<defgen::QueryGeneratedSymbol>({
-				.name                  = base::StrID("__result"),
+				.name = base::StrID("__result"),
 				.generated_symbol_data = Variable{ .function_symbol = symbol,
-			                                       .variable_index  = 0,
-			                                       .type            = result_sym_type },
+				                                   .variable_index  = 0,
+				                                   .type = tsh::SymbolType::var(result_value_type) },
 			});
 
 			auto body = StmtPack{
 				// var __result: slice T = <default>;
 				s.var(
-					result_symbol, result_sym_type, s.defaultValue(result_sym_type.getType())
+					result_symbol, result_value_type, s.defaultValue(result_value_type.getType())
 				),
 				// __result.ptr = p;
 				s.assign(
@@ -214,17 +215,19 @@ namespace compiler::helios {
 			                                                : code::BuiltinUnary::AlignOf;
 
 			std::vector<Box<code::Stmt>> body{};
-			body.emplace_back(makeBox<code::ReturnStmt>(
-				code::generatedOrigin(),
-				makeBox<code::UnaryOperatorExpr>(
-					ctx,
+			body.emplace_back(
+				makeBox<code::ReturnStmt>(
 					code::generatedOrigin(),
-					op,
-					makeBox<code::IdentifierExpr>(
-						ctx, code::generatedOrigin(), decl.parameters.at(0).helios_symbol
+					makeBox<code::UnaryOperatorExpr>(
+						ctx,
+						code::generatedOrigin(),
+						op,
+						makeBox<code::IdentifierExpr>(
+							ctx, code::generatedOrigin(), decl.parameters.at(0).helios_symbol
+						)
 					)
 				)
-			));
+			);
 
 			return HOUTFunction(
 				code::generatedOrigin(),
@@ -269,11 +272,11 @@ namespace compiler::helios {
 		CORE_UNREACHABLE();
 	}
 
-	SymID moveInSymForType(query::Context& ctx, tsh::SymbolType<> element_type) {
+	SymID moveInSymForType(query::Context& ctx, tsh::ValueType<> element_type) {
 		return ctx.query<defgen::QueryGeneratedSymbol>({
 			.name = builtinKindToStr(BuiltinKind::MoveIn),
 			.generated_symbol_data
-			= defgen::BuiltinTemplatedSymbol{ element_type,
+		    = defgen::BuiltinTemplatedSymbol{ element_type,
 		                                      defgen::BuiltinTemplatedSymbol::Kind::MoveIn },
 		});
 	}
@@ -284,9 +287,9 @@ namespace compiler::helios {
 		using namespace code::shorthands;
 		const Shorthand s{ ctx };
 		const auto      pointee_type
-			= tsh::SymbolType<>::withDefaults(inner->expression_type.getSymbolType().getType());
+		    = tsh::ValueType<>::direct(inner->expression_type.getValueType().getType());
 		const SymID alloc_symbol
-			= bakeLanguagePrimitiveWithTypes(ctx, LanguagePrimitive::BoxAlloc, { pointee_type });
+		    = bakeLanguagePrimitiveWithTypes(ctx, LanguagePrimitive::BoxAlloc, { pointee_type });
 
 		// This helper preserves the caller-supplied `origin` rather than the builders' default
 		// `generatedOrigin()`, so the callee identifier, the call and the cast all carry it.
@@ -295,8 +298,6 @@ namespace compiler::helios {
 
 		// `boxAlloc` returns the storage as a `ptr T`; the box is that same pointer. The cast is
 		// representation-free and is the only way to spell a box from a pointer.
-		return withOrigin(
-			origin, s.cast(std::move(call), pointee_type.withReferenceKind(tsh::ReferenceKind::Box))
-		);
+		return withOrigin(origin, s.cast(std::move(call), pointee_type.toBox()));
 	}
 }

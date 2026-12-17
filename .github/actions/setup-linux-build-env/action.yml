@@ -10,13 +10,13 @@ inputs:
     description: C++ compiler from the build matrix; also the apt package name for gcc.
     required: true
   compiler-name:
-    description: "Compiler family. Only gcc needs its packages installed; clang comes from llvm-19."
+    description: "Compiler family. Only gcc needs its packages installed; clang comes with LLVM (clang-23)."
     required: true
   linker:
     description: Linker from the build matrix.
     required: true
   coverage-enabled:
-    description: '"true" to install the coverage tooling (lcov + fastcov).'
+    description: '"true" to install the coverage tooling (lcov + the clang profile runtime).'
     required: false
     default: "false"
   build-deployables:
@@ -30,61 +30,69 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Add apt.llvm.org repository
+      uses: ./.github/actions/add-llvm-apt-repo/
+
     - name: Update apt
-      shell: bash
-      run: sudo apt update
+      uses: ./.github/actions/apt-get/
 
-    - name: Install lcov
+    # lcov brings genhtml; libclang-rt-23-dev the profile runtime of -fprofile-instr-generate.
+    - name: Install coverage tooling
       if: ${{ inputs.coverage-enabled == 'true' }}
-      shell: bash
-      run: sudo apt -y install lcov
-
-    - name: Install fastcov
-      if: ${{ inputs.coverage-enabled == 'true' }}
-      shell: bash
-      run: sudo pip install fastcov --break-system-packages --no-input
+      uses: ./.github/actions/apt-get/
+      with:
+        packages: lcov libclang-rt-23-dev
 
     - name: Install graphviz
       if: ${{ inputs.build-deployables == 'true' }}
-      shell: bash
-      run: sudo apt -y install libgraphviz-dev
+      uses: ./.github/actions/apt-get/
+      with:
+        packages: libgraphviz-dev
 
     - name: Install LLVM
-      shell: bash
-      run: sudo apt -y install llvm-19 llvm-19-dev
+      uses: ./.github/actions/apt-get/
+      with:
+        packages: llvm-23 llvm-23-dev libclang-23-dev
 
     - name: Install clang
       # Note that it is also necessary to compile Duckling builtins to LLVM bitcode
       # Must be the same version as llvm
-      shell: bash
-      run: sudo apt -y install clang-19 clang-tools-19
+      uses: ./.github/actions/apt-get/
+      with:
+        packages: clang-23 clang-tools-23
 
     - name: Install xxd
       # Necessary to embed LLVM bitcode into duckc source files.
-      shell: bash
-      run: sudo apt -y install xxd
+      uses: ./.github/actions/apt-get/
+      with:
+        packages: xxd
 
     - name: Install mold
       if: ${{ inputs.linker == 'mold' }}
-      shell: bash
-      run: sudo apt -y install mold
+      uses: ./.github/actions/apt-get/
+      with:
+        packages: mold
 
-    - name: Install GCC 14 and gcov-14
+    - name: Install GCC 15
       if: ${{ inputs.compiler-name == 'gcc' }}
-      shell: bash
-      run: sudo apt install -y ${{ inputs.cc }} ${{ inputs.cxx }} # gcov is included in gcc package
+      uses: ./.github/actions/apt-get/
+      with:
+        packages: ${{ inputs.cc }} ${{ inputs.cxx }}
 
     - name: Install Ninja
-      shell: bash
-      run: sudo apt -y install ninja-build
+      uses: ./.github/actions/apt-get/
+      with:
+        packages: ninja-build
 
     - name: Install Valgrind
-      shell: bash
-      run: sudo apt -y install valgrind
+      uses: ./.github/actions/apt-get/
+      with:
+        packages: valgrind
 
     - name: Install pkg-config + libffi
-      shell: bash
-      run: sudo apt -y install pkg-config libffi-dev
+      uses: ./.github/actions/apt-get/
+      with:
+        packages: pkg-config libffi-dev
 
     - name: Install ccache
       shell: bash

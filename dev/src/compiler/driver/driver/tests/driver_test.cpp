@@ -12,11 +12,14 @@
 #include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
-#include <frontend/pst_parser/source_position_locked.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
+#include <frontend/pst_parser/access/source_position_locked.hpp>
 #include <global_state/backend_options.hpp>
 #include <global_state/packages.hpp>
 #include <helios/queries/queries.hpp>
 #include <linker/link.hpp>
+
+#include <base/collections/hashmap.hpp>
 
 #include <artifacts/artifacts.hpp>
 #include <filesystem/file_path.hpp>
@@ -24,16 +27,30 @@
 #include <query_framework/entry/with_context_do.hpp>
 #include <query_framework/external/api.hpp>
 #include <query_framework/internal/context_access.hpp>
+#include <query_framework/internal/query_graph/node_id_ser.hpp>
 #include <query_framework/internal/query_graph/query_graph.hpp>
+#include <ser/ser.hpp>
 #include <string_id/string_id.hpp>
 #include <tester/tester.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <iostream>
+#include <span>
 
 namespace {
 	std::string package_name = "driver_test_package";
+
+	/**
+	 * @brief A graph out of the bytes the framework produced: `ser::read`, then the graph
+	 * rebuilt from what it read.
+	 */
+	query::internal::QueryGraph readGraph(std::span<const std::byte> bytes) {
+		auto reduced = ser::readOrPanicForce<query::internal::QueryGraph::ReducedGraphData>(bytes);
+		return query::internal::QueryGraph::fromReducedGraphData(std::move(reduced))
+		    .expect("A graph the framework wrote has to read back");
+	}
 }
 
 class DriverTest final: public tester::TestSuite {
@@ -102,7 +119,7 @@ private:
 
 		// Collects (all) preserved dependencies (transitively) of NodeID
 		auto collect_preserved_dependencies
-			= [&is_preserved](
+		    = [&is_preserved](
 				  const query::internal::QueryGraph& graph, const query::internal::NodeID& node
 			  ) -> std::vector<query::internal::NodeID> {
 			std::vector<query::internal::NodeID> result;
@@ -114,19 +131,18 @@ private:
 		};
 
 		// Build parent map: for each node, list nodes that have it as a child (dependency)
-		auto build_parent_map
-			= [](const query::internal::QueryGraph& graph
-		      ) -> base::HashMap<query::internal::NodeID, std::vector<query::internal::NodeID>> {
+		auto build_parent_map = [](const query::internal::QueryGraph& graph)
+			-> base::HashMap<query::internal::NodeID, std::vector<query::internal::NodeID>> {
 			base::HashMap<query::internal::NodeID, std::vector<query::internal::NodeID>> parents;
 
 			for (const auto& node: graph.getAllNodes())
-				parents.emplace(node, std::vector<query::internal::NodeID>{});
+				parents.put(node, std::vector<query::internal::NodeID>{});
 
 			for (const auto& node: graph.getAllNodes()) {
 				for (const auto& child: graph.getDirectDependencies(node)) {
 					auto it = parents.find(child);
 					CORE_ASSERT(it != parents.end(), "Node not it the map, graph is inconsistent");
-					it->second.push_back(node);
+					it->value.push_back(node);
 				}
 			}
 
@@ -161,9 +177,8 @@ private:
 		);
 
 		// run the serialization before any compilation to see if it works on empty graph
-		auto serialized_empty_graph = query::external::optAndSerializeQueryGraph();
-		auto deserialized_empty_graph
-			= query::internal::QueryGraph::deserialize(serialized_empty_graph);
+		auto serialized_empty_graph   = query::external::optAndSerializeQueryGraph();
+		auto deserialized_empty_graph = readGraph(serialized_empty_graph);
 		assertTrue(
 			deserialized_empty_graph.getAllNodes().empty(), "Deserialized empty graph must be empty"
 		);
@@ -229,9 +244,9 @@ private:
 				driver::BuildTargetLLVMExecutable{
 					.output_file_name = base::StrID("package_llvm.exe"),
 					.linking_options  = linker::LinkingOptions{ .linker_path             = {},
-			                                                    .additional_link_options = {},
-			                                                    .link_c_standard_library = true,
-			                                                    .stdlib_link_options     = {} },
+					                                            .additional_link_options = {},
+					                                            .link_c_standard_library = true,
+					                                            .stdlib_link_options     = {} },
 				}
 			);
 		}
@@ -261,15 +276,14 @@ private:
 		const auto nodes_before_opt = graph_before_opt.getAllNodes().size();
 		const auto edges_before_opt = count_edges(graph_before_opt);
 		std::cout << "[DriverTest] Graph before optimization: nodes=" << nodes_before_opt
-				  << " edges=" << edges_before_opt << '\n';
+		          << " edges=" << edges_before_opt << '\n';
 
 		// Call optAndSerializeQueryGraph() and then deserialize to get opt_graph
-		auto opt_graph
-			= query::internal::QueryGraph::deserialize(query::external::optAndSerializeQueryGraph());
+		auto       opt_graph       = readGraph(query::external::optAndSerializeQueryGraph());
 		const auto nodes_after_opt = opt_graph.getAllNodes().size();
 		const auto edges_after_opt = count_edges(opt_graph);
 		std::cout << "[DriverTest] Graph after optimization: nodes=" << nodes_after_opt
-				  << " edges=" << edges_after_opt << '\n';
+		          << " edges=" << edges_after_opt << '\n';
 
 		// Build parent map for the optimized graph
 		auto parents = build_parent_map(opt_graph);
@@ -286,9 +300,11 @@ private:
 			for (const auto& child: deps) {
 				assertTrue(
 					opt_graph.nodeExists(child),
-					base::strConcat("Graph inconsistency: child node referenced but does not "
-				                    "exist as key in "
-				                    "graph")
+					base::strConcat(
+						"Graph inconsistency: child node referenced but does not "
+						"exist as key in "
+						"graph"
+					)
 				);
 			}
 			// We also check that deps do not contain duplicates as they can be accidentally
@@ -394,8 +410,7 @@ private:
 		// ================================================================================
 		// CHECK 6: Re-running serialization/optimization must be idempotent
 		// ================================================================================
-		auto second_opt_graph
-			= query::internal::QueryGraph::deserialize(query::external::optAndSerializeQueryGraph());
+		auto second_opt_graph = readGraph(query::external::optAndSerializeQueryGraph());
 
 		auto compare_graphs = [&](const query::internal::QueryGraph& lhs_graph,
 		                          const query::internal::QueryGraph& rhs_graph,
@@ -437,7 +452,7 @@ private:
 		query::utils::withContextDo([&](query::Context& ctx) {
 			// This method can fail on module verification
 			auto artifacts
-				= ctx.query<driver::CompileModule>({ module, driver::BackendType::LLVM, false })
+			    = ctx.query<driver::CompileModule>({ module, driver::BackendType::LLVM, false })
 			          ->valueOrPanic();
 
 			ASSERT_TRUE(artifacts.object_art.file.exists());
@@ -456,7 +471,7 @@ private:
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto artifacts
-				= ctx.query<driver::CompileModule>({ module, driver::BackendType::DVM, true })
+			    = ctx.query<driver::CompileModule>({ module, driver::BackendType::DVM, true })
 			          ->valueOrPanic();
 
 			ASSERT_TRUE(artifacts.object_art.file.exists());
@@ -465,7 +480,7 @@ private:
 			fs::FileManager::deleteFile(artifacts.object_art.file);
 			fs::FileManager::deleteFile(
 				artifacts.object_art.file.getFilePath().parentPath()
-				/ artifacts.object_art.file.stem().append(driver::DEBUG_INFO_STABLE_EXTENSION)
+			    / artifacts.object_art.file.stem().append(driver::DEBUG_INFO_STABLE_EXTENSION)
 			);
 		});
 	}
@@ -479,11 +494,13 @@ private:
 		compiler::driver::dump_ir_options.dump_lir  = true;
 		compiler::driver::dump_ir_options.dump_mir  = true;
 		compiler::driver::dump_ir_options.dump_hir  = true;
-		defer(compiler::driver::dump_ir_options.dump_asm  = false;
-		      compiler::driver::dump_ir_options.dump_llvm = false;
-		      compiler::driver::dump_ir_options.dump_lir  = false;
-		      compiler::driver::dump_ir_options.dump_mir  = false;
-		      compiler::driver::dump_ir_options.dump_hir  = false;);
+		defer(
+			compiler::driver::dump_ir_options.dump_asm  = false;
+			compiler::driver::dump_ir_options.dump_llvm = false;
+			compiler::driver::dump_ir_options.dump_lir  = false;
+			compiler::driver::dump_ir_options.dump_mir  = false;
+			compiler::driver::dump_ir_options.dump_hir  = false;
+		);
 
 		auto module = frontend::createModuleTree(
 			fs::File(path("modules/functions_3")), base::StrID(package_name)
@@ -546,9 +563,9 @@ private:
 			driver::BuildTargetLLVMExecutable{
 				.output_file_name = base::StrID("package_llvm.exe"),
 				.linking_options  = linker::LinkingOptions{ .linker_path             = {},
-		                                                    .additional_link_options = {},
-		                                                    .link_c_standard_library = true,
-		                                                    .stdlib_link_options     = {} },
+				                                            .additional_link_options = {},
+				                                            .link_c_standard_library = true,
+				                                            .stdlib_link_options     = {} },
 			}
 		);
 
@@ -579,8 +596,7 @@ private:
 		});
 
 		// Serialize current graph
-		auto original
-			= query::internal::QueryGraph::deserialize(query::external::optAndSerializeQueryGraph());
+		auto original = readGraph(query::external::optAndSerializeQueryGraph());
 
 		// Call the driver saveArtifacts implementation
 		driver::exit();
@@ -596,9 +612,8 @@ private:
 		const auto&                   blob = query_col->blobArtifactAt(base::StrID("query_graph"));
 		auto                          view = query_col->getBlobDataView(blob);
 
-		// Deserialize the blob into a QueryGraph and compare with the in-memory graph
-		std::span<const byte> span(view.getBegin(), view.size());
-		auto                  reloaded = query::internal::QueryGraph::deserialize(span);
+		// Read the blob back into a QueryGraph and compare with the in-memory graph
+		auto reloaded = readGraph(std::span<const byte>(view.getBegin(), view.size()));
 
 		ASSERT_TRUE(original.compare(reloaded));
 		ASSERT_TRUE(reloaded.compare(original));
@@ -622,9 +637,9 @@ private:
 			driver::BuildTargetLLVMExecutable{
 				.output_file_name = base::StrID("package_llvm.exe"),
 				.linking_options  = linker::LinkingOptions{ .linker_path             = {},
-		                                                    .additional_link_options = {},
-		                                                    .link_c_standard_library = true,
-		                                                    .stdlib_link_options     = {} },
+				                                            .additional_link_options = {},
+				                                            .link_c_standard_library = true,
+				                                            .stdlib_link_options     = {} },
 			}
 		);
 
@@ -632,13 +647,14 @@ private:
 		auto root_id = package_info.getRootModule().illegalAccess().getID();
 
 		// Find submodule ID
-		auto root_ref   = frontend::getModuleRef(root_id);
-		auto submodules = root_ref->getSubmodules().illegalAccess();
-		auto get_ref    = [](frontend::AccessLocked<frontend::ModuleID> access) {
-            return compiler::frontend::GetModuleID_Functor::
-                getModRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
-                    access.illegalAccess().getID()
-                );
+		auto root_ref = frontend::getModuleRef(root_id);
+		auto submodules
+		    = root_ref->as<frontend::StandardModuleTreeNode>()->getSubmodules().illegalAccess();
+		auto get_ref = [](frontend::AccessLocked<frontend::ModuleID> access) {
+			return compiler::frontend::GetModuleID_Functor::
+				getModRefUseOnlyWhenYouKnowWhatYouAreDoingThisCanModifyInput(
+					access.illegalAccess().getID()
+				);
 		};
 		auto get_submodule = [&](const std::vector<frontend::ModuleAccessLocked>& subs,
 		                         base::StrID name) -> frontend::ModuleAccessLocked {
@@ -647,18 +663,18 @@ private:
 			throw std::out_of_range("Submodule not found");
 		};
 		auto has_submodule
-			= [&](const std::vector<frontend::ModuleAccessLocked>& subs, base::StrID name) -> bool {
+		    = [&](const std::vector<frontend::ModuleAccessLocked>& subs, base::StrID name) -> bool {
 			for (const auto& sub: subs)
 				if (get_ref(sub)->getName() == name) return true;
 			return false;
 		};
 		ASSERT_TRUE(has_submodule(submodules, base::StrID("submodule")));
 		auto submodule_id
-			= get_submodule(submodules, base::StrID("submodule")).illegalAccess().getID();
+		    = get_submodule(submodules, base::StrID("submodule")).illegalAccess().getID();
 
 		ASSERT_TRUE(has_submodule(submodules, base::StrID("empty_sub_module")));
 		auto empty_sub_module_id
-			= get_submodule(submodules, base::StrID("empty_sub_module")).illegalAccess().getID();
+		    = get_submodule(submodules, base::StrID("empty_sub_module")).illegalAccess().getID();
 
 		// Get Query Graph
 		auto& graph = query::internal::ContextAccess::getState()->getGraph();
@@ -671,20 +687,20 @@ private:
 
 		// Construct expected SideInput query ID
 		auto expected_module_side_input_id
-			= query::internal::makeNodeID<frontend::QueryModuleSideInput>(
+		    = query::internal::makeNodeID<frontend::QueryModuleSideInput>(
 				frontend::KeyOf_ModuleSideInput{ frontend::ModuleTree::getModuleHash(submodule_id) }
 			);
 
 		auto submodule_file_id
-			= frontend::getModuleRef(submodule_id)->getMainSourceFile().illegalAccess().getID();
+		    = frontend::getModuleRef(submodule_id)->getMainSourceFile().illegalAccess().getID();
 		auto expected_file_side_input_id
-			= query::internal::makeNodeID<frontend::QueryFileSideInput>(
+		    = query::internal::makeNodeID<frontend::QueryFileSideInput>(
 				frontend::KeyOf_FileSideInput{
 					frontend::getFileRef(submodule_file_id)->getComponentHash().hash }
 			);
 
 		auto unexpected_module_side_input_id
-			= query::internal::makeNodeID<frontend::QueryModuleSideInput>(
+		    = query::internal::makeNodeID<frontend::QueryModuleSideInput>(
 				frontend::KeyOf_ModuleSideInput{
 					frontend::ModuleTree::getModuleHash(empty_sub_module_id) }
 			);
@@ -694,7 +710,7 @@ private:
 		                                    .illegalAccess()
 		                                    .getID();
 		auto unexpected_file_side_input_id
-			= query::internal::makeNodeID<frontend::QueryFileSideInput>(
+		    = query::internal::makeNodeID<frontend::QueryFileSideInput>(
 				frontend::KeyOf_FileSideInput{
 					frontend::getFileRef(empty_sub_module_file_id)->getComponentHash().hash }
 			);
@@ -747,9 +763,9 @@ private:
 			driver::BuildTargetLLVMExecutable{
 				.output_file_name = base::StrID("package_llvm.exe"),
 				.linking_options  = linker::LinkingOptions{ .linker_path             = {},
-		                                                    .additional_link_options = {},
-		                                                    .link_c_standard_library = true,
-		                                                    .stdlib_link_options     = {} },
+				                                            .additional_link_options = {},
+				                                            .link_c_standard_library = true,
+				                                            .stdlib_link_options     = {} },
 			}
 		);
 
@@ -799,7 +815,7 @@ private:
 
 		// Helper to count how many ModuleChildSideInput dependencies a module has
 		auto count_child_side_inputs
-			= [](const std::vector<query::internal::NodeID>& deps) -> usize {
+		    = [](const std::vector<query::internal::NodeID>& deps) -> usize {
 			usize count = 0;
 			for (const auto& dep: deps)
 				if (dep.q_id.asInt() == frontend::QueryModuleChildSideInput::getID().asInt())
@@ -810,7 +826,7 @@ private:
 
 		// Helper to count how many SubmoduleCountSideInput dependencies exist
 		auto count_submodule_count_inputs
-			= [](const std::vector<query::internal::NodeID>& deps) -> usize {
+		    = [](const std::vector<query::internal::NodeID>& deps) -> usize {
 			usize count = 0;
 			for (const auto& dep: deps)
 				if (dep.q_id.asInt() == frontend::QuerySubmoduleCountSideInput::getID().asInt())
@@ -826,21 +842,24 @@ private:
 		auto imports_complicated_id = root_id;
 
 		// Level 1: foo, bar
-		auto foo_subs = root_ref->getSubmodules().illegalAccess();
-		auto foo_id   = get_submodule(foo_subs, base::StrID("foo")).illegalAccess().getID();
-		auto bar_id   = get_submodule(foo_subs, base::StrID("bar")).illegalAccess().getID();
+		auto foo_subs
+		    = root_ref->as<frontend::StandardModuleTreeNode>()->getSubmodules().illegalAccess();
+		auto foo_id = get_submodule(foo_subs, base::StrID("foo")).illegalAccess().getID();
+		auto bar_id = get_submodule(foo_subs, base::StrID("bar")).illegalAccess().getID();
 
 		// Level 2 under foo: A, B
-		auto foo_ref      = frontend::getModuleRef(foo_id);
-		auto foo_children = foo_ref->getSubmodules().illegalAccess();
-		auto a_id         = get_submodule(foo_children, base::StrID("A")).illegalAccess().getID();
-		auto b_id         = get_submodule(foo_children, base::StrID("B")).illegalAccess().getID();
+		auto foo_ref = frontend::getModuleRef(foo_id);
+		auto foo_children
+		    = foo_ref->as<frontend::StandardModuleTreeNode>()->getSubmodules().illegalAccess();
+		auto a_id = get_submodule(foo_children, base::StrID("A")).illegalAccess().getID();
+		auto b_id = get_submodule(foo_children, base::StrID("B")).illegalAccess().getID();
 
 		// Level 2 under bar: C, D
-		auto bar_ref      = frontend::getModuleRef(bar_id);
-		auto bar_children = bar_ref->getSubmodules().illegalAccess();
-		auto c_id         = get_submodule(bar_children, base::StrID("C")).illegalAccess().getID();
-		auto d_id         = get_submodule(bar_children, base::StrID("D")).illegalAccess().getID();
+		auto bar_ref = frontend::getModuleRef(bar_id);
+		auto bar_children
+		    = bar_ref->as<frontend::StandardModuleTreeNode>()->getSubmodules().illegalAccess();
+		auto c_id = get_submodule(bar_children, base::StrID("C")).illegalAccess().getID();
+		auto d_id = get_submodule(bar_children, base::StrID("D")).illegalAccess().getID();
 
 		// ================================================================================
 		// Get dependencies for each module
@@ -861,7 +880,8 @@ private:
 		// D (true)
 		// ================================================================================
 
-		ASSERT_TRUE(has_child_side_input_dep(b_deps, b_id, base::StrID("imports_complicated"), false)
+		ASSERT_TRUE(
+			has_child_side_input_dep(b_deps, b_id, base::StrID("imports_complicated"), false)
 		);
 		ASSERT_TRUE(
 			has_child_side_input_dep(b_deps, imports_complicated_id, base::StrID("bar"), true)
@@ -962,8 +982,8 @@ private:
 
 		auto source_position_input = pst::SourcePositionLocked::getQueryInputNode();
 		auto source_position_node  = query::internal::NodeID(
-            source_position_input.q_id, query::internal::KeyHash{ source_position_input.hash }
-        );
+			source_position_input.q_id, query::internal::KeyHash{ source_position_input.hash }
+		);
 
 		auto has_source_position_dep = [&](const query::internal::NodeID& node_id) {
 			auto& graph = query::internal::ContextAccess::getState()->getGraph();
@@ -984,7 +1004,7 @@ private:
 
 		driver::compileEntirePackage(dvm_package_info, driver::BuildTargetDVMLibrary{});
 		auto dvm_compile_node
-			= query::internal::makeNodeID<driver::CompileModule>(driver::KeyOf_CompileModule{
+		    = query::internal::makeNodeID<driver::CompileModule>(driver::KeyOf_CompileModule{
 				.module_id        = dvm_package_info.getRootModule().illegalAccess().getID(),
 				.backend_type     = driver::BackendType::DVM,
 				.build_debug_info = true,

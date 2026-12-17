@@ -6,8 +6,8 @@
 
 #include <abi/type_system/type.hpp>
 #include <helios/tsh/queries/types.hpp>
-#include <helios/tsh/symbol_type.hpp>
 #include <helios/tsh/types.hpp>
+#include <helios/tsh/value_type.hpp>
 #include <tsl/c_abi_converter.hpp>
 #include <tsl/c_abi_target.hpp>
 
@@ -29,23 +29,19 @@ namespace ats = abi::types;
 
 namespace {
 
-	SymbolType<> directOf(AbstractType abstract_type) {
-		return SymbolType{ abstract_type, ReferenceKind::Direct, Mutability::Immutable };
+	ValueType<> directOf(AbstractType abstract_type) { return ValueType<>::direct(abstract_type); }
+
+	ValueType<> refOf(AbstractType abstract_type) {
+		return ValueType<>::ref(abstract_type, ViewAccess::ReadOnly);
 	}
 
-	SymbolType<> refOf(AbstractType abstract_type) {
-		return SymbolType{ abstract_type, ReferenceKind::Ref, Mutability::Immutable };
-	}
-
-	SymbolType<> boxOf(AbstractType abstract_type) {
-		return SymbolType{ abstract_type, ReferenceKind::Box, Mutability::Immutable };
-	}
+	ValueType<> boxOf(AbstractType abstract_type) { return ValueType<>::box(abstract_type); }
 
 	IntegralAbstractType i32Of(query::Context& ctx) {
 		return getIntegralType(ctx, 32, IntegralAbstractType::Signedness::Signed);
 	}
 
-	const CAbiConversionResult& queryConv(query::Context& ctx, SymbolType<> st) {
+	const CAbiConversionResult& queryConv(query::Context& ctx, ValueType<> st) {
 		auto qr = ctx.query<QueryCAbiTypeOf>(st);
 		CORE_ASSERT(!qr->hasFailed(), "QueryCAbiTypeOf returned Failed unexpectedly");
 		return qr->valueOrThrow();
@@ -81,7 +77,7 @@ private:
 		assertTrue(usize(std::get<ats::FloatType>(r->value).width_bits) == width, "width mismatch");
 	}
 
-	void expectRejected(query::Context& ctx, SymbolType<> st, const std::string& what) {
+	void expectRejected(query::Context& ctx, ValueType<> st, const std::string& what) {
 		const auto& r = queryConv(ctx, st);
 		ASSERT_NO_VALUE(r, what + " should be rejected");
 	}
@@ -90,11 +86,11 @@ private:
 		withContextDo([&](query::Context& ctx) -> void {
 			for (usize width: { usize(8), usize(16), usize(32), usize(64) }) {
 				const auto t
-					= getIntegralType(ctx, width, IntegralAbstractType::Signedness::Signed);
+				    = getIntegralType(ctx, width, IntegralAbstractType::Signedness::Signed);
 				expectInt(queryConv(ctx, directOf(t)), width, true);
 			}
 			const auto u32_type
-				= getIntegralType(ctx, 32, IntegralAbstractType::Signedness::Unsigned);
+			    = getIntegralType(ctx, 32, IntegralAbstractType::Signedness::Unsigned);
 			expectInt(queryConv(ctx, directOf(u32_type)), 32, false);
 
 			// `byte` converts to an unsigned 8-bit integer.
@@ -132,7 +128,8 @@ private:
 			assertTrue(base::holds<ats::CharType>(char_conv->value), "expected CharType");
 
 			const CPointerAbstractType c_pointer
-				= ctx.query<QueryCPointerType>({ directOf(i32Of(ctx)) });
+			    = ctx.query<QueryCPointerType>({ .pointee = directOf(i32Of(ctx)),
+			                                     .access  = ViewAccess::ReadOnly });
 			const auto& ptr_conv = queryConv(ctx, directOf(c_pointer));
 			ASSERT_HAS_VALUE(ptr_conv);
 			assertTrue(base::holds<ats::PointerType>(ptr_conv->value), "expected PointerType");
@@ -144,7 +141,7 @@ private:
 			// Accepted: a static array converts to an ArrayType whose element
 			// borrows the element type's cached conversion (no clone).
 			const StaticArrayAbstractType arr_type
-				= ctx.query<QueryStaticArrayType>({ directOf(i32Of(ctx)), 4 });
+			    = ctx.query<QueryStaticArrayType>({ directOf(i32Of(ctx)), 4 });
 			const auto& r = queryConv(ctx, directOf(arr_type));
 			ASSERT_HAS_VALUE(r);
 			ASSERT_TRUE(base::holds<ats::ArrayType>(r->value));
@@ -166,10 +163,10 @@ private:
 
 			// Rejected: zero-length arrays and arrays of non-C-compatible elements.
 			const StaticArrayAbstractType zero_len
-				= ctx.query<QueryStaticArrayType>({ directOf(i32Of(ctx)), 0 });
+			    = ctx.query<QueryStaticArrayType>({ directOf(i32Of(ctx)), 0 });
 			expectRejected(ctx, directOf(zero_len), "zero-length array");
 			const StaticArrayAbstractType ref_array
-				= ctx.query<QueryStaticArrayType>({ refOf(i32Of(ctx)), 4 });
+			    = ctx.query<QueryStaticArrayType>({ refOf(i32Of(ctx)), 4 });
 			expectRejected(ctx, directOf(ref_array), "array of ref");
 		});
 	}
@@ -178,19 +175,21 @@ private:
 		withContextDo([&](query::Context& ctx) -> void {
 			const auto i32_type = i32Of(ctx);
 			const auto i128_type
-				= getIntegralType(ctx, 128, IntegralAbstractType::Signedness::Signed);
+			    = getIntegralType(ctx, 128, IntegralAbstractType::Signedness::Signed);
 			const PointerAbstractType typed_pointer
-				= ctx.query<QueryPointerType>({ directOf(i32_type) });
+			    = ctx.query<QueryPointerType>({ .pointee = directOf(i32_type),
+			                                    .access  = ViewAccess::ReadOnly });
 			const ManyPointerAbstractType many_pointer
-				= ctx.query<QueryManyPointerType>({ directOf(i32_type) });
+			    = ctx.query<QueryManyPointerType>({ .pointee = directOf(i32_type),
+			                                        .access  = ViewAccess::ReadOnly });
 			const TupleAbstractType tuple
-				= ctx.query<QueryTupleType>({ { directOf(i32_type), directOf(i32_type) } });
+			    = ctx.query<QueryTupleType>({ { directOf(i32_type), directOf(i32_type) } });
 			const FunctionAbstractType function
-				= ctx.query<QueryFunctionType>({ {}, directOf(getUnitType()) });
+			    = ctx.query<QueryFunctionType>({ {}, directOf(getUnitType()) });
 
-			const std::vector<std::pair<SymbolType<>, std::string>> rejected = {
+			const std::vector<std::pair<ValueType<>, std::string>> rejected = {
 				{ directOf(i128_type), "i128" },
-				{ directOf(getRawPointerType(false)), "raw pointer" },
+				{ directOf(getRawPointerType(ViewAccess::ReadOnly)), "raw pointer" },
 				{ directOf(typed_pointer), "typed pointer" },
 				{ directOf(many_pointer), "many-pointer" },
 				{ refOf(i32_type), "ref" },
@@ -199,7 +198,7 @@ private:
 				{ directOf(tuple), "tuple" },
 				{ directOf(function), "function" },
 			};
-			for (const auto& [symbol_type, what]: rejected) expectRejected(ctx, symbol_type, what);
+			for (const auto& [value_type, what]: rejected) expectRejected(ctx, value_type, what);
 		});
 	}
 

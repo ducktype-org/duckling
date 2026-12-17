@@ -172,7 +172,8 @@ private:
             "extra": true
         })");
 
-		ASSERT_TRUE(!js::checkIsObject(nlohmann::json::parse(R"([1])"), "root", reporter.callback())
+		ASSERT_TRUE(
+			!js::checkIsObject(nlohmann::json::parse(R"([1])"), "root", reporter.callback())
 		);
 		ASSERT_NO_VALUE(js::getString(json, "name", "bad", reporter.callback()));
 		ASSERT_NO_VALUE(js::getStringIfPresent(json, "name", "bad", reporter.callback()));
@@ -192,7 +193,7 @@ private:
 		ASSERT_NO_VALUE(js::getObjectWarning(warn_json, "nope", "warn", reporter.callback()));
 
 		auto elem_warn
-			= js::getStringFromArrayWarning(warn_json["items"][1], "items", reporter.callback());
+		    = js::getStringFromArrayWarning(warn_json["items"][1], "items", reporter.callback());
 		ASSERT_NO_VALUE(elem_warn);
 		auto elem_err = js::getStringFromArray(warn_json["items"][1], "items", reporter.callback());
 		ASSERT_NO_VALUE(elem_err);

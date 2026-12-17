@@ -4,6 +4,7 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 
 #include <diagnostic/core/diagnostic_arguments.hpp>
@@ -34,7 +35,7 @@ namespace dia {
 		auto [line, column]         = pos.getStartLineColumn();
 		auto [end_line, end_column] = pos.getEndLineColumn();
 		return {
-			.file       = pos.getSource()->getFile().getFilePath().string(),
+			.file       = pos.getSource()->getFile().getFilePath(),
 			.line       = (u64) line,
 			.column     = (u64) column,
 			.end_line   = end_line,
@@ -88,9 +89,8 @@ namespace dia {
 	}
 
 	CodeLocationArgument::CodeLocationArgument(std::string name, dia::SourcePosition position):
-		  Argument(std::move(name)) {
-		location = FileLocation::fromSourcePosition(position);
-
+		  Argument(std::move(name)),
+		  location(FileLocation::fromSourcePosition(position)) {
 		base::Optional<StablePosition> expand_pos = getMacroLocationSource(position);
 
 		// Macro handling
@@ -103,9 +103,8 @@ namespace dia {
 	}
 
 	CodeLocationArgument::CodeLocationArgument(std::string name, dia::StablePosition position):
-		  Argument(std::move(name)) {
-		location = FileLocation::fromStablePosition(position);
-
+		  Argument(std::move(name)),
+		  location(FileLocation::fromStablePosition(position)) {
 		// Macro handling
 		base::Optional<StablePosition> expand_pos = getMacroLocationSource(position);
 		if (expand_pos) {
@@ -123,9 +122,9 @@ namespace dia {
 	class ExpandedFromNote final: public MessageWithCodeFragmentAndCause {
 		Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "note",
-				     .family        = "macros",
-				     .name          = "expanded_from" };
+			         .type          = "note",
+			         .family        = "macros",
+			         .name          = "expanded_from" };
 		}
 
 		int getPriority() const final { return 100; }
@@ -140,7 +139,7 @@ namespace dia {
 
 		if (location.hash_location) {
 			hash_location = dia::HashCodeLocation{ .begin_node = location.hash_location->begin_node,
-				                                   .end_node   = location.hash_location->end_node };
+			                                       .end_node   = location.hash_location->end_node };
 		}
 
 		if (expanded_from_position_chain.size() > 0) {
@@ -194,23 +193,25 @@ namespace dia {
 		}
 	}
 
-	/**
-	 * @brief Return pointer messages that are within the given snippet position.
-	 * dia::SourcePosition is inclusive as always.
-	 */
-	std::vector<PointerMessage> filterMessages(
-		const std::vector<PointerMessage>& messages, dia::SourcePosition snippet_position
-	) {
-		std::vector<PointerMessage> result;
-		for (const auto& msg: messages) {
-			if (msg.position.getStart() >= snippet_position.getStart()
-			    && msg.position.getEnd() <= snippet_position.getEnd()
-			    && msg.position.getLocation()->getSourceFile()
-			           == snippet_position.getLocation()->getSourceFile()) {
-				result.push_back(msg);
+	namespace {
+		/**
+		 * @brief Return pointer messages that are within the given snippet position.
+		 * dia::SourcePosition is inclusive as always.
+		 */
+		std::vector<PointerMessage> filterMessages(
+			const std::vector<PointerMessage>& messages, dia::SourcePosition snippet_position
+		) {
+			std::vector<PointerMessage> result;
+			for (const auto& msg: messages) {
+				if (msg.position.getStart() >= snippet_position.getStart()
+				    && msg.position.getEnd() <= snippet_position.getEnd()
+				    && msg.position.getLocation()->getSourceFile()
+				           == snippet_position.getLocation()->getSourceFile()) {
+					result.push_back(msg);
+				}
 			}
+			return result;
 		}
-		return result;
 	}
 
 	Box<dia_args::Component> CodeArgument::getValue(MessageBase& diag) {
@@ -267,12 +268,14 @@ namespace dia {
 			usize pm_end   = pm.position.getEnd() + 1;
 
 			edge_map[pm_start].pos = pm_start;
-			edge_map[pm_start].starting.push_back(PointerMessageID{ .name = pm.pointer_message_id,
-			                                                        .message_id = pm.message_id });
+			edge_map[pm_start].starting.push_back(
+				PointerMessageID{ .name = pm.pointer_message_id, .message_id = pm.message_id }
+			);
 
 			edge_map[pm_end].pos = pm_end;
-			edge_map[pm_end].ending.push_back(PointerMessageID{ .name       = pm.pointer_message_id,
-			                                                    .message_id = pm.message_id });
+			edge_map[pm_end].ending.push_back(
+				PointerMessageID{ .name = pm.pointer_message_id, .message_id = pm.message_id }
+			);
 		}
 
 		// Convert to sorted vector for iteration.
@@ -302,10 +305,12 @@ namespace dia {
 					for (const auto& name: active_messages)
 						ptr_msgs.emplace_back(name.name, name.message_id);
 
-					code_list.emplace_back(base::makeBox<dia_args::PointedComponent>(
-						makeBox<dia_args::ConcatComponent>(std::move(highlighted)),
-						std::move(ptr_msgs)
-					));
+					code_list.emplace_back(
+						base::makeBox<dia_args::PointedComponent>(
+							makeBox<dia_args::ConcatComponent>(std::move(highlighted)),
+							std::move(ptr_msgs)
+						)
+					);
 				}
 			}
 
@@ -341,8 +346,7 @@ namespace dia {
 		msg.attached_messages.reserve(this->attached_messages.size());
 
 		std::ranges::stable_sort(
-			this->attached_messages,
-			[&](const std::string& a, const std::string& b) {
+			this->attached_messages, [&](const std::string& a, const std::string& b) {
 				auto& msg_a = this->linked_messages.at(a);
 				auto& msg_b = this->linked_messages.at(b);
 				return msg_a->getPriority() > msg_b->getPriority();

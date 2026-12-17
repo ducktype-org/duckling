@@ -13,16 +13,19 @@ on:
 jobs:
   # The job MUST be called `copilot-setup-steps` or it will not be picked up by Copilot.
   copilot-setup-steps:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     permissions:
       contents: read
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: false  # handled by toolbox init below
+
+      - name: Add apt.llvm.org repository
+        uses: ./.github/actions/add-llvm-apt-repo/
 
       - name: Install system dependencies
         run: |
@@ -31,11 +34,11 @@ jobs:
             python3 python3-click \
             doxygen libgraphviz-dev \
             cmake ninja-build \
-            g++-14 gcc-14 \
-            lcov \
-            llvm-19 llvm-19-dev \
-            clang-19 clang++-19 \
-            clang-tidy-19 clang-format-19 \
+            g++-15 gcc-15 \
+            lcov libclang-rt-23-dev \
+            llvm-23 llvm-23-dev libclang-23-dev \
+            clang-23 clang++-23 \
+            clang-tidy-23 clang-format-23 \
             libzstd-dev zlib1g-dev \
             pkg-config libffi-dev \
             mold
@@ -57,5 +60,4 @@ jobs:
             -b build \
             -s Ninja \
             -t Dev \
-            -x g++-14 -c gcc-14 \
-            --gcov-version gcov-14
+            -x g++-15 -c gcc-15

@@ -8,9 +8,12 @@
 
 #include "stable_position.hpp"
 
+#include <base/collections/hashmap.hpp>
+
 #include <diagnostic/core/diagnostic_arguments_forward.hpp>
 #include <diagnostic/location.hpp>
 #include <diagnostic/source_position.hpp>
+#include <filesystem/file_path.hpp>
 #include <token_source/source.hpp>
 
 #include <string>
@@ -112,7 +115,7 @@ namespace dia {
 		 * for example during the tokenization.
 		 */
 		struct FileLocation {
-			std::string                    file;
+			fs::FilePath                   file;
 			u64                            line;
 			u64                            column;
 			base::Optional<u64>            end_line{};
@@ -134,10 +137,10 @@ namespace dia {
 
 			[[nodiscard]] dia::CodeLocation toCodeLocation() const {
 				return { .file       = file,
-					     .line       = line,
-					     .column     = column,
-					     .end_line   = end_line,
-					     .end_column = end_column };
+				         .line       = line,
+				         .column     = column,
+				         .end_line   = end_line,
+				         .end_column = end_column };
 			}
 		};
 
@@ -475,7 +478,7 @@ namespace dia {
 
 	template<typename T>
 	concept SourcePositionType
-		= std::same_as<T, dia::SourcePosition> || std::same_as<T, dia::StablePosition>;
+	    = std::same_as<T, dia::SourcePosition> || std::same_as<T, dia::StablePosition>;
 
 	using MessageLogger = std::function<Box<MessageBase>()>;
 }

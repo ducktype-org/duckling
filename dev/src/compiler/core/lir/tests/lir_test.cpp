@@ -60,6 +60,7 @@ public:
 		TESTER_ADD_TEST(simpleConstant);
 		TESTER_ADD_TEST(cVariadicAbiTest);
 		TESTER_ADD_TEST(cSymbolNameTest);
+		TESTER_ADD_TEST(neverReturnsTest);
 		TESTER_ADD_TEST(debugPrintStandaloneElements);
 		TESTER_ADD_TEST(debugPrintElementsWithFunctionIDs);
 		TESTER_ADD_TEST(debugPrintFunctionWithAndWithoutContext);
@@ -71,7 +72,7 @@ protected:
 		// Initialize the compiler for the STD to load.
 		fs::FilePath artifacts_path = fs::FileManager::createRandomTempDirectory().getFilePath();
 		auto         init_result
-			= compiler::driver::test_utils::initializeCompilerForTests({}, artifacts_path);
+		    = compiler::driver::test_utils::initializeCompilerForTests({}, artifacts_path);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 	}
 
@@ -157,13 +158,11 @@ private:
 				ASSERT_TRUE(not was_x);
 				ASSERT_EQUAL(local.parameter_index.value(), 0);
 				was_x = true;
-			} else if (local.helios_id.has_value()
-			           and helios::name(local.helios_id.value()) == "y") {
+			} else if (local.helios_id.has_value() and helios::name(local.helios_id.value()) == "y") {
 				ASSERT_TRUE(not was_y);
 				ASSERT_EQUAL(local.parameter_index.value(), 1);
 				was_y = true;
-			} else if (local.helios_id.has_value()
-			           and helios::name(local.helios_id.value()) == "z") {
+			} else if (local.helios_id.has_value() and helios::name(local.helios_id.value()) == "z") {
 				ASSERT_TRUE(not was_z);
 				ASSERT_EQUAL(local.parameter_index.value(), 2);
 				was_z = true;
@@ -221,7 +220,7 @@ private:
 					ASSERT_EQUAL(
 						local.layout->getSourceType().getType(),
 						getIntegralType(
-							ctx, 32, compiler::tsh::IntegralAbstractType::Signedness::Signed
+							ctx, 64, compiler::tsh::IntegralAbstractType::Signedness::Signed
 						)
 					);
 				}
@@ -267,9 +266,9 @@ private:
 		auto module = getLIROfModule(path("modules/globals"));
 		auto g_ctor = module.lirGlobalData("g").getCtorDtorPair().global_ctor.value();
 		auto some_global_ctor
-			= module.lirGlobalData("some_global").getCtorDtorPair().global_ctor.value();
+		    = module.lirGlobalData("some_global").getCtorDtorPair().global_ctor.value();
 		auto global_tuple_ctor
-			= module.lirGlobalData("global_tuple").getCtorDtorPair().global_ctor.value();
+		    = module.lirGlobalData("global_tuple").getCtorDtorPair().global_ctor.value();
 
 		withContextDo([&](query::Context& ctx) {
 			std::stringstream foo_str;
@@ -451,7 +450,7 @@ private:
 						found_simple_address_of = true;
 					} else if (arg.projection_chain.size() == 2) {
 						bool pattern_ok
-							= v_matches(arg.projection_chain[0].storage, LIRPlace::DerefProjection)
+						    = v_matches(arg.projection_chain[0].storage, LIRPlace::DerefProjection)
 						   && v_matches(arg.projection_chain[1].storage, LIRPlace::FieldProjection);
 
 						if (pattern_ok) {
@@ -484,8 +483,8 @@ private:
 							    && helios::name(f_x.field_id) == base::StrID("x")) {
 								auto constant = instr.arguments[0].get<LIRConstant>();
 								auto num
-									= constant.value.get<compiler::numeric_value::NumericValue>();
-								if (num->get<i32>() == 999) found_complex_assignment = true;
+								    = constant.value.get<compiler::numeric_value::NumericValue>();
+								if (num->get<i64>() == 999) found_complex_assignment = true;
 							}
 						}
 					}
@@ -516,13 +515,13 @@ private:
 			variant_match(local.layout->getVariant()) {
 				variant_case(compiler::tsl::StaticArrayTypeLayout, layout) {
 					if (name == "a") {
-						// i32[10] -> 10 * 32 = 320
-						ASSERT_EQUAL(layout.getSize(), Bits(320));
+						// i64[10] -> 10 * 64 = 640
+						ASSERT_EQUAL(layout.getSize(), Bits(640));
 						ASSERT_EQUAL(layout.getElementCount(), 10);
 					}
 					if (name == "b") {
-						// Point[2] -> 2 * (32+32) = 128
-						ASSERT_EQUAL(layout.getSize(), Bits(128));
+						// Point[2] -> 2 * (64+64) = 256
+						ASSERT_EQUAL(layout.getSize(), Bits(256));
 					}
 				}
 				variant_default {}
@@ -557,7 +556,7 @@ private:
 					if (name == "b" && out.projection_chain.size() == 2) {
 						const auto& chain = out.projection_chain;
 						bool pattern_ok   = v_matches(chain[0].storage, LIRPlace::IndexProjection)
-						               && v_matches(chain[1].storage, LIRPlace::FieldProjection);
+						                 && v_matches(chain[1].storage, LIRPlace::FieldProjection);
 
 						if (pattern_ok) {
 							auto field = std::get<LIRPlace::FieldProjection>(chain[1].storage);
@@ -581,11 +580,11 @@ private:
 		withContextDo([&](query::Context& ctx) {
 			auto meta_type_entity = tsh::getMetaType();
 			auto meta_layout      = CRef<tsl::TypeLayout>(
-                &ctx.query<tsl::QueryAbstractTypeLayout>(meta_type_entity)->valueOrThrow()
-            );
+				&ctx.query<tsl::QueryAbstractTypeLayout>(meta_type_entity)->valueOrThrow()
+			);
 
 			auto assert_is_meta_local
-				= [&](const lir::LIRLocal& local) { ASSERT_EQUAL(*local.layout, *meta_layout); };
+			    = [&](const lir::LIRLocal& local) { ASSERT_EQUAL(*local.layout, *meta_layout); };
 
 			using enum compiler::lir::Operation;
 			using MK = compiler::lir::MetaKind;
@@ -607,11 +606,15 @@ private:
 
 			check_meta_function("createBox", MK::CreateBox, 1);
 			check_meta_function("createRef", MK::CreateRef, 1);
-			check_meta_function("createConst", MK::CreateConst, 1);
 			check_meta_function("createPtr", MK::CreatePtr, 1);
 			check_meta_function("createCPtr", MK::CreateCPtr, 1);
 			check_meta_function("createManyPtr", MK::CreateManyPtr, 1);
 			check_meta_function("createSlice", MK::CreateSlice, 1);
+			check_meta_function("createRefMut", MK::CreateRefMut, 1);
+			check_meta_function("createPtrMut", MK::CreatePtrMut, 1);
+			check_meta_function("createCPtrMut", MK::CreateCPtrMut, 1);
+			check_meta_function("createManyPtrMut", MK::CreateManyPtrMut, 1);
+			check_meta_function("createSliceMut", MK::CreateSliceMut, 1);
 			check_meta_function("createOptional", MK::CreateOptional, 1);
 			check_meta_function("createVariant", MK::CreateVariant, 4);
 
@@ -635,8 +638,7 @@ private:
 				for (const auto& instr: mega_type->block_order[0]->instructions)
 					if (instr.operation == MetaTypeOperation && meta_kind(instr) == MK::CreateTuple)
 						create_tuple_count++;
-					else if (instr.operation == MetaTypeOperation
-					         && meta_kind(instr) == MK::CreateVariant)
+					else if (instr.operation == MetaTypeOperation && meta_kind(instr) == MK::CreateVariant)
 						create_variant_count++;
 					else if (instr.operation == Call)
 						call_found = true;
@@ -797,6 +799,31 @@ private:
 		ASSERT_EQUAL_PRINT(ignored_called.at(1), base::StrID("dvmDecl"));
 	}
 
+	void neverReturnsTest() {
+		auto module = getLIROfModule(path("modules/never_returns"));
+
+		// Only a `void` result means "never returns", `()` is an ordinary return value.
+		ASSERT_TRUE(module.lirFunc("fails")->never_returns);
+		ASSERT_TRUE(not module.lirFunc("returnsUnit")->never_returns);
+		ASSERT_TRUE(not module.lirFunc("caller")->never_returns);
+
+		// The function literals used as callees carry the same flag.
+		base::Map<base::StrID, bool> callee_never_returns;
+		for (const auto block: module.lirFunc("caller")->block_order) {
+			for (const auto& instruction: block->instructions) {
+				if (instruction.operation != lir::Operation::Call) continue;
+				const auto& callee = instruction.arguments.at(0).get<lir::FunctionLiteral>();
+				callee_never_returns.put(callee.mangled_name, callee.never_returns);
+			}
+		}
+		ASSERT_EQUAL(callee_never_returns.size(), usize(2));
+		ASSERT_TRUE(callee_never_returns.at(module.lirFunc("fails")->mangled_name));
+		ASSERT_TRUE(not callee_never_returns.at(module.lirFunc("returnsUnit")->mangled_name));
+
+		// `fromFunction` keeps the flag.
+		ASSERT_TRUE(lir::FunctionLiteral::fromFunction(*module.lirFunc("fails")).never_returns);
+	}
+
 	void debugPrintStandaloneElements() {
 		auto module  = getLIROfModule(path("modules/simple"));
 		auto foo_lir = module.lirFunc("foo");
@@ -813,9 +840,9 @@ private:
 		ASSERT_EQUAL(std::string("Local(?0)"), value_output.str());
 
 		lir::Instruction  instruction{ lir::Operation::Assign,
-                                      output,
-			                           { lir::LIRValue{ argument }, lir::LIRValue{ output } },
-			                           {} };
+		                               output,
+		                               { lir::LIRValue{ argument }, lir::LIRValue{ output } },
+		                               {} };
 		std::stringstream instruction_output;
 		instruction.debugPrint(instruction_output);
 		ASSERT_TRUE(instruction_output.str().find("Local(?0) :=") != std::string::npos);
@@ -873,9 +900,9 @@ private:
 		ASSERT_EQUAL(std::string("Local(1)"), value_output.str());
 
 		lir::Instruction  instruction{ lir::Operation::Assign,
-                                      place,
-			                           { lir::LIRValue{ lir::LIRPlace{ foo_lir->local_list[0] } } },
-			                           {} };
+		                               place,
+		                               { lir::LIRValue{ lir::LIRPlace{ foo_lir->local_list[0] } } },
+		                               {} };
 		std::stringstream instruction_output;
 		instruction.debugPrint(instruction_output, foo_lir);
 		const auto printed = instruction_output.str();
@@ -894,7 +921,7 @@ private:
 			function_without_context_output.str().find(
 				foo_lir->local_list[0]->layout->toStringIdentification()
 			)
-			!= std::string::npos
+		    != std::string::npos
 		);
 		withContextDo([&](query::Context& ctx) {
 			std::stringstream function_with_context_output;
@@ -903,7 +930,7 @@ private:
 				function_with_context_output.str().find(
 					foo_lir->local_list[0]->layout->toStringDefinition(ctx, true, 1)
 				)
-				!= std::string::npos
+			    != std::string::npos
 			);
 		});
 	}
@@ -917,14 +944,14 @@ private:
 		global.debugPrint(global_without_context);
 		ASSERT_TRUE(
 			global_without_context.str().find(global.layout->toStringIdentification())
-			!= std::string::npos
+		    != std::string::npos
 		);
 
 		std::stringstream global_data_without_context;
 		global_data.debugPrint(global_data_without_context);
 		ASSERT_TRUE(
 			global_data_without_context.str().find(global.layout->toStringIdentification())
-			!= std::string::npos
+		    != std::string::npos
 		);
 		ASSERT_TRUE(
 			global_data_without_context.str().find("Data Initialization:") != std::string::npos
@@ -937,7 +964,7 @@ private:
 		ASSERT_TRUE(unit_without_context.str().find("Functions:") != std::string::npos);
 		ASSERT_TRUE(
 			unit_without_context.str().find(global.layout->toStringIdentification())
-			!= std::string::npos
+		    != std::string::npos
 		);
 		withContextDo([&](query::Context& ctx) {
 			const auto definition = global.layout->toStringDefinition(ctx);

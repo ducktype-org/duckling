@@ -23,7 +23,7 @@
 
 #include <abi/type_system/type.hpp>
 #include <ctv/numeric_value.hpp>
-#include <frontend/pst_parser/lang_parser_element.hpp>
+#include <frontend/pst_parser/base_element/lang_parser_element.hpp>
 #include <helios/hout/hout.hpp>
 #include <helios/mangler/mangler.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
@@ -55,50 +55,6 @@ namespace compiler::lir {
 		return function->queryUnstablePerfectHash();
 	}
 
-	LIRAbi getLIRAbi(
-		query::Context& ctx, helios::SymID sym, const tsl::FunctionalTypeLayout& function_layout
-	) {
-		auto sym_abi = ctx.query<helios::QuerySymbolABI>(sym)->valueOrPanicMsg(
-			"Handling errors in MIR is not supported yet"
-		);
-		if (v_matches(sym_abi, helios::DefaultAbi) or v_matches(sym_abi, helios::DVMAbi))
-			return { LIRAbi::DefaultAbi{} };
-
-		CORE_ASSERT(v_matches(sym_abi, helios::CAbi), "There are more than 3 abis.");
-		const auto& c_abi_info = v_get(sym_abi, helios::CAbi);
-
-		auto abi_type_or_panic = [&](CRef<tsl::TypeLayout> type) -> abi::types::AbiTypeCRef {
-			auto& result = ctx.query<tsl::QueryCAbiTypeOf>(type->getSourceType())
-			                   ->valueOrPanicMsg("Query failure.");
-			if (not result.has_value())
-				CORE_PANIC(base::strConcat(
-					"Function type is not compatible with CABI: `",
-					result.error(),
-					"` in symbol `",
-					helios::name(sym),
-					"`."
-				));
-			return &result.value();
-		};
-
-		auto return_abi_or_empty
-			= [&](CRef<tsl::TypeLayout> type) -> base::Optional<abi::types::AbiTypeCRef> {
-			if (v_matches(type->getVariant(), tsl::EmptyTypeLayout)) return {};  // void return
-			return abi_type_or_panic(type);
-		};
-
-		abi::calling_conv::FunctionType abi_fun_type{
-			.return_type = return_abi_or_empty(function_layout.getReturnLayout(ctx)),
-			.param_types = function_layout.getParameterLayouts(ctx)
-			             | std::views::transform(abi_type_or_panic)
-			             | std::ranges::to<std::vector>(),
-			.num_fixed_params = c_abi_info.fixed_params,
-		};
-		return { LIRAbi::CAbi{
-			.function_info
-			= abi::calling_conv::computeCallingConv(abi::hostTargetABI(), abi_fun_type) } };
-	}
-
 	/**
 	 * @brief The layout of a function type together with the layouts of its signature.
 	 */
@@ -106,214 +62,284 @@ namespace compiler::lir {
 		CRef<tsl::TypeLayout>              layout;
 		std::vector<CRef<tsl::TypeLayout>> parameter_layouts;
 		CRef<tsl::TypeLayout>              return_type_layout;
+		/// The result type is `void`, so a call never returns.
+		bool never_returns;
 
 		[[nodiscard]] const tsl::FunctionalTypeLayout& functional() const {
 			return std::get<tsl::FunctionalTypeLayout>(layout->getVariant());
 		}
 	};
 
-	/**
-	 * @brief Computes the layout of the function type @p type and the layouts of its signature.
-	 */
-	FunctionLayouts getFunctionLayouts(query::Context& ctx, tsh::FunctionAbstractType type) {
-		CRef<tsl::TypeLayout> layout
-			= &ctx.query<tsl::QueryAbstractTypeLayout>(type)->valueOrPanicMsg(
-				"layout query failed at LIR stage"
+	namespace {
+		/**
+		 * @brief Computes the LIR ABI of the function @p sym with the layout @p function_layout.
+		 *
+		 * Panics when a parameter or the return type has no C-ABI type. This assumes that the
+		 * LIR queries will return a `QResult`, so that the C-ABI validation done in TSL is
+		 * reported as a query failure instead.
+		 */
+		LIRAbi getLIRAbi(
+			query::Context& ctx, helios::SymID sym, const tsl::FunctionalTypeLayout& function_layout
+		) {
+			auto sym_abi = ctx.query<helios::QuerySymbolABI>(sym)->valueOrPanicMsg(
+				"Handling errors in MIR is not supported yet"
 			);
-		const auto& functional = std::get<tsl::FunctionalTypeLayout>(layout->getVariant());
-		return { .layout             = layout,
-			     .parameter_layouts  = functional.getParameterLayouts(ctx),
-			     .return_type_layout = functional.getReturnLayout(ctx) };
-	}
+			if (v_matches(sym_abi, helios::DefaultAbi) or v_matches(sym_abi, helios::DVMAbi))
+				return { LIRAbi::DefaultAbi{} };
 
-	FunctionLiteral getFunctionLiteralfromHELIOSID(query::Context& ctx, helios::SymID helios_id) {
-		tsh::FunctionAbstractType type
-			= ctx.query<helios::QueryTypeOfSymbol>(helios_id)
-		          ->valueOrPanicMsg("Handling errors in MIR is not supported yet")
-		          .getType();
+			CORE_ASSERT(v_matches(sym_abi, helios::CAbi), "There are more than 3 abis.");
+			const auto& c_abi_info = v_get(sym_abi, helios::CAbi);
 
-		auto link_once
-			= helios::emissionPolicy(ctx, helios_id) == helios::EmissionPolicy::Replicated;
-		auto mangled_name = helios::mangler::getSimpleMangledName(ctx, helios_id);
-		base::Optional<BuiltinFunctionKind> builtin_kind_opt
-			= helios::isBuiltin(helios_id).flatMap(getBuiltinKindFromHOUT);
+			auto abi_type_or_panic = [&](CRef<tsl::TypeLayout> type) -> abi::types::AbiTypeCRef {
+				auto& result = ctx.query<tsl::QueryCAbiTypeOf>(type->getSourceType())
+				                   ->valueOrPanicMsg("Query failure.");
+				if (not result.has_value())
+					CORE_PANIC(
+						base::strConcat(
+							"Function type is not compatible with CABI: `",
+							result.error(),
+							"` in symbol `",
+							helios::name(sym),
+							"`."
+						)
+					);
+				return &result.value();
+			};
 
-		auto layouts    = getFunctionLayouts(ctx, type);
-		auto symbol_abi = getLIRAbi(ctx, helios_id, layouts.functional());
+			auto return_abi_or_empty
+			    = [&](CRef<tsl::TypeLayout> type) -> base::Optional<abi::types::AbiTypeCRef> {
+				if (v_matches(type->getVariant(), tsl::EmptyTypeLayout)) return {};  // void return
+				return abi_type_or_panic(type);
+			};
 
-		return FunctionLiteral{ .mangled_name = mangled_name,
-			                    .abi          = std::move(symbol_abi),
-			                    .link_once    = link_once,
-			                    .layout       = layouts.layout,
-			                    .parameter_layouts
-			                    = std::make_shared<std::vector<CRef<tsl::TypeLayout>>>(
-									std::move(layouts.parameter_layouts)
-								),
-			                    .return_type_layout = layouts.return_type_layout,
-			                    .builtin_kind_opt   = builtin_kind_opt };
-	}
-
-	/**
-	 * @brief Maps MIR operation to LIR operation for those
-	 * that have direct counterpart.
-	 *
-	 * @param mir_operation The MIR operation to convert.
-	 * @param signed_version Whether to use a signed version of the operation, if relevant.
-	 * @return Operation
-	 */
-	Operation mir2lirOperation(const mir::Operation mir_operation, const bool signed_version) {
-		switch (mir_operation) {
-		// Variable Assignment
-		case mir::Operation::Assign:
-			return Operation::Assign;
-		case mir::Operation::AddressOf:
-			return Operation::AddressOf;
-		case mir::Operation::ZeroInitialize:
-			return Operation::ZeroInitialize;
-
-		// Control Flow
-		case mir::Operation::ReturnValue:
-			return Operation::ReturnValue;
-		case mir::Operation::ReturnVoid:
-			return Operation::ReturnVoid;
-		case mir::Operation::Unreachable:
-			return Operation::Unreachable;
-		case mir::Operation::Jump:
-			return Operation::Jump;
-		case mir::Operation::Branch:
-			return Operation::Branch;
-
-		// Integer Arithmetic
-		case mir::Operation::IntegerAdd:
-			return Operation::IntegerAdd;
-		case mir::Operation::IntegerSub:
-			return Operation::IntegerSub;
-		case mir::Operation::IntegerMul:
-			return Operation::IntegerMul;
-		case mir::Operation::IntegerDiv:
-			return signed_version ? Operation::IntegerSDiv : Operation::IntegerUDiv;
-		case mir::Operation::IntegerMod:
-			return signed_version ? Operation::IntegerSMod : Operation::IntegerUMod;
-		case mir::Operation::IntegerNeg:
-			return Operation::IntegerNeg;
-
-		case mir::Operation::IntegerBitAnd:
-			return Operation::IntegerBitAnd;
-		case mir::Operation::IntegerBitOr:
-			return Operation::IntegerBitOr;
-		case mir::Operation::IntegerBitXor:
-			return Operation::IntegerBitXor;
-		case mir::Operation::IntegerBitNot:
-			return Operation::IntegerBitNot;
-		case mir::Operation::IntegerShl:
-			return Operation::IntegerShl;
-		case mir::Operation::IntegerShr:
-			return Operation::IntegerShr;
-		// Integer Comparison
-		case mir::Operation::IntegerLt:
-			return signed_version ? Operation::IntegerSLt : Operation::IntegerULt;
-		case mir::Operation::IntegerGt:
-			return signed_version ? Operation::IntegerSGt : Operation::IntegerUGt;
-		case mir::Operation::IntegerLteq:
-			return signed_version ? Operation::IntegerSLteq : Operation::IntegerULteq;
-		case mir::Operation::IntegerGteq:
-			return signed_version ? Operation::IntegerSGteq : Operation::IntegerUGteq;
-		case mir::Operation::IntegerEq:
-			return Operation::IntegerEq;
-		case mir::Operation::IntegerNeq:
-			return Operation::IntegerNeq;
-
-		/// Floating point arithmetic ///
-		case mir::Operation::FloatAdd:
-			return Operation::FloatAdd;
-		case mir::Operation::FloatSub:
-			return Operation::FloatSub;
-		case mir::Operation::FloatMul:
-			return Operation::FloatMul;
-		case mir::Operation::FloatDiv:
-			return Operation::FloatDiv;
-		case mir::Operation::FloatNeg:
-			return Operation::FloatNeg;
-
-		/// Floating point comparisons ///
-		case mir::Operation::FloatLt:
-			return Operation::FloatLt;
-		case mir::Operation::FloatGt:
-			return Operation::FloatGt;
-		case mir::Operation::FloatLteq:
-			return Operation::FloatLteq;
-		case mir::Operation::FloatGteq:
-			return Operation::FloatGteq;
-		case mir::Operation::FloatEq:
-			return Operation::FloatEq;
-		case mir::Operation::FloatNeq:
-			return Operation::FloatNeq;
-
-		/// Meta type operations ///
-		case mir::Operation::MetaTypeOperation:
-			return Operation::MetaTypeOperation;
-
-		/// Logic ///
-		case mir::Operation::BooleanAnd:
-			return Operation::BooleanAnd;
-		case mir::Operation::BooleanOr:
-			return Operation::BooleanOr;
-		case mir::Operation::BooleanNot:
-			return Operation::BooleanNot;
-
-		/// Variants ///
-		case mir::Operation::VariantConstruct:
-			return Operation::VariantConstruct;
-		case mir::Operation::VariantTryProject:
-			return Operation::VariantTryProject;
-		case mir::Operation::BranchIfNull:
-			return Operation::BranchIfNull;
-		// @TODO: add more cases
-		default:
-			CORE_PANIC(base::strConcat(
-				"Operation without direct counterpart", base::enumToStr(mir_operation)
-			));
+			abi::calling_conv::FunctionType abi_fun_type{
+				.return_type      = return_abi_or_empty(function_layout.getReturnLayout(ctx)),
+				.param_types      = function_layout.getParameterLayouts(ctx)
+				                  | std::views::transform(abi_type_or_panic)
+				                  | std::ranges::to<std::vector>(),
+				.num_fixed_params = c_abi_info.fixed_params,
+			};
+			return { LIRAbi::CAbi{
+				.function_info
+				= abi::calling_conv::computeCallingConv(abi::hostTargetABI(), abi_fun_type) } };
 		}
-	}
 
-	/**
-	 * @brief Maps a MIR meta kind to its LIR counterpart (1:1).
-	 */
-	MetaKind mir2lirMetaKind(mir::MetaKind kind) {
-		using enum mir::MetaKind;
-		switch (kind) {
-		case CreateBox:
-			return lir::MetaKind::CreateBox;
-		case CreateRef:
-			return lir::MetaKind::CreateRef;
-		case CreateConst:
-			return lir::MetaKind::CreateConst;
-		case CreatePtr:
-			return lir::MetaKind::CreatePtr;
-		case CreateManyPtr:
-			return lir::MetaKind::CreateManyPtr;
-		case CreateCPtr:
-			return lir::MetaKind::CreateCPtr;
-		case CreateSlice:
-			return lir::MetaKind::CreateSlice;
-		case CreateTuple:
-			return lir::MetaKind::CreateTuple;
-		case CreateVariant:
-			return lir::MetaKind::CreateVariant;
-		case CreateOptional:
-			return lir::MetaKind::CreateOptional;
-		case Eq:
-			return lir::MetaKind::Eq;
-		case Neq:
-			return lir::MetaKind::Neq;
-		case SizeOf:
-			return lir::MetaKind::SizeOf;
-		case AlignOf:
-			return lir::MetaKind::AlignOf;
-		case COUNT:
-			CORE_PANIC("Unknown meta type operation: ", base::enumToStr(kind));
+		/**
+		 * @brief Computes the layout of the function type @p type and the layouts of its signature.
+		 */
+		FunctionLayouts getFunctionLayouts(query::Context& ctx, tsh::FunctionAbstractType type) {
+			CRef<tsl::TypeLayout> layout
+			    = &ctx.query<tsl::QueryAbstractTypeLayout>(type)->valueOrPanicMsg(
+					"layout query failed at LIR stage"
+				);
+			const auto& functional = std::get<tsl::FunctionalTypeLayout>(layout->getVariant());
+			return { .layout             = layout,
+			         .parameter_layouts  = functional.getParameterLayouts(ctx),
+			         .return_type_layout = functional.getReturnLayout(ctx),
+			         .never_returns = type.getResultType().getType().getKind() == tsh::Kind::Void };
 		}
-		CORE_UNREACHABLE();
+
+		FunctionLiteral getFunctionLiteralfromHELIOSID(query::Context& ctx, helios::SymID helios_id) {
+			tsh::FunctionAbstractType type
+			    = ctx.query<helios::QueryTypeOfSymbol>(helios_id)
+			          ->valueOrPanicMsg("Handling errors in MIR is not supported yet")
+			          .getValueType()
+			          .getType();
+
+			auto link_once
+			    = helios::emissionPolicy(helios_id) == helios::EmissionPolicy::Replicated;
+			auto mangled_name = helios::mangler::getSimpleMangledName(ctx, helios_id);
+			base::Optional<BuiltinFunctionKind> builtin_kind_opt
+			    = helios::isBuiltin(helios_id).flatMap(getBuiltinKindFromHOUT);
+
+			auto layouts    = getFunctionLayouts(ctx, type);
+			auto symbol_abi = getLIRAbi(ctx, helios_id, layouts.functional());
+
+			return FunctionLiteral{ .mangled_name = mangled_name,
+			                        .abi          = std::move(symbol_abi),
+			                        .link_once    = link_once,
+			                        .layout       = layouts.layout,
+			                        .parameter_layouts
+				                    = std::make_shared<std::vector<CRef<tsl::TypeLayout>>>(
+										std::move(layouts.parameter_layouts)
+									),
+			                        .return_type_layout = layouts.return_type_layout,
+			                        .never_returns      = layouts.never_returns,
+			                        .builtin_kind_opt   = builtin_kind_opt };
+		}
+
+		/**
+		 * @brief Maps MIR operation to LIR operation for those
+		 * that have direct counterpart.
+		 *
+		 * @param mir_operation The MIR operation to convert.
+		 * @param signed_version Whether to use a signed version of the operation, if relevant.
+		 * @return Operation
+		 */
+		Operation mir2lirOperation(const mir::Operation mir_operation, const bool signed_version) {
+			switch (mir_operation) {
+			// Variable Assignment
+			case mir::Operation::Assign:
+				return Operation::Assign;
+			case mir::Operation::AddressOf:
+				return Operation::AddressOf;
+			case mir::Operation::ZeroInitialize:
+				return Operation::ZeroInitialize;
+
+			// Control Flow
+			case mir::Operation::ReturnValue:
+				return Operation::ReturnValue;
+			case mir::Operation::ReturnVoid:
+				return Operation::ReturnVoid;
+			case mir::Operation::Unreachable:
+				return Operation::Unreachable;
+			case mir::Operation::Jump:
+				return Operation::Jump;
+			case mir::Operation::Branch:
+				return Operation::Branch;
+
+			// Integer Arithmetic
+			case mir::Operation::IntegerAdd:
+				return Operation::IntegerAdd;
+			case mir::Operation::IntegerSub:
+				return Operation::IntegerSub;
+			case mir::Operation::IntegerMul:
+				return Operation::IntegerMul;
+			case mir::Operation::IntegerDiv:
+				return signed_version ? Operation::IntegerSDiv : Operation::IntegerUDiv;
+			case mir::Operation::IntegerMod:
+				return signed_version ? Operation::IntegerSMod : Operation::IntegerUMod;
+			case mir::Operation::IntegerNeg:
+				return Operation::IntegerNeg;
+
+			case mir::Operation::IntegerBitAnd:
+				return Operation::IntegerBitAnd;
+			case mir::Operation::IntegerBitOr:
+				return Operation::IntegerBitOr;
+			case mir::Operation::IntegerBitXor:
+				return Operation::IntegerBitXor;
+			case mir::Operation::IntegerBitNot:
+				return Operation::IntegerBitNot;
+			case mir::Operation::IntegerShl:
+				return Operation::IntegerShl;
+			case mir::Operation::IntegerShr:
+				return Operation::IntegerShr;
+			// Integer Comparison
+			case mir::Operation::IntegerLt:
+				return signed_version ? Operation::IntegerSLt : Operation::IntegerULt;
+			case mir::Operation::IntegerGt:
+				return signed_version ? Operation::IntegerSGt : Operation::IntegerUGt;
+			case mir::Operation::IntegerLteq:
+				return signed_version ? Operation::IntegerSLteq : Operation::IntegerULteq;
+			case mir::Operation::IntegerGteq:
+				return signed_version ? Operation::IntegerSGteq : Operation::IntegerUGteq;
+			case mir::Operation::IntegerEq:
+				return Operation::IntegerEq;
+			case mir::Operation::IntegerNeq:
+				return Operation::IntegerNeq;
+
+			/// Floating point arithmetic ///
+			case mir::Operation::FloatAdd:
+				return Operation::FloatAdd;
+			case mir::Operation::FloatSub:
+				return Operation::FloatSub;
+			case mir::Operation::FloatMul:
+				return Operation::FloatMul;
+			case mir::Operation::FloatDiv:
+				return Operation::FloatDiv;
+			case mir::Operation::FloatNeg:
+				return Operation::FloatNeg;
+
+			/// Floating point comparisons ///
+			case mir::Operation::FloatLt:
+				return Operation::FloatLt;
+			case mir::Operation::FloatGt:
+				return Operation::FloatGt;
+			case mir::Operation::FloatLteq:
+				return Operation::FloatLteq;
+			case mir::Operation::FloatGteq:
+				return Operation::FloatGteq;
+			case mir::Operation::FloatEq:
+				return Operation::FloatEq;
+			case mir::Operation::FloatNeq:
+				return Operation::FloatNeq;
+
+			/// Meta type operations ///
+			case mir::Operation::MetaTypeOperation:
+				return Operation::MetaTypeOperation;
+
+			/// Logic ///
+			case mir::Operation::BooleanAnd:
+				return Operation::BooleanAnd;
+			case mir::Operation::BooleanOr:
+				return Operation::BooleanOr;
+			case mir::Operation::BooleanNot:
+				return Operation::BooleanNot;
+
+			/// Variants ///
+			case mir::Operation::VariantConstruct:
+				return Operation::VariantConstruct;
+			case mir::Operation::VariantTryProject:
+				return Operation::VariantTryProject;
+			case mir::Operation::BranchIfNull:
+				return Operation::BranchIfNull;
+			// @future: add more cases
+			default:
+				CORE_PANIC(
+					base::strConcat(
+						"Operation without direct counterpart", base::enumToStr(mir_operation)
+					)
+				);
+			}
+		}
+
+		/**
+		 * @brief Maps a MIR meta kind to its LIR counterpart (1:1).
+		 */
+		MetaKind mir2lirMetaKind(mir::MetaKind kind) {
+			using enum mir::MetaKind;
+			switch (kind) {
+			case CreateBox:
+				return lir::MetaKind::CreateBox;
+			case CreateRef:
+				return lir::MetaKind::CreateRef;
+			case CreateRefMut:
+				return lir::MetaKind::CreateRefMut;
+			case CreatePtr:
+				return lir::MetaKind::CreatePtr;
+			case CreatePtrMut:
+				return lir::MetaKind::CreatePtrMut;
+			case CreateManyPtr:
+				return lir::MetaKind::CreateManyPtr;
+			case CreateManyPtrMut:
+				return lir::MetaKind::CreateManyPtrMut;
+			case CreateCPtr:
+				return lir::MetaKind::CreateCPtr;
+			case CreateCPtrMut:
+				return lir::MetaKind::CreateCPtrMut;
+			case CreateSlice:
+				return lir::MetaKind::CreateSlice;
+			case CreateSliceMut:
+				return lir::MetaKind::CreateSliceMut;
+			case CreateTuple:
+				return lir::MetaKind::CreateTuple;
+			case CreateVariant:
+				return lir::MetaKind::CreateVariant;
+			case CreateOptional:
+				return lir::MetaKind::CreateOptional;
+			case Eq:
+				return lir::MetaKind::Eq;
+			case Neq:
+				return lir::MetaKind::Neq;
+			case SizeOf:
+				return lir::MetaKind::SizeOf;
+			case AlignOf:
+				return lir::MetaKind::AlignOf;
+			case COUNT:
+				CORE_PANIC("Unknown meta type operation: ", base::enumToStr(kind));
+			}
+			CORE_UNREACHABLE();
+		}
 	}
 
 	struct IMPLEMENT_QUERY(LowerToLIRFunction, Function) {
@@ -448,7 +474,7 @@ namespace compiler::lir {
 							CORE_PANIC("Cannot get location of MIR unit.");
 
 						auto layout = CRef<tsl::TypeLayout>(
-							&ctx.query<tsl::QuerySymbolTypeLayout>(
+							&ctx.query<tsl::QueryValueTypeLayout>(
 									value.value.getTypeOfStoredValue(ctx)
 							)
 								 ->valueOrPanicMsg("layout query failed at LIR stage")
@@ -541,7 +567,8 @@ namespace compiler::lir {
 			 * @param locs The MIR location.
 			 * @return The LIR locations, possibly with some discarded.
 			 */
-			[[nodiscard]] std::vector<LIRValue> getLocations(const std::vector<mir::MIRValue>& locs
+			[[nodiscard]] std::vector<LIRValue> getLocations(
+				const std::vector<mir::MIRValue>& locs
 			) const {
 				std::vector<LIRValue> result;
 				result.reserve(locs.size());
@@ -603,11 +630,13 @@ namespace compiler::lir {
 					return true;
 				}
 				default:
-					CORE_PANIC(base::strConcat(
-						"Builtin `",
-						helios::builtinKindToStr(builtin.value()),
-						"` is not implemented in LIR"
-					));
+					CORE_PANIC(
+						base::strConcat(
+							"Builtin `",
+							helios::builtinKindToStr(builtin.value()),
+							"` is not implemented in LIR"
+						)
+					);
 				}
 			}
 
@@ -625,8 +654,7 @@ namespace compiler::lir {
 
 					[[maybe_unused]]
 					//< temporary for linter
-					auto lir_local
-						= getLocal(local);
+					auto lir_local = getLocal(local);
 
 					switch (flag) {
 						using enum mir::OperationFlag::Flag;
@@ -680,7 +708,7 @@ namespace compiler::lir {
 			void emitDestructorCall(MutBlockRef block, const mir::Instruction& mir_instruction) {
 				CORE_ASSERT(
 					mir_instruction.operation == mir::Operation::Destruct
-						or mir_instruction.operation == mir::Operation::DestructIf,
+				        or mir_instruction.operation == mir::Operation::DestructIf,
 					"Expected a `Destruct` or a `DestructIf`"
 				);
 
@@ -708,8 +736,9 @@ namespace compiler::lir {
 						std::vector<LIRValue>{ LIRValue{ destructed } },
 						mir_instruction.metadata
 					);
-					address_instr.scope_flags.push_back(ScopeFlag{
-						.flag = ScopeFlag::Flag::ScopeStart, .local = addr_local });
+					address_instr.scope_flags.push_back(
+						ScopeFlag{ .flag = ScopeFlag::Flag::ScopeStart, .local = addr_local }
+					);
 
 					auto& call_instr = block->instructions.emplace_back(
 						Operation::Call,
@@ -717,8 +746,9 @@ namespace compiler::lir {
 						std::vector<LIRValue>{ destructor, LIRValue{ addr_place } },
 						mir_instruction.metadata
 					);
-					call_instr.scope_flags.push_back(ScopeFlag{ .flag  = ScopeFlag::Flag::ScopeEnd,
-					                                            .local = addr_local });
+					call_instr.scope_flags.push_back(
+						ScopeFlag{ .flag = ScopeFlag::Flag::ScopeEnd, .local = addr_local }
+					);
 				} else if (type.getRefKind() == tsh::ReferenceKind::Box) {
 					// Box — call the destructor on it directly. A box destructor is the `boxFree`
 					// primitive, which takes a `ptr T`, and box T == ptr T in lower representation.
@@ -758,7 +788,7 @@ namespace compiler::lir {
 				// Creates a `Nop` instruction at the end of @p instructions and moves @p held scope
 				// flags there.
 				auto hold_flags
-					= [&](std::vector<Instruction>& instructions, std::vector<ScopeFlag>&& held) {
+				    = [&](std::vector<Instruction>& instructions, std::vector<ScopeFlag>&& held) {
 						  if (held.empty()) return;
 
 						  instructions
@@ -768,8 +798,7 @@ namespace compiler::lir {
 								  std::vector<LIRValue>{},
 								  mir_instruction.metadata
 							  )
-							  .scope_flags
-							  = std::move(held);
+							  .scope_flags = std::move(held);
 					  };
 
 				auto flags_of_kind = [&](ScopeFlag::Flag kind) -> std::vector<ScopeFlag> {
@@ -792,7 +821,7 @@ namespace compiler::lir {
 					"A `DestructIf` needs the lifetime flag of the destructed local"
 				);
 				const auto lifetime_flag
-					= getPlace(mir_instruction.arguments.at(2).get<mir::MIRPlace>());
+				    = getPlace(mir_instruction.arguments.at(2).get<mir::MIRPlace>());
 
 				auto destruct_block     = insertNewBlock();
 				auto continuation_block = insertNewBlock();
@@ -978,7 +1007,7 @@ namespace compiler::lir {
 					}
 
 					auto layouts
-						= getFunctionLayouts(ctx, callee.get<mir::MIRPlace>().type.getType());
+					    = getFunctionLayouts(ctx, callee.get<mir::MIRPlace>().type.getType());
 					curr_block->instructions.emplace_back(
 						Operation::IndirectCall,
 						output,
@@ -986,7 +1015,7 @@ namespace compiler::lir {
 						mir_instruction.metadata,
 						IndirectCallParameters{
 							.parameter_layouts
-							= std::make_shared<std::vector<CRef<tsl::TypeLayout>>>(
+					        = std::make_shared<std::vector<CRef<tsl::TypeLayout>>>(
 								std::move(layouts.parameter_layouts)
 							),
 							.return_type_layout = layouts.return_type_layout,
@@ -996,7 +1025,7 @@ namespace compiler::lir {
 				}
 				case mir::Operation::Cast: {
 					auto cast_parameters
-						= std::get_if<mir::CastParameters>(&mir_instruction.extra_params);
+					    = std::get_if<mir::CastParameters>(&mir_instruction.extra_params);
 					if (not cast_parameters) CORE_PANIC("Cast instruction without CastParameters");
 
 					auto args   = getLocations(mir_instruction.arguments);
@@ -1010,10 +1039,10 @@ namespace compiler::lir {
 							.source_type = cast_parameters->source_type,
 							.target_type = cast_parameters->target_type,
 							.source_layout
-							= &ctx.query<tsl::QuerySymbolTypeLayout>(cast_parameters->source_type)
+					        = &ctx.query<tsl::QueryValueTypeLayout>(cast_parameters->source_type)
 					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 							.target_layout
-							= &ctx.query<tsl::QuerySymbolTypeLayout>(cast_parameters->target_type)
+					        = &ctx.query<tsl::QueryValueTypeLayout>(cast_parameters->target_type)
 					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 						}
 					);
@@ -1022,18 +1051,18 @@ namespace compiler::lir {
 				case mir::Operation::VariantConstruct:
 				case mir::Operation::VariantTryProject: {
 					auto variant_parameters
-						= std::get_if<mir::VariantParameters>(&mir_instruction.extra_params);
+					    = std::get_if<mir::VariantParameters>(&mir_instruction.extra_params);
 					if (not variant_parameters)
 						CORE_PANIC("Variant instruction without VariantParameters");
 
 					// `VariantConstruct` writes into the variant, while `VariantTryProject`
 					// reads through a reference to it.
 					const auto variant_type
-						= mir_instruction.operation == mir::Operation::VariantConstruct
+					    = mir_instruction.operation == mir::Operation::VariantConstruct
 					        ? mir_instruction.output.value().type
 					        : mir_instruction.arguments.at(0)
 					              .get<mir::MIRPlace>()
-					              .type.getPointeeSymbolType();
+					              .type.getPointeeValueType();
 
 					auto args   = getLocations(mir_instruction.arguments);
 					auto output = getOutput(mir_instruction.output);
@@ -1046,23 +1075,25 @@ namespace compiler::lir {
 							.alternative_index = variant_parameters->alternative_index,
 							.alternative_type  = variant_parameters->alternative_type,
 							.alternative_layout
-							= &ctx.query<tsl::QuerySymbolTypeLayout>(
+					        = &ctx.query<tsl::QueryValueTypeLayout>(
 									  variant_parameters->alternative_type
 							)
 					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 							.variant_layout
-							= &ctx.query<tsl::QuerySymbolTypeLayout>(variant_type)
+					        = &ctx.query<tsl::QueryValueTypeLayout>(variant_type)
 					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 						}
 					);
 					break;
 				}
 				default:
-					throw base::NotYetImplemented(base::strConcat(
-						"instruction ",
-						base::enumToStr(mir_instruction.operation),
-						" in LowerToLIRFunction"
-					));
+					throw base::NotYetImplemented(
+						base::strConcat(
+							"instruction ",
+							base::enumToStr(mir_instruction.operation),
+							" in LowerToLIRFunction"
+						)
+					);
 				}
 				usize after_instruction_count = curr_block->instructions.size();
 				auto  flags                   = lowerFlags(mir_instruction);
@@ -1113,7 +1144,7 @@ namespace compiler::lir {
 					// The returned value may have been discarded due to being information-less.
 					if (auto args = getLocations(mir_terminator.arguments); args.size() == 0)
 						curr_block->terminator
-							= Instruction{ Operation::ReturnVoid, {}, {}, mir_terminator.metadata };
+						    = Instruction{ Operation::ReturnVoid, {}, {}, mir_terminator.metadata };
 					else
 						curr_block->terminator = Instruction{
 							Operation::ReturnValue, {}, std::move(args), mir_terminator.metadata
@@ -1127,10 +1158,10 @@ namespace compiler::lir {
 				case mir::Operation::BranchIfNull: {
 					auto args = getLocations(mir_terminator.arguments);
 					curr_block->terminator
-						= Instruction{ mir2lirOperation(mir_terminator.operation, false),
-						               {},
-						               std::move(args),
-						               mir_terminator.metadata };
+					    = Instruction{ mir2lirOperation(mir_terminator.operation, false),
+					                   {},
+					                   std::move(args),
+					                   mir_terminator.metadata };
 					break;
 				}
 				case mir::Operation::FunctionEnd: {
@@ -1174,12 +1205,12 @@ namespace compiler::lir {
 				auto [link_once, ignore_on_dvm, ignore_on_llvm] = [&]() {
 					variant_match(key.function->helios_id) {
 						variant_case(mir::FunctionSymID, sym) {
-							bool link_once_val = helios::emissionPolicy(ctx, sym.id)
+							bool link_once_val = helios::emissionPolicy(sym.id)
 							                  == helios::EmissionPolicy::Replicated;
 							bool ignore_on_dvm_val
-								= helios::hasAttribute<helios::attributes::NativeOnlyImpl>(sym.id);
+							    = helios::hasAttribute<helios::attributes::NativeOnlyImpl>(sym.id);
 							bool ignore_on_llvm_val
-								= helios::hasAttribute<helios::attributes::DVMOnlyImpl>(sym.id);
+							    = helios::hasAttribute<helios::attributes::DVMOnlyImpl>(sym.id);
 							return std::make_tuple(
 								link_once_val, ignore_on_dvm_val, ignore_on_llvm_val
 							);
@@ -1225,17 +1256,18 @@ namespace compiler::lir {
 				}
 
 				return Function{ .mangled_name       = mangled_name,
-					             .abi                = abi,
-					             .link_once          = link_once,
-					             .ignore_on_dvm      = ignore_on_dvm,
-					             .ignore_on_llvm     = ignore_on_llvm,
-					             .layout             = layouts.layout,
-					             .parameter_layouts  = std::move(layouts.parameter_layouts),
-					             .return_type_layout = layouts.return_type_layout,
-					             .blocks             = std::move(blocks),
-					             .local_list         = std::move(locals),
-					             .block_order        = std::move(block_order),
-					             .metadata           = metadata };
+				                 .abi                = abi,
+				                 .link_once          = link_once,
+				                 .ignore_on_dvm      = ignore_on_dvm,
+				                 .ignore_on_llvm     = ignore_on_llvm,
+				                 .layout             = layouts.layout,
+				                 .parameter_layouts  = std::move(layouts.parameter_layouts),
+				                 .return_type_layout = layouts.return_type_layout,
+				                 .never_returns      = layouts.never_returns,
+				                 .blocks             = std::move(blocks),
+				                 .local_list         = std::move(locals),
+				                 .block_order        = std::move(block_order),
+				                 .metadata           = metadata };
 			}
 		};
 
@@ -1280,12 +1312,8 @@ namespace compiler::lir {
 		const base::StrID&                 mangled_name
 	) {
 		auto function_type = ctx.query<tsh::QueryFunctionType>({
-			.parameter_types={},
-			.result_type=tsh::SymbolType{
-				tsh::getUnitType(),
-				tsh::ReferenceKind::Direct,
-				tsh::Mutability::Immutable,
-			},
+			.parameter_types = {},
+			.result_type     = tsh::ValueType<>::direct(tsh::getUnitType()),
 		});
 
 		auto layouts = getFunctionLayouts(ctx, function_type);
@@ -1294,8 +1322,12 @@ namespace compiler::lir {
 		entry_block.terminator = Instruction{ Operation::ReturnVoid, {}, {}, {} };
 
 		for (const auto& function: functions) {
-			entry_block.instructions.push_back(Instruction{
-				Operation::Call, {}, { LIRValue{ FunctionLiteral::fromFunction(*function) } }, {} });
+			entry_block.instructions.push_back(
+				Instruction{ Operation::Call,
+				             {},
+				             { LIRValue{ FunctionLiteral::fromFunction(*function) } },
+				             {} }
+			);
 		}
 
 		base::StableVector<Block> blocks;
@@ -1304,17 +1336,18 @@ namespace compiler::lir {
 		BlockRef entry_block_ref = blocks.last();
 
 		return Function{ .mangled_name       = mangled_name,
-			             .abi                = { LIRAbi::DefaultAbi{} },
-			             .link_once          = false,
-			             .ignore_on_dvm      = false,
-			             .ignore_on_llvm     = false,
-			             .layout             = layouts.layout,
-			             .parameter_layouts  = std::move(layouts.parameter_layouts),
-			             .return_type_layout = layouts.return_type_layout,
-			             .blocks             = std::move(blocks),
-			             .local_list         = {},
-			             .block_order        = { entry_block_ref },
-			             .metadata           = { .position = {}, .source_code_name = {} } };
+		                 .abi                = { LIRAbi::DefaultAbi{} },
+		                 .link_once          = false,
+		                 .ignore_on_dvm      = false,
+		                 .ignore_on_llvm     = false,
+		                 .layout             = layouts.layout,
+		                 .parameter_layouts  = std::move(layouts.parameter_layouts),
+		                 .return_type_layout = layouts.return_type_layout,
+		                 .never_returns      = layouts.never_returns,
+		                 .blocks             = std::move(blocks),
+		                 .local_list         = {},
+		                 .block_order        = { entry_block_ref },
+		                 .metadata           = { .position = {}, .source_code_name = {} } };
 	}
 
 }

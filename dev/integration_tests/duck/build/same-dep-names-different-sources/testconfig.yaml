@@ -1,0 +1,35 @@
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init root
+  mkdir -p dep1
+  mkdir -p dep2
+  @{duck-exe} -C dep1 init dep
+  @{duck-exe} -C dep2 init dep
+  @{duck-exe} -C root add dep --local ../dep1/dep --alias dep1
+  @{duck-exe} -C root add dep --local ../dep2/dep --alias dep2
+  echo "fun value() -> i64 = 10;" > dep1/dep/src/src.dk
+  echo "fun value() -> i64 = 20;" > dep2/dep/src/src.dk
+  echo "import dep1;
+  import dep2;
+
+  fun main() -> i64 = dep1.value() + dep2.value();" > root/src/src.dk
+
+Tests:
+  package-names:
+    Description: Checks that dependencies with same names but different sources and effective names are ok
+    Cases:
+      basic:
+        test-cmd: duck -C root sync
+        Err:
+          String: |+
+            info: loaded source codes of 3 packages, 0 were downloaded, 3 were already present
+            info: successfully synchronized venv \`root\`
+  same-named-deps-build:
+    Description: Both same-named dependencies are compiled, linked and called (their symbols do not clash)
+    Cases:
+      native:
+        test-cmd: duck -C root run
+        ExitCode: 30
+      dvm:
+        test-cmd: duck -C root run --profile=dvm
+        ExitCode: 30

@@ -1,7 +1,7 @@
 name: tests
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 on:
@@ -19,6 +19,7 @@ env:
   WORKSPACE: ${{ github.workspace }}/dev
   BUILD_DIR: ${{ github.workspace }}/dev/build
   CCACHE_DIR: ${{ github.workspace }}/dev/.ccache
+  DUCK_DIR: ${{ github.workspace }}/dev/src/duck
   BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
   IF_MAIN_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main'}}
   BUILD_SYSTEM: Ninja
@@ -27,7 +28,7 @@ env:
 
 jobs:
   # Determines the build matrix based on the event type.
-  # On regular PRs only Dev/gcc runs; on push, workflow_dispatch or approved reviews the full matrix runs.
+  # On regular PRs only DevOpt/clang-coverage runs; on push, workflow_dispatch or approved reviews the full matrix runs.
   setup:
     if: >-
       (github.event_name == 'push' && github.event.pull_request.draft == false) ||
@@ -44,7 +45,7 @@ jobs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Determine build matrix
         id: set-matrix
@@ -98,11 +99,11 @@ jobs:
     timeout-minutes: 60 # (Per matrix run)
     runs-on:
       group: SelfHostedRunners
-      labels: ${{ matrix.compiler.platform == 'macos' && 'macOS' || (matrix.build-type == 'Dev' && 'debug' || 'release') }}
+      labels: ${{ matrix.compiler.platform == 'macos' && 'macOS' || 'big' }}
 
     env:
-      BUILD_DEPLOYABLES: ${{ matrix.build-type == 'DevOpt' }}
-      COVERAGE_ENABLED: ${{ matrix.build-type == 'Dev' && matrix.compiler.name == 'gcc' }}
+      BUILD_DEPLOYABLES: ${{ matrix.build-type == 'DevOpt' && !matrix.coverage }}
+      COVERAGE_ENABLED: ${{ matrix.coverage && 'true' || 'false' }}
       PLATFORM: ${{ matrix.compiler.platform }}
 
     steps:
@@ -118,7 +119,7 @@ jobs:
             cpus=$((quota / period + 1))
           else
             # This branch will be taken on macOS
-            cpus=8
+            cpus=5
           fi
           echo "jobs=$cpus" >> $GITHUB_OUTPUT
 
@@ -131,7 +132,7 @@ jobs:
           echo "Workspace cleaned."
 
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Setup build environment
         uses: ./.github/actions/setup-build-env/
@@ -156,7 +157,6 @@ jobs:
         run: |
           ${{ matrix.compiler.cxx }} --version
           ${{ matrix.compiler.cc }} --version
-          ${{ matrix.compiler.name == 'gcc' && format('{0} --version', matrix.compiler.gcov) || 'echo "No gcov for clang"' }}
 
       # Generate a timestamp and save it to a variable.
       # Timestamp is appended to the key in caching, so each cache has a unique key.
@@ -177,7 +177,7 @@ jobs:
         id: restore-build-cache
         # macOS keeps its ccache on the machine - see "Point caches at local storage".
         if: ${{ env.PLATFORM != 'macos' }}
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           # main builds from an empty cache on purpose: the entry it saves is what every branch
           # falls back to, so it holds one fresh build rather than every object ever compiled
@@ -191,15 +191,15 @@ jobs:
           # Most recent entry is used when multiple match to the same key.
           # See readme for details.
           restore-keys: |
-            ${{ runner.os }}-${{ matrix.compiler.cache-prefix }}-${{ matrix.build-type }}-${{ env.BRANCH_NAME }}
-            ${{ runner.os }}-${{ matrix.compiler.cache-prefix }}-${{ matrix.build-type }}-main
-            ${{ runner.os }}-${{ matrix.compiler.cache-prefix }}-${{ matrix.build-type }}
+            ${{ runner.os }}-${{ matrix.compiler.cache-prefix }}-${{ matrix.build-type }}-${{ env.BRANCH_NAME }}-
+            ${{ runner.os }}-${{ matrix.compiler.cache-prefix }}-${{ matrix.build-type }}-main-
+            ${{ runner.os }}-${{ matrix.compiler.cache-prefix }}-${{ matrix.build-type }}-
 
       # macOS keeps its sccache on the machine as well - see "Point caches at local storage".
       - name: Restore sccache cache
         id: restore-sccache-cache
         if: ${{ env.PLATFORM != 'macos' }}
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           lookup-only: ${{ env.BRANCH_NAME == 'main' }}
           path: |
@@ -216,20 +216,21 @@ jobs:
           ./toolbox.py init
 
 
-      # Enables coverage only in case of Debug build.
       - name: Additional setup-build flags
         id: setup-build-flags
         # Env here is used for readability only
         env:
-          flags: ${{ env.COVERAGE_ENABLED == 'true' && format('--coverage --gcov-version {0}', matrix.compiler.gcov) || '--no-coverage' }}
+          flags: ${{ env.COVERAGE_ENABLED == 'true' && '--coverage --coverage-opt-level 1' || '--no-coverage' }}
         run: echo flags=${{ env.flags }} >> $GITHUB_OUTPUT
 
         # JIT should be enabled if build type is DevOpt and compiler is clang, otherwise it should be disabled.
+        # Coverage builds skip it: the instrumentation flags would leak into the JIT's bitcode.
       - name: Check should enable JIT
         id: check-jit
         run: |
             echo jit-flag=$( [ "${{ matrix.build-type }}" = "DevOpt" ] && \
                                 [ "${{ matrix.compiler.name }}" = "clang" ] && \
+                                [ "${{ env.COVERAGE_ENABLED }}" != "true" ] && \
                                 echo "--jit llvm-only" || echo "--jit no" ) >> $GITHUB_OUTPUT
 
       # Configure CMake. Using toolbox instead of direct command, because it
@@ -262,7 +263,7 @@ jobs:
       #
       # duckc and VM are built here too, although no test links them: we build them just so their
       # objects land in the ccache entry saved below.
-      - name: Build tests
+      - name: Build duckc, DVM, and tests
         working-directory: ${{ env.WORKSPACE }}
         run: |
           cmake                                 \
@@ -273,6 +274,11 @@ jobs:
           duckc                                 \
           VM                                    \
           ${{ env.COVERAGE_ENABLED == 'true' && 'build_all_coverage_targets' || '' }}
+
+      - name: Build duck
+        working-directory: ${{ env.DUCK_DIR }}
+        timeout-minutes: 5
+        run: cargo --locked build
 
       # Check against regressions in target applications.
       # This step is run now so that the results are cached.
@@ -297,6 +303,9 @@ jobs:
           echo "build/bin:"
           du -hs ${{ env.BUILD_DIR }}/bin
 
+          echo "duck/target:"
+          du -hs ${{ env.DUCK_DIR }}/target/
+
           echo "ccache:"
           du -hs ${{ env.CCACHE_DIR }}
 
@@ -305,7 +314,8 @@ jobs:
 
       - name: Show ccache statistics
         run: |
-          ccache_bin=$(command -v ccache || echo '${{ env.WORKSPACE }}/scripts/downloads/ccache')
+          ccache_bin='${{ env.WORKSPACE }}/scripts/downloads/ccache'
+          [ -x "$ccache_bin" ] || ccache_bin=$(command -v ccache)
           "$ccache_bin" --show-stats --verbose | head -30
 
       # Uploaded in the BACKGROUND (GitHub shipped this 2026-06-25): the tests below start
@@ -314,11 +324,23 @@ jobs:
         id: save-build-cache
         if: ${{ env.PLATFORM != 'macos' }}
         background: true
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: |
             ${{ env.CCACHE_DIR }}
           key: ${{ steps.restore-build-cache.outputs.cache-primary-key }}
+
+      # Backgrounded for the same reason as the build cache above; the coverage and TODO steps
+      # that follow do not touch $SCCACHE_DIR.
+      - name: Save sccache cache
+        id: save-sccache-cache
+        if: ${{ env.PLATFORM != 'macos' }}
+        background: true
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ env.SCCACHE_DIR }}
+          key: ${{ steps.restore-sccache-cache.outputs.cache-primary-key }}
 
       - name: Test
         working-directory: ${{ env.WORKSPACE }}
@@ -330,20 +352,19 @@ jobs:
         working-directory: ${{ env.WORKSPACE }}
         run: |
           cmake --build ${{ env.BUILD_DIR }} -- coverage
-          echo coverage-percent=$(python3 ${{ env.WORKSPACE }}/scripts/cmake/coverage_info_parser.py ${{ env.BUILD_DIR }}/coverage/index.html) > $GITHUB_OUTPUT
+          percent=$(python3 ${{ env.WORKSPACE }}/scripts/cmake/coverage_info_parser.py ${{ env.BUILD_DIR }}/coverage/index.html)
+          echo "Unit test line coverage: ${percent}%" >> $GITHUB_STEP_SUMMARY
+          echo "Measured with: $(${{ matrix.compiler.cxx }} --version | head -n 1)" >> $GITHUB_STEP_SUMMARY
+          echo coverage-percent=$percent > $GITHUB_OUTPUT
 
       - name: Delete coverage data files
         if: ${{ env.COVERAGE_ENABLED == 'true' }}
         working-directory: ${{ env.WORKSPACE }}
-        run: |
-          # Remove only .gcda files, so that .gcno files are still present for integration tests
-          find ${{ env.BUILD_DIR }} -name '*.gcda' -type f -delete
+        run: cmake --build ${{ env.BUILD_DIR }} -- coverage_reset
 
       - name: Integration Tests
         id: integration-tests
         working-directory: ${{ env.WORKSPACE }}
-        # Coverage-instrumented binaries are much slower, and concurrent duckc
-        # processes serialize on .gcda profile writes.
         run: |
           # One log directory per account.
           log_dir="/tmp/dit-log-$(id -un)"
@@ -351,22 +372,7 @@ jobs:
           ITEST_LOG="$log_dir/dit.log"
           rm -f "$ITEST_LOG"
           echo "ITEST_LOG=$ITEST_LOG" >> "$GITHUB_ENV"
-          ./toolbox.py itest -b ${{ env.BUILD_DIR }} -j ${{ steps.set-jobs.outputs.jobs }} --log-file "$ITEST_LOG" --deterministic-output ${{ env.COVERAGE_ENABLED == 'true' && '--timeout-scale 5' || '' }} ${{ env.platform == 'macos' && '--timeout-scale 5' || '' }}
-
-      # NOTE: This has to be done **after** integration tests: ONLY when testing duck, we actually build duck in CI,
-      # so we have to save sccache after that, otherwise we'd have nothing to save.
-      # Backgrounded for the same reason as the build cache above; the coverage and TODO steps
-      # that follow do not touch $SCCACHE_DIR.
-      - name: Save sccache cache
-        id: save-sccache-cache
-        if: ${{ env.PLATFORM != 'macos' }}
-        background: true
-        uses: actions/cache/save@v5
-        with:
-          path: |
-            ${{ env.SCCACHE_DIR }}
-          key: ${{ steps.restore-sccache-cache.outputs.cache-primary-key }}
-
+          ./toolbox.py itest -b ${{ env.BUILD_DIR }} -j ${{ steps.set-jobs.outputs.jobs }} --log-file "$ITEST_LOG"
 
       # failure() makes this step run even when a previous step has failed (which would otherwise
       # cause all subsequent steps to be skipped). The additional conditions ensure this step only
@@ -381,7 +387,9 @@ jobs:
         working-directory: ${{ env.WORKSPACE }}
         run: |
           cmake --build ${{ env.BUILD_DIR }} -- coverage
-          echo coverage-percent=$(python3 ${{ env.WORKSPACE }}/scripts/cmake/coverage_info_parser.py ${{ env.BUILD_DIR }}/coverage/index.html) > $GITHUB_OUTPUT
+          percent=$(python3 ${{ env.WORKSPACE }}/scripts/cmake/coverage_info_parser.py ${{ env.BUILD_DIR }}/coverage/index.html)
+          echo "Integration test line coverage: ${percent}%" >> $GITHUB_STEP_SUMMARY
+          echo coverage-percent=$percent > $GITHUB_OUTPUT
 
       - name: Test TODO Count
         id: todo-counter
@@ -404,11 +412,11 @@ jobs:
     # `build` never ran.
     if: ${{ !cancelled() && needs.build.result != 'skipped' }}
 
-    runs-on: ubuntu-24.04 # github runner
+    runs-on: ubuntu-26.04 # github runner
     timeout-minutes: 5
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Delete superseded cache entries for this branch
         env:
@@ -421,13 +429,13 @@ jobs:
   code-statistics:
     needs: [build]
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     timeout-minutes: 2
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Fetch origin/main
         run: git fetch origin main

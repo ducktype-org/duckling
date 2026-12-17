@@ -33,11 +33,12 @@ protected:
 
 	void fail(std::string_view err, bool critical = true) override {
 		concurrent::runOrTimeout(
-			concurrent::worker::WorkerManager::get().testPrivateAccessReloadState,
-			[&] {
+			concurrent::worker::WorkerManager::get().testPrivateAccessReloadState, [&] {
 				message(
-					base::strConcat("WorkerManager reload state timed out during fail(). "
-			                        "Terminating.")
+					base::strConcat(
+						"WorkerManager reload state timed out during fail(). "
+						"Terminating."
+					)
 				);
 			}
 		);
@@ -48,14 +49,15 @@ private:
 	static bool fakeEraseFunction(query::QueryStableHash) { return false; }
 
 	static query::internal::QueryID getFakeQueryID() {
-		static const query::internal::QueryID fake_query_id
-			= query::internal::registerQuery(query::internal::QueryData(
+		static const query::internal::QueryID fake_query_id = query::internal::registerQuery(
+			query::internal::QueryData(
 				query::internal::QueryKind::Normal,
 				"TaskPoolTestFakeQuery",
 				query::internal::QueryTags{ .used_hashes  = query::UsedHashes::UnstableHash,
-		                                    .uses_qresult = false },
+				                            .uses_qresult = false },
 				query::internal::QueryCacheData{ .erase_function = &fakeEraseFunction }
-			));
+			)
+		);
 		return fake_query_id;
 	}
 
@@ -70,12 +72,11 @@ private:
 
 		for (usize i = 0; i < TASK_COUNT; ++i) {
 			auto node_id = makeFakeNodeID(i + 1);
-			task_pool.addTask(query::internal::Task(
-				node_id,
-				[&completed_tasks](concurrent::worker::WRef) {
+			task_pool.addTask(
+				query::internal::Task(node_id, [&completed_tasks](concurrent::worker::WRef) {
 					completed_tasks.fetch_add(1, std::memory_order_relaxed);
-				}
-			));
+				})
+			);
 		}
 
 		for (usize i = 0; i < TASK_COUNT; ++i) task_pool.waitForTask(makeFakeNodeID(i + 1));
@@ -123,9 +124,11 @@ private:
 
 		concurrent::runOrTimeout(
 			[&]() {
-				task_pool.addTask(query::internal::Task(
-					root_id, [&fib_task_gen](concurrent::worker::WRef) { return fib_task_gen(250); }
-				));
+				task_pool.addTask(
+					query::internal::Task(root_id, [&fib_task_gen](concurrent::worker::WRef) {
+						return fib_task_gen(250);
+					})
+				);
 				task_pool.waitForTask(root_id);
 			},
 			[&] { fail("Timeout"); }
@@ -172,9 +175,11 @@ private:
 
 		concurrent::runOrTimeout(
 			[&]() {
-				task_pool.addTask(query::internal::Task(
-					root_id, [&fib_task_gen](concurrent::worker::WRef) { return fib_task_gen(250); }
-				));
+				task_pool.addTask(
+					query::internal::Task(root_id, [&fib_task_gen](concurrent::worker::WRef) {
+						return fib_task_gen(250);
+					})
+				);
 				task_pool.waitForTask(root_id);
 			},
 			[&] { fail("Timeout"); }
@@ -219,9 +224,11 @@ private:
 
 		concurrent::runOrTimeout(
 			[&]() {
-				task_pool.addTask(query::internal::Task(
-					root_id, [&fib_task_gen](concurrent::worker::WRef) { return fib_task_gen(250); }
-				));
+				task_pool.addTask(
+					query::internal::Task(root_id, [&fib_task_gen](concurrent::worker::WRef) {
+						return fib_task_gen(250);
+					})
+				);
 				task_pool.waitForTask(root_id);
 			},
 			[&] { fail("Timeout"); }
@@ -267,9 +274,11 @@ private:
 
 		concurrent::runOrTimeout(
 			[&]() {
-				task_pool.addTask(query::internal::Task(
-					root_id, [&fib_task_gen](concurrent::worker::WRef) { return fib_task_gen(250); }
-				));
+				task_pool.addTask(
+					query::internal::Task(root_id, [&fib_task_gen](concurrent::worker::WRef) {
+						return fib_task_gen(250);
+					})
+				);
 				task_pool.waitForTask(root_id);
 			},
 			[&] { fail("Timeout"); }
@@ -331,9 +340,11 @@ private:
 
 		concurrent::runOrTimeout(
 			[&]() {
-				task_pool.addTask(query::internal::Task(
-					root_id, [&gib_task_gen](concurrent::worker::WRef) { return gib_task_gen(250); }
-				));
+				task_pool.addTask(
+					query::internal::Task(root_id, [&gib_task_gen](concurrent::worker::WRef) {
+						return gib_task_gen(250);
+					})
+				);
 				task_pool.waitForTask(root_id);
 			},
 			[&] { fail("Timeout"); }

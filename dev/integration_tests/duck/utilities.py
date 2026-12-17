@@ -5,6 +5,7 @@
 # of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 import hashlib
+import re
 import os
 import subprocess
 import sys
@@ -14,15 +15,19 @@ import json
 from typing import Any, Iterable, Final
 
 
-DEFAULT_SRC: Final[str] = """import core.builtins.*;
-
-fun main() = {
+DEFAULT_SRC: Final[str] = """fun main() = {
     return 0;
 }
 """
 
 DEFAULT_GITIGNORE: Final[str] = """.duck_build
 """
+
+
+def check_file_does_not_exist(file: Path) -> None:
+    if file.exists():
+        print(f"file {file} exists")
+        sys.exit(1)
 
 
 def check_file_exists(file: Path) -> None:
@@ -105,6 +110,10 @@ def check_files_exist(files: Iterable[Path]) -> None:
     for file in files:
         check_file_exists(file)
 
+def check_files_dont_exist(files: Iterable[Path]) -> None:
+    for file in files:
+        check_file_does_not_exist(file)
+
 
 def check_empty_dirs(dirs: Iterable[Path]) -> None:
     for dir in dirs:
@@ -184,11 +193,19 @@ def artifacts_for_profile(root: Path, profile: str) -> Path:
 
 
 def unit_dir_name_for(name: str, version: str, source: Path | str) -> str:
+    """
+    The unique name duck gives a unit: the name of its artifacts directory and the package id it
+    passes to duckc, so restricted to `[A-Za-z_][A-Za-z0-9_]*` (mirrors
+    `sanitize_duckc_package_id` in duck).
+    """
     if isinstance(source, Path):
         source = str(source)
         source = f"local+file://{source}"
     hash = hashlib.sha256(source.encode()).hexdigest()
-    return f"{name}-{version}-{hash}"
+    unit_name = re.sub(r"[^A-Za-z0-9_]", "_", f"{name}-{version}-{hash}")
+    if not re.match(r"[A-Za-z_]", unit_name):
+        unit_name = "_" + unit_name
+    return unit_name
 
 
 def deps_json_path_for_dep(dir: Path) -> Path:

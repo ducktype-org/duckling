@@ -10,6 +10,7 @@
 #include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
 #include <frontend/packages/packages.hpp>
 #include <global_state/packages.hpp>
 
@@ -27,6 +28,7 @@ namespace compiler::driver::test_utils {
 			compiler::frontend::ModuleID current_module = start_module;
 			for (const auto& part: path) {
 				current_module = compiler::frontend::getModuleRef(current_module)
+				                     ->as<compiler::frontend::StandardModuleTreeNode>()
 				                     ->getSubmoduleByName(base::StrID(part))
 				                     .illegalAccess()
 				                     ->illegalAccess()
@@ -48,14 +50,16 @@ namespace compiler::driver::test_utils {
 		raw_packages.reserve(packages.size());
 
 		for (const auto& [package_path, package_name]: packages) {
-			raw_packages.push_back(compiler::frontend::packages::RawPackageInfo{
-				.package_id   = base::StrID(package_name),
-				.package_name = base::StrID(package_name),
-				.version      = base::StrID("0.1.0"),
-				.package_path = package_path,
-				.features     = {},
-				.dependencies = {},
-			});
+			raw_packages.push_back(
+				compiler::frontend::packages::RawPackageInfo{
+					.package_id   = base::StrID(package_name),
+					.package_name = base::StrID(package_name),
+					.version      = base::StrID("0.1.0"),
+					.package_path = package_path,
+					.features     = {},
+					.dependencies = {},
+				}
+			);
 		}
 
 		return initializeTheCompiler(CompilerModeOfOperationAndOptions::PackageCompilationMode{

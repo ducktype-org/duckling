@@ -55,10 +55,10 @@ namespace tpc {
 	TokenStream TokenStream::getSubstream(u64 length) const {
 		CORE_ASSERT(to - where >= length || length == 0, "Sub-stream should fit in parent stream");
 		return { tokens,
-			     peek(-1).asSentinel(),
-			     peek(base::safeIntConv<i64>(length)).asSentinel(),
-			     where,
-			     where + length };
+		         peek(-1).asSentinel(),
+		         peek(base::safeIntConv<i64>(length)).asSentinel(),
+		         where,
+		         where + length };
 	}
 
 	const Token& TokenStream::next() { return (where >= to ? sentinel_end : tokens[where++]); }
@@ -71,6 +71,13 @@ namespace tpc {
 				? sentinel_end
 				: tokens[base::safeIntConv<u64>(base::safeIntConv<i64>(where) + fwd)]
 		);
+	}
+
+	std::string TokenStream::describe(i64 fwd) const {
+		const i64 at = base::safeIntConv<i64>(where) + fwd;
+		if (at == base::safeIntConv<i64>(to) && to < tokens.size() && tokens[to].isKeyword())
+			return tokens[to].describe();
+		return peek(fwd).describe();
 	}
 
 	void TokenStream::skip(i64 n) {

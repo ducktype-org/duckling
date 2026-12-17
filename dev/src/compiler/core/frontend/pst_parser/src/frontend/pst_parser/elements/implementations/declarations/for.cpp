@@ -6,17 +6,57 @@
 
 #include "../../hierarchy/declarations/for.hpp"
 
-#include "../../hierarchy/expr_holders.hpp"                            // IWYU pragma: keep
+#include "../../hierarchy/expr_holders.hpp"                                // IWYU pragma: keep
 #include "../../hierarchy/expressions/comma.hpp"
-#include "../../hierarchy/not_statements/code_block_or_statement.hpp"  // IWYU pragma: keep
+#include "../../hierarchy/not_statements/code_block_or_any_statement.hpp"  // IWYU pragma: keep
 #include "preamble.hpp"
 
 namespace pst {
-	CLONE_SUB_ELEMENTS_DEF(For, name, iterator, type, iterable, body);
+	CLONE_SUB_ELEMENTS_DEF(ForIteration, iterator, type, iterable);
+	CLONE_SUB_ELEMENTS_DEF(For, name, iteration, body);
 
 	bool ExprParserHelper::untilForTypeEnd(const TokenStream& state, i64 fwd) {
 		return state[fwd].is(Special::Semicolon) || state[fwd].is(NamedOperator::Assign)
 		    || state[fwd].is(Keyword::In);
+	}
+
+	MBox<ForIteration> ForIteration::parse(LangParserState& state) {
+		auto out    = makeBox<ForIteration>(state);
+		out->is_let = parseLetPrefix(state);
+
+		PARSE().one(&out->iterator);
+
+		if (PARSE().tryEat(NamedOperator::Colon)) {
+			PARSE().one(&out->type);
+			PARSE().one(Keyword::In);
+		} else {
+			PARSE().one(Keyword::In);
+		}
+
+		PARSE().one(&out->iterable);
+
+		PST_RETURN out;
+	}
+
+	void ForIteration::dprint(std::ostream& out) const {
+		out << "{";
+		out << R"("identifier": )";
+		nullAwareDprint(iterator, out);
+		if (is_let) out << R"(, "is_let": true)";
+		out << R"(, "type": )";
+		nullAwareDprint(type, out);
+		out << R"(, "iterable": )";
+		nullAwareDprint(iterable, out);
+		out << "}";
+	}
+
+	HashAlg& ForIteration::addElementDataToStableHash(HashAlg& partial_hash) const {
+		addToHash(partial_hash, is_let);
+		return partial_hash;
+	}
+
+	void ForIteration::acceptVisitor(PstVisitor& visitor) const {
+		visitor.visitForIteration(*this);
 	}
 
 	MBox<For> For::parse(LangParserState& state) {
@@ -30,22 +70,7 @@ namespace pst {
 			state.logInt(makeBox<ForBracketError>(state.getPosition()));
 		} else {
 			PARSE().goDown();
-
-			if (PARSE().tryEat(Keyword::Var))
-				out->is_const = false;
-			else if (PARSE().tryEat(Keyword::Let))
-				out->is_const = true;
-
-			PARSE().one(&out->iterator);
-
-			if (PARSE().tryEat(NamedOperator::Colon)) {
-				PARSE().one(&out->type);
-				PARSE().tryEat(Keyword::In);
-			} else {
-				PARSE().one(Keyword::In);
-			}
-
-			PARSE().one(&out->iterable);
+			PARSE().one(&out->iteration);
 
 			PARSE().goUpAndSkip();
 		}
@@ -65,26 +90,14 @@ namespace pst {
 			nullAwareDprint(name.value(), out);
 			out << ",";
 		}
-		out << R"("identifier": )";
-		nullAwareDprint(iterator, out);
-
-		if (is_const.has_value())
-			out << R"(, "is_const": )" << (is_const.value() ? "true" : "false");
-
-		out << R"(, "type": )";
-		nullAwareDprint(type, out);
-		out << R"(, "iterable": )";
-		nullAwareDprint(iterable, out);
+		out << R"("iteration": )";
+		nullAwareDprint(iteration, out);
 		out << R"(, "body": )";
 		nullAwareDprint(body, out);
 		out << "}";
 	}
 
-	HashAlg& For::addElementDataToStableHash(HashAlg& partial_hash) const {
-		addToHash(partial_hash, is_const.has_value());
-		if (is_const.has_value()) addToHash(partial_hash, is_const.value());
-		return partial_hash;
-	}
+	HashAlg& For::addElementDataToStableHash(HashAlg& partial_hash) const { return partial_hash; }
 
 	void For::acceptVisitor(PstVisitor& visitor) const { visitor.visitFor(*this); }
 }

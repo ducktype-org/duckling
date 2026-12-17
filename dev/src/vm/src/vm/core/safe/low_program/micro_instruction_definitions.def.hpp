@@ -36,33 +36,36 @@
 // except for the lack of Op_label and Comment, since they do not make sense as a runtime instructions.
 
 #ifndef HANDLE_MICRO_INSTR
-#define DEFAULT_HANDLE_MICRO_INSTR
-#define HANDLE_MICRO_INSTR(instr)
+	#define DEFAULT_HANDLE_MICRO_INSTR
+	#define HANDLE_MICRO_INSTR(instr)
 #endif
 
 #ifndef HANDLE_MICRO_INSTR_0ARGS
-#define DEFAULT_HANDLE_MICRO_INSTR_0ARGS
-#define HANDLE_MICRO_INSTR_0ARGS(instr) HANDLE_MICRO_INSTR(instr)
+	#define DEFAULT_HANDLE_MICRO_INSTR_0ARGS
+	#define HANDLE_MICRO_INSTR_0ARGS(instr) HANDLE_MICRO_INSTR(instr)
 #endif
 
 #ifndef HANDLE_MICRO_INSTR_1ARGS
-#define DEFAULT_HANDLE_MICRO_INSTR_1ARGS
-#define HANDLE_MICRO_INSTR_1ARGS(instr, arg0_type) HANDLE_MICRO_INSTR(instr)
+	#define DEFAULT_HANDLE_MICRO_INSTR_1ARGS
+	#define HANDLE_MICRO_INSTR_1ARGS(instr, arg0_type) HANDLE_MICRO_INSTR(instr)
 #endif
 
 #ifndef HANDLE_MICRO_INSTR_2ARGS
-#define DEFAULT_HANDLE_MICRO_INSTR_2ARGS
-#define HANDLE_MICRO_INSTR_2ARGS(instr, arg0_type, arg1_type) HANDLE_MICRO_INSTR(instr)
+	#define DEFAULT_HANDLE_MICRO_INSTR_2ARGS
+	#define HANDLE_MICRO_INSTR_2ARGS(instr, arg0_type, arg1_type) HANDLE_MICRO_INSTR(instr)
 #endif
 
 #ifndef DEF_MICRO_INSTR
-#define DEFAULT_DEF_MICRO_INSTR
-#define GET_MACRO(_instr, _1, _2, NAME, ...) NAME
-#define DEF_MICRO_INSTR(...)                                                                      \
-	GET_MACRO(                                                                                    \
-		__VA_ARGS__, HANDLE_MICRO_INSTR_2ARGS, HANDLE_MICRO_INSTR_1ARGS, HANDLE_MICRO_INSTR_0ARGS \
-	)                                                                                             \
-	(__VA_ARGS__)
+	#define DEFAULT_DEF_MICRO_INSTR
+	#define GET_MACRO(_instr, _1, _2, NAME, ...) NAME
+	#define DEF_MICRO_INSTR(...)      \
+		GET_MACRO(                    \
+			__VA_ARGS__,              \
+			HANDLE_MICRO_INSTR_2ARGS, \
+			HANDLE_MICRO_INSTR_1ARGS, \
+			HANDLE_MICRO_INSTR_0ARGS  \
+		)                             \
+		(__VA_ARGS__)
 #endif
 
 // ========= MOV OPERATIONS ========
@@ -393,6 +396,10 @@ DEF_MICRO_INSTR(fcmpLe_p32_imm, vm::low::opargs::Place32, vm::low::opargs::Immed
 // sets the flag if pointer is null
 DEF_MICRO_INSTR(cmpNull_pptr, vm::low::opargs::PlacePtr)
 
+// pointer equality, see `vm::Pointer::operator==`
+DEF_MICRO_INSTR(cmpEq_pptr_pptr, vm::low::opargs::PlacePtr, vm::low::opargs::PlacePtr)
+DEF_MICRO_INSTR(cmpNeq_pptr_pptr, vm::low::opargs::PlacePtr, vm::low::opargs::PlacePtr)
+
 // ========= VARIANT OPERATIONS ========
 
 
@@ -404,7 +411,7 @@ DEF_MICRO_INSTR(
 	variantSetInner_bvnt_type,
 	vm::low::opargs::PlaceBlockVariant /* variant */,
 	vm::low::opargs::Type /* 		 inner_type
-    vm::low::opargs::Type 			 variant_type */
+	vm::low::opargs::Type 			 variant_type */
 )
 /**
  * @brief Sets `destination` to point at `variant`'s data. Expects `variant` to has `expected_type`
@@ -415,8 +422,8 @@ DEF_MICRO_INSTR(
 	variantGetInner_pptr_bvnt,
 	vm::low::opargs::PlacePtr /* destination */,
 	vm::low::opargs::PlaceBlockVariant /* variant,
-    vm::low::opargs::Type 			 expected_type
-    vm::low::opargs::Type 			 variant_type */
+	vm::low::opargs::Type 			 expected_type
+	vm::low::opargs::Type 			 variant_type */
 )
 
 /**
@@ -428,7 +435,7 @@ DEF_MICRO_INSTR(
 	variantSetInner_pptr_type,
 	vm::low::opargs::PlacePtr /* variant_ptr */,
 	vm::low::opargs::Type /* 		 inner_type
-    vm::low::opargs::Type 			 variant_type */
+	vm::low::opargs::Type 			 variant_type */
 )
 
 /**
@@ -440,8 +447,8 @@ DEF_MICRO_INSTR(
 	variantGetInner_pptr_pptr,
 	vm::low::opargs::PlacePtr /* destination */,
 	vm::low::opargs::PlacePtr /* variant_ptr,
-    vm::low::opargs::Type 			 expected_type
-    vm::low::opargs::Type 			 variant_type */
+	vm::low::opargs::Type 			 expected_type
+	vm::low::opargs::Type 			 variant_type */
 )
 
 // ========= JUMPS ========
@@ -583,21 +590,21 @@ DEF_MICRO_INSTR(
 	structLea_pptr_pptr,
 	vm::low::opargs::PlacePtr /* destination */,
 	vm::low::opargs::PlacePtr /* source,
-    vm::low::opargs::Field 			 field */
+	vm::low::opargs::Field 			 field */
 )
 // expects `ext_field` to be the next instruction
 DEF_MICRO_INSTR(
 	structLoad_bany_pptr,
 	vm::low::opargs::PlaceBlockAny /* destination */,
 	vm::low::opargs::PlacePtr /* data_ptr,
-    vm::low::opargs::Field 			 field */
+	vm::low::opargs::Field 			 field */
 )
 // expects `ext_field` to be the next instruction
 DEF_MICRO_INSTR(
 	structStore_pptr_bany,
 	vm::low::opargs::PlacePtr /* data_ptr */,
 	vm::low::opargs::PlaceBlockAny /* source ,
-    vm::low::opargs::Field 			 field */
+	vm::low::opargs::Field 			 field */
 )
 
 // Same as above, but using a struct directly.
@@ -607,7 +614,7 @@ DEF_MICRO_INSTR(
 	structLea_pptr_bste,
 	vm::low::opargs::PlacePtr /* destination */,
 	vm::low::opargs::PlaceBlockStructure /* source,
-    vm::low::opargs::Field 			 field */
+	vm::low::opargs::Field 			 field */
 )
 
 // expects `ext_field` to be the next instruction
@@ -615,7 +622,7 @@ DEF_MICRO_INSTR(
 	structLoad_bany_bste,
 	vm::low::opargs::PlaceBlockAny /* destination */,
 	vm::low::opargs::PlaceBlockStructure /* data_struct,
-    vm::low::opargs::Field 			 field */
+	vm::low::opargs::Field 			 field */
 )
 
 // expects `ext_field` to be the next instruction
@@ -623,7 +630,7 @@ DEF_MICRO_INSTR(
 	structStore_bste_bany,
 	vm::low::opargs::PlaceBlockStructure /* data_struct */,
 	vm::low::opargs::PlaceBlockAny /* source ,
-    vm::low::opargs::Field 			 field */
+	vm::low::opargs::Field 			 field */
 )
 
 // ========= ARRAY OPERATIONS ========
@@ -634,8 +641,8 @@ DEF_MICRO_INSTR(
 	anyArrayLea_pptr_pptr,
 	vm::low::opargs::PlacePtr /* destination */,
 	vm::low::opargs::PlacePtr /* table_ptr,
-    vm::low::opargs::Place64 	 index
-    vm::low::opargs::Type	 	 element_type */
+	vm::low::opargs::Place64 	 index
+	vm::low::opargs::Type	 	 element_type */
 )
 
 // generic `load` for both fixed size and dynamic tables.
@@ -644,8 +651,8 @@ DEF_MICRO_INSTR(
 	anyArrayLoad_bany_pptr,
 	vm::low::opargs::PlaceBlockAny /* destination */,
 	vm::low::opargs::PlacePtr /* table_ptr,
-    vm::low::opargs::Place64 	 index
-    vm::low::opargs::Type	     element_type */
+	vm::low::opargs::Place64 	 index
+	vm::low::opargs::Type	     element_type */
 )
 
 // generic `store` for both fixed size and dynamic tables.
@@ -654,8 +661,8 @@ DEF_MICRO_INSTR(
 	anyArrayStore_pptr_bany,
 	vm::low::opargs::PlacePtr /* table_ptr */,
 	vm::low::opargs::PlaceBlockAny /* source,
-    vm::low::opargs::Place64 	 index
-    vm::low::opargs::Type	     element_type */
+	vm::low::opargs::Place64 	 index
+	vm::low::opargs::Type	     element_type */
 )
 
 // expects `ext_p64_type` (index, element type) to be the next instruction
@@ -663,8 +670,8 @@ DEF_MICRO_INSTR(
 	fixedSizeTableLea_pptr_bfst,
 	vm::low::opargs::PlacePtr /* destination */,
 	vm::low::opargs::PlaceBlockFSTable /* table_ptr,
-    vm::low::opargs::Place64 	 index
-    vm::low::opargs::Type	     element_type */
+	vm::low::opargs::Place64 	 index
+	vm::low::opargs::Type	     element_type */
 )
 
 // expects `ext_p64_type` (index, element type) to be the next instruction
@@ -672,8 +679,8 @@ DEF_MICRO_INSTR(
 	fixedSizeTableLoad_bany_bfst,
 	vm::low::opargs::PlaceBlockAny /* destination */,
 	vm::low::opargs::PlaceBlockFSTable /* table_ptr,
-    vm::low::opargs::Place64 	 index
-    vm::low::opargs::Type	     element_type */
+	vm::low::opargs::Place64 	 index
+	vm::low::opargs::Type	     element_type */
 )
 
 // expects `ext_p64_type` (index, element type) to be the next instruction
@@ -681,8 +688,8 @@ DEF_MICRO_INSTR(
 	fixedSizeTableStore_bfst_bany,
 	vm::low::opargs::PlaceBlockFSTable /* table_ptr */,
 	vm::low::opargs::PlaceBlockAny /* source,
-    vm::low::opargs::Place64 	 index
-    vm::low::opargs::Type	     element_type */
+	vm::low::opargs::Place64 	 index
+	vm::low::opargs::Type	     element_type */
 )
 
 /**
@@ -698,7 +705,7 @@ DEF_MICRO_INSTR(
 	dynTableReAlloc_pptr_type,
 	vm::low::opargs::PlacePtr /* table_ptr */,
 	vm::low::opargs::Type /* table_type ,
-    vm::low::opargs::Place64     new_elem_count */
+	vm::low::opargs::Place64     new_elem_count */
 )
 
 /**
@@ -794,7 +801,7 @@ DEF_MICRO_INSTR(
 	ptrParts_p64_p64_pptr,
 	vm::low::opargs::Place64 /* dst_id */,
 	vm::low::opargs::Place64 /* dst_offset,
-    vm::low::opargs::PlacePtr	 src_ptr */
+	vm::low::opargs::PlacePtr	 src_ptr */
 )
 
 // ========= EXT DEFINITIONS ========
@@ -840,27 +847,27 @@ DEF_MICRO_INSTR(stepGil)
 DEF_MICRO_INSTR(initFromVMValue_imm_off, vm::low::opargs::Immediate, vm::low::opargs::Offset)
 
 #ifdef DEFAULT_HANDLE_MICRO_INSTR
-#undef DEFAULT_HANDLE_MICRO_INSTR
-#undef HANDLE_MICRO_INSTR
+	#undef DEFAULT_HANDLE_MICRO_INSTR
+	#undef HANDLE_MICRO_INSTR
 #endif
 
 #ifdef DEFAULT_HANDLE_MICRO_INSTR_0ARGS
-#undef DEFAULT_HANDLE_MICRO_INSTR_0ARGS
-#undef HANDLE_MICRO_INSTR_0ARGS
+	#undef DEFAULT_HANDLE_MICRO_INSTR_0ARGS
+	#undef HANDLE_MICRO_INSTR_0ARGS
 #endif
 
 #ifdef DEFAULT_HANDLE_MICRO_INSTR_1ARGS
-#undef DEFAULT_HANDLE_MICRO_INSTR_1ARGS
-#undef HANDLE_MICRO_INSTR_1ARGS
+	#undef DEFAULT_HANDLE_MICRO_INSTR_1ARGS
+	#undef HANDLE_MICRO_INSTR_1ARGS
 #endif
 
 #ifdef DEFAULT_HANDLE_MICRO_INSTR_2ARGS
-#undef DEFAULT_HANDLE_MICRO_INSTR_2ARGS
-#undef HANDLE_MICRO_INSTR_2ARGS
+	#undef DEFAULT_HANDLE_MICRO_INSTR_2ARGS
+	#undef HANDLE_MICRO_INSTR_2ARGS
 #endif
 
 #ifdef DEFAULT_DEF_MICRO_INSTR
-#undef DEFAULT_DEF_MICRO_INSTR
-#undef DEF_MICRO_INSTR
-#undef GET_MACRO
+	#undef DEFAULT_DEF_MICRO_INSTR
+	#undef DEF_MICRO_INSTR
+	#undef GET_MACRO
 #endif

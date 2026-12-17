@@ -8,10 +8,12 @@
 
 #include "dvm_value.hpp"
 
-#include <backends/dvm/repl_lowering_snapshot.hpp>
+#include <backends/dvm/lowered_entities_snapshot.hpp>
 #include <debug_info/debug_info_builder.hpp>
 #include <lir/lir_structure/lir_structure.hpp>
 #include <tsl/type_layout.hpp>
+
+#include <base/collections/hashmap.hpp>
 
 #include <query_framework/context/context_fd.hpp>
 
@@ -123,7 +125,7 @@ namespace compiler::backend_vm::internal {
 		const vm::code::TypeOfData& getOrInsertPointerType(
 			base::StrID                         pointee_name,
 			tsl::PointerTypeLayout::PointerKind kind
-			= tsl::PointerTypeLayout::PointerKind::SinglePointer
+		    = tsl::PointerTypeLayout::PointerKind::SinglePointer
 		);
 
 		/**
@@ -213,8 +215,7 @@ namespace compiler::backend_vm::internal {
 		/**
 		 * @brief Capture current counts of lowered entities.
 		 */
-		[[nodiscard]] compiler::backend_vm::LoweredEntitiesSnapshot captureLoweredEntitiesSnapshot(
-		) const;
+		[[nodiscard]] compiler::backend_vm::LoweredEntitiesSnapshot captureLoweredEntitiesSnapshot() const;
 
 		/**
 		 * @brief Collect newly lowered types/functions/extra functions since a snapshot.
@@ -265,7 +266,7 @@ namespace compiler::backend_vm::internal {
 
 		/// Whether we are lowering the code to be loaded by the VM for compile time evaluation,
 		/// or for the final output module. This affects how certain compile time values (e.g.
-		/// symbol types) are lowered.
+		/// ValueTypes) are lowered.
 		bool is_comp_time_lowering;
 
 		base::StrID module_id;

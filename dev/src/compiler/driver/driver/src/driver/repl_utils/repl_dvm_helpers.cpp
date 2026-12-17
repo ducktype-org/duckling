@@ -6,7 +6,7 @@
 
 #include "repl_dvm_helpers.hpp"
 
-#include <backends/dvm/repl_lowering.hpp>
+#include <backends/dvm/incremental_dvm_code_builder.hpp>
 #include <driver_private/backend_operations/compile_dvm.hpp>
 #include <driver_private/lir_unit_with_name.hpp>
 #include <driver_private/operations.hpp>
@@ -38,16 +38,16 @@ namespace compiler::repl {
 	static_assert(sizeof(bool) == 1, "bool must be 1 byte for DVM compatibility");
 
 	std::expected<vm::code::CodeCollection, std::string> compileHOUTUnitToDVMCode(
-		query::Context&                 ctx,
-		const helios::HOUTUnit&         hout_unit,
-		std::string_view                module_name,
-		backend_vm::ReplDVMCodeBuilder& lowering_context
+		query::Context&                        ctx,
+		const helios::HOUTUnit&                hout_unit,
+		std::string_view                       module_name,
+		backend_vm::IncrementalDVMCodeBuilder& lowering_context
 	) {
 		auto active_ctx = lowering_context.getActiveContext();
 		CORE_ASSERT(
 			active_ctx.has_value() && active_ctx.value().get() == &ctx,
-			"ReplDVMCodeBuilder's active query context must match the ctx parameter passed to "
-			"compileHOUTUnitToDVMCode()"
+			"IncrementalDVMCodeBuilder's active query context must match the ctx parameter "
+			"passed to compileHOUTUnitToDVMCode()"
 		);
 
 		for (const auto& hout_func: hout_unit.functions) {
@@ -78,7 +78,7 @@ namespace compiler::repl {
 		}
 
 		vm::code::CodeCollection new_code
-			= lowering_context.insertLIRUnitAndCollectNewlyLoweredCode(lir_data.lir_unit);
+		    = lowering_context.insertLIRUnitAndCollectNewlyLoweredCode(lir_data.lir_unit);
 
 		for (const auto& func: new_code.functions)
 			CORE_DEV_LOG(REPL, "Adding lowered function: ", func.name.str, "\n");
@@ -120,11 +120,11 @@ namespace compiler::repl {
 	}
 
 	std::expected<void, std::string> compileAndLoad(
-		query::Context&                 ctx,
-		const helios::HOUTUnit&         hout_unit,
-		std::string_view                module_name,
-		vm::PID                         pid,
-		backend_vm::ReplDVMCodeBuilder& lowering_context
+		query::Context&                        ctx,
+		const helios::HOUTUnit&                hout_unit,
+		std::string_view                       module_name,
+		vm::PID                                pid,
+		backend_vm::IncrementalDVMCodeBuilder& lowering_context
 	) {
 		return compileHOUTUnitToDVMCode(ctx, hout_unit, module_name, lowering_context)
 		    .and_then([&](const vm::code::CodeCollection& code) {
@@ -133,7 +133,7 @@ namespace compiler::repl {
 	}
 
 	std::expected<void, std::string> preloadStandardLibrary(
-		query::Context& ctx, vm::PID pid, backend_vm::ReplDVMCodeBuilder& lowering_context
+		query::Context& ctx, vm::PID pid, backend_vm::IncrementalDVMCodeBuilder& lowering_context
 	) {
 		const auto root_modules = frontend::packages::standardLibraryRootModules(ctx);
 		if (root_modules.empty()) return {};  // No standard library registered: nothing to load.
@@ -141,10 +141,10 @@ namespace compiler::repl {
 		// Collect every module reachable from the standard library package roots.
 		std::vector<frontend::ModuleID>         modules;
 		std::function<void(frontend::ModuleID)> collect_modules
-			= [&](frontend::ModuleID module_id) {
+		    = [&](frontend::ModuleID module_id) {
 				  modules.push_back(module_id);
 				  auto submodules = ctx.query<frontend::QuerySubmodules>(module_id);
-				  for (const auto& submodule: *submodules) collect_modules(submodule.second);
+				  for (const auto& submodule: *submodules) collect_modules(submodule.value);
 			  };
 		for (const auto root_module: root_modules) collect_modules(root_module);
 
@@ -174,7 +174,7 @@ namespace compiler::repl {
 	// Instead of extracting the exit value manually based on type,
 	// print would be called inside the DVM execution.
 	std::expected<std::string, std::string> executeFunctionAndCaptureResult(
-		vm::PID pid, std::string_view func_name, const tsh::SymbolType<>& return_type
+		vm::PID pid, std::string_view func_name, const tsh::ValueType<>& return_type
 	) {
 		if (return_type.getRefKind() != tsh::ReferenceKind::Direct)
 			return std::unexpected("Unsupported return type for REPL: " + return_type.toString());
@@ -187,14 +187,15 @@ namespace compiler::repl {
 		    .and_then([&](auto) { return vm::api::join(pid); })
 		    .transform_error(vm::api::errorToString)
 		    .and_then(
-				[type_view](vm::api::ExitValue exit_values
-		        ) -> std::expected<std::string, std::string> {
+				[type_view](
+					vm::api::ExitValue exit_values
+				) -> std::expected<std::string, std::string> {
 					CORE_ASSERT(
 						std::holds_alternative<std::vector<Ref<vm::IVMValue>>>(exit_values),
 						"Expecting exit values to be a vector of VMValue references"
 					);
 					const auto& exit_values_vec
-						= std::get<std::vector<Ref<vm::IVMValue>>>(exit_values);
+			            = std::get<std::vector<Ref<vm::IVMValue>>>(exit_values);
 					if (type_view == "()") {
 						CORE_ASSERT(
 							exit_values_vec.empty(),

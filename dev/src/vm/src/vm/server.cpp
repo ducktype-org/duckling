@@ -29,23 +29,23 @@ namespace {
 			nlohmann::json(api_error),
 		};
 	}
-}  // namespace
 
-template<class T, class E>
-crow::response toResponse(const std::expected<T, E>& x) {
-	static auto convert = []([[maybe_unused]]
-	                         const auto& v) { return crow::response(200, nlohmann::json(v)); };
+	template<class T, class E>
+	crow::response toResponse(const std::expected<T, E>& x) {
+		static auto convert = []([[maybe_unused]]
+		                         const auto& v) { return crow::response(200, nlohmann::json(v)); };
 
-	if (x.has_value()) return convert(x.value());
-	return convertError(x.error());
-}
+		if (x.has_value()) return convert(x.value());
+		return convertError(x.error());
+	}
 
-template<class E>
-crow::response toResponse(const std::expected<void, E>& x) {
-	static auto convert = []() { return crow::response(200, "{}"); };
+	template<class E>
+	crow::response toResponse(const std::expected<void, E>& x) {
+		static auto convert = []() { return crow::response(200, "{}"); };
 
-	if (x.has_value()) return convert();
-	return convertError(x.error());
+		if (x.has_value()) return convert();
+		return convertError(x.error());
+	}
 }
 
 void server(i32 port) {
@@ -99,10 +99,12 @@ void server(i32 port) {
 	CROW_ROUTE(app, "/data/type/<uint>/<string>")
 	([](u64 raw_pid, const std::string& type_name) {
 		vm::PID pid = vm::PID::fromU64(raw_pid);
-		return toResponse(vm::api::getType(pid, type_name)
-		                      .transform([](const vm::api::response::Type& type_response) {
-								  return type_response.type;
-							  }));
+		return toResponse(
+			vm::api::getType(pid, type_name)
+				.transform([](const vm::api::response::Type& type_response) {
+					return type_response.type;
+				})
+		);
 	});
 	app.port(base::safeIntConv<u16>(port)).run();
 }

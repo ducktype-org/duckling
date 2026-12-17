@@ -8,6 +8,8 @@
 
 #include "../ivm_compiler.hpp"
 
+#include <base/collections/hashmap.hpp>
+
 #include <vm/bytecode/validator/valid_program.hpp>
 #include <vm/core/safe/low_program/low_program.hpp>
 #include <vm/core/safe/low_program/micro_instruction_args.hpp>
@@ -82,9 +84,11 @@ namespace vm::loader::compiler::safe {
 
 		void compileNewTypes(const std::vector<code::valid_type::ValidType>& new_types) override;
 		void compileNewGlobals(const std::vector<code::GlobalData>& new_globals) override;
-		void compileNewFunctions(const std::vector<code::valid_function::ValidFunction>& new_functions
+		void compileNewFunctions(
+			const std::vector<code::valid_function::ValidFunction>& new_functions
 		) override;
-		void compileNewExtCFunctions(const std::vector<code::ExternalCFunction>& new_functions
+		void compileNewExtCFunctions(
+			const std::vector<code::ExternalCFunction>& new_functions
 		) override;
 		void compileNewFFIFunctions(const std::vector<code::FFIFunction>& new_functions) override;
 

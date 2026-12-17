@@ -22,7 +22,7 @@ namespace pst {
 	private:
 		struct CaseBranch {
 			NAMED_CHILD_OPT(condition, UniversalExprHolder);
-			NAMED_CHILD(result, UniversalAllowBlockExprHolder);
+			NAMED_CHILD(result, UniversalExprHolder);
 
 			/**
 			 * @note This method doesn't add all the data from CaseBranch, just the readable data
@@ -39,7 +39,7 @@ namespace pst {
 
 		struct CaseBranchView {
 			base::Optional<AccessLocked<UniversalExprHolder>> condition;
-			AccessLocked<UniversalAllowBlockExprHolder>       result;
+			AccessLocked<UniversalExprHolder>                 result;
 		};
 
 		NAMED_CHILD(pattern, FlowPattern);
@@ -69,9 +69,9 @@ namespace pst {
 		[[nodiscard]] auto getBranches() const {
 			auto to_branch_view = [](const CaseBranch& internal) -> CaseBranchView {
 				return { .condition = internal.condition.has_value()
-					                    ? internal.condition->give()
+				                        ? internal.condition->give()
 					                    : base::Optional<AccessLocked<UniversalExprHolder>>{},
-					     .result    = internal.result.give() };
+				         .result    = internal.result.give() };
 			};
 			return branches | std::views::transform(to_branch_view)
 			     | std::ranges::to<std::vector>();

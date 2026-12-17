@@ -1,12 +1,10 @@
-
-const a: i32 = 0;
+const a: i64 = 0;
 
 fun foo() -> () = {
 	1;
 	a;
 	return ();
 	return;
-	if (true) { }
-	while (true) { }
+	if (true) {}
+	while (true) {}
 }
-

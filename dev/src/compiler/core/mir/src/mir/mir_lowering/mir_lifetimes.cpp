@@ -13,6 +13,8 @@
 #include <helios/tsh/queries/types.hpp>
 #include <mir/mir_lowering/mir_liveness.hpp>
 
+#include <base/collections/hashmap.hpp>
+
 #include <algorithm>
 #include <set>
 
@@ -59,10 +61,12 @@ namespace compiler::mir {
 		}
 	}
 
-	void AddLifetimeFlagsLocalsPass::run(query::Context&, Function& function, const LifetimePassArgs&) {
+	void AddLifetimeFlagsLocalsPass::run(
+		query::Context&, Function& function, const LifetimePassArgs&
+	) {
 		// Get the local that is destructed by a DestructIf.
 		auto conditionally_destructed_local
-			= [](const Instruction& instr) -> base::Optional<MIRLocalRef> {
+		    = [](const Instruction& instr) -> base::Optional<MIRLocalRef> {
 			if (instr.operation != Operation::DestructIf) return {};
 			if (instr.arguments.size() < 2) return {};
 
@@ -74,7 +78,7 @@ namespace compiler::mir {
 		// Only locals that are destructed conditionally need a flag.
 		std::set<MIRLocalRef> conditionally_destructed;
 		for (auto block_id: function.block_order)
-			for (const auto& instr: function.blocks.at(block_id)->instructions)
+			for (const auto& instr: function.blocks.at(block_id).instructions)
 				if_opt_some(conditionally_destructed_local(instr), local)
 					conditionally_destructed.insert(local);
 
@@ -85,7 +89,7 @@ namespace compiler::mir {
 		for (const auto& local: function.local_list)
 			if (conditionally_destructed.contains(&local)) tracked_locals.emplace_back(&local);
 
-		const auto bool_type = tsh::SymbolType<>::withDefaults(tsh::getBoolType());
+		const auto bool_type = tsh::ValueType<>::direct(tsh::getBoolType());
 
 		// Add lifetime flags for all of them.
 		base::Map<MIRLocalRef, MIRLocalRef> flag_of;
@@ -115,7 +119,7 @@ namespace compiler::mir {
 		std::vector<MIRLocalRef> parameter_flags;
 
 		for (auto block_id: function.block_order) {
-			auto& block = *function.blocks.at(block_id);
+			auto& block = function.blocks.at(block_id);
 
 			std::vector<Instruction> new_instructions;
 			new_instructions.reserve(block.instructions.size());
@@ -126,8 +130,9 @@ namespace compiler::mir {
 					if (local->parameter_index.has_value()) {
 						auto flag = flag_of.at(local);
 						new_instructions.push_back(flag_write(flag, true, block.firstInstruction()));
-						new_instructions.back().flags.push_back(OperationFlag{
-							.flag = OperationFlag::Flag::ScopeStart, .local = flag });
+						new_instructions.back().flags.push_back(
+							OperationFlag{ .flag = OperationFlag::Flag::ScopeStart, .local = flag }
+						);
 						parameter_flags.push_back(flag);
 					}
 			}
@@ -155,15 +160,17 @@ namespace compiler::mir {
 					case ScopeStart:
 						scope_starts.push_back(flag);
 						if (flag_local.has_value()) {
-							scope_starts.push_back(OperationFlag{ .flag  = ScopeStart,
-							                                      .local = *flag_local.value() });
+							scope_starts.push_back(
+								OperationFlag{ .flag = ScopeStart, .local = *flag_local.value() }
+							);
 							flag_inits.push_back(flag_write(*flag_local.value(), false, instr));
 						}
 						break;
 					case ScopeEnd:
 						if (flag_local.has_value())
-							other_flags.push_back(OperationFlag{ .flag  = ScopeEnd,
-							                                     .local = *flag_local.value() });
+							other_flags.push_back(
+								OperationFlag{ .flag = ScopeEnd, .local = *flag_local.value() }
+							);
 						other_flags.push_back(flag);
 						break;
 					default:
@@ -206,44 +213,47 @@ namespace compiler::mir {
 		// The parameter flags are opened before anything else, so they are closed on every path
 		// leaving the function, after every other scope of that path has ended.
 		for (auto block_id: function.block_order) {
-			auto& terminator = function.blocks.at(block_id)->terminator;
+			auto& terminator = function.blocks.at(block_id).terminator;
 			if (not getTerminatorSuccessors(terminator).empty()) continue;
 
 			for (auto flag: parameter_flags | std::views::reverse)
-				terminator.flags.push_back(OperationFlag{ .flag  = OperationFlag::Flag::ScopeEnd,
-				                                          .local = flag });
+				terminator.flags.push_back(
+					OperationFlag{ .flag = OperationFlag::Flag::ScopeEnd, .local = flag }
+				);
 		}
 	}
 
-	template<OperationFlag::Flag scope_flag, bool reverse_local_order>
-	void addScopeFlagForScopes(
-		Instruction&                 instr,
-		const LocalsByScopeMap&      locals_by_scope,
-		const std::vector<ScopeRef>& scopes_ordered
-	) {
-		for (auto scope: scopes_ordered) {
-			if (not locals_by_scope.contains(scope)) continue;
+	namespace {
+		template<OperationFlag::Flag scope_flag, bool reverse_local_order>
+		void addScopeFlagForScopes(
+			Instruction&                 instr,
+			const LocalsByScopeMap&      locals_by_scope,
+			const std::vector<ScopeRef>& scopes_ordered
+		) {
+			for (auto scope: scopes_ordered) {
+				if (not locals_by_scope.contains(scope)) continue;
 
-			auto& locals = locals_by_scope.at(scope);
-			auto  proj   = [&]() -> decltype(auto) {
-                if constexpr (reverse_local_order)
-                    return std::views::reverse;
-                else
-                    return std::views::all;
-			}();
+				auto& locals = locals_by_scope.at(scope);
+				auto  proj   = [&]() -> decltype(auto) {
+					if constexpr (reverse_local_order)
+						return std::views::reverse;
+					else
+						return std::views::all;
+				}();
 
-			for (auto& local: locals | proj) {
-				if (local->lifetime_flags.contains(LifetimeFlag::NoScopeFlags)) continue;
-				instr.flags.push_back(OperationFlag{ .flag = scope_flag, .local = local });
+				for (auto& local: locals | proj) {
+					if (local->lifetime_flags.contains(LifetimeFlag::NoScopeFlags)) continue;
+					instr.flags.push_back(OperationFlag{ .flag = scope_flag, .local = local });
+				}
 			}
 		}
 	}
 
 	constexpr auto addStartScopeFlags  // NOLINT
-		= addScopeFlagForScopes<OperationFlag::Flag::ScopeStart, false>;
+	    = addScopeFlagForScopes<OperationFlag::Flag::ScopeStart, false>;
 
 	constexpr auto addEndScopeFlags  // NOLINT
-		= addScopeFlagForScopes<OperationFlag::Flag::ScopeEnd, true>;
+	    = addScopeFlagForScopes<OperationFlag::Flag::ScopeEnd, true>;
 
 	void AddScopeFlagsPass::run(query::Context&, Function& function, const LifetimePassArgs& args) {
 		// Idea of implementation: for each block we iterate over instructions
@@ -290,7 +300,7 @@ namespace compiler::mir {
 			if (successors.empty()) {
 				// End scope flags for function end
 				auto ending_scopes
-					= getEndingScopes(terminator.scope, function.lifetime_scope_tree.root);
+				    = getEndingScopes(terminator.scope, function.lifetime_scope_tree.root);
 				addEndScopeFlags(terminator, locals_by_scope, ending_scopes);
 				continue;
 			}
@@ -303,7 +313,7 @@ namespace compiler::mir {
 			for (auto succ: successors) {
 				auto& succ_block = function.blocks[succ];
 				auto  succ_ending_scopes
-					= getEndingScopes(terminator.scope, succ_block.beginScope());
+				    = getEndingScopes(terminator.scope, succ_block.beginScope());
 
 				if (ending_scopes.has_value()) {
 					// we have to validate that all paths have the same ending scopes
@@ -315,7 +325,7 @@ namespace compiler::mir {
 				}
 
 				auto starting_scopes
-					= getStartingScopes(terminator.scope, succ_block.firstInstruction().scope);
+				    = getStartingScopes(terminator.scope, succ_block.firstInstruction().scope);
 
 				if (auto existing_starting_scopes = starting_scopes_by_block.atMaybe(succ)) {
 					CORE_ASSERT(
@@ -337,31 +347,37 @@ namespace compiler::mir {
 	LocalsByScopeMap collectLocalsByScope(const Function& function) {
 		LocalsByScopeMap locals_by_scope;
 		for (const auto& local: function.local_list)
-			if (local.scope.value() != function.no_lifetime_scope)
-				locals_by_scope.put(local.scope.value()).first->second.emplace_back(&local);
+			if (local.scope.value() != function.no_lifetime_scope) {
+				locals_by_scope.maybePut(local.scope.value(), std::vector<MIRLocalRef>{});
+				locals_by_scope.at(local.scope.value()).emplace_back(&local);
+			}
 		return locals_by_scope;
 	}
 
-	/**
-	 * @brief Constructs LifetimePassArgs for given function.
-	 */
-	LifetimePassArgs constructLifetimePassArgs(const Function& function) {
-		LifetimePassArgs args;
+	namespace {
+		/**
+		 * @brief Constructs LifetimePassArgs for given function.
+		 */
+		LifetimePassArgs constructLifetimePassArgs(const Function& function) {
+			LifetimePassArgs args;
 
-		args.locals_by_scope = collectLocalsByScope(function);
+			args.locals_by_scope = collectLocalsByScope(function);
 
-		// Predecessor lists.
-		for (auto block_id: function.block_order) args.block_predecessors.put(block_id);
+			// Predecessor lists.
+			for (auto block_id: function.block_order) args.block_predecessors.put(block_id);
 
-		for (auto block_id: function.block_order)
-			for (auto succ: getTerminatorSuccessors(function.blocks.at(block_id)->terminator))
-				args.block_predecessors.put(succ).first->second.push_back(block_id);
+			for (auto block_id: function.block_order)
+				for (auto succ: getTerminatorSuccessors(function.blocks.at(block_id).terminator)) {
+					args.block_predecessors.maybePut(succ, std::vector<BlockID>{});
+					args.block_predecessors.at(succ).push_back(block_id);
+				}
 
-		args.move_states = MoveStateData::calculateGlobalInMoveStateMap(
-			function, args.block_predecessors, args.locals_by_scope
-		);
+			args.move_states = MoveStateData::calculateGlobalInMoveStateMap(
+				function, args.block_predecessors, args.locals_by_scope
+			);
 
-		return args;
+			return args;
+		}
 	}
 
 	Function runAllLifetimePasses(query::Context& ctx, Function function) {

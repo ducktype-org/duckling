@@ -38,7 +38,8 @@ namespace dia::dia_args {
 		else if (type == MessageIDComponent::typeName())
 			return MessageIDComponent::fromJson(elem);
 		else
-			throw ParsingDiagnosticFileError(base::strConcat("Unknown component type '", type, "'.")
+			throw ParsingDiagnosticFileError(
+				base::strConcat("Unknown component type '", type, "'.")
 			);
 	}
 
@@ -71,7 +72,7 @@ namespace dia::dia_args {
 	json CodeLocationComponent::toJson() const {
 		json result;
 		result["type"]   = typeName();
-		result["file"]   = location.file;
+		result["file"]   = location.file.string();
 		result["line"]   = location.line;
 		result["column"] = location.column;
 		if (location.end_line.has_value()) result["end_line"] = location.end_line.value();
@@ -98,7 +99,7 @@ namespace dia::dia_args {
 		CodeLocation                     location;
 		base::Optional<HashCodeLocation> hash_location{};
 
-		location.file   = elem["file"];
+		location.file   = fs::FilePath(elem["file"].get<std::string>());
 		location.line   = elem["line"];
 		location.column = elem["column"];
 		if (elem.contains("end_line")) {
@@ -114,24 +115,30 @@ namespace dia::dia_args {
 			ASSUME_OBJ(hash_location_json);
 
 			auto deserialize_bit256
-				= [](const json& hash_json, const char* field_name) -> base::Bit256 {
+			    = [](const json& hash_json, const char* field_name) -> base::Bit256 {
 				ASSUME_HAS(hash_json, field_name);
 				ASSUME_ARR(hash_json, field_name);
 				if (hash_json[field_name].size() != 4)
-					throw ParsingDiagnosticFileError(base::strConcat(
-						"hash_location[ ", field_name, " ] must be an array of 4 unsigned integers"
-					));
+					throw ParsingDiagnosticFileError(
+						base::strConcat(
+							"hash_location[ ",
+							field_name,
+							" ] must be an array of 4 unsigned integers"
+						)
+					);
 
 				std::array<u64, 4> data = {};
 				for (usize i = 0; i < 4; ++i) {
 					if (!hash_json[field_name][i].is_number_unsigned())
-						throw ParsingDiagnosticFileError(base::strConcat(
-							"hash_location[ ",
-							field_name,
-							" ][ ",
-							std::to_string(i),
-							" ] is not an unsigned integer"
-						));
+						throw ParsingDiagnosticFileError(
+							base::strConcat(
+								"hash_location[ ",
+								field_name,
+								" ][ ",
+								std::to_string(i),
+								" ] is not an unsigned integer"
+							)
+						);
 					data.at(i) = hash_json[field_name][i].get<u64>();
 				}
 				return { data };
@@ -231,7 +238,7 @@ namespace dia::dia_args {
 		ASSUME_HAS(elem, "target_messages");
 		ASSUME_HAS(elem, "content");
 		std::vector<MessageID> target_messages
-			= elem["target_messages"].get<std::vector<MessageID>>();
+		    = elem["target_messages"].get<std::vector<MessageID>>();
 		auto content = Component::fromJson(elem["content"]);
 		return base::makeBox<LinkComponent>(std::move(target_messages), std::move(content));
 	}

@@ -4,41 +4,77 @@ function(add_to_coverage target)
 	endif()
 endfunction()
 
-if (ENABLE_COVERAGE AND BUILD_TYPE_IS_OPTIMISED)
-	message(WARNING "Chosen build type expects to be optimised, but coverage is enabled, which disables optimisations.")
-endif()
+set(COVERAGE_OPT_LEVEL "" CACHE STRING "Optimisation level of coverage builds (0-3); empty keeps the build type's own")
 
 if(ENABLE_COVERAGE)
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0 --coverage")
-
-	find_program(FASTCOV fastcov REQUIRED)
-
-	find_program(LCOV lcov REQUIRED)
-
-	if(NOT GCOV_VERSION)
-		message(FATAL_ERROR "GCOV_VERSION is not set.")
+	# Coverage is clang source-based coverage with single-byte counters, which need clang 23.
+	set(COVERAGE_MIN_CLANG_VERSION 23)
+	if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_VERSION VERSION_LESS COVERAGE_MIN_CLANG_VERSION)
+		message(FATAL_ERROR "Coverage needs clang ${COVERAGE_MIN_CLANG_VERSION} or newer, "
+			"got ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
 	endif()
 
-	find_program(GCOV_PATH ${GCOV_VERSION} REQUIRED)
+	string(REGEX MATCH "^[0-9]+" CLANG_MAJOR_VERSION "${CMAKE_CXX_COMPILER_VERSION}")
 
-	message(STATUS "GCOV path: ${GCOV_PATH}")
+	# The profile runtime is packaged apart from clang, so check that it links. Not cached, so
+	# that installing it is enough for the next configure.
+	include(CheckCXXSourceCompiles)
+	unset(COVERAGE_PROFILE_RUNTIME_LINKS CACHE)
+	set(CMAKE_REQUIRED_FLAGS -fprofile-instr-generate)
+	set(CMAKE_REQUIRED_LINK_OPTIONS -fprofile-instr-generate)
+	set(CMAKE_REQUIRED_QUIET ON)
+	check_cxx_source_compiles("int main() { return 0; }" COVERAGE_PROFILE_RUNTIME_LINKS)
+	unset(CMAKE_REQUIRED_FLAGS)
+	unset(CMAKE_REQUIRED_LINK_OPTIONS)
+	unset(CMAKE_REQUIRED_QUIET)
+	if(NOT COVERAGE_PROFILE_RUNTIME_LINKS)
+		message(FATAL_ERROR "Coverage needs clang's profile runtime, which ${CMAKE_CXX_COMPILER} cannot link. "
+			"Install libclang-rt-${CLANG_MAJOR_VERSION}-dev on Debian/Ubuntu or compiler-rt on Arch; "
+			"Homebrew's llvm includes it.")
+	endif()
 
+	# Compile options come after the build type's flags, so this level wins.
+	if(NOT COVERAGE_OPT_LEVEL STREQUAL "")
+		add_compile_options(-O${COVERAGE_OPT_LEVEL})
+	endif()
+
+	# Counters are inserted from the AST, so the report stays exact at any optimisation level.
+	# %8m merges every run of a binary into at most 8 files, so many concurrent duckc processes
+	# do not each leave a profile behind.
+	# Single-byte counters only record whether a region ran, which is all the report needs, and
+	# multithreaded code does not contend on them.
+	set(COVERAGE_PROFILE_DIR "${CMAKE_BINARY_DIR}/profraw")
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fprofile-instr-generate=${COVERAGE_PROFILE_DIR}/%8m.profraw -fcoverage-mapping")
+	# A compile option, not in CMAKE_CXX_FLAGS: those reach the link, where clang ignores -mllvm
+	# with a warning. SHELL: keeps the pair together through CMake's de-duplication of options.
+	add_compile_options("SHELL:-mllvm -enable-single-byte-coverage=true")
+	add_link_options(-fprofile-instr-generate)
+
+	get_filename_component(CLANG_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+	find_program(LLVM_PROFDATA NAMES llvm-profdata-${CLANG_MAJOR_VERSION} llvm-profdata HINTS ${CLANG_BIN_DIR} REQUIRED)
+	find_program(LLVM_COV NAMES llvm-cov-${CLANG_MAJOR_VERSION} llvm-cov HINTS ${CLANG_BIN_DIR} REQUIRED)
 	find_program(GENHTML genhtml REQUIRED)
 
 	add_custom_target(build_all_coverage_targets)
 
+	add_custom_target(coverage_reset
+		COMMAND ${CMAKE_COMMAND} -E rm -rf ${COVERAGE_PROFILE_DIR} ${CMAKE_BINARY_DIR}/coverage.profdata
+		VERBATIM
+	)
+
 	add_custom_target(coverage
-		COMMAND ${FASTCOV}
-		--gcov ${GCOV_VERSION}
-		--include "${CMAKE_SOURCE_DIR}" # Process only files in this folder
-		--exclude "docs" # Exclude paths containing this name from coverage
+		COMMAND /usr/bin/env python3 ${CMAKE_SOURCE_DIR}/scripts/cmake/llvm_coverage.py
+		--llvm-profdata ${LLVM_PROFDATA}
+		--llvm-cov ${LLVM_COV}
+		--profile-dir ${COVERAGE_PROFILE_DIR}
+		--compile-commands ${CMAKE_BINARY_DIR}/compile_commands.json
+		--exclude
+		"docs"
 		"integration_tests"
 		"scripts"
 		"/tests/"
 		"/playground/"
-		"${CMAKE_BINARY_DIR}" # Exclude paths containing this name from coverage
-		--process-gcno # Process files not touched by tests (generated during compilation)
-		--lcov # Generate output in lcov format
+		"${CMAKE_BINARY_DIR}"
 		-o coverage.info
 
 		COMMAND ${GENHTML} --demangle-cpp -o coverage coverage.info --ignore-errors inconsistent

@@ -17,18 +17,20 @@
 #define REQUEST(VALUE) Supervisor::get().doRequest(pid, api::request::VALUE)
 
 namespace vm::api {
-	void ignoreResponse([[maybe_unused]] const Response& response) {}
+	namespace {
+		void ignoreResponse([[maybe_unused]] const Response& response) {}
 
-	template<class T>
-	std::expected<T, ApiError> mapOrWrongResponse(const Response& response) {
-		if (std::holds_alternative<T>(response)) return std::get<T>(response);
-		return std::unexpected(WrongResponse{});
-	}
+		template<class T>
+		std::expected<T, ApiError> mapOrWrongResponse(const Response& response) {
+			if (std::holds_alternative<T>(response)) return std::get<T>(response);
+			return std::unexpected(WrongResponse{});
+		}
 
-	template<class T>
-	std::expected<T, ApiError> mapOrWrongResponseMove(Response&& response) {
-		if (std::holds_alternative<T>(response)) return std::get<T>(std::move(response));
-		return std::unexpected(WrongResponse{});
+		template<class T>
+		std::expected<T, ApiError> mapOrWrongResponseMove(Response&& response) {
+			if (std::holds_alternative<T>(response)) return std::get<T>(std::move(response));
+			return std::unexpected(WrongResponse{});
+		}
 	}
 
 	std::expected<ProcStatus, ApiError> getExecutionStatus(PID pid) {
@@ -100,6 +102,10 @@ namespace vm::api {
 		return REQUEST(SetExecutionConfig{ config }).transform(ignoreResponse);
 	}
 
+	std::expected<void, ApiError> setFunctionSourceInfo(PID pid, FunctionSourceInfos infos) {
+		return REQUEST(SetFunctionSourceInfo{ std::move(infos) }).transform(ignoreResponse);
+	}
+
 	std::expected<void, ApiError> stop(PID pid) {
 		return REQUEST(Stop{}).transform(ignoreResponse);
 	}
@@ -147,7 +153,7 @@ namespace vm::api {
 		    .doRequest(
 				pid,
 				request::DebuggerGetStackFrameData{ .thread_id   = thread_id,
-		                                            .frame_index = frame_index }
+				                                    .frame_index = frame_index }
 			)
 		    .and_then(mapOrWrongResponse<response::StackFrameData>);
 	}
@@ -204,8 +210,8 @@ namespace vm::api {
 		    .doRequest(
 				pid,
 				request::SetBreakpoint{ .function_name     = function_name,
-		                                .instruction_index = instruction_index,
-		                                .enable            = enable }
+				                        .instruction_index = instruction_index,
+				                        .enable            = enable }
 			)
 		    .transform(ignoreResponse);
 	}
@@ -213,8 +219,10 @@ namespace vm::api {
 	std::expected<response::CodePosition, ApiError> mapFileLineToCodeCollectionPosition(
 		PID pid, fs::File file, usize line_number
 	) {
-		return REQUEST(MapFileLineToCodeCollectionPosition{
-						   .file = std::move(file) COMMA.line_number = line_number })
+		return REQUEST(
+				   MapFileLineToCodeCollectionPosition{ .file = std::move(file) COMMA.line_number
+		                                                = line_number }
+		)
 		    .and_then(mapOrWrongResponse<response::CodePosition>);
 	}
 }

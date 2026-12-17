@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/value_type.hpp>
 
 #include <diagnostic/message.hpp>
 #include <diagnostic/stable_position.hpp>
@@ -26,9 +26,9 @@ namespace compiler::helios {
 	class FieldNotCCompatibleError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "field_not_c_compatible" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "field_not_c_compatible" };
 		}
 
 	public:
@@ -36,7 +36,7 @@ namespace compiler::helios {
 			query::Context&     ctx,
 			dia::StablePosition source_position,
 			std::string         field_name,
-			tsh::SymbolType<>   field_type,
+			tsh::ValueType<>    field_type,
 			std::string         reason
 		);
 	};

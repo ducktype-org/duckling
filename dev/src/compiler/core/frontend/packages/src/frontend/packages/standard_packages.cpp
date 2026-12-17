@@ -29,13 +29,19 @@ namespace compiler::frontend::packages {
 				.dependencies    = { base::StrID("core") },
 				.dvm_shared_libs = {},
 			},
+			// `exp` (experimental) holds library code that is not stable enough for `std` yet.
+			{
+				.id              = base::StrID("exp"),
+				.dependencies    = { base::StrID("core"), base::StrID("std") },
+				.dvm_shared_libs = {},
+			},
 		};
 		return packages;
 	}
 
 	const std::vector<base::StrID>& standardLibraryPackageIds() {
 		static const std::vector<base::StrID> ids
-			= standardLibraryPackages() | std::views::transform(&StandardLibraryPackage::id)
+		    = standardLibraryPackages() | std::views::transform(&StandardLibraryPackage::id)
 		    | std::ranges::to<std::vector>();
 		return ids;
 	}

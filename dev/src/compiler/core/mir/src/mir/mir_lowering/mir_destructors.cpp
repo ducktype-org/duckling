@@ -13,6 +13,8 @@
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/tsh/queries/types.hpp>
 
+#include <base/collections/hashmap.hpp>
+
 #include <algorithm>
 
 namespace compiler::mir {
@@ -160,13 +162,15 @@ namespace compiler::mir {
 			                 ? Operation::Destruct
 			                 : Operation::DestructIf;
 
-			out_instructions.push_back(Instruction{
-				op,
-				{},
-				{ MIRFunctionLiteral{ destructor_symbol }, local },
-				{ flagDestruct(local) },
-				instr_scope,
-			});
+			out_instructions.push_back(
+				Instruction{
+					op,
+					{},
+					{ MIRFunctionLiteral{ destructor_symbol }, local },
+					{ flagDestruct(local) },
+					instr_scope,
+				}
+			);
 		};
 
 		auto add_destructors_to_instr_vec = [&](const auto&               ending_scopes,
@@ -189,8 +193,9 @@ namespace compiler::mir {
 		for (auto block_id: function.block_order) {
 			auto& block = function.blocks[block_id];
 			if (block.instructions.empty())
-				block.instructions.push_back(Instruction{
-					Operation::Nop, {}, {}, {}, block.terminator.scope });
+				block.instructions.push_back(
+					Instruction{ Operation::Nop, {}, {}, {}, block.terminator.scope }
+				);
 		}
 
 		for (auto& block_id: function.block_order) {
@@ -233,7 +238,7 @@ namespace compiler::mir {
 			if (successors.empty()) {
 				// the function ends
 				auto ending_scopes
-					= getEndingScopes(terminator.scope, function.lifetime_scope_tree.root);
+				    = getEndingScopes(terminator.scope, function.lifetime_scope_tree.root);
 				add_destructors_to_instr_vec(ending_scopes, new_instructions, move_state_info);
 			} else {
 				// Here we handle situations where a branch may cause two different sets of
@@ -303,8 +308,9 @@ namespace compiler::mir {
 
 						// Enter the block and preserve the caller scope to have a clear place where
 						// scope changes.
-						new_block_instructions.push_back(Instruction{
-							Operation::Nop, {}, {}, {}, terminator.scope });
+						new_block_instructions.push_back(
+							Instruction{ Operation::Nop, {}, {}, {}, terminator.scope }
+						);
 
 						// Add all needed destructors.
 						add_destructors_to_instr_vec(
@@ -357,7 +363,7 @@ namespace compiler::mir {
 		query::Context& ctx, Function& function, const LifetimePassArgs& args
 	) {
 		for (auto block_id: function.block_order) {
-			auto& block = *function.blocks.at(block_id);
+			auto& block = function.blocks.at(block_id);
 
 			// Replay move-state through the block, starting from its entry state. Unreachable blocks
 			// have no computed move-state, so default to empty (matching AddDestructorsPass).

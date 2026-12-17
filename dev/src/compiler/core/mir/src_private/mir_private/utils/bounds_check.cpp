@@ -23,21 +23,21 @@ namespace compiler::mir {
 		auto& ok_block        = context.ok_block;
 		auto  scope           = context.scope;
 
-		auto panic_sym
-			= function.getContext()
-		          .query<helios::QueryLanguagePrimitiveSymID>({ helios::LanguagePrimitive::Panic })
-		          ->valueOrThrow();
-		fail_block->addInstruction(Instruction{
-			Operation::Call,
-			{},
-			{ MIRFunctionLiteral{ panic_sym } },
-			{},
-			scope,
-			{},
-			{ pos },
-		});
-		// Maybe we should end the Function here.
-		fail_block->setTerminator({ Operation::Jump, {}, { ok_block->getID() }, {}, scope });
+		auto panic_sym = helios::getLanguagePrimitiveSymID(
+			function.getContext(), helios::LanguagePrimitive::Panic
+		);
+		fail_block->addInstruction(
+			Instruction{
+				Operation::Call,
+				{},
+				{ MIRFunctionLiteral{ panic_sym } },
+				{},
+				scope,
+				{},
+				{ pos },
+			}
+		);
+		fail_block->setTerminator({ Operation::Unreachable, {}, {}, {}, scope });
 
 		// The index is coerced to a signed integer, so both bounds must be verified:
 		// index < length alone lets negative indices through (signed comparison).

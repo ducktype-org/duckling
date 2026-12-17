@@ -23,16 +23,16 @@ namespace tokenizer {
 	class AsciiByteError final: public dia::MessageBase {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "ascii_decode_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "ascii_decode_error" };
 		}
 
 	public:
 		AsciiByteError(Ref<tokenizer::TokenSource> file, usize byte, usize bad_byte) {
-			dia::CodeLocationArgument::FileLocation loc{
-				.file = file->getFile().getFilePath().string(), .line = 0, .column = 0
-			};
+			dia::CodeLocationArgument::FileLocation loc{ .file   = file->getFile().getFilePath(),
+			                                             .line   = 0,
+			                                             .column = 0 };
 			addArgument<dia::CodeLocationArgument>("code_location", std::move(loc));
 			addArgument<dia::TextArgument>("byte", std::to_string(byte));
 			addArgument<dia::TextArgument>("bad_byte", base::toHexString(bad_byte, 2));
@@ -42,18 +42,18 @@ namespace tokenizer {
 	class Utf8UnexpectedContinuationError final: public dia::MessageBase {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "utf8_unexpected_continuation" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "utf8_unexpected_continuation" };
 		}
 
 	public:
 		Utf8UnexpectedContinuationError(
 			Ref<tokenizer::TokenSource> file, usize byte, usize bad_byte
 		) {
-			dia::CodeLocationArgument::FileLocation loc{
-				.file = file->getFile().getFilePath().string(), .line = 0, .column = 0
-			};
+			dia::CodeLocationArgument::FileLocation loc{ .file   = file->getFile().getFilePath(),
+			                                             .line   = 0,
+			                                             .column = 0 };
 			addArgument<dia::CodeLocationArgument>("code_location", std::move(loc));
 			addArgument<dia::TextArgument>("byte", std::to_string(byte));
 			addArgument<dia::TextArgument>("bad_byte", base::toHexString(bad_byte, 2));
@@ -63,16 +63,16 @@ namespace tokenizer {
 	class Utf8BadByteStartError final: public dia::MessageBase {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "utf8_bad_byte_start" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "utf8_bad_byte_start" };
 		}
 
 	public:
 		Utf8BadByteStartError(Ref<tokenizer::TokenSource> file, usize byte, usize bad_byte) {
-			dia::CodeLocationArgument::FileLocation loc{
-				.file = file->getFile().getFilePath().string(), .line = 0, .column = 0
-			};
+			dia::CodeLocationArgument::FileLocation loc{ .file   = file->getFile().getFilePath(),
+			                                             .line   = 0,
+			                                             .column = 0 };
 			addArgument<dia::CodeLocationArgument>("code_location", std::move(loc));
 			addArgument<dia::TextArgument>("byte", std::to_string(byte));
 			addArgument<dia::TextArgument>("bad_byte", base::toHexString(bad_byte, 2));
@@ -82,18 +82,18 @@ namespace tokenizer {
 	class Utf8BadNonContinuationError final: public dia::MessageBase {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "utf8_bad_non_continuation" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "utf8_bad_non_continuation" };
 		}
 
 	public:
 		Utf8BadNonContinuationError(
 			Ref<tokenizer::TokenSource> file, usize byte, usize bad_byte, usize code_point_start
 		) {
-			dia::CodeLocationArgument::FileLocation loc{
-				.file = file->getFile().getFilePath().string(), .line = 0, .column = 0
-			};
+			dia::CodeLocationArgument::FileLocation loc{ .file   = file->getFile().getFilePath(),
+			                                             .line   = 0,
+			                                             .column = 0 };
 			addArgument<dia::CodeLocationArgument>("code_location", std::move(loc));
 			addArgument<dia::TextArgument>("byte", std::to_string(byte));
 			addArgument<dia::TextArgument>("bad_byte", base::toHexString(bad_byte, 2));
@@ -104,16 +104,16 @@ namespace tokenizer {
 	class Utf8BadEofError final: public dia::MessageBase {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "utf8_bad_eof" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "utf8_bad_eof" };
 		}
 
 	public:
 		Utf8BadEofError(Ref<tokenizer::TokenSource> file, usize byte, usize code_point_start) {
-			dia::CodeLocationArgument::FileLocation loc{
-				.file = file->getFile().getFilePath().string(), .line = 0, .column = 0
-			};
+			dia::CodeLocationArgument::FileLocation loc{ .file   = file->getFile().getFilePath(),
+			                                             .line   = 0,
+			                                             .column = 0 };
 			addArgument<dia::CodeLocationArgument>("code_location", std::move(loc));
 			addArgument<dia::TextArgument>("byte", std::to_string(byte));
 			addArgument<dia::TextArgument>("code_point_start", std::to_string(code_point_start));
@@ -123,16 +123,16 @@ namespace tokenizer {
 	class Utf8UndefinedCodepointError final: public dia::MessageBase {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "utf8_undefined_codepoint" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "utf8_undefined_codepoint" };
 		}
 
 	public:
 		Utf8UndefinedCodepointError(Ref<tokenizer::TokenSource> file, usize byte, UChar32 value) {
-			dia::CodeLocationArgument::FileLocation loc{
-				.file = file->getFile().getFilePath().string(), .line = 0, .column = 0
-			};
+			dia::CodeLocationArgument::FileLocation loc{ .file   = file->getFile().getFilePath(),
+			                                             .line   = 0,
+			                                             .column = 0 };
 			addArgument<dia::CodeLocationArgument>("code_location", std::move(loc));
 			addArgument<dia::TextArgument>("byte", std::to_string(byte));
 			addArgument<dia::TextArgument>(
@@ -169,7 +169,8 @@ namespace tokenizer {
 		while (pos < bytes.size()) {
 			// Check if current byte is not a continuation byte
 			if (((bytes[pos] ^ byte{ 0b10000000u }) & byte{ 0b11000000u }) == byte{ 0 }) {
-				log->log(makeBox<Utf8UnexpectedContinuationError>(this, pos + 1, (usize) bytes[pos])
+				log->log(
+					makeBox<Utf8UnexpectedContinuationError>(this, pos + 1, (usize) bytes[pos])
 				);
 				pos++;
 				continue;
@@ -201,9 +202,11 @@ namespace tokenizer {
 			     new_pos++) {
 				if ((bytes[new_pos] & byte{ 0b11000000u }) != byte{ 0b10000000 }) {
 					are_bytes_ok = false;
-					log->log(makeBox<Utf8BadNonContinuationError>(
-						this, new_pos + 1, (usize) bytes[new_pos], pos + 1
-					));
+					log->log(
+						makeBox<Utf8BadNonContinuationError>(
+							this, new_pos + 1, (usize) bytes[new_pos], pos + 1
+						)
+					);
 					size = new_pos - pos;
 					break;
 				}

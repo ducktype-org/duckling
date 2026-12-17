@@ -6,6 +6,7 @@
 
 #include "type_builder.hpp"
 
+#include <base/collections/hashmap.hpp>
 #include <base/except/exceptions.hpp>
 
 #include <vm/bytecode/builtin_types.hpp>
@@ -36,7 +37,7 @@ namespace {
 					return vm::TypeID(type_id.asInt());
 				};
 				auto get_type_cref
-					= [&](vm::code::valid_type::ValidTypeID type_id) -> vm::TypeCRef {
+				    = [&](vm::code::valid_type::ValidTypeID type_id) -> vm::TypeCRef {
 					return type_metadata.at(get_typeid(type_id));
 				};
 				auto implements = prev_imd.implements | std::views::transform(get_type_cref)
@@ -44,10 +45,10 @@ namespace {
 
 				base::HashMap<base::StrID, vm::TypeCRef> virtual_methods;
 				for (auto& method: prev_imd.available_methods)
-					virtual_methods.put(method.first, get_type_cref(method.second));
+					virtual_methods.put(method.key, get_type_cref(method.value));
 
 				base::HashMap<base::StrID, base::StrID> vtable;
-				for (auto& impl: prev_imd.vtable) vtable.put(impl.first, impl.second);
+				for (auto& impl: prev_imd.vtable) vtable.put(impl.key, impl.value);
 
 				vm::InheritanceMetadata::Kind kind;
 				variant_match(prev_imd.kind) {
@@ -109,8 +110,9 @@ namespace {
 				variant_case(vm::code::valid_type::finalized::Pointer, data) {
 					// Note the interesting cast from valid_type::ValidTypeID to vm::TypeID.
 					// This is by convention, they have to be the same.
-					type_at_metadata->definePointer(type_metadata->at(vm::TypeID(data.inner.asInt())
-					));
+					type_at_metadata->definePointer(
+						type_metadata->at(vm::TypeID(data.inner.asInt()))
+					);
 				}
 				variant_case(vm::code::valid_type::finalized::CPointer, data) {
 					type_at_metadata->defineCPointer(
@@ -136,21 +138,21 @@ namespace {
 						return size.assumePointerSize(vm::Type::POINTER_SIZE);
 					};
 					std::vector<std::tuple<base::StrID, vm::TypeRef, vm::Offset>> fields
-						= data.fields | transform([&](auto& field) {
+					    = data.fields | transform([&](auto& field) {
 							  return std::tuple{ field.name,
 							                     type_metadata->at(vm::TypeID(field.type.asInt())),
 							                     resolve_size(field.offset) };
 						  })
 					    | to<std::vector>();
 					base::Optional<vm::InheritanceMetadata> inh_metadata
-						= buildInheritanceMetadata(*type_metadata, *type, data);
+					    = buildInheritanceMetadata(*type_metadata, *type, data);
 					type_at_metadata->defineData(
 						fields, resolve_size(type->getSize()), inh_metadata
 					);
 				}
 				variant_case(vm::code::valid_type::finalized::Variant, data) {
 					std::vector<vm::TypeRef> variants
-						= data.alternatives_ordered | transform([&](auto& variant) -> vm::TypeRef {
+					    = data.alternatives_ordered | transform([&](auto& variant) -> vm::TypeRef {
 							  return type_metadata->at(vm::TypeID(variant.asInt()));
 						  })
 					    | to<std::vector>();
@@ -158,12 +160,12 @@ namespace {
 				}
 				variant_case(vm::code::valid_type::finalized::Function, data) {
 					std::vector<vm::TypeCRef> parameters
-						= data.parameters | transform([&](auto& param) -> vm::TypeCRef {
+					    = data.parameters | transform([&](auto& param) -> vm::TypeCRef {
 							  return type_metadata->at(vm::TypeID(param.asInt()));
 						  })
 					    | to<std::vector>();
 					std::vector<vm::TypeCRef> result_types
-						= data.result_types | transform([&](auto& res) -> vm::TypeCRef {
+					    = data.result_types | transform([&](auto& res) -> vm::TypeCRef {
 							  return type_metadata->at(vm::TypeID(res.asInt()));
 						  })
 					    | to<std::vector>();
@@ -182,7 +184,7 @@ void vm::code::detail::rebuildTypeMetadata(
 	Ref<vm::TypeMetadata> type_metadata, const valid_type::ValidTypeMap& types
 ) {
 	std::vector<CRef<valid_type::ValidType>> types_vec
-		= types | std::views::drop(type_metadata->size())
+	    = types | std::views::drop(type_metadata->size())
 	    | std::views::transform([](const auto& type) { return CRef(&type); })
 	    | std::ranges::to<std::vector>();
 

@@ -22,8 +22,11 @@
 #include <query_framework/internal/query_graph/node_making.hpp>  // IWYU pragma: export
 #include <query_framework/internal/query_graph/query_state.hpp>
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
+#include <query_framework/query_errors.hpp>
 
 #include <atomic>
+#include <ranges>
+#include <vector>
 
 namespace query {
 
@@ -139,34 +142,43 @@ namespace query {
 							node_info.node_context_ref->is_cyclic_node = true;
 						}
 
+						// Keep the query graph acyclic. The dependencies of the nodes on the cycle
+						// are final at this point: every one of them is waiting on the next one
+						// and will only rethrow the cycle exception, without querying anything
+						// else.
+						main_query_state.collapseCycle(
+							maybe_cycle.value().cycle_nodes
+						    | std::views::transform(
+								&internal::ActiveGraph::QueryCycle::NodeCycleInfo::node_id
+							)
+						    | std::ranges::to<std::vector>()
+						);
+
 						// Log cyclic diagnostic with cycle information.
 						// @TODO: #2615 move and improve this diagnostic.
 
-						this_context.logInt(makeBox<dia::PlaceholderError>(
+						this_context.log<dia::PlaceholderError>(
 							base::strConcat(
 								"Query cycle detected involving query node:",
 								caller.q_id.asInt(),
 								".",
 								caller.hash.val.toStringHex()
 							),
-							base::strConcat(
-								"The cycle:\n",
-								[&maybe_cycle]() -> std::string {
-									std::string result;
-									auto        cycle = maybe_cycle.value();
-									for (const auto& node_info: cycle.cycle_nodes) {
-										result += "  - Query node ";
-										result += base::strConcat(
-											node_info.node_id.q_id.getData().name,
-											".",
-											node_info.node_id.hash.val.toStringHex(),
-											"\n"
-										);
-									}
-									return result;
-								}()
-							)
-						));
+							base::strConcat("The cycle:\n", [&maybe_cycle]() -> std::string {
+								std::string result;
+								auto        cycle = maybe_cycle.value();
+								for (const auto& node_info: cycle.cycle_nodes) {
+									result += "  - Query node ";
+									result += base::strConcat(
+										node_info.node_id.q_id.getData().name,
+										".",
+										node_info.node_id.hash.val.toStringHex(),
+										"\n"
+									);
+								}
+								return result;
+							}())
+						);
 
 						// We have to repeat destructor logic here, since it will not be called
 						// after a throw here.
@@ -224,8 +236,10 @@ namespace query {
 				defer({ this->active = true; });
 
 				// note that this will block, until the task is completed
-				main_query_state.getTaskPool()->query(internal::Task{
-					dep_id, [key](concurrent::worker::WRef) { OthQuery::internal_query(key); } });
+				main_query_state.getTaskPool()->query(
+					internal::Task{
+						dep_id, [key](concurrent::worker::WRef) { OthQuery::internal_query(key); } }
+				);
 
 
 				// We would like to throw here, "after the return",
@@ -255,9 +269,10 @@ namespace query {
 				not OthQuery::QUERY_DATA.isInputQuery(), "Cannot schedule an input query."
 			);
 
-			auto handle = main_query_state.getTaskPool()->schedule(internal::Task{
-				internal::makeNodeID<OthQuery>(key),
-				[key](concurrent::worker::WRef) { OthQuery::internal_query(key); } });
+			auto handle = main_query_state.getTaskPool()->schedule(
+				internal::Task{ internal::makeNodeID<OthQuery>(key),
+				                [key](concurrent::worker::WRef) { OthQuery::internal_query(key); } }
+			);
 			return handle;
 		}
 
@@ -306,7 +321,7 @@ namespace query {
 				my_node.q_id.getData().tags.preserve_in_graph,
 				"Cannot add metadata to query without preserve_in_graph = true. "
 				"Query: "
-					+ std::string(my_node.q_id.getData().name)
+			        + std::string(my_node.q_id.getData().name)
 			);
 
 			main_query_state.addMetadataInternal<MetadataT>(my_node, std::forward<Args>(args)...);
@@ -339,14 +354,28 @@ namespace query {
 		}
 
 		/**
-		 * @brief Logs a diagnostic message for the current query node.
+		 * @brief Logs an already built diagnostic message for the current query node.
+		 * Prefer `log<Msg>(args...)` unless the message needs more work (e.g. notes) before it
+		 * is logged. Is thread safe.
+		 */
+		void log(Box<dia::MessageBase> diagnostic);
+
+		/**
+		 * @brief Builds a `Msg` from `args` and logs it for the current query node.
 		 * Is thread safe.
 		 */
-		void logInt(Box<dia::MessageBase> diagnostic);
-
 		template<std::derived_from<dia::MessageBase> Msg, typename... Args>
 		void log(Args&&... args) {
-			logInt(makeBox<Msg>(std::forward<Args>(args)...));
+			log(makeBox<Msg>(std::forward<Args>(args)...));
+		}
+
+		/**
+		 * @brief Logs an @p Error constructed from @p args and fails the current query.
+		 */
+		template<typename Error, typename... Args>
+		[[noreturn]] void fail(Args&&... args) {
+			log<Error>(std::forward<Args>(args)...);
+			throwFailed();
 		}
 
 		/**

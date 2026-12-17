@@ -16,35 +16,37 @@
 
 namespace compiler::helios {
 
-	template<typename Attr>
-	SymID searchForSymbolWithAttributeAndName(
-		query::Context& ctx, SymID scope_source_sym, base::StrID searched_name
-	) {
-		auto symbols = ctx.query<QuerySymbolsInScope>(scope(scope_source_sym))->valueOrThrow();
-		std::vector<SymID> results;
-		for (auto s: symbols)
-			if (name(s) == searched_name && hasAttribute<Attr>(s)) results.push_back(s);
-		if (results.size() > 1) {
-			ctx.logInt(makeBox<dia::PlaceholderError>(base::strConcat(
-				"Multiple symbols with name `",
-				searched_name,
-				"` and attribute `",
-				attrNameStr(Attr{}),
-				"` found. Expected at most one."
-			)));
-			query::throwFailed();
+	namespace {
+		template<typename Attr>
+		SymID searchForSymbolWithAttributeAndName(
+			query::Context& ctx, SymID scope_source_sym, base::StrID searched_name
+		) {
+			auto symbols = ctx.query<QuerySymbolsInScope>(scope(scope_source_sym))->valueOrThrow();
+			std::vector<SymID> results;
+			for (auto s: symbols)
+				if (name(s) == searched_name && hasAttribute<Attr>(s)) results.push_back(s);
+			if (results.size() > 1) {
+				ctx.log<dia::PlaceholderError>(base::strConcat(
+					"Multiple symbols with name `",
+					searched_name,
+					"` and attribute `",
+					attrNameStr(Attr{}),
+					"` found. Expected at most one."
+				));
+				query::throwFailed();
+			}
+			if (results.empty()) {
+				ctx.log<dia::PlaceholderError>(base::strConcat(
+					"No symbol with name `",
+					searched_name,
+					"` and attribute `",
+					attrNameStr(Attr{}),
+					"` found. Expected exactly one."
+				));
+				query::throwFailed();
+			}
+			return results.at(0);
 		}
-		if (results.empty()) {
-			ctx.logInt(makeBox<dia::PlaceholderError>(base::strConcat(
-				"No symbol with name `",
-				searched_name,
-				"` and attribute `",
-				attrNameStr(Attr{}),
-				"` found. Expected exactly one."
-			)));
-			query::throwFailed();
-		}
-		return results.at(0);
 	}
 
 	std::vector<SymID> getBackendDependentImplementations(query::Context& ctx, SymID sym_id) {
@@ -67,7 +69,7 @@ namespace compiler::helios {
 	void verifyBackendImplAttrUsage(query::Context& ctx, const HOUTFunctionDeclaration& fun_decl) {
 		CORE_ASSERT(
 			hasAttribute<attributes::DVMOnlyImpl>(fun_decl.original_symbol)
-				|| hasAttribute<attributes::NativeOnlyImpl>(fun_decl.original_symbol),
+		        || hasAttribute<attributes::NativeOnlyImpl>(fun_decl.original_symbol),
 			"Called with an invalid function declaration"
 		);
 
@@ -86,14 +88,14 @@ namespace compiler::helios {
 				.compare_initial_values  = false,
 				.log_error_on_mismatch   = true,
 				.reason                  = base::strConcat(
-                    "Attribute `",
-                    attrNameStr(attributes::BackendDependent{}),
-                    "` requires the function declaration to match the declaration with the `",
-                    attrNameStr(attributes::DVMOnlyImpl{}),
-                    "` or `",
-                    attrNameStr(attributes::NativeOnlyImpl{}),
-                    "` attribute."
-                ),
+					"Attribute `",
+					attrNameStr(attributes::BackendDependent{}),
+					"` requires the function declaration to match the declaration with the `",
+					attrNameStr(attributes::DVMOnlyImpl{}),
+					"` or `",
+					attrNameStr(attributes::NativeOnlyImpl{}),
+					"` attribute."
+				),
 			}
 		);
 		if (not comparison_result) {

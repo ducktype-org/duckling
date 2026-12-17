@@ -25,7 +25,7 @@ namespace pst::expr {
 		std::vector<AccessInternalAnonymous<ExprElement>> expressions;
 
 	public:
-		explicit Comma(const LangParserState& state): ExprElement(state, 900) {}
+		explicit Comma(LangElementConstructionData state): ExprElement(state, 900) {}
 
 		[[nodiscard]]
 		std::string elementType() const override {
@@ -43,7 +43,7 @@ namespace pst::expr {
 		auto getExpressions() const {
 			using namespace std::views;
 			static auto give_one
-				= [](const auto& ref) -> AccessLocked<ExprElement> { return ref.give(); };
+			    = [](const auto& ref) -> AccessLocked<ExprElement> { return ref.give(); };
 			return std::ranges::ref_view(expressions) | transform(give_one);
 		}
 

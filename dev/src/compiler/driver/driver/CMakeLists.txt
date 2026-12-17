@@ -22,7 +22,6 @@ add_library(Driver
 	src/driver/task/task.cpp
 	src/driver/repl_utils/repl_dvm_helpers.cpp
 	src/driver/repl_utils/script_helpers.cpp
-	src/driver/repl_utils/repl_split_helpers.cpp
 	src/driver/repl_utils/repl_statement_helpers.cpp
 	src/driver/test_utils.cpp
 )
@@ -39,6 +38,7 @@ make_module(Driver USES
 )
 
 duck_add_test(compiler driver tests/driver_test.cpp USES Driver Artifacts)
+duck_add_test(compiler driver_script tests/driver_script_test.cpp USES Driver Artifacts INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")
 duck_add_test(compiler manifest_json tests/manifest_json_test.cpp USES Driver)
 duck_add_test(compiler driver_std_packages tests/driver_std_packages_test.cpp USES Driver Artifacts INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")
 duck_add_test(compiler driver_std_packages_cache tests/driver_std_packages_cache_test.cpp USES Driver Artifacts INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")

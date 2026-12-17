@@ -8,6 +8,7 @@
 
 #include "errors.hpp"
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/optional.hpp>
 #include <base/comptime/type_traits.hpp>
 #include <base/except/exceptions.hpp>
@@ -38,7 +39,7 @@ namespace {
 	using namespace instructions;
 
 	constexpr std::array VALID_LAST_OPCODES
-		= { OpCode::Op_ret, OpCode::Op_retTailcall_func, OpCode::Op_jmp_label };
+	    = { OpCode::Op_ret, OpCode::Op_retTailcall_func, OpCode::Op_jmp_label };
 
 	using DeinitializingInstructions = std::tuple<
 		Op_deinit,
@@ -49,7 +50,7 @@ namespace {
 		Op_virtualCall_pptr_method,
 		Op_call_pfun>;
 	using CallingInstructions
-		= std::tuple<Op_call_func, Op_call_builtinfunc, Op_call_cfunc, Op_call_ffifunc>;
+	    = std::tuple<Op_call_func, Op_call_builtinfunc, Op_call_cfunc, Op_call_ffifunc>;
 
 	template<typename T>
 	concept DeinitializingInstruction = base::IsTupleMember<T, DeinitializingInstructions>;
@@ -85,7 +86,7 @@ namespace {
 
 		base::StrID                  field_name = field_arg.field_name;
 		valid_type::finalized::Field field
-			= *std::ranges::find(as_struct.fields, field_name, &valid_type::finalized::Field::name);
+		    = *std::ranges::find(as_struct.fields, field_name, &valid_type::finalized::Field::name);
 
 		if (field.type != expected_field_type) throw ErrorT(std::forward<Args>(error_args)...);
 	}
@@ -330,9 +331,9 @@ class FunctionValidator {
 		CRef<valid_type::finalized::Function> method_signature = [&] {
 			const auto&             ptr = local_stack.at(instr.object_ptr.var_name);
 			valid_type::ValidTypeID inner_id
-				= ptr->getKindAs<valid_type::finalized::Pointer>()->inner;
+			    = ptr->getKindAs<valid_type::finalized::Pointer>()->inner;
 			const auto structure
-				= types_ctx.at(inner_id)->getKindAs<valid_type::finalized::Structure>();
+			    = types_ctx.at(inner_id)->getKindAs<valid_type::finalized::Structure>();
 			const auto& imd           = structure->inheritance_metadata.value();
 			auto        method_type   = imd.available_methods[instr.method.method_name];
 			auto        function_type = types_ctx.at(method_type);
@@ -359,9 +360,9 @@ class FunctionValidator {
 
 		auto       type_name = local_stack.back().type->getName();
 		const auto ptr_on_stack
-			= types_ctx.at(type_name)->getKindAs<valid_type::finalized::Pointer>();
+		    = types_ctx.at(type_name)->getKindAs<valid_type::finalized::Pointer>();
 		const auto& ptr_in_call
-			= local_stack.at(instr.object_ptr.var_name)->getKindAs<valid_type::finalized::Pointer>();
+		    = local_stack.at(instr.object_ptr.var_name)->getKindAs<valid_type::finalized::Pointer>();
 		if (ptr_in_call->inner != ptr_on_stack->inner)
 			throw InvalidFunctionCallArgumentsError(generic_arg);
 		local_stack.pop(instr);
@@ -379,7 +380,7 @@ class FunctionValidator {
 		auto generic_arg = opargs::OpCodeArg{ instr.callee };
 
 		const auto signature
-			= getPlaceType(instr.callee, local_stack)->getKindAs<valid_type::finalized::Function>();
+		    = getPlaceType(instr.callee, local_stack)->getKindAs<valid_type::finalized::Function>();
 
 		auto& params  = signature->parameters;
 		auto& results = signature->result_types;
@@ -464,8 +465,9 @@ class FunctionValidator {
 	}
 
 	template<typename PlaceT>
-	CRef<valid_type::ValidType> getPlaceType(const PlaceT& place, const LocalStack& current_stack)
-		const {
+	CRef<valid_type::ValidType> getPlaceType(
+		const PlaceT& place, const LocalStack& current_stack
+	) const {
 		bool is_local = current_stack.contains(place.var_name);
 		return is_local ? current_stack.at(place.var_name)
 		                : types_ctx.at(globals.at(place.var_name)->type);
@@ -499,7 +501,7 @@ class FunctionValidator {
 
 				variant_case(CRef<opargs::PlacePtr>, place) {
 					CRef<valid_type::ValidType> type
-						= validateAndGetPlaceType(*place, current_stack);
+					    = validateAndGetPlaceType(*place, current_stack);
 					if (!type->isKind<valid_type::finalized::Pointer>())
 						throw InvalidArgumentTypeError(*place);
 				}
@@ -518,19 +520,19 @@ class FunctionValidator {
 				}
 				variant_case(CRef<opargs::PlaceOpq>, place) {
 					CRef<valid_type::ValidType> type
-						= validateAndGetPlaceType(*place, current_stack);
+					    = validateAndGetPlaceType(*place, current_stack);
 					if (!type->isKind<valid_type::finalized::Opaque>())
 						throw InvalidArgumentTypeError(*place);
 				}
 				variant_case(CRef<opargs::PlaceCPtr>, place) {
 					CRef<valid_type::ValidType> type
-						= validateAndGetPlaceType(*place, current_stack);
+					    = validateAndGetPlaceType(*place, current_stack);
 					if (!type->isKind<valid_type::finalized::CPointer>())
 						throw InvalidArgumentTypeError(*place);
 				}
 				variant_case(CRef<opargs::PlaceFunc>, place) {
 					CRef<valid_type::ValidType> type
-						= validateAndGetPlaceType(*place, current_stack);
+					    = validateAndGetPlaceType(*place, current_stack);
 					if (!type->isKind<valid_type::finalized::Function>())
 						throw InvalidArgumentTypeError(*place);
 				}
@@ -567,7 +569,7 @@ class FunctionValidator {
 								if constexpr (requires { t.inheritance_metadata; }) {
 									if_opt_some(t.inheritance_metadata, inh_meta) {
 										for (const auto& vmethod: inh_meta.available_methods)
-											if (vmethod.first == method_name) valid = true;
+											if (vmethod.key == method_name) valid = true;
 									}
 								}
 							},
@@ -590,7 +592,7 @@ class FunctionValidator {
 
 				variant_case(CRef<opargs::PlaceVnt>, place) {
 					CRef<valid_type::ValidType> type
-						= validateAndGetPlaceType(*place, current_stack);
+					    = validateAndGetPlaceType(*place, current_stack);
 					if (!type->isKind<valid_type::finalized::Variant>())
 						throw InvalidArgumentTypeError(*place);
 				}
@@ -613,14 +615,14 @@ class FunctionValidator {
 
 				variant_case(CRef<opargs::PlaceStructure>, place) {
 					CRef<valid_type::ValidType> type
-						= validateAndGetPlaceType(*place, current_stack);
+					    = validateAndGetPlaceType(*place, current_stack);
 					if (!type->isKind<valid_type::finalized::Structure>())
 						throw InvalidArgumentTypeError(*place);
 				}
 
 				variant_case(CRef<opargs::PlaceFSTable>, place) {
 					CRef<valid_type::ValidType> type
-						= validateAndGetPlaceType(*place, current_stack);
+					    = validateAndGetPlaceType(*place, current_stack);
 					if (!type->isKind<valid_type::finalized::FixedSizeTable>())
 						throw InvalidArgumentTypeError(*place);
 				}
@@ -681,7 +683,7 @@ class FunctionValidator {
 				validateArgInstantiable(instr.type);
 				CRef<valid_type::ValidType> variable = getPlaceType(instr.ptr, current_stack);
 				CRef<valid_type::finalized::Pointer> pointer
-					= variable->getKindAs<valid_type::finalized::Pointer>();
+				    = variable->getKindAs<valid_type::finalized::Pointer>();
 				if (types_ctx.at(pointer->inner)->getName() != instr.type.type_name)
 					throw PointerTypeMismatchError(instr);
 			}
@@ -748,46 +750,51 @@ class FunctionValidator {
 			instr_case(Op_load_pany_pcptr, instr) {
 				const auto cpointer = getPlaceType(instr.src_ptr, current_stack)
 				                          ->getKindAs<valid_type::finalized::CPointer>();
-				const auto inner = derefCPtrType(cpointer, types_ctx, instr);
+				const auto inner    = derefCPtrType(cpointer, types_ctx, instr);
 				if (getPlaceType(instr.dst, current_stack)->getID() != inner)
 					throw CPtrPointeeMismatchError(instr);
 			}
 			instr_case(Op_store_pcptr_pany, instr) {
 				const auto cpointer = getPlaceType(instr.dst_ptr, current_stack)
 				                          ->getKindAs<valid_type::finalized::CPointer>();
-				const auto inner = derefCPtrType(cpointer, types_ctx, instr);
+				const auto inner    = derefCPtrType(cpointer, types_ctx, instr);
 				if (getPlaceType(instr.src, current_stack)->getID() != inner)
 					throw CPtrPointeeMismatchError(instr);
 			}
 			instr_case(Op_read_pptr_pcptr, instr) {
-				const auto ptr = getPlaceType(instr.dst_ptr, current_stack)
-				                     ->getKindAs<valid_type::finalized::Pointer>();
-				const auto inner = ptr->inner;
-				const auto cptr  = getPlaceType(instr.src_ptr, current_stack)
-				                      ->getKindAs<valid_type::finalized::CPointer>();
+				const auto ptr     = getPlaceType(instr.dst_ptr, current_stack)
+				                         ->getKindAs<valid_type::finalized::Pointer>();
+				const auto inner   = ptr->inner;
+				const auto cptr    = getPlaceType(instr.src_ptr, current_stack)
+				                         ->getKindAs<valid_type::finalized::CPointer>();
 				const auto c_inner = derefCPtrType(cptr, types_ctx, instr);
 				if (inner != c_inner) throw CPtrPointeeMismatchError(instr);
 			}
 			instr_case(Op_write_pcptr_pptr, instr) {
-				const auto ptr = getPlaceType(instr.src_ptr, current_stack)
-				                     ->getKindAs<valid_type::finalized::Pointer>();
-				const auto inner = ptr->inner;
-				const auto cptr  = getPlaceType(instr.dst_ptr, current_stack)
-				                      ->getKindAs<valid_type::finalized::CPointer>();
+				const auto ptr     = getPlaceType(instr.src_ptr, current_stack)
+				                         ->getKindAs<valid_type::finalized::Pointer>();
+				const auto inner   = ptr->inner;
+				const auto cptr    = getPlaceType(instr.dst_ptr, current_stack)
+				                         ->getKindAs<valid_type::finalized::CPointer>();
 				const auto c_inner = derefCPtrType(cptr, types_ctx, instr);
 				if (inner != c_inner) throw CPtrPointeeMismatchError(instr);
 			}
 			instr_case(Op_cast_pcptr_pptr, instr) {
-				const auto ptr = getPlaceType(instr.src_ptr, current_stack)
-				                     ->getKindAs<valid_type::finalized::Pointer>();
-				const auto cptr = getPlaceType(instr.dst, current_stack)
-				                      ->getKindAs<valid_type::finalized::CPointer>();
+				const auto ptr     = getPlaceType(instr.src_ptr, current_stack)
+				                         ->getKindAs<valid_type::finalized::Pointer>();
+				const auto cptr    = getPlaceType(instr.dst, current_stack)
+				                         ->getKindAs<valid_type::finalized::CPointer>();
 				const auto c_inner = derefCPtrType(cptr, types_ctx, instr);
 				if (ptr->inner != c_inner) throw CPtrPointeeMismatchError(instr);
 			}
 			instr_case_novalue(
 				Op_ptrParts_p64_p64_pptr, Op_cast_pcptr_pcptr, Op_add_pcptr_imm, Op_cmpNull_pcptr
 			) {}
+
+			instr_case(Op_cast_p64_pcptr, instr) {
+				if (current_stack.at(instr.dst.var_name)->getName() != "i64")
+					throw ArgumentMismatchError(instruction);
+			}
 
 			instr_case(Op_add_pcptr_p64, instr) {
 				if (current_stack.at(instr.offset.var_name)->getName() != "i64")
@@ -1190,6 +1197,9 @@ class FunctionValidator {
 			instr_case_novalue(Op_fcmpLe_p32_imm) {}
 
 			instr_case_novalue(Op_cmpNull_pptr) {}
+			instr_case_novalue(
+				Op_cmpEq_pptr_pptr, Op_cmpNeq_pptr_pptr, Op_cmpEq_pcptr_pcptr, Op_cmpNeq_pcptr_pcptr
+			) {}
 
 			instr_case_novalue(Op_fadd_p64_p64) {
 				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
@@ -1383,7 +1393,7 @@ class FunctionValidator {
 				const auto variant_type = getPlaceType(instr.variant, current_stack)
 				                              ->getKindAs<valid_type::finalized::Variant>();
 				valid_type::ValidTypeID wanted_type
-					= types_ctx.at(instr.inner_type.type_name)->getID();
+				    = types_ctx.at(instr.inner_type.type_name)->getID();
 
 				if (!variant_type->alternatives_set.contains(wanted_type))
 					throw VariantTypeMismatchError(instr);
@@ -1393,7 +1403,7 @@ class FunctionValidator {
 				                              ->getKindAs<valid_type::finalized::Variant>();
 				const auto pointer_type = getPlaceType(instr.dst_ptr, current_stack)
 				                              ->getKindAs<valid_type::finalized::Pointer>();
-				auto wanted_type = types_ctx.at(pointer_type->inner);
+				auto       wanted_type  = types_ctx.at(pointer_type->inner);
 				if (!variant_type->alternatives_set.contains(wanted_type->getID()))
 					throw VariantTypeMismatchError(instr);
 
@@ -1415,12 +1425,12 @@ class FunctionValidator {
 			instr_case(Op_variantGetInner_pptr_pptr_type, instr) {
 				const auto pointer_type = getPlaceType(instr.dst_ptr, current_stack)
 				                              ->getKindAs<valid_type::finalized::Pointer>();
-				auto wanted_type = types_ctx.at(pointer_type->inner);
+				auto       wanted_type  = types_ctx.at(pointer_type->inner);
 
 
 				const auto variant_pointer = getPlaceType(instr.variant_ptr, current_stack)
 				                                 ->getKindAs<valid_type::finalized::Pointer>();
-				const auto variant_type = expectPointerType<valid_type::finalized::Variant>(
+				const auto variant_type    = expectPointerType<valid_type::finalized::Variant>(
 					variant_pointer, types_ctx, instr
 				);
 
@@ -1435,12 +1445,12 @@ class FunctionValidator {
 				Op_call_func, Op_call_builtinfunc, Op_call_cfunc, Op_call_ffifunc, Op_call_pfun
 			) {}
 			instr_case(Op_mov_pfun_func, instr) {
-				const auto function_type = getPlaceType(instr.dst, current_stack)
-				                               ->getKindAs<valid_type::finalized::Function>();
-				const auto& signature = signatures.at(instr.function.function_name);
-				const auto  type_ids  = std::views::transform([&](const Identifier& type_name) {
-                    return types_ctx.at(type_name.str)->getID();
-                });
+				const auto  function_type = getPlaceType(instr.dst, current_stack)
+				                                ->getKindAs<valid_type::finalized::Function>();
+				const auto& signature     = signatures.at(instr.function.function_name);
+				const auto  type_ids      = std::views::transform([&](const Identifier& type_name) {
+					return types_ctx.at(type_name.str)->getID();
+				});
 				if (!std::ranges::equal(function_type->parameters, signature.parameters | type_ids)
 				    || !std::ranges::equal(
 						function_type->result_types, signature.result_types | type_ids
@@ -1455,14 +1465,14 @@ class FunctionValidator {
 			instr_case_novalue(Op_setThreadCtx_func) {}
 			instr_case(Op_virtualCall_pptr_method, instr) {
 				// For a method call to be valid it has to be present in the interface.
-				const auto pointer_type = getPlaceType(instr.object_ptr, current_stack)
-				                              ->getKindAs<valid_type::finalized::Pointer>();
+				const auto  pointer_type       = getPlaceType(instr.object_ptr, current_stack)
+				                                     ->getKindAs<valid_type::finalized::Pointer>();
 				const auto& inner_pointer_type = types_ctx.at(pointer_type->inner);
 				const auto  obj_type
-					= inner_pointer_type->maybeGetKindAs<valid_type::finalized::Structure>()
+				    = inner_pointer_type->maybeGetKindAs<valid_type::finalized::Structure>()
 				          .expect<InvalidVirtualCallError>(instr);
 				const auto& inh_meta
-					= obj_type->inheritance_metadata.expect<InvalidVirtualCallError>(instr);
+				    = obj_type->inheritance_metadata.expect<InvalidVirtualCallError>(instr);
 
 				if (!inh_meta.available_methods.contains(instr.method.method_name))
 					throw InvalidVirtualCallError(instr);
@@ -1478,7 +1488,7 @@ class FunctionValidator {
 			instr_case(Op_resetVTable_pptr, instr) {
 				const auto pointer_type = getPlaceType(instr.object_ptr, current_stack)
 				                              ->getKindAs<valid_type::finalized::Pointer>();
-				const auto structure = expectPointerType<valid_type::finalized::Structure>(
+				const auto structure    = expectPointerType<valid_type::finalized::Structure>(
 					pointer_type, types_ctx, instr
 				);
 				if (!structure->inheritance_metadata) throw NotAClassTypeError(instr);
@@ -1509,10 +1519,10 @@ class FunctionValidator {
 					throw PointerTypeMismatchError(instr);
 			}
 			instr_case(Op_ref_pptr_pvnt, instr) {
-				const auto pointer_type = getPlaceType(instr.dst_ptr, current_stack)
-				                              ->getKindAs<valid_type::finalized::Pointer>();
-				const auto&                 global_entry = globals.at(instr.src.var_name);
-				CRef<valid_type::ValidType> global_type  = types_ctx.at(global_entry->type);
+				const auto  pointer_type = getPlaceType(instr.dst_ptr, current_stack)
+				                               ->getKindAs<valid_type::finalized::Pointer>();
+				const auto& global_entry = globals.at(instr.src.var_name);
+				CRef<valid_type::ValidType> global_type = types_ctx.at(global_entry->type);
 				if (pointer_type->inner != global_type->getID())
 					throw PointerTypeMismatchError(instr);
 			}
@@ -1522,7 +1532,7 @@ class FunctionValidator {
 
 				const auto ztruct_pointer = getPlaceType(instr.src_data_ptr, current_stack)
 				                                ->getKindAs<valid_type::finalized::Pointer>();
-				const auto ztruct = expectPointerType<valid_type::finalized::Structure>(
+				const auto ztruct         = expectPointerType<valid_type::finalized::Structure>(
 					ztruct_pointer, types_ctx, instr
 				);
 
@@ -1539,7 +1549,7 @@ class FunctionValidator {
 
 				const auto ztruct_pointer = getPlaceType(instr.src_data_ptr, current_stack)
 				                                ->getKindAs<valid_type::finalized::Pointer>();
-				const auto ztruct = expectPointerType<valid_type::finalized::Structure>(
+				const auto ztruct         = expectPointerType<valid_type::finalized::Structure>(
 					ztruct_pointer, types_ctx, instr
 				);
 
@@ -1556,7 +1566,7 @@ class FunctionValidator {
 
 				const auto ztruct_pointer = getPlaceType(instr.dst_data_ptr, current_stack)
 				                                ->getKindAs<valid_type::finalized::Pointer>();
-				const auto ztruct = expectPointerType<valid_type::finalized::Structure>(
+				const auto ztruct         = expectPointerType<valid_type::finalized::Structure>(
 					ztruct_pointer, types_ctx, instr
 				);
 
@@ -1566,8 +1576,8 @@ class FunctionValidator {
 			}
 
 			instr_case(Op_structLea_pptr_pste_field, instr) {
-				auto dst = getPlaceType(instr.dst_ptr, current_stack)
-				               ->getKindAs<valid_type::finalized::Pointer>();
+				auto dst        = getPlaceType(instr.dst_ptr, current_stack)
+				                      ->getKindAs<valid_type::finalized::Pointer>();
 				auto src        = getPlaceType(instr.src_data_struct, current_stack);
 				auto src_struct = src->getKindAs<valid_type::finalized::Structure>();
 				validateStructFieldType(*src, *src_struct, instr.field, dst->inner, instr);
@@ -1575,7 +1585,7 @@ class FunctionValidator {
 			instr_case(Op_structLoad_pany_pste_field, instr) {
 				auto target_type = types_ctx.at(getPlaceType(instr.dst, current_stack)->getID());
 				auto source_type
-					= types_ctx.at(getPlaceType(instr.src_data_struct, current_stack)->getID());
+				    = types_ctx.at(getPlaceType(instr.src_data_struct, current_stack)->getID());
 				validateStructFieldType(
 					*source_type,
 					*source_type->getKindAs<valid_type::finalized::Structure>(),
@@ -1586,7 +1596,7 @@ class FunctionValidator {
 			}
 			instr_case(Op_structStore_pste_pany_field, instr) {
 				auto target_type
-					= types_ctx.at(getPlaceType(instr.dst_data_struct, current_stack)->getID());
+				    = types_ctx.at(getPlaceType(instr.dst_data_struct, current_stack)->getID());
 				auto source_type = types_ctx.at(getPlaceType(instr.src, current_stack)->getID());
 				validateStructFieldType(
 					*target_type,
@@ -1602,7 +1612,7 @@ class FunctionValidator {
 
 				const auto table_pointer = getPlaceType(instr.src_table_ptr, current_stack)
 				                               ->getKindAs<valid_type::finalized::Pointer>();
-				const auto table_type = expectPointerType<valid_type::finalized::FixedSizeTable>(
+				const auto table_type    = expectPointerType<valid_type::finalized::FixedSizeTable>(
 					table_pointer, types_ctx, instr
 				);
 
@@ -1614,7 +1624,7 @@ class FunctionValidator {
 
 				const auto table_pointer = getPlaceType(instr.src_table_ptr, current_stack)
 				                               ->getKindAs<valid_type::finalized::Pointer>();
-				const auto table_type = expectPointerType<valid_type::finalized::FixedSizeTable>(
+				const auto table_type    = expectPointerType<valid_type::finalized::FixedSizeTable>(
 					table_pointer, types_ctx, instr
 				);
 
@@ -1626,7 +1636,7 @@ class FunctionValidator {
 
 				const auto table_pointer = getPlaceType(instr.dst_table_ptr, current_stack)
 				                               ->getKindAs<valid_type::finalized::Pointer>();
-				const auto table_type = expectPointerType<valid_type::finalized::FixedSizeTable>(
+				const auto table_type    = expectPointerType<valid_type::finalized::FixedSizeTable>(
 					table_pointer, types_ctx, instr
 				);
 
@@ -1636,8 +1646,8 @@ class FunctionValidator {
 			instr_case(Op_fixedSizeTableLea_pptr_pfst_p64, instr) {
 				const auto destination = getPlaceType(instr.dst_ptr, current_stack)
 				                             ->getKindAs<valid_type::finalized::Pointer>();
-				const auto table_type = getPlaceType(instr.src_table, current_stack)
-				                            ->getKindAs<valid_type::finalized::FixedSizeTable>();
+				const auto table_type  = getPlaceType(instr.src_table, current_stack)
+				                             ->getKindAs<valid_type::finalized::FixedSizeTable>();
 
 				if (destination->inner != table_type->inner)
 					throw FixedSizeTableTypeMismatchError(instr);
@@ -1645,7 +1655,7 @@ class FunctionValidator {
 			instr_case(Op_fixedSizeTableLoad_pany_pfst_p64, instr) {
 				const auto& destination = getPlaceType(instr.dst, current_stack);
 				const auto  table_type  = getPlaceType(instr.src_table, current_stack)
-				                            ->getKindAs<valid_type::finalized::FixedSizeTable>();
+				                              ->getKindAs<valid_type::finalized::FixedSizeTable>();
 
 				if (destination->getID() != table_type->inner)
 					throw FixedSizeTableTypeMismatchError(instr);
@@ -1653,7 +1663,7 @@ class FunctionValidator {
 			instr_case(Op_fixedSizeTableStore_pfst_pany_p64, instr) {
 				const auto& source     = getPlaceType(instr.src, current_stack);
 				const auto  table_type = getPlaceType(instr.dst_table, current_stack)
-				                            ->getKindAs<valid_type::finalized::FixedSizeTable>();
+				                             ->getKindAs<valid_type::finalized::FixedSizeTable>();
 
 				if (table_type->inner != source->getID())
 					throw FixedSizeTableTypeMismatchError(instr);
@@ -1664,7 +1674,7 @@ class FunctionValidator {
 
 				const auto table_pointer = getPlaceType(instr.src_table_ptr, current_stack)
 				                               ->getKindAs<valid_type::finalized::Pointer>();
-				const auto table_type = expectPointerType<valid_type::finalized::DynamicTable>(
+				const auto table_type    = expectPointerType<valid_type::finalized::DynamicTable>(
 					table_pointer, types_ctx, instr
 				);
 
@@ -1674,8 +1684,8 @@ class FunctionValidator {
 			instr_case(Op_dynTableLoad_pany_pptr_p64, instr) {
 				const auto& destination   = getPlaceType(instr.dst, current_stack);
 				const auto  table_pointer = getPlaceType(instr.src_table_ptr, current_stack)
-				                               ->getKindAs<valid_type::finalized::Pointer>();
-				const auto table_type = expectPointerType<valid_type::finalized::DynamicTable>(
+				                                ->getKindAs<valid_type::finalized::Pointer>();
+				const auto  table_type    = expectPointerType<valid_type::finalized::DynamicTable>(
 					table_pointer, types_ctx, instr
 				);
 				if (destination->getID() != table_type->inner)
@@ -1684,8 +1694,8 @@ class FunctionValidator {
 			instr_case(Op_dynTableStore_pptr_pany_p64, instr) {
 				const auto& source        = getPlaceType(instr.src, current_stack);
 				const auto  table_pointer = getPlaceType(instr.dst_table_ptr, current_stack)
-				                               ->getKindAs<valid_type::finalized::Pointer>();
-				const auto table_type = expectPointerType<valid_type::finalized::DynamicTable>(
+				                                ->getKindAs<valid_type::finalized::Pointer>();
+				const auto  table_type    = expectPointerType<valid_type::finalized::DynamicTable>(
 					table_pointer, types_ctx, instr
 				);
 
@@ -1700,27 +1710,27 @@ class FunctionValidator {
 				);
 
 				valid_type::ValidTypeID allocated_type
-					= types_ctx.at(instr.table_type.type_name)->getID();
+				    = types_ctx.at(instr.table_type.type_name)->getID();
 				if (allocated_type != table_pointer->inner)
 					throw InvalidArgumentTypeError(instr.table_type);
 			}
 			instr_case(Op_strOutput_pptr, instr) {
 				const auto table_pointer = getPlaceType(instr.string_ptr, current_stack)
 				                               ->getKindAs<valid_type::finalized::Pointer>();
-				const auto table_type = expectPointerType<valid_type::finalized::DynamicTable>(
+				const auto table_type    = expectPointerType<valid_type::finalized::DynamicTable>(
 					table_pointer, types_ctx, instr
 				);
 				if (types_ctx.at(table_type->inner)->getName() != "byte")
 					throw DynamicTableTypeMismatchError(instr);
 			}
 			instr_case(Op_fstToDynTable_pptr_pptr, instr) {
-				const auto src_ptr = getPlaceType(instr.src_table_ptr, current_stack)
-				                         ->getKindAs<valid_type::finalized::Pointer>();
+				const auto src_ptr   = getPlaceType(instr.src_table_ptr, current_stack)
+				                           ->getKindAs<valid_type::finalized::Pointer>();
 				const auto src_table = expectPointerType<valid_type::finalized::FixedSizeTable>(
 					src_ptr, types_ctx, instr
 				);
-				const auto dst_ptr = getPlaceType(instr.dst_table_ptr, current_stack)
-				                         ->getKindAs<valid_type::finalized::Pointer>();
+				const auto dst_ptr   = getPlaceType(instr.dst_table_ptr, current_stack)
+				                           ->getKindAs<valid_type::finalized::Pointer>();
 				const auto dst_table = expectPointerType<valid_type::finalized::DynamicTable>(
 					dst_ptr, types_ctx, instr
 				);
@@ -1742,7 +1752,10 @@ class FunctionValidator {
 	}
 
 	template<class Error, class Instr>
-	requires(std::is_same_v<Instr, std::remove_cvref_t<Op_upcast_pptr_pptr>> || std::is_same_v<Instr, std::remove_cvref_t<Op_downcast_pptr_pptr>>)
+	requires(
+		std::is_same_v<Instr, std::remove_cvref_t<Op_upcast_pptr_pptr>>
+	    || std::is_same_v<Instr, std::remove_cvref_t<Op_downcast_pptr_pptr>>
+	)
 	void validateClassCast(const Instr& instruction, const LocalStack& current_stack) const {
 		auto higher_ptr_tod = getPlaceType(instruction.dst, current_stack);
 		auto lower_ptr_tod  = getPlaceType(instruction.src, current_stack);
@@ -1758,7 +1771,7 @@ class FunctionValidator {
 		);
 
 		const bool inherits
-			= lower_type->template maybeGetKindAs<valid_type::finalized::Structure>()
+		    = lower_type->template maybeGetKindAs<valid_type::finalized::Structure>()
 		          .flatMap([](CRef<valid_type::finalized::Structure> lower_struct) {
 					  return lower_struct->inheritance_metadata;
 				  })
@@ -1800,16 +1813,16 @@ class FunctionValidator {
 
 	void preprocessLabels() {
 		auto register_jump = [&](const auto& instr) {
-			jumps_to_label.try_emplace(instr.label.label_name);
+			if (!jumps_to_label.contains(instr.label.label_name))
+				jumps_to_label.put(instr.label.label_name);
 			jumps_to_label.at(instr.label.label_name).push_back(instr);
 		};
 
 		for (usize index = 0; index < function.body.size(); index++) {
 			instr_match(function.body[index]) {
 				instr_case(Op_label, instr) {
-					auto [_, added]
-						= index_of_label.insert_or_assign(instr.label.label_name, index);
-					if (!added) throw DuplicatedLabelError(instr.label);
+					if (!index_of_label.maybePut(instr.label.label_name, index))
+						throw DuplicatedLabelError(instr.label);
 				}
 				instr_case(Op_jmp_label, instr) { register_jump(instr); }
 				instr_case(Op_jmpIf_label, instr) { register_jump(instr); }
@@ -1993,8 +2006,8 @@ public:
 		  ffi_signatures(ffi_signatures),
 		  function(function) {}
 
-	std::tuple<std::vector<Instruction>, std::vector<StackStateID>, LocalStackDb> validateAndExtractReachableCode(
-	) {
+	std::tuple<std::vector<Instruction>, std::vector<StackStateID>, LocalStackDb>
+		validateAndExtractReachableCode() {
 		validateSignature();
 		preprocessLabels();
 		LocalStackDb db = traverseControlFlowGraph();
@@ -2032,7 +2045,7 @@ vm::code::valid_function::ValidFunction vm::code::detail::validateAndExtractReac
 	valid_function::ValidFunction new_function;
 	new_function.name = function.name;
 	std::tie(new_function.body, new_function.stack_states, new_function.local_stack)
-		= validator.validateAndExtractReachableCode();
+	    = validator.validateAndExtractReachableCode();
 	new_function.bytecode_pos = function.bytecode_pos;
 	new_function.signature    = signature;
 	new_function.flags        = flag_context.getFlagsForFunction(function.name.str);

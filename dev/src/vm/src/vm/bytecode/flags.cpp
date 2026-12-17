@@ -33,6 +33,7 @@ namespace vm::code {
 			return FunctionFlag(IOWrite) | RequiresGIL;
 		case builtins::BuiltinFunctionID::Stoi:
 		case builtins::BuiltinFunctionID::Strtod:
+		case builtins::BuiltinFunctionID::F64ToBits:
 			// pure conversion, no observable effects
 			return {};
 		case builtins::BuiltinFunctionID::FloatToString:
@@ -87,7 +88,7 @@ namespace vm::code {
 
 		auto is_global = [&](base::StrID n) { return globals.contains(n); };
 		auto rd        = [&](const auto& place) {
-            if (is_global(place.var_name)) flags |= GlobalRead;
+			if (is_global(place.var_name)) flags |= GlobalRead;
 		};
 		auto wr = [&](const auto& place) {
 			if (is_global(place.var_name)) flags |= GlobalWrite;
@@ -433,6 +434,10 @@ namespace vm::code {
 			FLAGS_CMP(fcmpLe_p32_p32)
 			FLAGS_CMP_IMM(fcmpLe_p32_imm) instr_case(ins::Op_cmpNull_pptr, i) { rd(i.ptr); }
 			instr_case(ins::Op_cmpNull_pcptr, i) { rd(i.ptr); }
+			FLAGS_CMP(cmpEq_pptr_pptr)
+			FLAGS_CMP(cmpNeq_pptr_pptr)
+			FLAGS_CMP(cmpEq_pcptr_pcptr)
+			FLAGS_CMP(cmpNeq_pcptr_pcptr)
 
 			// ===== Variants =====
 			instr_case(ins::Op_variantSetInner_pvnt_type, i) { rdwr(i.variant); }
@@ -492,7 +497,7 @@ namespace vm::code {
 			}
 			instr_case(ins::Op_setThreadCtx_func, i) {
 				flags
-					|= Call | InstructionFlag(Multithread) | InstructionFlag(ControlFlowModifying);
+				    |= Call | InstructionFlag(Multithread) | InstructionFlag(ControlFlowModifying);
 			}
 			instr_case(ins::Op_retTailcall_func, i) {
 				flags |= Call | InstructionFlag(ControlFlowModifying);
@@ -605,6 +610,10 @@ namespace vm::code {
 				deref_read();
 			}
 			instr_case(ins::Op_cast_pcptr_pcptr, i) {
+				wr(i.dst);
+				rd(i.src);
+			}
+			instr_case(ins::Op_cast_p64_pcptr, i) {
 				wr(i.dst);
 				rd(i.src);
 			}

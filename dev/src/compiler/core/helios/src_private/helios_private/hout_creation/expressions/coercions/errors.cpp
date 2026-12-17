@@ -49,7 +49,7 @@ namespace compiler::helios::coercions {
 		 * refusal.
 		 */
 		std::string tiedAlternatives(
-			const CoercionError& refusal, const std::vector<usize>& candidates
+			query::Context& ctx, const CoercionError& refusal, const std::vector<usize>& candidates
 		) {
 			CORE_ASSERT(
 				refusal.target.getType().getKind() == tsh::Kind::Variant,
@@ -60,7 +60,7 @@ namespace compiler::helios::coercions {
 			return base::strJoin(
 				candidates | std::views::transform([&](const usize candidate) {
 					return base::strConcat(
-						"`", variant.getUnderlyingTypes().at(candidate).toString(), "`"
+						"`", variant.getUnderlyingTypes().at(candidate).sourceTypeName(ctx), "`"
 					);
 				}),
 				", "
@@ -112,7 +112,7 @@ namespace compiler::helios::coercions {
 		return VARIANT_VISIT(
 			reason,
 			[&](const IncompatibleTypes&) -> Override { return incompatible_types; },
-			[&](const MutabilityMismatch&) -> Override { return mutability_mismatch; },
+			[&](const ViewAccessMismatch&) -> Override { return view_access_mismatch; },
 			[&](const NotImplemented&) -> Override { return not_implemented; },
 			[&](const AmbiguousCoercion&) -> Override { return ambiguous_coercion; },
 			[&](const TypeNotCopyable&) -> Override { return type_not_copyable; },
@@ -134,7 +134,7 @@ namespace compiler::helios::coercions {
 
 		// Use the caller's override if one is set, otherwise the default message.
 		const base::Optional<CoercionErrorOverrides::MessageReturner>& override
-			= error_overrides.overrideFor(cause.reason);
+		    = error_overrides.overrideFor(cause.reason);
 		if_opt_some(override, message) { return message(); }
 
 		using namespace refusal_reason;
@@ -145,18 +145,18 @@ namespace compiler::helios::coercions {
 			[&](const IncompatibleTypes&) -> Message {
 				return makeBox<IncompatibleTypesError>(
 					source_position,
-					makeBox<InteractiveType>(ctx, failed.getSource().getSymbolType()),
+					makeBox<InteractiveType>(ctx, failed.getSource().getValueType()),
 					makeBox<InteractiveType>(ctx, failed.getTarget()),
 					coercion_expects_pos
 				);
 			},
-			[&](const MutabilityMismatch&) -> Message {
+			[&](const ViewAccessMismatch&) -> Message {
 				return makeBox<dia::PlaceholderError>(
 					base::strConcat(
 						"Cannot hand a value of type `",
-						cause.source.toString(),
+						cause.source.sourceTypeName(ctx),
 						"` over to `",
-						cause.target.toString(),
+						cause.target.sourceTypeName(ctx),
 						"`, it would allow modifying an immutable value."
 					),
 					source_position
@@ -169,9 +169,9 @@ namespace compiler::helios::coercions {
 				return makeBox<dia::NotYetImplementedCodeError>(
 					base::strConcat(
 						"Coercing `",
-						cause.source.toString(),
+						cause.source.sourceTypeName(ctx),
 						"` to `",
-						cause.target.toString(),
+						cause.target.sourceTypeName(ctx),
 						"`."
 					),
 					source_position
@@ -181,11 +181,11 @@ namespace compiler::helios::coercions {
 				return makeBox<dia::PlaceholderError>(
 					base::strConcat(
 						"A value of type `",
-						cause.source.toString(),
+						cause.source.sourceTypeName(ctx),
 						"` fits equally well into many alternatives of `",
-						cause.target.toString(),
+						cause.target.sourceTypeName(ctx),
 						"`: ",
-						tiedAlternatives(cause, ambiguous.candidates),
+						tiedAlternatives(ctx, cause, ambiguous.candidates),
 						"."
 					),
 					source_position
@@ -194,19 +194,19 @@ namespace compiler::helios::coercions {
 			[&](const TypeNotCopyable& not_copyable) -> Message {
 				return makeBox<dia::PlaceholderError>(
 					base::strConcat(
-						"Type `", not_copyable.copied.type.toString(), "` cannot be copied."
+						"Type `", not_copyable.copied.type.sourceTypeName(ctx), "` cannot be copied."
 					),
 					source_position
 				);
 			},
 			[&](const RequiresExplicitCopyMove& explicit_copy) -> Message {
 				// Reading a value out of a `ref`/`box` copies the pointee. `move` out of ref/box
-			    // isn't possible.
+				// isn't possible.
 				const std::string advice
-					= explicit_copy.copied.is_pointee
+			        = explicit_copy.copied.is_pointee
 			            ? base::strConcat(
 							  "` out of `",
-							  cause.source.toString(),
+							  cause.source.sourceTypeName(ctx),
 							  "`. Use `copy` to copy it out, `move` cannot move a value out of a "
 							  "reference."
 						  )
@@ -215,7 +215,7 @@ namespace compiler::helios::coercions {
 				return makeBox<dia::PlaceholderError>(
 					base::strConcat(
 						"Cannot implicitly copy a value of non-trivially-copyable type `",
-						explicit_copy.copied.type.toString(),
+						explicit_copy.copied.type.sourceTypeName(ctx),
 						advice
 					),
 					source_position
@@ -231,9 +231,9 @@ namespace compiler::helios::coercions {
 		base::Optional<dia::StablePosition> coercion_expects_pos,
 		const CoercionErrorOverrides&       error_overrides
 	) {
-		ctx.logInt(
-			getCoercionError(ctx, failed, source_position, coercion_expects_pos, error_overrides)
-		);
+		auto error
+		    = getCoercionError(ctx, failed, source_position, coercion_expects_pos, error_overrides);
+		ctx.log(std::move(error));
 	}
 
 	void logNoMatchingExpectedTypeFailure(
@@ -245,16 +245,17 @@ namespace compiler::helios::coercions {
 
 		auto error = makeBox<NoMatchingExpectedTypeError>(
 			source_position,
-			makeBox<InteractiveType>(ctx, failed_coercions.front().getSource().getSymbolType())
+			makeBox<InteractiveType>(ctx, failed_coercions.front().getSource().getValueType())
 		);
 
 		// Every accepted type was tried, so each of them gets an explore link pointing to the error
 		// explaining why the coercion to it failed.
 		for (const Coercion& coercion: failed_coercions)
 			error->addExploreAcceptedType(
-				coercion.getTarget().toString(), getCoercionError(ctx, coercion, source_position)
+				coercion.getTarget().sourceTypeName(ctx),
+				getCoercionError(ctx, coercion, source_position)
 			);
 
-		ctx.logInt(std::move(error));
+		ctx.log(std::move(error));
 	}
 }

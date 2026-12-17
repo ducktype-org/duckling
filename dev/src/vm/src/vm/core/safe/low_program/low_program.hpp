@@ -14,6 +14,7 @@
 
 #include <ffi.h>
 
+#include <base/collections/hashmap.hpp>
 #include <base/pointers/box.hpp>
 
 #include <vm/bytecode/bytecode.hpp>
@@ -204,28 +205,22 @@ namespace vm::low {
 	class ILowVMProgram {
 	public:
 		[[nodiscard]]
-		virtual const TypeMetadata& getTypes() const
-			= 0;
+		virtual const TypeMetadata& getTypes() const = 0;
 
 		[[nodiscard]]
-		virtual const ObjIdNameMap<LowFuncData, usize>& getFunctions() const
-			= 0;
+		virtual const ObjIdNameMap<LowFuncData, usize>& getFunctions() const = 0;
 
 		[[nodiscard]]
-		virtual const StableObjIdNameMap<LowExternCFunction>& getExternCFunctions() const
-			= 0;
+		virtual const StableObjIdNameMap<LowExternCFunction>& getExternCFunctions() const = 0;
 
 		[[nodiscard]]
-		virtual const StableObjIdNameMap<LowFFIFunction>& getFFIFunctions() const
-			= 0;
+		virtual const StableObjIdNameMap<LowFFIFunction>& getFFIFunctions() const = 0;
 
 		[[nodiscard]]
-		virtual const ObjIdNameMap<LowGlobalData, GlobalDataID>& getGlobals() const
-			= 0;
+		virtual const ObjIdNameMap<LowGlobalData, GlobalDataID>& getGlobals() const = 0;
 
 		[[nodiscard]]
-		virtual const base::HashMap<u64, base::StrID>& getMethodNamePool() const
-			= 0;
+		virtual const base::HashMap<u64, base::StrID>& getMethodNamePool() const = 0;
 
 		/**
 		 * @brief Helper structure with the configuration for the global buffer in the program.
@@ -242,8 +237,7 @@ namespace vm::low {
 		 * @brief Get the global buffer configuration.
 		 */
 		[[nodiscard]]
-		virtual GlobalBufferConfig getGlobalBufferConfig() const
-			= 0;
+		virtual GlobalBufferConfig getGlobalBufferConfig() const = 0;
 
 		virtual ~ILowVMProgram() = default;
 	};
@@ -282,6 +276,7 @@ namespace vm::low {
 			return global_data;
 		}
 
+		[[nodiscard]]
 		const base::HashMap<u64, base::StrID>& getMethodNamePool() const override {
 			return method_name_pool;
 		}

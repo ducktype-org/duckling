@@ -4,6 +4,7 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/collections/optional.hpp>
 #include <base/types/ints.hpp>
@@ -285,7 +286,7 @@ public:
 
 		const std::deque<usize> indices = { 0, 10, 20, Tree::IDX_END - 1 };
 		const auto              root
-			= tree.reconstructLeaves(empty, indices, [&tree](usize idx, base::Optional<usize>) {
+		    = tree.reconstructLeaves(empty, indices, [&tree](usize idx, base::Optional<usize>) {
 				  return tree.emplaceLeaf(idx, idx + 1);
 			  });
 
@@ -523,14 +524,14 @@ public:
 
 		HashMap<std::string, std::string> map;
 		auto                              checker
-			= [&](HashMapStateID state, base::HashMap<std::string, std::string> expected) -> void {
+		    = [&](HashMapStateID state, base::HashMap<std::string, std::string> expected) -> void {
 			ASSERT_EQUAL(expected.size(), map.size(state));
 			auto map_copy = map.toMap(state);
 
 			HashMapStateView state_view(map, state);
 			ASSERT_EQUAL(expected.size(), state_view.size());
 			base::HashMap<std::string, std::string> iterated;
-			for (const auto& [k, v]: state_view) iterated.emplace(k, v);
+			for (const auto& [k, v]: state_view) iterated.put(k, v);
 			ASSERT_EQUAL(expected.size(), iterated.size());
 
 			for (auto& [key, val]: expected) {
@@ -607,7 +608,7 @@ public:
 		for (usize i = 0; i < 20; i++) {
 			auto k = "k_" + std::to_string(i);
 			auto v = "v_" + std::to_string(i);
-			bulk_expected.emplace(k, v);
+			bulk_expected.put(k, v);
 			bulk_map = map.insert(bulk_map, k, v);
 		}
 		checker(bulk_map, bulk_expected);

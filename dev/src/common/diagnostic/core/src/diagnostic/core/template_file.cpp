@@ -4,6 +4,8 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <base/collections/hashmap.hpp>
+
 #include <diagnostic/core/template_file.hpp>
 #include <diagnostic/core/utils.hpp>
 
@@ -116,12 +118,12 @@ namespace dia::template_file {
 			);
 
 		return { template_type,
-			     node["type"].as<std::string>(),
-			     node["family"].as<std::string>(),
-			     node["name"].as<std::string>(),
-			     node["code"].as<u64>(),
-			     node["active_from"].as<std::string>(),
-			     node["active_until"].as<std::string>() };
+		         node["type"].as<std::string>(),
+		         node["family"].as<std::string>(),
+		         node["name"].as<std::string>(),
+		         node["code"].as<u64>(),
+		         node["active_from"].as<std::string>(),
+		         node["active_until"].as<std::string>() };
 	}
 
 	Parameter Parameter::fromYaml(const YAML::Node& node) {
@@ -156,7 +158,7 @@ namespace dia::template_file {
 
 		auto content = Component::fromYaml(node["content"]);
 		int  priority
-			= node["priority"] ? node["priority"].as<int>() : std::numeric_limits<int>::max();
+		    = node["priority"] ? node["priority"].as<int>() : std::numeric_limits<int>::max();
 		return { node["type"].as<std::string>(), priority, std::move(content) };
 	}
 
@@ -190,10 +192,10 @@ namespace dia::template_file {
 		auto pointer_map = yamlToMap<PointerMessage>(node, "pointer_messages");
 
 		return { std::move(common),
-			     std::move(header),
-			     std::move(description),
-			     std::move(edges_map),
-			     std::move(pointer_map) };
+		         std::move(header),
+		         std::move(description),
+		         std::move(edges_map),
+		         std::move(pointer_map) };
 	}
 
 	ComponentTemplate ComponentTemplate::fromYaml(const YAML::Node& node) {

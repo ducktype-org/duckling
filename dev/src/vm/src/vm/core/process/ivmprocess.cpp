@@ -27,12 +27,13 @@ namespace vm {
 
 	void IVMProcess::applyThreadEvent(api::ThreadID tid, const ThreadEvent& event) {
 		const ProcessStateManager::ApplyResult result
-			= state_manager.applyThreadEventOrAbort(tid, event);
+		    = state_manager.applyThreadEventOrAbort(tid, event);
 		// The first panic requests a stop of the whole process.
 		if (result.stop_all_threads) requestStopAllThreads();
 	}
 
-	std::expected<void, api::ApiError> IVMProcess::validateProcessRequest(const ProcessEvent& event
+	std::expected<void, api::ApiError> IVMProcess::validateProcessRequest(
+		const ProcessEvent& event
 	) const {
 		const ProcessState          state = state_manager.aggregate();
 		base::Optional<std::string> invalid_reason;
@@ -57,7 +58,7 @@ namespace vm {
 				unjoined.size() == 1 ? "thread " : "threads ",
 				format_ids(unjoined),
 				unjoined.size() == 1 ? " of the previous run was never joined"
-									 : " of the previous run were never joined"
+				                     : " of the previous run were never joined"
 			);
 		};
 
@@ -80,8 +81,8 @@ namespace vm {
 					invalid_reason = executing_reason();
 				else if (!v_matches(state, ps::NotStarted, ps::Completed))
 					invalid_reason
-						= "the process must be freshly loaded or completed successfully in the "
-						  "previous run";
+					    = "the process must be freshly loaded or completed successfully in the "
+					      "previous run";
 				else
 					// When a process is completed, we also require all threads to be joined.
 					invalid_reason = unjoined_reason();
@@ -90,7 +91,7 @@ namespace vm {
 			variant_case_novalue(pe::DeinitAndValidate) {
 				if (not ps::canDeinit(state)) {
 					invalid_reason
-						= ps::isExecuting(state)
+					    = ps::isExecuting(state)
 					        ? executing_reason()
 					        : "the previous run did not complete cleanly. Use `api::kill` "
 					          "instead";
@@ -104,14 +105,16 @@ namespace vm {
 		}
 
 		if (invalid_reason.has_value())
-			return std::unexpected(api::ApiError{ api::StateError{ base::strConcat(
-				"Invalid request '",
-				pe::processEventName(event),
-				"' in state '",
-				ps::processStateName(state),
-				"': ",
-				*invalid_reason
-			) } });
+			return std::unexpected(
+				api::ApiError{ api::StateError{ base::strConcat(
+					"Invalid request '",
+					pe::processEventName(event),
+					"' in state '",
+					ps::processStateName(state),
+					"': ",
+					*invalid_reason
+				) } }
+			);
 		return {};
 	}
 
@@ -152,7 +155,7 @@ namespace vm {
 		// Now wait for all threads that need awaiting to be paused.
 		for (const api::ThreadID tid: awaited) {
 			const ThreadState state
-				= state_manager.waitForThreadState(tid, [](const ThreadState& s) {
+			    = state_manager.waitForThreadState(tid, [](const ThreadState& s) {
 					  return v_matches(s, ts::Paused) || ts::isTerminal(s);
 				  });
 			if (v_matches(state, ts::Paused)) paused.push_back(tid);
@@ -163,6 +166,30 @@ namespace vm {
 	ProcIO& IVMProcess::getIO() { return io; }
 
 	PID IVMProcess::getPID() const { return my_pid; }
+
+	base::Optional<std::string> IVMProcess::getFunctionSourceName(base::StrID mangled_name) const {
+		std::scoped_lock lock(function_source_info_lock);
+		if_opt_some(function_source_info.atMaybe(mangled_name), info) { return info->name; }
+		return {};
+	}
+
+	base::Optional<api::SourceLine> IVMProcess::getFunctionDefinitionLine(
+		base::StrID mangled_name
+	) const {
+		std::scoped_lock lock(function_source_info_lock);
+		if_opt_some(function_source_info.atMaybe(mangled_name), info) { return info->definition; }
+		return {};
+	}
+
+	base::Optional<api::SourceLine> IVMProcess::getInstructionSourceLine(
+		base::StrID mangled_name, u64 instruction_index
+	) const {
+		std::scoped_lock lock(function_source_info_lock);
+		if_opt_some(function_source_info.atMaybe(mangled_name), info) {
+			return info->lineOfInstruction(instruction_index);
+		}
+		return {};
+	}
 
 	std::expected<api::Response, api::ApiError> IVMProcess::doRequest(
 		const api::RequestVariant& request
@@ -312,6 +339,12 @@ namespace vm {
 				return setExecutionConfig(request.config);
 			}
 
+			variant_case(api::request::SetFunctionSourceInfo, request) {
+				std::scoped_lock lock(function_source_info_lock);
+				function_source_info = request.infos;
+				return api::Response(api::response::Empty());
+			}
+
 			variant_default { return api::Response(api::response::Empty()); }
 		}
 #undef VALIDATE_REQUEST
@@ -336,7 +369,8 @@ namespace vm {
 		return api::Response(api::response::Empty());
 	}
 
-	std::expected<api::Response, api::ApiError> IVMProcess::input(const api::request::Input& request
+	std::expected<api::Response, api::ApiError> IVMProcess::input(
+		const api::request::Input& request
 	) {
 		// @TODO: #2342 https://github.com/ducktype-org/duckling/pull/381#discussion_r1885688218
 		auto lock = io.lock();
@@ -349,8 +383,10 @@ namespace vm {
 		auto lock = io.lock();
 		// @TODO: #2342 Cannot read output from api when IO is being redirected
 		if (io_redirecter)
-			return std::unexpected(api::ApiError{
-				api::IOError{ "Cannot read output from api when IO is being redirected" } });
+			return std::unexpected(
+				api::ApiError{
+					api::IOError{ "Cannot read output from api when IO is being redirected" } }
+			);
 
 		if (isExecuting(getStatus()))
 			io.output_empty_cv.wait(lock, [&] { return !io.outputStream().str().empty(); });

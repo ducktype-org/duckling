@@ -33,15 +33,18 @@ either in the scheme or it's implementation, they should be reflected here.
 <path> ::= <path-prefix> <symbol-name>
          | <back-reference>
 
-<path-prefix> ::= "P" <package-name> <module-name>+                 // module-path of the module in a package
+<path-prefix> ::= "P" <package-id> <module-name>+                   // module-path of the module in a package
                 | "S" <script-name>                                 // standalone script
                 | "M" <module-name>                                 // standalone module
-                | "R" <package-name> <module-name>+ <script-name>   // script in a package
+                | "R" <package-id> <module-name>+ <script-name>     // script in a package
                 | <back-reference>
-<package-name> ::= <identifier>                                     // package name
+<package-id> ::= <identifier>                                       // unique package id
 <module-name> ::= <identifier>                                      // module name
                 | <identifier> "I" <templ-arg>* "E"                 // templated module instantiation
 <script-name> ::= <identifier>                                      // script name
+// The <module-name>+ of a module path skips the REPL chain modules above the symbol's module:
+// a REPL statement keeps the names of the modules enclosing its chain and its own name, but not
+// the names of the earlier statements of the chain.
 
 // note that function symbols nad function types are different
 <function> ::= <function-type> <parameter-name>* "E"
@@ -82,15 +85,14 @@ either in the scheme or it's implementation, they should be reflected here.
          | <class-type>
          | <function-type>
          | <unnamed-type-name>
-         | <type-modifier>* <type>
+         | <type-modifier> <type>
          | <back-reference>
-// there could possibly be more qualifiers
-// should not repeat
-<type-modifier> ::= "N"                                     // const
-                  | "M"                                     // unique
-                  | "L"                                     // leaking
-                  | "R"                                     // reference
+<type-modifier> ::= "R" <view-access>                       // `ref` or `ref mut`
                   | "X"                                     // box
+
+// the write access of a view type 
+<view-access> ::= ""                                        // read-only
+                | "W"                                       // may write (`mut`)
 
 // more types could be added in the future
 <builtin-type> ::= "u"                                      // unit
@@ -104,10 +106,11 @@ either in the scheme or it's implementation, they should be reflected here.
                  | "s"                                      // string
                  | "t"                                      // meta (type type)
 
-<pointer-type> ::= "P"                                      // raw pointer
-                 | "P" <type> "E"                           // pointer
-                 | "MP" <type> "E"                          // many pointer
-                 | "CP" <type> "E"                          // c pointer
+<pointer-type> ::= "p"                                      // raw pointer
+                 | "P" <view-access> <type> "E"             // pointer: `ptr` or `ptr mut`
+                 | "MP" <view-access> <type> "E"            // many pointer: `manyptr` or `manyptr mut`
+                 | "CP" <view-access> <type> "E"            // c pointer: `cptr` or `cptr mut`
+                 | "S" <view-access> <type> "E"             // slice: `slice` or `slice mut`
 
 <variant-type> ::= "V" <type>* "E"                          // variant type
                  | "Q" <type> "E"                           // optional type (?T)
@@ -132,7 +135,7 @@ either in the scheme or it's implementation, they should be reflected here.
                         | "V"                               // virtual function
 
 <unnamed-type-name> ::= "Y" <path> "E" <disambiguator>      // unnamed type
-                      | "W" <captures> "G" <return-type> <type>* "E" <disambiguator>  // closure type
+                      | "K" <captures> "G" <return-type> <type>* "E" <disambiguator>  // closure type (Klołrzer)
 <captures> ::= <type>*                                      // types of captured variables
 // first unnamed symbol in the scope uses no disambiguator, second gets "_"
 // subsequent ones get "(n-2)_" represented in base 62
@@ -168,7 +171,8 @@ either in the scheme or it's implementation, they should be reflected here.
                         | "dc" <function-type>              // default constructor (any type: class, static array, tuple, ...; the preceding mangled type disambiguates)
                         | "cc" <function-type>              // default copy constructor (any type: class, static array, tuple, list; the preceding mangled type disambiguates)
                         | "dd" <function-type>              // default destructor
-                        | "ts" <function-type>              // toString method
+                        | "toString" <function-type>        // toString method
+                        | "toHash" <function-type>          // toHash method
                         | "length" <function-type>          // length method
                         | "push" <function-type>            // push method
                         | "pop" <function-type>             // pop method
@@ -190,6 +194,11 @@ either in the scheme or it's implementation, they should be reflected here.
 // be complete. A compound operator is just the concatenation of its characters' tags, e.g.
 // `+*` -> "plml", `==` -> "eqeq", `<=` -> "lteq" -- no per-combination table needed.
 //
+// Only operators whose names are not identifiers use <operator-name>. Identifier operators
+// declared with `infix` (e.g. `fun infix contains(...)`) are mangled as a plain <identifier>, like
+// any function: they remain callable with ordinary call syntax, so they must collide with a
+// non-`infix` function of the same name and signature.
+//
 // <operatoriness> is required (not inferred from operand count) because e.g. a unary prefix
 // `++a` and a unary suffix `a++` have identical arity/types and would otherwise mangle identically.
 <operator-name> ::= "O" <operatoriness> <base-10-number> <op-translit-unit>*
@@ -198,6 +207,7 @@ either in the scheme or it's implementation, they should be reflected here.
 <operatoriness> ::= "i"                                     // infix (binary)
                   | "p"                                     // prefix (unary)
                   | "s"                                      // suffix (unary, postfix)
+                  | "b"                                     // bracket (`()` or `[]` method)
 
 <op-translit-unit> ::= <fixed-operator-tag>                    // one recognized operator character
                   | "x" <hex-codepoint> "_"                 // escape for any other codepoint
@@ -210,6 +220,8 @@ either in the scheme or it's implementation, they should be reflected here.
 <fixed-operator-tag> ::= "nt"                               // !
                        | "rm"                                // %
                        | "an"                                // &
+                       | "lp"                                // (
+                       | "rp"                                // )
                        | "ml"                                // *
                        | "pl"                                // +
                        | "mi"                                // -
@@ -220,7 +232,9 @@ either in the scheme or it's implementation, they should be reflected here.
                        | "eq"                                // =
                        | "gt"                                // >
                        | "qm"                                // ?
+                       | "ls"                                // [
                        | "bs"                                // \
+                       | "rs"                                // ]
                        | "eo"                                // ^
                        | "bt"                                // `
                        | "or"                                // |

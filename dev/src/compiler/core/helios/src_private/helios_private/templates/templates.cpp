@@ -6,9 +6,9 @@
 
 #include "templates.hpp"
 
+#include <frontend/pst_parser/context/lang_parser_context.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/template_stmt.hpp>
-#include <frontend/pst_parser/lang_parser_context.hpp>
-#include <frontend/pst_parser/pst.hpp>
+#include <frontend/pst_parser/pst/template_expansion_pst.hpp>
 #include <helios/symbols/symbol_id.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
@@ -24,7 +24,7 @@ namespace compiler::helios::templates {
 
 	static_assert(
 		std::remove_reference_t<decltype(*std::declval<TemplateBakePSTLinkedData>()
-	                                          .postponed_data.get())>::is_always_lock_free,
+		                                      .postponed_data.get())>::is_always_lock_free,
 		"postponed_data atomic should be always lock free"
 	);
 
@@ -48,7 +48,7 @@ namespace compiler::helios::templates {
 		auto template_statement = pst_statement.dynamicCast<pst::TemplateStmt>().value();
 
 		auto template_params
-			= template_statement->getTemplateDecl().unlock(ctx)->getParams().unlock(ctx);
+		    = template_statement->getTemplateDecl().unlock(ctx)->getParams().unlock(ctx);
 
 		TemplateDeclarationSignature output;
 
@@ -61,38 +61,50 @@ namespace compiler::helios::templates {
 			auto type_ctv        = getTypeCTVFromPST(ctx, type_expression.unlock(ctx)->getExpr());
 			if (type_ctv.hasFailed()) return query::Failed();
 
-			// Template parameters are baked to constants so the type of the parameter is always
-			// immutable.
-			auto type = type_ctv.valueOrPanic().get<tsh::SymbolType<>>().value().withMutability(
-				tsh::Mutability::Immutable
-			);
+			auto type = type_ctv.valueOrPanic().get<tsh::ValueType<>>().value();
 
 			if (param_unlocked->getValue().has_value()) {
-				ctx.logInt(makeBox<dia::NotYetImplementedCodeError>(
+				ctx.log<dia::NotYetImplementedCodeError>(
 					"Default values for template parameters are not yet supported",
 					param_unlocked->getStablePosition()
-				));
+				);
 				return query::Failed();
 			}
 
-			output.parameters.emplace_back(TemplateDeclarationSignature::Parameter{
-				.name = name,
-				.type = type,
-			});
+			output.parameters.emplace_back(
+				TemplateDeclarationSignature::Parameter{
+					.name = name,
+					.type = type,
+				}
+			);
 		}
 
 		return output;
 	}
 
+	bool isFunctionTemplate(query::Context& ctx, SymID template_sym_id) {
+		CORE_ASSERT(kind(template_sym_id) == SymbolKind::Template, "SymID is not a Template");
+
+		const auto template_statement
+		    = stmt(ctx, template_sym_id).value().dynamicCast<pst::TemplateStmt>().value();
+		switch (template_statement->getInnerStatement().unlock(ctx)->getElementKind()) {
+		case pst::ElementKind::Fun:
+		case pst::ElementKind::FunDecl:
+		case pst::ElementKind::ClassMethod:
+			return true;
+		default:
+			return false;
+		}
+	}
+
 	struct TemplateBakeStorage final {
 		SymID baked_template_sym_id;
 
-		// @TODO: #3071 see if anything will have to be changed here
-		pst::PST<pst::TemplateStmt> baked_template_pst;
+		// @TODO: #3892 see if anything will have to be changed here
+		Box<pst::PST<pst::TemplateStmt>> baked_template_pst;
 	};
 
-	void TemplateBakePSTLinkedData::PostponedDataDeleter::del(std::atomic<MRef<PostponedData>>* ptr
-	) {
+	void TemplateBakePSTLinkedData::PostponedDataDeleter::del(std::atomic<MRef<PostponedData>>* ptr) {
 		// Here we delete both raw pointer allocated with new and the atomic wrapper around it.
 		auto data_ptr = ptr->load(std::memory_order_acquire);
 		if (data_ptr)
@@ -115,8 +127,7 @@ namespace compiler::helios::templates {
 				i++;
 
 				CORE_ASSERT(
-					ctv.getTypeOfStoredValue(ctx).withMutability(tsh::Mutability::Immutable)
-						== param.type,
+					ctv.getTypeOfStoredValue(ctx) == param.type,
 					"Template argument type does not match template parameter type: ",
 					ctv.getTypeOfStoredValue(ctx).toString(),
 					" vs ",
@@ -124,7 +135,7 @@ namespace compiler::helios::templates {
 				);
 
 				auto const_symbol
-					= ctx.query<defgen::QueryGeneratedSymbol>(defgen::KeyFor_QueryGeneratedSymbol{
+				    = ctx.query<defgen::QueryGeneratedSymbol>(defgen::KeyFor_QueryGeneratedSymbol{
 						.name                  = param.name,
 						.generated_symbol_data = defgen::GeneratedConstant{ std::move(ctv), scope },
 					});
@@ -159,33 +170,22 @@ namespace compiler::helios::templates {
 			);
 
 
-			// @TODO: #3110 see if this is ok:
 			hashing::ComponentHash hash_ctx
-				= hashing::ComponentHash(base::StrID(key.queryUnstablePerfectHash().toStringHex()));
+			    = hashing::ComponentHash(base::StrID(key.queryUnstablePerfectHash().toStringHex()));
 
 
 			auto cloned
-				= template_statement->clone().dynamicCast<pst::TemplateStmt>().toOptBox().value();
+			    = template_statement->clone().dynamicCast<pst::TemplateStmt>().toOptBox().value();
 
-			// @TODO: #3110 this is a total hack,
-			// the tokens inside the cloned pst are still pointing to the original source,
-			// this is just a good-ish, but total hack copy of a token source,
-			// so we have a token source to construct the new PST with.
-			auto token_source_hack
-				= tokenizer::makeTokenSource(template_statement->getStablePosition()
-			                                     .getActiveSourcePositionIllegalAccess()
-			                                     .getSource()
-			                                     ->getFile());
-
-			auto baked_pst = pst::PST<pst::TemplateStmt>::fromClone(
-				std::move(cloned), std::move(token_source_hack), hash_ctx
+			auto baked_pst = pst::TemplateExpansionPST<pst::TemplateStmt>::fromElement(
+				std::move(cloned), std::move(hash_ctx)
 			);
 
 
-			auto baked_root      = baked_pst.getRootElement().unlock(ctx);
+			auto baked_root      = baked_pst->getRootElement().unlock(ctx);
 			auto baked_statement = baked_root->getInnerStatement();
 
-			baked_pst.setAdditionalRootData(pst::AdditionalRootData{
+			baked_pst->setAdditionalRootData(pst::AdditionalRootData{
 				.pst_parent = pst::AdditionalRootData::BakedTemplateParent{
 					.template_bake_data = TemplateBakePSTLinkedData{
 						.pst_parent_element
@@ -197,30 +197,31 @@ namespace compiler::helios::templates {
 			auto args = bakeTemplateArgumentsSymbols(
 				ctx, signature, ctx.query<QueryPrimaryCodeScopeFor>({ baked_root }), key
 			);
-			auto baked_sym_id = ctx.query<QuerySymbolOfSTMT>(baked_statement).valueOrThrow();
-
 
 			// @TODO: #3072 try to improve this.
 			// We atomically set postponed_data here,
-			// The reason we can't do it in the initial setAdditionalRootData call is because
-			// we can't call QueryPrimaryCodeScopeFor(baked_root) or
-			// QuerySymbolOfSTMT(baked_statement) without pst_parent_element set (it is needed for
-			// relevant scopes be created). At the same time this scope is needed to generate the
-			// template argument symbols, so we have to do it in two steps.
+			// the reason we can't do it in the initial setAdditionalRootData call is because
+			// we can't call QueryPrimaryCodeScopeFor(baked_root) without pst_parent_element set (it
+			// is needed for relevant scopes be created). At the same time this scope is needed to
+			// generate the template argument symbols, so we have to do it in two steps.
 			CRef<TemplateBakePSTLinkedData> baked_root_data_pointer
-				= std::any_cast<TemplateBakePSTLinkedData>(
+			    = std::any_cast<TemplateBakePSTLinkedData>(
 					&baked_root->getAdditionalRootData()
 						 .getAs<pst::AdditionalRootData::BakedTemplateParent>()
 						 .template_bake_data
 				);
 			auto prev = baked_root_data_pointer->postponed_data->exchange(
 				new TemplateBakePSTLinkedData::PostponedData{
-					.baked_symbol = baked_sym_id, .template_arguments_symbols = std::move(args) },
+					.unbaked_template_symbol    = key.template_sym_id,
+					.template_arguments_symbols = std::move(args),
+				},
 				std::memory_order_release
 			);
 			CORE_ASSERT(
 				prev == nullptr, "postponed_data should be null before it is set for the first time"
 			);
+
+			auto baked_sym_id = ctx.query<QuerySymbolFromPST>(baked_statement).valueOrThrow();
 
 			return TemplateBakeStorage{
 				.baked_template_sym_id = baked_sym_id,
@@ -232,6 +233,7 @@ namespace compiler::helios::templates {
 			// ignoring lines in SharedBox does not work, but ignoring this line works.
 			// NOLINTBEGIN(clang-analyzer-cplusplus.NewDeleteLeaks)
 		}
+
 		// NOLINTEND(clang-analyzer-cplusplus.NewDeleteLeaks)
 
 		QUERY_AUTO_CACHE_CONSTRUCT_BY_LAMBDA([](CRef<PResult> result) -> QResult {
@@ -241,4 +243,30 @@ namespace compiler::helios::templates {
 	};
 
 	QUERY_IMPLEMENTATION_BOILERPLATE(QueryBakeTemplateSymID);
+
+	base::Optional<TemplateBakePSTLinkedData::PostponedData> getTemplateInstanceData(
+		query::Context& ctx, pst::Access<pst::LangElement> element
+	) {
+		const auto parent = element->getParent();
+		if (not parent.has_value()) return {};
+
+		const auto parent_element = parent.value().unlock(ctx);
+		if (parent_element->getElementKind() != pst::ElementKind::TemplateStmt
+		    or not parent_element->hasAdditionalRootData())
+			return {};
+
+		const auto* baked_parent = std::get_if<pst::AdditionalRootData::BakedTemplateParent>(
+			&parent_element->getAdditionalRootData().pst_parent
+		);
+		if (baked_parent == nullptr) return {};
+
+		const auto& bake_data
+		    = std::any_cast<const TemplateBakePSTLinkedData&>(baked_parent->template_bake_data);
+		const auto postponed = bake_data.postponed_data->load(std::memory_order_acquire);
+		CORE_ASSERT(
+			postponed != nullptr,
+			"postponed_data must be set before the symbol of the template instance is created"
+		);
+		return *postponed;
+	}
 }

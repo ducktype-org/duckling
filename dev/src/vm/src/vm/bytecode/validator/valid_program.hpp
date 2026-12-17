@@ -8,6 +8,8 @@
 
 #include "flag_context.hpp"
 
+#include <base/collections/hashmap.hpp>
+
 #include <vm/bytecode/bytecode.hpp>
 #include <vm/bytecode/type_of_data.hpp>
 #include <vm/bytecode/validator/valid_function.hpp>
@@ -50,8 +52,9 @@ namespace vm::code {
 		 * @note If the newly injected code were to create an unvalid state,
 		 * an exception of ValidationError base will be thrown.
 		 */
-		ValidProgram tryInsertCode(const CodeCollection& collection, api::ExecutionConfig config)
-			const;
+		ValidProgram tryInsertCode(
+			const CodeCollection& collection, api::ExecutionConfig config
+		) const;
 
 		const valid_type::ValidTypeMap& types() const;
 
@@ -65,8 +68,7 @@ namespace vm::code {
 
 		const ObjIdNameMap<FFIFunction>& ffiFunctions() const;
 
-		const std::vector<std::pair<std::string, std::shared_ptr<native::DynamicLibrary>>>& objectFiles(
-		) const;
+		const std::vector<std::pair<std::string, std::shared_ptr<native::DynamicLibrary>>>& objectFiles() const;
 
 	private:
 		ObjIdNameMap<valid_function::ValidFunction> function_map;

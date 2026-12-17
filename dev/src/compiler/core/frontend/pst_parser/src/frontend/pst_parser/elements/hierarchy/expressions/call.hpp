@@ -19,11 +19,11 @@ namespace pst::expr {
 
 	protected:
 		lexer::Token::BracketType type
-			= lexer::Token::BracketType::None;  ///< either Round or Square
+		    = lexer::Token::BracketType::None;  ///< either Round or Square
 		NAMED_CHILD(args, CallList);
 
 	public:
-		Call(const LangParserState& state): ExprElement(state, 300) {}
+		explicit Call(LangElementConstructionData state): ExprElement(state, 300) {}
 
 		static MBox<ExprElement> parse(LangParserState& state);
 

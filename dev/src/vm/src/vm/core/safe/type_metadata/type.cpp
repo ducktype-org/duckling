@@ -60,7 +60,7 @@ namespace vm {
 		};
 
 		auto insert_all
-			= [](auto& set, const auto& range) { set.insert(range.begin(), range.end()); };
+		    = [](auto& set, const auto& range) { set.insert(range.begin(), range.end()); };
 
 		if_opt_some(getSuperClass(), super) insert_all(imd.inherits_from, get_all_super(super));
 		for (auto i: imd.implements) insert_all(imd.inherits_from, get_all_super(i));
@@ -159,7 +159,7 @@ namespace vm {
 		size      = TypeSize(Bytes(8));
 		kind_type = Kind::Function;
 		kind      = kind::Function{ .parameters   = std::move(parameters),
-			                        .result_types = std::move(result) };
+		                            .result_types = std::move(result) };
 	}
 
 	void Type::defineOpaque(TypeSize pass_size) {
@@ -185,7 +185,7 @@ namespace vm {
 			variant_case(kind::FixedSizeTable, fixed_size_table) {
 				fixed_size_table.inner_type->finalize();
 				this->size
-					= fixed_size_table.inner_type->getSize() * fixed_size_table.element_count;
+				    = fixed_size_table.inner_type->getSize() * fixed_size_table.element_count;
 			}
 			variant_case(kind::Data, data) {
 				for (auto& field: data.fields) field.type->finalize();
@@ -361,6 +361,30 @@ namespace vm {
 			variant_case(kind::CPointer, cpointer) { return true; }
 			variant_case(kind::Opaque, opaque) { return true; }
 			variant_case(kind::Primitive, primitive) { return true; }
+			variant_default { CORE_PANIC("This should never happen"); }
+		}
+		CORE_UNREACHABLE();
+	}
+
+	bool Type::needsBlock() const {
+		variant_match(kind) {
+			variant_case(kind::Data, data) {
+				return std::ranges::any_of(data.fields, [](const kind::FieldDesc& field) {
+					return field.type->needsBlock();
+				});
+			}
+			variant_case(kind::FixedSizeTable, table) { return table.inner_type->needsBlock(); }
+			variant_case_novalue(kind::Variant) { return true; }
+			variant_case_novalue(
+				kind::DynamicTable,
+				kind::Function,
+				kind::Pointer,
+				kind::CPointer,
+				kind::Opaque,
+				kind::Primitive
+			) {
+				return false;
+			}
 			variant_default { CORE_PANIC("This should never happen"); }
 		}
 		CORE_UNREACHABLE();

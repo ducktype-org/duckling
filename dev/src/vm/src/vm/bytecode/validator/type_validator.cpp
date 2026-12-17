@@ -6,6 +6,7 @@
 
 #include "type_validator.hpp"
 
+#include <base/collections/hashmap.hpp>
 #include <base/config/target_info.hpp>
 
 #include <vm/bytecode/bytecode.hpp>
@@ -47,7 +48,7 @@ namespace {
 		const ErrorFactory&                 error_factory
 	) {
 		const TypeOfData& type_of_data
-			= *tod_types.atMaybe(name).expect<UnknownSubtypeError>(context_for_error, name);
+		    = *tod_types.atMaybe(name).expect<UnknownSubtypeError>(context_for_error, name);
 		if (const auto* specific_type = std::get_if<ExpectedType>(&type_of_data))
 			return *specific_type;
 		throw error_factory();
@@ -70,7 +71,7 @@ namespace {
 		if constexpr (std::is_same_v<FieldableType, ClassType>) {
 			if (fieldable.extends) {
 				const auto& super_class
-					= getType<ClassType>(tod_types, *fieldable.extends, error_context, [&]() {
+				    = getType<ClassType>(tod_types, *fieldable.extends, error_context, [&]() {
 						  return InvalidExtendsError(fieldable, *fieldable.extends);
 					  });
 				insertFieldsRecursive(fields, super_class, error_context, tod_types);
@@ -104,7 +105,7 @@ namespace {
 		if constexpr (std::is_same_v<InheritableType, ClassType>) {
 			if (inh.extends) {
 				const auto& super_class
-					= getType<ClassType>(tod_types, *inh.extends, error_context_inh, [&]() {
+				    = getType<ClassType>(tod_types, *inh.extends, error_context_inh, [&]() {
 						  return InvalidExtendsError(inh, *inh.extends);
 					  });
 				insertVirtualMethodsRecursive(
@@ -131,20 +132,20 @@ namespace {
 		const ErrorContextType&                  error_context_inh,
 		const vm::ObjIdNameMap<TypeOfData>&      tod_types
 	) {
-		for (const auto& impl: inh.implementations) implementations.put(impl.name, impl.type);
+		for (const auto& impl: inh.implementations)
+			implementations.maybePut(base::StrID(impl.name), base::StrID(impl.type));
 		for (const auto& interface_name: inh.implements) {
 			const auto& interface = getType<InterfaceType>(
-				tod_types,
-				interface_name,
-				error_context_inh,
-				[&]() { return InvalidImplementsError(inh, interface_name); }
+				tod_types, interface_name, error_context_inh, [&]() {
+					return InvalidImplementsError(inh, interface_name);
+				}
 			);
 			insertImplementationsRecursive(implementations, interface, error_context_inh, tod_types);
 		}
 		if constexpr (std::is_same_v<InheritableType, ClassType>) {
 			if (inh.extends) {
 				const auto& super_class
-					= getType<ClassType>(tod_types, *inh.extends, error_context_inh, [&]() {
+				    = getType<ClassType>(tod_types, *inh.extends, error_context_inh, [&]() {
 						  return InvalidExtendsError(inh, *inh.extends);
 					  });
 				insertImplementationsRecursive(
@@ -167,7 +168,7 @@ namespace {
 		if (func_type.parameters.empty()) throw MethodFirstArgumentError(inh, func_type.name);
 		const auto& first_param_type_name = func_type.parameters[0];
 		const auto& first_param_type
-			= getType<PointerType>(tod_types, first_param_type_name, inh, [&]() {
+		    = getType<PointerType>(tod_types, first_param_type_name, inh, [&]() {
 				  return MethodFirstArgumentError(inh, func_type.name);
 			  });
 		if (first_param_type.inner != inh.name) throw MethodFirstArgumentError(inh, func_type.name);
@@ -186,7 +187,7 @@ namespace {
 		if (func_signature.parameters.empty()) throw MethodFirstArgumentError(inh, func_name);
 		const auto& first_param_type_name = func_signature.parameters[0];
 		const auto& first_param_type
-			= getType<PointerType>(tod_types, first_param_type_name, inh, [&]() {
+		    = getType<PointerType>(tod_types, first_param_type_name, inh, [&]() {
 				  return MethodFirstArgumentError(inh, func_name);
 			  });
 		if (first_param_type.inner != inh.name) throw MethodFirstArgumentError(inh, func_name);

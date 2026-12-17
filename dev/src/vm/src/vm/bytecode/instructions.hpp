@@ -100,8 +100,7 @@ namespace vm::code {
                                                                                                     \
 		Op_##name(                                                                                  \
 			FOR_EACH(ARG_PARAM EXPAND, __VA_ARGS__)                                                 \
-				base::Optional<dia::SourcePosition> bytecode_pos                                    \
-			= {}                                                                                    \
+				base::Optional<dia::SourcePosition> bytecode_pos = {}                               \
 		):                                                                                          \
 			  detail::InstructionBase{ bytecode_pos } FOR_EACH(ARG_INIT_LIST EXPAND, __VA_ARGS__) { \
 		}                                                                                           \
@@ -147,7 +146,7 @@ namespace vm::code {
 		// a lot of instructions and we don't want custom operations to slow it down.
 		template<typename T>
 		concept VeryTrivial
-			= std::is_trivially_copy_constructible_v<T> && std::is_trivially_move_constructible_v<T>
+		    = std::is_trivially_copy_constructible_v<T> && std::is_trivially_move_constructible_v<T>
 		   && std::is_trivially_copy_assignable_v<T> && std::is_trivially_move_assignable_v<T>
 		   && std::is_trivially_destructible_v<T>;
 	}

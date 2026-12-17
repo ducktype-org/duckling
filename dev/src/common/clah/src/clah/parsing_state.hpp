@@ -9,8 +9,13 @@
 #include "parsing_result.hpp"
 
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace clah {
+	inline constexpr char             HELP_SHORT_NAME = 'h';
+	inline constexpr std::string_view HELP_LONG_NAME  = "help";
+
 	enum class NameType { EmptyName, ShortName, LongName };
 
 	/**
@@ -18,18 +23,23 @@ namespace clah {
 	 * A class containing the parsing state of the command line arguments.
 	 */
 	class ParsingState {
+		struct ArgumentOffsets {
+			usize begin;
+			usize content_begin;
+		};
+
+		struct MergedView {
+			std::string                  text;
+			std::vector<ArgumentOffsets> offsets;
+		};
+
+		usize                    current_word         = 0;
+		usize                    inside_word_position = 0;
+		std::vector<std::string> words;
+		MergedView               merged_view;
+
 	public:
-		/// As the parsing state we use two alternative representations.
-		/// First the index of the current word and the position inside the current word
-		usize                    current_word         = 0;  /// Current word index.
-		usize                    inside_word_position = 0;  /// Position inside the current word.
-		std::vector<std::string> words;                     /// Arguments.
-
-		/// Second representation is the merged view of the arguments, used for error messages.
-		usize       position_in_merged = 0;  /// Position in the merged view of the arguments.
-		std::string merged_view;             /// The merged view of the arguments.
-
-		ParsingResult result;                /// The result of the parsing.
+		ParsingResult result;  /// The result of the parsing.
 
 		/**
 		 * @brief Construct a ParsingState object from an argument string
@@ -75,8 +85,14 @@ namespace clah {
 		std::string frontWord() const;
 
 		/**
-		 * @brief Checks whether there is more arguments to parse in the args string.
-		 * @return Are there any arguments to parse.
+		 * @brief The offset of the current argument in the merged view, including its opening quote.
+		 */
+		usize currentArgumentStart() const;
+
+		const std::string& getMergedView() const;
+
+		/**
+		 * @brief Checks whether all arguments have been consumed.
 		 */
 		bool isEnd() const;
 
@@ -99,28 +115,46 @@ namespace clah {
 
 
 	private:
-		/**
-		 * @brief Tries to parse a name of the parameter.
-		 * @return The name and it's type: EmptyName, ShortName or LongName.
-		 */
-		std::pair<std::string, NameType> parseName();
+		static MergedView buildMergedView(const std::vector<std::string>& arguments);
+		usize             currentPositionInMerged() const;
 
 		/**
-		 * @brief Iterates over a collection of parameters and matches a name to the parameter,
-		 * then performs parsing using it's ValueParser if provided.
-		 * @param parameters All of the available parameters.
-		 * @param param_name The parsed name.
-		 * @param name_type Type of the parsed name.
+		 * @brief Checks for a character at the current position in the argument.
 		 */
-		bool findParameterAndParse(
+		bool hasFrontChar() const;
+
+		/**
+		 * @brief Parses a long parameter (`--name`, `--name=value`, `--name value`).
+		 * Expects the position to be right after the hyphens.
+		 * @param parameters All the available parameters.
+		 */
+		void parseLongParameter(const std::vector<clah::Parameter>& parameters);
+
+		/**
+		 * @brief Parses a group of short parameters, e.g. `-abc`, expecting the position to be
+		 * right after the hyphen. Flags are read until the first value parameter, which takes the
+		 * rest of the word as its value (`-O3`, `-O=3`), or the next word if nothing is left
+		 * (`-O 3`).
+		 * @param parameters All the available parameters.
+		 */
+		void parseShortParameters(const std::vector<clah::Parameter>& parameters);
+
+		/**
+		 * @brief Finds the parameter with the given name.
+		 * @param parameters All of the available parameters.
+		 * @param param_name The parsed name. For a short name only the first character is used.
+		 * @param name_type Type of the parsed name.
+		 * @return The matching parameter, or none if there is no such parameter.
+		 */
+		static base::Optional<CRef<clah::Parameter>> findParameter(
 			const std::vector<clah::Parameter>& parameters,
 			const std::string&                  param_name,
 			NameType                            name_type
 		);
 
 		/**
-		 * @brief Parses the value or inserts a flag to the ParsingResult if no ValueParer provided.
-		 * @param parameter The parameter with mathing name.
+		 * @brief Parses the value or inserts a flag to the ParsingResult if no ValueParser provided.
+		 * @param parameter The parameter with matching name.
 		 * @param name The name of the parameter.
 		 */
 		void parseWithParameter(const clah::Parameter& parameter, const std::string& name);

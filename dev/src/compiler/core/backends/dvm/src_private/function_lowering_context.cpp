@@ -46,12 +46,12 @@ FunctionLoweringContext::FunctionLoweringContext(
 ):
 	  program_context(program_context),
 	  function_return_type(program_context.lowerAndKeepReturnTslType(return_type)
-                               .map([](CRef<vm::code::TypeOfData> ref) { return *ref; })),
+	                           .map([](CRef<vm::code::TypeOfData> ref) { return *ref; })),
 	  function_parameter_types(
 		  parameter_types | std::views::transform([&](auto&& layout) {
 			  return program_context.keepTslType(layout);
 		  })
-		  | std::ranges::to<std::vector>()
+          | std::ranges::to<std::vector>()
 	  ),
 	  function_name(name),
 	  fun_di_builder_opt(std::move(fun_di_builder_opt)) {}
@@ -79,11 +79,13 @@ DVMPlace FunctionLoweringContext::forceToPlace(
 
 	if (value.is<DVMImmediate>()) {
 		DVMPlace temp = pushTempLocal(value.getType(), name_hint);
-		pushInstruction({
-			vm::code::builders::OpKind::mov,
-			temp.asArgument(),
-			value.asArgument(),
-		});
+		pushInstruction(
+			{
+				vm::code::builders::OpKind::mov,
+				temp.asArgument(),
+				value.asArgument(),
+			}
+		);
 		return temp;
 	}
 	CORE_UNREACHABLE();
@@ -93,11 +95,13 @@ DVMPlace FunctionLoweringContext::copyToTempPlace(
 	const DVMValue& value, base::Optional<std::string_view> name_hint
 ) {
 	DVMPlace temp = pushTempLocal(value.getType(), name_hint);
-	pushInstruction({
-		vm::code::builders::OpKind::mov,
-		temp.asArgument(),
-		value.asArgument(),
-	});
+	pushInstruction(
+		{
+			vm::code::builders::OpKind::mov,
+			temp.asArgument(),
+			value.asArgument(),
+		}
+	);
 	return temp;
 }
 
@@ -129,9 +133,11 @@ void FunctionLoweringContext::maybeStoreResult(
 		switch (dest_place.getAccessKind()) {
 		case DVMPlace::AccessKind::Pointer:
 		case DVMPlace::AccessKind::CPointer:
-			pushInstruction({ vm::code::builders::OpKind::store,
-			                  dest_place.asArgument(),
-			                  src_arg.asAnyArgument() });
+			pushInstruction(
+				{ vm::code::builders::OpKind::store,
+				  dest_place.asArgument(),
+				  src_arg.asAnyArgument() }
+			);
 			break;
 		case DVMPlace::AccessKind::DynTablePointer: {
 			// For dynamic table pointer we need to use the extended store with index 0, as the
@@ -139,10 +145,12 @@ void FunctionLoweringContext::maybeStoreResult(
 			auto     u64_zero = DVMImmediate::u64(0);
 			DVMPlace idx_temp = pushTempLocal(u64_zero.type, "index_tmp");
 			pushInstruction({ vm::code::builders::OpKind::mov, idx_temp, u64_zero });
-			pushInstruction({ vm::code::builders::OpKind::dynTableStore,
-			                  dest_place.asArgument(),
-			                  src_arg.asAnyArgument(),
-			                  idx_temp });
+			pushInstruction(
+				{ vm::code::builders::OpKind::dynTableStore,
+				  dest_place.asArgument(),
+				  src_arg.asAnyArgument(),
+				  idx_temp }
+			);
 			break;
 		}
 		default:
@@ -194,7 +202,7 @@ void FunctionLoweringContext::cPointerArrayLea(
 ) {
 	pushInstruction({ vm::code::builders::OpKind::cast, dest, base_place });
 	const auto element_stride
-		= static_cast<i64>(base::bits2bytes(element_layout->getSize()).asInt());
+	    = static_cast<i64>(base::bits2bytes(element_layout->getSize()).asInt());
 
 
 	base::Optional<DVMValue> offset_value;
@@ -281,26 +289,26 @@ DVMPlace FunctionLoweringContext::resolveLirPlace(const lir::LIRPlace& place) {
 					"DerefProjection performed on a non pointer layout"
 				);
 				const auto& current_pointer_layout
-					= std::get<tsl::PointerTypeLayout>(current_layout->getVariant());
+				    = std::get<tsl::PointerTypeLayout>(current_layout->getVariant());
 				auto pointee_layout
-					= current_pointer_layout.getPointee(**program_context.getActiveContext());
+				    = current_pointer_layout.getPointee(**program_context.getActiveContext());
 
 				if (current_place.isDirect()) {
 					// In this case we have a direct stack variable which stores a pointer.
 					// Dereferencing means we now treat the local as a pointer.
 					current_place
-						= current_place.withAccessKind(accessKindForPointer(current_pointer_layout));
+					    = current_place.withAccessKind(accessKindForPointer(current_pointer_layout));
 					current_layout = pointee_layout;
 				} else {
 					vm::code::TypeOfData vm_loaded_type
-						= *program_context.lowerAndKeepTslType(current_layout);
+					    = *program_context.lowerAndKeepTslType(current_layout);
 
 					DVMPlace loaded_val_tmp = loadFromPlace(current_place, vm_loaded_type);
 
 					// Update types after the projection has been applied.
-					current_place
-						= loaded_val_tmp.withAccessKind(accessKindForPointer(current_pointer_layout)
-					    );
+					current_place = loaded_val_tmp.withAccessKind(
+						accessKindForPointer(current_pointer_layout)
+					);
 					current_layout = pointee_layout;
 				}
 			}
@@ -312,16 +320,16 @@ DVMPlace FunctionLoweringContext::resolveLirPlace(const lir::LIRPlace& place) {
 
 				// Prepare the class type.
 				const auto& class_layout
-					= std::get<tsl::ClassTypeLayout>(current_layout->getVariant());
+				    = std::get<tsl::ClassTypeLayout>(current_layout->getVariant());
 
 				const usize field_index
-					= class_layout.getLayoutIndexOfFieldSymbol(field.field_id).value();
+				    = class_layout.getLayoutIndexOfFieldSymbol(field.field_id).value();
 				CRef<tsl::TypeLayout> field_layout
-					= class_layout.getFieldLayoutOfLayoutIndex(field_index);
+				    = class_layout.getFieldLayoutOfLayoutIndex(field_index);
 
 				// Prepare the pointer to field type.
 				const vm::code::TypeOfData vm_field_type
-					= *program_context.lowerAndKeepTslType(field_layout);
+				    = *program_context.lowerAndKeepTslType(field_layout);
 
 				auto vm_field_name = base::strConcat("_", field_index);
 
@@ -330,12 +338,12 @@ DVMPlace FunctionLoweringContext::resolveLirPlace(const lir::LIRPlace& place) {
 				// current_place determines current access kind (Pointer, CPointer)
 				const auto field_pointer_kind = pointerForAccess(current_place.getAccessKind());
 				const vm::code::TypeOfData& ptr_to_field_type
-					= program_context.getOrInsertPointerType(
+				    = program_context.getOrInsertPointerType(
 						typeName(vm_field_type), field_pointer_kind
 					);
 				// Create a temporary to the field, with the right access kind.
 				DVMPlace field_ptr_tmp
-					= pushTempLocal(ptr_to_field_type, "field_addr")
+				    = pushTempLocal(ptr_to_field_type, "field_addr")
 				          .withAccessKind(accessKindForPointer(field_pointer_kind));
 
 				switch (current_place.getAccessKind()) {
@@ -345,12 +353,13 @@ DVMPlace FunctionLoweringContext::resolveLirPlace(const lir::LIRPlace& place) {
 				case DVMPlace::AccessKind::Direct:
 				case DVMPlace::AccessKind::Pointer: {
 					const vm::code::TypeOfData& vm_class_type
-						= *program_context.lowerAndKeepTslType(current_layout);
-					pushInstruction({ vm::code::builders::OpKind::structLea,
-					                  field_ptr_tmp,
-					                  current_place,
-					                  vm::opargs::Field{ typeName(vm_class_type),
-					                                     base::StrID(vm_field_name) } });
+					    = *program_context.lowerAndKeepTslType(current_layout);
+					pushInstruction(
+						{ vm::code::builders::OpKind::structLea,
+						  field_ptr_tmp,
+						  current_place,
+						  vm::opargs::Field{ typeName(vm_class_type), base::StrID(vm_field_name) } }
+					);
 					break;
 				}
 				default:
@@ -364,7 +373,7 @@ DVMPlace FunctionLoweringContext::resolveLirPlace(const lir::LIRPlace& place) {
 			variant_case(lir::LIRPlace::IndexProjection, index) {
 				CORE_ASSERT(
 					current_layout->is<tsl::StaticArrayTypeLayout>()
-						or current_layout->is<tsl::PointerTypeLayout>(),
+				        or current_layout->is<tsl::PointerTypeLayout>(),
 					"Unsupported index projection"
 				);
 				DVMValue index_value = lowerLirValue(*index.index);
@@ -381,7 +390,7 @@ DVMPlace FunctionLoweringContext::resolveLirPlace(const lir::LIRPlace& place) {
 
 				// Prepare VM types
 				const vm::code::TypeOfData& vm_element_type
-					= *program_context.lowerAndKeepTslType(element_layout);
+				    = *program_context.lowerAndKeepTslType(element_layout);
 
 				// Case when we have a pointer to a static array type layout,
 				// for example a pointer to a class field Cls {field: i64[4]}
@@ -390,21 +399,23 @@ DVMPlace FunctionLoweringContext::resolveLirPlace(const lir::LIRPlace& place) {
 					const auto element_pointer_kind = pointerForAccess(current_access);
 
 					const vm::code::TypeOfData& ptr_to_element_type
-						= program_context.getOrInsertPointerType(
+					    = program_context.getOrInsertPointerType(
 							typeName(vm_element_type), element_pointer_kind
 						);
 					DVMPlace element_ptr_tmp
-						= pushTempLocal(ptr_to_element_type, "index_addr")
+					    = pushTempLocal(ptr_to_element_type, "index_addr")
 					          .withAccessKind(accessKindForPointer(element_pointer_kind));
 
 					switch (current_access) {
 					case DVMPlace::AccessKind::Direct:
 					case DVMPlace::AccessKind::Pointer: {
 						DVMPlace index_place = forceToPlace(index_value, "index_tmp");
-						pushInstruction({ OpKind::fixedSizeTableLea,
-						                  element_ptr_tmp,
-						                  current_place,
-						                  index_place.asArgument() });
+						pushInstruction(
+							{ OpKind::fixedSizeTableLea,
+							  element_ptr_tmp,
+							  current_place,
+							  index_place.asArgument() }
+						);
 						break;
 					}
 					case DVMPlace::AccessKind::CPointer:
@@ -428,12 +439,12 @@ DVMPlace FunctionLoweringContext::resolveLirPlace(const lir::LIRPlace& place) {
 					// We have to insert deref, to get the manyptr loaded into temporary.
 					if (not current_place.isDirect()) {
 						const vm::code::TypeOfData& vm_pointer_type
-							= *program_context.lowerAndKeepTslType(current_layout);
+						    = *program_context.lowerAndKeepTslType(current_layout);
 						current_place = loadFromPlace(current_place, vm_pointer_type);
 					}
 
 					auto current_pointer_kind
-						= current_layout->as<tsl::PointerTypeLayout>().getPointerKind();
+					    = current_layout->as<tsl::PointerTypeLayout>().getPointerKind();
 
 					CORE_ASSERT(
 						current_pointer_kind == ManyPointer or current_pointer_kind == CPointer,
@@ -454,20 +465,22 @@ DVMPlace FunctionLoweringContext::resolveLirPlace(const lir::LIRPlace& place) {
 					}();
 
 					const vm::code::TypeOfData& ptr_to_element_type
-						= program_context.getOrInsertPointerType(
+					    = program_context.getOrInsertPointerType(
 							typeName(vm_element_type), element_pointer_kind
 						);
 					DVMPlace element_ptr_tmp
-						= pushTempLocal(ptr_to_element_type, "element_ptr")
+					    = pushTempLocal(ptr_to_element_type, "element_ptr")
 					          .withAccessKind(accessKindForPointer(element_pointer_kind));
 
 					switch (current_pointer_kind) {
 					case ManyPointer: {
 						DVMPlace index_place = forceToPlace(index_value, "index_tmp");
-						pushInstruction({ OpKind::dynTableLea,
-						                  element_ptr_tmp,
-						                  current_place,
-						                  index_place.asArgument() });
+						pushInstruction(
+							{ OpKind::dynTableLea,
+							  element_ptr_tmp,
+							  current_place,
+							  index_place.asArgument() }
+						);
 						break;
 					}
 					case CPointer: {
@@ -503,7 +516,7 @@ DVMValue FunctionLoweringContext::lowerLirValue(const lir::LIRValue& lir_value) 
 			} else {
 				// Otherwise it's indirect. We have to load it from memory into a stack variable.
 				const vm::code::TypeOfData& val_type
-					= *program_context.lowerAndKeepTslType(place.layout);
+				    = *program_context.lowerAndKeepTslType(place.layout);
 				auto tmp = loadFromPlace(resolved, val_type);
 				// Now mark the place as direct as the value was loaded from the pointer.
 				return { tmp };
@@ -511,7 +524,15 @@ DVMValue FunctionLoweringContext::lowerLirValue(const lir::LIRValue& lir_value) 
 		}
 		variant_case(lir::BlockRef, block_ref) { return { DVMLabel{ getBlockLabel(block_ref) } }; }
 		variant_case(lir::FunctionLiteral, function) {
-			return { DVMFunctionName{ .name = function.mangled_name } };
+			CORE_ASSERT(v_matches(function.abi.value, lir::LIRAbi::DefaultAbi), "Invalid abi");
+			DVMPlace function_value
+			    = pushTempLocal(*program_context.lowerAndKeepTslType(function.layout), "fun_tmp");
+			pushInstruction(
+				{ vm::code::builders::OpKind::mov,
+				  function_value.asArgument(),
+				  DVMFunctionName{ .name = function.mangled_name }.asArgument() }
+			);
+			return { function_value };
 		}
 		variant_default { CORE_PANIC("Unhandled value case"); }
 	}
@@ -606,14 +627,14 @@ DVMPlace FunctionLoweringContext::getFunctionReturnValueLocal() {
 	if (function_name == "main") {
 		CORE_ASSERT(
 			function_return_type
-				== vm::code::TypeOfData{ vm::code::PrimitiveType(base::StrID("i64"), Bytes{ 8 }) },
+		        == vm::code::TypeOfData{ vm::code::PrimitiveType(base::StrID("i64"), Bytes{ 8 }) },
 			"Main function must have i64 return type"
 		);
 	}
 	return { base::StrID("ret0"),
-		     ret_type,
-		     DVMPlace::AccessKind::Direct,
-		     DVMPlace::SpecialKind::ReturnValue };
+	         ret_type,
+	         DVMPlace::AccessKind::Direct,
+	         DVMPlace::SpecialKind::ReturnValue };
 }
 
 [[nodiscard]] const compiler::backend_vm::internal::DVMPlace& compiler::backend_vm::internal::
@@ -632,11 +653,13 @@ void compiler::backend_vm::internal::FunctionLoweringContext::pushInit(lir::LIRL
 	}
 
 	DVMPlace dvm_local = getOrInsertLirLocal(lir_local);
-	pushInstruction({
-		vm::code::builders::OpKind::init,
-		dvm_local.asAnyArgument(),
-		vm::opargs::Type(typeName(dvm_local.getType())),
-	});
+	pushInstruction(
+		{
+			vm::code::builders::OpKind::init,
+			dvm_local.asAnyArgument(),
+			vm::opargs::Type(typeName(dvm_local.getType())),
+		}
+	);
 }
 
 void compiler::backend_vm::internal::FunctionLoweringContext::pushDeinit(lir::LIRLocalRef) {

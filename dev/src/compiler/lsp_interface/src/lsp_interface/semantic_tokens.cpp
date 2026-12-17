@@ -16,16 +16,16 @@
  * diagnostics to the context `Compiler::publishDiagnostics` collects them from, so a query of
  * our own would report its errors to the user, twice when the compilation reports them too.
  */
-#include <frontend/pst_parser/access.hpp>
-#include <frontend/pst_parser/element_kind.hpp>
+#include <frontend/pst_parser/access/access_pst.hpp>
+#include <frontend/pst_parser/elements/common/element_kind.hpp>
 #include <frontend/pst_parser/elements/hierarchy/class_elements/all_class_elements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/assignment.hpp>
 #include <frontend/pst_parser/elements/hierarchy/lists/selector_list.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/all_statements.hpp>
-#include <frontend/pst_parser/pst.hpp>
-#include <frontend/pst_parser/pst_visitor.hpp>
+#include <frontend/pst_parser/pst/pst.hpp>
+#include <frontend/pst_parser/visitors/pst_visitor.hpp>
 #include <helios/hout/elements/expr.hpp>
 #include <helios/hout/origin.hpp>
 #include <helios/hout/visitors.hpp>
@@ -71,7 +71,7 @@ namespace duck_ls {
 		TokenType constType(query::Context& ctx, compiler::helios::SymID symbol) {
 			auto qresult = ctx.query<compiler::helios::QueryTypeOfSymbol>({ symbol });
 			if (qresult->hasFailed()) return TokenType::Variable;
-			if (qresult->valueOrPanic().getType().getKind() == compiler::tsh::Kind::Meta)
+			if (qresult->valueOrPanic().getValueType().getType().getKind() == compiler::tsh::Kind::Meta)
 				return TokenType::Type;
 			return TokenType::Variable;
 		}

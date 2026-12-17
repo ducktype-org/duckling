@@ -1,8 +1,7 @@
 fun foo() = {
-	var a: i32 = 23;
+	var a: i32 = 23i32;
 	#if (0) {
 	#	var b: i32 = 7;
 	#}
 	return;
 }
-

@@ -30,7 +30,7 @@ namespace pst::expr {
 		HashAlg& addElementDataToStableHash(HashAlg&) const override;
 
 	public:
-		explicit MatchExpr(const LangParserState& state): ExprElement(state, 200) {
+		explicit MatchExpr(LangElementConstructionData state): ExprElement(state, 200) {
 			this->element_kind = ElementKind::Match;
 		}
 
@@ -52,7 +52,7 @@ namespace pst::expr {
 		[[nodiscard]] auto getCases() const {
 			using namespace std::views;
 			static auto give_one
-				= [](const auto& ref) -> AccessLocked<MatchCase> { return ref.give(); };
+			    = [](const auto& ref) -> AccessLocked<MatchCase> { return ref.give(); };
 			return std::ranges::ref_view(cases) | transform(give_one);
 		}
 

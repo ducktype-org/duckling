@@ -40,8 +40,10 @@ namespace compiler::backend_vm::internal {
 			// Branch instr has the deinits pushed between the condition evaluation and the jump.
 			ctx->pushDeinitsForInstr(op.scope_flags, this->pushed_deinits_for_instr);
 
+			// Use an unconditional second jump: the validator cannot infer that two
+			// complementary conditional jumps have no fallthrough path.
 			ctx->pushInstruction({ OpKind::jmpIf, op.true_target.asArgument() });
-			ctx->pushInstruction({ OpKind::jmpIfNot, op.false_target.asArgument() });
+			ctx->pushInstruction({ OpKind::jmp, op.false_target.asArgument() });
 		}
 	}
 
@@ -53,7 +55,7 @@ namespace compiler::backend_vm::internal {
 		ctx->pushDeinitsForInstr(op.scope_flags, this->pushed_deinits_for_instr);
 
 		ctx->pushInstruction({ OpKind::jmpIf, op.null_target.asArgument() });
-		ctx->pushInstruction({ OpKind::jmpIfNot, op.not_null_target.asArgument() });
+		ctx->pushInstruction({ OpKind::jmp, op.not_null_target.asArgument() });
 	}
 
 	void InstructionLowerer::lower(const ReturnOperation& op) {
@@ -80,18 +82,22 @@ namespace compiler::backend_vm::internal {
 
 	void InstructionLowerer::lower(const UnreachableOperation& op) {
 		const auto& abort_name
-			= vm::builtins::getBuiltinFunctions()->at(vm::builtins::BuiltinFunctionID::Abort).name;
+		    = vm::builtins::getBuiltinFunctions()->at(vm::builtins::BuiltinFunctionID::Abort).name;
 
-		lower(CallOperation{
-			.call_info = { .call_target = DVMFunctionName{ .name = abort_name },
-		                   .return_type = {},
-		                   .param_types = {} },
-			.args      = {},
-			.dest      = {},
-		});
-		lower(ReturnOperation{
-			.value       = {},
-			.scope_flags = op.scope_flags,
-		});
+		lower(
+			CallOperation{
+				.call_info = { .call_target = DVMFunctionName{ .name = abort_name },
+				               .return_type = {},
+				               .param_types = {} },
+				.args      = {},
+				.dest      = {},
+			}
+		);
+		lower(
+			ReturnOperation{
+				.value       = {},
+				.scope_flags = op.scope_flags,
+			}
+		);
 	}
 }

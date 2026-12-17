@@ -28,28 +28,30 @@ namespace compiler::backend_llvm {
 		const std::string target_triple = llvm::sys::getDefaultTargetTriple();
 		setTargetMachine(target_triple);
 		this->module->setDataLayout(target_machine->createDataLayout());
-		this->module->setTargetTriple(target_machine->getTargetTriple().getTriple());
+		this->module->setTargetTriple(target_machine->getTargetTriple());
 	}
 
-	/**
-	 * @brief Convert our OptimizationLevel enum to LLVM's CodeGenOptLevel for machine code gen.
-	 */
-	llvm::CodeGenOptLevel toLLVMCodeGenOptLevel(const LLVMOptimizationLevel level) {
-		switch (level) {
-		case LLVMOptimizationLevel::O0:
-			return llvm::CodeGenOptLevel::None;
-		case LLVMOptimizationLevel::O1:
-			return llvm::CodeGenOptLevel::Less;
-		case LLVMOptimizationLevel::O2:
-			return llvm::CodeGenOptLevel::Default;
-		case LLVMOptimizationLevel::O3:
-			return llvm::CodeGenOptLevel::Aggressive;
-		case LLVMOptimizationLevel::Os:
-			return llvm::CodeGenOptLevel::Default;
-		case LLVMOptimizationLevel::Oz:
-			return llvm::CodeGenOptLevel::Default;
+	namespace {
+		/**
+		 * @brief Convert our OptimizationLevel enum to LLVM's CodeGenOptLevel for machine code gen.
+		 */
+		llvm::CodeGenOptLevel toLLVMCodeGenOptLevel(const LLVMOptimizationLevel level) {
+			switch (level) {
+			case LLVMOptimizationLevel::O0:
+				return llvm::CodeGenOptLevel::None;
+			case LLVMOptimizationLevel::O1:
+				return llvm::CodeGenOptLevel::Less;
+			case LLVMOptimizationLevel::O2:
+				return llvm::CodeGenOptLevel::Default;
+			case LLVMOptimizationLevel::O3:
+				return llvm::CodeGenOptLevel::Aggressive;
+			case LLVMOptimizationLevel::Os:
+				return llvm::CodeGenOptLevel::Default;
+			case LLVMOptimizationLevel::Oz:
+				return llvm::CodeGenOptLevel::Default;
+			}
+			CORE_UNREACHABLE();
 		}
-		CORE_UNREACHABLE();
 	}
 
 	Ref<llvm::TargetMachine> ModuleImpl::setTargetMachine(const std::string& target_triple) {
@@ -67,7 +69,8 @@ namespace compiler::backend_llvm {
 			}
 			opt_none {
 				std::string error;
-				auto        target = llvm::TargetRegistry::lookupTarget(target_triple, error);
+				auto        target
+				    = llvm::TargetRegistry::lookupTarget(llvm::Triple(target_triple), error);
 
 				// Error if we couldn't find the requested target.
 				if (!target) CORE_PANIC("LLVM error: " + error);
@@ -77,8 +80,8 @@ namespace compiler::backend_llvm {
 
 				llvm::TargetOptions opt;
 				this->target_machine
-					= Box<llvm::TargetMachine>::fromPointer(target->createTargetMachine(
-						target_triple,
+				    = Box<llvm::TargetMachine>::fromPointer(target->createTargetMachine(
+						llvm::Triple(target_triple),
 						cpu,
 						features,
 						opt,

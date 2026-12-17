@@ -200,11 +200,11 @@ namespace vm {
 			const EntryT* old_root_begin = block->data.view.getBegin();
 
 			auto rebase_children_recursively
-				= [&](this const auto& self, Ref<BlockT> current_block) -> void {
+			    = [&](this const auto& self, Ref<BlockT> current_block) -> void {
 				for (auto& child: current_block->children_blocks | std::views::values) {
 					const auto offset_from_start = child->data.view.getBegin() - old_root_begin;
 					child->data.view
-						= { new_view.getBegin() + offset_from_start, child->data.view.size() };
+					    = { new_view.getBegin() + offset_from_start, child->data.view.size() };
 					self(child);
 				}
 			};
@@ -235,6 +235,23 @@ namespace vm {
 		 */
 		void runDataCopyConstructors(base::TypedModRawView<EntryT> data, TypeCRef type) {
 			iterateOverDataAndExecute(data, type, &GenericMemory::runObjectCopyConstructor);
+		}
+
+		/**
+		 * @brief Frees the child blocks and runs the destructors of the data `dst` points to, so
+		 * it can be overwritten.
+		 */
+		void releasePointedDataForOverwrite(
+			Pointer dst, base::TypedModRawView<EntryT> dst_view, TypeCRef type
+		) requires std::is_same_v<EntryT, byte> {
+			auto& dst_child_blocks = dst.getBlock()->children_blocks;
+			for (auto iter = dst_child_blocks.lower_bound(dst.offset);
+			     iter != dst_child_blocks.end() && iter->first < dst.offset + dst_view.size();
+			     iter = dst_child_blocks.erase(iter)) {
+				freeBlockData(iter->second);
+			}
+
+			runDataDestructors(dst_view, type);
 		}
 
 		/**
@@ -292,7 +309,7 @@ namespace vm {
 			for (usize object_begin = 0; object_begin + object_size <= data.size();
 			     object_begin += object_size) {
 				const base::TypedModRawView<EntryT> object{ data.getBegin() + object_begin,
-					                                        object_size };
+				                                            object_size };
 
 				(this->*callback)(object, type);
 
@@ -319,7 +336,7 @@ namespace vm {
 					for (const auto& fields = **type->getFields(); auto [offset, tp]: fields)
 						iterateOverDataAndExecute(
 							base::TypedModRawView<EntryT>{ object.getBegin() + offset.asInt(),
-						                                   tp->getSize().asInt() },
+							                               tp->getSize().asInt() },
 							tp,
 							callback
 						);
@@ -518,7 +535,7 @@ namespace vm {
 		 */
 		GlobalBufferPointers<EntryT, BlockT> getGlobalDataMemory() {
 			return { .data_buffer_base   = global_data_buffer.data(),
-				     .blocks_buffer_base = global_data_blocks.data() };
+			         .blocks_buffer_base = global_data_blocks.data() };
 		}
 
 		auto allocateHeap(TypeCRef type) -> Ref<BlockT> {
@@ -592,7 +609,7 @@ namespace vm {
 					TypeCRef tbl_type = block->data.element_type;
 
 					BlockData<EntryT> new_block_data
-						= heap_allocator.dynTableAllocateN(tbl_type, n);
+					    = heap_allocator.dynTableAllocateN(tbl_type, n);
 
 					changeBlockData(block, new_block_data);
 					return ptr;  // no change
@@ -748,8 +765,8 @@ namespace vm {
 
 		[[nodiscard]]
 		static constexpr
-			__attribute__((always_inline)) auto getPointerData(Pointer pointer, u64 entry_count)
-				-> base::TypedModRawView<byte> requires std::is_same_v<EntryT, byte> {
+		__attribute__((always_inline)) auto getPointerData(Pointer pointer, u64 entry_count)
+			-> base::TypedModRawView<byte> requires std::is_same_v<EntryT, byte> {
 			if (pointer.block == nullptr) throw exceptions::VMNullPointerAccessException();
 			if (pointer.block->deallocated) throw exceptions::VMUseAfterFreeException();
 			if (pointer.offset + entry_count > pointer.block->data.view.size())
@@ -760,14 +777,14 @@ namespace vm {
 		/** @brief Returns the block data from `pointer.offset` to the end of the block. */
 		[[nodiscard]]
 		static constexpr
-			__attribute__((always_inline)) auto getRemainingPointerData(Pointer pointer)
-				-> base::TypedModRawView<byte> requires std::is_same_v<EntryT, byte> {
+		__attribute__((always_inline)) auto getRemainingPointerData(Pointer pointer)
+			-> base::TypedModRawView<byte> requires std::is_same_v<EntryT, byte> {
 			if (pointer.block == nullptr) throw exceptions::VMNullPointerAccessException();
 			if (pointer.block->deallocated) throw exceptions::VMUseAfterFreeException();
 			if (pointer.offset > pointer.block->data.view.size())
 				throw exceptions::VMOutOfBlockBoundsException();
 			return { pointer.block->data.view.getBegin() + pointer.offset,
-				     pointer.block->data.view.size() - pointer.offset };
+			         pointer.block->data.view.size() - pointer.offset };
 		}
 
 		/**
@@ -782,15 +799,7 @@ namespace vm {
 			const auto  dst_view    = getPointerData(dst, entry_count);
 			const auto  src_view    = getPointerData(src, entry_count);
 
-			// Free child blocks.
-			auto& dst_child_blocks = dst.getBlock()->children_blocks;
-			for (auto iter = dst_child_blocks.lower_bound(dst.offset);
-			     iter != dst_child_blocks.end() && iter->first < dst.offset + entry_count;
-			     iter = dst_child_blocks.erase(iter)) {
-				freeBlockData(iter->second);
-			}
-
-			runDataDestructors(dst_view, type);
+			releasePointedDataForOverwrite(dst, dst_view, type);
 
 			// Copy the child blocks
 			auto& src_child_blocks = src.getBlock()->children_blocks;
@@ -805,6 +814,32 @@ namespace vm {
 			// Copy the data itself
 			std::memcpy(dst_view.getBegin(), src_view.getBegin(), entry_count);
 			runDataCopyConstructors(dst_view, type);
+		}
+
+		/**
+		 * @brief Like `copyPointedData`, but the source is plain bytes outside of the memory
+		 * module, so it has no child blocks to copy.
+		 */
+		auto copyBytesIntoPointedData(Pointer dst, const EntryT* src, TypeCRef type) -> void
+			requires std::is_same_v<EntryT, byte> {
+			const usize entry_count = type->getSize().asInt();
+			const auto  dst_view    = getPointerData(dst, entry_count);
+
+			releasePointedDataForOverwrite(dst, dst_view, type);
+
+			std::memcpy(dst_view.getBegin(), src, entry_count);
+			runDataCopyConstructors(dst_view, type);
+		}
+
+		/**
+		 * @brief Replaces the value in `dst`, which has no child blocks, with the bytes at `src`:
+		 * the old value's destructors run, the new one's copy constructors.
+		 */
+		void overwriteBytes(base::TypedModRawView<EntryT> dst, const EntryT* src, TypeCRef type)
+			requires std::is_same_v<EntryT, byte> {
+			runDataDestructors(dst, type);
+			std::memcpy(dst.getBegin(), src, dst.size());
+			runDataCopyConstructors(dst, type);
 		}
 
 		auto destroyBlockReference(Pointer pointer) -> void requires std::is_same_v<EntryT, byte> {

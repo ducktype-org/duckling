@@ -5,6 +5,7 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 #include <artifacts/artifacts.hpp>
+#include <artifacts/typed_data.hpp>
 #include <filesystem/file.hpp>
 
 #include <cassert>
@@ -34,12 +35,12 @@ int main() {
 
 		// Create a simple blob artifact
 		auto blob0 = collection.blobArtifactNew(b0);
-		blob0.setData<decltype(VALUE)>(VALUE);
-		assert(blob0.getData<decltype(VALUE)>() == VALUE);
+		artifacts::setData<decltype(VALUE)>(blob0, VALUE);
+		assert(artifacts::getData<decltype(VALUE)>(blob0).value() == VALUE);
 
 		// Save struct
 		auto blob1 = collection.blobArtifactNew(b1);
-		blob1.setData(simple_struct);
+		artifacts::setData(blob1, simple_struct);
 
 		// Create a file artifact
 		auto          file0 = collection.fileArtifactNew(f0);
@@ -49,7 +50,7 @@ int main() {
 
 		auto sub_collection = collection.subCollectionNew(s0);
 		auto sub_blob0      = sub_collection->blobArtifactNew(b0);
-		sub_blob0.setData(VALUE + 1);
+		artifacts::setData(sub_blob0, VALUE + 1);
 
 		// Flush the collection before removing the object to save the blobs.
 		collection.flush();
@@ -58,9 +59,11 @@ int main() {
 		// Restore a collection
 		artifacts::ArtifactCollection collection(root);
 
-		assert(collection.blobArtifactAt(b0).getData<decltype(VALUE)>() == VALUE);
+		assert(artifacts::getData<decltype(VALUE)>(collection.blobArtifactAt(b0)).value() == VALUE);
 
-		assert(collection.blobArtifactAt(b1).getData<SimpleStruct>() == simple_struct);
+		assert(
+			artifacts::getData<SimpleStruct>(collection.blobArtifactAt(b1)).value() == simple_struct
+		);
 
 		auto          file0 = collection.fileArtifactAt(f0);
 		std::ifstream file(file0.file.getFilePath().getPath());
@@ -70,7 +73,7 @@ int main() {
 		assert(data == "Hello!");
 
 		auto sub = collection.subCollectionAt(s0);
-		assert(sub->blobArtifactAt(b0).getData<decltype(VALUE)>() == VALUE + 1);
+		assert(artifacts::getData<decltype(VALUE)>(sub->blobArtifactAt(b0)).value() == VALUE + 1);
 	}
 
 	return 0;

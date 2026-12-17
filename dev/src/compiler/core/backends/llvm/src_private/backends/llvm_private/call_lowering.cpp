@@ -184,7 +184,20 @@ namespace compiler::backend_llvm {
 			if (indirect) {
 				const auto llvm_index = base::safeIntConv<u32>(llvm_parameters.size());
 				parameter_attributes.emplace_back(
-					llvm_index, llvm::Attribute::getWithByValType(ctx, parameter_type)
+					llvm_index, llvm::Attribute::get(ctx, llvm::Attribute::NoAlias)
+				);
+				parameter_attributes.emplace_back(
+					llvm_index, llvm::Attribute::get(ctx, llvm::Attribute::NonNull)
+				);
+				parameter_attributes.emplace_back(
+					llvm_index,
+					llvm::Attribute::getWithAlignment(ctx, alignmentFromLayout(module, parameter))
+				);
+				parameter_attributes.emplace_back(
+					llvm_index,
+					llvm::Attribute::getWithDereferenceableBytes(
+						ctx, module->getDataLayout().getTypeAllocSize(parameter_type).getFixedValue()
+					)
 				);
 				llvm_parameters.push_back(llvm::PointerType::getUnqual(ctx));
 			} else {
@@ -246,6 +259,9 @@ namespace compiler::backend_llvm {
 
 			for (const auto& [idx, attr]: attributes) function->addParamAttr(idx, attr);
 			for (const auto& attr: return_attributes) function->addRetAttr(attr);
+
+			// Lets LLVM drop everything after a call to e.g. `panic` and treat the path as cold.
+			if (function_literal.never_returns) function->addFnAttr(llvm::Attribute::NoReturn);
 		}
 
 		return callee;

@@ -46,7 +46,7 @@ private:
 
 		// Instantiate the race tester with the instances.
 		using RaceTester
-			= concurrent::tester::RaceTester<Counter, Counter, Counter, u32, std::monostate>;
+		    = concurrent::tester::RaceTester<Counter, Counter, Counter, u32, std::monostate>;
 		RaceTester race_tester{ &tested_instance, &sequential_instance };
 
 		/**
@@ -189,6 +189,12 @@ private:
 			usize counter{};
 
 			usize increment(u32) override { return counter++; }
+
+		public:
+			// Lets the linearizer merge equal search states.
+			bool operator==(const SequentialCounter& other) const {
+				return counter == other.counter;
+			}
 		};
 
 		// Run for the good counter.
@@ -201,7 +207,7 @@ private:
 				usize>;
 
 			const std::function<void(u32, RaceTesterGood::Executor_)> worker
-				= [](u32, RaceTesterGood::Executor_ executor) {
+			    = [](u32, RaceTesterGood::Executor_ executor) {
 					  for (usize i = 0; i < 20; ++i)
 						  executor.execute("inc", [](const Ref<CounterInterface> counter) {
 							  return counter->increment();
@@ -233,7 +239,7 @@ private:
 				usize>;
 
 			const std::function<void(u32, RaceTesterBad::Executor_)> worker
-				= [](u32 worker_id, RaceTesterBad::Executor_ executor) {
+			    = [](u32 worker_id, RaceTesterBad::Executor_ executor) {
 					  for (usize i = 0; i < 20; ++i)
 						  executor.execute("inc", [=](const Ref<CounterInterface> counter) {
 							  return counter->increment(worker_id + u32(i) * 4);

@@ -1,12 +1,9 @@
 add_custom_test_pack(vm)
 
-function(add_files)
-  math(EXPR indices "${ARGC} - 1")
-
-  foreach(index RANGE ${indices})
-    set(tmp ${tmp} "${CMAKE_CURRENT_LIST_DIR}/${ARGV${index}}")
-  endforeach()
-
+# Sets `files` in the caller's scope to the given paths, relative to the calling CMakeLists.txt.
+# The previous value of `files` is replaced.
+function(set_files)
+  list(TRANSFORM ARGN PREPEND "${CMAKE_CURRENT_LIST_DIR}/" OUTPUT_VARIABLE tmp)
   set(files ${tmp} PARENT_SCOPE)
 endfunction()
 
@@ -94,7 +91,7 @@ if (JIT_ENABLED) # Setup JitDep - opcode definitions and all of its dependencies
     endif()
 
     # Link llvm it will be ONLY used by JitDep.
-    llvm_map_components_to_libnames(llvm_libs
+    duck_llvm_libs(llvm_libs
         Core
         ExecutionEngine
         Interpreter
@@ -117,7 +114,7 @@ if (JIT_ENABLED) # Setup JitDep - opcode definitions and all of its dependencies
     target_compile_options(JitDep PRIVATE
         --embed-dir=${CMAKE_BINARY_DIR}
     )
-    target_include_directories(JitDep PRIVATE ${LLVM_INCLUDE_DIRS})
+    target_include_directories(JitDep SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
 
     target_include_directories(MainVM PRIVATE $<TARGET_PROPERTY:JitDep,INTERFACE_INCLUDE_DIRECTORIES>)
 
@@ -145,13 +142,13 @@ function(add_vm_variant suffix compile_def)
     make_module(${lib_thread_vm_name} USES ${vm_dependencies})
     if (JIT_ENABLED)
         # Additional llvm dependencies.
-        target_include_directories(${lib_thread_vm_name} PRIVATE ${LLVM_INCLUDE_DIRS})
+        target_include_directories(${lib_thread_vm_name} SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
         target_link_libraries(${lib_thread_vm_name} ${llvm_libs})
 
         # Setup list of all bitcode dependencies (from inside of VM - dependant to VM variant).
         add_library(${lib_thread_vm_name}_bc OBJECT ${vm_config_dependent_sources})
         make_module(${lib_thread_vm_name}_bc USES ${vm_dependencies})
-        target_include_directories(${lib_thread_vm_name}_bc PRIVATE ${LLVM_INCLUDE_DIRS})
+        target_include_directories(${lib_thread_vm_name}_bc SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
         target_link_libraries(${lib_thread_vm_name}_bc ${llvm_libs})
         target_compile_options(${lib_thread_vm_name}_bc PRIVATE -emit-llvm)
         target_compile_definitions(${lib_thread_vm_name}_bc PRIVATE ${compile_def})
@@ -254,15 +251,8 @@ if (JIT_ENABLED)
     )
     set(common_sc_bc ${CMAKE_CURRENT_BINARY_DIR}/common_sc.bc)
 
-    # ccache 4.9.1's direct mode does not hash files used by #embed, so it could return an
-    # object containing stale bytes. OBJECT_DEPENDS is a safety net for compilers whose depfile
-    # does not list the embedded bitcode.
+    # For compilers whose depfile does not list the #embed-ed bitcode.
     set_property(SOURCE ${opcodes_bitcode_source} APPEND PROPERTY OBJECT_DEPENDS ${common_sc_bc})
-    if (USE_CCACHE)
-        set_property(TARGET JitDep APPEND PROPERTY CXX_COMPILER_LAUNCHER
-            "extra_files_to_hash=${common_sc_bc}"
-        )
-    endif()
 endif()
 
 # Default alias to "sc"

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
@@ -40,7 +41,7 @@ namespace vm::persistent::detail {
 
 	template<typename SelfT, typename ResT>
 	concept ValidSignature
-		= RebuildRes<ResT> && std::is_same_v<SegmentTree, std::remove_cvref_t<SelfT>>
+	    = RebuildRes<ResT> && std::is_same_v<SegmentTree, std::remove_cvref_t<SelfT>>
 	   && (std::is_same_v<void, ResT> || !std::is_const_v<SelfT>);
 
 	class SegmentTree final {
@@ -460,7 +461,7 @@ namespace vm::persistent::detail {
 			if (!is_new) return node;
 
 			next_node_id++;
-			branch_info.emplace(
+			branch_info.put(
 				node,
 				BranchEntry{
 					.size        = getSize(left) + getSize(right),
@@ -488,7 +489,7 @@ namespace vm::persistent::detail {
 			if (!is_new) return node;
 
 			next_node_id++;
-			branch_info.emplace(
+			branch_info.put(
 				node,
 				BranchEntry{
 					.size        = 1,
@@ -720,7 +721,7 @@ namespace vm::persistent::detail {
 
 			using bldT = RangeBuilder<ResT>;
 			const auto helper
-				= [&](this auto&& self, posT cur_pos, NodeID node) -> base::Optional<NodeID> {
+			    = [&](this auto&& self, posT cur_pos, NodeID node) -> base::Optional<NodeID> {
 				if (nodes_to_visit.empty())
 					return range_constructor.invoke(&bldT::out_of_range, node, cur_pos);
 

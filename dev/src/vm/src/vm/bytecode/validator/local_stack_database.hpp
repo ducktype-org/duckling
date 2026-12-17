@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
@@ -69,8 +70,9 @@ namespace vm::code {
 		static constexpr NameStackID  EMPTY_NAME_STACK = 0;
 		static constexpr TypeStackID  EMPTY_TYPE_STACK = persistent::Vector<base::StrID>::EMPTY;
 
-		base::Optional<valid_type::TypeSize> getByteOffset(StackStateID state, base::StrID name)
-			const;
+		base::Optional<valid_type::TypeSize> getByteOffset(
+			StackStateID state, base::StrID name
+		) const;
 
 		/**
 		 * @brief checks whether stack at given state contains a value of given name

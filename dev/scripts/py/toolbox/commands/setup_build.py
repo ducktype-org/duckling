@@ -4,6 +4,8 @@
 # Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 # of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+import platform
+
 from ..impl.setup_build import (setup_build_impl, LLVM_TOOLS)
 from .helpers import (
     build_system,
@@ -16,9 +18,9 @@ from ..impl.helpers import (
     PromptForCoverageIfBuildNotOptimised,
     default_compiler_from_ctx,
     default_linker_from_ctx,
-    default_gcov_from_ctx,
 )
 from ...jit.llvm_tools import (LLVM_TOOLS, llvm_tools_version_options)
+import click
 from click import Choice, option, command, prompt
 
 
@@ -40,6 +42,11 @@ def configure_presets(ctx, param, value):
             "strip_symbol_information": True,
             "embed_assets": True,
             "build_static_icu": True, # we want to have a static ICU in release to make the binary portable
+            
+            # macOS has no system zstd (which LLVM needs), so a portable binary must link it statically.
+            # Linux keeps the system libzstd, which (practically) every distribution has.
+            "link_static_zstd": platform.system() == "Darwin",
+
             "fixed_std_path": False, # we want to have a dynamic std path in release
         }
     elif value == "MaxPerformancePreset":
@@ -55,6 +62,20 @@ def configure_presets(ctx, param, value):
         raise ValueError(f"Unknown preset: {value}")
 
     ctx.default_map = preset_map
+
+    # Turning off the prompts below changes the Option objects of this command for the rest of the
+    # process. This might lead to unexpected behavior if setup_build is ever invoked twice
+    # in one process.
+    # If this is ever needed, restore them after parsing instead (Command.parse_args) or find a different approach.
+    assert not getattr(ctx.command, "_preset_disabled_prompts", False), "setup_build called again after a preset in the same process"
+
+    # We want for the options set by the preset to not prompt.
+    # Since click 8.3, it doesn't happen automatically, so we manually
+    # disable the prompt for options set by the preset.
+    for preset_param in ctx.command.params:
+        if preset_param.name in preset_map and isinstance(preset_param, click.Option):
+            preset_param.prompt = None
+    ctx.command._preset_disabled_prompts = True
 
 @command()
 @option(
@@ -130,18 +151,18 @@ def configure_presets(ctx, param, value):
     cls=PromptForCoverageIfBuildNotOptimised,
 )
 @option(
+    "--coverage-opt-level",
+    help="Optimisation level of a coverage build. If not specified, the build type's own level is used.",
+    type=Choice(["0", "1", "2", "3"]),
+    default=None,
+)
+@option(
     "-d",
     "--docs/--no-docs",
     help="Whether or not to build the docs.",
     type=bool,
     default=False,
     is_flag=True,
-)
-@option(
-    "--gcov-version",
-    help="GCOV version that will be passed to find_program in CMAKE. If not specified, inferred from the C++ compiler.",
-    default=None,
-    cls=default_gcov_from_ctx(),
 )
 @option(
     "--linker",
@@ -217,6 +238,13 @@ def configure_presets(ctx, param, value):
     is_flag=True,
 )
 @option(
+    "--link-static-zstd/--no-link-static-zstd",
+    help="Links the zstd library that LLVM depends on statically (LINK_STATIC_ZSTD).",
+    type=bool,
+    default=False,
+    is_flag=True,
+)
+@option(
     "--fixed-std-path/--no-fixed-std-path",
     help="Whether to use a fixed path for the standard library. If not then path is calculated dynamically based on the path of the executable",
     type=bool,
@@ -226,7 +254,7 @@ def configure_presets(ctx, param, value):
 @option(
     "--llvm-version",
     type=str,
-    default="19",
+    default="23",
     metavar="VERSION",
     help="Default version of llvm tools",
 )

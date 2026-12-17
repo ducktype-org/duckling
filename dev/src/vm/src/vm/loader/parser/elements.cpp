@@ -29,329 +29,355 @@
 
 namespace vm::loader::parser {
 	namespace opargs_parsers {
-		namespace detail {
-			/**
-			 * @brief "Packs" bits of value `V` to 64-bit type`T`.
-			 * 32-bit values are zero-extended to 64-bits and bit casted to T
-			 * 64-bit values are just bit casted to T.
-			 */
-			template<typename T, typename V>
-			T packValue(V value) {
-				static_assert(sizeof(T) == 8, "T must be a 64-bit type");
-				if constexpr (sizeof(V) == 8) {
-					return std::bit_cast<T>(value);
-				} else if constexpr (sizeof(V) == 4) {
-					auto bits = std::bit_cast<u32>(value);
-					return std::bit_cast<T>(static_cast<u64>(bits));
-				}
-			}
-
-			/**
-			 * @brief Checks if the value fits in bounds of the given signed type.
-			 * Logs an error otherwise.
-			 */
-			template<typename SignedInt>
-			bool checkSignedBoundsAndLog(
-				F8ParserState& state, const lexer::Token& token, u64 raw_val, i32 sign
-			) {
-				if (sign == 1) {
-					if (raw_val > static_cast<u64>(std::numeric_limits<SignedInt>::max())) {
-						state.logInt(makeBox<dia::PlaceholderError>(
-							base::strConcat(
-								"Numeric literal overflows a ",
-								base::toString(sizeof(SignedInt) * 8),
-								"-bit signed integer."
-							),
-							token.getPosition()
-						));
-						return false;
-					}
-				} else if (raw_val
-				           > (static_cast<u64>(std::numeric_limits<SignedInt>::max()) + 1ULL)) {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						base::strConcat(
-							"Numeric literal underflows a ",
-							base::toString(sizeof(SignedInt) * 8),
-							"-bit signed integer."
-						),
-						token.getPosition()
-					));
-					return false;
-				}
-				return true;
-			}
-
-			/**
-			 * @brief Checks if the value fits in bounds of the given unsigned type.
-			 * Logs an error otherwise.
-			 */
-			template<typename UnsignedInt>
-			bool checkUnsignedBoundsAndLog(
-				F8ParserState& state, const lexer::Token& token, u64 raw_val, i32 sign
-			) {
-				if (sign == -1) {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Unsigned integer literal cannot be negative.", token.getPosition()
-					));
-					return false;
-				}
-				if (raw_val > std::numeric_limits<UnsignedInt>::max()) {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						base::strConcat(
-							"Numeric literal overflows a ",
-							base::toString(sizeof(UnsignedInt) * 8),
-							"-bit unsigned integer."
-						),
-						token.getPosition()
-					));
-					return false;
-				}
-				return true;
-			}
-		}
-
-		/**
-		 * @brief Parses number literal and returns it's bits stored in type T. If it contains a
-		 * type specifier like `i32`, `f64`, etc., it will adjust the parsing behavior accordingly.
-		 * By default, it assumes 64-bit integer or f64 if it has a dot or an `e` (works for hex
-		 * and binary too). T has to be type of size 64bits.
-		 */
-		template<class T>
-		std::pair<T, usize> parseNumericLiteral(F8ParserState& state) {
-			usize literal_length = 0;
-			i32   sign           = 1;
-
-			const auto& maybe_sign_token = state.tokens().peek();
-			if (maybe_sign_token.isOperatorSymbol()) {
-				if (maybe_sign_token.getValue().str() == "-") {
-					sign = -1;
-					state.tokens().next();
-					literal_length++;
-				} else if (maybe_sign_token.getValue().str() == "+") {
-					sign = 1;
-					state.tokens().next();
-					literal_length++;
-				}
-			}
-
-			const auto& token = state.tokens().peek();
-			if (!token.isNumLiteralGroup()) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected a numeric literal.", token.getPosition()
-				));
-				return { T{ 0 }, 0 };
-			}
-			state.tokens().next();
-			literal_length += token.getValue().strView().length();
-
-			std::string_view number;
-			std::string_view suffix;
-
-			const auto& sub_tokens = token.getRecursive();
-			number                 = sub_tokens[0].getValue().strView();
-			suffix = sub_tokens.size() > 1 ? sub_tokens[1].getValue().strView() : "";
-
-			int base = 10;
-			// stoull crashes when '0b'/'0o' is a part of the string, thus we remove it.
-			if (number.starts_with("0b") || number.starts_with("0B")) {
-				base = 2;
-				number.remove_prefix(2);
-			} else if (number.starts_with("0o") || number.starts_with("0O")) {
-				base = 8;
-				number.remove_prefix(2);
-			} else if (number.starts_with("0x") || number.starts_with("0X")) {
-				base = 16;
-				number.remove_prefix(2);
-			}
-
-			T           result = 0;
-			usize       pos    = 0;
-			std::string str(number);
-			try {
-				if (!suffix.empty()) {  // Type specifier exists.
-					if (suffix.starts_with("f") && base != 10) {
-						state.logInt(makeBox<dia::PlaceholderError>(
-							"Floating-point literals must be in decimal base "
-							"for: ",
-							token.getPosition()
-						));
-						return { T{ 0 }, 0 };
-					}
-
-					if (suffix == "f32") {
-						f32 value = std::stof(str, &pos) * static_cast<f32>(sign);
-						result    = detail::packValue<T>(value);
-					} else if (suffix == "f64") {
-						f64 value = std::stod(str, &pos) * static_cast<f64>(sign);
-						result    = detail::packValue<T>(value);
-					} else if (suffix == "i32") {
-						u64 raw_val = std::stoull(str, &pos, base);
-						if (detail::checkSignedBoundsAndLog<i32>(state, token, raw_val, sign)) {
-							i32 value = static_cast<i32>(raw_val) * sign;
-							result    = detail::packValue<T>(value);
-						}
-					} else if (suffix == "i64") {
-						u64 raw_val = std::stoull(str, &pos, base);
-						if (detail::checkSignedBoundsAndLog<i64>(state, token, raw_val, sign)) {
-							i64 value = static_cast<i64>(raw_val) * sign;
-							result    = detail::packValue<T>(value);
-						}
-					} else if (suffix == "u32") {
-						u64 raw_val = std::stoull(str, &pos, base);
-						if (detail::checkUnsignedBoundsAndLog<u32>(state, token, raw_val, sign)) {
-							u32 value = static_cast<u32>(raw_val);
-							result    = detail::packValue<T>(value);
-						}
-					} else if (suffix == "u64") {
-						u64 raw_val = std::stoull(str, &pos, base);
-						if (detail::checkUnsignedBoundsAndLog<u64>(state, token, raw_val, sign))
-							result = detail::packValue<T>(raw_val);
-					} else {
-						state.logInt(makeBox<dia::PlaceholderError>(
-							base::strConcat(
-								"Unknown type specifier `",
-								suffix,
-								"` for `",
-								base::typeName<vm::opargs::Immediate>(),
-								"`."
-							),
-							token.getPosition()
-						));
-						return { T{ 0 }, 0 };
-					}
-				} else {
-					// By default, we assume 64-bit integer or a f64 if it has a dot.
-					if (str.find_first_of(".eE") != std::string::npos && base == 10) {
-						f64 value = std::stod(str, &pos) * static_cast<f64>(sign);
-						result    = detail::packValue<T>(value);
-					} else {
-						u64 raw_val = std::stoull(str, &pos, base);
-						i64 value   = static_cast<i64>(raw_val) * sign;
-						result      = detail::packValue<T>(value);
-					}
-				}
-
-				if (pos == str.length())
-					return std::make_pair(result, literal_length);
-				else {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						base::strConcat(
-							"Number not read fully for `",
-							base::typeName<vm::opargs::Immediate>(),
-							"`."
-						),
-						token.getPosition()
-					));
-					return { T{ 0 }, 0 };
-				}
-			} catch (std::logic_error&) {}
-
-			state.logInt(makeBox<dia::PlaceholderError>(
-				base::strConcat(
-					"Not a valid number for `", base::typeName<vm::opargs::Immediate>(), "`."
-				),
-				token.getPosition()
-			));
-			return { T{ 0 }, 0 };
-		}
-
-		std::pair<std::array<byte, 8>, Bits> parseHexLiteral(F8ParserState& state) {
-			const auto& token = state.tokens().peek();
-
-			if (!token.isNumLiteralGroup()) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected a hex numeric literal.", token.getPosition()
-				));
-				return { {}, Bits(0) };
-			}
-			state.tokens().next();
-
-			std::string_view raw = token.getValue().strView();
-
-			// -----------------------------
-			// 1. Validate prefix
-			// -----------------------------
-			if (!raw.starts_with("0x") && !raw.starts_with("0X")) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Hex literal must start with 0x.", token.getPosition()
-				));
-				return { {}, Bits(0) };
-			}
-
-			raw.remove_prefix(2);
-
-			// -----------------------------
-			// 2. Parse via std::stoull
-			// -----------------------------
-			std::string str(raw);
-			std::size_t pos = 0;
-
-			u64 value = 0;
-
-			try {
-				value = std::stoull(str, &pos, 16);
-
-				if (pos != str.size()) {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Hex literal not fully consumed.", token.getPosition()
-					));
-					return { {}, Bits(0) };
-				}
-			} catch (...) {
-				state.logInt(
-					makeBox<dia::PlaceholderError>("Invalid hex literal.", token.getPosition())
-				);
-				return { {}, Bits(0) };
-			}
-
-			usize               bit_length = str.size() * 4;
-			std::array<byte, 8> bytes{};
-			std::memcpy(bytes.data(), &value, 8);
-
-			return { bytes, Bits(bit_length) };
-		}
-
-		tpc::Identifier parseIdentifier(F8ParserState& state) {
-			tpc::Identifier identifier;
-			state.parse().one(&identifier);
-			return identifier;
-		}
-
 		template<class T>
 		concept IsOpCodeArg = std::is_constructible_v<vm::opargs::OpCodeArg, T>;
 
-		/**
-		 * @brief Parses opcode argument. Template specializations change only the return type.
-		 */
-		template<IsOpCodeArg ArgType>
-		auto parseArg(F8ParserState& state) -> ArgType;
+		namespace {
+			namespace detail {
+				/**
+				 * @brief "Packs" bits of value `V` to 64-bit type`T`.
+				 * 32-bit values are zero-extended to 64-bits and bit casted to T
+				 * 64-bit values are just bit casted to T.
+				 */
+				template<typename T, typename V>
+				T packValue(V value) {
+					static_assert(sizeof(T) == 8, "T must be a 64-bit type");
+					if constexpr (sizeof(V) == 8) {
+						return std::bit_cast<T>(value);
+					} else if constexpr (sizeof(V) == 4) {
+						auto bits = std::bit_cast<u32>(value);
+						return std::bit_cast<T>(static_cast<u64>(bits));
+					}
+				}
 
-		template<>
-		auto parseArg(F8ParserState& state) -> vm::opargs::Immediate {
-			auto pos            = state.getPosition();
-			auto parsed_literal = parseNumericLiteral<u64>(state);
-			auto value          = parsed_literal.first;
-			// SourcePosition ends are inclusive; a literal of length N ends at start + N - 1.
-			auto length      = std::max<usize>(parsed_literal.second, 1);
-			auto arg         = opargs::Immediate{ value };
-			arg.bytecode_pos = dia::SourcePosition(
-				pos.getLocation(), pos.getStart(), pos.getStart() + length - 1
-			);
-			return arg;
-		}
+				/**
+				 * @brief Checks if the value fits in bounds of the given signed type.
+				 * Logs an error otherwise.
+				 */
+				template<typename SignedInt>
+				bool checkSignedBoundsAndLog(
+					F8ParserState& state, const lexer::Token& token, u64 raw_val, i32 sign
+				) {
+					if (sign == 1) {
+						if (raw_val > static_cast<u64>(std::numeric_limits<SignedInt>::max())) {
+							state.logInt(
+								makeBox<dia::PlaceholderError>(
+									base::strConcat(
+										"Numeric literal overflows a ",
+										base::toString(sizeof(SignedInt) * 8),
+										"-bit signed integer."
+									),
+									token.getPosition()
+								)
+							);
+							return false;
+						}
+					} else if (
+						raw_val > (static_cast<u64>(std::numeric_limits<SignedInt>::max()) + 1ULL)
+					) {
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								base::strConcat(
+									"Numeric literal underflows a ",
+									base::toString(sizeof(SignedInt) * 8),
+									"-bit signed integer."
+								),
+								token.getPosition()
+							)
+						);
+						return false;
+					}
+					return true;
+				}
 
-		template<>
-		auto parseArg(F8ParserState& state) -> vm::opargs::Field {
-			tpc::Identifier type_name, field_name;
-			state.parse().all(&type_name, lang_def::NamedOperator::Period, &field_name);
-			auto field         = vm::opargs::Field{ type_name, field_name };
-			field.bytecode_pos = dia::SourcePosition(
-				type_name.position.getLocation(),
-				type_name.position.getStart(),
-				field_name.position.getEnd()
-			);
-			return field;
-		}
+				/**
+				 * @brief Checks if the value fits in bounds of the given unsigned type.
+				 * Logs an error otherwise.
+				 */
+				template<typename UnsignedInt>
+				bool checkUnsignedBoundsAndLog(
+					F8ParserState& state, const lexer::Token& token, u64 raw_val, i32 sign
+				) {
+					if (sign == -1) {
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								"Unsigned integer literal cannot be negative.", token.getPosition()
+							)
+						);
+						return false;
+					}
+					if (raw_val > std::numeric_limits<UnsignedInt>::max()) {
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								base::strConcat(
+									"Numeric literal overflows a ",
+									base::toString(sizeof(UnsignedInt) * 8),
+									"-bit unsigned integer."
+								),
+								token.getPosition()
+							)
+						);
+						return false;
+					}
+					return true;
+				}
+			}
+
+			/**
+			 * @brief Parses number literal and returns it's bits stored in type T. If it contains a
+			 * type specifier like `i32`, `f64`, etc., it will adjust the parsing behavior
+			 * accordingly. By default, it assumes 64-bit integer or f64 if it has a dot or an `e`
+			 * (works for hex and binary too). T has to be type of size 64bits.
+			 */
+			template<class T>
+			std::pair<T, usize> parseNumericLiteral(F8ParserState& state) {
+				usize literal_length = 0;
+				i32   sign           = 1;
+
+				const auto& maybe_sign_token = state.tokens().peek();
+				if (maybe_sign_token.isOperatorSymbol()) {
+					if (maybe_sign_token.getValue().str() == "-") {
+						sign = -1;
+						state.tokens().next();
+						literal_length++;
+					} else if (maybe_sign_token.getValue().str() == "+") {
+						sign = 1;
+						state.tokens().next();
+						literal_length++;
+					}
+				}
+
+				const auto& token = state.tokens().peek();
+				if (!token.isNumLiteralGroup()) {
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Expected a numeric literal.", token.getPosition()
+						)
+					);
+					return { T{ 0 }, 0 };
+				}
+				state.tokens().next();
+				literal_length += token.getValue().strView().length();
+
+				std::string_view number;
+				std::string_view suffix;
+
+				const auto& sub_tokens = token.getRecursive();
+				number                 = sub_tokens[0].getValue().strView();
+				suffix = sub_tokens.size() > 1 ? sub_tokens[1].getValue().strView() : "";
+
+				int base = 10;
+				// stoull crashes when '0b'/'0o' is a part of the string, thus we remove it.
+				if (number.starts_with("0b") || number.starts_with("0B")) {
+					base = 2;
+					number.remove_prefix(2);
+				} else if (number.starts_with("0o") || number.starts_with("0O")) {
+					base = 8;
+					number.remove_prefix(2);
+				} else if (number.starts_with("0x") || number.starts_with("0X")) {
+					base = 16;
+					number.remove_prefix(2);
+				}
+
+				T           result = 0;
+				usize       pos    = 0;
+				std::string str(number);
+				try {
+					if (!suffix.empty()) {  // Type specifier exists.
+						if (suffix.starts_with("f") && base != 10) {
+							state.logInt(
+								makeBox<dia::PlaceholderError>(
+									"Floating-point literals must be in decimal base "
+									"for: ",
+									token.getPosition()
+								)
+							);
+							return { T{ 0 }, 0 };
+						}
+
+						if (suffix == "f32") {
+							f32 value = std::stof(str, &pos) * static_cast<f32>(sign);
+							result    = detail::packValue<T>(value);
+						} else if (suffix == "f64") {
+							f64 value = std::stod(str, &pos) * static_cast<f64>(sign);
+							result    = detail::packValue<T>(value);
+						} else if (suffix == "i32") {
+							u64 raw_val = std::stoull(str, &pos, base);
+							if (detail::checkSignedBoundsAndLog<i32>(state, token, raw_val, sign)) {
+								i32 value = static_cast<i32>(raw_val) * sign;
+								result    = detail::packValue<T>(value);
+							}
+						} else if (suffix == "i64") {
+							u64 raw_val = std::stoull(str, &pos, base);
+							if (detail::checkSignedBoundsAndLog<i64>(state, token, raw_val, sign)) {
+								i64 value = static_cast<i64>(raw_val) * sign;
+								result    = detail::packValue<T>(value);
+							}
+						} else if (suffix == "u32") {
+							u64 raw_val = std::stoull(str, &pos, base);
+							if (detail::checkUnsignedBoundsAndLog<u32>(state, token, raw_val, sign)) {
+								u32 value = static_cast<u32>(raw_val);
+								result    = detail::packValue<T>(value);
+							}
+						} else if (suffix == "u64") {
+							u64 raw_val = std::stoull(str, &pos, base);
+							if (detail::checkUnsignedBoundsAndLog<u64>(state, token, raw_val, sign))
+								result = detail::packValue<T>(raw_val);
+						} else {
+							state.logInt(
+								makeBox<dia::PlaceholderError>(
+									base::strConcat(
+										"Unknown type specifier `",
+										suffix,
+										"` for `",
+										base::typeName<vm::opargs::Immediate>(),
+										"`."
+									),
+									token.getPosition()
+								)
+							);
+							return { T{ 0 }, 0 };
+						}
+					} else {
+						// By default, we assume 64-bit integer or a f64 if it has a dot.
+						if (str.find_first_of(".eE") != std::string::npos && base == 10) {
+							f64 value = std::stod(str, &pos) * static_cast<f64>(sign);
+							result    = detail::packValue<T>(value);
+						} else {
+							u64 raw_val = std::stoull(str, &pos, base);
+							i64 value   = static_cast<i64>(raw_val) * sign;
+							result      = detail::packValue<T>(value);
+						}
+					}
+
+					if (pos == str.length())
+						return std::make_pair(result, literal_length);
+					else {
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								base::strConcat(
+									"Number not read fully for `",
+									base::typeName<vm::opargs::Immediate>(),
+									"`."
+								),
+								token.getPosition()
+							)
+						);
+						return { T{ 0 }, 0 };
+					}
+				} catch (std::logic_error&) {}
+
+				state.logInt(
+					makeBox<dia::PlaceholderError>(
+						base::strConcat(
+							"Not a valid number for `", base::typeName<vm::opargs::Immediate>(), "`."
+						),
+						token.getPosition()
+					)
+				);
+				return { T{ 0 }, 0 };
+			}
+
+			std::pair<std::array<byte, 8>, Bits> parseHexLiteral(F8ParserState& state) {
+				const auto& token = state.tokens().peek();
+
+				if (!token.isNumLiteralGroup()) {
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Expected a hex numeric literal.", token.getPosition()
+						)
+					);
+					return { {}, Bits(0) };
+				}
+				state.tokens().next();
+
+				std::string_view raw = token.getValue().strView();
+
+				// -----------------------------
+				// 1. Validate prefix
+				// -----------------------------
+				if (!raw.starts_with("0x") && !raw.starts_with("0X")) {
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Hex literal must start with 0x.", token.getPosition()
+						)
+					);
+					return { {}, Bits(0) };
+				}
+
+				raw.remove_prefix(2);
+
+				// -----------------------------
+				// 2. Parse via std::stoull
+				// -----------------------------
+				std::string str(raw);
+				std::size_t pos = 0;
+
+				u64 value = 0;
+
+				try {
+					value = std::stoull(str, &pos, 16);
+
+					if (pos != str.size()) {
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								"Hex literal not fully consumed.", token.getPosition()
+							)
+						);
+						return { {}, Bits(0) };
+					}
+				} catch (...) {
+					state.logInt(
+						makeBox<dia::PlaceholderError>("Invalid hex literal.", token.getPosition())
+					);
+					return { {}, Bits(0) };
+				}
+
+				usize               bit_length = str.size() * 4;
+				std::array<byte, 8> bytes{};
+				std::memcpy(bytes.data(), &value, 8);
+
+				return { bytes, Bits(bit_length) };
+			}
+
+			tpc::Identifier parseIdentifier(F8ParserState& state) {
+				tpc::Identifier identifier;
+				state.parse().one(&identifier);
+				return identifier;
+			}
+
+			/**
+			 * @brief Parses opcode argument. Template specializations change only the return type.
+			 */
+			template<IsOpCodeArg ArgType>
+			auto parseArg(F8ParserState& state) -> ArgType;
+
+			template<>
+			auto parseArg(F8ParserState& state) -> vm::opargs::Immediate {
+				auto pos            = state.getPosition();
+				auto parsed_literal = parseNumericLiteral<u64>(state);
+				auto value          = parsed_literal.first;
+				// SourcePosition ends are inclusive; a literal of length N ends at start + N - 1.
+				auto length      = std::max<usize>(parsed_literal.second, 1);
+				auto arg         = opargs::Immediate{ value };
+				arg.bytecode_pos = dia::SourcePosition(
+					pos.getLocation(), pos.getStart(), pos.getStart() + length - 1
+				);
+				return arg;
+			}
+
+			template<>
+			auto parseArg(F8ParserState& state) -> vm::opargs::Field {
+				tpc::Identifier type_name, field_name;
+				state.parse().all(&type_name, lang_def::NamedOperator::Period, &field_name);
+				auto field         = vm::opargs::Field{ type_name, field_name };
+				field.bytecode_pos = dia::SourcePosition(
+					type_name.position.getLocation(),
+					type_name.position.getStart(),
+					field_name.position.getEnd()
+				);
+				return field;
+			}
 
 #define HANDLE_STR_ARG(TYPE)                                     \
 	template<>                                                   \
@@ -362,43 +388,46 @@ namespace vm::loader::parser {
 		return { arg };                                          \
 	}
 
-		FOR_EACH(
-			HANDLE_STR_ARG,
-			Type,
-			FunctionName,
-			BuiltinFunctionName,
-			ExtCFunctionName,
-			FFIFunctionName,
-			MethodName,
-			Label,
-			VM_OPARG_PLACE_TYPES
-		)
+			FOR_EACH(
+				HANDLE_STR_ARG,
+				Type,
+				FunctionName,
+				BuiltinFunctionName,
+				ExtCFunctionName,
+				FFIFunctionName,
+				MethodName,
+				Label,
+				VM_OPARG_PLACE_TYPES
+			)
 
 #undef HANDLE_STR_ARG
 
-		// Dummy parameter to help with leading commas from macros.
-		template<typename Dummy, typename ArgsHead = void, typename... ArgsTail>
-		std::vector<opargs::OpCodeArg> parseOpCodeArgs(F8ParserState& state) {
-			// Separate case for no (non-dummy) args passed (first arg defaulted)
-			// to avoid a trailing comma.
-			if constexpr (std::same_as<ArgsHead, void>) {
-				return {};
-			} else {
-				return { parseArg<ArgsHead>(state),
-					     (state.parse().one(lang_def::Special::Comma),
-					      parseArg<ArgsTail>(state))... };
+			// Dummy parameter to help with leading commas from macros.
+			template<typename Dummy, typename ArgsHead = void, typename... ArgsTail>
+			std::vector<opargs::OpCodeArg> parseOpCodeArgs(F8ParserState& state) {
+				// Separate case for no (non-dummy) args passed (first arg defaulted)
+				// to avoid a trailing comma.
+				if constexpr (std::same_as<ArgsHead, void>) {
+					return {};
+				} else {
+					return { parseArg<ArgsHead>(state),
+					         (state.parse().one(lang_def::Special::Comma),
+						      parseArg<ArgsTail>(state))... };
+				}
 			}
-		}
 
-		const std::unordered_map OP_CODE_TO_ARGS_PARSER = {
+			const std::unordered_map OP_CODE_TO_ARGS_PARSER = {
 #define ARG_TYPE(type, name) , type
-#define HANDLE_INSTR_ARGS(NAME, ...) \
-	std::make_pair(std::string{ #NAME }, parseOpCodeArgs<void FOR_EACH(ARG_TYPE EXPAND, __VA_ARGS__)>),
+#define HANDLE_INSTR_ARGS(NAME, ...)                                                       \
+	std::make_pair(                                                                        \
+		std::string{ #NAME }, parseOpCodeArgs<void FOR_EACH(ARG_TYPE EXPAND, __VA_ARGS__)> \
+	),
 
 #include <vm/bytecode/instruction_definitions.def.hpp>
 #undef HANDLE_INSTR_ARGS
 #undef ARG_TYPE
-		};
+			};
+		}
 	}
 
 #define ERROR_CHECK() \
@@ -427,9 +456,11 @@ namespace vm::loader::parser {
 				switch (kw) {
 				case lang_def::Keyword::BCClass: {
 					if (!state[0].isBracketGroup(lexer::Token::BracketType::Curly)) {
-						state.logInt(makeBox<dia::PlaceholderError>(
-							"Expected `{` after `class`.", state.getPosition()
-						));
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								"Expected `{` after `class`.", state.getPosition()
+							)
+						);
 						return {};
 					}
 
@@ -454,9 +485,11 @@ namespace vm::loader::parser {
 				}
 				case lang_def::Keyword::BCFixedSizeTable: {
 					if (!state[0].isBracketGroup(lexer::Token::BracketType::Square)) {
-						state.logInt(makeBox<dia::PlaceholderError>(
-							"Expected `[` after `fixed_size_table`.", state.getPosition()
-						));
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								"Expected `[` after `fixed_size_table`.", state.getPosition()
+							)
+						);
 						return {};
 					}
 
@@ -475,15 +508,19 @@ namespace vm::loader::parser {
 					return std::move(array_val);
 				}
 				default:
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Unexpected keyword in constant value.", state.getPosition()
-					));
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Unexpected keyword in constant value.", state.getPosition()
+						)
+					);
 					return {};
 				}
 			}
-			state.logInt(makeBox<dia::PlaceholderError>(
-				"Expected a constant value here.", state.getPosition()
-			));
+			state.logInt(
+				makeBox<dia::PlaceholderError>(
+					"Expected a constant value here.", state.getPosition()
+				)
+			);
 			return {};
 		}
 	}  // namespace
@@ -528,9 +565,11 @@ namespace vm::loader::parser {
 					out->is_constant = false;
 					state.tokens().next();
 				} else {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Expected `true` or `false` after `is_constant:`.", state.getPosition()
-					));
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Expected `true` or `false` after `is_constant:`.", state.getPosition()
+						)
+					);
 				}
 			} else if (state[0].is(lang_def::Keyword::BCInitialValue)) {
 				auto start_pos = state.getPosition().getStart();
@@ -541,7 +580,7 @@ namespace vm::loader::parser {
 				if (value_opt) {
 					out->initial_value = ConstantValue(std::move(value_opt.value()));
 					out->initial_value->bytecode_pos
-						= dia::SourcePosition(out->position.getLocation(), start_pos, end_pos);
+					    = dia::SourcePosition(out->position.getLocation(), start_pos, end_pos);
 				}
 			}
 
@@ -549,9 +588,11 @@ namespace vm::loader::parser {
 			if (state[0].is(lang_def::Special::Comma)) {
 				state.parse().one(lang_def::Special::Comma);
 			} else {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected comma or } after here.", state.getPosition()
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>(
+						"Expected comma or } after here.", state.getPosition()
+					)
+				);
 				state.tokens().skip();
 			}
 		}
@@ -559,8 +600,8 @@ namespace vm::loader::parser {
 
 		auto end_position = state.getPosition(-1).getEnd();
 		out->position     = dia::SourcePosition(
-            out->position.getLocation(), out->position.getStart(), end_position
-        );
+			out->position.getLocation(), out->position.getStart(), end_position
+		);
 		return out;
 	}
 
@@ -574,11 +615,13 @@ namespace vm::loader::parser {
 					auto out         = makeBox<OpCode>(identifier1.position);
 					out->opcode_name = identifier1.value;
 					out->args
-						= opargs_parsers::OP_CODE_TO_ARGS_PARSER.at(out->opcode_name.str())(state);
+					    = opargs_parsers::OP_CODE_TO_ARGS_PARSER.at(out->opcode_name.str())(state);
 					if (!state.tryEat(lang_def::Special::Semicolon)) {
-						state.logInt(makeBox<dia::PlaceholderError>(
-							"Expected `;` after here.", state.getPosition(-1)
-						));
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								"Expected `;` after here.", state.getPosition(-1)
+							)
+						);
 						logged = true;
 						continue;
 					}
@@ -593,17 +636,21 @@ namespace vm::loader::parser {
 
 					return out;
 				} else if (!logged) {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						base::strConcat("OpCode '", identifier1.value, "' does not exist."),
-						state.getPosition(-1)
-					));
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							base::strConcat("OpCode '", identifier1.value, "' does not exist."),
+							state.getPosition(-1)
+						)
+					);
 					logged = true;
 				}
 			} else {
 				if (!logged) {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Expected an identifier here.", state.getPosition()
-					));
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Expected an identifier here.", state.getPosition()
+						)
+					);
 					logged = true;
 				}
 				state.tokens().skip();
@@ -629,9 +676,9 @@ namespace vm::loader::parser {
 	namespace {
 		base::Optional<std::vector<tpc::Identifier>> parseTypeList(F8ParserState& state) {
 			if (!state[0].isBracketGroup(lexer::Token::BracketType::Curly)) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected `{` after here.", state.getPosition(-1)
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>("Expected `{` after here.", state.getPosition(-1))
+				);
 				return {};
 			}
 
@@ -646,9 +693,11 @@ namespace vm::loader::parser {
 				if (state[0].is(lang_def::Special::Comma)) {
 					state.parse().one(lang_def::Special::Comma);
 				} else {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Expected comma or `}` after here.", state.getPosition()
-					));
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Expected comma or `}` after here.", state.getPosition()
+						)
+					);
 					state.tokens().skip();
 				}
 			}
@@ -670,9 +719,11 @@ namespace vm::loader::parser {
 		if (state[0].is(lang_def::NamedOperator::SingleArrow)) {
 			state.parse().one(lang_def::NamedOperator::SingleArrow);
 		} else {
-			state.logInt(makeBox<dia::PlaceholderError>(
-				"Expected `->` after function parameters.", state.getPosition(-1)
-			));
+			state.logInt(
+				makeBox<dia::PlaceholderError>(
+					"Expected `->` after function parameters.", state.getPosition(-1)
+				)
+			);
 			return nullptr;
 		}
 
@@ -708,9 +759,11 @@ namespace vm::loader::parser {
 		if (state[0].is(lang_def::NamedOperator::SingleArrow)) {
 			state.parse().one(lang_def::NamedOperator::SingleArrow);
 		} else {
-			state.logInt(makeBox<dia::PlaceholderError>(
-				"Expected `->` after function parameters.", state.getPosition(-1)
-			));
+			state.logInt(
+				makeBox<dia::PlaceholderError>(
+					"Expected `->` after function parameters.", state.getPosition(-1)
+				)
+			);
 			return nullptr;
 		}
 
@@ -720,9 +773,11 @@ namespace vm::loader::parser {
 		}
 
 		if (!state.tryEat(lang_def::Special::Semicolon)) {
-			state.logInt(makeBox<dia::PlaceholderError>(
-				"Expected `;` after FFI function declaration.", state.getPosition(-1)
-			));
+			state.logInt(
+				makeBox<dia::PlaceholderError>(
+					"Expected `;` after FFI function declaration.", state.getPosition(-1)
+				)
+			);
 			return nullptr;
 		}
 
@@ -735,18 +790,22 @@ namespace vm::loader::parser {
 		state.parse().all(lang_def::Keyword::BCFfi, lang_def::Keyword::BCObject);
 
 		if (!state[0].isString()) {
-			state.logInt(makeBox<dia::PlaceholderError>(
-				"Expected a string literal with an object file path after `ffi object`.",
-				state.getPosition()
-			));
+			state.logInt(
+				makeBox<dia::PlaceholderError>(
+					"Expected a string literal with an object file path after `ffi object`.",
+					state.getPosition()
+				)
+			);
 			return nullptr;
 		}
 		out->path = state.tokens().next().getValue();
 
 		if (!state.tryEat(lang_def::Special::Semicolon)) {
-			state.logInt(makeBox<dia::PlaceholderError>(
-				"Expected `;` after `ffi object` declaration.", state.getPosition(-1)
-			));
+			state.logInt(
+				makeBox<dia::PlaceholderError>(
+					"Expected `;` after `ffi object` declaration.", state.getPosition(-1)
+				)
+			);
 			return nullptr;
 		}
 
@@ -758,9 +817,9 @@ namespace vm::loader::parser {
 			std::vector<code::Field> out;
 
 			if (!state[0].isBracketGroup(lexer::Token::BracketType::Curly)) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected `{` after here.", state.getPosition(-1)
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>("Expected `{` after here.", state.getPosition(-1))
+				);
 				return {};
 			}
 
@@ -776,9 +835,11 @@ namespace vm::loader::parser {
 				if (state[0].is(lang_def::Special::Comma)) {
 					state.parse().one(lang_def::Special::Comma);
 				} else {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Expected comma or } after here.", state.getPosition()
-					));
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Expected comma or } after here.", state.getPosition()
+						)
+					);
 					state.tokens().skip();
 				}
 			}
@@ -805,9 +866,11 @@ namespace vm::loader::parser {
 		case lang_def::Keyword::BCPrimitive: {
 			lexer::Token value = state.tokens().next();
 			if (!value.isNumLiteralGroup()) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected a numeric literal after here.", state.getPosition()
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>(
+						"Expected a numeric literal after here.", state.getPosition()
+					)
+				);
 			} else {
 				auto tp         = PrimitiveType{ name, Bytes{ strIDToNum(value.getValue()) } };
 				tp.bytecode_pos = out->position;
@@ -818,9 +881,11 @@ namespace vm::loader::parser {
 		case lang_def::Keyword::BCPointer: {
 			auto pointed_type = state.tokens().next();
 			if (!pointed_type.isIdentifier())
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected an identifier after here.", state.getPosition()
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>(
+						"Expected an identifier after here.", state.getPosition()
+					)
+				);
 			else {
 				auto tp         = PointerType{ name, pointed_type.getValue() };
 				tp.bytecode_pos = out->position;
@@ -835,10 +900,12 @@ namespace vm::loader::parser {
 			if (state.notEmpty() && state[0].isIdentifier())
 				inner = state.tokens().next().getValue();
 			if (state.notEmpty() && (state[0].isNumLiteralGroup() || state[0].isString())) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected an identifier (pointee type) or end of declaration.",
-					state.getPosition()
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>(
+						"Expected an identifier (pointee type) or end of declaration.",
+						state.getPosition()
+					)
+				);
 				state.tokens().skip();
 			}
 			auto tp         = CPointerType{ name, inner };
@@ -849,19 +916,23 @@ namespace vm::loader::parser {
 		case lang_def::Keyword::BCFixedSizeTable: {
 			auto type_name = state.tokens().next();
 			if (!type_name.isIdentifier()) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected an identifier after here.", state.getPosition()
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>(
+						"Expected an identifier after here.", state.getPosition()
+					)
+				);
 			} else {
 				auto size = state.tokens().next();
 				if (!size.isNumLiteralGroup()) {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Expected a numeric literal after here.", state.getPosition()
-					));
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Expected a numeric literal after here.", state.getPosition()
+						)
+					);
 				} else {
-					auto tp         = FixedSizeTableType{ name,
-                                                  type_name.getValue(),
-                                                  static_cast<usize>(strIDToNum(size.getValue())) };
+					auto tp = FixedSizeTableType{ name,
+					                              type_name.getValue(),
+					                              static_cast<usize>(strIDToNum(size.getValue())) };
 					tp.bytecode_pos = out->position;
 					out->datatype   = tp;
 				}
@@ -871,9 +942,11 @@ namespace vm::loader::parser {
 		case lang_def::Keyword::BCDynamicTable: {
 			const lexer::Token& type_name = state.tokens().next();
 			if (!type_name.isIdentifier())
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected an identifier after here.", state.getPosition()
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>(
+						"Expected an identifier after here.", state.getPosition()
+					)
+				);
 			else {
 				auto tp         = DynamicTableType{ name, type_name.getValue() };
 				tp.bytecode_pos = out->position;
@@ -892,9 +965,12 @@ namespace vm::loader::parser {
 					state.tokens().next();
 					auto size_token = state.tokens().next();
 					if (!size_token.isNumLiteralGroup()) {
-						state.logInt(makeBox<dia::PlaceholderError>(
-							"Expected a numeric literal after `assert_size`.", state.getPosition()
-						));
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								"Expected a numeric literal after `assert_size`.",
+								state.getPosition()
+							)
+						);
 					} else {
 						tp.assert_size = static_cast<usize>(strIDToNum(size_token.getValue()));
 					}
@@ -908,9 +984,9 @@ namespace vm::loader::parser {
 		}
 		case lang_def::Keyword::BCVariant: {
 			if (!state[0].isBracketGroup(lexer::Token::BracketType::Curly)) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected `{` after here.", state.getPosition(-1)
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>("Expected `{` after here.", state.getPosition(-1))
+				);
 				return nullptr;
 			}
 
@@ -925,9 +1001,11 @@ namespace vm::loader::parser {
 				if (state[0].is(lang_def::Special::Comma)) {
 					state.parse().one(lang_def::Special::Comma);
 				} else {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Expected comma or `}` after here.", state.getPosition()
-					));
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Expected comma or `}` after here.", state.getPosition()
+						)
+					);
 					state.tokens().skip();
 				}
 			}
@@ -939,9 +1017,9 @@ namespace vm::loader::parser {
 		}
 		case lang_def::Keyword::BCFunType: {
 			if (!state[0].isBracketGroup(lexer::Token::BracketType::Curly)) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected `{` after here.", state.getPosition(-1)
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>("Expected `{` after here.", state.getPosition(-1))
+				);
 				return nullptr;
 			}
 
@@ -956,18 +1034,20 @@ namespace vm::loader::parser {
 				if (state[0].is(lang_def::Special::Comma)) {
 					state.parse().one(lang_def::Special::Comma);
 				} else {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Expected comma or `}` after here.", state.getPosition()
-					));
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Expected comma or `}` after here.", state.getPosition()
+						)
+					);
 					state.tokens().skip();
 				}
 			}
 			state.goUpAndSkip();
 
 			if (!state[0].isBracketGroup(lexer::Token::BracketType::Curly)) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected `{` after here.", state.getPosition(-1)
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>("Expected `{` after here.", state.getPosition(-1))
+				);
 				return nullptr;
 			}
 
@@ -982,9 +1062,11 @@ namespace vm::loader::parser {
 				if (state[0].is(lang_def::Special::Comma)) {
 					state.parse().one(lang_def::Special::Comma);
 				} else {
-					state.logInt(makeBox<dia::PlaceholderError>(
-						"Expected comma or `}` after here.", state.getPosition()
-					));
+					state.logInt(
+						makeBox<dia::PlaceholderError>(
+							"Expected comma or `}` after here.", state.getPosition()
+						)
+					);
 					state.tokens().skip();
 				}
 			}
@@ -998,9 +1080,11 @@ namespace vm::loader::parser {
 		case lang_def::Keyword::BCOpaque: {
 			lexer::Token value = state.tokens().next();
 			if (!value.isNumLiteralGroup()) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected a numeric literal after here.", state.getPosition()
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>(
+						"Expected a numeric literal after here.", state.getPosition()
+					)
+				);
 			} else {
 				auto tp         = OpaqueType{ name, Bytes{ strIDToNum(value.getValue()) } };
 				tp.bytecode_pos = out->position;
@@ -1019,9 +1103,9 @@ namespace vm::loader::parser {
 			base::Optional<base::StrID> extends;
 
 			if (!state[0].isBracketGroup(lexer::Token::BracketType::Curly)) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Expected `{` after here.", state.getPosition(-1)
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>("Expected `{` after here.", state.getPosition(-1))
+				);
 				return nullptr;
 			}
 
@@ -1032,9 +1116,11 @@ namespace vm::loader::parser {
 				switch (next.asKeyword()) {
 				case lang_def::Keyword::BCExtends: {
 					if (is_interface) {
-						state.logInt(makeBox<dia::PlaceholderError>(
-							"Interfaces cannot extend classes.", state.getPosition()
-						));
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								"Interfaces cannot extend classes.", state.getPosition()
+							)
+						);
 					} else {
 						tpc::Identifier superclass;
 						state.parse().all(
@@ -1046,9 +1132,11 @@ namespace vm::loader::parser {
 				}
 				case lang_def::Keyword::BCAbstract: {
 					if (is_interface) {
-						state.logInt(makeBox<dia::PlaceholderError>(
-							"Interfaces cannot be abstract.", state.getPosition()
-						));
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								"Interfaces cannot be abstract.", state.getPosition()
+							)
+						);
 					} else {
 						state.parse().one(lang_def::NamedOperator::Colon);
 						switch (state.tokens().next().asKeyword()) {
@@ -1059,9 +1147,11 @@ namespace vm::loader::parser {
 							is_abstract = false;
 							break;
 						default:
-							state.logInt(makeBox<dia::PlaceholderError>(
-								"Unexpected keyword.", state.getPosition()
-							));
+							state.logInt(
+								makeBox<dia::PlaceholderError>(
+									"Unexpected keyword.", state.getPosition()
+								)
+							);
 							break;
 						}
 						state.parse().one(lang_def::Special::Semicolon);
@@ -1071,9 +1161,11 @@ namespace vm::loader::parser {
 				case lang_def::Keyword::BCImplements: {
 					state.parse().one(lang_def::NamedOperator::Colon);
 					if (!state[0].isBracketGroup(lexer::Token::BracketType::Curly)) {
-						state.logInt(makeBox<dia::PlaceholderError>(
-							"Expected `{` after here.", state.getPosition(-1)
-						));
+						state.logInt(
+							makeBox<dia::PlaceholderError>(
+								"Expected `{` after here.", state.getPosition(-1)
+							)
+						);
 						return nullptr;
 					}
 
@@ -1087,9 +1179,11 @@ namespace vm::loader::parser {
 						if (state[0].is(lang_def::Special::Comma)) {
 							state.parse().one(lang_def::Special::Comma);
 						} else {
-							state.logInt(makeBox<dia::PlaceholderError>(
-								"Expected comma or `}` after here.", state.getPosition()
-							));
+							state.logInt(
+								makeBox<dia::PlaceholderError>(
+									"Expected comma or `}` after here.", state.getPosition()
+								)
+							);
 							state.tokens().skip();
 						}
 					}
@@ -1125,9 +1219,11 @@ namespace vm::loader::parser {
 			}
 
 			if (state.notEmpty()) {
-				state.logInt(makeBox<dia::PlaceholderError>(
-					"Unexpected class/interface content.", state.getPosition(-1)
-				));
+				state.logInt(
+					makeBox<dia::PlaceholderError>(
+						"Unexpected class/interface content.", state.getPosition(-1)
+					)
+				);
 
 				state.goUpAndSkip();
 				return nullptr;
@@ -1240,18 +1336,18 @@ namespace vm::loader::parser {
 		out << name.value.strView() << " " << type.value.strView() << " {";
 		if (is_constant) {
 			out << "\n    " << lang_def::keywordToStr(lang_def::Keyword::BCIsConstant).strView()
-				<< ": " << lang_def::keywordToStr(lang_def::Keyword::BCTrue).strView() << ",";
+			    << ": " << lang_def::keywordToStr(lang_def::Keyword::BCTrue).strView() << ",";
 		}
 		if (initial_value.has_value()) code::serializeConstValue(initial_value.value(), out);
 		if (ctor_name.has_value()) {
 			out << "\n    "
-				<< lang_def::keywordToStr(lang_def::Keyword::BCGlobalConstructor).strView() << ": "
-				<< ctor_name->value.strView() << ",";
+			    << lang_def::keywordToStr(lang_def::Keyword::BCGlobalConstructor).strView() << ": "
+			    << ctor_name->value.strView() << ",";
 		}
 		if (dtor_name.has_value()) {
 			out << "\n    "
-				<< lang_def::keywordToStr(lang_def::Keyword::BCGlobalDestructor).strView() << ": "
-				<< dtor_name->value.strView() << ",";
+			    << lang_def::keywordToStr(lang_def::Keyword::BCGlobalDestructor).strView() << ": "
+			    << dtor_name->value.strView() << ",";
 		}
 		out << "\n};";
 	}

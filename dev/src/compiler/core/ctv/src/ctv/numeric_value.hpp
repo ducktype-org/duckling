@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/value_type.hpp>
 
 #include <base/collections/optional.hpp>
 #include <base/comptime/type_traits.hpp>
@@ -33,7 +33,7 @@ namespace compiler::numeric_value {
 		// Since the risk of implicit uint8_t to char conversions is close to none when using
 		// numeric value it's valid to drop the "strongly typed" requirement.
 		using Storage
-			= std::variant<std::int8_t, i16, i32, i64, std::uint8_t, u16, u32, u64, f32, f64>;
+		    = std::variant<std::int8_t, i16, i32, i64, std::uint8_t, u16, u32, u64, f32, f64>;
 
 	private:
 		Storage value;
@@ -75,7 +75,7 @@ namespace compiler::numeric_value {
 
 		/**
 		 * @brief Factory method for creating a NumericValue from a specific value, of the given
-		 * tsh::SymbolType.
+		 * tsh::ValueType.
 		 * @return A new NumericValue or an empty optional if the value does not fit in the target
 		 * type.
 		 */
@@ -138,21 +138,20 @@ namespace compiler::numeric_value {
 		}
 
 		/**
-		 * @brief Returns the compiler::tsh::SymbolType based on the value stored in the NumericValue
-		 * @return The compiler::tsh::SymbolType of the value stored in the NumericValue.
+		 * @brief Returns the compiler::tsh::ValueType based on the value stored in the NumericValue
+		 * @return The compiler::tsh::ValueType of the value stored in the NumericValue.
 		 */
-		[[nodiscard]] tsh::SymbolType<> getTypeOfStoredValue(query::Context& ctx) const;
+		[[nodiscard]] tsh::ValueType<> getTypeOfStoredValue(query::Context& ctx) const;
 
 
 		/**
 		 * @brief Performs a safe cast of this NumericValue to a new type specified by target_type.
 		 * Checks for overflows and underflows.
-		 * @param target_type The target symbol type for the cast.
+		 * @param target_type The target ValueType for the cast.
 		 * @return A new NumericValue with the casted value, or an empty optional if the
 		 *         cast failed (e.g., overflow).
 		 */
-		[[nodiscard]] base::Optional<NumericValue> castTo(const tsh::AbstractType& target_type
-		) const;
+		[[nodiscard]] base::Optional<NumericValue> castTo(const tsh::AbstractType& target_type) const;
 
 		/**
 		 * @brief Whether the NumericValue stores an integer value.

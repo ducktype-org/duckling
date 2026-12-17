@@ -6,6 +6,8 @@
 
 #include "type_context.hpp"
 
+#include <base/collections/hashmap.hpp>
+
 #include <string_id/string_id.hpp>
 
 #include <vm/bytecode/type_of_data.hpp>
@@ -79,7 +81,7 @@ namespace {
 					clazz.extends ? base::Optional<vm::code::valid_type::ValidTypeID>(
 										types.at(*clazz.extends)->getID()
 									)
-								  : base::Optional<vm::code::valid_type::ValidTypeID>(),
+					              : base::Optional<vm::code::valid_type::ValidTypeID>(),
 					clazz.implements | std::views::transform([&](const auto& i) {
 						return types.at(i)->getID();
 					}) | std::ranges::to<std::vector>(),

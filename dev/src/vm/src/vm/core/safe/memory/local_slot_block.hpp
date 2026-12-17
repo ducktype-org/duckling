@@ -20,14 +20,27 @@ namespace vm {
 	 * A free function rather than a `Memory` member: it needs nothing but `Memory`'s public API,
 	 * and `Memory` itself has no business knowing about frames.
 	 */
-	inline auto createLocalSlotBlock(Frame& frame, Memory& memory, u64 slot_index) -> Ref<Block> {
-		LocalSlot& slot = frame.local_slot_stack_base[slot_index];
-
+	inline auto createLocalSlotBlock(LocalSlot& slot, Memory& memory) -> Ref<Block> {
 		auto block = memory.adoptDummy(slot.type, slot.data);
 		// So that nobody can delete our block.
 		Memory::increaseBlockRefcount(block);
 
 		slot.block = block.get();
 		return block;
+	}
+
+	/**
+	 * @brief Releases what a local variable owns, without popping its slot. A variable with a
+	 * block frees the block; one that never needed a block has the destructors of its data run
+	 * directly, which is what freeing its block would have done.
+	 */
+	inline void releaseLocalSlot(const LocalSlot& slot, Memory& memory) {
+		if (Block* block = slot.block) {
+			memory.freeBlockData(block);
+			memory.decreaseBlockRefcount(block);
+			return;
+		}
+
+		memory.runDataDestructors({ slot.data, slot.type->getSize().asInt() }, slot.type);
 	}
 }

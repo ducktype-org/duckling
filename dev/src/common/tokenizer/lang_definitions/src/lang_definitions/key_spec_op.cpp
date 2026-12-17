@@ -25,19 +25,19 @@ namespace lang_def {
 		 * @TODO: #2943 remove this global state
 		 */
 		thread_local KeywordMode keyword_mode = DEFAULT_MODE;
+
+		base::StrID makeStrID(std::string_view view) {
+			return base::StrID(base::RawView({ std::as_bytes(std::span{ view }) }));
+		}
 	}
 
 	void setKeywordMode(KeywordMode mode) { keyword_mode = mode; }
 
 	KeywordMode getKeywordMode() { return keyword_mode; }
 
-	base::StrID makeStrID(std::string_view view) {
-		return base::StrID(base::RawView({ std::as_bytes(std::span{ view }) }));
-	}
-
 	// @TODO: what if there are many instances of one keyword (vec and vector)
 	constexpr auto LANG_KEYWORDS_ARRAY
-		= std::to_array<std::tuple<Keyword, std::string_view, KeywordFlags>>({
+	    = std::to_array<std::tuple<Keyword, std::string_view, KeywordFlags>>({
 			// These are Keywords that should always indicate a start of a statement.
 			// This allows for better handling of bad parsing cases.
 			{ Keyword::Fun, "fun", KeywordFlagsOptions::IsStmtStart },
@@ -49,6 +49,7 @@ namespace lang_def {
 			{ Keyword::Using, "using", KeywordFlagsOptions::IsStmtStart },
 			{ Keyword::Var, "var", KeywordFlagsOptions::IsStmtStart },
 			{ Keyword::Let, "let", KeywordFlagsOptions::IsStmtStart },
+			{ Keyword::Const, "const", KeywordFlagsOptions::IsStmtStart },
 			{ Keyword::While, "while", KeywordFlagsOptions::IsStmtStart },
 			{ Keyword::For, "for", KeywordFlagsOptions::IsStmtStart },
 			{ Keyword::Loop, "loop", KeywordFlagsOptions::IsStmtStart },
@@ -61,26 +62,26 @@ namespace lang_def {
 
 			// These Keywords also indicate start of a statement.
 			{ Keyword::Return,
-	          "return",
-	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+			  "return",
+			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Break,
-	          "break",
-	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+			  "break",
+			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Continue,
-	          "continue",
-	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+			  "continue",
+			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Redo,
-	          "redo",
-	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+			  "redo",
+			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Restart,
-	          "restart",
-	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+			  "restart",
+			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Defer,
-	          "defer",
-	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+			  "defer",
+			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 			{ Keyword::Throw,
-	          "throw",
-	          KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
+			  "throw",
+			  KeywordFlagsOptions::IsStmtStart | KeywordFlagsOptions::IsAction },
 
 			// These Keywords also indicate start of a statement.
 			{ Keyword::Public, "public", KeywordFlagsOptions::IsSpecifier },
@@ -96,8 +97,10 @@ namespace lang_def {
 			{ Keyword::Then, "then", KeywordFlags() },
 			{ Keyword::Else, "else", KeywordFlags() },
 
+			// `mut` only follows a view keyword (`ref mut T`) or starts a `mut fun`.
+			{ Keyword::Mut, "mut", KeywordFlags() },
+
 			// This is the list of keywords that are general prefix operators
-			{ Keyword::Const, "const", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Ref, "ref", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Box, "box", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::New, "new", KeywordFlagsOptions::IsGenPrefixOp },
@@ -109,8 +112,10 @@ namespace lang_def {
 			{ Keyword::Copy, "copy", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Copyof, "copyof", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Move, "move", KeywordFlagsOptions::IsGenPrefixOp },
-			{ Keyword::Refof, "refof", KeywordFlagsOptions::IsGenPrefixOp },
 			{ Keyword::Ptrof, "ptrof", KeywordFlagsOptions::IsGenPrefixOp },
+			{ Keyword::RefKind,
+			  "refkind",
+			  KeywordFlagsOptions::IsGenPrefixOp | KeywordFlagsOptions::IsIdentifierLike },
 
 			// `not` isn't a general prefix operator,
 			// it has specific handling together with the other boolean operators
@@ -156,6 +161,7 @@ namespace lang_def {
 			{ Keyword::Bool, "bool", KeywordFlagsOptions::IsType },
 			{ Keyword::Str, "str", KeywordFlagsOptions::IsType },
 			{ Keyword::Type, "type", KeywordFlagsOptions::IsType },
+			{ Keyword::TypeOperator, "typeoperator", KeywordFlagsOptions::IsType },
 			{ Keyword::Void, "void", KeywordFlagsOptions::IsType },
 
 			{ Keyword::Set, "Set", KeywordFlagsOptions::IsType },
@@ -169,13 +175,13 @@ namespace lang_def {
 
 			{ Keyword::Extends, "extends", KeywordFlags() },
 			{ Keyword::Implements, "implements", KeywordFlags() },
-			{ Keyword::Self, "self", KeywordFlags() },
+			{ Keyword::Self, "self", KeywordFlagsOptions::IsIdentifierLike },
 
 			{ Keyword::Destroy, "destroy", KeywordFlags() },
 		});
 
 	constexpr auto BC_KEYWORDS_ARRAY
-		= std::to_array<std::tuple<Keyword, std::string_view, KeywordFlags>>({
+	    = std::to_array<std::tuple<Keyword, std::string_view, KeywordFlags>>({
 			{ Keyword::BCFunction, "function", KeywordFlags() },
 			{ Keyword::BCFfi, "ffi", KeywordFlags() },
 			{ Keyword::BCObject, "object", KeywordFlags() },
@@ -211,7 +217,7 @@ namespace lang_def {
 	// `- 1` because of `Keyword::NotAKeyword`
 	static_assert(
 		static_cast<usize>(Keyword::COUNT) - 1
-		== LANG_KEYWORDS_ARRAY.size() + BC_KEYWORDS_ARRAY.size()
+	    == LANG_KEYWORDS_ARRAY.size() + BC_KEYWORDS_ARRAY.size()
 	);
 
 	constexpr auto SPECIAL_ARRAY = std::to_array<std::pair<Special, std::string_view>>({
@@ -278,7 +284,7 @@ namespace lang_def {
 	});
 
 	constexpr auto NUMERIC_LITERAL_TYPE_SPECIFIER_ARRAY
-		= std::to_array<std::pair<NumericLiteralTypeSpecifier, std::string_view>>({
+	    = std::to_array<std::pair<NumericLiteralTypeSpecifier, std::string_view>>({
 			{ NumericLiteralTypeSpecifier::NotATypeSpecifier, "NotATypeSpecifier" },
 			{ NumericLiteralTypeSpecifier::i8, "i8" },
 			{ NumericLiteralTypeSpecifier::i16, "i16" },
@@ -299,23 +305,26 @@ namespace lang_def {
 
 		});
 
-	// Distinct for all keyword modes:
-	base::VectorMap<base::StrID, Keyword, false, true> lang_keyword_map;
-	base::VectorMap<base::StrID, Keyword, false, true> bc_keyword_map;
+	namespace {
+		// Distinct for all keyword modes:
+		base::VectorMap<base::StrID, Keyword, false, true> lang_keyword_map;
+		base::VectorMap<base::StrID, Keyword, false, true> bc_keyword_map;
 
-	// Single for all
-	base::VectorMap<Keyword, base::StrID, false, true> rev_keyword_map;
+		// Single for all
+		base::VectorMap<Keyword, base::StrID, false, true> rev_keyword_map;
 
-	// Single for all:
-	base::VectorMap<Keyword, KeywordFlags, false, true> keyword_flags;
+		// Single for all:
+		base::VectorMap<Keyword, KeywordFlags, false, true> keyword_flags;
 
-	base::VectorMap<base::StrID, Special, false, true>                     special_map;
-	base::VectorMap<base::StrID, NamedOperator, false, true>               operator_map;
-	base::VectorMap<base::StrID, NumericLiteralTypeSpecifier, false, true> numeric_specifier_map;
+		base::VectorMap<base::StrID, Special, false, true>       special_map;
+		base::VectorMap<base::StrID, NamedOperator, false, true> operator_map;
+		base::VectorMap<base::StrID, NumericLiteralTypeSpecifier, false, true> numeric_specifier_map;
 
-	base::VectorMap<Special, base::StrID, false, true>       rev_special_map;
-	base::VectorMap<NamedOperator, base::StrID, false, true> rev_operator_map;
-	base::VectorMap<NumericLiteralTypeSpecifier, base::StrID, false, true> rev_numeric_specifier_map;
+		base::VectorMap<Special, base::StrID, false, true>       rev_special_map;
+		base::VectorMap<NamedOperator, base::StrID, false, true> rev_operator_map;
+		base::VectorMap<NumericLiteralTypeSpecifier, base::StrID, false, true>
+			rev_numeric_specifier_map;
+	}
 
 	void key_spec_op::init() {
 		SIMPLE_INIT_GUARD_BEGIN;
@@ -361,12 +370,12 @@ namespace lang_def {
 		CORE_ASSERT(LANG_KEYWORDS_ARRAY.size() == lang_keyword_map.size(), "keyword map error");
 		CORE_ASSERT(
 			SPECIAL_ARRAY.size() == special_map.size()
-				&& SPECIAL_ARRAY.size() == rev_special_map.size(),
+		        && SPECIAL_ARRAY.size() == rev_special_map.size(),
 			"special map error"
 		);
 		CORE_ASSERT(
 			OPERATOR_ARRAY.size() == operator_map.size()
-				&& OPERATOR_ARRAY.size() == rev_operator_map.size(),
+		        && OPERATOR_ARRAY.size() == rev_operator_map.size(),
 			"operator map error"
 		);
 		CORE_ASSERT(
@@ -423,6 +432,23 @@ namespace lang_def {
 	}
 
 	KeywordFlags keywordFlags(Keyword key) { return keyword_flags[key]; }
+
+	base::Optional<base::StrID> writableViewOperator(const Keyword view) {
+		switch (view) {
+		case Keyword::Ref:
+			return base::StrID("ref mut");
+		case Keyword::Ptr:
+			return base::StrID("ptr mut");
+		case Keyword::ManyPtr:
+			return base::StrID("manyptr mut");
+		case Keyword::CPtr:
+			return base::StrID("cptr mut");
+		case Keyword::Slice:
+			return base::StrID("slice mut");
+		default:
+			return {};
+		}
+	}
 
 	std::vector<Keyword> getKeywords() {
 		std::vector<Keyword> result;

@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include <frontend/pst_parser/access.hpp>
+#include <frontend/pst_parser/access/access_pst.hpp>
 
 #include <base/collections/optional.hpp>
 
@@ -55,7 +55,8 @@ namespace compiler::helios::code {
 		 * if we know where they are generated from.
 		 * The position is empty if they do not have position in the code.
 		 */
-		[[nodiscard]] base::Optional<dia::SourcePosition> getSourcePosition(query::Context& ctx
+		[[nodiscard]] base::Optional<dia::SourcePosition> getSourcePosition(
+			query::Context& ctx
 		) const;
 
 		/**

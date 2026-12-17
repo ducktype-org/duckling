@@ -28,7 +28,7 @@ namespace pst::expr {
 		static i64 toNextLink(const LangParserState& state);
 
 	public:
-		ChainExpr(const LangParserState& state): ExprElement(state, 300) {}
+		explicit ChainExpr(LangElementConstructionData state): ExprElement(state, 300) {}
 
 		static MBox<ExprElement> parse(LangParserState& state);
 		void                     dprint(std::ostream& out) const final;
@@ -49,7 +49,7 @@ namespace pst::expr {
 		auto getChain() const {
 			using namespace std::views;
 			static auto give_one
-				= [](const auto& ref) -> AccessLocked<ExprElement> { return ref.give(); };
+			    = [](const auto& ref) -> AccessLocked<ExprElement> { return ref.give(); };
 			return std::ranges::ref_view(chain) | transform(give_one);
 		}
 

@@ -55,20 +55,19 @@ namespace {
 	}
 
 #undef TRANSLATOR_ARGUMENTS
-}
 
-/**
- * @brief Relocates an instruction to an executable instruction by translating its
- * arguments.
- */
-exec::Instruction relocInstruction(
-	const ProgramBase&                  program,
-	const exec::ExecFunctionCollection& exec_functions,
-	const exec::ExecFunction&           current_function,
-	const reloc::RelocFunction&         current_function_reloc,
-	const reloc::Instruction&           instruction
-) {
-	switch (instruction.id) {
+	/**
+	 * @brief Relocates an instruction to an executable instruction by translating its
+	 * arguments.
+	 */
+	exec::Instruction relocInstruction(
+		const ProgramBase&                  program,
+		const exec::ExecFunctionCollection& exec_functions,
+		const exec::ExecFunction&           current_function,
+		const reloc::RelocFunction&         current_function_reloc,
+		const reloc::Instruction&           instruction
+	) {
+		switch (instruction.id) {
 #define ARG_TYPE(type, name)         type
 #define ARG_NAME(type, name)         name
 #define DO_TRANSLATION(INSTR_MEMBER) DO_TRANSLATION_LAST(INSTR_MEMBER),
@@ -94,8 +93,9 @@ exec::Instruction relocInstruction(
 #undef ARG_NAME
 #undef DO_TRANSLATION
 #undef DO_TRANSLATION_LAST
+		}
+		CORE_UNREACHABLE();
 	}
-	CORE_UNREACHABLE();
 }
 
 exec::ExecFunctionCollection exec::linkFunctions(
@@ -110,9 +110,9 @@ exec::ExecFunctionCollection exec::linkFunctions(
 	for (const auto& [reloc_function, func_info]:
 	     std::views::zip(reloc_functions, program.functions)) {
 		ExecFunction& current_function
-			= exec_functions[exec::execFunctionIndex(func_info.id.asInt())];
+		    = exec_functions[exec::execFunctionIndex(func_info.id.asInt())];
 		current_function.data
-			= reloc_function.data | std::views::transform([&](const reloc::Instruction& instr) {
+		    = reloc_function.data | std::views::transform([&](const reloc::Instruction& instr) {
 				  return relocInstruction(
 					  program, exec_functions, current_function, reloc_function, instr
 				  );

@@ -64,7 +64,7 @@ protected:
 	void beforeAll() override {
 		fs::FilePath artifacts_path = fs::FileManager::createRandomTempDirectory().getFilePath();
 		auto         init_result
-			= compiler::driver::test_utils::initializeCompilerForTests({}, artifacts_path);
+		    = compiler::driver::test_utils::initializeCompilerForTests({}, artifacts_path);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 	}
 
@@ -97,7 +97,7 @@ private:
 
 	void lifetimeFlagsRepeatedBlocks() {
 		auto [module, scope]
-			= getModule(fs::File(path("modules/lifetime_flags/repeated_blocks.dk")));
+		    = getModule(fs::File(path("modules/lifetime_flags/repeated_blocks.dk")));
 		auto            foo_mir = getMIRFunctionByName(module, "function");
 		LifetimeChecker checker;
 		checker.expectConstruct("a")
@@ -108,14 +108,14 @@ private:
 			.expectDestruct("b")
 			.expectScopeEnd("b")
 
-			.expectConstruct("c")
 			.expectScopeStart("c")
+			.expectConstruct("c")
 			.expectDestruct("c")
 			.expectScopeEnd("c")
 
-			.expectScopeStart("5.tmp")  // The if condition temporary
+			.expectScopeStart("3.tmp")  // The if condition temporary
 			.expectInstruction(compiler::mir::Operation::Branch)
-			.expectScopeEnd("5.tmp")
+			.expectScopeEnd("3.tmp")
 			.expectDestruct("a")
 			.expectInstruction(compiler::mir::Operation::ReturnValue)
 			.expectScopeEnd("a")
@@ -369,6 +369,10 @@ private:
 			.expectScopeStart("r")
 			.expectMove("v")
 			.expectConstruct("r")
+			.validate(match_out);
+		// The shared exit can be visited before the case binding by the checker's DFS traversal.
+		// Check its conditional destruction separately; the count below still requires exactly one.
+		LifetimeChecker{}
 			.expectInstruction(Operation::DestructIf)
 			.expectDestruct("r")
 			.expectScopeEnd("r")
@@ -377,7 +381,7 @@ private:
 			ASSERT_EQUAL_PRINT(
 				0, count_flag_on(match_out, compiler::mir::OperationFlag::Flag::Destruct, moved_from)
 			);
-		// The `i32` case binds a trivially destructible payload, so nothing is destroyed there.
+		// The `i64` case binds a trivially destructible payload, so nothing is destroyed there.
 		ASSERT_EQUAL_PRINT(
 			0, count_flag_on(match_out, compiler::mir::OperationFlag::Flag::Destruct, "n")
 		);
@@ -481,7 +485,7 @@ private:
 			// the entry block instead.
 			auto  param       = getMIRFunctionByName(module, "maybeMoveParam");
 			auto  param_flag  = conditionalDropOf(param, "a")->arguments.at(2).get<MIRPlace>();
-			auto& entry_block = *param->blocks.at(param->block_order.front());
+			auto& entry_block = param->blocks.at(param->block_order.front());
 			auto& first_instr = entry_block.instructions.at(0);
 
 			ASSERT_EQUAL(Operation::Assign, first_instr.operation);
@@ -522,15 +526,15 @@ private:
 
 		test_utils::checkLoweredModule(
 			R"(class Res {
-                   id: i32 = 0;
-                   Res.destroy() = { var t: i32 = id; }
+                   id: i64 = 0;
+                   Res.destroy() = { var t: i64 = id; }
                }
-               fun make(id: i32) -> Res = Res(id);
+               fun make(id: i64) -> Res = Res(id);
                fun lazyOr(c: bool) -> bool = { return c or make(1).id == 0; }
-               fun ternary(c: bool) -> i32 = { return if c then make(2).id else 0; }
-               fun matchExpr(v: i32 | f32) -> i32 = {
+               fun ternary(c: bool) -> i64 = { return if c then make(2).id else 0; }
+               fun matchExpr(v: i64 | f64) -> i64 = {
                    return match (v) {
-                       case x : i32 = make(3).id;
+                       case x : i64 = make(3).id;
                        case _ = 0;
                    };
                })",
@@ -539,7 +543,7 @@ private:
 					auto function = test_utils::functionOfUnit(unit, name);
 
 					// The temporary is only maybe-initialized at the end of the expression, so it
-				    // is never destructed unconditionally.
+					// is never destructed unconditionally.
 					assertEqual(
 						0u,
 						countOperation(function, Operation::Destruct),
@@ -552,9 +556,9 @@ private:
 					);
 
 					// The `Res` temporary is the only local that owns a value here, so it is the
-				    // only one whose lifetime ends.
+					// only one whose lifetime ends.
 					const auto* drop
-						= onlyInstructionWithOperation(function, Operation::DestructIf);
+				        = onlyInstructionWithOperation(function, Operation::DestructIf);
 					auto dropped = drop->arguments.at(1).get<MIRPlace>().getBase<MIRLocalRef>();
 					assertEqual(
 						1u,
@@ -565,8 +569,8 @@ private:
 					);
 
 					// The flag is cleared where the scope of the temporary starts and set once the
-				    // temporary has been constructed, so exactly the path that built it destructs
-				    // it.
+					// temporary has been constructed, so exactly the path that built it destructs
+					// it.
 					auto flag = drop->arguments.at(2).get<MIRPlace>().getBase<MIRLocalRef>();
 					assertEqual(
 						std::string("FT"),
@@ -598,13 +602,14 @@ private:
 	/**
 	 * @brief Every instruction of the function in block order.
 	 */
-	std::vector<const compiler::mir::Instruction*> allInstructions(CRef<compiler::mir::Function> func
+	std::vector<const compiler::mir::Instruction*> allInstructions(
+		CRef<compiler::mir::Function> func
 	) {
 		std::vector<const compiler::mir::Instruction*> instructions;
 		for (const auto& block_id: func->block_order) {
 			const auto& block = func->blocks.at(block_id);
-			for (const auto& instr: block->instructions) instructions.push_back(&instr);
-			instructions.push_back(&block->terminator);
+			for (const auto& instr: block.instructions) instructions.push_back(&instr);
+			instructions.push_back(&block.terminator);
 		}
 		return instructions;
 	}
@@ -759,7 +764,7 @@ private:
 	) {
 		auto result = query::utils::withContextCompute([&](query::Context& ctx) {
 			auto& unit
-				= ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
+			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
 			for (const auto& global: unit.glob_data) {
 				if (global->original_name.strView() != global_name) continue;
 
@@ -791,7 +796,7 @@ private:
 	bool callsFunction(const compiler::mir::Instruction& instr, std::string_view function_name) {
 		if (instr.arguments.empty()) return false;
 		const auto* callee
-			= std::get_if<compiler::mir::MIRFunctionLiteral>(&instr.arguments.at(0).getVariant());
+		    = std::get_if<compiler::mir::MIRFunctionLiteral>(&instr.arguments.at(0).getVariant());
 		return callee != nullptr
 		    && compiler::helios::name(callee->helios_id).strView() == function_name;
 	}
@@ -852,11 +857,11 @@ private:
 			ASSERT_EQUAL_PRINT(1, countFlag(func, Flag::Reinit, "a"));
 
 			const auto reinit_index
-				= onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
+			    = onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
 					  return hasFlagFor(instr, Flag::Reinit, "a");
 				  });
 			const auto scope_end_destruct_index
-				= onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
+			    = onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
 					  return hasFlagFor(instr, Flag::Destruct, "a");
 				  });
 
@@ -920,7 +925,7 @@ private:
 			// `a` dies at the end of the inner scope, i.e. before `b` is even constructed.
 			const auto a_destruct_index = onlyIndexOf(func, is_destruct_of("a"));
 			const auto b_construct_index
-				= onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
+			    = onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
 					  return hasFlagFor(instr, Flag::Construct, "b");
 				  });
 			const auto b_destruct_index = onlyIndexOf(func, is_destruct_of("b"));
@@ -978,8 +983,8 @@ private:
 		usize intermediate_blocks_count = 0;
 		for (const auto& block_id: func->block_order) {
 			const auto& block = func->blocks.at(block_id);
-			if (block->debug_name.has_value()
-			    && block->debug_name.value() == base::StrID("scope_end.destructors"))
+			if (block.debug_name.has_value()
+			    && block.debug_name.value() == base::StrID("scope_end.destructors"))
 				intermediate_blocks_count++;
 		}
 		return intermediate_blocks_count;

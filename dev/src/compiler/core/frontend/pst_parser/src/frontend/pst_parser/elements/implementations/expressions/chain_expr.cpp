@@ -6,9 +6,9 @@
 
 #include "../../hierarchy/expressions/chain_expr.hpp"
 
-#include "../../hierarchy/expressions/access.hpp"  // IWYU pragma: keep
-#include "../../hierarchy/expressions/atom.hpp"    // IWYU pragma: keep
-#include "../../hierarchy/expressions/call.hpp"    // IWYU pragma: keep
+#include "../../hierarchy/expressions/access_expr.hpp"  // IWYU pragma: keep
+#include "../../hierarchy/expressions/atom.hpp"         // IWYU pragma: keep
+#include "../../hierarchy/expressions/call.hpp"         // IWYU pragma: keep
 #include "preamble.hpp"
 
 namespace pst::expr {
@@ -21,8 +21,9 @@ namespace pst::expr {
 		if (state[0].is(Keyword::Lambda)) fwd = 2;  // Skip ()
 		if (state[0].is(Keyword::Match)) fwd = 3;   // Skip () and the case block
 		PST_WHILE(!state[fwd].is(Token::Type::Sentinel)) {
-			if (state[fwd].asBinaryOperator().map([](auto x) { return x.isAccessOp(); }
-			    ).copyValueOr(false)
+			if (state[fwd].asBinaryOperator().map(
+												 [](auto x) { return x.isAccessOp(); }
+				).copyValueOr(false)
 			    || state[fwd].isBracketGroup(lexer::Token::Square)
 			    || state[fwd].isBracketGroup(lexer::Token::Round)) {
 				break;
@@ -46,16 +47,21 @@ namespace pst::expr {
 		PST_WHILE(state.ctokens().size() > 0) {
 			fwd = toNextLink(state);
 			MBox<ExprElement> extension;
-			if (state[0].asBinaryOperator().map([](auto x) { return x.isAccessOp(); }
-			    ).copyValueOr(false)) {
-				PARSE().autoFallbackLen(fwd).with(&extension, Access::parse);
-			} else if (state[0].isBracketGroup(lexer::Token::Round)
-			           || state[0].isBracketGroup(lexer::Token::Square)) {
+			if (state[0].asBinaryOperator().map(
+											   [](auto x) { return x.isAccessOp(); }
+				).copyValueOr(false)) {
+				PARSE().autoFallbackLen(fwd).with(&extension, AccessExpr::parse);
+			} else if (
+				state[0].isBracketGroup(lexer::Token::Round)
+			    || state[0].isBracketGroup(lexer::Token::Square)
+			) {
 				PARSE().autoFallbackLen(fwd).with(&extension, Call::parse);
 			} else {
-				state.logInt(makeBox<BadChainExprError>(
-					dia::SourcePosition(state.getPosition(), state.getPosition(fwd - 1).getEnd())
-				));
+				state.logInt(
+					makeBox<BadChainExprError>(dia::SourcePosition(
+						state.getPosition(), state.getPosition(fwd - 1).getEnd()
+					))
+				);
 			}
 			if (extension) {
 				out->chain.emplace_back(nullptr);

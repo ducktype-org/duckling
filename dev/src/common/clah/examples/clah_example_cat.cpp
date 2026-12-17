@@ -14,20 +14,24 @@
 
 #include <iostream>
 
-void printFile(const fs::File& file) { std::cout << file.getContent().view().stdString() << '\n'; }
+namespace {
+	void printFile(const fs::File& file) {
+		std::cout << file.getContent().view().stdString() << '\n';
+	}
 
-void catFile(const clah::ParsingResult& result) {
-	i64 times = result.getValue<i64>('n').copyValueOr(1);
-	while (times--) {
-		// Since we are using clah::FileParser, it automatically links
-		// specified input to real files!
-		auto file1 = result.getPositional<fs::File>(0);
-		printFile(file1);
+	void catFile(const clah::ParsingResult& result) {
+		i64 times = result.getValue<i64>('n').copyValueOr(1);
+		while (times--) {
+			// Since we are using clah::FileParser, it automatically links
+			// specified input to real files!
+			auto file1 = result.getPositional<fs::File>(0);
+			printFile(file1);
 
-		// Finally, iterate over 'extra' parameters and print them out as well.
-		// getExtra returns a base::Optional<T>, but we know it has a value.
-		for (usize i = 0; i < result.getExtraParameterCount(); i++)
-			printFile(*result.getExtra<fs::File>(i));
+			// Finally, iterate over 'extra' parameters and print them out as well.
+			// getExtra returns a base::Optional<T>, but we know it has a value.
+			for (usize i = 0; i < result.getExtraParameterCount(); i++)
+				printFile(*result.getExtra<fs::File>(i));
+		}
 	}
 }
 
@@ -36,19 +40,21 @@ int main(int argc, const char** argv) {
 	auto clah = clah::Clah("clah_example_cat")
 	                .addPositional(clah::FileParser::make("file"))
 	                // "another_file" is an optional name for the parameter's value.
-	                // Displays in i.e. a help message.
+					// Displays in i.e. a help message.
 	                .setDefaultValueParser(clah::FileParser::make("another_file"))
 	                // This will invoke if execute() is being used.
 	                .setHandler([](const clah::ParsingResult& result) -> int {
 						catFile(result);
 						return 0;
 					})
-	                .add(clah::ParamBuilder::ofValue(clah::IntParser::make())
-	                         .optional()  // It's the default
-	                         .addShortName('n')
-	                         .addLongName("times")
-	                         .addShortDesc("How many times to print each content")
-	                         .build());
+	                .add(
+						clah::ParamBuilder::ofValue(clah::IntParser::make())
+							.optional()  // It's the default
+							.addShortName('n')
+							.addLongName("times")
+							.addShortDesc("How many times to print each content")
+							.build()
+					);
 
 	// .addPositional(FileParser) tells clah to expect at least one file.
 

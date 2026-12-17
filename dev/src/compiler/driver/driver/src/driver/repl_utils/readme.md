@@ -6,18 +6,17 @@ For REPL session overview, see: [REPL Module](../../../../../repl/readme.md)
 
 The primary components in this flow are:
 
-1. **[`repl_split_helpers`](./repl_split_helpers.hpp):** Splits raw input into top-level statement source slices in source order.
-2. **[`repl_statement_helpers`](./repl_statement_helpers.hpp):** Creates synthetic chained modules, classifies single statements, and builds executable wrappers for expression/instruction statements and for global variable declarations.
-3. **[`repl_dvm_helpers`](./repl_dvm_helpers.hpp):** Compiles HOUT to DVM code, loads code into a running VM process, and captures expression return values for supported types.
-4. **[`script_helpers`](./script_helpers.hpp):** Script-specific helpers for stable synthetic script module IDs and merging per-statement LIR chunks.
+1. **[`repl_statement_helpers`](./repl_statement_helpers.hpp):** Creates synthetic chained modules, classifies single statements, and builds executable wrappers for expression/instruction statements and for global variable declarations.
+2. **[`repl_dvm_helpers`](./repl_dvm_helpers.hpp):** Compiles HOUT to DVM code, loads code into a running VM process, and captures expression return values for supported types.
+3. **[`script_helpers`](./script_helpers.hpp):** Script-specific helpers for stable synthetic script module IDs and merging per-statement LIR chunks.
 
 ## Execution Notes
 
-- Statement splitting uses a probe REPL module configured for script-style top-level parsing order.
+- Statement splitting lives in the PST parser: `pst::splitScriptIntoStatements` (see [PST Parser Statement Extraction Helpers](../../../../../core/frontend/pst_parser/readme.md#statement-extraction-helpers)).
 - Statement classification routes assignments as instructions (not expressions) because assignment lowering currently lives in the instruction compilation path.
 - Definition statements do not use executable wrappers; they are loaded from module HOUT.
 - A variable declaration is classified on its own: `buildVariableWrapper` splits it into the storage of the variable, holding an empty value, and a wrapper function constructing its declared initial value.
-- DVM loading uses persistent `ReplDVMCodeBuilder` owned by caller; helpers require active context consistency.
+- DVM loading uses persistent `IncrementalDVMCodeBuilder` owned by caller; helpers require active context consistency.
 - The lowering path inserts a new `lir::LIRUnit` into the builder and loads only newly-lowered code
 	via `insertLIRUnitAndCollectNewlyLoweredCode(lir_unit)`.
 - Callers must pair `setContext()` and `invalidateContext()` around `compileAndLoad()` so the

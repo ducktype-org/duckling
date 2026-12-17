@@ -8,6 +8,7 @@
 
 #include <logger/logger.hpp>
 
+#include <vm/core/safe/memory/local_slot_block.hpp>
 #include <vm/core/safe/safe_vmprocess.hpp>
 
 #include <ostream>
@@ -21,7 +22,7 @@ namespace {
 			for (j = 0; j < 16; j++) {
 				if (i + j < buflen) {
 					out << std::hex << std::setw(2) << std::setfill('0')
-						<< static_cast<int>(buf[i + j]) << " ";
+					    << static_cast<int>(buf[i + j]) << " ";
 				} else {
 					out << "   ";
 				}
@@ -44,11 +45,6 @@ vm::SafeVMValue::SafeVMValue(SafeVMProcess& process, TypeCRef type):
 	memory->increaseBlockRefcount(pointer.getBlock());
 }
 
-vm::SafeVMValue::SafeVMValue(SafeVMProcess& process, TypeCRef type, Pointer src):
-	  SafeVMValue(process, type) {
-	importData(src);
-}
-
 vm::SafeVMValue::~SafeVMValue() {
 	if (!pointer.isNull()) CORE_DEV_LOG(DVM, "VMValue not freed!\n");
 }
@@ -56,6 +52,26 @@ vm::SafeVMValue::~SafeVMValue() {
 void vm::SafeVMValue::exportData(Pointer dst) const { memory->copyPointedData(dst, pointer, type); }
 
 void vm::SafeVMValue::importData(Pointer src) { memory->copyPointedData(pointer, src, type); }
+
+void vm::SafeVMValue::exportToSlot(LocalSlot& slot) const {
+	CORE_ASSERT(slot.type == type.get(), "Exporting a VMValue into a variable of another type!");
+	if (slot.block == nullptr && type->needsBlock()) createLocalSlotBlock(slot, *memory);
+	if (slot.block != nullptr) {
+		exportData({ Ref(slot.block), 0 });
+		return;
+	}
+	// Without a variant in the type, the data has no child blocks to carry over.
+	memory->overwriteBytes({ slot.data, type->getSize().asInt() }, data.data(), type);
+}
+
+void vm::SafeVMValue::importFromSlot(const LocalSlot& slot) {
+	CORE_ASSERT(slot.type == type.get(), "Importing a VMValue from a variable of another type!");
+	if (slot.block != nullptr) {
+		importData({ Ref(slot.block), 0 });
+		return;
+	}
+	memory->copyBytesIntoPointedData(pointer, slot.data, type);
+}
 
 void vm::SafeVMValue::importDataFrom(const IVMValue& source) {
 	const auto* safe_source = dynamic_cast<const SafeVMValue*>(&source);
@@ -95,7 +111,7 @@ const byte* vm::SafeVMValue::getBytes() const { return data.data(); }
 void vm::SafeVMValue::dprint(std::ostream& out, const std::string& indent) const {
 	out << indent << "---- VMValue ----\n";
 	out << indent << "Type: " << type->getName().str() << " (Size: " << type->getSize().asInt()
-		<< " bytes)\n";
+	    << " bytes)\n";
 	out << indent << "Value:";
 
 	const auto type_name = type->getName();

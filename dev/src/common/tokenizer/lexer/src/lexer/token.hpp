@@ -88,17 +88,25 @@ namespace lexer {
 			const dia::SourcePosition position
 		);
 		static Token makeFormatStringSubString(base::RawView string, const dia::SourcePosition);
-		static Token
-			makeBracketGroup(BracketType bracket_type, Tokens&& tokens, Token&& sentinel_begin, Token&& sentinel_end, const dia::SourcePosition&);
+		static Token makeBracketGroup(
+			BracketType bracket_type,
+			Tokens&&    tokens,
+			Token&&     sentinel_begin,
+			Token&&     sentinel_end,
+			const dia::SourcePosition&
+		);
 		static Token makeComment(base::RawView comment, const dia::SourcePosition&);
 		static Token makeOperator(base::RawView oper, const dia::SourcePosition&);
 		static Token makeIdentifier(base::RawView identifier, const dia::SourcePosition&);
 		static Token makeSpecial(base::RawView identifier, const dia::SourcePosition&);
 		static Token makeNumLiteral(base::RawView literal, const dia::SourcePosition&);
 		static Token makeTypeSpecifier(base::RawView literal, const dia::SourcePosition&);
-		static Token
-			makeNumLiteralGroup(base::RawView full_view, Token&& value, Token&& specifier, const dia::SourcePosition&);
-		static Token makeNumLiteralGroup(base::RawView full_view, Token&& value, const dia::SourcePosition&);
+		static Token makeNumLiteralGroup(
+			base::RawView full_view, Token&& value, Token&& specifier, const dia::SourcePosition&
+		);
+		static Token makeNumLiteralGroup(
+			base::RawView full_view, Token&& value, const dia::SourcePosition&
+		);
 		/**@}*/
 
 		/**
@@ -207,6 +215,12 @@ namespace lexer {
 
 		[[nodiscard]]
 		bool isIdentifier() const;
+		/**
+		 * @brief Checks if the token can be used as a name, i.e. it is an identifier or a keyword
+		 * flagged as `IsIdentifierLike`.
+		 */
+		[[nodiscard]]
+		bool isIdentifierLike() const;
 		[[nodiscard]]
 		bool isNumLiteral() const;
 		[[nodiscard]]

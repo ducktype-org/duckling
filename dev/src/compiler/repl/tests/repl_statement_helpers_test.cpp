@@ -7,9 +7,11 @@
 #include <driver/repl_utils/repl_statement_helpers.hpp>
 #include <frontend/module_tree/module_tree.hpp>
 #include <frontend/module_tree/queries.hpp>
-#include <frontend/pst_parser/utility.hpp>
+#include <frontend/module_tree/script_module_tree.hpp>
+#include <frontend/pst_parser/repl_utils/extractors.hpp>
 #include <helios/mangler/mangler.hpp>
 
+#include <query_framework/entry/query_entry_point.hpp>
 #include <query_framework/entry/with_context_do.hpp>
 #include <tester/tester.hpp>
 
@@ -108,7 +110,7 @@ private:
 			ASSERT_NO_VALUE(result, "Expected error for non-single-statement input");
 			assertTrue(
 				result.error().find("Expected exactly one classified statement")
-					!= std::string::npos,
+			        != std::string::npos,
 				"Expected a useful error message"
 			);
 		});
@@ -123,7 +125,7 @@ private:
 				ASSERT_NO_VALUE(result, "Expected action statement to be unclassified");
 				assertTrue(
 					result.error().find("Unsupported single statement kind for REPL classification")
-						!= std::string::npos,
+				        != std::string::npos,
 					"Expected explicit unsupported-kind error"
 				);
 				assertTrue(
@@ -182,7 +184,7 @@ private:
 			ASSERT_NO_VALUE(wrapped, "Definition wrapper build should fail");
 			assertTrue(
 				wrapped.error().find("Definitions do not have executable wrappers")
-					!= std::string::npos,
+			        != std::string::npos,
 				"Expected definition-wrapper error"
 			);
 		});
@@ -212,7 +214,7 @@ private:
 			ASSERT_HAS_VALUE(classified, "Classification should succeed");
 
 			auto variable_info
-				= std::get<repl::VariableSingleStatementInfo>(std::move(classified).value());
+			    = std::get<repl::VariableSingleStatementInfo>(std::move(classified).value());
 			auto built = repl::buildVariableWrapper(ctx, variable_info, 404);
 			ASSERT_HAS_VALUE(built, "Variable wrapper build should succeed");
 
@@ -225,10 +227,10 @@ private:
 			);
 
 			auto initializer_name
-				= helios::mangler::getSimpleMangledName(ctx, built->initializer_function);
+			    = helios::mangler::getSimpleMangledName(ctx, built->initializer_function);
 			assertTrue(
 				std::string(initializer_name.strView()).find("__repl_input_wrapper_404")
-					!= std::string::npos,
+			        != std::string::npos,
 				"Initializer function name should include the wrapper counter"
 			);
 
@@ -265,13 +267,14 @@ private:
 	void testCreateSyntheticChainedStatementModule() {
 		auto session_id = repl::ReplSessionID::next();
 		auto first_ref
-			= repl::createSyntheticChainedStatementModule("1 + 2;", {}, 7, "repl_", session_id);
+		    = repl::createSyntheticChainedStatementModule("1 + 2;", {}, 7, "repl_", session_id);
 		assertTrue(first_ref->isReplModule(), "Chained module should be marked as a REPL module");
 		ASSERT_EQUAL(
 			"repl_" + std::to_string(session_id.asInt()) + "_7", first_ref->getName().strView()
 		);
 		ASSERT_NO_VALUE(
-			first_ref->getReplModuleParent(), "First chained module should not have REPL parent"
+			query::entryPoint<frontend::QueryParentModule>(first_ref->getModuleID()),
+			"First chained module should not have REPL parent"
 		);
 		assertTrue(first_ref->hasMainSourceFile(), "Chained module should have main source file");
 
@@ -283,9 +286,13 @@ private:
 			"script_" + std::to_string(session_id.asInt()) + "_8", second_ref->getName().strView()
 		);
 		ASSERT_HAS_VALUE(
-			second_ref->getReplModuleParent(), "Second chained module should have REPL parent"
+			query::entryPoint<frontend::QueryParentModule>(second_ref->getModuleID()),
+			"Second chained module should have REPL parent"
 		);
-		ASSERT_EQUAL(second_ref->getReplModuleParent().value(), first_ref->getModuleID());
+		ASSERT_EQUAL(
+			query::entryPoint<frontend::QueryParentModule>(second_ref->getModuleID()).value(),
+			first_ref->getModuleID()
+		);
 	}
 
 	void testGetStatementModuleName() {

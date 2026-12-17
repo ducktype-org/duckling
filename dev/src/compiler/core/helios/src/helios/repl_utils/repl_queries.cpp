@@ -7,11 +7,11 @@
 #include "repl_queries.hpp"
 
 #include <frontend/module_tree/queries.hpp>
+#include <frontend/pst_parser/base_element/lang_parser_element.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/all_expr.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expr_stmt.hpp>
-#include <frontend/pst_parser/lang_parser_element.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/queries/function_queries.hpp>
 #include <helios/queries/global_data_queries.hpp>
@@ -45,10 +45,10 @@ namespace compiler::repl {
 				auto element = pst::LangElement::getByStableHash(instr.stmt);
 
 				code_block
-					= std::make_shared<helios::code::CodeBlock>(helios::compileSingleStatement(
+				    = std::make_shared<helios::code::CodeBlock>(helios::compileSingleStatement(
 						ctx,
 						element.dynamicCast<pst::Stmt>(),
-						tsh::SymbolType<>::withDefaults(tsh::getUnitType())
+						tsh::ValueType<>::direct(tsh::getUnitType())
 					));
 
 				code_block->statements.emplace_back(
@@ -66,16 +66,18 @@ namespace compiler::repl {
 				const coercions::Coercion coercion = coercions::coercionOf(
 					ctx,
 					expr.expr.ref(),
-					expr.expr->expression_type.getSymbolType(),
+					expr.expr->expression_type.getValueType(),
 					coercions::HandOverKind::LastUse
 				);
 				BoxOrCRef<helios::code::Expr> hout_expr = expr.expr.ref();
 				if (coercion.isValid())
 					hout_expr = coercions::applyCoercionFromRef(ctx, coercion, expr.expr.ref());
 
-				code_block->statements.emplace_back(base::makeBox<helios::code::ReturnStmt>(
-					helios::code::generatedOrigin(), std::move(hout_expr)
-				));
+				code_block->statements.emplace_back(
+					base::makeBox<helios::code::ReturnStmt>(
+						helios::code::generatedOrigin(), std::move(hout_expr)
+					)
+				);
 			}
 		}
 
@@ -105,7 +107,7 @@ namespace compiler::repl {
 	}
 
 	helios::SymID getVariableSymID(query::Context& ctx, pst::AccessLocked<pst::Variable> var_stmt) {
-		return ctx.query<helios::QuerySymbolOfSTMT>({ var_stmt }).valueOrThrow();
+		return ctx.query<helios::QuerySymbolFromPST>({ var_stmt }).valueOrThrow();
 	}
 
 	helios::SymID queryReplInstructionWrapperSymbol(
@@ -122,7 +124,7 @@ namespace compiler::repl {
 	query::QResult<helios::SymID> queryReplGlobalInitializerWrapperSymbol(
 		query::Context& ctx, pst::AccessLocked<pst::Variable> var_stmt, u64 counter
 	) {
-		UNPACK_QRESULT(auto symbol =, ctx.query<helios::QuerySymbolOfSTMT>({ var_stmt }));
+		UNPACK_QRESULT(auto symbol =, ctx.query<helios::QuerySymbolFromPST>({ var_stmt }));
 		UNPACK_QRESULT_CREF(
 			const auto& global_data =, ctx.query<helios::QueryHOUTGlobalData>(symbol)
 		);
@@ -146,7 +148,7 @@ namespace compiler::repl {
 		return ctx.query<helios::defgen::QueryGeneratedSymbol>({
 			.name = helios::name(variable_symbol),
 			.generated_symbol_data
-			= helios::defgen::ReplEmptyVariable{ .original_variable = variable_symbol },
+		    = helios::defgen::ReplEmptyVariable{ .original_variable = variable_symbol },
 		});
 	}
 

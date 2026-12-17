@@ -10,6 +10,7 @@
 
 #include <concurrent/base/collections/hash_map.hpp>
 
+#include <base/collections/hashmap.hpp>
 #include <base/collections/maps.hpp>
 #include <base/pointers/box.hpp>
 
@@ -74,7 +75,8 @@ namespace dia {
 			  provider(std::move(provider)) {}
 
 		template<class T, class Deleter, class... Args>
-		friend base::Box<T, Deleter> base::makeBox(Args&&... args
+		friend base::Box<T, Deleter> base::makeBox(
+			Args&&... args
 		);  // @TODO: #1364 deal with friend makeBox
 
 	public:

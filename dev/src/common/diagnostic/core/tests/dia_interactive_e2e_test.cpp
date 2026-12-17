@@ -6,6 +6,8 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include <base/collections/hashmap.hpp>
+
 #include <diagnostic/core/diagnostic_arguments.hpp>
 #include <diagnostic/core/diagnostic_state.hpp>
 #include <diagnostic/core/template_evaluation.hpp>
@@ -32,8 +34,9 @@ public:
 private:
 	void evaluateSimpleTextTemplate() {
 		// Create a simple text template
-		TemplateRegistrySingleton::setNewInstance(base::makeBox<TemplateRegistryTestProvider>(
-			base::HashMap<std::string, std::string>{ { "error/type_error/simple_error", R"(
+		TemplateRegistrySingleton::setNewInstance(
+			base::makeBox<TemplateRegistryTestProvider>(base::HashMap<std::string, std::string>{
+				{ "error/type_error/simple_error", R"(
 metadata:
   template_type: message
   type: error
@@ -52,8 +55,8 @@ header_message:
 description: []
 explore_links: {}
 pointer_messages: {}
-)" } }
-		));
+)" } })
+		);
 		auto diagnostic_file = dia_args::Diagnostic::fromJson(json::parse(R"({
             "main_message": {
                 "metadata": {
@@ -81,8 +84,9 @@ pointer_messages: {}
 
 	void evaluateComplexComponentTemplate() {
 		// Register templates
-		TemplateRegistrySingleton::setNewInstance(base::makeBox<TemplateRegistryTestProvider>(
-			base::HashMap<std::string, std::string>{ { "error/type_check/no_match_2op_new", R"(
+		TemplateRegistrySingleton::setNewInstance(
+			base::makeBox<TemplateRegistryTestProvider>(base::HashMap<std::string, std::string>{
+				{ "error/type_check/no_match_2op_new", R"(
 metadata:
   template_type: message
   type: error
@@ -132,7 +136,7 @@ pointer_messages:
     content:
         - "used here"
 )" },
-		                                             { "component/general/type_with_alias", R"yaml(
+				{ "component/general/type_with_alias", R"yaml(
 metadata:
   template_type: component
   type: component
@@ -182,8 +186,8 @@ content:
             false:
               - param: "type_name"
         - "`"
-)yaml" } }
-		));
+)yaml" } })
+		);
 
 		// Construct diagnostic file from JSON
 		auto diagnostic_file = dia_args::Diagnostic::fromJson(json::parse(R"({
@@ -277,7 +281,7 @@ content:
 		// Verify description (code block)
 		ASSERT_HAS_VALUE(diagnostic.messages[0].description.ref().toOpt());
 		auto desc_result
-			= constructTextView(diagnostic.messages[0].description.ref().toOpt().value());
+		    = constructTextView(diagnostic.messages[0].description.ref().toOpt().value());
 		// constructTextView for CodeBlockComponent visits its content
 		// The content is: start_line(30) + "var x: i64 = " + "1 ? 2" + "; "
 		// StartLineComponent adds "\n"
@@ -291,18 +295,19 @@ content:
 		ASSERT_EQUAL(1, concat->components.size());
 
 		auto* code_block
-			= dynamic_cast<const state::CodeBlockComponent*>(concat->components[0].get());
+		    = dynamic_cast<const state::CodeBlockComponent*>(concat->components[0].get());
 		ASSERT_EQUAL(false, code_block == nullptr);
 		ASSERT_HAS_VALUE(code_block->location);
-		ASSERT_EQUAL("example.dk", code_block->location.value().file);
+		ASSERT_EQUAL("example.dk", code_block->location.value().file.string());
 		ASSERT_EQUAL(1, code_block->location.value().line);
 		ASSERT_EQUAL(1, code_block->location.value().column);
 	}
 
 	void evaluatePointerMessageTemplate() {
 		// Register templates
-		TemplateRegistrySingleton::setNewInstance(base::makeBox<TemplateRegistryTestProvider>(
-			base::HashMap<std::string, std::string>{ { "error/overload/call_failed", R"yaml(
+		TemplateRegistrySingleton::setNewInstance(
+			base::makeBox<TemplateRegistryTestProvider>(base::HashMap<std::string, std::string>{
+				{ "error/overload/call_failed", R"yaml(
 metadata:
   template_type: message
   type: error
@@ -349,7 +354,7 @@ explore_links:
 
 pointer_messages: {}
 )yaml" },
-		                                             { "note/overload/candidate", R"yaml(
+				{ "note/overload/candidate", R"yaml(
 metadata:
   template_type: message
   type: note
@@ -386,7 +391,7 @@ pointer_messages:
     type: "error"
     content: []
 )yaml" },
-		                                             { "note/overload/no_conversion", R"yaml(
+				{ "note/overload/no_conversion", R"yaml(
 metadata:
   template_type: pointer_message
   type: note
@@ -415,8 +420,8 @@ pointer_messages:
       - param: "from_type"
       - " to "
       - param: "to_type"
-)yaml" } }
-		));
+)yaml" } })
+		);
 
 		// Construct diagnostic file from JSON
 		auto diagnostic_file = dia_args::Diagnostic::fromJson(json::parse(R"json({
@@ -537,7 +542,7 @@ pointer_messages:
 		// concat -> codeblock -> concat -> [start_line, code, code(pointed), code]
 
 		auto* code_block
-			= dynamic_cast<const state::CodeBlockComponent*>(concat->components[0].get());
+		    = dynamic_cast<const state::CodeBlockComponent*>(concat->components[0].get());
 		ASSERT_EQUAL(false, code_block == nullptr);
 
 		auto* inner_concat = dynamic_cast<const state::ConcatComponent*>(code_block->content.get());
@@ -550,7 +555,7 @@ pointer_messages:
 		// Component 3: ")"
 
 		auto* code_comp_pointed
-			= dynamic_cast<const state::CodeComponent*>(inner_concat->components[2].get());
+		    = dynamic_cast<const state::CodeComponent*>(inner_concat->components[2].get());
 		ASSERT_EQUAL(false, code_comp_pointed == nullptr);
 		ASSERT_EQUAL("c: i32", code_comp_pointed->content);
 		ASSERT_EQUAL(1, code_comp_pointed->pointer_messages.size());
@@ -560,7 +565,7 @@ pointer_messages:
 		auto it    = diagnostic.messages[1].pointer_messages.find(pm_id);
 		ASSERT_EQUAL(true, it != diagnostic.messages[1].pointer_messages.end());
 
-		const auto& pm = it->second;
+		const auto& pm = it->value;
 		ASSERT_EQUAL("no conversion found from string to i32", pm.content);
 
 		// Verify explore edges

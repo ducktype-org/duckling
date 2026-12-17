@@ -55,11 +55,13 @@ namespace {
 		void openDocument(
 			const lsp::Uri& uri, std::string_view language_id, i32 version, std::string_view text
 		) override {
-			calls.push_back(Call{ .name        = "openDocument",
-			                      .uri         = uri.toString(),
-			                      .version     = version,
-			                      .language_id = std::string(language_id),
-			                      .text        = std::string(text) });
+			calls.push_back(
+				Call{ .name        = "openDocument",
+				      .uri         = uri.toString(),
+				      .version     = version,
+				      .language_id = std::string(language_id),
+				      .text        = std::string(text) }
+			);
 		}
 
 		base::OkBad updateDocument(
@@ -67,10 +69,12 @@ namespace {
 			i32                                                    version,
 			const lsp::Array<lsp::TextDocumentContentChangeEvent>& changes
 		) override {
-			calls.push_back(Call{ .name         = "updateDocument",
-			                      .uri          = uri.toString(),
-			                      .change_count = changes.size(),
-			                      .version      = version });
+			calls.push_back(
+				Call{ .name         = "updateDocument",
+				      .uri          = uri.toString(),
+				      .change_count = changes.size(),
+				      .version      = version }
+			);
 			return update_result;
 		}
 
@@ -84,11 +88,13 @@ namespace {
 		}
 
 		void publishDiagnostics(const base::Optional<lsp::Uri>& queried_uri_opt) override {
-			calls.push_back(Call{
-				.name = "publishDiagnostics",
-				.uri
-				= queried_uri_opt.has_value() ? queried_uri_opt.value().toString() : std::string{},
-			});
+			calls.push_back(
+				Call{
+					.name = "publishDiagnostics",
+					.uri  = queried_uri_opt.has_value() ? queried_uri_opt.value().toString()
+					                                    : std::string{},
+				}
+			);
 		}
 
 		duck_ls::SemanticTokensAnswer semanticTokens(const lsp::Uri& uri) override {
@@ -128,7 +134,7 @@ namespace {
 		duck_ls::ServerSession session{ base::Ref<lsp::ServerEndpoint>(&endpoint) };
 		duck_ls::FilesCache    files;
 		RecordingCompiler      compiler{ base::Ref<duck_ls::ServerSession>(&session),
-                                    base::Ref<duck_ls::FilesCache>(&files) };
+		                                 base::Ref<duck_ls::FilesCache>(&files) };
 
 		compiler.update_result          = update_result;
 		compiler.close_result           = close_result;
@@ -141,7 +147,7 @@ namespace {
 	}
 
 	const std::string INITIALIZE
-		= R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}})";
+	    = R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}})";
 	const std::string INITIALIZED = R"({"jsonrpc":"2.0","method":"initialized","params":{}})";
 	const std::string SHUTDOWN    = R"({"jsonrpc":"2.0","id":2,"method":"shutdown"})";
 	const std::string EXIT        = R"({"jsonrpc":"2.0","method":"exit"})";
@@ -208,7 +214,7 @@ private:
 			assertTrue(
 				actual[i] == expected[i],
 				what + ": call " + std::to_string(i) + " must be " + expected[i] + ", was "
-					+ actual[i]
+			        + actual[i]
 			);
 	}
 
@@ -232,24 +238,26 @@ private:
 		// stale on the next release.
 		const auto expected_version = compact(
 			R"X("version":")X" + std::string(version::semver()) + " ("
-			+ std::string(version::commitHash()) + R"X()")X"
+		    + std::string(version::commitHash()) + R"X()")X"
 		);
 		assertTrue(
 			written.find(expected_version) != std::string::npos,
 			"initialize must report the build version, expected " + expected_version
-				+ " in: " + written
+		        + " in: " + written
 		);
 	}
 
 	void initializeWorkspaceRootsTest() {
-		auto run = runSession({
-			R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,)"
-			R"("rootUri":"file:///ws/root","capabilities":{},)"
-			R"("workspaceFolders":[{"uri":"file:///ws/a","name":"a"},{"uri":"file:///ws/b","name":"b"}]}})",
-			INITIALIZED,
-			SHUTDOWN,
-			EXIT,
-		});
+		auto run = runSession(
+			{
+				R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,)"
+				R"("rootUri":"file:///ws/root","capabilities":{},)"
+				R"("workspaceFolders":[{"uri":"file:///ws/a","name":"a"},{"uri":"file:///ws/b","name":"b"}]}})",
+				INITIALIZED,
+				SHUTDOWN,
+				EXIT,
+			}
+		);
 
 		assertMethodCalls(run, { "addWorkspace", "addWorkspace", "addWorkspace" }, "initialize");
 
@@ -261,10 +269,12 @@ private:
 	}
 
 	void didOpenTest() {
-		auto run = runSession(session({
-			R"({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":)"
-			R"({"uri":"file:///ws/a.dk","languageId":"duckling","version":7,"text":"abc"}}})",
-		}));
+		auto run = runSession(session(
+			{
+				R"({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":)"
+				R"({"uri":"file:///ws/a.dk","languageId":"duckling","version":7,"text":"abc"}}})",
+			}
+		));
 
 		assertMethodCalls(run, { "openDocument", "publishDiagnostics" }, "didOpen");
 
@@ -278,12 +288,14 @@ private:
 	}
 
 	void didChangeTest() {
-		auto run = runSession(session({
-			R"({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":)"
-			R"({"uri":"file:///ws/a.dk","version":2},"contentChanges":[)"
-			R"({"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"text":"A"},)"
-			R"({"text":"whole"}]}})",
-		}));
+		auto run = runSession(session(
+			{
+				R"({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":)"
+				R"({"uri":"file:///ws/a.dk","version":2},"contentChanges":[)"
+				R"({"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"text":"A"},)"
+				R"({"text":"whole"}]}})",
+			}
+		));
 
 		assertMethodCalls(run, { "updateDocument", "publishDiagnostics" }, "didChange");
 
@@ -292,22 +304,26 @@ private:
 	}
 
 	void didCloseTest() {
-		auto run = runSession(session({
-			R"({"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":)"
-			R"({"uri":"file:///ws/a.dk"}}})",
-		}));
+		auto run = runSession(session(
+			{
+				R"({"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":)"
+				R"({"uri":"file:///ws/a.dk"}}})",
+			}
+		));
 
 		assertMethodCalls(run, { "closeDocument", "publishDiagnostics" }, "didClose");
 		assertTrue(run.calls[0].uri == "file:///ws/a.dk", "The close call must name the document");
 	}
 
 	void didChangeWatchedFilesTest() {
-		auto run = runSession(session({
-			R"({"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[)"
-			R"({"uri":"file:///ws/created.dk","type":1},)"
-			R"({"uri":"file:///ws/changed.dk","type":2},)"
-			R"({"uri":"file:///ws/deleted.dk","type":3}]}})",
-		}));
+		auto run = runSession(session(
+			{
+				R"({"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[)"
+				R"({"uri":"file:///ws/created.dk","type":1},)"
+				R"({"uri":"file:///ws/changed.dk","type":2},)"
+				R"({"uri":"file:///ws/deleted.dk","type":3}]}})",
+			}
+		));
 
 		// A file whose content changed is already covered by the buffer or by the next open, so
 		// only appearing and disappearing files reach the compiler. The batch is published once
@@ -328,22 +344,26 @@ private:
 	}
 
 	void didChangeWatchedFilesWithNothingElseTest() {
-		auto run = runSession(session({
-			R"({"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[)"
-			R"({"uri":"file:///ws/changed.dk","type":2}]}})",
-		}));
+		auto run = runSession(session(
+			{
+				R"({"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[)"
+				R"({"uri":"file:///ws/changed.dk","type":2}]}})",
+			}
+		));
 
 		// Nothing appeared or disappeared, so there is nothing to recompile and nothing to say.
 		assertMethodCalls(run, {}, "didChangeWatchedFiles with only a content change");
 	}
 
 	void unsupportedUriIsNotFatalTest() {
-		auto run = runSession(session({
-			R"({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":)"
-			R"({"uri":"untitled:Untitled-1","languageId":"duckling","version":1,"text":"abc"}}})",
-			R"({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":)"
-			R"({"uri":"file:///ws/a.dk","languageId":"duckling","version":1,"text":"abc"}}})",
-		}));
+		auto run = runSession(session(
+			{
+				R"({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":)"
+				R"({"uri":"untitled:Untitled-1","languageId":"duckling","version":1,"text":"abc"}}})",
+				R"({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":)"
+				R"({"uri":"file:///ws/a.dk","languageId":"duckling","version":1,"text":"abc"}}})",
+			}
+		));
 
 		// Naming what the server cannot open is the compiler's decision, not the session's, so
 		// the notification is forwarded like any other and the connection survives it.

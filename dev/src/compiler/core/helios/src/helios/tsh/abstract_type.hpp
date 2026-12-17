@@ -16,6 +16,7 @@
 
 #include "kind.hpp"
 
+#include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 #include <base/types/ints.hpp>
 
@@ -23,6 +24,7 @@
 #include <query_framework/context/context_fd.hpp>
 #include <query_framework/query_result.hpp>
 
+#include <concepts>
 #include <string>
 
 /**
@@ -37,25 +39,27 @@
 
 /**
  * @brief Several type definitions for quick reference,
- * like Impl=SomeAbstractType##Impl and Pimpl=Impl*.
+ * like Impl=SomeAbstractType##Impl and Pimpl=Impl*, and the KIND constant.
  * @param SomeAbstractType The class name from the AbstractType hierarchy.
  * @param BaseAbstractType The base class of SomeAbstractType. Since AbstractType itself does not
  * have a base class, this macro should not be used in the definition of AbstractType.
+ * @param TypeKind The Kind of the types described by SomeAbstractType.
  */
-#define SETUP_TYPE_WITH_BASE(SomeAbstractType, BaseAbstractType) \
-	SETUP_TYPE(SomeAbstractType)                                 \
-	using BImpl   = BaseAbstractType##Impl;                      \
-	using Base    = BaseAbstractType;                            \
-	using BPimpl  = Ref<BImpl>;                                  \
-	using CBPimpl = CRef<BImpl>;
+#define SETUP_TYPE_WITH_BASE(SomeAbstractType, BaseAbstractType, TypeKind) \
+	SETUP_TYPE(SomeAbstractType)                                           \
+	using BImpl                = BaseAbstractType##Impl;                   \
+	using Base                 = BaseAbstractType;                         \
+	using BPimpl               = Ref<BImpl>;                               \
+	using CBPimpl              = CRef<BImpl>;                              \
+	static constexpr Kind KIND = Kind::TypeKind;
 
 /**
  * @brief Constructor from SomeAbstractType##Impl*.
  *
  * @param SomeAbstractType The class name from the AbstractType hierarchy.
  */
-#define CONSTRUCT_FROM_IMPLEMENTATION(SomeAbstractType) \
-	SomeAbstractType(const CPimpl pimpl):               \
+#define CONSTRUCT_FROM_IMPLEMENTATION(SomeAbstractType)   \
+	explicit(false) SomeAbstractType(const CPimpl pimpl): \
 		  Base(CBPimpl(reinterpret_cast<const BImpl*>(pimpl.get()))) {}
 
 /**
@@ -66,7 +70,7 @@
 	template<std::derived_from<AbstractType> ABSTRACT_TYPE>       \
 	explicit(false) SomeAbstractType(const ABSTRACT_TYPE& other): \
 		  Base((const CBPimpl) other.getPimpl()) {                \
-		checkDynamicCast<SomeAbstractType>(other.getPimpl());     \
+		checkKindCast(other.getKind(), KIND);                     \
 	}
 
 namespace compiler::tsh {
@@ -75,8 +79,10 @@ namespace compiler::tsh {
 	class AbstractType;
 	class TypeInterface;
 
-	template<std::derived_from<AbstractType> ABSTRACT_TYPE>
-	typename ABSTRACT_TYPE::CPimpl checkDynamicCast(CRef<AbstractTypeImpl> pimpl);
+	/**
+	 * @brief Panic if a type of the @p actual kind is cast to a type of the @p expected kind.
+	 */
+	void checkKindCast(Kind actual, Kind expected);
 
 	/**
 	 * @brief The AbstractType class and its subclasses form a lightweight type interface hierarchy.
@@ -131,7 +137,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a trivial destructor.
-		 * For more information look in `symbol_type.hpp`
+		 * For more information look in `value_type.hpp`
 		 *
 		 * @return true if the type has a trivial destructor, false otherwise.
 		 */
@@ -140,7 +146,7 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a default constructor.
-		 * For more information look in `symbol_type.hpp`
+		 * For more information look in `value_type.hpp`
 		 *
 		 * @return true if the type has a default constructor, false otherwise.
 		 */
@@ -148,14 +154,14 @@ namespace compiler::tsh {
 
 		/**
 		 * @brief Determines weather the type has a trivial zero constructor.
-		 * For more details look in `symbol_type.hpp`.
+		 * For more details look in `value_type.hpp`.
 		 * @return true if the type can be default initialized by zeros, false otherwise
 		 */
 		bool isTriviallyZeroInitializable(query::Context& ctx) const;
 
 		/**
 		 * @brief Checks if a value of this type can be copied.
-		 * For more information look in `symbol_type.hpp`
+		 * For more information look in `value_type.hpp`
 		 *
 		 * @return True if the type is copyable, false otherwise.
 		 */
@@ -164,7 +170,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief Checks if a value of this type can be copied trivially by just copying the values
 		 * bytes. This is not true for types like Lists, Strings or aggregate types storing them.
-		 * For more information look in `symbol_type.hpp`
+		 * For more information look in `value_type.hpp`
 		 *
 		 * @return True if the symbol is trivially copyable, false otherwise.
 		 */
@@ -198,9 +204,7 @@ namespace compiler::tsh {
 		 *
 		 */
 		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
-		explicit AbstractType(const ABSTRACT_TYPE& other): pimpl(other.pimpl) {
-			checkDynamicCast<AbstractType>(other.pimpl);
-		}
+		explicit AbstractType(const ABSTRACT_TYPE& other): pimpl(other.pimpl) {}
 
 		/**
 		 * @brief Cast the object to another type from the AbstractType hierarchy in an OOP way.
@@ -213,6 +217,17 @@ namespace compiler::tsh {
 		}
 
 		/**
+		 * @brief This type as @p ABSTRACT_TYPE, or empty if it is another kind of type. Unlike
+		 * as(), it does not panic on another kind of type.
+		 */
+		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
+		[[nodiscard]]
+		base::Optional<ABSTRACT_TYPE> tryAs() const {
+			if (getKind() != ABSTRACT_TYPE::KIND) return {};
+			return as<ABSTRACT_TYPE>();
+		}
+
+		/**
 		 * @brief Compare with another AbstractType.
 		 *
 		 * The comparison is arbitrary and should only be used for
@@ -222,8 +237,7 @@ namespace compiler::tsh {
 		 * @return The result of comparison, dependent on the value of the pImpl pointer.
 		 */
 		[[nodiscard]]
-		auto operator<=>(const AbstractType& other) const
-			= default;
+		auto operator<=>(const AbstractType& other) const = default;
 
 		/**
 		 * @brief Get pointer to the underlying AbstractTypeImpl object.
@@ -249,6 +263,25 @@ namespace compiler::tsh {
 		 */
 		[[nodiscard]]
 		const std::string& toString() const;
+
+		/**
+		 * @brief Returns a source-oriented representation of this abstract type.
+		 *
+		 * Unlike @ref toString, whose output may contain internal type-system terminology, the
+		 * returned representation follows canonical Duckling source syntax whenever the type has a
+		 * type-expression spelling, for example `funptr(i64) -> bool | i64` or `(i64) -> bool`.
+		 * Compiler-level types which cannot currently be written as type expressions use a
+		 * human-readable representation instead, for example `Type template: Boxed`. Class and
+		 * template names include enclosing namespaces and
+		 * classes, but omit module paths and import aliases. Names therefore need not be unique
+		 * across modules or directly resolvable from the caller's scope.
+		 *
+		 * @param ctx Query context used to resolve namespace-qualified class names and baked
+		 * template arguments.
+		 * @return A string containing the source-oriented representation of this type.
+		 */
+		[[nodiscard]]
+		std::string sourceTypeName(query::Context& ctx) const;
 
 		[[nodiscard]]
 		u64 queryUnstablePerfectHash() const;

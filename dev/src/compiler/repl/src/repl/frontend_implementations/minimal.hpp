@@ -10,6 +10,7 @@
 
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace compiler::repl {
@@ -38,8 +39,16 @@ namespace compiler::repl {
 			std::vector<u64>         prev_state_lengths = { 0 };
 			u64                      prev_state_row{}, prev_state_col{};
 
-			EditorState()                         = default;
-			EditorState(const EditorState& other) = default;
+			EditorState()                             = default;
+			EditorState(const EditorState& other)     = default;
+			EditorState(EditorState&& other) noexcept = default;
+
+			/**
+			 * @brief Copies `other` and records the current row/col/line lengths as the previous
+			 * state, so the screen can be redrawn over the old content.
+			 * @note There is deliberately no move assignment: a defaulted one would skip recording
+			 * the previous state, so rvalues also go through this operator.
+			 */
 			EditorState& operator=(const EditorState& other);
 
 			void                      reset();
@@ -47,6 +56,9 @@ namespace compiler::repl {
 			[[nodiscard]] std::string contentFromRow(const u64 from_row) const;
 			[[nodiscard]] std::string rawContent() const;
 		};
+
+		// `m_history` grows with every entry; a throwing move would make it copy on reallocation.
+		static_assert(std::is_nothrow_move_constructible_v<EditorState>);
 
 		void moveCursorLeft() const;
 		void moveCursorRight() const;
