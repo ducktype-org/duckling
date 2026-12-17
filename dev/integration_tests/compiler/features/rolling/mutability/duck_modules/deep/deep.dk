@@ -71,7 +71,8 @@ var fallback: i64 = 0;
 fun copyWithCopyCtor(d: ref WithCopyCtor) -> WithCopyCtor = copy *d;
 
 # The alternatives of a variant are ordered without their view access, so reading a variant through
-# a read-only view (which makes `ref mut i32` a `ref i32`) doesn't change the tag of every alternative.
+# a read-only view (which makes `ref mut i32` a `ref i32`) doesn't change the tag of every
+# alternative.
 fun which(r: ref (ref mut i32 | ref i64)) -> i64 = {
 	return match (*r) {
 		case x: ref i32 = 32;
