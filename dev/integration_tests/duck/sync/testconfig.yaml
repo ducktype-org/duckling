@@ -13,7 +13,10 @@ SubDirs:
   - errors
   - exposed-freezefile
   - exposed-freezefile-and-deps
+  - from-subdirectory
+  - git-dep
   - iis-explanation
   - legal-packages-names
   - same-dep-names-different-sources
+  - venv
   - warnings
