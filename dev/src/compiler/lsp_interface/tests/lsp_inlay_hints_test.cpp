@@ -12,13 +12,15 @@
 
 #include <tester/tester.hpp>
 
+#include <string>
 #include <string_view>
+#include <variant>
 
 namespace {
 	using duck_ls_test::CompilerUnderTest;
 
 	/**
-	 * @brief A program that compiles without the standard library.
+	 * @brief A program the tests below share.
 	 *
 	 * The tests expect hints at fixed line and column numbers (from zero) in it, so adding or
 	 * removing a line here means updating them. The comment on line 6 holds characters of two,
@@ -58,21 +60,36 @@ class LspInlayHintsTest: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(programCompilesTest);
-		TESTER_ADD_TEST(constantsTest);
-		TESTER_ADD_TEST(returnTypesTest);
-		TESTER_ADD_TEST(templatesTest);
 		TESTER_ADD_TEST(typesOfUntypedVariablesTest);
 		TESTER_ADD_TEST(onlyTheRequestedRangeTest);
 		TESTER_ADD_TEST(multiByteOnTheSameLineTest);
 		TESTER_ADD_TEST(closedDocumentTest);
 		TESTER_ADD_TEST(brokenFileTest);
 		TESTER_ADD_TEST(unknownTypeTest);
+		TESTER_ADD_TEST(constantsTest);
+		TESTER_ADD_TEST(returnTypesTest);
+		TESTER_ADD_TEST(templatesTest);
+		TESTER_ADD_TEST(forLoopVariablesTest);
 	}
 
 protected:
-	void beforeAll() override { duck_ls_test::setUpCompilerGlobals(); }
+	void beforeAll() override { 
+		duck_ls_test::setUpCompilerGlobals();
+		assertTrue(under_test.compiler.initialize().isOk(), "The compiler must initialize");
+	}
 
 private:
+	// Shared by all tests, with the standard library, which a `for` loop needs.
+	CompilerUnderTest under_test{
+		duck_ls_test::VfsWorkspace::vfs(),
+		{
+			.debug_options     = {},
+			.execution_options = {},
+			.stdlib_options
+			= { .std_lib_type = compiler::driver::options_types::StdLibOptions::DefaultStd{} },
+		},
+	};
+	
 	/**
 	 * @brief Writes `program` as `pkg/pkg.dk` of a fresh workspace and opens it.
 	 */
@@ -89,13 +106,38 @@ private:
 		return uri;
 	}
 
+	/**
+	 * @brief The hints for `range`, one `line:character label` per line, in the order the
+	 * server sent them; `<null>` for a null result.
+	 */
+	std::string hintsAsText(
+		CompilerUnderTest& under_test, const lsp::Uri& uri, const lsp::Range& range
+	) {
+		const auto result = under_test.compiler.inlayHints(uri, range);
+		if (result.isNull()) return "<null>";
+
+		std::string text;
+		for (const auto& hint: result.value()) {
+			const auto* label = std::get_if<std::string>(&hint.label);
+			text += base::strConcat(
+				std::to_string(hint.position.line),
+				":",
+				std::to_string(hint.position.character),
+				" ",
+				label != nullptr ? *label : "<a label that is not a string>",
+				"\n"
+			);
+		}
+		return text;
+	}
+
 	void assertHints(
 		CompilerUnderTest& under_test,
 		const lsp::Uri&    uri,
 		const lsp::Range&  range,
 		std::string_view   expected
 	) {
-		const auto actual = duck_ls_test::inlayHintsAsText(under_test.compiler, uri, range);
+		const auto actual = hintsAsText(under_test, uri, range);
 		assertTrue(
 			actual == expected, base::strConcat("Expected the hints:\n", expected, "got:\n", actual)
 		);
@@ -107,7 +149,6 @@ private:
 	 */
 	void programCompilesTest() {
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_compiles_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test);
 
 		under_test.compiler.publishDiagnostics(uri);
@@ -120,7 +161,6 @@ private:
 	 */
 	void typesOfUntypedVariablesTest() {
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_types_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test);
 
 		assertHints(
@@ -140,7 +180,6 @@ private:
 	 */
 	void onlyTheRequestedRangeTest() {
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_range_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test);
 
 		constexpr lsp::Range LINES_7_TO_9{
@@ -162,7 +201,6 @@ private:
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_same_line_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test, SAME_LINE_PROGRAM);
 
 		assertHints(under_test, uri, WHOLE_FILE, "2:29 : i64\n");
@@ -174,7 +212,6 @@ private:
 	 */
 	void closedDocumentTest() {
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_closed_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test);
 
 		assertTrue(under_test.compiler.closeDocument(uri).isOk(), "The document must close");
@@ -188,7 +225,6 @@ private:
 		constexpr std::string_view BROKEN = "fun main() -> i64 = {\n    var x = ;\n}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_broken_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test, BROKEN);
 
 		assertHints(under_test, uri, WHOLE_FILE, "");
@@ -207,7 +243,6 @@ private:
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_unknown_type_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test, UNKNOWN_TYPE_PROGRAM);
 
 		assertHints(under_test, uri, WHOLE_FILE, "1:10 : i64\n");
@@ -224,7 +259,6 @@ private:
 			  "fun main() -> i64 = LIMIT + TYPED;\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_const_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test, CONST_PROGRAM);
 
 		under_test.compiler.publishDiagnostics(uri);
@@ -254,7 +288,6 @@ private:
 			  "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_return_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test, RETURN_PROGRAM);
 
 		under_test.compiler.publishDiagnostics(uri);
@@ -289,7 +322,6 @@ private:
 			  "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_template_ws");
-		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test, TEMPLATE_PROGRAM);
 
 		// The hints first: the errors they could cause have to show up in the diagnostics.
@@ -298,6 +330,29 @@ private:
 		assertTrue(
 			under_test.session.noErrors(uri), "Asking for hints must not log errors in templates"
 		);
+	}
+
+	/**
+	 * @brief A `for` loop variable declared without a type gets a hint right after its name,
+	 * with `var` and with `let`, and one with a type gets none.
+	 */
+	void forLoopVariablesTest() {
+		constexpr std::string_view FOR_PROGRAM
+		    = "fun main() -> i64 = {\n"
+		      "    var arr: i64[3] = [1, 2, 3];\n"
+		      "    var sum: i64 = 0;\n"
+		      "    for (var e in arr) sum = sum + e;\n"  // e ends at column 14
+		      "    for (let f in arr) sum = sum + f;\n"  // f ends at column 14
+		      "    for (var t: i64 in arr) sum = sum + t;\n"
+		      "    return sum;\n"
+		      "}\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_for_ws");
+		auto                       uri = openProgram(workspace, under_test, FOR_PROGRAM);
+
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(under_test.session.noErrors(uri), "FOR_PROGRAM must compile without errors");
+		assertHints(under_test, uri, WHOLE_FILE, "3:14 : i64\n4:14 : i64\n");
 	}
 };
 
