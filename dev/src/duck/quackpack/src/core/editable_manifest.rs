@@ -146,6 +146,7 @@ impl<'duck> EditableManifest<'duck> {
         let manifest = self.as_mapping();
         // Mapping for `kind` and a slice of pairs (other kind, mapping for it).
         let (my_dep_map, other_dep_maps) = match kind {
+            // @TODO: #3336 Readd other maps
             DependencyKind::Normal => (manifest.get(DependencyKind::Normal.key_in_manifest()), []),
         };
         // Try to remove the dependency from the map matching the kind.

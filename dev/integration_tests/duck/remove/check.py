@@ -13,6 +13,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 from utilities import *
 
 # If the checks fail it might be due to a subtle change in whitespaces added by yaml-edit.
+# @TODO: #3336 Readd `dev-dependencies`
 expected_manifest_all = """metadata:
   name: foo
   version: '1.0.0'
@@ -22,6 +23,7 @@ dependencies:
       path: ../a
 """
 
+# @TODO: #3336 Readd `dev-dependencies`
 expected_manifest_only_b = """metadata:
   name: foo
   version: '1.0.0'

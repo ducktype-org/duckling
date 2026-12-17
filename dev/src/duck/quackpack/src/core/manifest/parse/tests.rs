@@ -968,7 +968,6 @@ dev-dependencies:
 }
 
 #[test]
-#[ignore = "@TODO: #3336 Reenable"]
 fn duplicated_identities_registry() {
     let (err, dir) = err(r#"
 metadata:
@@ -978,7 +977,6 @@ metadata:
 dependencies:
   a:
     version: '1'
-dev-dependencies:
   b:
     version: '2'
     source:
@@ -988,7 +986,7 @@ dev-dependencies:
         err,
         make_errors_message(
             &dir,
-            ["dev dependency `b` has the same source as dependency `a`"]
+            ["dependency `b` has the same source as dependency `a`"]
         )
     );
 }

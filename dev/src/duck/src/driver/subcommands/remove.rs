@@ -13,10 +13,10 @@ use crate::{DuckContext, QuackResult};
 
 /// Creates parser for the `remove` subcommand.
 pub fn get_parser() -> Command {
+    // @TODO: #3336 Readd `--dev` flag
     subcommand("remove")
         .about("Remove a dependency from the current venv")
         .arg(flag("global", "Remove a dependency from the global venv instead").short('g'))
-        // .arg(flag("dev", "Remove a dev dependency instead"))
         .arg(
             Arg::new("name")
                 .help("Name of the dependency to remove")
