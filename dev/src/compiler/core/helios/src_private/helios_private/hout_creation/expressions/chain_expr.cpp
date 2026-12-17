@@ -224,30 +224,27 @@ namespace compiler::helios::code {
 	namespace {
 
 		/**
-		 * @brief Whether @p expr is an identifier of a constant holding a type, like the `C` of
-		 * `const C = Cls;`.
+		 * @brief The type named by @p expr: the type of a type literal, of an identifier of a
+		 * class or held by a constant of the meta type. Empty for any other expression.
 		 */
-		bool isTypeConstExpr(CRef<Expr> expr) {
-			auto symbol = getIdentifierExprSymID(expr);
-			return symbol.has_value() and kind(symbol.value()) == SymbolKind::Const
-			   and expr->expression_type.getType().getKind() == tsh::Kind::Meta;
-		}
-
-		/**
-		 * @brief The type named by @p expr: the type of a type literal or the type held by a
-		 * constant of the meta type. Empty for any other expression.
-		 */
-		query::QResult<base::Optional<tsh::ValueType<>>> namedType(
+		query::QResult<base::Optional<tsh::ValueType<>>> getTypeFromExpr(
 			query::Context& ctx, CRef<Expr> expr
 		) {
 			if_dynamic_cast(expr, LiteralTypeExpr, type_literal) {
 				return base::Optional(type_literal->value_type);
 			}
-			if (not isTypeConstExpr(expr)) return base::Optional<tsh::ValueType<>>();
+			auto symbol = getIdentifierExprSymID(expr);
+			if_opt_none(symbol) return base::Optional<tsh::ValueType<>>();
+			if (kind(symbol.value()) == SymbolKind::Class) {
+				return base::Optional(
+					tsh::ValueType<>::direct(ctx.query<tsh::QueryClassType>({ symbol.value() }))
+				);
+			}
+			if (kind(symbol.value()) != SymbolKind::Const
+			    or expr->expression_type.getType().getKind() != tsh::Kind::Meta)
+				return base::Optional<tsh::ValueType<>>();
 
-			UNPACK_QRESULT_MOVE(
-				auto value =, ctx.query<QueryConstValueOf>(getIdentifierExprSymID(expr).value())
-			);
+			UNPACK_QRESULT_MOVE(auto value =, ctx.query<QueryConstValueOf>(symbol.value()));
 			auto type = value.get<tsh::ValueType<>>();
 			CORE_ASSERT(type.has_value(), "A constant of the meta type does not hold a type.");
 			return base::Optional(type.value());
@@ -475,8 +472,8 @@ namespace compiler::helios::code {
 		/**
 		 * @brief The lookup of @p name accessed on @p receiver.
 		 *
-		 * A direct type, written as a type or as a constant holding it, looks into its static
-		 * members, a namespace or a module into its contents
+		 * A direct type, written as a type, a class name or a constant holding it, looks into
+		 * its static members, a namespace or a module into its contents
 		 * and any other value into the members of its type. The not-found error names what was
 		 * searched. Fails for a type that is not direct and for a template without parameters.
 		 */
@@ -501,7 +498,7 @@ namespace compiler::helios::code {
 				};
 			};
 
-			UNPACK_QRESULT_MOVE(auto named_type =, namedType(ctx, receiver));
+			UNPACK_QRESULT_MOVE(auto named_type =, getTypeFromExpr(ctx, receiver));
 			if_opt_some(named_type, value_type) {
 				auto type_name = value_type.sourceTypeName(ctx);
 				if (value_type.getRefKind() != tsh::ReferenceKind::Direct) {
@@ -702,8 +699,8 @@ namespace compiler::helios::code {
 		/**
 		 * @brief The round call @p call of the expression @p callee, made by @p element.
 		 *
-		 * A type of a class, written as a type or as a constant holding it, calls its
-		 * constructor, an identifier of a function calls
+		 * A type of a class, written as a type, a class name or a constant holding it, calls
+		 * its constructor, an identifier of a function calls
 		 * it directly and any other value is called through its `()` operator or its function
 		 * type.
 		 */
@@ -714,7 +711,7 @@ namespace compiler::helios::code {
 			pst::Access<pst::expr::Call>  call
 		) {
 			auto& ctx = chain.ctx;
-			UNPACK_QRESULT_MOVE(auto named_type =, namedType(ctx, callee.ref()));
+			UNPACK_QRESULT_MOVE(auto named_type =, getTypeFromExpr(ctx, callee.ref()));
 			if_opt_some(named_type, value_type) {
 				auto type = value_type.getType();
 				if (value_type.getRefKind() != tsh::ReferenceKind::Direct

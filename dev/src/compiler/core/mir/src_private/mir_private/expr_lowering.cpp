@@ -194,6 +194,13 @@ namespace compiler::mir {
 				valueOutput(continuation, MIRValue{ MIRFunctionLiteral{ expr.symbol } });
 				return;
 			}
+			if (helios::kind(expr.symbol) == helios::SymbolKind::Class) {
+				auto class_type = function.getContext().query<tsh::QueryClassType>({ expr.symbol });
+				valueOutput(
+					continuation, MIRValue{ MIRConstant{ tsh::ValueType<>::direct(class_type) } }
+				);
+				return;
+			}
 
 			auto optional_local = function.findLocal(expr.symbol);
 

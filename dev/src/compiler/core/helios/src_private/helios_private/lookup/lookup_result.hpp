@@ -152,11 +152,13 @@ namespace compiler::helios {
 	};
 
 	/**
-	 * @brief The expression naming @p symbol, which is not an instance member.
+	 * @brief The expression that is naming @p symbol.
+	 * i.e.: this is the expression that should result from just witting `the-symbol` in the source
+	 * code.
 	 *
-	 * A class becomes the type literal of its type and any other symbol becomes an identifier.
-	 * Fails, with a logged error at @p element, for a symbol that cannot be named on its own,
-	 * like a method.
+	 * @note @p symbol must not be an instance member, it must be valid to use it in an expression
+	 * in isolation.
+	 *
 	 */
 	query::QResult<Box<code::Expr>> exprOfSymbol(
 		query::Context&               ctx,

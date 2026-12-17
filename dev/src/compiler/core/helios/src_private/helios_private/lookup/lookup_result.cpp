@@ -9,7 +9,6 @@
 #include <frontend/pst_parser/base_element/lang_parser_element.hpp>
 #include <helios/hout/elements/expr.hpp>
 #include <helios/symbols/symbol_kind.hpp>
-#include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/types.hpp>
 
 #include <base/except/exceptions.hpp>
@@ -39,11 +38,8 @@ namespace compiler::helios {
 		case SymbolKind::Function:
 		case SymbolKind::FunctionDeclaration:
 		case SymbolKind::Const:
-			return Box<code::Expr>(makeBox<code::IdentifierExpr>(ctx, origin, symbol));
 		case SymbolKind::Class:
-			return Box<code::Expr>(makeBox<code::LiteralTypeExpr>(
-				ctx, origin, ctx.query<tsh::QueryClassType>({ symbol })
-			));
+			return Box<code::Expr>(makeBox<code::IdentifierExpr>(ctx, origin, symbol));
 		case SymbolKind::Method:
 			ctx.log<dia::NotYetImplementedCodeError>(
 				"Handling of access to method without a call is not implemented yet",
