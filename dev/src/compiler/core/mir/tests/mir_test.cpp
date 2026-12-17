@@ -788,7 +788,7 @@ private:
 
 			std::vector<base::StrID> called;
 			for (auto block_id: function.block_order)
-				for (const auto& instruction: function.blocks[block_id].instructions)
+				for (const auto& instruction: function.blocks.at(block_id).instructions)
 					if (instruction.operation == compiler::mir::Operation::Call)
 						called.push_back(
 							compiler::helios::name(instruction.arguments.at(0)

@@ -1016,7 +1016,8 @@ namespace compiler::helios::code {
 			default:
 				ctx.log<dia::NotYetImplementedCodeError>(
 					base::strConcat(
-						"HOUT call with unsupported bracket type: ", char(call->getType())
+						"HOUT call with unsupported bracket type: ",
+						static_cast<char>(call->getType())
 					),
 					call->getStablePosition()
 				);

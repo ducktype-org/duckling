@@ -58,14 +58,22 @@ namespace compiler::helios {
 	) const {
 		variant_match(data) {
 			variant_case(ScopeInterface, scope) {
-				return ctx.query<QueryLookupFromScope>(
-					{ scope.scope, name, params.with_wildcards, false, params.stop_when_found }
-				);
+				return ctx.query<QueryLookupFromScope>({
+					.scope           = scope.scope,
+					.name            = name,
+					.with_wildcards  = params.with_wildcards,
+					.with_parents    = false,
+					.stop_when_found = params.stop_when_found,
+				});
 			}
 			variant_case(ScopeWithParentsInterface, scope) {
-				return ctx.query<QueryLookupFromScope>(
-					{ scope.scope, name, params.with_wildcards, true, params.stop_when_found }
-				);
+				return ctx.query<QueryLookupFromScope>({
+					.scope           = scope.scope,
+					.name            = name,
+					.with_wildcards  = params.with_wildcards,
+					.with_parents    = true,
+					.stop_when_found = params.stop_when_found,
+				});
 			}
 			variant_case(ModuleInterface, symbol) {
 				return ctx.query<QueryLookupFromScope>({
