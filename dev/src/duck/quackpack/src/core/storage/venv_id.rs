@@ -50,6 +50,37 @@ impl VenvId {
     pub fn is_global(self) -> bool {
         matches!(self, Self::Global)
     }
+
+    /// Returns a stable [`Ordering`] which can be used for deterministic output.
+    pub fn cmp_for_deterministic_diagnostic(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            // Order is Package > Script > Global.
+
+            // Same type.
+            (Self::Package(id), Self::Package(other_id)) => id.cmp(other_id),
+            (
+                Self::Script {
+                    script_name,
+                    venv_name,
+                },
+                Self::Script {
+                    script_name: other_script_name,
+                    venv_name: other_venv_name,
+                },
+            ) => (script_name, venv_name).cmp(&(other_script_name, other_venv_name)),
+            (Self::Global, Self::Global) => Ordering::Equal,
+
+            // Trivial greater.
+            (Self::Package(..), Self::Script { .. })
+            | (Self::Package(..), Self::Global)
+            | (Self::Script { .. }, Self::Global) => Ordering::Greater,
+
+            // Trivial less.
+            (Self::Script { .. }, Self::Package(..))
+            | (Self::Global, Self::Package(..))
+            | (Self::Global, Self::Script { .. }) => Ordering::Less,
+        }
+    }
 }
 
 macro_rules! forward_to_as_ref {
@@ -191,43 +222,5 @@ impl ToVenvId for &str {
 impl ToVenvId for &OsStr {
     fn to_venv_id(&self) -> VenvId {
         StrId::from(*self).to_venv_id()
-    }
-}
-
-impl PartialOrd for VenvId {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for VenvId {
-    fn cmp(&self, other: &Self) -> Ordering {
-        match (self, other) {
-            // Order is Package > Script > Global.
-
-            // Same type.
-            (Self::Package(id), Self::Package(other_id)) => id.cmp(other_id),
-            (
-                Self::Script {
-                    script_name,
-                    venv_name,
-                },
-                Self::Script {
-                    script_name: other_script_name,
-                    venv_name: other_venv_name,
-                },
-            ) => (script_name, venv_name).cmp(&(other_script_name, other_venv_name)),
-            (Self::Global, Self::Global) => Ordering::Equal,
-
-            // Trivial greater.
-            (Self::Package(..), Self::Script { .. })
-            | (Self::Package(..), Self::Global)
-            | (Self::Script { .. }, Self::Global) => Ordering::Greater,
-
-            // Trivial less.
-            (Self::Script { .. }, Self::Package(..))
-            | (Self::Global, Self::Package(..))
-            | (Self::Global, Self::Script { .. }) => Ordering::Less,
-        }
     }
 }

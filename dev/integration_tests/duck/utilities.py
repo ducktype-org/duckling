@@ -132,8 +132,8 @@ def assert_eq(lhs: Any, rhs: Any, msg: str | None = None) -> None:
     if msg != None:
         print(msg)
     print("lhs != rhs")
-    print(f"lhs: {lhs}")
-    print(f"rhs: {rhs}")
+    print(f"lhs: {lhs!r}")
+    print(f"rhs: {rhs!r}")
     sys.exit(1)
 
 

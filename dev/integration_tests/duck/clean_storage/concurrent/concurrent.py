@@ -23,7 +23,7 @@ PROCESSES = 4
 
 
 def run_concurrently(args_per_process: list[list[str]]) -> list[tuple[int, str]]:
-    """Starts `duck clean-storage --global-storage <args>` for every entry at once."""
+    """Starts `duck clean-storage <args>` for every entry at once."""
     processes = [
         subprocess.Popen(
             ["duck", "clean-storage", *args], stderr=subprocess.PIPE, text=True
