@@ -224,22 +224,33 @@ namespace compiler::helios::code {
 	namespace {
 
 		/**
-		 * @brief Whether @p expr only names something, like a namespace or a type, so dropping it
-		 * loses no computation.
+		 * @brief Whether @p expr is an identifier of a constant holding a type, like the `C` of
+		 * `const C = Cls;`.
 		 */
-		bool isNamingExpr(CRef<Expr> expr) {
-			if (base::dynamicCastCRef<LiteralTypeExpr>(expr).has_value()) return true;
+		bool isTypeConstExpr(CRef<Expr> expr) {
 			auto symbol = getIdentifierExprSymID(expr);
-			if_opt_none(symbol) return false;
-			switch (kind(symbol.value())) {
-			case SymbolKind::Namespace:
-			case SymbolKind::Module:
-			case SymbolKind::Template:
-			case SymbolKind::Class:
-				return true;
-			default:
-				return false;
+			return symbol.has_value() and kind(symbol.value()) == SymbolKind::Const
+			   and expr->expression_type.getType().getKind() == tsh::Kind::Meta;
+		}
+
+		/**
+		 * @brief The type named by @p expr: the type of a type literal or the type held by a
+		 * constant of the meta type. Empty for any other expression.
+		 */
+		query::QResult<base::Optional<tsh::ValueType<>>> namedType(
+			query::Context& ctx, CRef<Expr> expr
+		) {
+			if_dynamic_cast(expr, LiteralTypeExpr, type_literal) {
+				return base::Optional(type_literal->value_type);
 			}
+			if (not isTypeConstExpr(expr)) return base::Optional<tsh::ValueType<>>();
+
+			UNPACK_QRESULT_MOVE(
+				auto value =, ctx.query<QueryConstValueOf>(getIdentifierExprSymID(expr).value())
+			);
+			auto type = value.get<tsh::ValueType<>>();
+			CORE_ASSERT(type.has_value(), "A constant of the meta type does not hold a type.");
+			return base::Optional(type.value());
 		}
 
 		/**
@@ -426,11 +437,15 @@ namespace compiler::helios::code {
 			Chain(query::Context& ctx, ScopeID scope): ctx(ctx), scope(scope) {}
 
 			/**
-			 * @brief Keeps @p expr as evaluated before the result of the chain. Expressions that
-			 * only name something, like a namespace or a type, are dropped.
+			 * @brief Keeps @p expr as evaluated before the result of the chain. Types and
+			 * identifiers have no effect when evaluated, so they are dropped.
 			 */
 			void addResult(Box<Expr> expr) {
-				if (not isNamingExpr(expr.ref())) results.push_back(std::move(expr));
+				const auto is_discardable = [](CRef<Expr> discarded) {
+					return base::dynamicCastCRef<LiteralTypeExpr>(discarded).has_value()
+					    or getIdentifierExprSymID(discarded).has_value();
+				};
+				if (not is_discardable(expr.ref())) results.push_back(std::move(expr));
 			}
 
 			/**
@@ -460,7 +475,8 @@ namespace compiler::helios::code {
 		/**
 		 * @brief The lookup of @p name accessed on @p receiver.
 		 *
-		 * A direct type looks into its static members, a namespace or a module into its contents
+		 * A direct type, written as a type or as a constant holding it, looks into its static
+		 * members, a namespace or a module into its contents
 		 * and any other value into the members of its type. The not-found error names what was
 		 * searched. Fails for a type that is not direct and for a template without parameters.
 		 */
@@ -485,9 +501,9 @@ namespace compiler::helios::code {
 				};
 			};
 
-			if_dynamic_cast(receiver, LiteralTypeExpr, type_literal) {
-				const auto& value_type = type_literal->value_type;
-				auto        type_name  = value_type.sourceTypeName(ctx);
+			UNPACK_QRESULT_MOVE(auto named_type =, namedType(ctx, receiver));
+			if_opt_some(named_type, value_type) {
+				auto type_name = value_type.sourceTypeName(ctx);
 				if (value_type.getRefKind() != tsh::ReferenceKind::Direct) {
 					ctx.log<dia::PlaceholderError>(
 						base::strConcat(
@@ -642,7 +658,7 @@ namespace compiler::helios::code {
 				return processMethodCall(ctx, leaves, element, call, std::move(object));
 			}
 
-			if (receiver.has_value() and not isNamingExpr(receiver.value().ref())) {
+			if (receiver.has_value()) {
 				auto interface = receiver.value()->expression_type.getType().getInterface(ctx);
 				const bool all_receiver_methods = std::ranges::all_of(leaves, [&](SymID symbol) {
 					auto member = interface->getElementBySym(symbol);
@@ -686,7 +702,8 @@ namespace compiler::helios::code {
 		/**
 		 * @brief The round call @p call of the expression @p callee, made by @p element.
 		 *
-		 * A type literal of a class calls its constructor, an identifier of a function calls
+		 * A type of a class, written as a type or as a constant holding it, calls its
+		 * constructor, an identifier of a function calls
 		 * it directly and any other value is called through its `()` operator or its function
 		 * type.
 		 */
@@ -697,9 +714,10 @@ namespace compiler::helios::code {
 			pst::Access<pst::expr::Call>  call
 		) {
 			auto& ctx = chain.ctx;
-			if_dynamic_cast(callee, LiteralTypeExpr, type_literal) {
-				auto type = type_literal->value_type.getType();
-				if (type_literal->value_type.getRefKind() != tsh::ReferenceKind::Direct
+			UNPACK_QRESULT_MOVE(auto named_type =, namedType(ctx, callee.ref()));
+			if_opt_some(named_type, value_type) {
+				auto type = value_type.getType();
+				if (value_type.getRefKind() != tsh::ReferenceKind::Direct
 				    or type.getKind() != tsh::Kind::Class) {
 					ctx.log<dia::PlaceholderError>(
 						"A type cannot be called. Explicit conversions use the `as` operator.",

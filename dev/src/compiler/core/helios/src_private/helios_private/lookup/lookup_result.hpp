@@ -154,8 +154,7 @@ namespace compiler::helios {
 	/**
 	 * @brief The expression naming @p symbol, which is not an instance member.
 	 *
-	 * A class becomes the type literal of its type, a constant holding a type becomes that type,
-	 * so `const C = Cls;` behaves exactly like `Cls`, and any other symbol becomes an identifier.
+	 * A class becomes the type literal of its type and any other symbol becomes an identifier.
 	 * Fails, with a logged error at @p element, for a symbol that cannot be named on its own,
 	 * like a method.
 	 */

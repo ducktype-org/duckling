@@ -8,11 +8,9 @@
 
 #include <frontend/pst_parser/base_element/lang_parser_element.hpp>
 #include <helios/hout/elements/expr.hpp>
-#include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/symbols/symbol_kind.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/types.hpp>
-#include <helios_private/symbols/symbols.hpp>
 
 #include <base/except/exceptions.hpp>
 #include <base/extend_cpp/vector_utils.hpp>
@@ -25,27 +23,6 @@
 #include <ranges>
 
 namespace compiler::helios {
-	namespace {
-		/**
-		 * @brief The expression of the constant @p symbol, the type it holds for a constant of the
-		 * meta type.
-		 */
-		query::QResult<Box<code::Expr>> exprOfConst(
-			query::Context& ctx, SymID symbol, code::ElementOrigin origin
-		) {
-			UNPACK_QRESULT_CREF(
-				const tsh::SymbolType& const_type =, ctx.query<QueryTypeOfSymbol>(symbol)
-			);
-			if (const_type.getValueType().getType().getKind() != tsh::Kind::Meta)
-				return Box<code::Expr>(makeBox<code::IdentifierExpr>(ctx, origin, symbol));
-
-			UNPACK_QRESULT_MOVE(auto value =, ctx.query<QueryConstValueOf>(symbol));
-			auto type = value.get<tsh::ValueType<>>();
-			CORE_ASSERT(type.has_value(), "A constant of the meta type does not hold a type.");
-			return Box<code::Expr>(makeBox<code::LiteralTypeExpr>(ctx, origin, type.value()));
-		}
-	}
-
 	query::QResult<Box<code::Expr>> exprOfSymbol(
 		query::Context&               ctx,
 		SymID                         symbol,
@@ -61,9 +38,8 @@ namespace compiler::helios {
 		case SymbolKind::Field:
 		case SymbolKind::Function:
 		case SymbolKind::FunctionDeclaration:
-			return Box<code::Expr>(makeBox<code::IdentifierExpr>(ctx, origin, symbol));
 		case SymbolKind::Const:
-			return exprOfConst(ctx, symbol, origin);
+			return Box<code::Expr>(makeBox<code::IdentifierExpr>(ctx, origin, symbol));
 		case SymbolKind::Class:
 			return Box<code::Expr>(makeBox<code::LiteralTypeExpr>(
 				ctx, origin, ctx.query<tsh::QueryClassType>({ symbol })
