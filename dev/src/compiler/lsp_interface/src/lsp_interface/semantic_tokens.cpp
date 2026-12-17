@@ -6,8 +6,15 @@
 
 /**
  * @file semantic_tokens.cpp
- * @brief Classifies the tokens of a source file, refining the lexical kind of the names with the
- * declarations and the HOUT of the expressions they appear in.
+ * @brief Classifies the names of a source file by their declarations and the HOUT of the
+ * expressions they appear in.
+ *
+ * Only names are reported. Keywords, literals, operators and comments are left to the client's
+ * syntax grammar, and so is every name the analysis could not classify.
+ *
+ * Classification only runs queries the compilation runs itself. Every query adds its
+ * diagnostics to the context `Compiler::publishDiagnostics` collects them from, so a query of
+ * our own would report its errors to the user, twice when the compilation reports them too.
  */
 #include <frontend/pst_parser/access.hpp>
 #include <frontend/pst_parser/element_kind.hpp>
@@ -37,7 +44,18 @@
 
 namespace duck_ls {
 	namespace {
-		using TokenType = lsp::SemanticTokenTypes;
+		using TokenType     = lsp::SemanticTokenTypes;
+		using TokenModifier = lsp::SemanticTokenModifiers;
+
+		/**
+		 * @brief The bit of `modifier` in a token's modifier set: its index in the legend.
+		 */
+		constexpr lsp::Uint bit(TokenModifier modifier) {
+			return lsp::Uint{ 1 } << static_cast<lsp::Uint>(modifier);
+		}
+
+		constexpr lsp::Uint DECLARATION = bit(TokenModifier::Declaration);
+		constexpr lsp::Uint READONLY    = bit(TokenModifier::Readonly);
 
 		base::Optional<dia::SourcePosition> getOriginPosition(
 			const compiler::helios::code::ElementOrigin& origin
@@ -45,37 +63,6 @@ namespace duck_ls {
 			return origin.getStablePosition().map([](const dia::StablePosition& stable_pos) {
 				return stable_pos.getActiveSourcePositionIllegalAccess();
 			});
-		}
-
-		/**
-		 * @brief The type of a token when nothing but its lexical kind is known, or empty when
-		 * the token is not highlighted at all.
-		 */
-		base::Optional<TokenType> translateType(lexer::Token::Type type) {
-			using lTT = lexer::Token::Type;
-			switch (type) {
-			case lTT::Keyword:
-				return TokenType::Keyword;
-			case lTT::NumLiteral:
-			case lTT::NumLiteralGroup:
-				return TokenType::Number;
-			case lTT::String:
-			case lTT::Char:
-			case lTT::FormatString:
-				return TokenType::String;
-			case lTT::Operator:
-			case lTT::Sentinel:
-				return TokenType::Operator;
-			case lTT::Comment:
-				return TokenType::Comment;
-			case lTT::TypeSpecifier:
-				return TokenType::Type;
-			case lTT::Identifier:
-				// Further classification would require semantic analysis.
-				return TokenType::Variable;
-			default:
-				return {};
-			}
 		}
 
 		/**
@@ -88,10 +75,19 @@ namespace duck_ls {
 				return TokenType::Type;
 			return TokenType::Variable;
 		}
+		/**
+		 * @brief The modifiers of a constant: one holding a value is read-only, one holding a type
+		 * is just a name for that type.
+		 */
+		lsp::Uint constModifiers(TokenType const_type) {
+			return const_type == TokenType::Type ? 0 : READONLY;
+		}
+
 
 		struct ClassifiedToken {
 			dia::SourcePosition position;
 			TokenType           type;
+			lsp::Uint           modifiers = 0;
 		};
 
 		/**
@@ -101,6 +97,7 @@ namespace duck_ls {
 		struct PrecalculatedSemanticToken {
 			dia::SourcePosition position;
 			TokenType           correct_type;
+			lsp::Uint           modifiers = 0;
 
 			/**
 			 * @brief Checks if the precalculated token corresponds to the given token based on its
@@ -148,11 +145,11 @@ namespace duck_ls {
 				case pst::ElementKind::Namespace:
 				case pst::ElementKind::Fun:
 				case pst::ElementKind::FunDecl:
+				case pst::ElementKind::Variable:
 				case pst::ElementKind::Class:
 				case pst::ElementKind::ClassMethod:
 				case pst::ElementKind::ClassField:
 				case pst::ElementKind::Param:
-				case pst::ElementKind::CallArgument:
 				case pst::ElementKind::Const:
 					return true;
 				default:
@@ -178,13 +175,17 @@ namespace duck_ls {
 
 			~TokenTopLevelVisitor() override = default;
 
-			void out(dia::SourcePosition position, TokenType correct_type) {
-				identified_tokens.push_back({ position, correct_type });
+			void out(dia::SourcePosition position, TokenType correct_type, lsp::Uint modifiers) {
+				identified_tokens.push_back({ position, correct_type, modifiers });
 			}
 
 			template<typename Name>
-			void outName(const Name& name, TokenType correct_type) {
-				out(name.illegalAccess().value()->getSourcePosition().illegalAccess(), correct_type);
+			void outName(const Name& name, TokenType correct_type, lsp::Uint modifiers) {
+				out(
+					name.illegalAccess().value()->getSourcePosition().illegalAccess(),
+					correct_type,
+					modifiers
+				);
 			}
 
 			/**
@@ -197,7 +198,8 @@ namespace duck_ls {
 					if_opt_none(selector_locked.illegalAccess()) continue;
 					auto selector = selector_locked.illegalAccess().value();
 					for (usize idx = 0; idx < selector->numberOfNames(); idx++)
-						outName(selector->getNameByIndex(idx), TokenType::Namespace);
+						// An import refers to a module declared elsewhere.
+						outName(selector->getNameByIndex(idx), TokenType::Namespace, 0);
 					if (auto nested = selector->getNested()) outSelectorNames(nested.value());
 				}
 			}
@@ -209,46 +211,42 @@ namespace duck_ls {
 			void visitUsing(pst::Access<pst::Using>) override {}
 
 			void visitNamespace(pst::Access<pst::Namespace> elem) override {
-				outName(elem->getName(), TokenType::Namespace);
+				outName(elem->getName(), TokenType::Namespace, DECLARATION);
 			}
 
 			void visitClass(pst::Access<pst::Class> elem) override {
-				outName(elem->getName(), TokenType::Class);
+				outName(elem->getName(), TokenType::Class, DECLARATION);
 			}
 
 			void visitFun(pst::Access<pst::Fun> elem) override {
-				outName(elem->getName(), TokenType::Function);
+				outName(elem->getName(), TokenType::Function, DECLARATION);
 			}
 
 			void visitFunDecl(pst::Access<pst::FunDecl> elem) override {
-				outName(elem->getName(), TokenType::Function);
+				outName(elem->getName(), TokenType::Function, DECLARATION);
 			}
 
 			void visitVariable(pst::Access<pst::Variable> elem) override {
-				outName(elem->getName(), TokenType::Variable);
+				outName(elem->getName(), TokenType::Variable, DECLARATION);
 			}
 
 			void visitMethod(pst::Access<pst::Method> elem) override {
-				outName(elem->getName(), TokenType::Method);
+				outName(elem->getName(), TokenType::Method, DECLARATION);
 			}
 
 			void visitField(pst::Access<pst::Field> elem) override {
-				outName(elem->getName(), TokenType::Property);
+				outName(elem->getName(), TokenType::Property, DECLARATION);
 			}
 
 			void visitParam(pst::Access<pst::Param> elem) override {
-				outName(elem->getName(), TokenType::Parameter);
-			}
-
-			void visitCallArgument(pst::Access<pst::CallArgument> elem) override {
-				if_opt_some(elem->getArgName(), arg_name) outName(arg_name, TokenType::Parameter);
+				outName(elem->getName(), TokenType::Parameter, DECLARATION);
 			}
 
 			void visitConst(pst::Access<pst::Const> elem) override {
 				TokenType token_type = TokenType::Variable;
 				auto      symbol     = compiler::helios::ls::getSymbolOfStmt(ctx, elem);
 				if (symbol.hasValue()) token_type = constType(ctx, symbol.valueOrPanic());
-				outName(elem->getName(), token_type);
+				outName(elem->getName(), token_type, DECLARATION | constModifiers(token_type));
 			}
 		};
 
@@ -266,6 +264,9 @@ namespace duck_ls {
 			) {
 				auto expr_element = element.dynamicCast<pst::ExprElement>().value();
 
+				// Sub-expressions are never analysed on their own, not even when the expression
+				// fails: out of context they resolve differently, and their errors would reach the
+				// diagnostics the server publishes.
 				result.precalculate_for_children = false;
 
 				auto hout_expr_result = compiler::helios::ls::getHoutExpr(ctx, expr_element);
@@ -300,9 +301,11 @@ namespace duck_ls {
 
 			~TokenHoutExprVisitor() override = default;
 
-			void out(const code::ElementOrigin& origin, TokenType correct_type) {
+			void out(
+				const code::ElementOrigin& origin, TokenType correct_type, lsp::Uint modifiers = 0
+			) {
 				if_opt_some(getOriginPosition(origin), position)
-					identified_tokens.push_back({ position, correct_type });
+					identified_tokens.push_back({ position, correct_type, modifiers });
 			}
 
 			void visitIdentifierExpr(const code::IdentifierExpr& elem) override {
@@ -326,9 +329,11 @@ namespace duck_ls {
 				case SymbolKind::Field:
 					out(elem.origin, TokenType::Property);
 					return;
-				case SymbolKind::Const:
-					out(elem.origin, constType(ctx, elem.symbol));
+				case SymbolKind::Const: {
+					const auto const_type = constType(ctx, elem.symbol);
+					out(elem.origin, const_type, constModifiers(const_type));
 					return;
+				}
 				default:
 					out(elem.origin, TokenType::Variable);
 					return;
@@ -447,10 +452,21 @@ namespace duck_ls {
 			query::Context&                     ctx,
 			pst::AccessLocked<pst::LangElement> element_locked,
 			std::vector<ClassifiedToken>&       result,
-			TokenContext&                       token_context
+			TokenContext&                       token_context,
+			std::unordered_set<usize>&          argument_names
 		) {
 			if_opt_none(element_locked.illegalAccess()) return;
 			auto element = element_locked.illegalAccess().value();
+
+			// The name of a named argument refers to a parameter of the callee. Nothing in the
+			// analysis of the call points back at it, so it would fall to the default of the
+			// expression around it; the syntax alone says what it is.
+			if_opt_some(element.dynamicCast<pst::CallArgument>(), argument) {
+				if_opt_some(argument->getArgName(), arg_name) {
+					auto name = arg_name.illegalAccess().value();
+					argument_names.insert(name->getSourcePosition().illegalAccess().getStart());
+				}
+			}
 
 			base::Optional<TokenContext> new_local_context;
 			if (token_context.precalculate_for_children)
@@ -459,52 +475,40 @@ namespace duck_ls {
 			auto& local_context
 				= (new_local_context.has_value()) ? new_local_context.value() : token_context;
 
-			auto emit = [&](const CRef<lexer::Token>& token, base::Optional<TokenType> type) {
-				if_opt_some(type, known) result.push_back({ token->getPosition(), known });
+			auto emit = [&](const CRef<lexer::Token>& token,
+			                base::Optional<TokenType>  type,
+			                lsp::Uint                  modifiers) {
+				if_opt_some(type, known)
+					result.push_back({ token->getPosition(), known, modifiers });
 			};
 
 			for (auto sub: element->viewSubElements()) {
 				variant_match(sub) {
 					variant_case(pst::LangElement::SubToken, token) {
-						if (not local_context.precalculated.empty()) {
-							auto& precalculated_candidate = local_context.getFirstPrecalculated();
-							if (precalculated_candidate.isPrecalculatedFor(token)) {
-								emit(token, precalculated_candidate.correct_type);
-								local_context.advancePrecalculated();
-								continue;
-							}
-						}
-						if (local_context.default_identifier_type.has_value()
-						    && token->getType() == lexer::Token::Type::Identifier) {
-							emit(token, local_context.default_identifier_type);
+						base::Optional<TokenType> type;
+						lsp::Uint                 modifiers = 0;
+						if (not local_context.precalculated.empty()
+						    && local_context.getFirstPrecalculated().isPrecalculatedFor(token)) {
+							// Consumed even when the token is not a name, so that it cannot block
+							// the entries after it.
+							type      = local_context.getFirstPrecalculated().correct_type;
+							modifiers = local_context.getFirstPrecalculated().modifiers;
+							local_context.advancePrecalculated();
+						} else if (argument_names.contains(token->getPosition().getStart())) {
+							type = TokenType::Parameter;
 						} else {
-							emit(token, translateType(token->getType()));
+							type = local_context.default_identifier_type;
 						}
+						if (token->getType() == lexer::Token::Type::Identifier)
+							emit(token, type, modifiers);
 					}
 					variant_case(pst::LangElement::Child, child) {
-						classifyTokens(ctx, child, result, local_context);
+						classifyTokens(ctx, child, result, local_context, argument_names);
 					}
 					variant_case(pst::LangElement::NamedChild, child) {
-						classifyTokens(ctx, child.element, result, local_context);
+						classifyTokens(ctx, child.element, result, local_context, argument_names);
 					}
 				}
-			}
-		}
-
-		/**
-		 * @brief Classifies the lexer tokens by their lexical kind only, descending into bracket
-		 * groups.
-		 */
-		void classifyLexerTokens(const lexer::Tokens& tokens, std::vector<ClassifiedToken>& result) {
-			for (const auto& token: tokens) {
-				if (token.getType() == lexer::Token::Type::BracketGroup) {
-					classifyLexerTokens({ token.getSentinelBegin() }, result);
-					classifyLexerTokens(token.getRecursive(), result);
-					classifyLexerTokens({ token.getSentinelEnd() }, result);
-					continue;
-				}
-				if_opt_some(translateType(token.getType()), type)
-					result.push_back({ token.getPosition(), type });
 			}
 		}
 
@@ -539,7 +543,7 @@ namespace duck_ls {
 				);
 				result.data.push_back(static_cast<lsp::Uint>(end - start));
 				result.data.push_back(static_cast<lsp::Uint>(token.type));
-				result.data.push_back(0);
+				result.data.push_back(token.modifiers);
 
 				previous_line      = lsp_line;
 				previous_character = lsp_character;
@@ -552,19 +556,26 @@ namespace duck_ls {
 		lsp::SemanticTokensLegend legend;
 		for (usize i = 0; i < static_cast<usize>(TokenType::MAX_VALUE); i++)
 			legend.tokenTypes.push_back(lsp::SemanticTokenTypesEnum(static_cast<TokenType>(i)));
+		for (usize i = 0; i < static_cast<usize>(TokenModifier::MAX_VALUE); i++)
+			legend.tokenModifiers.push_back(
+				lsp::SemanticTokenModifiersEnum(static_cast<TokenModifier>(i))
+			);
 		return legend;
 	}
 
 	lsp::SemanticTokens collectSemanticTokens(
 		query::Context& ctx, base::Ref<compiler::frontend::SourceFile> file, bool analyze
 	) {
+		// A package that does not parse has no reliable PST: report nothing and let the
+		// client's grammar colour the file on its own.
+		if (!analyze) return {};
+
 		std::vector<ClassifiedToken> tokens;
-		if (analyze) {
-			TokenContext token_context;
-			classifyTokens(ctx, file->getPST()->getRootElement(), tokens, token_context);
-		} else {
-			classifyLexerTokens(file->getPST()->getFile()->getTokenData().tokens, tokens);
-		}
+		TokenContext                 token_context;
+		std::unordered_set<usize>    argument_names;
+		classifyTokens(
+			ctx, file->getPST()->getRootElement(), tokens, token_context, argument_names
+		);
 		return encode(tokens);
 	}
 }

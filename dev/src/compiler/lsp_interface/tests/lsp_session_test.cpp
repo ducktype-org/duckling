@@ -46,7 +46,7 @@ namespace {
 		base::OkBad update_result = base::OK;
 		base::OkBad close_result  = base::OK;
 		/// What a semantic tokens request is answered with.
-		base::Optional<lsp::SemanticTokens> semantic_tokens_result{};
+		duck_ls::SemanticTokensAnswer semantic_tokens_result{};
 
 		void addWorkspace(const lsp::Uri& root) override {
 			calls.push_back(Call{ .name = "addWorkspace", .uri = root.toString() });
@@ -91,7 +91,7 @@ namespace {
 			});
 		}
 
-		base::Optional<lsp::SemanticTokens> semanticTokens(const lsp::Uri& uri) override {
+		duck_ls::SemanticTokensAnswer semanticTokens(const lsp::Uri& uri) override {
 			calls.push_back(Call{ .name = "semanticTokens", .uri = uri.toString() });
 			return semantic_tokens_result;
 		}
@@ -114,10 +114,10 @@ namespace {
 	 * compiler.
 	 */
 	SessionRun runSession(
-		const std::vector<std::string>&     messages,
-		base::OkBad                         update_result          = base::OK,
-		base::OkBad                         close_result           = base::OK,
-		base::Optional<lsp::SemanticTokens> semantic_tokens_result = {}
+		const std::vector<std::string>& messages,
+		base::OkBad                     update_result          = base::OK,
+		base::OkBad                     close_result           = base::OK,
+		duck_ls::SemanticTokensAnswer   semantic_tokens_result = {}
 	) {
 		std::string input;
 		for (const auto& message: messages) input += duck_ls_test::frame(message);
@@ -185,6 +185,7 @@ public:
 		TESTER_ADD_TEST(initializeSemanticTokensCapabilityTest);
 		TESTER_ADD_TEST(semanticTokensFullTest);
 		TESTER_ADD_TEST(semanticTokensFullUnknownDocumentTest);
+		TESTER_ADD_TEST(semanticTokensFullKeepPreviousTest);
 	}
 
 private:
@@ -369,6 +370,11 @@ private:
 			"initialize must advertise the standard token types in order: " + written
 		);
 		assertTrue(
+			written.find(R"("tokenModifiers":["declaration","definition","readonly")")
+				!= std::string::npos,
+			"initialize must advertise the standard token modifiers in order: " + written
+		);
+		assertTrue(
 			written.find(R"("full":true)") != std::string::npos,
 			"initialize must advertise full semantic tokens: " + written
 		);
@@ -382,7 +388,10 @@ private:
 			}),
 			base::OK,
 			base::OK,
-			lsp::SemanticTokens{ .data = { 0, 0, 3, 15, 0 } }
+			duck_ls::SemanticTokensAnswer{
+				.kind   = duck_ls::SemanticTokensAnswer::Kind::Tokens,
+				.tokens = lsp::SemanticTokens{ .data = { 0, 0, 3, 15, 0 } },
+			}
 		);
 
 		assertMethodCalls(run, { "semanticTokens" }, "semanticTokens/full");
@@ -406,6 +415,34 @@ private:
 		assertTrue(
 			written.find(R"("id":3,"result":null)") != std::string::npos,
 			"A document without tokens must be answered with null: " + written
+		);
+	}
+
+	/**
+	 * @brief When the client should keep the tokens it holds, the request fails with
+	 * `ServerCancelled`: the client takes that as "no new result" and neither clears its tokens
+	 * nor reports an error to the user, which a result or another error code would do.
+	 */
+	void semanticTokensFullKeepPreviousTest() {
+		auto run = runSession(
+			session({
+				R"({"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":)"
+				R"({"textDocument":{"uri":"file:///ws/a.dk"}}})",
+			}),
+			base::OK,
+			base::OK,
+			duck_ls::SemanticTokensAnswer{ .kind = duck_ls::SemanticTokensAnswer::Kind::KeepPrevious }
+		);
+
+		assertMethodCalls(run, { "semanticTokens" }, "semanticTokens/full keeping the previous");
+		auto written = compact(run.written);
+		assertTrue(
+			written.find(R"("code":-32802)") != std::string::npos,
+			"The request must fail with ServerCancelled: " + written
+		);
+		assertTrue(
+			written.find(R"("id":3,"result")") == std::string::npos,
+			"The request must not be answered with a result: " + written
 		);
 	}
 };

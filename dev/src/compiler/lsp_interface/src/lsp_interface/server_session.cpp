@@ -18,6 +18,10 @@
 namespace duck_ls {
 
 	namespace {
+		/// LSP's `ServerCancelled` error code, written out: the generated `lsp::LSPErrorCodes`
+		/// may number its values by position rather than by their protocol value.
+		constexpr int SERVER_CANCELLED = -32802;
+
 		/**
 		 * @brief What the server reports as its version when it greets the client.
 		 */
@@ -147,9 +151,23 @@ namespace duck_ls {
 				[this, &compiler](lsp::SemanticTokensParams&& params
 		        ) -> lsp::TextDocumentSemanticTokensFullResult {
 					return orAbort(*endpoint, "textDocument/semanticTokens/full", [&] {
+						auto answer = compiler.semanticTokens(params.textDocument.uri);
+
 						lsp::TextDocumentSemanticTokensFullResult result;
-						if_opt_some(compiler.semanticTokens(params.textDocument.uri), tokens) {
-							result = std::move(tokens);
+						switch (answer.kind) {
+						case SemanticTokensAnswer::Kind::Tokens:
+							result = std::move(answer.tokens);
+							break;
+						case SemanticTokensAnswer::Kind::NoDocument:
+							break;
+						case SemanticTokensAnswer::Kind::KeepPrevious:
+							// vscode-languageclient turns this code into a cancellation, which
+							// VS Code takes as "no new result yet": it keeps the tokens it holds
+							// and shows the user nothing. Other codes are reported as failures.
+							throw lsp::RequestError(
+								SERVER_CANCELLED,
+								"The package does not parse; keep the previous tokens"
+							);
 						}
 						return result;
 					});

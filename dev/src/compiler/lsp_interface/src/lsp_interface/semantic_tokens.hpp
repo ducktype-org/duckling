@@ -22,18 +22,22 @@
 namespace duck_ls {
 
 	/**
-	 * @brief The legend the server advertises: the token types in the order the indices of
-	 * `lsp::SemanticTokenTypes` refer to, and no modifiers.
+	 * @brief The legend the server advertises: the token types and modifiers in the order the
+	 * indices of `lsp::SemanticTokenTypes` and `lsp::SemanticTokenModifiers` refer to.
+	 *
+	 * Only `declaration` and `readonly` are ever set; the rest are listed so that a modifier's bit
+	 * is always its index in the generated enum.
 	 */
 	lsp::SemanticTokensLegend semanticTokensLegend();
 
 	/**
-	 * @brief Classifies every token of `file` and encodes them the way the protocol expects:
+	 * @brief Classifies the names of `file` and encodes them the way the protocol expects:
 	 * sorted and relative to the previous token.
 	 *
-	 * Without `analyze` the tokens are classified by their lexical kind only. With it, names
-	 * are classified by the declarations and the semantic analysis of the expressions they
-	 * appear in, which is only safe once the whole package parsed.
+	 * Names are classified by their declarations and the semantic analysis of the expressions
+	 * they appear in, which is only safe once the whole package parsed: without `analyze` the
+	 * result is empty. Everything else (keywords, literals, operators, comments and the names
+	 * the analysis could not classify) is left to the client's syntax grammar.
 	 */
 	lsp::SemanticTokens collectSemanticTokens(
 		query::Context& ctx, base::Ref<compiler::frontend::SourceFile> file, bool analyze
