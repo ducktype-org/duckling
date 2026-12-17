@@ -125,8 +125,6 @@ namespace duck_ls {
 
 		/**
 		 * @brief The inlay hints for `range` of the document at `uri`.
-		 * For now only the types of variables declared without one, and the return types of
-		 * functions declared without `-> T`.
 		 *
 		 * @return Null when the document is not open, belongs to no loaded package,
 		 * or `range` starts past its last line. Otherwise the hints, which may be empty.
