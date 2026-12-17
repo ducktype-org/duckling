@@ -95,6 +95,8 @@ fn get_available_parallelism() -> usize {
 }
 
 /// Get appropriate storage path from [`ArgMatches`].
+///
+/// If no package is found, the global storage is used as a fallback.
 pub fn storage_path_from_matches(
     matches: &ArgMatches,
     flag_name: &str,

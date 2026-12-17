@@ -84,7 +84,7 @@ pub fn clean_storage(ctx: &DuckContext, storage_root: &Path) -> QuackResult<Clea
             ctx,
         ));
     }
-    removed_venvs.sort_by(|lhs, rhs| lhs.cmp_for_deterministic_diagnostic(rhs));
+    removed_venvs.sort_by(|lhs, rhs| lhs.compare_lexicographically(rhs));
     debug!(?removed_venvs);
     let _ =
         logger.log_result(locks::cleanup_locks(&storage).context("failed to cleanup some locks"));

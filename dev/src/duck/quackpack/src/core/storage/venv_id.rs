@@ -51,8 +51,10 @@ impl VenvId {
         matches!(self, Self::Global)
     }
 
-    /// Returns a stable [`Ordering`] which can be used for deterministic output.
-    pub fn cmp_for_deterministic_diagnostic(&self, other: &Self) -> Ordering {
+    /// Compare two [`VenvId`]s lexicographically.
+    /// Among different kinds, it's guaranteed that [`VenvId::Package`] > [`VenvId::Script`] >
+    /// [`VenvId::Global`].
+    pub fn compare_lexicographically(&self, other: &Self) -> Ordering {
         match (self, other) {
             // Order is Package > Script > Global.
 
