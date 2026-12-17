@@ -13,7 +13,7 @@ Tests:
     Description: removes only the ephemeral venvs that are too old
     Cases:
       clean:
-        test-cmd: duck -C root1 clean-storage && ls $DUCK_HOME/storage/venv
+        test-cmd: duck clean-storage && ls $DUCK_HOME/storage/venv
         Output:
           String: |+
             root1

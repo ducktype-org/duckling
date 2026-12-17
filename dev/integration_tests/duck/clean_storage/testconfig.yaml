@@ -1,6 +1,7 @@
 SubDirs:
 - concurrent
 - delete-venvs
+- deterministic-output
 - errors
 - mixed-venvs
 - storage
