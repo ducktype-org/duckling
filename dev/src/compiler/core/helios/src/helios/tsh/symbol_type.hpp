@@ -59,7 +59,12 @@ namespace compiler::tsh {
 			  value_type(value_type),
 			  place_access(place_access),
 			  leakage(leakage),
-			  uniqueness(uniqueness) {}
+			  uniqueness(uniqueness) {
+			CORE_ASSERT(
+				place_access != PlaceAccess::BehindReadOnlyView,
+				"A symbol can't be behind a read-only view"
+			);
+		}
 
 		/**
 		 * @brief The type of a symbol whose place may be written to, like one declared with `var`.

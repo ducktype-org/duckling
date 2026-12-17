@@ -15,11 +15,11 @@
  * In order to achieve that, we need three things:
  * - (1) A place reached through a read-only view (BehindReadOnlyView) may not be written to.
  * - (2) The references held by value in such a place are read-only too (since they are deep), also
- *       inside tuples, variants, optionals and static arrays (@see `withReadOnlyRefs`). Pointes do
+ *       inside tuples, variants, optionals and static arrays (@see `withReadOnlyRefs`). Pointers do
  *       not become read-only, since they are shallow.
  * - (3) One problem with the above is that we can't just change classes field types like we can
  *       with other types. Thus a copy of a class holding a `ref mut` out of an immutable place is
- *       refused (@see `copiesWriteAccess`).
+ *       refused (@see `copiesWriteAccessFromRef`).
  *
  * @example
  * ```
@@ -47,14 +47,14 @@
 
 namespace compiler::tsh {
 	/**
-	 * @brief How a value of @p type is seen when it is reacheed through a read-only view (see (2)
-	 * in the files doc comment).
+	 * @brief How a value of @p type is seen when it is reached through a read-only view (see (2)
+	 * in the file's doc comment).
 	 *
 	 * Every `ref mut` held by value becomes a `ref`, also inside tuples, variants, optionals,
 	 * static arrays and boxes. Pointers are shallow, so they keep their access.
 	 *
 	 * Classes cannot be seen as another type, so they stay as they are, because a copy of
-	 * such a class out of a read-only view is refused instead. See (3) in the files doc comment.
+	 * such a class out of a read-only view is refused instead. See (3) in the file's doc comment.
 	 *
 	 * @example
 	 * fun foo(r_t: ref (ref mut i64, ptr mut i64)) = {
@@ -75,7 +75,7 @@ namespace compiler::tsh {
 
 	/**
 	 * @brief Whether a copy of @p value would take a `ref mut` out of a read-only view (see (3) in
-	 * the files doc comment).
+	 * the file's doc comment).
 	 */
 	[[nodiscard]] bool copiesWriteAccessFromRef(query::Context& ctx, const ExpressionType<>& value);
 

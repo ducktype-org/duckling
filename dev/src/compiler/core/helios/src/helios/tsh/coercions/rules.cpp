@@ -85,7 +85,7 @@ namespace compiler::tsh::coercions {
 			// Whether the copy may take a `ref mut` out of a read-only view depends on where the
 			// value comes from, so it is decided for the `HandOver` which we have to insert.
 			// A `ref` read through a read-only view was already made read-only, so only a direct
-			// value may still carry one a read-only view.
+			// value may still carry one out of a read-only view.
 			const bool may_copy_write_access
 			    = value.getRefKind() == ReferenceKind::Direct and value.copyCarriesRefMut(ctx);
 			if (copied_by_bytes and not may_copy_write_access) return;

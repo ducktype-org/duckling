@@ -90,7 +90,7 @@ namespace compiler::tsh::coercions {
 
 		/**
 		 * @brief The coercion needed a copy of a value reached through a read-only view, whose
-		 * type holds a `ref mut` that would be copied out (see `read_only_views.hpp` for more info).
+		 * type holds a `ref mut` that would be copied out (see `read_only_view.hpp` for more info).
 		 */
 		struct CopiesWriteAccess final {
 			CopiedValue copied;

@@ -381,21 +381,21 @@ namespace compiler::helios {
 		}
 
 		/**
-		 * @brief Whether a copy of this class may carry out a `ref mut` out of it.
+		 * @brief Whether a copy of this class may carry a `ref mut` out of it.
 		 */
 		static bool copyCarriesRefMut(
 			query::Context&           ctx,
 			const tsh::TypeInterface& class_interface,
 			UserDefinedMembers        user_members
 		) {
-			// A class with a user-defined copy constructor gets the copied value as a immutable
+			// A class with a user-defined copy constructor gets the copied value as an immutable
 			// `ref`, so the references it reads out of it are read-only too and they cannot carry a
-			// `ref mut` out of the copied value, thus if a class has a copy constructor than the
+			// `ref mut` out of the copied value, thus if a class has a copy constructor then the
 			// copy will never carry a `ref mut` out of the class.
 			if (user_members.has_copy_constructor) return false;
 
 			// Otherwise the class is copied field by field, we may copy the `ref mut` out of it if
-			// a copy any of its fields does so.
+			// a copy of any of its fields does so.
 			return std::ranges::any_of(class_interface.getFieldsView(), [&](const auto& field) {
 				return field.getType(ctx).copyCarriesRefMut(ctx);
 			});
