@@ -283,9 +283,11 @@ private:
 	void testRetainedCommentKinds() {
 		using Token                    = lexer::Token;
 		const std::string_view comment = "#tag{#} #other} #tag}";
-		auto source = tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(
-			base::strConcat("#line\n", comment, "after\n#{block#}")
-		));
+		auto                   source  = tokenizer::makeTokenSource(
+			fs::FileManager::createRandomVirtualFile(
+				base::strConcat("#line\n", comment, "after\n#{block#}")
+			)
+		);
 		ASSERT_TRUE(source->tokenize({ .keep_comments = true }));
 		const auto& tokens = source->getTokenData().tokens;
 		ASSERT_EQUAL(tokens.size(), 4);

@@ -25,9 +25,9 @@ namespace compiler::repl::replxx_helpers {
 			usize       offset = 1;  // Skip '#'.
 			bool        first  = true;
 			while (offset < input.size()) {
-				if (input[offset] == '{') return offset + 1;
+				if (input.at(offset) == '{') return offset + 1;
 
-				UChar32 codepoint;
+				UChar32 codepoint{};
 				U8_NEXT(bytes, offset, input.size(), codepoint);
 				const auto& characters = first ? unicode::Classifications::name_start
 				                               : unicode::Classifications::name_continue;
@@ -77,7 +77,7 @@ namespace compiler::repl::replxx_helpers {
 		const auto  prefix = std::string_view(input).substr(0, cursor_pos);
 
 		for (usize i = 0; i < prefix.size(); ++i) {
-			const char ch = prefix[i];
+			const char ch = prefix.at(i);
 
 			if (!block_comment_closer.empty()) {
 				if (prefix.substr(i).starts_with(block_comment_closer)) {

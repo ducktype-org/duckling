@@ -123,13 +123,13 @@ class LexerErrorTests: public tester::TestSuite {
 		} };
 		for (const auto& [code, closing_delimiter]: cases) {
 			auto source
-				= tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(code));
+			    = tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(code));
 			ASSERT_TRUE(!source->tokenize());
 			std::vector<CRef<dia::dia_args::Diagnostic>> diagnostics;
 			source->getIntLogger()->collectDiagnostics(diagnostics);
 			ASSERT_EQUAL(diagnostics.size(), 1);
 			auto       diagnostic = dia::evaluateDiagnostic(*diagnostics.front());
-			const auto header     = dia::constructTextView(diagnostic.messages[0].header.ref());
+			const auto header     = dia::constructTextView(diagnostic.messages.at(0).header.ref());
 			ASSERT_EQUAL(
 				header,
 				base::strConcat(
