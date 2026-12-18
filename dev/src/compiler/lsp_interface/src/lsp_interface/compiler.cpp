@@ -26,6 +26,7 @@
 #include <lsp_interface/hover.hpp>
 #include <lsp_interface/inlay_hints.hpp>
 #include <lsp_interface/positions.hpp>
+#include <lsp_interface/semantic_tokens.hpp>
 #include <mir/mir_lowering/mir_unit.hpp>
 
 #include <diagnostic/core/common_classes.hpp>
@@ -292,6 +293,9 @@ namespace duck_ls {
 	void Compiler::openDocument(
 		const lsp::Uri& uri, std::string_view language_id, i32 version, std::string_view text
 	) {
+		// A freshly opened editor holds no tokens yet, whatever it held for this URI before.
+		analysed_tokens_sent.erase(uri);
+
 		auto cache_path = files->openDocument(uri, language_id, version, text);
 		if (cache_path.empty()) {
 			std::cerr << "duck_ls: unsupported document URI: " << uri.toString() << "\n";
@@ -353,6 +357,8 @@ namespace duck_ls {
 	}
 
 	base::OkBad Compiler::closeDocument(const lsp::Uri& uri) {
+		analysed_tokens_sent.erase(uri);
+
 		auto cache_path = files->cachePathFor(uri);
 		if (cache_path.empty() || !files->isOpened(uri)) return base::BAD;
 
@@ -446,6 +452,35 @@ namespace duck_ls {
 			session->pushDiagnostics(published_uri, diagnostics);
 
 		last_published_diagnostics = std::move(published);
+	}
+
+	SemanticTokensAnswer Compiler::semanticTokens(const lsp::Uri& uri) {
+		using Kind = SemanticTokensAnswer::Kind;
+
+		auto cache_path = files->cachePathFor(uri);
+		if (cache_path.empty()) return { .kind = Kind::NoDocument };
+
+		auto path
+		    = files->isOpened(uri) ? cache_path.value() : files->sourcePath(cache_path.value());
+
+		auto source_files = SourceFile::getSourceFilesFromPath(path);
+		if (source_files.empty()) return { .kind = Kind::NoDocument };
+
+		auto root_module = findLoadedPackageOf(path);
+		bool analyze     = root_module.has_value() && isModuleTreeParsedSuccessfully(*root_module);
+
+		// While the package does not parse, every name would lose its classification on the
+		// first keystroke that breaks the syntax and get it back on the one that fixes it.
+		// The client shifts the tokens it holds through the edits on its own, so keeping them
+		// is the better answer, once it has some.
+		if (!analyze && analysed_tokens_sent.contains(uri)) return { .kind = Kind::KeepPrevious };
+
+		SemanticTokensAnswer answer{ .kind = Kind::Tokens };
+		query::utils::withContextDo([&](query::Context& ctx) {
+			answer.tokens = collectSemanticTokens(ctx, source_files.back(), analyze);
+		});
+		if (analyze && files->isOpened(uri)) analysed_tokens_sent.insert(uri);
+		return answer;
 	}
 
 	base::Optional<base::Ref<SourceFile>> Compiler::openedSourceFile(const lsp::Uri& uri) {
