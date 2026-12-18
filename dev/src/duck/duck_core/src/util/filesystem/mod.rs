@@ -6,11 +6,11 @@
 
 //! Filesystem helpers: path operations with readable errors, file locks and directory listing.
 mod dir_iterator;
+mod directory_files_visitor;
 mod file_locks;
 mod path_ops;
-mod source_file_visitor;
 
 pub use dir_iterator::{DirContents, create_dir_iterator};
+pub use directory_files_visitor::*;
 pub use file_locks::{FileLockManager, LockedFile};
 pub use path_ops::*;
-pub use source_file_visitor::*;

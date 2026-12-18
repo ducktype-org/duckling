@@ -150,6 +150,13 @@ pub fn set_permissions(path: impl AsRef<Path>, permissions: Permissions) -> Quac
         .with_context(|| format!("failed to set permissions on `{}`", path.display()))
 }
 
+/// A wrapper around [`std::fs::symlink_metadata`].
+pub fn symlink_metadata(path: impl AsRef<Path>) -> QuackResult<fs::Metadata> {
+    let path = path.as_ref();
+    fs::symlink_metadata(path)
+        .with_context(|| format!("failed to get symlink metadata of `{}`", path.display()))
+}
+
 /// A wrapper around [`std::fs::write`].
 pub fn write_file(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> QuackResult<()> {
     let path = path.as_ref();
