@@ -6,7 +6,6 @@
 
 #include "serializer.hpp"
 
-#include <base/misc/int_conv.hpp>
 #include <base/preproc/for_each.hpp>
 
 #include <lang_definitions/key_spec_op.hpp>
@@ -18,10 +17,14 @@
 #include <vm/bytecode/opcode_args.hpp>
 #include <vm/bytecode/type_of_data.hpp>
 
+#include <algorithm>
 #include <bit>
-#include <iomanip>
+#include <format>
+#include <functional>
 #include <ranges>
 #include <sstream>
+#include <string>
+#include <vector>
 
 namespace vm::code {
 	namespace {
@@ -61,23 +64,62 @@ namespace vm::code {
 	}
 
 	namespace {
+		/**
+		 * @brief Writes `{ a, b, c }`, or `{}` for an empty range. `write_element` prints one
+		 * element.
+		 */
+		template<typename Range, typename WriteElement>
+		void writeBracedList(const Range& range, std::ostream& out, WriteElement write_element) {
+			if (std::ranges::empty(range)) {
+				out << "{}";
+				return;
+			}
+			out << "{ ";
+			bool first = true;
+			for (const auto& element: range) {
+				if (!first) out << ", ";
+				write_element(element);
+				first = false;
+			}
+			out << " }";
+		}
+
+		void writeIdentifierList(const std::vector<base::StrID>& identifiers, std::ostream& out) {
+			writeBracedList(identifiers, out, [&out](base::StrID id) { out << id.strView(); });
+		}
+
+		void writeKeyword(lang_def::Keyword keyword, std::ostream& out) {
+			out << lang_def::keywordToStr(keyword).strView();
+		}
+
 		void displayComment(const std::string_view comment_content, std::ostream& out) {
 			out << '#' << ' ' << comment_content;
 		}
 
-		void displayInstruction(Instruction instruction, std::ostream& out) {
+		/**
+		 * @brief Writes one instruction as `name arg0, arg1;` (or `name;` without arguments).
+		 * When the instruction has arguments, the name is left-padded to `name_width` so the
+		 * arguments of consecutive instructions start in the same column.
+		 */
+		void displayInstruction(Instruction instruction, std::ostream& out, usize name_width = 0) {
 			instr_match(instruction) {
 				instr_case(instructions::Comment, comment) {
 					displayComment(comment.comment.strView(), out);
 				}
 				instr_default {
-					out << std::setw(22) << std::left << instruction.name().strView();
 					auto args = instruction.args();
-					if (args.size() > 0) {
-						out << " ";
-						out << std::setw(8) << std::right << argumentToString(args[0]);
-						for (auto arg: args | std::views::drop(1))
-							out << ", " << std::setw(8) << std::right << argumentToString(arg);
+					if (args.empty()) {
+						out << instruction.name().strView() << ';';
+						return;
+					}
+					const std::string_view name = instruction.name().strView();
+					out << name << std::string(name_width - std::min(name_width, name.size()), ' ')
+					    << ' ';
+					bool first = true;
+					for (auto arg: args) {
+						if (!first) out << ", ";
+						out << argumentToString(arg);
+						first = false;
 					}
 					out << ';';
 				}
@@ -89,47 +131,30 @@ namespace vm::code {
 		 * `function` and `ffi function` declarations.
 		 */
 		void serializeSignature(const FuncSignature& signature, std::ostream& out) {
-			auto identifier_list = [&out](const std::vector<Identifier>& identifiers) {
-				out << "{ ";
-				bool first = true;
-				for (const auto& identifier: identifiers) {
-					if (!first) out << ", ";
-					out << identifier.str.strView();
-					first = false;
-				}
-				out << " }";
-			};
-
-			identifier_list(signature.parameters);
+			auto write_identifier
+			    = [&out](const Identifier& identifier) { out << identifier.str.strView(); };
+			writeBracedList(signature.parameters, out, write_identifier);
 			out << " -> ";
-			identifier_list(signature.result_types);
+			writeBracedList(signature.result_types, out, write_identifier);
 		}
 	}
 
 	class FunctionSerializer final {
+		static constexpr std::string_view INDENT = "    ";
+
 		std::ostream&   out;
 		const Function& function;
-		i64             current_indentation = 0;
 
-		void withIdentDisplayLine(const std::function<void(std::ostream&)>& display) const {
-			out << std::string(base::safeIntConv<size_t>(current_indentation), ' ');
-			display(out);
-			out << "\n";
-		}
-
-		void withIdentDisplayLine(std::string_view str) {
-			withIdentDisplayLine([&](std::ostream& out) { out << str; });
-		}
-
-		void indentUp() { current_indentation += 4; }
-
-		void indentDown() { current_indentation -= 4; }
-
-		void displayCode() {
+		/**
+		 * @brief Width of the longest name among the instructions that take arguments, so their
+		 * arguments line up in one column.
+		 */
+		[[nodiscard]] usize instructionNameWidth() const {
+			usize width = 0;
 			for (const auto& instruction: function.body)
-				withIdentDisplayLine([&](std::ostream& out) {
-					displayInstruction(instruction, out);
-				});
+				if (!instruction.args().empty())
+					width = std::max(width, instruction.name().strView().size());
+			return width;
 		}
 
 	public:
@@ -137,142 +162,254 @@ namespace vm::code {
 			  out(out),
 			  function(function) {}
 
-		void display() {
-			out << lang_def::keywordToStr(lang_def::Keyword::BCFunction).strView() << ' ';
-			out << function.name.str.strView() << ' ';
+		void display() const {
+			writeKeyword(lang_def::Keyword::BCFunction, out);
+			out << ' ' << function.name.str.strView() << ' ';
 			serializeSignature(function.signature, out);
 			out << " {\n";
 
-			indentUp();
-			displayCode();
-			indentDown();
-			out << "}\n";
+			const usize name_width = instructionNameWidth();
+			for (const auto& instruction: function.body) {
+				out << INDENT;
+				displayInstruction(instruction, out, name_width);
+				out << '\n';
+			}
+			out << '}';
 		}
 	};
+
+	namespace {
+		struct TypeKindVisitor final {
+			lang_def::Keyword operator()(const PrimitiveType&) const {
+				return lang_def::Keyword::BCPrimitive;
+			}
+
+			lang_def::Keyword operator()(const PointerType&) const {
+				return lang_def::Keyword::BCPointer;
+			}
+
+			lang_def::Keyword operator()(const CPointerType&) const {
+				return lang_def::Keyword::BCCPointer;
+			}
+
+			lang_def::Keyword operator()(const FixedSizeTableType&) const {
+				return lang_def::Keyword::BCFixedSizeTable;
+			}
+
+			lang_def::Keyword operator()(const DynamicTableType&) const {
+				return lang_def::Keyword::BCDynamicTable;
+			}
+
+			lang_def::Keyword operator()(const DataType&) const {
+				return lang_def::Keyword::BCData;
+			}
+
+			lang_def::Keyword operator()(const VariantType&) const {
+				return lang_def::Keyword::BCVariant;
+			}
+
+			lang_def::Keyword operator()(const FunctionType&) const {
+				return lang_def::Keyword::BCFunType;
+			}
+
+			lang_def::Keyword operator()(const OpaqueType&) const {
+				return lang_def::Keyword::BCOpaque;
+			}
+
+			lang_def::Keyword operator()(const ClassType&) const {
+				return lang_def::Keyword::BCClass;
+			}
+
+			lang_def::Keyword operator()(const InterfaceType&) const {
+				return lang_def::Keyword::BCInterface;
+			}
+		};
+
+		/**
+		 * @brief The `type <kind>:` header of a type declaration, e.g. `type primitive:`.
+		 */
+		std::string typeHeader(const TypeOfData& type) {
+			const lang_def::Keyword kind = std::visit(TypeKindVisitor{}, type);
+			return base::strConcat(
+				lang_def::keywordToStr(lang_def::Keyword::BCType),
+				" ",
+				lang_def::keywordToStr(kind),
+				":"
+			);
+		}
+
+		/**
+		 * @brief Whether the type is written as a multi-line `{ ... }` block.
+		 */
+		bool isBlockType(const TypeOfData& type) {
+			return std::holds_alternative<DataType>(type) || std::holds_alternative<ClassType>(type)
+			    || std::holds_alternative<InterfaceType>(type);
+		}
+	}
 
 	class TypeSerializer final {
 		std::ostream&     out;
 		const TypeOfData& type;
+		usize             header_width;
 
 		struct TypeSerializerVisitor final {
+			static constexpr std::string_view INDENT = "    ";
+
 			std::ostream& out;
 
+			/**
+			 * @brief Writes a `{ name: type, ... }` block, one field per line, each indented by
+			 * `indent`, the closing brace by one level less.
+			 */
+			void writeFieldBlock(const std::vector<Field>& fields, std::string_view indent) const {
+				out << "{\n";
+				for (const auto& field: fields)
+					out << indent << INDENT << field.name.strView() << ": " << field.type.strView()
+					    << ",\n";
+				out << indent << '}';
+			}
+
+			/**
+			 * @brief Writes the `key: value;` members of a class or interface body. Empty
+			 * members are omitted.
+			 */
+			void writeClassMembers(
+				const std::vector<base::StrID>& implements,
+				const std::vector<Field>&       fields,
+				const std::vector<Field>&       virtual_methods,
+				const std::vector<Field>&       implementations
+			) const {
+				if (!implements.empty()) {
+					out << INDENT;
+					writeKeyword(lang_def::Keyword::BCImplements, out);
+					out << ": ";
+					writeIdentifierList(implements, out);
+					out << ";\n";
+				}
+				auto field_member = [&](lang_def::Keyword keyword, const std::vector<Field>& list) {
+					if (list.empty()) return;
+					out << INDENT;
+					writeKeyword(keyword, out);
+					out << ": ";
+					writeFieldBlock(list, INDENT);
+					out << ";\n";
+				};
+				field_member(lang_def::Keyword::BCFields, fields);
+				field_member(lang_def::Keyword::BCVirtualMethods, virtual_methods);
+				field_member(lang_def::Keyword::BCMethodImplementations, implementations);
+			}
+
 			void operator()(const PrimitiveType& type) const {
-				out << "type primitive: ";
-				out << type.name.strView() << " ";
-				out << type.size.asInt();
+				out << type.name.strView() << ' ' << type.size.asInt();
 			}
 
 			void operator()(const PointerType& type) const {
-				out << "type pointer: ";
-				out << type.name.strView() << " ";
-				out << type.inner.strView();
+				out << type.name.strView() << ' ' << type.inner.strView();
 			}
 
 			void operator()(const CPointerType& type) const {
-				out << "type cpointer: ";
 				out << type.name.strView();
-				if (type.inner.has_value()) out << " " << type.inner->strView();
+				if (type.inner.has_value()) out << ' ' << type.inner->strView();
 			}
 
 			void operator()(const FixedSizeTableType& type) const {
-				out << "type fixed_size_table: ";
-				out << type.name.strView() << " ";
-				out << type.inner.strView() << " ";
-				out << type.table_size;
+				out << type.name.strView() << ' ' << type.inner.strView() << ' ' << type.table_size;
 			}
 
 			void operator()(const DynamicTableType& type) const {
-				out << "type dynamic_table: ";
-				out << type.name.strView() << " ";
-				out << type.inner.strView();
+				out << type.name.strView() << ' ' << type.inner.strView();
 			}
 
 			void operator()(const DataType& type) const {
-				out << "type data: ";
-				out << type.name.strView() << " {\n";
-				for (auto field: type.fields)
-					out << "    " << field.name.strView() << ": " << field.type.strView() << ",\n";
-				out << "}";
-				if (type.packed) out << " packed";
-				if (type.assert_size.has_value()) out << " assert_size " << *type.assert_size;
-				out << "\n";
+				out << type.name.strView() << ' ';
+				writeFieldBlock(type.fields, "");
+				if (type.packed) {
+					out << ' ';
+					writeKeyword(lang_def::Keyword::BCPacked, out);
+				}
+				if (type.assert_size.has_value()) {
+					out << ' ';
+					writeKeyword(lang_def::Keyword::BCAssertSize, out);
+					out << ' ' << *type.assert_size;
+				}
 			}
 
 			void operator()(const VariantType& type) const {
-				out << "type variant: ";
-				out << type.name.strView() << " { ";
-				bool first = true;
-				for (const auto& alternative: type.variant_alternatives) {
-					if (!first) out << ", ";
-					out << alternative.strView();
-					first = false;
-				}
-				out << " }";
+				out << type.name.strView() << ' ';
+				writeIdentifierList(type.variant_alternatives, out);
 			}
 
 			void operator()(const FunctionType& fun) const {
 				// type fun: binop { i64, i64 } { i64 }
-				out << "type fun: ";
-				out << fun.name.strView() << " { ";
-				bool first = true;
-				for (const auto& param: fun.parameters) {
-					if (!first) out << ", ";
-					out << param.strView();
-					first = false;
-				}
-				out << " } { ";
-				first = true;
-				for (const auto& reslts: fun.result) {
-					if (!first) out << ", ";
-					out << reslts.strView();
-					first = false;
-				}
-				out << " }";
+				out << fun.name.strView() << ' ';
+				writeIdentifierList(fun.parameters, out);
+				out << ' ';
+				writeIdentifierList(fun.result, out);
 			}
 
 			void operator()(const OpaqueType& type) const {
-				out << "type opaque: ";
-				out << type.name.strView() << " ";
-				out << type.size.asInt();
+				out << type.name.strView() << ' ' << type.size.asInt();
 			}
 
 			void operator()(const ClassType& clazz) const {
-				out << "type class:  " << clazz.name.strView() << "{\n";
-				out << "    fields: [";
-				for (auto field: clazz.fields)
-					out << field.name.strView() << ": " << field.type.strView() << ", ";
-				out << "]\n";
-				out << "    abstract: " << clazz.is_abstract << ";\n";
-				if (clazz.extends.has_value())
-					out << "    extends: " << clazz.extends.value().strView() << ";\n";
-				out << "    implements: [";
-				for (auto& iface: clazz.implements) out << iface.strView() << ", ";
-				out << "]\n";
-				out << "    virtual_methods: [";
-				for (auto method: clazz.virtual_methods)
-					out << method.name.strView() << ": " << method.name.strView() << ", ";
-				out << "]\n";
-				out << "}";
+				std::ostringstream    body;
+				TypeSerializerVisitor body_visitor{ body };
+				if (clazz.extends.has_value()) {
+					body << INDENT;
+					writeKeyword(lang_def::Keyword::BCExtends, body);
+					body << ": " << clazz.extends->strView() << ";\n";
+				}
+				if (clazz.is_abstract) {
+					body << INDENT;
+					writeKeyword(lang_def::Keyword::BCAbstract, body);
+					body << ": ";
+					writeKeyword(lang_def::Keyword::BCTrue, body);
+					body << ";\n";
+				}
+				body_visitor.writeClassMembers(
+					clazz.implements, clazz.fields, clazz.virtual_methods, clazz.implementations
+				);
+				writeBody(clazz.name, body.str());
 			}
 
 			void operator()(const InterfaceType& interface) const {
-				out << "type interface:  " << interface.name.strView() << "{\n";
-				out << "    implements: [";
-				for (auto& iface: interface.implements) out << iface.strView() << ", ";
-				out << "]\n";
-				out << "    virtual_methods: [";
-				for (auto method: interface.virtual_methods)
-					out << method.name.strView() << ": " << method.name.strView() << ", ";
-				out << "]\n";
-				out << "}";
+				std::ostringstream body;
+				TypeSerializerVisitor{ body }.writeClassMembers(
+					interface.implements, {}, interface.virtual_methods, interface.implementations
+				);
+				writeBody(interface.name, body.str());
+			}
+
+			/**
+			 * @brief Writes `name { <body> }` for a class or interface, or `name {}` when the
+			 * body is empty.
+			 */
+			void writeBody(base::StrID name, const std::string& body) const {
+				out << name.strView() << ' ';
+				if (body.empty())
+					out << "{}";
+				else
+					out << "{\n" << body << '}';
 			}
 		};
 
 	public:
-		TypeSerializer(std::ostream& out, const TypeOfData& type): out(out), type(type) {}
+		/**
+		 * @param header_width The `type <kind>:` header is padded to this width, so the names
+		 * of consecutive one-line declarations line up.
+		 */
+		TypeSerializer(std::ostream& out, const TypeOfData& type, usize header_width = 0):
+			  out(out),
+			  type(type),
+			  header_width(header_width) {}
 
-		void display() const { std::visit(TypeSerializerVisitor{ out }, type); }
+		void display() const {
+			const std::string header = typeHeader(type);
+			out << header << ' ';
+			if (!isBlockType(type) && header.size() < header_width)
+				out << std::string(header_width - header.size(), ' ');
+			std::visit(TypeSerializerVisitor{ out }, type);
+		}
 	};
 
 	class ConstValueSerializer final: public code::ConstVisitor {
@@ -292,19 +429,21 @@ namespace vm::code {
 		}
 
 		void visitConstantClass(const code::ConstantClass& val) final {
-			out << lang_def::keywordToStr(lang_def::Keyword::BCClass).strView() << " { ";
-			bool first = true;
-			for (const auto& [name, field_val]: val.fields) {
-				if (!first) out << ", ";
-				out << name.strView() << ": ";
-				field_val->acceptVisitor(*this);
-				first = false;
-			}
-			out << " }";
+			writeKeyword(lang_def::Keyword::BCClass, out);
+			out << ' ';
+			writeBracedList(val.fields, out, [&](const auto& field) {
+				out << field.first.strView() << ": ";
+				field.second->acceptVisitor(*this);
+			});
 		}
 
 		void visitConstantFixedSizeTable(const code::ConstantFixedSizeTable& val) final {
-			out << lang_def::keywordToStr(lang_def::Keyword::BCFixedSizeTable).strView() << " [ ";
+			writeKeyword(lang_def::Keyword::BCFixedSizeTable, out);
+			if (val.elements.empty()) {
+				out << " []";
+				return;
+			}
+			out << " [ ";
 			bool first = true;
 			for (const auto& elem: val.elements) {
 				if (!first) out << ", ";
@@ -319,7 +458,8 @@ namespace vm::code {
 	};
 
 	void serializeConstValue(const ConstantValue& const_value, std::ostream& out) {
-		out << lang_def::keywordToStr(lang_def::Keyword::BCInitialValue).strView() << ": ";
+		writeKeyword(lang_def::Keyword::BCInitialValue, out);
+		out << ": ";
 		ConstValueSerializer serializer(out);
 		const_value.data->acceptVisitor(serializer);
 	}
@@ -333,86 +473,130 @@ namespace vm::code {
 			  out(out),
 			  global_data(global_data) {}
 
-		void display() {
-			out << lang_def::keywordToStr(lang_def::Keyword::BCGlobalData).strView() << ' ';
-			out << global_data.name.str.strView() << " " << global_data.type.str.strView() << " {";
-			bool has_content   = false;
-			auto maybe_newline = [&] {
-				if (has_content) out << ",";
-				out << "\n    ";
-				has_content = true;
+		void display() const {
+			writeKeyword(lang_def::Keyword::BCGlobalData, out);
+			out << ' ' << global_data.name.str.strView() << ' ' << global_data.type.str.strView()
+			    << ' ';
+
+			std::vector<std::string> members;
+			auto add_member = [&members](lang_def::Keyword key, std::string_view value) {
+				members.push_back(base::strConcat(lang_def::keywordToStr(key), ": ", value));
 			};
-
 			if (global_data.is_constant) {
-				maybe_newline();
-				out << lang_def::keywordToStr(lang_def::Keyword::BCIsConstant).strView() << ": ";
-				out << lang_def::keywordToStr(lang_def::Keyword::BCTrue).strView();
+				add_member(
+					lang_def::Keyword::BCIsConstant,
+					lang_def::keywordToStr(lang_def::Keyword::BCTrue).strView()
+				);
 			}
-
 			if (global_data.initial_value.has_value()) {
-				maybe_newline();
-				serializeConstValue(global_data.initial_value.value(), out);
+				std::ostringstream initial_value;
+				serializeConstValue(global_data.initial_value.value(), initial_value);
+				members.push_back(initial_value.str());
 			}
-
 			if (global_data.ctor_name.has_value()) {
-				maybe_newline();
-				out << lang_def::keywordToStr(lang_def::Keyword::BCGlobalConstructor).strView()
-				    << ": " << global_data.ctor_name.value().str.strView();
+				const base::StrID ctor = global_data.ctor_name->str;
+				add_member(lang_def::Keyword::BCGlobalConstructor, ctor.strView());
 			}
 			if (global_data.dtor_name.has_value()) {
-				maybe_newline();
-				out << lang_def::keywordToStr(lang_def::Keyword::BCGlobalDestructor).strView()
-				    << ": " << global_data.dtor_name.value().str.strView();
+				const base::StrID dtor = global_data.dtor_name->str;
+				add_member(lang_def::Keyword::BCGlobalDestructor, dtor.strView());
 			}
-			out << "\n}";
+
+			if (members.empty()) {
+				out << "{}";
+				return;
+			}
+			out << "{\n";
+			bool first = true;
+			for (const auto& member: members) {
+				if (!first) out << ",\n";
+				out << "    " << member;
+				first = false;
+			}
+			out << "\n";
+			out << '}';
 		}
 	};
 
 	void serializeFunction(const Function& function, std::ostream& out) {
-		FunctionSerializer serializer(out, function);
-		serializer.display();
+		FunctionSerializer(out, function).display();
 		out << '\n';
 	}
 
 	void serializeType(const TypeOfData& type, std::ostream& out) {
-		TypeSerializer serializer(out, type);
-		serializer.display();
+		TypeSerializer(out, type).display();
 		out << '\n';
 	}
 
 	void serializeGlobal(const GlobalData& global_data, std::ostream& out) {
-		GlobalDataSerializer serializer(out, global_data);
-		serializer.display();
+		GlobalDataSerializer(out, global_data).display();
 		out << '\n';
 	}
 
 	void serializeFFIFunction(const FFIFunction& function, std::ostream& out) {
-		out << lang_def::keywordToStr(lang_def::Keyword::BCFfi).strView() << ' ';
-		out << lang_def::keywordToStr(lang_def::Keyword::BCFunction).strView() << ' ';
-		out << function.name.str.strView() << ' ';
+		writeKeyword(lang_def::Keyword::BCFfi, out);
+		out << ' ';
+		writeKeyword(lang_def::Keyword::BCFunction, out);
+		out << ' ' << function.name.str.strView() << ' ';
 		serializeSignature(function.signature, out);
 		out << ";\n";
 	}
 
 	void serializeObjectFile(const std::string& object_file, std::ostream& out) {
-		out << lang_def::keywordToStr(lang_def::Keyword::BCFfi).strView() << ' ';
-		out << lang_def::keywordToStr(lang_def::Keyword::BCObject).strView() << ' ';
+		writeKeyword(lang_def::Keyword::BCFfi, out);
+		out << ' ';
+		writeKeyword(lang_def::Keyword::BCObject, out);
 		// The path is emitted verbatim: the lexer does not unescape string literals, so escaping
 		// here would change the path the loader hands to `dlopen`.
-		out << '"' << object_file << "\";\n";
+		out << " \"" << object_file << "\";\n";
+	}
+
+	namespace {
+		/**
+		 * @brief Writes the type declarations. The names of one-line declarations line up in one
+		 * column, and every multi-line block is set apart by blank lines.
+		 */
+		void serializeTypes(const std::vector<TypeOfData>& types, std::ostream& out) {
+			usize header_width = 0;
+			for (const auto& type: types)
+				if (!isBlockType(type))
+					header_width = std::max(header_width, typeHeader(type).size());
+
+			bool previous_was_block = false;
+			bool first              = true;
+			for (const auto& type: types) {
+				const bool is_block = isBlockType(type);
+				if (!first && (is_block || previous_was_block)) out << '\n';
+				TypeSerializer(out, type, header_width).display();
+				out << '\n';
+				previous_was_block = is_block;
+				first              = false;
+			}
+		}
 	}
 
 	void serializeCode(const CodeCollection& code, std::ostream& out) {
-		for (const auto& type: code.types) serializeType(type, out);
-		out << '\n';
-		for (const auto& global_data: code.global_data) serializeGlobal(global_data, out);
-		out << '\n';
-		// Objects first: an `ffi function` is only resolvable through a declared shared object.
-		for (const auto& object_file: code.object_files) serializeObjectFile(object_file, out);
-		for (const auto& ffi_function: code.ffi_functions) serializeFFIFunction(ffi_function, out);
-		out << '\n';
-		for (const auto& func: code.functions) serializeFunction(func, out);
-		out << '\n';
+		// Sections are separated by one blank line; empty sections are skipped entirely.
+		bool any_section = false;
+		auto section     = [&](bool is_empty, const std::function<void()>& write) {
+			if (is_empty) return;
+			if (any_section) out << '\n';
+			write();
+			any_section = true;
+		};
+
+		section(code.types.empty(), [&] { serializeTypes(code.types, out); });
+		section(code.global_data.empty(), [&] {
+			for (const auto& global_data: code.global_data) serializeGlobal(global_data, out);
+		});
+		section(code.object_files.empty() && code.ffi_functions.empty(), [&] {
+			// Objects first: an `ffi function` is only resolvable through a declared shared object.
+			for (const auto& object_file: code.object_files) serializeObjectFile(object_file, out);
+			for (const auto& ffi_function: code.ffi_functions)
+				serializeFFIFunction(ffi_function, out);
+		});
+		for (const auto& func: code.functions)
+			section(false, [&] { serializeFunction(func, out); });
 	}
 
 	std::string instructionToString(const Instruction& instruction) {
@@ -423,8 +607,7 @@ namespace vm::code {
 
 	std::string typeToString(const TypeOfData& type) {
 		std::stringstream ss;
-		TypeSerializer    serializer(ss, type);
-		serializer.display();
+		TypeSerializer(ss, type).display();
 		return ss.str();
 	}
 }
