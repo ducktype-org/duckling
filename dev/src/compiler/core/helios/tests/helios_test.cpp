@@ -128,6 +128,7 @@ public:
 		TESTER_ADD_TEST(testAliases);
 		TESTER_ADD_TEST(testBackendDependentCompTime);
 		TESTER_ADD_TEST(testTemplates);
+		TESTER_ADD_TEST(testRecursiveTemplates);
 		TESTER_ADD_TEST(testOperatoriness);
 		TESTER_ADD_TEST(testMethodOperatorResolution);
 		TESTER_ADD_TEST(testBitwiseOperators);
@@ -3769,6 +3770,18 @@ private:
 		// 4 constants + 1 weak const (Number[1].inner) added to the module, because it is used by
 		// `foo`.
 		ASSERT_EQUAL_PRINT(hout_module.glob_data.size(), 4 + 1);
+	}
+
+	/**
+	 * @brief A template function calls itself and another template by their bare names, and a
+	 * template class names its own instance by its bare name inside its body.
+	 */
+	void testRecursiveTemplates() {
+		auto [_, root_scope] = getModule(fs::File(path("test_modules/recursive_templates")));
+		ASSERT_EQUAL(3, getConstValueAs<i64>("COUNT", root_scope));
+		ASSERT_EQUAL(true, getConstValueAs<bool>("EVEN", root_scope));
+		ASSERT_EQUAL(false, getConstValueAs<bool>("ODD", root_scope));
+		ASSERT_EQUAL(5, getConstValueAs<i64>("NEXT", root_scope));
 	}
 
 	void testOperatoriness() {
