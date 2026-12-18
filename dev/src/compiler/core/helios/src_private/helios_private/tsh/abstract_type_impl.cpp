@@ -140,6 +140,12 @@ namespace compiler::tsh {
 			using helios::defgen::generatedToStringSymForType;
 			using helios::defgen::isHashingPresent;
 
+			// A function has no members yet, not even the generated ones: generating them for
+			// a function type is not supported.
+			if (type.getKind() == Kind::Namespace or type.getKind() == Kind::Module
+			    or type.getKind() == Kind::Function)
+				return {};
+
 			// The generated `toString` returns a `String`, which lives in `core.containers`. It
 			// only exists when a standard library is available, so skip it otherwise (e.g. no-std
 			// builds) — resolving its type would fail to find the `String` language primitive.
@@ -506,7 +512,9 @@ namespace compiler::tsh {
 	}
 
 	CRef<TypeInterface> FunctionAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		throw base::NotYetImplemented("Function type interface not yet implemented");
+		// A function declares no members, so e.g. `f.x` is an ordinary missing member.
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	CRef<TypeInterface> VariantAbstractTypeImpl::getDeclaredInterface(query::Context& ctx) const {
@@ -521,11 +529,13 @@ namespace compiler::tsh {
 	}
 
 	CRef<TypeInterface> NamespaceAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		CORE_PANIC("Namespace type interface does not exist (we can add it if we find a use case).");
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	CRef<TypeInterface> ModuleAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		CORE_PANIC("Module type interface does not exist (we can add it if we find a use case).");
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	bool ModuleAbstractTypeImpl::isTriviallyDestructible(query::Context&) const {
