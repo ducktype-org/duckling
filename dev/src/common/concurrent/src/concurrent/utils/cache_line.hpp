@@ -27,7 +27,7 @@ namespace concurrent {
 	 * Wrapper that gives a value its own cache line.
 	 */
 	template<typename T>
-	struct alignas(CACHE_LINE_SIZE)  alignas(T) CacheLinePadded final {
+	struct alignas(CACHE_LINE_SIZE) alignas(T) CacheLinePadded final {
 		T value;
 	};
 }
