@@ -11,6 +11,7 @@
 
 #include "generic_operations.hpp"
 
+#include <concurrent/base/collections/hash_map.hpp>
 #include <debug_info/debug_info_io.hpp>
 #include <driver/debug_info/debug_info.hpp>
 #include <driver/module_flags/module_flags.hpp>
@@ -67,9 +68,9 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <fstream>
 #include <iostream>
-#include <mutex>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -133,22 +134,28 @@ namespace compiler::driver {
 		 * @brief Progress counter for the `[current/total]` prefix of the compilation user logs.
 		 *
 		 * One counter covers exactly the jobs of one compilePackages() call: reset() sets the total
-		 * to the number of (module, backend) jobs about to be compiled and restarts the numbering,
-		 * so the current number of a job stays within the total.
+		 * to the number of (module, backend) jobs about to be compiled and starts a new batch, so
+		 * the current number of a job stays within the total. Lock-free apart from the per-shard
+		 * locks of the ConHashMap; reset() must not run while a batch is still logging.
 		 */
 		struct ModuleProgress final {
-			std::mutex mutex;
-			// A module compiled by both backends is two jobs, so it gets one number per backend.
-			base::HashMap<frontend::ModuleID, std::array<u64, ALL_BACKEND_TYPES.size()>> numbers;
-			u64 next_number = 1;
-			u64 total       = 0;
+			/** @brief The numbers of one module, valid only for the batch they were given in. */
+			struct Slot final {
+				u64 batch = 0;
+				// A module built by both backends is two jobs, so it gets one number per backend.
+				std::array<u64, ALL_BACKEND_TYPES.size()> numbers{};
+			};
+
+			concurrent::ConHashMap<frontend::ModuleID, Slot> slots;
+			std::atomic<u64>                                 batch       = 0;
+			std::atomic<u64>                                 next_number = 1;
+			std::atomic<u64>                                 total       = 0;
 
 			/** @brief Restarts the numbering for a new batch of `job_count` jobs. */
 			void reset(u64 job_count) {
-				std::scoped_lock lock(mutex);
-				numbers.clear();
-				next_number = 1;
-				total       = job_count;
+				total.store(job_count, std::memory_order_relaxed);
+				next_number.store(1, std::memory_order_relaxed);
+				batch.fetch_add(1, std::memory_order_relaxed);
 			}
 
 			/**
@@ -156,13 +163,20 @@ namespace compiler::driver {
 			 * several log lines. The total is `?` when the job is not part of the counted batch.
 			 */
 			std::string prefixFor(frontend::ModuleID module_id, BackendType backend) {
-				std::scoped_lock lock(mutex);
-				numbers.maybePut(module_id, std::array<u64, ALL_BACKEND_TYPES.size()>{});
-				auto& number = numbers.at(module_id).at(static_cast<usize>(backend));
-				if (number == 0) number = next_number++;
-				const bool known_total = total != 0 && number <= total;
+				const u64 current_batch = batch.load(std::memory_order_relaxed);
+				u64       number        = 0;
+				slots.maybePutAndUpdate(module_id, Slot{}, [&](Ref<Slot> slot) {
+					// Numbers from an earlier batch are stale: the numbering restarted since.
+					if (slot->batch != current_batch) *slot = Slot{ .batch = current_batch };
+					auto& job_number = slot->numbers.at(static_cast<usize>(backend));
+					if (job_number == 0)
+						job_number = next_number.fetch_add(1, std::memory_order_relaxed);
+					number = job_number;
+				});
+				const u64  batch_total = total.load(std::memory_order_relaxed);
+				const bool known_total = batch_total != 0 && number <= batch_total;
 				return "[" + std::to_string(number) + "/"
-				     + (known_total ? std::to_string(total) : std::string("?")) + "]";
+				     + (known_total ? std::to_string(batch_total) : std::string("?")) + "]";
 			}
 		};
 
