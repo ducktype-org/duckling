@@ -491,14 +491,6 @@ namespace pst {
 			base::Optional<UnlockGrouping> parent_grouping
 		);
 
-		/**
-		 * @brief Whether elements of this type start a new unlock group when grouping by element
-		 * type (see UnlockGrouping).
-		 */
-		[[nodiscard]]
-		virtual bool startsUnlockGroupByType() const {
-			return false;
-		}
 
 		/**
 		 * @brief Used to add additional data that is generic to multiple elements for example in

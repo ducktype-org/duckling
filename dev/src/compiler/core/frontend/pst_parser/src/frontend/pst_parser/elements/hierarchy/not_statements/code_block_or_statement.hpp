@@ -37,11 +37,6 @@ namespace pst {
 			this->element_kind = ElementKind::CodeBlockOrStmt;
 		}
 
-		[[nodiscard]]
-		bool startsUnlockGroupByType() const final {
-			return true;
-		}
-
 		void     dprint(std::ostream& out) const final;
 		HashAlg& addElementDataToStableHash(HashAlg&) const override;
 

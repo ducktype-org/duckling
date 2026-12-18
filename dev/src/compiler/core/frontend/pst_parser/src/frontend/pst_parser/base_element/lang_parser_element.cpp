@@ -168,7 +168,16 @@ namespace pst {
 		if (unlock_grouping.isSingleGroup())
 			return unlock_grouping == parent_grouping.value() ? UnlockMode::Transparent
 			                                                  : UnlockMode::Full;
-		return startsUnlockGroupByType() ? UnlockMode::Full : UnlockMode::Transparent;
+		// Grouping by element type: statements, code blocks and expression holders start groups.
+		if (isStatement()) return UnlockMode::Full;
+		switch (element_kind) {
+		case ElementKind::CodeBlock:
+		case ElementKind::CodeBlockOrStmt:
+		case ElementKind::ExprHolder:
+			return UnlockMode::Full;
+		default:
+			return UnlockMode::Transparent;
+		}
 	}
 
 	void LangElement::calcUnlockGroups() {

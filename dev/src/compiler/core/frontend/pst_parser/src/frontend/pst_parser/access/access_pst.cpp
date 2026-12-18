@@ -17,17 +17,9 @@ namespace pst::internal {
 
 	IMPLEMENT_QUERY_SIDE_INPUT(PSTAccessSideInput);
 
-	void notifyContext(query::Context& ctx, query::QueryStableHash stable_hash) {
-		ctx.query<PSTAccessSideInput>({ stable_hash });
-	}
-
-	bool isCoveredByParentUnlock(const LangElement& element) {
-		return pst::isCoveredByParentUnlock(element.getUnlockMode());
-	}
-
 	void notifyUnlock(query::Context& ctx, const LangElement& element) {
 		if (registersUnlockGroup(element.getUnlockMode()))
-			notifyContext(ctx, element.getUnlockGroupHash());
+			ctx.query<PSTAccessSideInput>({ element.getUnlockGroupHash() });
 	}
 
 	void notifyBadAccess(query::Context& ctx) {

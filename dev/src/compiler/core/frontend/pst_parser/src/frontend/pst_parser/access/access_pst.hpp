@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "../base_element/unlock_mode.hpp"
+
 #include <base/collections/optional.hpp>
 #include <base/comptime/template_string.hpp>
 #include <base/pointers/box.hpp>
@@ -78,12 +80,6 @@ namespace pst {
 
 	namespace internal {
 		/**
-		 * @brief Notification to context About the access to an element.
-		 * @note It relies on the element's stable hash, which is essential for incremental
-		 * compilation.
-		 */
-		void notifyContext(query::Context& ctx, query::QueryStableHash stable_hash);
-		/**
 		 * @brief Notification to context about unlocking the element. Depending on the element's
 		 * UnlockMode it registers a PST access side input or does nothing.
 		 */
@@ -92,11 +88,6 @@ namespace pst {
 		 * @brief Some smart throw about bad access(unsafe access of non-null) based on context.
 		 */
 		void notifyBadAccess(query::Context&);
-		/**
-		 * @brief Whether unlocking the element is covered by unlocking its parent, see
-		 * pst::isCoveredByParentUnlock(UnlockMode).
-		 */
-		bool isCoveredByParentUnlock(const LangElement& element);
 	}
 
 	/**
@@ -357,7 +348,7 @@ namespace pst {
 		 */
 		AccessMaybeLocked<Element> giveMaybeLocked() const {
 			auto child = box.ref().toOpt();
-			if (child && internal::isCoveredByParentUnlock(*child.value()))
+			if (child && isCoveredByParentUnlock(child.value()->getUnlockMode()))
 				return Access<Element>(child.value());
 			return give();
 		}
@@ -425,7 +416,7 @@ namespace pst {
 		 */
 		AccessMaybeLocked<Element> giveMaybeLocked() const {
 			auto child = box.ref().toOpt();
-			if (child && internal::isCoveredByParentUnlock(*child.value()))
+			if (child && isCoveredByParentUnlock(child.value()->getUnlockMode()))
 				return Access<Element>(child.value());
 			return give();
 		}

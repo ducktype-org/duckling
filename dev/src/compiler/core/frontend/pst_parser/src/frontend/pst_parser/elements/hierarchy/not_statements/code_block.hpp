@@ -42,11 +42,6 @@ namespace pst {
 			this->element_kind = ElementKind::CodeBlock;
 		}
 
-		[[nodiscard]]
-		bool startsUnlockGroupByType() const final {
-			return true;
-		}
-
 		static MBox<CodeBlock> parse(LangParserState& state);
 		~CodeBlock() final = default;
 		void     dprint(std::ostream& out) const final;

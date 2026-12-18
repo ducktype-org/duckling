@@ -90,8 +90,14 @@ namespace debug_info {
 		void resolvePositions(const std::function<FilePosition(const PstHashPostion&)>& resolver);
 
 		/**
-		 * @brief Maps every PstHashPostion in this DebugInfo in-place to another PstHashPostion.
-		 * Covers the same positions as resolvePositions. FilePosition entries are left unchanged.
+		 * @brief Replaces every PstHashPostion in this DebugInfo in-place with the one returned by
+		 * the mapper. Covers the same positions as resolvePositions. FilePosition entries are left
+		 * unchanged.
+		 *
+		 * The driver uses it before the debug info is cached on disk: positions in generated PSTs
+		 * (macro expansions, baked templates) are replaced with the positions of the source
+		 * elements they come from, because generated PSTs are not recreated when the module is
+		 * later loaded from disk, so their hashes could not be resolved to file positions then.
 		 *
 		 * @param mapper A callable that maps PstHashPostion → PstHashPostion.
 		 */

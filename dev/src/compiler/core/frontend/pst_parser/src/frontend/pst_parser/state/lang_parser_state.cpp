@@ -146,7 +146,7 @@ namespace pst {
 	}
 
 	void LangParserState::startUnlockGroup() {
-		// The id only has to differ from ids of other scopes in the same tree. A global counter
+		// The id only has to differ from ids of other groups in the same tree. A global counter
 		// keeps it unique also when trees parsed by different states are combined.
 		static std::atomic<uint64_t> next_id = 1;
 		setContextUnlockGrouping(

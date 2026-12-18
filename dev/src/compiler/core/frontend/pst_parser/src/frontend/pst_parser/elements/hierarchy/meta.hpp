@@ -210,11 +210,6 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		bool startsUnlockGroupByType() const final {
-			return true;
-		}
-
-		[[nodiscard]]
 		bool isImplicitReturn() const {
 			return implicit_return;
 		}
