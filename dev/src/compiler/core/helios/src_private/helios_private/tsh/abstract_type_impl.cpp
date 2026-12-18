@@ -140,6 +140,8 @@ namespace compiler::tsh {
 			using helios::defgen::generatedToStringSymForType;
 			using helios::defgen::isHashingPresent;
 
+			if (type.getKind() == Kind::Namespace or type.getKind() == Kind::Module) return {};
+
 			// The generated `toString` returns a `String`, which lives in `core.containers`. It
 			// only exists when a standard library is available, so skip it otherwise (e.g. no-std
 			// builds) — resolving its type would fail to find the `String` language primitive.
@@ -521,11 +523,13 @@ namespace compiler::tsh {
 	}
 
 	CRef<TypeInterface> NamespaceAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		CORE_PANIC("Namespace type interface does not exist (we can add it if we find a use case).");
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	CRef<TypeInterface> ModuleAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		CORE_PANIC("Module type interface does not exist (we can add it if we find a use case).");
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	bool ModuleAbstractTypeImpl::isTriviallyDestructible(query::Context&) const {

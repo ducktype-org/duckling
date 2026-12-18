@@ -466,6 +466,9 @@ namespace compiler::helios {
 						CORE_UNREACHABLE();
 					}
 				}
+				variant_case_novalue(defgen::Module) {
+					return tsh::SymbolType::var(tsh::ValueType<>::direct(tsh::getModuleType()));
+				}
 				variant_case(defgen::GeneratedFunctionVariable, var) { return var.type; }
 				variant_case(defgen::ControlFlowLocal, local) { return local.type; }
 				variant_case(defgen::ReplEmptyVariable, empty_variable) {
