@@ -5,6 +5,12 @@ fun count(n: T) -> T = {
 }
 
 template(T: type)
+fun countExplicit(n: T) -> T = {
+	if (n <= 0) return n;
+	return countExplicit[T](n - 1) + 1;
+}
+
+template(T: type)
 fun even(n: T) -> bool = if n == 0 then true else odd(n - 1);
 
 template(T: type)
@@ -19,6 +25,12 @@ class Counter {
 		r.v = v + 1;
 		return r;
 	}
+
+	fun nextExplicit() -> Counter[T] = {
+		var r: Counter[T];
+		r.v = v + 2;
+		return r;
+	}
 }
 
 fun counterValue() -> i64 = {
@@ -27,7 +39,16 @@ fun counterValue() -> i64 = {
 	return c.next().v;
 }
 
+fun counterExplicitValue() -> i64 = {
+	var c: Counter[i64];
+	c.v = 4;
+	return c.nextExplicit().v;
+}
+
 const COUNT = count[i64](3);
 const EVEN  = even[i64](10);
 const ODD   = odd[i64](10);
 const NEXT  = counterValue();
+
+const COUNT_EXPLICIT = countExplicit[i64](4);
+const NEXT_EXPLICIT  = counterExplicitValue();

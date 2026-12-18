@@ -19,6 +19,7 @@
 #include <query_framework/context/context.hpp>
 
 #include <algorithm>
+#include <iterator>
 #include <ranges>
 
 namespace compiler::helios {
@@ -81,6 +82,13 @@ namespace compiler::helios {
 	SymID LookupResult::uniqueLeaf() const {
 		CORE_ASSERT(isSingle(), "Expected a single symbol in the lookup result");
 		return paths.front().leaf();
+	}
+
+	std::span<const LookupPath> LookupResult::levelOf(usize path_index) const {
+		CORE_ASSERT(path_index < paths.size(), "The path index is out of the lookup result");
+		const auto  level_end   = std::ranges::upper_bound(level_ends, path_index);
+		const usize level_start = level_end == level_ends.begin() ? 0 : *std::prev(level_end);
+		return std::span(paths).subspan(level_start, *level_end - level_start);
 	}
 
 	bool LookupResult::constructsAccessExpr() const {

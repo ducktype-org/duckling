@@ -32,6 +32,7 @@
 #include <helios_private/hout_creation/expressions/function_calls/square_call_processing.hpp>
 #include <helios_private/hout_creation/expressions/hout_of_subexpr.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
+#include <helios_private/lookup/errors.hpp>
 #include <helios_private/lookup/interface.hpp>
 #include <helios_private/lookup/lookup_result.hpp>
 #include <helios_private/pst_layer/unlock_or_fail.hpp>
@@ -284,6 +285,23 @@ namespace compiler::helios::code {
 			default:
 				return false;
 			}
+		}
+
+		/**
+		 * @brief Logs that the name at @p position stands for any of the @p symbols.
+		 */
+		void logAmbiguousSymbols(
+			query::Context& ctx, const std::vector<SymID>& symbols, dia::StablePosition position
+		) {
+			auto msg = makeBox<ShadowedVariableLookupError>(position);
+			for (const SymID symbol: symbols) {
+				if_opt_some(getSymRef(symbol)->maybePstElement(), pst_elem) {
+					msg->addAttachedMessage(
+						makeBox<ShadowingDeclarationNote>(pst_elem.unlock(ctx)->getStablePosition())
+					);
+				}
+			}
+			ctx.log(std::move(msg));
 		}
 
 		/**
@@ -931,6 +949,84 @@ namespace compiler::helios::code {
 
 				return callFunctions(chain, std::move(expr).toOptBox(), candidates, element, call);
 			}
+
+			/**
+			 * @brief The square call @p call of the state: the bake of a template, like
+			 * `List[i64]`, or the indexing of a value. The logic is temporary.
+			 */
+			query::QResult<Box<Expr>> evaluateSquareCall(
+				Chain& chain, pst::Access<pst::expr::Call> call
+			) && {
+				auto& ctx = chain.ctx;
+				if_opt_none(lookup) {
+					UNPACK_QRESULT_MOVE(auto callee =, std::move(*this).evaluate(chain));
+					return processSquareCall(ctx, std::move(callee), call);
+				}
+
+				lookup->params.stop_when_found = false;
+				UNPACK_QRESULT_CREF(
+					const LookupResult& found =,
+					lookup->interface.lookup(ctx, lookup->name, lookup->params)
+				);
+				const auto position = lookup->error_args.error_position;
+				if (found.isEmpty()) {
+					if (found.hasInaccessible())
+						logInaccessibleSymbols(ctx, position, found);
+					else
+						lookup->error_args.log_not_found(ctx, position, lookup->name);
+					return query::Failed();
+				}
+
+				const auto first_template = std::ranges::find_if(found.paths, [](const auto& path) {
+					return kind(path.leaf()) == SymbolKind::Template;
+				});
+				const bool bakes          = first_template != found.paths.end();
+				const auto chosen_index
+				    = bakes ? std::ranges::distance(found.paths.begin(), first_template) : 0;
+
+				const auto level = found.levelOf(base::safeIntConv<usize>(chosen_index));
+				if (level.size() > 1) {
+					logAmbiguousSymbols(
+						ctx,
+						level | std::views::transform(&LookupPath::leaf)
+					        | std::ranges::to<std::vector>(),
+						position
+					);
+					return query::Failed();
+				}
+
+				if (bakes)
+					return std::move(*this).evaluateBake(chain, first_template->leaf(), call);
+
+				UNPACK_QRESULT_MOVE(
+					auto callee =,
+					constructExprFromPath(
+						chain, std::move(expr).toOptBox(), found.paths.front(), element
+					)
+				);
+				UNPACK_QRESULT_MOVE(
+					auto value =, checkValueIsValid(ctx, std::move(callee), element)
+				);
+				return processSquareCall(ctx, std::move(value), call);
+			}
+
+			/**
+			 * @brief The template @p template_sym baked with the arguments of the square call
+			 * @p call. The expression of the state is not needed and is cut off to @p chain.
+			 */
+			query::QResult<Box<Expr>> evaluateBake(
+				Chain& chain, SymID template_sym, pst::Access<pst::expr::Call> call
+			) && {
+				auto& ctx = chain.ctx;
+				UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, template_sym, call));
+
+				auto receiver = std::move(expr).toOptBox();
+				auto origin   = receiver.has_value()
+				                  ? pstOriginOrdered(receiver.value()->origin, element)
+				                  : pstOrigin(element);
+				if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
+				return exprOfSymbol(ctx, baked, pstOriginOrdered(origin, call), call);
+			}
 		};
 
 		/**
@@ -998,20 +1094,8 @@ namespace compiler::helios::code {
 			}
 			case lexer::Token::Square: {
 				auto callee_element = state.getElement();
-				UNPACK_QRESULT_MOVE(auto callee =, std::move(state).evaluate(chain));
-
-				auto symbol = getIdentifierExprSymID(callee.ref());
-				if (symbol.has_value() and kind(symbol.value()) == SymbolKind::Template) {
-					UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, symbol.value(), call));
-					UNPACK_QRESULT_MOVE(
-						auto baked_expr =,
-						exprOfSymbol(ctx, baked, pstOriginOrdered(callee->origin, call), call)
-					);
-					return State::ofExpr(std::move(baked_expr), callee_element);
-				}
-
-				UNPACK_QRESULT_MOVE(auto result =, processSquareCall(ctx, std::move(callee), call));
-				return State::ofExpr(std::move(result), call);
+				UNPACK_QRESULT_MOVE(auto result =, std::move(state).evaluateSquareCall(chain, call));
+				return State::ofExpr(std::move(result), callee_element);
 			}
 			default:
 				ctx.log<dia::NotYetImplementedCodeError>(

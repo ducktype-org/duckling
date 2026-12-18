@@ -37,6 +37,15 @@ namespace compiler::helios {
 	}
 
 	namespace {
+		/**
+		 * @brief Closes the scope level of the paths added to @p result since its previous level,
+		 * if any.
+		 */
+		void endLevel(LookupResult& result) {
+			const usize level_start = result.level_ends.empty() ? 0 : result.level_ends.back();
+			if (result.paths.size() > level_start) result.level_ends.push_back(result.paths.size());
+		}
+
 		pst::Access<pst::Selector> selectorOf(query::Context& ctx, SymID symbol) {
 			return usingImportSelector(ctx, getSymRef(symbol)->stmtCast(ctx).value());
 		}
@@ -364,6 +373,7 @@ namespace compiler::helios {
 				}
 			}
 
+			endLevel(found);
 			return found;
 		}
 
@@ -383,6 +393,7 @@ namespace compiler::helios {
 
 			while (current.has_value()) {
 				if (search(current.value()).hasFailed()) return query::Failed();
+				endLevel(result);
 
 				if (not key.with_parents) break;
 				if (key.stop_when_found and not result.paths.empty()) return result;
@@ -395,6 +406,7 @@ namespace compiler::helios {
 			if (key.with_parents) {
 				for (const ScopeID prelude_scope: *ctx.query<QueryImplicitPreludeScopes>({}))
 					if (search(prelude_scope).hasFailed()) return query::Failed();
+				endLevel(result);
 			}
 
 			return result;

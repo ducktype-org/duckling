@@ -16,10 +16,12 @@
 
 #include <base/collections/optional.hpp>
 #include <base/pointers/box.hpp>
+#include <base/types/ints.hpp>
 
 #include <query_framework/context/context_fd.hpp>
 #include <query_framework/query_result.hpp>
 
+#include <span>
 #include <vector>
 
 namespace compiler::helios::code {
@@ -110,6 +112,13 @@ namespace compiler::helios {
 		std::vector<LookupPath> inaccessible;
 
 		/**
+		 * @brief The end in @ref paths of each scope level where something was found, the nearest
+		 * level first. The paths of level `i` are `paths[level_ends[i - 1], level_ends[i])`, so the
+		 * paths are ordered from the nearest level. The last end is `paths.size()`.
+		 */
+		std::vector<usize> level_ends;
+
+		/**
 		 * Check if lookup hasn't found anything (inaccessible are ignored)
 		 * @return True if empty, false otherwise.
 		 */
@@ -142,6 +151,12 @@ namespace compiler::helios {
 		 */
 		[[nodiscard]]
 		SymID uniqueLeaf() const;
+
+		/**
+		 * @brief The paths of the scope level of the path at @p path_index.
+		 */
+		[[nodiscard]]
+		std::span<const LookupPath> levelOf(usize path_index) const;
 
 		/**
 		 * @brief Whether some path stands for an access expression (@see

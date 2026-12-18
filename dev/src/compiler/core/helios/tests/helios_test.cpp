@@ -3773,8 +3773,8 @@ private:
 	}
 
 	/**
-	 * @brief A template function calls itself and another template by their bare names, and a
-	 * template class names its own instance by its bare name inside its body.
+	 * @brief A template function calls itself and another template, and a template class names
+	 * its own instance inside its body, by the bare name and with explicit template arguments.
 	 */
 	void testRecursiveTemplates() {
 		auto [_, root_scope] = getModule(fs::File(path("test_modules/recursive_templates")));
@@ -3782,6 +3782,8 @@ private:
 		ASSERT_EQUAL(true, getConstValueAs<bool>("EVEN", root_scope));
 		ASSERT_EQUAL(false, getConstValueAs<bool>("ODD", root_scope));
 		ASSERT_EQUAL(5, getConstValueAs<i64>("NEXT", root_scope));
+		ASSERT_EQUAL(4, getConstValueAs<i64>("COUNT_EXPLICIT", root_scope));
+		ASSERT_EQUAL(6, getConstValueAs<i64>("NEXT_EXPLICIT", root_scope));
 	}
 
 	void testOperatoriness() {
