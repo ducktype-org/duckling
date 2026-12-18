@@ -141,11 +141,47 @@ namespace tokenizer {
 		}
 	};
 
+	class SourceTooLargeError final: public dia::MessageBase {
+		[[nodiscard]]
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "source_too_large" };
+		}
+
+	public:
+		SourceTooLargeError(Ref<tokenizer::TokenSource> file, usize size, usize max_size) {
+			dia::CodeLocationArgument::FileLocation loc{ .file   = file->getFile().getFilePath(),
+			                                             .line   = 0,
+			                                             .column = 0 };
+			addArgument<dia::CodeLocationArgument>("code_location", std::move(loc));
+			addArgument<dia::TextArgument>("size", std::to_string(size));
+			addArgument<dia::TextArgument>("max_size", std::to_string(max_size));
+		}
+	};
+
+	bool TokenSource::rejectTooLargeSource() {
+		const usize size = getContent().view().size();
+		if (size <= MAX_SOURCE_SIZE) return false;
+		getIntLogger()->log(makeBox<SourceTooLargeError>(this, size, MAX_SOURCE_SIZE));
+		return true;
+	}
+
+	lexer::CharArray TokenSource::eofOnlyChars() const {
+		lexer::CharArray out;
+		out.emplace_back(
+			unicode::Classifications::END_OF_FILE_VALUE, u8{ 0 }, getContent().view().size()
+		);
+		return out;
+	}
+
 	template<>
 	lexer::CharArray TokenSource::internalDecode<fs::UsAscii>() {
 		auto             log   = getIntLogger();
 		auto             bytes = getContent().view();
 		lexer::CharArray out;
+		out.reserve(bytes.size() + 1);  // every character takes at least one byte, plus EOF
 		for (usize i = 0; i < bytes.size(); i++) {
 			// Check if valid ascii byte
 			if ((bytes[i] & byte{ 0b10000000u }) != byte{ 0 }) {
@@ -164,6 +200,7 @@ namespace tokenizer {
 		auto             log   = this->getIntLogger();
 		auto             bytes = this->getContent().view();
 		lexer::CharArray out;
+		out.reserve(bytes.size() + 1);  // every character takes at least one byte, plus EOF
 
 		usize pos = 0;
 		while (pos < bytes.size()) {
