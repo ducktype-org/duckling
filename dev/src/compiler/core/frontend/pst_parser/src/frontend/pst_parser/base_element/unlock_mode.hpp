@@ -19,8 +19,7 @@ namespace pst {
 	 * Hashes of Transparent elements are not signed. Unlocking any element of a group registers
 	 * the root hash as a dependency.
 	 *
-	 * How elements are split into groups is decided by the parser context, see UnlockGrouping
-	 * (unlock_grouping.hpp, which also holds the function that sets the mode).
+	 * Which elements start groups is decided in unlock_grouping.hpp (decideUnlockMode).
 	 *
 	 * @note A root hash also records the positions of Full children (but not their hashes), so
 	 * adding or removing one (e.g. a field initializer) changes the group of its parent, while

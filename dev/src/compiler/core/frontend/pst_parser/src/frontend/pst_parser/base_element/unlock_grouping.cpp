@@ -8,23 +8,10 @@
 
 #include "lang_parser_element.hpp"
 
-#include <base/extend_cpp/variant_match.hpp>
-
-#include <atomic>
-
 namespace pst {
-	namespace unlock_grouping {
-		SingleGroup SingleGroup::start() {
-			// The id only has to differ from ids of other groups in the same tree. A global counter
-			// keeps it unique also when trees parsed by different states are combined.
-			static std::atomic<uint64_t> next_id = 1;
-			return { .id = next_id.fetch_add(1, std::memory_order_relaxed) };
-		}
-	}
-
 	namespace {
 		/**
-		 * @brief Element types that start new groups when grouping by element type.
+		 * @brief Element types that start groups when the element type decides.
 		 */
 		bool startsGroupByType(const LangElement& element) {
 			if (element.isStatement()) return true;
@@ -37,34 +24,25 @@ namespace pst {
 				return false;
 			}
 		}
-
-		/**
-		 * @brief Whether the element continues the single group of its parent.
-		 */
-		bool continuesParentGroup(
-			const unlock_grouping::SingleGroup& group, const UnlockGrouping& parent_grouping
-		) {
-			const auto* parent_group = std::get_if<unlock_grouping::SingleGroup>(&parent_grouping);
-			return parent_group != nullptr && *parent_group == group;
-		}
 	}
 
-	UnlockMode decideUnlockMode(
-		const LangElement& element, const base::Optional<UnlockGrouping>& parent_grouping
-	) {
-		// The root of a tree always starts a group.
-		if (!parent_grouping) return UnlockMode::Full;
-
-		variant_match(element.getUnlockGrouping()) {
-			variant_case(unlock_grouping::ByElementType, by_type) {
-				return startsGroupByType(element) ? UnlockMode::Full : UnlockMode::Transparent;
-			}
-			variant_case(unlock_grouping::SingleGroup, group) {
-				return continuesParentGroup(group, parent_grouping.value())
-				         ? UnlockMode::Transparent
-				         : UnlockMode::Full;
-			}
+	UnlockMode decideUnlockMode(const LangElement& element, UnlockGroupScope scope) {
+		if (element.getUnlockGroupStart() == UnlockGroupStart::SingleGroup) return UnlockMode::Full;
+		switch (scope) {
+		case UnlockGroupScope::TreeRoot:
+			return UnlockMode::Full;
+		case UnlockGroupScope::SingleGroup:
+			return UnlockMode::Transparent;
+		case UnlockGroupScope::ByElementType:
+			return startsGroupByType(element) ? UnlockMode::Full : UnlockMode::Transparent;
 		}
 		CORE_UNREACHABLE();
+	}
+
+	UnlockGroupScope childUnlockGroupScope(const LangElement& element, UnlockGroupScope scope) {
+		if (element.getUnlockGroupStart() == UnlockGroupStart::SingleGroup)
+			return UnlockGroupScope::SingleGroup;
+		if (scope == UnlockGroupScope::SingleGroup) return UnlockGroupScope::SingleGroup;
+		return UnlockGroupScope::ByElementType;
 	}
 }

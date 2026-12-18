@@ -159,19 +159,18 @@ namespace pst {
 
 	void LangElement::calcUnlockGroups() {
 		HashAlg unused;
-		calcUnlockGroupsRecursive(this, unused, {});
+		calcUnlockGroupsRecursive(this, unused, UnlockGroupScope::TreeRoot);
 	}
 
 	void LangElement::calcUnlockGroupsRecursive(
-		CRef<LangElement>              group_root,
-		HashAlg&                       group_hash,
-		base::Optional<UnlockGrouping> parent_grouping
+		CRef<LangElement> group_root, HashAlg& group_hash, UnlockGroupScope scope
 	) {
 		CORE_ASSERT(
 			unlock_mode != UnlockMode::Generated,
 			"Unlock groups are not calculated for generated PSTs"
 		);
-		unlock_mode = pst::decideUnlockMode(*this, parent_grouping);
+		unlock_mode            = decideUnlockMode(*this, scope);
+		const auto child_scope = childUnlockGroupScope(*this, scope);
 
 		auto for_each_child = [&](auto fun) {
 			for (auto& sub_el: sub_elements) {
@@ -194,7 +193,7 @@ namespace pst {
 			addToHash(my_group_hash, "unlock_group");
 			addToHash(my_group_hash, hash->data);
 			for_each_child([&](Ref<LangElement> child) {
-				child->calcUnlockGroupsRecursive(this, my_group_hash, unlock_grouping);
+				child->calcUnlockGroupsRecursive(this, my_group_hash, child_scope);
 			});
 			addToHash(my_group_hash, "unlock_group_end");
 			// The root hash identifies the group (see UnlockMode). It is signed only after all
@@ -207,7 +206,7 @@ namespace pst {
 			unlock_group_root = group_root;
 			addToHash(group_hash, hash->data);
 			for_each_child([&](Ref<LangElement> child) {
-				child->calcUnlockGroupsRecursive(group_root, group_hash, unlock_grouping);
+				child->calcUnlockGroupsRecursive(group_root, group_hash, child_scope);
 			});
 			addToHash(group_hash, "element_end");
 			return;

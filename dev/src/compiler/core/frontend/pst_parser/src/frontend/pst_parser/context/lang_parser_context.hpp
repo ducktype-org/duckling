@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include "../base_element/unlock_grouping.hpp"
 #include "context_options.hpp"
 
 #include <hashing/add_to_hash.hpp>
@@ -23,7 +22,6 @@ namespace pst {
 		BlockOrderType block_order;   ///< Block order type, used to decide paths in code blocks
 		StmtContext    stmt_context;  ///< Statement type context, used to decide between normal and
 		                              ///< class statement parsing
-		UnlockGrouping unlock_grouping;  ///< How elements parsed here are grouped, see UnlockGrouping
 
 		LangParserContext(
 			base::StrID class_name, BlockOrderType block_order, StmtContext stmt_context
@@ -35,8 +33,7 @@ namespace pst {
 		LangParserContext(CRef<LangParserContext> other):
 			  class_name(other->class_name),
 			  block_order(other->block_order),
-			  stmt_context(other->stmt_context),
-			  unlock_grouping(other->unlock_grouping) {}
+			  stmt_context(other->stmt_context) {}
 
 		static Box<LangParserContext> programBaseContext() {
 			return base::makeBox<LangParserContext>(
@@ -52,7 +49,7 @@ namespace pst {
 
 		[[nodiscard]]
 		Box<tpc::ParserContext> copy() const override {
-			return base::makeBox<LangParserContext>(CRef<LangParserContext>(this));
+			return base::makeBox<LangParserContext>(class_name, block_order, stmt_context);
 		}
 
 		friend constexpr void addToHash(
@@ -60,8 +57,6 @@ namespace pst {
 		) noexcept {
 			addToHash(h, ctx.class_name);
 			addToHash(h, ctx.block_order);
-			// unlock_grouping is not hashed: it does not change the meaning of elements, and group
-			// hashes already depend on how the elements are grouped.
 		}
 	};
 }

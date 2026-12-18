@@ -137,20 +137,6 @@ namespace pst {
 		dynamic_cast<LangParserContext*>(&*current_context.getBox())->stmt_context = type;
 	}
 
-	void LangParserState::setContextUnlockGrouping(UnlockGrouping grouping) {
-		if (grouping == getContext()->unlock_grouping) return;
-		copyOwnContext();
-		dynamic_cast<LangParserContext*>(&*current_context.getBox())->unlock_grouping = grouping;
-	}
-
-	void LangParserState::startUnlockGroup() {
-		setContextUnlockGrouping(unlock_grouping::SingleGroup::start());
-	}
-
-	void LangParserState::groupUnlockByElementType() {
-		setContextUnlockGrouping(unlock_grouping::ByElementType{});
-	}
-
 	BoxOrCRef<tpc::ParserContext> LangParserState::saveContext() {
 		BoxOrCRef<tpc::ParserContext> saved = std::move(current_context);
 		current_context                     = saved.ref();

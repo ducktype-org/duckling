@@ -150,10 +150,9 @@ namespace pst {
 		UnlockMode unlock_mode = UnlockMode::Full;
 
 		/**
-		 * @brief The grouping of the parser context this element was parsed in, see
-		 * UnlockGrouping.
+		 * @brief Whether this element starts an unlock group of its own, see UnlockGroupStart.
 		 */
-		UnlockGrouping unlock_grouping;
+		UnlockGroupStart unlock_group_start = UnlockGroupStart::None;
 
 		/**
 		 * @brief Root (Full element) of the unlock group of this element. Set for input PSTs.
@@ -174,7 +173,6 @@ namespace pst {
 		explicit LangElement(LangElementConstructionData state):
 			  source_position(internal::getPosition(state)),
 			  context_hash(internal::getContextHash(state)),
-			  unlock_grouping(state.unlock_grouping),
 			  id(PstID::next()) {}
 
 		LangElement(const LangElement&) = delete;
@@ -228,7 +226,7 @@ namespace pst {
 			  context_hash(),
 			  element_kind(other.element_kind),
 			  unlock_mode(other.unlock_mode),
-			  unlock_grouping(other.unlock_grouping),
+			  unlock_group_start(other.unlock_group_start),
 			  clone_origin(&other),
 			  id(PstID::next()) {}
 
@@ -477,9 +475,7 @@ namespace pst {
 		 * unlock group with the given root, recursively starting new groups at Full elements.
 		 */
 		void calcUnlockGroupsRecursive(
-			CRef<LangElement>              group_root,
-			HashAlg&                       group_hash,
-			base::Optional<UnlockGrouping> parent_grouping
+			CRef<LangElement> group_root, HashAlg& group_hash, UnlockGroupScope scope
 		);
 
 
@@ -579,13 +575,16 @@ namespace pst {
 		[[nodiscard]]
 		static query::QueryStableHash getInputOriginHash(query::QueryStableHash stable_hash);
 
-		/**
-		 * @brief The grouping of the parser context this element was parsed in.
-		 */
 		[[nodiscard]]
-		const UnlockGrouping& getUnlockGrouping() const {
-			return unlock_grouping;
+		UnlockGroupStart getUnlockGroupStart() const {
+			return unlock_group_start;
 		}
+
+		/**
+		 * @brief Makes this element the root of an unlock group that holds its whole sub-tree, see
+		 * UnlockGroupStart. Called while parsing, by the element type or by the parent element.
+		 */
+		void startUnlockGroup() { unlock_group_start = UnlockGroupStart::SingleGroup; }
 
 		/**
 		 * @brief What unlocking this element reports to the query framework.

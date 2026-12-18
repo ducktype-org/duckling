@@ -29,8 +29,6 @@ namespace pst {
 
 		void copyOwnContext();
 
-		void setContextUnlockGrouping(UnlockGrouping);
-
 	private:
 		template<class T>
 		friend class pst::PSTAutomatic;
@@ -111,16 +109,6 @@ namespace pst {
 		void setContextClassName(base::StrID);
 		void setContextBlockOrdering(BlockOrderType);
 		void setContextStmt(StmtContext);
-		/**
-		 * @brief Elements parsed from now on in this context form a new single unlock group, see
-		 * unlock_grouping::SingleGroup.
-		 */
-		void startUnlockGroup();
-		/**
-		 * @brief Elements parsed from now on in this context are grouped by their types, see
-		 * unlock_grouping::ByElementType.
-		 */
-		void groupUnlockByElementType();
 
 		/**
 		 * @brief Saves the current context so it can be brought back with restoreContext.
