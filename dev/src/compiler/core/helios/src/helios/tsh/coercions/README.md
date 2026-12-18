@@ -167,6 +167,7 @@ A refusal has the same tree shape. A `CoercionError` (`coercion_error.hpp`) hold
 | `AmbiguousCoercion`        | `ambiguous, alternatives 0, 1`   | several variant alternatives fit equally well                                                   |
 | `RequiresExplicitCopyMove` | `requires explicit copy or move` | layer two: the user has to write `copy` or `move`                                               |
 | `TypeNotCopyable`          | `type not copyable`              | layer two: the value would have to be copied, but its type cannot be                            |
+| `CopiesWriteAccess`        | `copies write access out of ...` | layer two: the bytes of a value read through a read-only view would carry a `ref mut` out of it |
 
 A cause is a child error together with a `CoercionPath` (`coercion_path.hpp`) that says where the
 child sits: which component, which variant alternative, and so on. The path is stored on the edge

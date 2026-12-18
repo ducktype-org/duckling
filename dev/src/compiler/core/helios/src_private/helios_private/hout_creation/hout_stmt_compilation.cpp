@@ -244,8 +244,7 @@ namespace compiler::helios {
 				return;
 			}
 
-			if (location_expr->expression_type.getValueCategory().getPlaceAccess()
-			    == tsh::PlaceAccess::Immutable) {
+			if (not location_expr->expression_type.getValueCategory().isMutable()) {
 				ctx.log<dia::PlaceholderError>(
 					"Left side of assignment can't be immutable.", assignment->getStablePosition()
 				);
@@ -458,7 +457,7 @@ namespace compiler::helios {
 			if (stmt->getValue().empty()) {
 				// no initial value case
 
-				if (symbol_type.getPlaceAccess() == tsh::PlaceAccess::Immutable) {
+				if (not symbol_type.isMutable()) {
 					ctx.log<ImmutableVariableNoInitError>(stmt->getStablePosition());
 					is_failed = true;
 					return;

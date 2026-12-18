@@ -233,6 +233,35 @@ namespace compiler::tsh {
 		}
 
 		/**
+		 * @brief Checks if a copy of a value of this type would carry a `ref/slice mut` out of it.
+		 *
+		 * @note This is needed to determine whether a value of this type can be copied out from a
+		 * immutable reference. Since the copy may add a write access to something which was only
+		 * reached by an immutable reference.
+		 *
+		 * @example
+		 * ```
+		 * class T {
+		 *     r: ref mut U,
+		 * }
+		 * fun foo(x: ref T) {
+		 *     var a: T = x; # This derefs and copies `x.r`.
+		 *     a.r = U();	 # This is now allowed, but it shouldn't be.
+		 * }
+		 * ```
+		 *
+		 * For more info @see `read_only_view.{hpp, cpp}`.
+		 *
+		 * @return True if the copied value carries a `ref mut`, false otherwise.
+		 */
+		[[nodiscard]]
+		bool copyCarriesRefSliceMut(query::Context& ctx) const {
+			if (reference_kind == ReferenceKind::Ref)
+				return view_access.value() == ViewAccess::ReadWrite;
+			return abstract_type.copyCarriesRefSliceMut(ctx);
+		}
+
+		/**
 		 * @brief Copies this ValueType with the abstract type replaced. The reference kind and the
 		 * view access stay the same.
 		 * @note Used by creating static array types in comp time.

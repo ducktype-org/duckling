@@ -51,12 +51,23 @@ MAKE_STRINGIFYABLE_ENUM(compiler::tsh, uint8_t, PrimaryCategory,
  * @brief Whether a place may be written to.
  *
  * It is a property of a place, not of a type. A declaration gives it to the place of its symbol
- * (`let`, `const` and the `self` of a method that is not `mut` are Immutable) and every expression
- * that denotes a place carries it in its ValueCategory.
+ * (`let` and `const` are Immutable) and every expression that denotes a place carries it in its
+ * ValueCategory.
+ *
+ * @note The order here is important. They are sorted from most to the least permissive.
  */
 MAKE_STRINGIFYABLE_ENUM(compiler::tsh, uint8_t, PlaceAccess,
+	/// The place may be written to.
 	Mutable,
-	Immutable
+	/// The place may not be written to.
+	Immutable,
+	/// The place is reached through a read-only view. It may not be written and the references
+	/// and slices held in it can't be written as well (references and slices are deeply
+	/// immutable). Pointers, on the other hand, are shallow, which means pointers which are
+	/// `BehindReadOnlyView` can still be written to (if their access allows it).
+	///
+	/// @note This is not used in SymbolType. It only exists when describing expressions.
+	BehindReadOnlyView
 )
 
 namespace compiler::tsh {
@@ -73,11 +84,12 @@ namespace compiler::tsh {
 	/**
 	 * @brief The mutability of a place when we reach it through a view. If we reach it through a
 	 * mutable view type (`ref mut T`, `ptr mut T`, etc.) then it's mutable. Otherwise it's
-	 * immutable.
+	 * behind a read-only view and nothing can be modified from it.
 	 */
 	[[nodiscard]]
 	constexpr PlaceAccess placeAccessThroughView(const ViewAccess view_access) {
-		return view_access == ViewAccess::ReadWrite ? PlaceAccess::Mutable : PlaceAccess::Immutable;
+		return view_access == ViewAccess::ReadWrite ? PlaceAccess::Mutable
+		                                            : PlaceAccess::BehindReadOnlyView;
 	}
 
 	/**
@@ -199,6 +211,14 @@ namespace compiler::tsh {
 		[[nodiscard]]
 		PlaceAccess getPlaceAccess() const {
 			return place_access;
+		}
+
+		/**
+		 * @brief Whether the place may be written to in the mutability sense.
+		 */
+		[[nodiscard]]
+		bool isMutable() const {
+			return place_access == PlaceAccess::Mutable;
 		}
 
 		/**

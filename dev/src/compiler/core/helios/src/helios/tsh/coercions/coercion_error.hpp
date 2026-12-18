@@ -87,6 +87,15 @@ namespace compiler::tsh::coercions {
 		struct RequiresExplicitCopyMove final {
 			CopiedValue copied;
 		};
+
+		/**
+		 * @brief The coercion needed a copy of a value reached through a read-only view, whose
+		 * type holds a `ref mut` or a `slice mut` that would be copied out (see
+		 * `read_only_view.hpp` for more info).
+		 */
+		struct CopiesWriteAccess final {
+			CopiedValue copied;
+		};
 	}
 
 	using CoercionFailure = std::variant<
@@ -96,7 +105,8 @@ namespace compiler::tsh::coercions {
 		coercion_error::NotImplemented,
 		coercion_error::AmbiguousCoercion,
 		coercion_error::TypeNotCopyable,
-		coercion_error::RequiresExplicitCopyMove>;
+		coercion_error::RequiresExplicitCopyMove,
+		coercion_error::CopiesWriteAccess>;
 
 	/**
 	 * @brief A tree-like structure explaining why a coercion was refused, going all the way down

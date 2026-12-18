@@ -23,10 +23,12 @@
 #include <helios/symbols/lang_primitives.hpp>
 #include <helios/tsh/queries.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <helios/tsh/read_only_view.hpp>
 #include <helios/tsh/value_category.hpp>
 #include <helios/tsh/value_type.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/errors/dia_interactive_elements.hpp>
+#include <helios_private/errors/errors.hpp>
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
 #include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/hout_creation/desugaring/match.hpp>
@@ -614,16 +616,26 @@ namespace compiler::helios::code {
 					// copy: ref T -> T
 					// copy: box T -> T
 					const bool is_indirect = inner_type.getRefKind() != tsh::ReferenceKind::Direct;
-					const tsh::ValueType<> copied_type
-					    = is_indirect ? inner_type.getPointeeValueType() : inner_type;
+
+					// Deref if needed first since this may degrade the reference `ViewAccess` and
+					// we need `copied_type` to represent the actual type.
+					if (is_indirect) inner = s.deref(std::move(inner));
+					const tsh::ExpressionType<> copied      = inner->expression_type;
+					const tsh::ValueType<>      copied_type = copied.getValueType();
+
+					// The copy may not take a `ref mut` out of a read-only view.
+					if (tsh::copiesWriteAccessFromRef(ctx, copied)) {
+						ctx.log<CopiesWriteAccessError>(
+							stmt->getStablePosition(), makeBox<InteractiveType>(ctx, copied_type)
+						);
+						return;
+					}
 
 					if (copied_type.isTriviallyCopyable(ctx)) {
-						if (is_indirect) {
-							// On a `ref` or a `box` the `copy` turns the value into a direct one.
-							// It may change the behaviour of the code (e.g. which overload is
-							// picked), so it is never reported as redundant here.
-							node = s.deref(std::move(inner));
-						} else {
+						// On a `ref` or a `box` the `copy` turns the value into a direct one.
+						// It may change the behaviour of the code (e.g. which overload is
+						// picked), so it is never reported as redundant there.
+						if (not is_indirect) {
 							ctx.log<dia::PlaceholderWarning>(
 								base::strConcat(
 									"Type `",
@@ -633,8 +645,8 @@ namespace compiler::helios::code {
 								),
 								stmt->getStablePosition()
 							);
-							node = std::move(inner);
 						}
+						node = std::move(inner);
 						return;
 					}
 					if (not copied_type.getType().isCopyable(ctx)) {
@@ -656,8 +668,6 @@ namespace compiler::helios::code {
 					);
 
 					// The copy constructor takes a read-only `ref` and returns a direct value.
-					// `refOf` turns every type into a reference (including ref/box because of
-					// reference kind collapsing).
 					node = s.call(
 						s.ident(defgen::copyConstructorSymForType(ctx, abstract_type)),
 						s.refOf(std::move(inner))
@@ -672,6 +682,13 @@ namespace compiler::helios::code {
 					// copyof: T -> T
 					// copyof: ref T -> ref T
 					// copyof: box T -> box T
+					if (tsh::copiesWriteAccessFromRef(ctx, inner->expression_type)) {
+						ctx.log<CopiesWriteAccessError>(
+							stmt->getStablePosition(),
+							makeBox<InteractiveType>(ctx, inner->expression_type.getValueType())
+						);
+						return;
+					}
 					// `ValueType::isCopyable` answers this for the value as a whole: a `ref` is
 					// always copyable (the reference is copied), while a `box` follows its pointee.
 					if (not inner_type.isCopyable(ctx)) {
@@ -1109,8 +1126,7 @@ namespace compiler::helios::code {
 						ctx, location_expr->origin.generatedFrom(), std::move(location_expr)
 					);
 
-				if (location_expr->expression_type.getValueCategory().getPlaceAccess()
-				    == tsh::PlaceAccess::Immutable) {
+				if (not location_expr->expression_type.getValueCategory().isMutable()) {
 					ctx.log<dia::PlaceholderError>(
 						"Left side of assignment can't be immutable.", stmt->getStablePosition()
 					);
