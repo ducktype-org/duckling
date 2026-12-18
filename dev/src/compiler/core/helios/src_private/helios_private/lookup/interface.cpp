@@ -112,6 +112,23 @@ namespace compiler::helios {
 
 	namespace {
 		/**
+		 * @brief Logs, as @p error_args say, that the lookup of @p name, which gave @p result,
+		 * found nothing or only inaccessible symbols.
+		 */
+		void logEmptyLookup(
+			query::Context&        ctx,
+			const LookupErrorArgs& error_args,
+			base::StrID            name,
+			const LookupResult&    result
+		) {
+			CORE_ASSERT(result.isEmpty(), "The lookup found a symbol");
+			if (result.hasInaccessible())
+				logInaccessibleSymbols(ctx, error_args.error_position, result);
+			else
+				error_args.log_not_found(ctx, error_args.error_position, name);
+		}
+
+		/**
 		 * @brief Logs, as @p error_args say, why the lookup of @p name, which gave @p result, did
 		 * not find exactly one symbol.
 		 */
@@ -123,13 +140,8 @@ namespace compiler::helios {
 		) {
 			CORE_ASSERT(not result.isSingle(), "The lookup found a single symbol");
 
-			if (result.isEmpty() and result.hasInaccessible()) {
-				logInaccessibleSymbols(ctx, error_args.error_position, result);
-				return;
-			}
-
 			if (result.isEmpty()) {
-				error_args.log_not_found(ctx, error_args.error_position, name);
+				logEmptyLookup(ctx, error_args, name, result);
 				return;
 			}
 
@@ -154,6 +166,19 @@ namespace compiler::helios {
 		if (lookup_result->isSingle()) return &lookup_result->paths.front();
 
 		logNotSingleLookup(ctx, error_args, name, *lookup_result);
+		return query::Failed();
+	}
+
+	query::QResult<CRef<LookupResult>> HInterface::lookupExpectNonEmpty(
+		const LookupErrorArgs&     error_args,
+		query::Context&            ctx,
+		base::StrID                name,
+		AdditionalLookupParameters params
+	) const {
+		UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup(ctx, name, params));
+		if (not lookup_result->isEmpty()) return lookup_result;
+
+		logEmptyLookup(ctx, error_args, name, *lookup_result);
 		return query::Failed();
 	}
 

@@ -55,6 +55,7 @@
 
 #include <functional>
 #include <ranges>
+#include <tuple>
 
 namespace compiler::helios::code {
 
@@ -903,35 +904,32 @@ namespace compiler::helios::code {
 					);
 				}
 
+				// When nothing is found and we don't have a receiver expr, we use the
+				// "processFunctionCall" to log an error, so it looks better than default one.
+				if (expr.toOpt().empty()) {
+					lookup->error_args.log_not_found
+					    = [element = element, call](query::Context& error_ctx, auto, auto) {
+							  std::ignore = processFunctionCall(error_ctx, {}, element, call);
+						  };
+				}
+
 				// We fix the lookup parameters and use them.
 				lookup->params.stop_when_found = false;
-				UNPACK_QRESULT_CREF(
-					const LookupResult& found =,
-					lookup->interface.lookup(ctx, lookup->name, lookup->params)
+				UNPACK_QRESULT_MOVE(
+					CRef<LookupResult> found =,
+					lookup->interface.lookupExpectNonEmpty(
+						lookup->error_args, ctx, lookup->name, lookup->params
+					)
 				);
-
-				// When nothing is found, a call without a receiver logs the error of a function
-				// call, and a call on a receiver the error saying what was searched.
-				if (found.isEmpty() and not found.hasInaccessible()) {
-					if (not expr.toOpt().has_value())
-						return processFunctionCall(ctx, {}, element, call);
-					lookup->error_args.log_not_found(
-						ctx, lookup->error_args.error_position, lookup->name
-					);
-					return query::Failed();
-				}
 
 				// We filter out the candidates that are not candidates like module or namespace.
 				std::vector<CRef<LookupPath>> candidates;
-				for (const auto& path: found.paths)
+				for (const auto& path: found->paths)
 					if (isCallCandidate(path.leaf())) candidates.emplace_back(&path);
 
 				// We found something but it's filtered out as not callable.
 				if (candidates.empty()) {
-					if (not found.paths.empty())
-						logNotCallables(ctx, found.leaves(), element);
-					else
-						logInaccessibleSymbols(ctx, lookup->error_args.error_position, found);
+					logNotCallables(ctx, found->leaves(), element);
 					return query::Failed();
 				}
 
@@ -964,27 +962,23 @@ namespace compiler::helios::code {
 				}
 
 				lookup->params.stop_when_found = false;
-				UNPACK_QRESULT_CREF(
-					const LookupResult& found =,
-					lookup->interface.lookup(ctx, lookup->name, lookup->params)
+				UNPACK_QRESULT_MOVE(
+					CRef<LookupResult> found =,
+					lookup->interface.lookupExpectNonEmpty(
+						lookup->error_args, ctx, lookup->name, lookup->params
+					)
 				);
 				const auto position = lookup->error_args.error_position;
-				if (found.isEmpty()) {
-					if (found.hasInaccessible())
-						logInaccessibleSymbols(ctx, position, found);
-					else
-						lookup->error_args.log_not_found(ctx, position, lookup->name);
-					return query::Failed();
-				}
 
-				const auto first_template = std::ranges::find_if(found.paths, [](const auto& path) {
-					return kind(path.leaf()) == SymbolKind::Template;
-				});
-				const bool bakes          = first_template != found.paths.end();
+				const auto first_template
+				    = std::ranges::find_if(found->paths, [](const auto& path) {
+						  return kind(path.leaf()) == SymbolKind::Template;
+					  });
+				const bool bakes = first_template != found->paths.end();
 				const auto chosen_index
-				    = bakes ? std::ranges::distance(found.paths.begin(), first_template) : 0;
+				    = bakes ? std::ranges::distance(found->paths.begin(), first_template) : 0;
 
-				const auto level = found.levelOf(base::safeIntConv<usize>(chosen_index));
+				const auto level = found->levelOf(base::safeIntConv<usize>(chosen_index));
 				if (level.size() > 1) {
 					logAmbiguousSymbols(
 						ctx,
@@ -995,37 +989,28 @@ namespace compiler::helios::code {
 					return query::Failed();
 				}
 
-				if (bakes)
-					return std::move(*this).evaluateBake(chain, first_template->leaf(), call);
+				if (bakes) {
+					UNPACK_QRESULT_MOVE(
+						auto baked =, bakeTemplate(ctx, first_template->leaf(), call)
+					);
+					auto receiver = std::move(expr).toOptBox();
+					auto origin   = receiver.has_value()
+					                  ? pstOriginOrdered(receiver.value()->origin, element)
+					                  : pstOrigin(element);
+					if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
+					return exprOfSymbol(ctx, baked, pstOriginOrdered(origin, call), call);
+				}
 
 				UNPACK_QRESULT_MOVE(
 					auto callee =,
 					constructExprFromPath(
-						chain, std::move(expr).toOptBox(), found.paths.front(), element
+						chain, std::move(expr).toOptBox(), found->paths.front(), element
 					)
 				);
 				UNPACK_QRESULT_MOVE(
 					auto value =, checkValueIsValid(ctx, std::move(callee), element)
 				);
 				return processSquareCall(ctx, std::move(value), call);
-			}
-
-			/**
-			 * @brief The template @p template_sym baked with the arguments of the square call
-			 * @p call. The expression of the state is not needed and is cut off to @p chain.
-			 */
-			query::QResult<Box<Expr>> evaluateBake(
-				Chain& chain, SymID template_sym, pst::Access<pst::expr::Call> call
-			) && {
-				auto& ctx = chain.ctx;
-				UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, template_sym, call));
-
-				auto receiver = std::move(expr).toOptBox();
-				auto origin   = receiver.has_value()
-				                  ? pstOriginOrdered(receiver.value()->origin, element)
-				                  : pstOrigin(element);
-				if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
-				return exprOfSymbol(ctx, baked, pstOriginOrdered(origin, call), call);
 			}
 		};
 
