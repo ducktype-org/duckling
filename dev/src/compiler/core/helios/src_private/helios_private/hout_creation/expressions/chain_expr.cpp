@@ -296,10 +296,8 @@ namespace compiler::helios::code {
 		) {
 			auto msg = makeBox<ShadowedVariableLookupError>(position);
 			for (const SymID symbol: symbols) {
-				if_opt_some(getSymRef(symbol)->maybePstElement(), pst_elem) {
-					msg->addAttachedMessage(
-						makeBox<ShadowingDeclarationNote>(pst_elem.unlock(ctx)->getStablePosition())
-					);
+				if_opt_some(symbolDiagnosticPosition(ctx, symbol), declaration) {
+					msg->addAttachedMessage(makeBox<ShadowingDeclarationNote>(declaration));
 				}
 			}
 			ctx.log(std::move(msg));
@@ -371,12 +369,7 @@ namespace compiler::helios::code {
 			query::Context& ctx, dia::MessageBase& error, const std::vector<SymID>& candidates
 		) {
 			for (const auto& candidate: candidates) {
-				auto position = declaredNamePosition(ctx, candidate);
-				if (not position.has_value()) {
-					position = maybeSymbolPst(candidate).map([&](const auto& candidate_pst) {
-						return candidate_pst.unlock(ctx)->getStablePosition();
-					});
-				}
+				const auto position = symbolDiagnosticPosition(ctx, candidate);
 				if (position.has_value()) {
 					error.addAttachedMessage(
 						makeBox<CallInvalidCallablesError::CandidateNote>(position.value())
