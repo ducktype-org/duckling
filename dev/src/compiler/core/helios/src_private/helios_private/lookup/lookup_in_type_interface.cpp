@@ -125,7 +125,6 @@ namespace compiler::helios {
 					result.inaccessible.push_back(LookupPath{ .symbols = { element.getSymbol() } });
 			}
 
-			if (not result.isEmpty()) result.level_ends.push_back(result.paths.size());
 			return result;
 		}
 	}

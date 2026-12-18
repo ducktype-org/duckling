@@ -32,7 +32,6 @@
 #include <helios_private/hout_creation/expressions/function_calls/square_call_processing.hpp>
 #include <helios_private/hout_creation/expressions/hout_of_subexpr.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
-#include <helios_private/lookup/errors.hpp>
 #include <helios_private/lookup/interface.hpp>
 #include <helios_private/lookup/lookup_result.hpp>
 #include <helios_private/pst_layer/unlock_or_fail.hpp>
@@ -286,21 +285,6 @@ namespace compiler::helios::code {
 			default:
 				return false;
 			}
-		}
-
-		/**
-		 * @brief Logs that the name at @p position stands for any of the @p symbols.
-		 */
-		void logAmbiguousSymbols(
-			query::Context& ctx, const std::vector<SymID>& symbols, dia::StablePosition position
-		) {
-			auto msg = makeBox<ShadowedVariableLookupError>(position);
-			for (const SymID symbol: symbols) {
-				if_opt_some(symbolDiagnosticPosition(ctx, symbol), declaration) {
-					msg->addAttachedMessage(makeBox<ShadowingDeclarationNote>(declaration));
-				}
-			}
-			ctx.log(std::move(msg));
 		}
 
 		/**
@@ -954,38 +938,20 @@ namespace compiler::helios::code {
 					return processSquareCall(ctx, std::move(callee), call);
 				}
 
-				lookup->params.stop_when_found = false;
 				UNPACK_QRESULT_MOVE(
-					CRef<LookupResult> found =,
-					lookup->interface.lookupExpectNonEmpty(
+					CRef<LookupPath> path =,
+					lookup->interface.lookupExpectSingle(
 						lookup->error_args, ctx, lookup->name, lookup->params
 					)
 				);
-				const auto position = lookup->error_args.error_position;
 
-				const auto first_template
-				    = std::ranges::find_if(found->paths, [](const auto& path) {
-						  return kind(path.leaf()) == SymbolKind::Template;
-					  });
-				const bool bakes = first_template != found->paths.end();
-				const auto chosen_index
-				    = bakes ? std::ranges::distance(found->paths.begin(), first_template) : 0;
-
-				const auto level = found->levelOf(base::safeIntConv<usize>(chosen_index));
-				if (level.size() > 1) {
-					logAmbiguousSymbols(
-						ctx,
-						level | std::views::transform(&LookupPath::leaf)
-					        | std::ranges::to<std::vector>(),
-						position
-					);
-					return query::Failed();
-				}
-
-				if (bakes) {
-					UNPACK_QRESULT_MOVE(
-						auto baked =, bakeTemplate(ctx, first_template->leaf(), call)
-					);
+				const auto& instance = getSymRef(path->leaf())->maybe_template_instance_data;
+				const SymID symbol
+				    = instance.has_value()
+				        ? instance->maybe_unbaked_template_symbol.copyValueOr(path->leaf())
+				        : path->leaf();
+				if (kind(symbol) == SymbolKind::Template) {
+					UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, symbol, call));
 					auto receiver = std::move(expr).toOptBox();
 					auto origin   = receiver.has_value()
 					                  ? pstOriginOrdered(receiver.value()->origin, element)
@@ -996,9 +962,7 @@ namespace compiler::helios::code {
 
 				UNPACK_QRESULT_MOVE(
 					auto callee =,
-					constructExprFromPath(
-						chain, std::move(expr).toOptBox(), found->paths.front(), element
-					)
+					constructExprFromPath(chain, std::move(expr).toOptBox(), *path, element)
 				);
 				UNPACK_QRESULT_MOVE(
 					auto value =, checkValueIsValid(ctx, std::move(callee), element)

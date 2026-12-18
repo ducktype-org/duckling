@@ -46,9 +46,17 @@ fun counterExplicitValue() -> i64 = {
 }
 
 const COUNT = count[i64](3);
-const EVEN  = even[i64](10);
-const ODD   = odd[i64](10);
-const NEXT  = counterValue();
+const EVEN = even[i64](10);
+const ODD = odd[i64](10);
+const NEXT = counterValue();
 
 const COUNT_EXPLICIT = countExplicit[i64](4);
-const NEXT_EXPLICIT  = counterExplicitValue();
+const NEXT_EXPLICIT = counterExplicitValue();
+
+fun shadowedByLocal() -> i64 = {
+	var count: List[i64];
+	count.push(9);
+	return count[0];
+}
+
+const SHADOWED_LOCAL = shadowedByLocal();

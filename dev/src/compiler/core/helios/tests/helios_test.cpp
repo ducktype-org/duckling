@@ -3784,6 +3784,7 @@ private:
 		ASSERT_EQUAL(5, getConstValueAs<i64>("NEXT", root_scope));
 		ASSERT_EQUAL(4, getConstValueAs<i64>("COUNT_EXPLICIT", root_scope));
 		ASSERT_EQUAL(6, getConstValueAs<i64>("NEXT_EXPLICIT", root_scope));
+		ASSERT_EQUAL(9, getConstValueAs<i64>("SHADOWED_LOCAL", root_scope));
 	}
 
 	void testOperatoriness() {
