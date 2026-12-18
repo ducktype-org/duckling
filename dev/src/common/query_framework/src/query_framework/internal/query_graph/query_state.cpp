@@ -6,6 +6,8 @@
 
 #include "query_state.hpp"
 
+#include "active_stack.hpp"
+
 #include <concurrent/base/locks/assert_lock.hpp>
 #include <concurrent/base/locks/atomic_flag_spinlock.hpp>
 #include <concurrent/base/locks/with_lock.hpp>
@@ -179,7 +181,7 @@ namespace query::internal {
 		return &task_pool;
 	}
 
-	u64 QueryState::activeQueryCount() const { return active_graph.size(); }
+	u64 QueryState::activeQueryCount() const { return ActiveStack::activeQueryCount(); }
 
 	void QueryState::setPrevNodeColor(internal::NodeID node, PrevColor color) {
 		CORE_ASSERT(previous.has_value(), "PreviousCompilation is not set when setting node color");

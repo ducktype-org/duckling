@@ -18,6 +18,7 @@
 #include <diagnostic/logger_fwd.hpp>
 #include <diagnostic/placeholder.hpp>  // @TODO: #1887 move to outer query-invocation layer
 #include <query_framework/internal/cycle_handling/cycle_exception.hpp>
+#include <query_framework/internal/query_graph/active_stack.hpp>
 #include <query_framework/internal/query_graph/node_id.hpp>
 #include <query_framework/internal/query_graph/node_making.hpp>  // IWYU pragma: export
 #include <query_framework/internal/query_graph/query_state.hpp>
@@ -91,72 +92,103 @@ namespace query {
 		/**
 		 * @brief Helper RAII object to handle query graph, active graph, and cycle checks logic
 		 * when calling another query. Used in query and await.
+		 *
+		 * The active graph is touched only when the call has to wait for another worker: then
+		 * beforeWait() puts this thread's whole ActiveStack into it and checks for a cycle, and the
+		 * destructor removes it again. A cache hit or an inline call only updates this thread's
+		 * ActiveStack.
 		 */
 		struct QueryGraphHandler final {
 		private:
 			internal::NodeID caller;
-			internal::NodeID callee;
 			bool             enable_active_graph_operations;
 
 			/**
-			 * Helper method used to deduplicate logic related to
-			 * active graph operations in the destructor.
+			 * Whether beforeWait() has put this thread's ActiveStack into the active graph.
 			 */
-			void deinitActiveGraph() { main_query_state.getActiveGraph()->removeEdge(caller); }
+			bool stack_in_active_graph = false;
 
 		public:
 			QueryGraphHandler(
-				Context&         this_context,
-				internal::NodeID caller,
-				internal::NodeID callee,
-				bool             active_graph_operations
+				internal::NodeID caller, internal::NodeID callee, bool active_graph_operations
 			):
 				  caller(caller),
-				  callee(callee),
 				  enable_active_graph_operations(active_graph_operations) {
 				main_query_state.addDependency(caller, callee);
 
 				if (enable_active_graph_operations) {
-					// @TODO: #2026 Optimize it, we only need to add edge here, when the query is
-					// not ready.
-
-					// Here, the node should already exist in the active graph.
-					// We add edge from 'caller' to 'callee' to represent the dependency.
 					// Important note #1945:
 					// Current cycle detection algorithm works only when we use wait-on-await
 					// strategy. For other strategies we will have to additionally register special
 					// "working-on" edges. Also note, that we should not add any edges when
 					// scheduling queries. Scheduling acts as if the schedule operation came from
 					// outside the query framework.
-					main_query_state.getActiveGraph()->setEdge(caller, callee);
-					auto maybe_cycle = main_query_state.getActiveGraph()->cycleCheck(caller);
+					auto& frame = internal::ActiveStack::current().top();
+					CORE_ASSERT(
+						frame.node == caller, "Query called from a context of an outer query"
+					);
+					CORE_ASSERT(frame.callee.empty(), "Query called during another query call");
+					frame.callee = callee;
+				}
+			}
 
-					if (maybe_cycle.has_value()) {
-						// We hit a cycle!
+			QueryGraphHandler(const QueryGraphHandler&)            = delete;
+			QueryGraphHandler(QueryGraphHandler&&)                 = delete;
+			QueryGraphHandler& operator=(const QueryGraphHandler&) = delete;
+			QueryGraphHandler& operator=(QueryGraphHandler&&)      = delete;
 
-						for (const auto& node_info: maybe_cycle.value().cycle_nodes) {
-							// This is a critical part of the cycle handling.
-							// We mark all nodes on the cycle as cyclic, so that query
-							// implementations can react to that if needed.
-							node_info.node_context_ref->is_cyclic_node = true;
-						}
+			/**
+			 * @brief Called by the task pool right before this thread blocks waiting for the
+			 * callee, which is in progress on another worker or on this thread's own stack.
+			 *
+			 * Puts every frame of this thread's ActiveStack into the active graph, then checks for
+			 * a cycle. The call that closes a cycle always waits, as it calls a query that is in
+			 * progress. Every thread of a cycle puts its stack into the graph before it blocks, so
+			 * the last one to do so sees the whole cycle.
+			 *
+			 * @throws internal::QueryCycleException if a cycle was found.
+			 */
+			void beforeWait() {
+				CORE_ASSERT(
+					enable_active_graph_operations and not stack_in_active_graph,
+					"Unexpected wait in a query call"
+				);
 
-						// Keep the query graph acyclic. The dependencies of the nodes on the cycle
-						// are final at this point: every one of them is waiting on the next one
-						// and will only rethrow the cycle exception, without querying anything
-						// else.
-						main_query_state.collapseCycle(
-							maybe_cycle.value().cycle_nodes
-						    | std::views::transform(
-								&internal::ActiveGraph::QueryCycle::NodeCycleInfo::node_id
-							)
-						    | std::ranges::to<std::vector>()
-						);
+				auto active_graph = main_query_state.getActiveGraph();
+				for (const auto& frame: internal::ActiveStack::current().frames())
+					active_graph->putNode(frame.node, frame.callee.value(), *frame.context);
+				stack_in_active_graph = true;
 
-						// Log cyclic diagnostic with cycle information.
-						// @TODO: #2615 move and improve this diagnostic.
+				auto maybe_cycle = active_graph->cycleCheck(caller);
 
-						this_context.log<dia::PlaceholderError>(
+				if (maybe_cycle.has_value()) {
+					// We hit a cycle!
+
+					for (const auto& node_info: maybe_cycle.value().cycle_nodes) {
+						// This is a critical part of the cycle handling.
+						// We mark all nodes on the cycle as cyclic, so that query
+						// implementations can react to that if needed.
+						node_info.node_context_ref->is_cyclic_node = true;
+					}
+
+					// Keep the query graph acyclic. The dependencies of the nodes on the cycle
+					// are final at this point: every one of them is waiting on the next one
+					// and will only rethrow the cycle exception, without querying anything
+					// else.
+					main_query_state.collapseCycle(
+						maybe_cycle.value().cycle_nodes
+					    | std::views::transform(
+							&internal::ActiveGraph::QueryCycle::NodeCycleInfo::node_id
+						)
+					    | std::ranges::to<std::vector>()
+					);
+
+					// Log cyclic diagnostic with cycle information.
+					// @TODO: #2615 move and improve this diagnostic.
+
+					main_query_state.logDiagnosticForNode(
+						caller,
+						makeBox<dia::PlaceholderError>(
 							base::strConcat(
 								"Query cycle detected involving query node:",
 								caller.q_id.asInt(),
@@ -177,26 +209,27 @@ namespace query {
 								}
 								return result;
 							}())
-						);
+						)
+					);
 
-						// We have to repeat destructor logic here, since it will not be called
-						// after a throw here.
-						deinitActiveGraph();
+					// The destructor removes this thread's stack from the active graph, after
+					// all nodes of the cycle have been marked above.
 
-						// Interrupt the query execution (i.e. provide function) by throwing the
-						// cycle exception.
-						throw internal::QueryCycleException();
-					}
+					// Interrupt the query execution (i.e. provide function) by throwing the
+					// cycle exception.
+					throw internal::QueryCycleException();
 				}
 			}
 
 			~QueryGraphHandler() {
-				if (enable_active_graph_operations) {
-					// We remove the edge after the query call is done.
-					// This is because active graph only tracks currently active queries and
-					// dependencies.
-					deinitActiveGraph();
+				if (stack_in_active_graph) {
+					// The wait is over, so this thread's queries wait for nothing in the graph.
+					auto active_graph = main_query_state.getActiveGraph();
+					for (const auto& frame: internal::ActiveStack::current().frames())
+						active_graph->removeNode(frame.node);
 				}
+				if (enable_active_graph_operations)
+					internal::ActiveStack::current().top().callee.reset();
 			}
 		};
 
@@ -236,20 +269,21 @@ namespace query {
 			internal::NodeID dep_id = internal::makeNodeID<OthQuery>(key);
 
 			if constexpr (OthQuery::QUERY_DATA.isInputQuery()) {
-				QueryGraphHandler graph_handler(*this, my_node, dep_id, false);
+				QueryGraphHandler graph_handler(my_node, dep_id, false);
 				this->active = false;
 				defer({ this->active = true; });
 
 				return OthQuery::internal_query(key);
 			} else {
-				QueryGraphHandler graph_handler(*this, my_node, dep_id, true);
+				QueryGraphHandler graph_handler(my_node, dep_id, true);
 				this->active = false;
 				defer({ this->active = true; });
 
 				// note that this will block, until the task is completed
 				main_query_state.getTaskPool()->query(
 					internal::Task{
-						dep_id, [key](concurrent::worker::WRef) { OthQuery::internal_query(key); } }
+						dep_id, [key](concurrent::worker::WRef) { OthQuery::internal_query(key); } },
+					[&graph_handler] { graph_handler.beforeWait(); }
 				);
 
 
@@ -303,13 +337,13 @@ namespace query {
 				"Task handle query ID does not match the awaited query type."
 			);
 
-			QueryGraphHandler graph_handler(*this, my_node, handle.getID(), true);
+			QueryGraphHandler graph_handler(my_node, handle.getID(), true);
 
 			this->active = false;
 			defer({ this->active = true; });
 
 			// note that this will block, until the task is completed
-			handle.await();
+			handle.await([&graph_handler] { graph_handler.beforeWait(); });
 
 			auto result = OthQuery::internal_load(handle.getID().hash.val);
 			if (is_cyclic_node) throw internal::QueryCycleException();
