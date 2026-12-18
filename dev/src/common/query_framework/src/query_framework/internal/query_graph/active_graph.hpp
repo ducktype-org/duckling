@@ -19,9 +19,12 @@
 
 namespace query::internal {
 	/**
-	 * Graph used to represent the set of active nodes and active edges in the query graph.
-	 * Its primary purpose is to store the count of currently executing queries and to detect query
-	 * cycles.
+	 * Graph of the queries that wait for other queries, used to detect query cycles.
+	 *
+	 * Each node is a query being computed, and its edge points at the query it is waiting for.
+	 * Nodes are added only when a thread is about to block on a query computed by another worker:
+	 * then the thread puts its whole ActiveStack here and checks for a cycle. Cache hits and
+	 * inline query calls do not touch this graph.
 	 *
 	 * @note Operations on this graph are thread safe, and can handle concurrent cycle detection.
 	 *
@@ -50,7 +53,7 @@ namespace query::internal {
 		 * Helper struct representing data stored for each active node in the graph.
 		 */
 		struct ActiveData final {
-			base::Optional<NodeID> active_edge;
+			NodeID active_edge;
 
 			SharedBox<query::Context> node_context_ref;
 
@@ -69,10 +72,10 @@ namespace query::internal {
 
 	public:
 		/**
-		 * Adds a node to the active query graph.
+		 * Adds a node, waiting for @p edge, to the active query graph.
 		 * Panics if node is already present.
 		 */
-		void putNode(NodeID node_id, SharedBox<query::Context> node_context_ref);
+		void putNode(NodeID node_id, NodeID edge, SharedBox<query::Context> node_context_ref);
 
 		/**
 		 * Removes a node from the active query graph.
@@ -87,16 +90,6 @@ namespace query::internal {
 		 * such as "size() == 0" to check for emptiness.
 		 */
 		u64 size() const;
-
-		/**
-		 * Removes active edge of a given node.
-		 */
-		void removeEdge(NodeID node_id);
-
-		/**
-		 * Sets new active edge of a given node.
-		 */
-		void setEdge(NodeID node_id, NodeID edge);
 
 		/**
 		 * Walks the given node, until there is a cycle, or it can't walk no more.

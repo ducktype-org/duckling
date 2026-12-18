@@ -24,6 +24,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace query::internal {
@@ -59,7 +60,11 @@ namespace query::internal {
 
 		[[nodiscard]] NodeID getID() const { return task_id; }
 
-		void await();
+		/**
+		 * @brief Waits for the task, see TaskPool::await().
+		 */
+		template<std::invocable BeforeWait>
+		void await(BeforeWait&& before_wait);
 
 	private:
 		TaskPool& pool;
@@ -102,10 +107,17 @@ namespace query::internal {
 		 * wait for it to complete.
 		 *
 		 * @param task The task to execute.
+		 * @param before_wait Called right before the calling thread blocks waiting for another
+		 * worker, and only then. It may throw, and then nothing is waited for.
 		 *
 		 * @note Must be called from a worker thread.
 		 */
-		void query(const Task& task);
+		template<std::invocable BeforeWait>
+		void query(const Task& task, BeforeWait&& before_wait) {
+			if (tryExecuteTask(task)) return;
+			std::forward<BeforeWait>(before_wait)();
+			waitForTask(task.id);
+		}
 
 		/**
 		 * @brief Schedule a task for later execution.
@@ -122,13 +134,20 @@ namespace query::internal {
 		/**
 		 * @brief Wait for a task to complete.
 		 *
-		 * @param handle The task handle to wait for.
-		 * @param wd The worker data reference of the calling worker.
+		 * If the task is still in this worker's pool, this worker executes it.
+		 *
+		 * @param id The ID of the task to wait for.
+		 * @param before_wait Called right before the calling thread blocks waiting for another
+		 * worker, and only then. It may throw, and then nothing is waited for.
 		 *
 		 * @note Must be called from a worker thread.
 		 */
-		void await(NodeID id);
-
+		template<std::invocable BeforeWait>
+		void await(NodeID id, BeforeWait&& before_wait) {
+			if (tryAwaitWithoutWaiting(id)) return;
+			std::forward<BeforeWait>(before_wait)();
+			waitForTask(id);
+		}
 
 		/**
 		 * @brief Check if a task is complete.
@@ -184,6 +203,13 @@ namespace query::internal {
 		 * but if returns false then we don't know if the task is done or still in progress.
 		 */
 		bool tryExecuteTask(const Task& task);
+
+		/**
+		 * @brief The part of await() that does not block.
+		 * @return True if the task is done: it was already, or this worker has executed it.
+		 * False if the caller must wait for another worker.
+		 */
+		bool tryAwaitWithoutWaiting(NodeID id);
 
 		/**
 		 * @brief Add a task to a worker's local pool.
@@ -245,5 +271,10 @@ namespace query::internal {
 		 */
 		std::vector<concurrent::CacheLinePadded<std::atomic<bool>>> is_worker_free;
 	};
+
+	template<std::invocable BeforeWait>
+	void TaskHandle::await(BeforeWait&& before_wait) {
+		pool.await(task_id, std::forward<BeforeWait>(before_wait));
+	}
 
 }  // namespace concurrent
