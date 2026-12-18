@@ -65,8 +65,8 @@ fun main() -> i64 = {
 	# 9) `cptr` -> integer reads the native address. Two bytes apart stay two apart, and a
 	# narrower integer keeps the low bits of the address.
 	var bytes: u8[4];
-	let first = &bytes[0] as cptr u8;
-	let third = &bytes[2] as cptr u8;
+	let first = bytes[0] as cptr u8;
+	let third = bytes[2] as cptr u8;
 	let address: u64 = first as u64;
 	builtin_output_i64((address != 0u64) as i64); # 1
 	builtin_output_i64((third as i64) - (first as i64)); # 2

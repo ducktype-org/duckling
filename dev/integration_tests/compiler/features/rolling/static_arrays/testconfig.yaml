@@ -117,3 +117,13 @@ Tests:
     Cases:
       all:
         ExitCode: 0
+  element_refs:
+    Cases:
+      all:
+        Output:
+          String: "3\n5\n1\n5\n20\n5\n7\nluck\n"
+        ExitCode: 0
+      llvm_valgrind:
+        Output:
+          String: "3\n5\n1\n5\n20\n5\n7\nluck\n"
+        ExitCode: 0
