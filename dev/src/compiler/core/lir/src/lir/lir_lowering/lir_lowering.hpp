@@ -18,15 +18,16 @@ namespace compiler::lir {
 		u64 queryUnstablePerfectHash() const;
 	};
 
+	using LowerToLIRFunctionResult = query::QResult<Function>;
+
 	/**
 	 * @brief Lower a MIRFunction to a LIRFunction
-	 * Generates TSL types
+	 * Generates TSL types. Fails when a type layout the function needs cannot be computed (e.g. a
+	 * `cptr` to a non-C-ABI type); the layout query has already reported the diagnostic.
 	 *
 	 * \query_thread_safe_if_cache
 	 */
-	DECLARE_QUERY(
-		LowerToLIRFunction, KeyOf_LowerToLIRFunction, CRef<Function>, ({ .uses_qresult = false })
-	)
+	DECLARE_QUERY(LowerToLIRFunction, KeyOf_LowerToLIRFunction, CRef<LowerToLIRFunctionResult>, ({}))
 
 	/**
 	 * @brief Creates a LIR function that call each function in the list (in the provided order).
