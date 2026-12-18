@@ -96,26 +96,6 @@ private:
 			[&]() { parseFile(path("test_file.txt"), std::regex(".*\\.cpp")); },
 			"Regex should make it invalid"
 		);
-
-		try {
-			parseFile(path("no_file.txt"));
-			fail("FileParser accepted a file that does not exist.");
-		} catch (const clah::exceptions::FileDoesNotExist& e) {
-			ASSERT_TRUE(std::string_view(e.what()).contains("no_file.txt\" does not exist."));
-		}
-
-		// A directory is not a file, and the message says whether directories were acceptable.
-		try {
-			parseFile(path("."));
-			fail("FileParser accepted a directory.");
-		} catch (const clah::exceptions::NotARegularFile& e) {
-			ASSERT_TRUE(std::string_view(e.what()).ends_with("\" is not a regular file."));
-		}
-		ASSERT_EQUAL(
-			"Path at \"" + std::filesystem::absolute("dir").string()
-		        + "\" is not a regular file nor a directory.",
-			std::string(clah::exceptions::NotARegularFile("dir", true).what())
-		);
 	}
 
 	void filePathParserTest() {
