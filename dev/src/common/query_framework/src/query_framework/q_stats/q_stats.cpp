@@ -7,6 +7,7 @@
 #include "q_stats.hpp"
 
 #include <concurrent/base/collections/hash_map.hpp>
+#include <concurrent/utils/cache_line.hpp>
 #include <timer/timer.hpp>
 
 #include <base/pointers/ref.hpp>
@@ -31,7 +32,7 @@ namespace query {
 		 * Aligned to a cache line, so the counters (written by every call) do not share a line
 		 * with the map node key (read by every lookup) or with another query's counters.
 		 */
-		struct alignas(64) QueryStatsData final {
+		struct alignas(concurrent::CACHE_LINE_SIZE) QueryStatsData final {
 			std::atomic<u64>      num_calls         = 0;
 			std::atomic<u64>      num_provide_calls = 0;
 			timer::AtomicDuration total_call_time   = timer::Duration::zero();

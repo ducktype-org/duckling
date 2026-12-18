@@ -8,6 +8,7 @@
 
 #include <concurrent/base/collections/hash_map.hpp>
 #include <concurrent/base/collections/queue.hpp>
+#include <concurrent/utils/cache_line.hpp>
 #include <concurrent/worker/worker.hpp>
 #include <concurrent/worker/worker_manager.hpp>
 
@@ -231,7 +232,7 @@ namespace query::internal {
 		 * Each shard has its own cache line, so locking one shard does not invalidate the
 		 * line of a neighbouring shard used by another core.
 		 */
-		struct alignas(64) CompletionShard final {
+		struct alignas(concurrent::CACHE_LINE_SIZE) CompletionShard final {
 			std::mutex              mutex;
 			std::condition_variable cv;
 		};
@@ -239,18 +240,10 @@ namespace query::internal {
 		std::array<CompletionShard, TASK_SHARDS> task_completion;
 
 		/**
-		 * Wrapper that gives a value its own cache line.
-		 */
-		template<typename T>
-		struct alignas(64) CacheLinePadded final {
-			T value;
-		};
-
-		/**
 		 * Whether each worker is free (see getFreeWorkerUnlocked()). Each flag has its own cache
 		 * line: getFreeWorker() scans all of them from every core.
 		 */
-		std::vector<CacheLinePadded<std::atomic<bool>>> is_worker_free;
+		std::vector<concurrent::CacheLinePadded<std::atomic<bool>>> is_worker_free;
 	};
 
 }  // namespace concurrent

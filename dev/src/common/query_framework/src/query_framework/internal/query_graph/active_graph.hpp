@@ -60,9 +60,10 @@ namespace query::internal {
 			// We might want to store Ref<void> – maybe we need custom base type?.
 		};
 
-		// There is no separate atomic node counter: every query start/end would update it from
-		// all workers, making them contend for one cache line. size() is only used in
-		// assertions, so it is computed from the map.
+		// We intentionally don't keep any non-sharded data here, like a separate atomic node
+		// counter. Every query start/end would update such data from all workers, making them
+		// contend for one cache line. In particular, size() is only used in assertions, so it is
+		// computed from the map.
 		concurrent::ConHashMap<NodeID, ActiveData> active_nodes;
 
 

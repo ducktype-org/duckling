@@ -8,6 +8,7 @@
 
 #include <concurrent/base/locks/atomic_flag_spinlock.hpp>
 #include <concurrent/module_flags/worker_count.hpp>
+#include <concurrent/utils/cache_line.hpp>
 
 #include <base/collections/hashmap.hpp>
 
@@ -38,7 +39,7 @@ namespace concurrent {
 		typename DATA_T,
 		typename HASH_T          = std::hash<KEY_T>,
 		u64 ALLOCATOR_BLOCK_SIZE = 4'096>
-	class alignas(64) ConHashMap final {
+	class alignas(CACHE_LINE_SIZE) ConHashMap final {
 		using HashMapType = base::HashMap<KEY_T, DATA_T, HASH_T, ALLOCATOR_BLOCK_SIZE>;
 
 		using KeyHash = u64;
@@ -50,19 +51,14 @@ namespace concurrent {
 		 * shards never share a cache line, so locking or modifying one shard does not invalidate
 		 * the lines of other shards on other cores.
 		 */
-		struct alignas(64) Shard final {
+		struct alignas(CACHE_LINE_SIZE) Shard final {
 			mutable concurrent::AtomicFlagSpinlock lock;
 			HashMapType                            map;
 
 			Shard() = default;
 
-			explicit Shard(HashMapType&& source_map) noexcept: map(std::move(source_map)) {}
-
-			// Only needed to satisfy std::vector requirements; shards are never relocated (the
-			// vector is created with its final size and never grows).
-			Shard(Shard&& other) noexcept: map(std::move(other.map)) {}
-
 			Shard(const Shard&)            = delete;
+			Shard(Shard&&)                 = delete;
 			Shard& operator=(const Shard&) = delete;
 			Shard& operator=(Shard&&)      = delete;
 		};
@@ -79,8 +75,14 @@ namespace concurrent {
 		}
 
 		/**
-		 * Shard index from the high 32 bits of the hash (multiply-shift instead of a division).
-		 * Buckets inside a shard use the low bits, so the two selections are independent.
+		 * Shard index from the high 32 bits of the hash, with Lemire's "fast range" reduction:
+		 * (x * SHARD_COUNT) >> 32 for x = hash >> 32, a multiply and a shift instead of a
+		 * division. x < 2^32, so x * SHARD_COUNT < SHARD_COUNT * 2^32 and the result is always
+		 * < SHARD_COUNT.
+		 *
+		 * The map inside a shard picks the bucket from the low bits (hash & (bucket count - 1)).
+		 * With fewer than 2^32 buckets per shard the two selections read disjoint bits of a mixed
+		 * hash, so they are independent: the keys of one shard still spread over all its buckets.
 		 */
 		[[nodiscard]]
 		static constexpr u64 shardOf(KeyHash hash) noexcept {
@@ -146,19 +148,6 @@ namespace concurrent {
 		};
 
 		/**
-		 * Moves the content of all shards of @p source out, under a lock of all its shards.
-		 * The source maps are left empty but valid.
-		 */
-		static std::vector<Shard> takeShardsFrom(ConHashMap& source) noexcept {
-			WithAllShardsLock  lock(source);
-			std::vector<Shard> result;
-			result.reserve(SHARD_COUNT);
-			for (u64 i = 0; i < SHARD_COUNT; i++)
-				result.emplace_back(std::move(source.shards[i].map));
-			return result;
-		}
-
-		/**
 		 * Locks the shard of @p key and calls @p f(shard map, key hash).
 		 */
 		template<typename Func>
@@ -168,6 +157,9 @@ namespace concurrent {
 			return std::forward<Func>(f)(shards[lock.shard_index].map, hash);
 		}
 
+		/**
+		 * Locks the shard of @p key and calls @p f(const shard map, key hash).
+		 */
 		template<typename Func>
 		decltype(auto) withShardOf(const KEY_T& key, Func&& f) const RELEASE_NOEXCEPT {
 			const KeyHash hash = keyHash(key);
@@ -197,7 +189,10 @@ namespace concurrent {
 		 * @note This operation is thread safe, but beware that moves perform a large lock on the
 		 * map, and may in general be bug prone when done accidentally.
 		 */
-		ConHashMap(ConHashMap&& source) noexcept: shards(takeShardsFrom(source)) {}
+		ConHashMap(ConHashMap&& source) noexcept: shards(SHARD_COUNT) {
+			WithAllShardsLock lock(source);
+			for (u64 i = 0; i < SHARD_COUNT; i++) shards[i].map = std::move(source.shards[i].map);
+		}
 
 		~ConHashMap() = default;
 

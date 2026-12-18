@@ -205,12 +205,13 @@ namespace query {
 		 * @brief Passkey of the Context constructor. Only ContextAccess can create it, so only
 		 * ContextAccess can construct a Context, also through generic factories like makeSharedBox.
 		 */
-		class ConstructionKey final {
-			ConstructionKey() = default;
+		class ConstructionKeyDoNotUseOutsideContextAccess final {
+			ConstructionKeyDoNotUseOutsideContextAccess() = default;
 			friend struct query::internal::ContextAccess;
 		};
 
-		Context(ConstructionKey /*key*/, internal::NodeID my_node): my_node(my_node) {}
+		Context(ConstructionKeyDoNotUseOutsideContextAccess /*key*/, internal::NodeID my_node):
+			  my_node(my_node) {}
 
 		Context(const Context&) = delete;
 		Context(Context&&)      = delete;

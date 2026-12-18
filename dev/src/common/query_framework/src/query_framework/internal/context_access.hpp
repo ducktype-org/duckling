@@ -17,7 +17,9 @@ namespace query::internal {
 	 * @brief Internal helper struct used to access context private state
 	 */
 	struct ContextAccess final {
-		static auto make(NodeID my_node) { return Context(Context::ConstructionKey{}, my_node); }
+		static auto make(NodeID my_node) {
+			return Context(Context::ConstructionKeyDoNotUseOutsideContextAccess{}, my_node);
+		}
 
 		/**
 		 * @brief Create a shared pointer to a new context
@@ -29,7 +31,9 @@ namespace query::internal {
 		 * @return Shared pointer to the new context
 		 */
 		static SharedBox<Context> makeShared(NodeID my_node) {
-			return makeSharedBox<Context>(Context::ConstructionKey{}, my_node);
+			return makeSharedBox<Context>(
+				Context::ConstructionKeyDoNotUseOutsideContextAccess{}, my_node
+			);
 		}
 
 		static Ref<internal::QueryState> getState() { return &Context::main_query_state; }

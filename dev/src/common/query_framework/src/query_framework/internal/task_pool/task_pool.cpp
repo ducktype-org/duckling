@@ -268,16 +268,17 @@ namespace query::internal {
 	void TaskHandle::await() { pool.await(task_id); }
 
 	base::Optional<concurrent::worker::WRef> TaskPool::getFreeWorker() {
-		auto it
-		    = std::ranges::find_if(is_worker_free, [](CacheLinePadded<std::atomic<bool>>& is_free) {
-				  // Check with a plain load first: a CAS on a busy worker's flag would still take
-				  // its cache line exclusively.
-				  if (!is_free.value.load(std::memory_order_relaxed)) return false;
-				  bool expected = true;
-				  return is_free.value.compare_exchange_strong(
-					  expected, false, std::memory_order_seq_cst
-				  );
-			  });
+		auto it = std::ranges::find_if(
+			is_worker_free, [](concurrent::CacheLinePadded<std::atomic<bool>>& is_free) {
+				// Check with a plain load first: a CAS on a busy worker's flag would still take
+				// its cache line exclusively.
+				if (!is_free.value.load(std::memory_order_relaxed)) return false;
+				bool expected = true;
+				return is_free.value.compare_exchange_strong(
+					expected, false, std::memory_order_seq_cst
+				);
+			}
+		);
 		if (it != is_worker_free.end()) {
 			auto index = static_cast<size_t>(std::distance(is_worker_free.begin(), it));
 			return worker_manager.getAllWorkers()[index];

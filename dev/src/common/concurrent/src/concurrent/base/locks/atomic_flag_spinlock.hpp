@@ -31,12 +31,12 @@ namespace concurrent {
 	 * Unlocking:
 	 * - The lock is released by clearing the atomic_flag. It is always a wait-free operation.
 	 *
-	 * @note Waiting never sleeps: even sleep_for(50ns) sleeps ~50us in practice (the kernel
-	 * rounds timers up to timer_slack, 50us by default), while the lock is typically released
-	 * within nanoseconds.
+	 * @note Waiting spins, then yields; it never sleeps. A timed sleep lasts at least ~50us
+	 * (the kernel rounds timers up to timer_slack, 50us by default), while the lock is usually
+	 * released within nanoseconds.
 	 *
-	 * @note This lock is not fair at all, and relies to en extend on spin locking which might often
-	 * be not ideal. For now it won synthetic tests performed with very fast critical sections
+	 * @note This lock is not fair at all, and relies to an extent on spin locking, which is
+	 * often not ideal. For now it won synthetic tests performed with very fast critical sections
 	 * and/or rare waiting (scenarios we expect for example in hash maps).
 	 */
 	class AtomicFlagSpinlock final {
