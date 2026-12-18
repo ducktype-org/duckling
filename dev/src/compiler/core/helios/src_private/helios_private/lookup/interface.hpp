@@ -204,6 +204,18 @@ namespace compiler::helios {
 		) const;
 
 		/**
+		 * @brief Performs a lookup that has to find at least one symbol.
+		 *
+		 * @return The result of the lookup, owned by the cache of the lookup query.
+		 */
+		query::QResult<CRef<LookupResult>> lookupExpectNonEmpty(
+			const LookupErrorArgs& error_args,
+			query::Context&        ctx,
+			base::StrID            name,
+			AdditionalLookupParameters = {}
+		) const;
+
+		/**
 		 * @brief The symbol found by @ref lookupExpectSingle.
 		 */
 		query::QResult<SymID> lookupExpectSingleSym(

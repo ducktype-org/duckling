@@ -54,6 +54,7 @@
 
 #include <functional>
 #include <ranges>
+#include <tuple>
 
 namespace compiler::helios::code {
 
@@ -352,12 +353,7 @@ namespace compiler::helios::code {
 			query::Context& ctx, dia::MessageBase& error, const std::vector<SymID>& candidates
 		) {
 			for (const auto& candidate: candidates) {
-				auto position = declaredNamePosition(ctx, candidate);
-				if (not position.has_value()) {
-					position = maybeSymbolPst(candidate).map([&](const auto& candidate_pst) {
-						return candidate_pst.unlock(ctx)->getStablePosition();
-					});
-				}
+				const auto position = symbolDiagnosticPosition(ctx, candidate);
 				if (position.has_value()) {
 					error.addAttachedMessage(
 						makeBox<CallInvalidCallablesError::CandidateNote>(position.value())
@@ -885,35 +881,32 @@ namespace compiler::helios::code {
 					);
 				}
 
+				// When nothing is found and we don't have a receiver expr, we use the
+				// "processFunctionCall" to log an error, so it looks better than default one.
+				if (expr.toOpt().empty()) {
+					lookup->error_args.log_not_found
+					    = [element = element, call](query::Context& error_ctx, auto, auto) {
+							  std::ignore = processFunctionCall(error_ctx, {}, element, call);
+						  };
+				}
+
 				// We fix the lookup parameters and use them.
 				lookup->params.stop_when_found = false;
-				UNPACK_QRESULT_CREF(
-					const LookupResult& found =,
-					lookup->interface.lookup(ctx, lookup->name, lookup->params)
+				UNPACK_QRESULT_MOVE(
+					CRef<LookupResult> found =,
+					lookup->interface.lookupExpectNonEmpty(
+						lookup->error_args, ctx, lookup->name, lookup->params
+					)
 				);
-
-				// When nothing is found, a call without a receiver logs the error of a function
-				// call, and a call on a receiver the error saying what was searched.
-				if (found.isEmpty() and not found.hasInaccessible()) {
-					if (not expr.toOpt().has_value())
-						return processFunctionCall(ctx, {}, element, call);
-					lookup->error_args.log_not_found(
-						ctx, lookup->error_args.error_position, lookup->name
-					);
-					return query::Failed();
-				}
 
 				// We filter out the candidates that are not candidates like module or namespace.
 				std::vector<CRef<LookupPath>> candidates;
-				for (const auto& path: found.paths)
+				for (const auto& path: found->paths)
 					if (isCallCandidate(path.leaf())) candidates.emplace_back(&path);
 
 				// We found something but it's filtered out as not callable.
 				if (candidates.empty()) {
-					if (not found.paths.empty())
-						logNotCallables(ctx, found.leaves(), element);
-					else
-						logInaccessibleSymbols(ctx, lookup->error_args.error_position, found);
+					logNotCallables(ctx, found->leaves(), element);
 					return query::Failed();
 				}
 
@@ -930,6 +923,51 @@ namespace compiler::helios::code {
 				}
 
 				return callFunctions(chain, std::move(expr).toOptBox(), candidates, element, call);
+			}
+
+			/**
+			 * @brief The square call @p call of the state: the bake of a template, like
+			 * `List[i64]`, or the indexing of a value. The logic is temporary.
+			 */
+			query::QResult<Box<Expr>> evaluateSquareCall(
+				Chain& chain, pst::Access<pst::expr::Call> call
+			) && {
+				auto& ctx = chain.ctx;
+				if_opt_none(lookup) {
+					UNPACK_QRESULT_MOVE(auto callee =, std::move(*this).evaluate(chain));
+					return processSquareCall(ctx, std::move(callee), call);
+				}
+
+				UNPACK_QRESULT_MOVE(
+					CRef<LookupPath> path =,
+					lookup->interface.lookupExpectSingle(
+						lookup->error_args, ctx, lookup->name, lookup->params
+					)
+				);
+
+				const auto& instance = getSymRef(path->leaf())->maybe_template_instance_data;
+				const SymID symbol
+				    = instance.has_value()
+				        ? instance->maybe_unbaked_template_symbol.copyValueOr(path->leaf())
+				        : path->leaf();
+				if (kind(symbol) == SymbolKind::Template) {
+					UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, symbol, call));
+					auto receiver = std::move(expr).toOptBox();
+					auto origin   = receiver.has_value()
+					                  ? pstOriginOrdered(receiver.value()->origin, element)
+					                  : pstOrigin(element);
+					if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
+					return exprOfSymbol(ctx, baked, pstOriginOrdered(origin, call), call);
+				}
+
+				UNPACK_QRESULT_MOVE(
+					auto callee =,
+					constructExprFromPath(chain, std::move(expr).toOptBox(), *path, element)
+				);
+				UNPACK_QRESULT_MOVE(
+					auto value =, checkValueIsValid(ctx, std::move(callee), element)
+				);
+				return processSquareCall(ctx, std::move(value), call);
 			}
 		};
 
@@ -998,20 +1036,8 @@ namespace compiler::helios::code {
 			}
 			case lexer::Token::Square: {
 				auto callee_element = state.getElement();
-				UNPACK_QRESULT_MOVE(auto callee =, std::move(state).evaluate(chain));
-
-				auto symbol = getIdentifierExprSymID(callee.ref());
-				if (symbol.has_value() and kind(symbol.value()) == SymbolKind::Template) {
-					UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, symbol.value(), call));
-					UNPACK_QRESULT_MOVE(
-						auto baked_expr =,
-						exprOfSymbol(ctx, baked, pstOriginOrdered(callee->origin, call), call)
-					);
-					return State::ofExpr(std::move(baked_expr), callee_element);
-				}
-
-				UNPACK_QRESULT_MOVE(auto result =, processSquareCall(ctx, std::move(callee), call));
-				return State::ofExpr(std::move(result), call);
+				UNPACK_QRESULT_MOVE(auto result =, std::move(state).evaluateSquareCall(chain, call));
+				return State::ofExpr(std::move(result), callee_element);
 			}
 			default:
 				ctx.log<dia::NotYetImplementedCodeError>(

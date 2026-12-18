@@ -230,6 +230,14 @@ namespace compiler::helios {
 		return identifier->unlock(ctx)->getStablePosition();
 	}
 
+	base::Optional<dia::StablePosition> symbolDiagnosticPosition(query::Context& ctx, SymID symbol) {
+		auto position = declaredNamePosition(ctx, symbol);
+		if (position.has_value()) return position;
+		return maybeSymbolPst(symbol).map([&](const auto& symbol_pst) {
+			return symbol_pst.unlock(ctx)->getStablePosition();
+		});
+	}
+
 	template<typename Attribute>
 	bool hasAttribute(SymID id) {
 		return std::ranges::any_of(getSymRef(id)->common_data.attributes, [](auto a) {
