@@ -1,0 +1,30 @@
+# Two packages named `foo` share one venv. Once the venv of the first one is removed, the second one
+# can take it over without `--overwrite`.
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo
+  @{duck-exe} -C foo sync
+  mkdir other
+  @{duck-exe} -C other init foo
+
+Tests:
+  reuse-after-delete:
+    Description: can sync a package into a venv another location used before it was removed
+    Cases:
+      sync:
+        test-cmd: |+
+          duck -C foo clean-storage --venv foo &&
+          @{expect_output} --err-regex "@{stderr-regex}" duck -C other/foo sync &&
+          @{expect_output} --err-regex "@{info-regex}" duck -C other/foo info
+        stderr-regex: |+
+          info: loaded source code of 1 package, 0 were downloaded, 1 was already present
+          info: successfully synchronized venv \`foo\`
+        info-regex: |+
+          foo:
+            last-location: $DIT_TMP_DIR/other/foo
+            last-access: @{date-regex}
+            last-modification: @{date-regex}
+            not ephemeral
+        Err:
+          String: |+
+            info: successfully removed venv \`foo\`
