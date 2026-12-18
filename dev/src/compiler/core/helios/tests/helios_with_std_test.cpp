@@ -75,6 +75,7 @@ public:
 		TESTER_ADD_TEST(testDefaultInitializers);
 		TESTER_ADD_TEST(testCompTimeStrings);
 		TESTER_ADD_TEST(testConstants);
+		TESTER_ADD_TEST(testRecursiveTemplates);
 		TESTER_ADD_TEST(testCompTimeOutput);
 		TESTER_ADD_TEST(testHoutElementsOrigin);
 		TESTER_ADD_TEST(testPointers);
@@ -98,6 +99,7 @@ protected:
 			{ fs::FilePath(path("test_modules/hashes")), "hashes" },
 			{ fs::FilePath(path("test_modules/comp_time_strings")), "comp_time_strings" },
 			{ fs::FilePath(path("test_modules/constants")), "constants" },
+			{ fs::FilePath(path("test_modules/recursive_templates")), "recursive_templates" },
 			{ fs::FilePath(path("test_modules/comp_time_output")), "comp_time_output" }
 		};
 		auto init_result
@@ -567,6 +569,23 @@ private:
 		ASSERT_EQUAL(true, getConstValueAs<bool>("I64_TO_BOOL", root_scope));
 		ASSERT_EQUAL(false, getConstValueAs<bool>("F64_TO_BOOL", root_scope));
 		ASSERT_EQUAL(true, getConstValueAs<bool>("CHAR_TO_BOOL", root_scope));
+	}
+
+	/**
+	 * @brief A template function calls itself and another template, and a template class names
+	 * its own instance inside its body, by the bare name and with explicit template arguments. A
+	 * local variable named like a template is indexed, not baked.
+	 */
+	void testRecursiveTemplates() {
+		auto module     = compiler::driver::test_utils::getModuleIdFromPath("recursive_templates");
+		auto root_scope = getModuleScope(module);
+		ASSERT_EQUAL(3, getConstValueAs<i64>("COUNT", root_scope));
+		ASSERT_EQUAL(true, getConstValueAs<bool>("EVEN", root_scope));
+		ASSERT_EQUAL(false, getConstValueAs<bool>("ODD", root_scope));
+		ASSERT_EQUAL(5, getConstValueAs<i64>("NEXT", root_scope));
+		ASSERT_EQUAL(4, getConstValueAs<i64>("COUNT_EXPLICIT", root_scope));
+		ASSERT_EQUAL(6, getConstValueAs<i64>("NEXT_EXPLICIT", root_scope));
+		ASSERT_EQUAL(9, getConstValueAs<i64>("SHADOWED_LOCAL", root_scope));
 	}
 
 	/**
