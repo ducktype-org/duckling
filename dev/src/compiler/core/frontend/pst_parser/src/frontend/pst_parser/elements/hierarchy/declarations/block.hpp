@@ -37,8 +37,8 @@ namespace pst {
 			return "Block";
 		}
 
-		[[nodiscard]] pst::AccessLocked<CodeBlock> getCodeBlock() const {
-			return code_block.give();
+		[[nodiscard]] pst::AccessMaybeLocked<CodeBlock> getCodeBlock() const {
+			return code_block.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

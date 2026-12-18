@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "../base_element/unlock_mode.hpp"
+
 #include <base/collections/optional.hpp>
 #include <base/comptime/template_string.hpp>
 #include <base/pointers/box.hpp>
@@ -14,6 +16,9 @@
 #include <query_framework/context/context_fd.hpp>
 #include <query_framework/utils/query_hash.hpp>
 #include <token_parser_core/debug_print.hpp>
+
+#include <utility>
+#include <variant>
 
 namespace pst {
 	class LangElement;
@@ -29,6 +34,10 @@ namespace pst {
 		friend class AccessLocked;
 		template</*std::derived_from<LangElement>*/ typename E>
 		friend class Access;
+		template</*std::derived_from<LangElement>*/ typename E>
+		friend class AccessInternalAnonymous;
+		template</*std::derived_from<LangElement>*/ typename E, base::TemplateStringLiteral name>
+		friend class AccessInternal;
 		friend Element;
 
 		CRef<Element> ref;
@@ -71,11 +80,10 @@ namespace pst {
 
 	namespace internal {
 		/**
-		 * @brief Notification to context About the access to an element.
-		 * @note It relies on the element's stable hash, which is essential for incremental
-		 * compilation.
+		 * @brief Notification to context about unlocking the element. Depending on the element's
+		 * UnlockMode it registers a PST access side input or does nothing.
 		 */
-		void notifyContext(query::Context& ctx, query::QueryStableHash stable_hash);
+		void notifyUnlock(query::Context& ctx, const LangElement& element);
 		/**
 		 * @brief Some smart throw about bad access(unsafe access of non-null) based on context.
 		 */
@@ -139,7 +147,7 @@ namespace pst {
 		 * the access.
 		 */
 		base::Optional<Access<Element>> unlockOpt(query::Context& ctx) const {
-			if (ref.toOpt().has_value()) internal::notifyContext(ctx, this->ref->getHash());
+			if (ref.toOpt().has_value()) internal::notifyUnlock(ctx, *this->ref);
 			return ref.toOpt().map([](CRef<Element> ref) -> Access<Element> { return { ref }; });
 		}
 
@@ -149,7 +157,7 @@ namespace pst {
 		 */
 		Access<Element> unlock(query::Context& ctx) const {
 			if (!ref.toOpt()) internal::notifyBadAccess(ctx);
-			internal::notifyContext(ctx, this->ref->getHash());
+			internal::notifyUnlock(ctx, *this->ref);
 			return { ref.toOpt().value() };
 		}
 
@@ -165,6 +173,126 @@ namespace pst {
 			return *this;
 		}
 	};
+
+	/**
+	 * @brief Access to a PST element that is either already unlocked (Access) or still locked
+	 * (AccessLocked), with the API of AccessLocked. Element getters return it, see
+	 * `giveMaybeLocked`.
+	 *
+	 * @important Like Access, an unlocked AccessMaybeLocked is only valid in the current query.
+	 * Use `asLocked()` to store it or to pass it to another query, e.g. in a query key.
+	 */
+	template</*std::derived_from<LangElement>*/ typename Element>
+	class AccessMaybeLocked final {
+	private:
+		using Locked   = AccessLocked<Element>;
+		using Unlocked = Access<Element>;
+
+		std::variant<Locked, Unlocked> access;
+
+		template</*std::derived_from<LangElement>*/ typename E>
+		friend class AccessMaybeLocked;
+
+	public:
+		AccessMaybeLocked()                         = delete;
+		AccessMaybeLocked(const AccessMaybeLocked&) = default;
+		AccessMaybeLocked(AccessMaybeLocked&&)      = default;
+
+		template<typename E>
+		AccessMaybeLocked(const AccessLocked<E>& locked) noexcept:
+			  access(std::in_place_type<Locked>, locked) {}
+
+		template<typename E>
+		AccessMaybeLocked(const Access<E>& unlocked) noexcept:
+			  access(std::in_place_type<Unlocked>, unlocked) {}
+
+		template<typename E>
+		AccessMaybeLocked(const AccessMaybeLocked<E>& other) noexcept:
+			  AccessMaybeLocked(
+				  std::visit([](const auto& acc) -> AccessMaybeLocked { return acc; }, other.access)
+			  ) {}
+
+		// AccessLocked and Access are not assignable, so assignment re-creates the variant.
+		AccessMaybeLocked& operator=(const AccessMaybeLocked& other) {
+			if (const auto* unlocked = std::get_if<Unlocked>(&other.access))
+				access.template emplace<Unlocked>(*unlocked);
+			else
+				access.template emplace<Locked>(std::get<Locked>(other.access));
+			return *this;
+		}
+
+		AccessMaybeLocked& operator=(AccessMaybeLocked&& other) noexcept {
+			return *this = std::as_const(other);
+		}
+
+		/**
+		 * @brief Whether the element is already unlocked, so `unlock` does not notify the query
+		 * framework.
+		 */
+		[[nodiscard]]
+		bool isUnlocked() const {
+			return std::holds_alternative<Unlocked>(access);
+		}
+
+		/**
+		 * @brief Forgets that the element is unlocked, so it can be stored or passed to another
+		 * query.
+		 */
+		[[nodiscard]]
+		Locked asLocked() const {
+			return std::visit([](const auto& acc) -> Locked { return acc; }, access);
+		}
+
+		template<typename E>
+		operator AccessLocked<E>() const {
+			return asLocked();
+		}
+
+		/**
+		 * @brief Access that doesn't require passing context, see AccessLocked::illegalAccess.
+		 */
+		base::Optional<Unlocked> illegalAccess() const {
+			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
+			return std::get<Locked>(access).illegalAccess();
+		}
+
+		/**
+		 * @brief Same as AccessLocked::dynamicCast, keeps the access unlocked if it was.
+		 */
+		template<typename T>
+		AccessMaybeLocked<T> dynamicCast() const {
+			if (const auto* unlocked = std::get_if<Unlocked>(&access)) {
+				if (auto cast = unlocked->template dynamicCast<T>()) return cast.value();
+			}
+			return asLocked().template dynamicCast<T>();
+		}
+
+		/**
+		 * @brief Unlocks safely, see AccessLocked::unlockOpt. Notifies the query framework only if
+		 * the element is still locked.
+		 */
+		base::Optional<Unlocked> unlockOpt(query::Context& ctx) const {
+			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
+			return std::get<Locked>(access).unlockOpt(ctx);
+		}
+
+		/**
+		 * @brief Unlocks unsafely, see AccessLocked::unlock. Notifies the query framework only if
+		 * the element is still locked.
+		 */
+		Unlocked unlock(query::Context& ctx) const {
+			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
+			return std::get<Locked>(access).unlock(ctx);
+		}
+	};
+
+	/**
+	 * @brief AccessMaybeLocked::asLocked for an optional access.
+	 */
+	template<typename Element>
+	base::Optional<AccessLocked<Element>> asLocked(const base::Optional<AccessMaybeLocked<Element>>& access) {
+		return access.map([](const AccessMaybeLocked<Element>& acc) { return acc.asLocked(); });
+	}
 
 	/**
 	 * @brief Wrapper for an optional pst box. It should only be used inside of pst as a way to
@@ -212,6 +340,18 @@ namespace pst {
 		 * return locked accesses.
 		 */
 		AccessLocked<Element> give() const { return { box.ref() }; }
+
+		/**
+		 * @brief Like give, but the result is already unlocked if unlocking the element is covered
+		 * by unlocking its parent (see isCoveredByParentUnlock). Meant for getters: they are called
+		 * on unlocked elements, so the current query already depends on the parent's group.
+		 */
+		AccessMaybeLocked<Element> giveMaybeLocked() const {
+			auto child = box.ref().toOpt();
+			if (child && isCoveredByParentUnlock(child.value()->getUnlockMode()))
+				return Access<Element>(child.value());
+			return give();
+		}
 
 		/**
 		 * @brief For internal usage of an Element, the alternative is to make Element a friend of
@@ -268,6 +408,18 @@ namespace pst {
 		 * return locked accesses.
 		 */
 		AccessLocked<Element> give() const { return { box.ref() }; }
+
+		/**
+		 * @brief Like give, but the result is already unlocked if unlocking the element is covered
+		 * by unlocking its parent (see isCoveredByParentUnlock). Meant for getters: they are called
+		 * on unlocked elements, so the current query already depends on the parent's group.
+		 */
+		AccessMaybeLocked<Element> giveMaybeLocked() const {
+			auto child = box.ref().toOpt();
+			if (child && isCoveredByParentUnlock(child.value()->getUnlockMode()))
+				return Access<Element>(child.value());
+			return give();
+		}
 
 		/**
 		 * @brief For internal usage of an Element, the alternative is to make Element a friend of

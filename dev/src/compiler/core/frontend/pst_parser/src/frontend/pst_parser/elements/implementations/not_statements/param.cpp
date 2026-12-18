@@ -25,8 +25,8 @@ namespace pst {
 		PST_RETURN out;
 	}
 
-	base::Optional<AccessLocked<UniversalExprHolder>> Param::getValue() const {
-		return initial.map([](const auto& v) { return v.give(); });
+	base::Optional<AccessMaybeLocked<UniversalExprHolder>> Param::getValue() const {
+		return initial.map([](const auto& v) { return v.giveMaybeLocked(); });
 	}
 
 	void Param::dprint(std::ostream& out) const {

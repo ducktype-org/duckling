@@ -48,8 +48,8 @@ namespace pst {
 		void acceptVisitor(PstVisitor& visitor) const override;
 
 		[[nodiscard]]
-		AccessLocked<CommaExprHolder> getValue() const {
-			return value.give();
+		AccessMaybeLocked<CommaExprHolder> getValue() const {
+			return value.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

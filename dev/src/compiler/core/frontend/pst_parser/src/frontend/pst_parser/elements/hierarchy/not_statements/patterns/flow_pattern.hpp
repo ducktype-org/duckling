@@ -32,16 +32,16 @@ namespace pst {
 		~FlowPattern() final = default;
 
 		[[nodiscard]]
-		AccessLocked<AnalysisPattern> getPattern() const {
-			return pattern.give();
+		AccessMaybeLocked<AnalysisPattern> getPattern() const {
+			return pattern.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		base::Optional<AccessLocked<IdentifierWrapper>> getAsIdentifier() const {
-			return as_identifier.map([](const auto& acc) { return acc.give(); });
+		base::Optional<AccessMaybeLocked<IdentifierWrapper>> getAsIdentifier() const {
+			return as_identifier.map([](const auto& acc) { return acc.giveMaybeLocked(); });
 		}
 
-		[[nodiscard]] base::Optional<AccessLocked<UniversalNoBlockExprHolder>> getTypeConstraint() const;
+		[[nodiscard]] base::Optional<AccessMaybeLocked<UniversalNoBlockExprHolder>> getTypeConstraint() const;
 
 		static MBox<FlowPattern> parse(LangParserState& state);
 		void                     dprint(std::ostream& out) const final;

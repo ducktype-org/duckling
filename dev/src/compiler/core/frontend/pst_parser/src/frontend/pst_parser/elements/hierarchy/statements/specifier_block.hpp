@@ -26,8 +26,8 @@ namespace pst {
 		STMT_CHILD_CONSTRUCTOR(SpecifierBlock, ElementKind::SpecifierBlock);
 
 		[[nodiscard]]
-		AccessLocked<CodeBlock> getBlock() const {
-			return block.give();
+		AccessMaybeLocked<CodeBlock> getBlock() const {
+			return block.giveMaybeLocked();
 		}
 
 		static MBox<SpecifierBlock> parse(LangParserState& state);

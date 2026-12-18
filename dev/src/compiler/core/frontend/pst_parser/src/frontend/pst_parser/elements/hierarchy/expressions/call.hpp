@@ -34,7 +34,7 @@ namespace pst::expr {
 
 		[[nodiscard]] lexer::Token::BracketType getType() const;
 
-		[[nodiscard]] AccessLocked<CallList> getArgs() const { return args.give(); }
+		[[nodiscard]] AccessMaybeLocked<CallList> getArgs() const { return args.giveMaybeLocked(); }
 
 		[[nodiscard]]
 		std::string elementType() const override {

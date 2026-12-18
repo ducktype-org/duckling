@@ -434,10 +434,10 @@ namespace compiler::helios {
 				  original_symbol(symbol) {}
 
 			void emplaceDeclaration(
-				pst::Access<pst::ParamList>                        param_list,
-				base::Optional<pst::AccessLocked<pst::ExprHolder>> ret,
-				HOUTFunctionDeclaration::Operatoriness             operatoriness,
-				base::Optional<SymID>                              self_symbol = std::nullopt
+				pst::Access<pst::ParamList>                             param_list,
+				base::Optional<pst::AccessMaybeLocked<pst::ExprHolder>> ret,
+				HOUTFunctionDeclaration::Operatoriness                  operatoriness,
+				base::Optional<SymID>                                   self_symbol = std::nullopt
 			) {
 				const bool global_main_definition = isGlobalMain(original_symbol)
 				                                 && kind(original_symbol) == SymbolKind::Function;

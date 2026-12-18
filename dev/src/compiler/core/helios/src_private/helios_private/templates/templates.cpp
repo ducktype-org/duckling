@@ -165,6 +165,10 @@ namespace compiler::helios::templates {
 			    = hashing::ComponentHash(base::StrID(key.queryUnstablePerfectHash().toStringHex()));
 
 
+			// Cloning reads the whole template sub-tree, so the baked template depends on all of
+			// it (the clone is a generated PST, so it is not an input itself).
+			template_statement->unlockWholeSubTree(ctx);
+
 			auto cloned
 			    = template_statement->clone().dynamicCast<pst::TemplateStmt>().toOptBox().value();
 

@@ -31,13 +31,13 @@ namespace pst {
 		void dprint(std::ostream& out) const final;
 
 		[[nodiscard]]
-		AccessLocked<ParamList> getParams() const {
-			return params.give();
+		AccessMaybeLocked<ParamList> getParams() const {
+			return params.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<CodeBlockOrStmt> getBody() const {
-			return body.give();
+		AccessMaybeLocked<CodeBlockOrStmt> getBody() const {
+			return body.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

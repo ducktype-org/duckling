@@ -1,0 +1,195 @@
+// Copyright 2026 DuckType LLC
+//
+// This file is part of the Duckling project, licensed under the DuckType
+// Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
+// of this repository or https://ducktype.org/licenses/DTCL-1.0
+
+#include <frontend/pst_parser/elements/hierarchy/actions/return.hpp>
+#include <frontend/pst_parser/elements/hierarchy/class_elements/all_class_elements.hpp>
+#include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
+#include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
+#include <frontend/pst_parser/pst/parsed_pst.hpp>
+#include <frontend/pst_parser/test_utils/pst_test_utils.hpp>
+
+#include <tester/tester.hpp>
+
+#include <string_view>
+
+/**
+ * @brief Unlock groups (see pst::UnlockMode) and the accesses element getters give.
+ */
+class UnlockGroupsTest: public tester::TestSuite {
+#undef TESTER_CLASS
+#define TESTER_CLASS UnlockGroupsTest
+
+public:
+	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
+		TESTER_ADD_TEST(testFunctionBodyIsOneGroup);
+		TESTER_ADD_TEST(testBodyEditKeepsSignatureGroup);
+		TESTER_ADD_TEST(testStatementsOutsideBodiesStartGroups);
+		TESTER_ADD_TEST(testFieldInitializerChangesFieldGroup);
+		TESTER_ADD_TEST(testGettersGiveSameGroupChildrenUnlocked);
+		TESTER_ADD_TEST(testNestedBodyIsSeparateGroup);
+	}
+
+private:
+	static constexpr std::string_view FUNCTION = R"(fun f(a: i64, b: i64) -> i64 = {
+    var acc: i64 = a;
+    while (acc < b) {
+        if (acc % 2 == 0) {
+            acc = acc + 3;
+        }
+        acc = acc + 1;
+    }
+    return acc;
+}
+)";
+
+	static auto parse(std::string_view code) {
+		return pst::ParsedPST<>::fromContents(code, pst::PSTType::Program);
+	}
+
+	template<typename T>
+	static pst::Access<T> first(const auto& parsed) {
+		return pst::viewAllSubTreeElementsFilter<T>(parsed->getRootElement())
+		    .front()
+		    .illegalAccess()
+		    .value();
+	}
+
+	void testFunctionBodyIsOneGroup() {
+		auto parsed = parse(FUNCTION);
+		assertFalse(parsed->hasErrors(), "Unexpected parse error");
+
+		auto fun  = first<pst::Fun>(parsed);
+		auto body = fun->getBody().illegalAccess().value();
+		assertTrue(body->getUnlockMode() == pst::UnlockMode::Full, "Function body is a group root");
+		assertTrue(
+			fun->getUnlockGroupHash() != body->getUnlockGroupHash(),
+			"Function body is a group of its own"
+		);
+		assertTrue(
+			body->getUnlockGroupHash() == body->getHash(), "Group is identified by its root hash"
+		);
+
+		usize inside = 0;
+		for (auto element: pst::viewAllSubTreeElements(pst::AccessLocked<pst::CodeBlockOrStmt>(body))) {
+			auto el = element.illegalAccess().value();
+			if (&*el == &*body) continue;
+			inside++;
+			assertTrue(
+				el->getUnlockMode() == pst::UnlockMode::Transparent,
+				"Statements, blocks and expressions inside a body are Transparent: "
+					+ el->elementType()
+			);
+			assertTrue(
+				el->getUnlockGroupHash() == body->getUnlockGroupHash(),
+				"Element inside a body belongs to the body group: " + el->elementType()
+			);
+		}
+		assertTrue(inside > 10, "Body has elements");
+	}
+
+	void testBodyEditKeepsSignatureGroup() {
+		auto before = parse(FUNCTION);
+		auto edited = std::string(FUNCTION);
+		edited.replace(edited.find("acc + 3"), 7, "acc + 4");
+		auto after = parse(edited);
+
+		auto fun_before = first<pst::Fun>(before);
+		auto fun_after  = first<pst::Fun>(after);
+		assertTrue(
+			fun_before->getHash() == fun_after->getHash(),
+			"Editing a body does not change the function statement group (its root hash)"
+		);
+		assertTrue(
+			first<pst::Return>(before)->getHash() == first<pst::Return>(after)->getHash(),
+			"Transparent elements are not signed with their group"
+		);
+		assertTrue(
+			fun_before->getBody().illegalAccess().value()->getUnlockGroupHash()
+				!= fun_after->getBody().illegalAccess().value()->getUnlockGroupHash(),
+			"Editing a body changes the body group"
+		);
+	}
+
+	void testStatementsOutsideBodiesStartGroups() {
+		auto parsed = parse("var g: i64 = 1 + 2;\n");
+		assertFalse(parsed->hasErrors(), "Unexpected parse error");
+
+		auto variable = first<pst::Variable>(parsed);
+		auto value    = variable->getValue().value().illegalAccess().value();
+		assertTrue(variable->getUnlockMode() == pst::UnlockMode::Full, "Global statement is Full");
+		assertTrue(value->getUnlockMode() == pst::UnlockMode::Full, "Expression holder is Full");
+		assertTrue(
+			variable->getUnlockGroupHash() != value->getUnlockGroupHash(),
+			"Expression holder outside a body starts its own group"
+		);
+	}
+
+	void testFieldInitializerChangesFieldGroup() {
+		auto without = parse("class P {\n    x: i64;\n}\n");
+		auto with    = parse("class P {\n    x: i64 = 1;\n}\n");
+		assertFalse(without->hasErrors() || with->hasErrors(), "Unexpected parse error");
+
+		assertTrue(
+			first<pst::Field>(without)->getUnlockGroupHash()
+				!= first<pst::Field>(with)->getUnlockGroupHash(),
+			"Adding a field initializer changes the field group"
+		);
+	}
+
+	void testGettersGiveSameGroupChildrenUnlocked() {
+		auto parsed = parse(FUNCTION);
+
+		auto fun = first<pst::Fun>(parsed);
+		assertTrue(fun->getName().isUnlocked(), "Function name is in the function group");
+		assertFalse(fun->getBody().isUnlocked(), "Function body starts a new group");
+
+		auto variable = first<pst::Variable>(parsed);
+		assertTrue(
+			variable->getValue().value().isUnlocked(),
+			"Variable value inside a body is in the body group"
+		);
+		assertFalse(
+			variable->getValue().value().asLocked().illegalAccess().value()->getUnlockMode()
+				== pst::UnlockMode::Full,
+			"Variable value inside a body is Transparent"
+		);
+	}
+
+	void testNestedBodyIsSeparateGroup() {
+		auto parsed = parse(R"(fun outer() -> i64 = {
+    fun inner() -> i64 = {
+        return 1;
+    }
+    return inner();
+}
+)");
+		assertFalse(parsed->hasErrors(), "Unexpected parse error");
+
+		auto funs = pst::viewAllSubTreeElementsFilter<pst::Fun>(parsed->getRootElement());
+		assertTrue(funs.size() == 2, "Two functions");
+		auto outer_body = funs[0].illegalAccess().value()->getBody().illegalAccess().value();
+		auto inner      = funs[1].illegalAccess().value();
+		auto inner_body = inner->getBody().illegalAccess().value();
+
+		assertTrue(
+			inner->getUnlockMode() == pst::UnlockMode::Transparent,
+			"Nested function statement is in the outer body group"
+		);
+		assertTrue(
+			inner_body->getUnlockMode() == pst::UnlockMode::Full,
+			"A single group scope opened inside another one starts a new group"
+		);
+		assertTrue(
+			inner_body->getUnlockGroupHash() != outer_body->getUnlockGroupHash(),
+			"Nested body is a group of its own"
+		);
+	}
+
+public:
+	~UnlockGroupsTest() override = default;
+};
+
+TESTER_COMMON_MAIN("/src/compiler/core/frontend/pst_parser/tests/");

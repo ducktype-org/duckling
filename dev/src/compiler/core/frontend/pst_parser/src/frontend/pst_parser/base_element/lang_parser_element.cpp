@@ -16,6 +16,11 @@ namespace pst {
 
 	SourcePositionLocked LangElement::getSourcePosition() const { return { source_position }; }
 
+	void LangElement::unlockWholeSubTree(query::Context& ctx) const {
+		for (const auto& child: viewChildren())
+			if (auto unlocked = child.unlockOpt(ctx)) unlocked.value()->unlockWholeSubTree(ctx);
+	}
+
 	void LangElement::calcElementPathHashRecursive() {
 		for (auto& el: sub_elements) {
 			variant_match(el) {
@@ -150,6 +155,122 @@ namespace pst {
 				variant_default { CORE_PANIC("Unhandled variant case"); }
 			}
 		}
+	}
+
+	void LangElement::calcUnlockGroups() {
+		HashAlg unused;
+		calcUnlockGroupsRecursive(this, unused, UnlockGroupScope::TreeRoot);
+	}
+
+	void LangElement::calcUnlockGroupsRecursive(
+		CRef<LangElement> group_root, HashAlg& group_hash, UnlockGroupScope scope
+	) {
+		CORE_ASSERT(
+			unlock_mode != UnlockMode::Generated,
+			"Unlock groups are not calculated for generated PSTs"
+		);
+		unlock_mode            = decideUnlockMode(*this, scope);
+		const auto child_scope = childUnlockGroupScope(*this, scope);
+
+		auto for_each_child = [&](auto fun) {
+			for (auto& sub_el: sub_elements) {
+				variant_match(sub_el) {
+					variant_case(InternalChild, el) { fun(el); }
+					variant_case(InternalNamedChild, el) { fun(el.element); }
+					variant_case(SubToken, el) {}
+					variant_default { CORE_PANIC("Unhandled variant case"); }
+				}
+			}
+		};
+
+		switch (unlock_mode) {
+		case UnlockMode::Full: {
+			// The parent group records where a Full child is, so adding or removing one (e.g. a
+			// field initializer) changes the parent group even if no parent element hash changes.
+			addToHash(group_hash, "full_child");
+			unlock_group_root = this;
+			HashAlg my_group_hash;
+			addToHash(my_group_hash, "unlock_group");
+			addToHash(my_group_hash, hash->data);
+			for_each_child([&](Ref<LangElement> child) {
+				child->calcUnlockGroupsRecursive(this, my_group_hash, child_scope);
+			});
+			addToHash(my_group_hash, "unlock_group_end");
+			// The root hash identifies the group (see UnlockMode). It is signed only after all
+			// group elements were added, and child roots add only their markers to this group, so
+			// signing them in the recursion does not change it.
+			hash = my_group_hash.finalize();
+			return;
+		}
+		case UnlockMode::Transparent:
+			unlock_group_root = group_root;
+			addToHash(group_hash, hash->data);
+			for_each_child([&](Ref<LangElement> child) {
+				child->calcUnlockGroupsRecursive(group_root, group_hash, child_scope);
+			});
+			addToHash(group_hash, "element_end");
+			return;
+		case UnlockMode::Generated:
+			CORE_PANIC("Unlock groups are not calculated for generated PSTs");
+		}
+		CORE_UNREACHABLE();
+	}
+
+	HashType LangElement::getUnlockGroupHash() const {
+		auto root = unlock_group_root.toOpt();
+		CORE_ASSERT(root.has_value(), "Unlock group not calculated for this: " + elementType());
+		return root.value()->hash.value();
+	}
+
+	std::vector<CRef<LangElement>> LangElement::getUnlockGroupElements() const {
+		std::vector<CRef<LangElement>> out{ this };
+		for (usize i = 0; i < out.size(); i++) {
+			for (const auto& child: out[i]->viewChildren()) {
+				auto el = child.illegalAccess();
+				if (el.has_value() && el.value()->getUnlockMode() == UnlockMode::Transparent)
+					out.push_back(&*el.value());
+			}
+		}
+		return out;
+	}
+
+	void LangElement::markGeneratedRecursive() {
+		unlock_mode = UnlockMode::Generated;
+		for (auto& sub_el: sub_elements) {
+			variant_match(sub_el) {
+				variant_case(InternalChild, el) { el->markGeneratedRecursive(); }
+				variant_case(InternalNamedChild, el) { el.element->markGeneratedRecursive(); }
+				variant_case(SubToken, el) {}
+				variant_default { CORE_PANIC("Unhandled variant case"); }
+			}
+		}
+	}
+
+	MCRef<LangElement> LangElement::getInputOrigin() const {
+		if (unlock_mode != UnlockMode::Generated) return this;
+		if (auto origin = clone_origin.toOpt()) return origin.value()->getInputOrigin();
+		if (parent.has_value()) {
+			if (auto parent_el = parent->illegalAccess())
+				return parent_el.value()->getInputOrigin();
+			return nullptr;
+		}
+		if (additional_root_data.has_value()) {
+			if (auto macro = std::get_if<AdditionalRootData::MacroExpansionParent>(
+					&additional_root_data->pst_parent
+				))
+				if (auto expand = macro->expand_element.illegalAccess())
+					return expand.value()->getInputOrigin();
+		}
+		return nullptr;
+	}
+
+	query::QueryStableHash LangElement::getInputOriginHash(query::QueryStableHash stable_hash) {
+		auto element = pst_hash_map.atMaybeCopy(stable_hash);
+		if (!element) return stable_hash;
+		auto el = element.value().illegalAccess();
+		if (!el) return stable_hash;
+		if (auto origin = el.value()->getInputOrigin().toOpt()) return origin.value()->getHash();
+		return stable_hash;
 	}
 
 	void LangElement::addToken(CRef<tpc::Token> t) {

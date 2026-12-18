@@ -30,6 +30,9 @@ namespace pst {
 			PARSE().all(NamedOperator::Assign, &out->body);
 		})
 
+		// The whole body is one unlock group, a single query input.
+		if (auto body = out->body.internalMut(); body != nullptr) body->startUnlockGroup();
+
 		PST_RETURN out;
 	}
 
@@ -52,8 +55,8 @@ namespace pst {
 		out << "}";
 	}
 
-	base::Optional<AccessLocked<ExprHolder>> Method::getRet() const {
-		return ret.map([](const auto& v) -> AccessLocked<ExprHolder> { return v.give(); });
+	base::Optional<AccessMaybeLocked<ExprHolder>> Method::getRet() const {
+		return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> { return v.giveMaybeLocked(); });
 	}
 
 	HashAlg& Method::addElementDataToStableHash(HashAlg& partial_hash) const {
