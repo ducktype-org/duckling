@@ -74,7 +74,29 @@ namespace tokenizer {
 		template<fs::Encoding encoding>
 		lexer::CharArray internalDecode();
 
+		/**
+		 * @brief Logs an error and returns true when the content is larger than
+		 * MAX_SOURCE_SIZE, so that it must not be decoded.
+		 */
+		bool rejectTooLargeSource();
+
+		/**
+		 * @brief Character data holding only the EOF character, used for a source that was not
+		 * decoded.
+		 */
+		[[nodiscard]]
+		lexer::CharArray eofOnlyChars() const;
+
 	public:
+		/**
+		 * @brief Largest source, in bytes, that is decoded.
+		 *
+		 * Decoding stores 16 bytes per character, and lines and tokens come on top of that, so an
+		 * unbounded source would let memory usage grow with it unchecked. A larger source is
+		 * reported as an error and gets no characters and no tokens.
+		 */
+		static constexpr usize MAX_SOURCE_SIZE = usize{ 64 } * 1'024 * 1'024;
+
 		TokenSource(const TokenSource&) = delete;
 		TokenSource()                   = delete;
 
@@ -122,9 +144,13 @@ namespace tokenizer {
 
 		[[nodiscard]] const std::vector<std::pair<usize, usize>>& getLines() const { return lines; }
 
+		/**
+		 * @brief Decodes the content into characters. A source larger than MAX_SOURCE_SIZE is
+		 * logged as an error and decodes to the EOF character only.
+		 */
 		template<fs::Encoding encoding = fs::Encoding::UTF8>
 		void decode() {
-			decoded.emplace(internalDecode<encoding>());
+			decoded.emplace(rejectTooLargeSource() ? eofOnlyChars() : internalDecode<encoding>());
 		}
 
 		void countLines();
