@@ -117,11 +117,6 @@ namespace pst {
 
 	void LangElement::putInPSTHashHashMap() {
 		pst_hash_map.putOrAssign(hash.value(), AccessLocked<LangElement>(CRef<LangElement>(this)));
-		// Unlock group hashes are PST access side input keys, map them to the group roots.
-		if (unlock_group_hash.has_value())
-			pst_hash_map.putOrAssign(
-				unlock_group_hash.value(), AccessLocked<LangElement>(CRef<LangElement>(this))
-			);
 	}
 
 	HashAlg LangElement::calcStableHash() const {
@@ -220,7 +215,10 @@ namespace pst {
 				child->calcUnlockGroupsRecursive(this, my_group_hash, unlock_grouping);
 			});
 			addToHash(my_group_hash, "unlock_group_end");
-			unlock_group_hash = my_group_hash.finalize();
+			// The root hash identifies the group (see UnlockMode). It is signed only after all
+			// group elements were added, and child roots add only their markers to this group, so
+			// signing them in the recursion does not change it.
+			hash = my_group_hash.finalize();
 			return;
 		}
 		case UnlockMode::Transparent:
@@ -240,7 +238,7 @@ namespace pst {
 	HashType LangElement::getUnlockGroupHash() const {
 		auto root = unlock_group_root.toOpt();
 		CORE_ASSERT(root.has_value(), "Unlock group not calculated for this: " + elementType());
-		return root.value()->unlock_group_hash.value();
+		return root.value()->hash.value();
 	}
 
 	std::vector<CRef<LangElement>> LangElement::getUnlockGroupElements() const {

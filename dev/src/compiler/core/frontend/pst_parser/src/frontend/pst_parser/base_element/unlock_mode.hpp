@@ -14,8 +14,10 @@ namespace pst {
 	 *
 	 * PST elements are grouped into "unlock groups": a group is a `Full` element together with all
 	 * its `Transparent` descendants (the sub-tree cut at other `Full` elements). Each group is a
-	 * single query input, identified by the group hash: the hash of the hashes of all the group
-	 * elements. Unlocking any element of a group registers the group as a dependency.
+	 * single query input, identified by the hash of its root: the root hash is signed with the
+	 * hashes of all the group elements, so it changes whenever any element of the group changes.
+	 * Hashes of Transparent elements are not signed. Unlocking any element of a group registers
+	 * the root hash as a dependency.
 	 *
 	 * The mode of an input PST element is decided in one place, LangElement::decideUnlockMode,
 	 * when the unlock groups are calculated: the root is Full, then the parser context decides
@@ -23,8 +25,9 @@ namespace pst {
 	 * other elements are Transparent; in a single group scope (function bodies) only the outermost
 	 * element is Full.
 	 *
-	 * @note A group hash also records the positions of Full children, so adding or removing one
-	 * (e.g. a field initializer) changes the group of its parent.
+	 * @note A root hash also records the positions of Full children (but not their hashes), so
+	 * adding or removing one (e.g. a field initializer) changes the group of its parent, while
+	 * editing inside a child group (e.g. a function body) does not.
 	 */
 	enum class UnlockMode : uint8_t {
 		/**

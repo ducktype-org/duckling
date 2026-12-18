@@ -39,15 +39,15 @@ namespace pst {
 				return tok->getPosition().getLocationType() == dia::LocationType::FileLocationType;
 			};
 
-			// A PST access side input is keyed by an unlock group hash (see UnlockMode), the
-			// dependency covers all tokens of the group.
+			// A PST access side input is keyed by the hash of an unlock group root (see
+			// UnlockMode), the dependency covers all tokens of the group.
 			std::vector<CRef<lexer::Token>> out;
 			for (auto node: nodes) {
 				auto el = LangElement::getByStableHash(node.hash.val).illegalAccess();
 				if (!el.has_value()) continue;
 
 				std::vector<CRef<LangElement>> elements{ &*el.value() };
-				if (el.value()->isUnlockGroupHash(node.hash.val))
+				if (el.value()->isUnlockGroupRoot())
 					elements = el.value()->getUnlockGroupElements();
 
 				for (auto element: elements)

@@ -128,6 +128,7 @@ namespace pst {
 		/**
 		 * The Hash that encodes the element path and data and allows to conserve some
 		 * information between compilations. Has no value if it's incalculable.
+		 * @note For roots of unlock groups it is signed with the whole group, see UnlockMode.
 		 */
 		base::Optional<HashType> hash;
 
@@ -157,11 +158,6 @@ namespace pst {
 		 * @brief Root (Full element) of the unlock group of this element. Set for input PSTs.
 		 */
 		MCRef<LangElement> unlock_group_root = nullptr;
-
-		/**
-		 * @brief Hash of the unlock group, only for Full elements of input PSTs.
-		 */
-		base::Optional<HashType> unlock_group_hash;
 
 		/**
 		 * @brief For cloned elements: the element this one was cloned from.
@@ -468,8 +464,9 @@ namespace pst {
 		void markGeneratedRecursive();
 
 		/**
-		 * @brief Calculates unlock modes, roots and group hashes of this sub-tree, with this
-		 * element as the root of a group. Assumes the hashes are already calculated.
+		 * @brief Calculates unlock modes and roots of this sub-tree, with this element as the root
+		 * of a group, and signs the hashes of group roots with their groups. Assumes the hashes
+		 * are already calculated.
 		 */
 		void calcUnlockGroups();
 
@@ -597,8 +594,8 @@ namespace pst {
 		}
 
 		/**
-		 * @brief Hash of the unlock group this element belongs to, i.e. the PST access side input
-		 * key registered when the element is unlocked. Only for elements of input PSTs.
+		 * @brief Hash of the root of the unlock group this element belongs to, i.e. the PST access
+		 * side input key registered when the element is unlocked. Only for elements of input PSTs.
 		 */
 		[[nodiscard]]
 		HashType getUnlockGroupHash() const;
@@ -612,11 +609,12 @@ namespace pst {
 		std::vector<CRef<LangElement>> getUnlockGroupElements() const;
 
 		/**
-		 * @brief Whether the given stable hash is the unlock group hash of this element.
+		 * @brief Whether this element is the root of an unlock group of an input PST, so its hash
+		 * is a PST access side input key.
 		 */
 		[[nodiscard]]
-		bool isUnlockGroupHash(query::QueryStableHash stable_hash) const {
-			return unlock_group_hash.has_value() && unlock_group_hash.value() == stable_hash;
+		bool isUnlockGroupRoot() const {
+			return unlock_group_root == CRef<LangElement>(this);
 		}
 
 		/**

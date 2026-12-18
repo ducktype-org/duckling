@@ -4,6 +4,7 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <frontend/pst_parser/elements/hierarchy/actions/return.hpp>
 #include <frontend/pst_parser/elements/hierarchy/class_elements/all_class_elements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
@@ -67,6 +68,9 @@ private:
 			fun->getUnlockGroupHash() != body->getUnlockGroupHash(),
 			"Function body is a group of its own"
 		);
+		assertTrue(
+			body->getUnlockGroupHash() == body->getHash(), "Group is identified by its root hash"
+		);
 
 		usize inside = 0;
 		for (auto element: pst::viewAllSubTreeElements(pst::AccessLocked<pst::CodeBlockOrStmt>(body))) {
@@ -95,8 +99,12 @@ private:
 		auto fun_before = first<pst::Fun>(before);
 		auto fun_after  = first<pst::Fun>(after);
 		assertTrue(
-			fun_before->getUnlockGroupHash() == fun_after->getUnlockGroupHash(),
-			"Editing a body does not change the function statement group"
+			fun_before->getHash() == fun_after->getHash(),
+			"Editing a body does not change the function statement group (its root hash)"
+		);
+		assertTrue(
+			first<pst::Return>(before)->getHash() == first<pst::Return>(after)->getHash(),
+			"Transparent elements are not signed with their group"
 		);
 		assertTrue(
 			fun_before->getBody().illegalAccess().value()->getUnlockGroupHash()
