@@ -10,7 +10,8 @@
  * expressions they appear in.
  *
  * Only names are reported. Keywords, literals, operators and comments are left to the client's
- * syntax grammar, and so is every name the analysis could not classify.
+ * syntax grammar, and so is every name the analysis could not classify: a wrong semantic type
+ * overrides the grammar, so no type is better than a guessed one.
  *
  * Classification only runs queries the compilation runs itself. Every query adds its
  * diagnostics to the context `Compiler::publishDiagnostics` collects them from, so a query of
@@ -40,6 +41,7 @@
 #include <query_framework/context/context.hpp>
 
 #include <algorithm>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace duck_ls {
@@ -110,15 +112,24 @@ namespace duck_ls {
 		};
 
 		/**
+		 * @brief The name after a qualifier: `f` after `stuff.` in `stuff.f`.
+		 */
+		struct NextName {
+			usize start;
+			usize end;
+		};
+
+		/**
 		 * @brief This is the context needed for the PST subtree evaluation.
 		 */
 		struct TokenContext {
 			/// List of tokens we have precalculated so far in the good order.
 			std::vector<PrecalculatedSemanticToken> precalculated{};
 
-			/// Some PST subtrees might want to change the default identifier token type for their
-			/// children.
-			base::Optional<TokenType> default_identifier_type{};
+			/// End offsets of the names the analysis resolved as identifiers. In a qualified name
+			/// like `stuff.f` only the last part is one, and its origin starts at the dot: `.f`.
+			/// The ends are what it shares with the token, as for the precalculated tokens.
+			std::unordered_set<usize> resolved_names{};
 
 			/// Whether we should invoke the semantic analysis for children of the node.
 			/// For example, we only analyze the top-level expression and do not call the semantic
@@ -134,6 +145,23 @@ namespace duck_ls {
 			 * @brief Remove the first precalculated token from the list, after we have used it.
 			 */
 			void advancePrecalculated() { precalculated.pop_back(); }
+
+			/**
+			 * @brief Whether the name starting at `start` qualifies a resolved name, through any
+			 * number of qualifiers in between: `ns` in `ns.inner.f` when `f` was resolved.
+			 *
+			 * A name followed by `.` whose next part was not resolved as an identifier is left
+			 * alone: in `foo.x` outside of what the analysis covers, `foo` is a value, not a
+			 * namespace.
+			 */
+			[[nodiscard]] bool isQualifier(
+				usize start, const std::unordered_map<usize, NextName>& qualified_by
+			) const {
+				for (auto it = qualified_by.find(start); it != qualified_by.end();
+				     it      = qualified_by.find(it->second.start))
+					if (resolved_names.contains(it->second.end)) return true;
+				return false;
+			}
 		};
 
 		struct TokenTopLevelVisitor final: public pst::PstVisitorEmpty {
@@ -272,9 +300,8 @@ namespace duck_ls {
 				if (hout_expr_result->hasFailed()) return;
 
 				auto&                hout_expr = hout_expr_result->valueOrPanic();
-				TokenHoutExprVisitor visitor(ctx, result.precalculated);
+				TokenHoutExprVisitor visitor(ctx, result.precalculated, result.resolved_names);
 				hout_expr->acceptVisitor(visitor);
-				result.default_identifier_type.emplace(TokenType::Namespace);
 
 				if_opt_some(getOriginPosition(hout_expr->origin), whole_expr_pos) {
 					// Filter the results.pre-calculated to only keep the tokens that are inside the
@@ -291,13 +318,17 @@ namespace duck_ls {
 			}
 
 			TokenHoutExprVisitor(
-				query::Context& ctx, std::vector<PrecalculatedSemanticToken>& identified_tokens
+				query::Context&                          ctx,
+				std::vector<PrecalculatedSemanticToken>& identified_tokens,
+				std::unordered_set<usize>&               resolved_names
 			):
 				  ctx(ctx),
-				  identified_tokens(identified_tokens) {}
+				  identified_tokens(identified_tokens),
+				  resolved_names(resolved_names) {}
 
 			query::Context&                          ctx;
 			std::vector<PrecalculatedSemanticToken>& identified_tokens;
+			std::unordered_set<usize>&               resolved_names;
 			std::unordered_set<code::HOUTExprID>     visited_reusable_exprs;
 
 			~TokenHoutExprVisitor() override = default;
@@ -313,6 +344,10 @@ namespace duck_ls {
 			}
 
 			void visitIdentifierExpr(const code::IdentifierExpr& elem) override {
+				if_opt_some(getOriginPosition(elem.origin), position) {
+					resolved_names.insert(position.getEnd());
+				}
+
 				switch (kind(elem.symbol)) {
 				case SymbolKind::Namespace:
 					out(elem.origin, TokenType::Namespace);
@@ -455,11 +490,12 @@ namespace duck_ls {
 		}
 
 		void classifyTokens(
-			query::Context&                     ctx,
-			pst::AccessLocked<pst::LangElement> element_locked,
-			std::vector<ClassifiedToken>&       result,
-			TokenContext&                       token_context,
-			std::unordered_set<usize>&          argument_names
+			query::Context&                            ctx,
+			pst::AccessLocked<pst::LangElement>        element_locked,
+			std::vector<ClassifiedToken>&              result,
+			TokenContext&                              token_context,
+			std::unordered_set<usize>&                 argument_names,
+			const std::unordered_map<usize, NextName>& qualified_by
 		) {
 			if_opt_none(element_locked.illegalAccess()) return;
 			auto element = element_locked.illegalAccess().value();
@@ -505,19 +541,51 @@ namespace duck_ls {
 							local_context.advancePrecalculated();
 						} else if (argument_names.contains(token->getPosition().getStart())) {
 							type = TokenType::Parameter;
-						} else {
-							type = local_context.default_identifier_type;
+						} else if (
+							local_context.isQualifier(token->getPosition().getStart(), qualified_by)
+						) {
+							type = TokenType::Namespace;
 						}
-						if (token->getType() == lexer::Token::Type::Identifier)
+						// Named operators like `as` are lexed as identifiers, but the grammar
+						// colours them as the keywords they are.
+						if (token->getType() == lexer::Token::Type::Identifier
+						    && token->asNamedOperator() == lang_def::NamedOperator::NotAnOperator)
 							emit(token, type, modifiers);
 					}
 					variant_case(pst::LangElement::Child, child) {
-						classifyTokens(ctx, child, result, local_context, argument_names);
+						classifyTokens(
+							ctx, child, result, local_context, argument_names, qualified_by
+						);
 					}
 					variant_case(pst::LangElement::NamedChild, child) {
-						classifyTokens(ctx, child.element, result, local_context, argument_names);
+						classifyTokens(
+							ctx, child.element, result, local_context, argument_names, qualified_by
+						);
 					}
 				}
+			}
+		}
+
+		/**
+		 * @brief Maps the start of every name followed by `.` and another name to that next name,
+		 * looking through bracket groups: `stuff` to `f` in `stuff.f()`.
+		 */
+		void collectQualifiers(
+			const lexer::Tokens& tokens, std::unordered_map<usize, NextName>& qualified_by
+		) {
+			for (usize i = 0; i < tokens.size(); i++) {
+				const auto& token = tokens.at(i);
+				if (token.isRecursive()) collectQualifiers(token.getRecursive(), qualified_by);
+				if (i + 2 >= tokens.size() || !token.isIdentifier()) continue;
+				const auto& dot  = tokens.at(i + 1);
+				const auto& next = tokens.at(i + 2);
+				if (dot.getType() == lexer::Token::Type::Operator && dot.getStrValue() == "."
+				    && next.isIdentifier())
+					qualified_by.emplace(
+						token.getPosition().getStart(),
+						NextName{ .start = next.getPosition().getStart(),
+						          .end   = next.getPosition().getEnd() }
+					);
 			}
 		}
 
@@ -582,7 +650,13 @@ namespace duck_ls {
 		std::vector<ClassifiedToken> tokens;
 		TokenContext                 token_context;
 		std::unordered_set<usize>    argument_names;
-		classifyTokens(ctx, file->getPST()->getRootElement(), tokens, token_context, argument_names);
+
+		std::unordered_map<usize, NextName> qualified_by;
+		collectQualifiers(file->getPST()->getFile()->getTokenData().tokens, qualified_by);
+
+		classifyTokens(
+			ctx, file->getPST()->getRootElement(), tokens, token_context, argument_names, qualified_by
+		);
 		return encode(tokens);
 	}
 }

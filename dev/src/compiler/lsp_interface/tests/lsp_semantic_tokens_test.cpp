@@ -250,6 +250,9 @@ public:
 		TESTER_ADD_TEST(importedModuleTest);
 		TESTER_ADD_TEST(assignmentTest);
 		TESTER_ADD_TEST(namedArgumentsTest);
+		TESTER_ADD_TEST(classAsTypeIsNotANamespaceTest);
+		TESTER_ADD_TEST(matchIsNotANamespaceTest);
+		TESTER_ADD_TEST(castIsNotANamespaceTest);
 		TESTER_ADD_TEST(defaultArgumentStaysInDeclarationTest);
 		TESTER_ADD_TEST(typeErrorDegradesOnlyItsExpressionTest);
 		TESTER_ADD_TEST(failedExpressionIsNotSplitTest);
@@ -621,6 +624,83 @@ private:
 		assertLine(tokens, 5, "add:function");
 		assertLine(tokens, 7, "add:function b:parameter");
 		assertLine(tokens, 8, "add:function b:parameter a:parameter");
+	}
+
+	/**
+	 * @brief Asserts that no token on lines `first` to `last` is reported as a namespace.
+	 *
+	 * For code the classifier does not handle yet: such names must be left to the grammar, not
+	 * given a guessed type.
+	 */
+	void assertNoNamespace(const std::vector<DecodedToken>& tokens, lsp::Uint first, lsp::Uint last) {
+		for (const auto& token: tokens)
+			assertTrue(
+				token.line < first || token.line > last || token.type != TokenType::Namespace,
+				"Line " + std::to_string(token.line) + ": `" + token.text
+			        + "` must not be a namespace: " + render(tokens)
+			);
+	}
+
+	/**
+	 * @brief A class used as a type is not a namespace. The type annotation is not classified
+	 * yet, so the grammar colours it; the rest of the line still is.
+	 */
+	void classAsTypeIsNotANamespaceTest() {
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "class Foo {\n"
+		      "    x: i64 = 0;\n"
+		      "}\n"
+		      "fun take(r: Foo) -> i64 = r.x;\n";
+		auto opened = openPackage(c, "class_as_type", CONTENT);
+		requireClean(c, opened.main_uri);
+		auto tokens = tokensOf(c, opened, CONTENT);
+
+		assertLine(
+			tokens, 3, "take:function[declaration] r:parameter[declaration] r:parameter x:property"
+		);
+	}
+
+	/**
+	 * @brief A `match` is one expression whose cases the classifier does not visit yet: none of
+	 * its names may come out as a namespace, and the code after it is classified again.
+	 */
+	void matchIsNotANamespaceTest() {
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "fun pick(v: i64 | bool, q: i64) -> i64 = {\n"
+		      "    var out: i64 = 0;\n"
+		      "    match (v) {\n"
+		      "        case i: i64 = { out = i + q; };\n"
+		      "        case _ = {};\n"
+		      "    };\n"
+		      "    return out + q;\n"
+		      "}\n";
+		auto opened = openPackage(c, "match", CONTENT);
+		requireClean(c, opened.main_uri);
+		auto tokens = tokensOf(c, opened, CONTENT);
+
+		assertNoNamespace(tokens, 2, 5);
+		assertLine(tokens, 6, "out:variable q:parameter");
+	}
+
+	/**
+	 * @brief `as` is a named operator, lexed as an identifier: it must be left to the grammar,
+	 * and so must the target type, which the classifier does not visit yet.
+	 */
+	void castIsNotANamespaceTest() {
+		auto&          c = under_test;
+		constexpr auto CONTENT
+		    = "const Num: type = i64;\n"
+		      "fun convert(q: i64) -> Num = {\n"
+		      "    var n: Num = q as Num;\n"
+		      "    return n;\n"
+		      "}\n";
+		auto opened = openPackage(c, "cast", CONTENT);
+		requireClean(c, opened.main_uri);
+		auto tokens = tokensOf(c, opened, CONTENT);
+
+		assertLine(tokens, 2, "n:variable[declaration] Num:type q:parameter");
 	}
 
 	/**
