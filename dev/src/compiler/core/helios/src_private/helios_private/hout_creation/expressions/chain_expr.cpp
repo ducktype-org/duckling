@@ -86,7 +86,7 @@ namespace compiler::helios::code {
 			if (template_signature_qr.hasFailed()) return query::Failed();
 			const auto& template_signature = template_signature_qr.valueOrPanic();
 
-			auto argument_list = square_call->getArgs().unlock(query_ctx);
+			auto argument_list = square_call->getArgs().unlockIfLocked(query_ctx);
 
 			if (template_signature.parameters.size() != argument_list->size()) {
 				query_ctx.log<dia::PlaceholderError>(
@@ -98,7 +98,7 @@ namespace compiler::helios::code {
 
 			for (const auto& [arg, parameter]:
 			     std::views::zip(*argument_list, template_signature.parameters)) {
-				auto arg_unlocked = arg.unlock(query_ctx);
+				auto arg_unlocked = arg.unlockIfLocked(query_ctx);
 				if (arg_unlocked->isNamedArg()) {
 					query_ctx.log<dia::NotYetImplementedCodeError>(
 						"Named template arguments are not yet supported.",
@@ -109,7 +109,9 @@ namespace compiler::helios::code {
 
 				auto arg_expr_result = subExprFromPST(
 					query_ctx,
-					unlockOrFail(query_ctx, arg_unlocked->getArg().unlock(query_ctx)->getExpr())
+					unlockOrFail(
+						query_ctx, arg_unlocked->getArg().unlockIfLocked(query_ctx)->getExpr()
+					)
 				);
 
 				if (arg_expr_result.hasFailed()) return query::Failed();
@@ -560,8 +562,9 @@ namespace compiler::helios::code {
 
 			switch (call_expr->getType()) {
 			case lexer::Token::Round: {
-				const auto lookup_qresult
-				    = h_interface.lookup(query_ctx, ident->getName().unlock(query_ctx)->unwrap());
+				const auto lookup_qresult = h_interface.lookup(
+					query_ctx, ident->getName().unlockIfLocked(query_ctx)->unwrap()
+				);
 				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
 				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
@@ -664,7 +667,7 @@ namespace compiler::helios::code {
 			// Lookup global for const/variables/namespaces. Depending on the type of found
 			// identifier it will return ChainContext with namespace or expr.
 			auto scope = query_ctx.query<QueryPrimaryCodeScopeFor>({ ident });
-			auto name  = ident->getName().unlock(query_ctx)->unwrap();
+			auto name  = ident->getName().unlockIfLocked(query_ctx)->unwrap();
 			UNPACK_QRESULT_MOVE(
 				CRef<LookupPath> found =,
 				HInterface::ofScopeWithParents(scope).lookupExpectSingle(
@@ -762,10 +765,10 @@ namespace compiler::helios::code {
 				const SymID sym =,
 				HInterface::ofTypeInstance(current_expr_type)
 					.lookupExpectSingleSym(
-						{ expr_access->getName().unlock(query_ctx)->getStablePosition(),
+						{ expr_access->getName().unlockIfLocked(query_ctx)->getStablePosition(),
 						  log_not_found },
 						query_ctx,
-						expr_access->getName().unlock(query_ctx)->unwrap(),
+						expr_access->getName().unlockIfLocked(query_ctx)->unwrap(),
 						{ .accessing_scope
 			              = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
 					)
@@ -807,7 +810,9 @@ namespace compiler::helios::code {
 					"Unsupported symbol kind in type lookup for symbol: ",
 					prettyDebugPrint(sym, query_ctx)
 				),
-				expr_access->getName().unlock(query_ctx)->getSourcePosition().unlock(query_ctx)
+				expr_access->getName().unlockIfLocked(query_ctx)->getSourcePosition().unlock(
+					query_ctx
+				)
 			);
 			return query::Failed();
 		}
@@ -819,12 +824,13 @@ namespace compiler::helios::code {
 		auto processPSTExpr(
 			SymID namespace_like_symbol, pst::Access<pst::expr::AccessExpr> expr_access
 		) -> query::QResult<ChainState> {
-			const auto& lookup_result = HInterface::ofSymbol(query_ctx, namespace_like_symbol)
-			                                .lookupExpectSingleSym(
-												expr_access->getStablePosition(),
-												query_ctx,
-												expr_access->getName().unlock(query_ctx)->unwrap()
-											);
+			const auto& lookup_result
+			    = HInterface::ofSymbol(query_ctx, namespace_like_symbol)
+			          .lookupExpectSingleSym(
+						  expr_access->getStablePosition(),
+						  query_ctx,
+						  expr_access->getName().unlockIfLocked(query_ctx)->unwrap()
+					  );
 			UNPACK_QRESULT_MOVE(const SymID found =, lookup_result);
 			auto whole_expr_origin
 			    = pstOriginOrdered(current_state.getNamespaceLikePstOrigin(), expr_access);
@@ -854,7 +860,7 @@ namespace compiler::helios::code {
 				    = HInterface::ofTypeInstance(current_expr_type)
 				          .lookup(
 							  query_ctx,
-							  expr_access->getName().unlock(query_ctx)->unwrap(),
+							  expr_access->getName().unlockIfLocked(query_ctx)->unwrap(),
 							  { .accessing_scope
 				                = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
 						  );
@@ -926,7 +932,9 @@ namespace compiler::helios::code {
 			case lexer::Token::Round: {
 				auto lookup_qresult
 				    = HInterface::ofSymbol(query_ctx, namespace_like_symbol)
-				          .lookup(query_ctx, expr_access->getName().unlock(query_ctx)->unwrap());
+				          .lookup(
+							  query_ctx, expr_access->getName().unlockIfLocked(query_ctx)->unwrap()
+						  );
 				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
 
 				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
@@ -975,7 +983,7 @@ namespace compiler::helios::code {
 			auto lookup_result = HInterface::ofTypeMeta(type.type).lookupExpectSingleSym(
 				expr_access->getStablePosition(),
 				query_ctx,
-				expr_access->getName().unlock(query_ctx)->unwrap(),
+				expr_access->getName().unlockIfLocked(query_ctx)->unwrap(),
 				{ .accessing_scope = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
 			);
 			UNPACK_QRESULT_MOVE(const SymID found =, lookup_result);
@@ -1003,7 +1011,7 @@ namespace compiler::helios::code {
 			case lexer::Token::Round: {
 				auto lookup_qresult = HInterface::ofTypeMeta(type.type).lookup(
 					query_ctx,
-					expr_access->getName().unlock(query_ctx)->unwrap(),
+					expr_access->getName().unlockIfLocked(query_ctx)->unwrap(),
 					{ .accessing_scope = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
 				);
 				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
@@ -1269,7 +1277,7 @@ namespace compiler::helios::code {
 		base::Optional<lexer::Operator> currentUnsupportedAccessOp() {
 			if (not isCurrentElement<pst::expr::AccessExpr>()) return {};
 			auto access = currentElem().value().dynamicCast<pst::expr::AccessExpr>().value();
-			auto op     = access->getType().unlock(query_ctx)->unwrap();
+			auto op     = access->getType().unlockIfLocked(query_ctx)->unwrap();
 			if (op.asNamed() == lang_def::NamedOperator::Period) return {};
 			return op;
 		}

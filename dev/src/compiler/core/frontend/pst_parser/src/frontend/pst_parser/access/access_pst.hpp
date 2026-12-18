@@ -271,7 +271,7 @@ namespace pst {
 		 * @brief Unlocks safely, see AccessLocked::unlockOpt. Notifies the query framework only if
 		 * the element is still locked.
 		 */
-		base::Optional<Unlocked> unlockOpt(query::Context& ctx) const {
+		base::Optional<Unlocked> unlockOptIfLocked(query::Context& ctx) const {
 			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
 			return std::get<Locked>(access).unlockOpt(ctx);
 		}
@@ -280,7 +280,7 @@ namespace pst {
 		 * @brief Unlocks unsafely, see AccessLocked::unlock. Notifies the query framework only if
 		 * the element is still locked.
 		 */
-		Unlocked unlock(query::Context& ctx) const {
+		Unlocked unlockIfLocked(query::Context& ctx) const {
 			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
 			return std::get<Locked>(access).unlock(ctx);
 		}
@@ -342,13 +342,16 @@ namespace pst {
 		AccessLocked<Element> give() const { return { box.ref() }; }
 
 		/**
-		 * @brief Like give, but the result is already unlocked if unlocking the element is covered
-		 * by unlocking its parent (see isCoveredByParentUnlock). Meant for getters: they are called
-		 * on unlocked elements, so the current query already depends on the parent's group.
+		 * @brief Like give, but the result is already unlocked if the element is in the unlock
+		 * group of its parent (GroupSubElement) or generated (unlocking it is a no-op). Meant for
+		 * getters: they are called on unlocked elements, so the current query already depends on
+		 * the parent's group.
 		 */
 		AccessMaybeLocked<Element> giveMaybeLocked() const {
 			auto child = box.ref().toOpt();
-			if (child && isCoveredByParentUnlock(child.value()->getUnlockMode()))
+			if (child
+			    && (child.value()->isGenerated()
+			        || child.value()->getUnlockMode() == UnlockMode::GroupSubElement))
 				return Access<Element>(child.value());
 			return give();
 		}
@@ -410,13 +413,16 @@ namespace pst {
 		AccessLocked<Element> give() const { return { box.ref() }; }
 
 		/**
-		 * @brief Like give, but the result is already unlocked if unlocking the element is covered
-		 * by unlocking its parent (see isCoveredByParentUnlock). Meant for getters: they are called
-		 * on unlocked elements, so the current query already depends on the parent's group.
+		 * @brief Like give, but the result is already unlocked if the element is in the unlock
+		 * group of its parent (GroupSubElement) or generated (unlocking it is a no-op). Meant for
+		 * getters: they are called on unlocked elements, so the current query already depends on
+		 * the parent's group.
 		 */
 		AccessMaybeLocked<Element> giveMaybeLocked() const {
 			auto child = box.ref().toOpt();
-			if (child && isCoveredByParentUnlock(child.value()->getUnlockMode()))
+			if (child
+			    && (child.value()->isGenerated()
+			        || child.value()->getUnlockMode() == UnlockMode::GroupSubElement))
 				return Access<Element>(child.value());
 			return give();
 		}

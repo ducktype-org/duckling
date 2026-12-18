@@ -59,12 +59,12 @@ namespace compiler::helios {
 
 			code::CodeBlock block({});
 
-			auto stmt    = body->getStmt().unlock(ctx);
+			auto stmt    = body->getStmt().unlockIfLocked(ctx);
 			auto as_expr = stmt.dynamicCast<pst::ExprStmt>();
 			if (as_expr) {
 				auto expr_coerced
 				    = getHoutOfExprWithExpectedType(
-						  ctx, as_expr.value()->getExpr().unlock(ctx)->getExpr(), return_type
+						  ctx, as_expr.value()->getExpr().unlockIfLocked(ctx)->getExpr(), return_type
 					)
 				          .valueOrThrow();
 
@@ -188,7 +188,8 @@ namespace compiler::helios {
 			) {
 				const auto class_type = classMemberOwner(original_symbol);
 
-				const auto params_source = stmt->getParams().unlock(ctx)->getStablePosition();
+				const auto params_source
+				    = stmt->getParams().unlockIfLocked(ctx)->getStablePosition();
 
 				if (decl.parameters.size() != 1) {
 					ctx.log<dia::PlaceholderError>(

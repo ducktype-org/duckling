@@ -143,27 +143,45 @@ namespace pst {
 		ElementKind element_kind = ElementKind::KindNotSet;
 
 		/**
-		 * @brief What unlocking this element reports to the query framework, decided by
-		 * decideUnlockMode when the unlock groups are calculated. Until then every element is Full,
-		 * so nothing is given unlocked by mistake.
+		 * @brief The place of this element in its unlock group, set by calcUnlockGroups right
+		 * after parsing. Until then every element is a GroupRoot, so nothing is given unlocked by
+		 * mistake.
 		 */
-		UnlockMode unlock_mode = UnlockMode::Full;
+		UnlockMode unlock_mode = UnlockMode::GroupRoot;
 
 		/**
-		 * @brief Whether this element starts an unlock group of its own, see UnlockGroupStart.
-		 */
-		UnlockGroupStart unlock_group_start = UnlockGroupStart::None;
-
-		/**
-		 * @brief Root (Full element) of the unlock group of this element. Set for input PSTs.
+		 * @brief Root of the unlock group of this element. Set for input PSTs.
 		 */
 		MCRef<LangElement> unlock_group_root = nullptr;
 
 		/**
-		 * @brief For cloned elements: the element this one was cloned from.
-		 * @note Used to find the input (source file) element a generated element originates from.
+		 * @brief Marks an element of a generated PST (macro expansion, baked template).
+		 *
+		 * Generated PSTs never exist in source files, so they can't be inputs of incremental
+		 * compilation and are not in unlock groups. Their content is fully determined by the query
+		 * that generated them (all elements are signed with the hash of the whole generated tree),
+		 * so unlocking them is a no-op. The dependency is carried by the generating query (and by
+		 * query keys built from the signed hashes).
+		 *
+		 * @note Empty for now. It could hold the clone origin (see ClonedElementData), since only
+		 * generated elements use it.
 		 */
-		MCRef<LangElement> clone_origin = nullptr;
+		struct Generated final {};
+
+		base::Optional<Generated> generated;
+
+		/**
+		 * @brief Data of an element created by cloning another one.
+		 */
+		struct ClonedElementData final {
+			/**
+			 * @brief The element this one was cloned from. Used to find the input (source file)
+			 * element a generated element originates from, see getInputOrigin.
+			 */
+			CRef<LangElement> origin;
+		};
+
+		base::Optional<ClonedElementData> cloned;
 
 		/****************************************
 		 * Normal Constructors
@@ -226,8 +244,8 @@ namespace pst {
 			  context_hash(),
 			  element_kind(other.element_kind),
 			  unlock_mode(other.unlock_mode),
-			  unlock_group_start(other.unlock_group_start),
-			  clone_origin(&other),
+			  generated(other.generated),
+			  cloned(ClonedElementData{ .origin = &other }),
 			  id(PstID::next()) {}
 
 		/**
@@ -458,24 +476,27 @@ namespace pst {
 		void signGenerated(const HashType& signature);
 
 		/**
-		 * @brief Marks the whole PST sub-tree as generated (see UnlockMode::Generated).
+		 * @brief Marks the whole PST sub-tree as generated (see Generated).
 		 */
 		void markGeneratedRecursive();
 
 		/**
-		 * @brief Calculates unlock modes and roots of this sub-tree, with this element as the root
-		 * of a group, and signs the hashes of group roots with their groups. Assumes the hashes
-		 * are already calculated.
+		 * @brief Calculates the unlock groups of this sub-tree (see UnlockMode,
+		 * unlock_grouping.hpp), with this element as the root of a group, and signs every element
+		 * with its group. Assumes the hashes are already calculated.
 		 */
 		void calcUnlockGroups();
 
 
 		/**
-		 * @brief Decides the unlock mode of this element and adds its data and its sub-tree to the
-		 * unlock group with the given root, recursively starting new groups at Full elements.
+		 * @brief Decides the unlock mode of this element and adds it and its sub-tree to the
+		 * unlock group with the given root, recursively starting new groups at group roots.
 		 */
 		void calcUnlockGroupsRecursive(
-			CRef<LangElement> group_root, HashAlg& group_hash, UnlockGroupScope scope
+			CRef<LangElement>              group_root,
+			HashAlg&                       group_hash,
+			std::vector<Ref<LangElement>>& group_elements,
+			UnlockGroupScope               scope
 		);
 
 
@@ -575,19 +596,25 @@ namespace pst {
 		[[nodiscard]]
 		static query::QueryStableHash getInputOriginHash(query::QueryStableHash stable_hash);
 
+		/**
+		 * @brief Whether the element belongs to a generated PST, see Generated.
+		 */
 		[[nodiscard]]
-		UnlockGroupStart getUnlockGroupStart() const {
-			return unlock_group_start;
+		bool isGenerated() const {
+			return generated.has_value();
 		}
 
 		/**
-		 * @brief Makes this element the root of an unlock group that holds its whole sub-tree, see
-		 * UnlockGroupStart. Called while parsing, by the element type or by the parent element.
+		 * @brief Whether the hash is final: signed with the unlock group (input PSTs) or with the
+		 * generated tree (generated PSTs).
 		 */
-		void startUnlockGroup() { unlock_group_start = UnlockGroupStart::SingleGroup; }
+		[[nodiscard]]
+		bool isHashFinal() const {
+			return isGenerated() || unlock_group_root != nullptr;
+		}
 
 		/**
-		 * @brief What unlocking this element reports to the query framework.
+		 * @brief The place of this element in its unlock group.
 		 */
 		[[nodiscard]]
 		UnlockMode getUnlockMode() const {
@@ -602,8 +629,8 @@ namespace pst {
 		HashType getUnlockGroupHash() const;
 
 		/**
-		 * @brief All elements of the unlock group rooted at this (Full) element: this element and
-		 * all its Transparent descendants, not crossing other Full elements.
+		 * @brief All elements of the unlock group rooted at this element: this element and all its
+		 * GroupSubElement descendants, not crossing other group roots.
 		 * @note Not tracked by the query framework, used for insight (code dependencies).
 		 */
 		[[nodiscard]]
@@ -658,6 +685,15 @@ namespace pst {
 		 * For now we keep logic of deciding on ScopeKinds in HELIOS
 		 * for consistency.
 		 */
+		/**
+		 * @brief Whether the element type sets its kind (not all of them do), so getElementKind
+		 * can be called.
+		 */
+		[[nodiscard]]
+		bool isElementKindSet() const {
+			return element_kind != ElementKind::KindNotSet;
+		}
+
 		[[nodiscard]]
 		ElementKind getElementKind() const {
 			CORE_ASSERT(

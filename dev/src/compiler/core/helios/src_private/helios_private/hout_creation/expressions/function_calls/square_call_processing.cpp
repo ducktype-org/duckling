@@ -129,7 +129,7 @@ namespace compiler::helios::code {
 			return processBracketOperatorCall(ctx, candidates, call_expr, std::move(base));
 
 		// @TODO: #1532 This check should be handled by the `[]` operator.
-		auto args = call_expr->getArgs().unlock(ctx);
+		auto args = call_expr->getArgs().unlockIfLocked(ctx);
 		if (args->size() != 1) {
 			ctx.log<dia::PlaceholderError>(
 				"Array index/size must be exactly one expression.", call_expr->getStablePosition()
@@ -137,8 +137,12 @@ namespace compiler::helios::code {
 			return query::Failed();
 		}
 
-		auto arg_pst_opt
-		    = (*args->begin()).unlock(ctx)->getArg().unlock(ctx)->getExpr().unlockOpt(ctx);
+		auto arg_pst_opt = (*args->begin())
+		                       .unlockIfLocked(ctx)
+		                       ->getArg()
+		                       .unlockIfLocked(ctx)
+		                       ->getExpr()
+		                       .unlockOptIfLocked(ctx);
 		if (arg_pst_opt.empty()) {
 			// PST should have reported parsing error for this, so we just return failure here.
 			return query::Failed();

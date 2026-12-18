@@ -118,7 +118,9 @@ private:
 				                      .unlock(ctx)
 				                      .dynamicCast<pst::Method>()
 				                      .value();
-				return ctx.query<QueryPrimaryCodeScopeFor>(method_pst->getBody().unlock(ctx));
+				return ctx.query<QueryPrimaryCodeScopeFor>(
+					method_pst->getBody().unlockIfLocked(ctx)
+				);
 			})
 		);
 	}

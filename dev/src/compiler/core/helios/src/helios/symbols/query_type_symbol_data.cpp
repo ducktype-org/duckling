@@ -54,7 +54,7 @@ namespace compiler::helios {
 
 		for (auto specifier_locked: *specifiers) {
 			auto specifier = specifier_locked.unlock(ctx);
-			auto keyword   = specifier->getSpecifier().unlock(ctx)->unwrap();
+			auto keyword   = specifier->getSpecifier().unlockIfLocked(ctx)->unwrap();
 
 			if (is_visiblity_keyword(keyword) and visibility_opt.has_value()) {
 				ctx.log<dia::PlaceholderError>(
@@ -93,10 +93,10 @@ namespace compiler::helios {
 			base::Optional<pst::Access<pst::ImplementsList>>    implements;
 
 			void visitClass(pst::Access<pst::Class> stmt) final {
-				name = stmt->getName().unlock(ctx)->unwrap();
-				if (auto base = stmt->getBase().unlockOpt(ctx))
+				name = stmt->getName().unlockIfLocked(ctx)->unwrap();
+				if (auto base = stmt->getBase().unlockOptIfLocked(ctx))
 					base_class = base.value()->getExpr();
-				if (auto implements = stmt->getImplements().unlockOpt(ctx))
+				if (auto implements = stmt->getImplements().unlockOptIfLocked(ctx))
 					this->implements = implements.value();
 			}
 		};
@@ -118,7 +118,8 @@ namespace compiler::helios {
 			if (all_of(members_specifiers, hasVisibility)) return {};
 			if (none_of(members_specifiers, hasVisibility)) return tsh::MemberVisibility::Public;
 
-			auto class_name = class_stmt.dynamicCast<pst::Class>().value()->getName().unlock(ctx);
+			auto class_name
+			    = class_stmt.dynamicCast<pst::Class>().value()->getName().unlockIfLocked(ctx);
 			auto error = makeBox<ClassMixedMemberVisibilityError>(class_name->getStablePosition());
 			for (const auto& spec: members_specifiers) {
 				if (hasVisibility(spec)) continue;
@@ -528,7 +529,7 @@ namespace compiler::helios {
 			if_opt_some(class_data_parser.implements, implements) {
 				for (auto&& interface: *implements) {
 					UNPACK_QRESULT(
-						auto ctv =, getTypeCTVFromPST(ctx, interface.unlock(ctx)->getExpr())
+						auto ctv =, getTypeCTVFromPST(ctx, interface.unlockIfLocked(ctx)->getExpr())
 					);
 					// @TODO: #1630 Raise errors, here, or preferably earlier, if the symbol
 					// type of the base class has any specifiers.

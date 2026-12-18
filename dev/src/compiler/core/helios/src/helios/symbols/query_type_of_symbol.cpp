@@ -84,11 +84,12 @@ namespace compiler::helios {
 			void visitConst(pst::Access<pst::Const> stmt) final {
 				if (stmt->getType().has_value()) {
 					setSymbolTypeByTypeExpr(
-						stmt->getType().value().unlock(ctx)->getExpr(), tsh::PlaceAccess::Immutable
+						stmt->getType().value().unlockIfLocked(ctx)->getExpr(),
+						tsh::PlaceAccess::Immutable
 					);
 				} else if (stmt->getValue().has_value()) {
 					auto parsed = ctx.query<QueryHoutOfExpr>(
-						{ stmt->getValue().value().unlock(ctx)->getExpr() }
+						{ stmt->getValue().value().unlockIfLocked(ctx)->getExpr() }
 					);
 					if (parsed->hasFailed()) {
 						setFailed();
@@ -113,13 +114,14 @@ namespace compiler::helios {
 				    = stmt->isConst() ? tsh::PlaceAccess::Immutable : tsh::PlaceAccess::Mutable;
 				if (stmt->getType().has_value()) {
 					setSymbolTypeByTypeExpr(
-						stmt->getType().value().unlock(ctx)->getExpr(), decl_access
+						stmt->getType().value().unlockIfLocked(ctx)->getExpr(), decl_access
 					);
 				} else if (stmt->getValue().has_value()) {
-					auto& parsed = ctx.query<QueryHoutOfExpr>(
-										  { stmt->getValue().value().unlock(ctx)->getExpr() }
-					)
-					                   ->valueOrThrow();
+					auto& parsed
+					    = ctx.query<QueryHoutOfExpr>(
+								 { stmt->getValue().value().unlockIfLocked(ctx)->getExpr() }
+						)
+					          ->valueOrThrow();
 
 					setTypeOfSymbol(
 						tsh::deductions::declarationTypeFromInitializer(
@@ -136,7 +138,7 @@ namespace compiler::helios {
 
 			void visitField(pst::Access<pst::Field> field) final {
 				setSymbolTypeByTypeExpr(
-					field->getType().unlock(ctx)->getExpr(), placeAccessOfLet(field->isLet())
+					field->getType().unlockIfLocked(ctx)->getExpr(), placeAccessOfLet(field->isLet())
 				);
 			}
 
@@ -154,7 +156,7 @@ namespace compiler::helios {
 
 			void visitParam(pst::Access<pst::Param> param) final {
 				setSymbolTypeByTypeExpr(
-					param->getType().unlock(ctx)->getExpr(), placeAccessOfLet(param->isLet())
+					param->getType().unlockIfLocked(ctx)->getExpr(), placeAccessOfLet(param->isLet())
 				);
 			}
 
@@ -197,7 +199,8 @@ namespace compiler::helios {
 				}
 
 				setSymbolTypeByTypeExpr(
-					constraint.value().unlock(ctx)->getExpr(), placeAccessOfLet(binding->isLet())
+					constraint.value().unlockIfLocked(ctx)->getExpr(),
+					placeAccessOfLet(binding->isLet())
 				);
 			}
 
@@ -208,7 +211,7 @@ namespace compiler::helios {
 			 */
 			void visitForIteration(pst::Access<pst::ForIteration> iteration) final {
 				// Get the element type from the iterable.
-				auto iterable_pst  = iteration->getIterable().unlock(ctx)->getExpr();
+				auto iterable_pst  = iteration->getIterable().unlockIfLocked(ctx)->getExpr();
 				auto iterable_hout = ctx.query<QueryHoutOfExpr>({ iterable_pst });
 				if (iterable_hout->hasFailed()) {
 					setFailed();
@@ -244,9 +247,9 @@ namespace compiler::helios {
 
 				// Now look for the explicit type annotation which will potentially override the
 				// deduced type.
-				if (auto type_holder_opt = iteration->getIteratorType().unlockOpt(ctx)) {
+				if (auto type_holder_opt = iteration->getIteratorType().unlockOptIfLocked(ctx)) {
 					if (auto maybe_iter_type_pst
-					    = type_holder_opt.value()->getExpr().unlockOpt(ctx)) {
+					    = type_holder_opt.value()->getExpr().unlockOptIfLocked(ctx)) {
 						// If a type exists we use it.
 						auto type_ctv = getTypeCTVFromPST(ctx, maybe_iter_type_pst.value());
 						if (type_ctv.hasFailed()) {

@@ -3591,7 +3591,10 @@ private:
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto variable = maybeSymbolPst(v_sym).value().unlock(ctx).dynamicCast<pst::Variable>();
 			assertTrue(variable.has_value(), "Expected `v` to be declared by a variable.");
-			auto type_expr = variable.value()->getType().value().unlock(ctx)->getExpr().unlock(ctx);
+			auto type_expr
+			    = variable.value()->getType().value().unlockIfLocked(ctx)->getExpr().unlockIfLocked(
+					ctx
+				);
 
 			dia::testDiagnosticMessage<UndefinedUnaryOperatorError>(
 				written,

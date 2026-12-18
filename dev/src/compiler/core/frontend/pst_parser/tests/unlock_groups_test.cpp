@@ -63,7 +63,9 @@ private:
 
 		auto fun  = first<pst::Fun>(parsed);
 		auto body = fun->getBody().illegalAccess().value();
-		assertTrue(body->getUnlockMode() == pst::UnlockMode::Full, "Function body is a group root");
+		assertTrue(
+			body->getUnlockMode() == pst::UnlockMode::GroupRoot, "Function body is a group root"
+		);
 		assertTrue(
 			fun->getUnlockGroupHash() != body->getUnlockGroupHash(),
 			"Function body is a group of its own"
@@ -78,9 +80,9 @@ private:
 			if (&*el == &*body) continue;
 			inside++;
 			assertTrue(
-				el->getUnlockMode() == pst::UnlockMode::Transparent,
-				"Statements, blocks and expressions inside a body are Transparent: "
-					+ el->elementType()
+				el->getUnlockMode() == pst::UnlockMode::GroupSubElement,
+				"Statements, blocks and expressions inside a body are group sub elements: "
+			        + el->elementType()
 			);
 			assertTrue(
 				el->getUnlockGroupHash() == body->getUnlockGroupHash(),
@@ -103,8 +105,13 @@ private:
 			"Editing a body does not change the function statement group (its root hash)"
 		);
 		assertTrue(
-			first<pst::Return>(before)->getHash() == first<pst::Return>(after)->getHash(),
-			"Transparent elements are not signed with their group"
+			first<pst::Return>(before)->getHash() != first<pst::Return>(after)->getHash(),
+			"Every element of a group is signed with it, so editing a body changes the hashes of "
+			"all body elements"
+		);
+		assertTrue(
+			first<pst::Return>(after)->isHashFinal() && fun_after->isHashFinal(),
+			"Hashes are final after parsing, query keys can be built from them"
 		);
 		assertTrue(
 			fun_before->getBody().illegalAccess().value()->getUnlockGroupHash()
@@ -119,8 +126,14 @@ private:
 
 		auto variable = first<pst::Variable>(parsed);
 		auto value    = variable->getValue().value().illegalAccess().value();
-		assertTrue(variable->getUnlockMode() == pst::UnlockMode::Full, "Global statement is Full");
-		assertTrue(value->getUnlockMode() == pst::UnlockMode::Full, "Expression holder is Full");
+		assertTrue(
+			variable->getUnlockMode() == pst::UnlockMode::GroupRoot,
+			"Global statement is a group root"
+		);
+		assertTrue(
+			value->getUnlockMode() == pst::UnlockMode::GroupRoot,
+			"Expression holder outside a body is a group root"
+		);
 		assertTrue(
 			variable->getUnlockGroupHash() != value->getUnlockGroupHash(),
 			"Expression holder outside a body starts its own group"
@@ -153,8 +166,8 @@ private:
 		);
 		assertFalse(
 			variable->getValue().value().asLocked().illegalAccess().value()->getUnlockMode()
-				== pst::UnlockMode::Full,
-			"Variable value inside a body is Transparent"
+		        == pst::UnlockMode::GroupRoot,
+			"Variable value inside a body is a group sub element"
 		);
 	}
 
@@ -175,11 +188,11 @@ private:
 		auto inner_body = inner->getBody().illegalAccess().value();
 
 		assertTrue(
-			inner->getUnlockMode() == pst::UnlockMode::Transparent,
+			inner->getUnlockMode() == pst::UnlockMode::GroupSubElement,
 			"Nested function statement is in the outer body group"
 		);
 		assertTrue(
-			inner_body->getUnlockMode() == pst::UnlockMode::Full,
+			inner_body->getUnlockMode() == pst::UnlockMode::GroupRoot,
 			"A single group scope opened inside another one starts a new group"
 		);
 		assertTrue(

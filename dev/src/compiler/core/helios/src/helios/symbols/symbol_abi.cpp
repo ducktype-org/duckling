@@ -53,10 +53,10 @@ namespace compiler::helios {
 				throw base::NotYetImplemented("Naming arguments in extern() is not supported yet.");
 
 			auto expr_holder
-			    = call_arg->getArg().unlock(ctx).dynamicCast<pst::ExprHolder>().value();
+			    = call_arg->getArg().unlockIfLocked(ctx).dynamicCast<pst::ExprHolder>().value();
 
 			auto str_lit_opt
-			    = expr_holder->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprStrValue>();
+			    = expr_holder->getExpr().unlockIfLocked(ctx).dynamicCast<pst::expr::ExprStrValue>();
 
 			match_optional(str_lit_opt) {
 				opt_none {
@@ -250,9 +250,10 @@ namespace compiler::helios {
 			auto specifiers = ctx.query<QuerySpecifiersOfSymbol>(key);
 			for (auto specifier_locked: *specifiers) {
 				auto specifier = specifier_locked.unlock(ctx);
-				if (specifier->getSpecifier().unlock(ctx)->unwrap() == pst::Keyword::Extern) {
+				if (specifier->getSpecifier().unlockIfLocked(ctx)->unwrap()
+				    == pst::Keyword::Extern) {
 					match_optional(specifier->getArgs()) {
-						opt_some(args) { return getSymbolABI(ctx, key, args.unlock(ctx)); }
+						opt_some(args) { return getSymbolABI(ctx, key, args.unlockIfLocked(ctx)); }
 						opt_none {
 							ctx.log<dia::PlaceholderError>(
 								"extern symbol requires ABI specification passed as an argument",

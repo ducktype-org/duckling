@@ -187,14 +187,16 @@ namespace compiler::helios {
 					break;
 				case pst::ElementKind::Namespace: {
 					auto body
-					    = stmt.dynamicCast<pst::Namespace>().value()->getBody().unlockOpt(ctx);
+					    = stmt.dynamicCast<pst::Namespace>().value()->getBody().unlockOptIfLocked(
+							ctx
+						);
 					if (body.has_value())
 						found |= reportStatementsOutsideFunctions(ctx, *body.value());
 					break;
 				}
 				case pst::ElementKind::SpecifierBlock: {
 					auto specifier_block = stmt.dynamicCast<pst::SpecifierBlock>().value();
-					auto block           = specifier_block->getBlock().unlockOpt(ctx);
+					auto block           = specifier_block->getBlock().unlockOptIfLocked(ctx);
 					if (block.has_value())
 						found |= reportStatementsOutsideFunctions(ctx, *block.value());
 					break;

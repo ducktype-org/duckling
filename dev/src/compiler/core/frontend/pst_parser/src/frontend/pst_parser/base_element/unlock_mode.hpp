@@ -10,55 +10,33 @@
 
 namespace pst {
 	/**
-	 * @brief Describes what `AccessLocked::unlock` of a PST element reports to the query framework.
+	 * @brief The place of an input PST element in its unlock group, i.e. what
+	 * `AccessLocked::unlock` of the element reports to the query framework.
 	 *
-	 * PST elements are grouped into "unlock groups": a group is a `Full` element together with all
-	 * its `Transparent` descendants (the sub-tree cut at other `Full` elements). Each group is a
-	 * single query input, identified by the hash of its root: the root hash is signed with the
-	 * hashes of all the group elements, so it changes whenever any element of the group changes.
-	 * Hashes of Transparent elements are not signed. Unlocking any element of a group registers
-	 * the root hash as a dependency.
+	 * PST elements are grouped into "unlock groups": a group is a GroupRoot element together with
+	 * all its GroupSubElement descendants (the sub-tree cut at other roots). Each group is a single
+	 * query input. Every element of a group is signed with the group hash (the hashes of all the
+	 * group elements), so element hashes, and query keys built from them, change whenever anything
+	 * in the group changes. Unlocking any element of a group registers the hash of the group root.
 	 *
-	 * Which elements start groups is decided in unlock_grouping.hpp (decideUnlockMode).
+	 * Which elements are roots is decided right after parsing, in unlock_grouping.hpp.
 	 *
-	 * @note A root hash also records the positions of Full children (but not their hashes), so
+	 * @note A group hash also records the positions of child roots (but not their hashes), so
 	 * adding or removing one (e.g. a field initializer) changes the group of its parent, while
 	 * editing inside a child group (e.g. a function body) does not.
+	 * @note Elements of generated PSTs (LangElement::isGenerated) are not in any group.
 	 */
 	enum class UnlockMode : uint8_t {
 		/**
-		 * The element is the root of an unlock group: unlocking it registers its group as a PST
-		 * access side input. The root of every input PST is Full.
+		 * The element is the root of an unlock group: unlocking it registers its hash as a PST
+		 * access side input. The default, and always the mode of the root of an input PST.
 		 */
-		Full,
+		GroupRoot,
 
 		/**
-		 * The element belongs to the unlock group of its nearest Full ancestor: unlocking it
-		 * registers that group.
+		 * The element belongs to the unlock group of its nearest GroupRoot ancestor: unlocking it
+		 * registers the hash of that root.
 		 */
-		Transparent,
-
-		/**
-		 * The element belongs to a generated PST (macro expansion, baked template).
-		 *
-		 * Generated PSTs never exist in source files, so they can't be inputs of incremental
-		 * compilation. Their content is fully determined by the query that generated them (all
-		 * elements are signed with the hash of the whole generated tree), so unlocking them is a
-		 * no-op. The dependency is carried by the generating query (and by query keys built from
-		 * the signed hashes).
-		 */
-		Generated,
+		GroupSubElement,
 	};
-
-	/**
-	 * @brief Whether unlocking an element registers its unlock group as a query input.
-	 */
-	constexpr bool registersUnlockGroup(UnlockMode mode) { return mode != UnlockMode::Generated; }
-
-	/**
-	 * @brief Whether unlocking an element is covered by unlocking its parent: a Transparent element
-	 * belongs to the group of its parent, unlocking a Generated element does nothing. Only a Full
-	 * element adds a new dependency.
-	 */
-	constexpr bool isCoveredByParentUnlock(UnlockMode mode) { return mode != UnlockMode::Full; }
 }

@@ -11,10 +11,11 @@
 namespace pst {
 	namespace {
 		/**
-		 * @brief Element types that start groups when the element type decides.
+		 * @brief Element types that are group roots when the element type decides.
 		 */
-		bool startsGroupByType(const LangElement& element) {
+		bool isGroupRootByType(const LangElement& element) {
 			if (element.isStatement()) return true;
+			if (!element.isElementKindSet()) return false;
 			switch (element.getElementKind()) {
 			case ElementKind::CodeBlock:
 			case ElementKind::CodeBlockOrStmt:
@@ -24,25 +25,50 @@ namespace pst {
 				return false;
 			}
 		}
+
+		/**
+		 * @brief Elements whose body is a single group: functions, methods, constructors and
+		 * destructors.
+		 */
+		bool hasSingleGroupBody(const LangElement& element) {
+			if (!element.isElementKindSet()) return false;
+			switch (element.getElementKind()) {
+			case ElementKind::Fun:
+			case ElementKind::ClassMethod:
+			case ElementKind::ClassSpecial:
+				return true;
+			default:
+				return false;
+			}
+		}
 	}
 
 	UnlockMode decideUnlockMode(const LangElement& element, UnlockGroupScope scope) {
-		if (element.getUnlockGroupStart() == UnlockGroupStart::SingleGroup) return UnlockMode::Full;
 		switch (scope) {
 		case UnlockGroupScope::TreeRoot:
-			return UnlockMode::Full;
+		case UnlockGroupScope::SingleGroupStart:
+			return UnlockMode::GroupRoot;
 		case UnlockGroupScope::SingleGroup:
-			return UnlockMode::Transparent;
+			return UnlockMode::GroupSubElement;
 		case UnlockGroupScope::ByElementType:
-			return startsGroupByType(element) ? UnlockMode::Full : UnlockMode::Transparent;
+			return isGroupRootByType(element) ? UnlockMode::GroupRoot : UnlockMode::GroupSubElement;
 		}
 		CORE_UNREACHABLE();
 	}
 
-	UnlockGroupScope childUnlockGroupScope(const LangElement& element, UnlockGroupScope scope) {
-		if (element.getUnlockGroupStart() == UnlockGroupStart::SingleGroup)
+	UnlockGroupScope childUnlockGroupScope(
+		const LangElement& parent, UnlockGroupScope parent_scope, std::string_view child_name
+	) {
+		if (hasSingleGroupBody(parent) && child_name == "body")
+			return UnlockGroupScope::SingleGroupStart;
+		switch (parent_scope) {
+		case UnlockGroupScope::SingleGroupStart:
+		case UnlockGroupScope::SingleGroup:
 			return UnlockGroupScope::SingleGroup;
-		if (scope == UnlockGroupScope::SingleGroup) return UnlockGroupScope::SingleGroup;
-		return UnlockGroupScope::ByElementType;
+		case UnlockGroupScope::TreeRoot:
+		case UnlockGroupScope::ByElementType:
+			return UnlockGroupScope::ByElementType;
+		}
+		CORE_UNREACHABLE();
 	}
 }

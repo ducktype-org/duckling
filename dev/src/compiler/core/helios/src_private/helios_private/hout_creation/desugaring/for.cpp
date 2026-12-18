@@ -59,8 +59,8 @@ namespace compiler::helios::desugaring {
 			query::Context& ctx, pst::Access<pst::For> stmt
 		) {
 			// Get the iterable and it's type.
-			auto iteration         = stmt->getIteration().unlock(ctx);
-			auto iterable_pst      = iteration->getIterable().unlock(ctx);
+			auto iteration         = stmt->getIteration().unlockIfLocked(ctx);
+			auto iterable_pst      = iteration->getIterable().unlockIfLocked(ctx);
 			auto iterable_hout_res = ctx.query<QueryHoutOfExpr>({ iterable_pst->getExpr() });
 			if (iterable_hout_res->hasFailed()) return {};
 
@@ -85,8 +85,9 @@ namespace compiler::helios::desugaring {
 				.stmt            = stmt,
 				.loop_origin     = code::pstOrigin(stmt),
 				.iterable_origin = code::pstOrigin(iterable_pst),
-				.iterator_origin = code::pstOrigin(iteration->getIteratorIdentifier().unlock(ctx)),
-				.iterable_type   = iterable_type,
+				.iterator_origin
+				= code::pstOrigin(iteration->getIteratorIdentifier().unlockIfLocked(ctx)),
+				.iterable_type         = iterable_type,
 				.collection_is_l_value = not iterable_is_r_value,
 				.iterable_hout         = std::move(iterable_hout),
 			};
@@ -172,9 +173,9 @@ namespace compiler::helios::desugaring {
 			    = makeBox<code::IndexExpr>(ctx.ctx, gen, std::move(base_expr), idx_ref());
 
 			auto iter_pst_pos     = ctx.stmt->getIteration()
-			                            .unlock(ctx.ctx)
+			                            .unlockIfLocked(ctx.ctx)
 			                            ->getIterable()
-			                            .unlock(ctx.ctx)
+			                            .unlockIfLocked(ctx.ctx)
 			                            ->getStablePosition();
 			auto element_sym_type = raw_element->expression_type.getValueType();
 			auto element_expr     = coercions::coerceFromBox(

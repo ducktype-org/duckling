@@ -415,7 +415,7 @@ namespace compiler::helios::mangler {
 					return;
 				}
 
-				ret += identifier(val->getName().unlock(ctx)->unwrap().strView());
+				ret += identifier(val->getName().unlockIfLocked(ctx)->unwrap().strView());
 			}
 
 			/**
@@ -473,7 +473,7 @@ namespace compiler::helios::mangler {
 							ancestor.dynamicCast<pst::TemplateStmt>()
 								.value()
 								->getInnerStatement()
-								.unlock(ctx)
+								.unlockIfLocked(ctx)
 								->getID()
 						);
 						break;
@@ -507,14 +507,14 @@ namespace compiler::helios::mangler {
 						    = ancestor.dynamicCast<pst::TemplateStmt>().value();
 
 						ret += identifier(template_stmt_v->getInnerStatement()
-						                      .unlock(ctx)
+						                      .unlockIfLocked(ctx)
 						                      ->getDeclSymbolIdentifier()
 						                      ->unlock(ctx)
 						                      ->unwrap()
 						                      .strView());
 
 						const auto instance = templates::getTemplateInstanceData(
-							ctx, template_stmt_v->getInnerStatement().unlock(ctx)
+							ctx, template_stmt_v->getInnerStatement().unlockIfLocked(ctx)
 						);
 						CORE_ASSERT(
 							instance.has_value(),

@@ -18,8 +18,9 @@ namespace pst::internal {
 	IMPLEMENT_QUERY_SIDE_INPUT(PSTAccessSideInput);
 
 	void notifyUnlock(query::Context& ctx, const LangElement& element) {
-		if (registersUnlockGroup(element.getUnlockMode()))
-			ctx.query<PSTAccessSideInput>({ element.getUnlockGroupHash() });
+		// Generated PSTs are not inputs, see LangElement::Generated.
+		if (element.isGenerated()) return;
+		ctx.query<PSTAccessSideInput>({ element.getUnlockGroupHash() });
 	}
 
 	void notifyBadAccess(query::Context& ctx) {

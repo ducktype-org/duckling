@@ -48,17 +48,19 @@ namespace compiler::helios::templates {
 		auto template_statement = pst_statement.dynamicCast<pst::TemplateStmt>().value();
 
 		auto template_params
-		    = template_statement->getTemplateDecl().unlock(ctx)->getParams().unlock(ctx);
+		    = template_statement->getTemplateDecl().unlockIfLocked(ctx)->getParams().unlockIfLocked(
+				ctx
+			);
 
 		TemplateDeclarationSignature output;
 
 		for (const auto& param: *template_params) {
-			auto param_unlocked = param.unlock(ctx);
+			auto param_unlocked = param.unlockIfLocked(ctx);
 
-			auto name = param_unlocked->getName().unlock(ctx)->unwrap();
+			auto name = param_unlocked->getName().unlockIfLocked(ctx)->unwrap();
 
 			auto type_expression = param_unlocked->getType();
-			auto type_ctv        = getTypeCTVFromPST(ctx, type_expression.unlock(ctx)->getExpr());
+			auto type_ctv = getTypeCTVFromPST(ctx, type_expression.unlockIfLocked(ctx)->getExpr());
 			if (type_ctv.hasFailed()) return query::Failed();
 
 			auto type = type_ctv.valueOrPanic().get<tsh::ValueType<>>().value();
@@ -87,7 +89,7 @@ namespace compiler::helios::templates {
 
 		const auto template_statement
 		    = stmt(ctx, template_sym_id).value().dynamicCast<pst::TemplateStmt>().value();
-		switch (template_statement->getInnerStatement().unlock(ctx)->getElementKind()) {
+		switch (template_statement->getInnerStatement().unlockIfLocked(ctx)->getElementKind()) {
 		case pst::ElementKind::Fun:
 		case pst::ElementKind::FunDecl:
 		case pst::ElementKind::ClassMethod:
