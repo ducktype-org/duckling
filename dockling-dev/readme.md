@@ -81,11 +81,38 @@ ninja all
 
 ## Good To Know
 
+### CMake in VS Code
+
+`toolbox setup-build` owns the configuration of a build directory. Besides configuring it, it records
+exactly how as a configure preset in `dev/CMakeUserPresets.json` (gitignored, yours only), one preset
+per build directory (`build`, `build-clang`, ...).
+
+CMake Tools uses those presets instead of kits: run **CMake: Select Configure Preset** once and pick
+the build directory, then **CMake: Configure** once (selecting a preset does not load the targets of
+the directory yet; later starts do). Its *Configure* and *Delete Cache and Reconfigure* configure it
+the same way `setup-build` did, and its targets, launch targets and tests (Test Explorer) come from
+that directory. To change the configuration, run `toolbox setup-build` again; it updates the preset.
+
+### Duckling extension in VS Code
+
+The devcontainers build the Duckling extension (`DuckType.duckling-language-support`) from
+`dev/src/DucklingLS` instead of installing it from the Marketplace, so it always matches the checkout.
+Whenever VS Code opens or reloads a window, `dockling-dev/vscode-extension.sh` (`postAttachCommand`)
+checks the extension's files and, if they changed since the last install, packages and installs it
+again (about 10 s). Run **Developer: Reload Window** afterwards to load the new build. To rebuild
+by hand: `dockling-dev/vscode-extension.sh --force`.
+
+The extension runs `duck_ls`, `VM` and `duckc` from `dev/build` (`ninja duck_ls VM duckc`).
+
 ### Toolbox command
 
 `toolbox` always runs `toolbox.py` in `/duckling/dev`.
 
 This mean can use `toolbox` comand like `toolbox test -b build` no matter what directory are you in as long as `/duckling/dev/build` exists
+
+### Container user
+
+With [rootless Docker](https://docs.docker.com/engine/security/rootless/) the container's `root` is mapped to your host user, so `build.sh`, `run.sh` and the *Rootless* devcontainer run as `root` -- files created in mounted directories stay owned by you. With standard (rootful) Docker they run as `ubuntu`, whose UID/GID match your host user. `HOME` is `/home/ubuntu` either way.
 
 ### Mounts
 
