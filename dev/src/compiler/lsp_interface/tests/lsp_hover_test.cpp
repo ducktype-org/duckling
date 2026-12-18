@@ -82,6 +82,7 @@ public:
 		TESTER_ADD_TEST(remainingExpressionKindsTest);
 		TESTER_ADD_TEST(blockExpressionsTest);
 		TESTER_ADD_TEST(rangeTest);
+		TESTER_ADD_TEST(constantValuesTest);
 	}
 
 protected:
@@ -455,6 +456,46 @@ private:
 		auto same_line_uri = openProgram(same_line_workspace, same_line, SAME_LINE_PROGRAM);
 
 		assertHoverRange(same_line, same_line_uri, 2, 27, 27, 28);  // x after the emoji
+	}
+
+	/**
+	 * @brief A constant shows its value after its type, on its declaration and where it is
+	 * used, including one the compiler computes and one inside a function. A variable does not.
+	 */
+	void constantValuesTest() {
+		constexpr std::string_view CONSTANTS_PROGRAM
+			= "const LIMIT = 10;\n"                                       // 0
+			  "const DOUBLED = LIMIT * 2;\n"                              // 1
+			  "const READY = true;\n"                                     // 2
+			  "fun main() -> i64 = {\n"                                   // 3
+			  "    const LOCAL = 3;\n"                                    // 4
+			  "    var plain: i64 = 4;\n"                                 // 5
+			  "    if (READY) return LIMIT + DOUBLED + LOCAL + plain;\n"  // 6
+			  "    return 0;\n"                                           // 7
+			  "}\n";                                                      // 8
+
+		duck_ls_test::VfsWorkspace workspace("lsp_hover_constants_ws");
+		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
+		auto                       uri = openProgram(workspace, under_test, CONSTANTS_PROGRAM);
+
+		// Declarations.
+		assertHoverContains(under_test, uri, 0, 7, { "LIMIT: i64 = 10" });     // const L|IMIT
+		assertHoverContains(under_test, uri, 1, 7, { "DOUBLED: i64 = 20" });   // const D|OUBLED
+		assertHoverContains(under_test, uri, 2, 7, { "READY: bool = true" });  // const R|EADY
+		assertHoverContains(under_test, uri, 4, 11, { "LOCAL: i64 = 3" });     // const L|OCAL
+
+		// Uses.
+		assertHoverContains(under_test, uri, 6, 9, { "READY: bool = true" });  // if (R|EADY)
+		assertHoverContains(under_test, uri, 6, 23, { "LIMIT: i64 = 10" });    // return L|IMIT
+		assertHoverContains(under_test, uri, 6, 31, { "DOUBLED: i64 = 20" });  // + D|OUBLED
+		assertHoverContains(under_test, uri, 6, 41, { "LOCAL: i64 = 3" });     // + L|OCAL
+
+		// A variable shows no value.
+		const auto plain = hoverAt(under_test, uri, 6, 49);  // + p|lain
+		assertTrue(
+			plain.find("plain: i64") != std::string::npos && plain.find(" = ") == std::string::npos,
+			base::strConcat("Expected `plain: i64` without a value, got:\n", plain)
+		);
 	}
 };
 
