@@ -97,7 +97,7 @@ namespace vm::api {
 		stem.resize(stem.size() - DBC_EXTENSION.size());
 
 		fs::FilePath debug_info_path = stem + std::string(DI_EXTENSION);
-		if (!debug_info_path.isRegularFile()) return {};
+		if (debug_info_path.targetKind() != fs::EntryKind::File) return {};
 
 		return debug_info_path;
 	}

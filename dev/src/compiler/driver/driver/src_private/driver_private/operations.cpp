@@ -20,7 +20,10 @@
 #include <base/extend_cpp/variant_match.hpp>
 #include <base/types/bit256.hpp>
 
+#include <artifacts/artifacts.hpp>
 #include <hashing/component_hash.hpp>
+#include <logger/file_failures.hpp>
+#include <logger/logger.hpp>
 #include <query_framework/context/context.hpp>
 #include <query_framework/standard_query/query_cache_macros.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
@@ -34,10 +37,12 @@ namespace compiler::driver {
 		lir_unit.debugPrint(os, Ref{ &ctx });
 	}
 
-	std::ofstream getDebugDumpArtifact(base::StrID artifact_name) {
-		auto          art = getDebugArtifactCollection()->fileArtifactAtOrNew(artifact_name);
-		std::ofstream output_file(art.file.getFilePath().getPath(), std::ios::binary);
-		return output_file;
+	DebugDump::~DebugDump() {
+		const auto written
+		    = getDebugArtifact(artifact_name).and_then([&](const artifacts::FileArtifact& artifact) {
+				  return artifact.write(view());
+			  });
+		logger::reportIfFailed(logger::FileFailure::Warning, "write a debug dump", written);
 	}
 
 	query::QResult<LIRUnitWithBackendName> compileHOUTUnitToLIRModuleData(
@@ -50,7 +55,7 @@ namespace compiler::driver {
 		base::Optional<base::Ref<std::ostream>> aggregate_hir_dump
 	) {
 #define DEBUG_DUMP_ARTIFACT(str_id_name, ext) \
-	getDebugDumpArtifact(base::StrID(base::strConcat(str_id_name.strView(), ext)))
+	DebugDump(base::StrID(base::strConcat(str_id_name.strView(), ext)))
 
 		if (driver::print_ir_options.print_hir) hout_unit.debugPrint(ctx, std::cout);
 		if (driver::dump_ir_options.dump_hir) {
@@ -58,8 +63,8 @@ namespace compiler::driver {
 				*aggregate_hir_dump->get() << "HIR for " << module_id_human.strView() << ":\n";
 				hout_unit.debugPrint(ctx, *aggregate_hir_dump->get());
 			} else {
-				auto ofstream = DEBUG_DUMP_ARTIFACT(module_id_human, ".hir");
-				hout_unit.debugPrint(ctx, ofstream);
+				auto dump = DEBUG_DUMP_ARTIFACT(module_id_human, ".hir");
+				hout_unit.debugPrint(ctx, dump);
 			}
 		}
 
@@ -73,8 +78,8 @@ namespace compiler::driver {
 				*aggregate_mir_dump->get() << "MIR for " << module_id_human.strView() << ":\n";
 				mir_unit.debugPrint(ctx, *aggregate_mir_dump->get());
 			} else {
-				auto ofstream = DEBUG_DUMP_ARTIFACT(module_id_human, ".mir");
-				mir_unit.debugPrint(ctx, ofstream);
+				auto dump = DEBUG_DUMP_ARTIFACT(module_id_human, ".mir");
+				mir_unit.debugPrint(ctx, dump);
 			}
 		}
 
@@ -86,8 +91,8 @@ namespace compiler::driver {
 
 		if (driver::print_ir_options.print_lir) lir_module.debugPrint(ctx, std::cout);
 		if (driver::dump_ir_options.dump_lir && dump_lir) {
-			auto ofstream = DEBUG_DUMP_ARTIFACT(module_id_human, ".lir");
-			lir_module.debugPrint(ctx, ofstream);
+			auto dump = DEBUG_DUMP_ARTIFACT(module_id_human, ".lir");
+			lir_module.debugPrint(ctx, dump);
 		}
 
 		return lir_module;

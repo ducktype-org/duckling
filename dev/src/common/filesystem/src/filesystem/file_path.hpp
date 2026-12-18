@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <timer/timer.hpp>
+
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
 #include <base/extend_cpp/stringifyable_enum.hpp>
@@ -13,9 +15,11 @@
 
 #include <filesystem/vfs.hpp>
 
+#include <expected>
 #include <filesystem>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 /**
  * @brief Represents the type of a file path.
@@ -27,6 +31,28 @@ MAKE_STRINGIFYABLE_ENUM(fs, u64, PathType,
 );
 
 namespace fs {
+	/**
+	 * @brief What a path names on disk, as `FilePath::entryKind` and `FilePath::targetKind`
+	 * find it.
+	 */
+	enum class EntryKind {
+		/** @brief Nothing is there. */
+		Missing,
+		/** @brief A regular file. */
+		File,
+		/** @brief A directory. */
+		Directory,
+		/** @brief A symbolic link - the link itself, wherever it points. */
+		Symlink,
+		/** @brief Something else, e.g. a device or a socket. */
+		Other,
+		/**
+		 * @brief It cannot be checked, e.g. a folder on the way has no read permission.
+		 * Whatever is there may be anything, including something that is not ours to touch.
+		 */
+		Unknown,
+	};
+
 	/**
 	 * @class FilePath
 	 * @brief Abstract wrapper over std::filesystem::path with safe path operations.
@@ -149,23 +175,44 @@ namespace fs {
 		[[nodiscard]] std::string extension() const { return path.extension().string(); }
 
 		/**
+		 * @brief The last part of the path as written - empty for a path ending with a
+		 * separator. Unlike `name`, nothing is resolved against the working directory.
+		 */
+		[[nodiscard]] std::string fileName() const { return path.filename().string(); }
+
+		/**
 		 * @brief Gets the stem (filename without extension).
 		 * @return String representing the stem.
 		 */
 		[[nodiscard]] std::string stem() const { return path.stem().string(); }
 
 		/**
-		 * @brief Gets the canonical path.
-		 * @return FilePath representing the canonical path.
-		 * @throws std::filesystem::filesystem_error if the path does not exist or cannot be resolved.
+		 * @brief Gets the canonical path: absolute, with every symlink, `.` and `..` resolved.
+		 * @note The path must not be virtual.
+		 * @return The canonical path, or a message describing why it could not be resolved (e.g.
+		 * the path does not exist).
 		 */
-		[[nodiscard]] FilePath canonical() const;
+		[[nodiscard]] std::expected<FilePath, std::string> canonical() const;
 
 		/**
-		 * @brief Checks if the path is a symbolic link.
-		 * @return True if the path is a symbolic link, false otherwise.
+		 * @brief Finds what this path names, without following a symbolic link at its end: a
+		 * link is reported as `EntryKind::Symlink`. Folders on the way are followed, links or
+		 * not.
+		 *
+		 * This, with `targetKind`, is the one way to ask what is on disk. The answer can be
+		 * `EntryKind::Unknown` - the path cannot be checked, e.g. a folder on the way has no
+		 * read permission - and each caller decides what that means for it: code that is about to
+		 * open the path can treat it as there, and let the operation report the reason; code that
+		 * decides whether it may remove something must leave it alone.
 		 */
-		[[nodiscard]] bool isSymlink() const;
+		[[nodiscard]] EntryKind entryKind() const;
+
+		/**
+		 * @brief Finds what this path names, following symbolic links: a link to a folder is
+		 * `EntryKind::Directory`, a link that leads nowhere is `EntryKind::Missing`. Never
+		 * `EntryKind::Symlink`. See `entryKind`.
+		 */
+		[[nodiscard]] EntryKind targetKind() const;
 
 		/**
 		 * @brief Safely joins this path with another FilePath.
@@ -255,8 +302,11 @@ namespace fs {
 		[[nodiscard]] bool isAbsolute() const noexcept;
 
 		/**
-		 * @brief Checks if the path is relative.
-		 * @note Virtual paths are never considered relative.
+		 * @brief Checks if the path is relative: written without a root, so that it can be
+		 * joined to another path (see `join`). `..` can still lead it out of the folder it is
+		 * joined to.
+		 * @note Virtual paths are never considered relative. On Windows `\dir` and `C:dir` are
+		 * not relative either - they are not absolute, but joined to a path they replace its root.
 		 * @return True if the path is relative, false otherwise.
 		 */
 		[[nodiscard]] bool isRelative() const noexcept { return !isAbsolute(); }
@@ -268,17 +318,18 @@ namespace fs {
 		[[nodiscard]] bool empty() const noexcept { return path.empty(); }
 
 		/**
-		 * @brief Checks if the path exists.
-		 * @return True if the path exists, false otherwise.
+		 * @brief The parts of the path as written, e.g. `{"a", "..", "b"}` for `a/../b`. A path
+		 * ending with a separator has an empty last part.
 		 */
-		[[nodiscard]] bool exists() const;
+		[[nodiscard]] std::vector<std::string> parts() const;
 
 		/**
-		 * @brief Checks if the path points to an existing regular file.
-		 * @return True if the path is a regular file, false otherwise (a directory, a special
-		 * file, or a path that does not exist).
+		 * @brief How long ago the file at this path was last modified.
+		 * @note The path must not be virtual.
+		 * @return The time since the last modification, or a message describing why it could not
+		 * be read (e.g. the file does not exist).
 		 */
-		[[nodiscard]] bool isRegularFile() const;
+		[[nodiscard]] std::expected<timer::Duration, std::string> timeSinceModified() const;
 
 		[[nodiscard]] std::string uri() const;
 

@@ -8,6 +8,7 @@
 #include <lsp_interface/positions.hpp>
 
 #include <filesystem/file.hpp>
+#include <logger/file_failures.hpp>
 
 #include <algorithm>
 #include <iostream>
@@ -88,7 +89,7 @@ namespace duck_ls {
 	}
 
 	bool FilesCache::isOpened(const fs::FilePath& source_file) {
-		return cachePath(source_file).isRegularFile();
+		return cachePath(source_file).targetKind() == fs::EntryKind::File;
 	}
 
 	bool FilesCache::isOpened(const lsp::Uri& uri) {
@@ -126,7 +127,7 @@ namespace duck_ls {
 				.cache_path      = cache_path,
 				.language_id     = std::string(language_id),
 				.version         = version,
-				.existed_on_disk = source.value().isRegularFile(),
+				.existed_on_disk = source.value().targetKind() == fs::EntryKind::File,
 			}
 		);
 
@@ -172,14 +173,23 @@ namespace duck_ls {
 			return base::BAD;
 		}
 
-		if (!cache_path.exists()) {
+		if (cache_path.targetKind() == fs::EntryKind::Missing) {
 			std::cerr << "duck_ls: change for a document with no buffer: " << cache_path.strView()
 			          << "\n";
 			return base::BAD;
 		}
 
-		auto        file = fs::File(cache_path);
-		std::string text{ file.getContent().view().stringView() };
+		auto       file    = fs::File(cache_path);
+		const auto content = file.getContent();
+		if (!content.has_value()) {
+			std::cerr << "duck_ls: "
+			          << logger::fileFailureMessage(
+							 logger::FileFailure::Warning, "read the buffer", content.error()
+						 )
+			          << "\n";
+			return base::BAD;
+		}
+		std::string text{ content->view().stringView() };
 
 		for (const auto& change: changes)
 			if (!applyChange(text, change)) {
@@ -189,7 +199,14 @@ namespace duck_ls {
 				return base::BAD;
 			}
 
-		file.writeToFile(text);
+		if (auto written = file.writeToFile(text); !written.has_value()) {
+			std::cerr << "duck_ls: "
+			          << logger::fileFailureMessage(
+							 logger::FileFailure::Warning, "write the buffer", written.error()
+						 )
+			          << "\n";
+			return base::BAD;
+		}
 		document.value()->version     = version;
 		document.value()->out_of_sync = false;
 		return base::OK;
@@ -199,7 +216,12 @@ namespace duck_ls {
 		auto cache_path = cachePathFor(uri);
 		if (cache_path.empty()) return base::BAD;
 
-		if (cache_path.value().exists()) fs::FileManager::deleteFile(fs::File(cache_path.value()));
+		if (cache_path.value().targetKind() != fs::EntryKind::Missing) {
+			// A buffer left behind is only memory; the document is closed either way.
+			if (auto deleted = fs::FileManager::deleteFile(fs::File(cache_path.value()));
+			    !deleted.has_value())
+				std::cerr << "duck_ls: cannot delete the buffer " << deleted.error() << "\n";
+		}
 		return documents.erase(cache_path.value()) > 0 ? base::OK : base::BAD;
 	}
 

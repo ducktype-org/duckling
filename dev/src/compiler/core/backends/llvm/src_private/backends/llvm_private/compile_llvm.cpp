@@ -26,6 +26,7 @@ LLVM_INCLUDE_END()
 #include <base/except/exceptions.hpp>
 #include <base/pointers/box.hpp>
 
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 
 namespace compiler::backend_llvm {
@@ -139,7 +140,7 @@ namespace compiler::backend_llvm {
 	/**
 	 * @brief Compiles the module to an object file or assembly file.
 	 */
-	void compileModuleToObject(
+	std::expected<void, std::string> compileModuleToObject(
 		const Ref<ModuleImpl>                        module_impl,
 		const std::filesystem::path&                 output_file,
 		const CompilationOutputType                  output_type,
@@ -155,20 +156,34 @@ namespace compiler::backend_llvm {
 			global_state::getBackendOptions()->llvm_backend->llvm_optimization_level
 		);
 
-		if (llvm_opt_output.has_value()) module_impl->dumpLLVMToFile(llvm_opt_output.value());
+		if (llvm_opt_output.has_value()) {
+			// The dump is only for the user to read, so the object is compiled without it.
+			logger::reportIfFailed(
+				logger::FileFailure::Warning,
+				"write a debug dump",
+				module_impl->dumpLLVMToFile(llvm_opt_output.value())
+			);
+		}
 
 		std::error_code error_code;
-
-		// Using raw_fd_ostream is the recommended way to write files in LLVM,
-		// as it is much more efficient than using std::ofstream.
+		// Using raw_fd_ostream is the recommended way to write files in LLVM, as it is much more
+		// efficient than using std::ofstream.
 		llvm::raw_fd_ostream output_stream(output_file.native(), error_code, llvm::sys::fs::OF_None);
-		if (error_code) CORE_PANIC("LLVM error: unable to create file: " + error_code.message());
+		if (error_code) return std::unexpected(output_file.string() + ": " + error_code.message());
 
 		if (output_type == CompilationOutputType::Assembly)
 			emitAssembly(m, target_machine, &output_stream);
 		else
 			emitObject(m, target_machine, &output_stream);
 
+		output_stream.close();
+		if (output_stream.has_error()) {
+			auto message = output_file.string() + ": " + output_stream.error().message();
+			// An error left on the stream is a fatal error when it is destroyed.
+			output_stream.clear_error();
+			return std::unexpected(std::move(message));
+		}
 		CORE_DEV_LOG(Backend, "Compiled LLVM module to the file: ", output_file.string(), "\n");
+		return {};
 	}
 }

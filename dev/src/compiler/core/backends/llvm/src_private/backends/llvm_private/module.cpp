@@ -19,6 +19,7 @@
 #include <base/str/str_utils.hpp>
 
 #include <diagnostic/placeholder.hpp>
+#include <filesystem/file.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/context/context.hpp>
 #include <query_framework/query_errors.hpp>
@@ -173,18 +174,16 @@ namespace compiler::backend_llvm {
 
 	void Module::debugPrint() const { return impl->module->print(llvm::errs(), nullptr); }
 
-	void Module::dumpLLVMToFile(base::StrID output_file) const {
-		impl->dumpLLVMToFile(output_file.str());
-	}
-
-	void ModuleImpl::dumpLLVMToFile(const std::filesystem::path& output_file) const {
-		std::error_code      error_code;
-		llvm::raw_fd_ostream ir_output_stream(
-			output_file.string(), error_code, llvm::sys::fs::OF_None
-		);
-		if (error_code) CORE_PANIC("LLVM error: unable to create file: " + error_code.message());
-
-		module->print(ir_output_stream, nullptr);
+	std::expected<void, std::string> ModuleImpl::dumpLLVMToFile(
+		const std::filesystem::path& output_file
+	) const {
+		std::string              buffer;
+		llvm::raw_string_ostream stream(buffer);
+		module->print(stream, nullptr);
+		stream.flush();
+		auto written = fs::FileManager::createPhysicalFile(fs::FilePath(output_file), buffer, true);
+		if (!written.has_value()) return std::unexpected(written.error());
+		return {};
 	}
 
 	std::string Module::dumpLLVMToString() const {
@@ -196,13 +195,12 @@ namespace compiler::backend_llvm {
 		return buffer;
 	}
 
-	void Module::compile(
+	std::expected<void, std::string> Module::compile(
 		const std::filesystem::path&                 output_file,
 		const CompilationOutputType                  output_type,
 		const base::Optional<std::filesystem::path>& llvm_opt_output
 	) {
-		compileModuleToObject(impl.refMut(), output_file, output_type, llvm_opt_output);
-		CORE_ASSERT(std::filesystem::exists(output_file), "LLVM compilation to file failed!");
+		return compileModuleToObject(impl.refMut(), output_file, output_type, llvm_opt_output);
 	}
 
 	u64 Module::getFunctionCount(bool including_prototypes) const {

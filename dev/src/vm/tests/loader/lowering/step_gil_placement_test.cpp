@@ -70,7 +70,7 @@ private:
 		vm::loader::compiler::safe::SafeCompiler compiler(*loader.getHighProgram());
 		vm::api::ExecutionConfig                 config{};
 
-		ASSERT_HAS_VALUE(loader.loadAndValidate({ { path("step_gil.dbc") } }, config));
+		ASSERT_HAS_VALUE(loader.loadAndValidate({ fs::File(path("step_gil.dbc")) }, config));
 		compiler.recompile();
 
 		CRef<vm::low::LowVMProgram> program = compiler.getLowProgram();
