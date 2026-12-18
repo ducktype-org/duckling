@@ -22,8 +22,7 @@ namespace pst {
 		BlockOrderType block_order;   ///< Block order type, used to decide paths in code blocks
 		StmtContext    stmt_context;  ///< Statement type context, used to decide between normal and
 		                              ///< class statement parsing
-		UnlockGrouping unlock_grouping = UnlockGrouping::ByElementType;  ///< How elements are split
-		                                                                ///< into unlock groups
+		UnlockGrouping unlock_grouping;  ///< How elements are split into unlock groups
 
 		LangParserContext(
 			base::StrID class_name, BlockOrderType block_order, StmtContext stmt_context

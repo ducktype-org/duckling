@@ -40,7 +40,11 @@ namespace pst {
 
 		explicit CodeBlock(LangElementConstructionData state): NotStmt(state) {
 			this->element_kind = ElementKind::CodeBlock;
-			this->unlock_mode  = UnlockMode::Full;
+		}
+
+		[[nodiscard]]
+		bool startsUnlockGroupByType() const final {
+			return true;
 		}
 
 		static MBox<CodeBlock> parse(LangParserState& state);

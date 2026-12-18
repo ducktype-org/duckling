@@ -434,10 +434,10 @@ namespace compiler::helios {
 				  original_symbol(symbol) {}
 
 			void emplaceDeclaration(
-				pst::Access<pst::ParamList>                        param_list,
-				base::Optional<pst::AccessLocked<pst::ExprHolder>> ret,
-				HOUTFunctionDeclaration::Operatoriness             operatoriness,
-				base::Optional<SymID>                              self_symbol = std::nullopt
+				pst::Access<pst::ParamList>                             param_list,
+				base::Optional<pst::AccessMaybeLocked<pst::ExprHolder>> ret,
+				HOUTFunctionDeclaration::Operatoriness                  operatoriness,
+				base::Optional<SymID>                                   self_symbol = std::nullopt
 			) {
 				const bool global_main_definition = isGlobalMain(original_symbol)
 				                                 && kind(original_symbol) == SymbolKind::Function;
@@ -559,7 +559,7 @@ namespace compiler::helios {
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
-				emplaceDeclaration(params, pst::asLocked(stmt->getRet()), operatoriness);
+				emplaceDeclaration(params, stmt->getRet(), operatoriness);
 			}
 
 			void visitFunDecl(pst::Access<pst::FunDecl> stmt) final {
@@ -573,7 +573,7 @@ namespace compiler::helios {
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
-				emplaceDeclaration(params, pst::asLocked(stmt->getRet()), operatoriness);
+				emplaceDeclaration(params, stmt->getRet(), operatoriness);
 			}
 
 			void visitMethod(pst::Access<pst::Method> stmt) final {
@@ -596,7 +596,7 @@ namespace compiler::helios {
 					ctx.fail<StaticBracketOperatorError>(
 						stmt->getStablePosition(), name(original_symbol).str()
 					);
-				emplaceDeclaration(params, pst::asLocked(stmt->getRet()), operatoriness, self);
+				emplaceDeclaration(params, stmt->getRet(), operatoriness, self);
 			}
 
 			void visitCopyConstructor(pst::Access<pst::CopyConstructor> stmt) final {

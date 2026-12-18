@@ -17,11 +17,11 @@ namespace pst {
 	 * single query input, identified by the group hash: the hash of the hashes of all the group
 	 * elements. Unlocking any element of a group registers the group as a dependency.
 	 *
-	 * By default the element type decides: element constructors set Full for statements, code
-	 * blocks and expression holders, other elements are Transparent. The parser context can
-	 * override it (see UnlockGrouping): a function body is parsed as a single group, so the body
-	 * is Full and everything inside it is Transparent. The final mode is set when the unlock groups
-	 * are calculated.
+	 * The mode of an input PST element is decided in one place, LangElement::decideUnlockMode,
+	 * when the unlock groups are calculated: the root is Full, then the parser context decides
+	 * (see UnlockGrouping). By default statements, code blocks and expression holders are Full and
+	 * other elements are Transparent; in a single group scope (function bodies) only the outermost
+	 * element is Full.
 	 *
 	 * @note A group hash also records the positions of Full children, so adding or removing one
 	 * (e.g. a field initializer) changes the group of its parent.
@@ -50,4 +50,16 @@ namespace pst {
 		 */
 		Generated,
 	};
+
+	/**
+	 * @brief Whether unlocking an element registers its unlock group as a query input.
+	 */
+	constexpr bool registersUnlockGroup(UnlockMode mode) { return mode != UnlockMode::Generated; }
+
+	/**
+	 * @brief Whether unlocking an element is covered by unlocking its parent: a Transparent element
+	 * belongs to the group of its parent, unlocking a Generated element does nothing. Only a Full
+	 * element adds a new dependency.
+	 */
+	constexpr bool isCoveredByParentUnlock(UnlockMode mode) { return mode != UnlockMode::Full; }
 }

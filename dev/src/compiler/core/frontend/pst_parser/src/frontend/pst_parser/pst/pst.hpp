@@ -70,10 +70,7 @@ namespace pst {
 		 * @brief Calculates unlock groups of the tree (see UnlockMode). The root is always Full.
 		 */
 		void calcUnlockGroups() {
-			if (auto ref = element.internalMut()) {
-				ref->setUnlockFull();
-				ref->calcUnlockGroups();
-			}
+			if (auto ref = element.internalMut()) ref->calcUnlockGroups();
 		}
 
 		void putInPSTHashHashMap() {

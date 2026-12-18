@@ -6,6 +6,8 @@
 
 #include "lang_parser_state.hpp"
 
+#include <atomic>
+
 namespace pst {
 	bool LangParserState::isSkipping() const { return skip_till_fallback; }
 
@@ -141,6 +143,19 @@ namespace pst {
 		if (grouping == getContext()->unlock_grouping) return;
 		copyOwnContext();
 		dynamic_cast<LangParserContext*>(&*current_context.getBox())->unlock_grouping = grouping;
+	}
+
+	void LangParserState::startUnlockGroup() {
+		// The id only has to differ from ids of other scopes in the same tree. A global counter
+		// keeps it unique also when trees parsed by different states are combined.
+		static std::atomic<uint64_t> next_id = 1;
+		setContextUnlockGrouping(
+			{ .single_group_id = next_id.fetch_add(1, std::memory_order_relaxed) }
+		);
+	}
+
+	void LangParserState::groupUnlockByElementType() {
+		setContextUnlockGrouping(UnlockGrouping::byElementType());
 	}
 
 	BoxOrCRef<tpc::ParserContext> LangParserState::saveContext() {

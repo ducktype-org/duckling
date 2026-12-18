@@ -21,7 +21,7 @@ namespace pst {
 	public:
 		HashType            context_hash;
 		dia::SourcePosition source_position;
-		UnlockGrouping      unlock_grouping = UnlockGrouping::ByElementType;
+		UnlockGrouping      unlock_grouping;
 
 		LangElementConstructionData(const LangParserState& state);
 

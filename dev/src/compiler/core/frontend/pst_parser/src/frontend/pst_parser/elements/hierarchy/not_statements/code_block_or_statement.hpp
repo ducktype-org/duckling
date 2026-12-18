@@ -35,7 +35,11 @@ namespace pst {
 
 		explicit CodeBlockOrStmt(LangElementConstructionData state): NotStmt(state) {
 			this->element_kind = ElementKind::CodeBlockOrStmt;
-			this->unlock_mode  = UnlockMode::Full;
+		}
+
+		[[nodiscard]]
+		bool startsUnlockGroupByType() const final {
+			return true;
 		}
 
 		void     dprint(std::ostream& out) const final;

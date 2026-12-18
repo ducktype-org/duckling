@@ -22,19 +22,12 @@ namespace pst::internal {
 	}
 
 	bool isCoveredByParentUnlock(const LangElement& element) {
-		return element.getUnlockMode() != UnlockMode::Full;
+		return pst::isCoveredByParentUnlock(element.getUnlockMode());
 	}
 
 	void notifyUnlock(query::Context& ctx, const LangElement& element) {
-		switch (element.getUnlockMode()) {
-		case UnlockMode::Full:
-		case UnlockMode::Transparent:
+		if (registersUnlockGroup(element.getUnlockMode()))
 			notifyContext(ctx, element.getUnlockGroupHash());
-			return;
-		case UnlockMode::Generated:
-			return;
-		}
-		CORE_UNREACHABLE();
 	}
 
 	void notifyBadAccess(query::Context& ctx) {

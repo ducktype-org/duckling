@@ -28,6 +28,7 @@ public:
 		TESTER_ADD_TEST(testStatementsOutsideBodiesStartGroups);
 		TESTER_ADD_TEST(testFieldInitializerChangesFieldGroup);
 		TESTER_ADD_TEST(testGettersGiveSameGroupChildrenUnlocked);
+		TESTER_ADD_TEST(testNestedBodyIsSeparateGroup);
 	}
 
 private:
@@ -146,6 +147,36 @@ private:
 			variable->getValue().value().asLocked().illegalAccess().value()->getUnlockMode()
 				== pst::UnlockMode::Full,
 			"Variable value inside a body is Transparent"
+		);
+	}
+
+	void testNestedBodyIsSeparateGroup() {
+		auto parsed = parse(R"(fun outer() -> i64 = {
+    fun inner() -> i64 = {
+        return 1;
+    }
+    return inner();
+}
+)");
+		assertFalse(parsed->hasErrors(), "Unexpected parse error");
+
+		auto funs = pst::viewAllSubTreeElementsFilter<pst::Fun>(parsed->getRootElement());
+		assertTrue(funs.size() == 2, "Two functions");
+		auto outer_body = funs[0].illegalAccess().value()->getBody().illegalAccess().value();
+		auto inner      = funs[1].illegalAccess().value();
+		auto inner_body = inner->getBody().illegalAccess().value();
+
+		assertTrue(
+			inner->getUnlockMode() == pst::UnlockMode::Transparent,
+			"Nested function statement is in the outer body group"
+		);
+		assertTrue(
+			inner_body->getUnlockMode() == pst::UnlockMode::Full,
+			"A single group scope opened inside another one starts a new group"
+		);
+		assertTrue(
+			inner_body->getUnlockGroupHash() != outer_body->getUnlockGroupHash(),
+			"Nested body is a group of its own"
 		);
 	}
 

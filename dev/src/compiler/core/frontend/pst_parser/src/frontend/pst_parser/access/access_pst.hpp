@@ -33,7 +33,9 @@ namespace pst {
 		template</*std::derived_from<LangElement>*/ typename E>
 		friend class Access;
 		template</*std::derived_from<LangElement>*/ typename E>
-		friend class AccessMaybeLocked;
+		friend class AccessInternalAnonymous;
+		template</*std::derived_from<LangElement>*/ typename E, base::TemplateStringLiteral name>
+		friend class AccessInternal;
 		friend Element;
 
 		CRef<Element> ref;
@@ -91,9 +93,8 @@ namespace pst {
 		 */
 		void notifyBadAccess(query::Context&);
 		/**
-		 * @brief Whether unlocking the element is covered by unlocking its parent: the element
-		 * belongs to the unlock group of its parent (Transparent), or unlocking it is a no-op
-		 * (Generated). See UnlockMode.
+		 * @brief Whether unlocking the element is covered by unlocking its parent, see
+		 * pst::isCoveredByParentUnlock(UnlockMode).
 		 */
 		bool isCoveredByParentUnlock(const LangElement& element);
 	}
@@ -116,8 +117,6 @@ namespace pst {
 		friend class AccessInternal;
 		template</*std::derived_from<LangElement>*/ typename E>
 		friend class AccessLocked;
-		template</*std::derived_from<LangElement>*/ typename E>
-		friend class AccessMaybeLocked;
 		friend class LangElement;
 		template</*std::derived_from<LangElement>*/ typename T>
 		friend struct GenericPSTQueryKey;
@@ -186,11 +185,8 @@ namespace pst {
 
 	/**
 	 * @brief Access to a PST element that is either already unlocked (Access) or still locked
-	 * (AccessLocked). Element getters return it (see `giveMaybeLocked`).
-	 *
-	 * A getter is called on an unlocked element, so the current query already depends on the
-	 * unlock group of that element. A child in the same group (see UnlockMode) is given unlocked,
-	 * and using it does not notify the query framework again. Other children are given locked.
+	 * (AccessLocked), with the API of AccessLocked. Element getters return it, see
+	 * `giveMaybeLocked`.
 	 *
 	 * @important Like Access, an unlocked AccessMaybeLocked is only valid in the current query.
 	 * Use `asLocked()` to store it or to pass it to another query, e.g. in a query key.
@@ -198,24 +194,13 @@ namespace pst {
 	template</*std::derived_from<LangElement>*/ typename Element>
 	class AccessMaybeLocked final {
 	private:
-		std::variant<AccessLocked<Element>, Access<Element>> access;
+		using Locked   = AccessLocked<Element>;
+		using Unlocked = Access<Element>;
+
+		std::variant<Locked, Unlocked> access;
 
 		template</*std::derived_from<LangElement>*/ typename E>
 		friend class AccessMaybeLocked;
-		template</*std::derived_from<LangElement>*/ typename E>
-		friend class AccessInternalAnonymous;
-		template</*std::derived_from<LangElement>*/ typename E, base::TemplateStringLiteral name>
-		friend class AccessInternal;
-
-		/**
-		 * @brief Access to a child of an unlocked element: unlocked if unlocking the child is
-		 * covered by unlocking its parent.
-		 */
-		static AccessMaybeLocked ofChild(MCRef<Element> ref) {
-			if (auto child = ref.toOpt(); child && internal::isCoveredByParentUnlock(*child.value()))
-				return Access<Element>(child.value());
-			return AccessLocked<Element>(ref);
-		}
 
 	public:
 		AccessMaybeLocked()                         = delete;
@@ -224,24 +209,24 @@ namespace pst {
 
 		template<typename E>
 		AccessMaybeLocked(const AccessLocked<E>& locked) noexcept:
-			  access(std::in_place_index<0>, locked) {}
+			  access(std::in_place_type<Locked>, locked) {}
 
 		template<typename E>
 		AccessMaybeLocked(const Access<E>& unlocked) noexcept:
-			  access(std::in_place_index<1>, unlocked) {}
+			  access(std::in_place_type<Unlocked>, unlocked) {}
 
 		template<typename E>
 		AccessMaybeLocked(const AccessMaybeLocked<E>& other) noexcept:
-			  access(std::visit(
-				  [](const auto& acc) -> AccessMaybeLocked { return acc; }, other.access
-			  ).access) {}
+			  AccessMaybeLocked(
+				  std::visit([](const auto& acc) -> AccessMaybeLocked { return acc; }, other.access)
+			  ) {}
 
 		// AccessLocked and Access are not assignable, so assignment re-creates the variant.
 		AccessMaybeLocked& operator=(const AccessMaybeLocked& other) {
-			if (const auto* unlocked = std::get_if<1>(&other.access))
-				access.template emplace<1>(*unlocked);
+			if (const auto* unlocked = std::get_if<Unlocked>(&other.access))
+				access.template emplace<Unlocked>(*unlocked);
 			else
-				access.template emplace<0>(std::get<0>(other.access));
+				access.template emplace<Locked>(std::get<Locked>(other.access));
 			return *this;
 		}
 
@@ -255,7 +240,7 @@ namespace pst {
 		 */
 		[[nodiscard]]
 		bool isUnlocked() const {
-			return access.index() == 1;
+			return std::holds_alternative<Unlocked>(access);
 		}
 
 		/**
@@ -263,8 +248,8 @@ namespace pst {
 		 * query.
 		 */
 		[[nodiscard]]
-		AccessLocked<Element> asLocked() const {
-			return std::visit([](const auto& acc) -> AccessLocked<Element> { return acc; }, access);
+		Locked asLocked() const {
+			return std::visit([](const auto& acc) -> Locked { return acc; }, access);
 		}
 
 		template<typename E>
@@ -275,9 +260,9 @@ namespace pst {
 		/**
 		 * @brief Access that doesn't require passing context, see AccessLocked::illegalAccess.
 		 */
-		base::Optional<Access<Element>> illegalAccess() const {
-			if (const auto* unlocked = std::get_if<1>(&access)) return *unlocked;
-			return std::get<0>(access).illegalAccess();
+		base::Optional<Unlocked> illegalAccess() const {
+			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
+			return std::get<Locked>(access).illegalAccess();
 		}
 
 		/**
@@ -285,7 +270,7 @@ namespace pst {
 		 */
 		template<typename T>
 		AccessMaybeLocked<T> dynamicCast() const {
-			if (const auto* unlocked = std::get_if<1>(&access)) {
+			if (const auto* unlocked = std::get_if<Unlocked>(&access)) {
 				if (auto cast = unlocked->template dynamicCast<T>()) return cast.value();
 			}
 			return asLocked().template dynamicCast<T>();
@@ -295,18 +280,18 @@ namespace pst {
 		 * @brief Unlocks safely, see AccessLocked::unlockOpt. Notifies the query framework only if
 		 * the element is still locked.
 		 */
-		base::Optional<Access<Element>> unlockOpt(query::Context& ctx) const {
-			if (const auto* unlocked = std::get_if<1>(&access)) return *unlocked;
-			return std::get<0>(access).unlockOpt(ctx);
+		base::Optional<Unlocked> unlockOpt(query::Context& ctx) const {
+			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
+			return std::get<Locked>(access).unlockOpt(ctx);
 		}
 
 		/**
 		 * @brief Unlocks unsafely, see AccessLocked::unlock. Notifies the query framework only if
 		 * the element is still locked.
 		 */
-		Access<Element> unlock(query::Context& ctx) const {
-			if (const auto* unlocked = std::get_if<1>(&access)) return *unlocked;
-			return std::get<0>(access).unlock(ctx);
+		Unlocked unlock(query::Context& ctx) const {
+			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
+			return std::get<Locked>(access).unlock(ctx);
 		}
 	};
 
@@ -366,12 +351,15 @@ namespace pst {
 		AccessLocked<Element> give() const { return { box.ref() }; }
 
 		/**
-		 * @brief Like give, but the result is already unlocked if the element belongs to the
-		 * unlock group of its parent (see AccessMaybeLocked). Meant for getters, which are called
-		 * on unlocked elements.
+		 * @brief Like give, but the result is already unlocked if unlocking the element is covered
+		 * by unlocking its parent (see isCoveredByParentUnlock). Meant for getters: they are called
+		 * on unlocked elements, so the current query already depends on the parent's group.
 		 */
 		AccessMaybeLocked<Element> giveMaybeLocked() const {
-			return AccessMaybeLocked<Element>::ofChild(box.ref());
+			auto child = box.ref().toOpt();
+			if (child && internal::isCoveredByParentUnlock(*child.value()))
+				return Access<Element>(child.value());
+			return give();
 		}
 
 		/**
@@ -431,12 +419,15 @@ namespace pst {
 		AccessLocked<Element> give() const { return { box.ref() }; }
 
 		/**
-		 * @brief Like give, but the result is already unlocked if the element belongs to the
-		 * unlock group of its parent (see AccessMaybeLocked). Meant for getters, which are called
-		 * on unlocked elements.
+		 * @brief Like give, but the result is already unlocked if unlocking the element is covered
+		 * by unlocking its parent (see isCoveredByParentUnlock). Meant for getters: they are called
+		 * on unlocked elements, so the current query already depends on the parent's group.
 		 */
 		AccessMaybeLocked<Element> giveMaybeLocked() const {
-			return AccessMaybeLocked<Element>::ofChild(box.ref());
+			auto child = box.ref().toOpt();
+			if (child && internal::isCoveredByParentUnlock(*child.value()))
+				return Access<Element>(child.value());
+			return give();
 		}
 
 		/**

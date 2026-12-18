@@ -142,16 +142,16 @@ namespace pst {
 		ElementKind element_kind = ElementKind::KindNotSet;
 
 		/**
-		 * @brief What unlocking this element reports to the query framework.
-		 * Element types that are roots of unlock groups set it to Full in their constructors.
+		 * @brief What unlocking this element reports to the query framework, decided by
+		 * decideUnlockMode when the unlock groups are calculated. Until then every element is Full,
+		 * so nothing is given unlocked by mistake.
 		 */
-		UnlockMode unlock_mode = UnlockMode::Transparent;
+		UnlockMode unlock_mode = UnlockMode::Full;
 
 		/**
-		 * @brief How the parser context grouped this element (see UnlockGrouping). In a SingleGroup
-		 * context it overrides unlock_mode when the unlock groups are calculated.
+		 * @brief How the parser context grouped this element, see UnlockGrouping.
 		 */
-		UnlockGrouping unlock_grouping = UnlockGrouping::ByElementType;
+		UnlockGrouping unlock_grouping;
 
 		/**
 		 * @brief Root (Full element) of the unlock group of this element. Set for input PSTs.
@@ -468,23 +468,37 @@ namespace pst {
 		void markGeneratedRecursive();
 
 		/**
-		 * @brief Makes this element the root of an unlock group. Used for PST roots.
-		 */
-		void setUnlockFull() { unlock_mode = UnlockMode::Full; }
-
-		/**
-		 * @brief Calculates unlock groups (roots and group hashes) of this sub-tree. Assumes the
-		 * hashes are already calculated and this element is Full.
+		 * @brief Calculates unlock modes, roots and group hashes of this sub-tree, with this
+		 * element as the root of a group. Assumes the hashes are already calculated.
 		 */
 		void calcUnlockGroups();
 
 		/**
-		 * @brief Adds the data of this element and its sub-tree to the unlock group with the given
-		 * root, recursively starting new groups at Full elements.
+		 * @brief The only place that decides the unlock mode of an input PST element (see
+		 * UnlockMode, UnlockGrouping).
+		 * @param parent_grouping - grouping of the parent, empty for the root of the tree.
+		 */
+		[[nodiscard]]
+		UnlockMode decideUnlockMode(base::Optional<UnlockGrouping> parent_grouping) const;
+
+		/**
+		 * @brief Decides the unlock mode of this element and adds its data and its sub-tree to the
+		 * unlock group with the given root, recursively starting new groups at Full elements.
 		 */
 		void calcUnlockGroupsRecursive(
-			CRef<LangElement> group_root, HashAlg& group_hash, UnlockGrouping parent_grouping
+			CRef<LangElement>              group_root,
+			HashAlg&                       group_hash,
+			base::Optional<UnlockGrouping> parent_grouping
 		);
+
+		/**
+		 * @brief Whether elements of this type start a new unlock group when grouping by element
+		 * type (see UnlockGrouping).
+		 */
+		[[nodiscard]]
+		virtual bool startsUnlockGroupByType() const {
+			return false;
+		}
 
 		/**
 		 * @brief Used to add additional data that is generic to multiple elements for example in

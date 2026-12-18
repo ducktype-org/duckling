@@ -162,15 +162,31 @@ namespace pst {
 		}
 	}
 
+	UnlockMode LangElement::decideUnlockMode(base::Optional<UnlockGrouping> parent_grouping) const {
+		if (!parent_grouping) return UnlockMode::Full;
+		// In a single group scope only the outermost element starts a group.
+		if (unlock_grouping.isSingleGroup())
+			return unlock_grouping == parent_grouping.value() ? UnlockMode::Transparent
+			                                                  : UnlockMode::Full;
+		return startsUnlockGroupByType() ? UnlockMode::Full : UnlockMode::Transparent;
+	}
+
 	void LangElement::calcUnlockGroups() {
-		CORE_ASSERT(unlock_mode == UnlockMode::Full, "Unlock group root has to be Full");
 		HashAlg unused;
-		calcUnlockGroupsRecursive(this, unused, UnlockGrouping::ByElementType);
+		calcUnlockGroupsRecursive(this, unused, {});
 	}
 
 	void LangElement::calcUnlockGroupsRecursive(
-		CRef<LangElement> group_root, HashAlg& group_hash, UnlockGrouping parent_grouping
+		CRef<LangElement>              group_root,
+		HashAlg&                       group_hash,
+		base::Optional<UnlockGrouping> parent_grouping
 	) {
+		CORE_ASSERT(
+			unlock_mode != UnlockMode::Generated,
+			"Unlock groups are not calculated for generated PSTs"
+		);
+		unlock_mode = decideUnlockMode(parent_grouping);
+
 		auto for_each_child = [&](auto fun) {
 			for (auto& sub_el: sub_elements) {
 				variant_match(sub_el) {
@@ -181,13 +197,6 @@ namespace pst {
 				}
 			}
 		};
-
-		// In a SingleGroup context only the outermost element starts a group, whatever the element
-		// types are (see UnlockGrouping).
-		if (unlock_grouping == UnlockGrouping::SingleGroup) {
-			unlock_mode = parent_grouping == UnlockGrouping::SingleGroup ? UnlockMode::Transparent
-			                                                             : UnlockMode::Full;
-		}
 
 		switch (unlock_mode) {
 		case UnlockMode::Full: {
