@@ -9,14 +9,14 @@
 #include <tester/tester.hpp>
 
 #include <vm/api/vm.hpp>
-#include <vm/bytecode/extern_c_function.hpp>
+#include <vm/core/extc/extc_function.hpp>
 #include <vm/core/safe/exceptions.hpp>
 #include <vm/core/safe/safe_vmprocess.hpp>
 
 namespace jit_extc {
-	DEF_VM_EXT_C_FUNC(i64, "i64", add, (i64, "i64", a), (i64, "i64", b)) { return a + b; }
+	i64 add(i64 a, i64 b) { return a + b; }
 
-	DEF_VM_EXT_C_FUNC(i64, "i64", panicAtZero, (i64, "i64", a)) {
+	i64 panicAtZero(i64 a) {
 		if (a == 0) throw vm::exceptions::VMPanicException();
 		return a;
 	}
@@ -110,13 +110,12 @@ private:
 			vm::api::loadCode(
 				pid,
 				{ .functions   = {},
-		          .types       = {},
-		          .global_data = {},
-		          .external_c_functions
-		          = { VM_INSTANCE_EXT_C_FUNC(add, jit_extc::add, pid),
-		              VM_INSTANCE_EXT_C_FUNC(panicAtZero, jit_extc::panicAtZero, pid) },
-		          .ffi_functions = {},
-		          .object_files  = {} }
+				  .types       = {},
+				  .global_data = {},
+				  .external_c_functions
+		          = { VM_EXT_C_FUNC(jit_extc::add), VM_EXT_C_FUNC(jit_extc::panicAtZero) },
+				  .ffi_functions = {},
+				  .object_files  = {} }
 			),
 			"Registering the C functions"
 		);
@@ -139,8 +138,9 @@ private:
 	/// patched into the executed bytecode and no JIT data (CFGs) built, yet correct output.
 	void testJitDisabled() {
 		vm::SafeVMProcess process(vm::PID::fromU64(0), false, false);
-		ASSERT_HAS_VALUE(process.doRequest(vm::api::request::LoadFiles{
-			{ fs::File(path("mega_test.dbc")) } }));
+		ASSERT_HAS_VALUE(
+			process.doRequest(vm::api::request::LoadFiles{ { fs::File(path("mega_test.dbc")) } })
+		);
 		for (const auto& func: process.getLoadedProgram()->getFunctions()) {
 			ASSERT_TRUE(func.jit_data.cfgs.empty());
 			for (const auto& instr: func.bc) {

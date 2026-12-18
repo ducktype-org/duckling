@@ -436,8 +436,10 @@ private:
 			if (std::get<vm::api::OtherError>(hit.error()).error != "Thread not found") return hit;
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		}
-		return std::unexpected(vm::api::ApiError{ vm::api::OtherError{
-			base::strConcat("Thread ", thread_id.asInt(), " was never started by the program") } });
+		return std::unexpected(
+			vm::api::ApiError{ vm::api::OtherError{
+				base::strConcat("Thread ", thread_id.asInt(), " was never started by the program") } }
+		);
 	}
 
 	/**
@@ -453,7 +455,8 @@ private:
 		}
 		// Release the program before failing, so the suite can continue.
 		(void) vm::api::stop(pid);
-		fail(base::strConcat(why, " (saw ", writes.load(), " writes, wanted at least ", wanted, ")")
+		fail(
+			base::strConcat(why, " (saw ", writes.load(), " writes, wanted at least ", wanted, ")")
 		);
 	}
 };

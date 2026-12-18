@@ -56,11 +56,11 @@ jobs:
           - platform: linux
             
             package: duckling-dev-linux-x86_64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
 
             # Note: the compilers should be the same as in test CI (.github/workflows/setup-build-matrix.py).
-            cc: gcc-14
-            cxx: g++-14
+            cc: gcc-15
+            cxx: g++-15
             compiler-name: gcc
             linker: mold
             
@@ -223,7 +223,7 @@ jobs:
     # Scheduled runs always publish; manual runs only when asked to.
     if: github.event_name == 'schedule' || inputs.publish
     
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     
     steps:
       - name: Download packages

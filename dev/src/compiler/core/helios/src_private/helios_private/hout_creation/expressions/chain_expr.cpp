@@ -37,12 +37,14 @@
 #include <helios_private/pst_layer/unlock_or_fail.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
+#include <helios_private/symbols/symbols.hpp>
 #include <helios_private/templates/templates.hpp>
 
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
 #include <base/extend_cpp/variant_match.hpp>
 #include <base/pointers/box.hpp>
+#include <base/pointers/ref.hpp>
 #include <base/str/str_utils.hpp>
 #include <base/types/ints.hpp>
 
@@ -50,6 +52,7 @@
 #include <query_framework/context/context.hpp>
 #include <query_framework/query_result.hpp>
 
+#include <functional>
 #include <ranges>
 
 namespace compiler::helios::code {
@@ -82,7 +85,7 @@ namespace compiler::helios::code {
 			};
 
 			auto template_signature_qr
-				= templates::getTemplateDeclarationSignature(query_ctx, template_sym_id);
+			    = templates::getTemplateDeclarationSignature(query_ctx, template_sym_id);
 			if (template_signature_qr.hasFailed()) return query::Failed();
 			const auto& template_signature = template_signature_qr.valueOrPanic();
 
@@ -133,7 +136,7 @@ namespace compiler::helios::code {
 			}
 
 			auto resulting_symbol
-				= query_ctx.query<helios::templates::QueryBakeTemplateSymID>({ key });
+			    = query_ctx.query<helios::templates::QueryBakeTemplateSymID>({ key });
 
 			if (resulting_symbol.hasFailed()) return query::Failed();
 			return resulting_symbol.valueOrPanic();
@@ -146,9 +149,9 @@ namespace compiler::helios::code {
 	class FunctionRefBuiltinError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "function_ref_builtin" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "function_ref_builtin" };
 		}
 
 	public:
@@ -163,18 +166,18 @@ namespace compiler::helios::code {
 	class CallInvalidCallablesError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "call_invalid_callables" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "call_invalid_callables" };
 		}
 
 	public:
 		class InvalidCallableReferenceDocs final: public dia::MessageBase {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "docs",
-					     .family        = "expressions",
-					     .name          = "invalid_callable_reference" };
+				         .type          = "docs",
+				         .family        = "expressions",
+				         .name          = "invalid_callable_reference" };
 			}
 
 		public:
@@ -184,9 +187,9 @@ namespace compiler::helios::code {
 		class CandidateNote final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "note",
-					     .family        = "type_check",
-					     .name          = "callable_candidate" };
+				         .type          = "note",
+				         .family        = "type_check",
+				         .name          = "callable_candidate" };
 			}
 
 		public:
@@ -201,9 +204,9 @@ namespace compiler::helios::code {
 		class CandidateWithoutSourceNote final: public dia::MessageBase {
 			[[nodiscard]] dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "note",
-					     .family        = "type_check",
-					     .name          = "callable_candidate_without_source" };
+				         .type          = "note",
+				         .family        = "type_check",
+				         .name          = "callable_candidate_without_source" };
 			}
 
 		public:
@@ -218,1366 +221,893 @@ namespace compiler::helios::code {
 		}
 	};
 
-	/**
-	 * @brief A type written in the chain, as in the `T` of `T.foo` or of `let t = T;`.
-	 *
-	 * It is kept as a type, and not as a `LiteralTypeExpr`, because what follows in the chain
-	 * decides what it becomes: an access on it is a lookup in the type, while a type that ends
-	 * the chain is a value of the meta type.
-	 */
-	struct TypeInChain final {
-		tsh::AbstractType type;
-		ElementOrigin     origin;
-	};
-
-	/**
-	 * State for the building of the chain expression in HOUT.
-	 * It mainly stores three distinct states:
-	 * - namespace-like state, for example after processing "foo().Namespace"
-	 * - type state, for example after processing "foo().MyClass"
-	 * - expression state, for example after processing "foo().bar[20]"
-	 *
-	 * Its stores the state of chain expression creation that does not include
-	 * all previously cut-off expressions.
-	 */
-	struct ChainState final {
-		[[nodiscard]] bool isNamespaceLike() const { return namespace_like_symbol.has_value(); }
-
-		[[nodiscard]] bool isType() const { return type.has_value(); }
-
-		[[nodiscard]] bool isExpr() const { return expr.toOpt().has_value(); }
-
-		[[nodiscard]] bool isEmpty() const {
-			return not isNamespaceLike() and not isType() and not isExpr();
-		}
-
-		[[nodiscard]] auto getExpr() -> base::Box<Expr> {
-			return std::move(expr).toOptBox().value();
-		}
-
-		[[nodiscard]] auto getNamespaceLikeSymbol() -> SymID {
-			return namespace_like_symbol.value().first;
-		}
-
-		[[nodiscard]] auto getNamespaceLikePstOrigin() -> ElementOrigin {
-			return namespace_like_symbol.value().second;
-		}
-
-		[[nodiscard]] auto getType() -> TypeInChain { return type.value(); }
-
-		static ChainState ofExpr(base::Box<Expr> expr) { return { std::move(expr) }; }
-
-		static ChainState ofNamespaceLike(SymID namespace_like_symbol, ElementOrigin origin) {
-			return { namespace_like_symbol, origin };
-		}
-
-		static ChainState ofType(tsh::AbstractType type, ElementOrigin origin) {
-			return ChainState{ { .type = type, .origin = origin } };
-		}
+	namespace {
 
 		/**
-		 * @brief The value a chain state holds, which for a type state is the type literal of the
-		 * type it carries. Empty for states that hold no value, like a namespace.
+		 * @brief The type named by @p expr: the type of a type literal, of an identifier of a
+		 * class or held by a constant of the meta type. Empty for any other expression.
 		 */
-		auto asExpr(query::Context& ctx) -> base::Box<Expr> {
-			if (isExpr()) return getExpr();
-			if (isType()) {
-				auto type_in_chain = getType();
-				return makeBox<LiteralTypeExpr>(ctx, type_in_chain.origin, type_in_chain.type);
+		query::QResult<base::Optional<tsh::ValueType<>>> getTypeFromExpr(
+			query::Context& ctx, CRef<Expr> expr
+		) {
+			if_opt_some(expr.dynamicCast<LiteralTypeExpr>(), type_literal) {
+				return base::Optional(type_literal->value_type);
 			}
-			if (isNamespaceLike()) {
-				auto sym    = getNamespaceLikeSymbol();
-				auto origin = getNamespaceLikePstOrigin();
-				return makeBox<IdentifierExpr>(ctx, origin, sym);
-			}
-			CORE_PANIC("Invalid ChainState state.");
-		}
-
-	private:
-		ChainState(): expr(base::MBox<Expr>{}), namespace_like_symbol(std::nullopt) {}
-
-		ChainState(base::Box<Expr> expr):
-			  expr(std::move(expr)),
-			  namespace_like_symbol(std::nullopt) {}
-
-		ChainState(SymID namespace_like_symbol, ElementOrigin origin):
-			  expr(base::MBox<Expr>{}),
-			  namespace_like_symbol(std::make_pair(namespace_like_symbol, origin)) {}
-
-		explicit ChainState(TypeInChain type): expr(base::MBox<Expr>{}), type(type) {}
-
-		base::MBox<Expr>                                expr{};
-		base::Optional<std::pair<SymID, ElementOrigin>> namespace_like_symbol{};
-		base::Optional<TypeInChain>                     type{};
-
-		friend class ChainExprConstruction;
-	};
-
-	/**
-	 * Constructs an expression from a PST chain expression, for example from
-	 * "a.b.c().d[20].W". It processes the chain from left to right, building the expression step by
-	 * step. The state of the building process is stored in value of class @p ChainState.
-	 *
-	 * It runs in a "for-like" loop and looks for the type of the next chain element.
-	 * The next chain element can be either the access expression or call expression.
-	 *
-	 * Based on the type of the next chain element and the current state of the chain,
-	 * it finds the correct overload of the @p processPSTExpr function to call.
-	 * For example where the state is "a namespace" and the next chain element is "an access",
-	 * it will call @p processPSTExpr with "namespace state" and "access expression".
-	 *
-	 * It is like that to separate the logic of processing the chain elements and the logic of
-	 * lookup and building the expression.
-	 *
-	 * Some processing functions expects not one but two chain elements to process:
-	 * "access element" and "call element" in a row.
-	 * The main processing loop ensures
-	 * that when this combination of elements is found, it will call this handler.
-	 * In consequence when other handlers are called it is guaranteed that
-	 * before the "call element" there is no "access element" and after the "access element"
-	 * there is no "call element".
-	 *
-	 * @p processPSTExpr - can append to result_sequence and return a new processing state
-	 * @p step - based on the current state calls proper overload of @p processPSTExpr and
-	 * saves the returned state in the @p current_state object member
-	 * @p firstStep - same as before, but only for the first element in the chain (when state is
-	 * empty)
-	 * @p run - main function that loops over pst elements and calls @p step or @p firstStep
-	 *
-	 * @note It can also return a identifier expression with a namespace, since "(NS.NS2).a" is a
-	 * thing in our compiler (namespace is a valid type that can be for example passed to a
-	 * template).
-	 */
-	class ChainExprConstruction final {
-		query::Context& query_ctx;
-
-		/**
-		 * Resulting sequence of expressions.
-		 * If at the end there will be a single expression, it will be the result of the chain.
-		 */
-		std::vector<base::Box<Expr>> result_sequence{};
-		/**
-		 * All chain elements that would be processed.
-		 */
-		std::vector<pst::AccessLocked<pst::ExprElement>> chain_elements{};
-		/**
-		 * The original PST chain expression that is being processed.
-		 */
-		pst::Access<pst::ExprElement> whole_chain_pst;
-
-		/**
-		 * The temporary buffor for the currently built value from left to current place of
-		 the chain. So for example after processing "a.b.c" it will contain hout expr:
-		 "access(access(a, field=b), field=c))"".
-		 */
-		ChainState current_state{};
-		/**
-		 * this->index in the chain currently being processed.
-		 */
-		usize index{ 0 };
-
-		/**
-		 * Returns the current element given by the "index" object member value.
-		 */
-		base::Optional<pst::Access<pst::ExprElement>> currentElem() {
-			if (this->index >= chain_elements.size()) return {};
-
-			return chain_elements.at(this->index).unlock(query_ctx);
-		}
-
-		/**
-		 * Returns the next element given by the "index" object member value.
-		 */
-		base::Optional<pst::Access<pst::ExprElement>> nextElem() {
-			auto next_index = this->index + 1;
-			if (next_index >= chain_elements.size()) return {};
-
-			return chain_elements.at(next_index).unlock(query_ctx);
-		}
-
-		/**
-		 * Checks if the next element is of type @p T.
-		 * @tparam T The type to check against.
-		 */
-		template<typename T>
-		bool isNextElement() {
-			auto elem = nextElem();
-			if (elem.empty()) return false;
-			return elem.value().dynamicCast<T>().has_value();
-		}
-
-		/**
-		 * Checks if the current element is of type @p T.
-		 * @tparam T The type to check against.
-		 */
-		template<typename T>
-		bool isCurrentElement() {
-			auto elem = currentElem();
-			if (elem.empty()) return false;
-			return elem.value().dynamicCast<T>().has_value();
-		}
-
-		/**
-		 * @brief Resolves a set of symbols which act as callees into a set of function symbols.
-		 *
-		 * The resolution follows the following steps:
-		 * 1. If the set consists of only function symbols, return them as is.
-		 * 2. If the set consists of multiple symbols, but one of them is not a function symbol,
-		 *    log an error and return an empty set.
-		 * 3. Otherwise, the set consists of a single non-function symbol. Then, look up
-		 *    its call operators (like `operator()`, or constructors of a class).
-		 *
-		 * This implements
-		 * https://docs.duckling.pl/duckling/writing_code/expressions/expression_types/call.html#callee-expression
-		 *
-		 * @param looked_up_callees The result of the lookup for the function being called.
-		 * @return Candidates after resolution of functions vs call operators.
-		 */
-		[[nodiscard]]
-		query::QResult<std::vector<SymID>> getCallableCandidates(
-			const std::vector<SymID>& looked_up_callees
-		) const {
-			if (looked_up_callees.empty()) return std::vector<SymID>{};
-
-			// If all candidates are functions, return them as is.
-			if (std::ranges::all_of(looked_up_callees, [&](const SymID symbol) {
-					return kind(symbol) == SymbolKind::Function
-				        || kind(symbol) == SymbolKind::FunctionDeclaration;
-				}))
-				return looked_up_callees;
-
-			// If all candidates are methods, return them as is.
-			if (std::ranges::all_of(looked_up_callees, [&](const SymID symbol) {
-					return kind(symbol) == SymbolKind::Method;
-				})) {
-				// Make sure that all of the found methods are either static methods or instance methods.
-				auto type      = typeMemberOwner(looked_up_callees.at(0));
-				auto interface = type.getInterface(query_ctx);
-				auto elements  = looked_up_callees | std::views::transform([&](SymID symbol) {
-                                    return interface->getElementBySym(symbol).value();
-                                })
-				              | std::ranges::to<std::vector<CRef<tsh::InterfaceElement>>>();
-
-				if (std::ranges::all_of(looked_up_callees, [&](const SymID symbol) {
-						return interface->getElementBySym(symbol).value()->isStaticMethod();
-					}))
-					return looked_up_callees;
-				else if (std::ranges::all_of(looked_up_callees, [&](const SymID symbol) {
-							 return interface->getElementBySym(symbol).value()->isMethod();
-						 }))
-					return looked_up_callees;
-			}
-
-			// Check error condition and report error.
-			if (looked_up_callees.size() > 1) {
-				auto error = makeBox<CallInvalidCallablesError>(
-					chain_elements.at(index).unlock(query_ctx)->getStablePosition()
+			auto symbol = getIdentifierExprSymID(expr);
+			if_opt_none(symbol) return base::Optional<tsh::ValueType<>>();
+			if (kind(symbol.value()) == SymbolKind::Class) {
+				return base::Optional(
+					tsh::ValueType<>::direct(ctx.query<tsh::QueryClassType>({ symbol.value() }))
 				);
-				// A candidate is not always declared by a statement (e.g. a parameter), and a
-				// symbol created by the compiler has no PST element at all: such a candidate gets
-				// a note with its name only.
-				for (const auto& candidate: looked_up_callees) {
-					auto candidate_pst = maybeSymbolPst(candidate);
-					if (candidate_pst.has_value()) {
-						error->addAttachedMessage(makeBox<CallInvalidCallablesError::CandidateNote>(
-							candidate_pst.value().unlock(query_ctx)->getStablePosition()
-						));
-					} else {
-						error->addAttachedMessage(
-							makeBox<CallInvalidCallablesError::CandidateWithoutSourceNote>(
-								name(candidate).str()
-							)
-						);
-					}
-				}
-				query_ctx.log(std::move(error));
-				return query::Failed();
 			}
+			if (kind(symbol.value()) != SymbolKind::Const
+			    or expr->expression_type.getType().getKind() != tsh::Kind::Meta)
+				return base::Optional<tsh::ValueType<>>();
 
-			// We have a single non-function candidate. Perform lookup for its call operators.
-			// @TODO: #1532 Perform proper lookup in type for different cases.
-			switch (auto symbol = looked_up_callees.front(); kind(symbol)) {
-			case SymbolKind::Class: {
-				// Retrieve constructors of the class.
-				// @TODO: #1290 Handle auxiliary constructors.
-				auto        class_type = query_ctx.query<tsh::QueryClassType>({ symbol });
-				const auto& ctor
-					= query_ctx.query<defgen::QueryImplicitClassConstructor>({ class_type })
-				          ->valueOrThrow();
-				return std::vector{ ctor.declaration->original_symbol };
-			}
+			UNPACK_QRESULT_MOVE(auto value =, ctx.query<QueryConstValueOf>(symbol.value()));
+			auto type = value.get<tsh::ValueType<>>();
+			CORE_ASSERT(type.has_value(), "A constant of the meta type does not hold a type.");
+			return base::Optional(type.value());
+		}
+
+		/**
+		 * @brief Whether @p symbol is called by an overload resolution: a function, a method or a
+		 * function template, whose template arguments are deduced from the call.
+		 */
+		bool isValidForOverloadResolution(SymID symbol) {
+			if (kind(symbol) == SymbolKind::Template) return templates::isFunctionTemplate(symbol);
+			return isFunctionLike(kind(symbol));
+		}
+
+		/**
+		 * @brief Whether @p symbol, found by the lookup of a name called with `()`, is kept as a
+		 * candidate of the call.
+		 *
+		 * Unlike @ref isValidForOverloadResolution, which accepts only what an overload resolution
+		 * calls, it also keeps a class, called through its constructor, and values, whose type
+		 * decides later whether they can be called. Namespaces, modules and templates without
+		 * parameters are dropped.
+		 */
+		bool isCallCandidate(SymID symbol) {
+			switch (kind(symbol)) {
+			case SymbolKind::Template:
+				return templates::isFunctionTemplate(symbol);
+			case SymbolKind::Function:
+			case SymbolKind::FunctionDeclaration:
+			case SymbolKind::Method:
+			case SymbolKind::Class:
 			case SymbolKind::Variable:
 			case SymbolKind::Parameter:
 			case SymbolKind::Const:
-			case SymbolKind::Field: {
-				return std::vector{ symbol };
-			}
-			case SymbolKind::Template: {
-				// E.g. `sort(&v)` instead of `sort[i64](&v)`.
-				query_ctx.log<dia::PlaceholderError>(
-					base::strConcat(
-						"`",
-						name(symbol),
-						"` is a template, so its template arguments have to be given in `[...]` "
-						"before the call, e.g. `",
-						name(symbol),
-						"[i64](...)`. They are not deduced from the call arguments yet."
-					),
-					chain_elements.at(index).unlock(query_ctx)->getStablePosition()
-				);
-				return query::Failed();
-			}
-			case SymbolKind::Module:
-			case SymbolKind::Import: {
-				// E.g. `io()` after `import exp.io as io;`.
-				query_ctx.log<dia::PlaceholderError>(
-					base::strConcat(
-						"This is the module `",
-						name(symbol),
-						"`, so it cannot be called. Call a function from it instead, e.g. "
-						"`module.function(...)`."
-					),
-					chain_elements.at(index).unlock(query_ctx)->getStablePosition()
-				);
-				return query::Failed();
-			}
-			default: {
-				// A symbol without a PST element (a builtin) is reported at the call site.
-				auto position = chain_elements.at(index).unlock(query_ctx)->getStablePosition();
-				if_opt_some(maybeSymbolPst(symbol), symbol_pst) {
-					position = symbol_pst.unlock(query_ctx)->getStablePosition();
-				}
-				query_ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat("Round Call '()' operator on symbol: ", name(symbol)), position
-				);
-				return query::Failed();
-			}
-			}
-			CORE_UNREACHABLE();
-		}
-
-		// =============================== MAIN PROCESSING FUNCTIONS ===============================
-
-		/**
-		 * This function has no previous state argument so it is called as a first element in the
-		 * chain
-		 * Case when we have a global identifier followed by a round call expression, like "foo()".
-		 * A square call after an identifier is not paired with it, see @p run.
-		 */
-		auto processPSTExpr(
-			pst::Access<pst::expr::IdentifierLiteral> ident, pst::Access<pst::expr::Call> call_expr
-		) -> query::QResult<ChainState> {
-			CORE_ASSERT(
-				call_expr->getType() == lexer::Token::Round, "Expected a round call expression '()'"
-			);
-
-			const auto scope       = query_ctx.query<QueryPrimaryCodeScopeFor>({ ident });
-			auto       h_interface = HInterface::ofScopeWithParents(scope);
-
-			switch (call_expr->getType()) {
-			case lexer::Token::Round: {
-				const auto lookup_qresult
-					= h_interface.lookup(query_ctx, ident->getName().unlock(query_ctx)->unwrap());
-				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
-
-				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
-				UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
-
-				if (callees.size() == 1 && not isFunctionLike(kind(callees.front()))) {
-					auto value_result = processNamespaceOrValue(
-						lookup_result->leaves().front(), pstOrigin(ident), ident
-					);
-					UNPACK_QRESULT_MOVE(auto value_state =, value_result);
-					auto res = processValueCall(
-						value_state.getExpr(),
-						multiplePstOriginOrdered({ ident, call_expr }),
-						call_expr
-					);
-					UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, res);
-					return ChainState::ofExpr(std::move(expr));
-				}
-
-				auto res = processFunctionOrMethodNoSelfCall(query_ctx, callees, ident, call_expr);
-				UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, res);
-				return ChainState::ofExpr(std::move(expr));
-			}
-			default: {
-				query_ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat(
-						"HOUT call with unsupported bracket type: ", char(call_expr->getType())
-					),
-					call_expr->getStablePosition()
-				);
-				return query::Failed();
-			}
+			case SymbolKind::Field:
+				return true;
+			default:
+				return false;
 			}
 		}
 
 		/**
-		 * This function has no previous state argument so it is called as a first element in the
-		 * chain.
-		 * It is when we have keyword literal followed by a call expression. This currently includes:
-		 * - `i64[42]` - used for static array type creation.
-		 * - `self(42)` - a call through a value, like a call of the `()` operator of a class.
+		 * @brief Checks that @p expr, the value a chain ends with, can be used as a value.
 		 *
-		 * Note that `i64(42)` is no longer a type cast - the `as` operator (`42 as i64`) is the
-		 * only supported explicit conversion syntax.
+		 * Every expression is valid except an identifier of a function that cannot be referenced:
+		 * a builtin or a function with a non-default ABI.
+		 *
+		 * @return @p expr when it is valid, a failure with an error logged at @p element otherwise.
 		 */
-		auto processPSTExpr(
-			pst::Access<pst::expr::KeywordLiteral> keyword, pst::Access<pst::expr::Call> call_expr
-		) -> query::QResult<ChainState> {
-			//  @TODO: #1530 This is a temporary mock implementation
-			auto hout_expr_result = subExprFromPST(query_ctx, keyword);
-			UNPACK_QRESULT_MOVE(auto hout_expr =, hout_expr_result);
+		query::QResult<Box<Expr>> checkValueIsValid(
+			query::Context& ctx, Box<Expr> expr, pst::Access<pst::LangElement> element
+		) {
+			auto symbol = getIdentifierExprSymID(expr.ref());
+			if (not symbol.has_value()) return expr;
+			if (kind(symbol.value()) != SymbolKind::Function
+			    and kind(symbol.value()) != SymbolKind::FunctionDeclaration)
+				return expr;
 
-			switch (call_expr->getType()) {
-			case lexer::Token::Round: {
-				if (dynamic_cast<const LiteralTypeExpr*>(hout_expr.get()) != nullptr) {
-					query_ctx.log<dia::PlaceholderError>(
+			if (isBuiltin(symbol.value()).has_value()
+			    or not base::holds<DefaultAbi>(
+					ctx.query<QuerySymbolABI>(symbol.value())->valueOrThrow()
+				)) {
+				ctx.log<FunctionRefBuiltinError>(element->getStablePosition());
+				return query::Failed();
+			}
+			return expr;
+		}
+
+		/**
+		 * @brief The `self` of the method the code in @p scope is written in, needed by the
+		 * instance member @p member named at @p element.
+		 */
+		query::QResult<Box<Expr>> implicitSelf(
+			query::Context& ctx, ScopeID scope, SymID member, pst::Access<pst::LangElement> element
+		) {
+			auto h_interface = HInterface::ofScopeWithParents(scope);
+			UNPACK_QRESULT_CREF(
+				CRef<LookupResult> found = &, h_interface.lookup(ctx, base::StrID("self"))
+			);
+			if (found->isEmpty()) {
+				ctx.log<dia::PlaceholderError>(
+					base::strConcat(
+						"`", name(member), "` is an instance member, but there is no `self` here."
+					),
+					element->getStablePosition()
+				);
+				return query::Failed();
+			}
+			if (not found->isSingle()) {
+				ctx.log<dia::PlaceholderError>(
+					"Multiple candidates for `self` argument found which should be impossible.",
+					element->getStablePosition()
+				);
+				return query::Failed();
+			}
+			return Box<Expr>(makeBox<IdentifierExpr>(ctx, generatedOrigin(), found->uniqueLeaf()));
+		}
+
+		/**
+		 * @brief Attaches to @p error a note at the declared name of each of @p candidates, or at
+		 * its whole PST element when it has no declared name. A candidate without a PST element
+		 * gets a note with its name only.
+		 */
+		void attachCandidateNotes(
+			query::Context& ctx, dia::MessageBase& error, const std::vector<SymID>& candidates
+		) {
+			for (const auto& candidate: candidates) {
+				auto position = declaredNamePosition(ctx, candidate);
+				if (not position.has_value()) {
+					position = maybeSymbolPst(candidate).map([&](const auto& candidate_pst) {
+						return candidate_pst.unlock(ctx)->getStablePosition();
+					});
+				}
+				if (position.has_value()) {
+					error.addAttachedMessage(
+						makeBox<CallInvalidCallablesError::CandidateNote>(position.value())
+					);
+				} else {
+					error.addAttachedMessage(
+						makeBox<CallInvalidCallablesError::CandidateWithoutSourceNote>(
+							name(candidate).str()
+						)
+					);
+				}
+			}
+		}
+
+		/**
+		 * @brief Logs that the call at @p element found @p candidates which cannot be called
+		 * together, with a note at the declaration of each.
+		 */
+		void logInvalidCallables(
+			query::Context&               ctx,
+			const std::vector<SymID>&     candidates,
+			pst::Access<pst::LangElement> element
+		) {
+			auto error = makeBox<CallInvalidCallablesError>(element->getStablePosition());
+			attachCandidateNotes(ctx, *error, candidates);
+			ctx.log(std::move(error));
+		}
+
+		/**
+		 * @brief Logs that the call at @p element found only @p found, none of which can be
+		 * called, with a note at the declaration of each.
+		 */
+		void logNotCallables(
+			query::Context&               ctx,
+			const std::vector<SymID>&     found,
+			pst::Access<pst::LangElement> element
+		) {
+			const auto first_kind  = kind(found.front());
+			const auto symbol_name = name(found.front());
+			const bool same_kind   = std::ranges::all_of(found, [&](SymID symbol) {
+				return kind(symbol) == first_kind;
+			});
+
+			auto header = base::strConcat("`", symbol_name, "` cannot be called.");
+			if (same_kind) {
+				switch (first_kind) {
+				case SymbolKind::Namespace:
+					header = base::strConcat("Namespace `", symbol_name, "` cannot be called.");
+					break;
+				case SymbolKind::Module:
+					header = base::strConcat("Module `", symbol_name, "` cannot be called.");
+					break;
+				case SymbolKind::Template:
+					header = base::strConcat(
+						"Template `",
+						symbol_name,
+						"` cannot be called before it is given its parameters, like `",
+						symbol_name,
+						"[...](...)`."
+					);
+					break;
+				default:
+					break;
+				}
+			}
+
+			auto error
+			    = makeBox<dia::PlaceholderError>(std::move(header), element->getStablePosition());
+			attachCandidateNotes(ctx, *error, found);
+			ctx.log(std::move(error));
+		}
+
+		/**
+		 * @brief Keeps the expressions from the chain in a vector. From this vector we will create
+		 * SequenceExpr.
+		 *
+		 * In `foo().Namespace.value` the chain will hold vector like ["foo()", "value"], since
+		 * Namespace doesn't create any side-effect during the expression evaluation.
+		 */
+		class Chain final {
+		public:
+			query::Context& ctx;
+			const ScopeID   scope;
+
+			Chain(query::Context& ctx, ScopeID scope): ctx(ctx), scope(scope) {}
+
+			/**
+			 * @brief Keeps @p expr as evaluated before the result of the chain. Types and
+			 * identifiers have no effect when evaluated, so they are dropped.
+			 */
+			void addResult(Box<Expr> expr) {
+				const auto is_discardable = [](CRef<Expr> discarded) {
+					return discarded.dynamicCast<LiteralTypeExpr>().has_value()
+					    or getIdentifierExprSymID(discarded).has_value();
+				};
+				if (not is_discardable(expr.ref())) results.push_back(std::move(expr));
+			}
+
+			/**
+			 * @brief The whole chain @p whole, its result being @p last.
+			 */
+			Box<Expr> finish(Box<Expr> last, pst::Access<pst::LangElement> whole) && {
+				if (results.empty()) return last;
+				results.push_back(std::move(last));
+				return makeBox<SequenceExpr>(ctx, pstOrigin(whole), std::move(results));
+			}
+
+		private:
+			std::vector<Box<Expr>> results{};
+		};
+
+		/**
+		 * @brief A lookup of a name, not performed yet. Used as a State in the chain processing,
+		 * to be performed on top of some expression. We need this as a separate state so we
+		 * can change the parameters of a lookup depending on what is the future chain elements.
+		 * For example: "a.b" is PendingLookup[name="b", interface(of a), stop_when_found = true].
+		 * Then we see the next chain element like "a.b()" and we can perform a lookup, but with a
+		 * different lookup parameters (stop_when_found = false).
+		 */
+		struct PendingLookup final {
+			HInterface                 interface;
+			base::StrID                name;
+			AdditionalLookupParameters params;
+			LookupErrorArgs            error_args;
+		};
+
+		/**
+		 * @brief The lookup of @p name accessed on @p receiver.
+		 *
+		 * A direct type, written as a type, a class name or a constant holding it, looks into
+		 * its static members, a namespace or a module into its contents
+		 * and any other value into the members of its type. The not-found error names what was
+		 * searched. Fails for a type that is not direct and for a template without parameters.
+		 *
+		 * @param chain The chain being constructed, giving the scope the lookup is written in.
+		 * @param receiver The expression the name is accessed on, the `a` of `a.b`.
+		 * @param name The accessed name, the `b` of `a.b`, where a not-found error is reported.
+		 */
+		query::QResult<PendingLookup> prepareLookupForExpr(
+			Chain& chain, CRef<Expr> receiver, pst::Access<pst::IdentifierWrapper> name
+		) {
+			auto&      ctx        = chain.ctx;
+			const auto position   = name->getStablePosition();
+			auto       not_member = [position](std::string owner, std::string_view member_kind) {
+				return LookupErrorArgs{
+					position,
+					[owner = std::move(owner), member_kind](
+						query::Context&     log_ctx,
+						dia::StablePosition error_position,
+						base::StrID         missing
+					) {
+						log_ctx.log<dia::PlaceholderError>(
+							base::strConcat(owner, " has no ", member_kind, " `", missing, "`."),
+							error_position
+						);
+					}
+				};
+			};
+
+			UNPACK_QRESULT_MOVE(auto named_type =, getTypeFromExpr(ctx, receiver));
+			if_opt_some(named_type, value_type) {
+				auto type_name = value_type.sourceTypeName(ctx);
+				if (value_type.getRefKind() != tsh::ReferenceKind::Direct) {
+					ctx.log<dia::PlaceholderError>(
+						base::strConcat(
+							"Type `",
+							type_name,
+							"` is a reference type, only a direct type has static members."
+						),
+						position
+					);
+					return query::Failed();
+				}
+				return PendingLookup{
+					.interface = HInterface::ofTypeMeta(value_type.getType()),
+					.name      = name->unwrap(),
+					.params    = { .accessing_scope = chain.scope },
+					.error_args
+					= not_member(base::strConcat("Type `", type_name, "`"), "static member"),
+				};
+			}
+
+			if_opt_some(getIdentifierExprSymID(receiver), symbol) {
+				auto symbol_name = helios::name(symbol);
+				switch (kind(symbol)) {
+				case SymbolKind::Namespace:
+					return PendingLookup{
+						.interface = HInterface::ofNamespace(symbol),
+						.name      = name->unwrap(),
+						.params    = { .accessing_scope = chain.scope },
+						.error_args
+						= not_member(base::strConcat("Namespace `", symbol_name, "`"), "member"),
+					};
+				case SymbolKind::Module:
+					return PendingLookup{
+						.interface = HInterface::ofModule(symbol),
+						.name      = name->unwrap(),
+						.params    = { .accessing_scope = chain.scope },
+						.error_args
+						= not_member(base::strConcat("Module `", symbol_name, "`"), "member"),
+					};
+				case SymbolKind::Template:
+					ctx.log<dia::PlaceholderError>(
+						base::strConcat(
+							"Template `",
+							symbol_name,
+							"` has no members, give it its parameters first, like `",
+							symbol_name,
+							"[...]`."
+						),
+						position
+					);
+					return query::Failed();
+				default:
+					break;
+				}
+			}
+
+			// @TODO: #1472 Handle dynamic field/method names, a.k.a. access operator overloads.
+			// Ex.: obj.a fails to look up 'a', but it can still call obj.selectDynamic("a").
+			auto type_name = receiver->expression_type.getValueType().sourceTypeName(ctx);
+			return PendingLookup{
+				.interface = HInterface::ofTypeInstance(receiver->expression_type.getType()),
+				.name      = name->unwrap(),
+				.params    = { .accessing_scope = chain.scope },
+				.error_args
+				= not_member(base::strConcat("Value of type `", type_name, "`"), "member"),
+			};
+		}
+
+		/**
+		 * @brief The expression of @p path merged with the current @p receiver expression.
+		 *
+		 * A receiver that is not part of the expression is cut off to @p chain, to be evaluated
+		 * before it.
+		 *
+		 * @param chain The chain being constructed, receiving the cut off receiver.
+		 * @param receiver The expression the lookup of @p path was done on, empty for a lookup
+		 *                 in the scope. Without it, an instance member uses the implicit `self`.
+		 * @param path The path found by the lookup, from the first symbol under @p receiver to
+		 *             the found symbol.
+		 * @param element The looked-up name, the origin of the expression and the place of
+		 *                errors.
+		 */
+		query::QResult<Box<Expr>> constructExprFromPath(
+			Chain&                        chain,
+			base::Optional<Box<Expr>>     receiver,
+			const LookupPath&             path,
+			pst::Access<pst::LangElement> element
+		) {
+			auto&      ctx    = chain.ctx;
+			const auto root   = path.symbols.front();
+			const auto origin = receiver.has_value()
+			                      ? pstOriginOrdered(receiver.value()->origin, element)
+			                      : pstOrigin(element);
+
+			// We don't need a receiver.
+			if (not isInstanceMember(ctx, root)) {
+				if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
+				return path.asExpression(ctx, origin, element, {});
+			}
+
+			// We need the receiver, but we don't have one.
+			if_opt_none(receiver) {
+				UNPACK_QRESULT_MOVE(auto self_expr =, implicitSelf(ctx, chain.scope, root, element));
+				auto self_interface
+				    = self_expr->expression_type.getValueType().getType().getInterface(ctx);
+				if (not self_interface->getElementBySym(root).has_value()) {
+					ctx.log<dia::PlaceholderError>(
+						"No such field found in the interface of prefix expression.",
+						element->getStablePosition()
+					);
+					return query::Failed();
+				}
+
+				receiver = std::move(self_expr);
+			}
+
+			return path.asExpression(ctx, origin, element, std::move(receiver));
+		}
+
+		/**
+		 * @brief The call @p call of the functions or methods at the ends of the @p candidates
+		 * paths, found by a lookup on @p receiver, or in the scope of @p chain when there is no
+		 * receiver.
+		 *
+		 * Methods are called on the object their paths lead through (@see constructExprFromPath),
+		 * which is @p receiver, or the implicit `self`, when they are found directly. All the
+		 * methods have to be found through the same object. A receiver that is not needed for the
+		 * call is cut off to @p chain, to be evaluated before it.
+		 */
+		query::QResult<Box<Expr>> callFunctions(
+			Chain&                               chain,
+			base::Optional<Box<Expr>>            receiver,
+			const std::vector<CRef<LookupPath>>& candidates,
+			pst::Access<pst::LangElement>        element,
+			pst::Access<pst::expr::Call>         call
+		) {
+			auto& ctx    = chain.ctx;
+			auto  leaves = candidates
+			             | std::views::transform([](CRef<LookupPath> path) { return path->leaf(); })
+			             | std::ranges::to<std::vector>();
+
+			const auto object_of = [](CRef<LookupPath> path) {
+				return path->symbols | std::views::take(path->symbols.size() - 1);
+			};
+			const LookupPath object_path{ .symbols = object_of(candidates.front())
+				                                   | std::ranges::to<std::vector>() };
+			const bool same_object = std::ranges::all_of(candidates, [&](CRef<LookupPath> path) {
+				return std::ranges::equal(object_of(path), object_path.symbols);
+			});
+			if (not same_object) {
+				logInvalidCallables(ctx, leaves, element);
+				return query::Failed();
+			}
+
+			if (not object_path.symbols.empty()) {
+				UNPACK_QRESULT_MOVE(
+					auto object =,
+					constructExprFromPath(chain, std::move(receiver), object_path, element)
+				);
+				return processMethodCall(ctx, leaves, element, call, std::move(object));
+			}
+
+			if (receiver.has_value()) {
+				auto interface = receiver.value()->expression_type.getType().getInterface(ctx);
+				const bool all_receiver_methods = std::ranges::all_of(leaves, [&](SymID symbol) {
+					auto member = interface->getElementBySym(symbol);
+					return member.has_value() and member.value()->isMethod();
+				});
+				if (all_receiver_methods) {
+					return processMethodCall(
+						ctx, leaves, element, call, std::move(receiver.value())
+					);
+				}
+			}
+
+			const bool all_without_self = std::ranges::all_of(leaves, [&](SymID symbol) {
+				return kind(symbol) == SymbolKind::Function
+				    or kind(symbol) == SymbolKind::FunctionDeclaration
+				    or kind(symbol) == SymbolKind::Template or isStaticMethod(ctx, symbol);
+			});
+			if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
+			if (all_without_self) return processFunctionCall(ctx, leaves, element, call);
+
+			const bool all_methods = std::ranges::all_of(leaves, [&](SymID symbol) {
+				return kind(symbol) == SymbolKind::Method and isInstanceMember(ctx, symbol);
+			});
+			if (not all_methods) {
+				logInvalidCallables(ctx, leaves, element);
+				return query::Failed();
+			}
+
+			// @TODO: #2135 handle ambiguity in class scopes
+			UNPACK_QRESULT_MOVE(
+				auto self_expr =, implicitSelf(ctx, chain.scope, leaves.front(), call)
+			);
+			auto self_interface = self_expr->expression_type.getType().getInterface(ctx);
+			auto own_methods    = leaves | std::views::filter([&](SymID symbol) {
+								   return self_interface->getElementBySym(symbol).has_value();
+								  })
+			                    | std::ranges::to<std::vector>();
+			return processMethodCall(ctx, own_methods, element, call, std::move(self_expr));
+		}
+
+		/**
+		 * @brief The round call @p call of the expression @p callee, made by @p element.
+		 *
+		 * A type of a class, written as a type, a class name or a constant holding it, calls
+		 * its constructor, an identifier of a function calls
+		 * it directly and any other value is called through its `()` operator or its function
+		 * type.
+		 */
+		query::QResult<Box<Expr>> callExprDirectly(
+			Chain&                        chain,
+			Box<Expr>                     callee,
+			pst::Access<pst::LangElement> element,
+			pst::Access<pst::expr::Call>  call
+		) {
+			auto& ctx = chain.ctx;
+			UNPACK_QRESULT_MOVE(auto named_type =, getTypeFromExpr(ctx, callee.ref()));
+			if_opt_some(named_type, value_type) {
+				auto type = value_type.getType();
+				if (value_type.getRefKind() != tsh::ReferenceKind::Direct
+				    or type.getKind() != tsh::Kind::Class) {
+					ctx.log<dia::PlaceholderError>(
 						"A type cannot be called. Explicit conversions use the `as` operator.",
-						call_expr->getStablePosition(),
+						call->getStablePosition(),
 						"Write `value as Type` instead of `Type(value)`."
 					);
 					return query::Failed();
 				}
 
-				// Any other keyword literal is treated as a value,
-				// and handled normally (probably reporting an error)
-				auto call_result = processValueCall(
-					std::move(hout_expr), multiplePstOriginOrdered({ keyword, call_expr }), call_expr
-				);
-				UNPACK_QRESULT_MOVE(auto expr =, call_result);
-				return ChainState::ofExpr(std::move(expr));
-			}
-			case lexer::Token::Square: {
-				auto square_call_res
-					= processSquareCall(query_ctx, std::move(hout_expr), call_expr);
-				UNPACK_QRESULT_MOVE(auto expr =, square_call_res);
-				return ChainState::ofExpr(std::move(expr));
-			}
-			default:
-				query_ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat(
-						"HOUT call with unsupported bracket type: ", char(call_expr->getType())
-					),
-					call_expr->getStablePosition()
-				);
-				return query::Failed();
-			}
-
-			return query::Failed();
-		}
-
-		/**
-		 * This function has no previous state argument so it is called as a first element in the
-		 * chain.
-		 * Case when as a first element we have an identifier not followed by a call expression,
-		 * like "foo.bar.c".
-		 */
-		auto processPSTExpr(pst::Access<pst::expr::IdentifierLiteral> ident)
-			-> query::QResult<ChainState> {
-			// Lookup global for const/variables/namespaces. Depending on the type of found
-			// identifier it will return ChainContext with namespace or expr.
-			auto scope = query_ctx.query<QueryPrimaryCodeScopeFor>({ ident });
-			auto name  = ident->getName().unlock(query_ctx)->unwrap();
-			UNPACK_QRESULT_MOVE(
-				CRef<LookupPath> found =,
-				HInterface::ofScopeWithParents(scope).lookupExpectSingle(
-					ident->getStablePosition(), query_ctx, name
-				)
-			);
-			if (found->constructsAccessExpr()) {
-				UNPACK_QRESULT_MOVE(auto expr =, found->asExpression(query_ctx, pstOrigin(ident)));
-				return ChainState::ofExpr(std::move(expr));
-			}
-			return processNamespaceOrValue(found->leaf(), pstOrigin(ident), ident);
-		}
-
-		/**
-		 * This function has no previous state argument so it is called as a first element in the
-		 * chain.
-		 * Case when as a first element in the chain
-		 * is a more complicated expression like (NS1.NS2).a.b.c
-		 */
-		auto processPSTExpr(pst::Access<pst::ExprElement> pst_expr) -> query::QResult<ChainState> {
-			auto expr_result = subExprFromPST(query_ctx, pst_expr);
-			UNPACK_QRESULT_MOVE(auto expr =, expr_result);
-			auto symbol = getIdentifierExprSymID(expr.ref());
-			if (symbol.has_value())
-				return processNamespaceOrValue(symbol.value(), pstOrigin(pst_expr), pst_expr);
-			return ChainState::ofExpr(std::move(expr));
-		}
-
-		/**
-		 * Call in situations were we don't have "access expr" then "call expr" in a row,
-		 * for example we have two call expr like a[i]() or b()().
-		 * A round call is a call through the value of @p current_expr, like `make()(2)`.
-		 */
-		auto processPSTExpr(Box<Expr> current_expr, pst::Access<pst::expr::Call> call_expr)
-			-> query::QResult<ChainState> {
-			// @note: previous mock-implementation of this function
-			// was deleted in PR #1239. See it for reference.
-			switch (call_expr->getType()) {
-			case lexer::Token::Round: {
-				auto expr_result
-					= processValueCall(std::move(current_expr), pstOrigin(call_expr), call_expr);
-				UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, expr_result);
-				return ChainState::ofExpr(std::move(expr));
-			}
-			case lexer::Token::Square: {
-				auto square_call_res
-					= processSquareCall(query_ctx, std::move(current_expr), call_expr);
-				UNPACK_QRESULT_MOVE(auto expr =, square_call_res);
-				return ChainState::ofExpr(std::move(expr));
-			}
-			default: {
-				query_ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat(
-						"HOUT call with unsupported bracket type: ", char(call_expr->getType())
-					),
-					call_expr->getStablePosition()
-				);
-				return query::Failed();
-			}
-			}
-		}
-
-		/**
-		 * Call on the namespace, for example Namespace().
-		 * A square call on a template, like `List[i64]`, is a bake and never gets here, see @p run.
-		 */
-		auto processPSTExpr(
-			[[maybe_unused]] SymID namespace_like_symbol, pst::Access<pst::expr::Call> call_expr
-		) -> query::QResult<ChainState> {
-			query_ctx.log<dia::PlaceholderError>(
-				base::strConcat("Namespace is not callable"), call_expr->getStablePosition()
-			);
-			return query::Failed();
-		}
-
-		/**
-		 * Case when we have an access expression not followed by a call expression,
-		 * for example "not_namespace.y", "x.y.c"
-		 * and the current state is an expression (not a namespace e.x.).
-		 * Should check if accessed field is a namespace or not.
-		 */
-		auto processPSTExpr(
-			base::Box<Expr> current_expr, pst::Access<pst::expr::AccessExpr> expr_access
-		) -> query::QResult<ChainState> {
-			auto current_expr_type = current_expr->expression_type.getType();
-			// A function has no members yet. E.g. `f.x` where `f().x` was meant.
-			if (current_expr_type.getKind() == tsh::Kind::Function) {
-				query_ctx.log<dia::PlaceholderError>(
-					base::strConcat(
-						"A function has no member `",
-						expr_access->getName().unlock(query_ctx)->unwrap(),
-						"`. Was it meant to be called first, as in `f().member`?"
-					),
-					expr_access->getName().unlock(query_ctx)->getSourcePosition().unlock(query_ctx)
-				);
-				return query::Failed();
-			}
-			auto log_not_found
-				= [](query::Context& ctx, dia::StablePosition position, base::StrID) {
-					  // @TODO: #1472 Handle dynamic field/method names, a.k.a. access operator
-				      // overloads. Ex.: obj.a fails to look up 'a', but it can still call
-				      // obj.selectDynamic("a"). See Scala's Dynamic:
-				      // https://www.scala-lang.org/api/current/scala/Dynamic.html
-					  ctx.log<dia::PlaceholderError>("Accessed value not found.", position);
-				  };
-			UNPACK_QRESULT_MOVE(
-				const SymID sym =,
-				HInterface::ofTypeInstance(current_expr_type)
-					.lookupExpectSingleSym(
-						{ expr_access->getName().unlock(query_ctx)->getStablePosition(),
-			              log_not_found },
-						query_ctx,
-						expr_access->getName().unlock(query_ctx)->unwrap(),
-						{ .accessing_scope
-			              = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
+				UNPACK_QRESULT_CREF(
+					auto& ctor =,
+					ctx.query<defgen::QueryImplicitClassConstructor>(
+						{ type.as<tsh::ClassAbstractType>() }
 					)
-			);
-
-			if (isStaticField(query_ctx, sym)) {
-				auto node = makeBox<IdentifierExpr>(
-					query_ctx, pstOriginOrdered(current_expr->origin, expr_access), sym
 				);
-				return ChainState::ofExpr(std::move(node));
-			} else if (kind(sym) == SymbolKind::Field) {
-				// Insert a deref if source of field access is not a direct type.
-				if (current_expr->expression_type.getValueType().getRefKind()
-				    != tsh::ReferenceKind::Direct) {
-					current_expr = makeBox<DerefExpr>(
-						query_ctx, current_expr->origin.generatedFrom(), std::move(current_expr)
+
+				return processFunctionCall(
+					ctx, { ctor.declaration->original_symbol }, element, call
+				);
+			}
+
+			// This is just a normal function call.
+			auto symbol = getIdentifierExprSymID(callee.ref());
+			if (symbol.has_value() and isValidForOverloadResolution(symbol.value())) {
+				const auto path = LookupPath::ofSymbol(symbol.value());
+				return callFunctions(chain, {}, { &path }, element, call);
+			}
+
+			UNPACK_QRESULT_MOVE(
+				const auto candidates =,
+				findBracketOperatorCandidates(ctx, callee.ref(), base::StrID("()"), call)
+			);
+			if (not candidates.empty())
+				return processBracketOperatorCall(ctx, candidates, call, std::move(callee));
+
+			auto whole_call_origin = pstOriginOrdered(callee->origin, call);
+			return processIndirectCall(ctx, std::move(callee), whole_call_origin, call);
+		}
+
+		/**
+		 * @brief The state of a chain after some of its elements: an expression and a pending
+		 * lookup, which is still to be performed and applied on top of the expression to get the
+		 * final expression.
+		 *
+		 * An access `<expr>.ident` becomes `State{ <expr>, Lookup{ "ident", stop_when_found } }`.
+		 * The lookup is not performed yet, because what follows decides how it is done:
+		 * - when the chain ends after `<expr>.ident`, @ref evaluate performs the pending lookup,
+		 *   stopping at the nearest level where the name is found, and builds the expression,
+		 * - when `<expr>.ident` is called, as in `<expr>.ident()`, @ref evaluateCall turns off
+		 *   `stop_when_found` and performs the full lookup, so all the overloads are found.
+		 *
+		 * At the start of the chain there is no expression and the lookup is in the scope. After
+		 * a call there is only the expression.
+		 */
+		class State final {
+			/**
+			 * @brief The expression of the chain so far, empty at the start of the chain.
+			 */
+			base::MBox<Expr> expr;
+
+			/**
+			 * @brief The lookup still to be applied on @ref expr, or in the scope when @ref expr is
+			 * empty. Empty after a call.
+			 */
+			base::Optional<PendingLookup> lookup;
+
+			/**
+			 * @brief The last PST element of the state: the looked-up name, or the element that
+			 * made @ref expr.
+			 */
+			pst::Access<pst::LangElement> element;
+
+			State(
+				base::MBox<Expr>              expr,
+				base::Optional<PendingLookup> lookup,
+				pst::Access<pst::LangElement> element
+			):
+				  expr(std::move(expr)),
+				  lookup(std::move(lookup)),
+				  element(element) {}
+
+		public:
+			static State ofExpr(Box<Expr> expr, pst::Access<pst::LangElement> element) {
+				return { std::move(expr), {}, element };
+			}
+
+			static State ofLookup(
+				base::MBox<Expr> expr, PendingLookup lookup, pst::Access<pst::LangElement> element
+			) {
+				return { std::move(expr), std::move(lookup), element };
+			}
+
+			/**
+			 * @brief The PST element the state ends with: the looked-up name, or the element that
+			 * made the expression.
+			 */
+			[[nodiscard]] pst::Access<pst::LangElement> getElement() const { return element; }
+
+			/**
+			 * @brief The value of the state: the expression with the lookup applied on it.
+			 *
+			 * The lookup has to find a single symbol. An expression that is not needed for the
+			 * found symbol, like the `foo()` of `foo().Namespace`, is cut off to @p chain.
+			 */
+			query::QResult<Box<Expr>> evaluate(Chain& chain) && {
+				auto& ctx = chain.ctx;
+				if_opt_none(lookup) {
+					return checkValueIsValid(ctx, std::move(expr).toOptBox().value(), element);
+				}
+
+				UNPACK_QRESULT_MOVE(
+					CRef<LookupPath> path =,
+					lookup->interface.lookupExpectSingle(
+						lookup->error_args, ctx, lookup->name, lookup->params
+					)
+				);
+				UNPACK_QRESULT_MOVE(
+					auto result =,
+					constructExprFromPath(chain, std::move(expr).toOptBox(), *path, element)
+				);
+				return checkValueIsValid(ctx, std::move(result), element);
+			}
+
+			/**
+			 * @brief The round call @p call of the state.
+			 *
+			 * The lookup searches all the levels and keeps what may be called. Functions are
+			 * called by an overload resolution, methods with the expression of the state, or the
+			 * implicit `self`, as their receiver, a type by its constructor and a value through its
+			 * `()` operator or its function type.
+			 */
+			query::QResult<Box<Expr>> evaluateCall(
+				Chain& chain, pst::Access<pst::expr::Call> call
+			) && {
+				auto& ctx = chain.ctx;
+
+				// If there is no lookup then we just call the expression directly.
+				if_opt_none(lookup) {
+					return callExprDirectly(
+						chain, std::move(expr).toOptBox().value(), element, call
 					);
 				}
-				auto node = makeBox<AccessExpr>(
-					query_ctx,
-					pstOriginOrdered(current_expr->origin, expr_access),
-					std::move(current_expr),
-					sym
+
+				// We fix the lookup parameters and use them.
+				lookup->params.stop_when_found = false;
+				UNPACK_QRESULT_CREF(
+					const LookupResult& found =,
+					lookup->interface.lookup(ctx, lookup->name, lookup->params)
 				);
-				return ChainState::ofExpr(std::move(node));
-			} else if (kind(sym) == SymbolKind::Namespace) {
-				result_sequence.push_back(std::move(current_expr));
-				return ChainState::ofNamespaceLike(sym, pstOrigin(expr_access));
-			} else if (kind(sym) == SymbolKind::Method) {
-				// E.g. `s.length` where `s.length()` was meant.
-				query_ctx.log<dia::PlaceholderError>(
+
+				// When nothing is found, a call without a receiver logs the error of a function
+				// call, and a call on a receiver the error saying what was searched.
+				if (found.isEmpty() and not found.hasInaccessible()) {
+					if (not expr.toOpt().has_value())
+						return processFunctionCall(ctx, {}, element, call);
+					lookup->error_args.log_not_found(
+						ctx, lookup->error_args.error_position, lookup->name
+					);
+					return query::Failed();
+				}
+
+				// We filter out the candidates that are not candidates like module or namespace.
+				std::vector<CRef<LookupPath>> candidates;
+				for (const auto& path: found.paths)
+					if (isCallCandidate(path.leaf())) candidates.emplace_back(&path);
+
+				// We found something but it's filtered out as not callable.
+				if (candidates.empty()) {
+					if (not found.paths.empty())
+						logNotCallables(ctx, found.leaves(), element);
+					else
+						logInaccessibleSymbols(ctx, lookup->error_args.error_position, found);
+					return query::Failed();
+				}
+
+				// We found exactly one value and it's not a function but a value.
+				if (candidates.size() == 1
+				    and not isValidForOverloadResolution(candidates.front()->leaf())) {
+					UNPACK_QRESULT_MOVE(
+						auto callee =,
+						constructExprFromPath(
+							chain, std::move(expr).toOptBox(), *candidates.front(), element
+						)
+					);
+					return callExprDirectly(chain, std::move(callee), element, call);
+				}
+
+				return callFunctions(chain, std::move(expr).toOptBox(), candidates, element, call);
+			}
+		};
+
+		/**
+		 * @brief The state after the first element of a chain: a lookup in the scope for an
+		 * identifier, the expression of the element otherwise.
+		 */
+		query::QResult<State> firstState(Chain& chain, pst::Access<pst::ExprElement> first) {
+			auto& ctx = chain.ctx;
+			if_opt_some(first.dynamicCast<pst::expr::IdentifierLiteral>(), ident) {
+				return State::ofLookup(
+					{},
+					PendingLookup{
+						.interface  = HInterface::ofScopeWithParents(chain.scope),
+						.name       = ident->getName().unlock(ctx)->unwrap(),
+						.params     = { .accessing_scope = chain.scope },
+						.error_args = { ident->getStablePosition() },
+					},
+					ident
+				);
+			}
+			UNPACK_QRESULT_MOVE(auto expr =, subExprFromPST(ctx, first));
+			return State::ofExpr(std::move(expr), first);
+		}
+
+		/**
+		 * @brief The state after the access @p access: the lookup of its name in what @p state
+		 * evaluates to.
+		 */
+		query::QResult<State> applyAccess(
+			Chain& chain, State state, pst::Access<pst::expr::AccessExpr> access
+		) {
+			auto& ctx = chain.ctx;
+			auto  op  = access->getType().unlock(ctx)->unwrap();
+			if (op.asNamed() != lang_def::NamedOperator::Period) {
+				ctx.log<dia::NotYetImplementedCodeError>(
 					base::strConcat(
-						"`",
-						name(sym),
-						"` is a method, so it has to be called: `.",
-						name(sym),
-						"(...)`. A method cannot be used as a value yet."
+						"The `", op.value.strView(), "` access operator is not supported yet."
 					),
-					expr_access->getName().unlock(query_ctx)->getSourcePosition().unlock(query_ctx)
+					access->getStablePosition()
 				);
 				return query::Failed();
 			}
-			query_ctx.log<dia::PlaceholderError>(
+
+			UNPACK_QRESULT_MOVE(auto receiver =, std::move(state).evaluate(chain));
+			auto name = access->getName().unlock(ctx);
+
+			UNPACK_QRESULT_MOVE(auto lookup =, prepareLookupForExpr(chain, receiver.ref(), name));
+			return State::ofLookup(std::move(receiver), std::move(lookup), access);
+		}
+
+		/**
+		 * @brief The state after the call @p call of @p state.
+		 *
+		 * A square call on a template bakes it, like `List[i64]`, any other square call indexes
+		 * the value.
+		 */
+		query::QResult<State> applyCall(
+			Chain& chain, State state, pst::Access<pst::expr::Call> call
+		) {
+			auto& ctx = chain.ctx;
+			switch (call->getType()) {
+			case lexer::Token::Round: {
+				UNPACK_QRESULT_MOVE(auto result =, std::move(state).evaluateCall(chain, call));
+				return State::ofExpr(std::move(result), call);
+			}
+			case lexer::Token::Square: {
+				auto callee_element = state.getElement();
+				UNPACK_QRESULT_MOVE(auto callee =, std::move(state).evaluate(chain));
+
+				auto symbol = getIdentifierExprSymID(callee.ref());
+				if (symbol.has_value() and kind(symbol.value()) == SymbolKind::Template) {
+					UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, symbol.value(), call));
+					UNPACK_QRESULT_MOVE(
+						auto baked_expr =,
+						exprOfSymbol(ctx, baked, pstOriginOrdered(callee->origin, call), call)
+					);
+					return State::ofExpr(std::move(baked_expr), callee_element);
+				}
+
+				UNPACK_QRESULT_MOVE(auto result =, processSquareCall(ctx, std::move(callee), call));
+				return State::ofExpr(std::move(result), call);
+			}
+			default:
+				ctx.log<dia::NotYetImplementedCodeError>(
+					base::strConcat(
+						"HOUT call with unsupported bracket type: ",
+						static_cast<char>(call->getType())
+					),
+					call->getStablePosition()
+				);
+				return query::Failed();
+			}
+		}
+
+		/**
+		 * @brief Constructs the expression of the chain @p whole, made of @p elements, from left
+		 * to right.
+		 */
+		query::QResult<Box<Expr>> constructChain(
+			query::Context&                                         ctx,
+			pst::Access<pst::LangElement>                           whole,
+			const std::vector<pst::AccessLocked<pst::ExprElement>>& elements
+		) {
+			Chain chain(ctx, ctx.query<QueryPrimaryCodeScopeFor>({ whole }));
+			UNPACK_QRESULT_MOVE(State state =, firstState(chain, elements.front().unlock(ctx)));
+
+			for (const auto& locked: elements | std::views::drop(1)) {
+				auto element = locked.unlock(ctx);
+				if_opt_some(element.dynamicCast<pst::expr::AccessExpr>(), access) {
+					UNPACK_QRESULT_MOVE(state =, applyAccess(chain, std::move(state), access));
+					continue;
+				}
+				if_opt_some(element.dynamicCast<pst::expr::Call>(), call) {
+					UNPACK_QRESULT_MOVE(state =, applyCall(chain, std::move(state), call));
+					continue;
+				}
+				ctx.log<dia::PlaceholderError>(
+					"Expected access or call expression in chain expression",
+					element->getStablePosition()
+				);
+				return query::Failed();
+			}
+
+			UNPACK_QRESULT_MOVE(auto last =, std::move(state).evaluate(chain));
+			return std::move(chain).finish(std::move(last), whole);
+		}
+	}
+
+	query::QResult<Box<Expr>> exprOfSymbol(
+		query::Context&               ctx,
+		SymID                         symbol,
+		code::ElementOrigin           origin,
+		pst::Access<pst::LangElement> element
+	) {
+		switch (kind(symbol)) {
+		case SymbolKind::Namespace:
+		case SymbolKind::Module:
+		case SymbolKind::Template:
+		case SymbolKind::Variable:
+		case SymbolKind::Parameter:
+		case SymbolKind::Field:
+		case SymbolKind::Function:
+		case SymbolKind::FunctionDeclaration:
+		case SymbolKind::Const:
+		case SymbolKind::Class:
+			return Box<Expr>(makeBox<IdentifierExpr>(ctx, origin, symbol));
+		case SymbolKind::Method:
+			ctx.log<dia::NotYetImplementedCodeError>(
+				"Handling of access to method without a call is not implemented yet",
+				element->getStablePosition()
+			);
+			return query::Failed();
+		default:
+			ctx.log<dia::PlaceholderError>(
 				base::strConcat(
-					"Unsupported symbol kind in type lookup for symbol: ",
-					prettyDebugPrint(sym, query_ctx)
+					"Unsupported kind of the symbol `", name(symbol), "` in chain expression."
 				),
-				expr_access->getName().unlock(query_ctx)->getSourcePosition().unlock(query_ctx)
+				element->getStablePosition()
 			);
 			return query::Failed();
 		}
-
-		/**
-		 * When we have an access expression not followed by a call expression,
-		 * for example "NS.value" or "NS.value.y" amd the current state is a namespace.
-		 */
-		auto processPSTExpr(
-			SymID namespace_like_symbol, pst::Access<pst::expr::AccessExpr> expr_access
-		) -> query::QResult<ChainState> {
-			const auto& lookup_result = HInterface::ofSymbol(query_ctx, namespace_like_symbol)
-			                                .lookupExpectSingleSym(
-												expr_access->getStablePosition(),
-												query_ctx,
-												expr_access->getName().unlock(query_ctx)->unwrap()
-											);
-			UNPACK_QRESULT_MOVE(const SymID found =, lookup_result);
-			auto whole_expr_origin
-				= pstOriginOrdered(current_state.getNamespaceLikePstOrigin(), expr_access);
-			return processNamespaceOrValue(found, whole_expr_origin, expr_access);
-		}
-
-		/**
-		 * Case when we have an access expression followed by a call expression,
-		 * and current state is an expression.
-		 * For example:
-		 * - `my_expr.foo()` - this may result in a method. Method parameter overload is possible.
-		 * A square call after an access is not paired with it, see @p run.
-		 */
-		auto processPSTExpr(
-			base::Box<Expr>                    current_expr,
-			pst::Access<pst::expr::AccessExpr> expr_access,
-			pst::Access<pst::expr::Call>       call_expr
-		) -> query::QResult<ChainState> {
-			CORE_ASSERT(
-				call_expr->getType() == lexer::Token::Round, "Expected a round call expression '()'"
-			);
-
-			switch (call_expr->getType()) {
-			case lexer::Token::Round: {
-				auto current_expr_type = current_expr->expression_type.getType();
-				auto lookup_qresult
-					= HInterface::ofTypeInstance(current_expr_type)
-				          .lookup(
-							  query_ctx,
-							  expr_access->getName().unlock(query_ctx)->unwrap(),
-							  { .accessing_scope
-				                = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
-						  );
-				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
-
-				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
-				UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
-
-				base::Optional<base::Box<Expr>> expr{};
-
-				if (callees.size() == 1 && not isFunctionLike(kind(callees.front()))) {
-					auto field_result = processPSTExpr(std::move(current_expr), expr_access);
-					UNPACK_QRESULT_MOVE(auto field_state =, field_result);
-					auto res = processValueCall(
-						field_state.getExpr(),
-						multiplePstOriginOrdered({ expr_access, call_expr }),
-						call_expr
-					);
-					UNPACK_QRESULT_MOVE(base::Box<Expr> call =, res);
-					return ChainState::ofExpr(std::move(call));
-				} else if (callees.size() > 0
-				           and current_expr_type.getInterface(query_ctx)
-				                   ->getElementBySym(callees.at(0))
-				                   .value()
-				                   ->isMethod()) {
-					auto res = processMethodCall(
-						query_ctx, callees, expr_access, call_expr, std::move(current_expr)
-					);
-					UNPACK_QRESULT_MOVE(expr =, res);
-				} else {
-					auto res = processFunctionCall(query_ctx, callees, expr_access, call_expr);
-					UNPACK_QRESULT_MOVE(expr =, res);
-				}
-				return ChainState::ofExpr(std::move(expr.value()));
-			}
-			default: {
-				query_ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat(
-						"HOUT call with unsupported bracket type: ", char(call_expr->getType())
-					),
-					call_expr->getStablePosition()
-				);
-				return query::Failed();
-			}
-			}
-		}
-
-		/**
-		 * Case when we have an access expression followed by a call expression,
-		 * and current state is a namespace.
-		 * For example:
-		 * - `my_ns.foo()` - this may result in function overload.
-		 * - `my_ns.value()` - a call through a value, like a call of the `()` operator of a class.
-		 * A square call after an access is not paired with it, see @p run.
-		 */
-		auto processPSTExpr(
-			SymID                              namespace_like_symbol,
-			pst::Access<pst::expr::AccessExpr> expr_access,
-			pst::Access<pst::expr::Call>       call_expr
-		) -> query::QResult<ChainState> {
-			CORE_ASSERT(
-				call_expr->getType() == lexer::Token::Round, "Expected a round call expression '()'"
-			);
-
-			switch (call_expr->getType()) {
-			case lexer::Token::Round: {
-				auto lookup_qresult
-					= HInterface::ofSymbol(query_ctx, namespace_like_symbol)
-				          .lookup(query_ctx, expr_access->getName().unlock(query_ctx)->unwrap());
-				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
-
-				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
-				UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
-
-				if (callees.size() == 1 && not isFunctionLike(kind(callees.front()))) {
-					auto value_result = processNamespaceOrValue(
-						lookup_result->leaves().front(),
-						pstOriginOrdered(current_state.getNamespaceLikePstOrigin(), expr_access),
-						expr_access
-					);
-					UNPACK_QRESULT_MOVE(auto value_state =, value_result);
-					auto res = processValueCall(
-						value_state.getExpr(),
-						multiplePstOriginOrdered({ expr_access, call_expr }),
-						call_expr
-					);
-					UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, res);
-					return ChainState::ofExpr(std::move(expr));
-				}
-
-				auto expr_result
-					= processFunctionOrMethodNoSelfCall(query_ctx, callees, expr_access, call_expr);
-				UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, expr_result);
-				return ChainState::ofExpr(std::move(expr));
-			}
-			default: {
-				query_ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat(
-						"HOUT call with unsupported bracket type: ", char(call_expr->getType())
-					),
-					call_expr->getStablePosition()
-				);
-				return query::Failed();
-			}
-			}
-		}
-
-		/**
-		 * Case when we have an access expression not followed by a call expression and the
-		 * current state is a type, for example "MyClass.CONSTANT".
-		 */
-		auto processPSTExpr(TypeInChain type, pst::Access<pst::expr::AccessExpr> expr_access)
-			-> query::QResult<ChainState> {
-			auto lookup_result = HInterface::ofTypeMeta(type.type).lookupExpectSingleSym(
-				expr_access->getStablePosition(),
-				query_ctx,
-				expr_access->getName().unlock(query_ctx)->unwrap(),
-				{ .accessing_scope = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
-			);
-			UNPACK_QRESULT_MOVE(const SymID found =, lookup_result);
-
-			auto whole_expr_origin = pstOriginOrdered(type.origin, expr_access);
-			return processNamespaceOrValue(found, whole_expr_origin, expr_access);
-		}
-
-		/**
-		 * Case when we have an access expression followed by a call expression and the current
-		 * state is a type, for example:
-		 * - `MyClass.staticMethod()` - this may result in a static method overload.
-		 * A square call after an access is not paired with it, see @p run.
-		 */
-		auto processPSTExpr(
-			TypeInChain                        type,
-			pst::Access<pst::expr::AccessExpr> expr_access,
-			pst::Access<pst::expr::Call>       call_expr
-		) -> query::QResult<ChainState> {
-			CORE_ASSERT(
-				call_expr->getType() == lexer::Token::Round, "Expected a round call expression '()'"
-			);
-
-			switch (call_expr->getType()) {
-			case lexer::Token::Round: {
-				auto lookup_qresult = HInterface::ofTypeMeta(type.type).lookup(
-					query_ctx,
-					expr_access->getName().unlock(query_ctx)->unwrap(),
-					{ .accessing_scope = query_ctx.query<QueryPrimaryCodeScopeFor>({ expr_access }) }
-				);
-				UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
-
-				const auto callees_q_result = getCallableCandidates(lookup_result->leaves());
-				UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
-
-				auto expr_result = processFunctionCall(query_ctx, callees, expr_access, call_expr);
-				UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, expr_result);
-				return ChainState::ofExpr(std::move(expr));
-			}
-			default: {
-				query_ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat(
-						"HOUT call with unsupported bracket type: ", char(call_expr->getType())
-					),
-					call_expr->getStablePosition()
-				);
-				return query::Failed();
-			}
-			}
-		}
-
-		/**
-		 * Case when we have a call expression and the current state is a type,
-		 * for example "Point[3][3]".
-		 *
-		 * A call on a type is not a lookup in it, but an operation on the type used as a value,
-		 * so the type becomes a type literal and the call is processed as on any expression.
-		 */
-		auto processPSTExpr(TypeInChain type, pst::Access<pst::expr::Call> call_expr)
-			-> query::QResult<ChainState> {
-			return processPSTExpr(
-				Box<Expr>(makeBox<LiteralTypeExpr>(query_ctx, type.origin, type.type)), call_expr
-			);
-		}
-
-		// ======================== MAIN PROCESSING FUNCTIONS HELPERS ========================
-
-		/**
-		 * @brief Processes a round call through a value, like `object(10)` or `make()(10)`.
-		 *
-		 * A value of a class with a `()` operator calls the operator, with the value as `self`.
-		 * Any other value is called directly, which requires it to be of a function type.
-		 *
-		 * @param callee The expression producing the called value.
-		 * @param whole_call_origin The origin of the whole call expression.
-		 * @param call_expr The PST call expression (the `(...)` part).
-		 */
-		auto processValueCall(
-			Box<Expr> callee, ElementOrigin whole_call_origin, pst::Access<pst::expr::Call> call_expr
-		) -> query::QResult<Box<Expr>> {
-			auto candidates_result = findBracketOperatorCandidates(
-				query_ctx, callee.ref(), base::StrID("()"), call_expr
-			);
-			// Fails only when the operators exist, but are inaccessible.
-			UNPACK_QRESULT_MOVE(const auto candidates =, candidates_result);
-
-			// Empty when the value is not of a class, or its class has no `()` operator.
-			if (not candidates.empty())
-				return processBracketOperatorCall(
-					query_ctx, candidates, call_expr, std::move(callee)
-				);
-			return processIndirectCall(query_ctx, std::move(callee), whole_call_origin, call_expr);
-		}
-
-		/**
-		 * Helper function of @p processPSTExpr that processes a value given the
-		 * lookup result of the name.
-		 * @param symbol The symbol found in the lookup.
-		 * @param pst_elem The PST element for which the lookup was performed.
-		 */
-		auto processNamespaceOrValue(
-			const SymID&                  symbol,
-			ElementOrigin                 pst_element_origin,
-			pst::Access<pst::LangElement> pst_elem
-		) -> query::QResult<ChainState> {
-			switch (kind(symbol)) {
-			case SymbolKind::Namespace:
-			case SymbolKind::Module: {
-				return ChainState::ofNamespaceLike(symbol, pst_element_origin);
-			}
-			case SymbolKind::Variable:
-			case SymbolKind::Parameter:
-			case SymbolKind::Const: {
-				auto expr = makeBox<IdentifierExpr>(query_ctx, pst_element_origin, symbol);
-				return ChainState::ofExpr(std::move(expr));
-			}
-			case SymbolKind::Class: {
-				auto class_type = query_ctx.query<tsh::QueryClassType>({ symbol });
-				return ChainState::ofType(class_type, pst_element_origin);
-			}
-			case SymbolKind::Field: {
-				// A static field is stored once for the whole program, so it is referred to
-				// directly, the same way a global variable is, and not through a `self`.
-				if (isStaticField(query_ctx, symbol)) {
-					auto expr = makeBox<IdentifierExpr>(query_ctx, pst_element_origin, symbol);
-					return ChainState::ofExpr(std::move(expr));
-				}
-
-				auto expr = processFieldNoSelf(query_ctx, symbol, pst_element_origin, pst_elem);
-				UNPACK_QRESULT_MOVE(base::Box<Expr> field_expr =, expr);
-				return ChainState::ofExpr(std::move(field_expr));
-			}
-			case SymbolKind::Template: {
-				return ChainState::ofNamespaceLike(symbol, pst_element_origin);
-			}
-			case SymbolKind::Function:
-			case SymbolKind::FunctionDeclaration: {
-				if (isBuiltin(symbol).has_value()) {
-					query_ctx.log<FunctionRefBuiltinError>(
-						chain_elements.at(index).unlock(query_ctx)->getStablePosition()
-					);
-					return query::Failed();
-				}
-				if (not base::holds<DefaultAbi>(
-						query_ctx.query<QuerySymbolABI>(symbol)->valueOrThrow()
-					)) {
-					query_ctx.log<FunctionRefBuiltinError>(
-						chain_elements.at(index).unlock(query_ctx)->getStablePosition()
-					);
-					return query::Failed();
-				}
-				auto expr = makeBox<IdentifierExpr>(query_ctx, pst_element_origin, symbol);
-				return ChainState::ofExpr(std::move(expr));
-			}
-			default:
-				query_ctx.log<dia::PlaceholderError>(
-					base::strConcat(
-						"Unsupported kind of the symbol `", name(symbol), "` in chain expression."
-					),
-					chain_elements.at(index).unlock(query_ctx)->getStablePosition()
-				);
-				return query::Failed();
-			}
-		}
-
-		/**
-		 * @brief When we have a field symbol found in lookup,
-		 * that is not preceded by an access expression, for example "field"
-		 * this functions finds the "self" argument
-		 * and creates an access expression.
-		 */
-		auto processFieldNoSelf(
-			query::Context&               ctx,
-			const SymID&                  field_symbol,
-			ElementOrigin                 pst_element_origin,
-			pst::Access<pst::LangElement> pst_elem
-		) -> query::QResult<base::Box<Expr>> {
-			// @TODO: #2135 handle ambiguity in class scopes
-			auto scope = ctx.query<QueryPrimaryCodeScopeFor>({ pst_elem });
-			UNPACK_QRESULT_MOVE(
-				const SymID self_symbol =,
-				HInterface::ofScopeWithParents(scope).lookupExpectSingleSym(
-					pst_elem->getStablePosition(), ctx, base::StrID("self")
-				)
-			);
-
-			auto self_expr = makeBox<IdentifierExpr>(ctx, generatedOrigin(), self_symbol);
-			auto self_type = self_expr->expression_type.getValueType().getType();
-
-			auto fields = self_type.getInterface(query_ctx)->getFieldsView();
-			if (std::ranges::find(fields, field_symbol, &tsh::InterfaceElement::getSymbol)
-			    == fields.end()) {
-				ctx.log<dia::PlaceholderError>(
-					"No such field found in the interface of prefix expression.",
-					pst_elem->getStablePosition()
-				);
-				return query::Failed();
-			}
-
-
-			return makeBox<AccessExpr>(
-				ctx,
-				pst_element_origin,
-				makeBox<DerefExpr>(ctx, generatedOrigin(), std::move(self_expr)),
-				field_symbol
-			);
-		}
-
-		/**
-		 * @brief This function processes a function or method call when there is no "self" argument
-		 * to find, for example "foo()". If the candidates are methods, it tries to find "self"
-		 * argument and fails if it is not found. If the candidates are functions, it processes the
-		 * call as a normal function call.
-		 *
-		 * @return query::QResult<base::Box<Expr>>
-		 */
-		auto processFunctionOrMethodNoSelfCall(
-			query::Context&               ctx,
-			const std::vector<SymID>&     candidates,
-			pst::Access<pst::LangElement> callee_element,
-			pst::Access<pst::expr::Call>  call_expr
-		) -> query::QResult<base::Box<Expr>> {
-			if (candidates.size() >= 1 && kind(candidates[0]) == SymbolKind::Method) {
-				// @TODO: #2135 handle ambiguity in class scopes
-
-				// Try to find "self" argument
-				auto find_self_arg = [&] -> query::QResult<SymID> {
-					auto scope = ctx.query<QueryPrimaryCodeScopeFor>({ call_expr });
-
-					auto lookup_qresult
-						= HInterface::ofScopeWithParents(scope).lookup(ctx, base::StrID("self"));
-
-					UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup_qresult);
-					if (lookup_result->isEmpty()) {
-						ctx.log<dia::PlaceholderError>(
-							"Method call without `self` argument.", call_expr->getStablePosition()
-						);
-						return query::Failed();
-					}
-					if (not lookup_result->isSingle()) {
-						ctx.log<dia::PlaceholderError>(
-							"Multiple candidates for `self` argument found which should be "
-							"impossible.",
-							call_expr->getStablePosition()
-						);
-						return query::Failed();
-					}
-					return lookup_result->uniqueLeaf();
-				};
-				auto self_arg_result = find_self_arg();
-				UNPACK_QRESULT(auto self_arg =, self_arg_result);
-				auto self_expr = makeBox<IdentifierExpr>(ctx, generatedOrigin(), self_arg);
-
-				// Filter candidates for which the self argument is different than the found one
-				auto self_type = self_expr->expression_type;
-
-				auto methods = self_type.getType().getInterface(ctx)->getMethodsView();
-
-				std::vector<SymID> filtered_candidates;
-				for (const auto& method: methods)
-					if (std::ranges::find(candidates, method.getSymbol()) != candidates.end())
-						filtered_candidates.push_back(method.getSymbol());
-
-				return processMethodCall(
-					ctx, filtered_candidates, callee_element, call_expr, std::move(self_expr)
-				);
-			}
-			return processFunctionCall(ctx, candidates, callee_element, call_expr);
-		}
-
-		// =============================== TEMPLATE BAKES ===============================
-
-		/**
-		 * @brief Checks if the current element is a square call on a template, like the `[i64]` of
-		 * `List[i64]`. Such a call is a template bake, and not an index.
-		 */
-		bool isCurrentTemplateBake() {
-			if (not this->current_state.isNamespaceLike()) return false;
-			if (kind(this->current_state.getNamespaceLikeSymbol()) != SymbolKind::Template)
-				return false;
-			return isCurrentElement<pst::expr::Call>()
-			   and currentElem().value().dynamicCast<pst::expr::Call>().value()->getType()
-			           == lexer::Token::Square;
-		}
-
-		/**
-		 * @brief Returns the operator of the current element if it is an access other than `.`,
-		 * like the `.?` of `x.?y` or the `::` of `x::y`.
-		 * The parser accepts them like `.`, but only `.` is compiled for now.
-		 */
-		base::Optional<lexer::Operator> currentUnsupportedAccessOp() {
-			if (not isCurrentElement<pst::expr::AccessExpr>()) return {};
-			auto access = currentElem().value().dynamicCast<pst::expr::AccessExpr>().value();
-			auto op     = access->getType().unlock(query_ctx)->unwrap();
-			if (op.asNamed() == lang_def::NamedOperator::Period) return {};
-			return op;
-		}
-
-		/**
-		 * @brief Checks if the next element is a round call, like the `()` of `foo[i64]()`.
-		 */
-		bool isNextRoundCall() {
-			return isNextElement<pst::expr::Call>()
-			   and nextElem().value().dynamicCast<pst::expr::Call>().value()->getType()
-			           == lexer::Token::Round;
-		}
-
-		/**
-		 * @brief Bakes the template of the current state with the current square call.
-		 *
-		 * The baked symbol becomes the next state, like any other looked-up symbol. When
-		 * @p with_call is set, the next element is a round call and the baked symbol is called
-		 * right away, like a function (`foo[i64]()`) or a class constructor (`List[i64]()`).
-		 *
-		 * @warning It assumes that @p isCurrentTemplateBake holds, and that the next element is a
-		 * round call when @p with_call is set.
-		 */
-		base::Optional<query::Failed> stepTemplateBake(bool with_call) {
-			CORE_ASSERT(
-				isCurrentTemplateBake(), "Expected the current element to be a template bake."
-			);
-
-			auto square_call     = currentElem().value().dynamicCast<pst::expr::Call>().value();
-			auto template_origin = this->current_state.getNamespaceLikePstOrigin();
-			auto baked_result
-				= bakeTemplate(query_ctx, this->current_state.getNamespaceLikeSymbol(), square_call);
-			UNPACK_QRESULT_MOVE(auto baked =, baked_result);
-
-			if (not with_call) {
-				auto res = processNamespaceOrValue(
-					baked, pstOriginOrdered(template_origin, square_call), square_call
-				);
-				UNPACK_QRESULT_MOVE(this->current_state =, std::move(res));
-				return {};
-			}
-
-			auto round_call = nextElem().value().dynamicCast<pst::expr::Call>().value();
-			// The element naming the template is the callee, as in a call without a bake.
-			auto callee = chain_elements.at(this->index - 1).unlock(query_ctx);
-
-			const auto callees_q_result = getCallableCandidates(std::vector{ baked });
-			UNPACK_QRESULT_MOVE(const auto& callees =, callees_q_result);
-
-			auto res = processFunctionOrMethodNoSelfCall(query_ctx, callees, callee, round_call);
-			UNPACK_QRESULT_MOVE(base::Box<Expr> expr =, res);
-			this->current_state = ChainState::ofExpr(std::move(expr));
-			return {};
-		}
-
-		// =============================== MAIN PROCESSING LOOP ===============================
-
-		/**
-		 * Perform a processing step on the current element of the chain.
-		 * @warning It assumes that the current element exist.
-		 */
-		template<typename T>
-		base::Optional<query::Failed> step() {
-			auto current_element_value = currentElem().value().dynamicCast<T>().value();
-
-			auto res = [&]() -> query::QResult<ChainState> {
-				if (this->current_state.isExpr()) {
-					auto expr = this->current_state.getExpr();
-					return processPSTExpr(std::move(expr), current_element_value);
-				} else if (this->current_state.isNamespaceLike()) {
-					auto namespace_like_symbol = this->current_state.getNamespaceLikeSymbol();
-					return processPSTExpr(namespace_like_symbol, current_element_value);
-				} else if (this->current_state.isType()) {
-					return processPSTExpr(this->current_state.getType(), current_element_value);
-				}
-				CORE_PANIC("Chain state is empty, but step() was called. This should not happen.");
-			}();
-
-			UNPACK_QRESULT_MOVE(this->current_state =, std::move(res));
-			return {};
-		}
-
-		/**
-		 * Perform a processing step on current element of the chain and next one.
-		 * @warning It assumes that the current element and next one exist.
-		 */
-		template<typename T1, typename T2>
-		base::Optional<query::Failed> step() {
-			auto current_element_value = currentElem().value().dynamicCast<T1>().value();
-			auto next_element_value    = nextElem().value().dynamicCast<T2>().value();
-
-			auto res = [&]() -> query::QResult<ChainState> {
-				if (this->current_state.isExpr()) {
-					auto expr = this->current_state.getExpr();
-					return processPSTExpr(
-						std::move(expr), current_element_value, next_element_value
-					);
-				} else if (this->current_state.isNamespaceLike()) {
-					auto namespace_like_symbol = this->current_state.getNamespaceLikeSymbol();
-					return processPSTExpr(
-						namespace_like_symbol, current_element_value, next_element_value
-					);
-				} else if (this->current_state.isType()) {
-					return processPSTExpr(
-						this->current_state.getType(), current_element_value, next_element_value
-					);
-				}
-				CORE_PANIC("Chain state is empty, but step() was called. This should not happen.");
-			}();
-			UNPACK_QRESULT_MOVE(this->current_state =, std::move(res));
-			return {};
-		}
-
-		/**
-		 * Same as above, but it performs a step on the first element of the chain, where
-		 * chain state is empty.
-		 */
-		template<typename T>
-		base::Optional<query::Failed> firstStep() {
-			CORE_ASSERT(
-				this->current_state.isEmpty(), "Chain state should be empty when firstStep is called"
-			);
-			auto current_element_value = currentElem().value().dynamicCast<T>().value();
-
-			auto res = processPSTExpr(current_element_value);
-			UNPACK_QRESULT_MOVE(this->current_state =, std::move(res));
-			return {};
-		}
-
-		/**
-		 * Same as above, but it performs a step on the first element of the chain, where
-		 * chain state is empty.
-		 */
-		template<typename T1, typename T2>
-		base::Optional<query::Failed> firstStep() {
-			CORE_ASSERT(
-				this->current_state.isEmpty(), "Chain state should be empty when firstStep is called"
-			);
-			auto current_element_value = currentElem().value().dynamicCast<T1>().value();
-			auto next_element_value    = nextElem().value().dynamicCast<T2>().value();
-			auto res                   = processPSTExpr(current_element_value, next_element_value);
-			UNPACK_QRESULT_MOVE(this->current_state =, std::move(res));
-			return {};
-		}
-
-	public:
-		ChainExprConstruction(query::Context& ctx, pst::Access<pst::expr::ChainExpr> expr):
-			  query_ctx(ctx),
-			  whole_chain_pst(expr) {
-			this->chain_elements.emplace_back(expr->getAtom());
-			auto chain = expr->getChain();
-			std::ranges::copy(chain, std::back_inserter(this->chain_elements));
-		}
-
-		ChainExprConstruction(query::Context& ctx, pst::Access<pst::expr::IdentifierLiteral> expr):
-			  query_ctx(ctx),
-			  whole_chain_pst(expr) {
-			this->chain_elements.emplace_back(expr);
-		}
-
-		/**
-		 * Main function of the ChainExprConstruction with the loop.
-		 * Performs the construction of the chain expression from the chain elements.
-		 */
-		query::QResult<base::Box<Expr>> run() {
-			base::Optional<query::Failed> error{};
-
-			// A square call is never paired with the element before it: it may be a template bake
-			// (`List[i64]`), which needs the looked-up symbol first.
-			this->index = 0;
-			if (isCurrentElement<pst::expr::IdentifierLiteral>() && isNextRoundCall()) {
-				error = firstStep<pst::expr::IdentifierLiteral, pst::expr::Call>();
-				this->index += 2;
-			} else if (isCurrentElement<pst::expr::KeywordLiteral>()
-			           && isNextElement<pst::expr::Call>()) {
-				error = firstStep<pst::expr::KeywordLiteral, pst::expr::Call>();
-				this->index += 2;
-			} else if (isCurrentElement<pst::expr::IdentifierLiteral>()) {
-				error = firstStep<pst::expr::IdentifierLiteral>();
-				this->index++;
-			} else {
-				error = firstStep<pst::ExprElement>();
-				this->index++;
-			}
-
-			while (not error.has_value() && this->index < chain_elements.size()) {
-				if (isCurrentTemplateBake()) {
-					const bool with_call = isNextRoundCall();
-					error                = stepTemplateBake(with_call);
-					this->index += with_call ? 2 : 1;
-				} else if (auto op = currentUnsupportedAccessOp(); op.has_value()) {
-					query_ctx.log<dia::NotYetImplementedCodeError>(
-						base::strConcat(
-							"The `",
-							op.value().value.strView(),
-							"` access operator is not supported yet."
-						),
-						currentElem().value()->getStablePosition()
-					);
-					return query::Failed();
-				} else if (isCurrentElement<pst::expr::AccessExpr>() && isNextRoundCall()) {
-					error = step<pst::expr::AccessExpr, pst::expr::Call>();
-					this->index += 2;  // skip next element, because it is handled
-				} else if (isCurrentElement<pst::expr::AccessExpr>()) {
-					error = step<pst::expr::AccessExpr>();
-					this->index++;
-				}
-
-				else if (isCurrentElement<pst::expr::Call>()) {
-					error = step<pst::expr::Call>();
-					this->index++;
-				}
-
-				else {
-					query_ctx.log<dia::PlaceholderError>(
-						"Expected access or call expression in chain expression",
-						currentElem().value()->getStablePosition()
-					);
-					return query::Failed();
-				}
-			}
-			if (error.has_value()) return query::Failed();
-
-			if (this->current_state.isExpr())
-				result_sequence.push_back(this->current_state.getExpr());
-			// A type that ends the chain is used as a value, so it becomes a type literal.
-			if (this->current_state.isType()) {
-				auto type_in_chain = this->current_state.getType();
-				result_sequence.emplace_back(
-					makeBox<LiteralTypeExpr>(query_ctx, type_in_chain.origin, type_in_chain.type)
-				);
-			}
-			if (this->current_state.isNamespaceLike()) {
-				// A module has no type, so it cannot become an `IdentifierExpr` (asking for the
-				// type of its symbol panics), e.g. `let x = m;` or `m.%%(1)` (lexed `m .%% (1)`).
-				if (kind(this->current_state.getNamespaceLikeSymbol()) == SymbolKind::Module) {
-					query_ctx.log<dia::PlaceholderError>(
-						"A module cannot be used as a value.",
-						chain_elements.back().unlock(query_ctx)->getStablePosition()
-					);
-					return query::Failed();
-				}
-				auto namespace_expr = makeBox<IdentifierExpr>(
-					query_ctx,
-					this->current_state.getNamespaceLikePstOrigin(),
-					this->current_state.getNamespaceLikeSymbol()
-				);
-				result_sequence.emplace_back(std::move(namespace_expr));
-			}
-
-			if (result_sequence.empty()) {
-				query_ctx.log<dia::PlaceholderError>(
-					"Chain expression resulted in empty expression sequence.",
-					chain_elements[0].unlock(query_ctx)->getStablePosition()
-				);
-				return query::Failed();
-			}
-
-			if (result_sequence.size() == 1) return std::move(result_sequence[0]);
-
-			// If we have multiple expressions, we need to create a chain expression
-			auto chain_expr = makeBox<SequenceExpr>(
-				query_ctx, pstOrigin(whole_chain_pst), std::move(result_sequence)
-			);
-			return chain_expr;
-		}
-	};
+	}
 
 	ExprConstructionResult fromChainExpr(
 		query::Context& ctx, pst::Access<pst::expr::ChainExpr> expr
 	) {
-		ChainExprConstruction construction(ctx, expr);
-		return construction.run();
+		std::vector<pst::AccessLocked<pst::ExprElement>> elements;
+		elements.emplace_back(expr->getAtom());
+		std::ranges::copy(expr->getChain(), std::back_inserter(elements));
+		return constructChain(ctx, expr, elements);
 	}
 
 	query::QResult<Box<code::Expr>> fromIdentifierLiteral(
 		query::Context& ctx, pst::Access<pst::expr::IdentifierLiteral> expr
 	) {
-		ChainExprConstruction construction(ctx, expr);
-		return construction.run();
+		std::vector<pst::AccessLocked<pst::ExprElement>> elements;
+		elements.emplace_back(expr);
+		return constructChain(ctx, expr, elements);
 	}
 }

@@ -196,7 +196,7 @@ namespace vm::loader::compiler::safe {
 		linkLabelArguments(micro_bytecode, label_map);
 
 		return { .bytecode            = std::move(micro_bytecode),
-			     .instruction_mapping = std::move(instruction_mapping) };
+		         .instruction_mapping = std::move(instruction_mapping) };
 	}
 
 	void SafeCompiler::compileNewFunctions(
@@ -204,7 +204,7 @@ namespace vm::loader::compiler::safe {
 	) {
 		for (const auto& function: new_functions) {
 			vm::loader::compiler::detail::FunctionStackContext ctx
-				= calculateStackContext(function);
+			    = calculateStackContext(function);
 
 			auto [bytecode, instruction_mapping] = lowerInstructions(ctx);
 
@@ -216,7 +216,7 @@ namespace vm::loader::compiler::safe {
 
 			for (const auto& param: signature.parameters) {
 				CRef<code::valid_type::ValidType> type
-					= high_program.getTypeContext().getCurrentTypes().at(param.str);
+				    = high_program.getTypeContext().getCurrentTypes().at(param.str);
 				parameters.emplace_back(low_program.getTypes().at(type->getName()));
 				parameters_size += type->getSize();
 			}
@@ -237,20 +237,20 @@ namespace vm::loader::compiler::safe {
 #endif
 			usize new_func_id = low_program.functions.insert(
 				low::LowFuncData{ .name = function.name,
-			                      .id   = 0,  // placeholder, replaced immediately
+				                  .id   = 0,  // placeholder, replaced immediately
 #ifdef ENABLE_JIT
-			                      .jit_func_entrypoint_offset = function_jit_entrypoint,
+				                  .jit_func_entrypoint_offset = function_jit_entrypoint,
 #endif
-			                      // we need two copies of the bytecode
-			                      .bc                  = bytecode,
-			                      .orig_bc             = std::move(bytecode),
-			                      .local_stack_size    = getIntTypeSize(ctx.local_stack_size),
-			                      .local_slot_count    = ctx.local_slot_count,
-			                      .arg_size            = getIntTypeSize(parameters_size),
-			                      .ret_size            = getIntTypeSize(ret_type_sum),
-			                      .parameters          = std::move(parameters),
-			                      .result_types        = std::move(result_types),
-			                      .instruction_mapping = std::move(instruction_mapping) },
+				                  // we need two copies of the bytecode
+				                  .bc                  = bytecode,
+				                  .orig_bc             = std::move(bytecode),
+				                  .local_stack_size    = getIntTypeSize(ctx.local_stack_size),
+				                  .local_slot_count    = ctx.local_slot_count,
+				                  .arg_size            = getIntTypeSize(parameters_size),
+				                  .ret_size            = getIntTypeSize(ret_type_sum),
+				                  .parameters          = std::move(parameters),
+				                  .result_types        = std::move(result_types),
+				                  .instruction_mapping = std::move(instruction_mapping) },
 				function.name
 			);
 			// This may look awkward, but it allows `LowFuncData` to know its own stable ID in the
@@ -267,7 +267,7 @@ namespace vm::loader::compiler::safe {
 					auto maybe_old_opcode = func.replaceOpcode(
 						i,
 						i == func.jit_func_entrypoint_offset ? low::MicroOpcode::jitFuncEntrypoint
-															 : low::MicroOpcode::jitLoopEntrypoint
+						                                     : low::MicroOpcode::jitLoopEntrypoint
 					);
 					CORE_ASSERT(maybe_old_opcode.has_value(), "JIT entrypoint offset out of bounds");
 				}
@@ -311,10 +311,10 @@ namespace vm::loader::compiler::safe {
 
 	ProgramSize SafeCompiler::getCurrentProgramSize() const {
 		return { .function_count       = low_program.functions.size(),
-			     .global_count         = low_program.global_data.size(),
-			     .type_count           = low_program.types->size(),
-			     .ext_c_function_count = low_program.extern_c_functions.size(),
-			     .ffi_function_count   = low_program.ffi_functions.size() };
+		         .global_count         = low_program.global_data.size(),
+		         .type_count           = low_program.types->size(),
+		         .ext_c_function_count = low_program.extern_c_functions.size(),
+		         .ffi_function_count   = low_program.ffi_functions.size() };
 	}
 
 	void SafeCompiler::compileNewTypes(const std::vector<code::valid_type::ValidType>& new_types) {
@@ -343,32 +343,22 @@ namespace vm::loader::compiler::safe {
 		const std::vector<code::ExternalCFunction>& new_functions
 	) {
 		for (const auto& new_func: new_functions) {
-			std::vector<TypeCRef> params = new_func.signature.parameters
-			                             | std::views::transform([this](const auto& param_name) {
-											   return low_program.types->at(param_name);
-										   })
-			                             | std::ranges::to<std::vector<TypeCRef>>();
-			auto param_size_sum = std::ranges::fold_left(
-				params | std::views::transform([](const auto& param) {
-					return param->getSize().asInt();
-				}),
-				0,
-				std::plus()
-			);
-
-			std::vector<TypeCRef> rets = new_func.signature.result_types
-			                           | std::views::transform([this](const auto& param_name) {
-											 return low_program.types->at(param_name);
-										 })
-			                           | std::ranges::to<std::vector<TypeCRef>>();
+			const auto to_types = [this](const auto& type_names) {
+				return type_names | std::views::transform([this](const auto& name) {
+						   return low_program.types->at(name);
+					   })
+				     | std::ranges::to<std::vector<TypeCRef>>();
+			};
+			std::vector<TypeCRef> params = to_types(new_func.signature.parameters);
+			std::vector<TypeCRef> rets   = to_types(new_func.signature.result_types);
 
 			low_program.extern_c_functions.insert(
 				low::LowExternCFunction{
-					.name               = new_func.name,
-					.function_pointer   = new_func.function_pointer,
-					.parameter_size_sum = param_size_sum,
-					.parameters         = std::move(params),
-					.result_types       = std::move(rets),
+					.name         = new_func.name,
+					.function     = new_func.function,
+					.user_data    = new_func.user_data,
+					.parameters   = std::move(params),
+					.result_types = std::move(rets),
 				},
 				new_func.name
 			);

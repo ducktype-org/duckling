@@ -127,8 +127,9 @@ namespace duck_ls_test {
 
 		std::unordered_map<lsp::Uri, std::vector<lsp::Diagnostic>> pushed;
 
-		void pushDiagnostics(const lsp::Uri& uri, const std::vector<lsp::Diagnostic>& diagnostics)
-			override {
+		void pushDiagnostics(
+			const lsp::Uri& uri, const std::vector<lsp::Diagnostic>& diagnostics
+		) override {
 			pushed[uri] = diagnostics;
 		}
 
@@ -158,9 +159,12 @@ namespace duck_ls_test {
 	 * Everything is held together so that a test can name one object and get a working compiler.
 	 */
 	struct CompilerUnderTest final {
-		explicit CompilerUnderTest(base::Optional<base::Ref<fs::VFS>> source_vfs = {}):
+		explicit CompilerUnderTest(
+			base::Optional<base::Ref<fs::VFS>>                                      source_vfs = {},
+			compiler::driver::CompilerModeOfOperationAndOptions::LanguageServerMode options    = {}
+		):
 			  files(source_vfs),
-			  compiler{ &session, &files } {}
+			  compiler{ &session, &files, std::move(options) } {}
 
 		duck_ls_test::StringStream      stream{ "" };
 		lsp::ServerEndpoint             endpoint{ stream };

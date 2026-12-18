@@ -61,14 +61,14 @@ namespace compiler::helios {
 
 			if (auto variable = pst_declaration.dynamicCast<pst::Variable>())
 				return { .initial_value = variable.value()->getValue(),
-					     .name_position
+				         .name_position
 					     = variable.value()->getName().unlock(ctx)->getStablePosition(),
-					     .position = variable.value()->getStablePosition() };
+				         .position = variable.value()->getStablePosition() };
 
 			if (auto field = pst_declaration.dynamicCast<pst::Field>())
 				return { .initial_value = field.value()->getInit(),
-					     .name_position = field.value()->getName().unlock(ctx)->getStablePosition(),
-					     .position      = field.value()->getStablePosition() };
+				         .name_position = field.value()->getName().unlock(ctx)->getStablePosition(),
+				         .position      = field.value()->getStablePosition() };
 
 			CORE_PANIC("A global is declared either as a variable or as a static field.");
 		}
@@ -82,7 +82,7 @@ namespace compiler::helios {
 			if (auto empty_variable
 			    = getSymRef(symbol)->getGeneratedDataOpt<defgen::ReplEmptyVariable>()) {
 				const auto& original
-					= ctx.query<QueryHOUTGlobalData>(empty_variable.value()->original_variable)
+				    = ctx.query<QueryHOUTGlobalData>(empty_variable.value()->original_variable)
 				          ->valueOrThrow();
 				CORE_ASSERT(
 					original.data_type == HOUTGlobalDataType::Variable,
@@ -105,8 +105,8 @@ namespace compiler::helios {
 
 			CORE_ASSERT(
 				symbol_kind == SymbolKind::Const
-					|| (symbol_kind == SymbolKind::Variable && isGlobalVar(ctx, symbol))
-					|| (symbol_kind == SymbolKind::Field && isStaticField(ctx, symbol)),
+			        || (symbol_kind == SymbolKind::Variable && isGlobalVar(ctx, symbol))
+			        || (symbol_kind == SymbolKind::Field && isStaticField(ctx, symbol)),
 				"QueryHOUTGlobalData expects a global const, a global variable or a static field"
 			);
 
@@ -116,18 +116,18 @@ namespace compiler::helios {
 			                                                  : HOUTGlobalDataType::Variable;
 
 			const auto symbol_type
-				= ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow().getValueType();
+			    = ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow().getValueType();
 
 			auto maybe_pst_decl = maybeSymbolPst(symbol);
 			auto origin         = [&]() -> code::ElementOrigin {
-                if (maybe_pst_decl.has_value()) {
-                    auto pst_decl = maybe_pst_decl.value().unlock(ctx);
-                    return code::pstOrigin(pst_decl);
-                } else {
-                    // Note: we could generate better origin upon const creation and use it here,
-                    // if we ever needed to
-                    return code::generatedOrigin();
-                }
+				if (maybe_pst_decl.has_value()) {
+					auto pst_decl = maybe_pst_decl.value().unlock(ctx);
+					return code::pstOrigin(pst_decl);
+				} else {
+					// Note: we could generate better origin upon const creation and use it here,
+					// if we ever needed to
+					return code::generatedOrigin();
+				}
 			}();
 
 			auto value = [&]() -> std::variant<HOUTGlobalConst, HOUTGlobalVariable> {
@@ -191,7 +191,7 @@ namespace compiler::helios {
 		);
 
 		CRef<code::Expr> initial_value_expr
-			= v_get(global_data->value, HOUTGlobalVariable).initial_value.ref();
+		    = v_get(global_data->value, HOUTGlobalVariable).initial_value.ref();
 
 		// A global that carries no information has no storage, so it has no address to move the
 		// value into. Only the initial value is evaluated, for its side effects.

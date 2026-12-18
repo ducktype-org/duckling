@@ -57,8 +57,7 @@ namespace compiler::tsh {
 		 * @return The Kind of the type described by this object.
 		 */
 		[[nodiscard]]
-		virtual Kind getKind() const
-			= 0;
+		virtual Kind getKind() const = 0;
 
 		/**
 		 * Get the complete interface of the type (including default methods and user-defined ones).
@@ -89,8 +88,7 @@ namespace compiler::tsh {
 		 * @return true if the type has a trivial destructor, false otherwise.
 		 */
 		[[nodiscard]]
-		virtual bool isTriviallyDestructible(query::Context& ctx) const
-			= 0;
+		virtual bool isTriviallyDestructible(query::Context& ctx) const = 0;
 
 		/**
 		 * @brief Determines weather the type has a default constructor.
@@ -99,8 +97,7 @@ namespace compiler::tsh {
 		 * @return true if the type has a default constructor, false otherwise.
 		 */
 		[[nodiscard]]
-		virtual bool isDefaultConstructible(query::Context& ctx) const
-			= 0;
+		virtual bool isDefaultConstructible(query::Context& ctx) const = 0;
 
 		/**
 		 * @brief Determines weather the type has a trivial zero constructor.
@@ -109,8 +106,7 @@ namespace compiler::tsh {
 		 * @return true if the type can be default initialized by zeros, false otherwise
 		 */
 		[[nodiscard]]
-		virtual bool isTriviallyZeroInitializable(query::Context& ctx) const
-			= 0;
+		virtual bool isTriviallyZeroInitializable(query::Context& ctx) const = 0;
 
 		/**
 		 * @brief Checks if a value of this type can be copied.
@@ -119,8 +115,7 @@ namespace compiler::tsh {
 		 * @return True if the type is copyable, false otherwise.
 		 */
 		[[nodiscard]]
-		virtual bool isCopyable(query::Context& ctx) const
-			= 0;
+		virtual bool isCopyable(query::Context& ctx) const = 0;
 
 		/**
 		 * @brief Checks if a value of this type can be copied trivially by just copying the values
@@ -130,8 +125,7 @@ namespace compiler::tsh {
 		 * @return True if the symbol is trivially copyable, false otherwise.
 		 */
 		[[nodiscard]]
-		virtual bool isTriviallyCopyable(query::Context& ctx) const
-			= 0;
+		virtual bool isTriviallyCopyable(query::Context& ctx) const = 0;
 
 		/**
 		 * @brief Get the text representation of this type.
@@ -171,8 +165,7 @@ namespace compiler::tsh {
 		 * @return The TypeInterface of the type described by this class.
 		 */
 		[[nodiscard]]
-		virtual CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const
-			= 0;
+		virtual CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const = 0;
 
 		friend struct ImplementationOf_QueryTypeInterface;
 
@@ -195,7 +188,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Unit;
+		static constexpr Kind STATIC_KIND = UnitAbstractType::KIND;
 
 		UnitAbstractTypeImpl() { representation = "()"; }
 
@@ -227,7 +220,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Void;
+		static constexpr Kind STATIC_KIND = VoidAbstractType::KIND;
 
 		VoidAbstractTypeImpl() { representation = "void"; }
 
@@ -258,7 +251,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Byte;
+		static constexpr Kind STATIC_KIND = ByteAbstractType::KIND;
 
 		explicit ByteAbstractTypeImpl() { representation = "byte"; }
 
@@ -288,7 +281,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Bool;
+		static constexpr Kind STATIC_KIND = BoolAbstractType::KIND;
 
 		explicit BoolAbstractTypeImpl() { representation = "bool"; }
 
@@ -318,7 +311,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Char;
+		static constexpr Kind STATIC_KIND = CharAbstractType::KIND;
 
 		explicit CharAbstractTypeImpl() { representation = "char"; }
 
@@ -351,7 +344,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Integral;
+		static constexpr Kind STATIC_KIND = IntegralAbstractType::KIND;
 
 		[[nodiscard]]
 		Bits getSize() const {
@@ -402,7 +395,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Float;
+		static constexpr Kind STATIC_KIND = FloatAbstractType::KIND;
 
 		[[nodiscard]]
 		Bits getSize() const {
@@ -439,7 +432,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::RawPointer;
+		static constexpr Kind STATIC_KIND = RawPointerAbstractType::KIND;
 
 		explicit RawPointerAbstractTypeImpl(const ViewAccess access): access(access) {
 			representation = "raw_pointer";
@@ -482,7 +475,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Pointer;
+		static constexpr Kind STATIC_KIND = PointerAbstractType::KIND;
 
 		[[nodiscard]]
 		ValueType<> getPointee() const {
@@ -533,7 +526,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::ManyPointer;
+		static constexpr Kind STATIC_KIND = ManyPointerAbstractType::KIND;
 
 		explicit ManyPointerAbstractTypeImpl(const ValueType<> component, const ViewAccess access):
 			  PointerAbstractTypeImpl(component, access) {
@@ -556,7 +549,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::CPointer;
+		static constexpr Kind STATIC_KIND = CPointerAbstractType::KIND;
 
 		explicit CPointerAbstractTypeImpl(const ValueType<> component, const ViewAccess access):
 			  PointerAbstractTypeImpl(component, access) {
@@ -595,7 +588,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Slice;
+		static constexpr Kind STATIC_KIND = SliceAbstractType::KIND;
 
 		explicit SliceAbstractTypeImpl(const ValueType<> element, const ViewAccess access):
 			  element(element),
@@ -634,7 +627,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::StaticArray;
+		static constexpr Kind STATIC_KIND = StaticArrayAbstractType::KIND;
 
 		StaticArrayAbstractTypeImpl(const ValueType<> element, const usize size):
 			  element_type(element),
@@ -679,7 +672,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Tuple;
+		static constexpr Kind STATIC_KIND = TupleAbstractType::KIND;
 
 		[[nodiscard]]
 		const std::vector<ValueType<>>& getComponents() const {
@@ -720,7 +713,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Function;
+		static constexpr Kind STATIC_KIND = FunctionAbstractType::KIND;
 
 		[[nodiscard]]
 		const std::vector<ValueType<>>& getParameterTypes() const {
@@ -801,7 +794,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Variant;
+		static constexpr Kind STATIC_KIND = VariantAbstractType::KIND;
 
 		/**
 		 * @brief Creates a variant of the given alternatives.
@@ -862,7 +855,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Class;
+		static constexpr Kind STATIC_KIND = ClassAbstractType::KIND;
 
 		[[nodiscard]]
 		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
@@ -892,7 +885,8 @@ namespace compiler::tsh {
 		std::vector<ClassAbstractType> getImplementedInterfaceTypes(query::Context& ctx) const;
 
 		[[nodiscard]]
-		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(query::Context& ctx
+		std::vector<compiler::helios::SymID> getImplementedInterfaceSymbols(
+			query::Context& ctx
 		) const;
 
 		[[nodiscard]] bool isTriviallyDestructible(query::Context& ctx) const override;
@@ -921,7 +915,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Namespace;
+		static constexpr Kind STATIC_KIND = NamespaceAbstractType::KIND;
 
 		NamespaceAbstractTypeImpl() = default;
 
@@ -951,7 +945,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Module;
+		static constexpr Kind STATIC_KIND = ModuleAbstractType::KIND;
 
 		ModuleAbstractTypeImpl() = default;
 
@@ -984,7 +978,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Meta;
+		static constexpr Kind STATIC_KIND = MetaAbstractType::KIND;
 
 		explicit MetaAbstractTypeImpl() { representation = "type"; }
 
@@ -1017,7 +1011,7 @@ namespace compiler::tsh {
 		/**
 		 * @brief The Kind of types described by objects of this class.
 		 */
-		static constexpr Kind STATIC_KIND = Kind::Import;
+		static constexpr Kind STATIC_KIND = ImportAbstractType::KIND;
 
 		explicit ImportAbstractTypeImpl() = default;
 
@@ -1043,7 +1037,7 @@ namespace compiler::tsh {
 		Source source;
 
 	public:
-		static constexpr Kind STATIC_KIND = Kind::TypeTemplate;
+		static constexpr Kind STATIC_KIND = TypeTemplateAbstractType::KIND;
 
 		[[nodiscard]] Kind getKind() const override { return STATIC_KIND; }
 
@@ -1068,5 +1062,60 @@ namespace compiler::tsh {
 		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return false; }
 
 		CRef<TypeInterface> getDeclaredInterface(query::Context&) const override;
+	};
+
+	class TemplateDeductionPlaceholderAbstractTypeImpl final: public AbstractTypeImpl {
+		using PlaceholderKind = TemplateDeductionPlaceholderAbstractType::PlaceholderKind;
+
+		compiler::helios::SymID template_symbol;
+		usize                   parameter_index;
+		PlaceholderKind         placeholder_kind;
+
+	public:
+		static constexpr Kind STATIC_KIND = TemplateDeductionPlaceholderAbstractType::KIND;
+
+		[[nodiscard]] Kind getKind() const override { return STATIC_KIND; }
+
+		TemplateDeductionPlaceholderAbstractTypeImpl(
+			compiler::helios::SymID template_symbol,
+			usize                   parameter_index,
+			PlaceholderKind         placeholder_kind
+		):
+			  template_symbol(template_symbol),
+			  parameter_index(parameter_index),
+			  placeholder_kind(placeholder_kind) {
+			const auto* ref_kind = std::get_if<TemplateDeductionPlaceholderAbstractType::RefKind>(
+				&this->placeholder_kind
+			);
+			representation = base::strConcat(
+				"<template_deduction_placeholder ",
+				name(template_symbol).str(),
+				"#",
+				std::to_string(parameter_index),
+				ref_kind != nullptr ? " " + ref_kind->operand.toString() : "",
+				">"
+			);
+		}
+
+		[[nodiscard]] compiler::helios::SymID getTemplate() const { return template_symbol; }
+
+		[[nodiscard]] usize getParameterIndex() const { return parameter_index; }
+
+		[[nodiscard]] const PlaceholderKind& getPlaceholderKind() const { return placeholder_kind; }
+
+		[[nodiscard]] bool isTriviallyDestructible(query::Context&) const override { return true; }
+
+		[[nodiscard]] bool isDefaultConstructible(query::Context&) const override { return false; }
+
+		[[nodiscard]] bool isTriviallyZeroInitializable(query::Context&) const override {
+			return false;
+		}
+
+		[[nodiscard]] bool isCopyable(query::Context&) const override { return false; }
+
+		[[nodiscard]] bool isTriviallyCopyable(query::Context&) const override { return false; }
+
+		[[nodiscard]]
+		CRef<TypeInterface> getDeclaredInterface(query::Context& ctx) const override;
 	};
 }
