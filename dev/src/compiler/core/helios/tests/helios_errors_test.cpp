@@ -202,8 +202,7 @@ private:
 	}
 
 	/**
-	 * @brief A module used as a value or as a type is reported with an error, it does not panic
-	 * (#4103).
+	 * @brief A module used as a value or as a type is reported with an error, it does not panic.
 	 */
 	void testModuleAsValueOrType() {
 		const auto check = [&](std::string_view source, std::string_view message) {
