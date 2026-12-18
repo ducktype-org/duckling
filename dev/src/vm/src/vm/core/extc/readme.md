@@ -47,6 +47,7 @@ The VM type of each parameter and result comes from its C++ type through `vm::ex
 | `f64`, `double` | `f64` |
 | `T*` | `opaque_ptr` |
 | `vm::extc::Value<"T">` | `T`, passed as a VMValue |
+| `vm::extc::Owned<"T">` | `T`, a VMValue the function owns (results only) |
 
 Other trivially copyable C++ types can be mapped by specialising `VmType`:
 
@@ -73,8 +74,8 @@ Each function uses one of two conventions. For a typed function it is picked fro
 - **Value**: arguments and results are VMValues, so any VM type works, but each call creates and
   frees one VMValue per argument and result.
 
-A typed function uses the value convention when a parameter is a `vm::extc::Value<"T">`,
-otherwise the raw one. Parameters and results of C++ types are copied as bytes in both
+A typed function uses the value convention when a parameter is a `vm::extc::Value<"T">` or a
+result is a `vm::extc::Owned<"T">`, otherwise the raw one. Parameters and results of C++ types are copied as bytes in both
 conventions, so their VM types must be allowed in the raw convention; the loader rejects the
 function otherwise. A VM pointer or variant is therefore taken as a `Value`.
 
@@ -103,10 +104,55 @@ std::expected<i64, vm::ExtCError> parse(Text* text) {
 
 - A function runs on the VM thread that called it, while that thread holds its process's GIL. In
   one process, external C functions never run at the same time, and no other VM thread of the
-  process runs until the function returns.
+  process runs until the function returns or calls a VM function. VM code it calls can let other
+  threads run, and their external C functions with them.
 - The `ExtCContext` and the values a function gets are valid only during its call, on that thread.
 - The user data is shared by every call of the function. If the same object is registered in
   several processes, those calls can run at the same time.
+
+## Calling VM functions
+
+A function can call VM functions of its process, in either convention:
+
+```cpp
+std::expected<i64, vm::ExtCError> quadruple(vm::ExtCContext& ctx, i64 x) {
+    EXTC_TRY(twice, vm::extc::call<i64>(ctx, "double", x));
+    return twice * 2;
+}
+```
+
+- `vm::extc::call<RS...>(ctx, name, args...)` takes the C++ types of the results as `RS` and
+  returns `void`, the result, or a `std::tuple` of them. The arguments must have exactly the
+  parameter types and the results the types in `RS`, otherwise the call returns an error.
+- Looking a function up by name happens on every call. For repeated calls, keep the handle from
+  `ctx.findFunction(name)` and pass it instead of the name. A handle only works in the process it
+  came from.
+- A function value is turned into a handle with `ctx.functionFromValue(value)`, or
+  `ctx.functionFromBytes(call.args[i])` in the raw convention.
+- `EXTC_TRY(var, expr)` declares `var` as the value of `expr`, or returns its error from the
+  function. `EXTC_TRY_VOID(expr)` does the same for a call without results.
+
+A panic in the called code comes back as an `ExtCError` with the VM stack trace. Returning it
+makes the caller panic with that error and trace, which shows the function as a
+`[native] <name>` frame. The function can also handle it and go on, but the VM state the failed
+code left is not rolled back: a mutex it locked stays locked, a global it was changing stays half
+changed. Handle a panic only when the called code cannot leave such state behind; otherwise return
+it.
+
+A `vm::extc::Value` argument can be passed on to a VM function. A result of any VM type is kept as
+a `vm::extc::Owned<"T">`:
+
+```cpp
+std::expected<vm::extc::Owned<"shape">, vm::ExtCError> grow(
+    vm::ExtCContext& ctx, vm::extc::Value<"shape"> shape
+) {
+    EXTC_TRY(bigger, vm::extc::call<vm::extc::Owned<"shape">>(ctx, "scale", shape, f64{ 2.0 }));
+    return bigger;
+}
+```
+
+An `Owned` frees its value when destroyed, unless the function returns it, which hands it to the
+VM. It must not outlive the call of the function.
 
 ## Hand-written functions
 
@@ -140,3 +186,7 @@ vm::ExtCValueReturn copy(vm::ExtCContext& ctx, vm::ExtCValueArgs args) {
 
 - Programs compiled by `duckc` call external C functions with at most one result. Several
   results work from hand-written bytecode.
+- At most 64 calls from external C functions can be nested on one thread; a deeper call returns
+  an error. Each level also uses the thread's C++ stack.
+- A debugger does not stop in VM code called by an external C function: a pause waits until the
+  function returns, and breakpoints in that code are ignored. Stopping the process still works.
