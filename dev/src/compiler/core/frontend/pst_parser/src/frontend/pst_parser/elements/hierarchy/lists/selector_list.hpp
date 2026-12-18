@@ -46,7 +46,8 @@ namespace pst {
 		[[nodiscard]]
 		base::Optional<AccessLocked<IdentifierWrapper>> getSingleDeclaredName() const {
 			if (!bindsSingleName()) return {};
-			return elements.front().internal()->getDeclaredName();
+			// The selector is reached without unlocking it, so its name is given locked.
+			return asLocked(elements.front().internal()->getDeclaredName());
 		}
 
 		~SelectorList() final = default;

@@ -28,8 +28,8 @@ namespace pst {
 		 * @brief The selectors after the `using` keyword.
 		 */
 		[[nodiscard]]
-		AccessLocked<SelectorList> getSelectors() const {
-			return selectors.give();
+		AccessMaybeLocked<SelectorList> getSelectors() const {
+			return selectors.giveMaybeLocked();
 		}
 
 		~Using() final = default;

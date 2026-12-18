@@ -67,8 +67,8 @@ namespace pst {
 		 * @brief Identifier of the dotted prefix at @p index.
 		 */
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getNameByIndex(usize index) const {
-			return names[index].give();
+		AccessMaybeLocked<IdentifierWrapper> getNameByIndex(usize index) const {
+			return names[index].giveMaybeLocked();
 		}
 
 		/**
@@ -101,14 +101,14 @@ namespace pst {
 		 * Empty unless `declaresSingleName()`.
 		 */
 		[[nodiscard]]
-		base::Optional<AccessLocked<IdentifierWrapper>> getDeclaredName() const;
+		base::Optional<AccessMaybeLocked<IdentifierWrapper>> getDeclaredName() const;
 
 		/**
 		 * @brief The identifier after `as`, set only for `SelectorTail::As`.
 		 */
 		[[nodiscard]]
-		base::Optional<AccessLocked<IdentifierWrapper>> getAsName() const {
-			return as_name.map([](const auto& acc) { return acc.give(); });
+		base::Optional<AccessMaybeLocked<IdentifierWrapper>> getAsName() const {
+			return as_name.map([](const auto& acc) { return acc.giveMaybeLocked(); });
 		}
 
 		/**
@@ -131,8 +131,8 @@ namespace pst {
 		 * @brief Name after `hides` at @p index.
 		 */
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getHideByIndex(usize index) const {
-			return hides[index].give();
+		AccessMaybeLocked<IdentifierWrapper> getHideByIndex(usize index) const {
+			return hides[index].giveMaybeLocked();
 		}
 
 		[[nodiscard]]

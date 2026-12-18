@@ -33,8 +33,8 @@ namespace pst {
 		static MBox<TuplePattern> parse(LangParserState& state);
 		void                      dprint(std::ostream& out) const final;
 
-		[[nodiscard]] const AccessLocked<FlowPatternList> getElements() const {
-			return elements.give();
+		[[nodiscard]] const AccessMaybeLocked<FlowPatternList> getElements() const {
+			return elements.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

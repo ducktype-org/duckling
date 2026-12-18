@@ -21,4 +21,11 @@ namespace compiler::helios {
 		if (unlocked.empty()) query::throwFailed();
 		return unlocked.value();
 	}
+
+	template<class Element>
+	pst::Access<Element> unlockOrFail(query::Context& ctx, pst::AccessMaybeLocked<Element> element) {
+		auto unlocked = element.unlockOpt(ctx);
+		if (unlocked.empty()) query::throwFailed();
+		return unlocked.value();
+	}
 }

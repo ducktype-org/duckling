@@ -32,6 +32,8 @@ namespace pst {
 		PST_NEW_CONTEXT({
 			state.setContextBlockOrdering(BlockOrderType::Ordered);
 			state.setContextStmt(StmtContext::Normal);
+			// The whole body is one unlock group, a single query input.
+			state.setContextUnlockGrouping(UnlockGrouping::SingleGroup);
 			PARSE().all(NamedOperator::Assign, &out->body);
 		})
 

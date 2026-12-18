@@ -33,14 +33,16 @@ namespace pst {
 
 		PST_NEW_CONTEXT({
 			state.setContextBlockOrdering(BlockOrderType::Ordered);
+			// The whole body is one unlock group, a single query input.
+			state.setContextUnlockGrouping(UnlockGrouping::SingleGroup);
 			PARSE().all(NamedOperator::Assign, &out->body);
 		})
 
 		PST_RETURN out;
 	}
 
-	base::Optional<AccessLocked<ExprHolder>> Fun::getRet() const {
-		return ret.map([](const auto& v) -> AccessLocked<ExprHolder> { return v.give(); });
+	base::Optional<AccessMaybeLocked<ExprHolder>> Fun::getRet() const {
+		return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> { return v.giveMaybeLocked(); });
 	}
 
 	void Fun::dprint(std::ostream& out) const {

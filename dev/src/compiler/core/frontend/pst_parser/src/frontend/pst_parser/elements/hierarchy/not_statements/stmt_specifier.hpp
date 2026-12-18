@@ -50,14 +50,14 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		AccessLocked<KeywordWrapper> getSpecifier() const {
-			return specifier.give();
+		AccessMaybeLocked<KeywordWrapper> getSpecifier() const {
+			return specifier.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		base::Optional<AccessLocked<CallList>> getArgs() const {
+		base::Optional<AccessMaybeLocked<CallList>> getArgs() const {
 			if (call_list.has_value())
-				return call_list->give();
+				return call_list->giveMaybeLocked();
 			else
 				return {};
 		}

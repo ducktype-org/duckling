@@ -84,13 +84,13 @@ namespace pst {
 		PST_RETURN out;
 	}
 
-	base::Optional<AccessLocked<IdentifierWrapper>> Selector::getDeclaredName() const {
+	base::Optional<AccessMaybeLocked<IdentifierWrapper>> Selector::getDeclaredName() const {
 		switch (tail_kind) {
 		case SelectorTail::As:
 			return getAsName();
 		case SelectorTail::None:
 			if (names.empty()) return {};
-			return names.back().give();
+			return names.back().giveMaybeLocked();
 		case SelectorTail::Star:
 		case SelectorTail::Nested:
 			return {};

@@ -32,21 +32,21 @@ namespace pst {
 		static MBox<Const> parse(LangParserState& state);
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getName() const {
-			return name.give();
+		AccessMaybeLocked<IdentifierWrapper> getName() const {
+			return name.giveMaybeLocked();
 		}
 
 		bool trailingSemicolon() override;
 
 		[[nodiscard]]
-		base::Optional<AccessLocked<ExprHolder>> getType() const {
-			if (type.has_value()) return { type.value().give() };
+		base::Optional<AccessMaybeLocked<ExprHolder>> getType() const {
+			if (type.has_value()) return { type.value().giveMaybeLocked() };
 			return {};
 		}
 
 		[[nodiscard]]
-		base::Optional<AccessLocked<ExprHolder>> getValue() const {
-			if (value.has_value()) return { value.value().give() };
+		base::Optional<AccessMaybeLocked<ExprHolder>> getValue() const {
+			if (value.has_value()) return { value.value().giveMaybeLocked() };
 			return {};
 		}
 

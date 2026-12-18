@@ -950,13 +950,8 @@ namespace compiler::helios {
 			// Might be deprecated by merging the two cases (?) #2961
 			while (true) {
 				if (auto as_stmt = pst_element.dynamicCast<pst::Stmt>()) {
-					// Can swap to append range when g++ 15 is more commonly available
-					auto to_add = as_stmt.value()->getSpecifiers();
-					specifiers.insert(
-						specifiers.end(),
-						std::make_move_iterator(to_add.begin()),
-						std::make_move_iterator(to_add.end())
-					);
+					for (const auto& specifier: as_stmt.value()->getSpecifiers())
+						specifiers.push_back(specifier);
 				}
 				// We go up through: CodeBlock -> SpecifierBlock or CodeBlock -> Namespace.
 				// (unlocking each of the ancestors only once)

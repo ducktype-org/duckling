@@ -38,13 +38,13 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		AccessLocked<TemplateExpansionAssignment> getAssignmentByIndex(usize index) const {
-			return assignments[index].give();
+		AccessMaybeLocked<TemplateExpansionAssignment> getAssignmentByIndex(usize index) const {
+			return assignments[index].giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<Stmt> getStmt() const {
-			return stmt.give();
+		AccessMaybeLocked<Stmt> getStmt() const {
+			return stmt.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

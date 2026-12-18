@@ -35,8 +35,8 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		AccessLocked<ExprHolder> getExpr() const {
-			return expr.give();
+		AccessMaybeLocked<ExprHolder> getExpr() const {
+			return expr.giveMaybeLocked();
 		}
 	};
 }

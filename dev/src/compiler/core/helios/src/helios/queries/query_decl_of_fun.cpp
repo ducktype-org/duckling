@@ -559,7 +559,7 @@ namespace compiler::helios {
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
-				emplaceDeclaration(params, stmt->getRet(), operatoriness);
+				emplaceDeclaration(params, pst::asLocked(stmt->getRet()), operatoriness);
 			}
 
 			void visitFunDecl(pst::Access<pst::FunDecl> stmt) final {
@@ -573,7 +573,7 @@ namespace compiler::helios {
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
-				emplaceDeclaration(params, stmt->getRet(), operatoriness);
+				emplaceDeclaration(params, pst::asLocked(stmt->getRet()), operatoriness);
 			}
 
 			void visitMethod(pst::Access<pst::Method> stmt) final {
@@ -596,7 +596,7 @@ namespace compiler::helios {
 					ctx.fail<StaticBracketOperatorError>(
 						stmt->getStablePosition(), name(original_symbol).str()
 					);
-				emplaceDeclaration(params, stmt->getRet(), operatoriness, self);
+				emplaceDeclaration(params, pst::asLocked(stmt->getRet()), operatoriness, self);
 			}
 
 			void visitCopyConstructor(pst::Access<pst::CopyConstructor> stmt) final {

@@ -66,6 +66,16 @@ namespace pst {
 			if (auto ref = element.internalMut()) ref->calcHashRecursive();
 		}
 
+		/**
+		 * @brief Calculates unlock groups of the tree (see UnlockMode). The root is always Full.
+		 */
+		void calcUnlockGroups() {
+			if (auto ref = element.internalMut()) {
+				ref->setUnlockFull();
+				ref->calcUnlockGroups();
+			}
+		}
+
 		void putInPSTHashHashMap() {
 			if (auto ref = element.internalMut()) ref->putInPSTHashHashMapRecursive();
 		}
@@ -92,6 +102,9 @@ namespace pst {
 
 			signGenerated();
 
+			// Generated PST elements are not inputs, unlocking them is a no-op.
+			if (auto ref = element.internalMut()) ref->markGeneratedRecursive();
+
 			// we call it after signing, because signing changes the hash:
 			putInPSTHashHashMap();
 		}
@@ -104,6 +117,7 @@ namespace pst {
 			// we might need to add an if for hasErrors.
 			calcElementPathHash();
 			calcHashes();
+			calcUnlockGroups();
 
 			putInPSTHashHashMap();
 		}

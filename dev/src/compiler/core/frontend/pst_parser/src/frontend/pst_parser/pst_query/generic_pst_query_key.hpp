@@ -25,6 +25,11 @@ namespace pst {
 		template<typename E>
 		GenericPSTQueryKey(const Access<E>& element) noexcept: element(element) {}
 
+		// Keys are passed to other queries, so the element is always stored locked.
+		template<typename E>
+		GenericPSTQueryKey(const AccessMaybeLocked<E>& element) noexcept:
+			  element(element.asLocked()) {}
+
 		template<typename E>
 		GenericPSTQueryKey(const MCRef<E>& ref) noexcept: element(ref) {}
 

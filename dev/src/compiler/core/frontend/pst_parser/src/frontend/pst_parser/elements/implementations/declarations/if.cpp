@@ -66,9 +66,9 @@ namespace pst {
 		return condition_group.value()->getExpr();
 	}
 
-	base::Optional<AccessLocked<CodeBlockOrStmt>> If::getElseBody() const {
-		return else_body.map([](const auto& access) -> AccessLocked<CodeBlockOrStmt> {
-			return access.give();
+	base::Optional<AccessMaybeLocked<CodeBlockOrStmt>> If::getElseBody() const {
+		return else_body.map([](const auto& access) -> AccessMaybeLocked<CodeBlockOrStmt> {
+			return access.giveMaybeLocked();
 		});
 	}
 

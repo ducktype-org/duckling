@@ -27,6 +27,8 @@ namespace pst {
 		PST_NEW_CONTEXT({
 			state.setContextBlockOrdering(BlockOrderType::Ordered);
 			state.setContextStmt(StmtContext::Normal);
+			// The whole body is one unlock group, a single query input.
+			state.setContextUnlockGrouping(UnlockGrouping::SingleGroup);
 			PARSE().all(NamedOperator::Assign, &out->body);
 		})
 
@@ -52,8 +54,8 @@ namespace pst {
 		out << "}";
 	}
 
-	base::Optional<AccessLocked<ExprHolder>> Method::getRet() const {
-		return ret.map([](const auto& v) -> AccessLocked<ExprHolder> { return v.give(); });
+	base::Optional<AccessMaybeLocked<ExprHolder>> Method::getRet() const {
+		return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> { return v.giveMaybeLocked(); });
 	}
 
 	HashAlg& Method::addElementDataToStableHash(HashAlg& partial_hash) const {

@@ -109,6 +109,7 @@ namespace pst {
 		void setContextClassName(base::StrID);
 		void setContextBlockOrdering(BlockOrderType);
 		void setContextStmt(StmtContext);
+		void setContextUnlockGrouping(UnlockGrouping);
 
 		/**
 		 * @brief Saves the current context so it can be brought back with restoreContext.

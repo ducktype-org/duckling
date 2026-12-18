@@ -38,14 +38,15 @@ namespace pst {
 
 		explicit ExprHolder(LangElementConstructionData state): NotStmt(state) {
 			this->element_kind = ElementKind::ExprHolder;
+			this->unlock_mode  = UnlockMode::Full;
 		}
 
 		void     dprint(std::ostream& out) const final;
 		HashAlg& addElementDataToStableHash(HashAlg&) const override;
 
 		[[nodiscard]]
-		AccessLocked<ExprElement> getExpr() const {
-			return expr.give();
+		AccessMaybeLocked<ExprElement> getExpr() const {
+			return expr.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

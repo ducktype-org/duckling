@@ -32,13 +32,13 @@ namespace pst {
 		CORE_UNREACHABLE();
 	}
 
-	AccessLocked<Stmt> CodeBlockOrStmt::getStmt() const {
+	AccessMaybeLocked<Stmt> CodeBlockOrStmt::getStmt() const {
 		CORE_ASSERT(stmt.has_value(), "No stmt present when getting single statement");
-		return stmt.value().give();
+		return stmt.value().giveMaybeLocked();
 	}
 
-	AccessLocked<CodeBlock> CodeBlockOrStmt::getCodeBlock() const {
+	AccessMaybeLocked<CodeBlock> CodeBlockOrStmt::getCodeBlock() const {
 		CORE_ASSERT(code_block.has_value(), "No code block present when getting code block");
-		return code_block.value().give();
+		return code_block.value().giveMaybeLocked();
 	}
 }

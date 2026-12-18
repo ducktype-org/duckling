@@ -16,6 +16,7 @@
 #include "../state/lang_state_unmethods.hpp"
 #include "additional_root_data.hpp"
 #include "lang_element_construction_data.hpp"
+#include "unlock_mode.hpp"
 
 #include <concurrent/base/collections/hash_map.hpp>
 
@@ -140,6 +141,34 @@ namespace pst {
 		 */
 		ElementKind element_kind = ElementKind::KindNotSet;
 
+		/**
+		 * @brief What unlocking this element reports to the query framework.
+		 * Element types that are roots of unlock groups set it to Full in their constructors.
+		 */
+		UnlockMode unlock_mode = UnlockMode::Transparent;
+
+		/**
+		 * @brief How the parser context grouped this element (see UnlockGrouping). In a SingleGroup
+		 * context it overrides unlock_mode when the unlock groups are calculated.
+		 */
+		UnlockGrouping unlock_grouping = UnlockGrouping::ByElementType;
+
+		/**
+		 * @brief Root (Full element) of the unlock group of this element. Set for input PSTs.
+		 */
+		MCRef<LangElement> unlock_group_root = nullptr;
+
+		/**
+		 * @brief Hash of the unlock group, only for Full elements of input PSTs.
+		 */
+		base::Optional<HashType> unlock_group_hash;
+
+		/**
+		 * @brief For cloned elements: the element this one was cloned from.
+		 * @note Used to find the input (source file) element a generated element originates from.
+		 */
+		MCRef<LangElement> clone_origin = nullptr;
+
 		/****************************************
 		 * Normal Constructors
 		 ****************************************/
@@ -148,6 +177,7 @@ namespace pst {
 		explicit LangElement(LangElementConstructionData state):
 			  source_position(internal::getPosition(state)),
 			  context_hash(internal::getContextHash(state)),
+			  unlock_grouping(state.unlock_grouping),
 			  id(PstID::next()) {}
 
 		LangElement(const LangElement&) = delete;
@@ -200,6 +230,9 @@ namespace pst {
 			  source_position(other.source_position),
 			  context_hash(),
 			  element_kind(other.element_kind),
+			  unlock_mode(other.unlock_mode),
+			  unlock_grouping(other.unlock_grouping),
+			  clone_origin(&other),
 			  id(PstID::next()) {}
 
 		/**
@@ -268,6 +301,16 @@ namespace pst {
 
 			return viewSubElements() | filter(IS_CHILD) | transform(STRIP_NAME);
 		}
+
+		/**
+		 * @brief Unlocks all the descendants of this element, i.e. makes the calling query depend
+		 * on the content of the whole PST sub-tree (this element itself is already unlocked, since
+		 * the method is called through an Access).
+		 *
+		 * Use it in queries that read the whole sub-tree without unlocking its elements, for
+		 * example by cloning it.
+		 */
+		void unlockWholeSubTree(query::Context& ctx) const;
 
 		/**
 		 * @brief View all child tokens.
@@ -420,6 +463,30 @@ namespace pst {
 		void signGenerated(const HashType& signature);
 
 		/**
+		 * @brief Marks the whole PST sub-tree as generated (see UnlockMode::Generated).
+		 */
+		void markGeneratedRecursive();
+
+		/**
+		 * @brief Makes this element the root of an unlock group. Used for PST roots.
+		 */
+		void setUnlockFull() { unlock_mode = UnlockMode::Full; }
+
+		/**
+		 * @brief Calculates unlock groups (roots and group hashes) of this sub-tree. Assumes the
+		 * hashes are already calculated and this element is Full.
+		 */
+		void calcUnlockGroups();
+
+		/**
+		 * @brief Adds the data of this element and its sub-tree to the unlock group with the given
+		 * root, recursively starting new groups at Full elements.
+		 */
+		void calcUnlockGroupsRecursive(
+			CRef<LangElement> group_root, HashAlg& group_hash, UnlockGrouping parent_grouping
+		);
+
+		/**
 		 * @brief Used to add additional data that is generic to multiple elements for example in
 		 * Stmt.
 		 */
@@ -494,6 +561,56 @@ namespace pst {
 		[[nodiscard]]
 		PstID getID() const {
 			return id;
+		}
+
+		/**
+		 * @brief Returns the element of an input (source file) PST that this element originates
+		 * from: the element itself for input elements, the clone source for baked templates, the
+		 * `expand` statement for macro expansions (recursively). Empty if it can't be determined.
+		 *
+		 * @note Not tracked by the query framework (like illegalAccess). Results that are cached on
+		 * disk should refer to input elements only, since generated PSTs are not recreated when
+		 * the result is loaded from disk.
+		 */
+		[[nodiscard]]
+		MCRef<LangElement> getInputOrigin() const;
+
+		/**
+		 * @brief getInputOrigin for an element given by its stable hash. Returns the hash itself if
+		 * the element is unknown or has no input origin.
+		 */
+		[[nodiscard]]
+		static query::QueryStableHash getInputOriginHash(query::QueryStableHash stable_hash);
+
+		/**
+		 * @brief What unlocking this element reports to the query framework.
+		 */
+		[[nodiscard]]
+		UnlockMode getUnlockMode() const {
+			return unlock_mode;
+		}
+
+		/**
+		 * @brief Hash of the unlock group this element belongs to, i.e. the PST access side input
+		 * key registered when the element is unlocked. Only for elements of input PSTs.
+		 */
+		[[nodiscard]]
+		HashType getUnlockGroupHash() const;
+
+		/**
+		 * @brief All elements of the unlock group rooted at this (Full) element: this element and
+		 * all its Transparent descendants, not crossing other Full elements.
+		 * @note Not tracked by the query framework, used for insight (code dependencies).
+		 */
+		[[nodiscard]]
+		std::vector<CRef<LangElement>> getUnlockGroupElements() const;
+
+		/**
+		 * @brief Whether the given stable hash is the unlock group hash of this element.
+		 */
+		[[nodiscard]]
+		bool isUnlockGroupHash(query::QueryStableHash stable_hash) const {
+			return unlock_group_hash.has_value() && unlock_group_hash.value() == stable_hash;
 		}
 
 		/**

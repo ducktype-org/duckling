@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "../context/context_options.hpp"
 #include "../pst_config.hpp"
 
 #include <diagnostic/source_position.hpp>
@@ -20,6 +21,7 @@ namespace pst {
 	public:
 		HashType            context_hash;
 		dia::SourcePosition source_position;
+		UnlockGrouping      unlock_grouping = UnlockGrouping::ByElementType;
 
 		LangElementConstructionData(const LangParserState& state);
 

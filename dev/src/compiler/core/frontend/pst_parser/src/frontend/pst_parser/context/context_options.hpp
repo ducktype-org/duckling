@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace pst {
 	/**
 	 * @brief Type of ordering in a code block and top level
@@ -35,5 +37,19 @@ namespace pst {
 		Normal,
 		Class,
 		Undefined,
+	};
+
+	/**
+	 * @brief How elements parsed in a context are split into unlock groups (see UnlockMode).
+	 *
+	 * ByElementType - The element type decides: statements, code blocks and expression holders
+	 * start new groups, other elements join the group of their parent.
+	 * SingleGroup - All elements form one group, whatever their types. The outermost element
+	 * parsed in this context is the group root. Used for function bodies, so a whole body is one
+	 * query input.
+	 */
+	enum class UnlockGrouping : uint8_t {
+		ByElementType,
+		SingleGroup,
 	};
 }

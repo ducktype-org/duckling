@@ -38,13 +38,13 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getName() const {
-			return name.give();
+		AccessMaybeLocked<IdentifierWrapper> getName() const {
+			return name.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<ExprHolder> getType() const {
-			return type.give();
+		AccessMaybeLocked<ExprHolder> getType() const {
+			return type.giveMaybeLocked();
 		}
 
 		/**
@@ -56,8 +56,8 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		base::Optional<AccessLocked<ExprHolder>> getInit() const {
-			if (init.has_value()) return { init.value().give() };
+		base::Optional<AccessMaybeLocked<ExprHolder>> getInit() const {
+			if (init.has_value()) return { init.value().giveMaybeLocked() };
 			return {};
 		}
 

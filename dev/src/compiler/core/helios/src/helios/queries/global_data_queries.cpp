@@ -60,13 +60,13 @@ namespace compiler::helios {
 			auto pst_declaration = stmt(ctx, symbol).value();
 
 			if (auto variable = pst_declaration.dynamicCast<pst::Variable>())
-				return { .initial_value = variable.value()->getValue(),
+				return { .initial_value = pst::asLocked(variable.value()->getValue()),
 				         .name_position
 					     = variable.value()->getName().unlock(ctx)->getStablePosition(),
 				         .position = variable.value()->getStablePosition() };
 
 			if (auto field = pst_declaration.dynamicCast<pst::Field>())
-				return { .initial_value = field.value()->getInit(),
+				return { .initial_value = pst::asLocked(field.value()->getInit()),
 				         .name_position = field.value()->getName().unlock(ctx)->getStablePosition(),
 				         .position      = field.value()->getStablePosition() };
 
