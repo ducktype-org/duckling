@@ -250,7 +250,7 @@ public:
 		TESTER_ADD_TEST(importedModuleTest);
 		TESTER_ADD_TEST(assignmentTest);
 		TESTER_ADD_TEST(namedArgumentsTest);
-		TESTER_ADD_TEST(classAsTypeIsNotANamespaceTest);
+		TESTER_ADD_TEST(classAsTypeTest);
 		TESTER_ADD_TEST(matchIsNotANamespaceTest);
 		TESTER_ADD_TEST(castIsNotANamespaceTest);
 		TESTER_ADD_TEST(defaultArgumentStaysInDeclarationTest);
@@ -642,10 +642,9 @@ private:
 	}
 
 	/**
-	 * @brief A class used as a type is not a namespace. The type annotation is not classified
-	 * yet, so the grammar colours it; the rest of the line still is.
+	 * @brief A class used as a type is reported as the class, not as a namespace.
 	 */
-	void classAsTypeIsNotANamespaceTest() {
+	void classAsTypeTest() {
 		auto&          c = under_test;
 		constexpr auto CONTENT
 		    = "class Foo {\n"
@@ -657,7 +656,9 @@ private:
 		auto tokens = tokensOf(c, opened, CONTENT);
 
 		assertLine(
-			tokens, 3, "take:function[declaration] r:parameter[declaration] r:parameter x:property"
+			tokens,
+			3,
+			"take:function[declaration] r:parameter[declaration] Foo:class r:parameter x:property"
 		);
 	}
 
