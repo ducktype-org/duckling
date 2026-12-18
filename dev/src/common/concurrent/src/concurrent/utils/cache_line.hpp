@@ -14,14 +14,18 @@
 
 namespace concurrent {
 	/**
-	 * Cache line size of x86-64 CPUs. Data written by different cores is placed on different
-	 * lines of this size, so a write on one core does not invalidate the line that another core
-	 * reads (false sharing).
+	 * Cache line size of the target CPU: 128 bytes on Apple Silicon, 64 bytes elsewhere (x86-64).
+	 * Data written by different cores is placed on different lines of this size, so a write on
+	 * one core does not invalidate the line that another core reads (false sharing).
 	 *
 	 * @note Not std::hardware_destructive_interference_size: GCC warns that its value depends on
 	 * -mtune, so it may differ between translation units built with different flags.
 	 */
+#if defined(__APPLE__) && defined(__aarch64__)
+	inline constexpr usize CACHE_LINE_SIZE = 128;
+#else
 	inline constexpr usize CACHE_LINE_SIZE = 64;
+#endif
 
 	/**
 	 * Wrapper that gives a value its own cache line.

@@ -33,13 +33,4 @@ namespace base {
 		x ^= x >> 33;
 		return x;
 	}
-
-	/**
-	 * @brief Combines an already mixed @p seed with another value @p value.
-	 * Order dependent, so (a, b) and (b, a) give different results.
-	 */
-	[[nodiscard]]
-	constexpr u64 hashCombine64(u64 seed, u64 value) noexcept {
-		return hashMix64(seed ^ (value + HASH_GOLDEN_RATIO_64 + (seed << 6) + (seed >> 2)));
-	}
 }

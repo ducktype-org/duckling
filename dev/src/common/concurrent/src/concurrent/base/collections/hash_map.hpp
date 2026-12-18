@@ -420,6 +420,9 @@ namespace concurrent {
 		 * @note There is no global element counter: one shared atomic updated on every
 		 * insert/erase would make all cores contend for a single cache line. This is O(shards),
 		 * so do not call it on hot paths.
+		 * @note Must not be called while holding a lock of this map, e.g. from a callback of
+		 * callOn(), maybeCallOn(), maybePutAndUpdate() or eraseIf(): the shard locks are not
+		 * recursive, so it would wait forever on the shard it already holds.
 		 */
 		[[nodiscard]]
 		u64 size() const noexcept {
