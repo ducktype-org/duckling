@@ -576,6 +576,20 @@ namespace compiler::helios::code {
 				}
 			}
 
+			// A function type has no interface yet, so a lookup in it would crash the compiler.
+			// E.g. `f.x` where `f().x` was meant.
+			if (receiver->expression_type.getType().getKind() == tsh::Kind::Function) {
+				ctx.log<dia::PlaceholderError>(
+					base::strConcat(
+						"A function has no member `",
+						name->unwrap(),
+						"`. Was it meant to be called first, as in `f().member`?"
+					),
+					position
+				);
+				return query::Failed();
+			}
+
 			// @TODO: #1472 Handle dynamic field/method names, a.k.a. access operator overloads.
 			// Ex.: obj.a fails to look up 'a', but it can still call obj.selectDynamic("a").
 			auto type_name = receiver->expression_type.getValueType().sourceTypeName(ctx);
