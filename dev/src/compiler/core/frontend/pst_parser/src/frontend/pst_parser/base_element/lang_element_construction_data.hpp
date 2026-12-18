@@ -8,6 +8,7 @@
 
 #include "../context/context_options.hpp"
 #include "../pst_config.hpp"
+#include "unlock_grouping.hpp"
 
 #include <diagnostic/source_position.hpp>
 

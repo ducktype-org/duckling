@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include <cstdint>
-
 namespace pst {
 	/**
 	 * @brief Type of ordering in a code block and top level
@@ -37,32 +35,5 @@ namespace pst {
 		Normal,
 		Class,
 		Undefined,
-	};
-
-	/**
-	 * @brief How elements parsed in a context are split into unlock groups (see UnlockMode).
-	 *
-	 * By default the element type decides: statements, code blocks and expression holders start
-	 * new groups, other elements join the group of their parent.
-	 *
-	 * A parse site can open a single group scope (LangParserState::startUnlockGroup): all elements
-	 * parsed in it form one group, whatever their types, and the outermost of them is the group
-	 * root. Function bodies do it, so a whole body is one query input. Each scope has its own id,
-	 * so a scope opened inside another one (e.g. by a lambda inside a body) starts a new group.
-	 */
-	struct UnlockGrouping {
-		uint64_t single_group_id = 0;  ///< 0 - grouping by element type, otherwise the scope id
-
-		[[nodiscard]]
-		static constexpr UnlockGrouping byElementType() {
-			return {};
-		}
-
-		[[nodiscard]]
-		constexpr bool isSingleGroup() const {
-			return single_group_id != 0;
-		}
-
-		constexpr bool operator==(const UnlockGrouping&) const = default;
 	};
 }

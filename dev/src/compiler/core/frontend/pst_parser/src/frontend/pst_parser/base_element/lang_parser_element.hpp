@@ -16,7 +16,7 @@
 #include "../state/lang_state_unmethods.hpp"
 #include "additional_root_data.hpp"
 #include "lang_element_construction_data.hpp"
-#include "unlock_mode.hpp"
+#include "unlock_grouping.hpp"
 
 #include <concurrent/base/collections/hash_map.hpp>
 
@@ -150,7 +150,8 @@ namespace pst {
 		UnlockMode unlock_mode = UnlockMode::Full;
 
 		/**
-		 * @brief How the parser context grouped this element, see UnlockGrouping.
+		 * @brief The grouping of the parser context this element was parsed in, see
+		 * UnlockGrouping.
 		 */
 		UnlockGrouping unlock_grouping;
 
@@ -470,13 +471,6 @@ namespace pst {
 		 */
 		void calcUnlockGroups();
 
-		/**
-		 * @brief The only place that decides the unlock mode of an input PST element (see
-		 * UnlockMode, UnlockGrouping).
-		 * @param parent_grouping - grouping of the parent, empty for the root of the tree.
-		 */
-		[[nodiscard]]
-		UnlockMode decideUnlockMode(base::Optional<UnlockGrouping> parent_grouping) const;
 
 		/**
 		 * @brief Decides the unlock mode of this element and adds its data and its sub-tree to the
@@ -584,6 +578,14 @@ namespace pst {
 		 */
 		[[nodiscard]]
 		static query::QueryStableHash getInputOriginHash(query::QueryStableHash stable_hash);
+
+		/**
+		 * @brief The grouping of the parser context this element was parsed in.
+		 */
+		[[nodiscard]]
+		const UnlockGrouping& getUnlockGrouping() const {
+			return unlock_grouping;
+		}
 
 		/**
 		 * @brief What unlocking this element reports to the query framework.

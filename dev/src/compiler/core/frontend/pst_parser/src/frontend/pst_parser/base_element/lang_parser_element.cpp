@@ -157,24 +157,6 @@ namespace pst {
 		}
 	}
 
-	UnlockMode LangElement::decideUnlockMode(base::Optional<UnlockGrouping> parent_grouping) const {
-		if (!parent_grouping) return UnlockMode::Full;
-		// In a single group scope only the outermost element starts a group.
-		if (unlock_grouping.isSingleGroup())
-			return unlock_grouping == parent_grouping.value() ? UnlockMode::Transparent
-			                                                  : UnlockMode::Full;
-		// Grouping by element type: statements, code blocks and expression holders start groups.
-		if (isStatement()) return UnlockMode::Full;
-		switch (element_kind) {
-		case ElementKind::CodeBlock:
-		case ElementKind::CodeBlockOrStmt:
-		case ElementKind::ExprHolder:
-			return UnlockMode::Full;
-		default:
-			return UnlockMode::Transparent;
-		}
-	}
-
 	void LangElement::calcUnlockGroups() {
 		HashAlg unused;
 		calcUnlockGroupsRecursive(this, unused, {});
@@ -189,7 +171,7 @@ namespace pst {
 			unlock_mode != UnlockMode::Generated,
 			"Unlock groups are not calculated for generated PSTs"
 		);
-		unlock_mode = decideUnlockMode(parent_grouping);
+		unlock_mode = pst::decideUnlockMode(*this, parent_grouping);
 
 		auto for_each_child = [&](auto fun) {
 			for (auto& sub_el: sub_elements) {

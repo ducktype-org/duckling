@@ -19,11 +19,8 @@ namespace pst {
 	 * Hashes of Transparent elements are not signed. Unlocking any element of a group registers
 	 * the root hash as a dependency.
 	 *
-	 * The mode of an input PST element is decided in one place, LangElement::decideUnlockMode,
-	 * when the unlock groups are calculated: the root is Full, then the parser context decides
-	 * (see UnlockGrouping). By default statements, code blocks and expression holders are Full and
-	 * other elements are Transparent; in a single group scope (function bodies) only the outermost
-	 * element is Full.
+	 * How elements are split into groups is decided by the parser context, see UnlockGrouping
+	 * (unlock_grouping.hpp, which also holds the function that sets the mode).
 	 *
 	 * @note A root hash also records the positions of Full children (but not their hashes), so
 	 * adding or removing one (e.g. a field initializer) changes the group of its parent, while

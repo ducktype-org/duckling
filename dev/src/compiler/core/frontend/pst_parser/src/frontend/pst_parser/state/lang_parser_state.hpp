@@ -112,13 +112,13 @@ namespace pst {
 		void setContextBlockOrdering(BlockOrderType);
 		void setContextStmt(StmtContext);
 		/**
-		 * @brief Elements parsed from now on in this context form a single unlock group (see
-		 * UnlockGrouping), separate from the group of the enclosing elements.
+		 * @brief Elements parsed from now on in this context form a new single unlock group, see
+		 * unlock_grouping::SingleGroup.
 		 */
 		void startUnlockGroup();
 		/**
-		 * @brief Elements parsed from now on in this context are grouped by their types (see
-		 * UnlockGrouping), also inside a single group scope.
+		 * @brief Elements parsed from now on in this context are grouped by their types, see
+		 * unlock_grouping::ByElementType.
 		 */
 		void groupUnlockByElementType();
 

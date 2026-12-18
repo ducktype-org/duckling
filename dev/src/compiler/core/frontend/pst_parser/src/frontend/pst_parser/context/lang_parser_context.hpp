@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "../base_element/unlock_grouping.hpp"
 #include "context_options.hpp"
 
 #include <hashing/add_to_hash.hpp>
@@ -22,7 +23,7 @@ namespace pst {
 		BlockOrderType block_order;   ///< Block order type, used to decide paths in code blocks
 		StmtContext    stmt_context;  ///< Statement type context, used to decide between normal and
 		                              ///< class statement parsing
-		UnlockGrouping unlock_grouping;  ///< How elements are split into unlock groups
+		UnlockGrouping unlock_grouping;  ///< How elements parsed here are grouped, see UnlockGrouping
 
 		LangParserContext(
 			base::StrID class_name, BlockOrderType block_order, StmtContext stmt_context
