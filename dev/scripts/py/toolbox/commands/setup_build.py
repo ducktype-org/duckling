@@ -47,6 +47,10 @@ def configure_presets(ctx, param, value):
             # Linux keeps the system libzstd, which (practically) every distribution has.
             "link_static_zstd": platform.system() == "Darwin",
 
+            # The binary needs a libstdc++ at least as new as the build compiler's one,
+            # so a static libstdc++ lets it run on distributions with an older GCC.
+            "link_static_libstdcxx": platform.system() == "Linux",
+
             "fixed_std_path": False, # we want to have a dynamic std path in release
         }
     elif value == "MaxPerformancePreset":
@@ -240,6 +244,13 @@ def configure_presets(ctx, param, value):
 @option(
     "--link-static-zstd/--no-link-static-zstd",
     help="Links the zstd library that LLVM depends on statically (LINK_STATIC_ZSTD).",
+    type=bool,
+    default=False,
+    is_flag=True,
+)
+@option(
+    "--link-static-libstdcxx/--no-link-static-libstdcxx",
+    help="Links libstdc++ and libgcc statically, Linux only (LINK_STATIC_LIBSTDCXX).",
     type=bool,
     default=False,
     is_flag=True,

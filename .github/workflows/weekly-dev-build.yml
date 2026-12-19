@@ -194,6 +194,17 @@ jobs:
             exit 1
           fi
 
+      # The package is built on a newer Ubuntu, but must also run on 24.04: its binaries may not need
+      # a newer glibc or libstdc++ than 24.04 has. ldd reports such a binary as "version ... not found".
+      - name: Check the package loads on Ubuntu 24.04
+        if: matrix.platform == 'linux'
+        run: |
+          docker run --rm -v "$PWD/_packaging/output/$PACKAGE_NAME:/package:ro" ubuntu:24.04 bash -c '
+            for bin in /package/bin/*; do
+              [ -f "$bin" ] || continue
+              if ldd "$bin" 2>&1 | grep "not found"; then echo "::error::$bin does not load on Ubuntu 24.04"; exit 1; fi
+            done'
+
       - name: Disk usage
         if: always()
         run: df -h "$GITHUB_WORKSPACE"
