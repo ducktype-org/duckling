@@ -87,6 +87,7 @@ public:
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
 		TESTER_ADD_TEST(testImportWithoutSelector);
+		TESTER_ADD_TEST(testUnusedMissingImport);
 		TESTER_ADD_TEST(testNameUsedAsOperator);
 		TESTER_ADD_TEST(testNameUsedAsUnaryOperator);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
@@ -4068,6 +4069,31 @@ private:
 	void testImportWithoutSelector() {
 		// The parser reports the missing `;` and keeps no selector for this `import`.
 		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
+	}
+
+	void testUnusedMissingImport() {
+		// An import is reported even when no name is looked up through it.
+		checkForErrorOnCompileModule(
+			"import nonexistent;\nfun main() -> i64 = 0;", { "Module not found." }, 1
+		);
+		checkForErrorOnCompileModule(
+			"import nonexistent.*;\nfun main() -> i64 = 0;", { "Module not found." }, 1
+		);
+		checkForErrorOnCompileModule(
+			"namespace N { import missing; }\nfun main() -> i64 = 0;", { "Module not found." }, 1
+		);
+		checkForErrorOnCompileModule(
+			"import nonexistent;\nimport nonexistent2;\nfun main() -> i64 = 0;",
+			{ "Module not found.", "Module not found." },
+			2
+		);
+
+		// An import inside a function is reported as misplaced, its target is not resolved.
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { import nonexistent; return 0; }",
+			{ "`import` statements are not allowed inside a function." },
+			1
+		);
 	}
 
 	void testNameUsedAsOperator() {
