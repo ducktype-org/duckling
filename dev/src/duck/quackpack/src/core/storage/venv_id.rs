@@ -4,6 +4,7 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+use std::cmp::Ordering;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::Path;
@@ -48,6 +49,11 @@ impl VenvId {
     /// Check, if this [`VenvId`] corresponds to the global venv.
     pub fn is_global(self) -> bool {
         matches!(self, Self::Global)
+    }
+
+    /// Compare two [`VenvId`]s lexicographically.
+    pub fn compare_lexicographically(&self, other: &Self) -> Ordering {
+        self.name().cmp(&other.name())
     }
 }
 

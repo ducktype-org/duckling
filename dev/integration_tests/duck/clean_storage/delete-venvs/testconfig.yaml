@@ -10,11 +10,11 @@ Tests:
     Cases:
       one-by-one:
         test-cmd: |+
-          duck -C foo clean-storage --venv foo && ls $DUCK_HOME/storage/venv
-          duck -C foo clean-storage --venv nonexistent && ls $DUCK_HOME/storage/venv
-          duck -C foo clean-storage --venv bar && ls $DUCK_HOME/storage/venv
-          duck -C foo clean-storage --venv baz && ls $DUCK_HOME/storage/venv
-          duck -C foo clean-storage
+          duck clean-storage --venv foo && ls $DUCK_HOME/storage/venv
+          duck clean-storage --venv nonexistent && ls $DUCK_HOME/storage/venv
+          duck clean-storage --venv bar && ls $DUCK_HOME/storage/venv
+          duck clean-storage --venv baz && ls $DUCK_HOME/storage/venv
+          duck clean-storage
         Output:
           String: |+
             bar

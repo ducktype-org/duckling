@@ -70,6 +70,9 @@ namespace lexer {
 			Angle  = 0x30'08,
 		};
 
+		/** @brief Distinguishes line comments from named and unnamed block comments. */
+		enum class CommentKind { Line, Block };
+
 		/**
 		 * @name Functions that construct a Token
 		 * @{
@@ -95,7 +98,7 @@ namespace lexer {
 			Token&&     sentinel_end,
 			const dia::SourcePosition&
 		);
-		static Token makeComment(base::RawView comment, const dia::SourcePosition&);
+		static Token makeComment(base::RawView comment, const dia::SourcePosition&, CommentKind);
 		static Token makeOperator(base::RawView oper, const dia::SourcePosition&);
 		static Token makeIdentifier(base::RawView identifier, const dia::SourcePosition&);
 		static Token makeSpecial(base::RawView identifier, const dia::SourcePosition&);
@@ -148,6 +151,14 @@ namespace lexer {
 		Type getType() const;
 		[[nodiscard]]
 		BracketType getBracketType() const;
+
+		/**
+		 * @brief Returns the kind of this comment.
+		 * @pre isComment() is true.
+		 */
+		[[nodiscard]]
+		CommentKind getCommentKind() const;
+
 		[[nodiscard]]
 		base::StrID getValue() const;
 		[[nodiscard]]
@@ -273,6 +284,7 @@ namespace lexer {
 		std::shared_ptr<const Token> sentinel_end;
 		dia::SourcePosition          source_position;
 		BracketType                  bracket_type{ BracketType::None };
+		CommentKind                  comment_kind{ CommentKind::Line };
 	};
 
 	/**
