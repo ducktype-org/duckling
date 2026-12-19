@@ -339,9 +339,9 @@ private:
 		dh(std::as_bytes(std::span{ SP.data(), SP.size() }));
 		constexpr std::string_view SV2      = "qwertyuioplkjhgfdsazxcvbnm123456789098765432";
 		constexpr auto             STR_SIZE = [&] {
-            DebugHash d;
-            internal::hashRangeAsBytes(d, SV2);
-            return d.finalize().size();
+			DebugHash d;
+			internal::hashRangeAsBytes(d, SV2);
+			return d.finalize().size();
 		}();
 		assertTrue(STR_SIZE == 237, "DebugHash output should have 237 characters");
 	}
@@ -397,7 +397,7 @@ private:
 		// Same for a range of non-char elements.
 		assertTrue(
 			hash(std::pair{ std::vector{ 1, 2 }, std::vector{ 3 } })
-				!= hash(std::pair{ std::vector{ 1 }, std::vector{ 2, 3 } }),
+		        != hash(std::pair{ std::vector{ 1 }, std::vector{ 2, 3 } }),
 			"({1,2},{3}) must not hash like ({1},{2,3})"
 		);
 
@@ -468,7 +468,7 @@ private:
 		);
 		addToHash(h2, range);  // hashing range as chars
 		std::vector<Y> vec_y
-			= { { .f = 1.0f, .s = "hello" }, { .f = 2.0f, .s = "world" }, { .f = 3.0f, .s = "!" } };
+		    = { { .f = 1.0f, .s = "hello" }, { .f = 2.0f, .s = "world" }, { .f = 3.0f, .s = "!" } };
 		assertTrue(
 			std::ranges::contiguous_range<decltype(vec_y)>, "vec_y should be a contiguous range"
 		);

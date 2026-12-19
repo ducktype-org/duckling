@@ -16,7 +16,7 @@ inputs:
     description: Linker from the build matrix.
     required: true
   coverage-enabled:
-    description: '"true" to install the coverage tooling (lcov + fastcov).'
+    description: '"true" to install the coverage tooling (lcov + the clang profile runtime).'
     required: false
     default: "false"
   build-deployables:
@@ -36,16 +36,12 @@ runs:
     - name: Update apt
       uses: ./.github/actions/apt-get/
 
-    - name: Install lcov
+    # lcov brings genhtml; libclang-rt-23-dev the profile runtime of -fprofile-instr-generate.
+    - name: Install coverage tooling
       if: ${{ inputs.coverage-enabled == 'true' }}
       uses: ./.github/actions/apt-get/
       with:
-        packages: lcov
-
-    - name: Install fastcov
-      if: ${{ inputs.coverage-enabled == 'true' }}
-      shell: bash
-      run: sudo pip install fastcov --break-system-packages --no-input
+        packages: lcov libclang-rt-23-dev
 
     - name: Install graphviz
       if: ${{ inputs.build-deployables == 'true' }}
@@ -77,9 +73,8 @@ runs:
       with:
         packages: mold
 
-    - name: Install GCC 14 and gcov-14
+    - name: Install GCC 15
       if: ${{ inputs.compiler-name == 'gcc' }}
-      # gcov is included in gcc package
       uses: ./.github/actions/apt-get/
       with:
         packages: ${{ inputs.cc }} ${{ inputs.cxx }}

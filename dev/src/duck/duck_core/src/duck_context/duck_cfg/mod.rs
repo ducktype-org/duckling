@@ -19,7 +19,9 @@ use super::aliases::{Alias, Aliases};
 use super::duck_home::DuckHome;
 use crate::duck_context::Env;
 use crate::duck_context::de::env::CfgEnvDeserializer;
-use crate::schemas::config::{BuildConfig, NetworkConfig, SecurityConfig, StorageConfig};
+use crate::schemas::config::{
+    BuildConfig, HumanDuration, NetworkConfig, SecurityConfig, StorageConfig,
+};
 use crate::util::interning::InternedUrl;
 use crate::util::once_ext::OnceExt;
 use crate::{QuackResult, QuackResultContext};
@@ -27,6 +29,7 @@ use crate::{QuackResult, QuackResultContext};
 pub mod node;
 
 #[derive(Debug, Default)]
+/// Raw `duck`'s configuration.
 pub struct DuckCfg {
     inner: Node,
     // Fast config accessors.
@@ -49,7 +52,10 @@ pub static DEFAULT_REGISTRY_URL: LazyLock<InternedUrl> = LazyLock::new(|| {
 
 // @TODO: #3318 Use `from_hours(24)`, after bumping rust's version in CI to 1.91.0.
 /// The default lifetime of a temporary venv in a storage.
-const DEFAULT_STORAGE_LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
+static DEFAULT_STORAGE_LIFETIME: LazyLock<HumanDuration> = LazyLock::new(|| HumanDuration {
+    duration: Duration::from_secs(24 * 60 * 60),
+    original_input: "1 day".to_string(),
+});
 
 /// The default radius in which we'll attempt to autofix a subcommand.
 const DEFAULT_MAXIMAL_AUTOFIX_DISTANCE: u64 = 3;
@@ -118,7 +124,7 @@ impl DuckCfg {
             .try_init_with(|| self.deserialize_env(DottedKey::split("build"), env))
     }
 
-    /// Whether we should autofix unknown subcommands.
+    /// Whether we should automatically fix unknown subcommands.
     pub fn fixes_enabled(&self, env: &Env) -> QuackResult<bool> {
         Ok(self
             .security(env)?
@@ -128,7 +134,7 @@ impl DuckCfg {
             .unwrap_or(false))
     }
 
-    /// Maximal distance for autofixing unknown subcommands.
+    /// Maximal distance for automatic fixing of unknown subcommands.
     pub fn max_fix_dist(&self, env: &Env) -> QuackResult<u64> {
         Ok(self
             .security(env)?
@@ -156,12 +162,12 @@ impl DuckCfg {
     }
 
     /// Get the lifetime of temporary storage venvs.
-    pub fn storage_tmp_lifetime(&self, env: &Env) -> QuackResult<Duration> {
+    pub fn storage_tmp_lifetime(&self, env: &Env) -> QuackResult<&HumanDuration> {
         Ok(self
             .storage(env)?
             .temporary_lifetime
-            .map(|duration| duration.0)
-            .unwrap_or(DEFAULT_STORAGE_LIFETIME))
+            .as_ref()
+            .unwrap_or(&*DEFAULT_STORAGE_LIFETIME))
     }
 
     /// Get the default registry url.
@@ -198,6 +204,7 @@ where
     Ok(())
 }
 
+/// Path for a local `duck` configuration file.
 fn local_config_file_for_path(path: &Path) -> PathBuf {
     path.join(".duck").join("config.yaml")
 }

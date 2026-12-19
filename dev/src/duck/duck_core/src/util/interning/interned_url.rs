@@ -18,6 +18,7 @@ use url::{Position, Url};
 
 use crate::util::extract::Extract;
 
+/// Cache of all [`InternedUrl`]s.
 static URL_CACHE: OnceLock<Mutex<HashSet<&'static Url>>> = OnceLock::new();
 
 #[derive(Clone, Copy, PartialOrd, Ord)] // Note: We can't forward {Partial}Ord to the pointers :(.

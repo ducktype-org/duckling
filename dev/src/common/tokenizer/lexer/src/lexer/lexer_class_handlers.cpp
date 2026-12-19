@@ -17,9 +17,9 @@ namespace lexer {
 	class TokenStartError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "token_start_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "token_start_error" };
 		}
 
 	public:
@@ -29,118 +29,126 @@ namespace lexer {
 	class UnclosedCommentError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "unclosed_comment_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "unclosed_comment_error" };
 		}
 
 	public:
-		UnclosedCommentError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
+		explicit UnclosedCommentError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {
+			auto closing_delimiter   = pos.content();
+			closing_delimiter.back() = '}';
+			addArgument<dia::TextArgument>("closing_delimiter", std::move(closing_delimiter));
+		}
 	};
 
 	class UnclosedStringEolError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "unclosed_string_eol_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "unclosed_string_eol_error" };
 		}
 
 	public:
-		UnclosedStringEolError(dia::SourcePosition pos):
+		explicit UnclosedStringEolError(dia::SourcePosition pos):
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class UnclosedStringEofError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "unclosed_string_eof_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "unclosed_string_eof_error" };
 		}
 
 	public:
-		UnclosedStringEofError(dia::SourcePosition pos):
+		explicit UnclosedStringEofError(dia::SourcePosition pos):
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class UnclosedCharEolError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "unclosed_char_eol_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "unclosed_char_eol_error" };
 		}
 
 	public:
-		UnclosedCharEolError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
+		explicit UnclosedCharEolError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class UnclosedCharEofError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "unclosed_char_eof_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "unclosed_char_eof_error" };
 		}
 
 	public:
-		UnclosedCharEofError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
+		explicit UnclosedCharEofError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class EmptyCharError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "empty_char_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "empty_char_error" };
 		}
 
 	public:
-		EmptyCharError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
+		explicit EmptyCharError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class MultiCharacterCharError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "multi_character_char_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "multi_character_char_error" };
 		}
 
 	public:
-		MultiCharacterCharError(dia::SourcePosition pos):
+		explicit MultiCharacterCharError(dia::SourcePosition pos):
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class UnknownLiteralTypeSpecifierError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "unknown_literal_type_specifier_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "unknown_literal_type_specifier_error" };
 		}
 
 	public:
-		UnknownLiteralTypeSpecifierError(dia::SourcePosition pos):
+		explicit UnknownLiteralTypeSpecifierError(dia::SourcePosition pos):
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class UnmatchedBracketError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lexer",
-				     .name          = "unmatched_bracket_error" };
+			         .type          = "error",
+			         .family        = "lexer",
+			         .name          = "unmatched_bracket_error" };
 		}
 
 	public:
 		class EndBlock final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
-					     .type          = "note",
-					     .family        = "lexer",
-					     .name          = "end_block_note" };
+				         .type          = "note",
+				         .family        = "lexer",
+				         .name          = "end_block_note" };
 			}
 
 		public:
@@ -181,8 +189,8 @@ namespace lexer {
 			else
 				decLiteralHandler(output);
 
-		} else if (isBlockCommentBegin()) {
-			blockCommentHandler(output);
+		} else if (const usize delimiter_length = blockCommentOpeningLength()) {
+			blockCommentHandler(output, delimiter_length);
 		} else if (isCommentBegin()) {
 			commentHandler(output);
 		} else if (isFormatStringBegin()) {
@@ -229,24 +237,27 @@ namespace lexer {
 
 		addTokenMsg(begin, end, "line comment");
 		if (options.keep_comments)
-			output.push_back(Token::makeComment(file->getCharRange(begin, end + 1), source_position)
+			output.push_back(
+				Token::makeComment(
+					file->getCharRange(begin, end + 1), source_position, Token::CommentKind::Line
+				)
 			);
 	}
 
-	void Lexer::blockCommentHandler(Tokens& output) {
+	void Lexer::blockCommentHandler(Tokens& output, usize delimiter_length) {
 		usize               begin = where;
 		usize               end{};
 		auto                source_start = currentPosition();
-		dia::SourcePosition opening(source_start, begin + 1);
+		dia::SourcePosition opening(source_start, begin + delimiter_length - 1);
 
-		skip(2);  // "#{"
+		skip(delimiter_length);
 		while (true) {
 			if (isEOF()) {
 				logger->log(makeBox<UnclosedCommentError>(opening));
 				end = where - 1;
 				break;
-			} else if (isBlockCommentEnd()) {
-				skip(2);
+			} else if (isBlockCommentEnd(begin, delimiter_length)) {
+				skip(delimiter_length);
 				end = where - 1;
 				break;
 			} else {
@@ -257,7 +268,10 @@ namespace lexer {
 		dia::SourcePosition source_position(source_start, end);
 		addTokenMsg(begin, end, "block comment");
 		if (options.keep_comments)
-			output.push_back(Token::makeComment(file->getCharRange(begin, end + 1), source_position)
+			output.push_back(
+				Token::makeComment(
+					file->getCharRange(begin, end + 1), source_position, Token::CommentKind::Block
+				)
 			);
 	}
 
@@ -341,7 +355,7 @@ namespace lexer {
 		usize               number_end = where - 1;
 		dia::SourcePosition number_pos(source_start, number_end);
 		auto                value_token
-			= Token::makeNumLiteral(file->getCharRange(begin, number_end + 1), number_pos);
+		    = Token::makeNumLiteral(file->getCharRange(begin, number_end + 1), number_pos);
 		addTokenMsg(begin, number_end, "numLiteral");
 
 		auto opt_type_specifier_token = typeSpecifierHandler();
@@ -351,9 +365,11 @@ namespace lexer {
 		auto                full_view = file->getCharRange(begin, full_group_end + 1);
 		match_optional(opt_type_specifier_token) {
 			opt_some_move(specifier) {
-				output.push_back(Token::makeNumLiteralGroup(
-					full_view, std::move(value_token), std::move(specifier), full_pos
-				));
+				output.push_back(
+					Token::makeNumLiteralGroup(
+						full_view, std::move(value_token), std::move(specifier), full_pos
+					)
+				);
 			}
 			opt_none {
 				output.push_back(
@@ -394,12 +410,13 @@ namespace lexer {
 			next();  // first char - digit
 			while (!isEOF()) {
 				if (!peek().isDigit()) {
-					// Only one dot can appear. A dot followed by operator char starts an operator
-					// (e.g. `1..2` is a range), so it does not belong to the number.
+					// Only one dot can appear. A dot followed by operator char starts an
+					// operator (e.g. `1..2` is a range), so it does not belong to the
+					// number.
 					if (!was_dot && peek().is('.') && !peek(1).is(Class::operator_continue)) {
 						was_dot = true;
 					} else if (!was_e && (peek().is('e') || peek().is('E'))) {  // Only one 'e' can
-						                                                        // appear.
+					                                                            // appear.
 						was_e   = true;
 						was_dot = true;
 						next();  // 'e'
@@ -445,9 +462,11 @@ namespace lexer {
 		dia::SourcePosition source_position(source_start, end);
 
 		addTokenMsg(begin, end, "string");
-		output.push_back(Token::makeString(
-			file->getCharRange(begin + 1, end + 1 - static_cast<usize>(closed)), source_position
-		));
+		output.push_back(
+			Token::makeString(
+				file->getCharRange(begin + 1, end + 1 - static_cast<usize>(closed)), source_position
+			)
+		);
 	}
 
 	void Lexer::formatSubStringHandler(Tokens& output) {
@@ -456,7 +475,8 @@ namespace lexer {
 		auto  source_start = currentPosition();
 
 		while (!peek().is('"') && !peek().is('{') && !isEOL() && !isEOF())
-			// Do not skip past EOF on a trailing backslash; the loop condition handles EOF.
+			// Do not skip past EOF on a trailing backslash; the loop condition handles
+			// EOF.
 			if (peek().is('\\') && !peek(1).is(Class::END_OF_FILE_VALUE))
 				skip(2);
 			else
@@ -515,12 +535,14 @@ namespace lexer {
 		);
 
 		addTokenMsg(begin, end, "format_string");
-		output.push_back(Token::makeFormatString(
-			std::move(inner_tokens),
-			std::move(sentinel_begin),
-			std::move(sentinel_end),
-			source_position
-		));
+		output.push_back(
+			Token::makeFormatString(
+				std::move(inner_tokens),
+				std::move(sentinel_begin),
+				std::move(sentinel_end),
+				source_position
+			)
+		);
 	}
 
 	void Lexer::charHandler(Tokens& output) {
@@ -563,7 +585,6 @@ namespace lexer {
 
 		if (closed) next();
 
-
 		addTokenMsg(begin, end, "char");
 		output.push_back(
 			Token::makeChar(file->getCharRange(begin + 1, end + 1 - usize(closed)), source_position)
@@ -581,7 +602,6 @@ namespace lexer {
 
 		CORE_DEV_LOG(Lexer, "group begin", generateLineColumnInfo(), "\n");
 
-
 		Tokens inner_tokens;
 		next();  // par open
 		constexpr auto IS_GROUP_END = [](const Lexer& lexer) {
@@ -590,7 +610,6 @@ namespace lexer {
 		parseUntil(inner_tokens, IS_GROUP_END);
 
 		end = where;
-
 
 		if (peek().is(group_end))
 			next();  // par close
@@ -602,20 +621,21 @@ namespace lexer {
 			end = where - 1;
 		}
 
-
 		dia::SourcePosition source_position(source_start, end);
 
 		dia::SourcePosition sentinel_end_position(file->getLocation(), end);
 		auto                sentinel_end_view = file->getCharRange(end, end + 1);
 		Token sentinel_end = Token::makeSentinel(sentinel_end_view, sentinel_end_position);
 
-		output.push_back(Token::makeBracketGroup(
-			bracket_type,
-			std::move(inner_tokens),
-			std::move(sentinel_begin),
-			std::move(sentinel_end),
-			source_position
-		));
+		output.push_back(
+			Token::makeBracketGroup(
+				bracket_type,
+				std::move(inner_tokens),
+				std::move(sentinel_begin),
+				std::move(sentinel_end),
+				source_position
+			)
+		);
 		CORE_DEV_LOG(Lexer, "group end", "\n");
 	}
-}
+}  // namespace lexer

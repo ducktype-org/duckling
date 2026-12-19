@@ -88,12 +88,12 @@ namespace {
 		if (rc == -1) {
 			const auto saved_errno = errno;
 			auto       message     = base::strConcat(
-                whyHandleErrorToString(why),
-                "; command: `"sv,
-                command,
-                "`: "sv,
-                std::generic_category().message(saved_errno)
-            );
+				whyHandleErrorToString(why),
+				"; command: `"sv,
+				command,
+				"`: "sv,
+				std::generic_category().message(saved_errno)
+			);
 			behaviourHandleMessage(behaviour, message);
 			return;
 		}
@@ -130,7 +130,7 @@ namespace {
 		if (rc == 0) return 0;
 
 		auto message
-			= base::strConcat("subcommand: `"sv, command, "` exited with a non-zero code: "sv, rc);
+		    = base::strConcat("subcommand: `"sv, command, "` exited with a non-zero code: "sv, rc);
 		behaviourHandleMessage(behaviour, message);
 		return rc;
 	}
@@ -145,7 +145,7 @@ namespace system_command {
 		auto       environment = this->createEnvpWithEnviron();
 
 		const auto args_cstyle
-			= SystemCommand::convertToCStyle(args, SystemCommand::AppendNullptr::Yes);
+		    = SystemCommand::convertToCStyle(args, SystemCommand::AppendNullptr::Yes);
 
 		const auto command_display = this->escapedDisplay();
 
@@ -153,7 +153,7 @@ namespace system_command {
 		std::cout.flush();
 
 		const auto environment_cstyle
-			= SystemCommand::convertToCStyle(environment, SystemCommand::AppendNullptr::Yes);
+		    = SystemCommand::convertToCStyle(environment, SystemCommand::AppendNullptr::Yes);
 
 		pid_t pid = 0;
 		// SAFETY: https://pubs.opengroup.org/onlinepubs/9799919799/functions/exec.html, section

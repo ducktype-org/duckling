@@ -14,7 +14,7 @@ namespace pst {
 	 * @brief Class implements list.
 	 */
 	class ImplementsList final:
-		  public List<ImplementsElementExprHolder, internal::NameGetters::inheritanceList> {
+	      public List<ImplementsElementExprHolder, internal::NameGetters::inheritanceList> {
 		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(ImplementsList, List);
 		CLONE_SUBELEMENTS();
 

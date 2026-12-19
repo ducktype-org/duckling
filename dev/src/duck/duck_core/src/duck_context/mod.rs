@@ -12,7 +12,6 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
-use std::time::Duration;
 
 pub use aliases::Alias;
 pub use duck_cfg::node::*;
@@ -25,7 +24,9 @@ use tracing::trace;
 use self::terminal::AtomicVerbosity;
 use crate::duck_context::aliases::Aliases;
 use crate::duck_context::duck_home::duck_home_path;
-use crate::schemas::config::{BuildConfig, NetworkConfig, SecurityConfig, StorageConfig};
+use crate::schemas::config::{
+    BuildConfig, HumanDuration, NetworkConfig, SecurityConfig, StorageConfig,
+};
 use crate::util::filesystem::FileLockManager;
 use crate::util::interning::InternedUrl;
 use crate::{QuackError, QuackResult, QuackResultContext};
@@ -245,12 +246,12 @@ impl DuckContext {
         self.duck_cfg().build(self.env())
     }
 
-    /// Whether we should autofix unknown subcommands.
+    /// Whether we should automatically fix unknown subcommands.
     pub fn fixes_enabled(&self) -> QuackResult<bool> {
         self.duck_cfg().fixes_enabled(self.env())
     }
 
-    /// Maximal distance for autofixing unknown subcommands.
+    /// Maximal distance for automatic fixing of unknown subcommands.
     pub fn max_fix_dist(&self) -> QuackResult<u64> {
         self.duck_cfg().max_fix_dist(self.env())
     }
@@ -266,7 +267,7 @@ impl DuckContext {
     }
 
     /// Get the lifetime of temporary storage venvs.
-    pub fn storage_tmp_lifetime(&self) -> QuackResult<Duration> {
+    pub fn storage_tmp_lifetime(&self) -> QuackResult<&HumanDuration> {
         self.duck_cfg().storage_tmp_lifetime(self.env())
     }
 

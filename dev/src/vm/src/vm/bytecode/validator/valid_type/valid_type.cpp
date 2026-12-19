@@ -102,12 +102,13 @@ void valid_type::ValidType::defineData(
 			std::vector<defined::DefinedField> fields;
 			fields.reserve(fields_definitions.size());
 			for (const auto& field_def: fields_definitions)
-				fields.emplace_back(defined::DefinedField{ .name = field_def.first,
-				                                           .type = field_def.second });
+				fields.emplace_back(
+					defined::DefinedField{ .name = field_def.first, .type = field_def.second }
+				);
 			state
-				= Defined{ .kind = defined::DefinedStructure{ .field_definitions          = fields,
-				                                              .packed                     = packed,
-				                                              .forwarded_inheritance_data = {} } };
+			    = Defined{ .kind = defined::DefinedStructure{ .field_definitions          = fields,
+			                                                  .packed                     = packed,
+			                                                  .forwarded_inheritance_data = {} } };
 		}
 		variant_default { CORE_PANIC("Bad type define: type already defined or finalized"); }
 	}
@@ -125,8 +126,9 @@ void valid_type::ValidType::defineClass(
 		variant_case_novalue(ValidType::Declared) {
 			auto structure = defined::DefinedStructure();
 			for (const auto& field_def: fields_definitions)
-				structure.field_definitions.emplace_back(defined::DefinedField{
-					.name = field_def.first, .type = field_def.second });
+				structure.field_definitions.emplace_back(
+					defined::DefinedField{ .name = field_def.first, .type = field_def.second }
+				);
 
 			base::HashMap<base::StrID, ValidTypeID> new_virtual_methods_map;
 			for (const auto& method: new_virtual_methods)
@@ -199,7 +201,7 @@ void valid_type::ValidType::defineFunction(
 	variant_match(state) {
 		variant_case_novalue(ValidType::Declared) {
 			state = Defined{ .kind = defined::DefinedFunction{ .parameters   = parameters,
-				                                               .result_types = results } };
+			                                                   .result_types = results } };
 		}
 		variant_default { CORE_PANIC("Bad type define: type already defined or finalized"); }
 	}
@@ -253,9 +255,9 @@ valid_type::finalized::Structure valid_type::ValidType::finalizeStructureData(
 						.extends     = kind.extends,
 						.is_abstract = kind.is_abstract,
 					};
-				} else if constexpr (std::is_same_v<
-										 T,
-										 defined::InheritanceDefinitionData::InterfaceKind>) {
+				} else if constexpr (
+					std::is_same_v<T, defined::InheritanceDefinitionData::InterfaceKind>
+				) {
 					return finalized::InheritanceMetadata::InterfaceKind{};
 				}
 			},
@@ -263,10 +265,10 @@ valid_type::finalized::Structure valid_type::ValidType::finalizeStructureData(
 		);
 
 		finalized::InheritanceMetadata imd = { .super_types       = { getID() },
-			                                   .implements        = implements,
-			                                   .available_methods = {},
-			                                   .vtable            = {},
-			                                   .kind              = translated_kind };
+		                                       .implements        = implements,
+		                                       .available_methods = {},
+		                                       .vtable            = {},
+		                                       .kind              = translated_kind };
 
 		variant_match(prev_imd.kind) {
 			variant_case(defined::InheritanceDefinitionData::ClassKind, class_kind) {
@@ -279,8 +281,8 @@ valid_type::finalized::Structure valid_type::ValidType::finalizeStructureData(
 						);
 						const auto  super_structure = superclass->getKindAs<finalized::Structure>();
 						const auto& super_imd       = super_structure->inheritance_metadata.expect(
-                            "Superclass must have inheritance metadata"
-                        );
+							"Superclass must have inheritance metadata"
+						);
 
 						// Fields. Superclass fields are inserted before subclass fields.
 						for (const auto& field:
@@ -320,8 +322,8 @@ valid_type::finalized::Structure valid_type::ValidType::finalizeStructureData(
 			CORE_ASSERT(interface->isKind<finalized::Structure>(), "Interface must be a structure");
 			const auto& interface_structure = interface->getKindAs<finalized::Structure>();
 			const auto& interface_imd       = interface_structure->inheritance_metadata.expect(
-                "Interface must have inheritance metadata"
-            );
+				"Interface must have inheritance metadata"
+			);
 
 			// Super types
 			imd.super_types.insert(
@@ -352,8 +354,8 @@ valid_type::finalized::Structure valid_type::ValidType::finalizeStructureData(
 	for (const auto& [field_name, field_type]: fields)
 		new_structure.fields.insert(
 			finalized::Field{ .offset = valid_type::TypeSize(Bytes(0), 0),
-		                      .name   = field_name,
-		                      .type   = field_type },
+			                  .name   = field_name,
+			                  .type   = field_type },
 			field_name
 		);
 	new_structure.packed               = structure.packed;
@@ -412,11 +414,11 @@ void valid_type::ValidType::finalize(ValidTypeMap& types) {
 			// A zero-length table would flatten to no libffi elements, breaking the FFI layout
 			// cross-check.
 			this->is_ffi_compliant
-				= fixed_size_table.element_count != 0 && inner_type->isFFICompliant();
+			    = fixed_size_table.element_count != 0 && inner_type->isFFICompliant();
 			this->holds_pointer_references = inner_type->holdsPointerReferences();
-			state                          = Finalized{ .kind = finalized::FixedSizeTable{
-															.inner         = fixed_size_table.inner,
-															.element_count = fixed_size_table.element_count } };
+			state = Finalized{ .kind = finalized::FixedSizeTable{
+								   .inner         = fixed_size_table.inner,
+								   .element_count = fixed_size_table.element_count } };
 		}
 		variant_case(defined::DefinedDynamicTable, dynamic_table) {
 			/// @note Size of dynamicTable is unknown at this point,
@@ -444,9 +446,9 @@ void valid_type::ValidType::finalize(ValidTypeMap& types) {
 			this->is_trivially_copyable  = true;
 			// A function ID, not a block reference.
 			this->holds_pointer_references = false;
-			state                          = Finalized{ .kind = finalized::Function{
-															.parameters   = std::move(function.parameters),
-															.result_types = std::move(function.result_types) } };
+			state = Finalized{ .kind = finalized::Function{
+								   .parameters   = std::move(function.parameters),
+								   .result_types = std::move(function.result_types) } };
 		}
 		variant_case(defined::DefinedVariant, variant) {
 			CORE_ASSERT(
@@ -475,12 +477,12 @@ void valid_type::ValidType::finalize(ValidTypeMap& types) {
 			// Whatever the active alternative holds is released through the variant's nested
 			// block, so the variant itself has nothing to run.
 			this->holds_pointer_references = false;
-			state                          = Finalized{ .kind = finalized::Variant{
-															.type_tag_size        = type_tag_size,
-															.alternatives_ordered = variant.alternatives,
-															.alternatives_set
-                                   = variant.alternatives | std::ranges::to<std::unordered_set>(),
-                               } };
+			state = Finalized{ .kind = finalized::Variant{
+								   .type_tag_size        = type_tag_size,
+								   .alternatives_ordered = variant.alternatives,
+								   .alternatives_set
+				                   = variant.alternatives | std::ranges::to<std::unordered_set>(),
+							   } };
 		}
 		variant_case(defined::DefinedStructure, structure) {
 			auto new_structure = finalizeStructureData(types, structure);
@@ -505,7 +507,7 @@ void valid_type::ValidType::finalize(ValidTypeMap& types) {
 			this->size      = offset.alignedTo(struct_alignment);
 			this->alignment = struct_alignment;
 			this->is_trivially_copyable
-				= std::ranges::all_of(new_structure.fields, [&](const auto& field) {
+			    = std::ranges::all_of(new_structure.fields, [&](const auto& field) {
 					  auto field_type = types.at(field.type);
 					  return field_type->isTriviallyCopyable();
 				  });
@@ -514,13 +516,13 @@ void valid_type::ValidType::finalize(ValidTypeMap& types) {
 			// Classes and interfaces are not C-compatible either.
 			// A field-less structure has size 0, which libffi rejects as an aggregate.
 			this->is_ffi_compliant
-				= !new_structure.packed && !new_structure.inheritance_metadata.has_value()
+			    = !new_structure.packed && !new_structure.inheritance_metadata.has_value()
 			   && new_structure.fields.size() != 0
 			   && std::ranges::all_of(new_structure.fields, [&](const auto& field) {
 					  return types.at(field.type)->isFFICompliant();
 				  });
 			this->holds_pointer_references
-				= std::ranges::any_of(new_structure.fields, [&](const auto& field) {
+			    = std::ranges::any_of(new_structure.fields, [&](const auto& field) {
 					  return types.at(field.type)->holdsPointerReferences();
 				  });
 			state = Finalized{ .kind = std::move(new_structure) };
@@ -570,7 +572,7 @@ void valid_type::ValidType::finalizeInstantiability(ValidTypeMap& types) {
 				return field_type->isInstantiable();
 			});
 			const bool is_abstract
-				= structure.inheritance_metadata
+			    = structure.inheritance_metadata
 			          .map([](const auto& imd) {
 						  variant_match(imd.kind) {
 							  variant_case(finalized::InheritanceMetadata::ClassKind, class_kind) {
@@ -589,7 +591,7 @@ void valid_type::ValidType::finalizeInstantiability(ValidTypeMap& types) {
 		}
 		variant_case(finalized::Variant, variant) {
 			is_instantiable
-				= std::ranges::all_of(variant.alternatives_ordered, [&](const auto& alternative) {
+			    = std::ranges::all_of(variant.alternatives_ordered, [&](const auto& alternative) {
 					  auto alternative_type = types.at(alternative);
 					  return alternative_type->isInstantiable();
 				  });

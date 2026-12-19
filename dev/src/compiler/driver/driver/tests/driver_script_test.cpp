@@ -73,7 +73,7 @@ private:
 				artifacts_path.getPath() / "duck_debug_artifacts" / (module_name + extension)
 			);
 			const std::string dump{ std::istreambuf_iterator<char>(input),
-				                    std::istreambuf_iterator<char>() };
+			                        std::istreambuf_iterator<char>() };
 			assertTrue(
 				dump.find("saved_foo_name") != std::string::npos,
 				base::strConcat("Missing saved_foo_name function in ", extension)
@@ -95,7 +95,7 @@ private:
 			const auto object_suffix = backend == driver::BackendType::LLVM ? ".o" : ".o.dbc";
 			ASSERT_TRUE(
 				std::filesystem::file_size(artifacts_path.getPath() / (module_name + object_suffix))
-				> 0
+			    > 0
 			);
 			for (const auto* extension: { ".exe", ".dbc" })
 				ASSERT_TRUE(!std::filesystem::exists(
@@ -148,14 +148,16 @@ private:
 		const std::string stderr_output = captured.str();
 		const std::string script_path   = script.getFilePath().string();
 		assertTrue(
-			stderr_output.contains(base::strConcat(
-				"  #0 divide (defined at ",
-				script_path,
-				":1)\n",
-				"  #1 forward at ",
-				script_path,
-				":6\n"
-			)),
+			stderr_output.contains(
+				base::strConcat(
+					"  #0 divide (defined at ",
+					script_path,
+					":1)\n",
+					"  #1 forward at ",
+					script_path,
+					":6\n"
+				)
+			),
 			"Each frame shows its Duckling name and script line: " + stderr_output
 		);
 		assertTrue(

@@ -25,16 +25,6 @@
 #include <concepts>
 #include <sstream>
 
-// NOLINTBEGIN: linter assumes it's a function like macro
-/**
- * @brief Explicitly instantiate the `checkDynamicCast` template.
- * @param ClassName The class name from the `AbstractType` hierarchy.
- */
-#define INSTANTIATE_CHECKED_CAST(ClassName) \
-	template ClassName::CPimpl checkDynamicCast<ClassName>(AbstractType::CPimpl);
-
-// NOLINTEND
-
 namespace compiler::tsh {
 
 #define toCPimpl(pimpl) (CPimpl(reinterpret_cast<const Impl*>(pimpl.get())))
@@ -173,6 +163,19 @@ namespace compiler::tsh {
 
 	usize StaticArrayAbstractType::getSize() const { return toCPimpl(pimpl)->getSize(); }
 
+	helios::SymID TemplateDeductionPlaceholderAbstractType::getTemplate() const {
+		return toCPimpl(pimpl)->getTemplate();
+	}
+
+	usize TemplateDeductionPlaceholderAbstractType::getParameterIndex() const {
+		return toCPimpl(pimpl)->getParameterIndex();
+	}
+
+	const TemplateDeductionPlaceholderAbstractType::PlaceholderKind&
+		TemplateDeductionPlaceholderAbstractType::getPlaceholderKind() const {
+		return toCPimpl(pimpl)->getPlaceholderKind();
+	}
+
 	/*****************\
 	|  NOMINAL TYPES  |
 	\*****************/
@@ -201,17 +204,18 @@ namespace compiler::tsh {
 		return toCPimpl(pimpl)->getABI(ctx);
 	}
 
-	base::Optional<ClassAbstractType> ClassAbstractType::getBaseClassType(query::Context& ctx
-	) const {
+	base::Optional<ClassAbstractType> ClassAbstractType::getBaseClassType(query::Context& ctx) const {
 		return toCPimpl(pimpl)->getBaseClassType(ctx);
 	}
 
-	base::Optional<compiler::helios::SymID> ClassAbstractType::getBaseClassSymbol(query::Context& ctx
+	base::Optional<compiler::helios::SymID> ClassAbstractType::getBaseClassSymbol(
+		query::Context& ctx
 	) const {
 		return toCPimpl(pimpl)->getBaseClassSymbol(ctx);
 	}
 
-	std::vector<ClassAbstractType> ClassAbstractType::getImplementedInterfaceTypes(query::Context& ctx
+	std::vector<ClassAbstractType> ClassAbstractType::getImplementedInterfaceTypes(
+		query::Context& ctx
 	) const {
 		return toCPimpl(pimpl)->getImplementedInterfaceTypes(ctx);
 	}
@@ -221,42 +225,4 @@ namespace compiler::tsh {
 	) const {
 		return toCPimpl(pimpl)->getImplementedInterfaceSymbols(ctx);
 	}
-
-	template<std::derived_from<AbstractType> TYPE_AbstractType>
-	typename TYPE_AbstractType::CPimpl checkDynamicCast(const AbstractType::CPimpl pimpl) {
-		auto result = dynamic_cast<const typename TYPE_AbstractType::Impl*>(pimpl.get());
-		if (result == nullptr) {
-			CORE_PANIC(
-				"Type cast between TypeAbstractType kinds failed. ",
-				"A cast from ",
-				base::enumToStr(pimpl->getKind()),
-				" to ",
-				base::enumToStr(TYPE_AbstractType::Impl::STATIC_KIND),
-				" was attempted."
-			);
-		}
-		return result;
-	}
-
-	INSTANTIATE_CHECKED_CAST(UnitAbstractType)
-	INSTANTIATE_CHECKED_CAST(VoidAbstractType)
-	INSTANTIATE_CHECKED_CAST(ByteAbstractType)
-	INSTANTIATE_CHECKED_CAST(BoolAbstractType)
-	INSTANTIATE_CHECKED_CAST(CharAbstractType)
-	INSTANTIATE_CHECKED_CAST(IntegralAbstractType)
-	INSTANTIATE_CHECKED_CAST(FloatAbstractType)
-	INSTANTIATE_CHECKED_CAST(RawPointerAbstractType)
-	INSTANTIATE_CHECKED_CAST(PointerAbstractType)
-	INSTANTIATE_CHECKED_CAST(ManyPointerAbstractType)
-	INSTANTIATE_CHECKED_CAST(CPointerAbstractType)
-	INSTANTIATE_CHECKED_CAST(SliceAbstractType)
-	INSTANTIATE_CHECKED_CAST(TupleAbstractType)
-	INSTANTIATE_CHECKED_CAST(FunctionAbstractType)
-	INSTANTIATE_CHECKED_CAST(StaticArrayAbstractType)
-	INSTANTIATE_CHECKED_CAST(VariantAbstractType)
-	INSTANTIATE_CHECKED_CAST(ClassAbstractType)
-	INSTANTIATE_CHECKED_CAST(NamespaceAbstractType)
-	INSTANTIATE_CHECKED_CAST(ModuleAbstractType)
-	INSTANTIATE_CHECKED_CAST(MetaAbstractType)
-	INSTANTIATE_CHECKED_CAST(TypeTemplateAbstractType)
 }

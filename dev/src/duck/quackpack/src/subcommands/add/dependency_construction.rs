@@ -363,6 +363,7 @@ fn construct_source_schema(
     }
 }
 
+/// Bail if user tried to add a package as its own dependency.
 fn disallow_adding_itself(root: &Path, dep_source: Source) -> QuackResult<()> {
     if let Ok(dep_path) = dep_source.url().to_path_buf()
         && root == dep_path

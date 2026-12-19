@@ -13,7 +13,7 @@ on:
 jobs:
   # The job MUST be called `copilot-setup-steps` or it will not be picked up by Copilot.
   copilot-setup-steps:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     permissions:
       contents: read
@@ -34,8 +34,8 @@ jobs:
             python3 python3-click \
             doxygen libgraphviz-dev \
             cmake ninja-build \
-            g++-14 gcc-14 \
-            lcov \
+            g++-15 gcc-15 \
+            lcov libclang-rt-23-dev \
             llvm-23 llvm-23-dev libclang-23-dev \
             clang-23 clang++-23 \
             clang-tidy-23 clang-format-23 \
@@ -60,5 +60,4 @@ jobs:
             -b build \
             -s Ninja \
             -t Dev \
-            -x g++-14 -c gcc-14 \
-            --gcov-version gcov-14
+            -x g++-15 -c gcc-15

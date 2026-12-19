@@ -12,18 +12,24 @@ use std::fmt;
 use serde::{Deserialize, de};
 
 /// A single configuration alias.
-/// Can be a string ("build --release"), or a list (["build", "--release"]).
+/// Can be a string (`"build --release"`), or a list (`["build", "--release"]`).
 #[derive(Debug)]
 pub enum Alias {
     ToSplit(String),
-    Splitted(Vec<String>),
+    Parts(Vec<String>),
 }
 
 impl Alias {
+    /// Split this alias into arguments which can be used for expansions.
+    ///
+    /// [`ToSplit`] will be split by spaces, while [`Parts`] will be cloned.
+    ///
+    /// [`ToSplit`]: Alias::ToSplit
+    /// [`Parts`]: Alias::Parts
     pub fn split(&self) -> Vec<String> {
         match self {
             Self::ToSplit(joined) => joined.split(' ').map(String::from).collect(),
-            Self::Splitted(splitted) => splitted.clone(),
+            Self::Parts(splitted) => splitted.clone(),
         }
     }
 }
@@ -55,7 +61,7 @@ impl<'de> de::Visitor<'de> for AliasVisitor {
     where
         A: de::SeqAccess<'de>,
     {
-        Vec::deserialize(de::value::SeqAccessDeserializer::new(seq)).map(Alias::Splitted)
+        Vec::deserialize(de::value::SeqAccessDeserializer::new(seq)).map(Alias::Parts)
     }
 }
 

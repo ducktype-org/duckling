@@ -26,7 +26,7 @@ namespace {
 		if (!path.is_absolute()) return false;
 
 		auto temp_dir
-			= std::filesystem::canonical(std::filesystem::temp_directory_path()).generic_string();
+		    = std::filesystem::canonical(std::filesystem::temp_directory_path()).generic_string();
 		auto is_in_temp_dir = [&temp_dir](const std::filesystem::path& p) {
 			auto str = p.generic_string();
 			if (!str.starts_with(temp_dir)) return false;
@@ -92,7 +92,7 @@ namespace fs {
 		if (type == PathType::Relative)
 			CORE_PANIC(
 				"Cannot convert relative path to virtual: " + path.string()
-				+ " use absolute() first."
+			    + " use absolute() first."
 			);
 		CORE_ASSERT(type == PathType::Physical, "Unexpected path type: " + path.string());
 

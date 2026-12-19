@@ -69,7 +69,7 @@ namespace compiler::helios {
 	void verifyBackendImplAttrUsage(query::Context& ctx, const HOUTFunctionDeclaration& fun_decl) {
 		CORE_ASSERT(
 			hasAttribute<attributes::DVMOnlyImpl>(fun_decl.original_symbol)
-				|| hasAttribute<attributes::NativeOnlyImpl>(fun_decl.original_symbol),
+		        || hasAttribute<attributes::NativeOnlyImpl>(fun_decl.original_symbol),
 			"Called with an invalid function declaration"
 		);
 
@@ -88,14 +88,14 @@ namespace compiler::helios {
 				.compare_initial_values  = false,
 				.log_error_on_mismatch   = true,
 				.reason                  = base::strConcat(
-                    "Attribute `",
-                    attrNameStr(attributes::BackendDependent{}),
-                    "` requires the function declaration to match the declaration with the `",
-                    attrNameStr(attributes::DVMOnlyImpl{}),
-                    "` or `",
-                    attrNameStr(attributes::NativeOnlyImpl{}),
-                    "` attribute."
-                ),
+					"Attribute `",
+					attrNameStr(attributes::BackendDependent{}),
+					"` requires the function declaration to match the declaration with the `",
+					attrNameStr(attributes::DVMOnlyImpl{}),
+					"` or `",
+					attrNameStr(attributes::NativeOnlyImpl{}),
+					"` attribute."
+				),
 			}
 		);
 		if (not comparison_result) {

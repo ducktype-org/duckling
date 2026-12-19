@@ -36,10 +36,12 @@ namespace compiler::backend_vm::internal {
 
 			auto count      = ctx->forceToPlace(op.args.front(), "alloc_count");
 			auto table_type = extractPointeeTypeName(dest->getType());
-			ctx->pushInstruction({ OpKind::dynTableReAlloc,
-			                       dest->asArgument(),
-			                       vm::opargs::Type(table_type),
-			                       count.asArgument() });
+			ctx->pushInstruction(
+				{ OpKind::dynTableReAlloc,
+				  dest->asArgument(),
+				  vm::opargs::Type(table_type),
+				  count.asArgument() }
+			);
 			break;
 		}
 		case lir::BuiltinFunctionKind::DvmReallocArr: {
@@ -48,10 +50,12 @@ namespace compiler::backend_vm::internal {
 			auto table_ptr  = ctx->forceToPlace(op.args.at(0), "realloc_ptr");
 			auto count      = ctx->forceToPlace(op.args.at(1), "realloc_count");
 			auto table_type = extractPointeeTypeName(table_ptr.getType());
-			ctx->pushInstruction({ OpKind::dynTableReAlloc,
-			                       table_ptr.asArgument(),
-			                       vm::opargs::Type(table_type),
-			                       count.asArgument() });
+			ctx->pushInstruction(
+				{ OpKind::dynTableReAlloc,
+				  table_ptr.asArgument(),
+				  vm::opargs::Type(table_type),
+				  count.asArgument() }
+			);
 			break;
 		}
 		case lir::BuiltinFunctionKind::DvmFreeArr: {
@@ -97,7 +101,7 @@ namespace compiler::backend_vm::internal {
 			ctx->pushInstruction({ OpKind::ptrParts, id_tmp, offset_tmp, ptr.asArgument() });
 
 			const auto& ptr_to_u64_type
-				= ctx->program_context.getOrInsertPointerType(typeName(u64_type));
+			    = ctx->program_context.getOrInsertPointerType(typeName(u64_type));
 
 			// We store the results in a two-element array.
 			const std::array<DVMPlace, 2> halves{ id_tmp, offset_tmp };
@@ -107,11 +111,13 @@ namespace compiler::backend_vm::internal {
 				ctx->pushInstruction({ OpKind::mov, index_tmp, index_imm });
 
 				const DVMPlace element_ptr
-					= ctx->pushTempLocal(ptr_to_u64_type, "ptr_parts_element");
-				ctx->pushInstruction({ OpKind::fixedSizeTableLea,
-				                       element_ptr,
-				                       dest->asArgument(),
-				                       index_tmp.asArgument() });
+				    = ctx->pushTempLocal(ptr_to_u64_type, "ptr_parts_element");
+				ctx->pushInstruction(
+					{ OpKind::fixedSizeTableLea,
+					  element_ptr,
+					  dest->asArgument(),
+					  index_tmp.asArgument() }
+				);
 				ctx->pushInstruction(
 					{ OpKind::store, element_ptr.asArgument(), halves.at(index).asAnyArgument() }
 				);
