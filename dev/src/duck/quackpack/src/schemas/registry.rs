@@ -86,8 +86,6 @@ pub struct Dependency {
 pub enum DependencyKind {
     /// A normal dependency, comes from `dependencies:` map.
     Normal,
-    /// A dev dependency, comes from `dev-dependencies:` map.
-    Dev,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -217,7 +215,7 @@ mod tests {
                     "branch": null
                 }
             },
-            "kind": "dev",
+            "kind": "normal",
             "features": [],
             "pinned": true,
             "conditions": {
@@ -297,7 +295,7 @@ mod tests {
                 branch: None,
             }
         );
-        assert_eq!(git_dep.kind, DependencyKind::Dev);
+        assert_eq!(git_dep.kind, DependencyKind::Normal);
         assert!(git_dep.pinned);
         assert_eq!(git_dep.conditions.package_features, None);
         assert_eq!(git_dep.alias.as_deref(), Some("renamed"));
