@@ -1,0 +1,17 @@
+# Panics with an integer division by zero.
+
+function main { i64, ptr_argv } -> { i64 } {
+	init_pany_type			a, i64;
+	init_pany_type			b, i64;
+
+	mov_p64_imm				a, 13;
+	mov_p64_imm				b, 0;
+	div_p64_p64				a, b;
+
+	mov_p64_imm				ret0, 0;
+	deinit; # b
+	deinit; # a
+	deinit; # *argv
+	deinit; # argc
+	ret;
+}

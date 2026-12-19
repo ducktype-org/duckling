@@ -1,0 +1,9 @@
+# Returns the number read from stdin, so one program covers every exit code case.
+
+function main { i64, ptr_argv } -> { i64 } {
+	input_p64				ret0;
+
+	deinit; # *argv
+	deinit; # argc
+	ret;
+}

@@ -3,4 +3,5 @@
 PreNode: "@{compile_dvm}"
 
 SubDirs:
+  - cli
   - ffi

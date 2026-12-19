@@ -1,0 +1,25 @@
+# `main` starts a thread that never ends and returns without joining it.
+
+function spinner {} -> {} {
+	init_pany_type			tmp, i64;
+
+	mov_p64_imm				tmp, 0;
+	label Loop;
+		cmpEq_p64_imm		tmp, 0;
+		jmpIf_label			Loop;
+
+	deinit; # tmp
+	ret;
+}
+
+function main { i64, ptr_argv } -> { i64 } {
+	init_pany_type			thread, i64;
+	setThreadCtx_func		spinner;
+	call_builtinfunc		builtin_start_thread;
+
+	mov_p64_imm				ret0, 0;
+	deinit; # thread
+	deinit; # *argv
+	deinit; # argc
+	ret;
+}
