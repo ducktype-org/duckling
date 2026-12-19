@@ -45,7 +45,10 @@ Tests:
         ExitCode: 1
         Err:
           Run: |+
-            echo "error: failed to deserialize the key \`aliases.bad\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: map, expected a string or a list of strings"
+            echo "error: failed to get the alias expansion of \`bux\`
+
+              Caused by:
+                failed to deserialize the key \`aliases.bad\` from the \`${DIT_TMP_DIR}/.duck/config.yaml\`: invalid type: map, expected a string or a list of strings"
       typos-max-distance-of-invalid-type:
         config: "security: {typos: {max-distance: far}}"
         test-cmd: duck buil

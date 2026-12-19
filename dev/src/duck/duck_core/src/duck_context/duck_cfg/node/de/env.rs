@@ -17,8 +17,11 @@
 //! whose variable is set, or is the prefix of a set variable (a nested table, e.g.
 //! `DUCK_SECURITY_TYPOS_` for `security.typos`).
 //!
-//! Maps are read from the files only, as their keys are not known up front. `aliases` read their
-//! variables in [`DuckCfg::aliases`] and [`DuckCfg::alias_for`] instead.
+//! A map has no fields, so its keys are the one exception: a map yields the keys found in the
+//! files, then a key for each variable `DUCK_<MAP KEY>_<NAME>`, named `<NAME>` in lower case with
+//! every `_` replaced by `-` (`DUCK_ALIASES_MY_BUILD` sets `aliases.my-build`). Such a key maps
+//! back to the same variable, so its value is read like any other. As the name is a single part,
+//! a map whose values are tables can't be set from the environment.
 //!
 //! A variable holds a string. It's parsed when a boolean or an integer is expected.
 //!
@@ -103,6 +106,23 @@ impl<'a> CfgEnvDeserializer<'a> {
             }
             None => Err(DeserializerError::missing(self.key.clone())),
         }
+    }
+
+    /// Get the keys of our map set by the environment variables `DUCK_<KEY>_<NAME>`: each `<NAME>`
+    /// in lower case, with every `_` replaced by `-`.
+    ///
+    /// A variable which the key does not map back to (`DUCK_ALIASES_my_build`, as `my-build`
+    /// maps to `DUCK_ALIASES_MY_BUILD`) is skipped, so each key is yielded once.
+    fn env_map_keys(&self) -> Vec<String> {
+        let prefix = self.key.as_env_key_prefix();
+        self.env
+            .all_with_prefix(&prefix)
+            .filter_map(|name| {
+                let key = name[prefix.len()..].to_lowercase().replace('_', "-");
+                let maps_back = !key.is_empty() && self.child(&key).key.as_env_key() == name;
+                maps_back.then_some(key)
+            })
+            .collect()
     }
 
     /// Get a [`CfgEnvDeserializer`] for the value under `<our key>.<part>`.
@@ -257,16 +277,24 @@ impl<'de> Deserializer<'de> for CfgEnvDeserializer<'de> {
         V: Visitor<'de>,
     {
         let node = self.maybe_node()?;
-        let keys = match node {
-            // An absent map is an empty map.
+        let file_map = match node {
+            // An absent map is an empty map, unless variables set some of its keys.
             None => None,
-            Some(Node::Map(map, _)) => Some(map.keys()),
+            Some(Node::Map(map, _)) => Some(map),
             Some(node) => return Err(self.invalid_type(node, &"a table")),
         };
-        let keys = keys.into_iter().flatten().map(String::as_str);
+        let file_keys = file_map
+            .into_iter()
+            .flatten()
+            .map(|(key, _)| Cow::Borrowed(key.as_str()));
+        let env_keys = self
+            .env_map_keys()
+            .into_iter()
+            .filter(|key| !file_map.is_some_and(|map| map.contains_key(key)))
+            .map(Cow::Owned);
         let source = node.map(|node| node.source().clone());
         visitor
-            .visit_map(CfgEnvMapAccess::new(&self, keys))
+            .visit_map(CfgEnvMapAccess::new(&self, file_keys.chain(env_keys)))
             .map_err(|err| self.locate(err, source))
     }
 
@@ -371,9 +399,10 @@ impl<'a, 'de, I> CfgEnvMapAccess<'a, 'de, I> {
     }
 }
 
-impl<'de, 'k, I> MapAccess<'de> for CfgEnvMapAccess<'_, 'de, I>
+impl<'de, I> MapAccess<'de> for CfgEnvMapAccess<'_, 'de, I>
 where
-    I: Iterator<Item = &'k str>,
+    I: Iterator,
+    I::Item: AsRef<str>,
 {
     type Error = DeserializerError;
 
@@ -384,6 +413,7 @@ where
         let Some(part) = self.keys.next() else {
             return Ok(None);
         };
+        let part = part.as_ref();
         self.value = Some(self.de.child(part));
         seed.deserialize(StrDeserializer::new(part)).map(Some)
     }

@@ -11,9 +11,6 @@ use std::fmt;
 
 use serde::{Deserialize, de};
 
-use super::Env;
-use super::dotted_key::DottedKey;
-
 /// A single configuration alias.
 /// Can be a string ("build --release"), or a list (["build", "--release"]).
 #[derive(Debug)]
@@ -74,45 +71,3 @@ impl<'de> de::Deserialize<'de> for Alias {
 #[derive(Debug, Default, Deserialize)]
 #[serde(transparent)]
 pub struct Aliases(pub HashMap<String, Alias>);
-
-/// Get the aliases set by the `DUCK_ALIASES_<NAME>` environment variables of `env`, as
-/// `(name, alias)` pairs.
-///
-/// The name is `<NAME>` in lower case, with every `_` replaced by `-`: `DUCK_ALIASES_MY_BUILD`
-/// sets the alias `my-build`. The value is always a string, which is split like
-/// [`Alias::ToSplit`].
-pub fn env_aliases(env: &Env) -> Vec<(String, Alias)> {
-    let prefix = DottedKey::split("aliases").as_env_key_prefix();
-    env.all_with_prefix(&prefix)
-        .filter_map(|var| {
-            let name = var[prefix.len()..].to_lowercase().replace('_', "-");
-            let value = env.get(var)?;
-            (!name.is_empty()).then(|| (name, Alias::ToSplit(value.to_owned())))
-        })
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use std::ffi::OsString;
-
-    use super::*;
-
-    #[test]
-    fn env_aliases_map_underscores_to_dashes() {
-        let env = Env::from([
-            (
-                OsString::from("DUCK_ALIASES_MY_BUILD"),
-                OsString::from("build --release"),
-            ),
-            (OsString::from("DUCK_ALIASES_"), OsString::from("build")),
-            (OsString::from("DUCK_ALIASESX"), OsString::from("build")),
-        ]);
-        let aliases = env_aliases(&env);
-        let [(name, alias)] = aliases.as_slice() else {
-            panic!("expected exactly one alias, got {aliases:?}");
-        };
-        assert_eq!(name, "my-build");
-        assert_eq!(alias.split(), ["build", "--release"]);
-    }
-}

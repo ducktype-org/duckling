@@ -55,6 +55,13 @@ Tests:
           String: |
             error: no such command as \`my_build\`; did you mean:
                    - \`my-build\`?
+      alias-from-env-does-not-set-a-shorter-alias:
+        test-cmd: DUCK_ALIASES_QUACKQUACK_X=build duck quackquack
+        ExitCode: 1
+        Err:
+          String: |
+            error: no such command as \`quackquack\`; did you mean:
+                   - \`quackquack-x\`?
       file-alias-wins-over-env:
         config: "aliases: {zz: bui}"
         test-cmd: DUCK_ALIASES_ZZ=build duck zz
