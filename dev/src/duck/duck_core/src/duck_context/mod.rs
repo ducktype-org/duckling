@@ -257,12 +257,12 @@ impl DuckContext {
 
     /// Get all known aliases.
     pub fn aliases(&self) -> QuackResult<Aliases> {
-        self.duck_cfg().aliases()
+        self.duck_cfg().aliases(self.env())
     }
 
     /// Get an alias for the given `key`.
     pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
-        self.duck_cfg().alias_for(key)
+        self.duck_cfg().alias_for(key, self.env())
     }
 
     /// Get the lifetime of temporary storage venvs.

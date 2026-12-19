@@ -36,15 +36,32 @@ Tests:
         Err:
           Run: |+
             echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
-      aliases-are-not-read-from-env:
+      alias-from-env:
+        test-cmd: DUCK_ALIASES_ZZ=build duck zz
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
+      alias-from-env-maps-underscores-to-dashes:
+        test-cmd: DUCK_ALIASES_MY_BUILD=build duck my-build
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
+      alias-from-env-is-not-found-under-its-variable-spelling:
+        test-cmd: DUCK_ALIASES_MY_BUILD=build duck my_build
+        ExitCode: 1
+        Err:
+          String: |
+            error: no such command as \`my_build\`; did you mean:
+                   - \`my-build\`?
+      file-alias-wins-over-env:
+        config: "aliases: {zz: bui}"
         test-cmd: DUCK_ALIASES_ZZ=build duck zz
         ExitCode: 1
         Err:
           String: |
-            error: no such command as \`zz\`; did you mean:
-                   - \`b\`
-                   - \`r\`
-                   - \`rs\`?
+            error: no such command as \`bui\`
       invalid-value:
         test-cmd: DUCK_SECURITY_TYPOS_ENABLED=true DUCK_SECURITY_TYPOS_MAX_DISTANCE=far duck buil
         ExitCode: 1

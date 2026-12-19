@@ -15,7 +15,7 @@ use tracing::trace;
 use self::node::Node;
 use self::node::de::CfgDeserializer;
 use self::node::dotted_key::DottedKey;
-use super::aliases::{Alias, Aliases};
+use super::aliases::{Alias, Aliases, env_aliases};
 use super::duck_home::DuckHome;
 use crate::duck_context::Env;
 use crate::duck_context::de::env::CfgEnvDeserializer;
@@ -138,19 +138,32 @@ impl DuckCfg {
             .unwrap_or(DEFAULT_MAXIMAL_AUTOFIX_DISTANCE))
     }
 
-    /// Get all known aliases. They are read from the configuration files only.
-    pub fn aliases(&self) -> QuackResult<Aliases> {
-        self.deserialize(DottedKey::split("aliases"))
+    /// Get all known aliases: the ones from the configuration files, and the ones set by the
+    /// `DUCK_ALIASES_*` variables of `env` (see [`env_aliases`]). A file wins over a variable.
+    pub fn aliases(&self, env: &Env) -> QuackResult<Aliases> {
+        let mut aliases: Aliases = self.deserialize(DottedKey::split("aliases"))?;
+        for (name, alias) in env_aliases(env) {
+            aliases.0.entry(name).or_insert(alias);
+        }
+        Ok(aliases)
     }
 
-    /// Get an alias for the given `key`. It's read from the configuration files only.
-    pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
+    /// Get an alias for the given `key`, from the configuration files or, when it's missing
+    /// there, from the `DUCK_ALIASES_*` variables of `env` (see [`env_aliases`]).
+    pub fn alias_for(&self, key: &str, env: &Env) -> QuackResult<Option<Alias>> {
         if key.is_empty() {
             // No alias has an empty name.
             return Ok(None);
         }
-        self.deserialize(DottedKey::from_parts(["aliases", key]))
-            .with_context(|| format!("failed to get the alias expansion of `{key}`"))
+        let alias: Option<Alias> = self
+            .deserialize(DottedKey::from_parts(["aliases", key]))
+            .with_context(|| format!("failed to get the alias expansion of `{key}`"))?;
+        if alias.is_some() {
+            return Ok(alias);
+        }
+        Ok(env_aliases(env)
+            .into_iter()
+            .find_map(|(name, alias)| (name == key).then_some(alias)))
     }
 
     /// Get the lifetime of temporary storage venvs.

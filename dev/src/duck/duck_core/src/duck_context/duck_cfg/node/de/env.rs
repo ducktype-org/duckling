@@ -17,7 +17,8 @@
 //! whose variable is set, or is the prefix of a set variable (a nested table, e.g.
 //! `DUCK_SECURITY_TYPOS_` for `security.typos`).
 //!
-//! Maps (e.g. `aliases`) are read from the files only, as their keys are not known up front.
+//! Maps are read from the files only, as their keys are not known up front. `aliases` read their
+//! variables in [`DuckCfg::aliases`] and [`DuckCfg::alias_for`] instead.
 //!
 //! A variable holds a string. It's parsed when a boolean or an integer is expected.
 //!
