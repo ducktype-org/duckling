@@ -980,7 +980,7 @@ namespace compiler::driver {
 									  CORE_ASSERT(
 										  exit_values_vec.size() == 1, "Expected single exit value"
 									  );
-									  return RunOutput{ .exit_code = base::safeIntConv<int>(
+									  return RunOutput{ .exit_code = vm::api::toExitCode(
 															exit_values_vec.at(0)->readBytes<i64>()
 														) };
 								  });

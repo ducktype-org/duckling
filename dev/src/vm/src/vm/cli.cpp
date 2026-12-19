@@ -105,7 +105,7 @@ int cli(
 	          .transform_error(convertError);
 
 	if (result.has_value())
-		return base::safeIntConv<int>(result.value());
+		return vm::api::toExitCode(result.value());
 	else {
 		std::cerr << result.error();
 		return 1;
