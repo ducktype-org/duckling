@@ -797,6 +797,14 @@ namespace compiler::helios {
 		return (*selectors->begin()).unlock(ctx);
 	}
 
+	bool hasSupportedSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
+		auto selectors = selectorsOf(stmt).unlock(ctx);
+		if (selectors->size() != 1) return false;
+		auto selector = (*selectors->begin()).unlock(ctx);
+		return selector->getTailKind() != pst::SelectorTail::Nested
+		   and selector->numberOfHides() == 0;
+	}
+
 	struct IMPLEMENT_QUERY(QuerySymbolFromPST, query::QResult<SymbolData>) {
 		/**
 		 * @brief Return the scope, that symbol created from given PST element

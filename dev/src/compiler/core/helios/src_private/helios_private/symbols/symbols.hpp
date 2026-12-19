@@ -54,6 +54,13 @@ namespace compiler::helios {
 	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt);
 
 	/**
+	 * @brief Whether the `using`/`import` @p stmt has exactly one selector, with neither `hides`
+	 * nor a nested selector list. The other forms are reported as not supported when the symbol
+	 * is created; a statement without a selector is a syntax error the parser has reported.
+	 */
+	bool hasSupportedSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt);
+
+	/**
 	 * @brief Calculates a value of a constant. Returns a CTV containing the result value.
 	 *
 	 * \query_thread_safe_if_cache
