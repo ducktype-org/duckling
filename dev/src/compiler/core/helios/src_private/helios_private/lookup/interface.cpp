@@ -59,38 +59,42 @@ namespace compiler::helios {
 		variant_match(data) {
 			variant_case(ScopeInterface, scope) {
 				return ctx.query<QueryLookupFromScope>({
-					.scope           = scope.scope,
-					.name            = name,
-					.with_wildcards  = params.with_wildcards,
-					.with_parents    = false,
-					.stop_when_found = params.stop_when_found,
+					.scope                 = scope.scope,
+					.name                  = name,
+					.with_wildcards        = params.with_wildcards,
+					.with_parents          = false,
+					.stop_when_found       = params.stop_when_found,
+					.excluded_using_import = params.excluded_using_import,
 				});
 			}
 			variant_case(ScopeWithParentsInterface, scope) {
 				return ctx.query<QueryLookupFromScope>({
-					.scope           = scope.scope,
-					.name            = name,
-					.with_wildcards  = params.with_wildcards,
-					.with_parents    = true,
-					.stop_when_found = params.stop_when_found,
+					.scope                 = scope.scope,
+					.name                  = name,
+					.with_wildcards        = params.with_wildcards,
+					.with_parents          = true,
+					.stop_when_found       = params.stop_when_found,
+					.excluded_using_import = params.excluded_using_import,
 				});
 			}
 			variant_case(ModuleInterface, symbol) {
 				return ctx.query<QueryLookupFromScope>({
-					.scope           = scopeOfNamespaceLike(ctx, symbol.id),
-					.name            = name,
-					.with_wildcards  = params.with_wildcards,
-					.with_parents    = false,
-					.stop_when_found = params.stop_when_found,
+					.scope                 = scopeOfNamespaceLike(ctx, symbol.id),
+					.name                  = name,
+					.with_wildcards        = params.with_wildcards,
+					.with_parents          = false,
+					.stop_when_found       = params.stop_when_found,
+					.excluded_using_import = params.excluded_using_import,
 				});
 			}
 			variant_case(NamespaceInterface, symbol) {
 				return ctx.query<QueryLookupFromScope>({
-					.scope           = scopeOfNamespaceLike(ctx, symbol.id),
-					.name            = name,
-					.with_wildcards  = params.with_wildcards,
-					.with_parents    = false,
-					.stop_when_found = params.stop_when_found,
+					.scope                 = scopeOfNamespaceLike(ctx, symbol.id),
+					.name                  = name,
+					.with_wildcards        = params.with_wildcards,
+					.with_parents          = false,
+					.stop_when_found       = params.stop_when_found,
+					.excluded_using_import = params.excluded_using_import,
 				});
 			}
 			variant_case(TypeInstanceInterface, type) {

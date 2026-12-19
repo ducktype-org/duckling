@@ -81,6 +81,11 @@ namespace compiler::helios {
 		 * It decides which private and protected members of a class are visible.
 		 */
 		base::Optional<ScopeID> accessing_scope{};
+		/**
+		 * @brief A `using`/`import` symbol the lookup in a scope, module or namespace does not
+		 * see (@see KeyOf_LookupFromScope::excluded_using_import).
+		 */
+		base::Optional<SymID> excluded_using_import{};
 	};
 
 	/**

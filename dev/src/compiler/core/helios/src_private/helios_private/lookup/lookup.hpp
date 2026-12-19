@@ -11,6 +11,7 @@
 #include <helios/scope_id.hpp>
 #include <helios/symbols/symbol_id.hpp>
 
+#include <base/collections/optional.hpp>
 #include <base/types/bit256.hpp>
 
 #include <query_framework/context/context_fd.hpp>
@@ -117,6 +118,12 @@ namespace compiler::helios {
 		 * The lookup priorities are to be revisited in #3790.
 		 */
 		bool stop_when_found = true;
+
+		/**
+		 * @brief A `using`/`import` symbol the lookup does not see. Set while resolving the
+		 * selector of that symbol: a selector never points through its own `using`/`import`.
+		 */
+		base::Optional<SymID> excluded_using_import{};
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const;

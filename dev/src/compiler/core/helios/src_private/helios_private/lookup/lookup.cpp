@@ -92,7 +92,8 @@ namespace compiler::helios {
 		using SelectorPath = std::vector<pst::AccessLocked<pst::IdentifierWrapper>>;
 
 		/**
-		 * @brief The chain of @p names, looked up one after another starting from @p start.
+		 * @brief The chain of @p names of the selector of the `using`/`import` @p resolved, looked
+		 * up one after another starting from @p start.
 		 *
 		 * Every name has to be found uniquely. When @p start is a symbol, it is the root of the
 		 * chain. The `using`/`import` symbols the names are found through make up its `via`.
@@ -101,10 +102,13 @@ namespace compiler::helios {
 		 *
 		 * The names are looked up without wildcards: a wildcard cannot be part of what another
 		 * wildcard points at, and following them here would make resolving a `using N.*;` ask the
-		 * very scope it lives in for `N` again.
+		 * very scope it lives in for `N` again. For the same reason @p resolved itself is not
+		 * seen by the lookups: `import p.a;` in the module `p` without a submodule `a` would find
+		 * itself as the `a` of `p`.
 		 */
 		static query::QResult<LookupPath> resolveChain(
 			Context&                     ctx,
+			SymID                        resolved,
 			std::variant<ScopeID, SymID> start,
 			const SelectorPath&          names,
 			bool                         keep_whole_chains
@@ -122,7 +126,10 @@ namespace compiler::helios {
 				UNPACK_QRESULT_MOVE(
 					CRef<LookupPath> step =,
 					interface.lookupExpectSingle(
-						name->getStablePosition(), ctx, name->unwrap(), { .with_wildcards = false }
+						name->getStablePosition(),
+						ctx,
+						name->unwrap(),
+						{ .with_wildcards = false, .excluded_using_import = resolved }
 					)
 				);
 				if (keep_whole_chains) {
@@ -142,7 +149,9 @@ namespace compiler::helios {
 		static query::QResult<LookupPath> resolveUsingPath(
 			Context& ctx, SymID symbol, pst::Access<pst::Selector> selector, bool keep_whole_chains
 		) {
-			return resolveChain(ctx, scope(symbol), selectorPath(selector), keep_whole_chains);
+			return resolveChain(
+				ctx, symbol, scope(symbol), selectorPath(selector), keep_whole_chains
+			);
 		}
 
 		/**
@@ -180,6 +189,7 @@ namespace compiler::helios {
 			// Nothing left means the selector points at the module itself.
 			return resolveChain(
 				ctx,
+				symbol,
 				symOfModule(ctx, current_module),
 				SelectorPath(
 					path_idents.begin() + base::safeIntConv<int>(names_taken), path_idents.end()
@@ -237,9 +247,13 @@ namespace compiler::helios {
 	}
 
 	base::Bit256 KeyOf_LookupFromScope::queryUnstablePerfectHash() const {
+		// The symbol ids are small, so one more bit fits below them; 0 stands for no symbol.
+		const u64 excluded = excluded_using_import.mapOr(u64{ 0 }, [](SymID symbol) {
+			return symbol.queryUnstablePerfectHash() + 1;
+		});
 		return { scope.queryUnstablePerfectHash(),
 		         std::hash<base::StrID>()(name),
-		         static_cast<u64>(with_wildcards),
+		         static_cast<u64>(with_wildcards) | (excluded << 1),
 		         static_cast<u64>(with_parents) | (static_cast<u64>(stop_when_found) << 1) };
 	}
 
@@ -313,6 +327,7 @@ namespace compiler::helios {
 			);
 
 			for (const SymID sym: *symbols) {
+				if (key.excluded_using_import == sym) continue;
 				if (kind(sym) != SymbolKind::Using and kind(sym) != SymbolKind::Import) {
 					add_unseen(found.paths, LookupPath{ .symbols = { sym } });
 					continue;

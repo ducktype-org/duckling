@@ -84,6 +84,7 @@ public:
 		TESTER_ADD_TEST(testUnsupportedSelectorErrors);
 		TESTER_ADD_TEST(testUnsupportedAccessErrors);
 		TESTER_ADD_TEST(testWildcardNamesInSelectorPaths);
+		TESTER_ADD_TEST(testSelectorDoesNotFindItself);
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
 		TESTER_ADD_TEST(testImportWithoutSelector);
@@ -3768,6 +3769,46 @@ private:
 			)",
 			{ "Symbol 'M' not found in lookup" },
 			1
+		);
+	}
+
+	/**
+	 * @brief The selector of a `using`/`import` is resolved without the `using`/`import` itself,
+	 * so a selector naming its own symbol is not a query cycle.
+	 */
+	void testSelectorDoesNotFindItself() {
+		// Drop what the earlier tests left in the logger, so each case counts only its own error.
+		query::Context::dumpToOneLoggerAndClear();
+
+		// Without a submodule `a`, the `a` of `sub` would be this very `import`.
+		const auto package_id  = base::StrID(base::generateRandomString(32));
+		const auto make_module = [&](std::string_view name, std::string_view contents) {
+			auto builder = frontend::StandardModuleTreeBuilder::create();
+			builder->setPackageID(package_id);
+			builder->setName(base::StrID(name));
+			builder->setMainSourceFile(fs::FileManager::createRandomVirtualFile(contents, ".dk"));
+			return builder;
+		};
+		auto root = make_module("root", "");
+		auto sub  = make_module("sub", "import root.sub.a;\nfun f() -> i64 = a.g();")->finalize();
+		root->addSubmodule(sub);
+		root->finalize();
+
+		auto result = query::entryPoint<helios::QueryModuleHOUT>(sub->getModuleID());
+		assertTrue(result->hasFailed(), "Expected HOUT query to fail for module content.");
+		checkForError({ "Symbol 'a' not found in lookup", ".dk:1:17" }, 1);
+
+		// The `using` is resolved when `main` uses it, the module itself compiles.
+		checkForErrorOnCompileModule(
+			"using x;\nfun main() -> i64 = { return x; }",
+			{ "Symbol 'x' not found in lookup", ".dk:1:7" },
+			1,
+			false
+		);
+
+		// The lookup goes on past the `using`, to the enclosing scopes.
+		checkForErrorOnCompileModule(
+			"const x = 5i64;\nfun main() -> i64 = { using x; return x; }", {}, 0, false
 		);
 	}
 
