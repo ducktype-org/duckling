@@ -272,6 +272,28 @@ private:
 			{ "Accessed value is not visible from here." },
 			1
 		);
+		// A function has no members, the lookup in its type used to end the compilation.
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x;)",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x();)",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = { let g = f; return g.x; })",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		// Not even a generated one, which a function type does not support.
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = { f.toString(); return 0; })",
+			{ "Value of type `funptr() -> i64` has no member `toString`." },
+			1
+		);
 	}
 
 	void testRuntimeStaticArrayType() {
