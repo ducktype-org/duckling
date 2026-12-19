@@ -63,50 +63,43 @@ impl<'a> CfgEnvDeserializer<'a> {
         Some((name, value))
     }
 
+    /// Get the name of some environment variable which sets a key nested in our key, if there is
+    /// one.
+    fn nested_env_var(&self) -> Option<String> {
+        self.env
+            .all_with_prefix(&self.key.as_env_key_prefix())
+            .next()
+            .map(str::to_owned)
+    }
+
     /// Whether some environment variable sets our key, or a key nested in it.
-    fn is_in_env(&self) -> bool {
-        self.env_var().is_some()
-            || self
-                .env
-                .all_with_prefix(&self.key.as_env_key_prefix())
-                .next()
-                .is_some()
-    }
-
-    /// Whether some environment variable sets the `field` of our table, or a key nested in it.
     ///
-    /// A variable of a sibling field with a longer name (`…_MAX_DISTANCE` of the field
-    /// `max-distance`, next to a field `max`) does not belong to the `field`.
-    fn is_field_in_env(&self, field: &str, fields: &[&str]) -> bool {
-        let name = self.key.clone().child(field).as_env_key();
-        if self.env.get(&name).is_some() {
-            return true;
-        }
-        let prefix = format!("{name}_");
-        let longer_siblings: Vec<String> = fields
-            .iter()
-            .map(|sibling| self.key.clone().child(*sibling).as_env_key())
-            .filter(|sibling| sibling.starts_with(&prefix))
-            .collect();
-        let belongs_to = |var: &str, owner: &str| {
-            var.strip_prefix(owner)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
-        };
-        self.env.all_with_prefix(&prefix).any(|var| {
-            !longer_siblings
-                .iter()
-                .any(|sibling| belongs_to(var, sibling))
-        })
+    /// A variable which belongs to no key (`…_TYPOS_ENABLED_X`, while `enabled` is a boolean)
+    /// still matches. The value is then a table where a value is expected, so [`Self::value`]
+    /// fails with an "invalid type" error naming the variable.
+    fn is_in_env(&self) -> bool {
+        self.env_var().is_some() || self.nested_env_var().is_some()
     }
 
-    /// Get the [`Node`] under our key, the environment variable of our key, or a "missing key"
-    /// error.
-    fn value(&self) -> Result<Value<'a>, DeserializerError> {
+    /// Get the [`Node`] under our key or the environment variable of our key, where `exp` is
+    /// expected.
+    ///
+    /// Fails with an "invalid type" error when only a variable of a key nested in our key is set
+    /// (a table, while a value is expected), and with a "missing key" error when nothing is set.
+    fn value(&self, exp: &dyn de::Expected) -> Result<Value<'a>, DeserializerError> {
         if let Some(node) = self.maybe_node()? {
             return Ok(Value::Node(node));
         }
-        match self.env_var() {
-            Some((name, value)) => Ok(Value::Env(name, value)),
+        if let Some((name, value)) = self.env_var() {
+            return Ok(Value::Env(name, value));
+        }
+        match self.nested_env_var() {
+            Some(name) => {
+                Err(
+                    DeserializerError::invalid_type(Unexpected::Map, exp, Source::Env(name))
+                        .with_key(self.key.clone()),
+                )
+            }
             None => Err(DeserializerError::missing(self.key.clone())),
         }
     }
@@ -172,7 +165,7 @@ macro_rules! forward_to_node_or_env {
             where
                 V: Visitor<'de>,
             {
-                match self.value()? {
+                match self.value(&$expected)? {
                     Value::Node(node) => {
                         let Some(value) = node.$cast() else {
                             return Err(self.invalid_type(node, &$expected));
@@ -201,7 +194,7 @@ impl<'de> Deserializer<'de> for CfgEnvDeserializer<'de> {
     where
         V: Visitor<'de>,
     {
-        let node = match self.value()? {
+        let node = match self.value(&visitor)? {
             Value::Node(node) => node,
             Value::Env(name, value) => {
                 return visitor
@@ -231,7 +224,7 @@ impl<'de> Deserializer<'de> for CfgEnvDeserializer<'de> {
         V: Visitor<'de>,
     {
         if name == SOURCED_NAME && fields == SOURCED_FIELDS {
-            let source = match self.value()? {
+            let source = match self.value(&visitor)? {
                 Value::Node(node) => Cow::Borrowed(node.source()),
                 Value::Env(name, _) => Cow::Owned(Source::Env(name)),
             };
@@ -250,8 +243,7 @@ impl<'de> Deserializer<'de> for CfgEnvDeserializer<'de> {
         };
         let file_keys = file_map.into_iter().flatten().map(|(key, _)| key.as_str());
         let env_keys = fields.iter().copied().filter(|field| {
-            !file_map.is_some_and(|map| map.contains_key(*field))
-                && self.is_field_in_env(field, fields)
+            !file_map.is_some_and(|map| map.contains_key(*field)) && self.child(field).is_in_env()
         });
         let source = node.map(|node| node.source().clone());
         visitor
@@ -324,7 +316,7 @@ impl<'de> Deserializer<'de> for CfgEnvDeserializer<'de> {
     {
         let _ = name;
         let _ = variants;
-        let node = match self.value()? {
+        let node = match self.value(&visitor)? {
             Value::Node(node) => node,
             Value::Env(name, value) => {
                 return visitor

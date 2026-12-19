@@ -57,3 +57,9 @@ Tests:
         Err:
           String: |
             error: failed to deserialize the key \`security.typos\` from the environment variable \`DUCK_SECURITY_TYPOS\`: invalid type: string \"1\", expected a table
+      variable-nested-in-a-value:
+        test-cmd: DUCK_SECURITY_TYPOS_ENABLED_X=true duck buil
+        ExitCode: 1
+        Err:
+          String: |
+            error: failed to deserialize the key \`security.typos.enabled\` from the environment variable \`DUCK_SECURITY_TYPOS_ENABLED_X\`: invalid type: map, expected a boolean
