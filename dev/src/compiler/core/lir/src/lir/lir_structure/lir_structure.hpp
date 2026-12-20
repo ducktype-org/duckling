@@ -65,7 +65,8 @@ MAKE_STRINGIFYABLE_ENUM(compiler::lir, u64, Operation,
 	IntegerBitXor,
 	IntegerBitNot,
 	IntegerShl,
-	IntegerShr,
+	IntegerUShr,
+	IntegerSShr,
 
 	/** Floating point arithmetic. */
 	FloatAdd,
