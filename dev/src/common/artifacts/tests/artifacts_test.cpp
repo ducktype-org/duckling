@@ -26,6 +26,7 @@ public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(simpleTest);
 		TESTER_ADD_TEST(buildIdMismatchWipesArtifacts);
+		TESTER_ADD_TEST(folderWithoutBuildIdIsKept);
 		TESTER_ADD_TEST(damagedBlobReadsAsEmpty);
 	}
 
@@ -155,7 +156,7 @@ private:
 			ASSERT_TRUE(!std::filesystem::exists(stray_dir));
 			ASSERT_TRUE(collection.fileArtifactAtMaybe(base::StrID("stray_file")).empty());
 
-			// Flush should (re)write the .build_id with the current BUILD_ID.
+			// Flush should (re)write the build id file with the current BUILD_ID.
 			collection.flush();
 		}
 
@@ -164,6 +165,33 @@ private:
 		std::stringstream ss;
 		ss << in.rdbuf();
 		ASSERT_TRUE(ss.str() == std::string(artifacts::BUILD_ID));
+	}
+
+	void folderWithoutBuildIdIsKept() {
+		using artifacts::ArtifactCollection;
+		fs::File              fs_root_path = fs::FileManager::createRandomTempDirectory();
+		std::filesystem::path root         = fs_root_path.getFilePath().getPath();
+
+		// A missing or an empty folder can be used.
+		ASSERT_TRUE(ArtifactCollection::checkRootFolder(root / "missing").empty());
+		ASSERT_TRUE(ArtifactCollection::checkRootFolder(root).empty());
+
+		// A file, or a folder holding something else, cannot.
+		{
+			std::ofstream out(root / "user_file");
+			out << "must stay";
+		}
+		ASSERT_TRUE(ArtifactCollection::checkRootFolder(root / "user_file").has_value());
+		ASSERT_TRUE(ArtifactCollection::checkRootFolder(root).has_value());
+
+		// The collection does not clear such a folder, and it is accepted once it has a build id.
+		{
+			ArtifactCollection collection(root);
+			collection.flush();
+		}
+		ASSERT_TRUE(std::filesystem::exists(root / "user_file"));
+		ASSERT_TRUE(std::filesystem::exists(root / ArtifactCollection::BUILD_ID_FILE));
+		ASSERT_TRUE(ArtifactCollection::checkRootFolder(root).empty());
 	}
 };
 
