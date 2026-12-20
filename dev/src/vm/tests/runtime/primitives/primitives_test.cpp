@@ -31,6 +31,7 @@ public:
 		TESTER_ADD_TEST(literalsTest);
 		TESTER_ADD_TEST(checkCastingInstructions);
 		TESTER_ADD_TEST(checkInplaceCast);
+		TESTER_ADD_TEST(checkRightShifts);
 	}
 
 private:
@@ -38,6 +39,9 @@ private:
 
 	// A cast that only changes the type of a local, without moving its value.
 	void checkInplaceCast() { runTestOnVm("inplace_cast.dbc", "", "42", {}); }
+
+	// `ashr` keeps the sign of a negative value, `shr` fills with zeros; one digit per width.
+	void checkRightShifts() { runTestOnVm("shifts.dbc", "", "1111", {}); }
 
 	void initPrimitivesWithZero() { runTestOnVm("init_primitives_with_zero.dbc", "", "0", {}); }
 
