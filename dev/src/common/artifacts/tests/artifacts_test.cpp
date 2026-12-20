@@ -4,6 +4,8 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <base/except/exceptions.hpp>
+
 #include <artifacts/artifacts.hpp>
 #include <artifacts/build_id.hpp>
 #include <artifacts/typed_data.hpp>
@@ -184,14 +186,23 @@ private:
 		ASSERT_TRUE(ArtifactCollection::checkRootFolder(root / "user_file").has_value());
 		ASSERT_TRUE(ArtifactCollection::checkRootFolder(root).has_value());
 
-		// The collection does not clear such a folder, and it is accepted once it has a build id.
-		{
+		// The collection refuses such a folder and leaves its contents alone.
+		bool refused = false;
+		try {
 			ArtifactCollection collection(root);
-			collection.flush();
-		}
+		} catch (const base::LogicError&) { refused = true; }
+		ASSERT_TRUE(refused);
 		ASSERT_TRUE(std::filesystem::exists(root / "user_file"));
-		ASSERT_TRUE(std::filesystem::exists(root / ArtifactCollection::BUILD_ID_FILE));
+		ASSERT_TRUE(!std::filesystem::exists(root / ArtifactCollection::BUILD_ID_FILE));
+
+		// A folder holding the build id file of an earlier run is accepted.
+		{
+			std::ofstream out(root / ArtifactCollection::BUILD_ID_FILE);
+			out << artifacts::BUILD_ID;
+		}
 		ASSERT_TRUE(ArtifactCollection::checkRootFolder(root).empty());
+		{ ArtifactCollection collection(root); }
+		ASSERT_TRUE(std::filesystem::exists(root / "user_file"));
 	}
 };
 

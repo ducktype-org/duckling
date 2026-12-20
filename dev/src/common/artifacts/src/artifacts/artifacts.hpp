@@ -111,8 +111,9 @@ namespace artifacts {
 		 *
 		 * If `root/BUILD_ID_FILE` exists and does not match the current compiler's build id, the
 		 * directory contents are wiped before loading (controlled by the compile-time flag
-		 * `artifacts::CHECK_BUILD_ID`). A folder without `BUILD_ID_FILE` is never wiped, see
-		 * `checkRootFolder`.
+		 * `artifacts::CHECK_BUILD_ID`). A folder without `BUILD_ID_FILE` is never wiped.
+		 * @throws base::LogicError If `checkRootFolder(root)` rejects `root`, e.g. a non-empty
+		 * folder without `BUILD_ID_FILE`. Callers should check it first and report the error.
 		 */
 		ArtifactCollection(std::filesystem::path root);
 
@@ -275,7 +276,7 @@ namespace artifacts {
 		/**
 		 * @brief If the stored build id at `<PATH>/BUILD_ID_FILE` differs from the current
 		 * compiler's `artifacts::BUILD_ID`, wipes `PATH`'s contents (but not `PATH` itself) and
-		 * logs a user-visible message. A missing `BUILD_ID_FILE` wipes nothing.
+		 * logs a user-visible message. A missing `BUILD_ID_FILE` (an empty folder) wipes nothing.
 		 */
 		void validateOrWipeBuildId();
 
