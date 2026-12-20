@@ -19,7 +19,7 @@ use crate::util::filesystem::create_dir_iterator;
 
 /// A visitor of [`PathBuf`].
 ///
-/// Its implementors can be used by [visit_tree].
+/// Its implementors can be used by [`visit_tree`].
 pub trait TryFileVisitor {
     /// Value reported by visitor if it stops visiting, for any reason.
     type Break;
@@ -138,9 +138,7 @@ fn get_path_kind(path: &Path) -> QuackResult<FileKind> {
         Ok(metadata) => Ok(FileKind::from_metadata(&metadata)),
         Err(err) => {
             if let Some(io_err) = err.downcast_ref_in_chain::<io::Error>()
-                // @TODO: #3318 Use also `FilesystemLoop` too, when stable.
-                // Treat symlinks pointing to non-existent file as broken.
-                && [io::ErrorKind::NotFound].contains(&io_err.kind())
+                && is_broken_symlink(io_err)
             {
                 Ok(FileKind::BrokenSymlink)
             } else {
@@ -148,4 +146,32 @@ fn get_path_kind(path: &Path) -> QuackResult<FileKind> {
             }
         }
     }
+}
+
+/// Returns `true` if `err` describes a broken symlink.
+fn is_broken_symlink(err: &io::Error) -> bool {
+    // @TODO: #3318 Use also `FilesystemLoop` too, when stable.
+    // Treat symlinks pointing to non-existent file as broken.
+    if err.kind() == io::ErrorKind::NotFound {
+        return true;
+    }
+    is_filesystem_loop(err)
+}
+
+#[cfg(unix)]
+/// Helper for [`is_broken_symlink`].
+fn is_filesystem_loop(err: &io::Error) -> bool {
+    err.raw_os_error() == Some(libc::ELOOP)
+}
+
+#[cfg(windows)]
+/// Helper for [`is_broken_symlink`].
+fn is_filesystem_loop(err: &io::Error) -> bool {
+    err.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_CANT_RESOLVE_FILENAME)
+}
+
+#[cfg(not(any(unix, windows)))]
+/// Helper for [`is_broken_symlink`].
+fn is_filesystem_loop(_: &io::Error) -> bool {
+    false
 }
