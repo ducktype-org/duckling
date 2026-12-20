@@ -25,6 +25,8 @@ namespace compiler::lir {
 	 * Generates TSL types. Fails when a type layout the function needs cannot be computed (e.g. a
 	 * `cptr` to a non-C-ABI type); the layout query has already reported the diagnostic.
 	 *
+	 * @TODO: #4419 make LIR lowering infallible (`uses_qresult = false`).
+	 *
 	 * \query_thread_safe_if_cache
 	 */
 	DECLARE_QUERY(LowerToLIRFunction, KeyOf_LowerToLIRFunction, CRef<LowerToLIRFunctionResult>, ({}))

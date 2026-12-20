@@ -33,6 +33,7 @@ namespace compiler::lir {
 				"Information-less global should have been discarded in MIR lowering"
 			);
 
+			// @TODO: #4419 drop this check once global layouts are validated before LIR.
 			if (ctx.query<tsl::QueryValueTypeLayout>(mir_global->global.type)->hasFailed()) {
 				is_failed = true;
 				continue;

@@ -77,6 +77,7 @@ namespace compiler::lir {
 		 * Panics when a parameter or the return type has no C-ABI type. This assumes that the
 		 * LIR queries will return a `QResult`, so that the C-ABI validation done in TSL is
 		 * reported as a query failure instead.
+		 * @TODO: #4419 report C-ABI incompatible signatures before LIR instead of panicking here.
 		 */
 		LIRAbi getLIRAbi(
 			query::Context& ctx, helios::SymID sym, const tsl::FunctionalTypeLayout& function_layout
@@ -128,6 +129,7 @@ namespace compiler::lir {
 		 * @brief Computes the layout of the function type @p type and the layouts of its signature.
 		 */
 		FunctionLayouts getFunctionLayouts(query::Context& ctx, tsh::FunctionAbstractType type) {
+			// @TODO: #4419 report layout errors before LIR, then use `valueOrPanic`.
 			CRef<tsl::TypeLayout> layout
 			    = &ctx.query<tsl::QueryAbstractTypeLayout>(type)->valueOrThrow();
 			const auto& functional = std::get<tsl::FunctionalTypeLayout>(layout->getVariant());
@@ -471,6 +473,7 @@ namespace compiler::lir {
 						if (value.value.has<ctv::CompileTimeValue::UnitCTV>())
 							CORE_PANIC("Cannot get location of MIR unit.");
 
+						// @TODO: #4419 report layout errors before LIR, then use `valueOrPanic`.
 						auto layout
 						    = CRef<tsl::TypeLayout>(&ctx.query<tsl::QueryValueTypeLayout>(
 															value.value.getTypeOfStoredValue(ctx)
@@ -1027,6 +1030,7 @@ namespace compiler::lir {
 
 					auto args   = getLocations(mir_instruction.arguments);
 					auto output = getOutput(mir_instruction.output);
+					// @TODO: #4419 report layout errors before LIR, then use `valueOrPanic`.
 					curr_block->instructions.emplace_back(
 						Operation::Cast,
 						output,
@@ -1063,6 +1067,7 @@ namespace compiler::lir {
 
 					auto args   = getLocations(mir_instruction.arguments);
 					auto output = getOutput(mir_instruction.output);
+					// @TODO: #4419 report layout errors before LIR, then use `valueOrPanic`.
 					curr_block->instructions.emplace_back(
 						mir2lirOperation(mir_instruction.operation, false),
 						output,
