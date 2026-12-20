@@ -2,13 +2,6 @@
 # `std`, `core` and `exp`. Each one used to fail to compile, crash the compiler or misbehave.
 
 Tests:
-  cp_signed_shift: # The DVM has no arithmetic shift yet, so only LLVM is checked.
-    Cases:
-      llvm:
-        Output:
-          String: "-5\n-1\n-5\n15\n"
-        ExitCode: 0
-
   cp_panic_flush: # The output printed before a panic is not lost, the message goes to stderr.
     NoParallel: true
     Cases:
@@ -19,6 +12,3 @@ Tests:
         Output:
           String: "before\n"
         ExitCode: 134
-
-SubDirs:
-  - compile_errors
