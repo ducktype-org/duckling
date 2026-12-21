@@ -762,11 +762,8 @@ namespace compiler::helios {
 				if (isIgnoredByLookup(sym)) continue;
 
 				if (kind(sym) == SymbolKind::Using or kind(sym) == SymbolKind::Import) {
-					UNPACK_QRESULT(
-						bool provides =,
-						usingImportProvidesName(ctx, sym, key.name, key.with_wildcards)
-					);
-					if (provides) result.push_back(sym);
+					if (usingImportProvidesName(ctx, sym, key.name, key.with_wildcards))
+						result.push_back(sym);
 					continue;
 				}
 
