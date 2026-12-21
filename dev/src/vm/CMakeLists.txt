@@ -114,7 +114,7 @@ if (JIT_ENABLED) # Setup JitDep - opcode definitions and all of its dependencies
     target_compile_options(JitDep PRIVATE
         --embed-dir=${CMAKE_BINARY_DIR}
     )
-    target_include_directories(JitDep PRIVATE ${LLVM_INCLUDE_DIRS})
+    target_include_directories(JitDep SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
 
     target_include_directories(MainVM PRIVATE $<TARGET_PROPERTY:JitDep,INTERFACE_INCLUDE_DIRECTORIES>)
 
@@ -142,13 +142,13 @@ function(add_vm_variant suffix compile_def)
     make_module(${lib_thread_vm_name} USES ${vm_dependencies})
     if (JIT_ENABLED)
         # Additional llvm dependencies.
-        target_include_directories(${lib_thread_vm_name} PRIVATE ${LLVM_INCLUDE_DIRS})
+        target_include_directories(${lib_thread_vm_name} SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
         target_link_libraries(${lib_thread_vm_name} ${llvm_libs})
 
         # Setup list of all bitcode dependencies (from inside of VM - dependant to VM variant).
         add_library(${lib_thread_vm_name}_bc OBJECT ${vm_config_dependent_sources})
         make_module(${lib_thread_vm_name}_bc USES ${vm_dependencies})
-        target_include_directories(${lib_thread_vm_name}_bc PRIVATE ${LLVM_INCLUDE_DIRS})
+        target_include_directories(${lib_thread_vm_name}_bc SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
         target_link_libraries(${lib_thread_vm_name}_bc ${llvm_libs})
         target_compile_options(${lib_thread_vm_name}_bc PRIVATE -emit-llvm)
         target_compile_definitions(${lib_thread_vm_name}_bc PRIVATE ${compile_def})

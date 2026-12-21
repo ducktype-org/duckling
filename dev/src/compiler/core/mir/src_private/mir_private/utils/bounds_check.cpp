@@ -26,15 +26,17 @@ namespace compiler::mir {
 		auto panic_sym = helios::getLanguagePrimitiveSymID(
 			function.getContext(), helios::LanguagePrimitive::Panic
 		);
-		fail_block->addInstruction(Instruction{
-			Operation::Call,
-			{},
-			{ MIRFunctionLiteral{ panic_sym } },
-			{},
-			scope,
-			{},
-			{ pos },
-		});
+		fail_block->addInstruction(
+			Instruction{
+				Operation::Call,
+				{},
+				{ MIRFunctionLiteral{ panic_sym } },
+				{},
+				scope,
+				{},
+				{ pos },
+			}
+		);
 		fail_block->setTerminator({ Operation::Unreachable, {}, {}, {}, scope });
 
 		// The index is coerced to a signed integer, so both bounds must be verified:

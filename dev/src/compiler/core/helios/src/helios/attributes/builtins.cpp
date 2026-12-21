@@ -109,7 +109,7 @@ namespace compiler::helios {
 
 		auto arg_list = args.value().unlock(ctx);
 		std::vector<pst::AccessLocked<pst::UniversalExprHolder>> holders{ arg_list->begin(),
-			                                                              arg_list->end() };
+		                                                                  arg_list->end() };
 
 		if (holders.size() != 1) {
 			ctx.log<dia::PlaceholderError>(
@@ -154,7 +154,7 @@ namespace compiler::helios {
 			auto  slice_fields = ctx.query<QuerySliceTypeData>(slice_type);
 
 			auto body
-				= StmtPack{ s.ret(s.access(
+			    = StmtPack{ s.ret(s.access(
 								s.ident(decl.parameters.at(0).helios_symbol), slice_fields->ptr
 							)) }
 			          .toCodeBlock();
@@ -174,16 +174,16 @@ namespace compiler::helios {
 
 			// var __result: slice T = <default>;
 			const SymID result_symbol = ctx.query<defgen::QueryGeneratedSymbol>({
-				.name                  = base::StrID("__result"),
+				.name = base::StrID("__result"),
 				.generated_symbol_data = Variable{ .function_symbol = symbol,
-			                                       .variable_index  = 0,
-			                                       .type = tsh::SymbolType::var(result_value_type) },
+				                                   .variable_index  = 0,
+				                                   .type = tsh::SymbolType::var(result_value_type) },
 			});
 
 			auto body = StmtPack{
 				// var __result: slice T = <default>;
 				s.var(
-					result_symbol, result_value_type, s.defaultValue(result_value_type.getType())
+					result_symbol, result_value_type, s.defaultValue(result_value_type)
 				),
 				// __result.ptr = p;
 				s.assign(
@@ -215,17 +215,19 @@ namespace compiler::helios {
 			                                                : code::BuiltinUnary::AlignOf;
 
 			std::vector<Box<code::Stmt>> body{};
-			body.emplace_back(makeBox<code::ReturnStmt>(
-				code::generatedOrigin(),
-				makeBox<code::UnaryOperatorExpr>(
-					ctx,
+			body.emplace_back(
+				makeBox<code::ReturnStmt>(
 					code::generatedOrigin(),
-					op,
-					makeBox<code::IdentifierExpr>(
-						ctx, code::generatedOrigin(), decl.parameters.at(0).helios_symbol
+					makeBox<code::UnaryOperatorExpr>(
+						ctx,
+						code::generatedOrigin(),
+						op,
+						makeBox<code::IdentifierExpr>(
+							ctx, code::generatedOrigin(), decl.parameters.at(0).helios_symbol
+						)
 					)
 				)
-			));
+			);
 
 			return HOUTFunction(
 				code::generatedOrigin(),
@@ -274,7 +276,7 @@ namespace compiler::helios {
 		return ctx.query<defgen::QueryGeneratedSymbol>({
 			.name = builtinKindToStr(BuiltinKind::MoveIn),
 			.generated_symbol_data
-			= defgen::BuiltinTemplatedSymbol{ element_type,
+		    = defgen::BuiltinTemplatedSymbol{ element_type,
 		                                      defgen::BuiltinTemplatedSymbol::Kind::MoveIn },
 		});
 	}
@@ -285,9 +287,9 @@ namespace compiler::helios {
 		using namespace code::shorthands;
 		const Shorthand s{ ctx };
 		const auto      pointee_type
-			= tsh::ValueType<>::direct(inner->expression_type.getValueType().getType());
+		    = tsh::ValueType<>::direct(inner->expression_type.getValueType().getType());
 		const SymID alloc_symbol
-			= bakeLanguagePrimitiveWithTypes(ctx, LanguagePrimitive::BoxAlloc, { pointee_type });
+		    = bakeLanguagePrimitiveWithTypes(ctx, LanguagePrimitive::BoxAlloc, { pointee_type });
 
 		// This helper preserves the caller-supplied `origin` rather than the builders' default
 		// `generatedOrigin()`, so the callee identifier, the call and the cast all carry it.

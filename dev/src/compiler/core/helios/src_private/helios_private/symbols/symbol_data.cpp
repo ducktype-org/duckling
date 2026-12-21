@@ -176,7 +176,9 @@ namespace compiler::helios {
 				type_member_data = TypeMemberData{ constructor.type };
 			}
 			variant_case(defgen::Method, method) {
-				kind             = SymbolKind::Function;
+				kind             = method.kind == defgen::Method::Kind::DefaultDestructor
+				                     ? SymbolKind::Destructor
+				                     : SymbolKind::Method;
 				type_member_data = TypeMemberData{ method.owner_type };
 			}
 			variant_case_novalue(defgen::ReplInputWrapper, defgen::ScriptMainWrapper) {

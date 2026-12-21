@@ -18,6 +18,7 @@
 
 #include <span>
 #include <sstream>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -95,15 +96,24 @@ namespace artifacts {
 		 * @brief Name of the file (stored inside the root collection's directory) that holds the
 		 * compiler build id that produced the artifacts.
 		 */
-		static constexpr std::string_view BUILD_ID_FILE = ".build_id";
+		static constexpr std::string_view BUILD_ID_FILE = ".duckling_artc_build_id";
+
+		/**
+		 * @brief Checks that `folder` can be the root of an `ArtifactCollection`: it does not
+		 * exist, it is an empty folder, or it holds the `BUILD_ID_FILE` of an earlier run.
+		 * @returns What is wrong with `folder`, or nothing when it can be used.
+		 */
+		static base::Optional<std::string> checkRootFolder(const std::filesystem::path& folder);
 
 		/**
 		 * @brief Constructs ArtifactCollection, looks into `root` and restores previously saved
 		 * `ArtifactCollection`s at `root` (if any).
 		 *
-		 * If a stored build id exists at `root/.build_id` and it does not match the current
-		 * compiler's build id, the directory contents are wiped before loading (controlled by
-		 * the compile-time flag `artifacts::CHECK_BUILD_ID`).
+		 * If `root/BUILD_ID_FILE` exists and does not match the current compiler's build id, the
+		 * directory contents are wiped before loading (controlled by the compile-time flag
+		 * `artifacts::CHECK_BUILD_ID`). A folder without `BUILD_ID_FILE` is never wiped.
+		 * @throws base::LogicError If `checkRootFolder(root)` rejects `root`, e.g. a non-empty
+		 * folder without `BUILD_ID_FILE`. Callers should check it first and report the error.
 		 */
 		ArtifactCollection(std::filesystem::path root);
 
@@ -137,8 +147,7 @@ namespace artifacts {
 
 		FileArtifact fileArtifactAt(base::StrID artifact_name) const;
 
-		base::Optional<base::CRef<FileArtifact>> fileArtifactAtMaybe(base::StrID artifact_name
-		) const;
+		base::Optional<base::CRef<FileArtifact>> fileArtifactAtMaybe(base::StrID artifact_name) const;
 
 		bool deleteFileArtifact(base::StrID artifact_name);
 
@@ -150,8 +159,7 @@ namespace artifacts {
 
 		BlobArtifact blobArtifactAt(base::StrID artifact_name) const;
 
-		base::Optional<base::CRef<BlobArtifact>> blobArtifactAtMaybe(base::StrID artifact_name
-		) const;
+		base::Optional<base::CRef<BlobArtifact>> blobArtifactAtMaybe(base::StrID artifact_name) const;
 
 		void setBlobData(const BlobArtifact& blob, const byte* ptr, usize n_bytes);
 
@@ -173,7 +181,8 @@ namespace artifacts {
 
 		Ref<ArtifactCollection> subCollectionAtNoLock(base::StrID collection_name);
 
-		base::Optional<Ref<ArtifactCollection>> subCollectionAtMaybeNoLock(base::StrID collection_name
+		base::Optional<Ref<ArtifactCollection>> subCollectionAtMaybeNoLock(
+			base::StrID collection_name
 		);
 
 		FileArtifact fileArtifactNewNoLock(base::StrID artifact_name);
@@ -182,7 +191,8 @@ namespace artifacts {
 
 		FileArtifact fileArtifactAtNoLock(base::StrID artifact_name) const;
 
-		base::Optional<base::CRef<FileArtifact>> fileArtifactAtMaybeNoLock(base::StrID artifact_name
+		base::Optional<base::CRef<FileArtifact>> fileArtifactAtMaybeNoLock(
+			base::StrID artifact_name
 		) const;
 
 		bool deleteFileArtifactNoLock(base::StrID artifact_name);
@@ -193,7 +203,8 @@ namespace artifacts {
 
 		BlobArtifact blobArtifactAtNoLock(base::StrID artifact_name) const;
 
-		base::Optional<base::CRef<BlobArtifact>> blobArtifactAtMaybeNoLock(base::StrID artifact_name
+		base::Optional<base::CRef<BlobArtifact>> blobArtifactAtMaybeNoLock(
+			base::StrID artifact_name
 		) const;
 
 		void setBlobDataNoLock(const BlobArtifact& blob, const byte* ptr, usize n_bytes);
@@ -263,14 +274,14 @@ namespace artifacts {
 		ArtifactCollection(std::filesystem::path path, Ref<ArtifactCollection> parent);
 
 		/**
-		 * @brief If the stored build id at `<PATH>/.build_id` differs from the current
-		 * compiler's `artifacts::BUILD_ID`, or the file is missing entirely, wipes
-		 * `PATH`'s contents (but not `PATH` itself) and logs a user-visible message.
+		 * @brief If the stored build id at `<PATH>/BUILD_ID_FILE` differs from the current
+		 * compiler's `artifacts::BUILD_ID`, wipes `PATH`'s contents (but not `PATH` itself) and
+		 * logs a user-visible message. A missing `BUILD_ID_FILE` (an empty folder) wipes nothing.
 		 */
 		void validateOrWipeBuildId();
 
 		/**
-		 * @brief Writes the current `artifacts::BUILD_ID` to `<PATH>/.build_id`.
+		 * @brief Writes the current `artifacts::BUILD_ID` to `<PATH>/BUILD_ID_FILE`.
 		 * This function should be called only on the root collection.
 		 */
 		void writeBuildIdFile();

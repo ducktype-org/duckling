@@ -33,19 +33,19 @@ void vm::fast::Type::defineData(
 	base::Optional<kind::InheritanceMetadata>            inheritance_metadata
 ) {
 	kind = vm::fast::kind::Data{ .fields_definitions   = fields_definitions,
-		                         .inheritance_metadata = inheritance_metadata };
+	                             .inheritance_metadata = inheritance_metadata };
 }
 
 void vm::fast::Type::defineVariant(
 	Bytes type_tag_size, const std::vector<TypeCRef>& variants_definitions
 ) {
 	kind = vm::fast::kind::VariantData{ .type_tag_size        = type_tag_size,
-		                                .variant_alternatives = variants_definitions };
+	                                    .variant_alternatives = variants_definitions };
 }
 
 void vm::fast::Type::defineFunction(std::vector<TypeCRef> parameters, std::vector<TypeCRef> result) {
 	kind = vm::fast::kind::Function{ .parameters   = std::move(parameters),
-		                             .result_types = std::move(result) };
+	                                 .result_types = std::move(result) };
 }
 
 void vm::fast::Type::defineOpaque(Bytes size) { kind = vm::fast::kind::Opaque{ .size = size }; }

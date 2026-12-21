@@ -7,7 +7,7 @@
 use std::cmp::Ordering;
 use std::path::PathBuf;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::core::storage::paths::Storage;
 use crate::core::storage::venv::Venv;
@@ -73,7 +73,7 @@ pub fn list(opts: ListOptions<'_>) -> QuackResult<()> {
         storage_path,
     } = opts;
     let storage = Storage::new(storage_path);
-    let venvs_list: Vec<(Venv, DateTime<Utc>)> = list_venvs(storage.root(), ctx)
+    let venvs_list: Vec<(Venv, Timestamp)> = list_venvs(storage.root(), ctx)
         .context("failed to list the venvs")?
         .into_values()
         .collect();

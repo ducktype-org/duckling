@@ -86,7 +86,7 @@ namespace compiler::helios {
 	 * @brief Can the `using`/`import` @p symbol provide @p name, judging by its selector alone.
 	 * Wildcard selectors provide every name when @p with_wildcards is set.
 	 */
-	query::QResult<bool> usingImportProvidesName(
+	bool usingImportProvidesName(
 		query::Context& ctx, SymID symbol, base::StrID name, bool with_wildcards
 	);
 
@@ -109,6 +109,14 @@ namespace compiler::helios {
 		 * @brief Continue the lookup in the enclosing scopes, the REPL history and the prelude.
 		 */
 		bool with_parents;
+
+		/**
+		 * @brief Stop at the first searched scope, together with what its `using`/`import`
+		 * symbols lead to, where the name is found.
+		 *
+		 * The lookup priorities are to be revisited in #3790.
+		 */
+		bool stop_when_found = true;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const;

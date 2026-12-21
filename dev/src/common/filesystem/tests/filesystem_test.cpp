@@ -359,7 +359,7 @@ private:
 		// Test physical folder creation with unique name
 		auto current_dir = std::filesystem::current_path();
 		auto unique_folder_name
-			= "test_physical_folder_"
+		    = "test_physical_folder_"
 		    + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 		auto physical_folder_path = current_dir / unique_folder_name;
 
@@ -391,7 +391,7 @@ private:
 		auto virtual_file_path = virtual_dir.getFilePath().native() + "/allow_overwritetest.txt";
 		fs::FileManager::createVirtualFile(virtual_file_path, "original");
 		auto overridden_virtual
-			= fs::FileManager::createVirtualFile(virtual_file_path, "overridden", true);
+		    = fs::FileManager::createVirtualFile(virtual_file_path, "overridden", true);
 		assertTrue(
 			overridden_virtual.getContent().view().stringView() == "overridden",
 			"Virtual file should be overridden"
@@ -399,7 +399,7 @@ private:
 
 		// Test virtual folder creation
 		fs::FilePath virtual_folder_path
-			= virtual_dir.getFilePath().genericString() + "/test_folder";
+		    = virtual_dir.getFilePath().genericString() + "/test_folder";
 		auto virtual_folder = fs::FileManager::createVirtualFolder(virtual_folder_path);
 		assertTrue(virtual_folder.isDirectory(), "Virtual folder should be created");
 
@@ -412,7 +412,7 @@ private:
 		// A folder in the temp directory is created by the physical factory like any other:
 		// the temp directory has no factory of its own.
 		auto unique_temp_name
-			= "test_temp_folder_"
+		    = "test_temp_folder_"
 		    + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 		fs::FilePath temp_folder_path = std::filesystem::temp_directory_path() / unique_temp_name;
 		auto         temp_folder      = fs::FileManager::createPhysicalFolder(temp_folder_path);
@@ -525,12 +525,12 @@ private:
 		// Test physical file creation with override
 		fs::FilePath physical_file_path = current_dir / "test_physical.txt";
 		auto         physical_file1
-			= fs::FileManager::createPhysicalFile(physical_file_path, "content1", false);
+		    = fs::FileManager::createPhysicalFile(physical_file_path, "content1", false);
 		assertTrue(physical_file1.getType() == fs::FileType::Physical, "File should be physical");
 
 		// Test override functionality
 		auto physical_file2
-			= fs::FileManager::createPhysicalFile(physical_file_path, "content2", true);
+		    = fs::FileManager::createPhysicalFile(physical_file_path, "content2", true);
 		auto overridden_content = physical_file2.getContent();
 		assertTrue(
 			overridden_content.view().stringView() == "content2", "Content should be overridden"
@@ -612,7 +612,7 @@ private:
 		auto virtual_new_content_appended = virtual_file.getContent();
 		assertTrue(
 			virtual_new_content_appended.view().stringView()
-				== "Virtual new content should not fail",
+		        == "Virtual new content should not fail",
 			"Virtual content was not appended"
 		);
 
@@ -636,7 +636,7 @@ private:
 		// Test getModifyTime for non-virtual file
 		auto current_dir = std::filesystem::current_path();
 		auto unique_folder_name
-			= "test_physical_folder_"
+		    = "test_physical_folder_"
 		    + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 		auto physical_folder_path = current_dir / unique_folder_name;
 

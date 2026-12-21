@@ -1,0 +1,52 @@
+# `root` depends on:
+# * optionally `bar`, when `use-bar` is enabled
+#
+# `bar` depends on:
+# * `baz`, with feature:
+#   * `baz-feature`
+root-manifest: |
+  dependencies:
+    bar:
+      source:
+        path: ../bar
+      conditions:
+        package-features: [use-bar]
+  features:
+    use-bar: []
+
+bar-manifest: |
+  dependencies:
+    baz:
+      source:
+        path: ../baz
+      features: [baz-feature]
+
+baz-manifest: |
+  features:
+    baz-feature: []
+
+PreCase: |+
+  @{cd-tmp-dir}
+  for pkg in root bar baz; do @{duck-exe} init $pkg; done
+  echo '@{root-manifest}' >> root/quackconfig.yaml
+  echo '@{bar-manifest}' >> bar/quackconfig.yaml
+  echo '@{baz-manifest}' >> baz/quackconfig.yaml
+
+Tests:
+  inactive-dep:
+    Description: drops the dependencies of an inactive dependency
+    Cases:
+      no-features:
+        test-cmd: duck -C root build
+        graph: |-
+          {
+            "root": {"features": [], "deps": [], "packages": ["root"]}
+          }
+      use-bar:
+        test-cmd: duck -C root build --features use-bar
+        graph: |-
+          {
+            "root": {"features": ["use-bar"], "deps": ["bar"], "packages": ["root", "bar", "baz"]},
+            "bar": {"features": [], "deps": ["baz"], "packages": ["bar", "baz"]},
+            "baz": {"features": ["baz-feature"], "deps": [], "packages": ["baz"]}
+          }

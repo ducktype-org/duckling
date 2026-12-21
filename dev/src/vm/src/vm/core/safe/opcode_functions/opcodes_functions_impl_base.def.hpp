@@ -49,6 +49,7 @@
 
 #include <vm/core/builtin_functions.hpp>
 #include <vm/core/safe/exceptions.hpp>
+#include <vm/core/safe/extc/safe_extc_context.hpp>
 #include <vm/core/safe/low_program/opcodes.hpp>
 #include <vm/core/safe/memory/memory.hpp>
 #include <vm/core/safe/opcode_functions/opcodes_functions.hpp>
@@ -208,6 +209,7 @@ namespace vm {
 	DEFINE_BINARY_OP(bitXor, SIZE, u##SIZE, ^) \
 	DEFINE_BINARY_OP(shl, SIZE, u##SIZE, <<)   \
 	DEFINE_BINARY_OP(shr, SIZE, u##SIZE, >>)   \
+	DEFINE_BINARY_OP(ashr, SIZE, i##SIZE, >>)  \
 	DEFINE_UNARY_OP(bitNot, SIZE, u##SIZE, ~)
 
 	FOR_EACH(DEFINE_INT_N_BITWISE, 64, 32, 16, 8)
@@ -514,14 +516,14 @@ namespace vm {
 					// The pristine bytecode copy (used for compilation) lives on the function.
 					const auto&            original_bc = current_func_obj.orig_bc;
 					MRef<jit::JitLLVMFunc> compiled    = jit::compileLLVM(
-                        my_data.cfgs[cfg_offset], original_bc, current_func_obj.name
-                    );
+						my_data.cfgs[cfg_offset], original_bc, current_func_obj.name
+					);
 					if (compiled) {
 						llvm_compiled_code_ptr              = compiled;
 						const MicroInstruction* saved_instr = instr;
 						const Frame*            saved_frame = frame;
 						i64                     offset
-							= (*llvm_compiled_code_ptr)(&instr, &local_stack, &frame, &thread);
+						    = (*llvm_compiled_code_ptr)(&instr, &local_stack, &frame, &thread);
 						if (saved_frame == frame) instr = saved_instr + offset;
 					} else {
 						// Dev builds must never see a failed compilation; in prod we fall back
@@ -565,7 +567,7 @@ namespace vm {
 			std::vector<Box<SafeVMValue>> args;
 			args.reserve(arg_count);
 			auto slot_stack_count
-				= usize(frame->local_slot_stack_end - frame->local_slot_stack_base);
+			    = usize(frame->local_slot_stack_end - frame->local_slot_stack_base);
 			u64 first_arg_idx = slot_stack_count - arg_count;
 
 			// Verification guarantees each argument's type matches what the builtin expects.
@@ -602,44 +604,34 @@ namespace vm {
 		FUNCTION_CONT(1);
 	}
 
-	RETURN_TYPE OpFuns::OPCODE_NAME(call_cfunc)(FUNCTION_ARGS) {
+	// Local slot stack of both: [..., result0, ..., resultM, arg0, ..., argN]. The function
+	// consumes its arguments, but not its results.
+	RETURN_TYPE OpFuns::OPCODE_NAME(rawCall_cfunc)(FUNCTION_ARGS) {
 		{
-			auto ext_func = READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
-
-			auto arg_count = ext_func->parameters.size();
-			bool is_void   = ext_func->result_types.size() == 0;
-			CORE_ASSERT(
-				ext_func->result_types.size() <= 1, "C function cannot return more than 1 type"
+			const auto& ext_func
+			    = *READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
+			const usize arg_count = ext_func.parameters.size();
+			SafeExtCContext::callRaw(
+				{ .thread = thread, .frame = frame, .local_stack = local_stack, .instr = instr },
+				ext_func
 			);
+			// Raw arguments are trivially copyable, so there is nothing to destruct.
+			performDeinitMany(frame, thread, arg_count);
+		}
 
-			if (arg_count == 0 && is_void) {
-				// Special case: void function with no arguments.
-				ext_func->function_pointer(nullptr, nullptr);
-			} else {
-				// Calculate the index of the result value on the block stack.
-				// If the function is void, there is no result value, so we don't
-				// need to account for it.
-				// Local stack layout:
-				// 		CURRENT_FUNC_RESULT_VALUE (this is where the stack begins)
-				// 		...
-				// 		result_value,
-				// 		arg0,
-				// 		arg1
-				// 		...
-				// 		argN
-				u64 slot_stack_count
-					= u64(frame->local_slot_stack_end - frame->local_slot_stack_base);
-				u64        result_value_idx = slot_stack_count - arg_count - (is_void ? 0 : 1);
-				const auto result_pointer   = frame->local_slot_stack_base[result_value_idx].data;
+		FUNCTION_CONT(1);
+	}
 
-				byte* args_pointer
-					= result_pointer
-				    + (is_void ? 0 : ext_func->result_types.at(0)->getSize().asInt());
-
-				ext_func->function_pointer(result_pointer, args_pointer);
-
-				for (u64 i = 0; i < arg_count; i++) performDeinit(frame, thread);
-			}
+	RETURN_TYPE OpFuns::OPCODE_NAME(valueCall_cfunc)(FUNCTION_ARGS) {
+		{
+			const auto& ext_func
+			    = *READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
+			const usize arg_count = ext_func.parameters.size();
+			SafeExtCContext::callValue(
+				{ .thread = thread, .frame = frame, .local_stack = local_stack, .instr = instr },
+				ext_func
+			);
+			for (usize i = 0; i < arg_count; i++) performDeinitDtor(frame, thread);
 		}
 
 		FUNCTION_CONT(1);
@@ -716,7 +708,7 @@ namespace vm {
 			const auto implementation_name = inh_metadata->vtable[method_name];
 
 			const usize function_id
-				= *thread.process_program->getFunctions().idOf(implementation_name);
+			    = *thread.process_program->getFunctions().idOf(implementation_name);
 
 			CORE_ASSERT(
 				SafeVMThread::isCallableFunctionID(function_id),
@@ -754,7 +746,7 @@ namespace vm {
 			// stack are its return values, which the caller took care of and keeps using.
 			CORE_ASSERT(
 				usize(callee_frame->local_slot_stack_end - callee_frame->local_slot_stack_base)
-					== callee_frame->current_function->result_types.size(),
+			        == callee_frame->current_function->result_types.size(),
 				"On return only the function's return values may be left on the slot stack"
 			);
 
@@ -944,8 +936,8 @@ namespace vm {
 		{
 			const auto type_size = instr[1].arg0;
 			auto       dst       = getBytePtrFromPlaceArg(
-                local_stack, thread.runtime_data.global_data_buffer_base, instr->arg0
-            );
+				local_stack, thread.runtime_data.global_data_buffer_base, instr->arg0
+			);
 			auto src = getBytePtrFromPlaceArg(
 				local_stack, thread.runtime_data.global_data_buffer_base, instr->arg1
 			);
@@ -991,7 +983,7 @@ namespace vm {
 		{
 			const auto    dst = READ_FROM_PLACE_ARG(Pointer, instr->arg0);
 			const Pointer new_dst
-				= thread.process_memory.updatePointerAssignment(dst, Pointer::null());
+			    = thread.process_memory.updatePointerAssignment(dst, Pointer::null());
 			WRITE_TO_PLACE_ARG(Pointer, instr->arg0, new_dst);
 		}
 		FUNCTION_CONT(1);
@@ -1244,7 +1236,7 @@ namespace vm {
 			auto       offset    = READ_FROM_DIRECT_ARG(u64, instr[1].arg0);
 
 			const Pointer new_dst
-				= thread.process_memory.updatePointerAssignment(dst, { src_block, offset });
+			    = thread.process_memory.updatePointerAssignment(dst, { src_block, offset });
 			WRITE_TO_PLACE_ARG(Pointer, instr->arg0, new_dst);
 		}
 		FUNCTION_CONT(2);
@@ -1344,7 +1336,7 @@ namespace vm {
 			u64        data_offset = index * elem_type->getSize().asInt();
 
 			const Pointer new_dst
-				= thread.process_memory.updatePointerAssignment(dst, { tbl_block, data_offset });
+			    = thread.process_memory.updatePointerAssignment(dst, { tbl_block, data_offset });
 			WRITE_TO_PLACE_ARG(Pointer, instr->arg0, new_dst);
 		}
 		FUNCTION_CONT(2);

@@ -41,7 +41,7 @@ namespace c_import {
 		TempDir    dir;
 		const auto app = dir.path() / "duckbind_check";
 		auto       package_path
-			= std::filesystem::absolute(options.package_root).lexically_normal().string();
+		    = std::filesystem::absolute(options.package_root).lexically_normal().string();
 		if (package_path.ends_with('/')) package_path.pop_back();
 
 		auto manifest = writeFile(
@@ -90,19 +90,25 @@ namespace c_import {
 			if (run->exit_code == 0) continue;
 			if (auto index = mismatchIndex(run->out);
 			    index && *index >= 1 && *index <= options.layouts.size())
-				return std::unexpected(std::format(
-					"on the {} backend, the size or alignment of `{}` differs from the C one; "
-					"this is a bug in duckbind",
+				return std::unexpected(
+					std::format(
+						"on the {} backend, the size or alignment of `{}` differs from the C one; "
+						"this is a bug in duckbind",
+						backend.name,
+						options.layouts[*index - 1]
+					)
+				);
+			return std::unexpected(
+				std::format(
+					"the package does not build or run on the {} backend; this is a bug in "
+					"duckbind "
+					"unless the library itself is missing; the package is kept for "
+					"inspection.\n{}{}",
 					backend.name,
-					options.layouts[*index - 1]
-				));
-			return std::unexpected(std::format(
-				"the package does not build or run on the {} backend; this is a bug in duckbind "
-				"unless the library itself is missing; the package is kept for inspection.\n{}{}",
-				backend.name,
-				run->out,
-				run->err
-			));
+					run->out,
+					run->err
+				)
+			);
 		}
 		return {};
 	}

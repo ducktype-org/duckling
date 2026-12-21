@@ -208,6 +208,17 @@ namespace compiler::helios {
 				    .path       = { "optional" },
 				    .namespaces = { "optional_primitives" },
 				    .element    = "reset" } },
+				// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+				{ LanguagePrimitive::List,
+				  { .package_id = "core",
+				    .path       = { "containers" },
+				    .namespaces = {},
+				    .element    = "List" } },
+				{ LanguagePrimitive::TemporaryRange,
+				  { .package_id = "core",
+				    .path       = { "temporary_range" },
+				    .namespaces = {},
+				    .element    = "TemporaryRange" } },
 			};
 			return paths;
 		}
@@ -220,7 +231,7 @@ namespace compiler::helios {
 			if (namespaces.empty()) return std::move(current);
 
 			const auto& lookup_result
-				= current->lookup(ctx, base::StrID{ namespaces.front() })->valueOrThrow();
+			    = current->lookup(ctx, base::StrID{ namespaces.front() })->valueOrThrow();
 			if (!lookup_result.isSingle()) return nullptr;
 
 			auto next = lookup_result.uniqueLeaf();
@@ -242,7 +253,7 @@ namespace compiler::helios {
 			const PrimitivePath& location = it->second;
 
 			std::vector<base::StrID> path_str_ids
-				= location.path
+			    = location.path
 			    | std::views::transform([](const std::string& s) { return base::StrID(s); })
 			    | std::ranges::to<std::vector>();
 
@@ -253,7 +264,7 @@ namespace compiler::helios {
 			auto linked_scope = queryRootScopeOfMainModuleFile(ctx, module_opt.value());
 
 			auto namespace_interface
-				= lookupInterfaceOfNamespacePath(
+			    = lookupInterfaceOfNamespacePath(
 					  ctx,
 					  base::makeBox<HInterface>(HInterface::ofScope(linked_scope)),
 					  location.namespaces
@@ -291,7 +302,7 @@ namespace compiler::helios {
 
 	SymID getLanguagePrimitiveSymID(query::Context& ctx, LanguagePrimitive primitive) {
 		const auto& symbols
-			= ctx.query<QueryLanguagePrimitiveSymIDs>({ primitive })->valueOrThrow();
+		    = ctx.query<QueryLanguagePrimitiveSymIDs>({ primitive })->valueOrThrow();
 		if (symbols.size() > 1) {
 			ctx.log<dia::PlaceholderError>(
 				base::strConcat("Found multiple primitives with the symbol name '", primitive, "'")
@@ -321,7 +332,7 @@ namespace compiler::helios {
 		std::vector<tsh::ValueType<>> type_arguments
 	) {
 		std::vector ctv_args
-			= type_arguments
+		    = type_arguments
 		    | std::views::transform([](auto& type) { return ctv::CompileTimeValue(type); })
 		    | std::ranges::to<std::vector>();
 		return bakeLanguagePrimitive(ctx, primitive, std::move(ctv_args));
@@ -333,10 +344,10 @@ namespace compiler::helios {
 		std::vector<tsh::ValueType<>> type_arguments
 	) {
 		const auto& template_syms
-			= ctx.query<QueryLanguagePrimitiveSymIDs>({ primitive })->valueOrThrow();
+		    = ctx.query<QueryLanguagePrimitiveSymIDs>({ primitive })->valueOrThrow();
 
 		std::vector ctv_args
-			= type_arguments
+		    = type_arguments
 		    | std::views::transform([](auto& type) { return ctv::CompileTimeValue(type); })
 		    | std::ranges::to<std::vector>();
 

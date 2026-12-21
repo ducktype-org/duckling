@@ -17,7 +17,6 @@ pub trait OnceExt<T> {
 }
 
 impl<T> OnceExt<T> for OnceLock<T> {
-    #[track_caller]
     fn try_init_with<E>(&self, f: impl FnOnce() -> Result<T, E>) -> Result<&T, E> {
         // Fast path for already initialized cells.
         if let Some(inner) = self.get() {
@@ -34,7 +33,6 @@ impl<T> OnceExt<T> for OnceLock<T> {
 }
 
 impl<T> OnceExt<T> for OnceCell<T> {
-    #[track_caller]
     fn try_init_with<E>(&self, f: impl FnOnce() -> Result<T, E>) -> Result<&T, E> {
         // Fast path for already initialized cells.
         if let Some(inner) = self.get() {

@@ -68,7 +68,7 @@ namespace vm {
 		};  ///< At least one VMThread panicked.
 
 		using ProcessState
-			= std::variant<NotStarted, Running, Paused, Sleeping, Stopping, Completed, Stopped, Panicked>;
+		    = std::variant<NotStarted, Running, Paused, Sleeping, Stopping, Completed, Stopped, Panicked>;
 
 		/**
 		 * @note When changing the behaviour of these function remember to change ones in
@@ -160,7 +160,7 @@ namespace vm {
 			// The first panic is the one the aggregate reports, so we save it here.
 			if (!first_panic_err.has_value())
 				v_if_matches(state, thread_state::Panicked, panicked) first_panic_err
-					= panicked->err;
+				    = panicked->err;
 
 			const auto entry = threads.atMaybe(tid);
 			if (!entry.has_value()) CORE_PANIC(base::strConcat("Unknown ThreadID: ", tid.asInt()));
@@ -222,7 +222,7 @@ namespace vm {
 				for (const auto& [tid, entry]: threads)
 					CORE_ASSERT(
 						ts::isTerminal(entry.state)
-							|| v_matches(entry.state, thread_state::NotStarted),
+					        || v_matches(entry.state, thread_state::NotStarted),
 						"Unhandled state: ",
 						threadStateName(entry.state)
 					);
@@ -234,7 +234,7 @@ namespace vm {
 			if (!main_entry.has_value()) return Stopped{};
 
 			const base::Optional<ts::TerminalOutcome> main_outcome
-				= ts::terminalOutcome(main_entry.value()->state);
+			    = ts::terminalOutcome(main_entry.value()->state);
 			if (!main_outcome.has_value()) return Stopped{};
 
 			v_if_matches(

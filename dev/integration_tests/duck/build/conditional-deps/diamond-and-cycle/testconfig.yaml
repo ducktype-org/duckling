@@ -1,0 +1,128 @@
+# `root` depends on:
+# * `foo`, with features:
+#   * `use_baz`, enabled by `use_foo_with_baz`,
+# * `bar`, with features:
+#   * `use_baz`, enabled by `use_bar_with_baz`,
+# * optionally `cycle`, enabled by `cycle`
+#
+# `foo` and `bar` both depend on:
+# * optionally `baz`, when `use_baz` is enabled,
+#
+# `cycle` depends on:
+# * root
+root-manifest: |
+  dependencies:
+    foo:
+      source:
+        path: ../foo
+      features:
+        - use_baz:
+            package-features: [use_foo_with_baz]
+    bar:
+      source:
+        path: ../bar
+      features:
+        - use_baz:
+            package-features: [use_bar_with_baz]
+    cycle:
+      source:
+        path: ../cycle
+      conditions:
+        package-features: [cycle]
+  features:
+    use_bar_with_baz: []
+    use_foo_with_baz: []
+    full: [use_foo_with_baz, use_bar_with_baz]
+    cycle: []
+
+foo-and-bar-manifest: |
+  dependencies:
+    baz:
+      source:
+        path: ../baz
+      conditions:
+        package-features: [use_baz]
+  features:
+    use_baz: []
+
+cycle-manifest: |
+  dependencies:
+    root:
+      source:
+        path: ../root
+
+PreCase: |+
+  @{cd-tmp-dir}
+  for pkg in root foo bar baz cycle; do @{duck-exe} init $pkg; done
+  echo '@{root-manifest}' >> root/quackconfig.yaml
+  for pkg in foo bar; do echo '@{foo-and-bar-manifest}' >> $pkg/quackconfig.yaml; done
+  echo '@{cycle-manifest}' >> cycle/quackconfig.yaml
+
+Tests:
+  diamond-and-cycle:
+    Description: enables the features of a dependency graph with a cycle and drops the inactive dependencies
+    Cases:
+      no-features:
+        test-cmd: duck -C root build
+        graph: |-
+          {
+            "root": {"features": [], "deps": ["foo", "bar"], "packages": ["root", "foo", "bar"]},
+            "foo": {"features": [], "deps": [], "packages": ["foo"]},
+            "bar": {"features": [], "deps": [], "packages": ["bar"]}
+          }
+      use-foo-with-baz:
+        test-cmd: duck -C root build --features use_foo_with_baz
+        graph: |-
+          {
+            "root": {
+              "features": ["use_foo_with_baz"],
+              "deps": ["foo", "bar"],
+              "packages": ["root", "foo", "bar", "baz"]
+            },
+            "foo": {"features": ["use_baz"], "deps": ["baz"], "packages": ["foo", "baz"]},
+            "bar": {"features": [], "deps": [], "packages": ["bar"]},
+            "baz": {"features": [], "deps": [], "packages": ["baz"]}
+          }
+      use-bar-with-baz:
+        test-cmd: duck -C root build --features use_bar_with_baz
+        graph: |-
+          {
+            "root": {
+              "features": ["use_bar_with_baz"],
+              "deps": ["foo", "bar"],
+              "packages": ["root", "foo", "bar", "baz"]
+            },
+            "foo": {"features": [], "deps": [], "packages": ["foo"]},
+            "bar": {"features": ["use_baz"], "deps": ["baz"], "packages": ["bar", "baz"]},
+            "baz": {"features": [], "deps": [], "packages": ["baz"]}
+          }
+      full:
+        test-cmd: duck -C root build --features full
+        graph: |-
+          {
+            "root": {
+              "features": ["full", "use_foo_with_baz", "use_bar_with_baz"],
+              "deps": ["foo", "bar"],
+              "packages": ["root", "foo", "bar", "baz"]
+            },
+            "foo": {"features": ["use_baz"], "deps": ["baz"], "packages": ["foo", "baz"]},
+            "bar": {"features": ["use_baz"], "deps": ["baz"], "packages": ["bar", "baz"]},
+            "baz": {"features": [], "deps": [], "packages": ["baz"]}
+          }
+      cycle:
+        test-cmd: duck -C root build --features cycle
+        graph: |-
+          {
+            "root": {
+              "features": ["cycle"],
+              "deps": ["foo", "bar", "cycle"],
+              "packages": ["root", "foo", "bar", "cycle"]
+            },
+            "cycle": {
+              "features": [],
+              "deps": ["root"],
+              "packages": ["root", "foo", "bar", "cycle"]
+            },
+            "foo": {"features": [], "deps": [], "packages": ["foo"]},
+            "bar": {"features": [], "deps": [], "packages": ["bar"]}
+          }

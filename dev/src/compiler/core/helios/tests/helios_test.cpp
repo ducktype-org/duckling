@@ -132,6 +132,9 @@ public:
 		TESTER_ADD_TEST(testMethodOperatorResolution);
 		TESTER_ADD_TEST(testBitwiseOperators);
 		TESTER_ADD_TEST(testGeneratedComparisons);
+		TESTER_ADD_TEST(testTypeConstMembers);
+		TESTER_ADD_TEST(testFunctionAndStaticMethodOverload);
+		TESTER_ADD_TEST(testChainReceiverSequence);
 		// this is at the end
 		// so we test all the scopes created in helios tests:
 		TESTER_ADD_TEST(testScopeParentsAndDepth);
@@ -224,36 +227,38 @@ private:
 		{
 			{
 				auto simple_ref
-					= getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_REF", root_scope);
+				    = getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_REF", root_scope);
 				auto expected = vt(i64_type).toRef(compiler::tsh::ViewAccess::ReadOnly);
 				ASSERT_EQUAL(expected, simple_ref);
 			}
 			{
 				auto simple_box
-					= getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_BOX", root_scope);
+				    = getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_BOX", root_scope);
 				auto expected = vt(i64_type).toBox();
 				ASSERT_EQUAL(expected, simple_box);
 			}
 			{
 				auto simple_ref_mut
-					= getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_REF_MUT", root_scope);
+				    = getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_REF_MUT", root_scope);
 				auto expected = vt(i64_type).toRef(compiler::tsh::ViewAccess::ReadWrite);
 				ASSERT_EQUAL(expected, simple_ref_mut);
 			}
 			{
 				auto simple_variant
-					= getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_VARIANT", root_scope);
-				auto expected
-					= vt(query::entryPoint<compiler::tsh::QueryVariantType>({ { vt(i32_type),
-				                                                                vt(f64_type) } }));
+				    = getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_VARIANT", root_scope);
+				auto expected = vt(
+					query::entryPoint<compiler::tsh::QueryVariantType>({ { vt(i32_type),
+					                                                       vt(f64_type) } })
+				);
 				ASSERT_EQUAL(expected, simple_variant);
 			}
 			{
 				auto simple_tuple
-					= getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_TUPLE", root_scope);
-				auto expected
-					= vt(query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(i32_type),
-				                                                              vt(f64_type) } }));
+				    = getConstValueAs<compiler::tsh::ValueType<>>("SIMPLE_TUPLE", root_scope);
+				auto expected = vt(
+					query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(i32_type),
+					                                                     vt(f64_type) } })
+				);
 				ASSERT_EQUAL(expected, simple_tuple);
 			}
 			{
@@ -372,31 +377,38 @@ private:
 			}
 			{
 				auto f_type   = getConstValueAs<compiler::tsh::ValueType<>>("F", root_scope);
-				auto expected = vt(query::entryPoint<compiler::tsh::QueryTupleType>(
-					{ { vt(i16_type), vt(i32_type), vt(i64_type), vt(i128_type) } }
-				));
+				auto expected = vt(
+					query::entryPoint<compiler::tsh::QueryTupleType>(
+						{ { vt(i16_type), vt(i32_type), vt(i64_type), vt(i128_type) } }
+					)
+				);
 				ASSERT_EQUAL(expected, f_type);
 			}
 			{
 				auto mega_type
-					= getConstValueAs<compiler::tsh::ValueType<>>("megaGigaType", root_scope);
+				    = getConstValueAs<compiler::tsh::ValueType<>>("megaGigaType", root_scope);
 
 				auto first  = vt(unit_type);
 				auto second = vt(i128_type).toBox();
 				auto third  = vt(i32_type);
-				auto fourth
-					= vt(query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(i16_type),
-				                                                              vt(f16_type) } }));
-				auto fifth_inner_tuple
-					= vt(query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(f64_type),
-				                                                              vt(f128_type) } }));
-				auto fifth = vt(query::entryPoint<compiler::tsh::QueryVariantType>(
-					{ { vt(i64_type), fifth_inner_tuple } }
-				));
+				auto fourth = vt(
+					query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(i16_type),
+					                                                     vt(f16_type) } })
+				);
+				auto fifth_inner_tuple = vt(
+					query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(f64_type),
+					                                                     vt(f128_type) } })
+				);
+				auto fifth = vt(
+					query::entryPoint<compiler::tsh::QueryVariantType>({ { vt(i64_type),
+					                                                       fifth_inner_tuple } })
+				);
 
-				auto expected = vt(query::entryPoint<compiler::tsh::QueryTupleType>(
-					{ { first, second, third, fourth, fifth } }
-				));
+				auto expected = vt(
+					query::entryPoint<compiler::tsh::QueryTupleType>(
+						{ { first, second, third, fourth, fifth } }
+					)
+				);
 
 				ASSERT_EQUAL(expected, mega_type);
 			}
@@ -407,7 +419,7 @@ private:
 			}
 			{
 				auto second_type
-					= getConstValueAs<compiler::tsh::ValueType<>>("SECOND", root_scope);
+				    = getConstValueAs<compiler::tsh::ValueType<>>("SECOND", root_scope);
 				auto expected = vt(i64_type).toRef(compiler::tsh::ViewAccess::ReadOnly);
 				ASSERT_EQUAL(expected, second_type);
 			}
@@ -425,16 +437,17 @@ private:
 
 		// Variant comp-time logic.
 		{
-			auto i32_or_f32
-				= vt(query::entryPoint<compiler::tsh::QueryVariantType>({ { vt(i32_type),
-			                                                                vt(f32_type) } }));
+			auto i32_or_f32 = vt(
+				query::entryPoint<compiler::tsh::QueryVariantType>({ { vt(i32_type),
+				                                                       vt(f32_type) } })
+			);
 
 			auto picked_variant
-				= getConstValueAs<compiler::tsh::ValueType<>>("PICKED_VARIANT", root_scope);
+			    = getConstValueAs<compiler::tsh::ValueType<>>("PICKED_VARIANT", root_scope);
 			ASSERT_EQUAL(i32_or_f32, picked_variant);
 
 			auto picked_plain
-				= getConstValueAs<compiler::tsh::ValueType<>>("PICKED_PLAIN", root_scope);
+			    = getConstValueAs<compiler::tsh::ValueType<>>("PICKED_PLAIN", root_scope);
 			ASSERT_EQUAL(vt(i32_type), picked_plain);
 
 			ASSERT_EQUAL(true, getConstValueAs<bool>("PICKED_IS_VARIANT", root_scope));
@@ -452,32 +465,32 @@ private:
 			using compiler::tsh::Kind;
 
 			auto kind_of
-				= [](const compiler::tsh::ValueType<>& type) { return type.getType().getKind(); };
+			    = [](const compiler::tsh::ValueType<>& type) { return type.getType().getKind(); };
 
 			auto tuple_type = getValueTypeOf("TYPE_TUPLE", root_scope);
 			ASSERT_TRUE(kind_of(tuple_type) == Kind::Tuple);
 			auto tuple_components
-				= tuple_type.getType().as<compiler::tsh::TupleAbstractType>().getComponents();
+			    = tuple_type.getType().as<compiler::tsh::TupleAbstractType>().getComponents();
 			ASSERT_EQUAL(tuple_components.size(), 2);
 			ASSERT_TRUE(kind_of(tuple_components[0]) == Kind::Meta);
 			ASSERT_TRUE(kind_of(tuple_components[1]) == Kind::Meta);
 
 			auto tuple_value
-				= getConstValueAs<CompileTimeValue::TypeTuple>("TYPE_TUPLE", root_scope);
+			    = getConstValueAs<CompileTimeValue::TypeTuple>("TYPE_TUPLE", root_scope);
 			ASSERT_EQUAL(tuple_value.getElements().size(), 2);
 			ASSERT_TRUE(
 				kind_of(v_get(tuple_value.getElements()[0], compiler::tsh::ValueType<>))
-				== Kind::Bool
+			    == Kind::Bool
 			);
 			ASSERT_TRUE(
 				kind_of(v_get(tuple_value.getElements()[1], compiler::tsh::ValueType<>))
-				== Kind::Slice
+			    == Kind::Slice
 			);
 
 			auto value_type = getValueTypeOf("TYPE_TUPLE_VALUE", root_scope);
 			ASSERT_TRUE(kind_of(value_type) == Kind::Tuple);
 			auto value_components
-				= value_type.getType().as<compiler::tsh::TupleAbstractType>().getComponents();
+			    = value_type.getType().as<compiler::tsh::TupleAbstractType>().getComponents();
 			ASSERT_TRUE(kind_of(value_components[0]) == Kind::Bool);
 			ASSERT_TRUE(kind_of(value_components[1]) == Kind::Slice);
 			ASSERT_TRUE(getConstValue("TYPE_TUPLE_VALUE", root_scope)
@@ -488,14 +501,14 @@ private:
 				query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(i32_type), vt(i32_type) } })
 			);
 			auto expected_nested
-				= vt(query::entryPoint<compiler::tsh::QueryTupleType>({ { i32_pair, i32_pair } }));
+			    = vt(query::entryPoint<compiler::tsh::QueryTupleType>({ { i32_pair, i32_pair } }));
 			ASSERT_EQUAL(
 				expected_nested,
 				getConstValueAs<compiler::tsh::ValueType<>>("NESTED_TYPE_TUPLE", root_scope)
 			);
 
 			auto single_tuple
-				= getConstValueAs<CompileTimeValue::TypeTuple>("SINGLE_TYPE_TUPLE", root_scope);
+			    = getConstValueAs<CompileTimeValue::TypeTuple>("SINGLE_TYPE_TUPLE", root_scope);
 			ASSERT_EQUAL(single_tuple.getElements().size(), 1);
 			ASSERT_EQUAL(
 				vt(i32_type), v_get(single_tuple.getElements()[0], compiler::tsh::ValueType<>)
@@ -512,9 +525,11 @@ private:
 			auto function_of = [&](std::vector<compiler::tsh::ValueType<>> parameters,
 			                       compiler::tsh::ValueType<>              result,
 			                       FunctionKind                            kind) {
-				return vt(query::entryPoint<QueryFunctionType>(
-					{ .parameter_types = std::move(parameters), .result_type = result, .kind = kind }
-				));
+				return vt(
+					query::entryPoint<QueryFunctionType>({ .parameter_types = std::move(parameters),
+					                                       .result_type     = result,
+					                                       .kind            = kind })
+				);
 			};
 
 			ASSERT_EQUAL(
@@ -538,7 +553,7 @@ private:
 				getConstValueAs<compiler::tsh::ValueType<>>("RAW_UNIT_RESULT", root_scope)
 			);
 			auto i32_pair
-				= vt(query::entryPoint<compiler::tsh::QueryTupleType>({ { i32_vt, i32_vt } }));
+			    = vt(query::entryPoint<compiler::tsh::QueryTupleType>({ { i32_vt, i32_vt } }));
 			ASSERT_EQUAL(
 				function_of({ i32_pair }, bool_vt, FunctionKind::Raw),
 				getConstValueAs<compiler::tsh::ValueType<>>("RAW_TUPLE_PARAM", root_scope)
@@ -665,9 +680,9 @@ private:
 
 		const auto first_class = getChain("Base", root_scope).back();
 		const auto first_class_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(first_class)->valueOrThrow();
+		    = query::entryPoint<compiler::helios::QueryClassSymbolData>(first_class)->valueOrThrow();
 		const auto first_class_abstract_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(first_class);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(first_class);
 
 		using compiler::tsh::MemberSpecialKind;
 		const auto& first_class_interface = first_class_info.declared_interface;
@@ -675,7 +690,8 @@ private:
 		ASSERT_EQUAL(5, std::ranges::distance(first_class_interface.getAnyFieldsView()));
 		ASSERT_EQUAL(1, first_class_interface.getElementsWithName(base::StrID("getPub")).size());
 		ASSERT_EQUAL(1, first_class_interface.getElementsWithName(base::StrID("setPub")).size());
-		ASSERT_HAS_VALUE(first_class_interface.getSpecialElement(MemberSpecialKind::CopyConstructor)
+		ASSERT_HAS_VALUE(
+			first_class_interface.getSpecialElement(MemberSpecialKind::CopyConstructor)
 		);
 		ASSERT_HAS_VALUE(first_class_interface.getSpecialElement(MemberSpecialKind::UserDestructor));
 		ASSERT_HAS_VALUE(first_class_interface.getSpecialElement(MemberSpecialKind::Constructor));
@@ -693,7 +709,7 @@ private:
 		ASSERT_EQUAL("Base", first_class_info.name);
 
 		const auto& first_ctor
-			= query::entryPoint<compiler::helios::defgen::QueryImplicitClassConstructor>(
+		    = query::entryPoint<compiler::helios::defgen::QueryImplicitClassConstructor>(
 				  first_class_abstract_type
 			)
 		          ->valueOrPanic();
@@ -701,7 +717,7 @@ private:
 
 		const auto second_class = getChain("Empty", root_scope).back();
 		auto       second_class_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(second_class)->valueOrThrow();
+		    = query::entryPoint<compiler::helios::QueryClassSymbolData>(second_class)->valueOrThrow();
 
 		const auto& second_class_interface = second_class_info.declared_interface;
 
@@ -722,10 +738,10 @@ private:
 
 		const auto class_with_member = getChain("ClassWithMember", root_scope).back();
 		auto       class_with_member_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(class_with_member)
+		    = query::entryPoint<compiler::helios::QueryClassSymbolData>(class_with_member)
 		          ->valueOrThrow();
 		auto class_with_member_abstract_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(class_with_member);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(class_with_member);
 
 		const auto& class_with_member_interface = class_with_member_info.declared_interface;
 
@@ -733,7 +749,7 @@ private:
 		ASSERT_EQUAL(1, std::ranges::distance(class_with_member_interface.getMethodsView()));
 
 		const auto& class_with_members_ctor
-			= query::entryPoint<compiler::helios::defgen::QueryImplicitClassConstructor>(
+		    = query::entryPoint<compiler::helios::defgen::QueryImplicitClassConstructor>(
 				  class_with_member_abstract_type
 			)
 		          ->valueOrPanic();
@@ -746,7 +762,7 @@ private:
 		// that it is successful
 		[[maybe_unused]]
 		std::vector<CRef<compiler::helios::HOUTUnit>> units
-			= query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>({ module_id })
+		    = query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>({ module_id })
 		          .valueOrPanic();
 	}
 
@@ -761,17 +777,17 @@ private:
 		const auto pair_sym      = getChain("pair", root_scope).back();
 
 		const compiler::tsh::AbstractType members_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(members_sym);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(members_sym);
 		// A class that declares no copy constructor of its own.
 		const compiler::tsh::AbstractType no_copy_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(
+		    = query::entryPoint<compiler::tsh::QueryClassType>(
 				getChain("ClassWithMember", root_scope).back()
 			);
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto member_sym = [&](std::string_view member_name) {
 				const auto& with_name
-					= members_type.getInterface(ctx)->getElementsWithName(base::StrID(member_name));
+				    = members_type.getInterface(ctx)->getElementsWithName(base::StrID(member_name));
 				assertEqual(1u, with_name.size(), "Expected exactly one member of that name");
 				return with_name.front().getSymbol();
 			};
@@ -812,7 +828,7 @@ private:
 			);
 
 			const auto pair_type
-				= ctx.query<QueryTypeOfSymbol>(pair_sym)->valueOrThrow().getValueType().getType();
+			    = ctx.query<QueryTypeOfSymbol>(pair_sym)->valueOrThrow().getValueType().getType();
 			auto pair_fields = pair_type.getInterface(ctx)->getFieldsView();
 			ASSERT_TRUE(not std::ranges::empty(pair_fields));
 			for (const auto& field: pair_fields)
@@ -829,23 +845,23 @@ private:
 		const auto global_sym  = getChain("global_counter", root_scope).back();
 
 		const compiler::tsh::AbstractType members_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(members_sym);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(members_sym);
 
 		base::Optional<SymID> counter_sym_opt;
 
 		auto mangle = [](SymID sym) {
 			return query::entryPoint<mangler::QueryMangledSymbol>(
 					   { .symbol_key              = sym,
-			             .kind                    = mangler::ManglingSymbolKind::Standard,
-			             .mangling_scheme_version = 0,
-			             .additional_metadata     = std::nullopt }
+					     .kind                    = mangler::ManglingSymbolKind::Standard,
+					     .mangling_scheme_version = 0,
+					     .additional_metadata     = std::nullopt }
 			)
 			    .str();
 		};
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			const auto& with_name
-				= members_type.getInterface(ctx)->getElementsWithName(base::StrID("counter"));
+			    = members_type.getInterface(ctx)->getElementsWithName(base::StrID("counter"));
 			assertEqual(1u, with_name.size(), "Expected exactly one `counter` member");
 			const auto counter_sym = with_name.front().getSymbol();
 			counter_sym_opt        = counter_sym;
@@ -875,16 +891,16 @@ private:
 
 		const auto class_with_member = getChain("ClassWithMember", root_scope).back();
 		const auto class_with_member_abstract_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(class_with_member);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(class_with_member);
 
 		const auto first_class = getChain("Base", root_scope).back();
 		const auto first_class_abstract_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(first_class);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(first_class);
 
 		auto c_symbol = getChain("c", root_scope).back();
 		auto c_type   = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(c_symbol)
-		                  ->valueOrThrow()
-		                  .getValueType();
+		                    ->valueOrThrow()
+		                    .getValueType();
 		ASSERT_EQUAL(c_type, vt(class_with_member_abstract_type));
 
 		auto c_member_symbol = getChain("c_member", root_scope).back();
@@ -896,7 +912,7 @@ private:
 
 		auto c_member_a_symbol = getChain("c_member_pub", root_scope).back();
 		auto c_member_a_type
-			= query::entryPoint<compiler::helios::QueryTypeOfSymbol>(c_member_a_symbol)
+		    = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(c_member_a_symbol)
 		          ->valueOrThrow()
 		          .getValueType();
 		auto expected_type = vt(getIntegralTypeNoContext(64, Signed));
@@ -906,7 +922,7 @@ private:
 		// that it is successful
 		[[maybe_unused]]
 		std::vector<CRef<compiler::helios::HOUTUnit>> units
-			= query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>({ module_id })
+		    = query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>({ module_id })
 		          .valueOrPanic();
 	}
 
@@ -919,28 +935,28 @@ private:
 
 		const auto simple_class = getChain("Base", root_scope).back();
 		const auto simple_class_abstract_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(simple_class);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(simple_class);
 
 		const auto h_interface
-			= compiler::helios::HInterface::ofTypeInstance(simple_class_abstract_type);
+		    = compiler::helios::HInterface::ofTypeInstance(simple_class_abstract_type);
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			using compiler::helios::LookupResult;
 			CRef<LookupResult> a_result
-				= &h_interface.lookup(ctx, base::StrID("pub_field"))->valueOrPanic();
+			    = &h_interface.lookup(ctx, base::StrID("pub_field"))->valueOrPanic();
 			ASSERT_TRUE(a_result->isSingle());
 			auto a_symbol = a_result->leaves().at(0);
 
 			ASSERT_EQUAL(kind(a_symbol), compiler::helios::SymbolKind::Field);
 
 			CRef<LookupResult> get_a_result
-				= &h_interface.lookup(ctx, base::StrID("getPub"))->valueOrPanic();
+			    = &h_interface.lookup(ctx, base::StrID("getPub"))->valueOrPanic();
 			ASSERT_TRUE(get_a_result->isSingle());
 			auto get_a_symbol = get_a_result->leaves().at(0);
 			ASSERT_EQUAL(kind(get_a_symbol), compiler::helios::SymbolKind::Method);
 
 			CRef<LookupResult> empty_result
-				= &h_interface.lookup(ctx, base::StrID("non_existent_symbol"))->valueOrPanic();
+			    = &h_interface.lookup(ctx, base::StrID("non_existent_symbol"))->valueOrPanic();
 			ASSERT_TRUE(empty_result->isEmpty());
 		});
 	}
@@ -963,7 +979,7 @@ private:
 			auto str = vt(compiler::tsh::getCharSliceType(ctx));
 
 			CRef<LookupResult> first_result
-				= &h_interface.lookup(ctx, base::StrID("_1"))->valueOrPanic();
+			    = &h_interface.lookup(ctx, base::StrID("_1"))->valueOrPanic();
 			ASSERT_TRUE(first_result->isSingle());
 			auto first_symbol = first_result->leaves().at(0);
 			ASSERT_EQUAL(kind(first_symbol), compiler::helios::SymbolKind::Field);
@@ -975,7 +991,7 @@ private:
 			);
 
 			CRef<LookupResult> second_result
-				= &h_interface.lookup(ctx, base::StrID("_2"))->valueOrPanic();
+			    = &h_interface.lookup(ctx, base::StrID("_2"))->valueOrPanic();
 			ASSERT_TRUE(second_result->isSingle());
 			auto second_symbol = second_result->leaves().at(0);
 			ASSERT_EQUAL(kind(second_symbol), compiler::helios::SymbolKind::Field);
@@ -987,7 +1003,7 @@ private:
 			);
 
 			CRef<LookupResult> third_result
-				= &h_interface.lookup(ctx, base::StrID("_3"))->valueOrPanic();
+			    = &h_interface.lookup(ctx, base::StrID("_3"))->valueOrPanic();
 			ASSERT_TRUE(third_result->isSingle());
 			auto third_symbol = third_result->leaves().at(0);
 			ASSERT_EQUAL(kind(third_symbol), compiler::helios::SymbolKind::Field);
@@ -999,12 +1015,12 @@ private:
 			);
 
 			CRef<LookupResult> empty_result
-				= &h_interface.lookup(ctx, base::StrID("_0"))->valueOrPanic();
+			    = &h_interface.lookup(ctx, base::StrID("_0"))->valueOrPanic();
 			ASSERT_TRUE(empty_result->isEmpty());
 
 			// Check that the module lowers to HOUT without throwing.
 			[[maybe_unused]] const auto& hout
-				= ctx.query<compiler::helios::QueryModuleHOUT>(module_id)->valueOrThrow();
+			    = ctx.query<compiler::helios::QueryModuleHOUT>(module_id)->valueOrThrow();
 		});
 	}
 
@@ -1044,7 +1060,7 @@ private:
 
 		const auto second_variant = getTypeOf("second_variant", root_scope);
 		const auto second_variant_abstract_type
-			= query::entryPoint<compiler::tsh::QueryVariantType>(
+		    = query::entryPoint<compiler::tsh::QueryVariantType>(
 				{ { vt(int32_type), vt(f32_type), vt(bool_type) } }
 			);
 		ASSERT_EQUAL(second_variant, second_variant_abstract_type);
@@ -1061,7 +1077,7 @@ private:
 		} });
 
 		const auto weird_variant_type
-			= query::entryPoint<compiler::tsh::QueryVariantType>({ { class_a, vt(right_tuple) } });
+		    = query::entryPoint<compiler::tsh::QueryVariantType>({ { class_a, vt(right_tuple) } });
 
 		ASSERT_EQUAL(weird_variant, weird_variant_type);
 
@@ -1073,7 +1089,7 @@ private:
 		const auto tuple_ii_ff = getTypeOf("TupleIIFF", root_scope);
 
 		const auto tuple_f16_f32
-			= query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(f16_type), vt(f32_type) } });
+		    = query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(f16_type), vt(f32_type) } });
 		const auto tuple_i16_i32 = query::entryPoint<compiler::tsh::QueryTupleType>(
 			{ { vt(int16_type), vt(int32_type) } }
 		);
@@ -1118,7 +1134,7 @@ private:
 
 		const auto [_, root_scope] = getModule(fs::File(path("test_modules/expressions")));
 		const auto [func_module, func_scope]
-			= getModule(fs::File(path("test_modules/function_calls")));
+		    = getModule(fs::File(path("test_modules/function_calls")));
 		const auto a_obj      = getChain("aObj", root_scope).back();
 		const auto a_member   = getChain("member_access", root_scope).back();
 		const auto square_sym = getChain("square", func_scope).back();
@@ -1130,26 +1146,30 @@ private:
 			// Build chain comparison expressions vector (1 < 2 <= 3)
 			auto first_expr = makeBox<LiteralNumericExpr>(ctx, generatedOrigin(), 1);
 			auto second_expr
-				= makeBox<ReusableExpr>(ctx, makeBox<LiteralNumericExpr>(ctx, generatedOrigin(), 2));
+			    = makeBox<ReusableExpr>(ctx, makeBox<LiteralNumericExpr>(ctx, generatedOrigin(), 2));
 			auto second_expr_reused = second_expr->nextUse();
 			auto third_expr         = makeBox<LiteralNumericExpr>(ctx, generatedOrigin(), 3);
 
 			// Build the comparisons vector
 			std::vector<Box<Expr>> comparisons;
-			comparisons.emplace_back(makeBox<BinaryOperatorExpr>(
-				ctx,
-				generatedOrigin(),
-				BuiltinBinary::IntegerLt,
-				std::move(first_expr),
-				std::move(second_expr)
-			));
-			comparisons.emplace_back(makeBox<BinaryOperatorExpr>(
-				ctx,
-				generatedOrigin(),
-				BuiltinBinary::IntegerLteq,
-				std::move(second_expr_reused),
-				std::move(third_expr)
-			));
+			comparisons.emplace_back(
+				makeBox<BinaryOperatorExpr>(
+					ctx,
+					generatedOrigin(),
+					BuiltinBinary::IntegerLt,
+					std::move(first_expr),
+					std::move(second_expr)
+				)
+			);
+			comparisons.emplace_back(
+				makeBox<BinaryOperatorExpr>(
+					ctx,
+					generatedOrigin(),
+					BuiltinBinary::IntegerLteq,
+					std::move(second_expr_reused),
+					std::move(third_expr)
+				)
+			);
 
 			// Build tuple elements
 			std::vector<base::Box<Expr>> tuple_elements;
@@ -1158,7 +1178,7 @@ private:
 
 			// Build call arguments for square function
 			const compiler::helios::SymID a_field
-				= ctx.query<compiler::helios::QueryTypeOfSymbol>(a_obj)
+			    = ctx.query<compiler::helios::QueryTypeOfSymbol>(a_obj)
 			          ->valueOrThrow()
 			          .getValueType()
 			          .getType()
@@ -1167,36 +1187,44 @@ private:
 			          .back()
 			          .getSymbol();
 			std::vector<base::Box<Expr>> call_args;
-			call_args.emplace_back(makeBox<AccessExpr>(
-				ctx, generatedOrigin(), makeBox<IdentifierExpr>(ctx, generatedOrigin(), a_obj), a_field
-			));
+			call_args.emplace_back(
+				makeBox<AccessExpr>(
+					ctx,
+					generatedOrigin(),
+					makeBox<IdentifierExpr>(ctx, generatedOrigin(), a_obj),
+					a_field
+				)
+			);
 
 			// Build sequence expressions
 			std::vector<base::Box<Expr>> sequence_exprs;
 			sequence_exprs.emplace_back(
 				makeBox<TupleExpr>(ctx, generatedOrigin(), std::move(tuple_elements))
 			);
-			sequence_exprs.emplace_back(makeBox<BinaryOperatorExpr>(
-				ctx,
-				generatedOrigin(),
-				BuiltinBinary::IntegerAdd,
-				makeBox<UnaryOperatorExpr>(
+			sequence_exprs.emplace_back(
+				makeBox<BinaryOperatorExpr>(
 					ctx,
 					generatedOrigin(),
-					BuiltinUnary::IntegerNegation,
-					makeBox<LiteralNumericExpr>(ctx, generatedOrigin(), 10)
-				),
-				makeBox<CallExpr>(
-					ctx,
-					generatedOrigin(),
-					makeBox<IdentifierExpr>(ctx, generatedOrigin(), square_sym),
-					std::move(call_args)
+					BuiltinBinary::IntegerAdd,
+					makeBox<UnaryOperatorExpr>(
+						ctx,
+						generatedOrigin(),
+						BuiltinUnary::IntegerNegation,
+						makeBox<LiteralNumericExpr>(ctx, generatedOrigin(), 10)
+					),
+					makeBox<CallExpr>(
+						ctx,
+						generatedOrigin(),
+						makeBox<IdentifierExpr>(ctx, generatedOrigin(), square_sym),
+						std::move(call_args)
+					)
 				)
-			));
+			);
 
 			// Build variant subtypes
 			std::vector<base::Box<Expr>> variant_subtypes;
-			variant_subtypes.emplace_back(makeBox<LiteralTypeExpr>(ctx, generatedOrigin(), int_type)
+			variant_subtypes.emplace_back(
+				makeBox<LiteralTypeExpr>(ctx, generatedOrigin(), int_type)
 			);
 			variant_subtypes.emplace_back(makeBox<LiteralBoolExpr>(ctx, generatedOrigin(), true));
 			variant_subtypes.emplace_back(
@@ -1205,17 +1233,21 @@ private:
 
 			// Build block expr
 			std::vector<base::Box<Stmt>> block_statements;
-			block_statements.emplace_back(makeBox<AssignmentStmt>(
-				generatedOrigin(),
-				makeBox<IdentifierExpr>(ctx, generatedOrigin(), a_member),
-				makeBox<LiteralNumericExpr>(ctx, generatedOrigin(), 0)
-			));
-			block_statements.emplace_back(makeBox<ExprStmt>(
-				generatedOrigin(),
-				makeBox<VariantTypeConstructorExpr>(
-					ctx, generatedOrigin(), std::move(variant_subtypes)
+			block_statements.emplace_back(
+				makeBox<AssignmentStmt>(
+					generatedOrigin(),
+					makeBox<IdentifierExpr>(ctx, generatedOrigin(), a_member),
+					makeBox<LiteralNumericExpr>(ctx, generatedOrigin(), 0)
 				)
-			));
+			);
+			block_statements.emplace_back(
+				makeBox<ExprStmt>(
+					generatedOrigin(),
+					makeBox<VariantTypeConstructorExpr>(
+						ctx, generatedOrigin(), std::move(variant_subtypes)
+					)
+				)
+			);
 
 			auto mega_expr = makeBox<TernaryOperatorExpr>(
 				ctx,
@@ -1249,7 +1281,7 @@ private:
 		auto [module, _] = getModule(fs::File(path("test_modules/hout_simple_test")));
 
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		ASSERT_EQUAL_PRINT(hout.functions.size(), 3);
 		ASSERT_EQUAL_PRINT(hout.glob_data.size(), 3);
@@ -1265,7 +1297,7 @@ private:
 		auto [module, _] = getModule(fs::File(path("test_modules/simple_scopes")));
 
 		auto houts
-			= query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>(module).valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>(module).valueOrPanic();
 
 		unsigned long functions = 0;
 		unsigned long glob_data = 0;
@@ -1283,7 +1315,7 @@ private:
 		auto [module, _] = getModule(fs::File(path("test_modules/hout_module")));
 
 		auto houts
-			= query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>(module).valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>(module).valueOrPanic();
 
 		unsigned long functions = 0;
 		unsigned long glob_data = 0;
@@ -1301,13 +1333,13 @@ private:
 		auto [module, _] = getModule(fs::File(path("test_modules/hout_simple_test")));
 
 		auto houts
-			= query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>(module).valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>(module).valueOrPanic();
 
 		for (const auto& hout: houts) {
 			for (const auto& fun: hout->functions) {
 				std::cerr << fun->declaration->original_name.str() << " is dependent on\n";
 				std::cerr << " Original symbol: "
-						  << fun->declaration->original_symbol.queryUnstablePerfectHash() << "\n";
+				          << fun->declaration->original_symbol.queryUnstablePerfectHash() << "\n";
 				auto positions = pst::queryPositionDependencies<compiler::helios::QueryCodeOfFun>(
 					fun->declaration->original_symbol
 				);
@@ -1332,7 +1364,7 @@ private:
 		);
 
 		const auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		ASSERT_EQUAL(hout.functions.size(), 1);
 
@@ -1425,7 +1457,7 @@ private:
 		std::ignore = query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>(module);
 
 		const auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		auto test_value = [&](auto str, i64 exp_val) {
 			auto name = base::StrID(str);
@@ -1435,10 +1467,12 @@ private:
 						auto ctv = std::get<compiler::helios::HOUTGlobalConst>(gb->value).value;
 						auto val = ctv.get<compiler::numeric_value::NumericValue>()->get<i64>();
 						if (!val.has_value()) {
-							this->fail(base::strConcat(
-								"Got a constant with a different type than expected: ",
-								name.strView()
-							));
+							this->fail(
+								base::strConcat(
+									"Got a constant with a different type than expected: ",
+									name.strView()
+								)
+							);
 						}
 						ASSERT_EQUAL(exp_val, val);
 						return;
@@ -1536,7 +1570,7 @@ private:
 		auto get_str  = getChain("STR", root_scope).back();
 		auto expr_str = getExprOfConst(get_str);
 		Ref  expr_str_casted
-			= dynamic_cast<const compiler::helios::code::LiteralStringExpr*>(&*expr_str);
+		    = dynamic_cast<const compiler::helios::code::LiteralStringExpr*>(&*expr_str);
 		ASSERT_EQUAL("quack", expr_str_casted->value.str());
 
 		auto              sym_vref  = getChain("VREF", root_scope).back();
@@ -1579,7 +1613,7 @@ private:
 		auto [module, _] = getModule(fs::File(path("test_modules/variables")));
 
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		ASSERT_EQUAL(hout.functions.size(), 1);
 
@@ -1599,13 +1633,13 @@ private:
 		};
 
 		auto get_var_ref
-			= [&](usize i) -> decltype(auto) { return get_var_block(i, *function->body); };
+		    = [&](usize i) -> decltype(auto) { return get_var_block(i, *function->body); };
 
 
 		auto i32_type = getIntegralTypeNoContext(32, Signed);
 		auto f32_type = getFloatTypeNoContext(32);
 		auto i32_or_f32
-			= query::entryPoint<compiler::tsh::QueryVariantType>({ { vt(i32_type), vt(f32_type) } });
+		    = query::entryPoint<compiler::tsh::QueryVariantType>({ { vt(i32_type), vt(f32_type) } });
 
 
 		{
@@ -1652,7 +1686,7 @@ private:
 
 		{
 			auto& while_stmt
-				= dynamic_cast<const compiler::helios::code::WhileStmt&>(*statements.at(5));
+			    = dynamic_cast<const compiler::helios::code::WhileStmt&>(*statements.at(5));
 			auto& var = get_var_block(0, while_stmt.body);
 			ASSERT_EQUAL(compiler::helios::name(var.helios_symbol), "a");
 			ASSERT_EQUAL(var.type, vt(i32_type));
@@ -1678,7 +1712,7 @@ private:
 	void testReferences() {
 		auto [module, top_scope] = getModule(fs::File(path("test_modules/references")));
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		auto& function = hout.functions.at(0);
 
 		{
@@ -1746,7 +1780,7 @@ private:
 				stripImplicitMove(ass_stmt.new_value_expr.get())
 			);
 			auto deref2_expr
-				= dynamic_cast<const compiler::helios::code::DerefExpr*>(bin_expr->lhs.get());
+			    = dynamic_cast<const compiler::helios::code::DerefExpr*>(bin_expr->lhs.get());
 			ASSERT_TRUE(deref1_expr != nullptr);
 			ASSERT_TRUE(deref2_expr != nullptr);
 		}
@@ -1756,7 +1790,7 @@ private:
 				*function->body->statements.at(7)
 			);
 			auto& call_expr
-				= dynamic_cast<const compiler::helios::code::CallExpr&>(*call_stmt.expr.get());
+			    = dynamic_cast<const compiler::helios::code::CallExpr&>(*call_stmt.expr.get());
 
 			auto deref_expr = dynamic_cast<const compiler::helios::code::DerefExpr*>(
 				call_expr.arguments.at(0).get()
@@ -1775,7 +1809,7 @@ private:
 
 			// The operand of '-' should be a DerefExpr
 			auto deref_expr
-				= dynamic_cast<const compiler::helios::code::DerefExpr*>(un_expr->expr.get());
+			    = dynamic_cast<const compiler::helios::code::DerefExpr*>(un_expr->expr.get());
 			ASSERT_TRUE(deref_expr != nullptr);
 		}
 		{
@@ -1790,9 +1824,9 @@ private:
 
 			// Both sides of '+' should be DerefExpr
 			auto deref_lhs
-				= dynamic_cast<const compiler::helios::code::DerefExpr*>(bin_expr->lhs.get());
+			    = dynamic_cast<const compiler::helios::code::DerefExpr*>(bin_expr->lhs.get());
 			auto deref_rhs
-				= dynamic_cast<const compiler::helios::code::DerefExpr*>(bin_expr->rhs.get());
+			    = dynamic_cast<const compiler::helios::code::DerefExpr*>(bin_expr->rhs.get());
 
 			ASSERT_TRUE(deref_lhs != nullptr);
 			ASSERT_TRUE(deref_rhs != nullptr);
@@ -1807,11 +1841,11 @@ private:
 			);
 			ASSERT_TRUE(outer_deref != nullptr);
 			auto access_expr
-				= dynamic_cast<const compiler::helios::code::AccessExpr*>(outer_deref->inner.get());
+			    = dynamic_cast<const compiler::helios::code::AccessExpr*>(outer_deref->inner.get());
 			ASSERT_TRUE(access_expr != nullptr);
 
 			auto inner_deref
-				= dynamic_cast<const compiler::helios::code::DerefExpr*>(access_expr->base.get());
+			    = dynamic_cast<const compiler::helios::code::DerefExpr*>(access_expr->base.get());
 			ASSERT_TRUE(inner_deref != nullptr);
 			auto ident_expr = dynamic_cast<const compiler::helios::code::IdentifierExpr*>(
 				inner_deref->inner.get()
@@ -1898,9 +1932,9 @@ private:
 		auto false_expr = getExprOfVariable(getChain("v_bool_f", foo_body_scope).back());
 
 		auto true_expr_casted
-			= dynamic_cast<const compiler::helios::code::LiteralBoolExpr*>(&*true_expr);
+		    = dynamic_cast<const compiler::helios::code::LiteralBoolExpr*>(&*true_expr);
 		auto false_expr_casted
-			= dynamic_cast<const compiler::helios::code::LiteralBoolExpr*>(&*false_expr);
+		    = dynamic_cast<const compiler::helios::code::LiteralBoolExpr*>(&*false_expr);
 
 		ASSERT_TRUE(true_expr_casted != nullptr);
 		ASSERT_TRUE(false_expr_casted != nullptr);
@@ -1932,7 +1966,7 @@ private:
 
 				auto ret_stmt = function->body->statements.at(0).ref();
 				auto ret_stmt_casted
-					= dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*ret_stmt);
+				    = dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*ret_stmt);
 				assertTrue(ret_stmt_casted != nullptr, "Return statement expected");
 
 				auto ret_expr        = ret_stmt_casted->value.ref();
@@ -1987,9 +2021,9 @@ private:
 
 				// this can't be auto because of recursive lambda
 				std::function<void(pst::AccessLocked<pst::LangElement>)> sub_test_expr
-					= [&](pst::AccessLocked<pst::LangElement> inner_expr) {
+				    = [&](pst::AccessLocked<pst::LangElement> inner_expr) {
 						  auto inner_scope
-							  = ctx.query<compiler::helios::QueryPrimaryCodeScopeFor>(inner_expr);
+					          = ctx.query<compiler::helios::QueryPrimaryCodeScopeFor>(inner_expr);
 						  ASSERT_EQUAL(expected_scope, inner_scope);
 
 						  for (auto sub_inner: inner_expr.unlock(ctx)->viewSubElements()) {
@@ -2006,7 +2040,7 @@ private:
 			};
 
 			auto all_expr_holders
-				= pst::viewAllSubTreeElementsFilter<pst::ExprHolder>(pst->getRootElement());
+			    = pst::viewAllSubTreeElementsFilter<pst::ExprHolder>(pst->getRootElement());
 
 			// We test that each expr_holder and all its sub expressions
 			// have the same scope as their "top expr_holder"
@@ -2039,7 +2073,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("test_modules/function_calls")));
 
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		ASSERT_EQUAL(4, hout.functions.size());
 		auto function = hout.functions.at(1);
 		ASSERT_EQUAL(function->declaration->original_name, "foo");
@@ -2066,7 +2100,7 @@ private:
 	void testFunctions() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/functions")));
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		// modify it as needed:
 		ASSERT_EQUAL(1, hout.functions.size());
@@ -2078,7 +2112,7 @@ private:
 				Ref  stmt_casted = dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*stmt);
 				auto ret_expr    = stripImplicitMove(stmt_casted->value.get());
 				auto ctv
-					= query::entryPoint<compiler::helios::QueryEvaluateHOUTExpression>({ ret_expr })
+				    = query::entryPoint<compiler::helios::QueryEvaluateHOUTExpression>({ ret_expr })
 				          .valueOrThrow();
 				ASSERT_EQUAL(1, ctv.get<compiler::numeric_value::NumericValue>()->get<i64>());
 			}
@@ -2092,7 +2126,7 @@ private:
 
 		const auto diverges_symbol = getChain("diverges", scope).back();
 		const auto function_type
-			= query::entryPoint<compiler::helios::QueryTypeOfSymbol>(diverges_symbol)
+		    = query::entryPoint<compiler::helios::QueryTypeOfSymbol>(diverges_symbol)
 		          ->valueOrThrow()
 		          .getValueType()
 		          .getType()
@@ -2104,7 +2138,7 @@ private:
 	void testStaticArrays() {
 		auto [module, top_scope] = getModule(fs::File(path("test_modules/static_arrays")));
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		auto& function = hout.functions.at(0);
 
 		auto& statements = function->body->statements;
@@ -2152,7 +2186,7 @@ private:
 				static_arr.getElementType().getType().getKind(), compiler::tsh::Kind::StaticArray
 			);
 			auto static_arr_inner
-				= static_arr.getElementType().getType().as<compiler::tsh::StaticArrayAbstractType>();
+			    = static_arr.getElementType().getType().as<compiler::tsh::StaticArrayAbstractType>();
 			ASSERT_EQUAL(static_arr_inner.getSize(), 2);
 		}
 	}
@@ -2160,7 +2194,7 @@ private:
 	void testArrayLiterals() {
 		auto [module, top_scope] = getModule(fs::File(path("test_modules/array_literals")));
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		auto& function = hout.functions.at(0);
 
 		auto& statements = function->body->statements;
@@ -2183,7 +2217,7 @@ private:
 	void testFunctionReturnTypeDeduction() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/return_deduction")));
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		auto i64_type = getIntegralTypeNoContext(64, Signed);
 
@@ -2200,7 +2234,7 @@ private:
 	 */
 	void testVoidReturnTypeDeduction() {
 		const auto module_and_scope
-			= getModule(fs::File(path("test_modules/void_return_deduction")));
+		    = getModule(fs::File(path("test_modules/void_return_deduction")));
 		const auto module = module_and_scope.first;
 		const auto scope  = module_and_scope.second;
 
@@ -2279,7 +2313,7 @@ private:
 				assertTrue(return_stmt != nullptr, "Expected a return statement.");
 
 				const auto value
-					= query::entryPoint<QueryEvaluateHOUTExpression>({ return_stmt->value.get() })
+				    = query::entryPoint<QueryEvaluateHOUTExpression>({ return_stmt->value.get() })
 				          .valueOrThrow()
 				          .get<compiler::numeric_value::NumericValue>()
 				          ->get<i64>();
@@ -2326,11 +2360,11 @@ private:
 			);
 
 			const auto* return_stmt
-				= dynamic_cast<const ReturnStmt*>(function.body->statements.back().get());
+			    = dynamic_cast<const ReturnStmt*>(function.body->statements.back().get());
 			assertTrue(return_stmt != nullptr, "Expected a generated return statement.");
 
 			const auto value
-				= query::entryPoint<QueryEvaluateHOUTExpression>({ return_stmt->value.get() })
+			    = query::entryPoint<QueryEvaluateHOUTExpression>({ return_stmt->value.get() })
 			          .valueOrThrow()
 			          .get<compiler::numeric_value::NumericValue>()
 			          ->get<i64>();
@@ -2343,7 +2377,7 @@ private:
 	void testFunctionReturnTypeCheckAndCoercion() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/return_coercion")));
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		auto i32_type = getIntegralTypeNoContext(32, Signed);
 		auto i64_type = getIntegralTypeNoContext(64, Signed);
@@ -2352,13 +2386,13 @@ private:
 			if (function->declaration->original_name == base::StrID("tuples")) {
 				ASSERT_EQUAL(
 					query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(i32_type),
-				                                                         vt(i64_type) } }),
+					                                                     vt(i64_type) } }),
 					function->declaration->return_type.getType()
 				);
 
 				auto ret_stmt = function->body->statements.back().ref();
 				auto ret_stmt_casted
-					= dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*ret_stmt);
+				    = dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*ret_stmt);
 				assertTrue(ret_stmt_casted != nullptr, "Return statement expected.");
 
 				auto ret_type = ret_stmt_casted->value->expression_type.getType();
@@ -2385,7 +2419,7 @@ private:
 				for (size_t i: std::initializer_list<size_t>{ 1, 2, 3, 4 }) {
 					auto if_stmt = function->body->statements.at(i).ref();
 					auto if_stmt_casted
-						= dynamic_cast<const compiler::helios::code::IfStmt*>(&*if_stmt);
+					    = dynamic_cast<const compiler::helios::code::IfStmt*>(&*if_stmt);
 					if (!if_stmt_casted) {
 						// we only test if-statements here
 						continue;
@@ -2393,7 +2427,7 @@ private:
 
 					auto ret_stmt = if_stmt_casted->then_body.statements.at(0).ref();
 					auto ret_stmt_casted
-						= dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*ret_stmt);
+					    = dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*ret_stmt);
 					assertTrue(ret_stmt_casted != nullptr, "Return statement expected.");
 
 					auto ret_type = ret_stmt_casted->value->expression_type.getType();
@@ -2409,7 +2443,7 @@ private:
 
 			auto ret_stmt = function->body->statements.back().ref();
 			auto ret_stmt_casted
-				= dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*ret_stmt);
+			    = dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*ret_stmt);
 			assertTrue(ret_stmt_casted != nullptr, "Return statement expected.");
 
 			auto ret_type = ret_stmt_casted->value->expression_type.getType();
@@ -2435,13 +2469,13 @@ private:
 	void testTupleCoercion() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/tuple_coercion")));
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		// Returns the coerced tuple of the function's `return` statement.
 		auto returned_tuple = [&](const auto& function) {
 			auto  ret_stmt = function->body->statements.back().ref();
 			auto* ret_stmt_casted
-				= dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*ret_stmt);
+			    = dynamic_cast<const compiler::helios::code::ReturnStmt*>(&*ret_stmt);
 			assertTrue(ret_stmt_casted != nullptr, "Return statement expected.");
 
 			ASSERT_EQUAL(
@@ -2539,16 +2573,16 @@ private:
 
 		auto example_class = getChain("ExampleClass", scope).back();
 		auto example_class_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(example_class)
+		    = query::entryPoint<compiler::helios::QueryClassSymbolData>(example_class)
 		          ->valueOrThrow();
 		auto example_class_abstract_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(example_class);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(example_class);
 		auto example_class_info_methods = example_class_info.declared_interface.getMethodsView();
 		ASSERT_EQUAL(3, std::ranges::distance(example_class_info_methods));
 
 		for (const auto& method: example_class_info_methods) {
 			auto method_hout
-				= query::entryPoint<compiler::helios::QueryCodeOfFun>({ method.getSymbol() })
+			    = query::entryPoint<compiler::helios::QueryCodeOfFun>({ method.getSymbol() })
 			          ->valueOrPanic();
 			const auto self_access = compiler::helios::name(method.getSymbol()) == "getField"
 			                           ? compiler::tsh::ViewAccess::ReadOnly
@@ -2561,16 +2595,16 @@ private:
 
 		auto wrapper_class = getChain("Wrapper", scope).back();
 		auto wrapper_class_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(wrapper_class)
+		    = query::entryPoint<compiler::helios::QueryClassSymbolData>(wrapper_class)
 		          ->valueOrThrow();
 		auto wrapper_class_abstract_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(wrapper_class);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(wrapper_class);
 		auto wrapper_class_info_methods = wrapper_class_info.declared_interface.getMethodsView();
 		ASSERT_EQUAL(4, std::ranges::distance(wrapper_class_info_methods));
 
 		for (const auto& method: wrapper_class_info_methods) {
 			auto method_hout
-				= query::entryPoint<compiler::helios::QueryCodeOfFun>({ method.getSymbol() })
+			    = query::entryPoint<compiler::helios::QueryCodeOfFun>({ method.getSymbol() })
 			          ->valueOrPanic();
 			const auto self_access = compiler::helios::name(method.getSymbol()) == "setInner"
 			                           ? compiler::tsh::ViewAccess::ReadWrite
@@ -2583,15 +2617,15 @@ private:
 
 		auto point_class = getChain("Point", scope).back();
 		auto point_class_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(point_class)->valueOrThrow();
+		    = query::entryPoint<compiler::helios::QueryClassSymbolData>(point_class)->valueOrThrow();
 		auto point_class_abstract_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(point_class);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(point_class);
 		auto point_class_info_methods = point_class_info.declared_interface.getMethodsView();
 		ASSERT_EQUAL(6, std::ranges::distance(point_class_info_methods));
 
 		for (const auto& method: point_class_info_methods) {
 			auto method_hout
-				= query::entryPoint<compiler::helios::QueryCodeOfFun>({ method.getSymbol() })
+			    = query::entryPoint<compiler::helios::QueryCodeOfFun>({ method.getSymbol() })
 			          ->valueOrPanic();
 			const auto method_name = compiler::helios::name(method.getSymbol());
 			const auto self_access = method_name == "setX" or method_name == "setY"
@@ -2607,7 +2641,7 @@ private:
 		// that it is successful
 		[[maybe_unused]]
 		std::vector<CRef<compiler::helios::HOUTUnit>> units
-			= query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>({ module })
+		    = query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>({ module })
 		          .valueOrPanic();
 	}
 
@@ -2618,25 +2652,31 @@ private:
 		const auto [module, root_scope] = getModule(fs::File(path("test_modules/mangling")));
 
 		const auto goo_id      = getChain("Mspc.Ooo.goooo", root_scope).back();
-		const auto mangled_goo = mangle({ .symbol_key              = goo_id,
-		                                  .kind                    = Kind::Standard,
-		                                  .mangling_scheme_version = 123,
-		                                  .additional_metadata     = "metadata_v123" });
+		const auto mangled_goo = mangle(
+			{ .symbol_key              = goo_id,
+			  .kind                    = Kind::Standard,
+			  .mangling_scheme_version = 123,
+			  .additional_metadata     = "metadata_v123" }
+		);
 
 		const auto glob_a_id      = getChain("A", root_scope).back();
 		const auto mangled_glob_a = mangle({ .symbol_key = glob_a_id });
 
 		const auto glob_b_id      = getChain("Nmspc.B", root_scope).back();
-		const auto mangled_glob_b = mangle({ .symbol_key              = glob_b_id,
-		                                     .kind                    = Kind::Standard,
-		                                     .mangling_scheme_version = 321,
-		                                     .additional_metadata     = "metadata_v321" });
+		const auto mangled_glob_b = mangle(
+			{ .symbol_key              = glob_b_id,
+			  .kind                    = Kind::Standard,
+			  .mangling_scheme_version = 321,
+			  .additional_metadata     = "metadata_v321" }
+		);
 
 		const auto g_const_id      = getChain("Mspc.Ooo.Cnst", root_scope).back();
-		const auto mangled_g_const = mangle({ .symbol_key              = g_const_id,
-		                                      .kind                    = Kind::Standard,
-		                                      .mangling_scheme_version = 321,
-		                                      .additional_metadata     = "metadata_v321" });
+		const auto mangled_g_const = mangle(
+			{ .symbol_key              = g_const_id,
+			  .kind                    = Kind::Standard,
+			  .mangling_scheme_version = 321,
+			  .additional_metadata     = "metadata_v321" }
+		);
 
 		ASSERT_EQUAL("_Q_M8manglingG1A", mangled_glob_a.str());
 		ASSERT_EQUAL("_Q5a_M8manglingN5Nmspc1BE$metadata_v321", mangled_glob_b.str());
@@ -2660,16 +2700,20 @@ private:
 		const auto sub_root_scope     = std::any_cast<ScopeID>(sub_root_scope_any);
 
 		const auto sub_fun_id      = getChain("inSub.subFun", sub_root_scope).back();
-		const auto mangled_sub_fun = mangle({ .symbol_key              = sub_fun_id,
-		                                      .kind                    = Kind::Standard,
-		                                      .mangling_scheme_version = 5,
-		                                      .additional_metadata     = "metadata_v5" });
+		const auto mangled_sub_fun = mangle(
+			{ .symbol_key              = sub_fun_id,
+			  .kind                    = Kind::Standard,
+			  .mangling_scheme_version = 5,
+			  .additional_metadata     = "metadata_v5" }
+		);
 
 		const auto sub_cnst_id      = getChain("inSub.subConst", sub_root_scope).back();
-		const auto mangled_sub_cnst = mangle({ .symbol_key              = sub_cnst_id,
-		                                       .kind                    = Kind::Standard,
-		                                       .mangling_scheme_version = 5,
-		                                       .additional_metadata     = "metadata_v5" });
+		const auto mangled_sub_cnst = mangle(
+			{ .symbol_key              = sub_cnst_id,
+			  .kind                    = Kind::Standard,
+			  .mangling_scheme_version = 5,
+			  .additional_metadata     = "metadata_v5" }
+		);
 
 		ASSERT_EQUAL("_Q4_M8mangling3subN5inSub6subFunEFidEE$metadata_v5", mangled_sub_fun.str());
 		ASSERT_EQUAL("_Q4_M8mangling3subN5inSub8subConstE$metadata_v5", mangled_sub_cnst.str());
@@ -2688,30 +2732,33 @@ private:
 		using namespace compiler::helios::mangler;
 
 		const auto [module, root_scope]
-			= getModule(fs::File(path("test_modules/mangling_special_mem")));
+		    = getModule(fs::File(path("test_modules/mangling_special_mem")));
 
-		const auto variable_a = getChain("A", root_scope);
-		const auto variable_b = getChain("M.B", root_scope);
-		const auto mangled_a_constr
-			= mangle({ .symbol_key              = variable_a.back(),
-		               .kind                    = ManglingSymbolKind::GlobalVariableConstructor,
-		               .mangling_scheme_version = 5,
-		               .additional_metadata     = std::nullopt });
-		const auto mangled_a_destr = mangle({ .symbol_key = variable_a.back(),
-		                                      .kind = ManglingSymbolKind::GlobalVariableDestructor,
-		                                      .mangling_scheme_version = 5,
-		                                      .additional_metadata     = std::nullopt });
+		const auto variable_a       = getChain("A", root_scope);
+		const auto variable_b       = getChain("M.B", root_scope);
+		const auto mangled_a_constr = mangle(
+			{ .symbol_key              = variable_a.back(),
+			  .kind                    = ManglingSymbolKind::GlobalVariableConstructor,
+			  .mangling_scheme_version = 5,
+			  .additional_metadata     = std::nullopt }
+		);
+		const auto mangled_a_destr = mangle(
+			{ .symbol_key              = variable_a.back(),
+			  .kind                    = ManglingSymbolKind::GlobalVariableDestructor,
+			  .mangling_scheme_version = 5,
+			  .additional_metadata     = std::nullopt }
+		);
 		ASSERT_EQUAL("_Q4_M20mangling_special_memG1Agc", mangled_a_constr.str());
 		ASSERT_EQUAL("_Q4_M20mangling_special_memG1Agd", mangled_a_destr.str());
 
 		// Using the "getSpecialMangledName" aliases:
 		query::utils::withContextDo([&](query::Context& ctx) {
 			const auto mangled_b_constr
-				= getSpecialMangledName<ManglingSymbolKind::GlobalVariableConstructor>(
+			    = getSpecialMangledName<ManglingSymbolKind::GlobalVariableConstructor>(
 					ctx, variable_b.back()
 				);
 			const auto mangled_b_destr
-				= getSpecialMangledName<ManglingSymbolKind::GlobalVariableDestructor>(
+			    = getSpecialMangledName<ManglingSymbolKind::GlobalVariableDestructor>(
 					ctx, variable_b.back()
 				);
 
@@ -2728,15 +2775,15 @@ private:
 		const auto suffix_free  = mangle({ .symbol_key = getChain("++", root_scope).back() });
 		const auto unicode_free = mangle({ .symbol_key = getChain("+×", root_scope).back() });
 		const auto identifier_infix_free
-			= mangle({ .symbol_key = getChain("contains", root_scope).back() });
+		    = mangle({ .symbol_key = getChain("contains", root_scope).back() });
 		const auto explicit_infix_free
-			= mangle({ .symbol_key = getChain("-+", root_scope).back() });
+		    = mangle({ .symbol_key = getChain("-+", root_scope).back() });
 
 		const auto foo_class = getChain("Foo", root_scope).back();
 		const auto foo_class_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(foo_class)->valueOrThrow();
+		    = query::entryPoint<compiler::helios::QueryClassSymbolData>(foo_class)->valueOrThrow();
 		const auto foo_methods
-			= foo_class_info.declared_interface.getMethodsView()
+		    = foo_class_info.declared_interface.getMethodsView()
 		    | std::views::transform([](const auto& method) { return method.getSymbol(); })
 		    | std::ranges::to<std::vector>();
 		ASSERT_EQUAL(6, foo_methods.size());
@@ -2811,29 +2858,29 @@ private:
 			constexpr auto I64_N1234 = NumericValue{ i64{ -1'234 } };
 			constexpr auto U64_1234  = NumericValue{ u64{ 1'234 } };
 			constexpr auto MIN_INT64_VAL
-				= NumericValue{ i64{ std::numeric_limits<int64_t>::min() } };
+			    = NumericValue{ i64{ std::numeric_limits<int64_t>::min() } };
 			const auto str1
-				= CompileTimeValue{ CompileTimeValue::CharSliceValue{ base::StrID{ "strABC" } } };
+			    = CompileTimeValue{ CompileTimeValue::CharSliceValue{ base::StrID{ "strABC" } } };
 			const auto str2  = CompileTimeValue{ CompileTimeValue::StringClassValue{
-                base::StrID{ "strCBA ()<>[]{} -_=+'\"/\\,." } } };
+				base::StrID{ "strCBA ()<>[]{} -_=+'\"/\\,." } } };
 			const auto tuple = CompileTimeValue::TypeTuple{
 				std::vector<CompileTimeValue::TypeTuple::Element>{ UNIT, symbol_1 }
 			};
 
 			const std::vector<CompileTimeValue> ctvs
-				= { false,  true,     F_1,     D_1,       I8_N7,    U8_7,          I16_N42,
-				    U16_42, I32_N137, U32_137, I64_N1234, U64_1234, MIN_INT64_VAL, 'B',
-				    '^',    str1,     str2,    UNIT,      tuple,    symbol_1,      symbol_2 };
+			    = { false,  true,     F_1,     D_1,       I8_N7,    U8_7,          I16_N42,
+			        U16_42, I32_N137, U32_137, I64_N1234, U64_1234, MIN_INT64_VAL, 'B',
+			        '^',    str1,     str2,    UNIT,      tuple,    symbol_1,      symbol_2 };
 
 			for (auto&& it: ctvs) result += compiler::helios::mangler::mangleCTV(ctx, it) + ' ';
 			return result;
 		});
 
 		constexpr std::string_view EXPECTED
-			= "b0 b1 f0000803f d000000000000f03f ibn7_ jb7_ iwn42_ jw42_ idn137_ jd137_ iqn1234_ "
-			  "jq1234_ iqn9223372036854775808_ c66_ c94_ r6_737472414243 "
-			  "s26_7374724342412028293c3e5b5d7b7d202d5f3d2b27222f5c2c2e u TutidE tid "
-			  "tR_Q_CM8manglingN4Mspc3Ooo3ClsE ";
+		    = "b0 b1 f0000803f d000000000000f03f ibn7_ jb7_ iwn42_ jw42_ idn137_ jd137_ iqn1234_ "
+		      "jq1234_ iqn9223372036854775808_ c66_ c94_ r6_737472414243 "
+		      "s26_7374724342412028293c3e5b5d7b7d202d5f3d2b27222f5c2c2e u TutidE tid "
+		      "tR_Q_CM8manglingN4Mspc3Ooo3ClsE ";
 
 		ASSERT_EQUAL(EXPECTED, result);
 
@@ -2862,17 +2909,19 @@ private:
 		query::utils::withContextDo([&](query::Context& ctx) {
 			namespace tmpl = compiler::helios::templates;
 
-			constexpr auto VAL42         = compiler::numeric_value::NumericValue{ i64{ 42 } };
-			constexpr auto VAL_F         = compiler::numeric_value::NumericValue{ f32{ 1.0f } };
-			const auto&    i64_type      = vt(compiler::tsh::getIntegralType(
-                ctx, 64, compiler::tsh::IntegralAbstractType::Signedness::Signed
-            ));
-			const auto&    cls_type      = vt(ctx.query<compiler::tsh::QueryClassType>(cls));
-			const auto&    glob_cls_type = vt(ctx.query<compiler::tsh::QueryClassType>(glob_cls));
+			constexpr auto VAL42    = compiler::numeric_value::NumericValue{ i64{ 42 } };
+			constexpr auto VAL_F    = compiler::numeric_value::NumericValue{ f32{ 1.0f } };
+			const auto&    i64_type = vt(
+				compiler::tsh::getIntegralType(
+					ctx, 64, compiler::tsh::IntegralAbstractType::Signedness::Signed
+				)
+			);
+			const auto& cls_type      = vt(ctx.query<compiler::tsh::QueryClassType>(cls));
+			const auto& glob_cls_type = vt(ctx.query<compiler::tsh::QueryClassType>(glob_cls));
 
 			const auto bake = [&](const auto& tmpl, const auto&... t_params) {
 				tmpl::TemplateBakeKey key{ .template_sym_id    = tmpl,
-					                       .template_arguments = { t_params... } };
+				                           .template_arguments = { t_params... } };
 				return ctx.query<tmpl::QueryBakeTemplateSymID>(key).valueOrThrow();
 			};
 
@@ -2899,11 +2948,11 @@ private:
 
 			constexpr auto EFOO1 = "_Q_M17template_manglingN4Name3fooIiq42_tiqEEFiqiqE5paramE"sv;
 			constexpr auto EFOO2
-				= "_Q_M17template_manglingN4Name3fooIiq42_t_Q_CM17template_manglingN4Name3ClsEEEF_Q_CM17template_manglingN4Name3ClsEiqE5paramE"sv;
+			    = "_Q_M17template_manglingN4Name3fooIiq42_t_Q_CM17template_manglingN4Name3ClsEEEF_Q_CM17template_manglingN4Name3ClsEiqE5paramE"sv;
 			constexpr auto EFOO3
-				= "_Q_M17template_manglingN4Name3fooIiq42_t_Q_CM17template_manglingN4Name4TclsIf0000803fEEEEF_Q_CM17template_manglingN4Name4TclsIf0000803fEEiqE5paramE"sv;
+			    = "_Q_M17template_manglingN4Name3fooIiq42_t_Q_CM17template_manglingN4Name4TclsIf0000803fEEEEF_Q_CM17template_manglingN4Name4TclsIf0000803fEEiqE5paramE"sv;
 			constexpr auto EFOO4
-				= "_Q_M17template_manglingN4Name3fooIiq42_t_Q_CM17template_manglingG7GlobClsEEF_Q_CM17template_manglingG7GlobClsiqE5paramE"sv;
+			    = "_Q_M17template_manglingN4Name3fooIiq42_t_Q_CM17template_manglingG7GlobClsEEF_Q_CM17template_manglingG7GlobClsiqE5paramE"sv;
 			constexpr auto EHOO = "_Q_M17template_manglingG3hooFiqiqE1jE"sv;
 			constexpr auto EGOO = "_Q_M17template_manglingG3gooIiq42_EFiqiqE1jE"sv;
 
@@ -2917,16 +2966,18 @@ private:
 	}
 
 	void testGlobalVariableExpressions() {
-		auto find_function = [&](const compiler::helios::HOUTUnit& unit, const base::StrID& name
-		                     ) -> base::Optional<CRef<compiler::helios::HOUTFunction>> {
+		auto find_function
+		    = [&](const compiler::helios::HOUTUnit& unit,
+		          const base::StrID& name) -> base::Optional<CRef<compiler::helios::HOUTFunction>> {
 			for (const auto& fun: unit.functions)
 				if (fun->declaration->original_name == name) return fun;
 			fail(base::strConcat("Function ", name.strView(), " not found"));
 			return {};
 		};
 
-		auto find_global = [&](const compiler::helios::HOUTUnit& unit, const base::StrID& name
-		                   ) -> base::Optional<CRef<compiler::helios::HOUTGlobalData>> {
+		auto find_global = [&](
+							   const compiler::helios::HOUTUnit& unit, const base::StrID& name
+						   ) -> base::Optional<CRef<compiler::helios::HOUTGlobalData>> {
 			for (const auto& glob: unit.glob_data)
 				if (glob->original_name == name) return glob;
 			assertTrue(false, base::strConcat("Global ", name.strView(), " not found"));
@@ -2937,7 +2988,7 @@ private:
 
 			auto [module, _] = getModule(fs::File(path("test_modules/global_variables/general")));
 			const auto& hout_unit
-				= query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
+			    = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			ASSERT_EQUAL(hout_unit.glob_data.size(), 3);
 
@@ -2945,9 +2996,9 @@ private:
 			auto glob2 = find_global(hout_unit, base::StrID("XB")).value();
 
 			CRef<compiler::helios::code::Expr> expr1
-				= std::get<compiler::helios::HOUTGlobalVariable>(glob1->value).initial_value.ref();
+			    = std::get<compiler::helios::HOUTGlobalVariable>(glob1->value).initial_value.ref();
 			CRef<compiler::helios::code::Expr> expr2
-				= std::get<compiler::helios::HOUTGlobalVariable>(glob2->value).initial_value.ref();
+			    = std::get<compiler::helios::HOUTGlobalVariable>(glob2->value).initial_value.ref();
 
 			ASSERT_EQUAL(
 				compiler::helios::code::BuiltinBinary::IntegerAdd,
@@ -2967,16 +3018,18 @@ private:
 		{  // Global variable detections check (isGlobalVar function).
 			auto [module, _] = getModule(fs::File(path("test_modules/global_variables/detection")));
 			const auto& hout_unit
-				= query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
+			    = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			ASSERT_EQUAL(hout_unit.glob_data.size(), 4);
 
 			std::vector<std::string> globals = { "A", "B", "C", "A_in_expand" };
 			query::utils::withContextDo([&](query::Context& ctx) {
 				for (const auto& name: globals)
-					ASSERT_TRUE(compiler::helios::isGlobalVar(
-						ctx, find_global(hout_unit, base::StrID(name)).value()->helios_symbol
-					));
+					ASSERT_TRUE(
+						compiler::helios::isGlobalVar(
+							ctx, find_global(hout_unit, base::StrID(name)).value()->helios_symbol
+						)
+					);
 
 				for (const auto& fun: hout_unit.functions) {
 					if (fun->declaration->original_name.str() == "foo0") {
@@ -3015,7 +3068,7 @@ private:
 		const auto bool_type = compiler::tsh::getBoolType();
 
 		const auto str_type
-			= base::anyCast<compiler::tsh::SliceAbstractType>(query::utils::withContextCompute(
+		    = base::anyCast<compiler::tsh::SliceAbstractType>(query::utils::withContextCompute(
 				[&](query::Context& ctx) { return compiler::tsh::getCharSliceType(ctx); }
 			));
 
@@ -3023,7 +3076,7 @@ private:
 			{ { vt(int64_type), vt(int64_type) } }
 		);
 		const auto tuple_si_type
-			= query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(str_type), vt(int64_type) } });
+		    = query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(str_type), vt(int64_type) } });
 
 		auto foo            = getChain("foo", root_scope).back();
 		auto foo_body_scope = getFunctionBodyScope(foo);
@@ -3097,7 +3150,7 @@ private:
 	void testStmtSpecifiers() {
 		// Utility functions for testing statement specifiers
 		auto has_specifier
-			= [](query::Context&                                           ctx,
+		    = [](query::Context&                                           ctx,
 		         const std::vector<pst::AccessLocked<pst::StmtSpecifier>>& specifiers,
 		         pst::Keyword                                              keyword) -> bool {
 			for (const auto& spec: specifiers) {
@@ -3108,7 +3161,7 @@ private:
 		};
 
 		auto verify_specifier_order
-			= [](query::Context&                                           ctx,
+		    = [](query::Context&                                           ctx,
 		         const std::vector<pst::AccessLocked<pst::StmtSpecifier>>& specifiers,
 		         const std::vector<pst::Keyword>&                          expected_order) -> bool {
 			if (specifiers.size() != expected_order.size()) return false;
@@ -3155,7 +3208,7 @@ private:
 
 		// Test symbols nested in a namespace, in both nesting orders
 		auto c_nested_in_namespace
-			= getChain("c_block_namespace.cNestedInNamespace", root_scope).back();
+		    = getChain("c_block_namespace.cNestedInNamespace", root_scope).back();
 		auto c_reverse_nested = getChain("reverse_namespace.cReverseNested", root_scope).back();
 
 		// Test struct
@@ -3173,7 +3226,7 @@ private:
 			{
 				// Test private function
 				auto specifiers
-					= ctx.query<compiler::helios::QuerySpecifiersOfSymbol>(private_function);
+				    = ctx.query<compiler::helios::QuerySpecifiersOfSymbol>(private_function);
 				ASSERT_EQUAL(1, specifiers->size());
 				ASSERT_TRUE(has_specifier(ctx, *specifiers, pst::Keyword::Private));
 			}
@@ -3181,7 +3234,7 @@ private:
 			{
 				// Test public function
 				auto specifiers
-					= ctx.query<compiler::helios::QuerySpecifiersOfSymbol>(public_function);
+				    = ctx.query<compiler::helios::QuerySpecifiersOfSymbol>(public_function);
 				ASSERT_EQUAL(1, specifiers->size());
 				ASSERT_TRUE(has_specifier(ctx, *specifiers, pst::Keyword::Public));
 			}
@@ -3189,7 +3242,7 @@ private:
 			{
 				// Test extern("C") private function - verify order
 				auto specifiers
-					= ctx.query<compiler::helios::QuerySpecifiersOfSymbol>(c_private_function);
+				    = ctx.query<compiler::helios::QuerySpecifiersOfSymbol>(c_private_function);
 				ASSERT_EQUAL(2, specifiers->size());
 				ASSERT_TRUE(has_specifier(ctx, *specifiers, pst::Keyword::Extern));
 				ASSERT_TRUE(has_specifier(ctx, *specifiers, pst::Keyword::Private));
@@ -3233,7 +3286,7 @@ private:
 			{
 				// Test function inside extern("C") block - should have C ABI and extern specifier
 				auto specifiers
-					= ctx.query<compiler::helios::QuerySpecifiersOfSymbol>(c_block_function);
+				    = ctx.query<compiler::helios::QuerySpecifiersOfSymbol>(c_block_function);
 				ASSERT_TRUE(specifiers->size() >= 1);
 				ASSERT_TRUE(has_specifier(ctx, *specifiers, pst::Keyword::Extern));
 				test_c_abi_with_library(ctx, c_block_function, {});
@@ -3243,7 +3296,7 @@ private:
 				// Test public function inside extern("C") block - should have C ABI, extern and
 				// public specifiers
 				auto specifiers
-					= ctx.query<compiler::helios::QuerySpecifiersOfSymbol>(c_block_public_function);
+				    = ctx.query<compiler::helios::QuerySpecifiersOfSymbol>(c_block_public_function);
 				ASSERT_TRUE(specifiers->size() >= 2);
 				ASSERT_TRUE(has_specifier(ctx, *specifiers, pst::Keyword::Extern));
 				ASSERT_TRUE(has_specifier(ctx, *specifiers, pst::Keyword::Public));
@@ -3274,10 +3327,10 @@ private:
 		auto [module, root_scope] = getModule(fs::File(path("test_modules/overload_resolution")));
 
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		auto get_function_by_order
-			= [&](usize index) { return hout.functions.at(index)->declaration->original_symbol; };
+		    = [&](usize index) { return hout.functions.at(index)->declaration->original_symbol; };
 
 		// Store function symbols for each overload (order matches declaration order in file)
 		auto foo_bool  = get_function_by_order(0);  // fun foo(x: bool)
@@ -3288,7 +3341,7 @@ private:
 		auto goo_y     = get_function_by_order(5);  // fun goo(y: i64) -> i32 (second one)
 		auto goo_f64   = get_function_by_order(6);  // fun goo(x: f64, y: bool) -> i64
 		[[maybe_unused]] auto goo_i64
-			= get_function_by_order(7);             // fun goo(x: i64, y: bool) -> i64
+		    = get_function_by_order(7);             // fun goo(x: i64, y: bool) -> i64
 
 		// Helper to get the function symbol called in a global variable's initializer
 		auto get_function_sym_by_var_sym = [](auto var_sym) {
@@ -3330,12 +3383,12 @@ private:
 
 		// Get HOUT for the module and find the function HOUT unit
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		auto& function = hout.functions[0];
 
 		// Helper: find a VariableStmt by name in the function body and return its initializer expr
 		auto get_var_init_expr
-			= [&](const base::StrID& varname) -> CRef<compiler::helios::code::Expr> {
+		    = [&](const base::StrID& varname) -> CRef<compiler::helios::code::Expr> {
 			for (const auto& st_box: function->body->statements) {
 				if (auto var_ptr
 				    = dynamic_cast<const compiler::helios::code::VariableStmt*>(st_box.get())) {
@@ -3374,7 +3427,7 @@ private:
 		{
 			auto expr_ptr = get_var_init_expr(base::StrID("int_as_bool"));
 			auto cast_ptr
-				= dynamic_cast<const compiler::helios::code::BinaryOperatorExpr*>(expr_ptr.get());
+			    = dynamic_cast<const compiler::helios::code::BinaryOperatorExpr*>(expr_ptr.get());
 			ASSERT_TRUE(cast_ptr != nullptr);
 		}
 	}
@@ -3392,11 +3445,11 @@ private:
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto pst
-				= getFilePST(ctx, ctx.query<compiler::frontend::QueryMainSourceFile>(module_id));
+			    = getFilePST(ctx, ctx.query<compiler::frontend::QueryMainSourceFile>(module_id));
 			// Any binary operator node of the module does: `castAs` only reads the origin and the
 			// position for the diagnostics out of it.
 			auto as_stmt
-				= pst::viewAllSubTreeElementsFilter<pst::expr::BinaryOperator>(pst->getRootElement())
+			    = pst::viewAllSubTreeElementsFilter<pst::expr::BinaryOperator>(pst->getRootElement())
 			          .at(0)
 			          .unlock(ctx);
 
@@ -3503,13 +3556,13 @@ private:
 			                             const compiler::tsh::ValueType<> expected_type,
 			                             const std::string&               message) -> void {
 				const auto symbol_value
-					= ctx.query<compiler::helios::QueryConstValueOf>(sym_id).valueOrThrow();
+				    = ctx.query<compiler::helios::QueryConstValueOf>(sym_id).valueOrThrow();
 				const auto actual_type = symbol_value.getTypeOfStoredValue(ctx);
 				assertEqual(
 					actual_type,
 					expected_type,
 					message + " Expected: " + expected_type.toString()
-						+ ", Actual: " + actual_type.toString()
+				        + ", Actual: " + actual_type.toString()
 				);
 			};
 
@@ -3517,9 +3570,9 @@ private:
 			const auto unit_vt = vt(compiler::tsh::getUnitType());
 			const auto int_vt  = vt(compiler::tsh::getIntegralType(ctx, 64, Signed));
 			const auto tuple_ii_vt
-				= vt(ctx.query<compiler::tsh::QueryTupleType>({ { int_vt, int_vt } }));
+			    = vt(ctx.query<compiler::tsh::QueryTupleType>({ { int_vt, int_vt } }));
 			const auto tuple_tt_vt
-				= vt(ctx.query<compiler::tsh::QueryTupleType>({ { meta_vt, meta_vt } }));
+			    = vt(ctx.query<compiler::tsh::QueryTupleType>({ { meta_vt, meta_vt } }));
 
 			check_types(unit1, unit_vt, "Unit1 should be of unit type.");
 			check_types(unit2, unit_vt, "Unit2 should be of unit type.");
@@ -3672,7 +3725,7 @@ private:
 			// The declared signature of `template(a: i64)` should carry a single parameter `a`,
 			// baked to an immutable `i64` constant.
 			auto number_signature
-				= templates::getTemplateDeclarationSignature(ctx, number_template).valueOrPanic();
+			    = templates::getTemplateDeclarationSignature(ctx, number_template).valueOrPanic();
 
 			ASSERT_EQUAL(number_signature.parameters.size(), 1u);
 			ASSERT_EQUAL_PRINT(number_signature.parameters.at(0).name, base::StrID("a"));
@@ -3686,9 +3739,9 @@ private:
 
 			const auto bake = [&](i64 value) {
 				const templates::TemplateBakeKey key{
-					.template_sym_id = number_template,
-					.template_arguments
-					= { compiler::ctv::CompileTimeValue(compiler::numeric_value::NumericValue(value)
+					.template_sym_id    = number_template,
+					.template_arguments = { compiler::ctv::CompileTimeValue(
+						compiler::numeric_value::NumericValue(value)
 					) },
 				};
 				return ctx.query<templates::QueryBakeTemplateSymID>(key).valueOrThrow();
@@ -3708,7 +3761,7 @@ private:
 		// Here we test that the HOUT for the module is generated and contains the baked template
 		// instantiations. Adjust this as needed, if strategy for template codegen location changes.
 		auto hout_module
-			= query::entryPoint<compiler::helios::QueryModuleHOUT>(module_id)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryModuleHOUT>(module_id)->valueOrPanic();
 
 		// Just `foo` function.
 		ASSERT_EQUAL_PRINT(hout_module.functions.size(), 1);
@@ -3778,9 +3831,9 @@ private:
 		// implicit `self` = unary with its declared fixity.
 		auto foo_class = getChain("Foo", root_scope).back();
 		auto foo_class_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(foo_class)->valueOrThrow();
+		    = query::entryPoint<compiler::helios::QueryClassSymbolData>(foo_class)->valueOrThrow();
 		const auto foo_methods
-			= foo_class_info.declared_interface.getMethodsView()
+		    = foo_class_info.declared_interface.getMethodsView()
 		    | std::views::transform([](const auto& method) { return method.getSymbol(); })
 		    | std::ranges::to<std::vector>();
 		ASSERT_EQUAL(4, foo_methods.size());
@@ -3824,9 +3877,9 @@ private:
 
 		auto foo_class = getChain("Foo", root_scope).back();
 		auto foo_class_info
-			= query::entryPoint<compiler::helios::QueryClassSymbolData>(foo_class)->valueOrThrow();
+		    = query::entryPoint<compiler::helios::QueryClassSymbolData>(foo_class)->valueOrThrow();
 		const auto foo_methods
-			= foo_class_info.declared_interface.getMethodsView()
+		    = foo_class_info.declared_interface.getMethodsView()
 		    | std::views::transform([](const auto& method) { return method.getSymbol(); })
 		    | std::ranges::to<std::vector>();
 		ASSERT_EQUAL(3, foo_methods.size());
@@ -3843,13 +3896,13 @@ private:
 
 		auto get_return_call = [&](compiler::helios::SymID fn_sym) -> const CallExpr& {
 			const auto& fn_hout
-				= query::entryPoint<compiler::helios::QueryCodeOfFun>({ fn_sym })->valueOrPanic();
+			    = query::entryPoint<compiler::helios::QueryCodeOfFun>({ fn_sym })->valueOrPanic();
 			ASSERT_EQUAL(2, fn_hout.body->statements.size());
 			const auto* ret_stmt
-				= dynamic_cast<const ReturnStmt*>(fn_hout.body->statements.at(1).get());
+			    = dynamic_cast<const ReturnStmt*>(fn_hout.body->statements.at(1).get());
 			ASSERT_TRUE(ret_stmt != nullptr);
 			const auto* call_expr
-				= dynamic_cast<const CallExpr*>(stripImplicitMove(ret_stmt->value.get()));
+			    = dynamic_cast<const CallExpr*>(stripImplicitMove(ret_stmt->value.get()));
 			ASSERT_TRUE(call_expr != nullptr);
 			return *call_expr;
 		};
@@ -3958,7 +4011,7 @@ private:
 			const SymID callee = called(call);
 			ASSERT_TRUE(
 				query::entryPoint<compiler::helios::QueryDeclOfFun>(callee)->valueOrThrow().operatoriness
-				== compiler::helios::HOUTFunctionDeclaration::Operatoriness::Infix
+			    == compiler::helios::HOUTFunctionDeclaration::Operatoriness::Infix
 			);
 			return callee;
 		};
@@ -3985,7 +4038,7 @@ private:
 		// `false` when a field is not `>=` the other one, `true` when the other one is not `>=`
 		// it, and accepts equal operands.
 		const SymID class_greater_equal
-			= operator_called_from(getChain("classGreaterEqual", root_scope).back());
+		    = operator_called_from(getChain("classGreaterEqual", root_scope).back());
 		expect_generated(class_greater_equal, Kind::GreaterEqual, OwnerKind::Class);
 		ASSERT_EQUAL(5, body_of(class_greater_equal).size());
 		for (usize i = 0; i < 4; ++i)
@@ -4002,7 +4055,7 @@ private:
 		// But it does not affect the generated `!=`, which still compares the fields directly and
 		// returns `true` at the first unequal one.
 		const SymID custom_not_equal
-			= operator_called_from(getChain("customNotEqual", root_scope).back());
+		    = operator_called_from(getChain("customNotEqual", root_scope).back());
 		expect_generated(custom_not_equal, Kind::NotEqual, OwnerKind::Class);
 		ASSERT_EQUAL(3, body_of(custom_not_equal).size());
 		for (usize i = 0; i < 2; ++i)
@@ -4011,7 +4064,7 @@ private:
 
 		// Pointers are ordered like integers, inline.
 		const SymID pointer_tuple_less
-			= operator_called_from(getChain("pointerLess", root_scope).back());
+		    = operator_called_from(getChain("pointerLess", root_scope).back());
 		expect_generated(pointer_tuple_less, Kind::Lesser, OwnerKind::Tuple);
 		ASSERT_EQUAL(5, body_of(pointer_tuple_less).size());
 		for (usize i = 0; i < 4; ++i)
@@ -4034,7 +4087,7 @@ private:
 		};
 
 		const SymID segment_equal
-			= operator_called_from(getChain("segmentEqual", root_scope).back());
+		    = operator_called_from(getChain("segmentEqual", root_scope).back());
 		expect_generated(segment_equal, Kind::Equal, OwnerKind::Class);
 		ASSERT_EQUAL(3, body_of(segment_equal).size());
 		for (usize i = 0; i < 2; ++i)
@@ -4104,6 +4157,109 @@ private:
 		}
 	}
 
+	/**
+	 * @brief A constant holding a class type behaves exactly like the class: it reaches its
+	 * static members and calls its constructor.
+	 */
+	void testTypeConstMembers() {
+		using namespace compiler::helios;
+		using namespace compiler::helios::code;
+
+		const auto module = compiler::frontend::createModuleTreeFromContents(R"(
+			class K {
+				v: i64 = 1;
+				global s: i64 = 3;
+				global fun make() -> i64 = 4;
+			}
+			const C = K;
+			const FROM_STATIC_METHOD: i64 = C.make();
+			const FROM_CONSTRUCTOR: i64 = C(7i64).v;
+			fun staticField() -> i64 = C.s;
+		)");
+		const auto scope  = getModuleScope(module);
+
+		ASSERT_EQUAL(getConstValueAs<i64>("FROM_STATIC_METHOD", scope), 4);
+		ASSERT_EQUAL(getConstValueAs<i64>("FROM_CONSTRUCTOR", scope), 7);
+
+		const auto& function
+		    = query::entryPoint<QueryCodeOfFun>({ getChain("staticField", scope).back() })
+		          ->valueOrPanic();
+		const auto* return_stmt
+		    = dynamic_cast<const ReturnStmt*>(function.body->statements.front().get());
+		assertTrue(return_stmt != nullptr, "Expected a return statement.");
+		ASSERT_EQUAL(
+			getIdentifierExprSymID(stripImplicitMove(return_stmt->value.get())),
+			base::Optional<SymID>(getChain("K.s", scope).back())
+		);
+	}
+
+	/**
+	 * @brief A call in a class body is resolved among the functions of the module and the static
+	 * methods of the class together.
+	 */
+	void testFunctionAndStaticMethodOverload() {
+		const auto module = compiler::frontend::createModuleTreeFromContents(R"(
+			fun pick(x: bool) -> i64 = 1;
+			class K {
+				v: i64 = 0;
+				global fun pick(x: i64) -> i64 = 2;
+				global fun fromBool() -> i64 = pick(true);
+				global fun fromInt() -> i64 = pick(5i64);
+			}
+			const FROM_BOOL: i64 = K.fromBool();
+			const FROM_INT: i64 = K.fromInt();
+		)");
+		const auto scope  = getModuleScope(module);
+
+		ASSERT_EQUAL(getConstValueAs<i64>("FROM_BOOL", scope), 1);
+		ASSERT_EQUAL(getConstValueAs<i64>("FROM_INT", scope), 2);
+	}
+
+	/**
+	 * @brief A receiver a chain does not need, like the `make()` of `make().staticFn()`, is still
+	 * evaluated before the result, in a sequence.
+	 */
+	void testChainReceiverSequence() {
+		using namespace compiler::helios;
+		using namespace compiler::helios::code;
+
+		const auto module = compiler::frontend::createModuleTreeFromContents(R"(
+			class K {
+				v: i64 = 1;
+				global fun staticFn() -> i64 = 4;
+			}
+			fun make() -> K = K(1i64);
+			fun throughValue() -> i64 = make().staticFn();
+		)");
+		const auto scope  = getModuleScope(module);
+
+		const auto& function
+		    = query::entryPoint<QueryCodeOfFun>({ getChain("throughValue", scope).back() })
+		          ->valueOrPanic();
+		const auto* return_stmt
+		    = dynamic_cast<const ReturnStmt*>(function.body->statements.front().get());
+		assertTrue(return_stmt != nullptr, "Expected a return statement.");
+
+		const auto* sequence
+		    = dynamic_cast<const SequenceExpr*>(stripImplicitMove(return_stmt->value.get()));
+		assertTrue(sequence != nullptr, "Expected the chain to be a sequence.");
+		ASSERT_EQUAL(sequence->expressions.size(), 2);
+
+		const auto callee_of = [this](const Expr& expr) {
+			const auto* call = dynamic_cast<const CallExpr*>(stripImplicitMove(&expr));
+			assertTrue(call != nullptr, "Expected a call.");
+			return getIdentifierExprSymID(call->callee.get());
+		};
+		ASSERT_EQUAL(
+			callee_of(*sequence->expressions.at(0)),
+			base::Optional<SymID>(getChain("make", scope).back())
+		);
+		ASSERT_EQUAL(
+			callee_of(*sequence->expressions.at(1)),
+			base::Optional<SymID>(getChain("K.staticFn", scope).back())
+		);
+	}
+
 	void testScopeParentsAndDepth() {
 		auto all_scopes = compiler::helios::getAllHeliosScopes();
 		message(base::strConcat("Scope count: ", all_scopes.size()));
@@ -4140,7 +4296,7 @@ private:
 
 			auto scope = maybe_scope.value();
 			Ref  symbols_in_scope
-				= &query::entryPoint<compiler::helios::QuerySymbolsInScope>(scope)->valueOrPanic();
+			    = &query::entryPoint<compiler::helios::QuerySymbolsInScope>(scope)->valueOrPanic();
 
 			auto found = false;
 			for (auto s: *symbols_in_scope) {
@@ -4152,7 +4308,7 @@ private:
 			assertTrue(
 				found,
 				std::string("Symbol was not found in its scope: ")
-					+ compiler::helios::name(symbol).str()
+			        + compiler::helios::name(symbol).str()
 			);
 		}
 	}
@@ -4227,7 +4383,7 @@ private:
 		ASSERT_EQUAL(true, getConstValueAs<bool>("DE_MORGAN_EQ", root_scope));
 
 		auto& hout
-			= query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 		ASSERT_TRUE(hout.functions.size() >= 1);
 
 		auto find_fun = [&](std::string_view target) -> const auto& {
@@ -4250,16 +4406,16 @@ private:
 
 		const auto* not_stmt = dynamic_cast<const VariableStmt*>(stmts.at(1).get());
 		ASSERT_TRUE(not_stmt != nullptr);
-		const auto* not_expr
-			= dynamic_cast<const UnaryOperatorExpr*>(stripImplicitMove(not_stmt->initial_value.get()
-		    ));
+		const auto* not_expr = dynamic_cast<const UnaryOperatorExpr*>(
+			stripImplicitMove(not_stmt->initial_value.get())
+		);
 		ASSERT_TRUE(not_expr != nullptr);
 		ASSERT_EQUAL(not_expr->expression_type.getType(), getIntegralTypeNoContext(64, Signed));
 
 		const auto* ret_stmt = dynamic_cast<const ReturnStmt*>(stmts.back().get());
 		ASSERT_TRUE(ret_stmt != nullptr);
 		const auto* ret_bin
-			= dynamic_cast<const BinaryOperatorExpr*>(stripImplicitMove(ret_stmt->value.get()));
+		    = dynamic_cast<const BinaryOperatorExpr*>(stripImplicitMove(ret_stmt->value.get()));
 		ASSERT_TRUE(ret_bin != nullptr);
 		ASSERT_TRUE(dynamic_cast<const BinaryOperatorExpr*>(ret_bin->lhs.get()) != nullptr);
 		ASSERT_TRUE(dynamic_cast<const BinaryOperatorExpr*>(ret_bin->rhs.get()) != nullptr);

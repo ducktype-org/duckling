@@ -22,6 +22,11 @@ namespace compiler::helios {
 		bool                                  is_static;
 	};
 
+	/**
+	 * @brief Visibility and `global` specifiers of a class member. Logs an error for every
+	 * repeated specifier (`public public`, `public private`, `global global`) and then fails the
+	 * calling query.
+	 */
 	ClassMemberSpecifiersResult getClassMemberSpecifiers(query::Context& ctx, SymID sym);
 
 	/**

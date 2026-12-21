@@ -13,9 +13,8 @@ from typing import Any
 
 LINUX_GCC: dict[str, Any] = {
     "name": "gcc",
-    "cxx": "g++-14",
-    "cc": "gcc-14",
-    "gcov": "gcov-14",
+    "cxx": "g++-15",
+    "cc": "gcc-15",
     "linker": "mold",
     "cache-prefix": "gcc-build",
     "platform": "linux",
@@ -23,11 +22,18 @@ LINUX_GCC: dict[str, Any] = {
 
 LINUX_CLANG: dict[str, Any] = {
     "name": "clang",
-    "cxx": "clang++-19",
-    "cc": "clang-19",
+    "cxx": "clang++-23",
+    "cc": "clang-23",
     "linker": "mold",
     "cache-prefix": "clang-build",
     "platform": "linux",
+}
+
+# Same compiler as LINUX_CLANG, but its own ccache entries: the coverage flags change every object.
+LINUX_CLANG_COVERAGE: dict[str, Any] = {
+    **LINUX_CLANG,
+    "name": "clang-coverage",
+    "cache-prefix": "clang-coverage-build",
 }
 
 MACOS_CLANG: dict[str, Any] = {
@@ -41,16 +47,16 @@ MACOS_CLANG: dict[str, Any] = {
 
 FULL_MATRIX: dict[str, list[Any]] = {
     "include": [
+        {"build-type": "DevOpt", "compiler": LINUX_CLANG_COVERAGE, "coverage": True},
         {"build-type": "Dev", "compiler": LINUX_GCC},
         {"build-type": "Dev", "compiler": MACOS_CLANG},
         {"build-type": "DevOpt", "compiler": LINUX_GCC},
-        {"build-type": "DevOpt", "compiler": LINUX_CLANG},
     ],
 }
 
 PR_MATRIX: dict[str, list[Any]] = {
     "include": [
-        {"build-type": "Dev", "compiler": LINUX_GCC},
+        {"build-type": "DevOpt", "compiler": LINUX_CLANG_COVERAGE, "coverage": True},
     ],
 }
 
