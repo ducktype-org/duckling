@@ -11,16 +11,21 @@ use std::env::{current_dir, home_dir};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, OnceLock};
+use std::time::Duration;
 
 pub use aliases::Alias;
+pub use de::Sourced;
+pub use duck_cfg::DuckCfg;
 pub use duck_cfg::node::*;
-pub use duck_cfg::{DEFAULT_REGISTRY_URL, DuckCfg};
 pub use duck_home::DuckHome;
 pub use env::Env;
+use serde::Deserialize;
 pub use terminal::{Terminal, Verbosity};
 use tracing::trace;
 
+use self::de::CfgDeserializer;
+use self::dotted_key::DottedKey;
 use self::terminal::AtomicVerbosity;
 use crate::duck_context::aliases::Aliases;
 use crate::duck_context::duck_home::duck_home_path;
@@ -29,9 +34,11 @@ use crate::schemas::config::{
 };
 use crate::util::filesystem::FileLockManager;
 use crate::util::interning::InternedUrl;
+use crate::util::once_ext::OnceExt;
 use crate::{QuackError, QuackResult, QuackResultContext};
 
 mod aliases;
+pub mod de;
 mod duck_cfg;
 mod duck_home;
 mod env;
@@ -46,7 +53,36 @@ pub struct DuckContext {
     duck_home: DuckHome,
     env: Env,
     offline: bool,
+    // Fast config accessors.
+    security: OnceLock<SecurityConfig>,
+    network: OnceLock<NetworkConfig>,
+    storage: OnceLock<StorageConfig>,
+    build: OnceLock<BuildConfig>,
 }
+
+/// URL of the default Ducknest instance.
+/// It should be used only by [`DuckContext::registry_url`] or tests (as it's the case during
+/// writing this comment; we don't (yet) have any fast paths for the _real_ default registry).
+pub static DEFAULT_REGISTRY_URL: LazyLock<InternedUrl> = LazyLock::new(|| {
+    InternedUrl::new(
+        "http://localhost:9001"
+            .parse()
+            .expect("compile time known value"),
+    )
+});
+
+// @TODO: #3318 Use `from_hours(24)`, after bumping rust's version in CI to 1.91.0.
+/// The default lifetime of a temporary venv in a storage.
+static DEFAULT_STORAGE_LIFETIME: LazyLock<HumanDuration> = LazyLock::new(|| HumanDuration {
+    duration: Duration::from_secs(24 * 60 * 60),
+    original_input: "1 day".to_string(),
+});
+
+/// The default radius in which we'll attempt to autofix a subcommand.
+const DEFAULT_MAXIMAL_AUTOFIX_DISTANCE: u64 = 3;
+
+/// A random, but reasonable(?) value.
+const DEFAULT_NUMBER_OF_OPEN_CONNECTIONS: usize = 64;
 
 macro_rules! forward_printing_helpers {
     (
@@ -86,6 +122,10 @@ impl DuckContext {
             duck_home,
             env,
             offline: false,
+            security: OnceLock::new(),
+            network: OnceLock::new(),
+            storage: OnceLock::new(),
+            build: OnceLock::new(),
         })
     }
 
@@ -226,59 +266,98 @@ impl DuckContext {
     // Config accessors //
     // ---------------- //
 
+    /// Deserialize a `T` from the value under `key` of the [`DuckCfg`], reading the keys missing
+    /// from the configuration files from the `DUCK_*` environment variables.
+    ///
+    /// An absent table deserializes like an empty one, so a struct whose fields are all [`Option`]s
+    /// (or a map) is never "missing". An absent [`Option`] is [`None`].
+    pub fn deserialize<'de, T>(&'de self, key: DottedKey) -> QuackResult<T>
+    where
+        T: Deserialize<'de>,
+    {
+        T::deserialize(CfgDeserializer::new(&self.duck_cfg, &self.env, key)).map_err(Into::into)
+    }
+
     /// Get the `security:` configuration table.
     pub fn security(&self) -> QuackResult<&SecurityConfig> {
-        self.duck_cfg().security(self.env())
+        self.security
+            .try_init_with(|| self.deserialize(DottedKey::split("security")))
     }
 
     /// Get the `network:` configuration table.
     pub fn network(&self) -> QuackResult<&NetworkConfig> {
-        self.duck_cfg().network(self.env())
+        self.network
+            .try_init_with(|| self.deserialize(DottedKey::split("network")))
     }
 
     /// Get the `storage:` configuration table.
     pub fn storage(&self) -> QuackResult<&StorageConfig> {
-        self.duck_cfg().storage(self.env())
+        self.storage
+            .try_init_with(|| self.deserialize(DottedKey::split("storage")))
     }
 
     /// Get the `build:` configuration table.
     pub fn build(&self) -> QuackResult<&BuildConfig> {
-        self.duck_cfg().build(self.env())
+        self.build
+            .try_init_with(|| self.deserialize(DottedKey::split("build")))
     }
 
     /// Whether we should automatically fix unknown subcommands.
     pub fn fixes_enabled(&self) -> QuackResult<bool> {
-        self.duck_cfg().fixes_enabled(self.env())
+        Ok(self
+            .security()?
+            .typos
+            .as_ref()
+            .and_then(|typos| typos.enabled)
+            .unwrap_or(false))
     }
 
     /// Maximal distance for automatic fixing of unknown subcommands.
     pub fn max_fix_dist(&self) -> QuackResult<u64> {
-        self.duck_cfg().max_fix_dist(self.env())
+        Ok(self
+            .security()?
+            .typos
+            .as_ref()
+            .and_then(|typos| typos.max_distance)
+            .unwrap_or(DEFAULT_MAXIMAL_AUTOFIX_DISTANCE))
     }
 
-    /// Get all known aliases.
+    /// Get all known aliases: the ones from the configuration files, and the ones set by the
+    /// `DUCK_ALIASES_<NAME>` environment variables, named `<NAME>` in lower case with every `_`
+    /// replaced by `-`. A file wins over a variable.
     pub fn aliases(&self) -> QuackResult<Aliases> {
-        self.duck_cfg().aliases(self.env())
+        self.deserialize(DottedKey::split("aliases"))
     }
 
-    /// Get an alias for the given `key`.
+    /// Get the alias named `key` from [`Self::aliases`].
+    ///
+    /// Reads all the aliases, so any invalid alias fails the lookup of every `key`.
     pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
-        self.duck_cfg().alias_for(key, self.env())
+        let mut aliases = self
+            .aliases()
+            .with_context(|| format!("failed to get the alias expansion of `{key}`"))?;
+        Ok(aliases.0.remove(key))
     }
 
     /// Get the lifetime of temporary storage venvs.
     pub fn storage_tmp_lifetime(&self) -> QuackResult<&HumanDuration> {
-        self.duck_cfg().storage_tmp_lifetime(self.env())
+        Ok(self
+            .storage()?
+            .temporary_lifetime
+            .as_ref()
+            .unwrap_or(&*DEFAULT_STORAGE_LIFETIME))
     }
 
     /// Get the default registry url.
     pub fn registry_url(&self) -> QuackResult<InternedUrl> {
-        self.duck_cfg().registry_url(self.env())
+        let url = self.network()?.default_registry_url;
+        Ok(url.unwrap_or_else(|| *DEFAULT_REGISTRY_URL))
     }
 
     /// Get the maximal allowed amount of opened connections.
     pub fn max_open_connections(&self) -> usize {
-        self.duck_cfg.max_open_connections()
+        // NOTE: Leaving this as a helper, so that in a future user can configure it.
+        DEFAULT_NUMBER_OF_OPEN_CONNECTIONS
     }
 }
 

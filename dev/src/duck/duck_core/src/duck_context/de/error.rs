@@ -6,8 +6,8 @@
 
 //! An error type used by [`CfgDeserializer`] and [`NodeDeserializer`].
 //!
-//! [`CfgDeserializer`]: super::de::CfgDeserializer
-//! [`NodeDeserializer`]: super::de::node::NodeDeserializer
+//! [`CfgDeserializer`]: super::CfgDeserializer
+//! [`NodeDeserializer`]: super::node::NodeDeserializer
 
 use std::error::Error as StdError;
 use std::fmt;
@@ -21,7 +21,7 @@ use crate::duck_context::dotted_key::DottedKey;
 #[derive(Debug)]
 /// An error used by [`CfgDeserializer`] and friends.
 ///
-/// [`CfgDeserializer`]: super::de::CfgDeserializer
+/// [`CfgDeserializer`]: super::CfgDeserializer
 pub struct DeserializerError {
     error: QuackError,
     source: Option<Source>,
@@ -71,7 +71,7 @@ impl DeserializerError {
     /// An [`invalid_type`] error from the [`Node`] with the given [`Source`].
     ///
     /// [`invalid_type`]: SerdeError::invalid_type
-    /// [`Node`]: super::Node
+    /// [`Node`]: crate::duck_context::Node
     pub fn invalid_type(unexp: Unexpected<'_>, exp: &dyn Expected, source: Source) -> Self {
         Self::new(QuackError::message(format_args!(
             "invalid type: {unexp}, expected {exp}"

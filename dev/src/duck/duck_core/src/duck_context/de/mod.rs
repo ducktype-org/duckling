@@ -100,10 +100,8 @@ use serde::{Deserialize, Deserializer, forward_to_deserialize_any};
 
 use self::error::DeserializerError;
 use self::node::NodeSeqAccess;
-use super::dotted_key::DottedKey;
-use super::{Node, Source};
-use crate::duck_context::Env;
-use crate::duck_context::duck_cfg::DuckCfg;
+use crate::duck_context::dotted_key::DottedKey;
+use crate::duck_context::{DuckCfg, Env, Node, Source};
 
 pub mod error;
 mod node;
@@ -136,7 +134,7 @@ impl<'a> CfgDeserializer<'a> {
 
     /// Get the [`Node`] under our key, if there is one.
     fn maybe_node(&self) -> Result<Option<&'a Node>, DeserializerError> {
-        self.cfg.inner.get(&self.key)
+        self.cfg.get(&self.key)
     }
 
     /// Get the name and the value of the environment variable of our key, if it's set.
@@ -748,7 +746,7 @@ where
 
 impl Node {
     /// Helper for [`de::Error::invalid_type`].
-    pub(in super::super) fn unexpected(&self) -> de::Unexpected<'_> {
+    pub(in crate::duck_context) fn unexpected(&self) -> de::Unexpected<'_> {
         match self {
             Node::Integer(num, _) => de::Unexpected::Signed(*num),
             Node::Boolean(b, _) => de::Unexpected::Bool(*b),

@@ -6,7 +6,7 @@
 
 //! A single config node.
 //!
-//! For nuances about deserialization, see [`de`].
+//! For nuances about deserialization, see [`de`](crate::duck_context::de).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,12 +17,10 @@ use tracing::{debug, trace};
 use crate::util::filesystem::read_from_path_to_string;
 use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
-pub mod de;
 pub mod dotted_key;
-pub use de::Sourced;
-use de::error::DeserializerError;
 
 use self::dotted_key::DottedKey;
+use crate::duck_context::de::error::DeserializerError;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Default)]
 /// Source of the [`Node`].
@@ -191,7 +189,10 @@ impl Node {
     /// # Panics
     ///
     /// Panics if this [`Node`] is not a [`Node::Map`].
-    fn get(&self, key: &DottedKey) -> Result<Option<&Node>, DeserializerError> {
+    pub(in crate::duck_context) fn get(
+        &self,
+        key: &DottedKey,
+    ) -> Result<Option<&Node>, DeserializerError> {
         trace!(%key, "looking up a config key");
         assert!(matches!(self, Node::Map(..)), "Node {self:?} is not a map");
         let mut current = self;
