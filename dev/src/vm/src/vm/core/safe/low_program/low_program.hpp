@@ -170,9 +170,11 @@ namespace vm::low {
 	 * @brief Micro bytecode representation of an extern C function.
 	 */
 	struct LowExternCFunction final {
-		base::StrID           name;
-		ExtCFunction          function;
-		void*                 user_data = nullptr;
+		base::StrID  name;
+		ExtCFunction function;
+		void*        user_data = nullptr;
+		/// Name of the frame between the function and the VM functions it calls, in stack traces.
+		base::StrID           boundary_name;
 		std::vector<TypeCRef> parameters;
 		std::vector<TypeCRef> result_types;
 	};

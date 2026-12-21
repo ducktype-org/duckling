@@ -17,9 +17,6 @@
 //! dependencies:
 //!   xd:
 //!     version: '2.0.0'
-//! dev-depedencies:
-//!   xdd:
-//!     version: '3.4.5'
 //! profiles:
 //!   my-profile:
 //!     opt-level: O3
@@ -113,7 +110,6 @@ fn generate_schema(path: &Path, errors: &mut Errors) -> QuackResult<ManifestSche
         return Ok(ManifestSchema {
             metadata: None,
             dependencies: None,
-            dev_dependencies: None,
             features: None,
             profiles: None,
             import: None,

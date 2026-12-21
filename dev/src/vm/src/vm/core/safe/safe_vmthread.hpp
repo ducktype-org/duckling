@@ -12,6 +12,7 @@
 #include <vm/api/data/api_error.hpp>
 #include <vm/api/data/response.hpp>
 #include <vm/api/data/status.hpp>
+#include <vm/core/extc/extc_types.hpp>
 #include <vm/core/process/interface_types.hpp>
 #include <vm/core/safe/low_program/low_program.hpp>
 #include <vm/core/safe/memory/memory.hpp>
@@ -127,6 +128,10 @@ namespace vm {
 		 */
 		base::Optional<std::vector<Ref<SafeVMValue>>> exit_value_storage{};
 
+		/// Limit of `externc_native_calls_depth`. Each level also uses the C++ stack: about 13 KiB
+		/// in an unoptimized clang build, and macOS threads have 512 KiB.
+		static constexpr u32 MAX_EXTERNC_NATIVE_CALLS_DEPTH = 16;
+
 		/**
 		 * @brief Thread context - currently just the name of the function that will be used in
 		 * builtin spawn thread.
@@ -219,6 +224,10 @@ namespace vm {
 		 */
 		void resetFramesAbove(Frame* start_frame);
 
+		/// Releases the local variables on the slot stack from `first` up to the deepest frame
+		/// above `start_frame` that a runtime error left.
+		void releaseSlotsAbove(Frame* start_frame, LocalSlot* first);
+
 		void execGlobalDestructors() override;
 
 		/**
@@ -236,6 +245,23 @@ namespace vm {
 		SafeVMThread(api::ThreadID thread_id, SafeVMProcess& process);
 
 		/**
+		 * @brief Calls `func` with `args` for an external C function running in the frame
+		 * `caller`, from a frame named `boundary_name` right above it.
+		 * @param resume Where `caller` continues afterwards, shown in stack traces.
+		 * @return The results, which belong to the external C function, or the panic `func`
+		 * ended with, or why it could not start (too deeply nested calls, a VM stack overflow).
+		 * Its frames and local variables are released either way.
+		 */
+		std::expected<std::vector<Box<SafeVMValue>>, ExtCError> callFromExternC(
+			Frame*                      caller,
+			byte*                       caller_local_stack,
+			const MicroInstruction*     resume,
+			base::StrID                 boundary_name,
+			const low::LowFuncData&     func,
+			const FunctionRunArguments& args
+		);
+
+		/**
 		 * @brief Run a single function with given parameters.
 		 */
 		void run(const std::string& func_name, const RunArguments& run_arguments) override;
@@ -246,6 +272,7 @@ namespace vm {
 
 		friend class SafeVMProcess;
 		friend class OpFuns;
+		friend class SafeExtCContext;
 		friend class builtins::FunctionHandlers;
 
 		/**
