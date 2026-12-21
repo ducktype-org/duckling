@@ -242,7 +242,10 @@ type data: PackedPoint {
     y: i32,
 } packed assert_size 8
 
+type data: Unit {}
+
 type fixed_size_table: point_arr Point 2
+type fixed_size_table: empty_arr i8 0
 type cpointer:         point_ptr Point
 type cpointer:         raw_ptr
 type pointer:          ptr_shape Shape
@@ -288,6 +291,13 @@ global_data answers point_arr {
 global_data counter i64 {
     initial_value: 0x0000000000000000,
     constructor: init_counter
+}
+global_data no_members i8 {}
+global_data no_elements empty_arr {
+    initial_value: fixed_size_table []
+}
+global_data no_fields Unit {
+    initial_value: class {}
 }
 
 ffi object "libm.so.6";

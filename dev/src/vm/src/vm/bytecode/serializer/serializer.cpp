@@ -64,6 +64,8 @@ namespace vm::code {
 	}
 
 	namespace {
+		constexpr std::string_view INDENT = "    ";
+
 		/**
 		 * @brief Writes `{ a, b, c }`, or `{}` for an empty range. `write_element` prints one
 		 * element.
@@ -98,8 +100,8 @@ namespace vm::code {
 
 		/**
 		 * @brief Writes one instruction as `name arg0, arg1;` (or `name;` without arguments).
-		 * When the instruction has arguments, the name is left-padded to `name_width` so the
-		 * arguments of consecutive instructions start in the same column.
+		 * When the instruction has arguments, the name is padded on the right to
+		 * `name_width`, so the arguments of consecutive instructions start in the same column.
 		 */
 		void displayInstruction(Instruction instruction, std::ostream& out, usize name_width = 0) {
 			instr_match(instruction) {
@@ -140,8 +142,6 @@ namespace vm::code {
 	}
 
 	class FunctionSerializer final {
-		static constexpr std::string_view INDENT = "    ";
-
 		std::ostream&   out;
 		const Function& function;
 
@@ -253,15 +253,17 @@ namespace vm::code {
 		usize             header_width;
 
 		struct TypeSerializerVisitor final {
-			static constexpr std::string_view INDENT = "    ";
-
 			std::ostream& out;
 
 			/**
 			 * @brief Writes a `{ name: type, ... }` block, one field per line, each indented by
-			 * `indent`, the closing brace by one level less.
+			 * `indent`, the closing brace by one level less. Writes `{}` when there are no fields.
 			 */
 			void writeFieldBlock(const std::vector<Field>& fields, std::string_view indent) const {
+				if (fields.empty()) {
+					out << "{}";
+					return;
+				}
 				out << "{\n";
 				for (const auto& field: fields)
 					out << indent << INDENT << field.name.strView() << ": " << field.type.strView()
@@ -510,7 +512,7 @@ namespace vm::code {
 			bool first = true;
 			for (const auto& member: members) {
 				if (!first) out << ",\n";
-				out << "    " << member;
+				out << INDENT << member;
 				first = false;
 			}
 			out << "\n";
