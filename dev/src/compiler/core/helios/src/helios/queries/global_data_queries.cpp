@@ -89,14 +89,8 @@ namespace compiler::helios {
 					"An empty REPL variable expects a variable declaration"
 				);
 
-				// The zero value has the full value type of the variable, so a `ref T` variable
-				// starts as a null reference rather than a zeroed `T`.
 				Box<code::Expr> empty_value = base::makeBox<code::DefaultValueExpr>(
-					tsh::ExpressionType<>(
-						original.type, tsh::ValueCategory(tsh::PrimaryCategory::Literal)
-					),
-					code::generatedOrigin(),
-					original.type.getType()
+					ctx, code::generatedOrigin(), original.type
 				);
 
 				return HOUTGlobalData{
