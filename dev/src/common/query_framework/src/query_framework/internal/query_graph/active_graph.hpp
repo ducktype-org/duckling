@@ -23,7 +23,8 @@ namespace query::internal {
 	 *
 	 * Each node is a query being computed, and its edge points at the query it is waiting for.
 	 * Nodes are added only when a thread is about to block on a query computed by another worker:
-	 * then the thread puts its whole ActiveStack here and checks for a cycle. Cache hits and
+	 * then the thread puts the frames of its ActiveStack that are not here yet and checks for a
+	 * cycle. A frame's node is removed when the query call of that frame ends. Cache hits and
 	 * inline query calls do not touch this graph.
 	 *
 	 * @note Operations on this graph are thread safe, and can handle concurrent cycle detection.

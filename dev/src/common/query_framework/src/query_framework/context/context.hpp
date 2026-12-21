@@ -25,7 +25,9 @@
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
 #include <query_framework/query_errors.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <iterator>
 #include <ranges>
 #include <vector>
 
@@ -94,19 +96,15 @@ namespace query {
 		 * when calling another query. Used in query and await.
 		 *
 		 * The active graph is touched only when the call has to wait for another worker: then
-		 * beforeWait() puts this thread's whole ActiveStack into it and checks for a cycle, and the
-		 * destructor removes it again. A cache hit or an inline call only updates this thread's
-		 * ActiveStack.
+		 * beforeWait() puts the frames of this thread's ActiveStack that are not in the graph yet
+		 * into it and checks for a cycle. The destructor removes only the caller's frame: each
+		 * frame below still waits for the frame above it, until its own query call ends. A cache
+		 * hit or an inline call only updates this thread's ActiveStack.
 		 */
 		struct QueryGraphHandler final {
 		private:
 			internal::NodeID caller;
 			bool             enable_active_graph_operations;
-
-			/**
-			 * Whether beforeWait() has put this thread's ActiveStack into the active graph.
-			 */
-			bool stack_in_active_graph = false;
 
 		public:
 			QueryGraphHandler(
@@ -141,23 +139,34 @@ namespace query {
 			 * @brief Called by the task pool right before this thread blocks waiting for the
 			 * callee, which is in progress on another worker or on this thread's own stack.
 			 *
-			 * Puts every frame of this thread's ActiveStack into the active graph, then checks for
-			 * a cycle. The call that closes a cycle always waits, as it calls a query that is in
-			 * progress. Every thread of a cycle puts its stack into the graph before it blocks, so
-			 * the last one to do so sees the whole cycle.
+			 * Puts every frame of this thread's ActiveStack that is not in the active graph yet
+			 * into it, then checks for a cycle. The call that closes a cycle always waits, as it
+			 * calls a query that is in progress. Every thread of a cycle has its whole stack in the
+			 * graph before it blocks, so the last one to put its frames sees the whole cycle.
 			 *
 			 * @throws internal::QueryCycleException if a cycle was found.
 			 */
 			void beforeWait() {
+				auto frames = internal::ActiveStack::current().frames();
 				CORE_ASSERT(
-					enable_active_graph_operations and not stack_in_active_graph,
+					enable_active_graph_operations and not frames.back().in_active_graph,
 					"Unexpected wait in a query call"
 				);
 
+				// The frames in the graph are a prefix of the stack, so only the frames above it
+				// are put. The flag is set after each put, so that if a put throws, the destructors
+				// remove exactly the frames that are in the graph.
+				auto last_in_graph = std::ranges::find_last_if(
+					frames, &internal::ActiveStack::Frame::in_active_graph
+				);
+				auto first_new
+				    = last_in_graph.empty() ? frames.begin() : std::next(last_in_graph.begin());
+
 				auto active_graph = main_query_state.getActiveGraph();
-				for (const auto& frame: internal::ActiveStack::current().frames())
+				for (auto& frame: std::ranges::subrange(first_new, frames.end())) {
 					active_graph->putNode(frame.node, frame.callee.value(), *frame.context);
-				stack_in_active_graph = true;
+					frame.in_active_graph = true;
+				}
 
 				auto maybe_cycle = active_graph->cycleCheck(caller);
 
@@ -222,14 +231,16 @@ namespace query {
 			}
 
 			~QueryGraphHandler() {
-				if (stack_in_active_graph) {
-					// The wait is over, so this thread's queries wait for nothing in the graph.
-					auto active_graph = main_query_state.getActiveGraph();
-					for (const auto& frame: internal::ActiveStack::current().frames())
-						active_graph->removeNode(frame.node);
+				if (not enable_active_graph_operations) return;
+
+				auto& frame = internal::ActiveStack::current().top();
+				if (frame.in_active_graph) {
+					// The call is over, so the caller waits for nothing. The frames below stay in
+					// the graph: each still waits for the frame above it.
+					main_query_state.getActiveGraph()->removeNode(frame.node);
+					frame.in_active_graph = false;
 				}
-				if (enable_active_graph_operations)
-					internal::ActiveStack::current().top().callee.reset();
+				frame.callee.reset();
 			}
 		};
 

@@ -6,6 +6,8 @@
 
 #include "active_stack.hpp"
 
+#include <concurrent/base/locks/atomic_flag_spinlock.hpp>
+
 #include <base/except/exceptions.hpp>
 
 #include <algorithm>
@@ -15,11 +17,11 @@ namespace query::internal {
 	namespace {
 		/**
 		 * Stacks of all threads that have used one, for activeQueryCount(). A thread registers
-		 * its stack once, on its first query, so the mutex is not on any hot path.
+		 * its stack once, on its first query, so the lock is not on any hot path.
 		 */
 		struct StackRegistry final {
-			std::mutex                mutex;
-			std::vector<ActiveStack*> stacks;
+			concurrent::AtomicFlagSpinlock lock;
+			std::vector<ActiveStack*>      stacks;
 		};
 
 		/**
@@ -34,13 +36,13 @@ namespace query::internal {
 
 	ActiveStack::ActiveStack() {
 		auto&            reg = registry();
-		std::scoped_lock lock(reg.mutex);
+		std::scoped_lock lock(reg.lock);
 		reg.stacks.push_back(this);
 	}
 
 	ActiveStack::~ActiveStack() {
 		auto&            reg = registry();
-		std::scoped_lock lock(reg.mutex);
+		std::scoped_lock lock(reg.lock);
 		std::erase(reg.stacks, this);
 	}
 
@@ -63,6 +65,10 @@ namespace query::internal {
 			not stack_frames.empty() and stack_frames.back().node == node,
 			"Popping a query frame that is not the innermost one"
 		);
+		CORE_ASSERT(
+			not stack_frames.back().in_active_graph,
+			"Popping a query frame that is in the active graph"
+		);
 		stack_frames.pop_back();
 		depth.store(stack_frames.size(), std::memory_order_relaxed);
 	}
@@ -74,7 +80,7 @@ namespace query::internal {
 
 	u64 ActiveStack::activeQueryCount() {
 		auto&            reg = registry();
-		std::scoped_lock lock(reg.mutex);
+		std::scoped_lock lock(reg.lock);
 		u64              count = 0;
 		for (const auto* stack: reg.stacks) count += stack->depth.load(std::memory_order_relaxed);
 		return count;

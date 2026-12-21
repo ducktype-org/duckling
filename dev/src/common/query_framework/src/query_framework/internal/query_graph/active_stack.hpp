@@ -26,9 +26,9 @@ namespace query::internal {
 	 * A worker computes a query inline when it calls one that nobody has started yet, so its
 	 * stack is a chain of query calls: every frame below the top is waiting for the frame above
 	 * it. Only the owning thread reads or writes the frames. This is what keeps cache hits and
-	 * inline calls off the shared ActiveGraph: the frames are written into it only when the
-	 * thread is about to block on a query computed by another worker (see
-	 * Context::QueryGraphHandler).
+	 * inline calls off the shared ActiveGraph: a frame is written into it only when the thread is
+	 * about to block on a query computed by another worker, and stays there until the query call
+	 * of that frame ends (see Context::QueryGraphHandler).
 	 *
 	 * @note A worker never computes another task while it waits, so a task started from the
 	 * task pool always starts on an empty stack. pushFrame() asserts this.
@@ -39,16 +39,31 @@ namespace query::internal {
 			NodeID node;
 
 			/**
-			 * The context of the query. It is owned by the query's entry function, which pops
-			 * the frame before it returns.
+			 * The context of the query, owned by a local SharedBox in the query's entry
+			 * function. The entry function pops the frame in a defer declared after that
+			 * SharedBox, so the frame is popped before the context is destroyed, on return
+			 * and on an exception alike.
+			 *
+			 * This is a reference rather than a SharedBox so that pushing and popping a frame
+			 * does not touch an atomic reference count on every inline query call. A context
+			 * is shared with other threads only when beforeWait() puts the frame into the
+			 * ActiveGraph, which then keeps its own SharedBox.
 			 */
 			CRef<SharedBox<query::Context>> context;
 
 			/**
 			 * The query this frame is calling right now, set for the duration of a query or
-			 * await call. It is this frame's edge in the ActiveGraph.
+			 * await call. The ActiveGraph does not read it: when this thread is about to block,
+			 * beforeWait() copies it into the graph as the frame's edge.
 			 */
 			base::Optional<NodeID> callee;
+
+			/**
+			 * Whether the frame is in the ActiveGraph. The frames in the graph are always a
+			 * prefix of the stack: a wait puts every frame that is not there yet, and a frame
+			 * is removed when its query call ends, which is after every call above it ended.
+			 */
+			bool in_active_graph = false;
 		};
 
 		ActiveStack(const ActiveStack&)            = delete;
@@ -69,7 +84,7 @@ namespace query::internal {
 
 		/**
 		 * @brief Pops the frame of the query that this thread finished computing.
-		 * Panics if @p node is not the top frame.
+		 * Panics if @p node is not the top frame or the frame is still in the ActiveGraph.
 		 */
 		void popFrame(NodeID node);
 
@@ -83,6 +98,11 @@ namespace query::internal {
 		 * @return All frames, outermost first.
 		 */
 		[[nodiscard]] std::span<const Frame> frames() const { return stack_frames; }
+
+		/**
+		 * @return All frames, outermost first.
+		 */
+		[[nodiscard]] std::span<Frame> frames() { return stack_frames; }
 
 		/**
 		 * @return The number of queries that all threads are computing.
