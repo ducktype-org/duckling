@@ -146,6 +146,48 @@ protected:
 	 */
 	vm::api::ProcessConfig process_config{};
 
+	/**
+	 * @brief An IVMValue implementation which does not come from the safe VM. Used to check that
+	 * the safe VM rejects values it did not create, even when their PID matches.
+	 */
+	class ForeignVMValue final: public vm::IVMValue {
+	public:
+		explicit ForeignVMValue(vm::PID pid): pid(pid) {}
+
+		[[nodiscard]] base::CRef<vm::code::valid_type::ValidType> getType() const override {
+			CORE_PANIC("ForeignVMValue has no type");
+		}
+
+		[[nodiscard]] vm::code::valid_type::ValidTypeID getTypeID() const override {
+			CORE_PANIC("ForeignVMValue has no type");
+		}
+
+		[[nodiscard]] Bytes getDataSize() const override { return Bytes(sizeof(data)); }
+
+		[[nodiscard]] base::Optional<vm::InterpretedDataVariant> readData() const override {
+			return {};
+		}
+
+		void importDataFrom(const IVMValue&) override {
+			CORE_PANIC("ForeignVMValue cannot import data");
+		}
+
+		[[nodiscard]] vm::PID getPID() const override { return pid; }
+
+		[[nodiscard]] byte* getBytes() override { return data.data(); }
+
+		[[nodiscard]] const byte* getBytes() const override { return data.data(); }
+
+		void dprint(std::ostream& out, const std::string& indent) const override {
+			out << indent << "ForeignVMValue\n";
+		}
+
+	private:
+		vm::PID pid;
+
+		std::array<byte, sizeof(i64)> data{};
+	};
+
 private:
 	// Load helpers. Only `VmTestSuite` and `VmLoaderTestSuite` expose them. A runtime suite that
 	// needs one is testing the loader, so the test belongs in a `loader/` suite.
@@ -414,48 +456,6 @@ protected:
 		const vm::FunctionRunArguments& args,
 		std::string_view                expected_reason
 	);
-
-	/**
-	 * @brief An IVMValue implementation which does not come from the safe VM. Used to check that
-	 * the safe VM rejects values it did not create, even when their PID matches.
-	 */
-	class ForeignVMValue final: public vm::IVMValue {
-	public:
-		explicit ForeignVMValue(vm::PID pid): pid(pid) {}
-
-		[[nodiscard]] base::CRef<vm::code::valid_type::ValidType> getType() const override {
-			CORE_PANIC("ForeignVMValue has no type");
-		}
-
-		[[nodiscard]] vm::code::valid_type::ValidTypeID getTypeID() const override {
-			CORE_PANIC("ForeignVMValue has no type");
-		}
-
-		[[nodiscard]] Bytes getDataSize() const override { return Bytes(sizeof(data)); }
-
-		[[nodiscard]] base::Optional<vm::InterpretedDataVariant> readData() const override {
-			return {};
-		}
-
-		void importDataFrom(const IVMValue&) override {
-			CORE_PANIC("ForeignVMValue cannot import data");
-		}
-
-		[[nodiscard]] vm::PID getPID() const override { return pid; }
-
-		[[nodiscard]] byte* getBytes() override { return data.data(); }
-
-		[[nodiscard]] const byte* getBytes() const override { return data.data(); }
-
-		void dprint(std::ostream& out, const std::string& indent) const override {
-			out << indent << "ForeignVMValue\n";
-		}
-
-	private:
-		vm::PID pid;
-
-		std::array<byte, sizeof(i64)> data{};
-	};
 
 	using OwnedArgumentList = std::vector<Box<vm::IVMValue>>;
 

@@ -71,13 +71,19 @@ namespace compiler::driver {
 		}
 
 		/**
-		 * @brief Creates the artifacts folder at `path` if it is missing.
+		 * @brief Checks the artifacts folder at `path` and creates it if it is missing.
 		 * @param path The artifacts folder; it must be on disk, not virtual.
 		 * @param what Name of the folder used in error messages (e.g. "Artifacts path").
+		 * @returns BAD, with an error reported, if `path` cannot be used as an artifacts folder
+		 * (see `artifacts::ArtifactCollection::checkRootFolder`).
 		 * @throws base::LogicError If `path` is missing and virtual.
 		 */
-		void ensureArtifactsFolder(const fs::FilePath& path, std::string_view what) {
-			if (path.exists()) return;
+		base::OkBad prepareArtifactsFolder(const fs::FilePath& path, std::string_view what) {
+			if_opt_some(artifacts::ArtifactCollection::checkRootFolder(path.getPath()), error) {
+				diagnostics::makeGlobalLoggerReporter()(error, "", true);
+				return base::BAD;
+			}
+			if (path.exists()) return base::OK;
 			if (path.isVirtual())
 				throw base::LogicError(
 					base::strConcat(what, " must be on disk, but got a virtual one: ", path.string())
@@ -86,13 +92,16 @@ namespace compiler::driver {
 			CORE_ASSERT(
 				file.exists(), base::strConcat(what, " could not be created: ", path.string())
 			);
+			return base::OK;
 		}
 
-		void handleArtifactsOptions(const options_types::ArtifactsOptions& artifacts_options) {
-			ensureArtifactsFolder(artifacts_options.artifacts_path, "Artifacts path");
+		base::OkBad handleArtifactsOptions(const options_types::ArtifactsOptions& options) {
+			if (prepareArtifactsFolder(options.artifacts_path, "Artifacts path").isBad())
+				return base::BAD;
 			global_state::setters::setRootCollection(
-				makeBox<artifacts::ArtifactCollection>(artifacts_options.artifacts_path.getPath())
+				makeBox<artifacts::ArtifactCollection>(options.artifacts_path.getPath())
 			);
+			return base::OK;
 		}
 
 		base::OkBad handlePackageOptions(
@@ -140,7 +149,7 @@ namespace compiler::driver {
 			}
 
 			if_opt_some(stdlib_options.std_artifacts_path, path) {
-				ensureArtifactsFolder(path, "Std artifacts path");
+				if (prepareArtifactsFolder(path, "Std artifacts path").isBad()) return base::BAD;
 				global_state::setters::setCustomStdArtifactsCollection(
 					makeBox<artifacts::ArtifactCollection>(path)
 				);
@@ -284,7 +293,8 @@ namespace compiler::driver {
 
 				handleDebugOptions(package_compilation_options.debug_options);
 				handleExecutionOptions(package_compilation_options.execution_options);
-				handleArtifactsOptions(package_compilation_options.compilation_artifacts);
+				const auto& artifacts_options = package_compilation_options.compilation_artifacts;
+				if (handleArtifactsOptions(artifacts_options).isBad()) return base::BAD;
 
 				auto package_success = handlePackageOptions(
 					package_compilation_options.packages_info,
@@ -311,7 +321,8 @@ namespace compiler::driver {
 
 				handleDebugOptions(script_options.debug_options);
 				handleExecutionOptions(script_options.execution_options);
-				handleArtifactsOptions(script_options.compilation_artifacts);
+				if (handleArtifactsOptions(script_options.compilation_artifacts).isBad())
+					return base::BAD;
 				auto package_success
 				    = handlePackageOptions(repl_packages_info, script_options.stdlib_options);
 				if (package_success.isBad()) return base::BAD;

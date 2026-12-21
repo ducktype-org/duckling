@@ -143,7 +143,6 @@ namespace compiler::helios {
 				case pst::ElementKind::Fun:
 				case pst::ElementKind::ClassMethod:
 				case pst::ElementKind::ClassSpecial:
-				case pst::ElementKind::ClassSpecifierBlock:
 				case pst::ElementKind::If:
 				case pst::ElementKind::While:
 				case pst::ElementKind::For:
@@ -366,7 +365,6 @@ namespace compiler::helios {
 
 					case pst::ElementKind::CodeBlock:
 					case pst::ElementKind::CodeBlockOrStmt:
-					case pst::ElementKind::ClassSpecifierBlock:
 					case pst::ElementKind::SpecifierBlock:
 					case pst::ElementKind::Expand:
 						return self(parent_element);
