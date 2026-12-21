@@ -221,8 +221,9 @@ namespace query {
 						)
 					);
 
-					// The destructor removes this thread's stack from the active graph, after
-					// all nodes of the cycle have been marked above.
+					// The destructor removes the caller's frame from the active graph, after all
+					// nodes of the cycle have been marked above; the frames below it are removed as
+					// their own query calls unwind.
 
 					// Interrupt the query execution (i.e. provide function) by throwing the
 					// cycle exception.
