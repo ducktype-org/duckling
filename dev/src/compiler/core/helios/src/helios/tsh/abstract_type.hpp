@@ -177,6 +177,15 @@ namespace compiler::tsh {
 		bool isTriviallyCopyable(query::Context& ctx) const;
 
 		/**
+		 * @brief Checks if a copy of a value of this type would carry a `ref mut` out of it.
+		 * For more details look in `value_type.hpp`.
+		 *
+		 * @return True if a copy carries a `ref mut`, false otherwise.
+		 */
+		[[nodiscard]]
+		bool copyCarriesRefSliceMut(query::Context& ctx) const;
+
+		/**
 		 * @brief Check if the type is a numeric type.
 		 * @return Whether the type is numeric.
 		 */

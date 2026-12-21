@@ -87,6 +87,8 @@ namespace compiler::helios::coercions {
 		base::Optional<MessageReturner> type_not_copyable = {};
 		/// Override for `tsh::coercions::coercion_error::RequiresExplicitCopyMove`.
 		base::Optional<MessageReturner> requires_explicit_copy_move = {};
+		/// Override for `tsh::coercions::coercion_error::CopiesWriteAccess`.
+		base::Optional<MessageReturner> copies_write_access = {};
 
 		/**
 		 * @brief The override for a coercion refused for @p reason.

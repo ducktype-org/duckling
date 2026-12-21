@@ -99,9 +99,9 @@ namespace compiler::helios {
 				    << " = " << const_value.value.toString() << '\n';
 			}
 			variant_case(HOUTGlobalVariable, val) {
-				const auto place_access
-				    = ctx.query<QueryTypeOfSymbol>(helios_symbol)->valueOrThrow().getPlaceAccess();
-				out << (place_access == tsh::PlaceAccess::Mutable ? "var   " : "let   ");
+				const bool is_mutable
+				    = ctx.query<QueryTypeOfSymbol>(helios_symbol)->valueOrThrow().isMutable();
+				out << (is_mutable ? "var   " : "let   ");
 				out << prettyDebugPrint(helios_symbol, ctx) << " : " << type.toString() << " = ";
 				val.initial_value.ref()->debugPrint(out);
 				out << '\n';

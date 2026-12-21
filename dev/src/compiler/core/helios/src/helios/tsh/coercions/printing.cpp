@@ -113,6 +113,10 @@ namespace compiler::tsh::coercions {
 					    << explicit_copy.copied.type.toString();
 					if (explicit_copy.copied.is_pointee) out << " out of a reference";
 				}
+				variant_case(CopiesWriteAccess, copies_write_access) {
+					out << "copies write access out of a read-only view, copies "
+					    << copies_write_access.copied.type.toString();
+				}
 			}
 		}
 

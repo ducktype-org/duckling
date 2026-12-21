@@ -13,6 +13,7 @@
 #include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/symbols/symbol_abi.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <helios/tsh/read_only_view.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios_private/hout_creation/definition_generation/comparison_methods.hpp>
 #include <helios_private/hout_creation/definition_generation/copy_constructors.hpp>
@@ -392,8 +393,14 @@ namespace compiler::tsh {
 		// (= index into getUnderlyingTypes()) does not depend on construction order.
 		// Sorting must not use queryUnstablePerfectHash: it differs between compiler
 		// processes, which would make the emitted code non-deterministic.
-		std::ranges::stable_sort(underlying_types, [](const ValueType<>& a, const ValueType<>& b) {
-			return a.toString() < b.toString();
+		//
+		// The order ignores the view access of the alternatives. This is needed so seeing a variant
+		// with different view accesses doesn't change the alternative. For example, with
+		// `toString()` alone `ref mut i32 | ref i64` would be ordered as `[ref i64, ref mut i32]`
+		// and (e.g. after a coercion) `ref i32 | ref i64` would be ordered as `[ref i32, ref i64]`
+		// so we would need a runtime tag change.
+		std::ranges::stable_sort(underlying_types, [&](const ValueType<>& a, const ValueType<>& b) {
+			return withReadOnlyViews(ctx, a).toString() < withReadOnlyViews(ctx, b).toString();
 		});
 		representation = "Variant " + stringifyTypeVector(underlying_types);
 	}
@@ -616,6 +623,10 @@ namespace compiler::tsh {
 		return classSymbolData(ctx)->is_trivially_copyable;
 	}
 
+	bool ClassAbstractTypeImpl::copyCarriesRefSliceMut(query::Context& ctx) const {
+		return classSymbolData(ctx)->copy_carries_ref_mut;
+	}
+
 	bool ClassAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
 		return classSymbolData(ctx)->is_trivially_destructible;
 	}
@@ -644,6 +655,10 @@ namespace compiler::tsh {
 
 	bool StaticArrayAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
 		return size == 0 || element_type.isTriviallyCopyable(ctx);
+	}
+
+	bool StaticArrayAbstractTypeImpl::copyCarriesRefSliceMut(query::Context& ctx) const {
+		return size != 0 and element_type.copyCarriesRefSliceMut(ctx);
 	}
 
 	bool StaticArrayAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
@@ -682,6 +697,12 @@ namespace compiler::tsh {
 		});
 	}
 
+	bool TupleAbstractTypeImpl::copyCarriesRefSliceMut(query::Context& ctx) const {
+		return std::ranges::any_of(components, [&](const auto& component) {
+			return component.copyCarriesRefSliceMut(ctx);
+		});
+	}
+
 	bool TupleAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
 		return std::ranges::any_of(components, [&](const auto& component) {
 			return component.getRefKind() != ReferenceKind::Direct
@@ -709,6 +730,12 @@ namespace compiler::tsh {
 		// Variant is trivially copyable if all of it's underlying types are trivially copyable.
 		return std::ranges::all_of(underlying_types, [&](const auto& type) {
 			return type.isTriviallyCopyable(ctx);
+		});
+	}
+
+	bool VariantAbstractTypeImpl::copyCarriesRefSliceMut(query::Context& ctx) const {
+		return std::ranges::any_of(underlying_types, [&](const auto& type) {
+			return type.copyCarriesRefSliceMut(ctx);
 		});
 	}
 }

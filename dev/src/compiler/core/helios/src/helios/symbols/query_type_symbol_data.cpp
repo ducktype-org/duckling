@@ -14,6 +14,7 @@
 #include <frontend/pst_parser/visitors/pst_visitor.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <helios/tsh/read_only_view.hpp>
 #include <helios_private/comp_time/comp_time.hpp>
 #include <helios_private/errors/duplicated_definition.hpp>
 #include <helios_private/errors/errors.hpp>
@@ -21,6 +22,9 @@
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
+
+#include <base/except/exceptions.hpp>
+#include <base/extend_cpp/variant_match.hpp>
 
 #include <lang_definitions/key_spec_op.hpp>
 #include <query_framework/standard_query/query_impl.hpp>
@@ -381,6 +385,27 @@ namespace compiler::helios {
 		}
 
 		/**
+		 * @brief Whether a copy of this class may carry a `ref mut` out of it.
+		 */
+		static bool copyCarriesRefSliceMut(
+			query::Context&           ctx,
+			const tsh::TypeInterface& class_interface,
+			UserDefinedMembers        user_members
+		) {
+			// A class with a user-defined copy constructor gets the copied value as an immutable
+			// `ref`, so the references it reads out of it are read-only too and they cannot carry a
+			// `ref mut` out of the copied value, thus if a class has a copy constructor then the
+			// copy will never carry a `ref mut` out of the class.
+			if (user_members.has_copy_constructor) return false;
+
+			// Otherwise the class is copied field by field, we may copy the `ref mut` out of it if
+			// a copy of any of its fields does so.
+			return std::ranges::any_of(class_interface.getFieldsView(), [&](const auto& field) {
+				return field.getType(ctx).copyCarriesRefSliceMut(ctx);
+			});
+		}
+
+		/**
 		 * @brief A user-defined destructor means destruction runs user code, so the class is never
 		 * trivially destructible. Otherwise the destructor is a no-op only when all of the fields
 		 * are trivially destructible.
@@ -502,6 +527,8 @@ namespace compiler::helios {
 			class_info.is_copyable = isCopyable(ctx, tmp_interface, user_members);
 			class_info.is_trivially_copyable
 			    = isTriviallyCopyable(ctx, tmp_interface, user_members);
+			class_info.copy_carries_ref_mut
+			    = copyCarriesRefSliceMut(ctx, tmp_interface, user_members);
 			class_info.is_trivially_destructible
 			    = isTriviallyDestructible(ctx, tmp_interface, user_members);
 			class_info.carries_information = carriesInformation(ctx, tmp_interface);
@@ -586,5 +613,38 @@ namespace compiler::helios {
 	};
 
 	QUERY_IMPLEMENTATION_BOILERPLATE(QuerySliceTypeData);
+
+	SymID fieldInType(query::Context& ctx, const SymID field, const tsh::AbstractType& type) {
+		const auto& generated = getSymRef(field)->maybe_generated_data;
+		if (not generated.has_value() or not v_matches(generated.value(), defgen::Field))
+			return field;
+
+		const auto& [parent_type, index] = v_get(generated.value(), defgen::Field);
+		if (parent_type == type) return field;
+
+		// Only a type which differs in the view access is allowed here.
+		CORE_ASSERT(
+			tsh::withReadOnlyViews(ctx, tsh::ValueType<>::direct(parent_type))
+		        == tsh::withReadOnlyViews(ctx, tsh::ValueType<>::direct(type)),
+			"A field of `",
+			parent_type.toString(),
+			"` is accessed on a place of an unrelated type `",
+			type.toString(),
+			"`"
+		);
+
+		switch (type.getKind()) {
+		case tsh::Kind::Tuple:
+			return ctx.query<QueryTupleTypeData>(type.as<tsh::TupleAbstractType>())
+			    ->valueOrThrow()
+			    .members.at(index);
+		case tsh::Kind::Slice: {
+			const auto slice = ctx.query<QuerySliceTypeData>(type.as<tsh::SliceAbstractType>());
+			return index == 0 ? slice->ptr : slice->len;
+		}
+		default:
+			CORE_PANIC("Only the fields of tuples and slices are generated for every type.");
+		}
+	}
 
 }

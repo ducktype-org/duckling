@@ -7,6 +7,7 @@
 #include "mir_structure.hpp"
 
 #include <helios/symbols/query_type_of_symbol.hpp>
+#include <helios/symbols/query_type_symbol_data.hpp>
 
 #include <base/collections/hashmap.hpp>
 #include <base/collections/optional.hpp>
@@ -264,8 +265,11 @@ namespace compiler::mir {
 			result.type.getRefKind() == tsh::ReferenceKind::Direct,
 			"Field access on ref/box type. A proper DerefExpr should be inserted in HOUT"
 		);
-		result.projection_chain.push_back(Projection::field(field));
-		result.type = ctx.query<helios::QueryTypeOfSymbol>(field)->valueOrThrow().getValueType();
+		// This is a little hacky. Look at `fieldInType` doc comment for more context.
+		const helios::SymID place_field = helios::fieldInType(ctx, field, result.type.getType());
+		result.projection_chain.push_back(Projection::field(place_field));
+		result.type
+		    = ctx.query<helios::QueryTypeOfSymbol>(place_field)->valueOrThrow().getValueType();
 		return result;
 	}
 

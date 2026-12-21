@@ -13,7 +13,7 @@
 
 namespace compiler::helios {
 	class SingleStmtFunctionMustBeExprError final: public dia::MessageWithCodeFragmentAndCause {
-		dia::Metadata getMetadata() const final {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 			         .type          = "error",
 			         .family        = "type_check",
@@ -26,7 +26,7 @@ namespace compiler::helios {
 	};
 
 	class ImmutableVariableNoInitError final: public dia::MessageWithCodeFragmentAndCause {
-		dia::Metadata getMetadata() const final {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 			         .type          = "error",
 			         .family        = "type_check",
@@ -53,7 +53,7 @@ namespace compiler::helios {
 	};
 
 	class DuplicateVariantAlternativeError final: public dia::MessageWithCodeFragmentAndCause {
-		dia::Metadata getMetadata() const final {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 			         .type          = "error",
 			         .family        = "type_check",
@@ -62,15 +62,33 @@ namespace compiler::helios {
 
 	public:
 		DuplicateVariantAlternativeError(
-			dia::StablePosition source_position, Box<InteractiveType> duplicated_type
+			dia::StablePosition  source_position,
+			Box<InteractiveType> first_type,
+			Box<InteractiveType> second_type
 		):
 			  MessageWithCodeFragmentAndCause(source_position) {
-			addArgument<dia::InteractiveArgument>("duplicated_type", std::move(duplicated_type));
+			addArgument<dia::InteractiveArgument>("first_type", std::move(first_type));
+			addArgument<dia::InteractiveArgument>("second_type", std::move(second_type));
+		}
+	};
+
+	class CopiesWriteAccessError final: public dia::MessageWithCodeFragmentAndCause {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "copies_write_access" };
+		}
+
+	public:
+		CopiesWriteAccessError(dia::StablePosition source_position, Box<InteractiveType> copied_type):
+			  MessageWithCodeFragmentAndCause(source_position) {
+			addArgument<dia::InteractiveArgument>("copied_type", std::move(copied_type));
 		}
 	};
 
 	class CallNotCallableError final: public dia::MessageWithCodeFragmentAndCause {
-		dia::Metadata getMetadata() const final {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 			         .type          = "error",
 			         .family        = "type_check",
@@ -85,7 +103,7 @@ namespace compiler::helios {
 	};
 
 	class InvalidMainReturnTypeError final: public dia::MessageWithCodeFragmentAndCause {
-		dia::Metadata getMetadata() const final {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 			         .type          = "error",
 			         .family        = "type_check",
@@ -102,7 +120,7 @@ namespace compiler::helios {
 	};
 
 	class MissingUnaryOperatorFixityError final: public dia::MessageWithCodeFragmentAndCause {
-		dia::Metadata getMetadata() const final {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 			         .type          = "error",
 			         .family        = "parser",
@@ -211,7 +229,7 @@ namespace compiler::helios {
 	};
 
 	class ReturnWithoutValueError final: public dia::MessageWithCodeFragmentAndCause {
-		dia::Metadata getMetadata() const final {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 			         .type          = "error",
 			         .family        = "type_check",
@@ -232,7 +250,7 @@ namespace compiler::helios {
 	 * `return`, `if`, ...) but appears at module level.
 	 */
 	class StatementOutsideFunctionError final: public dia::MessageWithCodeFragmentAndCause {
-		dia::Metadata getMetadata() const final {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
 			         .type          = "error",
 			         .family        = "type_check",

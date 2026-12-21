@@ -9,6 +9,8 @@
 #include <helios/tsh/coercions/coercion.hpp>
 #include <helios/tsh/coercions/coercion_error.hpp>
 #include <helios/tsh/types.hpp>
+#include <helios_private/errors/dia_interactive_elements.hpp>
+#include <helios_private/errors/errors.hpp>
 
 #include <base/except/exceptions.hpp>
 #include <base/extend_cpp/variant_match.hpp>
@@ -117,6 +119,7 @@ namespace compiler::helios::coercions {
 			[&](const AmbiguousCoercion&) -> Override { return ambiguous_coercion; },
 			[&](const TypeNotCopyable&) -> Override { return type_not_copyable; },
 			[&](const RequiresExplicitCopyMove&) -> Override { return requires_explicit_copy_move; },
+			[&](const CopiesWriteAccess&) -> Override { return copies_write_access; },
 			[&](const SubPartRefused&) -> Override {
 				CORE_PANIC("SubPartRefused should not be reported directly");
 			}
@@ -219,6 +222,11 @@ namespace compiler::helios::coercions {
 						advice
 					),
 					source_position
+				);
+			},
+			[&](const CopiesWriteAccess& copies_write_access) -> Message {
+				return makeBox<CopiesWriteAccessError>(
+					source_position, makeBox<InteractiveType>(ctx, copies_write_access.copied.type)
 				);
 			}
 		)

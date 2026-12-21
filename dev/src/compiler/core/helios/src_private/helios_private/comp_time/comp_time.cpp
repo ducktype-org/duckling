@@ -19,6 +19,7 @@
 #include <helios/repl_utils/repl_queries.hpp>
 #include <helios/symbols/lang_primitives.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <helios/tsh/read_only_view.hpp>
 #include <helios/utils/get_expr_symid.hpp>
 #include <helios/utils/hout_walker_generic.hpp>
 #include <helios_private/comp_time/vm_evaluator.hpp>
@@ -680,22 +681,26 @@ namespace compiler::helios {
 					);
 				}
 
+				// Alternatives which differ only in their reference kind or in the view access of
+				// their views are the same alternative (e.g. `i32 | ref i32` and `ptr mut i64 | ptr
+				// i64`).
+				// @note: This normalization is just for error detection. The actual type is created
+				// with respect to the ViewAccess.
+				const auto alternative = [&](const tsh::ValueType<>& subtype) {
+					return tsh::withReadOnlyViews(ctx, tsh::ValueType<>::direct(subtype.getType()));
+				};
 				for (usize i = 0; i < subtypes.size(); i++) {
 					for (usize j = 0; j < i; j++) {
-						if (subtypes[i].getType() == subtypes[j].getType()) {
+						if (alternative(subtypes.at(i)) == alternative(subtypes.at(j))) {
 							const auto position = expr.origin.getStablePosition();
 							CORE_ASSERT(
 								position.has_value(),
 								"Variant type constructor without a source position"
 							);
-							// The duplicate is of the underlying type, so that is what gets named:
-							// in `i32 | ref i32` neither alternative is written twice, but they
-							// still describe the same one.
 							ctx.log<DuplicateVariantAlternativeError>(
 								position.value(),
-								makeBox<InteractiveType>(
-									ctx, tsh::ValueType<>::direct(subtypes[i].getType())
-								)
+								makeBox<InteractiveType>(ctx, subtypes.at(j)),
+								makeBox<InteractiveType>(ctx, subtypes.at(i))
 							);
 							result = query::Failed();
 							return;
@@ -758,7 +763,8 @@ namespace compiler::helios {
 					);
 					ctx.log<DuplicateVariantAlternativeError>(
 						position.value(),
-						makeBox<InteractiveType>(ctx, tsh::ValueType<>::direct(value_type.getType()))
+						makeBox<InteractiveType>(ctx, value_type),
+						makeBox<InteractiveType>(ctx, getOptionalNoneType(ctx))
 					);
 					result = query::Failed();
 					return;

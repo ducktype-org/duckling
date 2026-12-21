@@ -9,8 +9,10 @@ metadata:
 
 
 params:
-  duplicated_type:
-    description: "The type that appears more than once in the variant."
+  first_type:
+    description: "The alternative written first."
+  second_type:
+    description: "The later alternative which is the same as the first one."
   code:
     description: "The code snippet where the error occurred."
   code_location:
@@ -18,15 +20,18 @@ params:
 
 
 header_message:
-  - "Variant type lists type `"
-  - param: "duplicated_type"
-  - "` more than once."
+  - "Variant type alternatives `"
+  - param: "first_type"
+  - "` and `"
+  - param: "second_type"
+  - "` are the same."
 
 description:
   - codeblock:
       param: "code"
     location:
       param: "code_location"
+  - "Alternatives which differ only in their reference kind or in the view access of their views are the same alternative."
 
 
 pointer_messages:

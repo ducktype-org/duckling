@@ -1,0 +1,196 @@
+# Deep references and slices and shallow pointers tests.
+import core.containers.*;
+class Holder {
+	target: ref mut i64;
+	pair: (ref mut i64, i32);
+	out: ptr mut i64;
+}
+
+# A `ref mut` read through a read-only view is a `ref`.
+fun readThrough(h: ref Holder) -> ref i64 = h.target;
+fun readPair(h: ref Holder) -> (ref i64, i32) = h.pair;
+
+# Pointers may be written through an immutable ref.
+fun writeThroughPointer(h: ref Holder) = {
+	*h.out = 20;
+}
+# Both references and pointers may be written through a mutable reference.
+fun writeThroughMut(h: ref mut Holder) = {
+	h.target = 30;
+	h.pair._1 = 40;
+}
+
+class Counter {
+	target: ref mut i64;
+	out: ptr mut i64;
+
+	fun read() -> i64 = target;
+
+	fun writeOut() = {
+		*out = 50;
+	}
+
+	mut fun bump() = {
+		target = target + 1;
+	}
+}
+
+# A class holding a pointer can be copied out of a read-only view.
+class PointerOnly {
+	out: ptr mut i64;
+}
+
+fun copyOut(p: ref PointerOnly) -> PointerOnly = p;
+
+class Counted {
+	id: i64 = 0;
+	Counted.copy(other: ref Counted) = {
+		return Counted(other.id);
+	}
+}
+
+# Not trivially copyable, so it is copied by its generated copy constructor.
+class CountedHandle {
+	target: ref mut i64;
+	counted: Counted;
+}
+
+# A user-defined copy constructor gets a read-only `ref`, so it cannot take the `ref mut` out and
+# the class may be copied out of a read-only view.
+class WithCopyCtor {
+	target: ref mut i64;
+	counted: Counted;
+
+	WithCopyCtor.copy(other: ref WithCopyCtor) = {
+		return WithCopyCtor(&fallback, copy other.counted);
+	}
+}
+
+var fallback: i64 = 0;
+
+fun copyWithCopyCtor(d: ref WithCopyCtor) -> WithCopyCtor = copy *d;
+
+# The alternatives of a variant are ordered without their view access, so reading a variant through
+# a read-only view (which makes `ref mut i32` a `ref i32`) doesn't change the tag of every
+# alternative.
+fun which(r: ref (ref mut i32 | ref i64)) -> i64 = {
+	return match (*r) {
+		case x: ref i32 = 32;
+		case y: ref i64 = 64;
+	};
+}
+
+fun val(v: (ref i32 | ref i64)) -> i64 = {
+	return match (v) {
+		case x: ref i32 = (*x) as i64;
+		case y: ref i64 = *y + 1000;
+	};
+}
+
+fun pass(r: ref (ref mut i32 | ref i64)) -> i64 = val(*r);
+
+# Reading a field of a tuple which is seen with read-only references.
+fun nestedFirst(h: ref ((ref mut i64, i32), i32)) -> i64 = h._1._1;
+fun nestedSecond(h: ref ((ref mut i64, i32), i32)) -> i32 = h._1._2;
+
+# Slices are deep like references.
+class SliceHolder {
+	items: slice mut i64;
+
+	# A `slice mut` read through a read-only `self` is a `slice`, which may still be read.
+	fun first() -> i64 = items[0];
+
+	mut fun setFirst(value: i64) = {
+		items[0] = value;
+	}
+}
+
+fun readItems(h: ref SliceHolder) -> slice i64 = h.items;
+
+fun writeItems(h: ref mut SliceHolder) = {
+	h.items[1] = 91;
+}
+
+fun writeThroughSliceRef(r: ref mut (slice mut i64)) = {
+	(*r)[0] = 92;
+}
+
+fun main() -> i64 = {
+	var a: i64 = 1;
+	var b: i64 = 2;
+	var c: i64 = 3;
+
+	# `let` refers to the place storing the reference. If a `ref mut` is held in `Holder` we can
+	# still write.
+	let h = Holder(&a, (&b, 7i32), ptrof c);
+	h.target = 10;
+	builtin_output_i64(a); # 10
+	builtin_output_i64(readThrough(&h)); # 10
+	builtin_output_i64(readPair(&h)._2 as i64); # 7
+
+	writeThroughPointer(&h);
+	builtin_output_i64(c); # 20
+
+	var m = Holder(&a, (&b, 7i32), ptrof c);
+	writeThroughMut(&m);
+	builtin_output_i64(a); # 30
+	builtin_output_i64(b); # 40
+
+	# A copy of a class holding a `ref mut` out of a writable place is fine.
+	var copied = m;
+	copied.target = 31;
+	builtin_output_i64(a); # 31
+
+	var counter = Counter(&a, ptrof c);
+	counter.bump();
+	builtin_output_i64(counter.read()); # 32
+	counter.writeOut();
+	builtin_output_i64(c); # 50
+
+	# A class holding just pointers can still be copied out of an immutable reference, since
+	# pointers are shallow.
+	let pointer_only = PointerOnly(ptrof b);
+	var pointer_copy = copyOut(&pointer_only);
+	*pointer_copy.out = 60;
+	builtin_output_i64(b); # 60
+
+	# A class copied by its generated copy constructor out of a writable place is allowed and keeps
+	# the `ref mut`.
+	var counted = CountedHandle(&a, Counted(1));
+	var counted_copy = copy counted;
+	counted_copy.target = 70;
+	builtin_output_i64(a); # 70
+
+	let with_ctor = WithCopyCtor(&a, Counted(2));
+	# This is fine since WithCopyCtor has a user defined copy constructor.
+	var with_ctor_copy = copyWithCopyCtor(&with_ctor);
+	with_ctor_copy.target = 80;
+	builtin_output_i64(a); # 70
+	builtin_output_i64(fallback); # 80
+
+	var small: i32 = 7i32;
+	let alternatives: ref mut i32 | ref i64 = &small;
+	builtin_output_i64(which(&alternatives)); # 32
+	builtin_output_i64(pass(&alternatives)); # 7
+
+	var nested_target: i64 = 94;
+	let nested = ((&nested_target, 95i32), 96i32);
+	builtin_output_i64(nestedFirst(&nested)); # 94
+	builtin_output_i64(nestedSecond(&nested) as i64); # 95
+
+	var buffer = allocation[i64].many_alloc(2);
+	var items = builtins.slice_mut_from_ptr_len[i64](buffer, 2);
+	var holder = SliceHolder(items);
+	holder.setFirst(90);
+	builtin_output_i64(holder.first()); # 90
+	writeItems(&holder);
+	builtin_output_i64(readItems(&holder)[1]); # 91
+	writeThroughSliceRef(&items);
+	builtin_output_i64(buffer[0]); # 92
+	# A copy out of a writable place keeps the `slice mut`.
+	var holder_copy = holder;
+	holder_copy.items[1] = 93;
+	builtin_output_i64(buffer[1]); # 93
+	allocation[i64].many_free(buffer);
+	return 0;
+}

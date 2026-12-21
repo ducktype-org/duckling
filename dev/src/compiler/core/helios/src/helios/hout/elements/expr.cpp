@@ -22,6 +22,7 @@
 #include <helios/tsh/expression_type.hpp>
 #include <helios/tsh/queries.hpp>
 #include <helios/tsh/queries/types.hpp>
+#include <helios/tsh/read_only_view.hpp>
 #include <helios/tsh/types.hpp>
 #include <helios/tsh/value_type.hpp>
 #include <helios_private/symbols/generated_symbol_data.hpp>
@@ -1095,7 +1096,8 @@ namespace compiler::helios::code {
 				  const tsh::ValueCategory& base_category
 		              = base->expression_type.getValueCategory();
 				  // A field may be written to only if both the object and the field may be written to.
-				  return tsh::ExpressionType(
+				  return tsh::placeExpressionType(
+					  ctx,
 					  field_type.getValueType(),
 					  base_category.withDisabled(tsh::ValueSemanticsOptions::MOVE)
 						  .withPlaceAccess(
@@ -1133,9 +1135,10 @@ namespace compiler::helios::code {
 		return makeBox<AccessExpr>(expression_type, origin, base->clone(), field);
 	}
 
-	IndexExpr::IndexExpr(query::Context&, ElementOrigin origin, Box<Expr> base, Box<Expr> index):
+	IndexExpr::IndexExpr(query::Context& ctx, ElementOrigin origin, Box<Expr> base, Box<Expr> index):
 		  Expr(
-			  tsh::ExpressionType(
+			  tsh::placeExpressionType(
+				  ctx,
 				  [&]() -> tsh::ValueType<> {
 					  auto base_type = base->expression_type.getType();
 					  switch (base_type.getKind()) {
@@ -1455,35 +1458,8 @@ namespace compiler::helios::code {
 		return makeBox<MoveExpr>(expression_type, origin, inner->clone(), kind);
 	}
 
-	DerefExpr::DerefExpr(query::Context&, ElementOrigin origin, Box<Expr> inner):
-		  Expr(
-			  tsh::ExpressionType<>(
-				  inner->expression_type.getValueType().getPointeeValueType(),
-				  // Dereferencing creates a non-owned lvalue.
-				  tsh::ValueCategory(tsh::PrimaryCategory::Dereferenced).withPlaceAccess([&] {
-					  const tsh::ValueType<>& inner_type = inner->expression_type.getValueType();
-					  switch (inner_type.getRefKind()) {
-					  // A box owns its content, so the content is as writable as the box.
-					  case tsh::ReferenceKind::Box:
-						  return inner->expression_type.getValueCategory().getPlaceAccess();
-					  // When dereferencing a reference, the produced place is mutable if and only
-					  // if the reference was writable. Whether the reference was declared with
-					  // `var` or `let` makes no difference, as it dictates the mutability of the
-					  // place which stores the reference itself.
-					  case tsh::ReferenceKind::Ref:
-						  return tsh::placeAccessThroughView(inner_type.getViewAccess().value());
-					  // Now we know we dereference a pointer. The produced value is writable only
-					  // if the pointer was writable.
-					  case tsh::ReferenceKind::Direct:
-						  return tsh::placeAccessThroughView(
-							  tsh::pointerViewAccess(inner_type.getType()).value()
-						  );
-					  }
-					  CORE_UNREACHABLE();
-				  }())
-			  ),
-			  origin
-		  ),
+	DerefExpr::DerefExpr(query::Context& ctx, ElementOrigin origin, Box<Expr> inner):
+		  Expr(tsh::dereferencedExpressionType(ctx, inner->expression_type), origin),
 		  inner(std::move(inner)) {}
 
 	DerefExpr::DerefExpr(

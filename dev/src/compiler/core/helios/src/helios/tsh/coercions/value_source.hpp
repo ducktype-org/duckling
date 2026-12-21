@@ -99,7 +99,7 @@ namespace compiler::tsh::coercions {
 		 * @brief The pointee of the value, after the `Deref` step has read it out which changes the
 		 * value category of the value tree.
 		 */
-		[[nodiscard]] ValueSource dereferenced() const;
+		[[nodiscard]] ValueSource dereferenced(query::Context& ctx) const;
 
 		/**
 		 * @brief The part of the value at @p index.
