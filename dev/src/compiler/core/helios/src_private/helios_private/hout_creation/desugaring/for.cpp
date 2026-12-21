@@ -96,9 +96,7 @@ namespace compiler::helios::desugaring {
 		Box<code::Stmt> buildIndexVar(const ForDesugarCtx& ctx, SymID idx_sym) {
 			return makeBox<code::VariableStmt>(
 				code::generatedOrigin(),
-				makeBox<code::DefaultValueExpr>(
-					ctx.ctx, code::generatedOrigin(), getI64(ctx.ctx).getType()
-				),
+				makeBox<code::DefaultValueExpr>(ctx.ctx, code::generatedOrigin(), getI64(ctx.ctx)),
 				getI64(ctx.ctx),
 				idx_sym
 			);

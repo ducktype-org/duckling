@@ -336,6 +336,8 @@ namespace vm {
 
 	void IVMThread::handleBreakpoint() {
 		if (isTerminateRequested()) throw KillProcessException{};
+		// The debugger does not stop in VM code called by an external C function.
+		if (externc_native_calls_depth > 0) return;
 		pausedLoop();
 	}
 

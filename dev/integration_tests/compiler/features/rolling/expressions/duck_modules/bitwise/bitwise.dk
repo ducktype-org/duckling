@@ -1,3 +1,5 @@
+const SHIFTED_NEGATIVE: i64 = -3 >> 1;
+
 fun main() -> i64 = {
 	### I64 ###
 	let a_64: i64 = 12; # 0b1100
@@ -171,6 +173,62 @@ fun main() -> i64 = {
 	}
 	if (~a_8 != -13i8) {
 		builtin_output_i64(50);
+	}
+
+	### Right shift keeps the sign of a signed value ###
+	let n_64: i64 = -3;
+	let n_32: i32 = -3i32;
+	let n_16: i16 = -3i16;
+	let n_8: i8 = -3i8;
+
+	if ((n_64 >> 1) != -2) {
+		builtin_output_i64(51);
+	}
+	if ((n_64 >> s_64) != -1) {
+		builtin_output_i64(52);
+	}
+	if ((n_32 >> 1i32) != -2i32) {
+		builtin_output_i64(53);
+	}
+	if ((n_32 >> s_32) != -1i32) {
+		builtin_output_i64(54);
+	}
+	if ((n_16 >> 1i16) != -2i16) {
+		builtin_output_i64(55);
+	}
+	if ((n_16 >> s_16) != -1i16) {
+		builtin_output_i64(56);
+	}
+	if ((n_8 >> 1i8) != -2i8) {
+		builtin_output_i64(57);
+	}
+	if ((n_8 >> s_8) != -1i8) {
+		builtin_output_i64(58);
+	}
+	if ((-3 >> 1) != -2) {
+		builtin_output_i64(59);
+	}
+	if (SHIFTED_NEGATIVE != -2) {
+		builtin_output_i64(60);
+	}
+
+	### Right shift of an unsigned value fills with zeros ###
+	let h_64: u64 = 18446744073709551613u64; # 2^64 - 3
+	let h_32: u32 = 4294967293u32; # 2^32 - 3
+	let h_16: u16 = 65533u16; # 2^16 - 3
+	let h_8: u8 = 253u8; # 2^8 - 3
+
+	if ((h_64 >> 1u64) != 9223372036854775806u64) {
+		builtin_output_i64(61);
+	}
+	if ((h_32 >> 1u32) != 2147483646u32) {
+		builtin_output_i64(62);
+	}
+	if ((h_16 >> 1u16) != 32766u16) {
+		builtin_output_i64(63);
+	}
+	if ((h_8 >> 1u8) != 126u8) {
+		builtin_output_i64(64);
 	}
 
 	return 0;
