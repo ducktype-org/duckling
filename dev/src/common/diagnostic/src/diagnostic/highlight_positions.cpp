@@ -64,7 +64,7 @@ namespace dia {
 				// min(pos.start, bound_pos)) chunk of code uncolored.
 				if (pos.getStart() > current_pos) {
 					auto code_lines
-						= source->viewSplitRange(current_pos, std::min(bound_pos, pos.getStart()));
+					    = source->viewSplitRange(current_pos, std::min(bound_pos, pos.getStart()));
 
 					for (auto& [line, view]: code_lines)
 						colored.emplace_back(line, view, std::nullopt);
@@ -75,7 +75,7 @@ namespace dia {
 
 				// Add the [current_pos, min(pos.end, bound_pos)) chunk colored
 				auto code_lines
-					= source->viewSplitRange(current_pos, std::min(bound_pos, pos.getEnd() + 1));
+				    = source->viewSplitRange(current_pos, std::min(bound_pos, pos.getEnd() + 1));
 
 				for (auto& [line, view]: code_lines) colored.emplace_back(line, view, high_col);
 				current_pos = std::min(bound_pos, pos.getEnd() + 1);
@@ -158,9 +158,9 @@ namespace dia {
 			// Calculate the bounds [first_line, last_line] of printing in this chunk
 			auto first_line = safeMinus(chunk.front().getStartLineColumn().first, neighborhood);
 			auto last_line  = std::min(
-                safePlus(chunk.back().getEndLineColumn().first, neighborhood),
-                chunk.back().getSource()->getLines().size()
-            );
+				safePlus(chunk.back().getEndLineColumn().first, neighborhood),
+				chunk.back().getSource()->getLines().size()
+			);
 
 			out << "File: " << file.getFilePath().native() << "\n";
 			out << std::format("Lines: {}-{}\n", first_line, last_line);

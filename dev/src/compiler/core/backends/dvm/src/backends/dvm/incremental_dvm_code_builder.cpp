@@ -20,9 +20,10 @@ namespace compiler::backend_vm {
 
 	IncrementalDVMCodeBuilder::~IncrementalDVMCodeBuilder() = default;
 	IncrementalDVMCodeBuilder::IncrementalDVMCodeBuilder(IncrementalDVMCodeBuilder&&) noexcept
-		= default;
-	IncrementalDVMCodeBuilder& IncrementalDVMCodeBuilder::operator=(IncrementalDVMCodeBuilder&&) noexcept
-		= default;
+	    = default;
+	IncrementalDVMCodeBuilder& IncrementalDVMCodeBuilder::operator=(
+		IncrementalDVMCodeBuilder&&
+	) noexcept = default;
 
 	void IncrementalDVMCodeBuilder::setContext(query::Context& query_ctx) {
 		code_builder.program_context->setContext(query_ctx);
@@ -57,7 +58,7 @@ namespace compiler::backend_vm {
 		code_builder.insertLIRUnit(lir_unit);
 
 		vm::code::CodeCollection new_code
-			= code_builder.program_context->collectNewCodeSince(snapshot);
+		    = code_builder.program_context->collectNewCodeSince(snapshot);
 		return new_code;
 	}
 

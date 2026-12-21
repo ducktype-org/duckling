@@ -64,7 +64,7 @@ protected:
 	void beforeAll() override {
 		fs::FilePath artifacts_path = fs::FileManager::createRandomTempDirectory().getFilePath();
 		auto         init_result
-			= compiler::driver::test_utils::initializeCompilerForTests({}, artifacts_path);
+		    = compiler::driver::test_utils::initializeCompilerForTests({}, artifacts_path);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 	}
 
@@ -97,7 +97,7 @@ private:
 
 	void lifetimeFlagsRepeatedBlocks() {
 		auto [module, scope]
-			= getModule(fs::File(path("modules/lifetime_flags/repeated_blocks.dk")));
+		    = getModule(fs::File(path("modules/lifetime_flags/repeated_blocks.dk")));
 		auto            foo_mir = getMIRFunctionByName(module, "function");
 		LifetimeChecker checker;
 		checker.expectConstruct("a")
@@ -543,7 +543,7 @@ private:
 					auto function = test_utils::functionOfUnit(unit, name);
 
 					// The temporary is only maybe-initialized at the end of the expression, so it
-				    // is never destructed unconditionally.
+					// is never destructed unconditionally.
 					assertEqual(
 						0u,
 						countOperation(function, Operation::Destruct),
@@ -556,9 +556,9 @@ private:
 					);
 
 					// The `Res` temporary is the only local that owns a value here, so it is the
-				    // only one whose lifetime ends.
+					// only one whose lifetime ends.
 					const auto* drop
-						= onlyInstructionWithOperation(function, Operation::DestructIf);
+				        = onlyInstructionWithOperation(function, Operation::DestructIf);
 					auto dropped = drop->arguments.at(1).get<MIRPlace>().getBase<MIRLocalRef>();
 					assertEqual(
 						1u,
@@ -569,8 +569,8 @@ private:
 					);
 
 					// The flag is cleared where the scope of the temporary starts and set once the
-				    // temporary has been constructed, so exactly the path that built it destructs
-				    // it.
+					// temporary has been constructed, so exactly the path that built it destructs
+					// it.
 					auto flag = drop->arguments.at(2).get<MIRPlace>().getBase<MIRLocalRef>();
 					assertEqual(
 						std::string("FT"),
@@ -602,7 +602,8 @@ private:
 	/**
 	 * @brief Every instruction of the function in block order.
 	 */
-	std::vector<const compiler::mir::Instruction*> allInstructions(CRef<compiler::mir::Function> func
+	std::vector<const compiler::mir::Instruction*> allInstructions(
+		CRef<compiler::mir::Function> func
 	) {
 		std::vector<const compiler::mir::Instruction*> instructions;
 		for (const auto& block_id: func->block_order) {
@@ -763,7 +764,7 @@ private:
 	) {
 		auto result = query::utils::withContextCompute([&](query::Context& ctx) {
 			auto& unit
-				= ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
+			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
 			for (const auto& global: unit.glob_data) {
 				if (global->original_name.strView() != global_name) continue;
 
@@ -795,7 +796,7 @@ private:
 	bool callsFunction(const compiler::mir::Instruction& instr, std::string_view function_name) {
 		if (instr.arguments.empty()) return false;
 		const auto* callee
-			= std::get_if<compiler::mir::MIRFunctionLiteral>(&instr.arguments.at(0).getVariant());
+		    = std::get_if<compiler::mir::MIRFunctionLiteral>(&instr.arguments.at(0).getVariant());
 		return callee != nullptr
 		    && compiler::helios::name(callee->helios_id).strView() == function_name;
 	}
@@ -856,11 +857,11 @@ private:
 			ASSERT_EQUAL_PRINT(1, countFlag(func, Flag::Reinit, "a"));
 
 			const auto reinit_index
-				= onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
+			    = onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
 					  return hasFlagFor(instr, Flag::Reinit, "a");
 				  });
 			const auto scope_end_destruct_index
-				= onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
+			    = onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
 					  return hasFlagFor(instr, Flag::Destruct, "a");
 				  });
 
@@ -924,7 +925,7 @@ private:
 			// `a` dies at the end of the inner scope, i.e. before `b` is even constructed.
 			const auto a_destruct_index = onlyIndexOf(func, is_destruct_of("a"));
 			const auto b_construct_index
-				= onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
+			    = onlyIndexOf(func, [&](const compiler::mir::Instruction& instr) {
 					  return hasFlagFor(instr, Flag::Construct, "b");
 				  });
 			const auto b_destruct_index = onlyIndexOf(func, is_destruct_of("b"));

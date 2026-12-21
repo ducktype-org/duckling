@@ -33,7 +33,7 @@ namespace {
 	/** Tokenizes `source` (keeping comments) and returns the formatter output. */
 	std::string fmt(std::string_view source, const FormatConfig& config = FormatConfig::defaults()) {
 		auto token_source
-			= tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(source));
+		    = tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(source));
 		token_source->tokenize({ .keep_comments = true });
 		return formatter::formatTokens(token_source->getTokenData(), config);
 	}
@@ -62,7 +62,7 @@ namespace {
 	/** Flattened, whitespace-independent fingerprint of the significant tokens of `source`. */
 	TokenSignature signatureOf(std::string_view source) {
 		auto token_source
-			= tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(source));
+		    = tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(source));
 		token_source->tokenize({ .keep_comments = true });
 		TokenSignature signature;
 		collectSignature(token_source->getTokenData().tokens, signature);
@@ -111,6 +111,7 @@ public:
 		TESTER_ADD_TEST(testCommentWrapping);
 		TESTER_ADD_TEST(testCommentsInGroups);
 		TESTER_ADD_TEST(testMultiLineBlockComment);
+		TESTER_ADD_TEST(testNamedBlockComments);
 
 		// Empty lines.
 		TESTER_ADD_TEST(testEmptyLines);
@@ -168,144 +169,154 @@ private:
 
 	/** Normalization of inter-token spacing, the formatter's most basic job. */
 	void testSpacing() {
-		checkAll({
-			{ "a=1;", "a = 1;\n" },
-			{ "a   =   1 ;", "a = 1;\n" },
-			{ "a=b+c*d;", "a = b + c * d;\n" },
-			{ "x=a<b;", "x = a < b;\n" },
-			{ "x=a==b;", "x = a == b;\n" },
-			// Member access binds tightly on both sides.
-			{ "a.b.c;", "a.b.c;\n" },
-			{ "std . math . sqrt ;", "std.math.sqrt;\n" },
-			{ "a .? b;", "a.?b;\n" },
-			// Type annotations: no space before the colon, one after.
-			{ "x:i32;", "x: i32;\n" },
-			{ "y : i64 = 5 ;", "y: i64 = 5;\n" },
-			// Call and index groups bind to the value they follow.
-			{ "foo (a ,b );", "foo(a, b);\n" },
-			{ "foo();", "foo();\n" },
-			{ "arr [ i ] ;", "arr[i];\n" },
-			// The attribute sigil binds to its name. An attribute always gets a line of its own
-		    // above what it applies to.
-			{ "@Attr x=1;", "@Attr\nx = 1;\n" },
-			{ "@Attr\nx=1;", "@Attr\nx = 1;\n" },
-			{ "@c_symbol_name(\"in\")\nfundecl f();", "@c_symbol_name(\"in\")\nfundecl f();\n" },
-			{ "@a\n@b(1) fun f()={}", "@a\n@b(1)\nfun f() = {}\n" },
-			// Custom operator declarations bind the operator to its parameters.
-			{ "fun prefix -* (v: i64) -> i64;", "fun prefix -*(v: i64) -> i64;\n" },
-			{ "fun suffix ++(v: i64) -> i64;", "fun suffix ++(v: i64) -> i64;\n" },
-			{ "fundecl suffix ** (a: i64) -> i64;", "fundecl suffix **(a: i64) -> i64;\n" },
-			{ "fun infix -+ (a: i64, b: i64) -> i64;", "fun infix -+(a: i64, b: i64) -> i64;\n" },
-			{ "fun infix contains (a: i64, b: i64) -> bool;",
-		      "fun infix contains(a: i64, b: i64) -> bool;\n" },
-			{ "fun infix (infix: i64) -> i64;", "fun infix(infix: i64) -> i64;\n" },
-			// Only after `fun`/`fundecl`: a variable named `prefix` keeps the operator spaced.
-			{ "x = prefix - (a + b);", "x = prefix - (a + b);\n" },
-			{ "let s = suffix + (n * 2);", "let s = suffix + (n * 2);\n" },
-			// A custom suffix operator binds to its operand, before `;`, `,` or `)`.
-			{ "let w = fw -;", "let w = fw-;\n" },
-			{ "f(a -*, b);", "f(a-*, b);\n" },
-			{ "x = a - b;", "x = a - b;\n" },
-			// `::` binds both of its sides.
-			{ "ns :: f(1);", "ns::f(1);\n" },
-			// A keyword used as a member name is still a call: `destroy` and `copy` are keywords.
-			{ "C.destroy ();", "C.destroy();\n" },
-			{ "x = a.copy (b);", "x = a.copy(b);\n" },
-			// A comma-separated curly with no statement keyword is an inline literal.
-			{ "x={1,2,3};", "x = {1, 2, 3};\n" },
-			{ "block{}", "block {}\n" },
-			{ "fun f()={}", "fun f() = {}\n" },
-		});
+		checkAll(
+			{
+				{ "a=1;", "a = 1;\n" },
+				{ "a   =   1 ;", "a = 1;\n" },
+				{ "a=b+c*d;", "a = b + c * d;\n" },
+				{ "x=a<b;", "x = a < b;\n" },
+				{ "x=a==b;", "x = a == b;\n" },
+				// Member access binds tightly on both sides.
+				{ "a.b.c;", "a.b.c;\n" },
+				{ "std . math . sqrt ;", "std.math.sqrt;\n" },
+				{ "a .? b;", "a.?b;\n" },
+				// Type annotations: no space before the colon, one after.
+				{ "x:i32;", "x: i32;\n" },
+				{ "y : i64 = 5 ;", "y: i64 = 5;\n" },
+				// Call and index groups bind to the value they follow.
+				{ "foo (a ,b );", "foo(a, b);\n" },
+				{ "foo();", "foo();\n" },
+				{ "arr [ i ] ;", "arr[i];\n" },
+				// The attribute sigil binds to its name. An attribute always gets a line of its own
+				// above what it applies to.
+				{ "@Attr x=1;", "@Attr\nx = 1;\n" },
+				{ "@Attr\nx=1;", "@Attr\nx = 1;\n" },
+				{ "@c_symbol_name(\"in\")\nfundecl f();", "@c_symbol_name(\"in\")\nfundecl f();\n" },
+				{ "@a\n@b(1) fun f()={}", "@a\n@b(1)\nfun f() = {}\n" },
+				// Custom operator declarations bind the operator to its parameters.
+				{ "fun prefix -* (v: i64) -> i64;", "fun prefix -*(v: i64) -> i64;\n" },
+				{ "fun suffix ++(v: i64) -> i64;", "fun suffix ++(v: i64) -> i64;\n" },
+				{ "fundecl suffix ** (a: i64) -> i64;", "fundecl suffix **(a: i64) -> i64;\n" },
+				{ "fun infix -+ (a: i64, b: i64) -> i64;",
+				  "fun infix -+(a: i64, b: i64) -> i64;\n" },
+				{ "fun infix contains (a: i64, b: i64) -> bool;",
+				  "fun infix contains(a: i64, b: i64) -> bool;\n" },
+				{ "fun infix (infix: i64) -> i64;", "fun infix(infix: i64) -> i64;\n" },
+				// Only after `fun`/`fundecl`: a variable named `prefix` keeps the operator spaced.
+				{ "x = prefix - (a + b);", "x = prefix - (a + b);\n" },
+				{ "let s = suffix + (n * 2);", "let s = suffix + (n * 2);\n" },
+				// A custom suffix operator binds to its operand, before `;`, `,` or `)`.
+				{ "let w = fw -;", "let w = fw-;\n" },
+				{ "f(a -*, b);", "f(a-*, b);\n" },
+				{ "x = a - b;", "x = a - b;\n" },
+				// `::` binds both of its sides.
+				{ "ns :: f(1);", "ns::f(1);\n" },
+				// A keyword used as a member name is still a call: `destroy` and `copy` are keywords.
+				{ "C.destroy ();", "C.destroy();\n" },
+				{ "x = a.copy (b);", "x = a.copy(b);\n" },
+				// A comma-separated curly with no statement keyword is an inline literal.
+				{ "x={1,2,3};", "x = {1, 2, 3};\n" },
+				{ "block{}", "block {}\n" },
+				{ "fun f()={}", "fun f() = {}\n" },
+			}
+		);
 	}
 
 	void testUnaryOperators() {
-		checkAll({
-			// Note: `x=-1` lexes `=-` as a single operator, so a space is needed here.
-			{ "x = -1;", "x = -1;\n" },
-			{ "x=a- -b;", "x = a - -b;\n" },
-			{ "x=(-a);", "x = (-a);\n" },
-			{ "return -1;", "return -1;\n" },
-			{ "t++;", "t++;\n" },
-			{ "--t;", "--t;\n" },
-			{ "arr[i]++;", "arr[i]++;\n" },
-			{ "x = &y;", "x = &y;\n" },
-			{ "f(&a, b & c);", "f(&a, b & c);\n" },
-			// `*` in prefix position is a dereference and glues like `&`; as a binary
-			// operator it keeps its spaces.
-			{ "x = * p;", "x = *p;\n" },
-			{ "f(* p, a * b);", "f(*p, a * b);\n" },
-			{ "x = a * * p;", "x = a * *p;\n" },
-			{ "return * (* p);", "return *(*p);\n" },
-			{ "pattern T(b: ref B) -> ref D = &b.data;",
-		      "pattern T(b: ref B) -> ref D = &b.data;\n" },
-			// After a value or type keyword the operator is binary, not unary.
-			{ "x = self * 2;", "x = self * 2;\n" },
-			{ "x = true - 1;", "x = true - 1;\n" },
-			{ "x = a as i64 - 1;", "x = a as i64 - 1;\n" },
-			{ "x = (c as i64 - '0' as i64);", "x = (c as i64 - '0' as i64);\n" },
-			// `?` is a prefix type operator: `?i32` is an optional i32.
-			{ "pattern S(r: ref R) -> ?i32 = none;", "pattern S(r: ref R) -> ?i32 = none;\n" },
-		});
+		checkAll(
+			{
+				// Note: `x=-1` lexes `=-` as a single operator, so a space is needed here.
+				{ "x = -1;", "x = -1;\n" },
+				{ "x=a- -b;", "x = a - -b;\n" },
+				{ "x=(-a);", "x = (-a);\n" },
+				{ "return -1;", "return -1;\n" },
+				{ "t++;", "t++;\n" },
+				{ "--t;", "--t;\n" },
+				{ "arr[i]++;", "arr[i]++;\n" },
+				{ "x = &y;", "x = &y;\n" },
+				{ "f(&a, b & c);", "f(&a, b & c);\n" },
+				// `*` in prefix position is a dereference and glues like `&`; as a binary
+				// operator it keeps its spaces.
+				{ "x = * p;", "x = *p;\n" },
+				{ "f(* p, a * b);", "f(*p, a * b);\n" },
+				{ "x = a * * p;", "x = a * *p;\n" },
+				{ "return * (* p);", "return *(*p);\n" },
+				{ "pattern T(b: ref B) -> ref D = &b.data;",
+				  "pattern T(b: ref B) -> ref D = &b.data;\n" },
+				// After a value or type keyword the operator is binary, not unary.
+				{ "x = self * 2;", "x = self * 2;\n" },
+				{ "x = true - 1;", "x = true - 1;\n" },
+				{ "x = a as i64 - 1;", "x = a as i64 - 1;\n" },
+				{ "x = (c as i64 - '0' as i64);", "x = (c as i64 - '0' as i64);\n" },
+				// `?` is a prefix type operator: `?i32` is an optional i32.
+				{ "pattern S(r: ref R) -> ?i32 = none;", "pattern S(r: ref R) -> ?i32 = none;\n" },
+			}
+		);
 	}
 
 	/** Declaration syntax: imports, types, generics, custom operators, text operators. */
 	void testDeclarations() {
-		checkAll({
-			// A class body with no `;` ends the declaration when the next one starts a line.
-			{ "class C {\nx: String\n}\nfun f() = ();",
-		      "class C {\n\tx: String\n}\nfun f() = ();\n" },
-			// So does a `fundecl` with no `;`.
-			{ "fundecl f() -> i64\nclass Foo {x: i64 = 0;}",
-		      "fundecl f() -> i64\nclass Foo {\n\tx: i64 = 0;\n}\n" },
-			// A long `and` chain breaks before an `and`, not at the `=`.
-			{ "let is_ok = not check_empty and not check(aaaaaaaa) and not check(bbbbbbbb) and "
-		      "check(cccccccc) and check(d);",
-		      "let is_ok = not check_empty and not check(aaaaaaaa) and not check(bbbbbbbb) and "
-		      "check(cccccccc)\n\tand check(d);\n" },
-			// A call holding a code block breaks when too long, and the block spreads over lines.
-			{ "return identity(match (v) {case x: i32 = match (v) {case y: i32 = accumulator; case "
-		      "_ = 0i64;}; case _ = acc;});",
-		      "return identity(\n\tmatch (v) {\n\t\tcase x: i32 = match (v) {\n\t\t\tcase y: i32 = "
-		      "accumulator;\n\t\t\tcase _ = 0i64;\n\t\t};\n\t\tcase _ = acc;\n\t}\n);\n" },
-			// A comment right after `{` stays on the brace's line.
-			{ "for (x in a) { # note\nx = 1;\n}", "for (x in a) { # note\n\tx = 1;\n}\n" },
-			{ "import a.b.c.d;", "import a.b.c.d;\n" },
-			{ "import a.b.c as D;", "import a.b.c as D;\n" },
-			{ "import a.b .* ;", "import a.b.*;\n" },
-			{ "import A.B.(C, D);", "import A.B.(C, D);\n" },
-			{ "import A.B .* hides D ,G, C;", "import A.B.* hides D, G, C;\n" },
-			// Built-in type keywords bind tightly to their array/generic group.
-			{ "var data : i32 [5] = [1, 2];", "var data: i32[5] = [1, 2];\n" },
-			{ "var l : List [i32] = [];", "var l: List[i32] = [];\n" },
-			// Custom types and parenthesized types do too.
-			{ "var p : MyClass [3] = [a, b];", "var p: MyClass[3] = [a, b];\n" },
-			{ "var g : (box Greeter) [2] = [x, y];", "var g: (box Greeter)[2] = [x, y];\n" },
-			// Generic declarations use square brackets after the name.
-			{ "fun grab [T] (value : T) -> Holder [T] ;", "fun grab[T](value: T) -> Holder[T];\n" },
-			// Non-type keywords keep their separating space.
-			{ "return [1, 2];", "return [1, 2];\n" },
-			// Generic arguments bind to the `:` of the instantiation.
-			{ "x = impl.max : {i32}(a, b);", "x = impl.max:{i32}(a, b);\n" },
-			{ "x = pick:{char}();", "x = pick:{char}();\n" },
-			// A custom operator declared as a name binds to its parameter list.
-			{ "fun +* (a: i64, b: i64) -> i64 = a * b;",
-		      "fun +*(a: i64, b: i64) -> i64 = a * b;\n" },
-			{ "fun -*(a: i64) -> i64 = a;", "fun -*(a: i64) -> i64 = a;\n" },
-			// So do the bracket operators, and `self` binds to the brackets applied to it.
-			{ "fun () (x: i64) -> i64 = self [x];", "fun ()(x: i64) -> i64 = self[x];\n" },
-			{ "fun [] (i: i64) -> i64 = self (i);", "fun [](i: i64) -> i64 = self(i);\n" },
-			// A binary operator in an expression keeps its spaces.
-			{ "x = a + (b);", "x = a + (b);\n" },
-			// Text operators never glue to their operand: `notb` would be one identifier.
-			{ "x = not b;", "x = not b;\n" },
-			{ "x = not (b);", "x = not (b);\n" },
-			{ "y = copyof x;", "y = copyof x;\n" },
-			{ "z = ptrof x;", "z = ptrof x;\n" },
-			{ "fun f(v: i32 | f32) -> i64 = 0i64;", "fun f(v: i32 | f32) -> i64 = 0i64;\n" },
-			{ "x = ~a | b & 3 ^ 1 << 2 >> 1;", "x = ~a | b & 3 ^ 1 << 2 >> 1;\n" },
-			// A `template(...)` header always takes its own line.
-			{ "template(a: i64) const C: i64 = a;", "template(a: i64)\nconst C: i64 = a;\n" },
-		});
+		checkAll(
+			{
+				// A class body with no `;` ends the declaration when the next one starts a line.
+				{ "class C {\nx: String\n}\nfun f() = ();",
+				  "class C {\n\tx: String\n}\nfun f() = ();\n" },
+				// So does a `fundecl` with no `;`.
+				{ "fundecl f() -> i64\nclass Foo {x: i64 = 0;}",
+				  "fundecl f() -> i64\nclass Foo {\n\tx: i64 = 0;\n}\n" },
+				// A long `and` chain breaks before an `and`, not at the `=`.
+				{ "let is_ok = not check_empty and not check(aaaaaaaa) and not check(bbbbbbbb) and "
+				  "check(cccccccc) and check(d);",
+				  "let is_ok = not check_empty and not check(aaaaaaaa) and not check(bbbbbbbb) and "
+				  "check(cccccccc)\n\tand check(d);\n" },
+				// A call holding a code block breaks when too long, and the block spreads over lines.
+				{ "return identity(match (v) {case x: i32 = match (v) {case y: i32 = accumulator; "
+				  "case "
+				  "_ = 0i64;}; case _ = acc;});",
+				  "return identity(\n\tmatch (v) {\n\t\tcase x: i32 = match (v) {\n\t\t\tcase y: "
+				  "i32 = "
+				  "accumulator;\n\t\t\tcase _ = 0i64;\n\t\t};\n\t\tcase _ = acc;\n\t}\n);\n" },
+				// A comment right after `{` stays on the brace's line.
+				{ "for (x in a) { # note\nx = 1;\n}", "for (x in a) { # note\n\tx = 1;\n}\n" },
+				{ "import a.b.c.d;", "import a.b.c.d;\n" },
+				{ "import a.b.c as D;", "import a.b.c as D;\n" },
+				{ "import a.b .* ;", "import a.b.*;\n" },
+				{ "import A.B.(C, D);", "import A.B.(C, D);\n" },
+				{ "import A.B .* hides D ,G, C;", "import A.B.* hides D, G, C;\n" },
+				// Built-in type keywords bind tightly to their array/generic group.
+				{ "var data : i32 [5] = [1, 2];", "var data: i32[5] = [1, 2];\n" },
+				{ "var l : List [i32] = [];", "var l: List[i32] = [];\n" },
+				// Custom types and parenthesized types do too.
+				{ "var p : MyClass [3] = [a, b];", "var p: MyClass[3] = [a, b];\n" },
+				{ "var g : (box Greeter) [2] = [x, y];", "var g: (box Greeter)[2] = [x, y];\n" },
+				// Generic declarations use square brackets after the name.
+				{ "fun grab [T] (value : T) -> Holder [T] ;",
+				  "fun grab[T](value: T) -> Holder[T];\n" },
+				// Non-type keywords keep their separating space.
+				{ "return [1, 2];", "return [1, 2];\n" },
+				// Generic arguments bind to the `:` of the instantiation.
+				{ "x = impl.max : {i32}(a, b);", "x = impl.max:{i32}(a, b);\n" },
+				{ "x = pick:{char}();", "x = pick:{char}();\n" },
+				// A custom operator declared as a name binds to its parameter list.
+				{ "fun +* (a: i64, b: i64) -> i64 = a * b;",
+				  "fun +*(a: i64, b: i64) -> i64 = a * b;\n" },
+				{ "fun -*(a: i64) -> i64 = a;", "fun -*(a: i64) -> i64 = a;\n" },
+				// So do the bracket operators, and `self` binds to the brackets applied to it.
+				{ "fun () (x: i64) -> i64 = self [x];", "fun ()(x: i64) -> i64 = self[x];\n" },
+				{ "fun [] (i: i64) -> i64 = self (i);", "fun [](i: i64) -> i64 = self(i);\n" },
+				// A binary operator in an expression keeps its spaces.
+				{ "x = a + (b);", "x = a + (b);\n" },
+				// Text operators never glue to their operand: `notb` would be one identifier.
+				{ "x = not b;", "x = not b;\n" },
+				{ "x = not (b);", "x = not (b);\n" },
+				{ "y = copyof x;", "y = copyof x;\n" },
+				{ "z = ptrof x;", "z = ptrof x;\n" },
+				{ "fun f(v: i32 | f32) -> i64 = 0i64;", "fun f(v: i32 | f32) -> i64 = 0i64;\n" },
+				{ "x = ~a | b & 3 ^ 1 << 2 >> 1;", "x = ~a | b & 3 ^ 1 << 2 >> 1;\n" },
+				// A `template(...)` header always takes its own line.
+				{ "template(a: i64) const C: i64 = a;", "template(a: i64)\nconst C: i64 = a;\n" },
+			}
+		);
 
 		check("template(T: type) fun pick() -> i64 = {return 1;}", golden(R"(
 template(T: type)
@@ -444,9 +455,9 @@ fun f() = {
 		ASSERT_EQUAL(true, defaults.space_around_operators);
 
 		// Unknown keys are ignored, and untouched keys keep their defaults.
-		const auto partial
-			= FormatConfig::fromJson(nlohmann::json::parse(R"({"unknownKey": 42, "indentWidth": 8})"
-		    ));
+		const auto partial = FormatConfig::fromJson(
+			nlohmann::json::parse(R"({"unknownKey": 42, "indentWidth": 8})")
+		);
 		ASSERT_EQUAL(8u, partial.indent_width);
 		ASSERT_EQUAL(IndentStyle::Tab == partial.indent_style, true);
 	}
@@ -738,6 +749,21 @@ fun f() = {
 		// An `and`/`or` on the next line continues the expression the literal is part of.
 		check("let ok = c == {1, 2}\n\tand other;", "let ok = c == {1, 2} and other;\n");
 		check("let ok = c == {1, 2}\n\tor other;", "let ok = c == {1, 2} or other;\n");
+	}
+
+	void testNamedBlockComments() {
+		check("x= #tag{#} still comment #tag} 1;", "x = #tag{#} still comment #tag} 1;\n");
+		check("foo(a,#tag{#other} #tag}b);", "foo(a, #tag{#other} #tag} b);\n");
+		check(
+			"#tag{\n    #} still comment\n#tag}\nfun f()={}",
+			"#tag{\n    #} still comment\n#tag}\nfun f() = {}\n"
+		);
+		check("x=#zażółć{#} comment #zażółć}1;", "x = #zażółć{#} comment #zażółć} 1;\n");
+		check(
+			"x=#tag{long comment stays intact #tag}1;",
+			"x\n\t= #tag{long comment stays intact #tag} 1;\n",
+			narrowConfig(20)
+		);
 	}
 
 	/** An over-long line comment re-flows at word boundaries, repeating its prefix. */

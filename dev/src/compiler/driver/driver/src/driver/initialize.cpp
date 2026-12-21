@@ -71,28 +71,37 @@ namespace compiler::driver {
 		}
 
 		/**
-		 * @brief Creates the artifacts folder at `path` if it is missing.
+		 * @brief Checks the artifacts folder at `path` and creates it if it is missing.
 		 * @param path The artifacts folder; it must be on disk, not virtual.
 		 * @param what Name of the folder used in error messages (e.g. "Artifacts path").
+		 * @returns BAD, with an error reported, if `path` cannot be used as an artifacts folder
+		 * (see `artifacts::ArtifactCollection::checkRootFolder`).
 		 * @throws base::LogicError If `path` is missing and virtual.
 		 */
-		void ensureArtifactsFolder(const fs::FilePath& path, std::string_view what) {
-			if (path.exists()) return;
+		base::OkBad prepareArtifactsFolder(const fs::FilePath& path, std::string_view what) {
+			if_opt_some(artifacts::ArtifactCollection::checkRootFolder(path.getPath()), error) {
+				diagnostics::makeGlobalLoggerReporter()(error, "", true);
+				return base::BAD;
+			}
+			if (path.exists()) return base::OK;
 			if (path.isVirtual())
-				throw base::LogicError(base::strConcat(
-					what, " must be on disk, but got a virtual one: ", path.string()
-				));
+				throw base::LogicError(
+					base::strConcat(what, " must be on disk, but got a virtual one: ", path.string())
+				);
 			auto file = fs::FileManager::createPhysicalFolder(path.absolute());
 			CORE_ASSERT(
 				file.exists(), base::strConcat(what, " could not be created: ", path.string())
 			);
+			return base::OK;
 		}
 
-		void handleArtifactsOptions(const options_types::ArtifactsOptions& artifacts_options) {
-			ensureArtifactsFolder(artifacts_options.artifacts_path, "Artifacts path");
+		base::OkBad handleArtifactsOptions(const options_types::ArtifactsOptions& options) {
+			if (prepareArtifactsFolder(options.artifacts_path, "Artifacts path").isBad())
+				return base::BAD;
 			global_state::setters::setRootCollection(
-				makeBox<artifacts::ArtifactCollection>(artifacts_options.artifacts_path.getPath())
+				makeBox<artifacts::ArtifactCollection>(options.artifacts_path.getPath())
 			);
+			return base::OK;
 		}
 
 		base::OkBad handlePackageOptions(
@@ -140,7 +149,7 @@ namespace compiler::driver {
 			}
 
 			if_opt_some(stdlib_options.std_artifacts_path, path) {
-				ensureArtifactsFolder(path, "Std artifacts path");
+				if (prepareArtifactsFolder(path, "Std artifacts path").isBad()) return base::BAD;
 				global_state::setters::setCustomStdArtifactsCollection(
 					makeBox<artifacts::ArtifactCollection>(path)
 				);
@@ -177,7 +186,7 @@ namespace compiler::driver {
 
 				// Load previous metadata (must be called after graph)
 				auto maybe_metadata_blob
-					= query_col->blobArtifactAtMaybe(base::StrID("query_metadata"));
+				    = query_col->blobArtifactAtMaybe(base::StrID("query_metadata"));
 
 				// Metadata should exist if graph exists, even if it's empty.
 				CORE_ASSERT(
@@ -242,7 +251,7 @@ namespace compiler::driver {
 		 */
 		std::vector<compiler::frontend::packages::RawPackageInfo> getScriptStubPackage() {
 			auto package_root_file
-				= fs::FileManager::createRandomVirtualFile("", compiler::frontend::LANG_MODULE_FILE);
+			    = fs::FileManager::createRandomVirtualFile("", compiler::frontend::LANG_MODULE_FILE);
 			std::vector<compiler::frontend::packages::RawPackageInfo> repl_packages_info{
 				compiler::frontend::packages::RawPackageInfo{
 					.package_id   = base::StrID("repl_session"),
@@ -284,7 +293,8 @@ namespace compiler::driver {
 
 				handleDebugOptions(package_compilation_options.debug_options);
 				handleExecutionOptions(package_compilation_options.execution_options);
-				handleArtifactsOptions(package_compilation_options.compilation_artifacts);
+				const auto& artifacts_options = package_compilation_options.compilation_artifacts;
+				if (handleArtifactsOptions(artifacts_options).isBad()) return base::BAD;
 
 				auto package_success = handlePackageOptions(
 					package_compilation_options.packages_info,
@@ -300,7 +310,7 @@ namespace compiler::driver {
 				auto repl_packages_info = getScriptStubPackage();
 
 				auto package_success
-					= handlePackageOptions(repl_packages_info, repl_options.stdlib_options);
+				    = handlePackageOptions(repl_packages_info, repl_options.stdlib_options);
 				if (package_success.isBad()) return base::BAD;
 
 				handleDebugOptions(repl_options.debug_options);
@@ -311,9 +321,10 @@ namespace compiler::driver {
 
 				handleDebugOptions(script_options.debug_options);
 				handleExecutionOptions(script_options.execution_options);
-				handleArtifactsOptions(script_options.compilation_artifacts);
+				if (handleArtifactsOptions(script_options.compilation_artifacts).isBad())
+					return base::BAD;
 				auto package_success
-					= handlePackageOptions(repl_packages_info, script_options.stdlib_options);
+				    = handlePackageOptions(repl_packages_info, script_options.stdlib_options);
 				if (package_success.isBad()) return base::BAD;
 				handleBackendOptions(script_options.backend_options);
 				handleScriptContext(script_options.script_file);
@@ -324,7 +335,7 @@ namespace compiler::driver {
 
 				std::vector<compiler::frontend::packages::RawPackageInfo> no_packages_info;
 				auto                                                      package_success
-					= handlePackageOptions(no_packages_info, ls_options.stdlib_options);
+				    = handlePackageOptions(no_packages_info, ls_options.stdlib_options);
 				if (package_success.isBad()) return base::BAD;
 			}
 			variant_default { CORE_PANIC("Unknown compiler mode of operation"); }

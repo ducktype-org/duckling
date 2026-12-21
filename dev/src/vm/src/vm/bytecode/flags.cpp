@@ -88,7 +88,7 @@ namespace vm::code {
 
 		auto is_global = [&](base::StrID n) { return globals.contains(n); };
 		auto rd        = [&](const auto& place) {
-            if (is_global(place.var_name)) flags |= GlobalRead;
+			if (is_global(place.var_name)) flags |= GlobalRead;
 		};
 		auto wr = [&](const auto& place) {
 			if (is_global(place.var_name)) flags |= GlobalWrite;
@@ -275,7 +275,7 @@ namespace vm::code {
 			FLAGS_RW_R(logXor_p8_p8)
 			FLAGS_RW(logXor_p8_imm)
 
-			// ===== Bitwise (and / or / xor / shl / shr / not) =====
+			// ===== Bitwise (and / or / xor / shl / shr / ashr / not) =====
 			// 64-bit
 			FLAGS_RW_R(bitAnd_p64_p64)
 			FLAGS_RW(bitAnd_p64_imm)
@@ -287,6 +287,8 @@ namespace vm::code {
 			FLAGS_RW(shl_p64_imm)
 			FLAGS_RW_R(shr_p64_p64)
 			FLAGS_RW(shr_p64_imm)
+			FLAGS_RW_R(ashr_p64_p64)
+			FLAGS_RW(ashr_p64_imm)
 			FLAGS_RW(bitNot_p64)
 
 			// 32-bit
@@ -300,6 +302,8 @@ namespace vm::code {
 			FLAGS_RW(shl_p32_imm)
 			FLAGS_RW_R(shr_p32_p32)
 			FLAGS_RW(shr_p32_imm)
+			FLAGS_RW_R(ashr_p32_p32)
+			FLAGS_RW(ashr_p32_imm)
 			FLAGS_RW(bitNot_p32)
 
 			// 16-bit
@@ -313,6 +317,8 @@ namespace vm::code {
 			FLAGS_RW(shl_p16_imm)
 			FLAGS_RW_R(shr_p16_p16)
 			FLAGS_RW(shr_p16_imm)
+			FLAGS_RW_R(ashr_p16_p16)
+			FLAGS_RW(ashr_p16_imm)
 			FLAGS_RW(bitNot_p16)
 
 			// 8-bit
@@ -326,6 +332,8 @@ namespace vm::code {
 			FLAGS_RW(shl_p8_imm)
 			FLAGS_RW_R(shr_p8_p8)
 			FLAGS_RW(shr_p8_imm)
+			FLAGS_RW_R(ashr_p8_p8)
+			FLAGS_RW(ashr_p8_imm)
 			FLAGS_RW(bitNot_p8)
 
 			// ===== Comparisons: lhs/rhs are read =====
@@ -497,7 +505,7 @@ namespace vm::code {
 			}
 			instr_case(ins::Op_setThreadCtx_func, i) {
 				flags
-					|= Call | InstructionFlag(Multithread) | InstructionFlag(ControlFlowModifying);
+				    |= Call | InstructionFlag(Multithread) | InstructionFlag(ControlFlowModifying);
 			}
 			instr_case(ins::Op_retTailcall_func, i) {
 				flags |= Call | InstructionFlag(ControlFlowModifying);

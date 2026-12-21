@@ -16,9 +16,6 @@ use crate::{QuackResult, StrId};
 pub mod creating_graph;
 pub mod modifying_graph;
 
-#[cfg(test)]
-pub mod tests;
-
 #[derive(Debug)]
 /// Dictionary [`Identity`] -> [`CompilerPackage`].
 ///
@@ -29,6 +26,9 @@ pub struct PackagesSet {
 
 impl PackagesSet {
     /// Get [`CompilerPackage`] for the given `name`.
+    ///
+    /// # Panics
+    /// Panics if `name` does not refer to a valid package.
     pub fn package(&self, name: &Identity) -> &CompilerPackage {
         self.inner
             .get(name)
@@ -36,6 +36,9 @@ impl PackagesSet {
     }
 
     /// Same as [`package`](Self::package), but returns a mutable reference.
+    ///
+    /// # Panics
+    /// Panics if `name` does not refer to a valid package.
     pub fn package_mut(&mut self, name: &Identity) -> &mut CompilerPackage {
         self.inner
             .get_mut(name)

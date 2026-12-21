@@ -18,7 +18,7 @@ namespace pst::expr {
 		u64 length = state.ctokens().size();
 
 		auto pos
-			= dia::SourcePosition(state.getPosition(), state.getPosition((i64) length - 1).getEnd());
+		    = dia::SourcePosition(state.getPosition(), state.getPosition((i64) length - 1).getEnd());
 
 		bool found = false;
 		i64  place = 0;

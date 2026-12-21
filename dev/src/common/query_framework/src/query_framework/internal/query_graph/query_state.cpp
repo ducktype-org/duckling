@@ -7,6 +7,8 @@
 #include "query_state.hpp"
 
 #include <concurrent/base/locks/assert_lock.hpp>
+#include <concurrent/base/locks/atomic_flag_spinlock.hpp>
+#include <concurrent/base/locks/with_lock.hpp>
 #include <time_stats/time_stats.hpp>
 
 #include <base/collections/hashmap.hpp>
@@ -31,6 +33,7 @@
 
 #include <algorithm>
 #include <mutex>
+#include <span>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -152,6 +155,18 @@ namespace query::internal {
 		if (query::enable_query_graph) query_graph.addDependency(from, to);
 	}
 
+	void QueryState::collapseCycle(std::span<const NodeID> cycle) {
+		if (!query::enable_query_graph) return;
+
+		// Two workers may detect the same cycle at the same time; the second rewrite then changes
+		// nothing, but the two must not interleave. Cycles are rare and the rewrite is short, so
+		// a spinlock is enough.
+		static concurrent::AtomicFlagSpinlock collapse_cycle_lock;
+		concurrent::WithLock                  lock(&collapse_cycle_lock);
+
+		query_graph.collapseCycle(cycle);
+	}
+
 	base::Optional<CRef<QueryGraph>> QueryState::getPreviousGraph() const {
 		if (!previous.has_value()) return base::Optional<CRef<QueryGraph>>{};
 		return &previous.value().graph;
@@ -175,8 +190,7 @@ namespace query::internal {
 		previous->node_colors->put(node, color);
 	}
 
-	CRef<concurrent::ConHashMap<NodeID, QueryState::PrevColor>> QueryState::getPreviousNodeColors(
-	) const {
+	CRef<concurrent::ConHashMap<NodeID, QueryState::PrevColor>> QueryState::getPreviousNodeColors() const {
 		CORE_ASSERT(
 			previous.has_value(), "PreviousCompilation is not set when accessing node colors"
 		);
@@ -439,7 +453,7 @@ namespace query::internal {
 			// dummy id, so it can never already be present in the current graph.
 			CORE_ASSERT(
 				key_value_pair != nullptr || node.q_id.getData().isInputQuery()
-					|| (node.q_id.getData().tags.preserve_in_graph
+			        || (node.q_id.getData().tags.preserve_in_graph
 			            and !node.q_id.getData().tags.can_be_loaded_from_disk
 			            and node.q_id.getData().usesStableHashing()),
 				"Node should not exist in current graph during merge"
@@ -573,7 +587,7 @@ namespace query::internal {
 
 		// Optional logging of graph size before/after optimization (dev logs).
 		const bool log_incremental
-			= ::logger::enable_dev_logs
+		    = ::logger::enable_dev_logs
 		   && ::logger::isCategoryEnabled(::logger::DevLogCategories::Incremental);
 
 		const auto log_original_graph = [&](std::string_view phase) {
@@ -1038,9 +1052,7 @@ namespace query::internal {
 
 	void QueryState::logDiagnosticForNode(NodeID node_id, Box<dia::MessageBase> diagnostic) {
 		diagnostic_loggers.maybePutAndUpdate(
-			node_id,
-			makeBox<dia::Logger>(),
-			[&](Ref<Box<dia::Logger>> logger) mutable {
+			node_id, makeBox<dia::Logger>(), [&](Ref<Box<dia::Logger>> logger) mutable {
 				logger->refMut()->log(std::move(diagnostic));
 			}
 		);
@@ -1048,9 +1060,7 @@ namespace query::internal {
 
 	void QueryState::logDiagnosticFromLoggerForNode(NodeID node_id, dia::Logger& src_logger) {
 		diagnostic_loggers.maybePutAndUpdate(
-			node_id,
-			makeBox<dia::Logger>(),
-			[&](Ref<Box<dia::Logger>> dst_logger) {
+			node_id, makeBox<dia::Logger>(), [&](Ref<Box<dia::Logger>> dst_logger) {
 				dst_logger->refMut()->logFromLogger(src_logger);
 			}
 		);

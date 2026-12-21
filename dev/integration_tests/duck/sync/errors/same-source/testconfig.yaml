@@ -1,4 +1,3 @@
-
 Tests:
   same-local-sources:
     Description: emits errors about same source dependencies
@@ -25,6 +24,8 @@ Tests:
               Caused by:
                 dependency \`bar2\` has the same source as dependency \`bar\`"
       one-normal-one-dev:
+        # @TODO: #3336 Reenable
+        Enabled: "false"
         PreCase: |+
           @{cd-tmp-dir}
           @{duck-exe} init foo

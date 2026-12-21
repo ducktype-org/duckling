@@ -36,12 +36,14 @@ namespace tpc {
 
 	void ParserState::goDown() {
 		auto new_stream = ctokens().getRecursive();
-		fallback_stack.emplace_back(Fallback{
-			.type          = Recursive,
-			.saved_stream  = std::move(current_stream),
-			.saved_context = std::move(current_context),
-			.post_jump     = 1,
-		});
+		fallback_stack.emplace_back(
+			Fallback{
+				.type          = Recursive,
+				.saved_stream  = std::move(current_stream),
+				.saved_context = std::move(current_context),
+				.post_jump     = 1,
+			}
+		);
 		current_stream  = makeBox<TokenStream>(std::move(new_stream));
 		current_context = std::get<Fallback>(fallback_stack.back()).saved_context.ref();
 	}
@@ -49,7 +51,7 @@ namespace tpc {
 	void ParserState::goUp() {
 		CORE_ASSERT(
 			!fallback_stack.empty() && std::holds_alternative<Fallback>(fallback_stack.back())
-				&& std::get<Fallback>(fallback_stack.back()).type == SubStreamType::Recursive,
+		        && std::get<Fallback>(fallback_stack.back()).type == SubStreamType::Recursive,
 			"No recursive token stream to go up from"
 		);
 		auto& fallback  = std::get<Fallback>(fallback_stack.back());
@@ -61,7 +63,7 @@ namespace tpc {
 	void ParserState::goUpAndSkip() {
 		CORE_ASSERT(
 			!fallback_stack.empty() && std::holds_alternative<Fallback>(fallback_stack.back())
-				&& std::get<Fallback>(fallback_stack.back()).type == SubStreamType::Recursive,
+		        && std::get<Fallback>(fallback_stack.back()).type == SubStreamType::Recursive,
 			"No recursive token stream to go up from"
 		);
 		auto& fallback  = std::get<Fallback>(fallback_stack.back());

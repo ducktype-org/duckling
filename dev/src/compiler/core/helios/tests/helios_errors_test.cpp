@@ -7,6 +7,7 @@
 #include <driver/test_utils.hpp>
 #include <frontend/module_tree/module_id.hpp>
 #include <frontend/module_tree/module_tree.hpp>
+#include <frontend/module_tree/module_tree_builder.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
 #include <helios/errors/control_flow_leaves_initializer.hpp>
@@ -18,6 +19,7 @@
 #include <helios/tsh/types.hpp>
 #include <helios_private/errors/errors.hpp>
 #include <helios_private/hout_creation/expressions/errors.hpp>
+#include <helios_private/hout_creation/expressions/function_calls/errors.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
@@ -65,6 +67,7 @@ public:
 		TESTER_ADD_TEST(testErrorLoggingExpandStatements);
 		TESTER_ADD_TEST(testErrorLoggingCyclicErrors);
 		TESTER_ADD_TEST(testErrorLoggingTemplates);
+		TESTER_ADD_TEST(testTemplateArgumentDeductionErrors);
 		TESTER_ADD_TEST(testPointerCastErrors);
 		TESTER_ADD_TEST(testPtrOfErrors);
 		TESTER_ADD_TEST(testMoveOperandErrors);
@@ -91,13 +94,15 @@ public:
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
 		TESTER_ADD_TEST(testMissingReturnPointsAtName);
 		TESTER_ADD_TEST(testRuntimeStaticArrayType);
+		TESTER_ADD_TEST(testChainLookupErrors);
+		TESTER_ADD_TEST(testModuleAsValueOrType);
 	}
 
 protected:
 	void beforeAll() override {
 		fs::FilePath artifacts_path = fs::FileManager::createRandomTempDirectory().getFilePath();
 		auto         init_result
-			= compiler::driver::test_utils::initializeCompilerForTests({}, artifacts_path);
+		    = compiler::driver::test_utils::initializeCompilerForTests({}, artifacts_path);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 	}
 
@@ -139,7 +144,7 @@ private:
 			msg_count,
 			logged_msg_count,
 			"Expected logged message count to be " + std::to_string(logged_msg_count) + ", but got "
-				+ std::to_string(msg_count)
+		        + std::to_string(msg_count)
 		);
 		size_t      current_pos = 0;
 		std::string logged_str  = logged_messages.str();
@@ -196,6 +201,101 @@ private:
 		);
 	}
 
+	/**
+	 * @brief A module used as a value or as a type is reported with an error, it does not panic.
+	 */
+	void testModuleAsValueOrType() {
+		const auto check = [&](std::string_view source, std::string_view message) {
+			const auto package_id  = base::StrID(base::generateRandomString(32));
+			const auto make_module = [&](std::string_view name, std::string_view contents) {
+				auto builder = frontend::StandardModuleTreeBuilder::create();
+				builder->setPackageID(package_id);
+				builder->setName(base::StrID(name));
+				builder->setMainSourceFile(
+					fs::FileManager::createRandomVirtualFile(contents, ".dk")
+				);
+				return builder;
+			};
+			auto module = make_module("root", source);
+			module->addSubmodule(make_module("other", "const a: i64 = 1;")->finalize());
+
+			auto result
+			    = query::entryPoint<helios::QueryModuleHOUT>(module->finalize()->getModuleID());
+			assertTrue(result->hasFailed(), "Expected HOUT query to fail for module content.");
+			checkForError({ message }, 1);
+		};
+
+		check(
+			"import other; fun main() -> i64 = { let r = other; return 0; }",
+			"Type `module` cannot be copied."
+		);
+		check("import other; var x: other;", "Type `module` cannot be converted to type `type`.");
+	}
+
+	/**
+	 * @brief A name accessed in a chain that is not found, or found but not callable, says what
+	 * it was searched in.
+	 */
+	void testChainLookupErrors() {
+		checkForErrorOnCompileModule(
+			R"(namespace N { const a: i64 = 1; } fun main() -> i64 = N.nope;)",
+			{ "Namespace `N` has no member `nope`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class K { global s: i64 = 1; } const R = ref K; fun main() -> i64 = R.s;)",
+			{ "is a reference type, only a direct type has static members." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(template(a: i64) namespace T { const c: i64 = a; } fun main() -> i64 = T.c;)",
+			{ "Template `T` has no members, give it its parameters first, like `T[...]`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(namespace N { const a: i64 = 1; } fun main() -> i64 = N();)",
+			{ "Namespace `N` cannot be called." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(template(a: i64) class C { v: i64 = a; } fun main() -> i64 = C().v;)",
+			{ "Template `C` cannot be called before it is given its parameters, like "
+			  "`C[...](...)`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class K {
+				   public v: i64 = 0;
+				   private global fun hidden() -> i64 = 1;
+			   }
+			   fun main() -> i64 = K.hidden();)",
+			{ "Accessed value is not visible from here." },
+			1
+		);
+		// A function has no members, the lookup in its type used to end the compilation.
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x;)",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x();)",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = { let g = f; return g.x; })",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		// Not even a generated one, which a function type does not support.
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = { f.toString(); return 0; })",
+			{ "Value of type `funptr() -> i64` has no member `toString`." },
+			1
+		);
+	}
+
 	void testRuntimeStaticArrayType() {
 		checkForErrorOnCompileModule(
 			R"(fun main() -> i64 = { let r = i64[1]; return 0; })",
@@ -241,7 +341,7 @@ private:
 	void testDefaultArgumentUsesParameter() {
 		const auto check = [&](std::string_view code, std::string_view parameter) {
 			const std::string message
-				= std::format("A default argument cannot use the parameter `{}`.", parameter);
+			    = std::format("A default argument cannot use the parameter `{}`.", parameter);
 			checkForErrorOnCompileModule(code, { message }, 1);
 		};
 		check("fun f(a: i64, b: i64 = a) -> i64 = b;", "a");
@@ -265,7 +365,7 @@ private:
 				   var g: u32 = 0u32;
 				   global fun next() -> u32 = { return g; }
 			   })",
-			{ "Symbol 'self' not found in lookup" },
+			{ "`g` is an instance member, but there is no `self` here." },
 			1
 		);
 		checkForErrorOnCompileModule(
@@ -283,7 +383,7 @@ private:
 				   fun inst() -> u32 = { return g; }
 				   global fun next() -> u32 = { return inst(); }
 			   })",
-			{ "Method call without `self` argument." },
+			{ "`inst` is an instance member, but there is no `self` here." },
 			1
 		);
 	}
@@ -356,7 +456,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(fun suffix +(lhs: i64, rhs: i64) -> i64 = lhs;)",
 				{ "Unary operator declarations must take exactly one operand.",
-			      "expected 1 operand, but 2 are declared" },
+				  "expected 1 operand, but 2 are declared" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -377,7 +477,7 @@ private:
 					}
 				)",
 				{ "Unary operator declarations must take exactly one operand.",
-			      "expected 1 operand, but 2 are declared, including `self` as the first" },
+				  "expected 1 operand, but 2 are declared, including `self` as the first" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -389,10 +489,10 @@ private:
 					}
 				)",
 				{ "`contains` cannot be used as an infix operator because no matching declaration "
-			      "is "
-			      "marked `infix`.",
-			      "Found `contains` declared without `infix`.",
-			      "write `infix` before the name to allow `a contains b`" },
+				  "is "
+				  "marked `infix`.",
+				  "Found `contains` declared without `infix`.",
+				  "write `infix` before the name to allow `a contains b`" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -408,9 +508,9 @@ private:
 					}
 				)",
 				{ "`has` cannot be used as an infix operator because no matching declaration is "
-			      "marked `infix`.",
-			      "Found `has` declared without `infix`.",
-			      "write `infix` before the name to allow `a has b`" },
+				  "marked `infix`.",
+				  "Found `has` declared without `infix`.",
+				  "write `infix` before the name to allow `a has b`" },
 				1
 			);
 			{
@@ -434,16 +534,16 @@ private:
 				usize                  note_count = 0;
 				for (usize pos = logged_str.find(note); pos != std::string::npos;
 				     pos       = logged_str.find(note, pos + note.size()))
-                    note_count++;
+					note_count++;
 				assertEqual(note_count, usize{ 1 }, "Expected exactly one note per declaration.");
 			}
 			// Operators take one or two operands. The pointer counts the `self` operand of methods.
 			constexpr std::string_view BINARY_ARITY
-				= "Binary operator declarations must take exactly two operands.";
+			    = "Binary operator declarations must take exactly two operands.";
 			checkForErrorOnCompileModule(
 				R"(fun prefix +*() -> i64 = 0;)",
 				{ "Unary operator declarations must take exactly one operand.",
-			      "expected 1 operand, but 0 are declared" },
+				  "expected 1 operand, but 0 are declared" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -469,7 +569,7 @@ private:
 					}
 				)",
 				{ BINARY_ARITY,
-			      "expected 2 operands, but 3 are declared, including `self` as the first" },
+				  "expected 2 operands, but 3 are declared, including `self` as the first" },
 				1
 			);
 			checkForErrorOnCompileModule(
@@ -480,7 +580,7 @@ private:
 					}
 				)",
 				{ BINARY_ARITY,
-			      "expected 2 operands, but 3 are declared, including `self` as the first" },
+				  "expected 2 operands, but 3 are declared, including `self` as the first" },
 				1
 			);
 			// Static methods have no `self` operand.
@@ -499,7 +599,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(fun +*() -> i64 = 0;)",
 				{ "Operator declarations must take at least one operand.",
-			      "expected 1 or more operands, but 0 are declared" },
+				  "expected 1 or more operands, but 0 are declared" },
 				1
 			);
 			// An identifier operator is still an ordinary function, so it collides with a plain
@@ -522,8 +622,8 @@ private:
 				fun b() = a(1.0);
 			)",
 				{ "given argument type `f64` cannot be converted",
-			      "Function declared here.",
-			      ".dk:2:9\n" },
+				  "Function declared here.",
+				  ".dk:2:9\n" },
 				1
 			);
 
@@ -533,8 +633,8 @@ private:
 				fun b() = a(1.0);
 			)",
 				{ "given argument type `f64` cannot be converted",
-			      "Function declared here.",
-			      ".dk:2:13\n" },
+				  "Function declared here.",
+				  ".dk:2:13\n" },
 				1
 			);
 
@@ -550,8 +650,8 @@ private:
 				}
 			)",
 				{ "given argument type `f64` cannot be converted",
-			      "Function declared here.",
-			      ".dk:4:10\n" },
+				  "Function declared here.",
+				  ".dk:4:10\n" },
 				1
 			);
 
@@ -600,8 +700,8 @@ private:
 				fun emit(bits: i32) -> i32 = bits(bits);
 			)",
 				{ "Found a combination of function and non-function callables",
-			      "Candidate defined here.",
-			      "Candidate defined here." },
+				  "Candidate defined here.",
+				  "Candidate defined here." },
 				1
 			);
 
@@ -619,8 +719,8 @@ private:
 				}
 			)",
 				{ "Found a combination of function and non-function callables",
-			      "Candidate defined here.",
-			      "Candidate `toString` has no source location." },
+				  "Candidate defined here.",
+				  "Candidate `toString` has no source location." },
 				1
 			);
 
@@ -646,8 +746,8 @@ private:
 				var AMBIGUOUS_COERCION_CALL: i64 = foo(get_i16());
 			)",
 				{ "Call failed due to ambiguous overload resolution",
-			      "Found coercible candidate",
-			      "Candidate failed to match" },
+				  "Found coercible candidate",
+				  "Candidate failed to match" },
 				1
 			);
 
@@ -752,7 +852,7 @@ private:
 				}
 			)",
 				{ "Found a combination of function and non-function callables in a call "
-			      "expression." },
+				  "expression." },
 				1
 			);
 
@@ -769,7 +869,7 @@ private:
 				}
 			)",
 				{ "Found a combination of function and non-function callables in a call "
-			      "expression." },
+				  "expression." },
 				1
 			);
 
@@ -783,7 +883,7 @@ private:
 					}
 				}
 			)",
-				{ "Call failed because no matching functions were found." },
+				{ "Value of type `ref MyClass` has no member `goo`." },
 				1
 			);
 
@@ -812,7 +912,7 @@ private:
 				}
 			)",
 				{ "A copy constructor's parameter must be a reference to its own class "
-			      "`MyClass`." },
+				  "`MyClass`." },
 				1
 			);
 
@@ -827,7 +927,7 @@ private:
 				}
 			)",
 				{ "A copy constructor must declare exactly one parameter: a reference to the "
-			      "object being copied." },
+				  "object being copied." },
 				1
 			);
 		}
@@ -901,7 +1001,7 @@ private:
 				}
 			)",
 				{ "The given argument type `type` cannot be converted to the expected type "
-			      "`()`" },
+				  "`()`" },
 				1
 			);
 
@@ -933,7 +1033,7 @@ private:
 				}
 			)",
 				{ "has return type `void`, so it must never return, "
-			      "but it can reach the end of its body" },
+				  "but it can reach the end of its body" },
 				1
 			);
 
@@ -1175,7 +1275,7 @@ private:
 
 			// A match over a borrowed variant: the payloads stay owned by the subject.
 			const auto check_ref_match_error
-				= [&](std::string_view body, const std::vector<std::string_view>& phrases) {
+			    = [&](std::string_view body, const std::vector<std::string_view>& phrases) {
 					  checkForErrorOnCompileModule(
 						  base::strConcat(
 							  HOLDER,
@@ -1190,7 +1290,7 @@ private:
 
 			// A match that owns its subject: every payload has to be moved out of the variant.
 			const auto check_owning_match_error
-				= [&](std::string_view body, const std::vector<std::string_view>& phrases) {
+			    = [&](std::string_view body, const std::vector<std::string_view>& phrases) {
 					  checkForErrorOnCompileModule(
 						  base::strConcat(
 							  HOLDER,
@@ -1224,7 +1324,7 @@ private:
 			check_ref_match_error(
 				"match (v) { case b : box Holder = 1; case _ = 0; };",
 				{ "This `match` only borrows its subject, so a case cannot take a `box` payload "
-			      "out of it." }
+				  "out of it." }
 			);
 
 			// The constraint has to name one of the alternatives.
@@ -1244,7 +1344,7 @@ private:
 			check_ref_match_error(
 				"match (v) { case x : Holder = 1; case _ = 0; };",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `Holder` "
-			      "out of `ref Holder`" }
+				  "out of `ref Holder`" }
 			);
 
 			// Matching by value takes the variant's ownership, so it has to be given up
@@ -1259,15 +1359,15 @@ private:
 			check_owning_match_error(
 				"match (move v) { case x : ref Holder = 1; case y : f32 = 0; };",
 				{ "Failed to find the alternative of the variant for `ref Holder`",
-			      "The type has to match exactly the variant alternative." }
+				  "The type has to match exactly the variant alternative." }
 			);
 
 			// A wildcard binds nothing, so the payloads it covers would never be destroyed.
 			check_owning_match_error(
 				"match (move v) { case _ = 0; };",
 				{ "A bare `case _` binds nothing, so the payload it covers would never be "
-			      "destroyed, "
-			      "and the alternative `Holder` it covers has a destructor." }
+				  "destroyed, "
+				  "and the alternative `Holder` it covers has a destructor." }
 			);
 
 			// Every case yields the match's value, so they all have to agree on its type, and
@@ -1302,7 +1402,7 @@ private:
 				}
 			)",
 				{ "All `match` cases have to be of the same type,"
-			      " but this one is `bool` while an earlier one is `i32`." },
+				  " but this one is `bool` while an earlier one is `i32`." },
 				1
 			);
 		}
@@ -1371,7 +1471,7 @@ private:
 				const ARR = [42, "is the answer"];
 			)",
 				{ "Invalid array element type. Expected `i64`, but got `str`. "
-			      "All array elements must be of the same type." },
+				  "All array elements must be of the same type." },
 				1
 			);
 		}
@@ -1644,8 +1744,7 @@ private:
                     }
 				}
 			)",
-				{ "Variable name is ambiguous, because it has been defined multiple times.",
-			      "Found declaration:" },
+				{ "Variable declaration shadows a previous declaration.", "Previous declaration:" },
 				1
 			);
 
@@ -1716,8 +1815,10 @@ private:
 				module, { "Left side of assignment can't be immutable." }, 1
 			);
 		};
-		const auto access_error = [&](const std::string_view module, const std::string_view phrase
-		                          ) { checkForErrorOnCompileModule(module, { phrase }, 1); };
+		const auto access_error
+		    = [&](const std::string_view module, const std::string_view phrase) {
+				  checkForErrorOnCompileModule(module, { phrase }, 1);
+			  };
 
 		// ============================ Declared places ============================
 		assignment_error(R"(fun f() = { let x: i64 = 0; x = 1; })");
@@ -1939,7 +2040,7 @@ private:
 	void testClassErrors() {
 		// ==================== Duplicated member specifiers ====================
 		{
-			// A member carries at most one visibility specifier.
+			// A member carries at most one visibility specifier, and the error fails the module.
 			checkForErrorOnCompileModule(
 				R"( class C {
 						public private x: i64 = 0;
@@ -1948,8 +2049,29 @@ private:
 						return 0;
 					} )",
 				{ "Class visibility specifier is duplicated with another one." },
-				1,
-				false
+				1
+			);
+
+			// Repeating the same visibility is an error too.
+			checkForErrorOnCompileModule(
+				R"( class Rec {
+						public public count: i64;
+					}
+					fun main() -> i64 = 0; )",
+				{ "Class visibility specifier is duplicated with another one." },
+				1
+			);
+
+			// The same holds for a method. Both the class data and the method's declaration read
+			// its specifiers, so the error is logged by each of them.
+			checkForErrorOnCompileModule(
+				R"( class C {
+						public public fun get() -> i64 = 0;
+					}
+					fun main() -> i64 = 0; )",
+				{ "Class visibility specifier is duplicated with another one.",
+				  "Class visibility specifier is duplicated with another one." },
+				2
 			);
 
 			// A member is either global or not, so `global` cannot be repeated either.
@@ -1961,8 +2083,7 @@ private:
 						return 0;
 					} )",
 				{ "Class global specifier is duplicated with another one." },
-				1,
-				false
+				1
 			);
 		}
 
@@ -2032,7 +2153,7 @@ private:
 						var x: i64 = c.nope;
 						return 0;
 					} )",
-				{ "Accessed value not found." },
+				{ "Value of type `C` has no member `nope`." },
 				1
 			);
 
@@ -2051,21 +2172,6 @@ private:
 				1
 			);
 
-			checkForErrorOnCompileModule(
-				R"( class C {
-						v: i64 = 1;
-					}
-					var c: C;
-					namespace N {
-						using c.*;
-					}
-					fun main() -> i64 = {
-						return N.v;
-					} )",
-				{ "Symbol 'v' accessed through a value used as a symbol" },
-				1
-			);
-
 			// A static field reached through the class itself.
 			checkForErrorOnCompileModule(
 				R"( class C {
@@ -2076,7 +2182,7 @@ private:
 						var x: i64 = C.nope;
 						return 0;
 					} )",
-				{ "Symbol 'nope' not found in lookup" },
+				{ "Type `C` has no static member `nope`." },
 				1
 			);
 
@@ -2093,7 +2199,7 @@ private:
 						var x: i64 = C.nope();
 						return 0;
 					} )",
-				{ "Call failed because no matching functions were found." },
+				{ "Type `C` has no static member `nope`." },
 				1
 			);
 
@@ -2111,7 +2217,7 @@ private:
 						var x: i64 = c.nope();
 						return 0;
 					} )",
-				{ "Call failed because no matching functions were found." },
+				{ "Value of type `C` has no member `nope`." },
 				1
 			);
 		}
@@ -2140,7 +2246,7 @@ private:
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
 			fun main() -> i64 = { let f: funptr(i64) -> i64 = add; return 0; } )",
 			{ "Type `funptr(i64, i64) -> i64` cannot be converted to type `funptr(i64) -> "
-		      "i64`." },
+			  "i64`." },
 			1
 		);
 
@@ -2171,6 +2277,18 @@ private:
 			1
 		);
 
+		// A qualified constant or static field is a value too, not a function.
+		checkForErrorOnCompileModule(
+			R"( namespace NS { const C: i64 = 3; } fun main() -> i64 = NS.C(); )",
+			{ "cannot be called, because it is not a function." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"( class K { public global c: i64 = 1; } fun main() -> i64 = K.c(); )",
+			{ "cannot be called, because it is not a function." },
+			1
+		);
+
 		checkForErrorOnCompileModule(
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
 			fun main() -> i64 = { add = add; return 0; } )",
@@ -2189,7 +2307,7 @@ private:
 			R"( fun pass(r: ref i64) -> ref i64 = r;
 			fun main() -> i64 = { let x = 1; let r = &pass(&x); return 0; } )",
 			{ "Tried to reference a temporary",
-		      "The value is a `ref i64` already, so it can be passed without the `&`." },
+			  "The value is a `ref i64` already, so it can be passed without the `&`." },
 			1
 		);
 
@@ -2224,7 +2342,7 @@ private:
 
 	void testCopyabilityErrors() {
 		const std::string_view msg
-			= "Cannot implicitly copy a value of non-trivially-copyable type `L`";
+		    = "Cannot implicitly copy a value of non-trivially-copyable type `L`";
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
@@ -2322,28 +2440,28 @@ private:
 				return 0;
 			} )",
 			{ "Cannot implicitly copy a value of non-trivially-copyable type "
-		      "`(i32, L)`" },
+			  "`(i32, L)`" },
 			1
 		);
 	}
 
 	void testCoercionErrors() {
 		constexpr std::string_view CLASS_L
-			= "class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }";
+		    = "class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }";
 
 		// ============================ Explicit copy or move ============================
 		{
 			constexpr std::string_view BY_VALUE
-				= "Cannot implicitly copy a value of non-trivially-copyable type `L`. Use "
-				  "`copy` to copy it or `move` to move it.";
+			    = "Cannot implicitly copy a value of non-trivially-copyable type `L`. Use "
+			      "`copy` to copy it or `move` to move it.";
 			constexpr std::string_view OUT_OF_REF
-				= "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
-				  "`ref L`. Use `copy` to copy it out, `move` cannot move a value out of a "
-				  "reference.";
+			    = "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
+			      "`ref L`. Use `copy` to copy it out, `move` cannot move a value out of a "
+			      "reference.";
 			constexpr std::string_view OUT_OF_BOX
-				= "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
-				  "`box L`. Use `copy` to copy it out, `move` cannot move a value out of a "
-				  "reference.";
+			    = "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
+			      "`box L`. Use `copy` to copy it out, `move` cannot move a value out of a "
+			      "reference.";
 
 			checkForErrorOnCompileModule(
 				base::strConcat(CLASS_L, R"(
@@ -2432,8 +2550,8 @@ private:
 		// ============================ Ambiguous variant packing ============================
 		{
 			constexpr std::string_view AMBIGUOUS
-				= "A value of type `u8` fits equally well into many alternatives of `u16 | u32`: "
-				  "`u16`, `u32`.";
+			    = "A value of type `u8` fits equally well into many alternatives of `u16 | u32`: "
+			      "`u16`, `u32`.";
 
 			checkForErrorOnCompileModule(
 				R"( fun main() -> i64 = {
@@ -2471,8 +2589,8 @@ private:
 				fun main() -> i64 = g(1i32, 1i32);
 			)",
 				{ "Call failed due to ambiguous overload resolution",
-			      "Found coercible candidate",
-			      "Found coercible candidate" },
+				  "Found coercible candidate",
+				  "Found coercible candidate" },
 				1
 			);
 		}
@@ -2490,7 +2608,7 @@ private:
 				return 0;
 			} )",
 			{ "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
-		      "`ref L`" },
+			  "`ref mut L`" },
 			1
 		);
 
@@ -2502,8 +2620,8 @@ private:
 				return 0;
 			} )",
 			{ "Call failed because none of the candidates accepts the given arguments",
-		      "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
-		      "The given argument type `L` cannot be converted to the expected type `ref L`" },
+			  "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
+			  "The given argument type `L` cannot be converted to the expected type `ref L`" },
 			1
 		);
 	}
@@ -2529,8 +2647,8 @@ private:
 				expand " expand \" fun a \"  ";
 			)",
 			{ "Expected the opening bracket `(` of the parameter list.",
-		      "Code expanded from here.",
-		      "Code expanded from here." },
+			  "Code expanded from here.",
+			  "Code expanded from here." },
 			1
 		);
 
@@ -2846,6 +2964,176 @@ private:
 		);
 	}
 
+	/// @brief Template arguments of a called function template that cannot be deduced, and
+	/// `refkind` applied to something other than a `typeoperator`.
+	void testTemplateArgumentDeductionErrors() {
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				fun make() -> i64 = 0;
+
+				fun main() -> i64 = make();
+			)",
+			{ "Cannot deduce the template parameter `T` of `make` from the arguments of the "
+			  "call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(A: type, B: type)
+				fun second(a: A) -> A = a;
+
+				fun main() -> i64 = second(1i64);
+			)",
+			{ "Cannot deduce the template parameter `B` of `second` from the arguments of the "
+			  "call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(n: i64)
+				fun times(x: i64) -> i64 = x * n;
+
+				fun main() -> i64 = times(2i64);
+			)",
+			{ "Cannot deduce the template parameter `n` of `times`, because it is not a type." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				fun f(x: if T != i32 then T else bool) -> i64 = 0;
+
+				fun main() -> i64 = f(1i32);
+			)",
+			{ "The type of the parameter `x` of `f` changes when the deduced template arguments "
+			  "are "
+			  "put in it, so they cannot be deduced from it." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				fun ident(x: T) -> T = x;
+
+				fun main() -> i64 = ident(undefined_thing);
+			)",
+			{ "Symbol 'undefined_thing' not found in lookup" },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(refkind: type)
+				fun f(x: refkind i64) -> i64 = 0;
+
+				fun main() -> i64 = f[i64](1);
+			)",
+			{ "`refkind` must be a `typeoperator`." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				fun f(refkind: i64) -> i64 = {
+					var x: refkind i64 = 0;
+					return x;
+				}
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "`refkind` must be a constant." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				fun f(x: refkind i64) -> i64 = 0;
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "Symbol 'refkind' not found in lookup" },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(refkind: typeoperator)
+				fun f(v: str | refkind i64) -> i64 = 0;
+
+				fun main() -> i64 = f("lit");
+			)",
+			{ "Cannot deduce the template parameter `refkind` of `f` from the arguments of the "
+			  "call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				class A { v: T; }
+
+				template(T: type)
+				class B { v: T; }
+
+				template(T: type)
+				fun f(x: A[T]) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var b: B[i64];
+					return f(b);
+				}
+			)",
+			{ "Cannot deduce the template parameter `T` of `f` from the arguments of the call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type, U: type)
+				fun f(x: T | U) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var a: i32 | i64 = 0i32;
+					return f(a);
+				}
+			)",
+			{ "The arguments of the call allow more than one value of the template parameter `T` "
+			  "of `f`." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T1: type, T2: type, T3: type, T4: type, T5: type)
+				fun f(x: T1 | T2 | T3 | T4 | T5) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var a: i8 | u8 | i16 | u16 | i32 = 0i32;
+					return f(a);
+				}
+			)",
+			{ "There are too many ways to match the arguments of the call with the parameters of "
+			  "`f` to deduce its template parameters." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type, refkind2: typeoperator)
+				fun f(x: refkind2 T) -> i64 = 0;
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "`T` is used as an operator here, but it is not an operator." },
+			1
+		);
+	}
+
 	/// @brief `move` only accepts values that own themselves, i.e. locals and temporaries.
 	void testMoveOperandErrors() {
 		const std::string_view msg = "`move` can only be applied to an owned local variable.";
@@ -2899,8 +3187,18 @@ private:
 				}
 			)",
 			{ "Type `i64` is trivially copyable. No need to use the explicit `copy` "
-		      "keyword." },
+			  "keyword." },
 			1
+		);
+
+		// No warning.
+		checkForWarningOnCompileModule(
+			R"(
+				fun copyRef(r: ref i64) -> i64 = copy r;
+				fun copyBox(b: box i64) -> i64 = copy b;
+			)",
+			{},
+			0
 		);
 
 		checkForErrorOnCompileModule(
@@ -2944,7 +3242,7 @@ private:
 				const A = ptrof g;
 			)",
 			{ "Expression cannot be evaluated at compile-time.",
-		      "Using the variable `g` in a constant expression is invalid." },
+			  "Using the variable `g` in a constant expression is invalid." },
 			1
 		);
 	}
@@ -3083,11 +3381,11 @@ private:
 	 */
 	void testCompTimeEvaluationErrors() {
 		const std::string_view div_by_zero
-			= "Division by zero in compile-time expression evaluation.";
+		    = "Division by zero in compile-time expression evaluation.";
 		const std::string_view mod_by_zero
-			= "Modulo by zero in compile-time expression evaluation.";
+		    = "Modulo by zero in compile-time expression evaluation.";
 		const std::string_view invalid_shift
-			= "Invalid shift amount in compile-time expression evaluation.";
+		    = "Invalid shift amount in compile-time expression evaluation.";
 
 		// ======================= Failing arithmetic in tree eval =======================
 		{
@@ -3171,7 +3469,7 @@ private:
 				const A: i64 = f(10);
 			)",
 				{ "Compile time evaluation of this function call failed or returned unsupported "
-			      "result." },
+				  "result." },
 				1
 			);
 		}
@@ -3182,31 +3480,37 @@ private:
 		constexpr char PRINTABLE     = '@';
 		constexpr char NON_PRINTABLE = '\x07f';
 
-		const auto [_, root_scope_prt] = test_utils::getModule(fs::File(
-			path(base::strConcat("test_modules/error_generating/mod_w_prt_char_", PRINTABLE, "_"))
-		));
-		const auto id_prt              = test_utils::getChain("foo", root_scope_prt).back();
+		const auto [_, root_scope_prt] = test_utils::getModule(
+			fs::File(path(
+				base::strConcat("test_modules/error_generating/mod_w_prt_char_", PRINTABLE, "_")
+			))
+		);
+		const auto id_prt = test_utils::getChain("foo", root_scope_prt).back();
 
 		// note: `Delete` is not-printable on win/linux/mac but it's allowed in filenames
 		ASSERT_TRUE(not std::isprint(static_cast<unsigned char>(NON_PRINTABLE)));
-		const auto [dummy, root_scope_nprt] = test_utils::getModule(fs::File(path(
-			base::strConcat("test_modules/error_generating/mod_w_non_prt_char_", NON_PRINTABLE, "_")
-		)));
-		std::ignore                         = dummy;  // @todo: #761 replace `dummy` with `_`
-		const auto id_nprt                  = test_utils::getChain("foo", root_scope_nprt).back();
+		const auto [dummy, root_scope_nprt] = test_utils::getModule(
+			fs::File(path(
+				base::strConcat(
+					"test_modules/error_generating/mod_w_non_prt_char_", NON_PRINTABLE, "_"
+				)
+			))
+		);
+		std::ignore        = dummy;  // @todo: #4379 replace `dummy` with `_`
+		const auto id_nprt = test_utils::getChain("foo", root_scope_nprt).back();
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			ctx.query<mangler::QueryMangledSymbol>({ .symbol_key = id_prt });
 			checkForError(
 				{ "[Feature not implemented] Name of a module contains a character that is not "
-			      "allowed yet: '@' (int: 64)" },
+				  "allowed yet: '@' (int: 64)" },
 				1
 			);
 
 			ctx.query<mangler::QueryMangledSymbol>({ .symbol_key = id_nprt });
 			checkForError(
 				{ "[Feature not implemented] Name of a module contains a character that is not "
-			      "allowed yet: [not-printable] (int: 127)" },
+				  "allowed yet: [not-printable] (int: 127)" },
 				1
 			);
 		});
@@ -3216,16 +3520,18 @@ private:
 		using namespace compiler::helios;
 
 		auto [_, root_scope]
-			= test_utils::getModule(fs::File(path("test_modules/error_generating/bad_expr")));
+		    = test_utils::getModule(fs::File(path("test_modules/error_generating/bad_expr")));
 
 
 		// Stuff in this fails on the HOUT creation level instead of during the evaluation.
 		// `CHAIN_EVAL_FAILURE` below covers the failing compile-time evaluation of a chain.
 
-		ASSERT_TRUE(query::entryPoint<QueryConstValueOf>(
-						test_utils::getChain("InvalidExpr", root_scope).back()
-		)
-		                .hasFailed());
+		ASSERT_TRUE(
+			query::entryPoint<QueryConstValueOf>(
+				test_utils::getChain("InvalidExpr", root_scope).back()
+			)
+				.hasFailed()
+		);
 
 		try {
 			test_utils::getConstValueAs<i64>("InvalidSym", root_scope);
@@ -3294,10 +3600,20 @@ private:
 			ss, dia::StablePosition::fakePosition(), "a"
 		);
 
+		for (const auto reason:
+		     { templates::TemplateDeductionFailure::Reason::NonTypeParameter,
+		       templates::TemplateDeductionFailure::Reason::Undeduced,
+		       templates::TemplateDeductionFailure::Reason::Ambiguous,
+		       templates::TemplateDeductionFailure::Reason::Overflow,
+		       templates::TemplateDeductionFailure::Reason::ParameterTypeChanged })
+			testDiagnosticMessage<TemplateArgumentDeductionFailedError>(
+				ss, dia::StablePosition::fakePosition(), reason, "foo", "T"
+			);
+
 		query::utils::withContextDo([&](query::Context& ctx) {
 			using enum tsh::IntegralAbstractType::Signedness;
 			const auto int32_type
-				= tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
+			    = tsh::getIntegralType(ctx, 32, tsh::IntegralAbstractType::Signedness::Signed);
 			auto st = tsh::ValueType<>::direct(int32_type);
 
 			// UndefinedBinaryOperatorError
@@ -3567,7 +3883,7 @@ private:
 	 */
 	void testCSymbolNameAttributeErrors() {
 		constexpr std::string_view EXPECTS_ONE_STRING
-			= "Attribute 'c_symbol_name' expects exactly one string literal argument.";
+		    = "Attribute 'c_symbol_name' expects exactly one string literal argument.";
 
 		checkForErrorOnCompileModule(
 			R"(extern("C") { @c_symbol_name fundecl f(a: i64) -> i64; })", { EXPECTS_ONE_STRING }, 1

@@ -27,8 +27,6 @@ pub struct Manifest {
     pub metadata: Option<Metadata>,
     /// `dependencies:` root field.
     pub dependencies: Option<Dependencies>,
-    /// `dev_dependencies:` root field.
-    pub dev_dependencies: Option<Dependencies>,
     /// `features:` root field.
     pub features: Option<HashMap<String, Vec<String>>>,
     /// `profiles:` root field.
@@ -48,7 +46,6 @@ impl Manifest {
         self.metadata.is_none()
             && self.features.is_none()
             && self.dependencies.is_none()
-            && self.dev_dependencies.is_none()
             && self.profiles.is_none()
             && self.lints.is_none()
     }

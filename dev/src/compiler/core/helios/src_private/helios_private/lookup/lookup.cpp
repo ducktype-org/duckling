@@ -162,7 +162,7 @@ namespace compiler::helios {
 			for (; names_taken < path_idents.size(); names_taken++) {
 				auto lookup_name = path_idents.at(names_taken).unlock(ctx)->unwrap();
 				auto maybe_imported_module
-					= frontend::getRelativeModule(ctx, current_module, { lookup_name });
+				    = frontend::getRelativeModule(ctx, current_module, { lookup_name });
 				if (not maybe_imported_module) {
 					// The first name has to be a module, the rest may already be its contents.
 					if (names_taken == 0) {
@@ -238,9 +238,9 @@ namespace compiler::helios {
 
 	base::Bit256 KeyOf_LookupFromScope::queryUnstablePerfectHash() const {
 		return { scope.queryUnstablePerfectHash(),
-			     std::hash<base::StrID>()(name),
-			     static_cast<u64>(with_wildcards),
-			     static_cast<u64>(with_parents) };
+		         std::hash<base::StrID>()(name),
+		         static_cast<u64>(with_wildcards),
+		         static_cast<u64>(with_parents) | (static_cast<u64>(stop_when_found) << 1) };
 	}
 
 	struct IMPLEMENT_QUERY(QueryLookupFromScope, query::QResult<LookupResult>) {
@@ -385,6 +385,7 @@ namespace compiler::helios {
 				if (search(current.value()).hasFailed()) return query::Failed();
 
 				if (not key.with_parents) break;
+				if (key.stop_when_found and not result.paths.empty()) return result;
 
 				current = enclosingScope(ctx, current.value());
 			}

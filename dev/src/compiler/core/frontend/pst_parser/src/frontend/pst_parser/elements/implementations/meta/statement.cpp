@@ -77,7 +77,7 @@ namespace pst {
 		 */
 		template<class T>
 		concept ValueEndedStmt
-			= std::same_as<T, ExprStmt> || std::same_as<T, Action> || std::same_as<T, Variable>
+		    = std::same_as<T, ExprStmt> || std::same_as<T, Action> || std::same_as<T, Variable>
 		   || std::same_as<T, Const> || std::same_as<T, Field>;
 
 		template<class T>
@@ -183,7 +183,7 @@ namespace pst {
 			static u64 findStatementLength(LangParserState& state, i64 base = 0) {
 				const i64 head           = 1 + tokensBeforeFun(state, base);
 				u64       initial_length = base::safeIntConv<u64>(head)
-				                   + state.ctokens().countUntil<isAssignOrEnd>(base + head);
+				                         + state.ctokens().countUntil<isAssignOrEnd>(base + head);
 				if (!state[base + base::safeIntConv<i64>(initial_length)].is(NamedOperator::Assign))
 					return initial_length;
 				initial_length++;
@@ -212,8 +212,9 @@ namespace pst {
 		 * the statement was preceded by specifiers.
 		 */
 		template<class Visitor>
-		decltype(auto
-		) visitStmtKind(LangParserState& state, i64 at, bool has_specifiers, Visitor& visitor) {
+		decltype(auto) visitStmtKind(
+			LangParserState& state, i64 at, bool has_specifiers, Visitor& visitor
+		) {
 			if (has_specifiers && state[at].isBracketGroup(Token::BracketType::Curly))
 				return visitor.template operator()<SpecifierBlock>();
 
@@ -271,8 +272,9 @@ namespace pst {
 		 * the statement was preceded by specifiers.
 		 */
 		template<class Visitor>
-		decltype(auto
-		) visitClassStmtKind(LangParserState& state, i64 at, bool has_specifiers, Visitor& visitor) {
+		decltype(auto) visitClassStmtKind(
+			LangParserState& state, i64 at, bool has_specifiers, Visitor& visitor
+		) {
 			if (has_specifiers && state[at].isBracketGroup(Token::BracketType::Curly))
 				return visitor.template operator()<SpecifierBlock>();
 
@@ -343,8 +345,10 @@ namespace pst {
 						at += 2;
 					if (state[at].is(NamedOperator::PeriodStar)) at++;
 					if (state[at].isBracketGroup(Token::BracketType::Round)) at++;
-				} else if (lang_def::keywordFlags(state[at].asKeyword())
-				               .contains(lang_def::KeywordFlagsOptions::IsSpecifier)) {
+				} else if (
+					lang_def::keywordFlags(state[at].asKeyword())
+						.contains(lang_def::KeywordFlagsOptions::IsSpecifier)
+				) {
 					has_specifiers = true;
 					if (StmtSpecifier::SPECIFIEIRS_CALL_LIST_REQUIRED.contains(state[at].asKeyword())
 					    && state[at + 1].isBracketGroup(Token::BracketType::Round))
@@ -362,7 +366,7 @@ namespace pst {
 			i64  at     = base + base::safeIntConv<i64>(prefix.length);
 			if (state[at].is(Token::Type::Sentinel)) return prefix.length;
 			auto length_of
-				= [&]<class T>() -> u64 { return StmtFinder<T>::findStatementLength(state, at); };
+			    = [&]<class T>() -> u64 { return StmtFinder<T>::findStatementLength(state, at); };
 
 			switch (state.getContext()->stmt_context) {
 			case pst::StmtContext::Normal:
@@ -380,10 +384,10 @@ namespace pst {
 			// We skip the first token as its the keyword we already found
 			u64  length = StmtFinder<T>::findStatementLength(state);
 			bool could_implicitly_return
-				= !state[base::safeIntConv<i64>(length) - 1].is(Special::Semicolon)
+			    = !state[base::safeIntConv<i64>(length) - 1].is(Special::Semicolon)
 			   && state[base::safeIntConv<i64>(length)].is(Token::Type::Sentinel);
 			const bool is_control_flow_action
-				= std::same_as<T, Action>
+			    = std::same_as<T, Action>
 			   && (state[0].is(Keyword::Break) || state[0].is(Keyword::Continue));
 
 			fallbackLen(state, length);
@@ -416,7 +420,7 @@ namespace pst {
 		 */
 		template<class T>
 		concept FlowControlLike
-			= std::same_as<T, If> || std::same_as<T, For> || std::same_as<T, While>;
+		    = std::same_as<T, If> || std::same_as<T, For> || std::same_as<T, While>;
 
 		template<std::derived_from<Stmt> T>
 		requires FlowControlLike<T> MBox<T> parseStmt(LangParserState& state) {
@@ -437,14 +441,16 @@ namespace pst {
 
 		PST_WHILE(
 			as_special == Special::AtSign
-			|| lang_def::keywordFlags(as_keyword).contains(lang_def::KeywordFlagsOptions::IsSpecifier)
+		    || lang_def::keywordFlags(as_keyword).contains(lang_def::KeywordFlagsOptions::IsSpecifier)
 		) {
 			if (as_special == Special::AtSign) {
 				MBox<Attribute> attr = Attribute::parse(state);
 				auto            opt  = std::move(attr).toOptBox();
 				if (opt) collect.attributes.emplace_back(std::move(opt.value()));
-			} else if (lang_def::keywordFlags(as_keyword)
-			               .contains(lang_def::KeywordFlagsOptions::IsSpecifier)) {
+			} else if (
+				lang_def::keywordFlags(as_keyword)
+					.contains(lang_def::KeywordFlagsOptions::IsSpecifier)
+			) {
 				MBox<StmtSpecifier> spec = StmtSpecifier::parse(state);
 				auto                opt  = std::move(spec).toOptBox();
 				if (opt) collect.specifiers.emplace_back(std::move(opt.value()));
@@ -528,7 +534,7 @@ namespace pst {
 					CORE_PANIC(
 						"Default implementation of calculating element paths cannot handle unnamed "
 						"sub-elements. Encountered while calculating for: "
-						+ elementType()
+					    + elementType()
 					);
 				}
 				variant_case(InternalNamedChild, named_child) {

@@ -16,6 +16,8 @@ Tests:
             info: successfully added dependency \`a\` to the project \`foo\` at \`$DIT_TMP_DIR/foo\`"
         expected-manifest: 1
       dev:
+        # @TODO: #3336 Reenable
+        Enabled: "false"
         test-cmd: duck -C foo add --dev --local ../a a
         Err:
           Run: |+

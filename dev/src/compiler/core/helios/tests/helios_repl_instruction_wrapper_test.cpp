@@ -99,11 +99,12 @@ private:
 			ASSERT_EQUAL(counter.void_return_count, 1u);
 
 			auto sym_ref = helios::getSymRef(wrapper.declaration->original_symbol);
-			ASSERT_TRUE(sym_ref->getGeneratedDataOpt<helios::defgen::ReplInputWrapper>().has_value()
+			ASSERT_TRUE(
+				sym_ref->getGeneratedDataOpt<helios::defgen::ReplInputWrapper>().has_value()
 			);
 
 			auto mangled
-				= helios::mangler::getSimpleMangledName(ctx, wrapper.declaration->original_symbol);
+			    = helios::mangler::getSimpleMangledName(ctx, wrapper.declaration->original_symbol);
 			auto mangled_str = std::string(mangled.strView());
 			assertTrue(
 				mangled_str.find("__repl_input_wrapper_17") != std::string::npos,
@@ -124,10 +125,10 @@ private:
 			auto& wrapper_b = wrapper_result_b->valueOrPanic();
 
 			auto mangled_a
-				= helios::mangler::getSimpleMangledName(ctx, wrapper_a.declaration->original_symbol)
+			    = helios::mangler::getSimpleMangledName(ctx, wrapper_a.declaration->original_symbol)
 			          .strView();
 			auto mangled_b
-				= helios::mangler::getSimpleMangledName(ctx, wrapper_b.declaration->original_symbol)
+			    = helios::mangler::getSimpleMangledName(ctx, wrapper_b.declaration->original_symbol)
 			          .strView();
 
 			assertTrue(
@@ -207,10 +208,10 @@ private:
 			ASSERT_EQUAL(wrapper_a.body->statements.size(), wrapper_b.body->statements.size());
 
 			auto mangled_a
-				= helios::mangler::getSimpleMangledName(ctx, wrapper_a.declaration->original_symbol)
+			    = helios::mangler::getSimpleMangledName(ctx, wrapper_a.declaration->original_symbol)
 			          .strView();
 			auto mangled_b
-				= helios::mangler::getSimpleMangledName(ctx, wrapper_b.declaration->original_symbol)
+			    = helios::mangler::getSimpleMangledName(ctx, wrapper_b.declaration->original_symbol)
 			          .strView();
 
 			ASSERT_EQUAL(std::string(mangled_a), std::string(mangled_b));

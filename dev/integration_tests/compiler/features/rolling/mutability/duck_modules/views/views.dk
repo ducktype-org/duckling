@@ -66,6 +66,11 @@ fun main() -> i64 = {
 	builtin_output_i64(buffer[1]); # 6
 	allocation[i64].many_free(buffer);
 
+	var text = "abc".toString();
+	let chars: slice mut char = text.asSlice();
+	chars[0] = 'x';
+	builtin_output_str(text.asSlice()); # xbc
+
 	var g: i64 = 8;
 	let pair = seeTupleAsReadOnly((ptrof g, 1));
 	builtin_output_i64(*pair._1); # 8
