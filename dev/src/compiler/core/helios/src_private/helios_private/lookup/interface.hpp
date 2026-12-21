@@ -193,6 +193,7 @@ namespace compiler::helios {
 
 		/**
 		 * @brief Performs a lookup that has to find exactly one symbol.
+		 * Reports diagnostic if no symbol was found.
 		 *
 		 * @return The path of the found symbol, owned by the cache of the lookup query.
 		 */
