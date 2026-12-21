@@ -46,8 +46,8 @@ without the per-component libraries, and the build detects that on its own (it c
 `LLVM_TYPE=SINGLE_LIB`). If the package is newer, build LLVM 23 with
 [install-llvm](#optional-but-recommended-installing-custom-llvm-library) instead.
 
-Don't use `download-llvm` on Arch: the prebuilt LLVM links zstd statically, and Arch has no static
-`libzstd.a`, so configuring fails. If you downloaded it already, remove it from `scripts/downloads`,
+Don't use `download-llvm` on Arch: the prebuilt LLVM requires the static zstd library (`libzstd.a`),
+which Arch's `zstd` package doesn't ship, so configuring fails. If you downloaded it already, remove it from `scripts/downloads`,
 because the build prefers it over the system LLVM.
 
 > **Note**  
