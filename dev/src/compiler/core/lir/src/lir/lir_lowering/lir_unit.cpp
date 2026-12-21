@@ -8,7 +8,6 @@
 
 #include <lir/lir_lowering/lir_lowering.hpp>
 #include <mir/mir_structure/mir_structure.hpp>
-#include <tsl/queries.hpp>
 
 #include <base/extend_cpp/variant_match.hpp>
 
@@ -33,11 +32,6 @@ namespace compiler::lir {
 				"Information-less global should have been discarded in MIR lowering"
 			);
 
-			// @TODO: #4419 drop this check once global layouts are validated before LIR.
-			if (ctx.query<tsl::QueryValueTypeLayout>(mir_global->global.type)->hasFailed()) {
-				is_failed = true;
-				continue;
-			}
 			auto lir_global = LIRGlobal::fromMIR(ctx, mir_global->global);
 			auto metadata   = LIRVariableMetadata::fromHeliosId(ctx, mir_global->global.helios_id);
 

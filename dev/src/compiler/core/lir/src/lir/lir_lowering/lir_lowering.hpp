@@ -22,8 +22,7 @@ namespace compiler::lir {
 
 	/**
 	 * @brief Lower a MIRFunction to a LIRFunction
-	 * Generates TSL types. Fails when a type layout the function needs cannot be computed (e.g. a
-	 * `cptr` to a non-C-ABI type); the layout query has already reported the diagnostic.
+	 * Generates TSL types
 	 *
 	 * @TODO: #4419 make LIR lowering infallible (`uses_qresult = false`).
 	 *

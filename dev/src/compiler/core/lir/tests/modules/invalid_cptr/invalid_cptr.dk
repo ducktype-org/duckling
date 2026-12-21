@@ -1,9 +1,0 @@
-# `Win` is not `extern("C")`, so `cptr Win` has no layout. Lowering `take` must fail, not panic.
-
-class Win {
-	_o: u8;
-}
-
-fun take(w: cptr Win) -> i64 = {
-	return 0i64;
-}

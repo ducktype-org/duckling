@@ -129,9 +129,10 @@ namespace compiler::lir {
 		 * @brief Computes the layout of the function type @p type and the layouts of its signature.
 		 */
 		FunctionLayouts getFunctionLayouts(query::Context& ctx, tsh::FunctionAbstractType type) {
-			// @TODO: #4419 report layout errors before LIR, then use `valueOrPanic`.
 			CRef<tsl::TypeLayout> layout
-			    = &ctx.query<tsl::QueryAbstractTypeLayout>(type)->valueOrThrow();
+			    = &ctx.query<tsl::QueryAbstractTypeLayout>(type)->valueOrPanicMsg(
+					"layout query failed at LIR stage"
+				);
 			const auto& functional = std::get<tsl::FunctionalTypeLayout>(layout->getVariant());
 			return { .layout             = layout,
 			         .parameter_layouts  = functional.getParameterLayouts(ctx),
@@ -473,12 +474,12 @@ namespace compiler::lir {
 						if (value.value.has<ctv::CompileTimeValue::UnitCTV>())
 							CORE_PANIC("Cannot get location of MIR unit.");
 
-						// @TODO: #4419 report layout errors before LIR, then use `valueOrPanic`.
-						auto layout
-						    = CRef<tsl::TypeLayout>(&ctx.query<tsl::QueryValueTypeLayout>(
-															value.value.getTypeOfStoredValue(ctx)
+						auto layout = CRef<tsl::TypeLayout>(
+							&ctx.query<tsl::QueryValueTypeLayout>(
+									value.value.getTypeOfStoredValue(ctx)
 							)
-						                                 ->valueOrThrow());
+								 ->valueOrPanicMsg("layout query failed at LIR stage")
+						);
 						return LIRValue{ LIRConstant{ .value = value.value, .layout = layout } };
 					}
 					variant_case(mir::MIRPlace, place) { return LIRValue{ getPlace(place) }; }
@@ -1030,7 +1031,6 @@ namespace compiler::lir {
 
 					auto args   = getLocations(mir_instruction.arguments);
 					auto output = getOutput(mir_instruction.output);
-					// @TODO: #4419 report layout errors before LIR, then use `valueOrPanic`.
 					curr_block->instructions.emplace_back(
 						Operation::Cast,
 						output,
@@ -1041,10 +1041,10 @@ namespace compiler::lir {
 							.target_type = cast_parameters->target_type,
 							.source_layout
 					        = &ctx.query<tsl::QueryValueTypeLayout>(cast_parameters->source_type)
-					               ->valueOrThrow(),
+					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 							.target_layout
 					        = &ctx.query<tsl::QueryValueTypeLayout>(cast_parameters->target_type)
-					               ->valueOrThrow(),
+					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 						}
 					);
 					break;
@@ -1067,21 +1067,22 @@ namespace compiler::lir {
 
 					auto args   = getLocations(mir_instruction.arguments);
 					auto output = getOutput(mir_instruction.output);
-					// @TODO: #4419 report layout errors before LIR, then use `valueOrPanic`.
 					curr_block->instructions.emplace_back(
 						mir2lirOperation(mir_instruction.operation, false),
 						output,
 						std::move(args),
 						mir_instruction.metadata,
 						VariantParameters{
-							.alternative_index  = variant_parameters->alternative_index,
-							.alternative_type   = variant_parameters->alternative_type,
-							.alternative_layout = &ctx.query<tsl::QueryValueTypeLayout>(
-														  variant_parameters->alternative_type
+							.alternative_index = variant_parameters->alternative_index,
+							.alternative_type  = variant_parameters->alternative_type,
+							.alternative_layout
+					        = &ctx.query<tsl::QueryValueTypeLayout>(
+									  variant_parameters->alternative_type
 							)
-							                           ->valueOrThrow(),
+					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 							.variant_layout
-					        = &ctx.query<tsl::QueryValueTypeLayout>(variant_type)->valueOrThrow(),
+					        = &ctx.query<tsl::QueryValueTypeLayout>(variant_type)
+					               ->valueOrPanicMsg("layout query failed at LIR stage"),
 						}
 					);
 					break;

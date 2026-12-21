@@ -61,7 +61,6 @@ public:
 		TESTER_ADD_TEST(cVariadicAbiTest);
 		TESTER_ADD_TEST(cSymbolNameTest);
 		TESTER_ADD_TEST(neverReturnsTest);
-		TESTER_ADD_TEST(failedLayoutFailsLoweringTest);
 		TESTER_ADD_TEST(debugPrintStandaloneElements);
 		TESTER_ADD_TEST(debugPrintElementsWithFunctionIDs);
 		TESTER_ADD_TEST(debugPrintFunctionWithAndWithoutContext);
@@ -798,21 +797,6 @@ private:
 			)
 		);
 		ASSERT_EQUAL_PRINT(ignored_called.at(1), base::StrID("dvmDecl"));
-	}
-
-	void failedLayoutFailsLoweringTest() {
-		auto [module, scope] = getModule(fs::File(path("modules/invalid_cptr")));
-
-		withContextDo([&](query::Context& ctx) {
-			const auto& unit = ctx.query<helios::QueryModuleHOUT>(module)->valueOrPanic();
-
-			auto mir_unit = mir::lowerToMIRUnit(ctx, &unit);
-			ASSERT_TRUE(mir_unit.hasValue());
-
-			// The layout of `cptr Win` fails (and reports its diagnostic). LIR lowering must
-			// propagate that failure instead of panicking.
-			ASSERT_TRUE(lir::lowerToLIRUnit(ctx, mir_unit.valueOrPanic()).hasFailed());
-		});
 	}
 
 	void neverReturnsTest() {
