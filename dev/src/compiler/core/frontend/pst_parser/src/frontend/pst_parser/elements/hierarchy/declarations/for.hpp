@@ -47,7 +47,9 @@ namespace pst {
 			return type.giveMaybeLocked();
 		}
 
-		[[nodiscard]] AccessMaybeLocked<CommaExprHolder> getIterable() const { return iterable.giveMaybeLocked(); }
+		[[nodiscard]] AccessMaybeLocked<CommaExprHolder> getIterable() const {
+			return iterable.giveMaybeLocked();
+		}
 
 		/**
 		 * @brief Whether the iterator is declared with `let`.
@@ -94,9 +96,13 @@ namespace pst {
 			return name.map([](const auto& acc) { return acc.give(); });
 		}
 
-		[[nodiscard]] AccessMaybeLocked<ForIteration> getIteration() const { return iteration.giveMaybeLocked(); }
+		[[nodiscard]] AccessMaybeLocked<ForIteration> getIteration() const {
+			return iteration.giveMaybeLocked();
+		}
 
-		[[nodiscard]] AccessMaybeLocked<CodeBlockOrStmt> getBody() const { return body.giveMaybeLocked(); }
+		[[nodiscard]] AccessMaybeLocked<CodeBlockOrStmt> getBody() const {
+			return body.giveMaybeLocked();
+		}
 
 		/**
 		 * @brief Whether the iterator is declared with `let`.

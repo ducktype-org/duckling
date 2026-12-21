@@ -42,8 +42,9 @@ namespace pst::expr {
 		[[nodiscard]]
 		auto getExpressions() const {
 			using namespace std::views;
-			static auto give_one
-			    = [](const auto& ref) -> AccessMaybeLocked<ExprElement> { return ref.giveMaybeLocked(); };
+			static auto give_one = [](const auto& ref) -> AccessMaybeLocked<ExprElement> {
+				return ref.giveMaybeLocked();
+			};
 			return std::ranges::ref_view(expressions) | transform(give_one);
 		}
 

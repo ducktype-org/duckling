@@ -53,7 +53,9 @@ namespace pst {
 	}
 
 	base::Optional<AccessMaybeLocked<ExprHolder>> Method::getRet() const {
-		return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> { return v.giveMaybeLocked(); });
+		return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> {
+			return v.giveMaybeLocked();
+		});
 	}
 
 	HashAlg& Method::addElementDataToStableHash(HashAlg& partial_hash) const {

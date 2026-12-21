@@ -45,7 +45,9 @@ namespace pst {
 		 */
 		[[nodiscard]]
 		base::Optional<AccessMaybeLocked<ExprHolder>> getRet() const {
-			return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> { return v.giveMaybeLocked(); });
+			return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> {
+				return v.giveMaybeLocked();
+			});
 		}
 
 		[[nodiscard]]

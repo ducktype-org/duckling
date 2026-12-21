@@ -64,7 +64,9 @@ namespace pst {
 
 		void dprint(std::ostream& out) const final;
 
-		[[nodiscard]] AccessMaybeLocked<FlowPattern> getPattern() const { return pattern.giveMaybeLocked(); }
+		[[nodiscard]] AccessMaybeLocked<FlowPattern> getPattern() const {
+			return pattern.giveMaybeLocked();
+		}
 
 		[[nodiscard]] auto getBranches() const {
 			auto to_branch_view = [](const CaseBranch& internal) -> CaseBranchView {

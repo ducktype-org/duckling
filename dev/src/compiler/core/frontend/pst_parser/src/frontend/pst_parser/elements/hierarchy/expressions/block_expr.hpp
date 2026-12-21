@@ -31,7 +31,9 @@ namespace pst::expr {
 		void     acceptExprVisitor(PstExprVisitor& visitor) const final;
 		HashAlg& addElementDataToStableHash(HashAlg&) const override;
 
-		[[nodiscard]] AccessMaybeLocked<CodeBlock> getBlock() const { return block.giveMaybeLocked(); }
+		[[nodiscard]] AccessMaybeLocked<CodeBlock> getBlock() const {
+			return block.giveMaybeLocked();
+		}
 
 		[[nodiscard]]
 		std::string elementType() const override {

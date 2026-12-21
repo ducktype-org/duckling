@@ -16,7 +16,7 @@
 #include "../state/lang_state_unmethods.hpp"
 #include "additional_root_data.hpp"
 #include "lang_element_construction_data.hpp"
-#include "unlock_grouping.hpp"
+#include "unlock_mode.hpp"
 
 #include <concurrent/base/collections/hash_map.hpp>
 
@@ -69,6 +69,11 @@ namespace pst {
 		friend class PSTAutomatic;
 		friend class FreeAutomatic;
 		friend class CloningUtils;
+
+		/**
+		 * @brief Needed to calculate unlock groups, see calcUnlockGroups.
+		 */
+		friend class UnlockGrouping;
 
 		struct NamedChild final {
 			std::string               name;
@@ -150,25 +155,31 @@ namespace pst {
 		UnlockMode unlock_mode = UnlockMode::GroupRoot;
 
 		/**
-		 * @brief Root of the unlock group of this element. Set for input PSTs.
+		 * @brief Root of the unlock group of this element.
+		 *
+		 * @note This could technically also be accessed just by walking up the tree and
+		 * searching for the group root in linear time.
 		 */
 		MCRef<LangElement> unlock_group_root = nullptr;
 
 		/**
-		 * @brief Marks an element of a generated PST (macro expansion, baked template).
+		 * @brief Additional data for generated elements.
+		 *
+		 * @note Empty for now.
+		 */
+		struct GeneratedElementData final {};
+
+		/**
+		 * @brief Marks an element of a generated PST (e.g. macro expansion, baked template).
 		 *
 		 * Generated PSTs never exist in source files, so they can't be inputs of incremental
-		 * compilation and are not in unlock groups. Their content is fully determined by the query
-		 * that generated them (all elements are signed with the hash of the whole generated tree),
-		 * so unlocking them is a no-op. The dependency is carried by the generating query (and by
-		 * query keys built from the signed hashes).
+		 * compilation. Unlocking such elements is a no-op.
 		 *
-		 * @note Empty for now. It could hold the clone origin (see ClonedElementData), since only
-		 * generated elements use it.
+		 * Their content should be fully determined by the process that generates it in the
+		 * compiler (most likely some query). The dependency is carried by the generating query
+		 * (and by query keys built from the signed hashes).
 		 */
-		struct Generated final {};
-
-		base::Optional<Generated> generated;
+		base::Optional<GeneratedElementData> generated;
 
 		/**
 		 * @brief Data of an element created by cloning another one.
@@ -476,28 +487,16 @@ namespace pst {
 		void signGenerated(const HashType& signature);
 
 		/**
-		 * @brief Marks the whole PST sub-tree as generated (see Generated).
+		 * @brief Marks the whole PST sub-tree as generated (see generated).
 		 */
 		void markGeneratedRecursive();
 
 		/**
-		 * @brief Calculates the unlock groups of this sub-tree (see UnlockMode,
-		 * unlock_grouping.hpp), with this element as the root of a group, and signs every element
-		 * with its group. Assumes the hashes are already calculated.
+		 * @brief Calculates the unlock groups of this sub-tree (see UnlockMode), with this element
+		 * as the root of a group, and signs every element with its group. Assumes the hashes are
+		 * already calculated. Implemented in unlock_grouping.cpp.
 		 */
 		void calcUnlockGroups();
-
-
-		/**
-		 * @brief Decides the unlock mode of this element and adds it and its sub-tree to the
-		 * unlock group with the given root, recursively starting new groups at group roots.
-		 */
-		void calcUnlockGroupsRecursive(
-			CRef<LangElement>              group_root,
-			HashAlg&                       group_hash,
-			std::vector<Ref<LangElement>>& group_elements,
-			UnlockGroupScope               scope
-		);
 
 
 		/**
@@ -581,10 +580,6 @@ namespace pst {
 		 * @brief Returns the element of an input (source file) PST that this element originates
 		 * from: the element itself for input elements, the clone source for baked templates, the
 		 * `expand` statement for macro expansions (recursively). Empty if it can't be determined.
-		 *
-		 * @note Not tracked by the query framework (like illegalAccess). Results that are cached on
-		 * disk should refer to input elements only, since generated PSTs are not recreated when
-		 * the result is loaded from disk.
 		 */
 		[[nodiscard]]
 		MCRef<LangElement> getInputOrigin() const;
@@ -597,7 +592,7 @@ namespace pst {
 		static query::QueryStableHash getInputOriginHash(query::QueryStableHash stable_hash);
 
 		/**
-		 * @brief Whether the element belongs to a generated PST, see Generated.
+		 * @brief Whether the element belongs to a generated PST, see generated.
 		 */
 		[[nodiscard]]
 		bool isGenerated() const {
@@ -627,14 +622,6 @@ namespace pst {
 		 */
 		[[nodiscard]]
 		HashType getUnlockGroupHash() const;
-
-		/**
-		 * @brief All elements of the unlock group rooted at this element: this element and all its
-		 * GroupSubElement descendants, not crossing other group roots.
-		 * @note Not tracked by the query framework, used for insight (code dependencies).
-		 */
-		[[nodiscard]]
-		std::vector<CRef<LangElement>> getUnlockGroupElements() const;
 
 		/**
 		 * @brief Whether this element is the root of an unlock group of an input PST, so its hash
@@ -685,15 +672,6 @@ namespace pst {
 		 * For now we keep logic of deciding on ScopeKinds in HELIOS
 		 * for consistency.
 		 */
-		/**
-		 * @brief Whether the element type sets its kind (not all of them do), so getElementKind
-		 * can be called.
-		 */
-		[[nodiscard]]
-		bool isElementKindSet() const {
-			return element_kind != ElementKind::KindNotSet;
-		}
-
 		[[nodiscard]]
 		ElementKind getElementKind() const {
 			CORE_ASSERT(

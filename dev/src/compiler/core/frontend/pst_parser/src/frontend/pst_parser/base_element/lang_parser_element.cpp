@@ -17,8 +17,14 @@ namespace pst {
 	SourcePositionLocked LangElement::getSourcePosition() const { return { source_position }; }
 
 	void LangElement::unlockWholeSubTree(query::Context& ctx) const {
-		for (const auto& child: viewChildren())
-			if (auto unlocked = child.unlockOpt(ctx)) unlocked.value()->unlockWholeSubTree(ctx);
+		for (const auto& child: viewChildren()) {
+			auto element = child.illegalAccess();
+			if (!element.has_value()) continue;
+			// Unlocking any element of a group registers the same input (see UnlockMode), so only
+			// the roots of the groups inside the sub-tree are unlocked.
+			if (element.value()->isUnlockGroupRoot()) child.unlock(ctx);
+			element.value()->unlockWholeSubTree(ctx);
+		}
 	}
 
 	void LangElement::calcElementPathHashRecursive() {
@@ -157,96 +163,14 @@ namespace pst {
 		}
 	}
 
-	void LangElement::calcUnlockGroups() {
-		HashAlg                       unused_hash;
-		std::vector<Ref<LangElement>> unused_elements;
-		calcUnlockGroupsRecursive(this, unused_hash, unused_elements, UnlockGroupScope::TreeRoot);
-	}
-
-	void LangElement::calcUnlockGroupsRecursive(
-		CRef<LangElement>              group_root,
-		HashAlg&                       group_hash,
-		std::vector<Ref<LangElement>>& group_elements,
-		UnlockGroupScope               scope
-	) {
-		CORE_ASSERT(!isGenerated(), "Unlock groups are not calculated for generated PSTs");
-		unlock_mode = decideUnlockMode(*this, scope);
-
-		auto for_each_child = [&](auto fun) {
-			for (auto& sub_el: sub_elements) {
-				variant_match(sub_el) {
-					variant_case(InternalChild, el) { fun(el, std::string_view{}); }
-					variant_case(InternalNamedChild, el) { fun(el.element, el.name); }
-					variant_case(SubToken, el) {}
-					variant_default { CORE_PANIC("Unhandled variant case"); }
-				}
-			}
-		};
-
-		switch (unlock_mode) {
-		case UnlockMode::GroupRoot: {
-			// The parent group records where a child root is, so adding or removing one (e.g. a
-			// field initializer) changes the parent group even if no parent element hash changes.
-			addToHash(group_hash, "group_root_child");
-			unlock_group_root = this;
-			HashAlg                       my_group_hash;
-			std::vector<Ref<LangElement>> my_group_elements{ this };
-			addToHash(my_group_hash, "unlock_group");
-			addToHash(my_group_hash, hash->data);
-			for_each_child([&](Ref<LangElement> child, std::string_view name) {
-				child->calcUnlockGroupsRecursive(
-					this, my_group_hash, my_group_elements, childUnlockGroupScope(*this, scope, name)
-				);
-			});
-			addToHash(my_group_hash, "unlock_group_end");
-
-			// Every element of the group is signed with it (see UnlockMode). The group hash is
-			// made of the hashes before signing, and child roots add only their markers to it, so
-			// signing child groups in the recursion above does not change it.
-			const auto signature = my_group_hash.finalize();
-			for (auto element: my_group_elements) {
-				HashAlg signed_hash;
-				addToHash(signed_hash, element->hash->data);
-				addToHash(signed_hash, signature.data);
-				element->hash = signed_hash.finalize();
-			}
-			return;
-		}
-		case UnlockMode::GroupSubElement:
-			unlock_group_root = group_root;
-			group_elements.push_back(this);
-			addToHash(group_hash, hash->data);
-			for_each_child([&](Ref<LangElement> child, std::string_view name) {
-				child->calcUnlockGroupsRecursive(
-					group_root, group_hash, group_elements, childUnlockGroupScope(*this, scope, name)
-				);
-			});
-			addToHash(group_hash, "element_end");
-			return;
-		}
-		CORE_UNREACHABLE();
-	}
-
 	HashType LangElement::getUnlockGroupHash() const {
 		auto root = unlock_group_root.toOpt();
 		CORE_ASSERT(root.has_value(), "Unlock group not calculated for this: " + elementType());
 		return root.value()->hash.value();
 	}
 
-	std::vector<CRef<LangElement>> LangElement::getUnlockGroupElements() const {
-		std::vector<CRef<LangElement>> out{ this };
-		for (usize i = 0; i < out.size(); i++) {
-			for (const auto& child: out[i]->viewChildren()) {
-				auto el = child.illegalAccess();
-				if (el.has_value() && el.value()->getUnlockMode() == UnlockMode::GroupSubElement)
-					out.push_back(&*el.value());
-			}
-		}
-		return out;
-	}
-
 	void LangElement::markGeneratedRecursive() {
-		generated = Generated{};
+		generated = GeneratedElementData{};
 		for (auto& sub_el: sub_elements) {
 			variant_match(sub_el) {
 				variant_case(InternalChild, el) { el->markGeneratedRecursive(); }

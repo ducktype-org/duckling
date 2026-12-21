@@ -40,7 +40,9 @@ namespace pst {
 	}
 
 	base::Optional<AccessMaybeLocked<ExprHolder>> Fun::getRet() const {
-		return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> { return v.giveMaybeLocked(); });
+		return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> {
+			return v.giveMaybeLocked();
+		});
 	}
 
 	void Fun::dprint(std::ostream& out) const {

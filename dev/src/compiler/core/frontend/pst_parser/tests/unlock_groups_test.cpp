@@ -75,7 +75,8 @@ private:
 		);
 
 		usize inside = 0;
-		for (auto element: pst::viewAllSubTreeElements(pst::AccessLocked<pst::CodeBlockOrStmt>(body))) {
+		for (auto element:
+		     pst::viewAllSubTreeElements(pst::AccessLocked<pst::CodeBlockOrStmt>(body))) {
 			auto el = element.illegalAccess().value();
 			if (&*el == &*body) continue;
 			inside++;
@@ -115,7 +116,7 @@ private:
 		);
 		assertTrue(
 			fun_before->getBody().illegalAccess().value()->getUnlockGroupHash()
-				!= fun_after->getBody().illegalAccess().value()->getUnlockGroupHash(),
+		        != fun_after->getBody().illegalAccess().value()->getUnlockGroupHash(),
 			"Editing a body changes the body group"
 		);
 	}
@@ -147,7 +148,7 @@ private:
 
 		assertTrue(
 			first<pst::Field>(without)->getUnlockGroupHash()
-				!= first<pst::Field>(with)->getUnlockGroupHash(),
+		        != first<pst::Field>(with)->getUnlockGroupHash(),
 			"Adding a field initializer changes the field group"
 		);
 	}

@@ -362,9 +362,9 @@ namespace compiler::driver {
 						[](const debug_info::PstHashPostion& pos) {
 							return debug_info::PstHashPostion{
 								.postion_scope_begin
-								= pst::LangElement::getInputOriginHash(pos.postion_scope_begin),
+							    = pst::LangElement::getInputOriginHash(pos.postion_scope_begin),
 								.postion_scope_end
-								= pos.postion_scope_end.map([](const base::Bit256& h) {
+							    = pos.postion_scope_end.map([](const base::Bit256& h) {
 									  return pst::LangElement::getInputOriginHash(h);
 								  }),
 							};

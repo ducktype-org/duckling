@@ -19,12 +19,11 @@ namespace pst {
 	 * group elements), so element hashes, and query keys built from them, change whenever anything
 	 * in the group changes. Unlocking any element of a group registers the hash of the group root.
 	 *
-	 * Which elements are roots is decided right after parsing, in unlock_grouping.hpp.
+	 * Which elements are roots is decided right after parsing, in unlock_grouping.cpp.
 	 *
-	 * @note A group hash also records the positions of child roots (but not their hashes), so
-	 * adding or removing one (e.g. a field initializer) changes the group of its parent, while
-	 * editing inside a child group (e.g. a function body) does not.
-	 * @note Elements of generated PSTs (LangElement::isGenerated) are not in any group.
+	 * @note A group hash also has a marker for every child root, in tree order (but not the hash
+	 * of the child root), so adding or removing one (e.g. a field initializer) changes the group
+	 * of its parent, while editing inside a child group (e.g. a function body) does not.
 	 */
 	enum class UnlockMode : uint8_t {
 		/**

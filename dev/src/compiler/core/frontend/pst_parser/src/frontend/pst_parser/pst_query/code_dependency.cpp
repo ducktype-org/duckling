@@ -18,6 +18,22 @@
 namespace pst {
 
 	namespace {
+		/**
+		 * @brief All elements of the unlock group rooted at `root`: the root and all its
+		 * GroupSubElement descendants, not crossing other group roots.
+		 */
+		std::vector<CRef<LangElement>> collectUnlockGroupElements(CRef<LangElement> root) {
+			std::vector<CRef<LangElement>> out{ root };
+			for (usize i = 0; i < out.size(); i++) {
+				for (const auto& child: out[i]->viewChildren()) {
+					auto el = child.illegalAccess();
+					if (el.has_value() && el.value()->getUnlockMode() == UnlockMode::GroupSubElement)
+						out.push_back(&*el.value());
+				}
+			}
+			return out;
+		}
+
 		class TokenLtComparisonFunctor {
 		public:
 			bool operator()(CRef<lexer::Token> one, CRef<lexer::Token> other) const {
@@ -48,7 +64,7 @@ namespace pst {
 
 				std::vector<CRef<LangElement>> elements{ &*el.value() };
 				if (el.value()->isUnlockGroupRoot())
-					elements = el.value()->getUnlockGroupElements();
+					elements = collectUnlockGroupElements(&*el.value());
 
 				for (auto element: elements)
 					for (auto tok: element->viewTokens())

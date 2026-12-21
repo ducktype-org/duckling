@@ -58,7 +58,8 @@ namespace pst {
 		[[nodiscard]]
 		auto getStatements() const {
 			using namespace std::views;
-			static auto give_one = [](auto& acc) -> AccessMaybeLocked<Stmt> { return acc.giveMaybeLocked(); };
+			static auto give_one
+			    = [](auto& acc) -> AccessMaybeLocked<Stmt> { return acc.giveMaybeLocked(); };
 			return std::ranges::ref_view(statements) | transform(give_one);
 		}
 

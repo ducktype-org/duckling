@@ -79,7 +79,9 @@ namespace pst {
 	}
 
 	base::Optional<AccessMaybeLocked<ExprHolder>> Action::getValue() const {
-		return expr.map([](const auto& e) -> AccessMaybeLocked<ExprHolder> { return e.giveMaybeLocked(); });
+		return expr.map([](const auto& e) -> AccessMaybeLocked<ExprHolder> {
+			return e.giveMaybeLocked();
+		});
 	}
 
 	namespace internal {

@@ -51,8 +51,9 @@ namespace pst::expr {
 
 		[[nodiscard]] auto getCases() const {
 			using namespace std::views;
-			static auto give_one
-			    = [](const auto& ref) -> AccessMaybeLocked<MatchCase> { return ref.giveMaybeLocked(); };
+			static auto give_one = [](const auto& ref) -> AccessMaybeLocked<MatchCase> {
+				return ref.giveMaybeLocked();
+			};
 			return std::ranges::ref_view(cases) | transform(give_one);
 		}
 

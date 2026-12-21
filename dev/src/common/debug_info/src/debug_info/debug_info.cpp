@@ -67,7 +67,8 @@ namespace debug_info {
 		});
 	}
 
-	void DebugInfo::mapPstPositions(const std::function<PstHashPostion(const PstHashPostion&)>& mapper
+	void DebugInfo::mapPstPositions(
+		const std::function<PstHashPostion(const PstHashPostion&)>& mapper
 	) {
 		forEachPosition(functions, globals, [&](SourcePosition& pos) {
 			if (std::holds_alternative<PstHashPostion>(pos.line_col_position))

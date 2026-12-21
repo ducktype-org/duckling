@@ -80,8 +80,9 @@ namespace pst {
 
 	namespace internal {
 		/**
-		 * @brief Notification to context about unlocking the element. Depending on the element's
-		 * UnlockMode it registers a PST access side input or does nothing.
+		 * @brief Notification to context about unlocking the element. Registers the unlock group
+		 * of the element as a PST access side input, or does nothing if the element is generated
+		 * (see LangElement::isGenerated).
 		 */
 		void notifyUnlock(query::Context& ctx, const LangElement& element);
 		/**
@@ -290,7 +291,9 @@ namespace pst {
 	 * @brief AccessMaybeLocked::asLocked for an optional access.
 	 */
 	template<typename Element>
-	base::Optional<AccessLocked<Element>> asLocked(const base::Optional<AccessMaybeLocked<Element>>& access) {
+	base::Optional<AccessLocked<Element>> asLocked(
+		const base::Optional<AccessMaybeLocked<Element>>& access
+	) {
 		return access.map([](const AccessMaybeLocked<Element>& acc) { return acc.asLocked(); });
 	}
 
