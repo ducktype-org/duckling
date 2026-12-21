@@ -178,6 +178,24 @@ jobs:
             exit 1
           fi
 
+      # The package is built on a newer Ubuntu, but must also run on 24.04: its binaries may not need
+      # a newer glibc or libstdc++ than 24.04 has. ldd reports such a binary as "version ... not found";
+      # running each binary also catches what ldd cannot see. duckfmt has no --version, so it gets --help.
+      # The count makes a wrong path (an empty mount) fail instead of checking nothing.
+      - name: Check the package runs on Ubuntu 24.04
+        if: matrix.platform == 'linux'
+        run: |
+          docker run --rm -v "$PWD/_packaging/output/$PACKAGE_NAME:/package:ro" ubuntu:24.04 bash -c '
+            n=0
+            for bin in /package/bin/*; do
+              [ -f "$bin" ] || continue
+              n=$((n+1))
+              if ldd "$bin" 2>&1 | grep "not found"; then echo "::error::$bin does not load on Ubuntu 24.04"; exit 1; fi
+              case "$(basename "$bin")" in duckfmt) arg=--help ;; *) arg=--version ;; esac
+              if ! "$bin" "$arg" </dev/null; then echo "::error::$bin $arg fails on Ubuntu 24.04"; exit 1; fi
+            done
+            [ "$n" -gt 0 ] || { echo "::error::no binaries found in /package/bin"; exit 1; }'
+
       - name: Disk usage
         if: always()
         run: df -h "$GITHUB_WORKSPACE"

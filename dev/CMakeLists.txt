@@ -31,6 +31,13 @@ include(${CMAKE_CURRENT_LIST_DIR}/main_cmake_files/ConfigureCompileOptions.cmake
 set(CMAKE_CXX_CREATE_ASSEMBLY_SOURCE "<CMAKE_CXX_COMPILER> $(CXX_DEFINES) $(CXX_INCLUDES) ${CMAKE_CXX_FLAGS} -S -masm=intel -fverbose-asm <SOURCE> -o <ASSEMBLY_SOURCE> -std=c++23")
 
 option(JIT_ENABLED "Enable JIT compilation" OFF)
+# JIT links duckc, VM and the tests with --export-dynamic. With a static libstdc++ this exports its
+# std:: symbols, so a C++ library loaded through FFI may bind part of its calls to that copy and the
+# rest to the system libstdc++.so.
+if(JIT_ENABLED AND LINK_STATIC_LIBSTDCXX)
+    message(FATAL_ERROR "LINK_STATIC_LIBSTDCXX with JIT_ENABLED exports the static libstdc++ symbols "
+        "(--export-dynamic); C++ libraries loaded through FFI may then mix two libstdc++ copies.")
+endif()
 if(JIT_ENABLED)
     add_compile_definitions(ENABLE_JIT)
     if (CNP_ENABLED)
