@@ -104,7 +104,7 @@ namespace compiler::helios {
 				ctx.log<dia::NotYetImplementedCodeError>(
 					base::strConcat(what, " is not supported yet."), selector->getStablePosition()
 				);
-				return query::Failed();
+				return {};
 			};
 
 			if (usingImportSelectors(stmt).unlock(ctx)->size() > 1)
