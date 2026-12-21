@@ -31,6 +31,7 @@ public:
 		TESTER_ADD_TEST(badUnicode);
 		TESTER_ADD_TEST(badAscii);
 		TESTER_ADD_TEST(goodAscii);
+		TESTER_ADD_TEST(tooLargeSource);
 	}
 
 	~DecodeTest() override = default;
@@ -112,6 +113,20 @@ private:
 		auto        file = tokenizer::makeTokenSource(path);
 		file->decode<fs::Encoding::UsAscii>();
 		assertTrue(file->getIntLogger()->good(), "Valid Ascii not accepted");
+	}
+
+	void tooLargeSource() {
+		// A block comment one byte over the limit: valid code, only its size is wrong.
+		std::string content = "#{";
+		content.resize(tokenizer::TokenSource::MAX_SOURCE_SIZE - 2, '\0');
+		content += "#}";
+		content += ' ';
+		auto path = fs::FileManager::createRandomVirtualFile(content);
+		auto file = tokenizer::makeTokenSource(path);
+		assertFalse(file->tokenize(), "A too large source was tokenized");
+		assertTrue(file->getIntLogger()->hasErrors(), "A too large source was not reported");
+		assertEqual(file->getChars().size(), usize{ 1 }, "A too large source was decoded");
+		assertTrue(file->getTokenData().tokens.empty(), "A too large source was lexed");
 	}
 };
 
