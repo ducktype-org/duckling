@@ -37,10 +37,16 @@ if(APPLE)
 	endif()
 endif()
 
-# Some LLVM installs ship only libLLVM.so, without the per-component libraries (LLVMCore, ...),
-# so there is nothing to link per component. Configure those with -DLLVM_TYPE=SINGLE_LIB.
-set(LLVM_TYPE "COMPONENTS" CACHE STRING "How to link LLVM: per-component libraries or the single libLLVM")
+# Some LLVM installs (e.g. Arch's) ship only libLLVM.so, without the per-component libraries
+# (LLVMCore, ...), so there is nothing to link per component. Those default to SINGLE_LIB.
+if(TARGET LLVM AND NOT TARGET LLVMCore)
+	set(duck_llvm_type_default "SINGLE_LIB")
+else()
+	set(duck_llvm_type_default "COMPONENTS")
+endif()
+set(LLVM_TYPE "${duck_llvm_type_default}" CACHE STRING "How to link LLVM: per-component libraries or the single libLLVM")
 set_property(CACHE LLVM_TYPE PROPERTY STRINGS "COMPONENTS" "SINGLE_LIB")
+message(STATUS "Linking LLVM as: ${LLVM_TYPE}")
 
 # Puts given LLVM libraries into out_var (wrapper over llvm_map_components_to_libnames
 # OR, when SINGLE_LIB is set, puts libLLVM into out_var.
