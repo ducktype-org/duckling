@@ -1,0 +1,20 @@
+function main { i64, ptr_argv } -> { i64 } {
+    init_pany_type res, num_or_flag;
+    init_pany_type x, i64;
+    input_p64 x;
+    call_cfunc bump;
+
+    init_pany_type ptr, ptr_i64;
+    variantGetInner_pptr_pvnt_type ptr, res, i64;
+    init_pany_type out, i64;
+    load_pany_pptr out, ptr;
+    output_p64 out;
+
+    deinit;
+    deinit;
+    deinit;
+    mov_p64_imm ret0, 0;
+    deinit;
+    deinit;
+    ret;
+}
