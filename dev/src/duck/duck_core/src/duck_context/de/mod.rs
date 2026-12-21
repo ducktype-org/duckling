@@ -185,18 +185,21 @@ impl<'a> CfgDeserializer<'a> {
     }
 
     /// Get the keys of our map set by the environment variables `DUCK_<KEY>_<NAME>`: each `<NAME>`
-    /// in lower case, with every `_` replaced by `-`.
+    /// in lower case, and, when it contains a `_`, also with every `_` replaced by `-`.
+    /// `DUCK_ALIASES_MY_BUILD` sets both `my_build` and `my-build`.
     ///
-    /// A variable which the key does not map back to (`DUCK_ALIASES_my_build`, as `my-build`
+    /// A variable which the keys do not map back to (`DUCK_ALIASES_my_build`, as `my_build`
     /// maps to `DUCK_ALIASES_MY_BUILD`) is skipped, so each key is yielded once.
     fn env_map_keys(&self) -> Vec<String> {
         let prefix = self.key.as_env_key_prefix();
         self.env
             .all_with_prefix(&prefix)
-            .filter_map(|name| {
-                let key = name[prefix.len()..].to_lowercase().replace('_', "-");
+            .flat_map(|name| {
+                let key = name[prefix.len()..].to_lowercase();
                 let maps_back = !key.is_empty() && self.child(&key).key.as_env_key() == name;
-                maps_back.then_some(key)
+                let dashed = key.replace('_', "-");
+                let dashed = (maps_back && dashed != key).then_some(dashed);
+                maps_back.then_some(key).into_iter().chain(dashed)
             })
             .collect()
     }

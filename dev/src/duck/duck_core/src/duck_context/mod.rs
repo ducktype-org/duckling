@@ -323,33 +323,20 @@ impl DuckContext {
     }
 
     /// Get all known aliases: the ones from the configuration files, and the ones set by the
-    /// `DUCK_ALIASES_<NAME>` environment variables, named `<NAME>` in lower case with every `_`
-    /// replaced by `-`. A variable wins over a file.
+    /// `DUCK_ALIASES_<NAME>` environment variables, named `<NAME>` in lower case and, when it
+    /// contains a `_`, also with every `_` replaced by `-`. A variable wins over a file.
     pub fn aliases(&self) -> QuackResult<Aliases> {
         self.deserialize(DottedKey::split("aliases"))
     }
 
     /// Get the alias named `key` from [`Self::aliases`].
     ///
-    /// When there is no alias named `key`, but the variable `DUCK_ALIASES_<KEY>` is set, it's the
-    /// alias that variable sets: `my_build` finds the `my-build` set by `DUCK_ALIASES_MY_BUILD`.
-    ///
     /// Reads all the aliases, so any invalid alias fails the lookup of every `key`.
     pub fn alias_for(&self, key: &str) -> QuackResult<Option<Alias>> {
         let mut aliases = self
             .aliases()
             .with_context(|| format!("failed to get the alias expansion of `{key}`"))?;
-        if let Some(alias) = aliases.0.remove(key) {
-            return Ok(Some(alias));
-        }
-        if key.is_empty() {
-            return Ok(None);
-        }
-        let var = DottedKey::from_parts(["aliases", key]).as_env_key();
-        if self.env.get(var).is_none() {
-            return Ok(None);
-        }
-        Ok(aliases.0.remove(&key.to_lowercase().replace('_', "-")))
+        Ok(aliases.0.remove(key))
     }
 
     /// Get the lifetime of temporary storage venvs.

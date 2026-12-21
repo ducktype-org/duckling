@@ -67,7 +67,8 @@ Tests:
         Err:
           String: |
             error: no such command as \`quackquack\`; did you mean:
-                   - \`quackquack-x\`?
+                   - \`quackquack-x\`
+                   - \`quackquack_x\`?
       env-alias-wins-over-file:
         config: "aliases: {zz: bui}"
         test-cmd: DUCK_ALIASES_ZZ=build duck zz
