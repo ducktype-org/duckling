@@ -143,7 +143,6 @@ namespace compiler::helios {
 				case pst::ElementKind::Fun:
 				case pst::ElementKind::ClassMethod:
 				case pst::ElementKind::ClassSpecial:
-				case pst::ElementKind::ClassSpecifierBlock:
 				case pst::ElementKind::If:
 				case pst::ElementKind::While:
 				case pst::ElementKind::For:
@@ -366,7 +365,6 @@ namespace compiler::helios {
 
 					case pst::ElementKind::CodeBlock:
 					case pst::ElementKind::CodeBlockOrStmt:
-					case pst::ElementKind::ClassSpecifierBlock:
 					case pst::ElementKind::SpecifierBlock:
 					case pst::ElementKind::Expand:
 						return self(parent_element);
@@ -689,6 +687,17 @@ namespace compiler::helios {
 
 			if_opt_some(getAttrInVector<attributes::Builtin>(data.common_data.attributes), builtin) {
 				data.maybe_builtin_data = BuiltinData{ builtin->builtin };
+			}
+
+			if_opt_some(stmt.dynamicCast<pst::TemplateStmt>(), template_stmt) {
+				UNPACK_QRESULT_MOVE(
+					const CommonSymbolData inner =,
+					commonSymbolDataFromStatement(
+						ctx, template_stmt->getInnerStatement().unlock(ctx)
+					)
+				);
+				data.maybe_template_declaration_data
+				    = TemplateDeclarationData{ .inner_kind = inner.kind };
 			}
 
 			if (isClassMember(data.common_data.kind)) {

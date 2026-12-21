@@ -84,7 +84,6 @@ namespace pst {
 	class Throw;
 	class Break;
 	// Class Elements
-	class ClassSpecifierBlock;
 	class ClassSpecial;
 	class Constructor;
 	class CopyConstructor;

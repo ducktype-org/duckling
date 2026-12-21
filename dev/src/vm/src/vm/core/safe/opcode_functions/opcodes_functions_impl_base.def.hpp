@@ -212,6 +212,7 @@ namespace vm {
 	DEFINE_BINARY_OP(bitXor, SIZE, u##SIZE, ^) \
 	DEFINE_BINARY_OP(shl, SIZE, u##SIZE, <<)   \
 	DEFINE_BINARY_OP(shr, SIZE, u##SIZE, >>)   \
+	DEFINE_BINARY_OP(ashr, SIZE, i##SIZE, >>)  \
 	DEFINE_UNARY_OP(bitNot, SIZE, u##SIZE, ~)
 
 	FOR_EACH(DEFINE_INT_N_BITWISE, 64, 32, 16, 8)

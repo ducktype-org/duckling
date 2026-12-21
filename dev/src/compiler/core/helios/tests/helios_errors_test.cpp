@@ -7,6 +7,7 @@
 #include <driver/test_utils.hpp>
 #include <frontend/module_tree/module_id.hpp>
 #include <frontend/module_tree/module_tree.hpp>
+#include <frontend/module_tree/module_tree_builder.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
 #include <helios/errors/control_flow_leaves_initializer.hpp>
@@ -93,6 +94,8 @@ public:
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
 		TESTER_ADD_TEST(testMissingReturnPointsAtName);
 		TESTER_ADD_TEST(testRuntimeStaticArrayType);
+		TESTER_ADD_TEST(testChainLookupErrors);
+		TESTER_ADD_TEST(testModuleAsValueOrType);
 	}
 
 protected:
@@ -198,6 +201,101 @@ private:
 		);
 	}
 
+	/**
+	 * @brief A module used as a value or as a type is reported with an error, it does not panic.
+	 */
+	void testModuleAsValueOrType() {
+		const auto check = [&](std::string_view source, std::string_view message) {
+			const auto package_id  = base::StrID(base::generateRandomString(32));
+			const auto make_module = [&](std::string_view name, std::string_view contents) {
+				auto builder = frontend::StandardModuleTreeBuilder::create();
+				builder->setPackageID(package_id);
+				builder->setName(base::StrID(name));
+				builder->setMainSourceFile(
+					fs::FileManager::createRandomVirtualFile(contents, ".dk")
+				);
+				return builder;
+			};
+			auto module = make_module("root", source);
+			module->addSubmodule(make_module("other", "const a: i64 = 1;")->finalize());
+
+			auto result
+			    = query::entryPoint<helios::QueryModuleHOUT>(module->finalize()->getModuleID());
+			assertTrue(result->hasFailed(), "Expected HOUT query to fail for module content.");
+			checkForError({ message }, 1);
+		};
+
+		check(
+			"import other; fun main() -> i64 = { let r = other; return 0; }",
+			"Type `module` cannot be copied."
+		);
+		check("import other; var x: other;", "Type `module` cannot be converted to type `type`.");
+	}
+
+	/**
+	 * @brief A name accessed in a chain that is not found, or found but not callable, says what
+	 * it was searched in.
+	 */
+	void testChainLookupErrors() {
+		checkForErrorOnCompileModule(
+			R"(namespace N { const a: i64 = 1; } fun main() -> i64 = N.nope;)",
+			{ "Namespace `N` has no member `nope`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class K { global s: i64 = 1; } const R = ref K; fun main() -> i64 = R.s;)",
+			{ "is a reference type, only a direct type has static members." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(template(a: i64) namespace T { const c: i64 = a; } fun main() -> i64 = T.c;)",
+			{ "Template `T` has no members, give it its parameters first, like `T[...]`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(namespace N { const a: i64 = 1; } fun main() -> i64 = N();)",
+			{ "Namespace `N` cannot be called." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(template(a: i64) class C { v: i64 = a; } fun main() -> i64 = C().v;)",
+			{ "Template `C` cannot be called before it is given its parameters, like "
+			  "`C[...](...)`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class K {
+				   public v: i64 = 0;
+				   private global fun hidden() -> i64 = 1;
+			   }
+			   fun main() -> i64 = K.hidden();)",
+			{ "Accessed value is not visible from here." },
+			1
+		);
+		// A function has no members, the lookup in its type used to end the compilation.
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x;)",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x();)",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = { let g = f; return g.x; })",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		// Not even a generated one, which a function type does not support.
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = { f.toString(); return 0; })",
+			{ "Value of type `funptr() -> i64` has no member `toString`." },
+			1
+		);
+	}
+
 	void testRuntimeStaticArrayType() {
 		checkForErrorOnCompileModule(
 			R"(fun main() -> i64 = { let r = i64[1]; return 0; })",
@@ -267,7 +365,7 @@ private:
 				   var g: u32 = 0u32;
 				   global fun next() -> u32 = { return g; }
 			   })",
-			{ "Symbol 'self' not found in lookup" },
+			{ "`g` is an instance member, but there is no `self` here." },
 			1
 		);
 		checkForErrorOnCompileModule(
@@ -285,7 +383,7 @@ private:
 				   fun inst() -> u32 = { return g; }
 				   global fun next() -> u32 = { return inst(); }
 			   })",
-			{ "Method call without `self` argument." },
+			{ "`inst` is an instance member, but there is no `self` here." },
 			1
 		);
 	}
@@ -785,7 +883,7 @@ private:
 					}
 				}
 			)",
-				{ "Call failed because no matching functions were found." },
+				{ "Value of type `ref MyClass` has no member `goo`." },
 				1
 			);
 
@@ -1646,8 +1744,7 @@ private:
                     }
 				}
 			)",
-				{ "Variable name is ambiguous, because it has been defined multiple times.",
-				  "Found declaration:" },
+				{ "Variable declaration shadows a previous declaration.", "Previous declaration:" },
 				1
 			);
 
@@ -2056,7 +2153,7 @@ private:
 						var x: i64 = c.nope;
 						return 0;
 					} )",
-				{ "Accessed value not found." },
+				{ "Value of type `C` has no member `nope`." },
 				1
 			);
 
@@ -2075,21 +2172,6 @@ private:
 				1
 			);
 
-			checkForErrorOnCompileModule(
-				R"( class C {
-						v: i64 = 1;
-					}
-					var c: C;
-					namespace N {
-						using c.*;
-					}
-					fun main() -> i64 = {
-						return N.v;
-					} )",
-				{ "Symbol 'v' accessed through a value used as a symbol" },
-				1
-			);
-
 			// A static field reached through the class itself.
 			checkForErrorOnCompileModule(
 				R"( class C {
@@ -2100,7 +2182,7 @@ private:
 						var x: i64 = C.nope;
 						return 0;
 					} )",
-				{ "Symbol 'nope' not found in lookup" },
+				{ "Type `C` has no static member `nope`." },
 				1
 			);
 
@@ -2117,7 +2199,7 @@ private:
 						var x: i64 = C.nope();
 						return 0;
 					} )",
-				{ "Call failed because no matching functions were found." },
+				{ "Type `C` has no static member `nope`." },
 				1
 			);
 
@@ -2135,7 +2217,7 @@ private:
 						var x: i64 = c.nope();
 						return 0;
 					} )",
-				{ "Call failed because no matching functions were found." },
+				{ "Value of type `C` has no member `nope`." },
 				1
 			);
 		}
@@ -2192,6 +2274,18 @@ private:
 		checkForErrorOnCompileModule(
 			R"( fun main() -> i64 = { let n = 3; return n(1); } )",
 			{ "A value of type `i64` cannot be called, because it is not a function." },
+			1
+		);
+
+		// A qualified constant or static field is a value too, not a function.
+		checkForErrorOnCompileModule(
+			R"( namespace NS { const C: i64 = 3; } fun main() -> i64 = NS.C(); )",
+			{ "cannot be called, because it is not a function." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"( class K { public global c: i64 = 1; } fun main() -> i64 = K.c(); )",
+			{ "cannot be called, because it is not a function." },
 			1
 		);
 

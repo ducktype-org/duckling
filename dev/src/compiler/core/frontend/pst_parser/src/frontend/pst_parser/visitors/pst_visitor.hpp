@@ -44,7 +44,6 @@ namespace pst {
 		CopyConstructor,
 		MoveConstructor,
 		Destructor,
-		ClassSpecifierBlock,
 		Param,
 		CallArgument,
 		FlowPattern,

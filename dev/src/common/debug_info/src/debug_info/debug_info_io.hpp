@@ -22,7 +22,7 @@ namespace debug_info {
 	 *
 	 * The one persisted format in the tree that is read OUTSIDE the artifact cache: the VM
 	 * debugger opens `duck_build/package_dvm.di` with a plain fstream from a separately
-	 * launched binary, so the `.build_id` wipe that protects the query graph and the
+	 * launched binary, so the build-id wipe that protects the query graph and the
 	 * metadata blobs never runs for it. Without a header a `.di` from another build, or
 	 * another format altogether, decodes as data - which the JSON this replaced could not
 	 * do, being self-describing.
