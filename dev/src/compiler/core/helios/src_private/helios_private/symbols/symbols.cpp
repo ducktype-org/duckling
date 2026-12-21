@@ -439,37 +439,6 @@ namespace compiler::helios {
 		/**
 		 * @brief Logs that a `using`/`import` form parses but is not compiled yet.
 		 */
-		void logSelectorNotSupported(
-			query::Context& ctx, pst::Access<pst::Selector> selector, std::string_view what
-		) {
-			ctx.log<dia::NotYetImplementedCodeError>(
-				base::strConcat(what, " is not supported yet."), selector->getStablePosition()
-			);
-		}
-
-		/**
-		 * @brief The selector list of a `using`/`import` statement.
-		 */
-		pst::AccessLocked<pst::SelectorList> selectorsOf(pst::Access<pst::Stmt> stmt) {
-			if (auto using_stmt = stmt.dynamicCast<pst::Using>())
-				return using_stmt.value()->getSelectors();
-			return stmt.dynamicCast<pst::Import>().value()->getSelectors();
-		}
-
-		/**
-		 * @brief The selector of a `using`/`import`, logs when the statement has more of them.
-		 */
-		pst::Access<pst::Selector> firstSelector(
-			query::Context& ctx, pst::Access<pst::Stmt> stmt, std::string_view keyword
-		) {
-			auto first = usingImportSelector(ctx, stmt);
-			if (selectorsOf(stmt).unlock(ctx)->size() > 1)
-				logSelectorNotSupported(
-					ctx, first, base::strConcat("More than one selector in `", keyword, "`")
-				);
-			return first;
-		}
-
 		/**
 		 * @brief Return the name, kind and lookup flags of the symbol declared by the given
 		 * statement, that is everything about the symbol that depends on the kind of the statement.
@@ -515,15 +484,13 @@ namespace compiler::helios {
 				};
 			}
 			case pst::StmtKind::Using: {
-				auto selector   = firstSelector(ctx, stmt, "using");
+				auto selector   = usingImportSelector(ctx, stmt);
 				auto first_name = selector->getNameByIndex(0).unlock(ctx)->unwrap();
 				auto last_name
 				    = selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
 
 				switch (selector->getTailKind()) {
 				case pst::SelectorTail::Star:
-					if (selector->numberOfHides() > 0)
-						logSelectorNotSupported(ctx, selector, "`hides` in `using`");
 					return CommonSymbolData{
 						.name
 						= base::StrID(base::strConcat("<WILDCARD USING> ", first_name).c_str()),
@@ -536,8 +503,6 @@ namespace compiler::helios {
 						.kind = SymbolKind::Using,
 					};
 				case pst::SelectorTail::Nested:
-					logSelectorNotSupported(ctx, selector, "A nested selector list in `using`");
-					[[fallthrough]];
 				case pst::SelectorTail::None:
 					return CommonSymbolData{
 						.name = last_name,
@@ -558,7 +523,7 @@ namespace compiler::helios {
 				// logic with other similar constructs (e.g. usings), and because imports may
 				// introduce multiple names now. We could extend wildcard machinery to keep the
 				// general assumption of one-stmt=one-symbol while handling the above.
-				auto selector = firstSelector(ctx, stmt, "import");
+				auto selector = usingImportSelector(ctx, stmt);
 				auto last_name
 				    = selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
 
@@ -570,16 +535,7 @@ namespace compiler::helios {
 						.kind = SymbolKind::Import,
 					};
 				case pst::SelectorTail::Star:
-					// import a.b.c.*;
-					if (selector->numberOfHides() > 0)
-						logSelectorNotSupported(ctx, selector, "`hides` in `import`");
-					return CommonSymbolData{
-						.name = last_name,
-						.kind = SymbolKind::Import,
-					};
 				case pst::SelectorTail::Nested:
-					// import a.b.c.{...};
-					logSelectorNotSupported(ctx, selector, "A nested selector list in `import`");
 					return CommonSymbolData{
 						.name = last_name,
 						.kind = SymbolKind::Import,
@@ -791,18 +747,16 @@ namespace compiler::helios {
 		}
 	}
 
-	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
-		auto selectors = selectorsOf(stmt).unlock(ctx);
-		if (selectors->size() == 0) query::throwFailed();
-		return (*selectors->begin()).unlock(ctx);
+	pst::AccessLocked<pst::SelectorList> usingImportSelectors(pst::Access<pst::Stmt> stmt) {
+		if (auto using_stmt = stmt.dynamicCast<pst::Using>())
+			return using_stmt.value()->getSelectors();
+		return stmt.dynamicCast<pst::Import>().value()->getSelectors();
 	}
 
-	bool hasSupportedSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
-		auto selectors = selectorsOf(stmt).unlock(ctx);
-		if (selectors->size() != 1) return false;
-		auto selector = (*selectors->begin()).unlock(ctx);
-		return selector->getTailKind() != pst::SelectorTail::Nested
-		   and selector->numberOfHides() == 0;
+	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
+		auto selectors = usingImportSelectors(stmt).unlock(ctx);
+		if (selectors->size() == 0) query::throwFailed();
+		return (*selectors->begin()).unlock(ctx);
 	}
 
 	struct IMPLEMENT_QUERY(QuerySymbolFromPST, query::QResult<SymbolData>) {

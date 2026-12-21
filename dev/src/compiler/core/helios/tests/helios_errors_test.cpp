@@ -81,13 +81,10 @@ public:
 		TESTER_ADD_TEST(testErrorBadExpr);
 		TESTER_ADD_TEST(testDiagnosticErrorsCorrectness);
 		TESTER_ADD_TEST(testInteractiveTypeKeepsWrittenAliasName);
-		TESTER_ADD_TEST(testUnsupportedSelectorErrors);
 		TESTER_ADD_TEST(testUnsupportedAccessErrors);
-		TESTER_ADD_TEST(testWildcardNamesInSelectorPaths);
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
-		TESTER_ADD_TEST(testImportWithoutSelector);
-		TESTER_ADD_TEST(testUnusedMissingImport);
+		TESTER_ADD_TEST(testUsingImportErrors);
 		TESTER_ADD_TEST(testNameUsedAsOperator);
 		TESTER_ADD_TEST(testNameUsedAsUnaryOperator);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
@@ -3700,37 +3697,6 @@ private:
 		);
 	}
 
-	/**
-	 * `using` / `import` forms that already parse but are not compiled yet must say so, instead
-	 * of silently compiling only a part of the statement.
-	 */
-	void testUnsupportedSelectorErrors() {
-		// Drop what the earlier tests left in the logger, so each case counts only its own error.
-		query::Context::dumpToOneLoggerAndClear();
-
-		constexpr std::string_view NAMESPACE = R"(
-			namespace N {
-				const a = 1;
-				const b = 2;
-			}
-		)";
-
-		const std::vector<std::pair<std::string_view, std::string_view>> cases = {
-			{ "using N.* hides a;", "`hides` in `using` is not supported yet." },
-			{ "using N.* hides {a, b};", "`hides` in `using` is not supported yet." },
-			{ "using N.{a};", "A nested selector list in `using` is not supported yet." },
-			{ "using N.a, N.b;", "More than one selector in `using` is not supported yet." },
-			{ "import N.* hides a;", "`hides` in `import` is not supported yet." },
-			{ "import N.{a, b};", "A nested selector list in `import` is not supported yet." },
-			{ "import N.a, N.b;", "More than one selector in `import` is not supported yet." },
-		};
-
-		for (const auto& [statement, message]: cases)
-			checkForErrorOnCompileModule(
-				base::strConcat(NAMESPACE, statement), { message }, 1, false
-			);
-	}
-
 	void testUnsupportedAccessErrors() {
 		// Drop what the earlier tests left in the logger, so each case counts only its own error.
 		query::Context::dumpToOneLoggerAndClear();
@@ -3744,30 +3710,6 @@ private:
 		checkForErrorOnCompileModule(
 			"namespace N { const a: i64 = 1; } const A: i64 = N::a;",
 			{ "Feature not implemented", "The `::` access operator is not supported yet." },
-			1
-		);
-	}
-
-	void testWildcardNamesInSelectorPaths() {
-		checkForErrorOnCompileModule(
-			R"(
-				namespace N {
-					namespace M {
-						const C: i64 = 7;
-					}
-				}
-
-				using N.*;
-
-				# `M` is in scope here, so ordinary code may name it.
-				const DIRECT: i64 = M.C;
-
-				# ...but the path of a selector may not, so this one cannot be resolved.
-				using M.C;
-
-				const VIA_USING: i64 = C;
-			)",
-			{ "Symbol 'M' not found in lookup" },
 			1
 		);
 	}
@@ -4066,13 +4008,64 @@ private:
 		checkForErrorOnCompileModule("fun main() -> i64 = { return 0; }\nimport", {}, 0);
 	}
 
-	void testImportWithoutSelector() {
-		// The parser reports the missing `;` and keeps no selector for this `import`.
-		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
-	}
+	/**
+	 * Errors of `using` and `import` statements:
+	 * - forms that already parse but are not compiled yet say so, instead of silently compiling
+	 *   only a part of the statement;
+	 * - a name brought in by a wildcard cannot start the path of another selector;
+	 * - an `import` the parser kept no selector for (missing `;`) logs nothing more;
+	 * - a `using`/`import` that points at nothing is reported even when no name is looked up
+	 *   through it, and an `import` inside a function is reported as misplaced and resolved too.
+	 */
+	void testUsingImportErrors() {
+		query::Context::dumpToOneLoggerAndClear();
 
-	void testUnusedMissingImport() {
-		// An import is reported even when no name is looked up through it.
+		constexpr std::string_view NAMESPACE = R"(
+			namespace N {
+				const a = 1;
+				const b = 2;
+			}
+		)";
+
+		const std::vector<std::pair<std::string_view, std::string_view>> cases = {
+			{ "using N.* hides a;", "`hides` in `using` is not supported yet." },
+			{ "using N.* hides {a, b};", "`hides` in `using` is not supported yet." },
+			{ "using N.{a};", "A nested selector list in `using` is not supported yet." },
+			{ "using N.a, N.b;", "More than one selector in `using` is not supported yet." },
+			{ "import N.* hides a;", "`hides` in `import` is not supported yet." },
+			{ "import N.{a, b};", "A nested selector list in `import` is not supported yet." },
+			{ "import N.a, N.b;", "More than one selector in `import` is not supported yet." },
+		};
+
+		for (const auto& [statement, message]: cases)
+			checkForErrorOnCompileModule(
+				base::strConcat(NAMESPACE, statement), { message }, 1, false
+			);
+
+		checkForErrorOnCompileModule(
+			R"(
+				namespace N {
+					namespace M {
+						const C: i64 = 7;
+					}
+				}
+
+				using N.*;
+
+				# `M` is in scope here, so ordinary code may name it.
+				const DIRECT: i64 = M.C;
+
+				# ...but the path of a selector may not, so this one cannot be resolved.
+				using M.C;
+
+				const VIA_USING: i64 = C;
+			)",
+			{ "Symbol 'M' not found in lookup" },
+			1
+		);
+
+		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
+
 		checkForErrorOnCompileModule(
 			"import nonexistent;\nfun main() -> i64 = 0;", { "Module not found." }, 1
 		);
@@ -4087,12 +4080,18 @@ private:
 			{ "Module not found.", "Module not found." },
 			2
 		);
-
-		// An import inside a function is reported as misplaced, its target is not resolved.
 		checkForErrorOnCompileModule(
 			"fun main() -> i64 = { import nonexistent; return 0; }",
-			{ "`import` statements are not allowed inside a function." },
-			1
+			{ "Module not found.", "`import` statements are not allowed inside a function." },
+			2
+		);
+
+		checkForErrorOnCompileModule("using missing.a;\nfun main() -> i64 = 0;", { "missing" }, 1);
+		checkForErrorOnCompileModule(
+			"namespace N {}\nusing N.missing;\nfun main() -> i64 = 0;", { "missing" }, 1
+		);
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { using missing.*; return 0; }", { "missing" }, 1
 		);
 	}
 
@@ -4235,9 +4234,6 @@ private:
 		const std::vector<std::pair<std::string_view, std::string_view>> cases = {
 			{ "class Z { v: i64 = 0; }",
 			  "Classes declared inside a function are not supported yet." },
-			{ "import std.math;",
-			  "`import` statements are not allowed inside a function. Move it to the module "
-			  "level." },
 			{ "namespace N { const a = 1; }",
 			  "Namespaces declared inside a function are not supported yet." },
 			{ "template(T: type) fun g(x: T) -> T = x;",

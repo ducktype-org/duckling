@@ -28,7 +28,6 @@
 #include <helios_private/errors/errors.hpp>
 #include <helios_private/lookup/lookup.hpp>
 #include <helios_private/pst_layer/for_all.hpp>
-#include <helios_private/pst_layer/pst_parent.hpp>
 #include <helios_private/scopes/scope_data.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
@@ -274,10 +273,7 @@ namespace compiler::helios {
 			// to check them for duplicates later.
 			std::vector<SymID> class_symbols;
 
-			// Imports are resolved lazily, on the first lookup that goes through them. They are
-			// collected here and resolved at the end, so that an import nothing uses is reported
-			// too.
-			std::vector<SymID> import_symbols;
+			std::vector<SymID> using_import_symbols;
 
 			for (auto scope: scopes_to_process) {
 				Ref symbols_in_scope = ctx.query<QuerySymbolsInScope>(scope);
@@ -310,8 +306,9 @@ namespace compiler::helios {
 						if (result.isBad()) is_failed = true;
 						break;
 					}
+					case SymbolKind::Using:
 					case SymbolKind::Import:
-						if (isResolvableModuleLevelImport(ctx, sym)) import_symbols.push_back(sym);
+						using_import_symbols.push_back(sym);
 						break;
 					default:
 						break;
@@ -345,7 +342,7 @@ namespace compiler::helios {
 			if (duplicatesCheck(ctx, out, class_symbols).isBad()) is_failed = true;
 			if (duplicatedFieldsCheck(ctx, class_symbols).isBad()) is_failed = true;
 			if (collectReplicatedSymbols(ctx, out).isBad()) is_failed = true;
-			if (resolveImports(ctx, import_symbols).isBad()) is_failed = true;
+			if (resolveUsingsAndImports(ctx, using_import_symbols).isBad()) is_failed = true;
 
 
 			// This is the place where we would check for all the functions and if they return some
@@ -358,44 +355,17 @@ namespace compiler::helios {
 		}
 
 		/**
-		 * @brief Whether @p import_sym has a supported selector and only the top level of a file,
-		 * namespaces, specifier blocks and macro expansions enclose it. Other imports are already
-		 * reported: an unsupported selector when the symbol is created, an import in a function
-		 * body when that body is compiled.
-		 */
-		static bool isResolvableModuleLevelImport(Context& ctx, SymID import_sym) {
-			auto stmt = getSymRef(import_sym)->stmtCast(ctx).value();
-			if (not hasSupportedSelector(ctx, stmt)) return false;
-
-			pst::Access<pst::LangElement> element = stmt;
-			while (true) {
-				auto pst_parent = getPSTElementParent(ctx, element);
-				if (not pst_parent.isLangElement()) return true;
-				element = pst_parent.getAsLangElement().unlock(ctx);
-				switch (element->getElementKind()) {
-				case pst::ElementKind::TopLevel:
-				case pst::ElementKind::Namespace:
-				case pst::ElementKind::SpecifierBlock:
-				case pst::ElementKind::CodeBlock:
-				case pst::ElementKind::Expand:
-					break;
-				default:
-					return false;
-				}
-			}
-		}
-
-		/**
-		 * @brief Resolves every import in @p import_symbols, so that an import pointing at
-		 * nothing is reported even when no name is looked up through it.
+		 * @brief Resolves every `using`/`import` in @p symbols, so that one pointing at nothing,
+		 * or of a form that is not supported, is reported even when no name is looked up through
+		 * it.
 		 *
-		 * Failures are not rethrown: all imports are resolved and BAD is returned if any failed.
+		 * Failures are not rethrown: all symbols are resolved and BAD is returned if any failed.
 		 */
-		static base::OkBad resolveImports(Context& ctx, const std::vector<SymID>& import_symbols) {
+		static base::OkBad resolveUsingsAndImports(Context& ctx, const std::vector<SymID>& symbols) {
 			base::OkBad result = base::OK;
-			for (auto import_sym: import_symbols) {
+			for (auto sym: symbols) {
 				auto target = ctx.query<QueryResolveUsingImport>({
-					.symbol            = import_sym,
+					.symbol            = sym,
 					.keep_whole_chains = false,
 				});
 				if (target->hasFailed()) result = base::BAD;

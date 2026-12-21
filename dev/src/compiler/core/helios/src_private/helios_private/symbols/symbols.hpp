@@ -45,8 +45,8 @@ namespace compiler::helios {
 	 * @brief The selector of the `using`/`import` @p stmt its symbol is made of: the first one.
 	 *
 	 * @TODO: #2791 One statement should give one symbol per selector. Until then a list of
-	 * several selectors is reported as not supported when the symbol is created and only the
-	 * first one is used.
+	 * several selectors is reported as not supported when the symbol is resolved
+	 * (`QueryResolveUsingImport`) and only the first one is used.
 	 *
 	 * Throws query failure when the statement has no selector. The parser keeps none after a
 	 * syntax error in it (e.g. `import exp exp.io.*;`).
@@ -54,11 +54,9 @@ namespace compiler::helios {
 	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt);
 
 	/**
-	 * @brief Whether the `using`/`import` @p stmt has exactly one selector, with neither `hides`
-	 * nor a nested selector list. The other forms are reported as not supported when the symbol
-	 * is created; a statement without a selector is a syntax error the parser has reported.
+	 * @brief The selector list of the `using`/`import` @p stmt.
 	 */
-	bool hasSupportedSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt);
+	pst::AccessLocked<pst::SelectorList> usingImportSelectors(pst::Access<pst::Stmt> stmt);
 
 	/**
 	 * @brief Calculates a value of a constant. Returns a CTV containing the result value.
