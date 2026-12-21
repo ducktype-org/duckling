@@ -105,10 +105,7 @@ namespace vm {
 	RETURN_TYPE OpFuns::OPCODE_NAME(checkStrategy)(FUNCTION_ARGS) {
 		{
 			++instr;
-			// The debugger does not stop in VM code called by an external C function; a pause
-			// waits until it returns.
-			if (thread.isBreakRequested()
-			    && (thread.native_depth == 0 || thread.isTerminateRequested()))
+			if (thread.isBreakRequested())
 				return handle_execution_break(instr, local_stack, frame, thread);
 		}
 		FUNCTION_CONT(0);
@@ -1511,9 +1508,7 @@ namespace vm {
 		{
 			save_execution_state(instr, local_stack, frame, thread);
 
-			// See `checkStrategy`: no stopping in VM code called by an external C function.
-			if (thread.native_depth == 0 || thread.isTerminateRequested())
-				thread.handleBreakpoint();
+			thread.handleBreakpoint();
 			thread.executeOneStep();
 
 			// Restore current flow.

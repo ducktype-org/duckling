@@ -274,7 +274,7 @@ std::expected<vm::ExtCValueResults, vm::ExtCError> vm::SafeExtCContext::call(
 		run_args.push_back(args[i]);
 	}
 
-	auto results = site.thread.callFromNative(
+	auto results = site.thread.callFromExternC(
 		site.frame, site.local_stack, site.instr + 1, function.boundary_name, called, run_args
 	);
 	if (!results.has_value()) return std::unexpected(std::move(results.error()));

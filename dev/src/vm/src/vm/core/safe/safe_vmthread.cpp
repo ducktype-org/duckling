@@ -73,7 +73,10 @@ namespace vm {
 		{
 			save_execution_state(instr, local_stack, frame, thread);
 
-			thread.breakActiveExecution();
+			// The debugger does not stop in VM code called by an external C function; a pause
+			// waits until it returns.
+			if (thread.externc_native_calls_depth == 0 || thread.isTerminateRequested())
+				thread.breakActiveExecution();
 
 			// Restore current registers and flow, because
 			// they could be changed when doing "step by step" execution.
@@ -668,7 +671,7 @@ namespace vm {
 		for (LocalSlot* slot = first; slot < end; slot++) releaseLocalSlot(*slot, process_memory);
 	}
 
-	std::expected<std::vector<Box<SafeVMValue>>, ExtCError> SafeVMThread::callFromNative(
+	std::expected<std::vector<Box<SafeVMValue>>, ExtCError> SafeVMThread::callFromExternC(
 		Frame*                      caller,
 		byte*                       caller_local_stack,
 		const MicroInstruction*     resume,
@@ -676,10 +679,12 @@ namespace vm {
 		const low::LowFuncData&     func,
 		const FunctionRunArguments& args
 	) {
-		if (native_depth >= MAX_NATIVE_DEPTH)
+		if (externc_native_calls_depth >= MAX_EXTERNC_NATIVE_CALLS_DEPTH)
 			return std::unexpected(
 				ExtCError{ base::strConcat(
-					"more than ", MAX_NATIVE_DEPTH, " nested calls from external C functions"
+					"more than ",
+					MAX_EXTERNC_NATIVE_CALLS_DEPTH,
+					" nested calls from external C functions"
 				) }
 			);
 
@@ -713,8 +718,8 @@ namespace vm {
 			resetFramesAbove(caller);
 		};
 
-		native_depth++;
-		defer(native_depth--);
+		externc_native_calls_depth++;
+		defer(externc_native_calls_depth--);
 		std::vector<Box<SafeVMValue>> results;
 		const auto                    drop_results = [&] {
 			for (auto& result: results) result->freeData();

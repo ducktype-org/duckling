@@ -128,11 +128,8 @@ namespace vm {
 		 */
 		base::Optional<std::vector<Ref<SafeVMValue>>> exit_value_storage{};
 
-		/// How many VM function calls made by external C functions are running on this thread.
-		u32 native_depth = 0;
-
-		/// Limit of `native_depth`; each level also uses the C++ stack.
-		static constexpr u32 MAX_NATIVE_DEPTH = 64;
+		/// Limit of `externc_native_calls_depth`; each level also uses the C++ stack.
+		static constexpr u32 MAX_EXTERNC_NATIVE_CALLS_DEPTH = 64;
 
 		/**
 		 * @brief Thread context - currently just the name of the function that will be used in
@@ -254,7 +251,7 @@ namespace vm {
 		 * ended with, or why it could not start (too deeply nested calls, a VM stack overflow).
 		 * Its frames and local variables are released either way.
 		 */
-		std::expected<std::vector<Box<SafeVMValue>>, ExtCError> callFromNative(
+		std::expected<std::vector<Box<SafeVMValue>>, ExtCError> callFromExternC(
 			Frame*                      caller,
 			byte*                       caller_local_stack,
 			const MicroInstruction*     resume,
