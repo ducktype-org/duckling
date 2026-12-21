@@ -7,6 +7,7 @@
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
 #include <base/misc/int_conv.hpp>
+#include <base/str/str_utils.hpp>
 
 #include <artifacts/artifacts.hpp>
 #include <artifacts/build_id.hpp>
@@ -38,8 +39,44 @@ artifacts::ArtifactCollection::ArtifactCollection(std::filesystem::path root):
 	  PATH(std::move(root)) {
 	CORE_ASSERT(std::filesystem::exists(PATH), "ArtifactCollection path does not exist");
 	CORE_ASSERT(std::filesystem::is_directory(PATH), "ArtifactCollection path is not a directory");
+	if_opt_some(checkRootFolder(PATH), error) throw base::LogicError(error);
 	if constexpr (CHECK_BUILD_ID) validateOrWipeBuildId();
 	loadData();
+}
+
+base::Optional<std::string> artifacts::ArtifactCollection::checkRootFolder(
+	const std::filesystem::path& folder
+) {
+	namespace stdfs = std::filesystem;
+	std::error_code ec;
+	const auto      cannot_read = [&]() {
+		return base::strConcat(
+			"Cannot read the artifacts folder '", folder.string(), "': ", ec.message()
+		);
+	};
+
+	// `status` also sets `ec` when the folder is missing, so that case is checked first.
+	const auto status = stdfs::status(folder, ec);
+	if (status.type() == stdfs::file_type::not_found) return {};
+	if (ec) return cannot_read();
+	if (not stdfs::is_directory(status))
+		return base::strConcat("Artifacts path '", folder.string(), "' is not a folder.");
+
+	const bool has_build_id = stdfs::exists(folder / BUILD_ID_FILE, ec);
+	if (ec) return cannot_read();
+	if (has_build_id) return {};
+
+	const bool is_empty = stdfs::is_empty(folder, ec);
+	if (ec) return cannot_read();
+	if (is_empty) return {};
+
+	return base::strConcat(
+		"Artifacts folder '",
+		folder.string(),
+		"' is not empty and does not look like a Duckling artifacts folder (it has no `",
+		BUILD_ID_FILE,
+		"` file). Pass an empty folder or one that does not exist yet."
+	);
 }
 
 void artifacts::ArtifactCollection::validateOrWipeBuildId() {
@@ -56,23 +93,18 @@ void artifacts::ArtifactCollection::validateOrWipeBuildId() {
 		return;
 	}
 
-	if (has_file) {
-		CORE_USER_LOG(
-			"Artifacts at '",
-			PATH.string(),
-			"' were produced by a different build of the compiler (stored build id: ",
-			stored_id.empty() ? std::string("<empty>") : stored_id.substr(0, 12) + "...",
-			", current build id: ",
-			std::string(BUILD_ID).substr(0, 12),
-			"...). Clearing whole cache folder and starting fresh.\n"
-		);
-	} else if (fs::File(PATH).listFilePaths().size() > 0) {
-		CORE_USER_LOG(
-			"Artifacts at '",
-			PATH.string(),
-			"' do not contain a build-id marker. Clearing whole cache folder and starting fresh.\n"
-		);
-	}
+	// The constructor only accepts a folder without the marker when it is empty.
+	if (not has_file) return;
+
+	CORE_USER_LOG(
+		"Artifacts at '",
+		PATH.string(),
+		"' were produced by a different build of the compiler (stored build id: ",
+		stored_id.empty() ? std::string("<empty>") : stored_id.substr(0, 12) + "...",
+		", current build id: ",
+		std::string(BUILD_ID).substr(0, 12),
+		"...). Clearing whole cache folder and starting fresh.\n"
+	);
 
 	std::error_code iter_ec;
 	for (const auto& entry: std::filesystem::directory_iterator(PATH, iter_ec)) {

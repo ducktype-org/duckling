@@ -303,7 +303,7 @@ public:
 			    = tsh::getIntegralType(ctx, 64, tsh::IntegralAbstractType::Signedness::Signed);
 
 			// A default value carries the given type.
-			const auto zero = s.defaultValue(i64_type);
+			const auto zero = s.defaultValue(tsh::ValueType<>::direct(i64_type));
 			ASSERT_EQUAL(zero->expression_type.getType().getKind(), tsh::Kind::Integral);
 			ASSERT_EQUAL(dprint(zero), std::string("default_value(i64)"));
 			ASSERT_TRUE(dynamic_cast<const DefaultValueExpr*>(zero.get()) != nullptr);
