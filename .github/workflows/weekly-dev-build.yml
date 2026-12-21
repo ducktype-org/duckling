@@ -63,8 +63,6 @@ jobs:
             cxx: g++-15
             compiler-name: gcc
             linker: mold
-            
-            llvm-config: llvm-config-23
 
           - platform: macos
             
@@ -82,9 +80,6 @@ jobs:
             cxx: /opt/homebrew/opt/llvm@23/bin/clang++
             compiler-name: clang-23-macos
             linker: lld
-
-            # Homebrew's llvm@23, which setup-build-env points CMake at (CMAKE_PREFIX_PATH).
-            llvm-config: /opt/homebrew/opt/llvm@23/bin/llvm-config
 
     runs-on: ${{ matrix.runner }}
     # This may take a long time, since a clean build might compile
@@ -120,9 +115,9 @@ jobs:
 
       # On the GitHub-hosted macOS runner, setup-build-env and setup-rust first install the
       # toolchain that the test CI mac has.
-      # On Linux the LLVM comes from apt.llvm.org (setup-linux-build-env adds it). The release must
-      # link the exact LLVM version pinned in packaging's catalog (data/tpa/components.toml), so
-      # when apt.llvm.org moves to a new 23.1.x, the catalog has to follow.
+      # LLVM comes from apt.llvm.org on Linux and from Homebrew on macOS, so its patch version may
+      # differ between the packages. Packaging reads it from the build and only checks the release
+      # series (data/tpa/components.toml).
       - name: Setup build environment
         uses: ./.github/actions/setup-build-env/
         with:
@@ -138,17 +133,6 @@ jobs:
         with:
           platform: ${{ matrix.platform }}
           sccache-dir: ${{ github.workspace }}/.cache/sccache
-
-      # Quick Fails for LLVM version mismatches.
-      - name: Check LLVM version
-        run: |
-          expected="$(python3 -c 'import tomllib; c = tomllib.load(open("_packaging/data/tpa/components.toml", "rb")); print(next(x["version"] for x in c["component"] if x["id"] == "cmake:llvm"))')"
-          actual="$('${{ matrix.llvm-config }}' --version)"
-          echo "LLVM: installed ${actual}, catalogued ${expected}"
-          if [ "${actual}" != "${expected}" ]; then
-            echo "::error::Installed LLVM ${actual} differs from the version in packaging's catalog (${expected})"
-            exit 1
-          fi
 
       - name: Initialize project
         working-directory: dev
