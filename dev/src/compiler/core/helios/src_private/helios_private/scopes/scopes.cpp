@@ -763,8 +763,6 @@ namespace compiler::helios {
 			std::vector<SymID> result;
 
 			for (const auto& sym: *symbol_list) {
-				if (isIgnoredByLookup(sym)) continue;
-
 				if (kind(sym) == SymbolKind::Using or kind(sym) == SymbolKind::Import) {
 					UNPACK_QRESULT(
 						bool provides =,
@@ -774,7 +772,7 @@ namespace compiler::helios {
 					continue;
 				}
 
-				if (name(sym) == key.name) result.push_back(sym);
+				if (isVisibleUnder(sym, key.name)) result.push_back(sym);
 			}
 
 			return result;

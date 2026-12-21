@@ -20,8 +20,8 @@ template(T: type)
 class Counter {
 	v: T;
 
-	fun next() -> Counter = {
-		var r: Counter;
+	fun next() -> Self = {
+		var r: Self;
 		r.v = v + 1;
 		return r;
 	}

@@ -353,7 +353,7 @@ namespace compiler::helios::code {
 			query::Context& ctx, dia::MessageBase& error, const std::vector<SymID>& candidates
 		) {
 			for (const auto& candidate: candidates) {
-				const auto position = symbolDiagnosticPosition(ctx, candidate);
+				const auto position = declaredNamePosition(ctx, candidate);
 				if (position.has_value()) {
 					error.addAttachedMessage(
 						makeBox<CallInvalidCallablesError::CandidateNote>(position.value())
@@ -952,11 +952,7 @@ namespace compiler::helios::code {
 					)
 				);
 
-				const auto& instance = getSymRef(path->leaf())->maybe_template_instance_data;
-				const SymID symbol
-				    = instance.has_value()
-				        ? instance->maybe_unbaked_template_symbol.copyValueOr(path->leaf())
-				        : path->leaf();
+				const SymID symbol = path->leaf();
 				if (kind(symbol) == SymbolKind::Template) {
 					UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, symbol, call));
 					auto receiver = std::move(expr).toOptBox();

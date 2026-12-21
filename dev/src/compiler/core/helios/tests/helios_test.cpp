@@ -3774,7 +3774,7 @@ private:
 
 	/**
 	 * @brief A template function calls itself and another template, and a template class names
-	 * its own instance inside its body, by the bare name and with explicit template arguments. A
+	 * its own instance inside its body, as `Self` and with explicit template arguments. A
 	 * local variable named like a template is indexed, not baked, and a parenthesized template is
 	 * baked.
 	 */

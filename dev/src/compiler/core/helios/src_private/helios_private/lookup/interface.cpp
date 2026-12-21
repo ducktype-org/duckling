@@ -147,7 +147,7 @@ namespace compiler::helios {
 
 			auto msg = makeBox<ShadowedVariableLookupError>(error_args.error_position);
 			for (auto& leaf: result.leaves()) {
-				if_opt_some(symbolDiagnosticPosition(ctx, leaf), decl_pos) {
+				if_opt_some(declaredNamePosition(ctx, leaf), decl_pos) {
 					msg->addAttachedMessage(makeBox<ShadowingDeclarationNote>(decl_pos));
 				}
 			}
@@ -205,7 +205,7 @@ namespace compiler::helios {
 	) {
 		auto msg = makeBox<InaccessibleSymbolLookupError>(error_position);
 		for (const LookupPath& hidden: result.inaccessible) {
-			if_opt_some(symbolDiagnosticPosition(ctx, hidden.leaf()), decl_pos) {
+			if_opt_some(declaredNamePosition(ctx, hidden.leaf()), decl_pos) {
 				msg->addAttachedMessage(makeBox<InaccessibleDeclarationNote>(decl_pos));
 			}
 		}

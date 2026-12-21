@@ -54,11 +54,6 @@ namespace compiler::helios {
 	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt);
 
 	/**
-	 * @brief The position pointing at @p symbol to be used in diagnostics.
-	 */
-	base::Optional<dia::StablePosition> symbolDiagnosticPosition(query::Context& ctx, SymID symbol);
-
-	/**
 	 * @brief Calculates a value of a constant. Returns a CTV containing the result value.
 	 *
 	 * \query_thread_safe_if_cache
