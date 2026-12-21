@@ -935,6 +935,13 @@ namespace compiler::helios::code {
 				auto& ctx = chain.ctx;
 				if_opt_none(lookup) {
 					UNPACK_QRESULT_MOVE(auto callee =, std::move(*this).evaluate(chain));
+					auto symbol = getIdentifierExprSymID(callee.ref());
+					if (symbol.has_value() and kind(symbol.value()) == SymbolKind::Template) {
+						UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, symbol.value(), call));
+						return exprOfSymbol(
+							ctx, baked, pstOriginOrdered(callee->origin, call), call
+						);
+					}
 					return processSquareCall(ctx, std::move(callee), call);
 				}
 

@@ -53,10 +53,23 @@ const NEXT = counterValue();
 const COUNT_EXPLICIT = countExplicit[i64](4);
 const NEXT_EXPLICIT = counterExplicitValue();
 
+class Cell {
+	v: i64;
+
+	fun [](i: i64) -> i64 = v + i;
+}
+
 fun shadowedByLocal() -> i64 = {
-	var count: List[i64];
-	count.push(9);
+	var count: Cell;
+	count.v = 9;
 	return count[0];
 }
 
+fun parenthesizedTemplate() -> i64 = {
+	var c: (Counter)[i64];
+	c.v = 6;
+	return c.v;
+}
+
 const SHADOWED_LOCAL = shadowedByLocal();
+const PARENTHESIZED_TEMPLATE = parenthesizedTemplate();

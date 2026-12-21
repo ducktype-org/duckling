@@ -128,6 +128,7 @@ public:
 		TESTER_ADD_TEST(testAliases);
 		TESTER_ADD_TEST(testBackendDependentCompTime);
 		TESTER_ADD_TEST(testTemplates);
+		TESTER_ADD_TEST(testRecursiveTemplates);
 		TESTER_ADD_TEST(testOperatoriness);
 		TESTER_ADD_TEST(testMethodOperatorResolution);
 		TESTER_ADD_TEST(testBitwiseOperators);
@@ -3769,6 +3770,24 @@ private:
 		// 4 constants + 1 weak const (Number[1].inner) added to the module, because it is used by
 		// `foo`.
 		ASSERT_EQUAL_PRINT(hout_module.glob_data.size(), 4 + 1);
+	}
+
+	/**
+	 * @brief A template function calls itself and another template, and a template class names
+	 * its own instance inside its body, by the bare name and with explicit template arguments. A
+	 * local variable named like a template is indexed, not baked, and a parenthesized template is
+	 * baked.
+	 */
+	void testRecursiveTemplates() {
+		auto [_, root_scope] = getModule(fs::File(path("test_modules/recursive_templates")));
+		ASSERT_EQUAL(3, getConstValueAs<i64>("COUNT", root_scope));
+		ASSERT_EQUAL(true, getConstValueAs<bool>("EVEN", root_scope));
+		ASSERT_EQUAL(false, getConstValueAs<bool>("ODD", root_scope));
+		ASSERT_EQUAL(5, getConstValueAs<i64>("NEXT", root_scope));
+		ASSERT_EQUAL(4, getConstValueAs<i64>("COUNT_EXPLICIT", root_scope));
+		ASSERT_EQUAL(6, getConstValueAs<i64>("NEXT_EXPLICIT", root_scope));
+		ASSERT_EQUAL(9, getConstValueAs<i64>("SHADOWED_LOCAL", root_scope));
+		ASSERT_EQUAL(6, getConstValueAs<i64>("PARENTHESIZED_TEMPLATE", root_scope));
 	}
 
 	void testOperatoriness() {
