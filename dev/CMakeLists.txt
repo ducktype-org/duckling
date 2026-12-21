@@ -35,7 +35,7 @@ option(JIT_ENABLED "Enable JIT compilation" OFF)
 # std:: symbols, so a C++ library loaded through FFI may bind part of its calls to that copy and the
 # rest to the system libstdc++.so.
 if(JIT_ENABLED AND LINK_STATIC_LIBSTDCXX)
-    message(WARNING "LINK_STATIC_LIBSTDCXX with JIT_ENABLED exports the static libstdc++ symbols "
+    message(FATAL_ERROR "LINK_STATIC_LIBSTDCXX with JIT_ENABLED exports the static libstdc++ symbols "
         "(--export-dynamic); C++ libraries loaded through FFI may then mix two libstdc++ copies.")
 endif()
 if(JIT_ENABLED)
