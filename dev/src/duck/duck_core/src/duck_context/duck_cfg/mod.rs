@@ -18,7 +18,6 @@ use self::node::dotted_key::DottedKey;
 use super::aliases::{Alias, Aliases};
 use super::duck_home::DuckHome;
 use crate::duck_context::Env;
-use crate::duck_context::de::env::CfgEnvDeserializer;
 use crate::schemas::config::{
     BuildConfig, HumanDuration, NetworkConfig, SecurityConfig, StorageConfig,
 };
@@ -80,48 +79,40 @@ impl DuckCfg {
         })
     }
 
-    /// Deserialize a `T` from the value under `key`.
+    /// Deserialize a `T` from the value under `key`, reading the keys missing from the
+    /// configuration files from the `DUCK_*` variables of `env`.
     ///
     /// An absent table deserializes like an empty one, so a struct whose fields are all [`Option`]s
     /// (or a map) is never "missing". An absent [`Option`] is [`None`].
-    pub fn deserialize<'de, T>(&'de self, key: DottedKey) -> QuackResult<T>
+    pub fn deserialize<'de, T>(&'de self, key: DottedKey, env: &'de Env) -> QuackResult<T>
     where
         T: Deserialize<'de>,
     {
-        T::deserialize(CfgDeserializer::new(self, key)).map_err(Into::into)
-    }
-
-    /// Deserialize the value under `key`, reading the keys missing from the configuration files
-    /// from the `DUCK_*` variables of `env`.
-    pub fn deserialize_env<'de, T>(&'de self, key: DottedKey, env: &'de Env) -> QuackResult<T>
-    where
-        T: Deserialize<'de>,
-    {
-        T::deserialize(CfgEnvDeserializer::new(self, env, key)).map_err(Into::into)
+        T::deserialize(CfgDeserializer::new(self, env, key)).map_err(Into::into)
     }
 
     /// Get the `security:` configuration table.
     pub fn security(&self, env: &Env) -> QuackResult<&SecurityConfig> {
         self.security
-            .try_init_with(|| self.deserialize_env(DottedKey::split("security"), env))
+            .try_init_with(|| self.deserialize(DottedKey::split("security"), env))
     }
 
     /// Get the `network:` configuration table.
     pub fn network(&self, env: &Env) -> QuackResult<&NetworkConfig> {
         self.network
-            .try_init_with(|| self.deserialize_env(DottedKey::split("network"), env))
+            .try_init_with(|| self.deserialize(DottedKey::split("network"), env))
     }
 
     /// Get the `storage:` configuration table.
     pub fn storage(&self, env: &Env) -> QuackResult<&StorageConfig> {
         self.storage
-            .try_init_with(|| self.deserialize_env(DottedKey::split("storage"), env))
+            .try_init_with(|| self.deserialize(DottedKey::split("storage"), env))
     }
 
     /// Get the `build:` configuration table.
     pub fn build(&self, env: &Env) -> QuackResult<&BuildConfig> {
         self.build
-            .try_init_with(|| self.deserialize_env(DottedKey::split("build"), env))
+            .try_init_with(|| self.deserialize(DottedKey::split("build"), env))
     }
 
     /// Whether we should automatically fix unknown subcommands.
@@ -148,7 +139,7 @@ impl DuckCfg {
     /// `DUCK_ALIASES_<NAME>` variables of `env`, named `<NAME>` in lower case with every `_`
     /// replaced by `-`. A file wins over a variable.
     pub fn aliases(&self, env: &Env) -> QuackResult<Aliases> {
-        self.deserialize_env(DottedKey::split("aliases"), env)
+        self.deserialize(DottedKey::split("aliases"), env)
     }
 
     /// Get the alias named `key` from [`Self::aliases`].
