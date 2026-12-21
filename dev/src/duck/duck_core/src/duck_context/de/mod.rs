@@ -19,9 +19,9 @@
 //!
 //! ## Environment variables
 //!
-//! A key which is missing from the configuration files is read from the environment variable
-//! named by [`DottedKey::as_env_key`]: `security.typos.max-distance` is read from
-//! `DUCK_SECURITY_TYPOS_MAX_DISTANCE`. A key present in a file always wins.
+//! A key is also read from the environment variable named by [`DottedKey::as_env_key`]:
+//! `security.typos.max-distance` is read from `DUCK_SECURITY_TYPOS_MAX_DISTANCE`. A set variable
+//! wins over the configuration files, so a file can be overridden from the outside (e.g. in CI).
 //!
 //! Keys are never made up from the names of the variables: `_` both separates the parts of a key
 //! and replaces `-`, so a name cannot be split back into a key. Instead, a struct yields the keys
@@ -92,7 +92,6 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::path::PathBuf;
 
-use serde::de::value::StrDeserializer;
 use serde::de::{
     self, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess, Unexpected, Visitor,
 };
@@ -116,8 +115,8 @@ const SOURCE_FIELD: &str = "$__private_source";
 const SOURCED_FIELDS: &[&str] = &[VALUE_FIELD, SOURCE_FIELD];
 
 #[derive(Debug)]
-/// A deserializer of the value under a [`DottedKey`] of a [`DuckCfg`], which falls back to the
-/// `DUCK_*` environment variables of an [`Env`] for the keys missing from the configuration files.
+/// A deserializer of the value under a [`DottedKey`] of a [`DuckCfg`] and of the `DUCK_*`
+/// environment variables of an [`Env`], which win over the configuration files.
 ///
 /// See [the module level documentation](self) for more information.
 pub struct CfgDeserializer<'a> {
@@ -162,17 +161,17 @@ impl<'a> CfgDeserializer<'a> {
         self.env_var().is_some() || self.nested_env_var().is_some()
     }
 
-    /// Get the [`Node`] under our key or the environment variable of our key, where `exp` is
-    /// expected.
+    /// Get the environment variable of our key or, when it's not set, the [`Node`] under our key,
+    /// where `exp` is expected.
     ///
     /// Fails with an "invalid type" error when only a variable of a key nested in our key is set
     /// (a table, while a value is expected), and with a "missing key" error when nothing is set.
     fn value(&self, exp: &dyn de::Expected) -> Result<Value<'a>, DeserializerError> {
-        if let Some(node) = self.maybe_node()? {
-            return Ok(Value::Node(node));
-        }
         if let Some((name, value)) = self.env_var() {
             return Ok(Value::Env(name, value));
+        }
+        if let Some(node) = self.maybe_node()? {
+            return Ok(Value::Node(node));
         }
         match self.nested_env_var() {
             Some(name) => {
@@ -239,6 +238,8 @@ enum Value<'a> {
     Env(String, &'a str),
 }
 
+// The `parse_*` functions are the `$parse` arguments of `forward_to_node_or_env!`.
+
 /// Parse the value of an environment variable as a boolean.
 fn parse_bool(value: &str) -> Option<bool> {
     value.parse().ok()
@@ -250,6 +251,8 @@ fn parse_i64(value: &str) -> Option<i64> {
 }
 
 /// Take the value of an environment variable as a string.
+///
+/// Never fails, but `forward_to_node_or_env!` needs a parse function for strings too.
 fn parse_str(value: &str) -> Option<&str> {
     Some(value)
 }
@@ -329,15 +332,16 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
             return visitor.visit_map(SourcedMapAccess::new(self, source));
         }
 
+        // A variable of the table itself would set it to a scalar.
+        if let Some((name, value)) = self.env_var() {
+            return Err(self.invalid_env_type(name, value, &"a table"));
+        }
         let node = self.maybe_node()?;
         let file_map = match node {
             Some(Node::Map(map, _)) => Some(map),
             Some(node) => return Err(self.invalid_type(node, &"a table")),
-            // An absent table is an empty table, unless a variable sets it to a scalar.
-            None => match self.env_var() {
-                Some((name, value)) => return Err(self.invalid_env_type(name, value, &"a table")),
-                None => None,
-            },
+            // An absent table is an empty table.
+            None => None,
         };
         let file_keys = file_map.into_iter().flatten().map(|(key, _)| key.as_str());
         let env_keys = fields.iter().copied().filter(|field| {
@@ -353,6 +357,10 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
     where
         V: Visitor<'de>,
     {
+        // A variable of the map itself would set it to a scalar.
+        if let Some((name, value)) = self.env_var() {
+            return Err(self.invalid_env_type(name, value, &"a table"));
+        }
         let node = self.maybe_node()?;
         let file_map = match node {
             // An absent map is an empty map, unless variables set some of its keys.
@@ -492,7 +500,7 @@ where
         };
         let part = part.as_ref();
         self.value = Some(self.de.child(part));
-        seed.deserialize(StrDeserializer::new(part)).map(Some)
+        seed.deserialize(part.into_deserializer()).map(Some)
     }
 
     fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Self::Error>

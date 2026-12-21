@@ -7,7 +7,7 @@ PreCase: |+
 
 Tests:
   env-config:
-    Description: Keys missing from the user config are read from DUCK_* environment variables
+    Description: Config keys are read from DUCK_* environment variables, which win over the user config
     Cases:
       env-only:
         test-cmd: DUCK_SECURITY_TYPOS_ENABLED=true duck buil
@@ -15,14 +15,13 @@ Tests:
         Err:
           Run: |+
             echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
-      file-wins-over-env:
+      env-wins-over-file:
         config: "security: {typos: {enabled: false}}"
         test-cmd: DUCK_SECURITY_TYPOS_ENABLED=true duck buil
         ExitCode: 1
         Err:
-          String: |
-            error: no such command as \`buil\`; did you mean:
-                   - \`build\`?
+          Run: |+
+            echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
       env-fills-a-key-missing-from-the-file:
         config: "security: {typos: {enabled: true}}"
         test-cmd: DUCK_SECURITY_TYPOS_MAX_DISTANCE=0 duck buil
@@ -48,8 +47,15 @@ Tests:
         Err:
           Run: |+
             echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
-      alias-from-env-is-not-found-under-its-variable-spelling:
+      alias-from-env-is-found-under-its-variable-spelling:
         test-cmd: DUCK_ALIASES_MY_BUILD=build duck my_build
+        ExitCode: 1
+        Err:
+          Run: |+
+            echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
+      file-alias-is-not-found-under-another-spelling:
+        config: "aliases: {my-build: build}"
+        test-cmd: duck my_build
         ExitCode: 1
         Err:
           String: |
@@ -62,13 +68,13 @@ Tests:
           String: |
             error: no such command as \`quackquack\`; did you mean:
                    - \`quackquack-x\`?
-      file-alias-wins-over-env:
+      env-alias-wins-over-file:
         config: "aliases: {zz: bui}"
         test-cmd: DUCK_ALIASES_ZZ=build duck zz
         ExitCode: 1
         Err:
-          String: |
-            error: no such command as \`bui\`
+          Run: |+
+            echo "error: no manifest has been found from the \`${DIT_TMP_DIR}\` to the \`/\`"
       invalid-value:
         test-cmd: DUCK_SECURITY_TYPOS_ENABLED=true DUCK_SECURITY_TYPOS_MAX_DISTANCE=far duck buil
         ExitCode: 1
