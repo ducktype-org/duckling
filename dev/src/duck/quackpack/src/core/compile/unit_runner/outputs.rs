@@ -15,7 +15,7 @@ use crate::core::compile::unit::{Unit, UnitType};
 use crate::core::compile::unit_runner::CompilationOutput;
 use crate::core::compile::unit_runner::external_libs::ExternalLibrary;
 
-impl UnitRunner<'_, '_> {
+impl UnitRunner<'_, '_, '_> {
     /// Get the output of this [`run`] pass.
     ///
     /// Right now, this is deterministic (i.e. can be determined from the [`UnitGraph`] and

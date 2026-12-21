@@ -211,7 +211,7 @@ pub struct SerializableBuildMetadata {
 }
 
 impl SerializableBuildMetadata {
-    pub fn new(runner: &UnitRunner<'_, '_>) -> Self {
+    pub fn new(runner: &UnitRunner<'_, '_, '_>) -> Self {
         let config = runner.build_config;
         let duckcflags = {
             let mut duckcflags = config.duckcflags.clone().unwrap_or_default();

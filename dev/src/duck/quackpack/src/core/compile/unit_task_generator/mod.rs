@@ -30,12 +30,12 @@ pub trait UnitTaskGenerator: Debug {
     ///
     /// [`run`]: super::UnitRunner::run
     /// [`DvmTaskGenerator`]: dvm::DvmTaskGenerator
-    fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()>;
+    fn pre_compilation(&self, runner: &UnitRunner<'_, '_, '_>) -> QuackResult<()>;
 
     /// Create tasks which will be used for compiling the given [`Unit`].
     fn create_tasks(
         &self,
         unit: &Unit,
-        runner: &UnitRunner<'_, '_>,
+        runner: &UnitRunner<'_, '_, '_>,
     ) -> Vec<multipackage_schema::Task>;
 }

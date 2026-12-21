@@ -19,7 +19,7 @@ use crate::{QuackResult, qp_bail};
 pub struct DvmTaskGenerator;
 
 impl UnitTaskGenerator for DvmTaskGenerator {
-    fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()> {
+    fn pre_compilation(&self, runner: &UnitRunner<'_, '_, '_>) -> QuackResult<()> {
         let root = runner.graph.root_unit();
         assert_eq!(
             root.unit_type(),
@@ -41,7 +41,7 @@ impl UnitTaskGenerator for DvmTaskGenerator {
     fn create_tasks(
         &self,
         unit: &Unit,
-        runner: &UnitRunner<'_, '_>,
+        runner: &UnitRunner<'_, '_, '_>,
     ) -> Vec<multipackage_schema::Task> {
         let task = create_task(unit, runner);
         vec![task]
@@ -49,7 +49,7 @@ impl UnitTaskGenerator for DvmTaskGenerator {
 }
 
 /// Create a task for a single [`Unit`].
-fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> multipackage_schema::Task {
+fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_, '_>) -> multipackage_schema::Task {
     let strategy = match unit.unit_type() {
         UnitType::Binary => multipackage_schema::PackageCompilationStrategy::DvmExe {
             output_file: runner.unit_output(unit),

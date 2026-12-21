@@ -20,8 +20,6 @@ use tracing::{debug, instrument, trace};
 
 use self::incremental::ExclusiveFingerprintGuard;
 use crate::core::compile::BuildContext;
-use crate::core::compile::artifacts_layout::shared::SharedArtifactsLayout;
-use crate::core::compile::artifacts_layout::standard::StandardArtifactsLayout;
 use crate::core::compile::artifacts_layout::{ArtifactsLayout, DependencyLayout, ProfileLayout};
 use crate::core::compile::duckc::process_builder::{self, DuckcSubcommand};
 use crate::core::compile::duckc::{Duckc, multipackage_schema};
@@ -41,17 +39,17 @@ pub mod outputs;
 
 #[derive(Debug)]
 /// A runner of [`Unit`]s.
-pub struct UnitRunner<'duck, 'ctx> {
+pub struct UnitRunner<'duck, 'ctx, 'layout> {
     pub graph: UnitGraph,
     pub task_generator: Box<dyn UnitTaskGenerator>,
     unit_statuses: RefCell<HashMap<GraphNodeId, UnitStatus>>,
     pub bcx: &'ctx BuildContext<'duck, 'ctx>,
-    pub artifacts_layout: Box<dyn ArtifactsLayout>,
+    pub artifacts_layout: &'layout dyn ArtifactsLayout,
     pub profile_layout: Box<dyn ProfileLayout>,
     pub build_config: &'ctx BuildConfig,
 }
 
-impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
+impl<'duck, 'ctx: 'layout, 'layout> UnitRunner<'duck, 'ctx, 'layout> {
     /// Create a new [`UnitRunner`].
     pub fn new(graph: UnitGraph, bcx: &'ctx BuildContext<'duck, 'ctx>) -> QuackResult<Self> {
         let build_config = bcx
@@ -62,7 +60,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
             .context("failed to read the build configuration")?;
         let task_generator = bcx.task_generator();
         let unit_statuses = RefCell::new(build_initial_unit_statuses(&graph));
-        let artifacts_layout = bcx.artifacts_layout(&graph);
+        let artifacts_layout = bcx.layout.as_ref();
         let profile_layout = artifacts_layout.for_profile(bcx.profile);
         Ok(Self {
             graph,
@@ -356,18 +354,6 @@ impl BuildContext<'_, '_> {
         }
         debug!("using `DefaultTaskGenerator`");
         Box::new(DefaultTaskGenerator)
-    }
-
-    /// Get an appropriate [`ArtifactsLayout`] implementation.
-    pub fn artifacts_layout(&self, graph: &UnitGraph) -> Box<dyn ArtifactsLayout> {
-        let root_package = graph.root_unit().package().get_package();
-        let root_package_artifacts = root_package.artifacts_directory().to_path_buf();
-        debug!(shared_artifacts = %self.shared);
-        if self.shared {
-            Box::new(SharedArtifactsLayout::new(root_package_artifacts))
-        } else {
-            Box::new(StandardArtifactsLayout::new(root_package_artifacts))
-        }
     }
 }
 
