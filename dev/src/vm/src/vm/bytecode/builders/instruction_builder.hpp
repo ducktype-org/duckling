@@ -47,6 +47,7 @@ MAKE_STRINGIFYABLE_ENUM(vm::code::builders, std::uint8_t, OpKind,
     bitNot,
     shl,
     shr,
+    ashr,
 
 	fadd,
 	fsub,

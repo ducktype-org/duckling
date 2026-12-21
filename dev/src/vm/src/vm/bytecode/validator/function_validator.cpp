@@ -1325,6 +1325,10 @@ class FunctionValidator {
 				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
 			}
 			instr_case_novalue(Op_shr_p64_imm) {}
+			instr_case_novalue(Op_ashr_p64_p64) {
+				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
+			}
+			instr_case_novalue(Op_ashr_p64_imm) {}
 			instr_case_novalue(Op_bitNot_p64) {}
 			instr_case_novalue(Op_bitAnd_p32_p32) {
 				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
@@ -1346,6 +1350,10 @@ class FunctionValidator {
 				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
 			}
 			instr_case_novalue(Op_shr_p32_imm) {}
+			instr_case_novalue(Op_ashr_p32_p32) {
+				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
+			}
+			instr_case_novalue(Op_ashr_p32_imm) {}
 			instr_case_novalue(Op_bitNot_p32) {}
 			instr_case_novalue(Op_bitAnd_p16_p16) {
 				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
@@ -1367,6 +1375,10 @@ class FunctionValidator {
 				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
 			}
 			instr_case_novalue(Op_shr_p16_imm) {}
+			instr_case_novalue(Op_ashr_p16_p16) {
+				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
+			}
+			instr_case_novalue(Op_ashr_p16_imm) {}
 			instr_case_novalue(Op_bitNot_p16) {}
 			instr_case_novalue(Op_bitAnd_p8_p8) {
 				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
@@ -1388,6 +1400,10 @@ class FunctionValidator {
 				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
 			}
 			instr_case_novalue(Op_shr_p8_imm) {}
+			instr_case_novalue(Op_ashr_p8_p8) {
+				validatePlacePrimitiveArgumentsSameType(instruction, current_stack);
+			}
+			instr_case_novalue(Op_ashr_p8_imm) {}
 			instr_case_novalue(Op_bitNot_p8) {}
 			instr_case(Op_variantSetInner_pvnt_type, instr) {
 				const auto variant_type = getPlaceType(instr.variant, current_stack)

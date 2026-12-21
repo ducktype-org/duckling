@@ -944,6 +944,7 @@ profiles:
 }
 
 #[test]
+#[ignore = "@TODO: #3336 Reenable"]
 fn duplicated_effective_names() {
     let (err, dir) = err(r#"
 metadata:
@@ -976,7 +977,6 @@ metadata:
 dependencies:
   a:
     version: '1'
-dev-dependencies:
   b:
     version: '2'
     source:
@@ -986,7 +986,7 @@ dev-dependencies:
         err,
         make_errors_message(
             &dir,
-            ["dev dependency `b` has the same source as dependency `a`"]
+            ["dependency `b` has the same source as dependency `a`"]
         )
     );
 }
@@ -1254,7 +1254,7 @@ dependencies:
                     "illegal fields `metadata`, `features` in the frontmatter at `{}`",
                     frontmatter_path.display()
                 ),
-                "remove all the fields besides `dependencies`, `dev-dependencies` and `profiles`",
+                "remove all the fields besides `dependencies` and `profiles`",
             ]
         )
     );

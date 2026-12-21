@@ -272,6 +272,28 @@ private:
 			{ "Accessed value is not visible from here." },
 			1
 		);
+		// A function has no members, the lookup in its type used to end the compilation.
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x;)",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x();)",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = { let g = f; return g.x; })",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		// Not even a generated one, which a function type does not support.
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = { f.toString(); return 0; })",
+			{ "Value of type `funptr() -> i64` has no member `toString`." },
+			1
+		);
 	}
 
 	void testRuntimeStaticArrayType() {
@@ -2252,6 +2274,18 @@ private:
 		checkForErrorOnCompileModule(
 			R"( fun main() -> i64 = { let n = 3; return n(1); } )",
 			{ "A value of type `i64` cannot be called, because it is not a function." },
+			1
+		);
+
+		// A qualified constant or static field is a value too, not a function.
+		checkForErrorOnCompileModule(
+			R"( namespace NS { const C: i64 = 3; } fun main() -> i64 = NS.C(); )",
+			{ "cannot be called, because it is not a function." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"( class K { public global c: i64 = 1; } fun main() -> i64 = K.c(); )",
+			{ "cannot be called, because it is not a function." },
 			1
 		);
 

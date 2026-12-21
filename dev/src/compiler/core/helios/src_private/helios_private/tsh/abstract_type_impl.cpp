@@ -140,7 +140,11 @@ namespace compiler::tsh {
 			using helios::defgen::generatedToStringSymForType;
 			using helios::defgen::isHashingPresent;
 
-			if (type.getKind() == Kind::Namespace or type.getKind() == Kind::Module) return {};
+			// A function has no members yet, not even the generated ones: generating them for
+			// a function type is not supported.
+			if (type.getKind() == Kind::Namespace or type.getKind() == Kind::Module
+			    or type.getKind() == Kind::Function)
+				return {};
 
 			// The generated `toString` returns a `String`, which lives in `core.containers`. It
 			// only exists when a standard library is available, so skip it otherwise (e.g. no-std
@@ -508,7 +512,9 @@ namespace compiler::tsh {
 	}
 
 	CRef<TypeInterface> FunctionAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		throw base::NotYetImplemented("Function type interface not yet implemented");
+		// A function declares no members, so e.g. `f.x` is an ordinary missing member.
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	CRef<TypeInterface> VariantAbstractTypeImpl::getDeclaredInterface(query::Context& ctx) const {
