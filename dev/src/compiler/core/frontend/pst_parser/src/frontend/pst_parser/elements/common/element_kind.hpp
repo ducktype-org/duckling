@@ -89,8 +89,13 @@ namespace pst {
 		CallArgument,
 		AtrArgList,
 		ArrayLiteralList,
+		ImplementsList,
 
 		TemplateDecl,
+
+		// synthetic elements of baked templates:
+		TemplateTopLevel,
+		TemplateExpansionAssignment,
 
 		// wrappers
 		OperatorWrapper,

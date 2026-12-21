@@ -27,7 +27,9 @@ namespace pst {
 		friend class ElementSynthesizer;
 
 	public:
-		TemplateTopLevel(LangElementConstructionData data): NotStmt(data) {}
+		TemplateTopLevel(LangElementConstructionData data): NotStmt(data) {
+			this->element_kind = ElementKind::TemplateTopLevel;
+		}
 
 		void dprint(std::ostream& out) const final;
 		~TemplateTopLevel() final = default;

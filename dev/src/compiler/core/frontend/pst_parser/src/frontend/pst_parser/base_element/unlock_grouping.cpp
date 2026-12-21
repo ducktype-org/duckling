@@ -4,7 +4,6 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-#include "../elements/includes/basic.hpp"
 #include "lang_parser_element.hpp"
 
 #include <base/extend_cpp/variant_match.hpp>
@@ -34,12 +33,19 @@ namespace pst {
 		};
 
 		/**
-		 * @brief Element types that are group roots when the element type decides: statements,
-		 * statement aggregates (code blocks) and expression holders.
+		 * @brief Element kinds that are group roots when the element type decides: statements,
+		 * code blocks and expression holders.
 		 */
 		bool isGroupRootByType(const LangElement& element) {
-			return element.isStatement() || element.isStatementAggregate()
-			    || dynamic_cast<const ExprHolder*>(&element) != nullptr;
+			if (element.isStatement()) return true;
+			switch (element.getElementKind()) {
+			case ElementKind::CodeBlock:
+			case ElementKind::CodeBlockOrStmt:
+			case ElementKind::ExprHolder:
+				return true;
+			default:
+				return false;
+			}
 		}
 
 		/**
@@ -47,7 +53,6 @@ namespace pst {
 		 * destructors.
 		 */
 		bool hasSingleGroupBody(const LangElement& element) {
-			if (!element.isStatement()) return false;
 			switch (element.getElementKind()) {
 			case ElementKind::Fun:
 			case ElementKind::ClassMethod:
