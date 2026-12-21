@@ -815,6 +815,8 @@ namespace compiler::helios::code {
 
 			void visitRoundExpr(pst::Access<pst::expr::RoundExpr> round_expr) override {
 				round_expr->getInner().unlockIfLocked(ctx)->acceptExprVisitor(*this);
+				if (node.has_value() and not node.value()->origin.isGenerated())
+					node.value()->origin = pstOrigin(round_expr);
 			}
 
 			void visitIdentifierLiteral(pst::Access<pst::expr::IdentifierLiteral> stmt) override {

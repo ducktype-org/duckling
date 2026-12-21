@@ -116,11 +116,6 @@ namespace compiler::helios {
 			// this is transparent, since we don't need this scope:
 			return ElementScopeKind::Transparent;
 
-		// this has to be transparent, since ClassBlock scopes
-		// contain all symbols in AccessBlock's
-		case pst::ElementKind::ClassSpecifierBlock:
-			return ElementScopeKind::Transparent;
-
 		case pst::ElementKind::If:
 		case pst::ElementKind::While:
 		case pst::ElementKind::For:
@@ -361,13 +356,14 @@ namespace compiler::helios {
 						);
 						symbols.insert(symbols.end(), inner_symbols.begin(), inner_symbols.end());
 					} else if (auto using_opt = stmt.template dynamicCast<pst::Using>()) {
-						// Using has DeclType::Transparent if it ends in .*
-						// This is currently handled the same way as DeclType::Symbol.
+						// A `using` is DeclKind::Transparent when it binds anything other than
+						// exactly one name (`.*`, `a.{b, c}`, `a, b`). It still gets one symbol;
+						// lookup resolves its names through `usingImportProvidesName`.
 						auto sym_id = ctx.query<QuerySymbolFromPST>(stmt).valueOrThrow();
 						symbols.emplace_back(sym_id);
 					} else if (auto import_opt = stmt.template dynamicCast<pst::Import>()) {
-						// Import has DeclType::Transparent as it can intrude many different
-						// symbols. This is currently handled the same way as DeclType::Symbol.
+						// An `import` is DeclKind::Transparent when it binds anything other than
+						// exactly one name. It is handled the same way as a `using` above.
 						auto sym_id = ctx.query<QuerySymbolFromPST>(stmt).valueOrThrow();
 						symbols.emplace_back(sym_id);
 					} else {
@@ -766,11 +762,8 @@ namespace compiler::helios {
 				if (isIgnoredByLookup(sym)) continue;
 
 				if (kind(sym) == SymbolKind::Using or kind(sym) == SymbolKind::Import) {
-					UNPACK_QRESULT(
-						bool provides =,
-						usingImportProvidesName(ctx, sym, key.name, key.with_wildcards)
-					);
-					if (provides) result.push_back(sym);
+					if (usingImportProvidesName(ctx, sym, key.name, key.with_wildcards))
+						result.push_back(sym);
 					continue;
 				}
 

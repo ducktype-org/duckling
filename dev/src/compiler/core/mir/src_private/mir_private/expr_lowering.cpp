@@ -194,6 +194,13 @@ namespace compiler::mir {
 				valueOutput(continuation, MIRValue{ MIRFunctionLiteral{ expr.symbol } });
 				return;
 			}
+			if (helios::kind(expr.symbol) == helios::SymbolKind::Class) {
+				auto class_type = function.getContext().query<tsh::QueryClassType>({ expr.symbol });
+				valueOutput(
+					continuation, MIRValue{ MIRConstant{ tsh::ValueType<>::direct(class_type) } }
+				);
+				return;
+			}
 
 			auto optional_local = function.findLocal(expr.symbol);
 
@@ -1146,8 +1153,17 @@ namespace compiler::mir {
 			valueOutput(base_begin, element_place(base_place, index_val));
 		}
 
-		void visitSequenceExpr(const hc::SequenceExpr&) override {
-			throw base::NotYetImplemented("sequence expr lowering");
+		void visitSequenceExpr(const hc::SequenceExpr& expr) override {
+			auto result = lowerSubExpr(*expr.expressions.back(), continuation);
+			for (const auto& discarded:
+			     expr.expressions | std::views::reverse | std::views::drop(1)) {
+				auto discarded_scope = function.newScope(expr_scope);
+				auto lowered
+				    = lowerExpr(*discarded, result.begin, function, discarded_scope, targets);
+				std::ignore  = lowered.getResult(function);
+				result.begin = lowered.begin;
+			}
+			output(std::move(result));
 		}
 
 		void visitChainComparisonExpr(const hc::ChainComparisonExpr& chain_expr) override {

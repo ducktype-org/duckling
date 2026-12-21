@@ -44,6 +44,7 @@ def setup_build_impl(
     build_static_icu,
     fixed_std_path,
     link_static_zstd,
+    link_static_libstdcxx,
 ):
 
     check_if_compilers_are_compatible(cxx_compiler, cc_compiler)
@@ -95,6 +96,7 @@ def setup_build_impl(
         f"-D BUILD_STATIC_ICU={'ON' if build_static_icu else 'OFF'}",
         f"-D USE_FIXED_STD_PATH={'ON' if fixed_std_path else 'OFF'}",
         f"-D LINK_STATIC_ZSTD={'ON' if link_static_zstd else 'OFF'}",
+        f"-D LINK_STATIC_LIBSTDCXX={'ON' if link_static_libstdcxx else 'OFF'}",
     ]
     if sanitizer:
         cmd_parts.append(f"-D SANITIZER={sanitizer.upper()}")

@@ -91,7 +91,7 @@ namespace compiler::helios {
 				);
 
 				Box<code::Expr> empty_value = base::makeBox<code::DefaultValueExpr>(
-					ctx, code::generatedOrigin(), original.type.getType()
+					ctx, code::generatedOrigin(), original.type
 				);
 
 				return HOUTGlobalData{

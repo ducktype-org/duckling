@@ -14,6 +14,7 @@
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/pst_layer/pst_parent.hpp>
 #include <helios_private/scopes/scopes.hpp>
+#include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
 #include <hashing/add_to_hash.hpp>
@@ -84,19 +85,9 @@ namespace compiler::helios::templates {
 		return output;
 	}
 
-	bool isFunctionTemplate(query::Context& ctx, SymID template_sym_id) {
-		CORE_ASSERT(kind(template_sym_id) == SymbolKind::Template, "SymID is not a Template");
-
-		const auto template_statement
-		    = stmt(ctx, template_sym_id).value().dynamicCast<pst::TemplateStmt>().value();
-		switch (template_statement->getInnerStatement().unlockIfLocked(ctx)->getElementKind()) {
-		case pst::ElementKind::Fun:
-		case pst::ElementKind::FunDecl:
-		case pst::ElementKind::ClassMethod:
-			return true;
-		default:
-			return false;
-		}
+	bool isFunctionTemplate(SymID id) {
+		CORE_ASSERT(kind(id) == SymbolKind::Template, "SymID is not a Template");
+		return isFunctionLike(getSymRef(id)->maybe_template_declaration_data->inner_kind);
 	}
 
 	struct TemplateBakeStorage final {

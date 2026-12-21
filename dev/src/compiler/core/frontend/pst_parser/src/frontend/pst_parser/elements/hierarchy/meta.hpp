@@ -110,7 +110,6 @@ namespace pst {
 		CopyConstructor,
 		MoveConstructor,
 		Destructor,
-		ClassSpecifierBlock,
 	};
 
 	namespace internal {

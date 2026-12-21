@@ -940,7 +940,7 @@ namespace compiler::helios::templates {
 	struct IMPLEMENT_QUERY(QueryTemplateArgumentDeduction, query::QResult<TemplateDeductionResult>) {
 		static auto provide(Context& ctx, const QKey& key) -> PResult {
 			CORE_ASSERT(
-				isFunctionTemplate(ctx, key.template_sym_id),
+				isFunctionTemplate(key.template_sym_id),
 				"Template argument deduction on a template of a non-function"
 			);
 

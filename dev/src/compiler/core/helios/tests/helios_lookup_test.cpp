@@ -374,7 +374,9 @@ private:
 
 			ASSERT_TRUE(in_namespace(values, "sm").isSingle());
 			ASSERT_TRUE(in_namespace(inner, "x").isSingle());
-			ASSERT_EQUAL(2u, in_namespace(other, "x").paths.size());
+			const auto& other_x = in_namespace(other, "x");
+			ASSERT_TRUE(other_x.isSingle());
+			ASSERT_EQUAL((std::vector<std::string>{ "v2", "x" }), names(other_x.paths.front()));
 		});
 	}
 

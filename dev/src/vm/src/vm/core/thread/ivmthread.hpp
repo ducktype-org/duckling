@@ -172,6 +172,9 @@ namespace vm {
 		}
 
 	protected:
+		/// How many VM function calls made by external C functions are running on this thread.
+		u32 externc_native_calls_depth = 0;
+
 		/**
 		 * @brief Reports that the thread enters a sleeping state (i.e. blocking on IO).
 		 */

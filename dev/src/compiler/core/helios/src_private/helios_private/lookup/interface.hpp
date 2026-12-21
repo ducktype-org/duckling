@@ -31,6 +31,14 @@ namespace compiler::helios {
 	void logSymbolNotFound(query::Context& ctx, dia::StablePosition error_position, base::StrID name);
 
 	/**
+	 * @brief Logs that the lookup at @p error_position found only the inaccessible symbols of
+	 * @p result, with a note at the declaration of each.
+	 */
+	void logInaccessibleSymbols(
+		query::Context& ctx, dia::StablePosition error_position, const LookupResult& result
+	);
+
+	/**
 	 * @brief Helper structure for lookup errors.
 	 */
 	struct LookupErrorArgs final {
@@ -55,6 +63,17 @@ namespace compiler::helios {
 
 	struct AdditionalLookupParameters final {
 		bool with_wildcards = true;
+
+		/**
+		 * @brief Stop at the nearest scope level where the name is found, returning everything
+		 * found on that level. When false, all the levels are searched, as for the overloads of a
+		 * called function.
+		 *
+		 * @note A name and a call of the same name can find different symbols: with a local
+		 * `let foo = 5;` and a global `fun foo()`, `foo` is the local, while `foo()` finds both,
+		 * which is an invalid set of callables.
+		 */
+		bool stop_when_found = true;
 
 		/**
 		 * @brief The scope the lookup is written in.
@@ -161,6 +180,9 @@ namespace compiler::helios {
 		HInterface()                  = delete;
 		HInterface(const HInterface&) = delete;
 		HInterface(HInterface&&)      = default;
+
+		HInterface& operator=(const HInterface&) = delete;
+		HInterface& operator=(HInterface&&)      = default;
 
 		/**
 		 * Performs a lookup in a given interface.

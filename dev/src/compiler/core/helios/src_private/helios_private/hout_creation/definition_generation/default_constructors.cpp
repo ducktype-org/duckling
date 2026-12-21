@@ -198,7 +198,7 @@ namespace compiler::helios::defgen {
 			if (size == 0) {
 				// There is no element to construct, so there is nothing for an aggregate to build.
 				// `return zero_initialized T[0];`
-				body.emplace_back(s.ret(s.defaultValue(array_type)));
+				body.emplace_back(s.ret(s.defaultValue(tsh::ValueType<>::direct(array_type))));
 			} else {
 				std::vector<Box<code::Expr>> element_values;
 				element_values.emplace_back(
@@ -237,8 +237,7 @@ namespace compiler::helios::defgen {
 
 			// For types that are trivially zero initializable, we just insert a default value expr
 			// which will map to ZeroInitialize.
-			if (value_type.isTriviallyZeroInitializable(ctx))
-				return s.defaultValue(value_type.getType());
+			if (value_type.isTriviallyZeroInitializable(ctx)) return s.defaultValue(value_type);
 
 			const auto& type = value_type.getType();
 			switch (type.getKind()) {
