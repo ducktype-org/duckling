@@ -10,13 +10,10 @@
 #include <frontend/pst_parser/elements/hierarchy/meta.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/expr_element.hpp>
 #include <helios/hout/elements/expr.hpp>
-#include <helios/hout/hout.hpp>
 #include <helios/hout/origin.hpp>
 #include <helios/ls_utils/ls_utils.hpp>
-#include <helios/queries/global_data_queries.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/symbols/symbol_id.hpp>
-#include <helios/symbols/symbol_kind.hpp>
 #include <lsp_interface/hout_utils.hpp>
 #include <lsp_interface/hover.hpp>
 #include <lsp_interface/pst_utils.hpp>
@@ -34,7 +31,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <variant>
 
 namespace duck_ls {
 
@@ -69,19 +65,12 @@ namespace duck_ls {
 		 * whose `toString` is a debug dump (#3774).
 		 */
 		base::Optional<std::string> constantValueOf(query::Context& ctx, SymID symbol) {
-			// `QueryHOUTGlobalData` panics on a symbol that is not a constant or a global.
-			if (kind(symbol) != SymbolKind::Const) return {};
+			auto value = ls::getConstValue(ctx, symbol);
+			if (!value.hasValue()) return {};
 
-			auto data = ctx.query<QueryHOUTGlobalData>(symbol);
-			if (!data->hasValue()) return {};
-
-			const auto* constant = std::get_if<HOUTGlobalConst>(&data->valueOrPanic().value);
-			if (constant == nullptr) return {};
-			if (std::holds_alternative<compiler::ctv::CompileTimeValue::VMValue>(
-					constant->value.getStorage()
-				))
-				return {};
-			return constant->value.toString();
+			auto text = value.valueOrPanic().toDisplayString(ctx);
+			if (text.empty()) return {};
+			return text;
 		}
 
 		/**

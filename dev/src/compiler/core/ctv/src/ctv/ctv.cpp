@@ -19,9 +19,12 @@
 
 #include <vm/core/vmvalue/ivmvalue.hpp>
 
+#include <format>
 #include <span>
 #include <sstream>
 #include <string>
+#include <type_traits>
+#include <variant>
 
 namespace compiler::ctv {
 	const CompileTimeValue::Storage& CompileTimeValue::getStorage() const { return value; }
@@ -152,7 +155,6 @@ namespace compiler::ctv {
 				CORE_UNREACHABLE();
 			}
 			variant_case(VMValue, vm_value) {
-				// @TODO: #3774 Pretty print the VMValue instead of dumping it.
 				std::stringstream ss;
 				ss << "type: `" << vm_value.type.toString() << "`\n";
 				vm_value.val->dprint(ss);
@@ -163,6 +165,32 @@ namespace compiler::ctv {
 			}
 		}
 		return "";
+	}
+
+	std::string CompileTimeValue::toDisplayString(query::Context& ctx) const {
+		variant_match(value) {
+			variant_case(tsh::ValueType<>, type) { return type.sourceTypeName(ctx); }
+			variant_case(NumericValue, number) {
+				return std::visit(
+					[&](const auto stored) -> std::string {
+						if constexpr (std::is_floating_point_v<decltype(stored)>)
+							return std::format(
+								"{}{}",
+								stored,
+								std::is_same_v<decltype(stored), const f32> ? "f32" : "f64"
+							);
+						else
+							return number.toString();
+					},
+					number.getStorage()
+				);
+			}
+			variant_case_novalue(VMValue) {
+				// @TODO: #3774 Pretty print the VMValue instead of dumping it.
+				return "";
+			}
+		}
+		return toString();
 	}
 
 	tsh::ValueType<> CompileTimeValue::getTypeOfStoredValue(query::Context& ctx) const {

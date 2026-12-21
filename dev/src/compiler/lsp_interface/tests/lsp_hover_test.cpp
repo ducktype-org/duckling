@@ -460,29 +460,36 @@ private:
 
 	/**
 	 * @brief A constant shows its value after its type, on its declaration and where it is
-	 * used, including one the compiler computes and one inside a function. A variable does not.
+	 * used, including one the compiler computes, one inside a function, floats and a type.
+	 * A variable does not.
 	 */
 	void constantValuesTest() {
 		constexpr std::string_view CONSTANTS_PROGRAM
-			= "const LIMIT = 10;\n"                                       // 0
-			  "const DOUBLED = LIMIT * 2;\n"                              // 1
-			  "const READY = true;\n"                                     // 2
-			  "fun main() -> i64 = {\n"                                   // 3
-			  "    const LOCAL = 3;\n"                                    // 4
-			  "    var plain: i64 = 4;\n"                                 // 5
-			  "    if (READY) return LIMIT + DOUBLED + LOCAL + plain;\n"  // 6
-			  "    return 0;\n"                                           // 7
-			  "}\n";                                                      // 8
+		    = "const LIMIT = 10;\n"                                       // 0
+		      "const DOUBLED = LIMIT * 2;\n"                              // 1
+		      "const READY = true;\n"                                     // 2
+		      "fun main() -> i64 = {\n"                                   // 3
+		      "    const LOCAL = 3;\n"                                    // 4
+		      "    var plain: i64 = 4;\n"                                 // 5
+		      "    if (READY) return LIMIT + DOUBLED + LOCAL + plain;\n"  // 6
+		      "    return 0;\n"                                           // 7
+		      "}\n"                                                       // 8
+		      "const HALF = 2.5;\n"                                       // 9
+		      "const TINY = 1e-9;\n"                                      // 10
+		      "const T = i64;\n";                                         // 11
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_constants_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
 		auto                       uri = openProgram(workspace, under_test, CONSTANTS_PROGRAM);
 
 		// Declarations.
-		assertHoverContains(under_test, uri, 0, 7, { "LIMIT: i64 = 10" });     // const L|IMIT
-		assertHoverContains(under_test, uri, 1, 7, { "DOUBLED: i64 = 20" });   // const D|OUBLED
-		assertHoverContains(under_test, uri, 2, 7, { "READY: bool = true" });  // const R|EADY
-		assertHoverContains(under_test, uri, 4, 11, { "LOCAL: i64 = 3" });     // const L|OCAL
+		assertHoverContains(under_test, uri, 0, 7, { "LIMIT: i64 = 10" });        // const L|IMIT
+		assertHoverContains(under_test, uri, 1, 7, { "DOUBLED: i64 = 20" });      // const D|OUBLED
+		assertHoverContains(under_test, uri, 2, 7, { "READY: bool = true" });     // const R|EADY
+		assertHoverContains(under_test, uri, 4, 11, { "LOCAL: i64 = 3" });        // const L|OCAL
+		assertHoverContains(under_test, uri, 9, 7, { "HALF: f64 = 2.5f64" });     // const H|ALF
+		assertHoverContains(under_test, uri, 10, 7, { "TINY: f64 = 1e-09f64" });  // const T|INY
+		assertHoverContains(under_test, uri, 11, 6, { "T: type = i64" });         // const |T
 
 		// Uses.
 		assertHoverContains(under_test, uri, 6, 9, { "READY: bool = true" });  // if (R|EADY)
