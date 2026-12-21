@@ -128,8 +128,9 @@ namespace vm {
 		 */
 		base::Optional<std::vector<Ref<SafeVMValue>>> exit_value_storage{};
 
-		/// Limit of `externc_native_calls_depth`; each level also uses the C++ stack.
-		static constexpr u32 MAX_EXTERNC_NATIVE_CALLS_DEPTH = 64;
+		/// Limit of `externc_native_calls_depth`. Each level also uses the C++ stack: about 13 KiB
+		/// in an unoptimized clang build, and macOS threads have 512 KiB.
+		static constexpr u32 MAX_EXTERNC_NATIVE_CALLS_DEPTH = 16;
 
 		/**
 		 * @brief Thread context - currently just the name of the function that will be used in

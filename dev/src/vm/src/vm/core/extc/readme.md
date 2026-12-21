@@ -186,7 +186,7 @@ vm::ExtCValueReturn copy(vm::ExtCContext& ctx, vm::ExtCValueArgs args) {
 
 - Programs compiled by `duckc` call external C functions with at most one result. Several
   results work from hand-written bytecode.
-- At most 64 calls from external C functions can be nested on one thread; a deeper call returns
+- At most 16 calls from external C functions can be nested on one thread; a deeper call returns
   an error. Each level also uses the thread's C++ stack.
 - A debugger does not stop in VM code called by an external C function: a pause waits until the
   function returns, and breakpoints in that code are ignored. Stopping the process still works.
