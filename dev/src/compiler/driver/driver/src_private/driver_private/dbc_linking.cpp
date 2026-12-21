@@ -16,6 +16,8 @@
 #include <base/extend_cpp/vector_utils.hpp>
 
 #include <artifacts/artifacts.hpp>
+#include <filesystem/file.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <string_id/string_id.hpp>
 
@@ -26,6 +28,7 @@
 #include <filesystem>
 #include <fstream>
 #include <ranges>
+#include <sstream>
 #include <string_view>
 #include <utility>
 
@@ -58,12 +61,19 @@ namespace compiler::driver {
 	) {
 		vm::loader::Loader dvm_linker;
 
-		using std::ranges::to;
-		using std::ranges::views::transform;
-
-		auto object_files = objects | transform(&artifacts::FileArtifact::file) | to<std::vector>();
+		std::vector<fs::File> object_files;
+		for (const auto& object: objects) {
+			auto file = fs::File::open(object.path);
+			if (!file.has_value()) {
+				logger::reportFileFailure(
+					logger::FileFailure::Error, "open the module bytecode to link", file.error()
+				);
+				return base::BAD;
+			}
+			object_files.push_back(std::move(file).value());
+		}
 		for (const auto& link_library: dvm_linking_options.link_libraries) {
-			if (!link_library.isRegularFile()) {
+			if (link_library.targetKind() != fs::EntryKind::File) {
 				CORE_USER_LOG(
 					"DVM linking failed: library to link `",
 					link_library.string(),
@@ -94,13 +104,19 @@ namespace compiler::driver {
 		deduplicateCodeCollection(merged_code);
 
 
-		std::ofstream out(output_file.file.getFilePath().getPath(), std::ios::binary);
-		if (!out.is_open()) CORE_PANIC("Failed to open DVM package output file for writing");
-		vm::code::serializeCode(merged_code, out);
+		std::ostringstream serialized;
+		vm::code::serializeCode(merged_code, serialized);
+		auto written = output_file.write(serialized.view());
+		if (!written.has_value()) {
+			logger::reportFileFailure(
+				logger::FileFailure::Error, "write the DVM package", written.error()
+			);
+			return base::BAD;
+		}
 
 		std::vector<fs::FilePath> debug_info_paths;
 		debug_info_paths.reserve(debug_info_artifacts.size());
-		for (auto& art: debug_info_artifacts) debug_info_paths.push_back(art.file.getFilePath());
+		for (auto& art: debug_info_artifacts) debug_info_paths.push_back(art.path);
 		for (const auto& link_library: dvm_linking_options.link_libraries)
 			if_opt_some(
 				vm::api::findDebugInfoNextToBytecode(link_library.string()), debug_info_path
@@ -136,18 +152,34 @@ namespace compiler::driver {
 			}
 
 			if (merged_debug_info.has_value()) {
-				merged_debug_info->module_path = output_file.file.getFilePath().string();
+				merged_debug_info->module_path = output_file.path.string();
 
 				// Keep the directory part of the artifact name: the output may be an absolute path
 				// outside the artifact collection, and the VM looks for the debug info next to it.
 				auto di_name
 				    = std::filesystem::path(output_file.name.str()).replace_extension(".di");
-				auto di_output
+				auto di_output_or_error
 				    = output_file.parent->fileArtifactAtOrNew(base::StrID(di_name.string().c_str()));
-				std::ofstream di_out(di_output.file.getFilePath().getPath(), std::ios::binary);
-				if (!di_out.is_open())
-					CORE_PANIC("Failed to open DVM package debug info output file for writing");
-				debug_info::saveToStream(*merged_debug_info, di_out);
+				if (!di_output_or_error.has_value()) {
+					logger::reportFileFailure(
+						logger::FileFailure::Error,
+						"prepare the DVM package's debug info",
+						di_output_or_error.error()
+					);
+					return base::BAD;
+				}
+				const auto&        di_output = di_output_or_error.value();
+				std::ostringstream serialized_debug_info;
+				debug_info::saveToStream(*merged_debug_info, serialized_debug_info);
+				auto di_written = di_output.write(serialized_debug_info.view());
+				if (!di_written.has_value()) {
+					logger::reportFileFailure(
+						logger::FileFailure::Error,
+						"write the DVM package's debug info",
+						di_written.error()
+					);
+					return base::BAD;
+				}
 			}
 		}
 

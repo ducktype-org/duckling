@@ -24,6 +24,7 @@
 #include <filesystem/file.hpp>
 #include <filesystem/file_path.hpp>
 #include <init/init.hpp>
+#include <logger/file_failures.hpp>
 #include <printer/stream_printer.hpp>
 #include <token_source/source.hpp>
 
@@ -53,13 +54,19 @@ namespace {
 	base::Optional<formatter::FormatConfig> loadConfig(const std::string& config_path) {
 		// fs::File's constructor panics on a missing path, so validate first.
 		fs::FilePath config_file_path(config_path);
-		if (not config_file_path.exists()) {
+		if (config_file_path.targetKind() == fs::EntryKind::Missing) {
 			std::cerr << "Error: formatter config file does not exist: " << config_path << "\n";
 			return {};
 		}
 		auto config_content = fs::File(config_file_path).getContent();
+		if (!config_content.has_value()) {
+			std::cerr << logger::fileFailureMessage(
+				logger::FileFailure::Error, "read the formatter config", config_content.error()
+			) << "\n";
+			return {};
+		}
 		// As chars, not raw bytes: libc++ has no std::char_traits<std::byte> for the parser.
-		const auto content_view = config_content.view().stringView();
+		const auto content_view = config_content->view().stringView();
 		try {
 			auto config_json = nlohmann::json::parse(content_view.begin(), content_view.end());
 			return formatter::FormatConfig::fromJson(config_json);
@@ -75,8 +82,8 @@ namespace {
 	 * @param print_header Print a `==> <path> <==` line before the formatted source, so the
 	 *        output of several files on stdout can be told apart.
 	 * @return `EXIT_OK` on success, `EXIT_NOT_FORMATTED` when the file is not formatted in check
-	 *         mode, `EXIT_ERROR` when it could not be tokenized or formatted. The reason is printed
-	 *         on stderr.
+	 *         mode, `EXIT_ERROR` when it could not be read, tokenized, formatted or written back.
+	 *         The reason is printed on stderr.
 	 */
 	int formatOneFile(
 		fs::File&                      file_to_format,
@@ -87,8 +94,14 @@ namespace {
 		// A copy: getFilePath() returns a temporary, a view of it would dangle.
 		const std::string path(file_to_format.getFilePath().strView());
 
-		auto       source_content = file_to_format.getContent();
-		const auto source_view    = source_content.view().stringView();
+		auto source_content = file_to_format.getContent();
+		if (!source_content.has_value()) {
+			std::cerr << logger::fileFailureMessage(
+				logger::FileFailure::Error, "read the file to format", source_content.error()
+			) << "\n";
+			return EXIT_ERROR;
+		}
+		const auto source_view = source_content->view().stringView();
 
 		auto token_source = tokenizer::makeTokenSource(file_to_format);
 		// Comments must stay in the token stream, or formatting would erase them.
@@ -113,7 +126,14 @@ namespace {
 		}
 
 		if (options.isFlag("in-place")) {
-			file_to_format.writeToFile(formatted);
+			// A file that cannot be written - read-only, a full disk - is the user's to hear about,
+			// not a reason to crash; the error already names the file.
+			if (auto written = file_to_format.writeToFile(formatted); not written) {
+				std::cerr << logger::fileFailureMessage(
+					logger::FileFailure::Error, "write the formatted file", written.error()
+				) << "\n";
+				return EXIT_ERROR;
+			}
 			return EXIT_OK;
 		}
 

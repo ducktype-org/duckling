@@ -51,7 +51,10 @@
 #include <base/types/ok_bad.hpp>
 
 #include <artifacts/artifacts.hpp>
+#include <filesystem/atomic_file.hpp>
+#include <filesystem/file.hpp>
 #include <hashing/component_hash.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/entry/query_entry_point.hpp>
 #include <query_framework/entry/with_context_do.hpp>
@@ -95,12 +98,115 @@ namespace compiler::driver {
 	}
 
 	namespace {
-		base::Optional<std::filesystem::path> getOptimizedLLVMOutputPath(base::StrID module_name) {
-			if (!dump_ir_options.dump_llvm_opt) return {};
-			auto artifact = getDebugArtifactCollection()->fileArtifactAtOrNew(
-				base::StrID(base::strConcat(module_name.strView(), ".opt.ll"))
-			);
-			return artifact.file.getFilePath().getPath();
+		/**
+		 * @brief Reports a debug dump (`.ll`, `.opt.ll`, `.s`, `.dbc`) that could not be written.
+		 * A dump is only for the user to read, so the build goes on without it.
+		 */
+		void reportDebugDumpFailure(const std::expected<void, std::string>& written) {
+			logger::reportIfFailed(logger::FileFailure::Warning, "write a debug dump", written);
+		}
+
+		/**
+		 * @brief Compiles `llvm_module` into the object file `object`, with the debug dumps the
+		 * `--dump-ir` options ask for, named after `dump_stem`: the LLVM IR (`.ll`), the
+		 * assembly (`.s`) and the LLVM IR after optimization (`.opt.ll`).
+		 *
+		 * The object file is put in place only once it is complete (see
+		 * `artifacts::FileArtifact::beginWrite`).
+		 *
+		 * @return Nothing on success, or a message describing why the object file could not be
+		 * written. A dump that cannot be written is only a warning.
+		 */
+		std::expected<void, std::string> compileLLVMModuleToObject(
+			backend_llvm::Module&          llvm_module,
+			const artifacts::FileArtifact& object,
+			base::StrID                    dump_stem
+		) {
+			const auto dump_artifact = [&](std::string_view extension) {
+				return getDebugArtifact(
+					base::StrID(base::strConcat(dump_stem.strView(), extension))
+				);
+			};
+
+			if (driver::dump_ir_options.dump_llvm) {
+				reportDebugDumpFailure(
+					dump_artifact(".ll").and_then([&](const artifacts::FileArtifact& dump) {
+						return dump.write(llvm_module.dumpLLVMToString());
+					})
+				);
+			}
+
+			if (driver::dump_ir_options.dump_asm) {
+				// A copy, since compiling the module to assembly might modify it.
+				auto llvm_module_copy = llvm_module.clone();
+				reportDebugDumpFailure(dump_artifact(".s").and_then(
+					[&](const artifacts::FileArtifact& dump) -> std::expected<void, std::string> {
+						auto assembly = dump.beginWrite();
+						auto compiled = llvm_module_copy.compile(
+							assembly.tempPath().getPath(),
+							backend_llvm::CompilationOutputType::Assembly
+						);
+						if (!compiled.has_value()) {
+							logger::reportIfFailed(
+								logger::FileFailure::Warning,
+								"remove a temporary file",
+								std::move(assembly).discard()
+							);
+							return compiled;
+						}
+						return std::move(assembly).commit();
+					}
+				));
+			}
+
+			base::Optional<fs::AtomicFile> optimized_dump;
+			if (driver::dump_ir_options.dump_llvm_opt) {
+				const auto dump = dump_artifact(".opt.ll");
+				if (dump.has_value())
+					optimized_dump.emplace(dump->beginWrite());
+				else
+					reportDebugDumpFailure(std::unexpected(dump.error()));
+			}
+
+			// Puts the `.opt.ll` dump in place, or gives it up. The compilation reports a dump it
+			// could not write itself, and then there is nothing to put in place.
+			const auto finish_optimized_dump = [&](bool keep) {
+				if_opt_some(optimized_dump, dump) {
+					if (keep && dump.tempPath().entryKind() == fs::EntryKind::File)
+						reportDebugDumpFailure(std::move(dump).commit());
+					else
+						logger::reportIfFailed(
+							logger::FileFailure::Warning,
+							"remove a temporary file",
+							std::move(dump).discard()
+						);
+				}
+			};
+
+			auto output = object.beginWrite();
+			{
+				// compileLIRModuleToLLVM time is added on its own, but tracking time of the actual
+				// compilation to object file is done here.
+				time_stats::TrackCategoryTime _(time_stats::TimeCategories::BackendCompilation);
+				auto                          compiled = llvm_module.compile(
+					output.tempPath().getPath(),
+					backend_llvm::CompilationOutputType::Object,
+					optimized_dump.map([](const fs::AtomicFile& dump) {
+						return dump.tempPath().getPath();
+					})
+				);
+				if (!compiled.has_value()) {
+					logger::reportIfFailed(
+						logger::FileFailure::Warning,
+						"remove a temporary file",
+						std::move(output).discard()
+					);
+					finish_optimized_dump(false);
+					return compiled;
+				}
+			}
+			finish_optimized_dump(true);
+			return std::move(output).commit();
 		}
 
 		/**
@@ -110,14 +216,8 @@ namespace compiler::driver {
 		void checkDBCDebugPrint(const vm::code::CodeCollection& code, base::StrID stem) {
 			if (driver::print_ir_options.print_dbc) vm::code::serializeCode(code, std::cout);
 			if (driver::dump_ir_options.dump_dbc) {
-				auto dbc_artifact = getDebugArtifactCollection()->fileArtifactAtOrNew(
-					base::StrID(base::strConcat(stem.strView(), ".dbc"))
-				);
-				std::ofstream output_file(
-					dbc_artifact.file.getFilePath().getPath(), std::ios::binary
-				);
-				if (!output_file.is_open()) CORE_PANIC("Failed to open file for writing");
-				vm::code::serializeCode(code, output_file);
+				DebugDump dump(base::StrID(base::strConcat(stem.strView(), ".dbc")));
+				vm::code::serializeCode(code, dump);
 			}
 		}
 	}
@@ -287,10 +387,17 @@ namespace compiler::driver {
 			}
 			auto lir_data = std::move(lir_data_result).valueOrPanic();
 
-			auto output_names = getModuleOutputName(key);
-			auto code_output  = getQueryArtifactsCollection()->fileArtifactAtOrNew(
-				base::StrID(output_names.object_file)
-			);
+			auto output_names         = getModuleOutputName(key);
+			auto code_output_or_error = getQueryFileArtifact(base::StrID(output_names.object_file));
+			if (!code_output_or_error.has_value()) {
+				logger::reportFileFailure(
+					logger::FileFailure::Error,
+					"prepare the object file",
+					code_output_or_error.error()
+				);
+				return query::Failed();
+			}
+			auto code_output = std::move(code_output_or_error).value();
 
 			base::Optional<debug_info::DebugInfo>   debug_info_output;
 			base::Optional<artifacts::FileArtifact> debug_info_artifact;
@@ -298,73 +405,59 @@ namespace compiler::driver {
 			switch (key.backend_type) {
 			case BackendType::LLVM: {
 				auto llvm_module = compileLIRModuleToLLVM(ctx, &lir_data);
-				if (driver::dump_ir_options.dump_llvm) {
-					auto llvm_ir_artifact = getDebugArtifactCollection()->fileArtifactAtOrNew(
-						base::StrID(lir_data.module_id_human.str() + ".ll")
+				auto compiled
+				    = compileLLVMModuleToObject(llvm_module, code_output, lir_data.module_id_human);
+				if (!compiled.has_value()) {
+					logger::reportFileFailure(
+						logger::FileFailure::Error, "write the object file", compiled.error()
 					);
-					llvm_module.dumpLLVMToFile(
-						base::StrID(llvm_ir_artifact.file.getFilePath().string())
-					);
-				}
-				if (driver::dump_ir_options.dump_asm) {
-					auto asm_artifact = getDebugArtifactCollection()->fileArtifactAtOrNew(
-						base::StrID(lir_data.module_id_human.str() + ".s")
-					);
-
-					// We create a copy here, since compiling the module to assembly might modify it.
-					auto llvm_module_copy = llvm_module.clone();
-
-					llvm_module_copy.compile(
-						asm_artifact.file.getFilePath().getPath(),
-						backend_llvm::CompilationOutputType::Assembly
-					);
-				}
-				{
-					// compileLIRModuleToLLVM time is added on its own,
-					// but tracking time of the actual compilation to object file is done here
-					time_stats::TrackCategoryTime _(time_stats::TimeCategories::BackendCompilation);
-
-					llvm_module.compile(
-						code_output.file.getFilePath(),
-						backend_llvm::CompilationOutputType::Object,
-						getOptimizedLLVMOutputPath(lir_data.module_id_human)
-					);
+					return query::Failed();
 				}
 				break;
 			}
 			case BackendType::DVM: {
 				if_opt_some(output_names.debug_info_file, di_file) {
-					debug_info_artifact.emplace(
-						getQueryArtifactsCollection()->fileArtifactAtOrNew(
-							base::StrID(di_file.c_str())
-						)
-					);
+					auto di_or_error = getQueryFileArtifact(base::StrID(di_file.c_str()));
+					if (!di_or_error.has_value()) {
+						logger::reportFileFailure(
+							logger::FileFailure::Error,
+							"prepare a debug-info file",
+							di_or_error.error()
+						);
+						return query::Failed();
+					}
+					debug_info_artifact.emplace(std::move(di_or_error).value());
 				}
 
-				auto serialize_to_artifact = [&](artifacts::FileArtifact& art,
-				                                 auto&                    source,
-				                                 auto                     serialize_fn) {
-					std::ofstream output_file(art.file.getFilePath().getPath(), std::ios::binary);
-					if (!output_file.is_open()) CORE_PANIC("Failed to open file for writing");
-					serialize_fn(source, output_file);
-					output_file.close();
-				};
+				auto serialize_to_artifact
+				    = [&](artifacts::FileArtifact& art, auto& source, auto serialize_fn) {
+						  std::ostringstream serialized;
+						  serialize_fn(source, serialized);
+						  return logger::reportIfFailed(
+							  logger::FileFailure::Error,
+							  "write a bytecode file",
+							  art.write(serialized.view())
+						  );
+					  };
 
 				auto dvm_module_data = compileLIRModuleToDVM(&lir_data, ctx, key.build_debug_info);
 
 				checkDBCDebugPrint(dvm_module_data.code, lir_data.module_id_human);
 
-				serialize_to_artifact(code_output, dvm_module_data.code, vm::code::serializeCode);
+				if (!serialize_to_artifact(
+						code_output, dvm_module_data.code, vm::code::serializeCode
+					))
+					return query::Failed();
 
 				if (key.build_debug_info) {
-					dvm_module_data.debug_info.value().module_path
-					    = code_output.file.getFilePath().string();
+					dvm_module_data.debug_info.value().module_path = code_output.path.string();
 
-					serialize_to_artifact(
-						debug_info_artifact.value(),
-						dvm_module_data.debug_info.value(),
-						debug_info::saveToStream
-					);
+					if (!serialize_to_artifact(
+							debug_info_artifact.value(),
+							dvm_module_data.debug_info.value(),
+							debug_info::saveToStream
+						))
+						return query::Failed();
 
 					debug_info_output = std::move(dvm_module_data.debug_info);
 				}
@@ -386,7 +479,11 @@ namespace compiler::driver {
 		static auto loadFromDisk(const QKey& key) -> base::Optional<PResult> {
 			auto output_name = getModuleOutputName(key);
 
-			auto collection = getQueryArtifactsCollection();
+			auto collection_or_error = getQueryArtifactsCollection();
+			if (!collection_or_error.has_value()) return {};
+			const auto& collection = collection_or_error.value();
+			// The lookup also marks the files as used, which keeps the unused-artifact cleanup
+			// (see `saveArtifacts`) from removing them.
 			auto output_maybe
 			    = collection->fileArtifactAtMaybe(base::StrID(output_name.object_file.c_str()));
 
@@ -396,7 +493,7 @@ namespace compiler::driver {
 			}
 
 
-			CompileModuleResult result{ .object_art = *output_maybe.value(), .debug_info = {} };
+			CompileModuleResult result{ .object_art = output_maybe.value(), .debug_info = {} };
 
 			if_opt_some(output_name.debug_info_file, di_file) {
 				auto debug_info_maybe
@@ -407,9 +504,7 @@ namespace compiler::driver {
 					return {};
 				}
 
-				std::ifstream input_file(
-					debug_info_maybe.value()->file.getFilePath().getPath(), std::ios::binary
-				);
+				std::ifstream input_file(debug_info_maybe.value().path.getPath(), std::ios::binary);
 				if (!input_file.is_open()) {
 					moduleLog(key, "Failed to open debug info artifact file");
 					return {};
@@ -436,7 +531,9 @@ namespace compiler::driver {
 		 * that do not exist, so speculative deletes are safe.
 		 */
 		static auto deleteFromDisk(query::QueryStableHash hash) -> bool {
-			auto collection = getQueryArtifactsCollection();
+			auto collection_or_error = getQueryArtifactsCollection();
+			if (!collection_or_error.has_value()) return false;
+			const auto& collection = collection_or_error.value();
 
 			CORE_DEV_LOG(
 				Artifacts, "Deleting module artifacts from disk for hash: ", hash.toStringHex(), "\n"
@@ -494,9 +591,12 @@ namespace compiler::driver {
 		std::expected<LIRUnitWithBackendName, std::string> compileScriptToLIRModuleData(
 			query::Context& ctx, ScriptStatementStarts* statement_starts = nullptr
 		) {
-			auto& script_context = global_state::getScriptContext();
-			auto  script_source  = script_context.script_file.getContent().view().stdString();
-			auto  split_result   = pst::splitScriptIntoStatements(script_source);
+			auto&      script_context = global_state::getScriptContext();
+			const auto content        = script_context.script_file.getContent();
+			if (!content.has_value())
+				return std::unexpected("Cannot read the script: " + content.error());
+			auto script_source = content->view().stdString();
+			auto split_result  = pst::splitScriptIntoStatements(script_source);
 			if (!split_result.has_value())
 				return std::unexpected(std::string("Script parsing failed: Parse error"));
 
@@ -515,15 +615,17 @@ namespace compiler::driver {
 			std::vector<helios::SymID> wrapper_symbols;
 			std::ostringstream         aggregate_mir_dump;
 			std::ostringstream         aggregate_hir_dump;
-			auto                       flush_dumps = [&] {
+
+			// The aggregated dumps are written once, when the script is done or fails.
+			auto flush_dumps = [&] {
 				if (driver::dump_ir_options.dump_hir && !aggregate_hir_dump.view().empty()) {
-					auto output_file = getDebugDumpArtifact(
+					DebugDump output_file(
 						base::StrID(base::strConcat(merged.module_id_human.strView(), ".hir"))
 					);
 					output_file << aggregate_hir_dump.view();
 				}
 				if (driver::dump_ir_options.dump_mir && !aggregate_mir_dump.view().empty()) {
-					auto output_file = getDebugDumpArtifact(
+					DebugDump output_file(
 						base::StrID(base::strConcat(merged.module_id_human.strView(), ".mir"))
 					);
 					output_file << aggregate_mir_dump.view();
@@ -531,7 +633,7 @@ namespace compiler::driver {
 				if (driver::dump_ir_options.dump_lir
 				    && (!merged.lir_unit.lir_functions.empty()
 				        || !merged.lir_unit.lir_globals.empty())) {
-					auto output_file = getDebugDumpArtifact(
+					DebugDump output_file(
 						base::StrID(base::strConcat(merged.module_id_human.strView(), ".lir"))
 					);
 					merged.debugPrint(ctx, output_file);
@@ -728,49 +830,42 @@ namespace compiler::driver {
 
 				// Single object file for the whole script.
 				auto object_name     = base::strConcat(script_lir->module_id.strView(), ".o");
-				auto object_artifact = global_state::getRootCollection()->fileArtifactAtOrNew(
+				auto object_or_error = global_state::getRootCollection()->fileArtifactAtOrNew(
 					base::StrID(object_name.c_str())
 				);
+				if (!object_or_error.has_value()) {
+					error_message = logger::fileFailureMessage(
+						logger::FileFailure::Error,
+						"prepare the object file",
+						object_or_error.error()
+					);
+					return;
+				}
+				auto object_artifact = std::move(object_or_error).value();
 
 				auto llvm_module = compileLIRModuleToLLVM(ctx, &script_lir.value());
-
-				if (driver::dump_ir_options.dump_llvm) {
-					auto llvm_ir_artifact = getDebugArtifactCollection()->fileArtifactAtOrNew(
-						base::StrID(base::strConcat(script_lir->module_id.strView(), ".ll"))
+				auto compiled
+				    = compileLLVMModuleToObject(llvm_module, object_artifact, script_lir->module_id);
+				if (!compiled.has_value()) {
+					error_message = logger::fileFailureMessage(
+						logger::FileFailure::Error, "write the object file", compiled.error()
 					);
-					llvm_module.dumpLLVMToFile(
-						base::StrID(llvm_ir_artifact.file.getFilePath().string())
-					);
-				}
-				if (driver::dump_ir_options.dump_asm) {
-					auto asm_artifact = getDebugArtifactCollection()->fileArtifactAtOrNew(
-						base::StrID(base::strConcat(script_lir->module_id.strView(), ".s"))
-					);
-
-					// We create a copy here, since compiling the module to assembly might modify it.
-					auto llvm_module_copy = llvm_module.clone();
-
-					llvm_module_copy.compile(
-						asm_artifact.file.getFilePath().getPath(),
-						backend_llvm::CompilationOutputType::Assembly
-					);
-				}
-
-				{
-					time_stats::TrackCategoryTime _(time_stats::TimeCategories::BackendCompilation);
-					llvm_module.compile(
-						object_artifact.file.getFilePath(),
-						backend_llvm::CompilationOutputType::Object,
-						getOptimizedLLVMOutputPath(script_lir->module_id)
-					);
+					return;
 				}
 
 				if (linking_options.no_link) return;
 
 				auto output_name     = base::strConcat(script_context.script_file.stem(), ".exe");
-				auto output_artifact = global_state::getRootCollection()->fileArtifactAtOrNew(
+				auto output_or_error = global_state::getRootCollection()->fileArtifactAtOrNew(
 					base::StrID(output_name.c_str())
 				);
+				if (!output_or_error.has_value()) {
+					error_message = logger::fileFailureMessage(
+						logger::FileFailure::Error, "prepare the executable", output_or_error.error()
+					);
+					return;
+				}
+				auto output_artifact = std::move(output_or_error).value();
 
 				std::vector<artifacts::FileArtifact> objects;
 				objects.push_back(object_artifact);
@@ -782,11 +877,7 @@ namespace compiler::driver {
 					return;
 				}
 
-				CORE_USER_LOG(
-					"Script executable written to: ",
-					output_artifact.file.getFilePath().string(),
-					"\n"
-				);
+				CORE_USER_LOG("Script executable written to: ", output_artifact.path.string(), "\n");
 			});
 
 			if (error_message.has_value()) {
@@ -809,29 +900,43 @@ namespace compiler::driver {
 
 				checkDBCDebugPrint(dvm_module.code, script_lir->module_id_human);
 
-				auto script_obj_artifact = global_state::getRootCollection()->fileArtifactAtOrNew(
+				auto script_obj_or_error = global_state::getRootCollection()->fileArtifactAtOrNew(
 					base::StrID(base::strConcat(script_lir->module_id, ".o.dbc"))
 				);
-				std::ofstream module_output_file(
-					script_obj_artifact.file.getFilePath().getPath(), std::ios::binary
-				);
-				if (!module_output_file.is_open()) {
-					error_message = base::strConcat(
-						"Failed to open output file for script bytecode: ",
-						script_obj_artifact.file.getFilePath().string()
+				if (!script_obj_or_error.has_value()) {
+					error_message = logger::fileFailureMessage(
+						logger::FileFailure::Error,
+						"prepare the script bytecode",
+						script_obj_or_error.error()
+					);
+					return;
+				}
+				auto               script_obj_artifact = std::move(script_obj_or_error).value();
+				std::ostringstream serialized;
+				vm::code::serializeCode(dvm_module.code, serialized);
+				auto written = script_obj_artifact.write(serialized.view());
+				if (!written.has_value()) {
+					error_message = logger::fileFailureMessage(
+						logger::FileFailure::Error, "write the script bytecode", written.error()
 					);
 					return;
 				}
 
-				vm::code::serializeCode(dvm_module.code, module_output_file);
-				module_output_file.close();
-
 				if (linking_options.no_link) return;
 
-				auto& script_context = global_state::getScriptContext();
-				auto  output_file    = global_state::getRootCollection()->fileArtifactAtOrNew(
+				auto& script_context  = global_state::getScriptContext();
+				auto  output_or_error = global_state::getRootCollection()->fileArtifactAtOrNew(
 					base::StrID(base::strConcat(script_context.script_file.stem(), ".dbc"))
 				);
+				if (!output_or_error.has_value()) {
+					error_message = logger::fileFailureMessage(
+						logger::FileFailure::Error,
+						"prepare the DVM package",
+						output_or_error.error()
+					);
+					return;
+				}
+				auto output_file = std::move(output_or_error).value();
 
 				std::vector<artifacts::FileArtifact> dvm_objs = { std::move(script_obj_artifact) };
 
@@ -843,9 +948,7 @@ namespace compiler::driver {
 					return;
 				}
 
-				CORE_USER_LOG(
-					"Script bytecode written to: ", output_file.file.getFilePath().strView(), "\n"
-				);
+				CORE_USER_LOG("Script bytecode written to: ", output_file.path.strView(), "\n");
 			});
 
 			if (error_message.has_value()) {
@@ -894,12 +997,16 @@ namespace compiler::driver {
 			checkDBCDebugPrint(dvm_module.code, script_lir->module_id_human);
 
 			if (load_stdlib) {
-				using std::ranges::to;
-				using std::ranges::views::transform;
-				auto parse_result = vm::loader::Loader{}.parseCodeCollectionFromFiles(
-					getStdLibDVMArtifacts() | transform(&artifacts::FileArtifact::file)
-				    | to<std::vector>()
-				);
+				std::vector<fs::File> std_files;
+				for (const auto& artifact: getStdLibDVMArtifacts()) {
+					auto file = fs::File::open(artifact.path);
+					if (!file.has_value()) {
+						error_message = "Cannot open the std bytecode: " + file.error();
+						return;
+					}
+					std_files.push_back(std::move(file).value());
+				}
+				auto parse_result = vm::loader::Loader{}.parseCodeCollectionFromFiles(std_files);
 				if (!parse_result.has_value()) {
 					error_message
 					    = base::strConcat("Failed to load std bytecode: ", parse_result.error());
@@ -935,9 +1042,7 @@ namespace compiler::driver {
 			if (load_stdlib) {
 				for (const auto& art: getStdLibDebugInfoArtifacts()) {
 					// The info only makes the stack trace nicer, so a broken file is not an error.
-					(void) vm::api::addFunctionSourceInfoFromFile(
-						function_source_info, art.file.getFilePath()
-					);
+					(void) vm::api::addFunctionSourceInfoFromFile(function_source_info, art.path);
 				}
 			}
 
@@ -1150,9 +1255,19 @@ namespace compiler::driver {
 				variant_case(BuildTargetLLVMExecutable, target_exe) {
 					if (target_exe.linking_options.no_link) break;
 
-					auto output_file = global_state::getRootCollection()->fileArtifactAtOrNew(
+					auto output_or_error = global_state::getRootCollection()->fileArtifactAtOrNew(
 						target_exe.output_file_name
 					);
+					if (!output_or_error.has_value()) {
+						logger::reportFileFailure(
+							logger::FileFailure::Error,
+							"prepare the executable",
+							output_or_error.error()
+						);
+						result = base::BAD;
+						break;
+					}
+					auto output_file = std::move(output_or_error).value();
 
 					auto linking_result = linker::linkExecutable(
 						output_file,
@@ -1182,8 +1297,18 @@ namespace compiler::driver {
 					}
 					// Note, if you change this convention, please also change the one in the
 					// `getStdLibArtifacts`
-					auto output_file
+					auto output_or_error
 					    = root_collection->fileArtifactAtOrNew(target_lib.output_file_name);
+					if (!output_or_error.has_value()) {
+						logger::reportFileFailure(
+							logger::FileFailure::Error,
+							"prepare the archive",
+							output_or_error.error()
+						);
+						result = base::BAD;
+						break;
+					}
+					auto output_file = std::move(output_or_error).value();
 
 					auto archive_result = archiver::createArchive(
 						output_file,
@@ -1214,8 +1339,18 @@ namespace compiler::driver {
 					if_opt_some(target_dvm.custom_art_collection, custom_art_collection) {
 						root_collection = custom_art_collection;
 					}
-					auto output_file
+					auto output_or_error
 					    = root_collection->fileArtifactAtOrNew(target_dvm.output_file_name);
+					if (!output_or_error.has_value()) {
+						logger::reportFileFailure(
+							logger::FileFailure::Error,
+							"prepare the DVM package",
+							output_or_error.error()
+						);
+						result = base::BAD;
+						break;
+					}
+					auto output_file = std::move(output_or_error).value();
 
 					auto debug_info_opt
 					    = debug_info_artifacts_by_root_module.atMaybe(task.root_module);
@@ -1246,9 +1381,19 @@ namespace compiler::driver {
 						for (const auto& art: *debug_arts) debug_info_arts.push_back(art);
 					}
 
-					auto output_file = global_state::getRootCollection()->fileArtifactAtOrNew(
+					auto output_or_error = global_state::getRootCollection()->fileArtifactAtOrNew(
 						target_dvm.output_file_name
 					);
+					if (!output_or_error.has_value()) {
+						logger::reportFileFailure(
+							logger::FileFailure::Error,
+							"prepare the DVM package",
+							output_or_error.error()
+						);
+						result = base::BAD;
+						break;
+					}
+					auto output_file = std::move(output_or_error).value();
 					if (linkDVMPackage(
 							dbc_arts, debug_info_arts, target_dvm.dvm_linking_options, output_file
 						)

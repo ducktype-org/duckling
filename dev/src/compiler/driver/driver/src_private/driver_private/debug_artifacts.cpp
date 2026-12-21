@@ -9,9 +9,11 @@
 #include <global_state/artifacts_location.hpp>
 
 namespace compiler::driver {
-	Ref<artifacts::ArtifactCollection> getDebugArtifactCollection() {
-		return global_state::getRootCollection()->subCollectionAtOrNew(
-			base::StrID("duck_debug_artifacts")
-		);
+	std::expected<artifacts::FileArtifact, std::string> getDebugArtifact(base::StrID artifact_name) {
+		return global_state::getRootCollection()
+		    ->subCollectionAtOrNew(base::StrID("duck_debug_artifacts"))
+		    .and_then([&](Ref<artifacts::ArtifactCollection> collection) {
+				return collection->fileArtifactAtOrNew(artifact_name);
+			});
 	}
 }

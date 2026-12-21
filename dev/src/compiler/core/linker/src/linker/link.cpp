@@ -11,6 +11,8 @@
 
 #include <diagnostic/logger.hpp>
 #include <diagnostic/placeholder.hpp>
+#include <filesystem/atomic_file.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/context/context.hpp>
 #include <system_command/system_command.hpp>
@@ -32,8 +34,7 @@ namespace compiler::linker {
 		// https://github.com/rust-lang/rust/blob/c62239aeb3ba7781a6d7f7055523c1e8c22b409c/compiler/rustc_codegen_ssa/src/back/link.rs#L1442
 		system_command::SystemCommand command(options.linker_path.copyValueOr("gcc"));
 
-		for (const auto& object_file_path: inputs)
-			command.addArg(object_file_path.file.getFilePath().native());
+		for (const auto& object_file_path: inputs) command.addArg(object_file_path.path.native());
 
 		command.addArgs(options.additional_link_options);
 		command.addArgs(options.stdlib_link_options);  // Link the Duckling standard library.
@@ -42,15 +43,19 @@ namespace compiler::linker {
 			command.addArg("-lm");                     // Link the C math library.
 		}
 
+		CORE_USER_LOG("Linking executable: ", output.path.name(), "\n");
+
+		// The linker writes a temporary file that is put in place only after a successful link
+		// (see `artifacts::FileArtifact::beginWrite`): another build sharing the folder - or a
+		// user running the executable - never sees a half-written one, and a failed link leaves
+		// the previous executable intact.
+		auto executable = output.beginWrite();
 		command.addArg("-o");
-		command.addArg(output.file.getFilePath().native());
+		command.addArg(executable.tempPath().native());
+		const bool linker_failed
+		    = command.execute(system_command::SystemCommand::ExitCodeHandling::Warn) != 0;
 
-		CORE_USER_LOG("Linking executable: ", output.file.getFilePath().name(), "\n");
-
-		auto exit_code = command.execute(system_command::SystemCommand::ExitCodeHandling::Warn);
-		auto linking_result = exit_code == 0 ? base::OK : base::BAD;
-
-		if (linking_result.isBad()) {
+		if (linker_failed) {
 			if ((not query::Context::areWeInsideQuery()) and global_state::hasGlobalLogger()) {
 				global_state::getGlobalLogger()->log(
 					makeBox<dia::PlaceholderError>(
@@ -78,6 +83,17 @@ namespace compiler::linker {
 			}
 		}
 
-		return linking_result;
+		if (linker_failed) {
+			logger::reportIfFailed(
+				logger::FileFailure::Warning,
+				"remove a temporary file",
+				std::move(executable).discard()
+			);
+			return base::BAD;
+		}
+		const bool committed = logger::reportIfFailed(
+			logger::FileFailure::Error, "put the executable in place", std::move(executable).commit()
+		);
+		return committed ? base::OK : base::BAD;
 	}
 }

@@ -13,16 +13,31 @@
 #pragma once
 
 /**
- * Add a static function to Query Implementation Struct that
- * returns given query artifact collection.
+ * Adds static functions to a Query Implementation Struct for its artifacts, which live in the
+ * collection `query/query<ID>` of the root collection:
+ *  - `getQueryArtifactsCollection()` returns that collection, made if needed;
+ *  - `getQueryFileArtifact(name)` returns a file artifact in it, made if needed.
+ * Both return a message instead if what is needed cannot be made (see
+ * `artifacts::ArtifactCollection::subCollectionAtOrNew`).
  */
-#define QUERY_ARTIFACTS_MACROS                                                                  \
-	static Ref<artifacts::ArtifactCollection> getQueryArtifactsCollection() {                   \
-		static Ref<artifacts::ArtifactCollection> collection                                    \
-		    = global_state::getRootCollection()                                                 \
-		          ->subCollectionAtOrNew(base::StrID("query"))                                  \
-		          ->subCollectionAtOrNew(                                                       \
-					  base::StrID(base::strConcat("query", QueryType::getID().asInt()).c_str()) \
-				  );                                                                            \
-		return collection;                                                                      \
+#define QUERY_ARTIFACTS_MACROS                                                                \
+	static std::expected<Ref<artifacts::ArtifactCollection>, std::string>                     \
+		getQueryArtifactsCollection() {                                                       \
+		return global_state::getRootCollection()                                              \
+		    ->subCollectionAtOrNew(base::StrID("query"))                                      \
+		    .and_then([](Ref<artifacts::ArtifactCollection> queries) {                        \
+				return queries->subCollectionAtOrNew(                                         \
+					base::StrID(base::strConcat("query", QueryType::getID().asInt()).c_str()) \
+				);                                                                            \
+			});                                                                               \
+	}                                                                                         \
+                                                                                              \
+	static std::expected<artifacts::FileArtifact, std::string> getQueryFileArtifact(          \
+		base::StrID artifact_name                                                             \
+	) {                                                                                       \
+		return getQueryArtifactsCollection().and_then(                                        \
+			[&](Ref<artifacts::ArtifactCollection> collection) {                              \
+				return collection->fileArtifactAtOrNew(artifact_name);                        \
+			}                                                                                 \
+		);                                                                                    \
 	}

@@ -106,7 +106,7 @@ namespace vm::debugger {
 		if (!fp) return std::nullopt;
 
 		auto file_path = fs::FilePath(fp->file_path);
-		if (!file_path.exists()) return std::nullopt;
+		if (file_path.targetKind() == fs::EntryKind::Missing) return std::nullopt;
 
 		if (!token_sources.contains(file_path)) {
 			auto file  = fs::File(file_path);

@@ -57,6 +57,59 @@ if (path.isVirtual()) {
 }
 ```
 
+## Failures Are Results
+
+Every operation that touches the disk can fail for reasons outside the program - a missing file,
+no permission, a full disk. Such an operation reports the failure in its result
+(`std::expected<T, std::string>`, with the reason), and the caller decides what it means. What is
+on disk is asked with `FilePath::entryKind()`, which reports a symbolic link as a link, or
+`FilePath::targetKind()`, which follows it. Both can answer `EntryKind::Unknown` - the path
+cannot be checked - and each caller decides what that means: code about to open the path can go
+on and let the operation report why, code deciding whether it may remove something leaves it
+alone. Where a failure really is a broken invariant - e.g. scratch space a test
+needs - `base::valueOrPanic` gives up on it, visibly at the call site:
+
+```cpp
+auto dir = base::valueOrPanic(fs::FileManager::createRandomTempDirectory(), "test scratch space");
+```
+
+Only misuse, such as a virtual path where a physical one is required, panics on its own. Virtual
+files live in memory, so creating them cannot fail for environmental reasons.
+
+## Atomic Writes
+
+`fs::AtomicFile` replaces a file so that a reader sees either the previous file or the new one,
+never a part of it. The file is written under a temporary name in the same folder - by this
+program, or by a tool such as a linker - and `commit()` renames it into place; `discard()` gives
+the write up and keeps the previous file. Every `AtomicFile` ends in one of the two - one dropped
+without either is a bug and panics:
+
+```cpp
+auto output = fs::AtomicFile::begin(target, temp);  // both in one folder
+if (!runLinker("-o", output.tempPath())) {
+    std::ignore = std::move(output).discard();
+    return BAD;
+}
+auto committed = std::move(output).commit();
+```
+
+`fs::writeFileAtomically(target, temp, content)` does the same for content already in memory.
+The caller picks the temporary name, so that it can recognise a temporary file a killed process
+left behind; the artifacts cache does this for every file it writes (see
+`artifacts::FileArtifact::write`). Nothing is synced to the disk: this guards against other
+processes and failed writes, not against a power loss.
+
+## Symbolic Links
+
+- `FilePath::entryKind()` reports a link as `EntryKind::Symlink`; `FilePath::targetKind()`
+  follows it. Folders on the way are followed by both.
+- `AtomicFile` works in a folder reached through links: the file and its temporary file are in
+  one folder either way. A target that is itself a link is replaced by the rename, never written
+  through.
+- `FileManager::removeEntry` removes a link itself, never what it points to.
+- Which links the artifacts cache follows is its own rule: see
+  `artifacts::ArtifactCollection::OWNED_LIST_FILE`.
+
 ## Virtual Filesystem Usage
 
 The Virtual Filesystem (VFS) is particularly useful for scenarios where you need a legitimate filesystem that can handle queries and modifications without touching the actual disk:
@@ -68,20 +121,21 @@ The Virtual Filesystem (VFS) is particularly useful for scenarios where you need
 auto virtual_root = fs::FileManager::createRandomVirtualDirectory();
 
 // Add a file at a specific path within the virtual filesystem
-auto config_file = virtual_root.createSubFile(
-    "debug=true\nversion=1.0", 
+auto config_file = base::valueOrPanic(virtual_root.createSubFile(
+    "debug=true\nversion=1.0",
     "config.txt"
-);
+));
 
 // Read the file content at any time
-auto content = config_file.getContent();
+auto content = base::valueOrPanic(config_file.getContent());
 std::cout << "Config: " << content.view().stringView() << std::endl;
 
-// Modify the file content at any time
-config_file.writeToFile("debug=false\nversion=1.1");
+// Modify the file content at any time; a failed write is reported, not thrown
+if (auto written = config_file.writeToFile("debug=false\nversion=1.1"); !written)
+    std::cerr << "Write failed: " << written.error() << std::endl;
 
 // Filesystem structure
-auto files = virtual_root.listFilePaths();
+auto files = base::valueOrPanic(virtual_root.listFilePaths());
 for (const auto& file : files) {
     std::cout << "Found file: " << file.name() << std::endl;
 }
@@ -121,12 +175,22 @@ auto physical_path = virtual_path.toPhysicalPath();
 These conversions are particularly useful when you need to map between real files and their virtual representations:
 
 ```cpp
-// Start with a physical file
-auto physical_file = fs::FileManager::createPhysicalFile("./test.txt", "original content");
+// Start with a physical file; creation can fail (permissions, a full disk), so it returns
+// `std::expected` with the reason
+auto created = fs::FileManager::createPhysicalFile("./test.txt", "original content");
+if (!created) {
+    std::cerr << "Cannot create the file: " << created.error() << std::endl;
+    return;
+}
+auto physical_file = *created;
 
 // Copy physical file content to virtual filesystem
 auto physical_content = physical_file.getContent();
-auto content_string = physical_content.view().stringView();
+if (!physical_content) {
+    std::cerr << "Cannot read the file: " << physical_content.error() << std::endl;
+    return;
+}
+auto content_string = physical_content->view().stringView();
 auto virtual_file = fs::FileManager::createVirtualFile(physical_file.getPath(.toVirtualPath()), content_string);
 
 // Now both files exist independently - physical and virtual
@@ -151,18 +215,19 @@ This separation ensures that:
 auto vfs_root = fs::FileManager::createRandomVirtualDirectory();
 
 // Create nested directory structure
-auto src_dir = vfs_root.createSubDirectory("src");
-auto main_file = src_dir.createSubFile(
-    "#include <iostream>\nint main() { return 0; }", 
+auto src_dir = base::valueOrPanic(vfs_root.createSubDirectory("src"));
+auto main_file = base::valueOrPanic(src_dir.createSubFile(
+    "#include <iostream>\nint main() { return 0; }",
     "main.cpp"
-);
+));
 
 // Query and modify
-auto files = src_dir.listFilePaths();
-main_file.writeToFile("#include <iostream>\n\nint main() {\n    std::cout << \"Hello!\";\n    return 0;\n}");
+auto files = base::valueOrPanic(src_dir.listFilePaths());
+if (auto written = main_file.writeToFile("#include <iostream>\n\nint main() {\n    std::cout << \"Hello!\";\n    return 0;\n}"); !written)
+    std::cerr << "Write failed: " << written.error() << std::endl;
 
 // Access content
-auto updated_content = main_file.getContent();
+auto updated_content = base::valueOrPanic(main_file.getContent());
 std::cout << "Updated source:\n" << updated_content.view().stringView() << std::endl;
 ```
 

@@ -12,7 +12,10 @@
 #include <frontend/pst_parser/base_element/lang_parser_element.hpp>
 #include <global_state/artifacts_location.hpp>
 
+#include <filesystem/file.hpp>
 #include <hashing/hash.hpp>
+#include <logger/file_failures.hpp>
+#include <logger/logger.hpp>
 #include <query_framework/input_query/query_input.hpp>
 #include <query_framework/input_query/query_input_impl.hpp>
 #include <query_framework/standard_query/query_artifacts_macros.hpp>
@@ -20,6 +23,7 @@
 #include <token_source/source.hpp>
 
 #include <fstream>
+#include <sstream>
 
 namespace compiler::driver {
 	constexpr std::string_view DEBUG_INFO_FINAL_EXTENSION = ".di";
@@ -93,37 +97,48 @@ namespace compiler::driver {
 				}
 			);
 
-			auto output = getQueryArtifactsCollection()->fileArtifactAtOrNew(
-				base::StrID(outputArtifactName(key).c_str())
-			);
-
-			std::ofstream output_file(output.file.getFilePath().getPath(), std::ios::binary);
-			if (!output_file.is_open()) {
-				CORE_USER_LOG("Failed to open resolved debug-info artifact for writing\n");
+			auto output_or_error
+			    = getQueryFileArtifact(base::StrID(outputArtifactName(key).c_str()));
+			if (!output_or_error.has_value()) {
+				logger::reportFileFailure(
+					logger::FileFailure::Error, "prepare a debug-info file", output_or_error.error()
+				);
 				return query::Failed();
 			}
+			auto output = std::move(output_or_error).value();
 
-			debug_info::saveToStream(debug_info, output_file);
+			std::ostringstream serialized;
+			debug_info::saveToStream(debug_info, serialized);
+			auto written = output.write(serialized.view());
+			if (!written.has_value()) {
+				logger::reportFileFailure(
+					logger::FileFailure::Error, "write a debug-info file", written.error()
+				);
+				return query::Failed();
+			}
 			return output;
 		}
 
 		static auto loadFromDisk(const QKey& key) -> base::Optional<PResult> {
 			auto artifact_name = outputArtifactName(key);
 			auto collection    = getQueryArtifactsCollection();
+			if (!collection.has_value()) return {};
 
-			auto output_maybe = collection->fileArtifactAtMaybe(base::StrID(artifact_name.c_str()));
+			// Also marks the file as used, so the unused-artifact cleanup keeps it.
+			auto output_maybe
+			    = collection.value()->fileArtifactAtMaybe(base::StrID(artifact_name.c_str()));
 			if (!output_maybe.has_value()) return {};
 
-			return *output_maybe.value();
+			return output_maybe.value();
 		}
 
 		/**
 		 * Deletes the on-disk debug-info artifact identified by its stable key hash.
 		 */
 		static auto deleteFromDisk(query::QueryStableHash hash) -> bool {
-			return getQueryArtifactsCollection()->deleteFileArtifact(
-				base::StrID(artifactName(hash).c_str())
-			);
+			auto collection = getQueryArtifactsCollection();
+			if (!collection.has_value()) return false;
+			return collection.value()->deleteFileArtifact(base::StrID(artifactName(hash).c_str()));
 		}
 	};
 

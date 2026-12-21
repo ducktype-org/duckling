@@ -322,7 +322,10 @@ private:
 		auto path = os_utils::getExecutablePath();
 		assertTrue(!path.empty(), "Executable path should not be empty");
 		assertTrue(path.isAbsolute(), "Executable path should be absolute");
-		assertTrue(path.exists(), "Executable path should point to an existing file");
+		assertTrue(
+			path.targetKind() == fs::EntryKind::File,
+			"Executable path should point to an existing file"
+		);
 	}
 
 	void openLibraryBadPath() {

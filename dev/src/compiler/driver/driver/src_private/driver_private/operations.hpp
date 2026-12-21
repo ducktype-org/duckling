@@ -14,17 +14,33 @@
 #include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 
-#include <fstream>
 #include <optional>
 #include <ostream>
+#include <sstream>
 
 namespace compiler::driver {
 
 	/**
-	 * @brief Utility function to get an ofstream for dumping debug artifacts.
-	 * The artifact will be created if it does not exist.
+	 * @brief A debug dump (`--dump-ir`) in the debug artifacts collection: a stream that collects
+	 * the dump and writes it as the artifact `artifact_name` when it is destroyed.
+	 *
+	 * A dump is only for the user to read, so one that cannot be written is reported as a
+	 * warning and the build goes on.
 	 */
-	std::ofstream getDebugDumpArtifact(base::StrID artifact_name);
+	class DebugDump final: public std::ostringstream {
+	public:
+		explicit DebugDump(base::StrID artifact_name): artifact_name(artifact_name) {}
+
+		DebugDump(const DebugDump&)            = delete;
+		DebugDump(DebugDump&&)                 = delete;
+		DebugDump& operator=(const DebugDump&) = delete;
+		DebugDump& operator=(DebugDump&&)      = delete;
+
+		~DebugDump() override;
+
+	private:
+		base::StrID artifact_name;
+	};
 
 	/**
 	 * @brief Converts HOUTUnit to LIRUnitWithBackendName.

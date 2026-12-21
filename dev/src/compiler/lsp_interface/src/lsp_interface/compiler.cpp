@@ -32,6 +32,7 @@
 #include <diagnostic/core/diagnostic_arguments_forward.hpp>
 #include <diagnostic/message.hpp>
 #include <diagnostic/stable_position.hpp>
+#include <logger/file_failures.hpp>
 #include <query_framework/context/context_fd.hpp>
 #include <query_framework/entry/query_entry_point.hpp>
 #include <query_framework/entry/with_context_do.hpp>
@@ -54,8 +55,9 @@ namespace duck_ls {
 
 	namespace {
 		bool hasDirectoryMainModuleFile(const fs::FilePath& dir_path) {
-			if (!dir_path.exists()) return false;
-			return dir_path.join(dir_path.name() + std::string(LANG_MODULE_FILE)).exists();
+			if (dir_path.targetKind() == fs::EntryKind::Missing) return false;
+			return dir_path.join(dir_path.name() + std::string(LANG_MODULE_FILE)).targetKind()
+			    != fs::EntryKind::Missing;
 		}
 
 		void collectInputsFor(const fs::File& file, std::vector<query::external::InputData>& out) {
@@ -300,7 +302,7 @@ namespace duck_ls {
 
 		auto source = files->sourcePath(cache_path.value());
 
-		if (!source.isRegularFile()) {
+		if (source.targetKind() != fs::EntryKind::File) {
 			std::cerr << "duck_ls: a document with no file behind it is not supported yet: "
 			          << uri.toString() << "\n";
 			return;
@@ -329,7 +331,7 @@ namespace duck_ls {
 		const lsp::Array<lsp::TextDocumentContentChangeEvent>& changes
 	) {
 		auto cache_path = files->cachePathFor(uri);
-		if (cache_path.empty() || !cache_path.value().exists()) {
+		if (cache_path.empty() || cache_path.value().targetKind() == fs::EntryKind::Missing) {
 			std::cerr << "duck_ls: change for a document with no buffer: " << uri.toString()
 			          << "\n";
 			return base::BAD;
@@ -359,14 +361,14 @@ namespace duck_ls {
 		auto cache_file = fs::File(cache_path.value());
 		auto source     = files->sourcePath(cache_path.value());
 
-		if (!source.isRegularFile()) {
+		if (source.targetKind() != fs::EntryKind::File) {
 			files->closeDocument(uri);
 			reloadPackageOwning(source);
 			return base::OK;
 		}
 
 		if_opt_some(findModuleForFile(cache_file), module_ref) {
-			swapMainSourceFile(module_ref, cache_file, source);
+			swapMainSourceFile(module_ref, fs::File(cache_file), fs::File(source));
 		}
 
 		files->closeDocument(uri);
@@ -465,7 +467,15 @@ namespace duck_ls {
 		auto source_file = source_file_opt.value();
 
 		const auto content = source_file->getFileIllegalAccess().getContent();
-		auto       offset  = toCodePointOffset(content.view().stringView(), position);
+		if (!content.has_value()) {
+			std::cerr << "duck_ls: "
+			          << logger::fileFailureMessage(
+							 logger::FileFailure::Warning, "read the buffer", content.error()
+						 )
+			          << "\n";
+			return nullptr;
+		}
+		auto offset = toCodePointOffset(content->view().stringView(), position);
 		if (offset.empty()) return nullptr;
 
 		auto hover = hoverAt(source_file, offset.value());
@@ -491,7 +501,15 @@ namespace duck_ls {
 		auto source_file = source_file_opt.value();
 
 		const auto content = source_file->getFileIllegalAccess().getContent();
-		const auto text    = content.view().stringView();
+		if (!content.has_value()) {
+			std::cerr << "duck_ls: "
+			          << logger::fileFailureMessage(
+							 logger::FileFailure::Warning, "read the buffer", content.error()
+						 )
+			          << "\n";
+			return nullptr;
+		}
+		const auto text = content->view().stringView();
 
 		auto first = toCodePointOffset(text, range.start);
 		if (first.empty()) return nullptr;
@@ -537,7 +555,7 @@ namespace duck_ls {
 	compiler::frontend::FileResolver Compiler::getResolver() const {
 		return [this](const fs::File& source_file) -> fs::File {
 			auto source_path = source_file.getFilePath();
-			if (files->isOpened(source_path)) return { files->cachePath(source_path) };
+			if (files->isOpened(source_path)) return { fs::File(files->cachePath(source_path)) };
 			return source_file;
 		};
 	}

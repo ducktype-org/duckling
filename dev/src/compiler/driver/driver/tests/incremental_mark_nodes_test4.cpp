@@ -108,15 +108,14 @@ private:
 
 		auto output_name = key.queryStablePerfectHash().toStringHex() + ".o";
 
-		auto collection
-		    = global_state::getRootCollection()
-		          ->subCollectionAtOrNew(base::StrID("query"))
-		          ->subCollectionAtOrNew(
-					  base::StrID(
-						  base::strConcat("query", compiler::driver::CompileModule::getID().asInt())
-							  .c_str()
-					  )
-				  );
+		auto queries = base::valueOrPanic(
+			global_state::getRootCollection()->subCollectionAtOrNew(base::StrID("query"))
+		);
+		auto collection   = base::valueOrPanic(queries->subCollectionAtOrNew(
+			base::StrID(
+				base::strConcat("query", compiler::driver::CompileModule::getID().asInt()).c_str()
+			)
+		));
 		auto output_maybe = collection->fileArtifactAtMaybe(base::StrID(output_name.c_str()));
 
 		// Validate that .o file from previous compilation is present before we run the compilation

@@ -13,6 +13,8 @@
 
 #include <diagnostic/logger.hpp>
 #include <diagnostic/placeholder.hpp>
+#include <filesystem/atomic_file.hpp>
+#include <logger/file_failures.hpp>
 #include <logger/logger.hpp>
 #include <query_framework/context/context.hpp>
 #include <system_command/system_command.hpp>
@@ -25,36 +27,10 @@ namespace compiler::archiver {
 	) {
 		time_stats::TrackCategoryTime linking_time(time_stats::TimeCategories::Linking);
 
-		// Artifact Manager can pre-create an empty file for this artifact path.
-		// Also remove any existing .a so `ar rcs` builds a clean archive from current objects,
-		// instead of updating/reusing members from a previous archive.
-		if (output.file.exists()) {
-			auto deleted = fs::FileManager::deleteFile(output.file);
-			if (!deleted && output.file.exists()) {
-				if ((not query::Context::areWeInsideQuery()) and global_state::hasGlobalLogger()) {
-					global_state::getGlobalLogger()->log(
-						makeBox<dia::PlaceholderError>(
-							"Archiving of the static library failed.",
-							"Could not remove existing output file before invoking the archiver. "
-							"Check filesystem permissions for the artifacts directory."
-						)
-					);
-				} else {
-					CORE_USER_LOG(
-						"\nERROR: Could not remove existing output file before invoking the "
-						"archiver. "
-						"Check filesystem permissions for the artifacts directory.\n"
-					);
-				}
-				return base::BAD;
-			}
-		}
-
 		// `ar rcs <archive> <objs...>` — standard POSIX archive tool invocation.
 		// r: insert with replace, c: silently create missing archive, s: write symbol index.
 		system_command::SystemCommand command(options.archiver_path.copyValueOr("ar"));
 		command.addArg("rcs");
-		command.addArg(output.file.getFilePath().native());
 
 #if BASE_TARGET_OS_MACOS
 		// Apple's cctools `ar` stamps each member with its mtime and the current uid/gid, so
@@ -64,15 +40,19 @@ namespace compiler::archiver {
 		command.addEnv("ZERO_AR_DATE", "1");
 #endif
 
-		for (const auto& object_file_path: inputs)
-			command.addArg(object_file_path.file.getFilePath().native());
+		CORE_USER_LOG("Archiving static library: ", output.path.name(), "\n");
 
-		CORE_USER_LOG("Archiving static library: ", output.file.getFilePath().name(), "\n");
+		// `ar` writes a fresh temporary archive that is put in place only after `ar` succeeds (see
+		// `artifacts::FileArtifact::beginWrite`). A fresh file keeps `ar r` from updating the
+		// members of a previous archive, another build sharing the folder never reads a
+		// half-written archive, and a failed `ar` leaves the previous one intact.
+		auto archive = output.beginWrite();
+		command.addArg(archive.tempPath().native());
+		for (const auto& object_file_path: inputs) command.addArg(object_file_path.path.native());
+		const bool archiver_failed
+		    = command.execute(system_command::SystemCommand::ExitCodeHandling::Warn) != 0;
 
-		auto exit_code = command.execute(system_command::SystemCommand::ExitCodeHandling::Warn);
-		auto result    = exit_code == 0 ? base::OK : base::BAD;
-
-		if (result.isBad()) {
+		if (archiver_failed) {
 			if ((not query::Context::areWeInsideQuery()) and global_state::hasGlobalLogger()) {
 				global_state::getGlobalLogger()->log(
 					makeBox<dia::PlaceholderError>(
@@ -88,6 +68,15 @@ namespace compiler::archiver {
 			}
 		}
 
-		return result;
+		if (archiver_failed) {
+			logger::reportIfFailed(
+				logger::FileFailure::Warning, "remove a temporary file", std::move(archive).discard()
+			);
+			return base::BAD;
+		}
+		const bool committed = logger::reportIfFailed(
+			logger::FileFailure::Error, "put the archive in place", std::move(archive).commit()
+		);
+		return committed ? base::OK : base::BAD;
 	}
 }

@@ -52,18 +52,21 @@ namespace fs {
 	PathType FilePath::determinePathType(const std::filesystem::path& path) {
 		if (VFS::isVirtualPath(path))
 			return PathType::Virtual;
-		else if (!path.is_absolute())
+		else if (!path.has_root_path())
 			return PathType::Relative;
 		else
 			return PathType::Physical;
 	}
 
-	FilePath FilePath::canonical() const {
+	std::expected<FilePath, std::string> FilePath::canonical() const {
 		if (type == PathType::Virtual) {
 			// Virtual paths don't have canonical representation in the traditional sense
 			CORE_PANIC("Cannot canonicalize virtual path: " + path.string());
 		}
-		return std::filesystem::canonical(path);
+		std::error_code ec;
+		auto            resolved = std::filesystem::canonical(path, ec);
+		if (ec) return std::unexpected(path.string() + ": " + ec.message());
+		return FilePath(std::move(resolved));
 	}
 
 	bool FilePath::isTemporary() const {
@@ -75,9 +78,51 @@ namespace fs {
 		return hasTemporaryPrefix(path);
 	}
 
-	bool FilePath::isSymlink() const {
-		if (type == PathType::Virtual) return false;  // Virtual paths are never symbolic links
-		return std::filesystem::is_symlink(path);
+	namespace {
+		EntryKind kindOf(const std::filesystem::file_status& status) {
+			switch (status.type()) {
+			case std::filesystem::file_type::not_found:
+				return EntryKind::Missing;
+			case std::filesystem::file_type::regular:
+				return EntryKind::File;
+			case std::filesystem::file_type::directory:
+				return EntryKind::Directory;
+			case std::filesystem::file_type::symlink:
+				return EntryKind::Symlink;
+			case std::filesystem::file_type::none:
+				return EntryKind::Unknown;
+			default:
+				// The standard library's own enum: devices, sockets, pipes and the like.
+				return EntryKind::Other;
+			}
+		}
+
+		EntryKind virtualKindOf(const base::Ref<VFS>& vfs, const std::filesystem::path& path) {
+			if (vfs->isFile(path)) return EntryKind::File;
+			if (vfs->isDirectory(path)) return EntryKind::Directory;
+			return vfs->exists(path) ? EntryKind::Other : EntryKind::Missing;
+		}
+	}
+
+	EntryKind FilePath::entryKind() const {
+		// Virtual files have no symbolic links.
+		if (type == PathType::Virtual) return virtualKindOf(vfs.value(), path);
+		// The error code is set also for a path that does not exist, so the type is what tells
+		// a missing path apart from one that cannot be checked.
+		std::error_code ec;
+		return kindOf(std::filesystem::symlink_status(path, ec));
+	}
+
+	EntryKind FilePath::targetKind() const {
+		if (type == PathType::Virtual) return virtualKindOf(vfs.value(), path);
+		std::error_code ec;
+		return kindOf(std::filesystem::status(path, ec));
+	}
+
+	std::vector<std::string> FilePath::parts() const {
+		std::vector<std::string> result;
+		for (const auto& part: path) result.push_back(part.string());
+		return result;
 	}
 
 	FilePath FilePath::join(const FilePath& other) const {
@@ -136,16 +181,14 @@ namespace fs {
 
 	bool FilePath::isAbsolute() const noexcept { return type != PathType::Relative; }
 
-	bool FilePath::exists() const {
-		if (type == PathType::Virtual)
-			return vfs.value()->exists(path);
-		else
-			return std::filesystem::exists(path);
-	}
-
-	bool FilePath::isRegularFile() const {
-		if (type == PathType::Virtual) return vfs.value()->isFile(path);
-		return std::filesystem::is_regular_file(path);
+	std::expected<timer::Duration, std::string> FilePath::timeSinceModified() const {
+		CORE_ASSERT(type != PathType::Virtual, "Virtual files have no modification time");
+		std::error_code ec;
+		const auto      modified = std::filesystem::last_write_time(path, ec);
+		if (ec) return std::unexpected(path.string() + ": " + ec.message());
+		return timer::Duration{ std::chrono::duration_cast<timer::Duration::DurationValueT>(
+			std::filesystem::file_time_type::clock::now() - modified
+		) };
 	}
 
 	std::string FilePath::uri() const {

@@ -44,7 +44,7 @@ private:
 		if (!program) {
 			vm::api::ExecutionConfig config{};
 			ASSERT_HAS_VALUE(
-				loader.loadAndValidate({ { path("local_initialization.dbc") } }, config)
+				loader.loadAndValidate({ fs::File(path("local_initialization.dbc")) }, config)
 			);
 			compiler.emplace(*loader.getHighProgram());
 			compiler->recompile();

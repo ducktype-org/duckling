@@ -65,7 +65,8 @@ public:
 protected:
 	void beforeAll() override {
 		// Initialize the compiler so the standard library is loaded and select the LLVM backend.
-		fs::FilePath artifacts_path = fs::FileManager::createRandomTempDirectory().getFilePath();
+		fs::FilePath artifacts_path
+		    = base::valueOrPanic(fs::FileManager::createRandomTempDirectory()).getFilePath();
 		// O2 for the whole suite: optimizedDumpPreservesObjectCodeTest needs real passes; the
 		// IR-text tests read IR before compile().
 		auto init_result = compiler::driver::test_utils::initializeCompilerForTests(
@@ -123,7 +124,9 @@ private:
 			"This test requires LLVM optimization level O2"
 		);
 
-		const auto directory = fs::FileManager::createRandomTempDirectory().getFilePath().getPath();
+		const auto directory = base::valueOrPanic(fs::FileManager::createRandomTempDirectory())
+		                           .getFilePath()
+		                           .getPath();
 		defer(std::filesystem::remove_all(directory););
 		auto module       = backend_llvm::Module::fromIRCode(R"(
 define i64 @saved(i64 %value) {
@@ -136,20 +139,23 @@ entry:
 )");
 		auto without_dump = module.clone();
 		auto with_dump    = module.clone();
-		without_dump.compile(
+		base::valueOrPanic(without_dump.compile(
 			directory / "without_dump.o", backend_llvm::CompilationOutputType::Object
-		);
-		with_dump.compile(
+		));
+		base::valueOrPanic(with_dump.compile(
 			directory / "with_dump.o",
 			backend_llvm::CompilationOutputType::Object,
 			directory / "saved.opt.ll"
-		);
+		));
 
-		const auto optimized = fs::File(directory / "saved.opt.ll").getContent();
+		const auto optimized
+		    = base::valueOrPanic(fs::File(directory / "saved.opt.ll").getContent());
 		ASSERT_TRUE(optimized.view().stringView().find("ret i64") != std::string::npos);
 		ASSERT_TRUE(optimized.view().stringView().find("alloca") == std::string::npos);
-		const auto original_object = fs::File(directory / "without_dump.o").getContent();
-		const auto dumped_object   = fs::File(directory / "with_dump.o").getContent();
+		const auto original_object
+		    = base::valueOrPanic(fs::File(directory / "without_dump.o").getContent());
+		const auto dumped_object
+		    = base::valueOrPanic(fs::File(directory / "with_dump.o").getContent());
 		assertTrue(
 			original_object.view().stringView() == dumped_object.view().stringView(),
 			"Optimized LLVM dump changed object code"

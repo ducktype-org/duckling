@@ -18,7 +18,9 @@
 #include <query_framework/context/context_fd.hpp>
 #include <string_id/string_id.hpp>
 
+#include <expected>
 #include <filesystem>
+#include <string>
 
 namespace compiler::backend_llvm {
 
@@ -111,13 +113,6 @@ namespace compiler::backend_llvm {
 		void debugPrint() const;
 
 		/**
-		 * @brief Dumps the LLVM IR to a file.
-		 *
-		 * @param output_file Path where the output file will be saved.
-		 */
-		void dumpLLVMToFile(base::StrID output_file) const;
-
-		/**
 		 * @brief Dumps the LLVM IR to string.
 		 */
 		[[nodiscard]] std::string dumpLLVMToString() const;
@@ -139,11 +134,18 @@ namespace compiler::backend_llvm {
 		 * @note This can modify the module in place: the optimization passes are run on it before
 		 * emitting. Use clone() if you want to preserve the original module.
 		 *
+		 * The file is written in place, as the compilation goes: a failure can leave a part of it
+		 * behind. A caller that needs the file replaced atomically compiles into a temporary file
+		 * (see `artifacts::FileArtifact::beginWrite`).
+		 *
 		 * @param output_file Path where the output file will be saved.
 		 * @param output_type Type of the output file.
 		 * @param llvm_opt_output Optional LLVM IR dump after optimization, before code generation.
+		 * A dump that cannot be written is reported as a warning and does not fail the compilation.
+		 * @return Nothing on success, or a message describing why the file could not be written.
 		 */
-		void compile(
+		[[nodiscard]]
+		std::expected<void, std::string> compile(
 			const std::filesystem::path&                 output_file,
 			CompilationOutputType                        output_type,
 			const base::Optional<std::filesystem::path>& llvm_opt_output = {}
