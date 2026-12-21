@@ -167,8 +167,8 @@ namespace {
 	void appendBuiltinOperatorSymbols(
 		query::Context& ctx, const lexer::Operator op, std::vector<SymID>& candidates
 	) {
-		for (const auto builtin_operator_sym:
-		     ctx.query<QueryRegularBuiltinOperatorSymbols>({})->in_order) {
+		for (const auto [builtin_operator_sym, _]:
+		     *ctx.query<QueryRegularBuiltinOperatorSymbols>({})) {
 			if (name(builtin_operator_sym) == op.value) candidates.push_back(builtin_operator_sym);
 		}
 	}
@@ -666,8 +666,7 @@ namespace compiler::helios::code {
 						CORE_UNREACHABLE();
 					}()
 				};
-				result_ops.in_order.push_back(builtin.symbol);
-				result_ops.by_symbol.put(builtin.symbol, builtin);
+				result_ops.put(builtin.symbol, builtin);
 			};
 
 			/// Boolean operations ///

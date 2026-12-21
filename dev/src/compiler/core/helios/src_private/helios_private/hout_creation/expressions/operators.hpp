@@ -25,8 +25,6 @@
 #include <query_framework/query_int.hpp>
 #include <query_framework/utils/simple_keys.hpp>
 
-#include <vector>
-
 namespace compiler::helios::code {
 	/**
 	 * @brief This enum represents builtin binary numeric operators that are not directly handed to
@@ -145,18 +143,10 @@ namespace compiler::helios::code {
 		HOUTRepresentation op;
 	};
 
-	/**
-	 * @brief The regular builtin operator symbols and related helpful data.
-	 * The `symbol` in the data is the same as the key. We predict that the value type will
-	 * grow in complexity as we introduce more features, so we keep the symbol for convenience.
-	 */
-	struct RegularBuiltinOperatorSymbolMap final {
-		/** @brief The operators, by their symbol. Its iteration order depends on the symbol ids. */
-		base::HashMap<SymID, RegularBuiltinOperator> by_symbol;
-		/** @brief Every key of `by_symbol`, in registration order. Iterate this one, so that the
-		 * candidates (and their diagnostics) do not change order when the symbol ids change. */
-		std::vector<SymID> in_order;
-	};
+	// Type for storing a mapping between regular builtin operator symbols and related helpful data.
+	// The `symbol` in the data is the same as the key. We predict that the value type will
+	// grow in complexity as we introduce more features, so we keep the symbol for convenience.
+	using RegularBuiltinOperatorSymbolMap = base::HashMap<SymID, RegularBuiltinOperator>;
 
 	/**
 	 * @brief Get all builtin operators which are *not* numeric operators

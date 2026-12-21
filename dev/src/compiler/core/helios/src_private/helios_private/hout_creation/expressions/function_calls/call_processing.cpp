@@ -403,9 +403,9 @@ namespace compiler::helios::code {
 			const ArgumentCoercions& coercions
 		) {
 			const auto call_origin = pst_origin.whole_call_origin;
-			const auto builtin_ops = ctx.query<QueryRegularBuiltinOperatorSymbols>({});
-			auto       hout_op     = builtin_ops->by_symbol.atMaybe(fun).value()->op;
-			auto&      arguments   = call_arguments.positional_arguments;
+			auto       hout_op
+			    = ctx.query<QueryRegularBuiltinOperatorSymbols>({})->atMaybe(fun).value()->op;
+			auto& arguments = call_arguments.positional_arguments;
 
 			std::vector<Box<Expr>> coerced_args;
 			coerced_args.reserve(arguments.size());
