@@ -105,3 +105,14 @@ if(LINK_STATIC_ZSTD)
 		message(STATUS "Linking zstd statically: ${duck_zstd_static}")
 	endif()
 endif()
+
+# An LLVM built with the Z3 solver (apt.llvm.org's, Homebrew's) makes LLVMSupport link the shared libz3.
+# Only clang's static analyzer uses it, but on macOS every binary linking LLVM would still need
+# Homebrew's libz3.dylib to start. Remove it from the libraries of LLVMSupport.
+if(TARGET LLVMSupport)
+	get_target_property(duck_llvm_support_libs LLVMSupport INTERFACE_LINK_LIBRARIES)
+	if(duck_llvm_support_libs)
+		list(FILTER duck_llvm_support_libs EXCLUDE REGEX "(^|/)(lib)?z3(\\.|$)")
+		set_target_properties(LLVMSupport PROPERTIES INTERFACE_LINK_LIBRARIES "${duck_llvm_support_libs}")
+	endif()
+endif()

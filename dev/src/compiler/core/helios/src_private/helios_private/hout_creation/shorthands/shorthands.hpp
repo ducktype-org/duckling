@@ -482,9 +482,9 @@ namespace compiler::helios::code::shorthands {
 		 *   MISCELLANEOUS   *
 		 *********************/
 
-		/** @brief A default value of `type`. */
+		/** @brief A default (zeroed) value of the value type `type`. */
 		[[nodiscard]]
-		Box<DefaultValueExpr> defaultValue(tsh::AbstractType type) const {
+		Box<DefaultValueExpr> defaultValue(tsh::ValueType<> type) const {
 			return makeBox<DefaultValueExpr>(*ctx, generatedOrigin(), type);
 		}
 
@@ -540,9 +540,7 @@ namespace compiler::helios::code::shorthands {
 		 */
 		[[nodiscard]]
 		Box<VariableStmt> var(SymID symbol, tsh::ValueType<> type) const {
-			return makeBox<VariableStmt>(
-				generatedOrigin(), defaultValue(type.getType()), type, symbol
-			);
+			return makeBox<VariableStmt>(generatedOrigin(), defaultValue(type), type, symbol);
 		}
 
 		/** @brief An assignment `location = value;`. The value is consumed into the location. */
