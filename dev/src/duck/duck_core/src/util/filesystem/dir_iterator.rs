@@ -47,7 +47,8 @@ impl Iterator for DirContents {
 
 /// Returns iterator over files in a directory.
 /// If the directory does not exist, returns an empty iterator.
-pub fn create_dir_iterator(path: &Path) -> QuackResult<DirContents> {
+pub fn create_dir_iterator(path: impl AsRef<Path>) -> QuackResult<DirContents> {
+    let path = path.as_ref();
     match path.read_dir() {
         Ok(read_dir) => Ok(DirContents::NonEmpty {
             iter: read_dir,

@@ -109,6 +109,12 @@ pub fn read_from_path_to_string(path: impl AsRef<Path>) -> QuackResult<String> {
     fs::read_to_string(path).with_context(|| format!("failed to read `{}`", path.display()))
 }
 
+/// A wrapper around [`std::fs::canonicalize`].
+pub fn realpath(path: impl AsRef<Path>) -> QuackResult<PathBuf> {
+    let path = path.as_ref();
+    fs::canonicalize(path).with_context(|| format!("failed to canonicalize `{}`", path.display()))
+}
+
 /// A wrapper around [`std::fs::remove_dir`].
 pub fn remove_dir(path: impl AsRef<Path>) -> QuackResult<()> {
     let path = path.as_ref();

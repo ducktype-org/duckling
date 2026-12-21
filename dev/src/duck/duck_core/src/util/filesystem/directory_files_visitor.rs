@@ -6,7 +6,7 @@
 
 //! Utilities for visiting Duckling source files inside a [`PathBuf`].
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::fs::Metadata;
 use std::io;
 use std::ops::ControlFlow;
@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use super::{metadata, symlink_metadata};
 use crate::QuackResult;
 use crate::util::duckling_consts::{DUCKLING_MODULE_EXT, DUCKLING_SCRIPT_EXT};
-use crate::util::filesystem::create_dir_iterator;
+use crate::util::filesystem::{create_dir_iterator, realpath};
 
 /// A visitor of [`PathBuf`].
 ///
@@ -65,6 +65,16 @@ impl<V: TryFileVisitor + ?Sized> TryFileVisitor for DucklingFilesVisitor<V> {
     }
 }
 
+/// Visit all Duckling source files inside a [`PathBuf`].
+///
+/// Otherwise this function is equivalent to [`visit_tree`].
+pub fn visit_duckling_source_files<V: TryFileVisitor>(
+    path: PathBuf,
+    visitor: &mut V,
+) -> QuackResult<Option<V::Break>> {
+    visit_tree(path, &mut DucklingFilesVisitor(visitor))
+}
+
 /// Visit all files inside a [`PathBuf`].
 ///
 /// If visitor returns an `Err(e)`, we short circuit to `Err(e)`
@@ -77,11 +87,16 @@ pub fn visit_tree<V: TryFileVisitor>(
     visitor: &mut V,
 ) -> QuackResult<Option<V::Break>> {
     let mut paths_to_visit: VecDeque<PathBuf> = [path].into();
+    let mut visited_directories = HashSet::new();
     while let Some(path) = paths_to_visit.pop_front() {
         let kind = get_path_kind(&path)?;
         if matches!(kind, FileKind::Directory) {
-            // If a directory, mark all its entries as to be visited.
-            for entry in create_dir_iterator(&path)? {
+            let realpath = realpath(&path)?;
+            if !visited_directories.insert(realpath.clone()) {
+                continue;
+            }
+            // If it's a directory, mark all its entries as to be visited.
+            for entry in create_dir_iterator(realpath)? {
                 let entry = entry?;
                 paths_to_visit.push_back(entry.path());
             }
@@ -92,16 +107,6 @@ pub fn visit_tree<V: TryFileVisitor>(
         }
     }
     Ok(None)
-}
-
-/// Visit all Duckling source files inside a [`PathBuf`].
-///
-/// Otherwise this function is equivalent to [`visit_tree`].
-pub fn visit_duckling_source_files<V: TryFileVisitor>(
-    path: PathBuf,
-    visitor: &mut V,
-) -> QuackResult<Option<V::Break>> {
-    visit_tree(path, &mut DucklingFilesVisitor(visitor))
 }
 
 #[derive(Debug, Clone, Copy)]
