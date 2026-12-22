@@ -137,9 +137,9 @@ namespace compiler::helios {
 	base::Optional<BuiltinKind> isBuiltin(SymID);
 
 	/**
-	 * Whether a symbol is ignored by lookup.
+	 * @return Whether the lookup finds the symbol under @p name.
 	 */
-	bool isIgnoredByLookup(SymID);
+	bool isVisibleUnder(SymID, base::StrID name);
 
 	/**
 	 * @return kind of the symbol
@@ -209,8 +209,9 @@ namespace compiler::helios {
 	base::Optional<pst::AccessLocked<pst::LangElement>> maybeSymbolPst(SymID id);
 
 	/**
-	 * @brief Position of the name in the declaration of a symbol (e.g. `foo` in `fun foo(...)`).
-	 * @return An empty optional when the symbol was not declared by a named statement in the code.
+	 * @brief Position pointing at a symbol in diagnostics: the name in its declaration (e.g. `foo`
+	 * in `fun foo(...)`), or the whole element it was created from when it has no name.
+	 * @return An empty optional when the symbol was not created from a PST element.
 	 */
 	base::Optional<dia::StablePosition> declaredNamePosition(query::Context&, SymID);
 

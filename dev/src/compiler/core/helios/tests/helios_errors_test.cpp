@@ -423,11 +423,11 @@ private:
 				R"(fun a() = 'c' + 1000;)",
 				{
 					"Call failed because none of the candidates accepts the given arguments",
-					"type funptr(u8, char) -> char.",
-					"given argument type `char` cannot be converted to the expected type `"
-					"u8`.",
 					"type funptr(char, u8) -> char.",
 					"given argument type `i64` cannot be converted to the expected type `"
+					"u8`.",
+					"type funptr(u8, char) -> char.",
+					"given argument type `char` cannot be converted to the expected type `"
 					"u8`.",
 				},
 				1
@@ -4094,7 +4094,7 @@ private:
 		);
 		checkForErrorOnCompileModule(
 			"fun main() -> i64 = { import nonexistent; return 0; }",
-			{ "Module not found.", "`import` statements are not allowed inside a function." },
+			{ "`import` statements are not allowed inside a function.", "Module not found." },
 			2
 		);
 
