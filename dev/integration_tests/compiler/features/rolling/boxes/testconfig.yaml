@@ -40,3 +40,13 @@ Tests:
         Output:
           String: "1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n3\n"
         ExitCode: 0
+  recursive_box:
+    Cases:
+      all:
+        Output:
+          String: "3\n20\n2\n"
+        ExitCode: 0
+      llvm_valgrind:
+        Output:
+          String: "3\n20\n2\n"
+        ExitCode: 0

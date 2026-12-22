@@ -97,7 +97,9 @@ namespace compiler::helios {
 		CORE_UNREACHABLE();
 	}
 
-	bool isIgnoredByLookup(SymID id) { return getSymRef(id)->common_data.is_ignored_by_lookup; }
+	bool isVisibleUnder(SymID id, base::StrID name) {
+		return getSymRef(id)->common_data.visible_under == name;
+	}
 
 	base::StrID name(SymID id) { return getSymRef(id)->common_data.name; }
 
@@ -222,10 +224,11 @@ namespace compiler::helios {
 	base::Optional<dia::StablePosition> declaredNamePosition(query::Context& ctx, SymID id) {
 		const auto element = maybeSymbolPst(id);
 		if (not element) return {};
-		const auto statement = element->unlock(ctx).dynamicCast<pst::Stmt>();
-		if (not statement) return {};
+		const auto unlocked  = element->unlock(ctx);
+		const auto statement = unlocked.dynamicCast<pst::Stmt>();
+		if (not statement) return unlocked->getStablePosition();
 		const auto identifier = (*statement)->getDeclSymbolIdentifier();
-		if (not identifier) return {};
+		if (not identifier) return unlocked->getStablePosition();
 		return identifier->unlock(ctx)->getStablePosition();
 	}
 
@@ -632,8 +635,9 @@ namespace compiler::helios {
 			query::Context& ctx, ScopeID scope, pst::Access<pst::Stmt> stmt
 		) {
 			UNPACK_QRESULT_MOVE(CommonSymbolData common =, commonSymbolDataFromStatement(ctx, stmt));
-			common.attributes           = attributesFromPSTStatement(ctx, stmt);
-			common.is_ignored_by_lookup = std::ranges::any_of(common.attributes, &disablesLookup);
+			common.attributes = attributesFromPSTStatement(ctx, stmt);
+			if (not std::ranges::any_of(common.attributes, &disablesLookup))
+				common.visible_under = common.name;
 
 			SymbolData data{
 				.common_data = std::move(common),
@@ -679,6 +683,9 @@ namespace compiler::helios {
 						ctx, getPSTElementParent(ctx, stmt).getAsLangElement().unlock(ctx)
 					),
 				};
+				data.common_data.visible_under = data.common_data.kind == SymbolKind::Class
+				                                   ? base::Optional{ base::StrID("Self") }
+				                                   : base::Optional<base::StrID>{};
 			} else {
 				data.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, stmt);
 			}
@@ -741,6 +748,7 @@ namespace compiler::helios {
 			PstVisitor_GetSymbolOfNonStmt visitor(ctx, scope);
 			element->acceptVisitor(visitor);
 			CORE_ASSERT(visitor.out.has_value(), "PST element does not declare a symbol.");
+			visitor.out->common_data.visible_under = visitor.out->common_data.name;
 			return visitor.out.value();
 		}
 	}

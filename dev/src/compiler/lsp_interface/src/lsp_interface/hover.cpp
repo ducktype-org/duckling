@@ -59,10 +59,9 @@ namespace duck_ls {
 		}
 
 		/**
-		 * @brief The value of `symbol`, as `ctv::CompileTimeValue::toString` writes it, when
-		 * `symbol` is a constant. Empty for any other symbol, and when the value is a
-		 * `ctv::VMValue` (e.g. an instance of a class or a tuple of numbers),
-		 * whose `toString` is a debug dump (#3774).
+		 * @brief The value of `symbol`, as `ctv::CompileTimeValue::toDisplayString`
+		 * writes it, when `symbol` is a constant.
+		 * Empty for any other symbol, and when `toDisplayString` returns nothing.
 		 */
 		base::Optional<std::string> constantValueOf(query::Context& ctx, SymID symbol) {
 			auto value = ls::getConstValue(ctx, symbol);
