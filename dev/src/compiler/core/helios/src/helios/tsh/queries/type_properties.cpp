@@ -102,17 +102,9 @@ namespace compiler::tsh {
 			case Kind::Namespace:
 			case Kind::Import:
 			case Kind::TypeTemplate:
-				return {
-					.is_trivially_destructible       = true,
-					.is_default_constructible        = false,
-					.is_trivially_zero_initializable = false,
-					.is_copyable                     = false,
-					.is_trivially_copyable           = false,
-					.carries_information             = true,
-				};
 			case Kind::Module:
 				return {
-					.is_trivially_destructible       = false,
+					.is_trivially_destructible       = true,
 					.is_default_constructible        = false,
 					.is_trivially_zero_initializable = false,
 					.is_copyable                     = false,
@@ -270,12 +262,11 @@ namespace compiler::tsh {
 			}
 
 			TypeProperties ofClass(const helios::SymID class_sym) {
-				if (auto walked = walked_classes.find(class_sym); walked != walked_classes.end())
-					return walked->value;
+				if (auto walked = walked_classes.atMaybe(class_sym)) return *walked.value();
 
 				const auto being_walked = std::ranges::find(classes_being_walked, class_sym);
 				if (being_walked != classes_being_walked.end()) {
-					assume(static_cast<usize>(being_walked - classes_being_walked.begin()));
+					assume(base::safeIntConv<usize>(being_walked - classes_being_walked.begin()));
 					return TypeProperties::neutralProperties();
 				}
 

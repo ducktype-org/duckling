@@ -763,9 +763,8 @@ private:
 				nspace.isTriviallyDestructible(ctx),
 				"NamespaceType should be trivially destructible."
 			);
-			assertFalse(
-				module.isTriviallyDestructible(ctx),
-				"ModuleType should not be trivially destructible."
+			assertTrue(
+				module.isTriviallyDestructible(ctx), "ModuleType should be trivially destructible."
 			);
 
 			assertFalse(vt(nspace).isCopyable(ctx), "Namespace should not be copyable.");
