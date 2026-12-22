@@ -307,4 +307,31 @@ namespace compiler::helios::code {
 		args.emplace_back(makeBox<dia::TextArgument>("message_id", id));
 		this->addExploreLink("failed_candidates", std::move(args));
 	}
+
+	TemplateArgumentDeductionFailedError::TemplateArgumentDeductionFailedError(
+		dia::StablePosition                         source_position,
+		templates::TemplateDeductionFailure::Reason reason,
+		std::string_view                            template_name,
+		std::string_view                            parameter_name
+	):
+		  MessageWithCodeFragmentAndCause(source_position) {
+		const auto reason_name = [&] {
+			switch (reason) {
+			case templates::TemplateDeductionFailure::Reason::NonTypeParameter:
+				return "non_type_parameter";
+			case templates::TemplateDeductionFailure::Reason::Undeduced:
+				return "undeduced";
+			case templates::TemplateDeductionFailure::Reason::Ambiguous:
+				return "ambiguous";
+			case templates::TemplateDeductionFailure::Reason::Overflow:
+				return "overflow";
+			case templates::TemplateDeductionFailure::Reason::ParameterTypeChanged:
+				return "parameter_type_changed";
+			}
+			CORE_UNREACHABLE();
+		}();
+		addArgument<dia::TextArgument>("reason", reason_name);
+		addArgument<dia::TextArgument>("template_name", std::string(template_name));
+		addArgument<dia::TextArgument>("parameter_name", std::string(parameter_name));
+	}
 }

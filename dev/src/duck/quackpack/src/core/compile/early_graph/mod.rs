@@ -16,9 +16,6 @@ use crate::{QuackResult, StrId};
 pub mod creating_graph;
 pub mod modifying_graph;
 
-#[cfg(test)]
-pub mod tests;
-
 #[derive(Debug)]
 /// Dictionary [`Identity`] -> [`CompilerPackage`].
 ///

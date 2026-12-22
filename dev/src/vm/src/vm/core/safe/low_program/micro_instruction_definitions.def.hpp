@@ -234,6 +234,8 @@ DEF_MICRO_INSTR(shl_p64_p64, vm::low::opargs::Place64, vm::low::opargs::Place64)
 DEF_MICRO_INSTR(shl_p64_imm, vm::low::opargs::Place64, vm::low::opargs::Immediate)
 DEF_MICRO_INSTR(shr_p64_p64, vm::low::opargs::Place64, vm::low::opargs::Place64)
 DEF_MICRO_INSTR(shr_p64_imm, vm::low::opargs::Place64, vm::low::opargs::Immediate)
+DEF_MICRO_INSTR(ashr_p64_p64, vm::low::opargs::Place64, vm::low::opargs::Place64)
+DEF_MICRO_INSTR(ashr_p64_imm, vm::low::opargs::Place64, vm::low::opargs::Immediate)
 DEF_MICRO_INSTR(bitNot_p64, vm::low::opargs::Place64)
 
 // 32-bit
@@ -247,6 +249,8 @@ DEF_MICRO_INSTR(shl_p32_p32, vm::low::opargs::Place32, vm::low::opargs::Place32)
 DEF_MICRO_INSTR(shl_p32_imm, vm::low::opargs::Place32, vm::low::opargs::Immediate)
 DEF_MICRO_INSTR(shr_p32_p32, vm::low::opargs::Place32, vm::low::opargs::Place32)
 DEF_MICRO_INSTR(shr_p32_imm, vm::low::opargs::Place32, vm::low::opargs::Immediate)
+DEF_MICRO_INSTR(ashr_p32_p32, vm::low::opargs::Place32, vm::low::opargs::Place32)
+DEF_MICRO_INSTR(ashr_p32_imm, vm::low::opargs::Place32, vm::low::opargs::Immediate)
 DEF_MICRO_INSTR(bitNot_p32, vm::low::opargs::Place32)
 
 // 16-bit
@@ -260,6 +264,8 @@ DEF_MICRO_INSTR(shl_p16_p16, vm::low::opargs::Place16, vm::low::opargs::Place16)
 DEF_MICRO_INSTR(shl_p16_imm, vm::low::opargs::Place16, vm::low::opargs::Immediate)
 DEF_MICRO_INSTR(shr_p16_p16, vm::low::opargs::Place16, vm::low::opargs::Place16)
 DEF_MICRO_INSTR(shr_p16_imm, vm::low::opargs::Place16, vm::low::opargs::Immediate)
+DEF_MICRO_INSTR(ashr_p16_p16, vm::low::opargs::Place16, vm::low::opargs::Place16)
+DEF_MICRO_INSTR(ashr_p16_imm, vm::low::opargs::Place16, vm::low::opargs::Immediate)
 DEF_MICRO_INSTR(bitNot_p16, vm::low::opargs::Place16)
 
 // 8-bit
@@ -273,6 +279,8 @@ DEF_MICRO_INSTR(shl_p8_p8, vm::low::opargs::Place8, vm::low::opargs::Place8)
 DEF_MICRO_INSTR(shl_p8_imm, vm::low::opargs::Place8, vm::low::opargs::Immediate)
 DEF_MICRO_INSTR(shr_p8_p8, vm::low::opargs::Place8, vm::low::opargs::Place8)
 DEF_MICRO_INSTR(shr_p8_imm, vm::low::opargs::Place8, vm::low::opargs::Immediate)
+DEF_MICRO_INSTR(ashr_p8_p8, vm::low::opargs::Place8, vm::low::opargs::Place8)
+DEF_MICRO_INSTR(ashr_p8_imm, vm::low::opargs::Place8, vm::low::opargs::Immediate)
 DEF_MICRO_INSTR(bitNot_p8, vm::low::opargs::Place8)
 
 // ========= LOGICAL OPERATIONS ========
@@ -488,7 +496,17 @@ DEF_MICRO_INSTR(jitLoopEntrypoint)
  */
 DEF_MICRO_INSTR(call_builtinfunc, vm::low::opargs::BuiltinFunctionID)
 
-DEF_MICRO_INSTR(call_cfunc, vm::low::opargs::ExtCFunction)
+/**
+ * @brief Calls an external C function using the raw convention.
+ * @note Unoptimizable by JIT.
+ */
+DEF_MICRO_INSTR(rawCall_cfunc, vm::low::opargs::ExtCFunction)
+
+/**
+ * @brief Calls an external C function using the value convention.
+ * @note Unoptimizable by JIT.
+ */
+DEF_MICRO_INSTR(valueCall_cfunc, vm::low::opargs::ExtCFunction)
 
 /**
  * @note Unoptimizable by JIT, listed in dev/scripts/py/jit/jittable_interface.py.

@@ -35,7 +35,12 @@ namespace lexer {
 		}
 
 	public:
-		UnclosedCommentError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
+		explicit UnclosedCommentError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {
+			auto closing_delimiter   = pos.content();
+			closing_delimiter.back() = '}';
+			addArgument<dia::TextArgument>("closing_delimiter", std::move(closing_delimiter));
+		}
 	};
 
 	class UnclosedStringEolError final: public dia::MessageWithCodeFragmentAndCause {
@@ -47,7 +52,7 @@ namespace lexer {
 		}
 
 	public:
-		UnclosedStringEolError(dia::SourcePosition pos):
+		explicit UnclosedStringEolError(dia::SourcePosition pos):
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
@@ -60,7 +65,7 @@ namespace lexer {
 		}
 
 	public:
-		UnclosedStringEofError(dia::SourcePosition pos):
+		explicit UnclosedStringEofError(dia::SourcePosition pos):
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
@@ -73,7 +78,8 @@ namespace lexer {
 		}
 
 	public:
-		UnclosedCharEolError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
+		explicit UnclosedCharEolError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class UnclosedCharEofError final: public dia::MessageWithCodeFragmentAndCause {
@@ -85,7 +91,8 @@ namespace lexer {
 		}
 
 	public:
-		UnclosedCharEofError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
+		explicit UnclosedCharEofError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class EmptyCharError final: public dia::MessageWithCodeFragmentAndCause {
@@ -97,7 +104,8 @@ namespace lexer {
 		}
 
 	public:
-		EmptyCharError(dia::SourcePosition pos): dia::MessageWithCodeFragmentAndCause(pos) {}
+		explicit EmptyCharError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
 	class MultiCharacterCharError final: public dia::MessageWithCodeFragmentAndCause {
@@ -109,7 +117,7 @@ namespace lexer {
 		}
 
 	public:
-		MultiCharacterCharError(dia::SourcePosition pos):
+		explicit MultiCharacterCharError(dia::SourcePosition pos):
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
@@ -122,7 +130,7 @@ namespace lexer {
 		}
 
 	public:
-		UnknownLiteralTypeSpecifierError(dia::SourcePosition pos):
+		explicit UnknownLiteralTypeSpecifierError(dia::SourcePosition pos):
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
@@ -181,8 +189,8 @@ namespace lexer {
 			else
 				decLiteralHandler(output);
 
-		} else if (isBlockCommentBegin()) {
-			blockCommentHandler(output);
+		} else if (const usize delimiter_length = blockCommentOpeningLength()) {
+			blockCommentHandler(output, delimiter_length);
 		} else if (isCommentBegin()) {
 			commentHandler(output);
 		} else if (isFormatStringBegin()) {
@@ -230,24 +238,26 @@ namespace lexer {
 		addTokenMsg(begin, end, "line comment");
 		if (options.keep_comments)
 			output.push_back(
-				Token::makeComment(file->getCharRange(begin, end + 1), source_position)
+				Token::makeComment(
+					file->getCharRange(begin, end + 1), source_position, Token::CommentKind::Line
+				)
 			);
 	}
 
-	void Lexer::blockCommentHandler(Tokens& output) {
+	void Lexer::blockCommentHandler(Tokens& output, usize delimiter_length) {
 		usize               begin = where;
 		usize               end{};
 		auto                source_start = currentPosition();
-		dia::SourcePosition opening(source_start, begin + 1);
+		dia::SourcePosition opening(source_start, begin + delimiter_length - 1);
 
-		skip(2);  // "#{"
+		skip(delimiter_length);
 		while (true) {
 			if (isEOF()) {
 				logger->log(makeBox<UnclosedCommentError>(opening));
 				end = where - 1;
 				break;
-			} else if (isBlockCommentEnd()) {
-				skip(2);
+			} else if (isBlockCommentEnd(begin, delimiter_length)) {
+				skip(delimiter_length);
 				end = where - 1;
 				break;
 			} else {
@@ -259,7 +269,9 @@ namespace lexer {
 		addTokenMsg(begin, end, "block comment");
 		if (options.keep_comments)
 			output.push_back(
-				Token::makeComment(file->getCharRange(begin, end + 1), source_position)
+				Token::makeComment(
+					file->getCharRange(begin, end + 1), source_position, Token::CommentKind::Block
+				)
 			);
 	}
 
@@ -398,8 +410,9 @@ namespace lexer {
 			next();  // first char - digit
 			while (!isEOF()) {
 				if (!peek().isDigit()) {
-					// Only one dot can appear. A dot followed by operator char starts an operator
-					// (e.g. `1..2` is a range), so it does not belong to the number.
+					// Only one dot can appear. A dot followed by operator char starts an
+					// operator (e.g. `1..2` is a range), so it does not belong to the
+					// number.
 					if (!was_dot && peek().is('.') && !peek(1).is(Class::operator_continue)) {
 						was_dot = true;
 					} else if (!was_e && (peek().is('e') || peek().is('E'))) {  // Only one 'e' can
@@ -462,7 +475,8 @@ namespace lexer {
 		auto  source_start = currentPosition();
 
 		while (!peek().is('"') && !peek().is('{') && !isEOL() && !isEOF())
-			// Do not skip past EOF on a trailing backslash; the loop condition handles EOF.
+			// Do not skip past EOF on a trailing backslash; the loop condition handles
+			// EOF.
 			if (peek().is('\\') && !peek(1).is(Class::END_OF_FILE_VALUE))
 				skip(2);
 			else
@@ -571,7 +585,6 @@ namespace lexer {
 
 		if (closed) next();
 
-
 		addTokenMsg(begin, end, "char");
 		output.push_back(
 			Token::makeChar(file->getCharRange(begin + 1, end + 1 - usize(closed)), source_position)
@@ -589,7 +602,6 @@ namespace lexer {
 
 		CORE_DEV_LOG(Lexer, "group begin", generateLineColumnInfo(), "\n");
 
-
 		Tokens inner_tokens;
 		next();  // par open
 		constexpr auto IS_GROUP_END = [](const Lexer& lexer) {
@@ -598,7 +610,6 @@ namespace lexer {
 		parseUntil(inner_tokens, IS_GROUP_END);
 
 		end = where;
-
 
 		if (peek().is(group_end))
 			next();  // par close
@@ -609,7 +620,6 @@ namespace lexer {
 			logger->log(makeBox<UnmatchedBracketError>(source_start, currentPosition(), group_end));
 			end = where - 1;
 		}
-
 
 		dia::SourcePosition source_position(source_start, end);
 
@@ -628,4 +638,4 @@ namespace lexer {
 		);
 		CORE_DEV_LOG(Lexer, "group end", "\n");
 	}
-}
+}  // namespace lexer

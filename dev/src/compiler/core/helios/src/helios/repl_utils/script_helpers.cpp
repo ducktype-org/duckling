@@ -6,7 +6,7 @@
 
 #include "script_helpers.hpp"
 
-#include <frontend/module_tree/functors.hpp>
+#include <frontend/module_tree/queries.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/queries/function_queries.hpp>
 #include <helios/utils/main_return_type.hpp>
@@ -83,7 +83,7 @@ namespace compiler::repl {
 		query::Context& ctx, frontend::ModuleID terminal_module_id
 	) {
 		CORE_ASSERT(
-			frontend::getModuleRef(terminal_module_id)->isReplModule(),
+			ctx.query<frontend::QueryIsReplModule>(terminal_module_id),
 			"queryScriptMainRootScope expects a REPL/script module"
 		);
 		return helios::queryRootScopeOfMainModuleFile(ctx, terminal_module_id);

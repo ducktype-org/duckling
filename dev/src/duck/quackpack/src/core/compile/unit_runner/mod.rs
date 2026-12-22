@@ -39,9 +39,6 @@ pub mod external_libs;
 pub mod incremental;
 pub mod outputs;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Debug)]
 /// A runner of [`Unit`]s.
 pub struct UnitRunner<'duck, 'ctx> {

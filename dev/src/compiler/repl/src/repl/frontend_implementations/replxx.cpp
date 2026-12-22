@@ -35,8 +35,8 @@ namespace compiler::repl {
 			"fundecl", "global", "hides", "if", "implements", "import", "in", "lambda", "let", "loop",
 			"match", "move", "mut", "namespace", "not", "or", "pattern", "private",
 			"protected", "public", "redo", "ref", "slice", "ptr", "manyptr", "cptr", 
-			"ptrof", "fref", "restart", "return", "set", "sizeof", "str", "switch",
-			"then", "this", "throw", "true", "try", "type", "using", "var",
+			"ptrof", "refkind", "restart", "return", "set", "sizeof", "str", "switch",
+			"then", "this", "throw", "true", "try", "type", "typeoperator", "using", "var",
 			"vec", "while", "with", "xor"
 		};
 
@@ -44,7 +44,7 @@ namespace compiler::repl {
 			"i8", "i16", "i32", "i64", "i128",
 			"u8", "u16", "u32", "u64", "u128",
 			"f16", "f32", "f64", "f80", "f128",
-			"char", "bool", "str", "type",
+			"char", "bool", "str", "type", "typeoperator",
 			"vec", "set", "dict", "array"
 		};
 	}
@@ -143,19 +143,22 @@ namespace compiler::repl {
 			std::string line       = (state.text() != nullptr) ? state.text() : "";
 			int         cursor_pos = state.cursor_position();
 
-			if (cursor_pos < 0) cursor_pos = static_cast<int>(line.size());
-			if (cursor_pos > static_cast<int>(line.size()))
-				cursor_pos = static_cast<int>(line.size());
+			const auto codepoint_count
+			    = static_cast<int>(replxx_helpers::mapUtf8CodePoints(line).size());
+			if (cursor_pos < 0 || cursor_pos > codepoint_count) cursor_pos = codepoint_count;
 
+			// replxx uses code-point positions, while string insertion uses byte offsets.
+			const auto cursor_byte_pos
+			    = replxx_helpers::utf8ByteOffset(line, static_cast<usize>(cursor_pos));
 			const auto indent_depth
-			    = replxx_helpers::computeBraceIndentDepth(line, static_cast<usize>(cursor_pos));
+			    = replxx_helpers::computeBraceIndentDepth(line, cursor_byte_pos);
 
 			std::string indentation;
 			indentation.reserve(indent_depth * TAB_SPACES.size());
 			for (usize i = 0; i < indent_depth; ++i) indentation += TAB_SPACES;
 
 			const std::string insertion = "\n" + indentation;
-			line.insert(static_cast<usize>(cursor_pos), insertion);
+			line.insert(cursor_byte_pos, insertion);
 
 			m_replxx.set_state(
 				Replxx::State(line.c_str(), cursor_pos + static_cast<int>(insertion.size()))

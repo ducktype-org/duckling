@@ -789,7 +789,13 @@ namespace compiler::tsl {
 		const tsh::FunctionAbstractType function_type, query::Context& ctx
 	):
 		  TypeLayoutABC(POINTER_SIZE, tsh::ValueType<>::direct(function_type), ctx) {
-		// @TODO: #4419 report this before LIR lowering, so that this layout cannot fail.
+		// @TODO: #4419 report these before LIR lowering, so that this layout cannot fail.
+		if (function_type.getFunctionKind() == tsh::FunctionKind::TypeOperator) {
+			ctx.log<dia::PlaceholderError>(
+				"A `typeoperator` value exists only at compile time and cannot be used at runtime."
+			);
+			query::throwFailed();
+		}
 		if (function_type.getFunctionKind() == tsh::FunctionKind::Closure) {
 			ctx.log<dia::NotYetImplementedCodeError>(
 				base::strConcat(

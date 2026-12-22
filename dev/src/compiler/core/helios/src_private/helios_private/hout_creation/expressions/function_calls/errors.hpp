@@ -16,6 +16,8 @@
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/coercions/coercion.hpp>
 #include <helios/tsh/symbol_type.hpp>
+#include <helios/tsh/value_type.hpp>
+#include <helios_private/templates/template_deduction.hpp>
 
 #include <diagnostic/message.hpp>
 #include <diagnostic/source_position.hpp>
@@ -201,5 +203,26 @@ namespace compiler::helios::code {
 	public:
 		NoCandidatesFoundError(dia::StablePosition source_position):
 			  MessageWithCodeFragmentAndCause(source_position) {}
+	};
+
+	/**
+	 * @brief Error reported when the template arguments of a called function template cannot be
+	 * deduced from the arguments of the call.
+	 */
+	class TemplateArgumentDeductionFailedError final: public dia::MessageWithCodeFragmentAndCause {
+		[[nodiscard]] dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "template_argument_deduction_failed" };
+		}
+
+	public:
+		TemplateArgumentDeductionFailedError(
+			dia::StablePosition                         source_position,
+			templates::TemplateDeductionFailure::Reason reason,
+			std::string_view                            template_name,
+			std::string_view                            parameter_name
+		);
 	};
 }

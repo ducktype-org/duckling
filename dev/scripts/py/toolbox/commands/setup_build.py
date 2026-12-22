@@ -18,7 +18,6 @@ from ..impl.helpers import (
     PromptForCoverageIfBuildNotOptimised,
     default_compiler_from_ctx,
     default_linker_from_ctx,
-    default_gcov_from_ctx,
 )
 from ...jit.llvm_tools import (LLVM_TOOLS, llvm_tools_version_options)
 import click
@@ -47,6 +46,10 @@ def configure_presets(ctx, param, value):
             # macOS has no system zstd (which LLVM needs), so a portable binary must link it statically.
             # Linux keeps the system libzstd, which (practically) every distribution has.
             "link_static_zstd": platform.system() == "Darwin",
+
+            # The binary needs a libstdc++ at least as new as the build compiler's one,
+            # so a static libstdc++ lets it run on distributions with an older GCC.
+            "link_static_libstdcxx": platform.system() == "Linux",
 
             "fixed_std_path": False, # we want to have a dynamic std path in release
         }
@@ -152,18 +155,18 @@ def configure_presets(ctx, param, value):
     cls=PromptForCoverageIfBuildNotOptimised,
 )
 @option(
+    "--coverage-opt-level",
+    help="Optimisation level of a coverage build. If not specified, the build type's own level is used.",
+    type=Choice(["0", "1", "2", "3"]),
+    default=None,
+)
+@option(
     "-d",
     "--docs/--no-docs",
     help="Whether or not to build the docs.",
     type=bool,
     default=False,
     is_flag=True,
-)
-@option(
-    "--gcov-version",
-    help="GCOV version that will be passed to find_program in CMAKE. If not specified, inferred from the C++ compiler.",
-    default=None,
-    cls=default_gcov_from_ctx(),
 )
 @option(
     "--linker",
@@ -241,6 +244,13 @@ def configure_presets(ctx, param, value):
 @option(
     "--link-static-zstd/--no-link-static-zstd",
     help="Links the zstd library that LLVM depends on statically (LINK_STATIC_ZSTD).",
+    type=bool,
+    default=False,
+    is_flag=True,
+)
+@option(
+    "--link-static-libstdcxx/--no-link-static-libstdcxx",
+    help="Links libstdc++ and libgcc statically, Linux only (LINK_STATIC_LIBSTDCXX).",
     type=bool,
     default=False,
     is_flag=True,

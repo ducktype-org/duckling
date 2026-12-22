@@ -343,32 +343,23 @@ namespace vm::loader::compiler::safe {
 		const std::vector<code::ExternalCFunction>& new_functions
 	) {
 		for (const auto& new_func: new_functions) {
-			std::vector<TypeCRef> params = new_func.signature.parameters
-			                             | std::views::transform([this](const auto& param_name) {
-											   return low_program.types->at(param_name);
-										   })
-			                             | std::ranges::to<std::vector<TypeCRef>>();
-			auto                  param_size_sum = std::ranges::fold_left(
-				params | std::views::transform([](const auto& param) {
-					return param->getSize().asInt();
-				}),
-				0,
-				std::plus()
-			);
-
-			std::vector<TypeCRef> rets = new_func.signature.result_types
-			                           | std::views::transform([this](const auto& param_name) {
-											 return low_program.types->at(param_name);
-										 })
-			                           | std::ranges::to<std::vector<TypeCRef>>();
+			const auto to_types = [this](const auto& type_names) {
+				return type_names | std::views::transform([this](const auto& name) {
+						   return low_program.types->at(name);
+					   })
+				     | std::ranges::to<std::vector<TypeCRef>>();
+			};
+			std::vector<TypeCRef> params = to_types(new_func.signature.parameters);
+			std::vector<TypeCRef> rets   = to_types(new_func.signature.result_types);
 
 			low_program.extern_c_functions.insert(
 				low::LowExternCFunction{
-					.name               = new_func.name,
-					.function_pointer   = new_func.function_pointer,
-					.parameter_size_sum = param_size_sum,
-					.parameters         = std::move(params),
-					.result_types       = std::move(rets),
+					.name          = new_func.name,
+					.function      = new_func.function,
+					.user_data     = new_func.user_data,
+					.boundary_name = base::StrID(base::strConcat("[native] ", new_func.name.str)),
+					.parameters    = std::move(params),
+					.result_types  = std::move(rets),
 				},
 				new_func.name
 			);

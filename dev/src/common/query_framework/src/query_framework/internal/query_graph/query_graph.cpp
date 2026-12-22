@@ -433,25 +433,37 @@ namespace query::internal {
 		);
 
 
-		for (const auto& node: nodes_to_erase.dependents_recursive) {
-			// A(input) <- B <- C
-			//        D <--┘
-			// deps(B) = {A, D}
-			// rev_deps(A) = {B}
-			// rev_deps(D) = {B}
-
+		// A(input) <- B <- C
+		//        D <--┘
+		// deps(B) = {A, D}
+		// rev_deps(A) = {B}
+		// rev_deps(D) = {B}
+		//
+		// Erasing B removes it from the reverse dependencies of A and D. Erased nodes often share
+		// a dependency (e.g. every function reading one constant), so every touched
+		// reverse-dependency list is filtered once against the set of erased nodes, which keeps
+		// this linear in the number of erased nodes. The lists of erased nodes are dropped as a
+		// whole.
+		const auto&                      erase_list = nodes_to_erase.dependents_recursive;
+		const std::unordered_set<NodeID> erased(erase_list.begin(), erase_list.end());
+		std::unordered_set<NodeID>       touched;
+		for (const auto& node: erase_list) {
 			// Some inputs may have no dependencies at all when in Language Server mode (e.g. no
 			// queries were executed between reparsings).
 			if_opt_some(node_deps->atMaybe(node), node_deps_children_data) {
 				auto removed_node_deps = node_deps_children_data->getHolder();
-
-				for (const auto& dep: *removed_node_deps) {
-					if_opt_some(node_reverse_deps->atMaybe(dep), its_reverse_deps) {
-						std::erase(*its_reverse_deps, node);
-					}
-				}
+				for (const auto& dep: *removed_node_deps) touched.insert(dep);
 			}
-
+		}
+		for (const auto& dep: touched) {
+			if (erased.contains(dep)) continue;
+			if_opt_some(node_reverse_deps->atMaybe(dep), its_reverse_deps) {
+				std::erase_if(*its_reverse_deps, [&](const NodeID& n) {
+					return erased.contains(n);
+				});
+			}
+		}
+		for (const auto& node: erase_list) {
 			node_deps->erase(node);
 			node_reverse_deps->erase(node);
 		}

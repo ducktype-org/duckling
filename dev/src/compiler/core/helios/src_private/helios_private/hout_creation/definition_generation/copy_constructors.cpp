@@ -170,7 +170,7 @@ namespace compiler::helios::defgen {
 			if (array_type.getSize() == 0) {
 				// There is no element to copy, so there is nothing for an aggregate to build.
 				// `return zero_initialized T[0];`
-				body.emplace_back(s.ret(s.defaultValue(array_type)));
+				body.emplace_back(s.ret(s.defaultValue(tsh::ValueType<>::direct(array_type))));
 				return body;
 			}
 
