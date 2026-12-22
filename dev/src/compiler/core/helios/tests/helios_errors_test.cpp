@@ -2194,17 +2194,6 @@ private:
 				1
 			);
 		}
-
-		// ==================== Classes which contain themselves ====================
-		{
-			checkForErrorOnCompileModule(
-				R"( class Infinite {
-						inner: (i32, Infinite);
-					} )",
-				{ "Class `Infinite` contains itself." },
-				1
-			);
-		}
 	}
 
 	void testMainReturnErrors() {

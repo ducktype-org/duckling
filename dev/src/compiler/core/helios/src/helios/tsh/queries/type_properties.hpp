@@ -18,7 +18,6 @@ namespace compiler::tsh {
 	/**
 	 * @brief Query the properties of a type, such as whether it is copyable. They are computed
 	 * from the properties of the types it holds, e.g. its fields or components.
-	 * Fails if the type is a class which contains itself without a `box` or a `ref` in between.
 	 * @note A class can contain itself through a `box` or a `ref`. So the properties of a class
 	 * are computed together for all the classes reachable from it, rather than by asking this
 	 * query for the types it holds, which would then make the query depend on itself.

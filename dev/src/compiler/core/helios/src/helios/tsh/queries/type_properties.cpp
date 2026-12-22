@@ -7,13 +7,11 @@
 #include "type_properties.hpp"
 
 #include <frontend/pst_parser/elements/hierarchy/class_elements/field.hpp>
-#include <frontend/pst_parser/elements/hierarchy/declarations/class.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_expr.hpp>
 #include <frontend/pst_parser/elements/includes/basic.hpp>
 #include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/tsh/types.hpp>
 #include <helios/tsh/value_type.hpp>
-#include <helios_private/errors/errors.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
 #include <base/collections/maps.hpp>
@@ -22,7 +20,6 @@
 #include <query_framework/standard_query/query_impl.hpp>
 
 #include <algorithm>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -317,7 +314,7 @@ namespace compiler::tsh {
 			 * @brief Gets the current earliest assumption and replaces it with an empty assumtion.
 			 */
 			base::Optional<usize> resetAssumption() {
-				const auto result = earliest_assumption;
+				const auto result   = earliest_assumption;
 				earliest_assumption = {};
 				return result;
 			}
@@ -355,63 +352,6 @@ namespace compiler::tsh {
 				return properties;
 			}
 		};
-
-		/**
-		 * @brief Finds whether a class contains itself without a `box` or a `ref` in between, which
-		 * would give it an infinite size.
-		 */
-		class DirectSelfContainment final {
-		public:
-			DirectSelfContainment(query::Context& ctx, helios::SymID class_sym):
-				  ctx(ctx),
-				  class_sym(class_sym) {}
-
-			bool found() { return ofFields(class_sym); }
-
-		private:
-			query::Context&                   ctx;
-			helios::SymID                     class_sym;
-			std::unordered_set<helios::SymID> visited;
-
-			bool ofFields(helios::SymID sym) {
-				return std::ranges::any_of(
-					ctx.query<helios::QueryClassDeclarationData>(sym)
-						->valueOrThrow()
-						.members.getFieldsView(),
-					[&](const InterfaceElement& field) { return ofValueType(field.getType(ctx)); }
-				);
-			}
-
-			bool ofEach(const std::vector<ValueType<>>& types) {
-				return std::ranges::any_of(types, [&](const auto& type) {
-					return ofValueType(type);
-				});
-			}
-
-			bool ofValueType(const ValueType<>& type) {
-				return type.getRefKind() == ReferenceKind::Direct and ofType(type.getType());
-			}
-
-			bool ofType(const AbstractType type) {
-				switch (type.getKind()) {
-				case Kind::Class: {
-					const auto sym = type.as<ClassAbstractType>().getSymbol();
-					if (sym == class_sym) return true;
-					if (visited.contains(sym)) return false;
-					visited.insert(sym);
-					return ofFields(sym);
-				}
-				case Kind::Tuple:
-					return ofEach(type.as<TupleAbstractType>().getComponents());
-				case Kind::StaticArray:
-					return ofValueType(type.as<StaticArrayAbstractType>().getElementType());
-				case Kind::Variant:
-					return ofEach(type.as<VariantAbstractType>().getUnderlyingTypes());
-				default:
-					return false;
-				}
-			}
-		};
 	}
 
 	TypeProperties getValueTypeProperties(query::Context& ctx, const ValueType<>& type) {
@@ -420,18 +360,6 @@ namespace compiler::tsh {
 
 	struct IMPLEMENT_QUERY(QueryTypeProperties, QueryTypeProperties_Result) {
 		static auto provide(Context& ctx, const QKey type) -> PResult {
-			if (type.getKind() == Kind::Class) {
-				const auto sym = type.as<ClassAbstractType>().getSymbol();
-				if (DirectSelfContainment(ctx, sym).found()) {
-					auto class_pst
-					    = helios::maybeSymbolPst(sym).value().unlock(ctx).dynamicCast<pst::Class>();
-					ctx.log<helios::ClassContainsItselfError>(
-						class_pst.value()->getName().unlock(ctx)->getStablePosition(),
-						std::string(helios::name(sym).strView())
-					);
-					query::throwFailed();
-				}
-			}
 			return TypePropertiesWalk(ctx).ofType(type);
 		}
 
