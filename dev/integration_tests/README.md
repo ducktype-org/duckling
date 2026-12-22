@@ -275,6 +275,43 @@ Often no files need copying at all: point the compiler's artifact option at
 reading sources from the test's directory, which is safe because it is
 read-only sharing.
 
+## Mock package registry
+
+`helpers/registry_server.py` serves an in-memory package registry for tests
+that need one. A test describes its packages in a `server.py` next to its
+`testconfig.yaml`, much like a `check.py`:
+
+```python
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / "helpers"))  # adjust the depth
+
+from registry_server import Registry
+
+registry = Registry()
+registry.package("a", "1.0.0")
+registry.package("a", "2.0.0").feature("fast")
+registry.package("b", "1.0.0").dependency("a", ["1.0.0", "2.0.0"], features=["fast"])
+registry.main()
+```
+
+- `python3 server.py` (in `PreCase`) starts the server in the background on a
+  free port and sets `network.default-registry-url` in
+  `$DIT_TMP_DIR/.duck/config.yaml`, so `duck` inside the tmp dir uses it. It
+  needs a tmp env: without `$DIT_TMP_DIR` it raises an exception.
+- `@{stop_registry_server}` (in `PostCase`, before `@{cleanup_tmp_env}`) stops
+  it and frees the port. The server also stops by itself once `$DIT_TMP_DIR`
+  is removed or its lifetime (10 minutes by default) is over, so a failed case
+  does not leak it.
+- `Package` is a builder: `dependency(...)` (registry or git source, features,
+  conditions, alias), `feature`, `profile`, `metadata`, `file` (kept in memory,
+  not served yet), or `manifest(...)` to set the whole registry manifest from a
+  JSON string or Python object.
+- The HTTP API is a list of `Endpoint` classes passed to `Registry`; only the
+  metadata endpoints (`GET /packages/{name}` and `GET /packages/{name}/{version}`)
+  exist for now.
+
 ## Note on cleaning
 
 Cleaning is **NOT** performed automatically after a test run nor before. It is meant to be ran explicitly by the tester.

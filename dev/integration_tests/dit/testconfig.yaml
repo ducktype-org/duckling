@@ -142,3 +142,43 @@ Tests:
           Run: echo -n $(pwd)
           Output:
             String: "@{ConfigDir}"
+    registry_server:
+        Description: "Checks helpers/registry_server.py: endpoints, config.yaml, stopping."
+        PreCase: "python3 registry_server/server.py"
+        PostCase: "@{stop_registry_server} && @{cleanup_tmp_env}"
+        Cases:
+            serves_metadata:
+                Run: "python3 registry_server/check.py metadata"
+                Output:
+                    String: "ok\n"
+            stop_frees_the_port:
+                Run: "python3 registry_server/check.py stop"
+                Output:
+                    String: "ok\n"
+            keeps_the_rest_of_the_config:
+                PreCase: |+
+                    mkdir -p "$DIT_TMP_DIR/.duck" &&
+                        printf 'security:\n  typos:\n    enabled: true\nnetwork:\n  use-git-cli: true\n' > "$DIT_TMP_DIR/.duck/config.yaml" &&
+                        python3 registry_server/server.py
+                Run: "python3 registry_server/check.py config_kept"
+                Output:
+                    String: "ok\n"
+            stops_when_the_tmp_dir_is_removed:
+                Run: "python3 registry_server/check.py tmp_dir_removed"
+                Output:
+                    String: "ok\n"
+            stops_when_its_lifetime_is_over:
+                PreCase: ""
+                Run: "python3 registry_server/check.py lifetime"
+                Output:
+                    String: "ok\n"
+            stops_at_the_end_of_a_with_block:
+                PreCase: ""
+                Run: "python3 registry_server/check.py context_manager"
+                Output:
+                    String: "ok\n"
+            requires_dit_tmp_dir:
+                PreCase: ""
+                Run: "env -u DIT_TMP_DIR python3 registry_server/server.py 2>&1 | grep -c 'RegistryServerError: DIT_TMP_DIR is not set'"
+                Output:
+                    String: "1\n"

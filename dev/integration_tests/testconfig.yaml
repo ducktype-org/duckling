@@ -46,6 +46,12 @@ make_tmp_env: "@{tmp_env_tool} make @{tmp_env_files}"
 at_tmp_env: "@{tmp_env_tool} exec --"
 cleanup_tmp_env: "@{tmp_env_tool} clean"
 
+# Mock package registry (helpers/registry_server.py). A test starts its own
+# `server.py` in PreCase, which points $DIT_TMP_DIR/.duck/config.yaml at it;
+# `stop_registry_server` stops it and frees the port (put it in PostCase).
+registry_server_tool: "python3 @{dev_dir}/integration_tests/helpers/registry_server.py"
+stop_registry_server: "@{registry_server_tool} stop"
+
 std_artifacts_dir: "@{tmp_root}/std_artifacts"
 
 # Populates @{std_artifacts_dir} once, before any case runs, by compiling a
