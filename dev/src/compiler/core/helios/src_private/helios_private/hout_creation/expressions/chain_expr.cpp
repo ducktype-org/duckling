@@ -54,7 +54,6 @@
 
 #include <functional>
 #include <ranges>
-#include <tuple>
 
 namespace compiler::helios::code {
 
@@ -884,10 +883,12 @@ namespace compiler::helios::code {
 				// When nothing is found and we don't have a receiver expr, we use the
 				// "processFunctionCall" to log an error, so it looks better than default one.
 				if (expr.toOpt().empty()) {
-					lookup->error_args.log_not_found
-					    = [element = element, call](query::Context& error_ctx, auto, auto) {
-							  std::ignore = processFunctionCall(error_ctx, {}, element, call);
-						  };
+					lookup->error_args.log_not_found = [element = element, call](
+														   query::Context& error_ctx, auto, auto
+													   ) {
+						const auto result = processFunctionCall(error_ctx, {}, element, call);
+						CORE_ASSERT(result.hasFailed(), "A call without candidates should fail");
+					};
 				}
 
 				// We fix the lookup parameters and use them.
