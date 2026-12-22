@@ -461,7 +461,7 @@ private:
 	/**
 	 * @brief A constant shows its value after its type, on its declaration and where it is
 	 * used, including one the compiler computes, one inside a function, floats and a type.
-	 * A variable does not.
+	 * A variable does not, and neither does a constant whose value is a `VMValue`.
 	 */
 	void constantValuesTest() {
 		constexpr std::string_view CONSTANTS_PROGRAM
@@ -476,7 +476,9 @@ private:
 		      "}\n"                                                       // 8
 		      "const HALF = 2.5;\n"                                       // 9
 		      "const TINY = 1e-9;\n"                                      // 10
-		      "const T = i64;\n";                                         // 11
+		      "const T = i64;\n"                                          // 11
+		      "class Point { x: i64 = 0; }\n"                             // 12
+		      "const ORIGIN = Point(1);\n";                               // 13
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_constants_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
@@ -502,6 +504,15 @@ private:
 		assertTrue(
 			plain.find("plain: i64") != std::string::npos && plain.find(" = ") == std::string::npos,
 			base::strConcat("Expected `plain: i64` without a value, got:\n", plain)
+		);
+
+		// A constant whose value is an instance of a class shows no value: HELIOS cannot
+		// write it yet (#3774).
+		const auto origin = hoverAt(under_test, uri, 13, 7);  // const O|RIGIN
+		assertTrue(
+			origin.find("ORIGIN: Point") != std::string::npos
+		        && origin.find(" = ") == std::string::npos,
+			base::strConcat("Expected `ORIGIN: Point` without a value, got:\n", origin)
 		);
 	}
 };
