@@ -34,7 +34,7 @@ namespace compiler::lir {
 				"Information-less global should have been discarded in MIR lowering"
 			);
 
-			// `fromMIR` throws if the global's layout failed. This is not a query, so catch it.
+			// `fromMIR` throws if the global's layout failed. We catch it to not abort this function.
 			base::Optional<LIRGlobal> lir_global_opt;
 			auto                      global_status = query::runFuncWithQueryFailedHandling([&] {
 				lir_global_opt = LIRGlobal::fromMIR(ctx, mir_global->global);

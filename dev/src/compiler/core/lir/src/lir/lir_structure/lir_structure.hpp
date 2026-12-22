@@ -385,9 +385,8 @@ namespace compiler::lir {
 
 	public:
 		/**
-		 * @brief Creates the LIR reference to @p mir_global.
 		 * @note Do not use this function outside of LIR lowering.
-		 * @note Fails the enclosing query (`valueOrThrow`) if the layout of the global's type failed.
+		 * @note Fails the enclosing query (throws failed) if the layout of the global's type failed.
 		 */
 		static LIRGlobal fromMIR(query::Context& ctx, mir::MIRGlobal mir_global);
 
