@@ -16,29 +16,41 @@ from registry_server import REGISTRY_URL_PLACEHOLDER, Registry
 
 registry = Registry()
 registry.package("a", "1.0.0")
-registry.package("a", "2.0.0").feature("fast").feature("default", "fast")
-registry.package("b", "1.0.0").metadata(authors=["Quack"]).dependency(
-    "a", ["1.0.0", "2.0.0"], features=["fast", ("default", ["extra"])]
-).dependency(
-    "c", "0.1.0", git="https://example.com/c.git", tag="v0.1.0", alias="see"
-).feature("extra").profile("dev", opt_level="zero").file("src/lib.dk", "fun f() = {}\n")
-registry.package("raw", "1.0.0").manifest(
-    {
-        "metadata": {"name": "raw", "version": "1.0.0", "authors": [], "license": "MIT",
-                     "description": "set by hand"},
-        "dependencies": [{
-            "name": "a",
-            "version": ["1.0.0"],
-            "source": {"inner": {"type": "registry", "registry-url": REGISTRY_URL_PLACEHOLDER}},
-            "kind": "normal",
-            "features": [],
-            "pinned": True,
-            "conditions": {"package-features": None},
-        }],
-        "features": {},
-        "profiles": {},
-    }
-)
+registry.package("a", "2.0.0").manifest("""
+    features:
+        fast: []
+        default: [fast]
+""")
+registry.package("b", "1.0.0").manifest(f"""
+    metadata:
+        name: b
+        authors: [Quack]
+        license: MIT
+    dependencies:
+        a:
+            version: 1.0.0 or 2.0.0
+            features: [fast, default: {{package-features: [extra]}}]
+        see:
+            version: 0.1.0
+            source:
+                name: c
+                git-url: https://example.com/c.git
+                tag: v0.1.0
+        d:
+            version: [1.0.0]
+            source: "{REGISTRY_URL_PLACEHOLDER}/other"
+            pinned: true
+            conditions:
+                package-features: [extra]
+    features:
+        extra:
+    profiles:
+        dev:
+            opt-level: 0
+        small:
+            opt-level: s
+            inherits: dev
+""").file("src/lib.dk", "fun f() = {}\n")
 
 if __name__ == "__main__":
     registry.main()

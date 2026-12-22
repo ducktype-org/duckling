@@ -83,9 +83,15 @@ def check_metadata() -> None:
 
     status, b = get(f"{url}/packages/b/1.0.0")
     expect(status == 200, f"GET /packages/b/1.0.0: {status}")
-    expect(b["metadata"]["authors"] == ["Quack"], f"authors of b: {b['metadata']['authors']}")
-    expect(b["profiles"] == {"dev": {"opt-level": "zero"}}, f"profiles of b: {b['profiles']}")
-    a_dep, c_dep = b["dependencies"]
+    expect(b["metadata"] == {
+        "version": "1.0.0", "authors": ["Quack"], "license": "MIT", "name": "b",
+        "description": "", "external-libs": [], "external-lib-paths": [],
+    }, f"metadata of b: {b['metadata']}")
+    expect(b["features"] == {"extra": []}, f"features of b: {b['features']}")
+    expect(b["profiles"] == {"dev": {"opt-level": "zero"},
+                             "small": {"opt-level": "s", "inherits": "dev"}},
+           f"profiles of b: {b['profiles']}")
+    a_dep, c_dep, d_dep = b["dependencies"]
     expect(a_dep == {
         "name": "a",
         "version": ["1.0.0", "2.0.0"],
@@ -96,20 +102,62 @@ def check_metadata() -> None:
         "conditions": {"package-features": None},
         "alias": None,
     }, f"dependency a of b: {a_dep}")
-    expect(c_dep["source"]["inner"] == {"type": "git", "git-url": "https://example.com/c.git",
-                                        "commit": None, "tag": "v0.1.0", "branch": None},
-           f"dependency c of b: {c_dep}")
-    expect(c_dep["alias"] == "see", f"alias of c: {c_dep['alias']}")
+    expect(c_dep == {
+        "name": "c",
+        "version": ["0.1.0"],
+        "source": {"inner": {"type": "git", "git-url": "https://example.com/c.git",
+                             "commit": None, "tag": "v0.1.0", "branch": None}},
+        "kind": "normal",
+        "features": [],
+        "pinned": False,
+        "conditions": {"package-features": None},
+        "alias": "see",
+    }, f"dependency see (c) of b: {c_dep}")
+    expect(d_dep["source"]["inner"] == {"type": "registry", "registry-url": f"{url}/other"},
+           f"placeholder not replaced: {d_dep}")
+    expect(d_dep["pinned"] is True and d_dep["conditions"] == {"package-features": ["extra"]},
+           f"dependency d of b: {d_dep}")
 
-    status, raw = get(f"{url}/packages/raw/1.0.0")
-    expect(status == 200, f"GET /packages/raw/1.0.0: {status}")
-    expect(raw["metadata"]["description"] == "set by hand", f"raw manifest: {raw}")
-    expect(raw["dependencies"][0]["source"]["inner"]["registry-url"] == url,
-           f"placeholder not replaced: {raw['dependencies'][0]}")
+    status, a1 = get(f"{url}/packages/a/1.0.0")
+    expect(status == 200, f"GET /packages/a/1.0.0: {status}")
+    expect(a1 == {
+        "metadata": {"version": "1.0.0", "authors": [], "license": "", "name": "a",
+                     "description": "", "external-libs": [], "external-lib-paths": []},
+        "dependencies": [], "features": {}, "profiles": {},
+    }, f"a package without a manifest: {a1}")
 
     for path in ["/packages/missing", "/packages/a/9.9.9", "/packages/a/1.0.0/download", "/"]:
         status, _ = get(url + path)
         expect(status == 404, f"GET {path}: {status}, expected 404")
+
+
+def manifest_error(manifest: str) -> str:
+    try:
+        rs.registry_manifest(manifest, "p", "1.0.0")
+    except rs.RegistryServerError as error:
+        return str(error)
+    fail(f"no error for the manifest:\n{manifest}")
+    return ""
+
+
+def check_manifest_errors() -> None:
+    cases = {
+        "lints: {}": "the manifest of p 1.0.0: `the manifest` has an unknown key `lints`",
+        "metadata: {name: q}":
+            "the manifest of p 1.0.0: `metadata.name` is `q`, but the package was added as `p`",
+        "dependencies: {a: {versions: 1.0.0}}":
+            "the manifest of p 1.0.0: `dependencies.a` has an unknown key `versions`",
+        "dependencies: {a: {source: {path: ../a}}}": "the manifest of p 1.0.0:"
+            " `dependencies.a.source.path` is a local dependency, which a registry cannot send",
+        "dependencies: {a: {version: 1.0.0, source: {tag: v1}}}":
+            "the manifest of p 1.0.0: `dependencies.a.source.tag` needs a `git-url`",
+        "profiles: {dev: {opt-level: 4}}":
+            "the manifest of p 1.0.0: `profiles.dev.opt-level` must be 0, 1, 2, 3, s or z, got 4",
+        "features: [a]": "the manifest of p 1.0.0: `features` must be a mapping, got ['a']",
+    }
+    for manifest, expected in cases.items():
+        message = manifest_error(manifest)
+        expect(message.startswith(expected), f"{manifest!r}: {message!r}\nexpected: {expected!r}")
 
 
 def check_stop() -> None:
@@ -156,6 +204,7 @@ def check_lifetime() -> None:
 
 CHECKS = {
     "metadata": check_metadata,
+    "manifest_errors": check_manifest_errors,
     "stop": check_stop,
     "config_kept": check_config_kept,
     "tmp_dir_removed": check_tmp_dir_removed,

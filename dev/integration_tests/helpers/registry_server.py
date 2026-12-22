@@ -21,9 +21,20 @@ much like the `check.py` scripts, and starts it in `PreCase`:
 
     registry = Registry()
     registry.package("a", "1.0.0")
-    registry.package("a", "2.0.0").feature("fast")
-    registry.package("b", "1.0.0").dependency("a", "2.0.0", features=["fast"])
+    registry.package("a", "2.0.0").manifest('''
+        features:
+            fast: []
+    ''')
+    registry.package("b", "1.0.0").manifest('''
+        dependencies:
+            a:
+                version: 2.0.0
+                features: [fast]
+    ''')
     registry.main()          # `python3 server.py` starts it, `... stop` stops it
+
+A manifest is written like a `quackconfig.yaml` and translated into the JSON
+the registry sends (`registry_manifest()`).
 
 Starting the server needs `$DIT_TMP_DIR` (an exception is raised without
 it). It listens on a free port of 127.0.0.1 and points
@@ -54,6 +65,7 @@ import os
 import signal
 import socketserver
 import sys
+import textwrap
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -74,8 +86,8 @@ STATE_DIR_NAME = ".registry_server"
 STOP_TIMEOUT_SECONDS = 5.0
 WATCHDOG_INTERVAL_SECONDS = 0.2
 
-# In a raw manifest (`Package.manifest()`), this text is replaced by the URL
-# of the running server, which is not known before the server starts.
+# In a manifest (`Package.manifest()`), this text is replaced by the URL of
+# the running server, which is not known before the server starts.
 REGISTRY_URL_PLACEHOLDER = "@{registry_url}"
 
 
@@ -215,14 +227,6 @@ def server_url(tmp_dir: Path | None = None) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _kebab(name: str) -> str:
-    return name.replace("_", "-")
-
-
-def _versions(versions: str | Iterable[str]) -> list[str]:
-    return [versions] if isinstance(versions, str) else list(versions)
-
-
 def _replace_placeholder(value: Any, url: str) -> Any:
     if isinstance(value, str):
         return value.replace(REGISTRY_URL_PLACEHOLDER, url)
@@ -233,100 +237,228 @@ def _replace_placeholder(value: Any, url: str) -> Any:
     return value
 
 
+# Every key a package manifest (`quackconfig.yaml`) may have, per section.
+_MANIFEST_KEYS = ("metadata", "dependencies", "features", "profiles")
+_METADATA_KEYS = ("name", "version", "authors", "license", "description", "external-libs",
+                  "external-lib-paths")
+_DEPENDENCY_KEYS = ("version", "source", "features", "pinned", "conditions")
+_SOURCE_KEYS = ("registry-url", "name", "path", "git-url", "tag", "commit", "branch")
+_CONDITION_KEYS = ("package-features",)
+_PROFILE_KEYS = ("opt-level", "dvm-bytecode", "incremental", "c-std", "inherits")
+# `opt-level` of a manifest -> the registry's name for it.
+_OPT_LEVELS = {"0": "zero", "1": "one", "2": "two", "3": "three", "s": "s", "S": "s", "z": "z",
+               "Z": "z"}
+
+
+def _fail(where: str, message: str) -> None:
+    raise RegistryServerError(f"`{where}` {message}")
+
+
+def _mapping(value: Any, where: str) -> dict[str, Any]:
+    """A YAML mapping; a key without a value (`None`) counts as an empty one."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        _fail(where, f"must be a mapping, got {value!r}")
+    return value
+
+
+def _checked_keys(value: Any, allowed: Sequence[str], where: str) -> dict[str, Any]:
+    mapping = _mapping(value, where)
+    for key in mapping:
+        if key not in allowed:
+            _fail(where, f"has an unknown key `{key}` (known: {', '.join(allowed)})")
+    return mapping
+
+
+def _string(value: Any, where: str) -> str:
+    if not isinstance(value, str):
+        _fail(where, f"must be a string, got {value!r} (quote it in YAML)")
+    return value
+
+
+def _optional_string(value: Any, where: str) -> str | None:
+    return None if value is None else _string(value, where)
+
+
+def _boolean(value: Any, where: str) -> bool:
+    if not isinstance(value, bool):
+        _fail(where, f"must be true or false, got {value!r}")
+    return value
+
+
+def _strings(value: Any, where: str) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        _fail(where, f"must be a list, got {value!r}")
+    return [_string(item, f"{where}[{index}]") for index, item in enumerate(value)]
+
+
+def _translate_versions(value: Any, where: str) -> list[str]:
+    # Like duck: a list, or one string of versions separated by ` or `.
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [version.strip() for version in value.split(" or ")]
+    return _strings(value, where)
+
+
+def _translate_conditions(value: Any, where: str) -> dict[str, Any]:
+    conditions = _checked_keys(value, _CONDITION_KEYS, where)
+    features = conditions.get("package-features")
+    return {"package-features": None if features is None
+            else _strings(features, f"{where}.package-features")}
+
+
+def _translate_source(value: Any, where: str) -> tuple[dict[str, Any], str | None]:
+    """The registry source of a dependency, and the real package name if it is an alias."""
+    if value is None:
+        return {"type": "registry", "registry-url": REGISTRY_URL_PLACEHOLDER}, None
+    if isinstance(value, str):
+        return {"type": "registry", "registry-url": value}, None
+    source = _checked_keys(value, _SOURCE_KEYS, where)
+    name = _optional_string(source.get("name"), f"{where}.name")
+    if "path" in source:
+        _fail(f"{where}.path", "is a local dependency, which a registry cannot send")
+    if "git-url" in source:
+        if "registry-url" in source:
+            _fail(where, "has both `registry-url` and `git-url`")
+        return {
+            "type": "git",
+            "git-url": _string(source["git-url"], f"{where}.git-url"),
+            "commit": _optional_string(source.get("commit"), f"{where}.commit"),
+            "tag": _optional_string(source.get("tag"), f"{where}.tag"),
+            "branch": _optional_string(source.get("branch"), f"{where}.branch"),
+        }, name
+    for key in ("commit", "tag", "branch"):
+        if key in source:
+            _fail(f"{where}.{key}", "needs a `git-url`")
+    url = _string(source.get("registry-url", REGISTRY_URL_PLACEHOLDER), f"{where}.registry-url")
+    return {"type": "registry", "registry-url": url}, name
+
+
+def _translate_dependency_feature(value: Any, where: str) -> Any:
+    if isinstance(value, str):
+        return value
+    feature = _mapping(value, where)
+    if len(feature) != 1:
+        _fail(where, f"must be a name or a one-key mapping `name: conditions`, got {value!r}")
+    [(name, conditions)] = feature.items()
+    return {_string(name, where): _translate_conditions(conditions, f"{where}.{name}")}
+
+
+def _translate_dependency(key: str, value: Any, where: str) -> dict[str, Any]:
+    dependency = _checked_keys(value, _DEPENDENCY_KEYS, where)
+    source, name = _translate_source(dependency.get("source"), f"{where}.source")
+    features = dependency.get("features")
+    if features is not None and not isinstance(features, list):
+        _fail(f"{where}.features", f"must be a list, got {features!r}")
+    return {
+        "name": name or key,
+        "version": _translate_versions(dependency.get("version"), f"{where}.version"),
+        "source": {"inner": source},
+        "kind": "normal",
+        "features": [_translate_dependency_feature(feature, f"{where}.features[{index}]")
+                     for index, feature in enumerate(features or [])],
+        "pinned": _boolean(dependency.get("pinned", False), f"{where}.pinned"),
+        "conditions": _translate_conditions(dependency.get("conditions"), f"{where}.conditions"),
+        # The key is the name the package is imported by; `source.name` the package fetched.
+        "alias": key if name is not None and name != key else None,
+    }
+
+
+def _translate_profile(value: Any, where: str) -> dict[str, Any]:
+    profile = dict(_checked_keys(value, _PROFILE_KEYS, where))
+    if "opt-level" in profile:
+        level = profile["opt-level"]
+        # `bool` is an `int` in Python: `true` must not become level 1.
+        translated = None if isinstance(level, bool) else _OPT_LEVELS.get(str(level))
+        if translated is None:
+            _fail(f"{where}.opt-level", f"must be 0, 1, 2, 3, s or z, got {level!r}")
+        profile["opt-level"] = translated
+    return profile
+
+
+def registry_manifest(manifest: str | Mapping[str, Any], name: str,
+                      version: str) -> dict[str, Any]:
+    """
+    Translates a package manifest, written like a `quackconfig.yaml` (a YAML
+    string, or the mapping it loads to), into the registry manifest (JSON
+    object) of package `name` in `version`, the way duck publishes one.
+
+    Every section is optional. `metadata.name`/`version` may be left out, and
+    must match `name`/`version` when given. A dependency's `version` lists the
+    exact versions it may resolve to. A dependency without a `registry-url` or
+    `git-url` comes from this server; `REGISTRY_URL_PLACEHOLDER` in a string
+    is replaced by the server's URL. Raises `RegistryServerError` for unknown
+    keys and for values the registry format cannot hold (e.g. a local `path`).
+    """
+    try:
+        loaded = (yaml.safe_load(textwrap.dedent(manifest)) if isinstance(manifest, str)
+                  else copy.deepcopy(dict(manifest)))
+        sections = _checked_keys(loaded, _MANIFEST_KEYS, "the manifest")
+        metadata = _checked_keys(sections.get("metadata"), _METADATA_KEYS, "metadata")
+        for key, expected in (("name", name), ("version", version)):
+            if key in metadata and metadata[key] != expected:
+                _fail(f"metadata.{key}", f"is `{metadata[key]}`, but the package was added as"
+                      f" `{expected}`")
+        dependencies = _mapping(sections.get("dependencies"), "dependencies")
+        features = _mapping(sections.get("features"), "features")
+        profiles = _mapping(sections.get("profiles"), "profiles")
+        return {
+            "metadata": {
+                "version": version,
+                "authors": _strings(metadata.get("authors"), "metadata.authors"),
+                "license": _string(metadata.get("license", ""), "metadata.license"),
+                "name": name,
+                "description": _string(metadata.get("description", ""), "metadata.description"),
+                "external-libs": _strings(metadata.get("external-libs"), "metadata.external-libs"),
+                "external-lib-paths": _strings(metadata.get("external-lib-paths"),
+                                               "metadata.external-lib-paths"),
+            },
+            "dependencies": [
+                _translate_dependency(key, value, f"dependencies.{key}")
+                for key, value in dependencies.items()
+            ],
+            "features": {
+                _string(key, "features"): _strings(implied, f"features.{key}")
+                for key, implied in features.items()
+            },
+            "profiles": {
+                _string(key, "profiles"): _translate_profile(profile, f"profiles.{key}")
+                for key, profile in profiles.items()
+            },
+        }
+    except (RegistryServerError, yaml.YAMLError) as error:
+        raise RegistryServerError(f"the manifest of {name} {version}: {error}") from error
+
+
 @dataclass
 class Package:
     """
-    One version of a package, built step by step; every setter returns the
-    package, so calls chain. The registry manifest is generated from these
-    fields, unless `manifest()` replaced it with a raw one.
+    One version of a package: its registry manifest, set from a
+    `quackconfig.yaml`-like manifest with `manifest()`, and its files. Every
+    setter returns the package, so calls chain.
     """
 
     name: str
     version: str
-    authors: list[str] = field(default_factory=lambda: ["Duckling"])
-    license: str = "MIT"
-    description: str = ""
-    external_libs: list[str] = field(default_factory=list)
-    external_lib_paths: list[str] = field(default_factory=list)
-    dependencies: list[dict[str, Any]] = field(default_factory=list)
-    features: dict[str, list[str]] = field(default_factory=dict)
-    profiles: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # The registry manifest; `REGISTRY_URL_PLACEHOLDER` is replaced per request.
+    registry_manifest: dict[str, Any] = field(init=False)
     # Relative path -> content. Kept for serving package sources later.
     files: dict[PurePosixPath, str] = field(default_factory=dict)
-    raw_manifest: dict[str, Any] | None = None
 
-    def metadata(self, **fields: Any) -> Package:
-        """Sets metadata fields: `authors`, `license`, `description`, `external_libs`, ..."""
-        for key, value in fields.items():
-            if key not in ("authors", "license", "description", "external_libs",
-                           "external_lib_paths"):
-                raise RegistryServerError(f"unknown metadata field `{key}`")
-            setattr(self, key, value)
-        return self
+    def __post_init__(self) -> None:
+        self.registry_manifest = registry_manifest({}, self.name, self.version)
 
-    def dependency(
-        self,
-        name: str,
-        versions: str | Iterable[str],
-        *,
-        registry: str | None = None,
-        git: str | None = None,
-        commit: str | None = None,
-        tag: str | None = None,
-        branch: str | None = None,
-        features: Iterable[str | tuple[str, Sequence[str]]] = (),
-        pinned: bool = False,
-        package_features: Sequence[str] | None = None,
-        alias: str | None = None,
-    ) -> Package:
+    def manifest(self, manifest: str | Mapping[str, Any]) -> Package:
         """
-        Adds a dependency, as the registry sends it: `versions` are the exact
-        versions it may resolve to. The source is this registry unless
-        `registry` (another URL) or `git` is given. A feature is a name, or a
-        `(name, package_features)` pair enabled only with those features of
-        this package; `package_features` does the same for the dependency.
+        Sets the manifest, written like a `quackconfig.yaml`: a YAML string
+        (indentation is stripped) or the mapping it loads to. See
+        `registry_manifest()` for how it is translated.
         """
-        if registry is not None and git is not None:
-            raise RegistryServerError(f"dependency `{name}`: pass `registry` or `git`, not both")
-        if git is not None:
-            source = {"type": "git", "git-url": git, "commit": commit, "tag": tag,
-                      "branch": branch}
-        else:
-            if commit or tag or branch:
-                raise RegistryServerError(f"dependency `{name}`: commit/tag/branch need `git`")
-            source = {"type": "registry",
-                      "registry-url": registry if registry is not None
-                      else REGISTRY_URL_PLACEHOLDER}
-        dependency_features: list[Any] = []
-        for feature in features:
-            if isinstance(feature, str):
-                dependency_features.append(feature)
-            else:
-                feature_name, conditions = feature
-                dependency_features.append(
-                    {feature_name: {"package-features": list(conditions)}})
-        self.dependencies.append({
-            "name": name,
-            "version": _versions(versions),
-            "source": {"inner": source},
-            "kind": "normal",
-            "features": dependency_features,
-            "pinned": pinned,
-            "conditions": {
-                "package-features": None if package_features is None else list(package_features)
-            },
-            "alias": alias,
-        })
-        return self
-
-    def feature(self, name: str, *implies: str) -> Package:
-        """Adds a feature of this package, enabling the `implies` features too."""
-        self.features[name] = list(implies)
-        return self
-
-    def profile(self, name: str, **settings: Any) -> Package:
-        """Adds a profile; `opt_level="zero"` is sent as `opt-level: zero`."""
-        self.profiles[name] = {_kebab(key): value for key, value in settings.items()}
+        self.registry_manifest = registry_manifest(manifest, self.name, self.version)
         return self
 
     def file(self, path: str, content: str) -> Package:
@@ -337,38 +469,9 @@ class Package:
         self.files[relative] = content
         return self
 
-    def manifest(self, manifest: Mapping[str, Any] | str) -> Package:
-        """
-        Replaces the generated manifest with a raw one: a JSON string or the
-        Python object for it. `REGISTRY_URL_PLACEHOLDER` in its strings becomes
-        the server's URL.
-        """
-        loaded = json.loads(manifest) if isinstance(manifest, str) else copy.deepcopy(
-            dict(manifest))
-        if not isinstance(loaded, dict):
-            raise RegistryServerError(f"the manifest of {self.name} {self.version} is not an object")
-        self.raw_manifest = loaded
-        return self
-
     def to_manifest(self, registry_url: str) -> dict[str, Any]:
-        """The registry manifest (JSON object) of this package."""
-        if self.raw_manifest is not None:
-            return _replace_placeholder(self.raw_manifest, registry_url)
-        manifest = {
-            "metadata": {
-                "version": self.version,
-                "authors": list(self.authors),
-                "license": self.license,
-                "name": self.name,
-                "description": self.description,
-                "external-libs": list(self.external_libs),
-                "external-lib-paths": list(self.external_lib_paths),
-            },
-            "dependencies": self.dependencies,
-            "features": self.features,
-            "profiles": self.profiles,
-        }
-        return _replace_placeholder(manifest, registry_url)
+        """The registry manifest (JSON object) of this package, served from `registry_url`."""
+        return _replace_placeholder(self.registry_manifest, registry_url)
 
 
 # ---------------------------------------------------------------------------

@@ -151,6 +151,11 @@ Tests:
                 Run: "python3 registry_server/check.py metadata"
                 Output:
                     String: "ok\n"
+            rejects_bad_manifests:
+                PreCase: ""
+                Run: "python3 registry_server/check.py manifest_errors"
+                Output:
+                    String: "ok\n"
             stop_frees_the_port:
                 Run: "python3 registry_server/check.py stop"
                 Output:
