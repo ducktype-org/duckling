@@ -74,17 +74,14 @@ namespace compiler::lir {
 		/**
 		 * @brief Computes the LIR ABI of the function @p sym with the layout @p function_layout.
 		 *
-		 * Panics when a parameter or the return type has no C-ABI type. This assumes that the
-		 * LIR queries will return a `QResult`, so that the C-ABI validation done in TSL is
-		 * reported as a query failure instead.
-		 * @TODO: #4419 report C-ABI incompatible signatures before LIR instead of panicking here.
+		 * Fails the enclosing query (`valueOrThrow`) when the symbol's ABI or the C-ABI type of a
+		 * parameter or of the return type failed. Those queries have already reported the error.
+		 * @TODO: #4419 report C-ABI incompatible signatures before LIR, so this cannot fail.
 		 */
 		LIRAbi getLIRAbi(
 			query::Context& ctx, helios::SymID sym, const tsl::FunctionalTypeLayout& function_layout
 		) {
-			auto sym_abi = ctx.query<helios::QuerySymbolABI>(sym)->valueOrPanicMsg(
-				"Handling errors in MIR is not supported yet"
-			);
+			auto sym_abi = ctx.query<helios::QuerySymbolABI>(sym)->valueOrThrow();
 			if (v_matches(sym_abi, helios::DefaultAbi) or v_matches(sym_abi, helios::DVMAbi))
 				return { LIRAbi::DefaultAbi{} };
 
@@ -92,8 +89,8 @@ namespace compiler::lir {
 			const auto& c_abi_info = v_get(sym_abi, helios::CAbi);
 
 			auto abi_type_or_panic = [&](CRef<tsl::TypeLayout> type) -> abi::types::AbiTypeCRef {
-				auto& result = ctx.query<tsl::QueryCAbiTypeOf>(type->getSourceType())
-				                   ->valueOrPanicMsg("Query failure.");
+				auto& result
+				    = ctx.query<tsl::QueryCAbiTypeOf>(type->getSourceType())->valueOrThrow();
 				if (not result.has_value())
 					CORE_PANIC(
 						base::strConcat(
@@ -141,11 +138,10 @@ namespace compiler::lir {
 		}
 
 		FunctionLiteral getFunctionLiteralfromHELIOSID(query::Context& ctx, helios::SymID helios_id) {
-			tsh::FunctionAbstractType type
-			    = ctx.query<helios::QueryTypeOfSymbol>(helios_id)
-			          ->valueOrPanicMsg("Handling errors in MIR is not supported yet")
-			          .getValueType()
-			          .getType();
+			tsh::FunctionAbstractType type = ctx.query<helios::QueryTypeOfSymbol>(helios_id)
+			                                     ->valueOrThrow()
+			                                     .getValueType()
+			                                     .getType();
 
 			auto link_once
 			    = helios::emissionPolicy(helios_id) == helios::EmissionPolicy::Replicated;
