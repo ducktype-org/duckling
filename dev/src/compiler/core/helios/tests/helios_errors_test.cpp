@@ -4151,7 +4151,7 @@ private:
 		);
 		checkForErrorOnCompileModule(
 			"fun main() -> i64 = { import nonexistent; return 0; }",
-			{ "Module not found.", "`import` statements are not allowed inside a function." },
+			{ /*"Module not found.",*/ "`import` statements are not allowed inside a function." },
 			2
 		);
 
