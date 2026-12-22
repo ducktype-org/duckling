@@ -1981,6 +1981,29 @@ namespace compiler::backend_llvm {
 		}
 	}
 
+	namespace {
+		struct GuardedBody final {
+			llvm::IRBuilder<> builder;
+			llvm::BasicBlock* body;
+			llvm::BasicBlock* exit;
+		};
+
+		GuardedBody splitAfterEntryBlock(
+			const llvm::Module& module, const lir::Function& lir_function
+		) {
+			auto* fun = module.getFunction(lir_function.mangled_name.strView());
+			CORE_ASSERT(fun != nullptr && not fun->isDeclaration(), "Function is not defined");
+
+			auto& entry = fun->getEntryBlock(); // Stack allocations block, at the end jumps to the entry logic block.
+			auto* body  = entry.splitBasicBlock(entry.getTerminator(), "guarded_body");
+			auto* exit  = llvm::BasicBlock::Create(fun->getContext(), "guard_exit", fun);
+			llvm::IRBuilder<>(exit).CreateRetVoid();
+
+			entry.getTerminator()->eraseFromParent();
+			return { .builder = llvm::IRBuilder<>(&entry), .body = body, .exit = exit };
+		}
+	}
+
 	void addFunctionToModuleImpl(
 		query::Context& ctx, const Ref<ModuleImpl> module, const CRef<lir::Function> lir_function
 	) {
@@ -2012,6 +2035,45 @@ namespace compiler::backend_llvm {
 		const Ref<ModuleImpl> module, const lir::LIRGlobalData& lir_global
 	) {
 		addGlobalVariable(module->module.refMut(), lir_global);
+	}
+
+	void guardReplicatedGlobalCtorDtorImpl(
+		const Ref<ModuleImpl> module, const lir::LIRGlobalData& lir_global
+	) {
+		CORE_ASSERT(lir_global.global.link_once, "Only replicated globals need a guard");
+
+		auto&      llvm_module  = *module->module.refMut();
+		auto*      counter_type = llvm::Type::getInt32Ty(llvm_module.getContext());
+		const auto counter_name
+		    = base::strConcat(lir_global.global.mangled_name.strView(), "$init_count");
+		auto* counter = new llvm::GlobalVariable(
+			llvm_module,
+			counter_type,
+			false,
+			llvm::GlobalValue::LinkOnceODRLinkage,
+			llvm::ConstantInt::get(counter_type, 0),
+			counter_name
+		);
+
+		const auto ctor_dtor_pair = lir_global.getCtorDtorPair();
+		if_opt_some(ctor_dtor_pair.global_ctor, ctor) {
+			auto guard = splitAfterEntryBlock(llvm_module, *ctor);
+
+			auto* count = guard.builder.CreateLoad(counter_type, counter);
+			guard.builder.CreateStore(
+				guard.builder.CreateAdd(count, guard.builder.getInt32(1)), counter
+			);
+			guard.builder.CreateCondBr(guard.builder.CreateIsNull(count), guard.body, guard.exit);
+		}
+		if_opt_some(ctor_dtor_pair.global_dtor, dtor) {
+			auto guard = splitAfterEntryBlock(llvm_module, *dtor);
+
+			auto* count = guard.builder.CreateSub(
+				guard.builder.CreateLoad(counter_type, counter), guard.builder.getInt32(1)
+			);
+			guard.builder.CreateStore(count, counter);
+			guard.builder.CreateCondBr(guard.builder.CreateIsNull(count), guard.body, guard.exit);
+		}
 	}
 
 	void setGlobalConstantInitializerImpl(

@@ -1,0 +1,19 @@
+import core.builtins.*;
+
+class Res {
+	id: i64 = 0;
+
+	Res.destroy() = {
+		builtin_output_i64(id);
+	}
+}
+
+fun init(value: i64) -> i64 = {
+	builtin_output_i64(value);
+	return value;
+}
+
+template(n: i64) namespace Shared {
+	var number: i64 = init(7i64);
+	var res: Res = Res(8i64);
+}
