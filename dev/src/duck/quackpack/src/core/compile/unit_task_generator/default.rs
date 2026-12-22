@@ -18,7 +18,7 @@ use crate::core::compile::unit_task_generator::UnitTaskGenerator;
 pub struct DefaultTaskGenerator;
 
 impl UnitTaskGenerator for DefaultTaskGenerator {
-    fn pre_compilation(&self, runner: &UnitRunner<'_, '_, '_>) -> QuackResult<()> {
+    fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()> {
         let root = runner.graph.root_unit();
         assert_eq!(
             root.unit_type(),
@@ -33,7 +33,7 @@ impl UnitTaskGenerator for DefaultTaskGenerator {
     fn create_tasks(
         &self,
         unit: &Unit,
-        runner: &UnitRunner<'_, '_, '_>,
+        runner: &UnitRunner<'_, '_>,
     ) -> Vec<multipackage_schema::Task> {
         let task = create_task(unit, runner);
         vec![task]
@@ -41,7 +41,7 @@ impl UnitTaskGenerator for DefaultTaskGenerator {
 }
 
 /// Create a task for a single [`Unit`].
-fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_, '_>) -> multipackage_schema::Task {
+fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> multipackage_schema::Task {
     let strategy = match unit.unit_type() {
         UnitType::Binary => {
             assert!(

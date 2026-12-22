@@ -52,7 +52,7 @@ impl UnitGraphNode {
     /// This function also updates `current_build_data` with the number of Duckling source code files for the appropriate packages.
     pub fn is_green(
         &self,
-        runner: &UnitRunner<'_, '_, '_>,
+        runner: &UnitRunner<'_, '_>,
         incremental_data: &mut IncrementalData,
         current_build_data: &mut BuildData,
     ) -> QuackResult<bool> {
@@ -168,7 +168,7 @@ impl Unit {
     fn node_specific_check(
         &self,
         previous_timestamp: SystemTime,
-        runner: &UnitRunner<'_, '_, '_>,
+        runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<bool> {
         let artifacts_file = runner.unit_output(self);
         if artifacts_file.exists() {

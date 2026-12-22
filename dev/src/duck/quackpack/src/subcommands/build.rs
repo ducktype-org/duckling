@@ -68,8 +68,8 @@ pub fn compile(options: BuildOptions<'_>) -> QuackResult<CompilationOutput> {
     debug!(shared_artifacts = %shared);
     let layout = artifacts_layout(&pcx, shared);
 
-    // The order is important.
-    // It ensures that `duck build` and `duck clean` (which takes exclusive ownership of compilation artifacts) do not interleave.
+    // Take the artifacts lock before `into_compile_lock` drops the sync lock: no exclusive
+    // holder of the artifacts lock (e.g `duck clean`) can run between synchronization and compilation.
     let _artifacts_lock = layout.acquire_global_lock_shared(pcx.ctx())?;
     let _compile_lock = sync_lock.into_compile_lock();
 

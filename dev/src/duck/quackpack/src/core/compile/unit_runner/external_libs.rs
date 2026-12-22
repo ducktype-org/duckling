@@ -38,7 +38,7 @@ pub struct ExternalLibrariesFound {
     pub lib: StrId,
 }
 
-impl UnitRunner<'_, '_, '_> {
+impl UnitRunner<'_, '_> {
     /// Check whether subtree rooted at `unit` links against external libraries.
     ///
     /// This function returns _any_ [`Unit`] with external library, if there is one.

@@ -53,7 +53,7 @@ impl BuildData {
     /// Get a [`BuildData`] from [`UnitGraph`] and [`Profile`].
     /// Should be used for getting [`BuildData`] for the current build process.
     /// `number_of_source_files` is empty and should be filled up during local checks for source code inputs.
-    pub fn for_current_build(runner: &UnitRunner<'_, '_, '_>) -> QuackResult<Self> {
+    pub fn for_current_build(runner: &UnitRunner<'_, '_>) -> QuackResult<Self> {
         let duckc_version = Duckc::get_version(runner.ctx())?;
         let profile_hash = sha256_string(runner.bcx.profile.serialize_raw());
         Ok(Self {

@@ -39,17 +39,17 @@ pub mod outputs;
 
 #[derive(Debug)]
 /// A runner of [`Unit`]s.
-pub struct UnitRunner<'duck, 'ctx, 'layout> {
+pub struct UnitRunner<'duck, 'ctx> {
     pub graph: UnitGraph,
     pub task_generator: Box<dyn UnitTaskGenerator>,
     unit_statuses: RefCell<HashMap<GraphNodeId, UnitStatus>>,
     pub bcx: &'ctx BuildContext<'duck, 'ctx>,
-    pub artifacts_layout: &'layout dyn ArtifactsLayout,
+    pub artifacts_layout: &'ctx dyn ArtifactsLayout,
     pub profile_layout: Box<dyn ProfileLayout>,
     pub build_config: &'ctx BuildConfig,
 }
 
-impl<'duck, 'ctx: 'layout, 'layout> UnitRunner<'duck, 'ctx, 'layout> {
+impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
     /// Create a new [`UnitRunner`].
     pub fn new(graph: UnitGraph, bcx: &'ctx BuildContext<'duck, 'ctx>) -> QuackResult<Self> {
         let build_config = bcx
