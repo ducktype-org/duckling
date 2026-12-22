@@ -1137,6 +1137,63 @@ private:
 				{ "Type `(Inner, i64)` cannot be default initialized" },
 				1
 			);
+
+			// A field with an initialising value does not hide another field of the same type
+			// without one, whichever comes first.
+			checkForErrorOnCompileModule(
+				R"(
+				var value: i64 = 1;
+				class Inner { non_defaultable: ref i64; }
+				class Outer {
+					initialized: Inner = Inner(value);
+					uninitialized: Inner;
+				}
+
+				fun main() -> i64 = {
+					var o: Outer;
+					return 0;
+				}
+			)",
+				{ "Type `Outer` cannot be default initialized" },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				var value: i64 = 1;
+				class Inner { non_defaultable: ref i64; }
+				class Outer {
+					uninitialized: Inner;
+					initialized: Inner = Inner(value);
+				}
+
+				fun main() -> i64 = {
+					var o: Outer;
+					return 0;
+				}
+			)",
+				{ "Type `Outer` cannot be default initialized" },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				var value: i64 = 1;
+				class Inner { non_defaultable: ref i64; }
+				class Wrapper { initialized: Inner = Inner(value); }
+				class Outer {
+					wrapper: Wrapper;
+					uninitialized: Inner;
+				}
+
+				fun main() -> i64 = {
+					var o: Outer;
+					return 0;
+				}
+			)",
+				{ "Type `Outer` cannot be default initialized" },
+				1
+			);
 		}
 
 

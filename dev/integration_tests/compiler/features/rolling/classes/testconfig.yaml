@@ -19,15 +19,3 @@ Tests:
       all:
         Output:
           String: "42\n69\n"
-  default_initialization_of_repeated_field:
-    # The program is invalid, so it is only compiled: the compiler reports each class which cannot
-    # be default initialized, rather than crashing on one of them.
-    PreCase: "@{copy_std_artifacts}"
-    Run: "@{expect_output} --expect-exit 1
-      --err-regex 'Type `InitializedFirst` cannot be default initialized'
-      --err-regex 'Type `InitializedSecond` cannot be default initialized'
-      --err-regex 'Type `InitializedInside` cannot be default initialized'
-      -- @{compile_llvm_only_cmd}"
-    Cases:
-      llvm:
-        ExitCode: 0
