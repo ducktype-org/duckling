@@ -38,7 +38,8 @@ namespace compiler::helios::defgen {
 		tsh::MemberSpecialKind special_kind;
 		std::string_view       spelling;
 		/**
-		 * @brief Whether a type supports the operator, in its `tsh::TypeProperties`.
+		 * @brief The offset of the field in `tsh::ComparisonSupport` which holds the information of
+		 * whether the type supports a comparison operator.
 		 */
 		bool tsh::ComparisonSupport::* supported;
 	};
