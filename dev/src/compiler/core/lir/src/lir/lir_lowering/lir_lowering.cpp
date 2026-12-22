@@ -74,8 +74,8 @@ namespace compiler::lir {
 		/**
 		 * @brief Computes the LIR ABI of the function @p sym with the layout @p function_layout.
 		 *
-		 * Fails the enclosing query (`valueOrThrow`) when the symbol's ABI or the C-ABI type of a
-		 * parameter or of the return type failed. Those queries have already reported the error.
+		 * Fails the enclosing query (throws query failed) when the symbol's ABI or the C-ABI type of a
+		 * parameter or of the return type failed.
 		 * @TODO: #4419 report C-ABI incompatible signatures before LIR, so this cannot fail.
 		 */
 		LIRAbi getLIRAbi(
