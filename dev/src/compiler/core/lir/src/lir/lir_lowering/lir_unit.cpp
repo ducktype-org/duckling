@@ -11,6 +11,8 @@
 
 #include <base/extend_cpp/variant_match.hpp>
 
+#include <query_framework/utils/query_failed_try.hpp>
+
 namespace compiler::lir {
 	query::QResult<LIRUnit> lowerToLIRUnit(query::Context& ctx, const mir::MIRUnit& mir_unit) {
 		LIRUnit lir_unit;
@@ -32,8 +34,17 @@ namespace compiler::lir {
 				"Information-less global should have been discarded in MIR lowering"
 			);
 
-			auto lir_global = LIRGlobal::fromMIR(ctx, mir_global->global);
-			auto metadata   = LIRVariableMetadata::fromHeliosId(ctx, mir_global->global.helios_id);
+			// `fromMIR` throws if the global's layout failed. This is not a query, so catch it.
+			base::Optional<LIRGlobal> lir_global_opt;
+			auto                      global_status = query::runFuncWithQueryFailedHandling([&] {
+				lir_global_opt = LIRGlobal::fromMIR(ctx, mir_global->global);
+			});
+			if (global_status.status().isBad()) {
+				is_failed = true;
+				continue;
+			}
+			const auto& lir_global = lir_global_opt.value();
+			auto metadata = LIRVariableMetadata::fromHeliosId(ctx, mir_global->global.helios_id);
 
 			variant_match(mir_global->initial_value) {
 				variant_case(ctv::CompileTimeValue, ctv_initial_value) {
