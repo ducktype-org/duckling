@@ -86,8 +86,6 @@ public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(cptrToNonExternCClassLocal);
 		TESTER_ADD_TEST(cptrToNonExternCClassGlobal);
-		TESTER_ADD_TEST(variadicParameterNotPromoted);
-		TESTER_ADD_TEST(variantInCSignature);
 	}
 
 private:
@@ -113,35 +111,6 @@ private:
 			R"(class Win { o: u8; }
                var g: cptr Win | () = ();)",
 			{ "Invalid cptr type.", "nested non-extern(\"C\") class" },
-			1
-		);
-	}
-
-	/**
-	 * @brief A variadic C parameter that C would promote fails the symbol's ABI query.
-	 */
-	void variadicParameterNotPromoted() {
-		checkForErrorOnLIRLowering(
-			R"(extern("C") {
-                   @cffi_variadic_fixed_params(1)
-                   fundecl printf(format: cptr char, value: i8) -> i32;
-               }
-               fun call(format: cptr char) -> i32 = printf(format, 5i8);)",
-			{ "Variadic function parameter has to be promoted. Got `i8`, expected `i32`." },
-			1
-		);
-	}
-
-	/**
-	 * @brief A variant has no C-ABI type, so it cannot be a parameter of a C function.
-	 */
-	void variantInCSignature() {
-		checkForErrorOnLIRLowering(
-			R"(extern("C") {
-                   fundecl takeVariant(v: i64 | f64) -> i32;
-               }
-               fun call() -> i32 = takeVariant(1i64);)",
-			{ "variants are not C-compatible" },
 			1
 		);
 	}

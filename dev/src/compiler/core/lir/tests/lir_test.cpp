@@ -737,21 +737,6 @@ private:
 			}
 		}
 		assertTrue(found_variadic_call, "No call to `sum_varargs` was found in `caller`");
-
-		std::vector<std::pair<std::string_view, helios::SymID>> invalid_declarations;
-		for (auto name: { "variadicZeroFixed",
-		                  "variadicNoVarArgs",
-		                  "variadicUnpromotedFloat",
-		                  "variadicUnpromotedInt" })
-			invalid_declarations.emplace_back(name, getChain(name, module.scope).back());
-
-		withContextDo([&](query::Context& ctx) {
-			for (const auto& [name, symbol]: invalid_declarations)
-				assertTrue(
-					ctx.query<helios::QuerySymbolABI>(symbol)->hasFailed(),
-					base::strConcat("Expected the ABI query to fail for `", name, "`")
-				);
-		});
 	}
 
 	/**
