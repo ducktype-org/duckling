@@ -142,21 +142,21 @@ impl Storage {
     /// It is not guaranteed that during iteration, the yielded paths
     /// still exist and there are no guarantees on paths that appeared during an iteration.
     pub fn iter_venvs(&self) -> QuackResult<DirContents> {
-        create_dir_iterator(&self.venvs_root_dir())
+        create_dir_iterator(self.venvs_root_dir())
     }
 
     /// Returns an iterator over all sync locks in the storage.
     /// It is not guaranteed that during iteration, the yielded paths
     /// still exist and there are no guarantees on paths that appeared during an iteration.
     pub fn iter_sync_locks(&self) -> QuackResult<DirContents> {
-        create_dir_iterator(&self.sync_locks_path())
+        create_dir_iterator(self.sync_locks_path())
     }
 
     /// Returns an iterator over all data locks in the storage.
     /// It is not guaranteed that during iteration, the yielded paths
     /// still exist and there are no guarantees on paths that appeared during an iteration.
     pub fn iter_data_locks(&self) -> QuackResult<DirContents> {
-        create_dir_iterator(&self.data_locks_path())
+        create_dir_iterator(self.data_locks_path())
     }
 
     /// Check if package is stored in storage.
