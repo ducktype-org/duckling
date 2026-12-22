@@ -68,7 +68,7 @@ either in the scheme or it's implementation, they should be reflected here.
 // encodes the enclosing scope
 <name-prefix> ::= <identifier>                              // namespace or class name
                 | <identifier> "I" <generic-arg>* "E"       // instantiation of a generic namespace, class, or function
-                | <identifier> "I" <templ-arg>* "E"         // instantiation of a template namespace, class, or function
+                | <unscoped-name> "I" <templ-arg>* "E"      // instantiation of a template namespace, class, or function
                 | <back-reference>
 
 <generic-arg> ::= <type>

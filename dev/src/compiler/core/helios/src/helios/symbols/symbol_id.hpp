@@ -125,10 +125,16 @@ namespace compiler::helios {
 	bool isStaticMethod(query::Context&, SymID symbol);
 
 	/**
-	 * @return whether the symbol is a non-static field or method of a class, that is a member
-	 * that can be used only on an instance of its class.
+	 * @return whether the symbol is a non-static field, method or method template of a type, that
+	 * is a member that can be used only on an instance of the type. An instance of a method
+	 * template is a member when the template is.
+	 *
+	 * @param receiver_type The type the symbol has to be a member of. Without it, the type the
+	 * symbol was declared in, which the functions being the methods of `?T` do not have.
 	 */
-	bool isInstanceMember(query::Context&, SymID symbol);
+	bool isInstanceMember(
+		query::Context&, SymID symbol, base::Optional<tsh::AbstractType> receiver_type = {}
+	);
 
 	/**
 	 * Check if a symbol is a builtin. If so, return the BuiltinKind.
@@ -145,6 +151,13 @@ namespace compiler::helios {
 	 * @return kind of the symbol
 	 */
 	SymbolKind kind(SymID);
+
+	/**
+	 * @return the kind of the symbol declared by the inner statement of an unbaked template, like
+	 * `Method` for `template(T: type) fun f(x: T)` in a class.
+	 * @pre The symbol is a template.
+	 */
+	SymbolKind templateInnerKind(SymID template_sym_id);
 
 	/**
 	 * @return scope that given symbol was defined within.

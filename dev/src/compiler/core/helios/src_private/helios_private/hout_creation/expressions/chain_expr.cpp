@@ -639,10 +639,12 @@ namespace compiler::helios::code {
 		 * paths, found by a lookup on @p receiver, or in the scope of @p chain when there is no
 		 * receiver.
 		 *
-		 * Methods are called on the object their paths lead through (@see constructExprFromPath),
-		 * which is @p receiver, or the implicit `self`, when they are found directly. All the
-		 * methods have to be found through the same object. A receiver that is not needed for the
-		 * call is cut off to @p chain, to be evaluated before it.
+		 * The candidates may mix methods and functions that do not take `self`, only the methods
+		 * get the object as their first argument. Methods are called on the object their paths
+		 * lead through (@see constructExprFromPath), which is @p receiver, or the implicit `self`,
+		 * when they are found directly. All the methods have to be found through the same object. A
+		 * receiver that is not needed for the call is cut off to @p chain, to be evaluated before
+		 * it.
 		 */
 		query::QResult<Box<Expr>> callFunctions(
 			Chain&                               chain,
@@ -656,12 +658,34 @@ namespace compiler::helios::code {
 			             | std::views::transform([](CRef<LookupPath> path) { return path->leaf(); })
 			             | std::ranges::to<std::vector>();
 
+			if (not std::ranges::all_of(leaves, isValidForOverloadResolution)) {
+				logInvalidCallables(ctx, leaves, element);
+				return query::Failed();
+			}
+
+			const auto receiver_type = receiver.map([](const Box<Expr>& expr) {
+				return expr->expression_type.getType();
+			});
+			const auto methods       = candidates | std::views::filter([&](CRef<LookupPath> path) {
+									 if (path->constructsAccessExpr())
+										 return isInstanceMember(ctx, path->leaf());
+									 return isInstanceMember(ctx, path->leaf(), receiver_type);
+									   })
+			                         | std::ranges::to<std::vector>();
+			if (methods.empty()) {
+				if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
+				UNPACK_QRESULT_MOVE(
+					auto processed =, processFunctionCall(ctx, leaves, element, call)
+				);
+				return std::move(processed.call);
+			}
+
 			const auto object_of = [](CRef<LookupPath> path) {
 				return path->symbols | std::views::take(path->symbols.size() - 1);
 			};
-			const LookupPath object_path{ .symbols = object_of(candidates.front())
+			const LookupPath object_path{ .symbols = object_of(methods.front())
 				                                   | std::ranges::to<std::vector>() };
-			const bool same_object = std::ranges::all_of(candidates, [&](CRef<LookupPath> path) {
+			const bool       same_object = std::ranges::all_of(methods, [&](CRef<LookupPath> path) {
 				return std::ranges::equal(object_of(path), object_path.symbols);
 			});
 			if (not same_object) {
@@ -669,53 +693,32 @@ namespace compiler::helios::code {
 				return query::Failed();
 			}
 
+			const bool implicit_self = object_path.symbols.empty() and receiver.empty();
 			if (not object_path.symbols.empty()) {
 				UNPACK_QRESULT_MOVE(
-					auto object =,
+					receiver =,
 					constructExprFromPath(chain, std::move(receiver), object_path, element)
 				);
-				return processMethodCall(ctx, leaves, element, call, std::move(object));
+			} else if (implicit_self) {
+				// @TODO: #2135 handle ambiguity in class scopes
+				UNPACK_QRESULT_MOVE(
+					receiver =, implicitSelf(ctx, chain.scope, methods.front()->leaf(), call)
+				);
+				const auto self_type            = receiver.value()->expression_type.getType();
+				const auto needs_other_receiver = [&](SymID symbol) {
+					return isInstanceMember(ctx, symbol)
+					   and not isInstanceMember(ctx, symbol, self_type);
+				};
+				std::erase_if(leaves, needs_other_receiver);
 			}
 
-			if (receiver.has_value()) {
-				auto interface = receiver.value()->expression_type.getType().getInterface(ctx);
-				const bool all_receiver_methods = std::ranges::all_of(leaves, [&](SymID symbol) {
-					auto member = interface->getElementBySym(symbol);
-					return member.has_value() and member.value()->isMethod();
-				});
-				if (all_receiver_methods) {
-					return processMethodCall(
-						ctx, leaves, element, call, std::move(receiver.value())
-					);
-				}
-			}
-
-			const bool all_without_self = std::ranges::all_of(leaves, [&](SymID symbol) {
-				return kind(symbol) == SymbolKind::Function
-				    or kind(symbol) == SymbolKind::FunctionDeclaration
-				    or kind(symbol) == SymbolKind::Template or isStaticMethod(ctx, symbol);
-			});
-			if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
-			if (all_without_self) return processFunctionCall(ctx, leaves, element, call);
-
-			const bool all_methods = std::ranges::all_of(leaves, [&](SymID symbol) {
-				return kind(symbol) == SymbolKind::Method and isInstanceMember(ctx, symbol);
-			});
-			if (not all_methods) {
-				logInvalidCallables(ctx, leaves, element);
-				return query::Failed();
-			}
-
-			// @TODO: #2135 handle ambiguity in class scopes
 			UNPACK_QRESULT_MOVE(
-				auto self_expr =, implicitSelf(ctx, chain.scope, leaves.front(), call)
+				auto processed =,
+				processFunctionCall(ctx, leaves, element, call, std::move(receiver))
 			);
-			auto self_interface = self_expr->expression_type.getType().getInterface(ctx);
-			auto own_methods    = leaves | std::views::filter([&](SymID symbol) {
-								   return self_interface->getElementBySym(symbol).has_value();
-								  })
-			                    | std::ranges::to<std::vector>();
-			return processMethodCall(ctx, own_methods, element, call, std::move(self_expr));
+			if (processed.unused_receiver.has_value() and not implicit_self)
+				chain.addResult(std::move(processed.unused_receiver.value()));
+			return std::move(processed.call);
 		}
 
 		/**
@@ -753,9 +756,11 @@ namespace compiler::helios::code {
 					)
 				);
 
-				return processFunctionCall(
-					ctx, { ctor.declaration->original_symbol }, element, call
+				UNPACK_QRESULT_MOVE(
+					auto processed =,
+					processFunctionCall(ctx, { ctor.declaration->original_symbol }, element, call)
 				);
+				return std::move(processed.call);
 			}
 
 			// This is just a normal function call.
@@ -804,6 +809,12 @@ namespace compiler::helios::code {
 			base::Optional<PendingLookup> lookup;
 
 			/**
+			 * @brief The path to a baked method, like the `foo[i64]` of `<expr>.foo[i64]`, which
+			 * can only be called, on @ref expr or on the implicit `self`. Excludes @ref lookup.
+			 */
+			base::Optional<LookupPath> baked_method;
+
+			/**
 			 * @brief The last PST element of the state: the looked-up name, or the element that
 			 * made @ref expr.
 			 */
@@ -829,6 +840,14 @@ namespace compiler::helios::code {
 				return { std::move(expr), std::move(lookup), element };
 			}
 
+			static State ofBakedMethod(
+				base::MBox<Expr> expr, LookupPath method, pst::Access<pst::LangElement> element
+			) {
+				State state{ std::move(expr), {}, element };
+				state.baked_method = std::move(method);
+				return state;
+			}
+
 			/**
 			 * @brief The PST element the state ends with: the looked-up name, or the element that
 			 * made the expression.
@@ -843,6 +862,9 @@ namespace compiler::helios::code {
 			 */
 			query::QResult<Box<Expr>> evaluate(Chain& chain) && {
 				auto& ctx = chain.ctx;
+				if_opt_some(baked_method, method) {
+					return constructExprFromPath(chain, std::move(expr).toOptBox(), method, element);
+				}
 				if_opt_none(lookup) {
 					return checkValueIsValid(ctx, std::move(expr).toOptBox().value(), element);
 				}
@@ -872,6 +894,12 @@ namespace compiler::helios::code {
 				Chain& chain, pst::Access<pst::expr::Call> call
 			) && {
 				auto& ctx = chain.ctx;
+
+				if_opt_some(baked_method, method) {
+					return callFunctions(
+						chain, std::move(expr).toOptBox(), { &method }, element, call
+					);
+				}
 
 				// If there is no lookup then we just call the expression directly.
 				if_opt_none(lookup) {
@@ -929,8 +957,10 @@ namespace compiler::helios::code {
 			/**
 			 * @brief The square call @p call of the state: the bake of a template, like
 			 * `List[i64]`, or the indexing of a value. The logic is temporary.
+			 *
+			 * A baked method keeps the expression of the state as its receiver.
 			 */
-			query::QResult<Box<Expr>> evaluateSquareCall(
+			query::QResult<State> evaluateSquareCall(
 				Chain& chain, pst::Access<pst::expr::Call> call
 			) && {
 				auto& ctx = chain.ctx;
@@ -939,11 +969,16 @@ namespace compiler::helios::code {
 					auto symbol = getIdentifierExprSymID(callee.ref());
 					if (symbol.has_value() and kind(symbol.value()) == SymbolKind::Template) {
 						UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, symbol.value(), call));
-						return exprOfSymbol(
-							ctx, baked, pstOriginOrdered(callee->origin, call), call
+						UNPACK_QRESULT_MOVE(
+							auto value =,
+							exprOfSymbol(ctx, baked, pstOriginOrdered(callee->origin, call), call)
 						);
+						return ofExpr(std::move(value), element);
 					}
-					return processSquareCall(ctx, std::move(callee), call);
+					UNPACK_QRESULT_MOVE(
+						auto value =, processSquareCall(ctx, std::move(callee), call)
+					);
+					return ofExpr(std::move(value), element);
 				}
 
 				UNPACK_QRESULT_MOVE(
@@ -956,12 +991,21 @@ namespace compiler::helios::code {
 				const SymID symbol = path->leaf();
 				if (kind(symbol) == SymbolKind::Template) {
 					UNPACK_QRESULT_MOVE(auto baked =, bakeTemplate(ctx, symbol, call));
+					if (kind(baked) == SymbolKind::Method) {
+						LookupPath method     = *path;
+						method.symbols.back() = baked;
+						return ofBakedMethod(std::move(expr), std::move(method), element);
+					}
+
 					auto receiver = std::move(expr).toOptBox();
 					auto origin   = receiver.has_value()
 					                  ? pstOriginOrdered(receiver.value()->origin, element)
 					                  : pstOrigin(element);
 					if (receiver.has_value()) chain.addResult(std::move(receiver.value()));
-					return exprOfSymbol(ctx, baked, pstOriginOrdered(origin, call), call);
+					UNPACK_QRESULT_MOVE(
+						auto value =, exprOfSymbol(ctx, baked, pstOriginOrdered(origin, call), call)
+					);
+					return ofExpr(std::move(value), element);
 				}
 
 				UNPACK_QRESULT_MOVE(
@@ -971,7 +1015,8 @@ namespace compiler::helios::code {
 				UNPACK_QRESULT_MOVE(
 					auto value =, checkValueIsValid(ctx, std::move(callee), element)
 				);
-				return processSquareCall(ctx, std::move(value), call);
+				UNPACK_QRESULT_MOVE(auto result =, processSquareCall(ctx, std::move(value), call));
+				return ofExpr(std::move(result), element);
 			}
 		};
 
@@ -1039,9 +1084,7 @@ namespace compiler::helios::code {
 				return State::ofExpr(std::move(result), call);
 			}
 			case lexer::Token::Square: {
-				auto callee_element = state.getElement();
-				UNPACK_QRESULT_MOVE(auto result =, std::move(state).evaluateSquareCall(chain, call));
-				return State::ofExpr(std::move(result), callee_element);
+				return std::move(state).evaluateSquareCall(chain, call);
 			}
 			default:
 				ctx.log<dia::NotYetImplementedCodeError>(

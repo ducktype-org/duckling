@@ -47,6 +47,29 @@
 
 namespace compiler::helios {
 
+	namespace {
+		/**
+		 * @brief Logs an error if @p method belongs to a class without any information to store.
+		 * Its `self` would be a pointer to a zero-sized type, which LLVM cannot lower.
+		 *
+		 * @TODO: #1956 remove this when ZST refs are supported
+		 *
+		 * @return Whether the error was logged.
+		 */
+		bool reportMethodOfZeroSizedClass(query::Context& ctx, SymID method) {
+			if (typeMemberOwner(method).carriesInformation(ctx)) return false;
+
+			ctx.log<dia::NotYetImplementedCodeError>(
+				"Methods of zero-sized classes are not yet implemented due to ZST not "
+				"being properly supported yet.",
+				maybeSymbolPst(method).map([&](auto pst) {
+					return pst.unlock(ctx)->getStablePosition();
+				})
+			);
+			return true;
+		}
+	}
+
 	/**
 	 * @brief This function collects all used symbols from the hout unit module
 	 * that should be appended to the module, for example some compiler generated symbols
@@ -86,6 +109,12 @@ namespace compiler::helios {
 				if (emissionPolicy(used_fun) != EmissionPolicy::Replicated) continue;
 
 				added_symbols.insert(used_fun);
+				// @TODO: #1956 remove this if when ZST refs are supported
+				if (maybeSymbolPst(used_fun).has_value() and isInstanceMember(ctx, used_fun)
+				    and reportMethodOfZeroSizedClass(ctx, used_fun)) {
+					result = base::BAD;
+					continue;
+				}
 				if (implementsQueryCodeOfFun(used_fun)) {
 					const auto& code = ctx.query<QueryCodeOfFun>(used_fun);
 					if (code->hasFailed()) {
@@ -558,20 +587,7 @@ namespace compiler::helios {
 				// We only here add the methods that are owner only.
 				if (emissionPolicy(method_sym) != EmissionPolicy::OwnerOnly) continue;
 
-				// @TODO: #1956 remove this if when ZST refs are supported
-				// we fail here, because otherwise we try to lower a self pointer to a ZST type and
-				// llvm panics. This check is put inside the for, to only check it if the methods
-				// are actually present, and to provide a more specific error location.
-				if (not class_type.carriesInformation(ctx)) {
-					ctx.log<dia::NotYetImplementedCodeError>(
-						"Methods of zero-sized classes are not yet implemented due to ZST not "
-						"being properly supported yet.",
-						maybeSymbolPst(method.getSymbol()).map([&](auto pst) {
-							return pst.unlock(ctx)->getStablePosition();
-						})
-					);
-					return base::BAD;
-				}
+				if (reportMethodOfZeroSizedClass(ctx, method_sym)) return base::BAD;
 
 				out_function_code_tasks.push_back(ctx.schedule<QueryCodeOfFun>(method_sym));
 			}

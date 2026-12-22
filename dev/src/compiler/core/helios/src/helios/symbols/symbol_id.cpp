@@ -6,10 +6,12 @@
 
 #include "symbol_id.hpp"
 
+#include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/symbols/symbol_kind.hpp>
 #include <helios/tsh/type_interface.hpp>
 #include <helios/tsh/types.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
+#include <helios_private/templates/templates.hpp>
 
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
@@ -25,27 +27,27 @@ namespace compiler::helios {
 
 	bool isStaticField(query::Context& ctx, const SymID symbol) {
 		if (kind(symbol) != SymbolKind::Field) return false;
-
-		auto element = typeMemberOwner(symbol).getInterface(ctx)->getElementBySym(symbol);
-		return element.has_value() and element.value()->isStaticField();
+		return getClassMemberSpecifiers(ctx, symbol).is_static;
 	}
 
 	bool isStaticMethod(query::Context& ctx, const SymID symbol) {
 		if (kind(symbol) != SymbolKind::Method) return false;
-
-		auto element = typeMemberOwner(symbol).getInterface(ctx)->getElementBySym(symbol);
-		return element.has_value() and element.value()->isStaticMethod();
+		return getClassMemberSpecifiers(ctx, symbol).is_static;
 	}
 
-	bool isInstanceMember(query::Context& ctx, const SymID symbol) {
-		switch (kind(symbol)) {
-		case SymbolKind::Field:
-			return not isStaticField(ctx, symbol);
-		case SymbolKind::Method:
-			return not isStaticMethod(ctx, symbol);
-		default:
-			return false;
+	bool isInstanceMember(
+		query::Context& ctx, const SymID symbol, base::Optional<tsh::AbstractType> receiver_type
+	) {
+		if_opt_none(receiver_type) {
+			const auto& member_data = getSymRef(symbol)->maybe_type_member_data;
+			if (member_data.empty()) return false;
+			receiver_type = member_data->owner_type;
 		}
+
+		const auto interface = receiver_type->getInterface(ctx);
+		auto       element   = interface->getElementBySym(symbol);
+		if (element.empty()) element = interface->getElementBySym(templates::unbakedSymbol(symbol));
+		return element.has_value() and element.value()->isInstanceMember();
 	}
 
 	tsh::AbstractType typeMemberOwner(const SymID member) {

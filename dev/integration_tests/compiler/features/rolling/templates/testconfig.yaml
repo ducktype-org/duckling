@@ -36,6 +36,19 @@ Tests:
           String: "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"
         ExitCode: 0
 
+  template_methods:
+    Cases:
+      all:
+        Output:
+          String: "1\ntext12\n3\n4\n20\n20\n5\n6\n7\n21\n22\n21\n100\n121\nloud100\nloud6\n8\n8\n9\n1001\n"
+        ExitCode: 0
+
+  template_operators:
+    Cases:
+      all:
+        Output:
+          String: "1\ntwo3\nfour5\n6\n5\n5\nseven8\n5\n9\n7\n"
+        ExitCode: 0
 
   simple_constants_templates:
     Cases:

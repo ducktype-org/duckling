@@ -341,11 +341,13 @@ namespace compiler::helios::mangler {
 			 * @brief Returns the mangled `<operator-name>` for an operator function/method.
 			 * @note: See mangling-scheme.md's `<operator-name>` for details.
 			 */
-			std::string operatorNameEncoding(const HOUTFunctionDeclaration& fun_decl) {
+			std::string operatorNameEncoding(
+				std::string_view operator_name, HOUTFunctionDeclaration::Operatoriness operatoriness
+			) {
 				using Operatoriness = HOUTFunctionDeclaration::Operatoriness;
 
 				const char operatoriness_tag = [&] {
-					switch (fun_decl.operatoriness) {
+					switch (operatoriness) {
 					case Operatoriness::Infix:
 						return 'i';
 					case Operatoriness::Prefix:
@@ -360,8 +362,7 @@ namespace compiler::helios::mangler {
 					CORE_UNREACHABLE();
 				}();
 
-				const std::string translit
-				    = transliterateOperatorName(fun_decl.original_name.strView());
+				const std::string translit = transliterateOperatorName(operator_name);
 
 				std::stringstream ret;
 				ret << "O" << operatoriness_tag << translit.size() << translit;
@@ -381,11 +382,11 @@ namespace compiler::helios::mangler {
 			std::string unscopedName(query::Context& ctx, SymID symbol_id) {
 				// @TODO: #3285 add backreferences
 				const auto symbol_name = name(symbol_id).strView();
-				if (isFunctionLike(kind(symbol_id)) && !lexer::isIdentifierString(symbol_name)) {
-					const auto& fun_decl
-					    = ctx.query<QueryDeclOfFun>(symbol_id).get()->valueOrPanic();
-					return operatorNameEncoding(fun_decl);
-				}
+				const bool is_function = kind(symbol_id) == SymbolKind::Template
+				                           ? templates::isFunctionTemplate(symbol_id)
+				                           : isFunctionLike(kind(symbol_id));
+				if (is_function && !lexer::isIdentifierString(symbol_name))
+					return operatorNameEncoding(symbol_name, operatorinessOf(ctx, symbol_id));
 				return identifier(symbol_name);
 			}
 
@@ -506,13 +507,6 @@ namespace compiler::helios::mangler {
 						const auto template_stmt_v
 						    = ancestor.dynamicCast<pst::TemplateStmt>().value();
 
-						ret += identifier(template_stmt_v->getInnerStatement()
-						                      .unlock(ctx)
-						                      ->getDeclSymbolIdentifier()
-						                      ->unlock(ctx)
-						                      ->unwrap()
-						                      .strView());
-
 						const auto instance = templates::getTemplateInstanceData(
 							ctx, template_stmt_v->getInnerStatement().unlock(ctx)
 						);
@@ -521,6 +515,7 @@ namespace compiler::helios::mangler {
 							"TemplateStmt is not baked, it should not happen in mangling"
 						);
 
+						ret += unscopedName(ctx, instance->unbaked_template_symbol);
 						ret += "I";
 						for (const auto& bake_argument: instance->template_arguments_symbols) {
 							auto value

@@ -1,0 +1,70 @@
+# Operators declared as templates: free functions of every fixity and methods. Their template
+# arguments are deduced from the operands.
+
+import core.builtins.*;
+
+template(T: type)
+class Box1 {
+	v: T;
+
+	template(U: type)
+	fun +*(other: U) -> U = other;
+
+	template(U: type)
+	fun [](index: U) -> U = index;
+
+	template(U: type)
+	fun ()(a: U, b: i64) -> U = a;
+
+	fun infix glue(other: ref Box1[T]) -> T = other.v;
+}
+
+template(T: type)
+fun *+(a: Box1[T], b: T) -> T = b;
+
+template(T: type)
+fun prefix ++(a: Box1[T]) -> T = a.v;
+
+template(T: type)
+fun suffix --(a: Box1[T]) -> T = a.v;
+
+template(T: type)
+fun infix second(a: i64, b: T) -> T = b;
+
+# The method is chosen for a `Box1`, the function for everything else.
+template(T: type)
+fun infix glue(a: bool, b: T) -> T = b;
+
+class Holder {
+	v: i64;
+
+	fun get() -> i64 = self.v;
+}
+
+# The name of `P`, needed to evaluate `P.get()`, contains the name of the operator, whose return
+# type is being deduced.
+template(T: type)
+fun *-(a: Holder, b: T) = {
+	const P: Holder = Holder(4);
+	const R: type = if P.get() == 4 then i64 else bool;
+	var x: R = 7;
+	return x;
+}
+
+fun main() -> i64 = {
+	var box1 = Box1[i64](5);
+	print(box1 +* 1i64);
+	print(box1 +* "two");
+	print(box1[3i64]);
+	print(box1["four"]);
+	print(box1(5i64, 0));
+	print(box1 *+ 6);
+	print(++box1);
+	print(box1--);
+	print(1 second "seven");
+	print(second(1, 8i64));
+	print(box1 glue box1);
+	print(true glue 9i64);
+	print(Holder(1) *- 5i64);
+	return 0;
+}

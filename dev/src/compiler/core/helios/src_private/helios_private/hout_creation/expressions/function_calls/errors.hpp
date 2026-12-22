@@ -66,12 +66,19 @@ namespace compiler::helios::code {
 		SymID function;
 	};
 
+	struct TemplateArgumentsNotDeduced final {
+		templates::TemplateDeductionFailure failure;
+		/** The function template */
+		SymID function;
+	};
+
 	using FunctionMatchFailure = std::variant<
 		TooManyCallArguments,
 		NamedArgumentProvidedByPositional,
 		UnknownNamedArgument,
 		ArgumentCoercionFailure,
-		MissingCallArgument>;
+		MissingCallArgument,
+		TemplateArgumentsNotDeduced>;
 
 	/**
 	 * @brief This variant stores errors that do not depend on the function declaration. All

@@ -209,6 +209,11 @@ namespace compiler::helios {
 
 	SymbolKind kind(SymID id) { return getSymRef(id)->common_data.kind; }
 
+	SymbolKind templateInnerKind(SymID id) {
+		CORE_ASSERT(kind(id) == SymbolKind::Template, "SymID is not a Template");
+		return getSymRef(id)->maybe_template_declaration_data->inner_kind;
+	}
+
 	ScopeID scope(SymID id) { return getSymRef(id)->getScope().value(); }
 
 	base::Optional<ScopeID> maybeScope(SymID id) { return getSymRef(id)->getScope(); }
@@ -370,6 +375,7 @@ namespace compiler::helios {
 					case pst::ElementKind::CodeBlockOrStmt:
 					case pst::ElementKind::SpecifierBlock:
 					case pst::ElementKind::Expand:
+					case pst::ElementKind::TemplateStmt:
 						return self(parent_element);
 
 					default:
@@ -598,10 +604,11 @@ namespace compiler::helios {
 				    && inner_statement_kind != pst::StmtKind::FunDecl
 				    && inner_statement_kind != pst::StmtKind::Class
 				    && inner_statement_kind != pst::StmtKind::Namespace
+				    && inner_statement_kind != pst::StmtKind::Method
 				    && inner_statement_kind != pst::StmtKind::Const) {
 					ctx.log<dia::NotYetImplementedCodeError>(
-						"Templates are only supported for functions, classes, namespaces and "
-						"consts",
+						"Templates are only supported for functions, methods, classes, namespaces "
+						"and consts",
 						template_decl->getStablePosition()
 					);
 					return query::Failed();
@@ -660,7 +667,10 @@ namespace compiler::helios {
 				    = TemplateDeclarationData{ .inner_kind = inner.kind };
 			}
 
-			if (isClassMember(data.common_data.kind)) {
+			const bool is_member_template
+			    = data.maybe_template_declaration_data.has_value()
+			   && isClassMember(data.maybe_template_declaration_data->inner_kind);
+			if (isClassMember(data.common_data.kind) || is_member_template) {
 				auto owner_class_element = maybeOwnerClassElement(ctx, stmt);
 				if_opt_none(owner_class_element) {
 					ctx.log<dia::PlaceholderError>(
@@ -879,40 +889,6 @@ namespace compiler::helios {
 	struct IMPLEMENT_QUERY(QuerySpecifiersOfSymbol, QuerySpecifiersOfSymbol_Result) {
 		// @TODO: #1321 do not unlock whole elements, checking the type of the parent would be enough
 
-		/**
-		 * @brief Check if the ancestors of PST element `el` match the provided kinds in order,
-		 * and return the ancestor if they do.
-		 */
-		template<typename... Kinds>
-		static base::Optional<pst::Access<pst::LangElement>> getAncestor(
-			query::Context& ctx, pst::Access<pst::LangElement> el, Kinds... kinds
-		) {
-			return getAncestorImpl(ctx, el, kinds...);
-		}
-
-		// Base case: no more kinds to check → success
-		static base::Optional<pst::Access<pst::LangElement>> getAncestorImpl(
-			query::Context&, pst::Access<pst::LangElement> el
-		) {
-			return el;
-		}
-
-		// Recursive case: check current kind, then move up
-		template<typename... Rest>
-		static base::Optional<pst::Access<pst::LangElement>> getAncestorImpl(
-			query::Context&               ctx,
-			pst::Access<pst::LangElement> el,
-			pst::ElementKind              expected,
-			Rest... rest
-		) {
-			if (auto parent = el->getParent()) {
-				auto parent_el = parent.value().unlock(ctx);
-				if (parent_el->getElementKind() == expected)
-					return getAncestorImpl(ctx, parent_el, rest...);
-			}
-			return {};
-		}
-
 		static auto provide(Context& ctx, QKey key) -> PResult {
 			std::vector<pst::AccessLocked<pst::StmtSpecifier>> specifiers;
 			if (!getSymRef(key)->isPstImplemented()) {
@@ -927,6 +903,10 @@ namespace compiler::helios {
 			// The Class situation is a bit more complicated
 			// @TODO: #1535 Fix/figure out class handling
 			// Might be deprecated by merging the two cases (?) #2961
+			if_opt_some(pst_element.dynamicCast<pst::TemplateStmt>(), template_stmt) {
+				pst_element = template_stmt->getInnerStatement().unlock(ctx);
+			}
+
 			while (true) {
 				if (auto as_stmt = pst_element.dynamicCast<pst::Stmt>()) {
 					// Can swap to append range when g++ 15 is more commonly available
@@ -937,19 +917,20 @@ namespace compiler::helios {
 						std::make_move_iterator(to_add.end())
 					);
 				}
-				// We go up through: CodeBlock -> SpecifierBlock or CodeBlock -> Namespace.
-				// (unlocking each of the ancestors only once)
-				auto code_block = getAncestor(ctx, pst_element, pst::ElementKind::CodeBlock);
-				if_opt_none(code_block) break;
+				// We go up through the elements which do not separate a declaration from the
+				// specifiers written around it.
+				auto parent = getPSTElementParent(ctx, pst_element);
+				if (not parent.isLangElement()) break;
 
-				auto code_block_parent = code_block.value()->getParent();
-				if_opt_none(code_block_parent) break;
-
-				pst_element      = code_block_parent.value().unlock(ctx);
-				auto parent_kind = pst_element->getElementKind();
-				if (parent_kind != pst::ElementKind::SpecifierBlock
+				auto       parent_element = parent.getAsLangElement().unlock(ctx);
+				const auto parent_kind    = parent_element->getElementKind();
+				if (parent_kind != pst::ElementKind::TemplateStmt
+				    && parent_kind != pst::ElementKind::CodeBlock
+				    && parent_kind != pst::ElementKind::SpecifierBlock
 				    && parent_kind != pst::ElementKind::Namespace)
 					break;
+
+				pst_element = std::move(parent_element);
 			}
 
 			return specifiers;

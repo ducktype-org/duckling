@@ -28,7 +28,8 @@ namespace compiler::helios::templates {
 		SymID template_sym_id;
 
 		/**
-		 * @brief The types of the positional arguments of the call, in order.
+		 * @brief The types of the positional arguments of the call, in order, without the `self`
+		 * of a method.
 		 */
 		std::vector<tsh::ValueType<>> positional_argument_types;
 

@@ -97,9 +97,11 @@ namespace compiler::helios {
 		bool isReachable(TypeAccessMode mode, const tsh::InterfaceElement& element) {
 			switch (mode) {
 			case TypeAccessMode::Instance:
-				return element.isAnyField() or element.isAnyMethod();
+				return element.isAnyField() or element.isAnyMethod()
+				    or element.isAnyMethodTemplate();
 			case TypeAccessMode::Meta:
-				return element.isStaticField() or element.isStaticMethod();
+				return element.isStaticField() or element.isStaticMethod()
+				    or element.isStaticMethodTemplate();
 			}
 			CORE_UNREACHABLE();
 		}

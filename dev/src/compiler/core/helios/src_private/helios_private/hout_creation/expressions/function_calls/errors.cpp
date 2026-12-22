@@ -254,6 +254,14 @@ namespace compiler::helios::code {
 							whole_call_origin.getStablePosition().value(), std::nullopt
 						);
 					}
+					variant_case(TemplateArgumentsNotDeduced, data) {
+						return makeBox<TemplateArgumentDeductionFailedError>(
+							whole_call_origin.getStablePosition().value(),
+							data.failure.reason,
+							name(data.function).strView(),
+							data.failure.parameter_name.strView()
+						);
+					}
 					variant_case(NamedArgumentProvidedByPositional, data) {
 						auto arg_pos
 						    = arguments_origin[data.argument_index].getStablePosition().value();

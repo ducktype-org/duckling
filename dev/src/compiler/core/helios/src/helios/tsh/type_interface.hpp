@@ -67,6 +67,8 @@ namespace compiler::tsh {
 			Method,
 			StaticMethod,
 			StaticField,
+			MethodTemplate,
+			StaticMethodTemplate,
 			/**
 			 * Other elements are symbols that are not "part of" a type
 			 * in a direct way, but are declared within the class body.
@@ -212,6 +214,41 @@ namespace compiler::tsh {
 		[[nodiscard]]
 		bool isAnyMethod() const {
 			return isMethod() or isStaticMethod();
+		}
+
+		/**
+		 * @brief Checks if this element of the interface is an unbaked template of a (non-static)
+		 * method.
+		 */
+		[[nodiscard]]
+		bool isMethodTemplate() const {
+			return kind == InterfaceElementKind::MethodTemplate;
+		}
+
+		/**
+		 * @brief Checks if this element of the interface is an unbaked template of a static method.
+		 */
+		[[nodiscard]]
+		bool isStaticMethodTemplate() const {
+			return kind == InterfaceElementKind::StaticMethodTemplate;
+		}
+
+		/**
+		 * @brief Checks if this element of the interface is an unbaked template of a method, static
+		 * or not. It is not a method itself, only its instances are.
+		 */
+		[[nodiscard]]
+		bool isAnyMethodTemplate() const {
+			return isMethodTemplate() or isStaticMethodTemplate();
+		}
+
+		/**
+		 * @brief Checks if this element of the interface can be used only on an instance of the
+		 * type, that is if it is a non-static field, method or method template.
+		 */
+		[[nodiscard]]
+		bool isInstanceMember() const {
+			return isField() or isMethod() or isMethodTemplate();
 		}
 
 		/**

@@ -1,0 +1,105 @@
+# Templates of methods, whose template arguments are deduced from the arguments of the call or given
+# explicitly, and calls resolved among methods and functions which do not take `self`.
+
+import core.builtins.*;
+
+class Wrapper {
+	v: i64;
+
+	template(T: type)
+	fun give(x: T) -> T = x;
+
+	template(T: type)
+	fun addTo(x: T) -> T = x + (self.v as T);
+
+	template(T: type)
+	mut fun store(x: T) -> i64 = {
+		self.v = x as i64;
+		return self.v;
+	}
+
+	template(A: type, B: type)
+	fun second(a: A, b: B) -> B = b;
+
+	template(T: type)
+	global fun make(x: T) -> T = x;
+
+	# Called on the implicit `self`.
+	fun viaSelf() -> i64 = addTo(1i64);
+
+	fun viaSelfExplicit() -> i64 = addTo[i64](2);
+
+	fun pick(x: i64) -> i64 = self.v + x;
+
+	global fun pick(x: bool) -> i64 = 100;
+
+	fun pickInside() -> i64 = pick(1i64) + pick(true);
+}
+
+class Hidden {
+	public v: i64;
+
+	public {
+		template(T: type)
+		global fun fromBlock(x: T) -> T = x;
+
+		template(T: type)
+		fun plus(x: T) -> i64 = self.secret(x) + self.v;
+	}
+
+	private template(T: type)
+	fun secret(x: T) -> i64 = 7;
+}
+
+template(T: type)
+class Cell {
+	v: T;
+
+	template(U: type)
+	fun pairWith(u: U) -> (T, U) = (self.v, u);
+}
+
+fun outer(x: i64) -> i64 = 1000;
+
+class Mixed {
+	v: i64;
+
+	fun outer(x: bool) -> i64 = self.v;
+
+	fun both() -> i64 = outer(1i64) + outer(true);
+}
+
+fun loud() -> Wrapper = {
+	print("loud");
+	return Wrapper(5);
+}
+
+fun main() -> i64 = {
+	var w = Wrapper(10);
+	print(w.give(1i64));
+	print(w.give("text"));
+	print(w.addTo(2i64));
+	print(w.give[i64](3));
+	print(w.second(true, b = 4i64));
+	print(w.store(20i32));
+	print(w.v);
+	print(Wrapper.make(5i64));
+	print(Wrapper.make[i64](6));
+	print(w.make(7i64));
+	print(w.viaSelf());
+	print(w.viaSelfExplicit());
+
+	print(w.pick(1i64));
+	print(w.pick(true));
+	print(w.pickInside());
+	print(loud().pick(true));
+	print(loud().pick(1i64));
+
+	print(Hidden.fromBlock(8i64));
+	print(Hidden(1).plus(true));
+
+	var pair = Cell[i64](9).pairWith(true);
+	print(pair._1);
+	print(Mixed(1).both());
+	return 0;
+}

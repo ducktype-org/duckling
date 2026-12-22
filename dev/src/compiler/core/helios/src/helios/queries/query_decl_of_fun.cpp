@@ -414,6 +414,44 @@ namespace compiler::helios {
 			CORE_UNREACHABLE();
 		}
 
+		/**
+		 * @brief The operatoriness of the function, the function declaration or the method
+		 * @p element, declared by @p symbol or by the template @p symbol.
+		 */
+		HOUTFunctionDeclaration::Operatoriness declaredOperatoriness(
+			query::Context& ctx, SymID symbol, const pst::Access<pst::LangElement>& element
+		) {
+			const auto operatoriness = [&](const auto& function, bool has_self) {
+				const auto params = function->getParams().unlock(ctx);
+				return operatorinessFromDeclaration(
+					ctx,
+					name(symbol),
+					{ .count    = params->size(),
+					  .has_self = has_self,
+					  .position = params->getStablePosition() },
+					function->getOperatorFixity(),
+					function->getStablePosition()
+				);
+			};
+
+			if_opt_some(element.dynamicCast<pst::Fun>(), function) {
+				return operatoriness(function, false);
+			}
+			if_opt_some(element.dynamicCast<pst::FunDecl>(), function) {
+				return operatoriness(function, false);
+			}
+			if_opt_some(element.dynamicCast<pst::Method>(), method) {
+				const bool is_static = getClassMemberSpecifiers(ctx, symbol).is_static;
+				const auto result    = operatoriness(method, not is_static);
+				if (is_static && result == HOUTFunctionDeclaration::Operatoriness::Bracket)
+					ctx.fail<StaticBracketOperatorError>(
+						method->getStablePosition(), name(symbol).str()
+					);
+				return result;
+			}
+			CORE_PANIC("Operatoriness of an element which is not a function");
+		}
+
 		bool isValidMainReturnType(query::Context& ctx, const tsh::ValueType<>& return_type) {
 			const auto required_type = requiredMainReturnType(ctx);
 
@@ -550,52 +588,20 @@ namespace compiler::helios {
 			void visitFun(pst::Access<pst::Fun> stmt) final {
 				// @TODO: #1029 rest, flags, attributes, etc
 				const auto params        = stmt->getParams().unlock(ctx);
-				const auto operatoriness = operatorinessFromDeclaration(
-					ctx,
-					name(original_symbol),
-					{ .count    = params->size(),
-					  .has_self = false,
-					  .position = params->getStablePosition() },
-					stmt->getOperatorFixity(),
-					stmt->getStablePosition()
-				);
+				const auto operatoriness = declaredOperatoriness(ctx, original_symbol, stmt);
 				emplaceDeclaration(params, stmt->getRet(), operatoriness);
 			}
 
 			void visitFunDecl(pst::Access<pst::FunDecl> stmt) final {
 				const auto params        = stmt->getParams().unlock(ctx);
-				const auto operatoriness = operatorinessFromDeclaration(
-					ctx,
-					name(original_symbol),
-					{ .count    = params->size(),
-					  .has_self = false,
-					  .position = params->getStablePosition() },
-					stmt->getOperatorFixity(),
-					stmt->getStablePosition()
-				);
+				const auto operatoriness = declaredOperatoriness(ctx, original_symbol, stmt);
 				emplaceDeclaration(params, stmt->getRet(), operatoriness);
 			}
 
 			void visitMethod(pst::Access<pst::Method> stmt) final {
-				// We can't use the interface directly because the interface
-				// can use the declaration of function query, and we could get a cycle.
-				auto       specifiers    = getClassMemberSpecifiers(ctx, original_symbol);
 				const auto self          = querySelfParameterOf(ctx, stmt);
 				const auto params        = stmt->getParams().unlock(ctx);
-				const auto operatoriness = operatorinessFromDeclaration(
-					ctx,
-					name(original_symbol),
-					{ .count    = params->size(),
-					  .has_self = self.has_value(),
-					  .position = params->getStablePosition() },
-					stmt->getOperatorFixity(),
-					stmt->getStablePosition()
-				);
-				if (specifiers.is_static
-				    && operatoriness == HOUTFunctionDeclaration::Operatoriness::Bracket)
-					ctx.fail<StaticBracketOperatorError>(
-						stmt->getStablePosition(), name(original_symbol).str()
-					);
+				const auto operatoriness = declaredOperatoriness(ctx, original_symbol, stmt);
 				emplaceDeclaration(params, stmt->getRet(), operatoriness, self);
 			}
 
@@ -858,4 +864,14 @@ namespace compiler::helios {
 	};
 
 	QUERY_IMPLEMENTATION_BOILERPLATE(QueryDeclOfFun);
+
+	HOUTFunctionDeclaration::Operatoriness operatorinessOf(query::Context& ctx, SymID function) {
+		if (kind(function) != SymbolKind::Template)
+			return ctx.query<QueryDeclOfFun>(function)->valueOrThrow().operatoriness;
+
+		const auto template_stmt = stmt(ctx, function).value().dynamicCast<pst::TemplateStmt>();
+		return declaredOperatoriness(
+			ctx, function, template_stmt.value()->getInnerStatement().unlock(ctx)
+		);
+	}
 }

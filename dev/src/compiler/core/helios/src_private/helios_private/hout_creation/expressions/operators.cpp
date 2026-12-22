@@ -24,6 +24,7 @@
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
+#include <helios_private/templates/templates.hpp>
 
 #include <base/collections/maps.hpp>
 
@@ -184,9 +185,17 @@ namespace {
 	}
 
 	/**
+	 * @brief Whether @p symbol is a function or a function template.
+	 */
+	bool isFunctionOrTemplate(SymID symbol) {
+		if (kind(symbol) == SymbolKind::Template) return templates::isFunctionTemplate(symbol);
+		return isFunctionLike(kind(symbol));
+	}
+
+	/**
 	 * @brief Returns the functions in @p candidates declared with the operatoriness @p opiness, in
-	 * their original order. Symbols that are not functions (variables, fields, templates) are
-	 * skipped, as they have no function declaration to query.
+	 * their original order. Function templates count as functions. Symbols that are not functions
+	 * (variables, fields, other templates) are skipped, as they have no operatoriness.
 	 */
 	std::vector<SymID> functionsWithOperatoriness(
 		query::Context&                              ctx,
@@ -195,8 +204,7 @@ namespace {
 	) {
 		auto result = candidates;
 		base::filterVectorInPlace(result, [&](const SymID sym) {
-			return isFunctionLike(kind(sym))
-			    && ctx.query<QueryDeclOfFun>(sym)->valueOrThrow().operatoriness == opiness;
+			return isFunctionOrTemplate(sym) && operatorinessOf(ctx, sym) == opiness;
 		});
 		return result;
 	}
@@ -205,8 +213,8 @@ namespace {
 	 * @brief Fails with a diagnostic unless every symbol in @p candidates is a function.
 	 *
 	 * Reports that @p op names both functions and non-functions (e.g. a variable), or that it
-	 * names only non-functions. Function templates count as non-functions, as operators cannot
-	 * be templates yet. An empty @p candidates passes.
+	 * names only non-functions. Function templates count as functions. An empty @p candidates
+	 * passes.
 	 *
 	 * @param op The operator being looked up
 	 * @param op_origin The origin of the operator in the source code
@@ -218,28 +226,17 @@ namespace {
 		const ElementOrigin&      op_origin,
 		const std::vector<SymID>& candidates
 	) {
-		const auto is_function = [](const SymID sym) { return isFunctionLike(kind(sym)); };
-		if (std::ranges::all_of(candidates, is_function)) return;
+		if (std::ranges::all_of(candidates, isFunctionOrTemplate)) return;
 
-		const auto name        = op.value.strView();
-		const auto position    = op_origin.getStablePosition();
-		const auto is_template = [](const SymID sym) { return kind(sym) == SymbolKind::Template; };
-		if (std::ranges::any_of(candidates, is_function)) {
+		const auto name     = op.value.strView();
+		const auto position = op_origin.getStablePosition();
+		if (std::ranges::any_of(candidates, isFunctionOrTemplate)) {
 			ctx.log<dia::PlaceholderError>(
 				base::strConcat(
 					"`",
 					name,
 					"` names both a function and something that is not a function here, "
 					"so it cannot be used as an operator."
-				),
-				position
-			);
-		} else if (std::ranges::any_of(candidates, is_template)) {
-			ctx.log<dia::PlaceholderError>(
-				base::strConcat(
-					"`",
-					name,
-					"` is a template, it cannot be used as an operator without instantiating."
 				),
 				position
 			);
@@ -477,8 +474,7 @@ namespace compiler::helios::code {
 		const auto lookup_result = HInterface::ofScopeWithParents(scope).lookup(
 			ctx, op.value, { .stop_when_found = false }
 		);
-		auto               all_candidates = lookup_result->valueOrThrow().leaves();
-		std::vector<SymID> all_method_candidates;
+		auto all_candidates = lookup_result->valueOrThrow().leaves();
 		appendBuiltinOperatorSymbols(ctx, op, all_candidates);
 
 		// Step 2b. — Look for operator methods declared on the left-hand side's type
@@ -486,28 +482,23 @@ namespace compiler::helios::code {
 		const auto lhs_abstract_type = lhs_type.getType();
 		if (lhs_abstract_type.getKind() == tsh::Kind::Class
 		    || lhs_abstract_type.getKind() == tsh::Kind::Tuple) {
-			all_method_candidates = HInterface::ofTypeInstance(lhs_abstract_type)
-			                            .lookup(ctx, op.value)
-			                            ->valueOrThrow()
-			                            .leaves();
-			appendMissing(all_candidates, all_method_candidates);
+			appendMissing(
+				all_candidates,
+				HInterface::ofTypeInstance(lhs_abstract_type)
+					.lookup(ctx, op.value)
+					->valueOrThrow()
+					.leaves()
+			);
 		}
 
 		// Step 2c. — Keep the `infix` functions and check that the operator can be called with
 		// what was found
 		using enum HOUTFunctionDeclaration::Operatoriness;
 		const auto infix_candidates = functionsWithOperatoriness(ctx, all_candidates, Infix);
-		const auto method_infix_candidates
-		    = functionsWithOperatoriness(ctx, all_method_candidates, Infix);
 		validateBinaryOperatorCandidateSet(ctx, op, op_origin, all_candidates, infix_candidates);
 
 		return processBinaryOperatorCall(
-				   ctx,
-				   infix_candidates,
-				   method_infix_candidates,
-				   std::move(lhs),
-				   std::move(rhs),
-				   op_origin
+				   ctx, infix_candidates, std::move(lhs), std::move(rhs), op_origin
 		)
 		    .valueOrThrow();
 	}
@@ -552,30 +543,24 @@ namespace compiler::helios::code {
 		const auto lookup_result = HInterface::ofScopeWithParents(scope).lookup(
 			ctx, op.value, { .stop_when_found = false }
 		);
-		auto               all_candidates = lookup_result->valueOrThrow().leaves();
-		std::vector<SymID> all_method_candidates;
+		auto all_candidates = lookup_result->valueOrThrow().leaves();
 		appendBuiltinOperatorSymbols(ctx, op, all_candidates);
 
 		// Step 2b. — Look for operator methods declared on the operand's own type (classes only)
 		const auto inner_type = inner->expression_type.getType();
 		if (inner_type.getKind() == tsh::Kind::Class) {
-			all_method_candidates = HInterface::ofTypeInstance(inner_type)
-			                            .lookup(ctx, op.value)
-			                            ->valueOrThrow()
-			                            .leaves();
-			appendMissing(all_candidates, all_method_candidates);
+			appendMissing(
+				all_candidates,
+				HInterface::ofTypeInstance(inner_type).lookup(ctx, op.value)->valueOrThrow().leaves()
+			);
 		}
 
 		// Step 2c. — Keep the functions with the right operatoriness and check that the operator
 		// can be called with what was found
 		const auto candidates = functionsWithOperatoriness(ctx, all_candidates, operatoriness);
-		const auto method_candidates
-		    = functionsWithOperatoriness(ctx, all_method_candidates, operatoriness);
 		validateUnaryOperatorCandidateSet(ctx, op, op_origin, all_candidates);
 
-		return processUnaryOperatorCall(
-				   ctx, candidates, method_candidates, std::move(inner), op_origin, operatoriness
-		)
+		return processUnaryOperatorCall(ctx, candidates, std::move(inner), op_origin, operatoriness)
 		    .valueOrThrow();
 	}
 

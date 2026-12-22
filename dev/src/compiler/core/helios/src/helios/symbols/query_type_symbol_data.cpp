@@ -134,10 +134,10 @@ namespace compiler::helios {
 		}
 
 		static tsh::InterfaceElement::InterfaceElementKind getElementKind(
-			SymbolKind kind, ClassMemberSpecifiersResult specifiers
+			SymID member, ClassMemberSpecifiersResult specifiers
 		) {
 			using ElementKind = tsh::InterfaceElement::InterfaceElementKind;
-			switch (kind) {
+			switch (kind(member)) {
 			case SymbolKind::Method:
 				if (specifiers.is_static) return ElementKind::StaticMethod;
 				return ElementKind::Method;
@@ -149,6 +149,10 @@ namespace compiler::helios {
 			case SymbolKind::Constructor:
 				// The only constructor now is a copy constructor which is a static method
 				return ElementKind::StaticMethod;
+			case SymbolKind::Template:
+				if (templateInnerKind(member) != SymbolKind::Method) return ElementKind::Other;
+				if (specifiers.is_static) return ElementKind::StaticMethodTemplate;
+				return ElementKind::MethodTemplate;
 			default:
 				return ElementKind::Other;
 			}
@@ -312,7 +316,7 @@ namespace compiler::helios {
 			for (usize i{ 0 }; i < (*class_symbols).size(); i++) {
 				auto member_sym          = (*class_symbols)[i];
 				auto specifiers          = members_specifiers[i];
-				auto interface_elem_kind = getElementKind(kind(member_sym), specifiers);
+				auto interface_elem_kind = getElementKind(member_sym, specifiers);
 				auto member_visibility   = specifiers.visibility_opt.empty()
 				                             ? default_visiblity.value()
 				                             : specifiers.visibility_opt.value();

@@ -16,6 +16,19 @@
 
 namespace compiler::helios::code {
 	/**
+	 * @brief The call made by @p processFunctionCall.
+	 */
+	struct ProcessedCall final {
+		Box<Expr> call;
+
+		/**
+		 * The receiver, when the called function does not take `self`. It is not a part of @ref
+		 * call, so it still has to be evaluated by the caller.
+		 */
+		base::Optional<Box<Expr>> unused_receiver;
+	};
+
+	/**
 	 * @brief Determines the correct function to call (i.e. performs the overload resolution) from
 	 * the given call expression and creates CallExpr from it. The function is selected based on
 	 * argument types and named arguments, but not the name, so all provided candidates must have
@@ -23,17 +36,22 @@ namespace compiler::helios::code {
 	 *
 	 * @note takes actual symbols that might be called, does not perform any lookup.
 	 *
-	 * @param candidates Contains all candidate functions that could be called.
+	 * @param candidates Contains all candidate functions that could be called. With a @p receiver
+	 * they may mix methods and functions that do not take `self`, like static methods.
 	 * @param callee_element The PST element representing the identifier of the function being
-	 * called, like `foo` in `foo(10)`.
+	 * called, like `foo` in `foo(10)` or `object.foo(10)`.
 	 * @param call_expr The PST call expression representing the function call. (the `(...)` part
 	 * and not the callee)
+	 * @param receiver The processed value the call is made on, like `object` in `object.foo(10)`,
+	 * with its original value category. It is the first argument of the methods only, implicitly
+	 * taken by `ref` when the selected overload expects a `ref`.
 	 */
-	query::QResult<Box<Expr>> processFunctionCall(
+	query::QResult<ProcessedCall> processFunctionCall(
 		query::Context&               ctx,
 		const std::vector<SymID>&     candidates,
 		pst::Access<pst::LangElement> callee_element,
-		pst::Access<pst::expr::Call>  call_expr
+		pst::Access<pst::expr::Call>  call_expr,
+		base::Optional<Box<Expr>>     receiver = {}
 	);
 
 	/**
@@ -50,26 +68,6 @@ namespace compiler::helios::code {
 		Box<Expr>                    callee,
 		ElementOrigin                whole_call_origin,
 		pst::Access<pst::expr::Call> call_expr
-	);
-
-	/**
-	 * @brief Same as above, but for methods. The "self" argument is passed as the first argument,
-	 * and it is implicitly taken by `ref` when the selected overload expects a `ref`.
-	 *
-	 * @param candidates Contains all candidate functions that could be called.
-	 * @param callee_element The PST element representing the identifier of the function being
-	 * called, like `foo` in `object.foo(10)`.
-	 * @param call_expr The PST call expression representing the function call. (the `(...)` part
-	 * and not the callee)
-	 * @param self_arg The processed "self" argument of the method call, with its original value
-	 * category.
-	 */
-	query::QResult<Box<Expr>> processMethodCall(
-		query::Context&               ctx,
-		const std::vector<SymID>&     candidates,
-		pst::Access<pst::LangElement> callee_element,
-		pst::Access<pst::expr::Call>  call_expr,
-		Box<Expr>                     self_arg
 	);
 
 	/**
@@ -90,9 +88,9 @@ namespace compiler::helios::code {
 	);
 
 	/**
-	 * @brief Same as @p processMethodCall, but for a bracket operator method, like `object(10)` or
-	 * `object[10]`. The brackets themselves are the callee, and @p self_arg is the value they are
-	 * applied to.
+	 * @brief Same as @p processFunctionCall, but for a bracket operator method, like
+	 * `object(10)` or `object[10]`. The brackets themselves are the callee, and @p self_arg is the
+	 * value they are applied to.
 	 *
 	 * @param candidates The bracket operator methods, see @p findBracketOperatorCandidates.
 	 * @param call_expr The PST call expression, whose arguments are the arguments of the operator.
@@ -113,9 +111,8 @@ namespace compiler::helios::code {
 	 *
 	 * @note takes actual symbols that might be called, does not perform any lookup.
 	 *
-	 * @param candidates Contains all candidate functions that could be called.
-	 * @param method_candidates The subset of candidates which are methods, so the left-hand side
-	 * is their `self` argument and may be implicitly taken by `ref`.
+	 * @param candidates Contains all candidate functions that could be called. The left-hand side
+	 * is the `self` argument of the methods and may be implicitly taken by `ref`.
 	 * @param lhs The preprocessed left-hand side argument of the operator call.
 	 * @param rhs The preprocessed right-hand side argument of the operator call.
 	 * @param op_origin Operator origin used for callee origin.
@@ -123,7 +120,6 @@ namespace compiler::helios::code {
 	query::QResult<Box<Expr>> processBinaryOperatorCall(
 		query::Context&           ctx,
 		const std::vector<SymID>& candidates,
-		const std::vector<SymID>& method_candidates,
 		Box<Expr>                 lhs,
 		Box<Expr>                 rhs,
 		ElementOrigin             op_origin
@@ -137,9 +133,8 @@ namespace compiler::helios::code {
 	 *
 	 * @note takes actual symbols that might be called, does not perform any lookup.
 	 *
-	 * @param candidates Contains all candidate functions that could be called.
-	 * @param method_candidates The subset of candidates which are methods, so the operand is their
-	 * `self` argument and may be implicitly taken by `ref`.
+	 * @param candidates Contains all candidate functions that could be called. The operand is the
+	 * `self` argument of the methods and may be implicitly taken by `ref`.
 	 * @param inner The preprocessed argument of the operator call.
 	 * @param op_origin Operator origin used for callee origin.
 	 * @param operatoriness Whether we're dealing with a prefix or suffix operator.
@@ -147,7 +142,6 @@ namespace compiler::helios::code {
 	query::QResult<Box<Expr>> processUnaryOperatorCall(
 		query::Context&                        ctx,
 		const std::vector<SymID>&              candidates,
-		const std::vector<SymID>&              method_candidates,
 		Box<Expr>                              inner,
 		ElementOrigin                          op_origin,
 		HOUTFunctionDeclaration::Operatoriness operatoriness
@@ -160,6 +154,19 @@ namespace compiler::helios::code {
 	struct CallArguments {
 		std::vector<Box<Expr>>                          positional_arguments;
 		std::vector<std::tuple<base::StrID, Box<Expr>>> named_arguments;
+
+		/// Which candidates get the first positional argument as `self`.
+		enum class Receiver {
+			/// None, it is an ordinary argument, or there are no arguments.
+			None,
+			/// The methods, and the other candidates are called without it, like the `object` of
+			/// `object.method(arg1)`.
+			OnlyForMethods,
+			/// The methods, and it is an ordinary argument of the other candidates, like an operand
+			/// of an operator.
+			ForEveryCandidate,
+		};
+		Receiver receiver = Receiver::None;
 	};
 
 	/**

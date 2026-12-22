@@ -83,9 +83,13 @@ namespace compiler::helios::templates {
 		return output;
 	}
 
-	bool isFunctionTemplate(SymID id) {
-		CORE_ASSERT(kind(id) == SymbolKind::Template, "SymID is not a Template");
-		return isFunctionLike(getSymRef(id)->maybe_template_declaration_data->inner_kind);
+	bool isFunctionTemplate(SymID id) { return isFunctionLike(templateInnerKind(id)); }
+
+	SymID unbakedSymbol(SymID symbol) {
+		if_opt_some(getSymRef(symbol)->maybe_template_instance_data, instance) {
+			return instance.maybe_unbaked_template_symbol.copyValueOr(symbol);
+		}
+		return symbol;
 	}
 
 	struct TemplateBakeStorage final {

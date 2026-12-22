@@ -141,6 +141,12 @@ namespace compiler::helios::templates {
 	 */
 	bool isFunctionTemplate(SymID template_sym_id);
 
+	/**
+	 * @brief The template @p symbol was baked from, or @p symbol itself if it is not a template
+	 * instance.
+	 */
+	SymID unbakedSymbol(SymID symbol);
+
 
 	// @NOTE: if we will have to bake templates to hout unit, it should probably first call
 	// QueryBakeTemplateSymID and then gather the content of the HOUTUnit based on the baked

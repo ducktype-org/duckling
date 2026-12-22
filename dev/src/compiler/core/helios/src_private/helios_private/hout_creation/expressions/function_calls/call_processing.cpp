@@ -107,16 +107,18 @@ namespace compiler::helios::code {
 
 		/**
 		 * How well each argument matched its parameter, in the order the arguments were written.
+		 * Empty for the receiver of a call to a function that does not take `self`, which is
+		 * neither better nor worse than any other use of the receiver.
 		 */
-		std::vector<CoercionRank> argument_ranks;
+		std::vector<base::Optional<CoercionRank>> argument_ranks;
 
 		/**
 		 * @brief Whether this is an exact match.
 		 */
 		[[nodiscard]]
 		bool isExact() const {
-			return std::ranges::all_of(argument_ranks, [](const CoercionRank rank) {
-				return rank.isIdentity();
+			return std::ranges::all_of(argument_ranks, [](const base::Optional<CoercionRank>& rank) {
+				return rank.empty() or rank->isIdentity();
 			});
 		}
 
@@ -136,8 +138,9 @@ namespace compiler::helios::code {
 			bool better_somewhere = false;
 			bool worse_somewhere  = false;
 			for (const auto& [mine, theirs]: std::views::zip(argument_ranks, other.argument_ranks)) {
-				better_somewhere = better_somewhere || mine.dominates(theirs);
-				worse_somewhere  = worse_somewhere || theirs.dominates(mine);
+				if (mine.empty() or theirs.empty()) continue;
+				better_somewhere = better_somewhere || mine->dominates(*theirs);
+				worse_somewhere  = worse_somewhere || theirs->dominates(*mine);
 			}
 
 			if (better_somewhere && worse_somewhere) return std::partial_ordering::unordered;
@@ -194,6 +197,8 @@ namespace compiler::helios::code {
 		 * Checks if a function can be called with the given arguments for overload resolution
 		 * based on function declaration.
 		 *
+		 * @param first_argument The index of the first positional argument passed to the function:
+		 * 1 when the function does not use the receiver of the call, 0 otherwise.
 		 * @param coercion_mode The coercion mode of the positional arguments, which allows the
 		 * `self` argument or all arguments of a method to be implicitly taken by `ref`.
 		 */
@@ -202,25 +207,27 @@ namespace compiler::helios::code {
 			SymID                                                  fun,
 			const std::vector<Box<Expr>>&                          positional_arguments,
 			const std::vector<std::tuple<base::StrID, Box<Expr>>>& named_arguments,
+			const usize                                            first_argument,
 			const OverloadCoercionMode                             coercion_mode
 		) {
 			auto& decl = ctx.query<QueryDeclOfFun>(fun)->valueOrThrow();
 			std::vector<base::Optional<ArgumentOrigin>> argument_origin(decl.parameters.size());
 			ArgumentCoercions                           coercions(decl.parameters.size());
-			std::vector<CoercionRank>                   argument_ranks(
-				positional_arguments.size() + named_arguments.size(), CoercionRank::identity()
+			std::vector<base::Optional<CoercionRank>>   argument_ranks(
+				positional_arguments.size() + named_arguments.size()
 			);
 
-			if (positional_arguments.size() > decl.parameters.size())
+			if (positional_arguments.size() - first_argument > decl.parameters.size())
 				return NoMatch{ .function = fun,
 				                .reason   = TooManyCallArguments{
-									.valid_arguments = decl.parameters.size(),
+									.valid_arguments = decl.parameters.size() + first_argument,
 									.total_arguments = positional_arguments.size(),
 									.function        = fun } };
 
 			// Go over positional arguments.
-			for (usize i{ 0 }; i < positional_arguments.size(); i++) {
-				const tsh::ValueType expected_type = decl.parameters[i].type;
+			for (usize i{ first_argument }; i < positional_arguments.size(); i++) {
+				const usize          param_idx     = i - first_argument;
+				const tsh::ValueType expected_type = decl.parameters[param_idx].type;
 				Coercion             coercion      = coercions::coercionOf(
 					ctx,
 					positional_arguments[i].ref(),
@@ -240,11 +247,10 @@ namespace compiler::helios::code {
 
 				argument_ranks[i] = coercion.getRank();
 
-				// Position in the parameter list is the same as in the positional arguments list.
-				argument_origin[i].emplace(
+				argument_origin[param_idx].emplace(
 					PositionalArgumentOrigin{ .index_in_positional_args = i }
 				);
-				coercions[i].emplace(std::move(coercion));
+				coercions[param_idx].emplace(std::move(coercion));
 			}
 
 
@@ -564,6 +570,11 @@ namespace compiler::helios::code {
 			base::Optional<Box<dia::MessageBase>> first_candidate_msg{};
 			for (const auto& [function, reason]: failed_matches) {
 				auto candidate_note = [&] -> Box<dia::MessageBase> {
+					if (kind(function) == SymbolKind::Template)
+						return makeBox<FailedCandidateNote>(
+							declaredNamePosition(ctx, function).value()
+						);
+
 					auto& decl = ctx.query<QueryDeclOfFun>(function)->valueOrThrow();
 
 					// @TODO: #2110 unify diagnostics between user-defined and generated functions.
@@ -606,6 +617,59 @@ namespace compiler::helios::code {
 		    = std::tuple<SymID, std::vector<ArgumentOrigin>, ArgumentCoercions>;
 
 		/**
+		 * @brief The function called when the candidate @p candidate is chosen: the candidate
+		 * itself, or a function template baked with the arguments deduced from the call.
+		 *
+		 * @param arguments_to_skip The number of the first positional arguments which do not
+		 * match any declared parameter of the template, like `self`.
+		 */
+		query::QResult<std::variant<SymID, NoMatch>> bakeCandidate(
+			query::Context&      ctx,
+			SymID                candidate,
+			const CallArguments& call_arguments,
+			usize                arguments_to_skip
+		) {
+			using Result = std::variant<SymID, NoMatch>;
+			if (kind(candidate) != SymbolKind::Template) return Result{ candidate };
+
+			templates::TemplateDeductionKey key{
+				.template_sym_id           = candidate,
+				.positional_argument_types = {},
+				.named_argument_types      = {},
+			};
+			for (const auto& arg:
+			     call_arguments.positional_arguments | std::views::drop(arguments_to_skip))
+				key.positional_argument_types.push_back(arg->expression_type.getValueType());
+			for (const auto& [arg_name, arg]: call_arguments.named_arguments)
+				key.named_argument_types.emplace_back(arg_name, arg->expression_type.getValueType());
+
+			UNPACK_QRESULT_CREF(
+				const auto& deduction =, ctx.query<templates::QueryTemplateArgumentDeduction>(key)
+			);
+
+			variant_match(deduction) {
+				variant_case(std::vector<ctv::CompileTimeValue>, arguments) {
+					UNPACK_QRESULT(
+						const auto baked =,
+						ctx.query<templates::QueryBakeTemplateSymID>({
+							.template_sym_id    = candidate,
+							.template_arguments = arguments,
+						})
+					);
+					return Result{ baked };
+				}
+				variant_case(templates::TemplateDeductionFailure, failure) {
+					return Result{ NoMatch{
+						.function = candidate,
+						.reason
+						= TemplateArgumentsNotDeduced{ .failure = failure, .function = candidate },
+					} };
+				}
+			}
+			CORE_UNREACHABLE();
+		}
+
+		/**
 		 * @brief Performs overload resolution for a function call, taking into account coercions,
 		 * positional and named arguments. Performs diagnostic logging in case of resolution
 		 * failure. Returns the symbol of the function that should be called, the ArgumentOrigins
@@ -614,10 +678,17 @@ namespace compiler::helios::code {
 		 * @note Does *NOT* take into account the name of each candidate. Resolution is performed
 		 * solely based on how well the arguments match the parameters from the declaration.
 		 *
-		 * @param method_candidates The candidates which are methods, so their first positional
-		 * argument is `self` and may be implicitly taken by `ref`.
-		 * @param method_coercion_mode The coercion mode to be applied to method candidates.
-		 * Besides `self`, this includes the right-hand side of a binary operator method.
+		 * The candidates may mix functions, methods and templates of both. The first positional
+		 * argument is `self` for the candidates that take it. When it is a receiver
+		 * only for methods (see CallArguments::Receiver), the other candidates are matched without
+		 * it.
+		 *
+		 * A template is matched as its instance baked with the arguments deduced from the call. A
+		 * function found both directly and as a baked template, like a template function calling
+		 * itself, is a single candidate.
+		 *
+		 * @param method_coercion_mode The coercion mode to be applied to the candidates that take
+		 * `self`. Besides `self`, this includes the right-hand side of a binary operator method.
 		 * @return The function symbol, the argument origins, and the coercions.
 		 */
 		query::QResult<OverloadResolutionResult> doOverloadResolution(
@@ -625,7 +696,6 @@ namespace compiler::helios::code {
 			const std::vector<SymID>& candidates,
 			const CallArguments&      call_arguments,
 			const CallPstOrigin&      pst_origin,
-			const std::vector<SymID>& method_candidates = {},
 			const OverloadCoercionMode method_coercion_mode = OverloadCoercionMode::ImplicitRefOfSelf
 		) {
 			if (candidates.empty()) {
@@ -638,15 +708,40 @@ namespace compiler::helios::code {
 			std::vector<Match>   matches;
 			std::vector<NoMatch> no_match;
 
+			std::vector<SymID> matched_functions;
 			for (const auto candidate: candidates) {
+				const bool takes_self
+				    = call_arguments.receiver != CallArguments::Receiver::None
+				  and isInstanceMember(
+						  ctx,
+						  candidate,
+						  call_arguments.positional_arguments.front()->expression_type.getType()
+				  );
+				const bool skips_receiver
+				    = call_arguments.receiver == CallArguments::Receiver::OnlyForMethods
+				  and not takes_self;
+				const usize first_argument = skips_receiver ? 1 : 0;
+
+				UNPACK_QRESULT_MOVE(
+					auto baked =,
+					bakeCandidate(ctx, candidate, call_arguments, takes_self ? 1 : first_argument)
+				);
+				if (auto* not_deduced = std::get_if<NoMatch>(&baked)) {
+					no_match.push_back(std::move(*not_deduced));
+					continue;
+				}
+
+				const SymID function = std::get<SymID>(baked);
+				if (std::ranges::contains(matched_functions, function)) continue;
+				matched_functions.push_back(function);
+
 				MatchResult match = matchOverloadCandidate(
 					ctx,
-					candidate,
+					function,
 					call_arguments.positional_arguments,
 					call_arguments.named_arguments,
-					std::ranges::contains(method_candidates, candidate)
-						? method_coercion_mode
-						: OverloadCoercionMode::Default
+					first_argument,
+					takes_self ? method_coercion_mode : OverloadCoercionMode::Default
 				);
 
 				variant_match(match) {
@@ -708,7 +803,7 @@ namespace compiler::helios::code {
 				return query::Failed();
 			}
 
-			if (candidates.size() == 1) {
+			if (no_match.size() == 1) {
 				ctx.log(createDetailedCallErrorMessage(
 					ctx,
 					pst_origin.whole_call_origin,
@@ -795,101 +890,21 @@ namespace compiler::helios::code {
 			}
 			return arguments_origin;
 		}
-
-		/**
-		 * @brief Logs why the template arguments of @p template_sym_id could not be deduced for
-		 * the call.
-		 */
-		void logTemplateDeductionFailure(
-			query::Context&                            ctx,
-			SymID                                      template_sym_id,
-			const templates::TemplateDeductionFailure& failure,
-			const ElementOrigin&                       whole_call_origin
-		) {
-			ctx.log<TemplateArgumentDeductionFailedError>(
-				whole_call_origin.getStablePosition().value(),
-				failure.reason,
-				name(template_sym_id).strView(),
-				failure.parameter_name.strView()
-			);
-		}
-
-		/**
-		 * @brief Replaces each function template among @p candidates by the template baked with
-		 * the arguments deduced from @p call_arguments.
-		 *
-		 * A template whose arguments cannot be deduced is not a candidate. The reason is reported
-		 * only if no candidate is left. A function found both directly and as a baked template,
-		 * like a template function calling itself, is a single candidate.
-		 */
-		query::QResult<std::vector<SymID>> resolveFunctionTemplates(
-			query::Context&           ctx,
-			const std::vector<SymID>& candidates,
-			const CallArguments&      call_arguments,
-			const ElementOrigin&      whole_call_origin
-		) {
-			std::vector<SymID>                                                    resolved;
-			base::Optional<std::pair<SymID, templates::TemplateDeductionFailure>> failure;
-
-			for (const auto candidate: candidates) {
-				if (kind(candidate) != SymbolKind::Template) {
-					if (not std::ranges::contains(resolved, candidate))
-						resolved.push_back(candidate);
-					continue;
-				}
-
-				templates::TemplateDeductionKey key{
-					.template_sym_id           = candidate,
-					.positional_argument_types = {},
-					.named_argument_types      = {},
-				};
-				for (const auto& arg: call_arguments.positional_arguments)
-					key.positional_argument_types.push_back(arg->expression_type.getValueType());
-				for (const auto& [arg_name, arg]: call_arguments.named_arguments)
-					key.named_argument_types.emplace_back(
-						arg_name, arg->expression_type.getValueType()
-					);
-
-				UNPACK_QRESULT_CREF(
-					const auto& deduction =,
-					ctx.query<templates::QueryTemplateArgumentDeduction>(key)
-				);
-
-				variant_match(deduction) {
-					variant_case(std::vector<ctv::CompileTimeValue>, arguments) {
-						UNPACK_QRESULT(
-							const auto baked =,
-							ctx.query<templates::QueryBakeTemplateSymID>({
-								.template_sym_id    = candidate,
-								.template_arguments = arguments,
-							})
-						);
-						if (not std::ranges::contains(resolved, baked)) resolved.push_back(baked);
-					}
-					variant_case(templates::TemplateDeductionFailure, data) {
-						if (not failure.has_value()) failure = std::pair{ candidate, data };
-					}
-				}
-			}
-
-			if (resolved.empty() and failure.has_value()) {
-				logTemplateDeductionFailure(
-					ctx, failure.value().first, failure.value().second, whole_call_origin
-				);
-				return query::Failed();
-			}
-
-			return resolved;
-		}
 	}
 
-	query::QResult<Box<Expr>> processFunctionCall(
+	query::QResult<ProcessedCall> processFunctionCall(
 		query::Context&               ctx,
 		const std::vector<SymID>&     candidates,
 		pst::Access<pst::LangElement> callee_element,
-		pst::Access<pst::expr::Call>  call_expr
+		pst::Access<pst::expr::Call>  call_expr,
+		base::Optional<Box<Expr>>     receiver
 	) {
-		auto whole_call_origin = multiplePstOriginOrdered({ callee_element, call_expr });
+		const auto callee_origin     = pstOrigin(callee_element);
+		const auto whole_call_origin = pstOriginOrdered(
+			receiver.has_value() ? pstOriginOrdered(receiver.value()->origin, callee_element)
+			                     : callee_origin,
+			call_expr
+		);
 
 		// Unwrap and validate call arguments.
 		std::vector<Box<Expr>>                          positional_arguments;
@@ -899,30 +914,43 @@ namespace compiler::helios::code {
 			fillCallArgs(ctx, call_expr, whole_call_origin, positional_arguments, named_arguments)
 		);
 
+		const bool has_receiver = receiver.has_value();
+		if (has_receiver) {
+			arguments_origin.insert(arguments_origin.begin(), receiver.value()->origin);
+			positional_arguments.insert(positional_arguments.begin(), std::move(receiver.value()));
+		}
+
 		CallArguments call_arguments{
 			.positional_arguments = std::move(positional_arguments),
 			.named_arguments      = std::move(named_arguments),
+			.receiver             = has_receiver ? CallArguments::Receiver::OnlyForMethods
+			                                     : CallArguments::Receiver::None,
 		};
 		CallPstOrigin pst_origin{
 			.whole_call_origin = whole_call_origin,
-			.callee_origin     = pstOrigin(callee_element),
+			.callee_origin     = callee_origin,
 			.arguments_origin  = std::move(arguments_origin),
 		};
 
-		UNPACK_QRESULT(
-			const auto resolved_candidates =,
-			resolveFunctionTemplates(ctx, candidates, call_arguments, whole_call_origin)
-		);
-
 		// Resolve overloads and construct call expression
 		auto overload_resolution_qresult
-		    = doOverloadResolution(ctx, resolved_candidates, call_arguments, pst_origin);
+		    = doOverloadResolution(ctx, candidates, call_arguments, pst_origin);
 		UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
 		const auto [callee_sym, argument_origin, coercions] = std::move(overload_resolution_result);
 
-		return constructCallExpr(
-			ctx, callee_sym, pst_origin, std::move(call_arguments), argument_origin, coercions
-		);
+		base::Optional<Box<Expr>> unused_receiver;
+		if (has_receiver) {
+			auto& first_argument = call_arguments.positional_arguments.front();
+			if (not isInstanceMember(ctx, callee_sym, first_argument->expression_type.getType()))
+				unused_receiver = std::move(first_argument);
+		}
+
+		return ProcessedCall{
+			.call = constructCallExpr(
+				ctx, callee_sym, pst_origin, std::move(call_arguments), argument_origin, coercions
+			),
+			.unused_receiver = std::move(unused_receiver),
+		};
 	}
 
 	namespace {
@@ -1014,78 +1042,6 @@ namespace compiler::helios::code {
 		);
 	}
 
-	namespace {
-		/**
-		 * @brief Common part of @p processMethodCall and @p processBracketOperatorCall, which only
-		 * differ in what the callee of the call is.
-		 *
-		 * @param whole_call_origin The origin of the whole call, including `self`.
-		 * @param callee_origin The origin of the called method, like the `foo` of `object.foo(10)`
-		 * or the `[10]` of `object[10]`.
-		 */
-		query::QResult<Box<Expr>> processMethodCallWithOrigins(
-			query::Context&              ctx,
-			const std::vector<SymID>&    candidates,
-			ElementOrigin                whole_call_origin,
-			ElementOrigin                callee_origin,
-			pst::Access<pst::expr::Call> call_expr,
-			Box<Expr>                    self_arg
-		) {
-			// Unwrap and validate call arguments.
-			std::vector<Box<Expr>>                          positional_arguments;
-			std::vector<std::tuple<base::StrID, Box<Expr>>> named_arguments;
-			UNPACK_QRESULT(
-				auto arguments_origin =,
-				fillCallArgs(
-					ctx, call_expr, whole_call_origin, positional_arguments, named_arguments
-				)
-			);
-			arguments_origin.insert(arguments_origin.begin(), self_arg->origin);
-			positional_arguments.insert(positional_arguments.begin(), std::move(self_arg));
-
-			CallArguments call_arguments{
-				.positional_arguments = std::move(positional_arguments),
-				.named_arguments      = std::move(named_arguments),
-			};
-			CallPstOrigin pst_origin{
-				.whole_call_origin = whole_call_origin,
-				.callee_origin     = callee_origin,
-				.arguments_origin  = std::move(arguments_origin),
-			};
-
-			// Resolve overloads and construct call expression. Every candidate is a method, so
-			// `self` may be implicitly taken by `ref`.
-			auto overload_resolution_qresult
-			    = doOverloadResolution(ctx, candidates, call_arguments, pst_origin, candidates);
-			UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
-			const auto [callee_sym, argument_origin, coercions]
-			    = std::move(overload_resolution_result);
-
-			return constructCallExpr(
-				ctx, callee_sym, pst_origin, std::move(call_arguments), argument_origin, coercions
-			);
-		}
-	}
-
-	query::QResult<Box<Expr>> processMethodCall(
-		query::Context&               ctx,
-		const std::vector<SymID>&     candidates,
-		pst::Access<pst::LangElement> callee_element,
-		pst::Access<pst::expr::Call>  call_expr,
-		Box<Expr>                     self_arg
-	) {
-		auto whole_call_origin
-		    = pstOriginOrdered(pstOriginOrdered(self_arg->origin, callee_element), call_expr);
-		return processMethodCallWithOrigins(
-			ctx,
-			candidates,
-			whole_call_origin,
-			pstOrigin(callee_element),
-			call_expr,
-			std::move(self_arg)
-		);
-	}
-
 	auto findBracketOperatorCandidates(
 		query::Context&              ctx,
 		const CRef<Expr>             self_arg,
@@ -1122,16 +1078,17 @@ namespace compiler::helios::code {
 		pst::Access<pst::expr::Call> call_expr,
 		Box<Expr>                    self_arg
 	) {
-		auto whole_call_origin = pstOriginOrdered(self_arg->origin, call_expr);
-		return processMethodCallWithOrigins(
-			ctx, candidates, whole_call_origin, pstOrigin(call_expr), call_expr, std::move(self_arg)
+		UNPACK_QRESULT_MOVE(
+			auto processed =,
+			processFunctionCall(ctx, candidates, call_expr, call_expr, std::move(self_arg))
 		);
+		CORE_ASSERT(processed.unused_receiver.empty(), "A bracket operator always takes `self`");
+		return std::move(processed.call);
 	}
 
 	query::QResult<Box<Expr>> processBinaryOperatorCall(
 		query::Context&           ctx,
 		const std::vector<SymID>& candidates,
-		const std::vector<SymID>& method_candidates,
 		Box<Expr>                 lhs,
 		Box<Expr>                 rhs,
 		ElementOrigin             op_origin
@@ -1148,18 +1105,14 @@ namespace compiler::helios::code {
 			.arguments_origin  = { lhs_origin, rhs_origin },
 		};
 		CallArguments call_arguments{};
+		call_arguments.receiver = CallArguments::Receiver::ForEveryCandidate;
 		call_arguments.positional_arguments.emplace_back(std::move(lhs));
 		call_arguments.positional_arguments.emplace_back(std::move(rhs));
 
 		// Resolve overloads and construct call expression.
 		// An operator method may take both `self` and the right-hand side by `ref`.
 		auto overload_resolution_qresult = doOverloadResolution(
-			ctx,
-			candidates,
-			call_arguments,
-			pst_origin,
-			method_candidates,
-			OverloadCoercionMode::ImplicitRefOfAll
+			ctx, candidates, call_arguments, pst_origin, OverloadCoercionMode::ImplicitRefOfAll
 		);
 		UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
 		const auto [callee_sym, argument_origin, coercions] = std::move(overload_resolution_result);
@@ -1184,7 +1137,6 @@ namespace compiler::helios::code {
 	query::QResult<Box<Expr>> processUnaryOperatorCall(
 		query::Context&                        ctx,
 		const std::vector<SymID>&              candidates,
-		const std::vector<SymID>&              method_candidates,
 		Box<Expr>                              inner,
 		ElementOrigin                          op_origin,
 		HOUTFunctionDeclaration::Operatoriness operatoriness
@@ -1206,11 +1158,12 @@ namespace compiler::helios::code {
 			.arguments_origin  = { inner_origin },
 		};
 		CallArguments call_arguments{};
+		call_arguments.receiver = CallArguments::Receiver::ForEveryCandidate;
 		call_arguments.positional_arguments.emplace_back(std::move(inner));
 
 		// Resolve overloads and construct call expression
 		auto overload_resolution_qresult
-		    = doOverloadResolution(ctx, candidates, call_arguments, pst_origin, method_candidates);
+		    = doOverloadResolution(ctx, candidates, call_arguments, pst_origin);
 		UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
 		const auto [callee_sym, argument_origin, coercions] = std::move(overload_resolution_result);
 

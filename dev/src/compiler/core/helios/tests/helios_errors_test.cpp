@@ -708,7 +708,7 @@ private:
 				R"(
 				class D {
 					v: i64 = 1;
-					global fun toString(x: i64) -> i64 = x;
+					toString: i64 = 2;
 				}
 				fun main() -> i64 = {
 					var d = D();
@@ -849,8 +849,9 @@ private:
 					return obj.goo(1);
 				}
 			)",
-				{ "Found a combination of function and non-function callables in a call "
-				  "expression." },
+				{ "Call failed due to ambiguous overload resolution.",
+				  "Found exact candidate.",
+				  "Found exact candidate." },
 				1
 			);
 
@@ -3036,6 +3037,56 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"(
+				class K {
+					v: i64;
+
+					template(T: type)
+					fun make() -> i64 = 0;
+				}
+
+				fun main() -> i64 = K(1).make();
+			)",
+			{ "Cannot deduce the template parameter `T` of `make` from the arguments of the "
+			  "call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				class K {
+					v: i64;
+
+					template(T: type)
+					fun pick() -> i64 = 0;
+
+					global fun pick(x: str) -> i64 = 0;
+				}
+
+				fun main() -> i64 = K(1).pick(true);
+			)",
+			{ "Cannot deduce the template parameter `T` of `pick`", "bool" },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				class K {
+					private v: i64;
+
+					private template(T: type)
+					fun hidden(x: T) -> T = x;
+
+					public fun shown() -> i64 = 0;
+				}
+
+				fun main() -> i64 = K(1).hidden(1i64);
+			)",
+			{ "hidden" },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
 				template(A: type, B: type)
 				fun second(a: A) -> A = a;
 
@@ -4213,22 +4264,40 @@ private:
 			1
 		);
 
-		// A function template cannot be used as an operator without instantiating.
+		// A template of a class is not an operator.
 		checkForErrorOnCompileModule(
 			"template(T: type)\n"
-			"fun infix A(a: T, b: T) -> T = a;\n"
+			"class A { v: T; }\n"
 			"fun main() -> i64 = { var r = 1 A 2; return r; }",
-			{ "`A` is a template, it cannot be used as an operator without instantiating." },
+			{ "`A` is used as an operator here, but it is not an operator." },
 			1
 		);
 
-		// A function template next to a plain overload of the same name.
+		// A function template which is not declared `infix`.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun A(a: T, b: T) -> T = a;\n"
+			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			{ "infix" },
+			1
+		);
+
+		// The operands do not determine the template arguments.
+		checkForErrorOnCompileModule(
+			"template(T: type)\n"
+			"fun infix A(a: i64, b: i64) -> i64 = a;\n"
+			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			{ "Cannot deduce the template parameter `T` of `A` from the arguments of the call." },
+			1
+		);
+
+		// A function template next to a plain overload which matches equally well.
 		checkForErrorOnCompileModule(
 			"template(T: type)\n"
 			"fun infix A(a: T, b: T) -> T = a;\n"
 			"fun infix A(a: i64, b: i64) -> i64 = a;\n"
 			"fun main() -> i64 = { var r = 1 A 2; return r; }",
-			{ "`A` names both a function and something that is not a function here" },
+			{ "Call failed due to ambiguous overload resolution" },
 			1
 		);
 	}
@@ -4268,12 +4337,12 @@ private:
 			1
 		);
 
-		// A function template cannot be used as an operator without instantiating.
+		// A function template which is not declared `suffix`.
 		checkForErrorOnCompileModule(
 			"template(T: type)\n"
 			"fun A(a: T) -> T = a;\n"
 			"fun main() -> i64 = { var res = 1; res A; return 0; }",
-			{ "`A` is a template, it cannot be used as an operator without instantiating." },
+			{ "Call failed because no matching functions were found." },
 			1
 		);
 	}

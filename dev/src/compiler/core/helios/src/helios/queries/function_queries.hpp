@@ -29,6 +29,13 @@ namespace compiler::helios {
 	DECLARE_QUERY(QueryDeclOfFun, SymID, CRef<query::QResult<HOUTFunctionDeclaration>>, ({}));
 
 	/**
+	 * @brief The operatoriness of a function or of a function template.
+	 *
+	 * Fails with an error if the function is declared as an invalid operator.
+	 */
+	HOUTFunctionDeclaration::Operatoriness operatorinessOf(query::Context&, SymID function);
+
+	/**
 	 * @brief Query code of a function.
 	 * @note Works for SymID-s that represent PST-functions (i.e. PST symbol) or generated functions
 	 * like default constructors.
