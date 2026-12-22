@@ -77,6 +77,7 @@ namespace compiler::lir {
 		 * Panics when a parameter or the return type has no C-ABI type. This assumes that the
 		 * LIR queries will return a `QResult`, so that the C-ABI validation done in TSL is
 		 * reported as a query failure instead.
+		 * @TODO: #4419 report C-ABI incompatible signatures before LIR instead of panicking here.
 		 */
 		LIRAbi getLIRAbi(
 			query::Context& ctx, helios::SymID sym, const tsl::FunctionalTypeLayout& function_layout
@@ -342,7 +343,7 @@ namespace compiler::lir {
 		}
 	}
 
-	struct IMPLEMENT_QUERY(LowerToLIRFunction, Function) {
+	struct IMPLEMENT_QUERY(LowerToLIRFunction, LowerToLIRFunctionResult) {
 		/**
 		 * @brief Helper struct for easy state encapsulation used.
 		 * by LowerToLIRFunction query.
