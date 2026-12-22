@@ -229,7 +229,6 @@ namespace compiler::tsh {
 
 		private:
 			query::Context& ctx;
-			bool            inside_class = false;
 
 			/**
 			 * @brief A stack of the classes the walk is inside of, from the first one it entered
@@ -251,7 +250,8 @@ namespace compiler::tsh {
 			base::HashMap<helios::SymID, TypeProperties> walked_classes;
 
 			TypeProperties ofHeldType(const AbstractType type) {
-				if (inside_class) return ofType(type);
+				// Inside a class, the walk computes everything itself, as explained above.
+				if (not classes_being_walked.empty()) return ofType(type);
 				return ctx.query<QueryTypeProperties>(type)->valueOrThrow();
 			}
 
@@ -270,7 +270,6 @@ namespace compiler::tsh {
 					return TypeProperties::neutralProperties();
 				}
 
-				inside_class         = true;
 				const usize position = classes_being_walked.size();
 				classes_being_walked.push_back(class_sym);
 				// Set aside the assumptions made before going into this class. They matter to the
