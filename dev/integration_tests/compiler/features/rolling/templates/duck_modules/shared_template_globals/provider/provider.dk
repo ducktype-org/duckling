@@ -13,7 +13,8 @@ fun init(value: i64) -> i64 = {
 	return value;
 }
 
-template(n: i64) namespace Shared {
+template(n: i64)
+namespace Shared {
 	var number: i64 = init(7i64);
 	var res: Res = Res(8i64);
 }

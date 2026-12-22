@@ -1983,7 +1983,7 @@ namespace compiler::backend_llvm {
 
 	namespace {
 		struct GuardedBody final {
-			llvm::IRBuilder<> builder;
+			llvm::BasicBlock* entry;
 			llvm::BasicBlock* body;
 			llvm::BasicBlock* exit;
 		};
@@ -1994,13 +1994,14 @@ namespace compiler::backend_llvm {
 			auto* fun = module.getFunction(lir_function.mangled_name.strView());
 			CORE_ASSERT(fun != nullptr && not fun->isDeclaration(), "Function is not defined");
 
-			auto& entry = fun->getEntryBlock(); // Stack allocations block, at the end jumps to the entry logic block.
+			// Stack allocations block, at the end jumps to the entry logic block.
+			auto& entry = fun->getEntryBlock();
 			auto* body  = entry.splitBasicBlock(entry.getTerminator(), "guarded_body");
 			auto* exit  = llvm::BasicBlock::Create(fun->getContext(), "guard_exit", fun);
 			llvm::IRBuilder<>(exit).CreateRetVoid();
 
 			entry.getTerminator()->eraseFromParent();
-			return { .builder = llvm::IRBuilder<>(&entry), .body = body, .exit = exit };
+			return { .entry = &entry, .body = body, .exit = exit };
 		}
 	}
 
@@ -2046,33 +2047,28 @@ namespace compiler::backend_llvm {
 		auto*      counter_type = llvm::Type::getInt32Ty(llvm_module.getContext());
 		const auto counter_name
 		    = base::strConcat(lir_global.global.mangled_name.strView(), "$init_count");
-		auto* counter = new llvm::GlobalVariable(
-			llvm_module,
-			counter_type,
-			false,
-			llvm::GlobalValue::LinkOnceODRLinkage,
-			llvm::ConstantInt::get(counter_type, 0),
-			counter_name
-		);
+		llvm_module.getOrInsertGlobal(counter_name, counter_type);
+		auto* counter = llvm_module.getNamedGlobal(counter_name);
+		counter->setLinkage(llvm::GlobalValue::LinkOnceODRLinkage);
+		counter->setInitializer(llvm::ConstantInt::get(counter_type, 0));
 
 		const auto ctor_dtor_pair = lir_global.getCtorDtorPair();
 		if_opt_some(ctor_dtor_pair.global_ctor, ctor) {
-			auto guard = splitAfterEntryBlock(llvm_module, *ctor);
+			const auto        guard = splitAfterEntryBlock(llvm_module, *ctor);
+			llvm::IRBuilder<> builder(guard.entry);
 
-			auto* count = guard.builder.CreateLoad(counter_type, counter);
-			guard.builder.CreateStore(
-				guard.builder.CreateAdd(count, guard.builder.getInt32(1)), counter
-			);
-			guard.builder.CreateCondBr(guard.builder.CreateIsNull(count), guard.body, guard.exit);
+			auto* count = builder.CreateLoad(counter_type, counter);
+			builder.CreateStore(builder.CreateAdd(count, builder.getInt32(1)), counter);
+			builder.CreateCondBr(builder.CreateIsNull(count), guard.body, guard.exit);
 		}
 		if_opt_some(ctor_dtor_pair.global_dtor, dtor) {
-			auto guard = splitAfterEntryBlock(llvm_module, *dtor);
+			const auto        guard = splitAfterEntryBlock(llvm_module, *dtor);
+			llvm::IRBuilder<> builder(guard.entry);
 
-			auto* count = guard.builder.CreateSub(
-				guard.builder.CreateLoad(counter_type, counter), guard.builder.getInt32(1)
-			);
-			guard.builder.CreateStore(count, counter);
-			guard.builder.CreateCondBr(guard.builder.CreateIsNull(count), guard.body, guard.exit);
+			auto* count
+			    = builder.CreateSub(builder.CreateLoad(counter_type, counter), builder.getInt32(1));
+			builder.CreateStore(count, counter);
+			builder.CreateCondBr(builder.CreateIsNull(count), guard.body, guard.exit);
 		}
 	}
 
