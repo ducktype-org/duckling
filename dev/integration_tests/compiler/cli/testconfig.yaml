@@ -124,6 +124,18 @@ Tests:
           && test -s "$DIT_TMP_DIR/duck_build/duck_debug_artifacts/artifact_name_default.inferred_name.hir"
           && test -s "$(find "$DIT_TMP_DIR/duck_build" -type f -name '*.o' -print -quit)"
         ExitCode: 0
+      # A folder that holds something else is refused with an error, not a crash, and is left
+      # as it was.
+      non-empty-artifact-directory:
+        Run: >-
+          mkdir -p @{case_build} && echo keep > @{case_build}/notes.txt
+          && @{expect_output} --expect-exit 1
+          --err-regex "is not empty and does not look like a Duckling artifacts folder"
+          -- @{duckc_path} compile_module @{ConfigDir}/duck_modules/inferred_name/inferred_name.dk
+          -O 0 --no-incremental -a @{case_build}
+          --custom-std-artifacts-path @{case_std_artifacts}
+          && test "$(ls -A @{case_build})" = notes.txt
+        ExitCode: 0
 
       dvm-object-artifact:
         Run: >-

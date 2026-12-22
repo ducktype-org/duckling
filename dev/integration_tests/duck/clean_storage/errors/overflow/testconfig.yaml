@@ -11,7 +11,7 @@ Tests:
     Description: does not panic if adding temporary lifetime to the last synchronization would overflow
     Cases:
       basic:
-        test-cmd: duck -C foo clean-storage
+        test-cmd: duck clean-storage
         Err:
           String: |+
             warning: not removing venv \`foo\`, as adding temporary lifetime \`500000 weeks\` to the last synchronization time would overflow

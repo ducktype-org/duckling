@@ -140,6 +140,12 @@ namespace compiler::tsh {
 			using helios::defgen::generatedToStringSymForType;
 			using helios::defgen::isHashingPresent;
 
+			// A function has no members yet, not even the generated ones: generating them for
+			// a function type is not supported.
+			if (type.getKind() == Kind::Namespace or type.getKind() == Kind::Module
+			    or type.getKind() == Kind::Function)
+				return {};
+
 			// The generated `toString` returns a `String`, which lives in `core.containers`. It
 			// only exists when a standard library is available, so skip it otherwise (e.g. no-std
 			// builds) — resolving its type would fail to find the `String` language primitive.
@@ -392,12 +398,6 @@ namespace compiler::tsh {
 		representation = "Variant " + stringifyTypeVector(underlying_types);
 	}
 
-	bool VariantAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
-		for (const auto& type: underlying_types)
-			if (!type.isTriviallyDestructible(ctx)) return false;
-		return true;
-	}
-
 	ClassAbstractTypeImpl::ClassAbstractTypeImpl(compiler::helios::SymID symbol): symbol(symbol) {
 		representation       = "Class " + name(symbol).str();
 		const auto& instance = compiler::helios::getSymRef(symbol)->maybe_template_instance_data;
@@ -419,12 +419,6 @@ namespace compiler::tsh {
 				 )
 			     + "]";
 		}
-	}
-
-	CRef<compiler::helios::ClassSymbolData> ClassAbstractTypeImpl::classSymbolData(
-		query::Context& ctx
-	) const {
-		return &ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow();
 	}
 
 	CRef<TypeInterface> ClassAbstractTypeImpl::getDeclaredInterface(query::Context& ctx) const {
@@ -506,7 +500,9 @@ namespace compiler::tsh {
 	}
 
 	CRef<TypeInterface> FunctionAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		throw base::NotYetImplemented("Function type interface not yet implemented");
+		// A function declares no members, so e.g. `f.x` is an ordinary missing member.
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	CRef<TypeInterface> VariantAbstractTypeImpl::getDeclaredInterface(query::Context& ctx) const {
@@ -521,19 +517,13 @@ namespace compiler::tsh {
 	}
 
 	CRef<TypeInterface> NamespaceAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		CORE_PANIC("Namespace type interface does not exist (we can add it if we find a use case).");
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	CRef<TypeInterface> ModuleAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		CORE_PANIC("Module type interface does not exist (we can add it if we find a use case).");
-	}
-
-	bool ModuleAbstractTypeImpl::isTriviallyDestructible(query::Context&) const {
-		CORE_PANIC(
-			"Asked whether a module type is trivially destructible which has no sensible value "
-			"yet. If needed, decide what to do about it: a module holds no state, so `true` is the "
-			"likely answer."
-		);
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	CRef<TypeInterface> MetaAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
@@ -560,7 +550,8 @@ namespace compiler::tsh {
 	base::Optional<ClassAbstractType> ClassAbstractTypeImpl::getBaseClassType(
 		query::Context& ctx
 	) const {
-		auto& base = ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().base;
+		auto& base
+		    = ctx.query<compiler::helios::QueryClassDeclarationData>(symbol)->valueOrThrow().base;
 		if (base.has_value()) return { ClassAbstractType(base.value()) };
 		return {};
 	}
@@ -572,133 +563,23 @@ namespace compiler::tsh {
 	std::vector<ClassAbstractType> ClassAbstractTypeImpl::getImplementedInterfaceTypes(
 		query::Context& ctx
 	) const {
-		auto& implements
-		    = ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().implements;
+		auto& implements = ctx.query<compiler::helios::QueryClassDeclarationData>(symbol)
+		                       ->valueOrThrow()
+		                       .implements;
 		return { implements.begin(), implements.end() };
 	}
 
 	std::vector<compiler::helios::SymID> ClassAbstractTypeImpl::getImplementedInterfaceSymbols(
 		query::Context& ctx
 	) const {
-		auto& implements
-		    = ctx.query<compiler::helios::QueryClassSymbolData>(symbol)->valueOrThrow().implements;
+		auto& implements = ctx.query<compiler::helios::QueryClassDeclarationData>(symbol)
+		                       ->valueOrThrow()
+		                       .implements;
 		// @TODO: change cast type to InterfaceInfo when interface type is created.
 		constexpr auto TRANSFORMER = [](const AbstractType& interface) {
 			return ClassAbstractType(interface).getSymbol();
 		};
 		auto view = std::ranges::ref_view(implements) | std::views::transform(TRANSFORMER);
 		return { view.begin(), view.end() };
-	}
-
-	bool ClassAbstractTypeImpl::isDefaultConstructible(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_default_constructible;
-	}
-
-	bool ClassAbstractTypeImpl::isTriviallyZeroInitializable(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_trivially_zero_initializable;
-	}
-
-	bool ClassAbstractTypeImpl::isCopyable(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_copyable;
-	}
-
-	bool ClassAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_trivially_copyable;
-	}
-
-	bool ClassAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
-		return classSymbolData(ctx)->is_trivially_destructible;
-	}
-
-	bool ClassAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
-		return classSymbolData(ctx)->carries_information;
-	}
-
-	bool StaticArrayAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
-		// Static arrays have trivial destructors if the inner type is trivially destructible or
-		// they are zero sized.
-		return size == 0 || element_type.getType().isTriviallyDestructible(ctx);
-	}
-
-	bool StaticArrayAbstractTypeImpl::isDefaultConstructible(query::Context& ctx) const {
-		return size == 0 || element_type.isDefaultConstructible(ctx);
-	}
-
-	bool StaticArrayAbstractTypeImpl::isTriviallyZeroInitializable(query::Context& ctx) const {
-		return size == 0 || element_type.isTriviallyZeroInitializable(ctx);
-	}
-
-	bool StaticArrayAbstractTypeImpl::isCopyable(query::Context& ctx) const {
-		return size == 0 || element_type.isCopyable(ctx);
-	}
-
-	bool StaticArrayAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
-		return size == 0 || element_type.isTriviallyCopyable(ctx);
-	}
-
-	bool StaticArrayAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
-		// Static Arrays don't carry information if they don't contain any elements or contain
-		// types that don't carry information.
-		return element_type.getType().carriesInformation(ctx) && size > 0;
-	}
-
-	bool TupleAbstractTypeImpl::isTriviallyDestructible(query::Context& ctx) const {
-		return std::ranges::all_of(components, [&](const auto& component) {
-			return component.isTriviallyDestructible(ctx);
-		});
-	}
-
-	bool TupleAbstractTypeImpl::isDefaultConstructible(query::Context& ctx) const {
-		return std::ranges::all_of(components, [&](const auto& component) {
-			return component.isDefaultConstructible(ctx);
-		});
-	}
-
-	bool TupleAbstractTypeImpl::isTriviallyZeroInitializable(query::Context& ctx) const {
-		return std::ranges::all_of(components, [&](const auto& component) {
-			return component.isTriviallyZeroInitializable(ctx);
-		});
-	}
-
-	bool TupleAbstractTypeImpl::isCopyable(query::Context& ctx) const {
-		return std::ranges::all_of(components, [&](auto& component) {
-			return component.isCopyable(ctx);
-		});
-	}
-
-	bool TupleAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
-		return std::ranges::all_of(components, [&](auto& component) {
-			return component.isTriviallyCopyable(ctx);
-		});
-	}
-
-	bool TupleAbstractTypeImpl::carriesInformation(query::Context& ctx) const {
-		return std::ranges::any_of(components, [&](const auto& component) {
-			return component.getRefKind() != ReferenceKind::Direct
-			    || component.getType().carriesInformation(ctx);
-		});
-	}
-
-	bool VariantAbstractTypeImpl::isDefaultConstructible(query::Context&) const {
-		// Variant must be explicitly initialized with one of it's alternatives.
-		return false;
-	}
-
-	bool VariantAbstractTypeImpl::isTriviallyZeroInitializable(query::Context&) const {
-		return false;
-	}
-
-	bool VariantAbstractTypeImpl::isCopyable(query::Context& ctx) const {
-		// Variant is copyable if all of it's underlying types are copyable.
-		return std::ranges::all_of(underlying_types, [&](const auto& type) {
-			return type.isCopyable(ctx);
-		});
-	}
-
-	bool VariantAbstractTypeImpl::isTriviallyCopyable(query::Context& ctx) const {
-		// Variant is trivially copyable if all of it's underlying types are trivially copyable.
-		return std::ranges::all_of(underlying_types, [&](const auto& type) {
-			return type.isTriviallyCopyable(ctx);
-		});
 	}
 }

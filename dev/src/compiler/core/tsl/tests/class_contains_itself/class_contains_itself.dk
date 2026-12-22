@@ -1,0 +1,16 @@
+# Both `First` and `InEmptyArray` hold themselves without a `box`, a `ref` or a pointer in between,
+# so neither has a layout.
+
+# `First` holds itself through another class, a tuple and a variant.
+class First {
+	second: Second;
+}
+
+class Second {
+	pair: (i32, First | i64);
+}
+
+# The layout of an array needs the layout of its element, even when it holds no elements.
+class InEmptyArray {
+	inner: InEmptyArray[0];
+}

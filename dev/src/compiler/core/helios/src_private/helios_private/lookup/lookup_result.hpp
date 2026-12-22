@@ -10,9 +10,11 @@
 
 #pragma once
 
+#include <frontend/pst_parser/access/access_pst.hpp>
 #include <helios/hout/origin.hpp>
 #include <helios/symbols/symbol_id.hpp>
 
+#include <base/collections/optional.hpp>
 #include <base/pointers/box.hpp>
 
 #include <query_framework/context/context_fd.hpp>
@@ -55,6 +57,13 @@ namespace compiler::helios {
 		std::vector<SymID> via{};
 
 		/**
+		 * @brief The path of @p symbol found directly, with no symbols above it and no
+		 * `using`/`import` it was found through.
+		 */
+		[[nodiscard]]
+		static LookupPath ofSymbol(SymID symbol);
+
+		/**
 		 * @brief The found symbol.
 		 */
 		[[nodiscard]]
@@ -68,15 +77,23 @@ namespace compiler::helios {
 		bool constructsAccessExpr() const;
 
 		/**
-		 * @brief The expression evaluating to the found symbol.
-		 * For example when path is like `[var1, f1 (non-static field)]` it constructs
-		 * `AccessExpr(f1, var1)`.
+		 * @brief The expression evaluating to the found symbol, accessed through all the symbols
+		 * of the path.
 		 *
-		 * @note Fails, with a logged error, for a path that does not contain such a symbol or has
-		 * something else than fields below it.
+		 * When the first symbol is an instance member, the path is accessed on @p object, otherwise
+		 * the first symbol is named on its own (@see code::exprOfSymbol). For example
+		 * `[var1, f1 (non-static field)]` constructs `AccessExpr(var1, f1)` and `[p, x]` on the
+		 * object `c` constructs `AccessExpr(AccessExpr(c, p), x)`.
+		 *
+		 * @note Fails, with a logged error at @p element, for a symbol that cannot be named and for
+		 * a method accessed without a call.
+		 * @warning @p object has to be given exactly when the first symbol is an instance member.
 		 */
 		query::QResult<Box<code::Expr>> asExpression(
-			query::Context& ctx, code::ElementOrigin origin
+			query::Context&                 ctx,
+			code::ElementOrigin             origin,
+			pst::Access<pst::LangElement>   element,
+			base::Optional<Box<code::Expr>> object
 		) const;
 	};
 
@@ -132,13 +149,6 @@ namespace compiler::helios {
 		 */
 		[[nodiscard]]
 		bool constructsAccessExpr() const;
-
-		/**
-		 * @brief The expressions of all the paths (@see LookupPath::asExpression).
-		 */
-		query::QResult<std::vector<Box<code::Expr>>> asExpressions(
-			query::Context& ctx, code::ElementOrigin origin
-		) const;
 	};
 
 	/**

@@ -62,7 +62,7 @@ namespace compiler::helios {
 		}
 	}
 
-	query::QResult<bool> usingImportProvidesName(
+	bool usingImportProvidesName(
 		query::Context& ctx, SymID symbol, base::StrID name, bool with_wildcards
 	) {
 		CORE_ASSERT(
@@ -80,16 +80,41 @@ namespace compiler::helios {
 		case pst::SelectorTail::Star:
 			return with_wildcards;
 		case pst::SelectorTail::Nested:
-			ctx.log<dia::NotYetImplementedCodeError>(
-				"Nested selector in usings and imports.", selector->getStablePosition()
-			);
-			return query::Failed();
+			return false;
 		}
 		CORE_PANIC("Unhandled selector tail kind");
 	}
 
 	struct IMPLEMENT_QUERY(QueryResolveUsingImport, query::QResult<UsingImportTarget>) {
 		using SelectorPath = std::vector<pst::AccessLocked<pst::IdentifierWrapper>>;
+
+		/**
+		 * @brief The selector of the `using`/`import` @p symbol, if it is of a form that is
+		 * compiled: the only selector of the statement, with neither `hides` nor a nested selector
+		 * list. Other forms are logged as not supported yet and fail.
+		 */
+		static query::QResult<pst::Access<pst::Selector>> supportedSelector(
+			Context& ctx, SymID symbol
+		) {
+			auto stmt     = getSymRef(symbol)->stmtCast(ctx).value();
+			auto selector = usingImportSelector(ctx, stmt);
+			auto keyword  = kind(symbol) == SymbolKind::Using ? "using" : "import";
+
+			auto not_supported = [&](std::string_view what) -> query::Failed {
+				ctx.log<dia::NotYetImplementedCodeError>(
+					base::strConcat(what, " is not supported yet."), selector->getStablePosition()
+				);
+				return {};
+			};
+
+			if (usingImportSelectors(stmt).unlock(ctx)->size() > 1)
+				return not_supported(base::strConcat("More than one selector in `", keyword, "`"));
+			if (selector->getTailKind() == pst::SelectorTail::Nested)
+				return not_supported(base::strConcat("A nested selector list in `", keyword, "`"));
+			if (selector->numberOfHides() > 0)
+				return not_supported(base::strConcat("`hides` in `", keyword, "`"));
+			return selector;
+		}
 
 		/**
 		 * @brief The chain of @p names, looked up one after another starting from @p start.
@@ -194,7 +219,7 @@ namespace compiler::helios {
 				symbol_kind == SymbolKind::Using or symbol_kind == SymbolKind::Import, "Invalid call"
 			);
 
-			auto selector = selectorOf(ctx, key.symbol);
+			UNPACK_QRESULT(auto selector =, supportedSelector(ctx, key.symbol));
 			UNPACK_QRESULT_MOVE(
 				LookupPath chain =,
 				symbol_kind == SymbolKind::Using
@@ -240,7 +265,7 @@ namespace compiler::helios {
 		return { scope.queryUnstablePerfectHash(),
 		         std::hash<base::StrID>()(name),
 		         static_cast<u64>(with_wildcards),
-		         static_cast<u64>(with_parents) };
+		         static_cast<u64>(with_parents) | (static_cast<u64>(stop_when_found) << 1) };
 	}
 
 	struct IMPLEMENT_QUERY(QueryLookupFromScope, query::QResult<LookupResult>) {
@@ -385,6 +410,7 @@ namespace compiler::helios {
 				if (search(current.value()).hasFailed()) return query::Failed();
 
 				if (not key.with_parents) break;
+				if (key.stop_when_found and not result.paths.empty()) return result;
 
 				current = enclosingScope(ctx, current.value());
 			}

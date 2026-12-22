@@ -515,6 +515,8 @@ namespace vm::loader::compiler::safe::detail {
 			instr_case(high::Op_shl_p64_imm, i) { addLow<Op_shl_p64_imm>(i.dst, i.src); }
 			instr_case(high::Op_shr_p64_p64, i) { addLow<Op_shr_p64_p64>(i.dst, i.src); }
 			instr_case(high::Op_shr_p64_imm, i) { addLow<Op_shr_p64_imm>(i.dst, i.src); }
+			instr_case(high::Op_ashr_p64_p64, i) { addLow<Op_ashr_p64_p64>(i.dst, i.src); }
+			instr_case(high::Op_ashr_p64_imm, i) { addLow<Op_ashr_p64_imm>(i.dst, i.src); }
 			instr_case(high::Op_bitNot_p64, i) { addLow<Op_bitNot_p64>(i.dst); }
 			instr_case(high::Op_bitAnd_p32_p32, i) { addLow<Op_bitAnd_p32_p32>(i.dst, i.src); }
 			instr_case(high::Op_bitAnd_p32_imm, i) { addLow<Op_bitAnd_p32_imm>(i.dst, i.src); }
@@ -526,6 +528,8 @@ namespace vm::loader::compiler::safe::detail {
 			instr_case(high::Op_shl_p32_imm, i) { addLow<Op_shl_p32_imm>(i.dst, i.src); }
 			instr_case(high::Op_shr_p32_p32, i) { addLow<Op_shr_p32_p32>(i.dst, i.src); }
 			instr_case(high::Op_shr_p32_imm, i) { addLow<Op_shr_p32_imm>(i.dst, i.src); }
+			instr_case(high::Op_ashr_p32_p32, i) { addLow<Op_ashr_p32_p32>(i.dst, i.src); }
+			instr_case(high::Op_ashr_p32_imm, i) { addLow<Op_ashr_p32_imm>(i.dst, i.src); }
 			instr_case(high::Op_bitNot_p32, i) { addLow<Op_bitNot_p32>(i.dst); }
 			instr_case(high::Op_bitAnd_p16_p16, i) { addLow<Op_bitAnd_p16_p16>(i.dst, i.src); }
 			instr_case(high::Op_bitAnd_p16_imm, i) { addLow<Op_bitAnd_p16_imm>(i.dst, i.src); }
@@ -537,6 +541,8 @@ namespace vm::loader::compiler::safe::detail {
 			instr_case(high::Op_shl_p16_imm, i) { addLow<Op_shl_p16_imm>(i.dst, i.src); }
 			instr_case(high::Op_shr_p16_p16, i) { addLow<Op_shr_p16_p16>(i.dst, i.src); }
 			instr_case(high::Op_shr_p16_imm, i) { addLow<Op_shr_p16_imm>(i.dst, i.src); }
+			instr_case(high::Op_ashr_p16_p16, i) { addLow<Op_ashr_p16_p16>(i.dst, i.src); }
+			instr_case(high::Op_ashr_p16_imm, i) { addLow<Op_ashr_p16_imm>(i.dst, i.src); }
 			instr_case(high::Op_bitNot_p16, i) { addLow<Op_bitNot_p16>(i.dst); }
 			instr_case(high::Op_bitAnd_p8_p8, i) { addLow<Op_bitAnd_p8_p8>(i.dst, i.src); }
 			instr_case(high::Op_bitAnd_p8_imm, i) { addLow<Op_bitAnd_p8_imm>(i.dst, i.src); }
@@ -548,6 +554,8 @@ namespace vm::loader::compiler::safe::detail {
 			instr_case(high::Op_shl_p8_imm, i) { addLow<Op_shl_p8_imm>(i.dst, i.src); }
 			instr_case(high::Op_shr_p8_p8, i) { addLow<Op_shr_p8_p8>(i.dst, i.src); }
 			instr_case(high::Op_shr_p8_imm, i) { addLow<Op_shr_p8_imm>(i.dst, i.src); }
+			instr_case(high::Op_ashr_p8_p8, i) { addLow<Op_ashr_p8_p8>(i.dst, i.src); }
+			instr_case(high::Op_ashr_p8_imm, i) { addLow<Op_ashr_p8_imm>(i.dst, i.src); }
 			instr_case(high::Op_bitNot_p8, i) { addLow<Op_bitNot_p8>(i.dst); }
 			instr_case(high::Op_cmpEq_p64_p64, i) { addLow<Op_cmpEq_p64_p64>(i.lhs, i.rhs); }
 			instr_case(high::Op_cmpEq_p64_imm, i) { addLow<Op_cmpEq_p64_imm>(i.lhs, i.rhs); }
