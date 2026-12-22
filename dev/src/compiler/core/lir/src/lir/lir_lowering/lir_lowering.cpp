@@ -127,9 +127,7 @@ namespace compiler::lir {
 		 */
 		FunctionLayouts getFunctionLayouts(query::Context& ctx, tsh::FunctionAbstractType type) {
 			CRef<tsl::TypeLayout> layout
-			    = &ctx.query<tsl::QueryAbstractTypeLayout>(type)->valueOrPanicMsg(
-					"layout query failed at LIR stage"
-				);
+			    = &ctx.query<tsl::QueryAbstractTypeLayout>(type)->valueOrThrow();
 			const auto& functional = std::get<tsl::FunctionalTypeLayout>(layout->getVariant());
 			return { .layout             = layout,
 			         .parameter_layouts  = functional.getParameterLayouts(ctx),
@@ -470,12 +468,11 @@ namespace compiler::lir {
 						if (value.value.has<ctv::CompileTimeValue::UnitCTV>())
 							CORE_PANIC("Cannot get location of MIR unit.");
 
-						auto layout = CRef<tsl::TypeLayout>(
-							&ctx.query<tsl::QueryValueTypeLayout>(
-									value.value.getTypeOfStoredValue(ctx)
+						auto layout
+						    = CRef<tsl::TypeLayout>(&ctx.query<tsl::QueryValueTypeLayout>(
+															value.value.getTypeOfStoredValue(ctx)
 							)
-								 ->valueOrPanicMsg("layout query failed at LIR stage")
-						);
+						                                 ->valueOrThrow());
 						return LIRValue{ LIRConstant{ .value = value.value, .layout = layout } };
 					}
 					variant_case(mir::MIRPlace, place) { return LIRValue{ getPlace(place) }; }
@@ -1037,10 +1034,10 @@ namespace compiler::lir {
 							.target_type = cast_parameters->target_type,
 							.source_layout
 					        = &ctx.query<tsl::QueryValueTypeLayout>(cast_parameters->source_type)
-					               ->valueOrPanicMsg("layout query failed at LIR stage"),
+					               ->valueOrThrow(),
 							.target_layout
 					        = &ctx.query<tsl::QueryValueTypeLayout>(cast_parameters->target_type)
-					               ->valueOrPanicMsg("layout query failed at LIR stage"),
+					               ->valueOrThrow(),
 						}
 					);
 					break;
@@ -1069,16 +1066,14 @@ namespace compiler::lir {
 						std::move(args),
 						mir_instruction.metadata,
 						VariantParameters{
-							.alternative_index = variant_parameters->alternative_index,
-							.alternative_type  = variant_parameters->alternative_type,
-							.alternative_layout
-					        = &ctx.query<tsl::QueryValueTypeLayout>(
-									  variant_parameters->alternative_type
+							.alternative_index  = variant_parameters->alternative_index,
+							.alternative_type   = variant_parameters->alternative_type,
+							.alternative_layout = &ctx.query<tsl::QueryValueTypeLayout>(
+														  variant_parameters->alternative_type
 							)
-					               ->valueOrPanicMsg("layout query failed at LIR stage"),
+							                           ->valueOrThrow(),
 							.variant_layout
-					        = &ctx.query<tsl::QueryValueTypeLayout>(variant_type)
-					               ->valueOrPanicMsg("layout query failed at LIR stage"),
+					        = &ctx.query<tsl::QueryValueTypeLayout>(variant_type)->valueOrThrow(),
 						}
 					);
 					break;

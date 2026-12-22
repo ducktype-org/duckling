@@ -84,11 +84,39 @@ class LIRErrorsTest final: public tester::TestSuite {
 
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
+		TESTER_ADD_TEST(cptrToNonExternCClassLocal);
+		TESTER_ADD_TEST(cptrToNonExternCClassGlobal);
 		TESTER_ADD_TEST(variadicParameterNotPromoted);
 		TESTER_ADD_TEST(variantInCSignature);
 	}
 
 private:
+	/**
+	 * @brief A `cptr` to a class that is not `extern("C")` has no layout, so the layout of a
+	 * parameter of that type fails.
+	 */
+	void cptrToNonExternCClassLocal() {
+		checkForErrorOnLIRLowering(
+			R"(class Win { o: u8; }
+               fun take(w: cptr Win) -> i64 = 0;)",
+			{ "Invalid cptr type.", "nested non-extern(\"C\") class" },
+			1
+		);
+	}
+
+	/**
+	 * @brief The same layout error on the type of a global, whose layout is read outside of any
+	 * LIR function.
+	 */
+	void cptrToNonExternCClassGlobal() {
+		checkForErrorOnLIRLowering(
+			R"(class Win { o: u8; }
+               var g: cptr Win | () = ();)",
+			{ "Invalid cptr type.", "nested non-extern(\"C\") class" },
+			1
+		);
+	}
+
 	/**
 	 * @brief A variadic C parameter that C would promote fails the symbol's ABI query.
 	 */
