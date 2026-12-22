@@ -38,6 +38,8 @@ namespace vm {
 		friend class SafeVMProcess;
 		// @note: This is because we call freeData() in `call_builtinfunc` opcode implementation.
 		friend class OpFuns;
+		friend class SafeExtCContext;
+		friend class SafeVMThread;
 
 		/**
 		 * @brief Creates an empty SafeVMValue of the specified type.
@@ -89,7 +91,12 @@ namespace vm {
 		/** @brief Fills the value from a local variable, without giving the variable a block. */
 		void importFromSlot(const LocalSlot& slot);
 
-		/** @copydoc IVMValue::importDataFrom */
+		/**
+		 * @brief Copies the data of `source` into this value.
+		 * @throws exceptions::VMValueMismatchException when `source` belongs to another VM
+		 * implementation or process, or has another type.
+		 * @throws exceptions::VMUseAfterFreeException when either value was freed.
+		 */
 		void importDataFrom(const IVMValue& source) override;
 
 		[[nodiscard]] SafeVMValueRef asRef() const;

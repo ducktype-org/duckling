@@ -80,11 +80,13 @@ namespace vm::exceptions {
 	struct name final: public VMRuntimeException {                       \
 		type                              value;                         \
 		constexpr static std::string_view ERR_MSG = msg;                 \
-		name(const type& value):                                         \
+		explicit name(const type& value):                                \
 			  VMRuntimeException(base::strConcat(ERR_MSG, ": ", value)), \
 			  value(value) {}                                            \
 	}
 
 	VM_RUNTIME_EXCEPTION_WITH_PARAM(VMResourceDoesNotExist, "Resource does not exist", std::string);
 	VM_RUNTIME_EXCEPTION_WITH_PARAM(VMFFIError, "FFI error", std::string);
+	VM_RUNTIME_EXCEPTION_WITH_PARAM(VMValueMismatchException, "Invalid VMValue", std::string);
+	VM_RUNTIME_EXCEPTION_WITH_PARAM(VMExtCFunctionPanic, "External C function failed", std::string);
 }

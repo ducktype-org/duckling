@@ -6,7 +6,6 @@
 
 #include "repl_symbols.hpp"
 
-#include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/queries.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/queries/function_queries.hpp>
@@ -317,7 +316,7 @@ namespace compiler::repl {
 		query::Context& ctx, frontend::ModuleID terminal_module_id
 	) {
 		CORE_ASSERT(
-			frontend::getModuleRef(terminal_module_id)->isReplModule(),
+			ctx.query<frontend::QueryIsReplModule>(terminal_module_id),
 			"queryVisibleReplSymbols expects a REPL module"
 		);
 

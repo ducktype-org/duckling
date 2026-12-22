@@ -131,10 +131,14 @@ public:
 		TESTER_ADD_TEST(testAliases);
 		TESTER_ADD_TEST(testBackendDependentCompTime);
 		TESTER_ADD_TEST(testTemplates);
+		TESTER_ADD_TEST(testRecursiveTemplates);
 		TESTER_ADD_TEST(testOperatoriness);
 		TESTER_ADD_TEST(testMethodOperatorResolution);
 		TESTER_ADD_TEST(testBitwiseOperators);
 		TESTER_ADD_TEST(testGeneratedComparisons);
+		TESTER_ADD_TEST(testTypeConstMembers);
+		TESTER_ADD_TEST(testFunctionAndStaticMethodOverload);
+		TESTER_ADD_TEST(testChainReceiverSequence);
 		// this is at the end
 		// so we test all the scopes created in helios tests:
 		TESTER_ADD_TEST(testScopeParentsAndDepth);
@@ -3814,6 +3818,24 @@ private:
 		ASSERT_EQUAL_PRINT(hout_module.glob_data.size(), 4 + 1);
 	}
 
+	/**
+	 * @brief A template function calls itself and another template, and a template class names
+	 * its own instance inside its body, as `Self` and with explicit template arguments. A
+	 * local variable named like a template is indexed, not baked, and a parenthesized template is
+	 * baked.
+	 */
+	void testRecursiveTemplates() {
+		auto [_, root_scope] = getModule(fs::File(path("test_modules/recursive_templates")));
+		ASSERT_EQUAL(3, getConstValueAs<i64>("COUNT", root_scope));
+		ASSERT_EQUAL(true, getConstValueAs<bool>("EVEN", root_scope));
+		ASSERT_EQUAL(false, getConstValueAs<bool>("ODD", root_scope));
+		ASSERT_EQUAL(5, getConstValueAs<i64>("NEXT", root_scope));
+		ASSERT_EQUAL(4, getConstValueAs<i64>("COUNT_EXPLICIT", root_scope));
+		ASSERT_EQUAL(6, getConstValueAs<i64>("NEXT_EXPLICIT", root_scope));
+		ASSERT_EQUAL(9, getConstValueAs<i64>("SHADOWED_LOCAL", root_scope));
+		ASSERT_EQUAL(6, getConstValueAs<i64>("PARENTHESIZED_TEMPLATE", root_scope));
+	}
+
 	void testOperatoriness() {
 		auto [_, root_scope] = getModule(fs::File(path("test_modules/operatoriness")));
 		using Operatoriness  = compiler::helios::HOUTFunctionDeclaration::Operatoriness;
@@ -4200,6 +4222,109 @@ private:
 			query::entryPoint<compiler::helios::defgen::QueryGeneratedComparisonMethod>(sym)
 				->valueOrPanic();
 		}
+	}
+
+	/**
+	 * @brief A constant holding a class type behaves exactly like the class: it reaches its
+	 * static members and calls its constructor.
+	 */
+	void testTypeConstMembers() {
+		using namespace compiler::helios;
+		using namespace compiler::helios::code;
+
+		const auto module = compiler::frontend::createModuleTreeFromContents(R"(
+			class K {
+				v: i64 = 1;
+				global s: i64 = 3;
+				global fun make() -> i64 = 4;
+			}
+			const C = K;
+			const FROM_STATIC_METHOD: i64 = C.make();
+			const FROM_CONSTRUCTOR: i64 = C(7i64).v;
+			fun staticField() -> i64 = C.s;
+		)");
+		const auto scope  = getModuleScope(module);
+
+		ASSERT_EQUAL(getConstValueAs<i64>("FROM_STATIC_METHOD", scope), 4);
+		ASSERT_EQUAL(getConstValueAs<i64>("FROM_CONSTRUCTOR", scope), 7);
+
+		const auto& function
+		    = query::entryPoint<QueryCodeOfFun>({ getChain("staticField", scope).back() })
+		          ->valueOrPanic();
+		const auto* return_stmt
+		    = dynamic_cast<const ReturnStmt*>(function.body->statements.front().get());
+		assertTrue(return_stmt != nullptr, "Expected a return statement.");
+		ASSERT_EQUAL(
+			getIdentifierExprSymID(stripImplicitMove(return_stmt->value.get())),
+			base::Optional<SymID>(getChain("K.s", scope).back())
+		);
+	}
+
+	/**
+	 * @brief A call in a class body is resolved among the functions of the module and the static
+	 * methods of the class together.
+	 */
+	void testFunctionAndStaticMethodOverload() {
+		const auto module = compiler::frontend::createModuleTreeFromContents(R"(
+			fun pick(x: bool) -> i64 = 1;
+			class K {
+				v: i64 = 0;
+				global fun pick(x: i64) -> i64 = 2;
+				global fun fromBool() -> i64 = pick(true);
+				global fun fromInt() -> i64 = pick(5i64);
+			}
+			const FROM_BOOL: i64 = K.fromBool();
+			const FROM_INT: i64 = K.fromInt();
+		)");
+		const auto scope  = getModuleScope(module);
+
+		ASSERT_EQUAL(getConstValueAs<i64>("FROM_BOOL", scope), 1);
+		ASSERT_EQUAL(getConstValueAs<i64>("FROM_INT", scope), 2);
+	}
+
+	/**
+	 * @brief A receiver a chain does not need, like the `make()` of `make().staticFn()`, is still
+	 * evaluated before the result, in a sequence.
+	 */
+	void testChainReceiverSequence() {
+		using namespace compiler::helios;
+		using namespace compiler::helios::code;
+
+		const auto module = compiler::frontend::createModuleTreeFromContents(R"(
+			class K {
+				v: i64 = 1;
+				global fun staticFn() -> i64 = 4;
+			}
+			fun make() -> K = K(1i64);
+			fun throughValue() -> i64 = make().staticFn();
+		)");
+		const auto scope  = getModuleScope(module);
+
+		const auto& function
+		    = query::entryPoint<QueryCodeOfFun>({ getChain("throughValue", scope).back() })
+		          ->valueOrPanic();
+		const auto* return_stmt
+		    = dynamic_cast<const ReturnStmt*>(function.body->statements.front().get());
+		assertTrue(return_stmt != nullptr, "Expected a return statement.");
+
+		const auto* sequence
+		    = dynamic_cast<const SequenceExpr*>(stripImplicitMove(return_stmt->value.get()));
+		assertTrue(sequence != nullptr, "Expected the chain to be a sequence.");
+		ASSERT_EQUAL(sequence->expressions.size(), 2);
+
+		const auto callee_of = [this](const Expr& expr) {
+			const auto* call = dynamic_cast<const CallExpr*>(stripImplicitMove(&expr));
+			assertTrue(call != nullptr, "Expected a call.");
+			return getIdentifierExprSymID(call->callee.get());
+		};
+		ASSERT_EQUAL(
+			callee_of(*sequence->expressions.at(0)),
+			base::Optional<SymID>(getChain("make", scope).back())
+		);
+		ASSERT_EQUAL(
+			callee_of(*sequence->expressions.at(1)),
+			base::Optional<SymID>(getChain("K.staticFn", scope).back())
+		);
 	}
 
 	void testScopeParentsAndDepth() {

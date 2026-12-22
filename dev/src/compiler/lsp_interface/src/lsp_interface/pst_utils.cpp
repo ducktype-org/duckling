@@ -26,9 +26,9 @@ namespace duck_ls {
 		pst::Access<pst::LangElement>                             element,
 		usize                                                     first,
 		usize                                                     last,
-		const std::function<void(pst::Access<pst::LangElement>)>& handler
+		const std::function<bool(pst::Access<pst::LangElement>)>& handler
 	) {
-		handler(element);
+		if (!handler(element)) return;
 
 		for (auto child_locked: element->viewChildren()) {
 			auto child = child_locked.illegalAccess();
@@ -109,6 +109,7 @@ namespace duck_ls {
 		forEachElementIn(
 			root.value(), offset, offset + 1, [&](pst::Access<pst::LangElement> element) {
 				recordStep(element, offset, path);
+				return true;
 			}
 		);
 		return path;

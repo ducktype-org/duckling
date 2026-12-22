@@ -14,6 +14,8 @@
 #include <helios/tsh/queries/type_properties.hpp>
 #include <helios_private/tsh/abstract_type_impl.hpp>
 
+#include <base/except/exceptions.hpp>
+
 #include <query_framework/standard_query/query_impl.hpp>
 
 namespace compiler::tsh {
@@ -72,9 +74,16 @@ namespace compiler::tsh {
 
 	u64 AbstractType::queryUnstablePerfectHash() const { return u64(pimpl.get()); }
 
-	// Specialized template definition and explicit instantiation.
-	template<>
-	AbstractType::CPimpl checkDynamicCast<AbstractType>(AbstractType::CPimpl p) {
-		return p;
+	void checkKindCast(const Kind actual, const Kind expected) {
+		if (actual != expected) {
+			CORE_PANIC(
+				"Type cast between TypeAbstractType kinds failed. ",
+				"A cast from ",
+				base::enumToStr(actual),
+				" to ",
+				base::enumToStr(expected),
+				" was attempted."
+			);
+		}
 	}
 }

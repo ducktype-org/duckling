@@ -51,7 +51,7 @@ namespace vm {
 		 * representation of the currently executed program. `loaded_program` references the low
 		 * representation which exists in this class.
 		 */
-		loader::Loader                       loader{};
+		loader::Loader loader{ &loader::compiler::safe::SafeCompiler::isRawExtCType };
 		loader::compiler::safe::SafeCompiler compiler;
 
 		/**

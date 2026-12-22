@@ -26,6 +26,7 @@
 #include <helios_private/errors/dia_interactive_elements.hpp>
 #include <helios_private/errors/duplicated_definition.hpp>
 #include <helios_private/errors/errors.hpp>
+#include <helios_private/lookup/lookup.hpp>
 #include <helios_private/pst_layer/for_all.hpp>
 #include <helios_private/scopes/scope_data.hpp>
 #include <helios_private/scopes/scopes.hpp>
@@ -272,6 +273,8 @@ namespace compiler::helios {
 			// to check them for duplicates later.
 			std::vector<SymID> class_symbols;
 
+			std::vector<SymID> using_import_symbols;
+
 			for (auto scope: scopes_to_process) {
 				Ref symbols_in_scope = ctx.query<QuerySymbolsInScope>(scope);
 				if (symbols_in_scope->hasFailed()) {
@@ -303,6 +306,10 @@ namespace compiler::helios {
 						if (result.isBad()) is_failed = true;
 						break;
 					}
+					case SymbolKind::Using:
+					case SymbolKind::Import:
+						using_import_symbols.push_back(sym);
+						break;
 					default:
 						break;
 					}
@@ -335,6 +342,7 @@ namespace compiler::helios {
 			if (duplicatesCheck(ctx, out, class_symbols).isBad()) is_failed = true;
 			if (duplicatedFieldsCheck(ctx, class_symbols).isBad()) is_failed = true;
 			if (collectReplicatedSymbols(ctx, out).isBad()) is_failed = true;
+			if (resolveUsingsAndImports(ctx, using_import_symbols).isBad()) is_failed = true;
 
 
 			// This is the place where we would check for all the functions and if they return some
@@ -344,6 +352,25 @@ namespace compiler::helios {
 			if (is_failed) return query::Failed();
 
 			return out;
+		}
+
+		/**
+		 * @brief Resolves every `using`/`import` in @p symbols, so that one pointing at nothing,
+		 * or of a form that is not supported, is reported even when no name is looked up through
+		 * it.
+		 *
+		 * Failures are not rethrown: all symbols are resolved and BAD is returned if any failed.
+		 */
+		static base::OkBad resolveUsingsAndImports(Context& ctx, const std::vector<SymID>& symbols) {
+			base::OkBad result = base::OK;
+			for (auto sym: symbols) {
+				auto target = ctx.query<QueryResolveUsingImport>({
+					.symbol            = sym,
+					.keep_whole_chains = false,
+				});
+				if (target->hasFailed()) result = base::BAD;
+			}
+			return result;
 		}
 
 		/**

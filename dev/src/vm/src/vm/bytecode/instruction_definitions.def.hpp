@@ -211,6 +211,8 @@ DEF_INSTR(shl_p64_p64, (vm::opargs::Place64, dst), (vm::opargs::Place64, src))
 DEF_INSTR(shl_p64_imm, (vm::opargs::Place64, dst), (vm::opargs::Immediate, src))
 DEF_INSTR(shr_p64_p64, (vm::opargs::Place64, dst), (vm::opargs::Place64, src))
 DEF_INSTR(shr_p64_imm, (vm::opargs::Place64, dst), (vm::opargs::Immediate, src))
+DEF_INSTR(ashr_p64_p64, (vm::opargs::Place64, dst), (vm::opargs::Place64, src))
+DEF_INSTR(ashr_p64_imm, (vm::opargs::Place64, dst), (vm::opargs::Immediate, src))
 DEF_INSTR(bitNot_p64, (vm::opargs::Place64, dst))
 
 // 32-bit Bitwise Operations
@@ -224,6 +226,8 @@ DEF_INSTR(shl_p32_p32, (vm::opargs::Place32, dst), (vm::opargs::Place32, src))
 DEF_INSTR(shl_p32_imm, (vm::opargs::Place32, dst), (vm::opargs::Immediate, src))
 DEF_INSTR(shr_p32_p32, (vm::opargs::Place32, dst), (vm::opargs::Place32, src))
 DEF_INSTR(shr_p32_imm, (vm::opargs::Place32, dst), (vm::opargs::Immediate, src))
+DEF_INSTR(ashr_p32_p32, (vm::opargs::Place32, dst), (vm::opargs::Place32, src))
+DEF_INSTR(ashr_p32_imm, (vm::opargs::Place32, dst), (vm::opargs::Immediate, src))
 DEF_INSTR(bitNot_p32, (vm::opargs::Place32, dst))
 
 // 16-bit Bitwise Operations
@@ -237,6 +241,8 @@ DEF_INSTR(shl_p16_p16, (vm::opargs::Place16, dst), (vm::opargs::Place16, src))
 DEF_INSTR(shl_p16_imm, (vm::opargs::Place16, dst), (vm::opargs::Immediate, src))
 DEF_INSTR(shr_p16_p16, (vm::opargs::Place16, dst), (vm::opargs::Place16, src))
 DEF_INSTR(shr_p16_imm, (vm::opargs::Place16, dst), (vm::opargs::Immediate, src))
+DEF_INSTR(ashr_p16_p16, (vm::opargs::Place16, dst), (vm::opargs::Place16, src))
+DEF_INSTR(ashr_p16_imm, (vm::opargs::Place16, dst), (vm::opargs::Immediate, src))
 DEF_INSTR(bitNot_p16, (vm::opargs::Place16, dst))
 
 // 8-bit Bitwise Operations
@@ -250,6 +256,8 @@ DEF_INSTR(shl_p8_p8, (vm::opargs::Place8, dst), (vm::opargs::Place8, src))
 DEF_INSTR(shl_p8_imm, (vm::opargs::Place8, dst), (vm::opargs::Immediate, src))
 DEF_INSTR(shr_p8_p8, (vm::opargs::Place8, dst), (vm::opargs::Place8, src))
 DEF_INSTR(shr_p8_imm, (vm::opargs::Place8, dst), (vm::opargs::Immediate, src))
+DEF_INSTR(ashr_p8_p8, (vm::opargs::Place8, dst), (vm::opargs::Place8, src))
+DEF_INSTR(ashr_p8_imm, (vm::opargs::Place8, dst), (vm::opargs::Immediate, src))
 DEF_INSTR(bitNot_p8, (vm::opargs::Place8, dst))
 // ========= LOGICAL OPERATIONS ========
 

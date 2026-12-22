@@ -17,6 +17,7 @@
 #include "kind.hpp"
 #include "type_properties.hpp"
 
+#include <base/collections/optional.hpp>
 #include <base/pointers/ref.hpp>
 #include <base/types/ints.hpp>
 
@@ -24,6 +25,7 @@
 #include <query_framework/context/context_fd.hpp>
 #include <query_framework/query_result.hpp>
 
+#include <concepts>
 #include <string>
 
 /**
@@ -38,25 +40,27 @@
 
 /**
  * @brief Several type definitions for quick reference,
- * like Impl=SomeAbstractType##Impl and Pimpl=Impl*.
+ * like Impl=SomeAbstractType##Impl and Pimpl=Impl*, and the KIND constant.
  * @param SomeAbstractType The class name from the AbstractType hierarchy.
  * @param BaseAbstractType The base class of SomeAbstractType. Since AbstractType itself does not
  * have a base class, this macro should not be used in the definition of AbstractType.
+ * @param TypeKind The Kind of the types described by SomeAbstractType.
  */
-#define SETUP_TYPE_WITH_BASE(SomeAbstractType, BaseAbstractType) \
-	SETUP_TYPE(SomeAbstractType)                                 \
-	using BImpl   = BaseAbstractType##Impl;                      \
-	using Base    = BaseAbstractType;                            \
-	using BPimpl  = Ref<BImpl>;                                  \
-	using CBPimpl = CRef<BImpl>;
+#define SETUP_TYPE_WITH_BASE(SomeAbstractType, BaseAbstractType, TypeKind) \
+	SETUP_TYPE(SomeAbstractType)                                           \
+	using BImpl                = BaseAbstractType##Impl;                   \
+	using Base                 = BaseAbstractType;                         \
+	using BPimpl               = Ref<BImpl>;                               \
+	using CBPimpl              = CRef<BImpl>;                              \
+	static constexpr Kind KIND = Kind::TypeKind;
 
 /**
  * @brief Constructor from SomeAbstractType##Impl*.
  *
  * @param SomeAbstractType The class name from the AbstractType hierarchy.
  */
-#define CONSTRUCT_FROM_IMPLEMENTATION(SomeAbstractType) \
-	SomeAbstractType(const CPimpl pimpl):               \
+#define CONSTRUCT_FROM_IMPLEMENTATION(SomeAbstractType)   \
+	explicit(false) SomeAbstractType(const CPimpl pimpl): \
 		  Base(CBPimpl(reinterpret_cast<const BImpl*>(pimpl.get()))) {}
 
 /**
@@ -67,7 +71,7 @@
 	template<std::derived_from<AbstractType> ABSTRACT_TYPE>       \
 	explicit(false) SomeAbstractType(const ABSTRACT_TYPE& other): \
 		  Base((const CBPimpl) other.getPimpl()) {                \
-		checkDynamicCast<SomeAbstractType>(other.getPimpl());     \
+		checkKindCast(other.getKind(), KIND);                     \
 	}
 
 namespace compiler::tsh {
@@ -76,8 +80,10 @@ namespace compiler::tsh {
 	class AbstractType;
 	class TypeInterface;
 
-	template<std::derived_from<AbstractType> ABSTRACT_TYPE>
-	typename ABSTRACT_TYPE::CPimpl checkDynamicCast(CRef<AbstractTypeImpl> pimpl);
+	/**
+	 * @brief Panic if a type of the @p actual kind is cast to a type of the @p expected kind.
+	 */
+	void checkKindCast(Kind actual, Kind expected);
 
 	/**
 	 * @brief The AbstractType class and its subclasses form a lightweight type interface hierarchy.
@@ -206,9 +212,7 @@ namespace compiler::tsh {
 		 *
 		 */
 		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
-		explicit AbstractType(const ABSTRACT_TYPE& other): pimpl(other.pimpl) {
-			checkDynamicCast<AbstractType>(other.pimpl);
-		}
+		explicit AbstractType(const ABSTRACT_TYPE& other): pimpl(other.pimpl) {}
 
 		/**
 		 * @brief Cast the object to another type from the AbstractType hierarchy in an OOP way.
@@ -218,6 +222,17 @@ namespace compiler::tsh {
 		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
 		ABSTRACT_TYPE as() const {
 			return ABSTRACT_TYPE(*this);
+		}
+
+		/**
+		 * @brief This type as @p ABSTRACT_TYPE, or empty if it is another kind of type. Unlike
+		 * as(), it does not panic on another kind of type.
+		 */
+		template<std::derived_from<AbstractType> ABSTRACT_TYPE>
+		[[nodiscard]]
+		base::Optional<ABSTRACT_TYPE> tryAs() const {
+			if (getKind() != ABSTRACT_TYPE::KIND) return {};
+			return as<ABSTRACT_TYPE>();
 		}
 
 		/**

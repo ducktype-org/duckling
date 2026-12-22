@@ -103,6 +103,7 @@ namespace compiler::tsh {
 			case Kind::Import:
 			case Kind::TypeTemplate:
 			case Kind::Module:
+			case Kind::TemplateDeductionPlaceholder:
 				return {
 					.is_trivially_destructible       = true,
 					.is_default_constructible        = false,

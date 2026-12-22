@@ -110,6 +110,7 @@ namespace compiler::tsh {
 			case StaticArray:
 			case Variant:
 			case TypeTemplate:
+			case TemplateDeductionPlaceholder:
 			case Namespace:
 			case Module:
 			case Import:
@@ -138,6 +139,12 @@ namespace compiler::tsh {
 			using helios::defgen::generatedToHashSymForType;
 			using helios::defgen::generatedToStringSymForType;
 			using helios::defgen::isHashingPresent;
+
+			// A function has no members yet, not even the generated ones: generating them for
+			// a function type is not supported.
+			if (type.getKind() == Kind::Namespace or type.getKind() == Kind::Module
+			    or type.getKind() == Kind::Function)
+				return {};
 
 			// The generated `toString` returns a `String`, which lives in `core.containers`. It
 			// only exists when a standard library is available, so skip it otherwise (e.g. no-std
@@ -354,6 +361,10 @@ namespace compiler::tsh {
 		  result_type(result_type),
 		  pure(pure),
 		  function_kind(function_kind) {
+		if (function_kind == FunctionKind::TypeOperator) {
+			representation = "typeoperator";
+			return;
+		}
 		representation = (function_kind == FunctionKind::Closure ? "" : "Function ")
 		               + stringifyTypeVector(this->parameter_types) + " -> ("
 		               + result_type.toString() + ")";
@@ -489,7 +500,9 @@ namespace compiler::tsh {
 	}
 
 	CRef<TypeInterface> FunctionAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		throw base::NotYetImplemented("Function type interface not yet implemented");
+		// A function declares no members, so e.g. `f.x` is an ordinary missing member.
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	CRef<TypeInterface> VariantAbstractTypeImpl::getDeclaredInterface(query::Context& ctx) const {
@@ -504,11 +517,13 @@ namespace compiler::tsh {
 	}
 
 	CRef<TypeInterface> NamespaceAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		CORE_PANIC("Namespace type interface does not exist (we can add it if we find a use case).");
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	CRef<TypeInterface> ModuleAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
-		CORE_PANIC("Module type interface does not exist (we can add it if we find a use case).");
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	CRef<TypeInterface> MetaAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
@@ -523,6 +538,13 @@ namespace compiler::tsh {
 
 	CRef<TypeInterface> TypeTemplateAbstractTypeImpl::getDeclaredInterface(query::Context&) const {
 		throw base::NotYetImplemented("Type template interface not yet implemented");
+	}
+
+	CRef<TypeInterface> TemplateDeductionPlaceholderAbstractTypeImpl::getDeclaredInterface(
+		query::Context&
+	) const {
+		static TypeInterface empty{};
+		return &empty;
 	}
 
 	base::Optional<ClassAbstractType> ClassAbstractTypeImpl::getBaseClassType(

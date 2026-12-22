@@ -7,6 +7,7 @@
 #include <driver/test_utils.hpp>
 #include <frontend/module_tree/module_id.hpp>
 #include <frontend/module_tree/module_tree.hpp>
+#include <frontend/module_tree/module_tree_builder.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/variable.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expr_holders.hpp>
 #include <helios/errors/control_flow_leaves_initializer.hpp>
@@ -18,6 +19,7 @@
 #include <helios/tsh/types.hpp>
 #include <helios_private/errors/errors.hpp>
 #include <helios_private/hout_creation/expressions/errors.hpp>
+#include <helios_private/hout_creation/expressions/function_calls/errors.hpp>
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
@@ -65,6 +67,7 @@ public:
 		TESTER_ADD_TEST(testErrorLoggingExpandStatements);
 		TESTER_ADD_TEST(testErrorLoggingCyclicErrors);
 		TESTER_ADD_TEST(testErrorLoggingTemplates);
+		TESTER_ADD_TEST(testTemplateArgumentDeductionErrors);
 		TESTER_ADD_TEST(testPointerCastErrors);
 		TESTER_ADD_TEST(testPtrOfErrors);
 		TESTER_ADD_TEST(testMoveOperandErrors);
@@ -78,12 +81,10 @@ public:
 		TESTER_ADD_TEST(testErrorBadExpr);
 		TESTER_ADD_TEST(testDiagnosticErrorsCorrectness);
 		TESTER_ADD_TEST(testInteractiveTypeKeepsWrittenAliasName);
-		TESTER_ADD_TEST(testUnsupportedSelectorErrors);
 		TESTER_ADD_TEST(testUnsupportedAccessErrors);
-		TESTER_ADD_TEST(testWildcardNamesInSelectorPaths);
 		TESTER_ADD_TEST(testNullElementsAfterSyntaxErrors);
 		TESTER_ADD_TEST(testParseErrorsFailModule);
-		TESTER_ADD_TEST(testImportWithoutSelector);
+		TESTER_ADD_TEST(testUsingImportErrors);
 		TESTER_ADD_TEST(testNameUsedAsOperator);
 		TESTER_ADD_TEST(testNameUsedAsUnaryOperator);
 		TESTER_ADD_TEST(testStatementsOutsideFunctions);
@@ -91,6 +92,8 @@ public:
 		TESTER_ADD_TEST(testDeclarationsInsideFunctions);
 		TESTER_ADD_TEST(testMissingReturnPointsAtName);
 		TESTER_ADD_TEST(testRuntimeStaticArrayType);
+		TESTER_ADD_TEST(testChainLookupErrors);
+		TESTER_ADD_TEST(testModuleAsValueOrType);
 	}
 
 protected:
@@ -196,6 +199,101 @@ private:
 		);
 	}
 
+	/**
+	 * @brief A module used as a value or as a type is reported with an error, it does not panic.
+	 */
+	void testModuleAsValueOrType() {
+		const auto check = [&](std::string_view source, std::string_view message) {
+			const auto package_id  = base::StrID(base::generateRandomString(32));
+			const auto make_module = [&](std::string_view name, std::string_view contents) {
+				auto builder = frontend::StandardModuleTreeBuilder::create();
+				builder->setPackageID(package_id);
+				builder->setName(base::StrID(name));
+				builder->setMainSourceFile(
+					fs::FileManager::createRandomVirtualFile(contents, ".dk")
+				);
+				return builder;
+			};
+			auto module = make_module("root", source);
+			module->addSubmodule(make_module("other", "const a: i64 = 1;")->finalize());
+
+			auto result
+			    = query::entryPoint<helios::QueryModuleHOUT>(module->finalize()->getModuleID());
+			assertTrue(result->hasFailed(), "Expected HOUT query to fail for module content.");
+			checkForError({ message }, 1);
+		};
+
+		check(
+			"import other; fun main() -> i64 = { let r = other; return 0; }",
+			"Type `module` cannot be copied."
+		);
+		check("import other; var x: other;", "Type `module` cannot be converted to type `type`.");
+	}
+
+	/**
+	 * @brief A name accessed in a chain that is not found, or found but not callable, says what
+	 * it was searched in.
+	 */
+	void testChainLookupErrors() {
+		checkForErrorOnCompileModule(
+			R"(namespace N { const a: i64 = 1; } fun main() -> i64 = N.nope;)",
+			{ "Namespace `N` has no member `nope`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class K { global s: i64 = 1; } const R = ref K; fun main() -> i64 = R.s;)",
+			{ "is a reference type, only a direct type has static members." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(template(a: i64) namespace T { const c: i64 = a; } fun main() -> i64 = T.c;)",
+			{ "Template `T` has no members, give it its parameters first, like `T[...]`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(namespace N { const a: i64 = 1; } fun main() -> i64 = N();)",
+			{ "Namespace `N` cannot be called." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(template(a: i64) class C { v: i64 = a; } fun main() -> i64 = C().v;)",
+			{ "Template `C` cannot be called before it is given its parameters, like "
+			  "`C[...](...)`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(class K {
+				   public v: i64 = 0;
+				   private global fun hidden() -> i64 = 1;
+			   }
+			   fun main() -> i64 = K.hidden();)",
+			{ "Accessed value is not visible from here." },
+			1
+		);
+		// A function has no members, the lookup in its type used to end the compilation.
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x;)",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x();)",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = { let g = f; return g.x; })",
+			{ "Value of type `funptr() -> i64` has no member `x`." },
+			1
+		);
+		// Not even a generated one, which a function type does not support.
+		checkForErrorOnCompileModule(
+			R"(fun f() -> i64 = 1; fun main() -> i64 = { f.toString(); return 0; })",
+			{ "Value of type `funptr() -> i64` has no member `toString`." },
+			1
+		);
+	}
+
 	void testRuntimeStaticArrayType() {
 		checkForErrorOnCompileModule(
 			R"(fun main() -> i64 = { let r = i64[1]; return 0; })",
@@ -265,7 +363,7 @@ private:
 				   var g: u32 = 0u32;
 				   global fun next() -> u32 = { return g; }
 			   })",
-			{ "Symbol 'self' not found in lookup" },
+			{ "`g` is an instance member, but there is no `self` here." },
 			1
 		);
 		checkForErrorOnCompileModule(
@@ -283,7 +381,7 @@ private:
 				   fun inst() -> u32 = { return g; }
 				   global fun next() -> u32 = { return inst(); }
 			   })",
-			{ "Method call without `self` argument." },
+			{ "`inst` is an instance member, but there is no `self` here." },
 			1
 		);
 	}
@@ -325,11 +423,11 @@ private:
 				R"(fun a() = 'c' + 1000;)",
 				{
 					"Call failed because none of the candidates accepts the given arguments",
-					"type funptr(u8, char) -> char.",
-					"given argument type `char` cannot be converted to the expected type `"
-					"u8`.",
 					"type funptr(char, u8) -> char.",
 					"given argument type `i64` cannot be converted to the expected type `"
+					"u8`.",
+					"type funptr(u8, char) -> char.",
+					"given argument type `char` cannot be converted to the expected type `"
 					"u8`.",
 				},
 				1
@@ -783,7 +881,7 @@ private:
 					}
 				}
 			)",
-				{ "Call failed because no matching functions were found." },
+				{ "Value of type `ref MyClass` has no member `goo`." },
 				1
 			);
 
@@ -1701,8 +1799,7 @@ private:
                     }
 				}
 			)",
-				{ "Variable name is ambiguous, because it has been defined multiple times.",
-				  "Found declaration:" },
+				{ "Variable declaration shadows a previous declaration.", "Previous declaration:" },
 				1
 			);
 
@@ -2111,7 +2208,7 @@ private:
 						var x: i64 = c.nope;
 						return 0;
 					} )",
-				{ "Accessed value not found." },
+				{ "Value of type `C` has no member `nope`." },
 				1
 			);
 
@@ -2130,21 +2227,6 @@ private:
 				1
 			);
 
-			checkForErrorOnCompileModule(
-				R"( class C {
-						v: i64 = 1;
-					}
-					var c: C;
-					namespace N {
-						using c.*;
-					}
-					fun main() -> i64 = {
-						return N.v;
-					} )",
-				{ "Symbol 'v' accessed through a value used as a symbol" },
-				1
-			);
-
 			// A static field reached through the class itself.
 			checkForErrorOnCompileModule(
 				R"( class C {
@@ -2155,7 +2237,7 @@ private:
 						var x: i64 = C.nope;
 						return 0;
 					} )",
-				{ "Symbol 'nope' not found in lookup" },
+				{ "Type `C` has no static member `nope`." },
 				1
 			);
 
@@ -2172,7 +2254,7 @@ private:
 						var x: i64 = C.nope();
 						return 0;
 					} )",
-				{ "Call failed because no matching functions were found." },
+				{ "Type `C` has no static member `nope`." },
 				1
 			);
 
@@ -2190,7 +2272,7 @@ private:
 						var x: i64 = c.nope();
 						return 0;
 					} )",
-				{ "Call failed because no matching functions were found." },
+				{ "Value of type `C` has no member `nope`." },
 				1
 			);
 		}
@@ -2247,6 +2329,18 @@ private:
 		checkForErrorOnCompileModule(
 			R"( fun main() -> i64 = { let n = 3; return n(1); } )",
 			{ "A value of type `i64` cannot be called, because it is not a function." },
+			1
+		);
+
+		// A qualified constant or static field is a value too, not a function.
+		checkForErrorOnCompileModule(
+			R"( namespace NS { const C: i64 = 3; } fun main() -> i64 = NS.C(); )",
+			{ "cannot be called, because it is not a function." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			R"( class K { public global c: i64 = 1; } fun main() -> i64 = K.c(); )",
+			{ "cannot be called, because it is not a function." },
 			1
 		);
 
@@ -2925,6 +3019,176 @@ private:
 		);
 	}
 
+	/// @brief Template arguments of a called function template that cannot be deduced, and
+	/// `refkind` applied to something other than a `typeoperator`.
+	void testTemplateArgumentDeductionErrors() {
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				fun make() -> i64 = 0;
+
+				fun main() -> i64 = make();
+			)",
+			{ "Cannot deduce the template parameter `T` of `make` from the arguments of the "
+			  "call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(A: type, B: type)
+				fun second(a: A) -> A = a;
+
+				fun main() -> i64 = second(1i64);
+			)",
+			{ "Cannot deduce the template parameter `B` of `second` from the arguments of the "
+			  "call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(n: i64)
+				fun times(x: i64) -> i64 = x * n;
+
+				fun main() -> i64 = times(2i64);
+			)",
+			{ "Cannot deduce the template parameter `n` of `times`, because it is not a type." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				fun f(x: if T != i32 then T else bool) -> i64 = 0;
+
+				fun main() -> i64 = f(1i32);
+			)",
+			{ "The type of the parameter `x` of `f` changes when the deduced template arguments "
+			  "are "
+			  "put in it, so they cannot be deduced from it." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				fun ident(x: T) -> T = x;
+
+				fun main() -> i64 = ident(undefined_thing);
+			)",
+			{ "Symbol 'undefined_thing' not found in lookup" },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(refkind: type)
+				fun f(x: refkind i64) -> i64 = 0;
+
+				fun main() -> i64 = f[i64](1);
+			)",
+			{ "`refkind` must be a `typeoperator`." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				fun f(refkind: i64) -> i64 = {
+					var x: refkind i64 = 0;
+					return x;
+				}
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "`refkind` must be a constant." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				fun f(x: refkind i64) -> i64 = 0;
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "Symbol 'refkind' not found in lookup" },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(refkind: typeoperator)
+				fun f(v: str | refkind i64) -> i64 = 0;
+
+				fun main() -> i64 = f("lit");
+			)",
+			{ "Cannot deduce the template parameter `refkind` of `f` from the arguments of the "
+			  "call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type)
+				class A { v: T; }
+
+				template(T: type)
+				class B { v: T; }
+
+				template(T: type)
+				fun f(x: A[T]) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var b: B[i64];
+					return f(b);
+				}
+			)",
+			{ "Cannot deduce the template parameter `T` of `f` from the arguments of the call." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type, U: type)
+				fun f(x: T | U) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var a: i32 | i64 = 0i32;
+					return f(a);
+				}
+			)",
+			{ "The arguments of the call allow more than one value of the template parameter `T` "
+			  "of `f`." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T1: type, T2: type, T3: type, T4: type, T5: type)
+				fun f(x: T1 | T2 | T3 | T4 | T5) -> i64 = 0;
+
+				fun main() -> i64 = {
+					var a: i8 | u8 | i16 | u16 | i32 = 0i32;
+					return f(a);
+				}
+			)",
+			{ "There are too many ways to match the arguments of the call with the parameters of "
+			  "`f` to deduce its template parameters." },
+			1
+		);
+
+		checkForErrorOnCompileModule(
+			R"(
+				template(T: type, refkind2: typeoperator)
+				fun f(x: refkind2 T) -> i64 = 0;
+
+				fun main() -> i64 = f(1);
+			)",
+			{ "`T` is used as an operator here, but it is not an operator." },
+			1
+		);
+	}
+
 	/// @brief `move` only accepts values that own themselves, i.e. locals and temporaries.
 	void testMoveOperandErrors() {
 		const std::string_view msg = "`move` can only be applied to an owned local variable.";
@@ -3391,6 +3655,16 @@ private:
 			ss, dia::StablePosition::fakePosition(), "a"
 		);
 
+		for (const auto reason:
+		     { templates::TemplateDeductionFailure::Reason::NonTypeParameter,
+		       templates::TemplateDeductionFailure::Reason::Undeduced,
+		       templates::TemplateDeductionFailure::Reason::Ambiguous,
+		       templates::TemplateDeductionFailure::Reason::Overflow,
+		       templates::TemplateDeductionFailure::Reason::ParameterTypeChanged })
+			testDiagnosticMessage<TemplateArgumentDeductionFailedError>(
+				ss, dia::StablePosition::fakePosition(), reason, "foo", "T"
+			);
+
 		query::utils::withContextDo([&](query::Context& ctx) {
 			using enum tsh::IntegralAbstractType::Signedness;
 			const auto int32_type
@@ -3492,37 +3766,6 @@ private:
 		);
 	}
 
-	/**
-	 * `using` / `import` forms that already parse but are not compiled yet must say so, instead
-	 * of silently compiling only a part of the statement.
-	 */
-	void testUnsupportedSelectorErrors() {
-		// Drop what the earlier tests left in the logger, so each case counts only its own error.
-		query::Context::dumpToOneLoggerAndClear();
-
-		constexpr std::string_view NAMESPACE = R"(
-			namespace N {
-				const a = 1;
-				const b = 2;
-			}
-		)";
-
-		const std::vector<std::pair<std::string_view, std::string_view>> cases = {
-			{ "using N.* hides a;", "`hides` in `using` is not supported yet." },
-			{ "using N.* hides {a, b};", "`hides` in `using` is not supported yet." },
-			{ "using N.{a};", "A nested selector list in `using` is not supported yet." },
-			{ "using N.a, N.b;", "More than one selector in `using` is not supported yet." },
-			{ "import N.* hides a;", "`hides` in `import` is not supported yet." },
-			{ "import N.{a, b};", "A nested selector list in `import` is not supported yet." },
-			{ "import N.a, N.b;", "More than one selector in `import` is not supported yet." },
-		};
-
-		for (const auto& [statement, message]: cases)
-			checkForErrorOnCompileModule(
-				base::strConcat(NAMESPACE, statement), { message }, 1, false
-			);
-	}
-
 	void testUnsupportedAccessErrors() {
 		// Drop what the earlier tests left in the logger, so each case counts only its own error.
 		query::Context::dumpToOneLoggerAndClear();
@@ -3536,30 +3779,6 @@ private:
 		checkForErrorOnCompileModule(
 			"namespace N { const a: i64 = 1; } const A: i64 = N::a;",
 			{ "Feature not implemented", "The `::` access operator is not supported yet." },
-			1
-		);
-	}
-
-	void testWildcardNamesInSelectorPaths() {
-		checkForErrorOnCompileModule(
-			R"(
-				namespace N {
-					namespace M {
-						const C: i64 = 7;
-					}
-				}
-
-				using N.*;
-
-				# `M` is in scope here, so ordinary code may name it.
-				const DIRECT: i64 = M.C;
-
-				# ...but the path of a selector may not, so this one cannot be resolved.
-				using M.C;
-
-				const VIA_USING: i64 = C;
-			)",
-			{ "Symbol 'M' not found in lookup" },
 			1
 		);
 	}
@@ -3858,9 +4077,91 @@ private:
 		checkForErrorOnCompileModule("fun main() -> i64 = { return 0; }\nimport", {}, 0);
 	}
 
-	void testImportWithoutSelector() {
-		// The parser reports the missing `;` and keeps no selector for this `import`.
+	/**
+	 * Errors of `using` and `import` statements:
+	 * - forms that already parse but are not compiled yet say so, instead of silently compiling
+	 *   only a part of the statement;
+	 * - a name brought in by a wildcard cannot start the path of another selector;
+	 * - an `import` the parser kept no selector for (missing `;`) logs nothing more;
+	 * - a `using`/`import` that points at nothing is reported even when no name is looked up
+	 *   through it, and an `import` inside a function is reported as misplaced and resolved too.
+	 */
+	void testUsingImportErrors() {
+		query::Context::dumpToOneLoggerAndClear();
+
+		constexpr std::string_view NAMESPACE = R"(
+			namespace N {
+				const a = 1;
+				const b = 2;
+			}
+		)";
+
+		const std::vector<std::pair<std::string_view, std::string_view>> cases = {
+			{ "using N.* hides a;", "`hides` in `using` is not supported yet." },
+			{ "using N.* hides {a, b};", "`hides` in `using` is not supported yet." },
+			{ "using N.{a};", "A nested selector list in `using` is not supported yet." },
+			{ "using N.a, N.b;", "More than one selector in `using` is not supported yet." },
+			{ "import N.* hides a;", "`hides` in `import` is not supported yet." },
+			{ "import N.{a, b};", "A nested selector list in `import` is not supported yet." },
+			{ "import N.a, N.b;", "More than one selector in `import` is not supported yet." },
+		};
+
+		for (const auto& [statement, message]: cases)
+			checkForErrorOnCompileModule(
+				base::strConcat(NAMESPACE, statement), { message }, 1, false
+			);
+
+		checkForErrorOnCompileModule(
+			R"(
+				namespace N {
+					namespace M {
+						const C: i64 = 7;
+					}
+				}
+
+				using N.*;
+
+				# `M` is in scope here, so ordinary code may name it.
+				const DIRECT: i64 = M.C;
+
+				# ...but the path of a selector may not, so this one cannot be resolved.
+				using M.C;
+
+				const VIA_USING: i64 = C;
+			)",
+			{ "Symbol 'M' not found in lookup" },
+			1
+		);
+
 		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
+
+		checkForErrorOnCompileModule(
+			"import nonexistent;\nfun main() -> i64 = 0;", { "Module not found." }, 1
+		);
+		checkForErrorOnCompileModule(
+			"import nonexistent.*;\nfun main() -> i64 = 0;", { "Module not found." }, 1
+		);
+		checkForErrorOnCompileModule(
+			"namespace N { import missing; }\nfun main() -> i64 = 0;", { "Module not found." }, 1
+		);
+		checkForErrorOnCompileModule(
+			"import nonexistent;\nimport nonexistent2;\nfun main() -> i64 = 0;",
+			{ "Module not found.", "Module not found." },
+			2
+		);
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { import nonexistent; return 0; }",
+			{ "Module not found.", "`import` statements are not allowed inside a function." },
+			2
+		);
+
+		checkForErrorOnCompileModule("using missing.a;\nfun main() -> i64 = 0;", { "missing" }, 1);
+		checkForErrorOnCompileModule(
+			"namespace N {}\nusing N.missing;\nfun main() -> i64 = 0;", { "missing" }, 1
+		);
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { using missing.*; return 0; }", { "missing" }, 1
+		);
 	}
 
 	void testNameUsedAsOperator() {
@@ -4002,9 +4303,6 @@ private:
 		const std::vector<std::pair<std::string_view, std::string_view>> cases = {
 			{ "class Z { v: i64 = 0; }",
 			  "Classes declared inside a function are not supported yet." },
-			{ "import std.math;",
-			  "`import` statements are not allowed inside a function. Move it to the module "
-			  "level." },
 			{ "namespace N { const a = 1; }",
 			  "Namespaces declared inside a function are not supported yet." },
 			{ "template(T: type) fun g(x: T) -> T = x;",

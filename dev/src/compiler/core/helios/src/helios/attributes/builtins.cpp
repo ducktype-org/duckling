@@ -183,7 +183,7 @@ namespace compiler::helios {
 			auto body = StmtPack{
 				// var __result: slice T = <default>;
 				s.var(
-					result_symbol, result_value_type, s.defaultValue(result_value_type.getType())
+					result_symbol, result_value_type, s.defaultValue(result_value_type)
 				),
 				// __result.ptr = p;
 				s.assign(
