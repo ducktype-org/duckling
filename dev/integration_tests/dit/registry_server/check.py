@@ -159,6 +159,24 @@ def check_manifest_errors() -> None:
         message = manifest_error(manifest)
         expect(message.startswith(expected), f"{manifest!r}: {message!r}\nexpected: {expected!r}")
 
+    # A package added by its manifest alone takes its name and version from `metadata`.
+    package = rs.Registry().package({"metadata": {"name": "p", "version": "1.0.0"}})
+    expect((package.name, package.version) == ("p", "1.0.0"), f"package: {package}")
+    named_cases = {
+        "features: {fast: []}": "a manifest without `metadata.name` needs the package added as"
+            " `package(name, version)`",
+        "metadata: {name: p}": "a manifest without `metadata.version` needs the package added as"
+            " `package(name, version)`",
+        "metadata: {name: p, version: 1.0}": "`metadata.version` must be a string, got 1.0",
+    }
+    for manifest, expected in named_cases.items():
+        try:
+            rs.Registry().package(manifest)
+            fail(f"no error for the package manifest:\n{manifest}")
+        except rs.RegistryServerError as error:
+            expect(str(error).startswith(expected),
+                   f"{manifest!r}: {str(error)!r}\nexpected: {expected!r}")
+
 
 def check_stop() -> None:
     url = rs.server_url()

@@ -21,9 +21,10 @@ registry.package("a", "2.0.0").manifest("""
         fast: []
         default: [fast]
 """)
-registry.package("b", "1.0.0").manifest(f"""
+registry.package(f"""
     metadata:
         name: b
+        version: 1.0.0
         authors: [Quack]
         license: MIT
     dependencies:

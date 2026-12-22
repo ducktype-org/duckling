@@ -25,7 +25,10 @@ much like the `check.py` scripts, and starts it in `PreCase`:
         features:
             fast: []
     ''')
-    registry.package("b", "1.0.0").manifest('''
+    registry.package('''
+        metadata:
+            name: b
+            version: 1.0.0
         dependencies:
             a:
                 version: 2.0.0
@@ -34,7 +37,8 @@ much like the `check.py` scripts, and starts it in `PreCase`:
     registry.main()          # `python3 server.py` starts it, `... stop` stops it
 
 A manifest is written like a `quackconfig.yaml` and translated into the JSON
-the registry sends (`registry_manifest()`).
+the registry sends (`registry_manifest()`). A package is added by name and
+version, or by a whole manifest whose `metadata` names it.
 
 Starting the server needs `$DIT_TMP_DIR` (an exception is raised without
 it). It listens on a free port of 127.0.0.1 and points
@@ -380,6 +384,31 @@ def _translate_profile(value: Any, where: str) -> dict[str, Any]:
     return profile
 
 
+def _load_manifest(manifest: str | Mapping[str, Any]) -> dict[str, Any]:
+    """A manifest as a mapping: YAML text (indentation is stripped) is loaded."""
+    try:
+        loaded = (yaml.safe_load(textwrap.dedent(manifest)) if isinstance(manifest, str)
+                  else copy.deepcopy(dict(manifest)))
+    except yaml.YAMLError as error:
+        raise RegistryServerError(f"the manifest is not valid YAML: {error}") from error
+    return _checked_keys(loaded, _MANIFEST_KEYS, "the manifest")
+
+
+def manifest_name_and_version(manifest: str | Mapping[str, Any]) -> tuple[str, str]:
+    """
+    The `metadata.name` and `metadata.version` of a manifest written like a
+    `quackconfig.yaml`. Raises `RegistryServerError` if one is missing.
+    """
+    metadata = _checked_keys(_load_manifest(manifest).get("metadata"), _METADATA_KEYS,
+                             "metadata")
+    for key in ("name", "version"):
+        if key not in metadata:
+            raise RegistryServerError(f"a manifest without `metadata.{key}` needs the package"
+                                      f" added as `package(name, version)`")
+    return (_string(metadata["name"], "metadata.name"),
+            _string(metadata["version"], "metadata.version"))
+
+
 def registry_manifest(manifest: str | Mapping[str, Any], name: str,
                       version: str) -> dict[str, Any]:
     """
@@ -395,9 +424,7 @@ def registry_manifest(manifest: str | Mapping[str, Any], name: str,
     keys and for values the registry format cannot hold (e.g. a local `path`).
     """
     try:
-        loaded = (yaml.safe_load(textwrap.dedent(manifest)) if isinstance(manifest, str)
-                  else copy.deepcopy(dict(manifest)))
-        sections = _checked_keys(loaded, _MANIFEST_KEYS, "the manifest")
+        sections = _load_manifest(manifest)
         metadata = _checked_keys(sections.get("metadata"), _METADATA_KEYS, "metadata")
         for key, expected in (("name", name), ("version", version)):
             if key in metadata and metadata[key] != expected:
@@ -430,7 +457,7 @@ def registry_manifest(manifest: str | Mapping[str, Any], name: str,
                 for key, profile in profiles.items()
             },
         }
-    except (RegistryServerError, yaml.YAMLError) as error:
+    except RegistryServerError as error:
         raise RegistryServerError(f"the manifest of {name} {version}: {error}") from error
 
 
@@ -451,6 +478,11 @@ class Package:
 
     def __post_init__(self) -> None:
         self.registry_manifest = registry_manifest({}, self.name, self.version)
+
+    @classmethod
+    def from_manifest(cls, manifest: str | Mapping[str, Any]) -> Package:
+        """A package named by the `metadata.name`/`version` of its manifest."""
+        return cls(*manifest_name_and_version(manifest)).manifest(manifest)
 
     def manifest(self, manifest: str | Mapping[str, Any]) -> Package:
         """
@@ -644,9 +676,18 @@ class Registry:
         # name -> version -> package, in the order they were added.
         self.packages: dict[str, dict[str, Package]] = {}
 
-    def package(self, name: str, version: str) -> Package:
-        """Adds an (empty) package version and returns it for building."""
-        return self.add(Package(name, version))
+    def package(self, name_or_manifest: str | Mapping[str, Any],
+                version: str | None = None) -> Package:
+        """
+        Adds a package version and returns it for building. Either
+        `package(name, version)`, an empty package, or `package(manifest)`, a
+        package whose manifest names it in `metadata.name`/`version`.
+        """
+        if version is None:
+            return self.add(Package.from_manifest(name_or_manifest))
+        if not isinstance(name_or_manifest, str):
+            raise RegistryServerError("`package(name, version)` needs the name as a string")
+        return self.add(Package(name_or_manifest, version))
 
     def add(self, package: Package) -> Package:
         versions = self.packages.setdefault(package.name, {})

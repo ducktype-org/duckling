@@ -295,7 +295,10 @@ registry.package("a", "2.0.0").manifest("""
     features:
         fast: []
 """)
-registry.package("b", "1.0.0").manifest("""
+registry.package("""
+    metadata:
+        name: b
+        version: 1.0.0
     dependencies:
         a:
             version: 1.0.0 or 2.0.0
@@ -312,10 +315,12 @@ registry.main()
   it and frees the port. The server also stops by itself once `$DIT_TMP_DIR`
   is removed or its lifetime (10 minutes by default) is over, so a failed case
   does not leak it.
-- `manifest(...)` takes the package's manifest, written like a
-  `quackconfig.yaml`, and translates it into the JSON the registry sends.
-  Every section is optional, and `metadata.name`/`version` come from
-  `package(...)`. A dependency's `version` lists the exact versions it may
+- A package is added as `package(name, version)`, optionally followed by
+  `.manifest(...)`, or as `package(manifest)` when the manifest's `metadata`
+  gives its `name` and `version`. The manifest is written like a
+  `quackconfig.yaml` and translated into the JSON the registry sends. Every
+  section is optional; `metadata.name`/`version` must match `package(name,
+  version)` when both are given. A dependency's `version` lists the exact versions it may
   resolve to. A dependency without `registry-url` or `git-url` comes from this
   server, and `@{registry_url}` in a string becomes the server's URL.
 - `file(path, content)` stores a package file in memory; nothing serves it yet.
