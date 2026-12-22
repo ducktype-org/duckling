@@ -12,13 +12,17 @@
 #include <base/extend_cpp/variant_match.hpp>
 
 namespace compiler::lir {
-	LIRUnit lowerToLIRUnit(query::Context& ctx, const mir::MIRUnit& mir_unit) {
+	query::QResult<LIRUnit> lowerToLIRUnit(query::Context& ctx, const mir::MIRUnit& mir_unit) {
 		LIRUnit lir_unit;
+		bool    is_failed = false;
 
 		// Functions:
 		for (const auto& mir_function: mir_unit.mir_functions) {
-			CRef lir_function = ctx.query<lir::LowerToLIRFunction>({ mir_function });
-			lir_unit.lir_functions.push_back(lir_function);
+			const auto& lir_function = ctx.query<lir::LowerToLIRFunction>({ mir_function });
+			if (lir_function->hasFailed())
+				is_failed = true;
+			else
+				lir_unit.lir_functions.emplace_back(&lir_function->valueOrPanic());
 		}
 
 		// Globals:
@@ -45,15 +49,25 @@ namespace compiler::lir {
 					);
 				}
 				variant_case(mir::MIRCtorDtorPair, pair) {
-					auto lir_ctor_function
+					const auto& lir_ctor_function
 					    = ctx.query<lir::LowerToLIRFunction>({ pair.constructor });
+					if (lir_ctor_function->hasFailed()) {
+						is_failed = true;
+						continue;
+					}
 					base::Optional<CRef<lir::Function>> lir_dtor_function;
-					if_opt_some(pair.destructor, mir_dtor) lir_dtor_function
-					    = ctx.query<lir::LowerToLIRFunction>({ mir_dtor });
+					if_opt_some(pair.destructor, mir_dtor) {
+						const auto& lir_dtor = ctx.query<lir::LowerToLIRFunction>({ mir_dtor });
+						if (lir_dtor->hasFailed()) {
+							is_failed = true;
+							continue;
+						}
+						lir_dtor_function = &lir_dtor->valueOrPanic();
+					}
 					lir_unit.lir_globals.emplace_back(LIRGlobalData{
                         .global = lir_global,
                         .data_initialization = LIRGlobalData::CTorDtorPair{
-                            .global_ctor = lir_ctor_function,
+                            .global_ctor = &lir_ctor_function->valueOrPanic(),
                             .global_dtor = lir_dtor_function,
                         },
                         .metadata = metadata,
@@ -65,7 +79,7 @@ namespace compiler::lir {
 			}
 		}
 
-
+		if (is_failed) return query::Failed();
 		return lir_unit;
 	}
 }
