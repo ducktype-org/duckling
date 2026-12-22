@@ -145,7 +145,7 @@ Tests:
     registry_server:
         Description: "Checks helpers/registry_server.py: endpoints, config.yaml, stopping."
         PreCase: "python3 registry_server/server.py"
-        PostCase: "@{stop_registry_server} && @{cleanup_tmp_env}"
+        PostCase: "@{cleanup_tmp_env}"
         Cases:
             serves_metadata:
                 Run: "python3 registry_server/check.py metadata"
@@ -166,6 +166,10 @@ Tests:
                         printf 'security:\n  typos:\n    enabled: true\nnetwork:\n  use-git-cli: true\n' > "$DIT_TMP_DIR/.duck/config.yaml" &&
                         python3 registry_server/server.py
                 Run: "python3 registry_server/check.py config_kept"
+                Output:
+                    String: "ok\n"
+            cleanup_tmp_env_stops_it:
+                Run: "python3 registry_server/check.py cleanup_tmp_env"
                 Output:
                     String: "ok\n"
             stops_when_the_tmp_dir_is_removed:

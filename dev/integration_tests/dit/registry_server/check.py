@@ -9,6 +9,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 import urllib.error
@@ -84,7 +85,7 @@ def check_metadata() -> None:
     status, b = get(f"{url}/packages/b/1.0.0")
     expect(status == 200, f"GET /packages/b/1.0.0: {status}")
     expect(b["metadata"] == {
-        "version": "1.0.0", "authors": ["Quack"], "license": "MIT", "name": "b",
+        "version": "1.0.0", "authors": ["Duckling"], "license": "MIT", "name": "b",
         "description": "", "external-libs": [], "external-lib-paths": [],
     }, f"metadata of b: {b['metadata']}")
     expect(b["features"] == {"extra": []}, f"features of b: {b['features']}")
@@ -193,6 +194,15 @@ def check_config_kept() -> None:
     expect(config["network"]["default-registry-url"] == rs.server_url(), f"config: {config}")
 
 
+def check_cleanup_tmp_env() -> None:
+    url = rs.server_url()
+    tmp_env = Path(__file__).resolve().parents[2] / "helpers" / "tmp_env.py"
+    subprocess.run([sys.executable, str(tmp_env), "clean"], check=True)
+    expect(not tmp_dir().exists(), "tmp_env.py clean left the tmp dir behind")
+    # No waiting: `clean` returns only once the server is gone.
+    expect(is_refused(url), f"{url} still answers after tmp_env.py clean")
+
+
 def check_tmp_dir_removed() -> None:
     url = rs.server_url()
     shutil.rmtree(tmp_dir())
@@ -225,6 +235,7 @@ CHECKS = {
     "manifest_errors": check_manifest_errors,
     "stop": check_stop,
     "config_kept": check_config_kept,
+    "cleanup_tmp_env": check_cleanup_tmp_env,
     "tmp_dir_removed": check_tmp_dir_removed,
     "context_manager": check_context_manager,
     "lifetime": check_lifetime,

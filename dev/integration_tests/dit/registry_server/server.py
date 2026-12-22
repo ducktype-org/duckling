@@ -25,7 +25,7 @@ registry.package(f"""
     metadata:
         name: b
         version: 1.0.0
-        authors: [Quack]
+        authors: [Duckling]
         license: MIT
     dependencies:
         a:

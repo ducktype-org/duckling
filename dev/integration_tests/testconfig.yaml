@@ -48,7 +48,8 @@ cleanup_tmp_env: "@{tmp_env_tool} clean"
 
 # Mock package registry (helpers/registry_server.py). A test starts its own
 # `server.py` in PreCase, which points $DIT_TMP_DIR/.duck/config.yaml at it;
-# `stop_registry_server` stops it and frees the port (put it in PostCase).
+# `@{cleanup_tmp_env}` stops it too, so PostCase needs nothing extra;
+# `stop_registry_server` stops it in the middle of a case.
 registry_server_tool: "python3 @{dev_dir}/integration_tests/helpers/registry_server.py"
 stop_registry_server: "@{registry_server_tool} stop"
 

@@ -311,10 +311,12 @@ registry.main()
   free port and sets `network.default-registry-url` in
   `$DIT_TMP_DIR/.duck/config.yaml`, so `duck` inside the tmp dir uses it. It
   needs a tmp env: without `$DIT_TMP_DIR` it raises an exception.
-- `@{stop_registry_server}` (in `PostCase`, before `@{cleanup_tmp_env}`) stops
-  it and frees the port. The server also stops by itself once `$DIT_TMP_DIR`
-  is removed or its lifetime (10 minutes by default) is over, so a failed case
-  does not leak it.
+- `@{cleanup_tmp_env}` (the usual `PostCase`) stops it and waits until the
+  port is free, so a test needs no extra `PostCase`. `@{stop_registry_server}`
+  stops it earlier, e.g. in the middle of a case. The server also stops by
+  itself once `$DIT_TMP_DIR` is removed or its lifetime (10 minutes by
+  default) is over, so a failed case, whose `PostCase` never runs, does not
+  leak it.
 - A package is added as `package(name, version)`, optionally followed by
   `.manifest(...)`, or as `package(manifest)` when the manifest's `metadata`
   gives its `name` and `version`. The manifest is written like a

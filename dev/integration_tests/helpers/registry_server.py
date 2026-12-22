@@ -45,8 +45,10 @@ it). It listens on a free port of 127.0.0.1 and points
 `network.default-registry-url` in `$DIT_TMP_DIR/.duck/config.yaml` at itself,
 so every `duck` run inside the tmp dir uses it. The server runs in a detached
 background process, so `PreCase` returns as soon as it listens. It stops:
-  - on `python3 server.py stop` or `registry_server.py stop` (e.g. in PostCase),
-  - by itself once `$DIT_TMP_DIR` is removed (`@{cleanup_tmp_env}`),
+  - when `@{cleanup_tmp_env}` removes `$DIT_TMP_DIR` (`tmp_env.py clean` stops
+    it and waits until its port is free), so PostCase needs nothing extra,
+  - on `python3 server.py stop` or `registry_server.py stop`,
+  - by itself once `$DIT_TMP_DIR` is removed in any other way,
   - by itself once its lifetime (`Registry(lifetime=...)`) runs out, so a
     failed case, whose PostCase never runs, cannot keep a port busy forever.
 `Registry.start()` also works as a context manager in a single script.
@@ -66,6 +68,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import select
 import signal
 import socketserver
 import sys
@@ -73,9 +76,10 @@ import textwrap
 import threading
 import time
 from abc import ABC, abstractmethod
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath
 from typing import Any, ClassVar, Iterable, Mapping, Sequence
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -183,22 +187,46 @@ def _is_alive(pid: int) -> bool:
     return True
 
 
+def _wait_for_exit(pid: int, timeout: float | None) -> bool:
+    """
+    Waits until process `pid` exits, at most `timeout` seconds (`None`: no
+    limit), and reaps it if it is our child. Returns whether it exited.
+    """
+    try:
+        # Readable once the process exits; works for any process, not only children.
+        pidfd = os.pidfd_open(pid)
+    except ProcessLookupError:
+        return True
+    except (AttributeError, OSError):
+        # No pidfd (not Linux): poll instead.
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while _is_alive(pid):
+            if deadline is not None and time.monotonic() >= deadline:
+                return False
+            time.sleep(0.02)
+        return True
+    try:
+        readable, _, _ = select.select([pidfd], [], [], timeout)
+    finally:
+        os.close(pidfd)
+    if not readable:
+        return False
+    _is_alive(pid)  # reaps our own child
+    return True
+
+
 def _stop_pid(pid: int) -> None:
     try:
         os.kill(pid, signal.SIGTERM)
     except ProcessLookupError:
         return
-    deadline = time.monotonic() + STOP_TIMEOUT_SECONDS
-    while time.monotonic() < deadline:
-        if not _is_alive(pid):
-            return
-        time.sleep(0.02)
+    if _wait_for_exit(pid, STOP_TIMEOUT_SECONDS):
+        return
     try:
         os.kill(pid, signal.SIGKILL)
     except ProcessLookupError:
         return
-    while _is_alive(pid):
-        time.sleep(0.02)
+    _wait_for_exit(pid, None)
 
 
 def stop_server(tmp_dir: Path | None = None) -> bool:
@@ -474,7 +502,7 @@ class Package:
     # The registry manifest; `REGISTRY_URL_PLACEHOLDER` is replaced per request.
     registry_manifest: dict[str, Any] = field(init=False)
     # Relative path -> content. Kept for serving package sources later.
-    files: dict[PurePosixPath, str] = field(default_factory=dict)
+    files: dict[PurePath, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.registry_manifest = registry_manifest({}, self.name, self.version)
@@ -495,8 +523,8 @@ class Package:
 
     def file(self, path: str, content: str) -> Package:
         """Uploads a file at `path`, relative to the package root (not served yet)."""
-        relative = PurePosixPath(path)
-        if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+        relative = PurePath(path)
+        if relative.anchor or ".." in relative.parts or not relative.parts:
             raise RegistryServerError(f"package files need a relative path, got `{path}`")
         self.files[relative] = content
         return self
@@ -646,7 +674,7 @@ class _RequestHandler(BaseHTTPRequestHandler):
 
 
 @dataclass
-class RunningRegistry:
+class RunningRegistry(AbstractContextManager["RunningRegistry"]):
     """A started server; `stop()` (or leaving the `with` block) stops it."""
 
     pid: int
@@ -655,9 +683,6 @@ class RunningRegistry:
 
     def stop(self) -> None:
         stop_server(self.tmp_dir)
-
-    def __enter__(self) -> RunningRegistry:
-        return self
 
     def __exit__(self, *_: object) -> None:
         self.stop()
