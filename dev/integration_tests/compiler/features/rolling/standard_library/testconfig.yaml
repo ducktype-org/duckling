@@ -50,6 +50,18 @@ Tests:
         Run: "@{duckc_path} compile_package duck_modules/@{module_to_compile} -a @{case_build} -n package_@{module_to_compile} -w @{duckc_worker_count} --no-std --custom-std-path custom_std"
         ExitCode: 1
   
+  # A manifest without packages compiles only the standard library, but only with
+  # `--custom-std-path`.
+  compile_packages_only_std:
+    module_to_compile: "no_std"
+    PreCase: ""
+    Cases:
+      custom_std:
+        Run: "@{duckc_path} compile_packages only_std_manifest.json -a @{case_build} -w @{duckc_worker_count} --custom-std-path custom_std && test -f @{case_build}/std.dbc"
+      default_std_fails:
+        Run: "@{duckc_path} compile_packages only_std_manifest.json -a @{case_build} -w @{duckc_worker_count}"
+        ExitCode: 1
+
   compile_packages_default_std:
     module_to_compile: "uses_std"
     compile_dvm_only_cmd: "@{duckc_path} compile_packages duck_modules/@{module_to_compile}/manifest.json -a @{case_build}"
