@@ -45,7 +45,7 @@ pub trait ArtifactsLayout: fmt::Debug {
     }
 
     /// Acquire shared access to the global artifacts lock.
-    fn acquire_global_lock_shared(&self, ctx: &DuckContext) -> QuackResult<LockedFile> {
+    fn acquire_shared_global_lock(&self, ctx: &DuckContext) -> QuackResult<LockedFile> {
         self.file_lock_manager()
             .open_shared_rw(GLOBAL_LOCK_NAME, ctx)
     }

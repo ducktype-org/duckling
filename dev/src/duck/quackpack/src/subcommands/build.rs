@@ -70,7 +70,7 @@ pub fn compile(options: BuildOptions<'_>) -> QuackResult<CompilationOutput> {
 
     // Take the artifacts lock before `into_compile_lock` drops the sync lock: no exclusive
     // holder of the artifacts lock (e.g `duck clean`) can run between synchronization and compilation.
-    let _artifacts_lock = layout.acquire_global_lock_shared(pcx.ctx())?;
+    let _artifacts_lock = layout.acquire_shared_global_lock(pcx.ctx())?;
     let _compile_lock = sync_lock.into_compile_lock();
 
     let profile = Profile::construct_profile(profile, pcx.package().manifest().profiles())?;
