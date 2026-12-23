@@ -28,6 +28,9 @@ pub struct SerializableUnitGraph {
     pub nodes: Vec<SerializableGraphNode>,
     pub dependencies: Vec<Vec<GraphNodeId>>,
     pub packages: HashMap<Identity, SerializablePackageData>,
+    /// Root of the standard library sources.
+    #[serde(default)]
+    pub std_path: PathBuf,
 }
 
 // NOTE: This type can have derived {Partial,}{Eq,Ord}, as it forwards.
@@ -48,12 +51,12 @@ impl SerializableGraphNode {
         }
     }
 
-    /// Get the [`Identity`] of the underlying package.
-    pub fn identity(&self) -> Identity {
+    /// Get the [`Identity`] of the underlying package, or `None` for the [`UnitType::Std`] unit.
+    pub fn identity(&self) -> Option<Identity> {
         match self {
             Self::Input(input) => {
                 let SerializableCompilationInputData::PackageSourceCode(identity) = input.data;
-                identity
+                Some(identity)
             }
             Self::Unit(unit) => unit.identity,
         }
@@ -65,7 +68,8 @@ impl SerializableGraphNode {
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`Unit`].
 pub struct SerializableUnit {
-    pub identity: Identity,
+    /// `None` only for the [`UnitType::Std`] unit.
+    pub identity: Option<Identity>,
     pub unit_type: UnitType,
     pub id: GraphNodeId,
 }
@@ -147,6 +151,7 @@ impl SerializableUnitGraph {
                 .map(SerializableGraphNode::from_node)
                 .collect(),
             dependencies: graph.all_deps().to_vec(),
+            std_path: graph.std_path().to_path_buf(),
             packages: graph
                 .all_pkgs()
                 .iter()

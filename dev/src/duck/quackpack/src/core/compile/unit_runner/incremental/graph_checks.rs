@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use crate::core::compile::unit::UnitType;
 use crate::core::compile::unit::graph::GraphNodeId;
 use crate::core::compile::unit_runner::incremental::RedGreenData;
 use crate::core::compile::unit_runner::incremental::serializable_types::{
@@ -26,11 +27,26 @@ impl SerializableUnitGraph {
                 );
             }
             // Check that this unit's underlying package was in the graph.
-            let pkg_identity = node.identity();
-            if !self.packages.contains_key(&pkg_identity) {
-                qp_bail!(
-                    "node number {node_id} in the previous build unit graph points to a package {pkg_identity} but no such package was found in the graph"
-                );
+            match node.identity() {
+                Some(pkg_identity) => {
+                    if !self.packages.contains_key(&pkg_identity) {
+                        qp_bail!(
+                            "node number {node_id} in the previous build unit graph points to a package {pkg_identity} but no such package was found in the graph"
+                        );
+                    }
+                }
+                // Only the std unit has no package.
+                None => {
+                    let is_std = matches!(
+                        node,
+                        SerializableGraphNode::Unit(unit) if unit.unit_type == UnitType::Std
+                    );
+                    if !is_std {
+                        qp_bail!(
+                            "node number {node_id} in the previous build unit graph has no package, but it is not the std unit"
+                        );
+                    }
+                }
             }
 
             // Check node dependencies.
@@ -141,9 +157,19 @@ impl SerializableUnitGraph {
         current_common_nodes: &HashSet<GraphNodeId>,
         common_packages: &HashSet<Identity>,
     ) -> bool {
-        // If the package's data changed between compilations, return false.
-        if !common_packages.contains(&node.identity()) {
-            return false;
+        match node.identity() {
+            // If the package's data changed between compilations, return false.
+            Some(identity) => {
+                if !common_packages.contains(&identity) {
+                    return false;
+                }
+            }
+            // The std unit: the same only if it compiles the same standard library.
+            None => {
+                if self.std_path != other.std_path {
+                    return false;
+                }
+            }
         }
         // Since the way `UnitGraphs` are built does not generally change,
         // if two nodes have the same dependencies, those dependencies should follow the same order.

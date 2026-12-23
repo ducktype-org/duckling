@@ -38,10 +38,12 @@ use std::path::PathBuf;
 
 use super::{ArtifactsLayout, DependencyLayout, ProfileLayout};
 use crate::core::compile::profiles::Profile;
+use crate::core::compile::unit::Unit;
 use crate::core::compile::unit::graph::{
     CompilationInputData, GraphNodeId, UnitGraph, UnitGraphNode,
 };
 use crate::core::compile::unit::graph_visitor::GraphVisitor;
+use crate::core::package::ARTIFACTS_DIR_NAME;
 use crate::util::filesystem::FileLockManager;
 use crate::util::hash::Sha256Hasher;
 
@@ -61,6 +63,10 @@ fn hash_subgraph_and_profile(
 
         fn visit(&mut self, node: &UnitGraphNode) -> ControlFlow<Self::Break> {
             let Some(input) = node.as_input() else {
+                if node.as_unit().is_some_and(Unit::is_std) {
+                    self.hasher
+                        .update(self.graph.std_path().to_string_lossy().as_ref());
+                }
                 return ControlFlow::Continue(());
             };
             let CompilationInputData::PackageSourceCode(identity) = input.data();
@@ -141,6 +147,14 @@ impl ProfileLayout for SharedProfileLayout {
         let unit = graph.unit_for(unit_id_in_graph);
         let path = if graph.is_root(unit) {
             self.root_directory().join(unit.pkg_unique_name())
+        } else if unit.is_std() {
+            // The standard library is laid out like any other dependency, with its sources'
+            // root as the package root.
+            let hash = hash_subgraph_and_profile(unit_id_in_graph, graph, self.profile);
+            graph
+                .std_path()
+                .join(ARTIFACTS_DIR_NAME)
+                .join(format!("shared-{hash}"))
         } else {
             let hash = hash_subgraph_and_profile(unit_id_in_graph, graph, self.profile);
             unit.package()

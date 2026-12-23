@@ -40,7 +40,10 @@ httpmock = { version = "0.9.0", default-features = false }
 
 [features]
 # Hack around https://github.com/scipopt/scip-sys/issues/39
-default = ["bundled-scip"]
+default = ["bundled-scip", "fixed-std-path"]
+# Use `dev/src/lib` of this source tree as the default standard library path (like duckc's
+# `USE_FIXED_STD_PATH`). Without it, the standard library is looked up next to the `duck` binary.
+fixed-std-path = []
 # NOTE: These two should not be enabled at the same time.
 bundled-scip = ["russcip/bundled"]
 static-scip = ["russcip/from-source"]

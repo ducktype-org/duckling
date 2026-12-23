@@ -63,13 +63,16 @@ namespace compiler::driver {
 		};
 	}
 
-	base::OkBad PackageCompilationManifest::verify(const manifest::DiagnosticReporter& report) const {
+	base::OkBad PackageCompilationManifest::verify(
+		const manifest::DiagnosticReporter& report, bool allow_empty_packages
+	) const {
 		base::OkBad result = base::OK;
 
-		if (packages.empty()) {
+		if (packages.empty() and not allow_empty_packages) {
 			report(
 				"Empty packages list in manifest",
-				"The manifest must contain at least one package.",
+				"The manifest must contain at least one package, unless `--custom-std-path` is "
+				"given.",
 				true
 			);
 			result = base::BAD;

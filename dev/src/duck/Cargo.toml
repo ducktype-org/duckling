@@ -65,7 +65,9 @@ tracing = { workspace = true }
 
 [features]
 # Hack around https://github.com/scipopt/scip-sys/issues/39
-default = ["bundled-scip", "shell-completion"]
+default = ["bundled-scip", "shell-completion", "fixed-std-path"]
+
+fixed-std-path = ["quackpack/fixed-std-path"]
 
 shell-completion = ["dep:clap_complete"]
 

@@ -8,6 +8,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::convert::Infallible;
 use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::core::compile::compiler_package::CompilerPackage;
@@ -30,10 +31,15 @@ use crate::core::identity::Identity;
 /// Note:
 /// -----
 /// For [`UnitGraph`]s built with [`UnitGraphBuilder`], the identifiers constituate a topological order.
+/// The first node is the [`UnitType::Std`] unit, and every other unit depends on it.
 #[derive(Clone, Debug)]
 pub struct UnitGraph {
     /// Identifier of the root unit, which is the main compilation goal.
     root_id: GraphNodeId,
+    /// Identifier of the [`UnitType::Std`] unit.
+    std_id: GraphNodeId,
+    /// Root of the standard library sources (the parent of `core/`, `std/` and `exp/`).
+    std_path: PathBuf,
     /// Nodes of the graph, ordered by [`GraphNodeId`].
     nodes: Vec<UnitGraphNode>,
     /// Dependencies of the nodes of the graph, ordered by [`GraphNodeId`].
@@ -97,6 +103,16 @@ impl UnitGraph {
     /// Get the [`GraphNodeId`] of the root node of this graph.
     pub fn root_id(&self) -> GraphNodeId {
         self.root_id
+    }
+
+    /// Get the [`UnitType::Std`] unit of this graph.
+    pub fn std_unit(&self) -> &Unit {
+        self.unit_for(self.std_id)
+    }
+
+    /// Get the root of the standard library sources used by this graph.
+    pub fn std_path(&self) -> &Path {
+        &self.std_path
     }
 
     /// Check if a given [`Unit`] is the root node of this graph.
@@ -290,6 +306,7 @@ impl UnitGraphNode {
 /// `pub(crate)` indicates API to be used in [`lower_early_graph`], other functions are helpers.
 pub(crate) struct UnitGraphBuilder {
     root: OnceCell<GraphNodeId>,
+    std: OnceCell<GraphNodeId>,
     identity_to_nodes: HashMap<Identity, NodesForIdentity>,
     identity_to_pkg_data: HashMap<Identity, Arc<PackageData>>,
     next_free_id: u32,
@@ -310,6 +327,7 @@ impl UnitGraphBuilder {
     pub(crate) fn new() -> Self {
         Self {
             root: OnceCell::new(),
+            std: OnceCell::new(),
             identity_to_nodes: HashMap::new(),
             identity_to_pkg_data: HashMap::new(),
             next_free_id: 0,
@@ -357,6 +375,29 @@ impl UnitGraphBuilder {
             .clone()
     }
 
+    /// Add the [`UnitType::Std`] unit to the graph. It must be added before any other unit.
+    pub(crate) fn add_std_unit(&mut self) -> GraphNodeId {
+        let id = self.next_free_id;
+        self.next_free_id += 1;
+        self.nodes.push(UnitGraphNode::new_unit(Unit::new_std(id)));
+        self.dependencies.push(vec![]);
+        self.std
+            .set(id)
+            .expect("UnitGraphBuilder supports only one std unit");
+        id
+    }
+
+    /// Get the [`GraphNodeId`] of the [`UnitType::Std`] unit.
+    ///
+    /// # Panics
+    /// Panics if the std unit was not added yet.
+    fn std_id(&self) -> GraphNodeId {
+        *self
+            .std
+            .get()
+            .expect("the std unit must be added before other units")
+    }
+
     /// Add [`PackageData`] of a package to the graph.
     pub(crate) fn add_package(&mut self, name: Identity, package: Arc<PackageData>) {
         self.identity_to_pkg_data.insert(name, package);
@@ -386,6 +427,7 @@ impl UnitGraphBuilder {
                     .unwrap_or_else(|| panic!("no source code input for {dep}"))
             })
             .collect::<Vec<_>>();
+        src_deps.push(self.std_id());
         src_deps.sort();
         let new_node =
             self.add_new_unit(self.get_package_data(name), UnitType::Dependency, src_deps);
@@ -425,7 +467,7 @@ impl UnitGraphBuilder {
                 }
             })
             .collect::<Vec<_>>();
-        let mut all_deps = [&src_deps[..], &compilation_deps[..]].concat();
+        let mut all_deps = [&src_deps[..], &compilation_deps[..], &[self.std_id()]].concat();
         all_deps.sort();
         let root_id = self.add_new_unit(self.get_package_data(name), UnitType::Binary, all_deps);
         self.root
@@ -436,9 +478,10 @@ impl UnitGraphBuilder {
     }
 
     /// Finish constructing the [`UnitGraph`].
-    pub(crate) fn build(self) -> UnitGraph {
+    pub(crate) fn build(self, std_path: PathBuf) -> UnitGraph {
         let Self {
             mut root,
+            mut std,
             identity_to_nodes: _,
             identity_to_pkg_data,
             next_free_id: _,
@@ -447,6 +490,8 @@ impl UnitGraphBuilder {
         } = self;
         UnitGraph {
             root_id: root.take().expect("no root unit added to the graph"),
+            std_id: std.take().expect("no std unit added to the graph"),
+            std_path,
             nodes,
             dependencies,
             packages: identity_to_pkg_data,
@@ -455,8 +500,11 @@ impl UnitGraphBuilder {
 }
 
 /// Create a [`UnitGraph`] from [`EarlyGraph`], using the [`UnitGraphBuilder`] API.
-pub fn lower_early_graph(graph: EarlyGraph) -> UnitGraph {
+///
+/// `std_path` is the root of the standard library sources, compiled by the [`UnitType::Std`] unit.
+pub fn lower_early_graph(graph: EarlyGraph, std_path: PathBuf) -> UnitGraph {
     let mut builder = UnitGraphBuilder::new();
+    builder.add_std_unit();
     let (pkgs, graph) = graph.into_inner();
     let mut pkgs = pkgs.into_inner();
     let mut sorted_identities: Vec<Identity> = graph.keys().copied().collect();
@@ -477,7 +525,7 @@ pub fn lower_early_graph(graph: EarlyGraph) -> UnitGraph {
     }
     let root_deps = graph.reachable_subgraph_nodes(graph.root());
     builder.add_compile_binary_unit(graph.root(), root_deps);
-    builder.build()
+    builder.build(std_path)
 }
 
 /// Construct [`PackageData`] from [`CompilerPackage`].

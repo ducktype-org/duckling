@@ -11,6 +11,7 @@
 //!   expands features, and removes disabled dependencies,
 //! - [`duckc`][]: executing the compiler itself, it handles different compiler execution modes.
 use std::fmt;
+use std::path::PathBuf;
 
 use tracing::trace;
 
@@ -62,6 +63,39 @@ pub struct BuildContext<'duck, 'ctx> {
     pub profile: Profile,
     pub layout: Box<dyn ArtifactsLayout>,
     pub jobs: usize,
+    /// Root of the standard library sources: the parent of `core/`, `std/` and `exp/`.
+    /// See [`default_std_path`].
+    pub std_path: PathBuf,
+}
+
+/// Name of the directory with the standard library, next to the `duck` binary, when the
+/// `fixed-std-path` feature is disabled.
+#[cfg(not(feature = "fixed-std-path"))]
+const STD_DIR_NEXT_TO_BINARY: &str = "duck_lib";
+
+/// Get the default root of the standard library sources, decided the same way as in `duckc`:
+/// - with the `fixed-std-path` feature (default), it is `dev/src/lib` of the source tree this
+///   binary was built from;
+/// - without it, it is the `duck_lib/` directory next to the `duck` binary.
+pub fn default_std_path() -> QuackResult<PathBuf> {
+    #[cfg(feature = "fixed-std-path")]
+    {
+        // `CARGO_MANIFEST_DIR` is `dev/src/duck/quackpack`.
+        Ok(PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../lib"
+        )))
+    }
+    #[cfg(not(feature = "fixed-std-path"))]
+    {
+        use crate::QuackResultContext;
+
+        let exe = std::env::current_exe().context("failed to find the path of `duck`")?;
+        let dir = exe
+            .parent()
+            .with_context(|| format!("`{}` has no parent directory", exe.display()))?;
+        Ok(dir.join(STD_DIR_NEXT_TO_BINARY))
+    }
 }
 
 impl BuildContext<'_, '_> {
@@ -99,7 +133,7 @@ pub fn compile(
     }
     let graph = create_early_graph_from_bcx(&bcx, pkgs)?;
     trace!(early_graph = ?graph, "created EarlyGraph");
-    let unit_graph = lower_early_graph(graph);
+    let unit_graph = lower_early_graph(graph, bcx.std_path.clone());
     trace!(?unit_graph, "created UnitGraph");
     let runner = UnitRunner::new(unit_graph, &bcx)?;
     runner.run()

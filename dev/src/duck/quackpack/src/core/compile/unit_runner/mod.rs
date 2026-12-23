@@ -172,12 +172,12 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
             if is_green {
                 self.ctx().info(format!(
                     "reusing previous build artifacts for `{}`",
-                    unit.package().name()
+                    unit.name()
                 ))?;
                 continue;
             }
             match unit.unit_type() {
-                UnitType::Binary | UnitType::Library | UnitType::Dependency => {
+                UnitType::Binary | UnitType::Library | UnitType::Dependency | UnitType::Std => {
                     self.compile_unit(unit)?;
                 }
             }
@@ -185,7 +185,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
         Ok(())
     }
 
-    #[instrument(skip_all, fields(name = %unit.package().name(), id = %unit.id(), version = %unit.package().version(), identity = %unit.identity()))]
+    #[instrument(skip_all, fields(name = %unit.name(), id = %unit.id(), identity = ?unit.identity()))]
     /// Compile a single [`Unit`].
     fn compile_unit(&self, unit: &Unit) -> QuackResult<()> {
         debug!("starting compilation of the unit");
@@ -215,11 +215,16 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
         unit: &Unit,
         schema: multipackage_schema::MultiPackage,
     ) -> QuackResult<()> {
-        let name = unit.package().name();
+        let name = unit.name();
         let status = (|| {
             let unit_layout = self.profile_layout.for_dependency(unit.id(), &self.graph);
-            let builder =
+            let mut builder =
                 self.finished_builder_for_layout_and_profile(&*unit_layout, self.bcx.profile);
+            builder.set_custom_std_path(self.graph.std_path());
+            if !unit.is_std() {
+                // Every other unit reuses the standard library compiled by the std unit.
+                builder.set_custom_std_artifacts_path(&self.std_artifacts_dir());
+            }
             let _lock = unit_layout.acquire_lock(self.ctx())?;
             let locked_manifest_file = unit_layout
                 .dependency_json(self.ctx())
@@ -227,7 +232,7 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
             write_schema(schema, &locked_manifest_file)?;
             // Ensure we flush, by dropping the inner `File`.
             drop(locked_manifest_file);
-            self.compile_and_print(builder, name)
+            self.compile_and_print(builder, &name)
         })()
         .with_context(|| format!("failed to compile `{name}`"))?;
         if !status.success() {

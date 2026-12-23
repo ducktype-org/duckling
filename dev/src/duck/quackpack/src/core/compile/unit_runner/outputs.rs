@@ -31,10 +31,21 @@ impl UnitRunner<'_, '_> {
         }
     }
 
+    /// Get the `duckc` artifacts directory of the [`UnitType::Std`] unit, where the compiled
+    /// standard library lives. Every other unit passes it to `--custom-std-artifacts-path`.
+    pub fn std_artifacts_dir(&self) -> PathBuf {
+        self.profile_layout
+            .for_dependency(self.graph.std_unit().id(), &self.graph)
+            .compiler_artifacts()
+    }
+
     /// Get a path to the output artifact of this [`Unit`].
     pub fn unit_output(&self, unit: &Unit) -> PathBuf {
         let is_root = self.graph.is_root(unit);
-        let out = if is_root {
+        let out = if unit.is_std() {
+            self.std_artifacts_dir()
+                .join(unit.output_file_name(self.bcx))
+        } else if is_root {
             self.profile_layout
                 .root_directory()
                 .join(unit.output_file_name(self.bcx))
@@ -44,11 +55,7 @@ impl UnitRunner<'_, '_> {
                 .root_directory()
                 .join(unit.output_file_name(self.bcx))
         };
-        trace!(
-            "output of `{}` is `{}`",
-            unit.package().name(),
-            out.display()
-        );
+        trace!("output of `{}` is `{}`", unit.name(), out.display());
         out
     }
 

@@ -1259,7 +1259,10 @@ namespace {
 							return 1;
 						}
 
-						if (manifest->verify(report).isBad()) {
+						// Without packages only the standard library is compiled, which is
+						// how QuackPack builds the standard library on its own.
+						auto allow_empty_packages = options.isParam("custom-std-path");
+						if (manifest->verify(report, allow_empty_packages).isBad()) {
 							compiler::driver::exit();
 							return 1;
 						}

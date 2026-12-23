@@ -58,8 +58,12 @@ namespace compiler::driver {
 		 * For example we need to check if every dependency of a package has a corresponding entry
 		 * in the packages list
 		 * @param report Reporter that receives any encountered diagnostics.
+		 * @param allow_empty_packages Accept a manifest with no packages (only the standard
+		 * library is compiled then, e.g. with `--custom-std-path`).
 		 * @return base::OkBad indicating whether the manifest is valid.
 		 */
-		[[nodiscard]] base::OkBad verify(const manifest::DiagnosticReporter& report) const;
+		[[nodiscard]] base::OkBad verify(
+			const manifest::DiagnosticReporter& report, bool allow_empty_packages = false
+		) const;
 	};
 }

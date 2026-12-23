@@ -29,6 +29,9 @@ use crate::core::{Manifest, VenvConfig, Version};
 use crate::schemas::manifest::Manifest as ManifestSchema;
 use crate::{QuackResult, StrId};
 
+/// Name of the directory with the build artifacts, in the root of a package.
+pub const ARTIFACTS_DIR_NAME: &str = ".duck_build";
+
 #[derive(Clone, Debug)]
 /// Entities which can be treated as a package (have their own venvs).
 pub enum AnyPackage {
@@ -271,7 +274,7 @@ impl Package {
         root: PathBuf,
         manifest_path: PathBuf,
     ) -> Self {
-        let artifacts_dir = root.join(".duck_build");
+        let artifacts_dir = root.join(ARTIFACTS_DIR_NAME);
         let source_directory = root.join("src");
         Self {
             original_content,
