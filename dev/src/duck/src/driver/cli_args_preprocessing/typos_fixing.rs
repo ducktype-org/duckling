@@ -24,6 +24,7 @@ use crate::{DuckContext, QuackResult, qp_bail};
 /// Try to fix user typos.
 ///
 /// We're using [levenshtein distance](levenshtein::distance) for checking what is a typo.
+/// When several targets are equally close, they are suggested in alphabetical order.
 pub fn fix_typos(
     args: ArgMatches,
     ctx: &DuckContext,
@@ -42,7 +43,9 @@ pub fn fix_typos(
     trace!(?targets, "looking for subcommands close to `{name}`");
     let distance = ctx.max_fix_dist()? as u32;
     let targets = targets.iter().map(String::as_str).collect::<Vec<_>>();
-    let closest_targets = find_all_closest_targets(name, &targets, Some(distance));
+    let mut closest_targets = find_all_closest_targets(name, &targets, Some(distance));
+    // Tied targets come in the order of `targets`, which is not stable (aliases are a `HashMap`).
+    closest_targets.sort_unstable();
 
     let Some((&first, rest)) = closest_targets.as_slice().split_first() else {
         return Ok(args);
