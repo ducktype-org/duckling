@@ -9,6 +9,8 @@
 
 use std::mem::swap;
 
+use itertools::Itertools;
+
 /// Get the [Levenshtein distance](https://en.wikipedia.org/wiki/Levenshtein_distance) between `x`
 /// and `y`.
 pub fn distance(x: &str, y: &str) -> u32 {
@@ -68,6 +70,7 @@ pub fn find_all_closest_targets<'a>(
         })
         .into_iter()
         .map(|(target, _)| target)
+        .sorted()
         .collect()
 }
 

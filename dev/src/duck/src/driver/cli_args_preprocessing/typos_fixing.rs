@@ -43,9 +43,7 @@ pub fn fix_typos(
     trace!(?targets, "looking for subcommands close to `{name}`");
     let distance = ctx.max_fix_dist()? as u32;
     let targets = targets.iter().map(String::as_str).collect::<Vec<_>>();
-    let mut closest_targets = find_all_closest_targets(name, &targets, Some(distance));
-    // Tied targets come in the order of `targets`, which is not stable (aliases are a `HashMap`).
-    closest_targets.sort_unstable();
+    let closest_targets = find_all_closest_targets(name, &targets, Some(distance));
 
     let Some((&first, rest)) = closest_targets.as_slice().split_first() else {
         return Ok(args);
