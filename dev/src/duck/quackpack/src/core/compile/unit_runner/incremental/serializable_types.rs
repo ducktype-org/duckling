@@ -51,13 +51,14 @@ impl SerializableGraphNode {
         }
     }
 
-    /// Get the [`Identity`] of the underlying package, or `None` for the [`UnitType::Std`] unit.
+    /// Get the [`Identity`] of the underlying package, or `None` for the [`UnitType::Std`] unit
+    /// and the standard library sources.
     pub fn identity(&self) -> Option<Identity> {
         match self {
-            Self::Input(input) => {
-                let SerializableCompilationInputData::PackageSourceCode(identity) = input.data;
-                Some(identity)
-            }
+            Self::Input(input) => match input.data {
+                SerializableCompilationInputData::PackageSourceCode(identity) => Some(identity),
+                SerializableCompilationInputData::StdSourceCode => None,
+            },
             Self::Unit(unit) => unit.identity,
         }
     }
@@ -128,6 +129,8 @@ impl Eq for SerializableCompilationInput {}
 pub enum SerializableCompilationInputData {
     /// Source code of a package.
     PackageSourceCode(Identity),
+    /// Source code of the standard library.
+    StdSourceCode,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,11 +188,13 @@ impl SerializableUnit {
 impl SerializableCompilationInput {
     pub fn from_input(input: &CompilationInput) -> Self {
         let id = input.id();
-        let CompilationInputData::PackageSourceCode(identity) = *input.data();
-        Self {
-            data: SerializableCompilationInputData::PackageSourceCode(identity),
-            id,
-        }
+        let data = match *input.data() {
+            CompilationInputData::PackageSourceCode(identity) => {
+                SerializableCompilationInputData::PackageSourceCode(identity)
+            }
+            CompilationInputData::StdSourceCode => SerializableCompilationInputData::StdSourceCode,
+        };
+        Self { data, id }
     }
 }
 

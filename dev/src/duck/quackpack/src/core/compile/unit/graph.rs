@@ -20,7 +20,8 @@ use crate::core::identity::Identity;
 /// Graph encapsulating dependencies between different tasks to be done in the compilation workflow.
 /// It has two types of nodes:
 /// - [`Unit`]s, which are tasks to be done;
-/// - [`CompilationInput`]s, which abstract over the inputs of the compilation workflow, namely source codes of packages.
+/// - [`CompilationInput`]s, which abstract over the inputs of the compilation workflow, namely source codes of packages
+///   and of the standard library.
 ///
 /// Units can depend on both other units and inputs, while inputs have no dependencies.
 ///
@@ -31,7 +32,8 @@ use crate::core::identity::Identity;
 /// Note:
 /// -----
 /// For [`UnitGraph`]s built with [`UnitGraphBuilder`], the identifiers constituate a topological order.
-/// The first node is the [`UnitType::Std`] unit, and every other unit depends on it.
+/// The first node is the [`CompilationInputData::StdSourceCode`] input, the second one is the [`UnitType::Std`] unit,
+/// which depends only on that input. Every other unit depends on the std unit.
 #[derive(Clone, Debug)]
 pub struct UnitGraph {
     /// Identifier of the root unit, which is the main compilation goal.
@@ -186,7 +188,25 @@ impl CompilationInput {
 pub enum CompilationInputData {
     /// Source code of a package.
     PackageSourceCode(Identity),
+    /// Source code of the standard library, i.e. [`STD_SOURCE_DIRS`] inside [`UnitGraph::std_path`].
+    /// Only the [`UnitType::Std`] unit depends on it.
+    StdSourceCode,
 }
+
+impl CompilationInputData {
+    /// Get the [`Identity`] of the package whose source code this is, or `None` for
+    /// [`Self::StdSourceCode`].
+    pub fn package_identity(&self) -> Option<Identity> {
+        match self {
+            Self::PackageSourceCode(identity) => Some(*identity),
+            Self::StdSourceCode => None,
+        }
+    }
+}
+
+/// Directories inside the standard library root ([`UnitGraph::std_path`]) which hold its sources,
+/// one per library compiled by the [`UnitType::Std`] unit.
+pub const STD_SOURCE_DIRS: [&str; 3] = ["core", "std", "exp"];
 
 impl UnitGraphNode {
     /// Create a new [`UnitGraphNode`] which is a [`Unit`].
@@ -375,12 +395,16 @@ impl UnitGraphBuilder {
             .clone()
     }
 
-    /// Add the [`UnitType::Std`] unit to the graph. It must be added before any other unit.
+    /// Add the [`CompilationInputData::StdSourceCode`] input and the [`UnitType::Std`] unit, which
+    /// depends on it, to the graph. They must be added before any other unit.
+    ///
+    /// Returns the [`GraphNodeId`] of the std unit.
     pub(crate) fn add_std_unit(&mut self) -> GraphNodeId {
+        let std_source_code = self.add_new_input(CompilationInputData::StdSourceCode);
         let id = self.next_free_id;
         self.next_free_id += 1;
         self.nodes.push(UnitGraphNode::new_unit(Unit::new_std(id)));
-        self.dependencies.push(vec![]);
+        self.dependencies.push(vec![std_source_code]);
         self.std
             .set(id)
             .expect("UnitGraphBuilder supports only one std unit");

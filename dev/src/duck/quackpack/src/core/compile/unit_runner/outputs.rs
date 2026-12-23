@@ -10,7 +10,6 @@ use tracing::{debug, trace};
 
 use super::UnitRunner;
 use crate::core::compile::duckc::multipackage_schema;
-use crate::core::compile::unit::graph::CompilationInputData;
 use crate::core::compile::unit::{Unit, UnitType};
 use crate::core::compile::unit_runner::CompilationOutput;
 use crate::core::compile::unit_runner::external_libs::ExternalLibrary;
@@ -69,11 +68,14 @@ impl UnitRunner<'_, '_> {
         let mut packages = vec![];
         for dep in self.graph.deps_for(unit.id()) {
             let dep = self.graph.node_for(*dep);
-            let Some(input) = dep.as_input() else {
+            // The standard library is not a package: the std unit compiles it on its own.
+            let Some(identity) = dep
+                .as_input()
+                .and_then(|input| input.data().package_identity())
+            else {
                 continue;
             };
-            let CompilationInputData::PackageSourceCode(identity) = input.data();
-            let pkg = self.graph.package_data(*identity);
+            let pkg = self.graph.package_data(identity);
             packages.push(pkg.multipackage_schema_package(&self.graph));
         }
         trace!(?packages);

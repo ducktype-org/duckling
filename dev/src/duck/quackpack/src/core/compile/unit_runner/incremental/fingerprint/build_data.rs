@@ -45,6 +45,10 @@ pub struct BuildData {
     /// This might seem weird, but consult [`red_green_nodes`](super::red_green_nodes) module documentation for explanation.
     /// We use [`BTreeMap`] to make the fingerprints stable.
     number_of_source_files: BTreeMap<Identity, u32>,
+    /// Number of Duckling source code files of the standard library, like [`Self::number_of_source_files`].
+    /// `None` if they were not counted (fingerprints from before the std unit).
+    #[serde(default)]
+    number_of_std_source_files: Option<u32>,
     /// Additional build metadata.
     build_metadata: SerializableBuildMetadata,
 }
@@ -65,6 +69,7 @@ impl BuildData {
             profile_hash,
             artifacts_type: runner.bcx.layout.name().into(),
             number_of_source_files: BTreeMap::new(),
+            number_of_std_source_files: None,
             build_metadata: SerializableBuildMetadata::new(runner),
         })
     }
@@ -115,6 +120,7 @@ impl BuildData {
             other.build_start,
             other.build_end,
             other.number_of_source_files,
+            other.number_of_std_source_files,
         )
     }
 
@@ -152,5 +158,10 @@ impl BuildData {
     pub fn add_number_of_source_files(&mut self, package: Identity, number_of_source_files: u32) {
         self.number_of_source_files
             .insert(package, number_of_source_files);
+    }
+
+    /// Register that the standard library has a given number of source files.
+    pub fn set_number_of_std_source_files(&mut self, number_of_source_files: u32) {
+        self.number_of_std_source_files = Some(number_of_source_files);
     }
 }
