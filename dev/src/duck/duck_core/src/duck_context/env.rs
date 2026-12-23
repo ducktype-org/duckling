@@ -5,17 +5,22 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 //! Cross-platform environment variables snapshot.
+use std::borrow::Cow;
 use std::collections::HashMap;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fmt;
 
-use crate::{QuackResult, qp_err};
+use tracing::trace;
 
 /// Safe wrapper around [`std::env::vars_os`], which is safe to access on Windows: some of its
 /// environmental variables are case-insensitive.
+///
+/// Note
+/// ----
+/// Only UTF-8 compliant variables and values are kept.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Env {
-    env: HashMap<OsString, OsString>,
+    env: HashMap<String, String>,
 
     // Map from normalised keys (uppercase) to original.
     normalised_keys: HashMap<String, String>,
@@ -29,9 +34,23 @@ impl Env {
 
     /// Create new [`Env`] using `env` as existing environmental variables.
     pub fn new_from(env: HashMap<OsString, OsString>) -> Self {
-        let normalised_keys = Env::normalize_keys(&env);
+        let utf8_env = env
+            .into_iter()
+            .filter_map(|(k, v)| match (k.into_string(), v.into_string()) {
+                (Ok(k_utf), Ok(v_utf)) => Some((k_utf, v_utf)),
+                (Err(k), _) => {
+                    trace!(?k, "non utf8 environmental variable key, skipping");
+                    None
+                }
+                (_, Err(v)) => {
+                    trace!(?v, "non utf8 environmental variable value, skipping");
+                    None
+                }
+            })
+            .collect();
+        let normalised_keys = Env::normalize_keys(&utf8_env);
         Self {
-            env,
+            env: utf8_env,
             normalised_keys,
         }
     }
@@ -41,18 +60,15 @@ impl Env {
     /// Creates a map uppercase key -> original key.
     ///
     /// It's for Windows, where getting an environmental variable is case-insensitive.
-    fn normalize_keys(keys: &HashMap<OsString, OsString>) -> HashMap<String, String> {
+    fn normalize_keys(keys: &HashMap<String, String>) -> HashMap<String, String> {
         keys.keys()
-            .filter_map(|k| k.to_str())
             .map(|k| (k.to_uppercase(), k.to_owned()))
             .collect()
     }
 
     /// Reload environmental variables from `env`.
     pub fn reload_from(&mut self, env: HashMap<OsString, OsString>) {
-        let normalised = Env::normalize_keys(&env);
-        self.env = env;
-        self.normalised_keys = normalised;
+        *self = Self::new_from(env);
     }
 
     /// Reload environmental variables from [`std::env::vars_os`].
@@ -64,11 +80,11 @@ impl Env {
     ///
     /// ## Arguments
     ///
-    /// * `key` - key for environmental variable. Must implement [`AsRef<OsStr>`].
+    /// * `key` - key for environmental variable. Must implement [`AsRef<str>`].
     ///
     /// ## Returns
-    /// [`Option<&OsStr>`]. [`None`] variant indicates missing key, [`Some`]: existing key.
-    pub fn get_os(&self, key: impl AsRef<OsStr>) -> Option<&OsStr> {
+    /// [`Option<&str>`]. [`None`] variant indicates missing key, [`Some`]: existing key.
+    pub fn get(&self, key: impl AsRef<str>) -> Option<&str> {
         let key = key.as_ref();
         match self.env.get(key) {
             Some(x) => Some(x),
@@ -83,29 +99,35 @@ impl Env {
     }
 
     /// Get a value from a key via normalisation.
-    fn normalised(&self, key: &OsStr) -> Option<&OsStr> {
-        let k = key.to_str()?.to_uppercase();
-        let env_key: &OsStr = self.normalised_keys.get(&k)?.as_ref();
-        self.env.get(env_key).map(OsString::as_ref)
+    fn normalised(&self, key: &str) -> Option<&str> {
+        let k = key.to_uppercase();
+        let env_key = self.normalised_keys.get(&k)?;
+        self.env.get(env_key).map(String::as_ref)
+    }
+
+    /// Get the names of all environmental variables starting with `prefix`.
+    ///
+    /// On Windows the names are compared case-insensitively, and they are yielded in upper case.
+    pub fn all_with_prefix<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a str> {
+        let names = if cfg!(windows) {
+            &self.normalised_keys
+        } else {
+            &self.env
+        };
+        let prefix = if cfg!(windows) {
+            Cow::Owned(prefix.to_uppercase())
+        } else {
+            Cow::Borrowed(prefix)
+        };
+        names
+            .keys()
+            .map(String::as_str)
+            .filter(move |name| name.starts_with(prefix.as_ref()))
     }
 
     /// Check whether this [`Env`] has key `key`.
-    pub fn has(&self, key: impl AsRef<OsStr>) -> bool {
-        self.get_os(key).is_some()
-    }
-
-    /// Get environmental variable pointed by `key` and convert it to utf8.
-    ///
-    /// ## Arguments
-    ///
-    /// * `key` - key for environmental variable. Must implement [`AsRef<Str>`].
-    pub fn get(&self, key: impl AsRef<OsStr>) -> QuackResult<&str> {
-        let key = key.as_ref();
-        let display = key.display();
-        self.get_os(key)
-            .ok_or_else(|| qp_err!("environmental variable `{display}` is missing"))?
-            .to_str()
-            .ok_or_else(|| qp_err!("environmental variable `{display}` is not a utf8 string"))
+    pub fn has(&self, key: impl AsRef<str>) -> bool {
+        self.get(key).is_some()
     }
 
     /// Create a new [`Env`] from an iterator.
@@ -113,10 +135,12 @@ impl Env {
         let mut env = HashMap::new();
         let mut normalised_keys = HashMap::new();
         for (key, value) in t {
-            if let Some(key) = key.to_str() {
+            if let Some(key) = key.to_str()
+                && let Some(value) = value.to_str()
+            {
                 normalised_keys.insert(key.to_uppercase(), key.to_owned());
+                env.insert(key.to_string(), value.to_string());
             }
-            env.insert(key, value);
         }
         Self {
             env,
@@ -161,15 +185,24 @@ mod test {
     fn basic_test() {
         let env = make_dummy_env();
         assert!(env.has("ala"));
-        assert_eq!(env.get_os("ala"), Some(OsStr::new("bar")));
-        assert!(matches!(env.get("ala"), Ok("bar")));
+        assert_eq!(env.get("ala"), Some("bar"));
         if cfg!(windows) {
             assert!(env.has("aLA"));
-            assert_eq!(env.get_os("aLA"), Some(OsStr::new("bar")));
-            assert!(matches!(env.get("aLA"), Ok("bar")));
+            assert_eq!(env.get("aLA"), Some("bar"));
         } else {
             assert!(!env.has("aLA"));
-            assert_eq!(env.get_os("aLA"), None);
+            assert_eq!(env.get("aLA"), None);
         }
+    }
+
+    #[test]
+    fn all_with_prefix_matches_only_the_start() {
+        let env = Env::from([
+            (OsString::from("DUCK_A_X"), OsString::from("1")),
+            (OsString::from("MY_DUCK_A_Y"), OsString::from("2")),
+            (OsString::from("DUCK_B"), OsString::from("3")),
+        ]);
+        let names: Vec<_> = env.all_with_prefix("DUCK_A_").collect();
+        assert_eq!(names, ["DUCK_A_X"]);
     }
 }

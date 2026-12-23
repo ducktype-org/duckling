@@ -54,7 +54,6 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
         let build_config = bcx
             .pcx
             .ctx()
-            .duck_cfg()
             .build()
             .context("failed to read the build configuration")?;
         let task_generator = bcx.task_generator();

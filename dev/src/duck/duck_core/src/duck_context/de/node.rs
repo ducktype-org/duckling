@@ -10,11 +10,12 @@
 //! [`CfgDeserializer::deserialize_any`]. Since our [`DottedKey`] API does not allow to index into a
 //! list (yet), we need to have a fallback to a [`Node`]-based deserialization.
 //!
-//! [`DottedKey`]: super::super::dotted_key::DottedKey
-//! [`Source`]: super::super::Source
+//! [`DottedKey`]: crate::duck_context::dotted_key::DottedKey
+//! [`Source`]: crate::duck_context::Source
 //! [`CfgDeserializer`]: super::CfgDeserializer
 //! [`CfgDeserializer::deserialize_any`]: super::CfgDeserializer::deserialize_any
 
+use std::borrow::Cow;
 use std::collections::{HashMap, hash_map};
 use std::slice;
 
@@ -82,7 +83,7 @@ impl<'de> Deserializer<'de> for NodeDeserializer<'de> {
     {
         if name == SOURCED_NAME && fields == SOURCED_FIELDS {
             let source = self.node.source();
-            visitor.visit_map(SourcedMapAccess::new(self, source))
+            visitor.visit_map(SourcedMapAccess::new(self, Cow::Borrowed(source)))
         } else {
             self.deserialize_any(visitor)
         }

@@ -4,7 +4,8 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-//! User-defined subcommand aliases, as written in the `aliases:` table of the user config.
+//! User-defined subcommand aliases, as written in the `aliases:` table of the user config, or in
+//! the `DUCK_ALIASES_*` environment variables.
 use std::collections::HashMap;
 use std::fmt;
 
