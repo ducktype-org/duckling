@@ -19,6 +19,7 @@ use self::profiles::Profile;
 use self::unit::graph::lower_early_graph;
 use self::unit_runner::{CompilationOutput, CompilationTarget, UnitRunner};
 use crate::QuackResult;
+use crate::core::compile::artifacts_layout::ArtifactsLayout;
 use crate::core::identity::Identity;
 use crate::core::solver::solver_freeze::SolverFreeze;
 use crate::core::storage::paths::Storage;
@@ -59,7 +60,7 @@ pub struct BuildContext<'duck, 'ctx> {
     pub storage: Storage,
     pub used_features: Vec<FeatureName>,
     pub profile: Profile,
-    pub shared: bool,
+    pub layout: Box<dyn ArtifactsLayout>,
     pub jobs: usize,
 }
 
