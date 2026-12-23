@@ -19,23 +19,16 @@
 //!
 //! ## Environment variables
 //!
-//! A key is also read from the environment variable named by [`DottedKey::as_env_key`]:
-//! `security.typos.max-distance` is read from `DUCK_SECURITY_TYPOS_MAX_DISTANCE`. A set variable
-//! wins over the configuration files, so a file can be overridden from the outside (e.g. in CI).
+//! A key is also read from the environment variable named by [`DottedKey::as_env_key`]
+//! A set variable wins over the configuration files.
 //!
-//! Keys are never made up from the names of the variables: `_` both separates the parts of a key
-//! and replaces `-`, so a name cannot be split back into a key. Instead, a struct yields the keys
-//! of its table found in the files, then each of its fields which is missing from the files, but
-//! whose variable is set, or is the prefix of a set variable (a nested table, e.g.
-//! `DUCK_SECURITY_TYPOS_` for `security.typos`).
+//! A struct yields the keys of its table found in the files, then each of its fields which is missing from the files,
+//! but whose variable is set, or is the prefix of a set variable.
 //!
-//! A map has no fields, so its keys are the one exception: a map yields the keys found in the
-//! files, then a key for each variable `DUCK_<MAP KEY>_<NAME>`, named `<NAME>` in lower case with
-//! every `_` replaced by `-` (`DUCK_ALIASES_MY_BUILD` sets `aliases.my-build`). Such a key maps
-//! back to the same variable, so its value is read like any other. As the name is a single part,
-//! a map whose values are tables can't be set from the environment.
+//! A map yields the keys found in the files, then a key for each variable `DUCK_<MAP KEY>_<NAME>`,
+//! named `<NAME>` in lower case, once with and once without replacing `_` with `-`.
 //!
-//! A variable holds a string. It's parsed when a boolean or an integer is expected.
+//! We support setting booleans, integers and strings with environmental variables.
 //!
 //! ## Deserializing a [`Sourced`].
 //!
@@ -340,15 +333,15 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
             return Err(self.invalid_env_type(name, value, &"a table"));
         }
         let node = self.maybe_node()?;
-        let file_map = match node {
+        let map = match node {
             Some(Node::Map(map, _)) => Some(map),
             Some(node) => return Err(self.invalid_type(node, &"a table")),
             // An absent table is an empty table.
             None => None,
         };
-        let file_keys = file_map.into_iter().flatten().map(|(key, _)| key.as_str());
+        let file_keys = map.into_iter().flatten().map(|(key, _)| key.as_str());
         let env_keys = fields.iter().copied().filter(|field| {
-            !file_map.is_some_and(|map| map.contains_key(*field)) && self.child(field).is_in_env()
+            map.is_none_or(|map| !map.contains_key(*field)) && self.child(field).is_in_env()
         });
         let source = node.map(|node| node.source().clone());
         visitor
@@ -365,20 +358,20 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
             return Err(self.invalid_env_type(name, value, &"a table"));
         }
         let node = self.maybe_node()?;
-        let file_map = match node {
+        let map = match node {
             // An absent map is an empty map, unless variables set some of its keys.
             None => None,
             Some(Node::Map(map, _)) => Some(map),
             Some(node) => return Err(self.invalid_type(node, &"a table")),
         };
-        let file_keys = file_map
+        let file_keys = map
             .into_iter()
             .flatten()
             .map(|(key, _)| Cow::Borrowed(key.as_str()));
         let env_keys = self
             .env_map_keys()
             .into_iter()
-            .filter(|key| !file_map.is_some_and(|map| map.contains_key(key)))
+            .filter(|key| map.is_none_or(|map| !map.contains_key(key)))
             .map(Cow::Owned);
         let source = node.map(|node| node.source().clone());
         visitor
