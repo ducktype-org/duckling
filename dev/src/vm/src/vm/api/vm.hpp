@@ -6,7 +6,7 @@
 
 /**
  * @file vm.hpp
- * @brief Main API for the VM clients (CLI, Server, etc.)
+ * @brief Main API for the VM clients (CLI, debuggers, compiler, etc.)
  */
 #pragma once
 

@@ -12,7 +12,6 @@ add_subdirectory(src/vm)
 
 set(exec_sources
     src/vm/main.cpp
-    src/vm/server.cpp
     src/vm/cli.cpp
 )
 
@@ -32,7 +31,7 @@ set(vm_internal_deps
 )
 
 set(vm_external_deps
-    Crow::Crow JSON PkgConfig::LIBFFI
+    JSON PkgConfig::LIBFFI
 )
 
 if(USE_REPLXX)
