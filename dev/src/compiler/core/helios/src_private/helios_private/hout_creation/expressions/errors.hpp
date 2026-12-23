@@ -141,25 +141,8 @@ namespace compiler::helios::code {
 	};
 
 	/**
-	 * @brief Attached to `KeywordNotAValueError` for `fun`: shows the function pointer type
-	 * syntax (`funptr (i32) -> ()`), the way to name the type of a function.
-	 */
-	class FunctionPointerTypeDocs final: public dia::MessageBase {
-		[[nodiscard]]
-		dia::Metadata getMetadata() const final {
-			return { .template_type = "message",
-			         .type          = "docs",
-			         .family        = "expressions",
-			         .name          = "function_pointer_type" };
-		}
-
-	public:
-		FunctionPointerTypeDocs(): MessageBase() {}
-	};
-
-	/**
-	 * @brief A keyword that is neither a value nor a type (`fun`, `class`, `if`, ...) was used
-	 * where an expression or a type is expected, e.g. `fun a(a: fun(i32)) = {}`.
+	 * @brief A keyword that is not a value was used
+	 * where an expression is expected.
 	 */
 	class KeywordNotAValueError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]]
@@ -171,15 +154,10 @@ namespace compiler::helios::code {
 		}
 
 	public:
-		/**
-		 * @brief Names @p keyword in the message; for `fun`, also attaches
-		 * `FunctionPointerTypeDocs`.
-		 */
+		/** @brief Names @p keyword in the message. */
 		KeywordNotAValueError(dia::StablePosition source_position, lang_def::Keyword keyword):
 			  MessageWithCodeFragmentAndCause(source_position) {
 			addArgument<dia::TextArgument>("keyword", lang_def::keywordToStr(keyword).str());
-			if (keyword == lang_def::Keyword::Fun)
-				addAttachedMessage(makeBox<FunctionPointerTypeDocs>());
 		}
 	};
 }

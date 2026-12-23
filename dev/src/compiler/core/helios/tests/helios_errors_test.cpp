@@ -232,16 +232,14 @@ private:
 	}
 
 	/**
-	 * @brief A keyword that is neither a value nor a type, used where one is expected, names the
-	 * keyword; `fun` also points at the function pointer type syntax.
+	 * @brief A keyword that is not a value, used where an expression is expected, names the
+	 * keyword.
 	 */
 	void testKeywordNotAValue() {
 		checkForErrorOnCompileModule(
 			"fun a(a: fun(i32)) = {}",
 			{ "`fun` is a keyword, so it cannot be used as a value or a type.",
-			  "a value or a type is expected here",
-			  "Function pointer types",
-			  "`funptr (i32) -> ()`" },
+			  "a value or a type is expected here" },
 			1
 		);
 		checkForErrorOnCompileModule(
@@ -3726,12 +3724,9 @@ private:
 				ss, dia::StablePosition::fakePosition(), "signed integer"
 			);
 
-			// KeywordNotAValueError, with and without the attached function pointer docs
+			// KeywordNotAValueError
 			testDiagnosticMessage<KeywordNotAValueError>(
 				ss, dia::StablePosition::fakePosition(), lang_def::Keyword::Fun
-			);
-			testDiagnosticMessage<KeywordNotAValueError>(
-				ss, dia::StablePosition::fakePosition(), lang_def::Keyword::Class
 			);
 
 			// SingleStmtFunctionMustBeExprError
