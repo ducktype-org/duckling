@@ -18,7 +18,6 @@
 #include <helios/symbols/attributes.hpp>
 #include <helios/symbols/query_type_of_symbol.hpp>
 #include <helios/symbols/query_type_symbol_data.hpp>
-#include <helios/symbols/symbol_abi.hpp>
 #include <helios/symbols/symbol_id.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/type_interface.hpp>
@@ -307,11 +306,6 @@ namespace compiler::helios {
 						if (result.isBad()) is_failed = true;
 						break;
 					}
-					case SymbolKind::FunctionDeclaration:
-						// The ABI query validates an `extern("C")` signature, so a declaration
-						// that is never called is diagnosed too.
-						if (ctx.query<QuerySymbolABI>(sym)->hasFailed()) is_failed = true;
-						break;
 					case SymbolKind::Using:
 					case SymbolKind::Import:
 						using_import_symbols.push_back(sym);

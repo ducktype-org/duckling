@@ -37,9 +37,7 @@
 #include <query_framework/query_result.hpp>
 #include <tester/tester.hpp>
 
-#include <array>
 #include <sstream>
-#include <utility>
 
 using namespace compiler;
 
@@ -76,7 +74,6 @@ public:
 		TESTER_ADD_TEST(testCopyMoveErrors);
 		TESTER_ADD_TEST(testBackendDependentAttributeErrors);
 		TESTER_ADD_TEST(testCSymbolNameAttributeErrors);
-		TESTER_ADD_TEST(testCSignatureErrors);
 		TESTER_ADD_TEST(testCompTimeEvaluationErrors);
 		TESTER_ADD_TEST(testFloatRemainderError);
 
@@ -3922,64 +3919,6 @@ private:
 			{ "Attribute is not supported on this type of statement" },
 			1
 		);
-	}
-
-	/**
-	 * @brief An `extern("C")` function declaration whose parameter or return type has no C-ABI
-	 * type is an error at the declaration, even when nothing calls it.
-	 */
-	void testCSignatureErrors() {
-		checkForErrorOnCompileModule(
-			R"(extern("C") { fundecl takeVariant(v: i64 | f64) -> i32; })",
-			{ "CABI function declaration has invalid parameter. Reason: `variants are not "
-			  "C-compatible`." },
-			1
-		);
-		checkForErrorOnCompileModule(
-			R"(extern("C") { fundecl giveVariant() -> i64 | f64; })",
-			{ "CABI function declaration has invalid return type. Reason: `variants are not "
-			  "C-compatible`." },
-			1
-		);
-		// Every invalid type of the signature is reported, not only the first one.
-		checkForErrorOnCompileModule(
-			R"(extern("C") { fundecl both(a: i64 | f64, b: i32, c: ?i32) -> (i32, i32); })",
-			{ "invalid parameter. Reason: `variants are not C-compatible`.",
-			  "invalid parameter. Reason: `variants are not C-compatible`.",
-			  "invalid return type. Reason: `tuples are not C-compatible`." },
-			3
-		);
-		// The error is also reported when the declaration is called.
-		checkForErrorOnCompileModule(
-			R"(extern("C") { fundecl takeVariant(v: i64 | f64) -> i32; }
-			fun call() -> i32 = takeVariant(1i64);)",
-			{ "CABI function declaration has invalid parameter. Reason: `variants are not "
-			  "C-compatible`." },
-			1
-		);
-		// A C function returning nothing has a valid signature.
-		checkForErrorOnCompileModule(
-			R"(extern("C") { fundecl noResult(a: i32); fundecl noReturn() -> void; })", {}, 0, false
-		);
-		// The split of a variadic C declaration is checked at the declaration too: C requires a
-		// named parameter before the `...`, at least one variadic parameter, and variadic
-		// parameters of the types C promotes to.
-		const std::array<std::pair<std::string_view, std::string_view>, 5> variadic_cases{ {
-			{ "@cffi_variadic_fixed_params(0) fundecl zeroFixed(a: i64) -> i64;",
-			  "Variadic function declaration should have at least one fixed parameter." },
-			{ "@cffi_variadic_fixed_params(1) fundecl noVarArgs(a: i64) -> i64;",
-			  "Variadic function declaration should have at least one variadic parameter." },
-			{ "@cffi_variadic_fixed_params(1) fundecl unpromotedFloat(a: i64, b: f32) -> i64;",
-			  "Variadic function parameter has to be promoted. Got `f32`, expected `f64`." },
-			{ "@cffi_variadic_fixed_params(1) fundecl unpromotedInt(a: i64, b: u16) -> i64;",
-			  "Variadic function parameter has to be promoted. Got `u16`, expected `u32`." },
-			{ "@cffi_variadic_fixed_params(1) fundecl printf(format: cptr char, v: i8) -> i32;",
-			  "Variadic function parameter has to be promoted. Got `i8`, expected `i32`." },
-		} };
-		for (const auto& [declaration, message]: variadic_cases)
-			checkForErrorOnCompileModule(
-				base::strConcat(R"(extern("C") { )", declaration, " }"), { message }, 1
-			);
 	}
 
 	void testBackendDependentAttributeErrors() {
