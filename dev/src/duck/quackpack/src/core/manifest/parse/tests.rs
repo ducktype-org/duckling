@@ -1705,28 +1705,6 @@ metadata:
     assert!(build_options.external_lib_paths.is_empty());
 }
 
-#[test]
-fn old_links_field_is_an_error() {
-    let (err, dir) = err(r#"
-metadata:
-  name: foo
-  version: '1'
-  links: sqlite3
-"#);
-    assert_eq!(
-        err,
-        make_errors_message(
-            &dir,
-            [
-                "failed to parse the field `metadata`",
-                "failed to parse the field `metadata.links`",
-                "`metadata.links` is no longer supported",
-                "list the library names in `metadata.external-libs` instead",
-            ]
-        )
-    );
-}
-
 /// Parse a manifest whose `external-libs` is `['<name>']`, and check that it fails with `note`.
 fn check_invalid_external_lib_name(name: &str, note: &str) {
     let (err, dir) = err(&format!(

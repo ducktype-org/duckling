@@ -88,9 +88,6 @@ pub struct Metadata {
     /// Directories searched for [`Metadata::external_libs`] before the system ones.
     /// Paths are relative to the package's root.
     pub external_lib_paths: Option<Vec<PathBuf>>,
-    /// The old name of `external-libs`; only kept to report a helpful error.
-    // @TODO: #3999 remove this field in a future release.
-    pub links: Option<de::IgnoredAny>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
