@@ -44,7 +44,8 @@ namespace {
         case IntegerBitOr:  return OpKind::bitOr;
         case IntegerBitXor: return OpKind::bitXor;
         case IntegerShl:    return OpKind::shl;
-        case IntegerShr:    return OpKind::shr;
+        case IntegerUShr:   return OpKind::shr;
+        case IntegerSShr:   return OpKind::ashr;
 		case FloatAdd:    	return OpKind::fadd;
 		case FloatSub:    	return OpKind::fsub;
 		case FloatMul:    	return OpKind::fmul;
@@ -328,7 +329,8 @@ namespace compiler::backend_vm::internal {
 		case IntegerBitOr:
 		case IntegerBitXor:
 		case IntegerShl:
-		case IntegerShr:
+		case IntegerUShr:
+		case IntegerSShr:
 		case FloatAdd:
 		case FloatSub:
 		case FloatMul:

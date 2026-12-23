@@ -209,6 +209,7 @@ namespace vm {
 	DEFINE_BINARY_OP(bitXor, SIZE, u##SIZE, ^) \
 	DEFINE_BINARY_OP(shl, SIZE, u##SIZE, <<)   \
 	DEFINE_BINARY_OP(shr, SIZE, u##SIZE, >>)   \
+	DEFINE_BINARY_OP(ashr, SIZE, i##SIZE, >>)  \
 	DEFINE_UNARY_OP(bitNot, SIZE, u##SIZE, ~)
 
 	FOR_EACH(DEFINE_INT_N_BITWISE, 64, 32, 16, 8)
@@ -610,7 +611,10 @@ namespace vm {
 			const auto& ext_func
 			    = *READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
 			const usize arg_count = ext_func.parameters.size();
-			SafeExtCContext::callRaw(thread.safe_process, frame, ext_func);
+			SafeExtCContext::callRaw(
+				{ .thread = thread, .frame = frame, .local_stack = local_stack, .instr = instr },
+				ext_func
+			);
 			// Raw arguments are trivially copyable, so there is nothing to destruct.
 			performDeinitMany(frame, thread, arg_count);
 		}
@@ -623,7 +627,10 @@ namespace vm {
 			const auto& ext_func
 			    = *READ_FROM_DIRECT_ARG(CRef<low::LowExternCFunction>, instr->arg0);
 			const usize arg_count = ext_func.parameters.size();
-			SafeExtCContext::callValue(thread.safe_process, frame, ext_func);
+			SafeExtCContext::callValue(
+				{ .thread = thread, .frame = frame, .local_stack = local_stack, .instr = instr },
+				ext_func
+			);
 			for (usize i = 0; i < arg_count; i++) performDeinitDtor(frame, thread);
 		}
 

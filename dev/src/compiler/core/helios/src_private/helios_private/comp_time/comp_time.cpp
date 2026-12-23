@@ -833,13 +833,19 @@ namespace compiler::helios {
 			}
 
 			void visitDefaultValueExpr(const code::DefaultValueExpr& expr) final {
-				switch (expr.type.getKind()) {
+				// A zeroed `ref`/`box` is a null reference, which has no compile-time value.
+				if (expr.type.getRefKind() != tsh::ReferenceKind::Direct) {
+					result = CouldNotShortPath{};
+					return;
+				}
+				const tsh::AbstractType type = expr.type.getType();
+				switch (type.getKind()) {
 				case tsh::Kind::Integral:
 				case tsh::Kind::Float: {
 					// Creates a 0 initialized numeric by default.
-					auto numeric_result = ctv::NumericValue::createOfType(expr.type);
+					auto numeric_result = ctv::NumericValue::createOfType(type);
 					result              = ctv::CompileTimeValue(numeric_result.expect(
-						base::strConcat("Failed to create 0 of type: ", expr.type.toString())
+						base::strConcat("Failed to create 0 of type: ", type.toString())
 					));
 					break;
 				}
@@ -993,7 +999,8 @@ namespace compiler::helios {
 				);
 			}
 			auto lir_unit
-			    = lir::lowerToLIRUnit(ctx, mir::lowerToMIRUnit(ctx, &hout_unit).valueOrThrow());
+			    = lir::lowerToLIRUnit(ctx, mir::lowerToMIRUnit(ctx, &hout_unit).valueOrThrow())
+			          .valueOrThrow();
 
 			// Note: the assumptions bellow might change,
 			// for example when we will add consts to comp time.

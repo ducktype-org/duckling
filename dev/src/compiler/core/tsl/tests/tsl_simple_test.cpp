@@ -11,9 +11,14 @@
 
 #include <base/extend_cpp/variant_match.hpp>
 
+#include <diagnostic/logger.hpp>
 #include <query_framework/context/context.hpp>
 #include <query_framework/entry/with_context_do.hpp>
 #include <tester/tester.hpp>
+
+#include <sstream>
+#include <string_view>
+#include <vector>
 
 using namespace compiler::tsl;
 using namespace compiler::tsh;
@@ -43,6 +48,7 @@ public:
 		TESTER_ADD_TEST(staticArrayTest);
 		TESTER_ADD_TEST(classTest);
 		TESTER_ADD_TEST(classWithArrayFieldTest);
+		TESTER_ADD_TEST(classContainsItselfTest);
 		TESTER_ADD_TEST(pointerLayoutManglingTest);
 	}
 
@@ -560,6 +566,44 @@ private:
 			}
 			testPrinting(class_layout, ctx, true);
 		});
+	}
+
+	void classContainsItselfTest() {
+		using namespace compiler::helios;
+		using namespace test_utils;
+
+		auto [_, root_scope] = getModule(fs::File(path("class_contains_itself")));
+		const std::array<std::string_view, 2> class_names{ "First", "InEmptyArray" };
+		std::vector<SymID>                    class_symbols;
+		class_symbols.reserve(class_names.size());
+		for (const std::string_view class_name: class_names)
+			class_symbols.push_back(getChain(class_name, root_scope).back());
+
+		withContextDo([&](query::Context& ctx) -> void {
+			for (const SymID class_symbol: class_symbols) {
+				const ClassAbstractType class_type = ctx.query<QueryClassType>(class_symbol);
+				assertTrue(
+					ctx.query<QueryAbstractTypeLayout>(class_type)->hasFailed(),
+					"A class which contains itself should have no layout."
+				);
+			}
+		});
+
+		const auto         logger = query::Context::dumpToOneLoggerAndClear();
+		std::ostringstream messages;
+		logger->terminalPrint(messages);
+		assertEqual(logger->messageCount(), class_names.size(), "Expected one error per class.");
+		for (const std::string_view class_name: class_names)
+			assertTrue(
+				messages.str().contains("Class `" + std::string(class_name) + "` contains itself."),
+				"Expected an error about the class containing itself."
+			);
+		for (const std::string_view path:
+		     { "First.second.pair._2(as First)", "InEmptyArray.inner[_]" })
+			assertTrue(
+				messages.str().contains(path),
+				"Expected the error to show where the class holds itself."
+			);
 	}
 
 	void pointerLayoutManglingTest() {

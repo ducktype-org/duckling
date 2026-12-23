@@ -1502,17 +1502,14 @@ namespace compiler::helios::code {
 		return makeBox<DerefExpr>(expression_type, origin, inner->clone());
 	}
 
-	DefaultValueExpr::DefaultValueExpr(query::Context&, ElementOrigin origin, tsh::AbstractType type):
+	DefaultValueExpr::DefaultValueExpr(query::Context&, ElementOrigin origin, tsh::ValueType<> type):
 		  Expr(
-			  tsh::ExpressionType<>(
-				  tsh::ValueType<>::direct(type), tsh::ValueCategory(tsh::PrimaryCategory::Literal)
-			  ),
-			  origin
+			  tsh::ExpressionType<>(type, tsh::ValueCategory(tsh::PrimaryCategory::Literal)), origin
 		  ),
 		  type(type) {}
 
 	DefaultValueExpr::DefaultValueExpr(
-		tsh::ExpressionType<> expression_type, ElementOrigin origin, tsh::AbstractType type
+		tsh::ExpressionType<> expression_type, ElementOrigin origin, tsh::ValueType<> type
 	):
 		  Expr(expression_type, origin),
 		  type(type) {}

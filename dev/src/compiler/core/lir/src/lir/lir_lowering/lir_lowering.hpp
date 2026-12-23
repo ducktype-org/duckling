@@ -18,15 +18,17 @@ namespace compiler::lir {
 		u64 queryUnstablePerfectHash() const;
 	};
 
+	using LowerToLIRFunctionResult = query::QResult<Function>;
+
 	/**
 	 * @brief Lower a MIRFunction to a LIRFunction
 	 * Generates TSL types
 	 *
+	 * @TODO: #4419 make LIR lowering infallible (`uses_qresult = false`).
+	 *
 	 * \query_thread_safe_if_cache
 	 */
-	DECLARE_QUERY(
-		LowerToLIRFunction, KeyOf_LowerToLIRFunction, CRef<Function>, ({ .uses_qresult = false })
-	)
+	DECLARE_QUERY(LowerToLIRFunction, KeyOf_LowerToLIRFunction, CRef<LowerToLIRFunctionResult>, ({}))
 
 	/**
 	 * @brief Creates a LIR function that call each function in the list (in the provided order).
