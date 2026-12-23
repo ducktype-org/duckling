@@ -170,60 +170,11 @@ namespace compiler::repl {
 		return vm::api::loadCode(pid, preload_code).transform_error(vm::api::errorToString);
 	}
 
-	// @TODO: #1817 This approach is hacky.
-	// Instead of extracting the exit value manually based on type,
-	// print would be called inside the DVM execution.
-	std::expected<std::string, std::string> executeFunctionAndCaptureResult(
-		vm::PID pid, std::string_view func_name, const tsh::ValueType<>& return_type
-	) {
-		if (return_type.getRefKind() != tsh::ReferenceKind::Direct)
-			return std::unexpected("Unsupported return type for REPL: " + return_type.toString());
-
-		const auto&      abstract_type = return_type.getType();
-		const auto&      raw_type_str  = abstract_type.toString();
-		std::string_view type_view(raw_type_str);
-
+	std::expected<void, std::string> executeFunction(vm::PID pid, std::string_view func_name) {
 		return vm::api::runFunction(pid, std::string(func_name), {})
 		    .and_then([&](auto) { return vm::api::join(pid); })
-		    .transform_error(vm::api::errorToString)
-		    .and_then(
-				[type_view](
-					vm::api::ExitValue exit_values
-				) -> std::expected<std::string, std::string> {
-					CORE_ASSERT(
-						std::holds_alternative<std::vector<Ref<vm::IVMValue>>>(exit_values),
-						"Expecting exit values to be a vector of VMValue references"
-					);
-					const auto& exit_values_vec
-			            = std::get<std::vector<Ref<vm::IVMValue>>>(exit_values);
-					if (type_view == "()") {
-						CORE_ASSERT(
-							exit_values_vec.empty(),
-							"Expecting no return values for unit return type"
-						);
-						return { "" };
-					}
-
-					CORE_ASSERT(
-						exit_values_vec.size() == 1, "Expecting only one return value from the DVM"
-					);
-					auto& exit_value = exit_values_vec.at(0);
-					if (type_view == "i32")
-						return std::to_string(exit_value->readBytes<i32>());
-					else if (type_view == "i64")
-						return std::to_string(exit_value->readBytes<i64>());
-					else if (type_view == "f32")
-						return std::to_string(exit_value->readBytes<f32>());
-					else if (type_view == "f64")
-						return std::to_string(exit_value->readBytes<f64>());
-					else if (type_view == "bool")
-						return exit_value->readBytes<bool>() ? "true" : "false";
-					else
-						return std::unexpected(
-							"Unsupported return type for REPL: " + std::string(type_view)
-						);
-				}
-			);
+		    .transform([](const auto&) {})
+		    .transform_error(vm::api::errorToString);
 	}
 
 }  // namespace compiler::repl

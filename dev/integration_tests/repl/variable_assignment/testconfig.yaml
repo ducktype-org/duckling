@@ -15,7 +15,7 @@ Tests:
         Input:
           File: "basic_declarations/basic_declarations2.rtf"
         Output: 
-          String : "@{beginning}\n=> 3.140000\n@{end}"
+          String : "@{beginning}\n=> 3.14\n@{end}"
 
   interactions:
     Cases:
@@ -28,7 +28,7 @@ Tests:
         Input:
           File: "interactions/interactions2.rtf"
         Output:
-          String: "@{beginning}\n=> 6.000000\n@{end}"
+          String: "@{beginning}\n=> 6\n@{end}"
 
   multiple_calls:
     Cases:

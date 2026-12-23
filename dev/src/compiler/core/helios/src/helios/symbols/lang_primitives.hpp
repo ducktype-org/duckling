@@ -38,6 +38,9 @@ MAKE_STRINGIFYABLE_ENUM(compiler::helios, u32, LanguagePrimitive,
 	StringifySlice,
 	StringifyStaticArray,
 
+	// Output
+	WriteString,
+
 	// Hashing
 	HashU64,
 	HashI64,

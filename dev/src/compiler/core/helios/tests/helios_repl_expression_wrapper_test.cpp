@@ -32,6 +32,7 @@ public:
 		TESTER_ADD_TEST(testWrapperMetadataMatchesGeneratedSymbolData);
 		TESTER_ADD_TEST(testCounterControlsExpressionWrapperMangling);
 		TESTER_ADD_TEST(testSameCounterDifferentTypeDoesNotCollide);
+		TESTER_ADD_TEST(testPrintingWrapperNeedsCoreAndAValue);
 	}
 
 private:
@@ -61,6 +62,21 @@ private:
 		auto symbol = repl::queryReplExpressionWrapperSymbol(ctx, expr_stmt, counter);
 		CORE_ASSERT(!symbol.hasFailed(), "Expected the expression wrapper symbol to be created");
 		return ctx.query<helios::QueryCodeOfFun>(symbol.valueOrPanic());
+	}
+
+	void testPrintingWrapperNeedsCoreAndAValue() {
+		// These tests load no `core`, so there is no `String` to print a value with, and a `()`
+		// expression has no value at all: both fall back to the plain wrapper.
+		query::utils::withContextDo([&](query::Context& ctx) {
+			for (const auto code: { "1 + 2;", "();" }) {
+				auto expr_stmt = extractSingleExpression(ctx, code);
+				auto symbol    = repl::queryReplPrintingExpressionWrapperSymbol(
+					ctx, expr_stmt, 3, base::StrID("=> ")
+				);
+				ASSERT_HAS_VALUE(symbol);
+				ASSERT_TRUE(!symbol.valueOrPanic().has_value());
+			}
+		});
 	}
 
 	void testValueExpressionWrapsIntoReturnStmt() {

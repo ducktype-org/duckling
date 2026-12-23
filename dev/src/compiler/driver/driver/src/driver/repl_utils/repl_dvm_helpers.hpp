@@ -79,19 +79,14 @@ namespace compiler::repl {
 	);
 
 	/**
-	 * @brief Execute a previously loaded function on the DVM and capture its return value
+	 * @brief Run a previously loaded function on the DVM and wait for it to finish.
 	 *
-	 * Runs any previously loaded function on the DVM, waits for completion, and extracts
-	 * the return value as a formatted string. Primarily used for executing REPL expression
-	 * wrappers, but can execute any loaded function with a supported return type.
+	 * Its return value is dropped: a REPL expression wrapper prints its value itself.
 	 *
 	 * @param pid Process ID of the target DVM instance
 	 * @param func_name Mangled name of the function to execute
-	 * @param return_type Return type of the function, used to format the output
-	 * @return Formatted output string on success, error message on failure
+	 * @return An error message when the function could not be run or failed
 	 */
-	std::expected<std::string, std::string> executeFunctionAndCaptureResult(
-		vm::PID pid, std::string_view func_name, const tsh::ValueType<>& return_type
-	);
+	std::expected<void, std::string> executeFunction(vm::PID pid, std::string_view func_name);
 
 }  // namespace compiler::repl

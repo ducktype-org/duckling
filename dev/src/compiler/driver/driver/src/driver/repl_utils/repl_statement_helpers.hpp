@@ -40,6 +40,11 @@ namespace compiler::repl {
 	 */
 	struct ExpressionSingleStatementInfo final {
 		pst::AccessLocked<pst::ExprStmt> expr_stmt;
+		/**
+		 * When set, the wrapper prints `<print_prefix><value>\n` instead of returning the value
+		 * (see StatementWrapperBuildResult::prints_value). Scripts leave it empty and drop values.
+		 */
+		base::Optional<base::StrID> print_prefix = {};
 	};
 
 	/**
@@ -89,6 +94,8 @@ namespace compiler::repl {
 	struct StatementWrapperBuildResult final {
 		helios::HOUTFunction wrapper_function;
 		std::string          wrapper_func_name;
+		/// Whether running the wrapper prints the value of the expression itself.
+		bool prints_value = false;
 	};
 
 	/**

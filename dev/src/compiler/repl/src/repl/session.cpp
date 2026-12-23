@@ -18,6 +18,7 @@
 #include <helios/queries/function_queries.hpp>
 #include <helios/queries/queries.hpp>
 #include <helios/repl_utils/repl_symbols.hpp>
+#include <helios/tsh/queries/types.hpp>
 
 #include <base/except/exceptions.hpp>
 #include <base/extend_cpp/defer.hpp>
@@ -699,15 +700,21 @@ namespace compiler::repl {
 		base::Optional<helios::HOUTFunction> expr_wrapper;
 		base::Optional<helios::HOUTUnit>     hout_unit;
 		std::string                          wrapper_func_name;
+		bool                                 prints_value = false;
 
 		CORE_DEV_LOG(REPL, "Starting handleExpression\n");
+
+		// The wrapper prints the value from inside the DVM, after the expression's own output.
+		base::Optional<base::StrID> print_prefix;
+		if (!m_suppress_repl) print_prefix = base::StrID(m_decorative_output ? "=> " : "");
 
 		runWithContextErrorHandling(
 			"Unexpected error during expression evaluation: ",
 			[&](query::Context& ctx) {
 				auto build_result = buildStatementWrapper(
 					ctx,
-					SingleStatementInfo{ ExpressionSingleStatementInfo{ .expr_stmt = expr_stmt } },
+					SingleStatementInfo{ ExpressionSingleStatementInfo{
+						.expr_stmt = expr_stmt, .print_prefix = print_prefix } },
 					m_line_counter
 				);
 				if (!build_result.has_value()) {
@@ -717,6 +724,7 @@ namespace compiler::repl {
 
 				expr_wrapper      = std::move(build_result->wrapper_function);
 				wrapper_func_name = std::move(build_result->wrapper_func_name);
+				prints_value      = build_result->prints_value;
 				CORE_DEV_LOG(REPL, "Wrapper function name: ", wrapper_func_name, "\n");
 			},
 			error_message
@@ -768,22 +776,15 @@ namespace compiler::repl {
 
 				CORE_DEV_LOG(REPL, "Expression compiled and loaded to DVM\n");
 
-				auto return_type = hout_unit->functions[0]->declaration->return_type;
-				auto run_result
-			        = executeFunctionAndCaptureResult(m_dvm_pid, wrapper_func_name, return_type);
-				if (run_result.has_value()) {
-					if (!m_suppress_repl) {
-						if (return_type.toString() == "()") {
-							if (m_decorative_output) std::cout << "Function executed.\n";
-						} else {
-							if (m_decorative_output) std::cout << "=> ";
-							std::cout << run_result.value() << "\n";
-						}
-					}
-				} else {
+				auto run_result = executeFunction(m_dvm_pid, wrapper_func_name);
+				if (!run_result.has_value()) {
 					error_message = "Runtime error: " + run_result.error();
 					return;
 				}
+				// A `()` expression has no value to print.
+				if (!prints_value && !m_suppress_repl && m_decorative_output
+			        && expr_wrapper->declaration->return_type.getType() == tsh::getUnitType())
+					std::cout << "Function executed.\n";
 			},
 			error_message
 		);
@@ -868,10 +869,7 @@ namespace compiler::repl {
 
 				CORE_DEV_LOG(REPL, "Instruction compiled and loaded to DVM\n");
 
-				// Instructions always return unit — run and join without reading an exit value.
-				auto run_result = vm::api::runFunction(m_dvm_pid, wrapper_func_name, {})
-				                      .and_then([&](auto) { return vm::api::join(m_dvm_pid); })
-				                      .transform_error(vm::api::errorToString);
+				auto run_result = executeFunction(m_dvm_pid, wrapper_func_name);
 				if (!run_result.has_value()) {
 					error_message = "Runtime error: " + run_result.error();
 					return;

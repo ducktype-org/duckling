@@ -66,6 +66,20 @@ namespace compiler::repl {
 	);
 
 	/**
+	 * @brief Get the symbol of a wrapper function that prints `<prefix><value>\n` for the
+	 * expression, through the `toString()` of its type, instead of returning the value.
+	 * @param counter Unique wrapper counter used in the mangled name.
+	 * @return An empty optional when there is no value to print: the expression is of type `()`,
+	 * or `core` (strings and output) is not loaded.
+	 */
+	query::QResult<base::Optional<helios::SymID>> queryReplPrintingExpressionWrapperSymbol(
+		query::Context&                  ctx,
+		pst::AccessLocked<pst::ExprStmt> expr_stmt,
+		u64                              counter,
+		base::StrID                      prefix
+	);
+
+	/**
 	 * @brief Get the symbol standing for the wrapper function of the variable initializer expression.
 	 * @param counter Unique wrapper counter used in the mangled name.
 	 */

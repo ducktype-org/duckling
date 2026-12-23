@@ -16,11 +16,14 @@
 #include <helios/queries/function_queries.hpp>
 #include <helios/queries/global_data_queries.hpp>
 #include <helios/queries/queries.hpp>
+#include <helios/symbols/lang_primitives.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/type_interface.hpp>
+#include <helios_private/hout_creation/definition_generation/to_string_methods.hpp>
 #include <helios_private/hout_creation/expressions/coercions/coercions.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/hout_creation/hout_stmt_compilation.hpp>
+#include <helios_private/hout_creation/shorthands/shorthands.hpp>
 #include <helios_private/symbols/generated_symbol_data.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
@@ -87,6 +90,53 @@ namespace compiler::repl {
 		return helios::HOUTFunction{ helios::code::generatedOrigin(), &decl, code_block };
 	}
 
+	namespace {
+		helios::SymID queryExpressionWrapperSymbol(
+			query::Context& ctx, Box<helios::code::Expr> expr, u64 counter
+		) {
+			// The wrappers are told apart by their ReplInputWrapper data, the name only has to be
+			// stable, so that the symbol can be looked up again from the data alone.
+			return ctx.query<helios::defgen::QueryGeneratedSymbol>({
+				.name                  = base::StrID("__repl_input_wrapper"),
+				.generated_symbol_data = helios::defgen::ReplInputWrapper(
+					helios::defgen::ReplInputWrapper::Expression{ std::move(expr) }, counter
+				),
+			});
+		}
+
+		/**
+		 * @brief Build `writeString(String(prefix).append(value.toString()).append("\n"))`, the
+		 * same `toString()` + `append` chain an f-string is built from.
+		 */
+		Box<helios::code::Expr> buildPrintValueExpr(
+			query::Context& ctx, Box<helios::code::Expr> value, base::StrID prefix
+		) {
+			const helios::code::shorthands::Shorthand s{ ctx };
+
+			const auto append_sym = helios::defgen::stringAppendMethodSym(ctx, false);
+			const auto to_string_sym
+			    = helios::defgen::toStringSymForType(ctx, value->expression_type.getType());
+			const auto write_sym
+			    = helios::getLanguagePrimitiveSymID(ctx, helios::LanguagePrimitive::WriteString);
+
+			auto value_string = s.call(s.ident(to_string_sym), s.prepToPassSelf(std::move(value)));
+
+			Box<helios::code::Expr> line = s.litStrObj(prefix);
+			line                         = s.call(
+				s.ident(append_sym), s.prepToPassSelf(std::move(line)), std::move(value_string)
+			);
+			line = s.call(
+				s.ident(append_sym),
+				s.prepToPassSelf(std::move(line)),
+				s.litStrObj(base::StrID("\n"))
+			);
+
+			const auto string_ref
+			    = tsh::ValueType<>::ref(tsh::getStringType(ctx), tsh::ViewAccess::ReadOnly);
+			return s.call(s.ident(write_sym), s.coerce(std::move(line), string_ref));
+		}
+	}
+
 	query::QResult<helios::SymID> queryReplExpressionWrapperSymbol(
 		query::Context& ctx, pst::AccessLocked<pst::ExprStmt> expr_stmt, u64 counter
 	) {
@@ -96,14 +146,32 @@ namespace compiler::repl {
 		UNPACK_QRESULT_CREF_TO_BOX(
 			auto hout_expr =, ctx.query<helios::QueryHoutOfExpr>(expr_holder->getExpr())
 		);
-		// The wrappers are told apart by their ReplInputWrapper data, the name only has to be
-		// stable, so that the symbol can be looked up again from the data alone.
-		return ctx.query<helios::defgen::QueryGeneratedSymbol>({
-			.name                  = base::StrID("__repl_input_wrapper"),
-			.generated_symbol_data = helios::defgen::ReplInputWrapper(
-				helios::defgen::ReplInputWrapper::Expression{ hout_expr->clone() }, counter
-			),
-		});
+		return queryExpressionWrapperSymbol(ctx, hout_expr->clone(), counter);
+	}
+
+	query::QResult<base::Optional<helios::SymID>> queryReplPrintingExpressionWrapperSymbol(
+		query::Context&                  ctx,
+		pst::AccessLocked<pst::ExprStmt> expr_stmt,
+		u64                              counter,
+		base::StrID                      prefix
+	) {
+		auto unlocked    = expr_stmt.unlock(ctx);
+		auto expr_holder = unlocked->getExpr().unlock(ctx);
+
+		UNPACK_QRESULT_CREF_TO_BOX(
+			auto hout_expr =, ctx.query<helios::QueryHoutOfExpr>(expr_holder->getExpr())
+		);
+
+		// Strings, `toString()` and `writeString` all come from `core`, which `--no-std` drops.
+		if (hout_expr->expression_type.getType() == tsh::getUnitType()
+		    or not helios::isLanguagePrimitivePresent(ctx, helios::LanguagePrimitive::String)
+		    or not helios::isLanguagePrimitivePresent(ctx, helios::LanguagePrimitive::WriteString))
+			return base::Optional<helios::SymID>{};
+
+		auto print_expr = buildPrintValueExpr(ctx, hout_expr->clone(), prefix);
+		return base::Optional<helios::SymID>{
+			queryExpressionWrapperSymbol(ctx, std::move(print_expr), counter)
+		};
 	}
 
 	helios::SymID getVariableSymID(query::Context& ctx, pst::AccessLocked<pst::Variable> var_stmt) {

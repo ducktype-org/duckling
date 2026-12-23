@@ -16,6 +16,12 @@ Tests:
           File: "standard_library/std.rtf"
         Output:
           String: "42\n"
+      # Any value is shown through its type's `toString()`, after the expression's own output.
+      value-types-result:
+        Input:
+          File: "value_types/value_types.rtf"
+        Output:
+          String: "(1,2)\nhi\n3\nc\n[1,2,3]\nPoint(1,2)\nside 7\n2.5\n"
       exit-command:
         Input:
           String: "/exit\n"

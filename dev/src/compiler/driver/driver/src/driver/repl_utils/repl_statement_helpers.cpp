@@ -146,9 +146,22 @@ namespace compiler::repl {
 			))
 			return std::unexpected("Definitions do not have executable wrappers.");
 
+		bool prints_value  = false;
 		auto symbol_result = [&] -> query::QResult<helios::SymID> {
 			variant_match(statement_info) {
 				variant_case(repl::ExpressionSingleStatementInfo, val) {
+					if (val.print_prefix.has_value()) {
+						UNPACK_QRESULT(
+							auto printing_symbol =,
+							queryReplPrintingExpressionWrapperSymbol(
+								ctx, val.expr_stmt, counter, val.print_prefix.value()
+							)
+						);
+						if (printing_symbol.has_value()) {
+							prints_value = true;
+							return printing_symbol.value();
+						}
+					}
 					return queryReplExpressionWrapperSymbol(ctx, val.expr_stmt, counter);
 				}
 				variant_case(repl::InstructionSingleStatementInfo, val) {
@@ -175,6 +188,7 @@ namespace compiler::repl {
 		return StatementWrapperBuildResult{
 			.wrapper_function  = std::move(function),
 			.wrapper_func_name = std::string(mangled_name.strView()),
+			.prints_value      = prints_value,
 		};
 	}
 
