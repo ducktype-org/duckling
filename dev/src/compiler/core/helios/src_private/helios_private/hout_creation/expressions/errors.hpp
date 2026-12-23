@@ -13,6 +13,7 @@
 #include <helios_private/errors/dia_interactive_elements.hpp>
 
 #include <diagnostic/message.hpp>
+#include <lang_definitions/key_spec_op.hpp>
 
 #include <string>
 
@@ -139,4 +140,24 @@ namespace compiler::helios::code {
 		}
 	};
 
+	/**
+	 * @brief A keyword that is not a value was used
+	 * where an expression is expected.
+	 */
+	class KeywordNotAValueError final: public dia::MessageWithCodeFragmentAndCause {
+		[[nodiscard]]
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "keyword_not_a_value" };
+		}
+
+	public:
+		/** @brief Names @p keyword in the message. */
+		KeywordNotAValueError(dia::StablePosition source_position, lang_def::Keyword keyword):
+			  MessageWithCodeFragmentAndCause(source_position) {
+			addArgument<dia::TextArgument>("keyword", lang_def::keywordToStr(keyword).str());
+		}
+	};
 }
