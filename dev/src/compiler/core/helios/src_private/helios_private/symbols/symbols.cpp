@@ -97,7 +97,9 @@ namespace compiler::helios {
 		CORE_UNREACHABLE();
 	}
 
-	bool isIgnoredByLookup(SymID id) { return getSymRef(id)->common_data.is_ignored_by_lookup; }
+	bool isVisibleUnder(SymID id, base::StrID name) {
+		return getSymRef(id)->common_data.visible_under == name;
+	}
 
 	base::StrID name(SymID id) { return getSymRef(id)->common_data.name; }
 
@@ -143,7 +145,6 @@ namespace compiler::helios {
 				case pst::ElementKind::Fun:
 				case pst::ElementKind::ClassMethod:
 				case pst::ElementKind::ClassSpecial:
-				case pst::ElementKind::ClassSpecifierBlock:
 				case pst::ElementKind::If:
 				case pst::ElementKind::While:
 				case pst::ElementKind::For:
@@ -223,10 +224,11 @@ namespace compiler::helios {
 	base::Optional<dia::StablePosition> declaredNamePosition(query::Context& ctx, SymID id) {
 		const auto element = maybeSymbolPst(id);
 		if (not element) return {};
-		const auto statement = element->unlock(ctx).dynamicCast<pst::Stmt>();
-		if (not statement) return {};
+		const auto unlocked  = element->unlock(ctx);
+		const auto statement = unlocked.dynamicCast<pst::Stmt>();
+		if (not statement) return unlocked->getStablePosition();
 		const auto identifier = (*statement)->getDeclSymbolIdentifier();
-		if (not identifier) return {};
+		if (not identifier) return unlocked->getStablePosition();
 		return identifier->unlock(ctx)->getStablePosition();
 	}
 
@@ -366,7 +368,6 @@ namespace compiler::helios {
 
 					case pst::ElementKind::CodeBlock:
 					case pst::ElementKind::CodeBlockOrStmt:
-					case pst::ElementKind::ClassSpecifierBlock:
 					case pst::ElementKind::SpecifierBlock:
 					case pst::ElementKind::Expand:
 						return self(parent_element);
@@ -439,37 +440,6 @@ namespace compiler::helios {
 		/**
 		 * @brief Logs that a `using`/`import` form parses but is not compiled yet.
 		 */
-		void logSelectorNotSupported(
-			query::Context& ctx, pst::Access<pst::Selector> selector, std::string_view what
-		) {
-			ctx.log<dia::NotYetImplementedCodeError>(
-				base::strConcat(what, " is not supported yet."), selector->getStablePosition()
-			);
-		}
-
-		/**
-		 * @brief The selector list of a `using`/`import` statement.
-		 */
-		pst::AccessLocked<pst::SelectorList> selectorsOf(pst::Access<pst::Stmt> stmt) {
-			if (auto using_stmt = stmt.dynamicCast<pst::Using>())
-				return using_stmt.value()->getSelectors();
-			return stmt.dynamicCast<pst::Import>().value()->getSelectors();
-		}
-
-		/**
-		 * @brief The selector of a `using`/`import`, logs when the statement has more of them.
-		 */
-		pst::Access<pst::Selector> firstSelector(
-			query::Context& ctx, pst::Access<pst::Stmt> stmt, std::string_view keyword
-		) {
-			auto first = usingImportSelector(ctx, stmt);
-			if (selectorsOf(stmt).unlock(ctx)->size() > 1)
-				logSelectorNotSupported(
-					ctx, first, base::strConcat("More than one selector in `", keyword, "`")
-				);
-			return first;
-		}
-
 		/**
 		 * @brief Return the name, kind and lookup flags of the symbol declared by the given
 		 * statement, that is everything about the symbol that depends on the kind of the statement.
@@ -515,15 +485,13 @@ namespace compiler::helios {
 				};
 			}
 			case pst::StmtKind::Using: {
-				auto selector   = firstSelector(ctx, stmt, "using");
+				auto selector   = usingImportSelector(ctx, stmt);
 				auto first_name = selector->getNameByIndex(0).unlock(ctx)->unwrap();
 				auto last_name
 				    = selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
 
 				switch (selector->getTailKind()) {
 				case pst::SelectorTail::Star:
-					if (selector->numberOfHides() > 0)
-						logSelectorNotSupported(ctx, selector, "`hides` in `using`");
 					return CommonSymbolData{
 						.name
 						= base::StrID(base::strConcat("<WILDCARD USING> ", first_name).c_str()),
@@ -536,8 +504,6 @@ namespace compiler::helios {
 						.kind = SymbolKind::Using,
 					};
 				case pst::SelectorTail::Nested:
-					logSelectorNotSupported(ctx, selector, "A nested selector list in `using`");
-					[[fallthrough]];
 				case pst::SelectorTail::None:
 					return CommonSymbolData{
 						.name = last_name,
@@ -558,7 +524,7 @@ namespace compiler::helios {
 				// logic with other similar constructs (e.g. usings), and because imports may
 				// introduce multiple names now. We could extend wildcard machinery to keep the
 				// general assumption of one-stmt=one-symbol while handling the above.
-				auto selector = firstSelector(ctx, stmt, "import");
+				auto selector = usingImportSelector(ctx, stmt);
 				auto last_name
 				    = selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
 
@@ -570,16 +536,7 @@ namespace compiler::helios {
 						.kind = SymbolKind::Import,
 					};
 				case pst::SelectorTail::Star:
-					// import a.b.c.*;
-					if (selector->numberOfHides() > 0)
-						logSelectorNotSupported(ctx, selector, "`hides` in `import`");
-					return CommonSymbolData{
-						.name = last_name,
-						.kind = SymbolKind::Import,
-					};
 				case pst::SelectorTail::Nested:
-					// import a.b.c.{...};
-					logSelectorNotSupported(ctx, selector, "A nested selector list in `import`");
 					return CommonSymbolData{
 						.name = last_name,
 						.kind = SymbolKind::Import,
@@ -678,8 +635,9 @@ namespace compiler::helios {
 			query::Context& ctx, ScopeID scope, pst::Access<pst::Stmt> stmt
 		) {
 			UNPACK_QRESULT_MOVE(CommonSymbolData common =, commonSymbolDataFromStatement(ctx, stmt));
-			common.attributes           = attributesFromPSTStatement(ctx, stmt);
-			common.is_ignored_by_lookup = std::ranges::any_of(common.attributes, &disablesLookup);
+			common.attributes = attributesFromPSTStatement(ctx, stmt);
+			if (not std::ranges::any_of(common.attributes, &disablesLookup))
+				common.visible_under = common.name;
 
 			SymbolData data{
 				.common_data = std::move(common),
@@ -725,6 +683,9 @@ namespace compiler::helios {
 						ctx, getPSTElementParent(ctx, stmt).getAsLangElement().unlock(ctx)
 					),
 				};
+				data.common_data.visible_under = data.common_data.kind == SymbolKind::Class
+				                                   ? base::Optional{ base::StrID("Self") }
+				                                   : base::Optional<base::StrID>{};
 			} else {
 				data.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, stmt);
 			}
@@ -787,12 +748,19 @@ namespace compiler::helios {
 			PstVisitor_GetSymbolOfNonStmt visitor(ctx, scope);
 			element->acceptVisitor(visitor);
 			CORE_ASSERT(visitor.out.has_value(), "PST element does not declare a symbol.");
+			visitor.out->common_data.visible_under = visitor.out->common_data.name;
 			return visitor.out.value();
 		}
 	}
 
+	pst::AccessLocked<pst::SelectorList> usingImportSelectors(pst::Access<pst::Stmt> stmt) {
+		if (auto using_stmt = stmt.dynamicCast<pst::Using>())
+			return using_stmt.value()->getSelectors();
+		return stmt.dynamicCast<pst::Import>().value()->getSelectors();
+	}
+
 	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
-		auto selectors = selectorsOf(stmt).unlock(ctx);
+		auto selectors = usingImportSelectors(stmt).unlock(ctx);
 		if (selectors->size() == 0) query::throwFailed();
 		return (*selectors->begin()).unlock(ctx);
 	}

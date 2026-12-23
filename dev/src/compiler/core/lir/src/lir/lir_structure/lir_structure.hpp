@@ -65,7 +65,8 @@ MAKE_STRINGIFYABLE_ENUM(compiler::lir, u64, Operation,
 	IntegerBitXor,
 	IntegerBitNot,
 	IntegerShl,
-	IntegerShr,
+	IntegerUShr,
+	IntegerSShr,
 
 	/** Floating point arithmetic. */
 	FloatAdd,
@@ -321,6 +322,7 @@ namespace compiler::lir {
 		 * LIR function's parameter list. This is needed to adjust for discarded parameters with
 		 * information-less types.
 		 * @return LIRLocal
+		 * @note Fails the enclosing query (`valueOrThrow`) if the layout of the local's type failed.
 		 */
 		static LIRLocal fromMIR(
 			query::Context&     ctx,
@@ -336,6 +338,7 @@ namespace compiler::lir {
 		 * @param ctx
 		 * @param pointee_type Type of the referenced value.
 		 * @return LIRLocal
+		 * @note Fails the enclosing query (`valueOrThrow`) if the layout of the reference failed.
 		 */
 		static LIRLocal refLocal(query::Context& ctx, tsh::ValueType<> pointee_type);
 	};
@@ -383,6 +386,7 @@ namespace compiler::lir {
 	public:
 		/**
 		 * @note Do not use this function outside of LIR lowering.
+		 * @note Fails the enclosing query (throws failed) if the layout of the global's type failed.
 		 */
 		static LIRGlobal fromMIR(query::Context& ctx, mir::MIRGlobal mir_global);
 

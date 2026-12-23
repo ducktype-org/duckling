@@ -227,7 +227,7 @@ namespace compiler::helios::desugaring::for_mock {
 			);
 			// The `ReusableExpr` owner goes to `__len`, `__index` doesn't read the list.
 			return MockLoopParts{
-				.index_start = s.defaultValue(getI64(ctx).getType()),
+				.index_start = s.defaultValue(getI64(ctx)),
 				.length      = code::shorthands::withOrigin(
 					input.iterable_origin,
 					s.call(

@@ -50,16 +50,6 @@ pub(crate) fn parse(
         guard,
     )?;
 
-    let guard = scope.push("dev-dependencies".into());
-    dependency::parse(
-        schema.dev_dependencies.as_ref(),
-        mode,
-        DependencyKind::Dev,
-        &mut deps,
-        warnings,
-        ctx,
-        guard,
-    )?;
     let dependencies = Dependencies::new(deps)?;
 
     let guard = scope.push("profiles".into());
@@ -82,9 +72,7 @@ pub(crate) fn parse(
                     illegal_fields.join("`, `"),
                     frontmatter_path.display()
                 );
-                err.add_hint(
-                    "remove all the fields besides `dependencies`, `dev-dependencies` and `profiles`",
-                );
+                err.add_hint("remove all the fields besides `dependencies` and `profiles`");
                 qp_bail!(err);
             }
 

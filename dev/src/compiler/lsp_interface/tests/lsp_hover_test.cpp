@@ -82,6 +82,7 @@ public:
 		TESTER_ADD_TEST(remainingExpressionKindsTest);
 		TESTER_ADD_TEST(blockExpressionsTest);
 		TESTER_ADD_TEST(rangeTest);
+		TESTER_ADD_TEST(constantValuesTest);
 	}
 
 protected:
@@ -455,6 +456,64 @@ private:
 		auto same_line_uri = openProgram(same_line_workspace, same_line, SAME_LINE_PROGRAM);
 
 		assertHoverRange(same_line, same_line_uri, 2, 27, 27, 28);  // x after the emoji
+	}
+
+	/**
+	 * @brief A constant shows its value after its type, on its declaration and where it is
+	 * used, including one the compiler computes, one inside a function, floats and a type.
+	 * A variable does not, and neither does a constant whose value is a `VMValue`.
+	 */
+	void constantValuesTest() {
+		constexpr std::string_view CONSTANTS_PROGRAM
+		    = "const LIMIT = 10;\n"                                       // 0
+		      "const DOUBLED = LIMIT * 2;\n"                              // 1
+		      "const READY = true;\n"                                     // 2
+		      "fun main() -> i64 = {\n"                                   // 3
+		      "    const LOCAL = 3;\n"                                    // 4
+		      "    var plain: i64 = 4;\n"                                 // 5
+		      "    if (READY) return LIMIT + DOUBLED + LOCAL + plain;\n"  // 6
+		      "    return 0;\n"                                           // 7
+		      "}\n"                                                       // 8
+		      "const HALF = 2.5;\n"                                       // 9
+		      "const TINY = 1e-9;\n"                                      // 10
+		      "const T = i64;\n"                                          // 11
+		      "class Point { x: i64 = 0; }\n"                             // 12
+		      "const ORIGIN = Point(1);\n";                               // 13
+
+		duck_ls_test::VfsWorkspace workspace("lsp_hover_constants_ws");
+		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
+		auto                       uri = openProgram(workspace, under_test, CONSTANTS_PROGRAM);
+
+		// Declarations.
+		assertHoverContains(under_test, uri, 0, 7, { "LIMIT: i64 = 10" });        // const L|IMIT
+		assertHoverContains(under_test, uri, 1, 7, { "DOUBLED: i64 = 20" });      // const D|OUBLED
+		assertHoverContains(under_test, uri, 2, 7, { "READY: bool = true" });     // const R|EADY
+		assertHoverContains(under_test, uri, 4, 11, { "LOCAL: i64 = 3" });        // const L|OCAL
+		assertHoverContains(under_test, uri, 9, 7, { "HALF: f64 = 2.5f64" });     // const H|ALF
+		assertHoverContains(under_test, uri, 10, 7, { "TINY: f64 = 1e-09f64" });  // const T|INY
+		assertHoverContains(under_test, uri, 11, 6, { "T: type = i64" });         // const |T
+
+		// Uses.
+		assertHoverContains(under_test, uri, 6, 9, { "READY: bool = true" });  // if (R|EADY)
+		assertHoverContains(under_test, uri, 6, 23, { "LIMIT: i64 = 10" });    // return L|IMIT
+		assertHoverContains(under_test, uri, 6, 31, { "DOUBLED: i64 = 20" });  // + D|OUBLED
+		assertHoverContains(under_test, uri, 6, 41, { "LOCAL: i64 = 3" });     // + L|OCAL
+
+		// A variable shows no value.
+		const auto plain = hoverAt(under_test, uri, 6, 49);  // + p|lain
+		assertTrue(
+			plain.find("plain: i64") != std::string::npos && plain.find(" = ") == std::string::npos,
+			base::strConcat("Expected `plain: i64` without a value, got:\n", plain)
+		);
+
+		// A constant whose value is an instance of a class shows no value: HELIOS cannot
+		// write it yet (#3774).
+		const auto origin = hoverAt(under_test, uri, 13, 7);  // const O|RIGIN
+		assertTrue(
+			origin.find("ORIGIN: Point") != std::string::npos
+		        && origin.find(" = ") == std::string::npos,
+			base::strConcat("Expected `ORIGIN: Point` without a value, got:\n", origin)
+		);
 	}
 };
 

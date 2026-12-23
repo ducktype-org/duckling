@@ -979,13 +979,15 @@ namespace compiler::helios::code {
 	};
 
 	/**
-	 * @brief Represents a default (zeroed) value for a given type.
-	 * Used for implicit variable initialization. This gets then mapped to `llvm::getNullValue(type)`.
+	 * @brief Represents a default (zeroed) value for a given value type.
+	 * Used for implicit variable initialization. This gets then mapped to
+	 * `llvm::getNullValue(type)`. A zeroed `ref`/`box` value type is a null reference.
 	 */
 	struct DefaultValueExpr final: public Expr {
-		tsh::AbstractType type;
+		tsh::ValueType<> type;
 
-		DefaultValueExpr(query::Context& ctx, ElementOrigin origin, tsh::AbstractType type);
+		/** @brief A zeroed value of the value type `type`. */
+		DefaultValueExpr(query::Context& ctx, ElementOrigin origin, tsh::ValueType<> type);
 		void debugPrint(std::ostream& out) const final;
 		void acceptVisitor(HoutExprVisitor&) const final;
 
@@ -995,7 +997,7 @@ namespace compiler::helios::code {
 		FRIEND_MAKEBOX
 
 		DefaultValueExpr(
-			tsh::ExpressionType<> expression_type, ElementOrigin origin, tsh::AbstractType type
+			tsh::ExpressionType<> expression_type, ElementOrigin origin, tsh::ValueType<> type
 		);
 	};
 
