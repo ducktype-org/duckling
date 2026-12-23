@@ -17,10 +17,13 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 sys.path.append(str(Path(__file__).resolve().parent))
 sys.path.append(str(Path(__file__).resolve().parents[2] / "helpers"))
 
 import registry_server as rs
+import registry_server.builder.manifest as manifest_module
 from server import registry
 
 
@@ -55,8 +58,9 @@ def is_refused(url: str) -> bool:
     return False
 
 
-def wait_until_refused(url: str) -> None:
-    deadline = time.monotonic() + 5
+def wait_until_refused(url: str, timeout: float = rs.DEFAULT_STOP_TIMEOUT_SECONDS) -> None:
+    """Waits at most `timeout` seconds until nothing listens at `url` any more."""
+    deadline = time.monotonic() + timeout
     while not is_refused(url):
         expect(time.monotonic() < deadline, f"{url} still answers")
         time.sleep(0.05)
@@ -67,7 +71,7 @@ def tmp_dir() -> Path:
 
 
 def configured_url() -> str:
-    return rs.yaml.safe_load(rs.duck_config_path(tmp_dir()).read_text())["network"][
+    return yaml.safe_load(rs.duck_config_path(tmp_dir()).read_text())["network"][
         "default-registry-url"]
 
 
@@ -156,6 +160,11 @@ def check_manifest_errors() -> None:
             "the manifest of p 1.0.0: `profiles.dev.opt-level` must be 0, 1, 2, 3, s or z, got 4",
         "features: [a]": "the manifest of p 1.0.0: `features` must be a mapping, got ['a']",
     }
+    # Without CHECK_INPUT, unknown keys are ignored and types are not checked.
+    expect(not manifest_module.CHECK_INPUT, "CHECK_INPUT is on by default")
+    unchecked = rs.registry_manifest("lints: {}\nmetadata: {license: MIT, extra: 1}", "p", "1.0.0")
+    expect(unchecked["metadata"]["license"] == "MIT", f"unchecked manifest: {unchecked}")
+    manifest_module.CHECK_INPUT = True
     for manifest, expected in cases.items():
         message = manifest_error(manifest)
         expect(message.startswith(expected), f"{manifest!r}: {message!r}\nexpected: {expected!r}")
@@ -188,7 +197,7 @@ def check_stop() -> None:
 
 
 def check_config_kept() -> None:
-    config = rs.yaml.safe_load(rs.duck_config_path(tmp_dir()).read_text())
+    config = yaml.safe_load(rs.duck_config_path(tmp_dir()).read_text())
     expect(config["security"] == {"typos": {"enabled": True}}, f"config lost a key: {config}")
     expect(config["network"]["use-git-cli"] is True, f"config lost a key: {config}")
     expect(config["network"]["default-registry-url"] == rs.server_url(), f"config: {config}")
@@ -201,6 +210,22 @@ def check_cleanup_tmp_env() -> None:
     expect(not tmp_dir().exists(), "tmp_env.py clean left the tmp dir behind")
     # No waiting: `clean` returns only once the server is gone.
     expect(is_refused(url), f"{url} still answers after tmp_env.py clean")
+
+
+def check_stopped() -> None:
+    expect(is_refused(rs.server_url()), f"{rs.server_url()} still answers after stop")
+    expect(not (tmp_dir() / rs.STATE_DIR_NAME / "pid").exists(), "pid file left behind")
+
+
+def check_stop_timeout() -> None:
+    expected = float(sys.argv[2])
+    stored = float((tmp_dir() / rs.STATE_DIR_NAME / "stop_timeout").read_text())
+    expect(stored == expected, f"stop timeout {stored}, expected {expected}")
+
+
+def check_lifetime_from_args() -> None:
+    # Started with `--lifetime` shorter than this wait.
+    wait_until_refused(rs.server_url(), timeout=float(sys.argv[2]))
 
 
 def check_tmp_dir_removed() -> None:
@@ -236,6 +261,9 @@ CHECKS = {
     "stop": check_stop,
     "config_kept": check_config_kept,
     "cleanup_tmp_env": check_cleanup_tmp_env,
+    "stopped": check_stopped,
+    "stop_timeout": check_stop_timeout,
+    "lifetime_from_args": check_lifetime_from_args,
     "tmp_dir_removed": check_tmp_dir_removed,
     "context_manager": check_context_manager,
     "lifetime": check_lifetime,
