@@ -63,7 +63,7 @@ impl BuildData {
             duckc_version_hash: duckc_version.hash_sha256(),
             unit_graph: SerializableUnitGraph::from_graph(&runner.graph),
             profile_hash,
-            artifacts_type: runner.artifacts_layout.name().into(),
+            artifacts_type: runner.bcx.layout.name().into(),
             number_of_source_files: BTreeMap::new(),
             build_metadata: SerializableBuildMetadata::new(runner),
         })
