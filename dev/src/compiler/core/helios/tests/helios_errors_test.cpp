@@ -94,6 +94,7 @@ public:
 		TESTER_ADD_TEST(testRuntimeStaticArrayType);
 		TESTER_ADD_TEST(testChainLookupErrors);
 		TESTER_ADD_TEST(testModuleAsValueOrType);
+		TESTER_ADD_TEST(testKeywordNotAValue);
 	}
 
 protected:
@@ -228,6 +229,29 @@ private:
 			"Type `module` cannot be copied."
 		);
 		check("import other; var x: other;", "Type `module` cannot be converted to type `type`.");
+	}
+
+	/**
+	 * @brief A keyword that is not a value, used where an expression is expected, names the
+	 * keyword.
+	 */
+	void testKeywordNotAValue() {
+		checkForErrorOnCompileModule(
+			"fun a(a: fun(i32)) = {}",
+			{ "`fun` is a keyword, so it cannot be used as a value or a type.",
+			  "a value or a type is expected here" },
+			1
+		);
+		checkForErrorOnCompileModule(
+			"fun a(a: class(i32)) = {}",
+			{ "`class` is a keyword, so it cannot be used as a value or a type." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { let x = Set; return 0; }",
+			{ "`Set` is a keyword, so it cannot be used as a value or a type." },
+			1
+		);
 	}
 
 	/**
@@ -3698,6 +3722,11 @@ private:
 			// LiteralDoesNotFitError
 			testDiagnosticMessage<LiteralDoesNotFitError>(
 				ss, dia::StablePosition::fakePosition(), "signed integer"
+			);
+
+			// KeywordNotAValueError
+			testDiagnosticMessage<KeywordNotAValueError>(
+				ss, dia::StablePosition::fakePosition(), lang_def::Keyword::Fun
 			);
 
 			// SingleStmtFunctionMustBeExprError
