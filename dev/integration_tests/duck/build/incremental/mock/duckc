@@ -10,7 +10,10 @@
 # reuses a unit only if its previous artifact exists.
 # It also has `--version-verbose` flag, since incremental uses it.
 # The printed version can be controled by the MOCK_DUCKC_VERSION environmental variable, and by default is `1.0.0`.
-# Invoked as: duckc compile_packages <deps.json> -a <artifacts dir> -O <level>
+# Invoked as: duckc compile_packages <deps.json> -a <artifacts dir> -O <level> [--custom-std-path <dir>]
+#   [--custom-std-artifacts-path <dir>]
+# Like the real `duckc`, without `--custom-std-artifacts-path` it "compiles" the standard library
+# into the artifacts directory (only `std.dbc`, the file `duck build` checks).
 # Or: duckc --version-verbose
 
 import json
@@ -21,6 +24,10 @@ from pathlib import Path
 if sys.argv[1] == "--version-verbose":
     print(os.environ.get("MOCK_DUCKC_VERSION", "1.0.0"))
 else:
+    if "--custom-std-artifacts-path" not in sys.argv:
+        artifacts_dir = Path(sys.argv[sys.argv.index("-a") + 1])
+        artifacts_dir.mkdir(parents=True, exist_ok=True)
+        (artifacts_dir / "std.dbc").touch()
     for task in json.loads(Path(sys.argv[2]).read_text())["tasks"]:
         output_file = Path(task["output_file"])
         output_file.parent.mkdir(parents=True, exist_ok=True)

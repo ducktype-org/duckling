@@ -81,10 +81,11 @@ pub fn default_std_path() -> QuackResult<PathBuf> {
     #[cfg(feature = "fixed-std-path")]
     {
         // `CARGO_MANIFEST_DIR` is `dev/src/duck/quackpack`.
-        Ok(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../lib"
-        )))
+        let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .expect("`CARGO_MANIFEST_DIR` is `dev/src/duck/quackpack`");
+        Ok(src_dir.join("lib"))
     }
     #[cfg(not(feature = "fixed-std-path"))]
     {

@@ -51,7 +51,8 @@ impl UnitRunner<'_, '_> {
             type Break = ExternalLibrariesFound;
 
             fn visit(&mut self, node: &UnitGraphNode) -> ControlFlow<Self::Break> {
-                let Some(unit) = node.as_unit() else {
+                // The std unit is not a package, `duckc` links the standard library on its own.
+                let Some(unit) = node.as_unit().filter(|unit| !unit.is_std()) else {
                     return ControlFlow::Continue(());
                 };
                 let external_libs = &unit.package().manifest().build_options().external_libs;
@@ -81,7 +82,8 @@ impl UnitRunner<'_, '_> {
             type Break = (Unit, Unit, StrId);
 
             fn visit(&mut self, node: &UnitGraphNode) -> ControlFlow<Self::Break> {
-                let Some(unit) = node.as_unit() else {
+                // The std unit is not a package, `duckc` links the standard library on its own.
+                let Some(unit) = node.as_unit().filter(|unit| !unit.is_std()) else {
                     return ControlFlow::Continue(());
                 };
                 for &lib in &unit.package().manifest().build_options().external_libs {
@@ -122,7 +124,8 @@ impl UnitRunner<'_, '_> {
             type Break = Infallible;
 
             fn visit(&mut self, node: &UnitGraphNode) -> ControlFlow<Self::Break> {
-                let Some(unit) = node.as_unit() else {
+                // The std unit is not a package, `duckc` links the standard library on its own.
+                let Some(unit) = node.as_unit().filter(|unit| !unit.is_std()) else {
                     return ControlFlow::Continue(());
                 };
                 let external_libs = &unit.package().manifest().build_options().external_libs;
