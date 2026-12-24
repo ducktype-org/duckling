@@ -59,6 +59,13 @@ Tests:
           String: "1\n2\n3\n3\n2\n"
         ExitCode: 0
 
+  shared_template_globals:
+    Cases:
+      all:
+        Output:
+          String: "7\n8\n8\n16\n8\n"
+        ExitCode: 0
+
   # @TODO: #3196 this doesn't work on dvm, due to initialization order fiasco
   use_generated_consts:
     Cases:

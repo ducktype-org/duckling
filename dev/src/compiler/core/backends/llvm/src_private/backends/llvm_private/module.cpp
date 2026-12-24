@@ -64,6 +64,8 @@ namespace compiler::backend_llvm {
 						mod.addFunctionToModule(ctx, ctor_dtor_pair.global_dtor.value());
 						dtors.push_back(ctor_dtor_pair.global_dtor.value());
 					}
+					if (global.global.link_once)
+						guardReplicatedGlobalCtorDtorImpl(mod.impl.refMut(), global);
 				}
 				variant_case(ctv::CompileTimeValue, ctv_initial_value) {
 					try {

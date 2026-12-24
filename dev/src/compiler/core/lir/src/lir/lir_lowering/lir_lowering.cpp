@@ -1208,7 +1208,9 @@ namespace compiler::lir {
 							);
 						}
 						variant_case(mir::GlobalVariableCtorDtor, name) {
-							return std::make_tuple(false, false, false);
+							bool link_once_val = helios::emissionPolicy(name.global_var_id)
+							                  == helios::EmissionPolicy::Replicated;
+							return std::make_tuple(link_once_val, false, false);
 						}
 					}
 					CORE_UNREACHABLE();
