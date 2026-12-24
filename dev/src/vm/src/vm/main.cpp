@@ -5,7 +5,6 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 #include "cli.hpp"
-#include "server.hpp"
 
 #include <version/version.hpp>
 
@@ -82,23 +81,6 @@ namespace {
 				}
 #endif
 			})
-		    .addSubcommand(
-				clah::Clah("server", "Launch DVM as a http server.")
-					.add(
-						clah::ParamBuilder::ofValue(clah::IntParser::make())
-							.addShortName('p')
-							.addLongName("port")
-							.addShortDesc("Port to listen on.")
-							.required()
-							.build()
-					)
-					.setHandler([](const clah::ParsingResult& options) -> int {
-						vm::Supervisor::get();
-						auto port = options.getValue<i64>("port").value();
-						server(i32(port));
-						return 0;
-					})
-			)
 		    .addSubcommand(
 				clah::Clah("run", "Starts VM in CLI mode")
 					.setDefaultValueParser(clah::FileParser::make("dbc file", std::regex(".*\\.dbc")))

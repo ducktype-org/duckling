@@ -1,7 +1,7 @@
 # VM API
 
 # API internal documentation
-Any client (HTTP server, terminal client) can only communicate with the VM using an API defined in a `vm.hpp`.
+Any client (the `VM run` CLI, the debuggers, the compiler) can only communicate with the VM using the API defined in `vm.hpp`.
 ## Result type structure
 Each API function must return a `result<T, ApiError>` type, where `T` is a successful return of the API call. `T` should be either a serializable struct (with implemented JSON serialization) or an `std::variant` with enabled JSON serialization.
 
