@@ -6,10 +6,11 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use crate::core::compile::unit::UnitType;
 use crate::core::compile::unit::graph::GraphNodeId;
 use crate::core::compile::unit_runner::incremental::RedGreenData;
 use crate::core::compile::unit_runner::incremental::serializable_types::{
-    SerializableGraphNode, SerializableUnitGraph,
+    SerializableCompilationInputData, SerializableGraphNode, SerializableUnitGraph,
 };
 use crate::core::identity::Identity;
 use crate::{QuackResult, qp_bail};
@@ -26,11 +27,29 @@ impl SerializableUnitGraph {
                 );
             }
             // Check that this unit's underlying package was in the graph.
-            let pkg_identity = node.identity();
-            if !self.packages.contains_key(&pkg_identity) {
-                qp_bail!(
-                    "node number {node_id} in the previous build unit graph points to a package {pkg_identity} but no such package was found in the graph"
-                );
+            match node.identity() {
+                Some(pkg_identity) => {
+                    if !self.packages.contains_key(&pkg_identity) {
+                        qp_bail!(
+                            "node number {node_id} in the previous build unit graph points to a package {pkg_identity} but no such package was found in the graph"
+                        );
+                    }
+                }
+                // Only the std unit and the std sources have no package.
+                None => {
+                    let is_std = match node {
+                        SerializableGraphNode::Unit(unit) => unit.unit_type == UnitType::Std,
+                        SerializableGraphNode::Input(input) => matches!(
+                            input.data,
+                            SerializableCompilationInputData::StdSourceCode(_)
+                        ),
+                    };
+                    if !is_std {
+                        qp_bail!(
+                            "node number {node_id} in the previous build unit graph has no package, but it is neither the std unit nor the std sources"
+                        );
+                    }
+                }
             }
 
             // Check node dependencies.
@@ -142,7 +161,11 @@ impl SerializableUnitGraph {
         common_packages: &HashSet<Identity>,
     ) -> bool {
         // If the package's data changed between compilations, return false.
-        if !common_packages.contains(&node.identity()) {
+        // The std unit and the std sources have no package: the std sources are equal only if
+        // their paths are, and the std unit then follows from its dependency on them.
+        if let Some(identity) = node.identity()
+            && !common_packages.contains(&identity)
+        {
             return false;
         }
         // Since the way `UnitGraphs` are built does not generally change,
@@ -169,7 +192,10 @@ mod test {
     use std::str::FromStr;
 
     use crate::core::compile::unit_runner::incremental::RedGreenData;
-    use crate::core::compile::unit_runner::incremental::serializable_types::SerializableUnitGraph;
+    use crate::core::compile::unit_runner::incremental::serializable_types::{
+        SerializableCompilationInput, SerializableCompilationInputData, SerializableGraphNode,
+        SerializableUnitGraph,
+    };
     use crate::core::identity::Identity;
 
     /// Serialized graph for scenario "foo depends on both bar and baz".
@@ -406,6 +432,55 @@ mod test {
       "linkerflags": []
     }
   }"#;
+
+    /// Serialized graph for scenario "foo has no dependencies", with the std sources and the std unit.
+    const STD_GRAPH: &str = r#"{
+    "root-id": 3,
+    "nodes": [
+      { "input": { "id": 0, "data": { "std-source-code": "/home/lib" } } },
+      { "unit": { "id": 1, "identity": null, "unit-type": "Std" } },
+      { "input": { "id": 2, "data": { "package-source-code": "foo local+file:///home/foo" } } },
+      { "unit": { "id": 3, "identity": "foo local+file:///home/foo", "unit-type": "Binary" } }
+    ],
+    "dependencies": [[], [0], [], [1, 2]],
+    "packages": {
+      "foo local+file:///home/foo": {
+        "root-path": "/home/foo",
+        "deps-realization": [],
+        "enabled-features": [],
+        "identity": "foo local+file:///home/foo",
+        "version": "1.0.0"
+      }
+    }
+  }"#;
+
+    #[test]
+    fn std_nodes_depend_on_std_path() {
+        let graph = serde_json::from_str::<SerializableUnitGraph>(STD_GRAPH).unwrap();
+        graph.check_correctness().unwrap();
+        let identity_foo = Identity::from_str("foo local+file:///home/foo").unwrap();
+        assert_eq!(
+            graph.get_red_green_data(&graph),
+            RedGreenData {
+                common_packages: [identity_foo].into(),
+                common_nodes: [0, 1, 2, 3].into(),
+                green_nodes: [].into(),
+            }
+        );
+        let mut other_std = graph.clone();
+        other_std.nodes[0] = SerializableGraphNode::Input(SerializableCompilationInput {
+            data: SerializableCompilationInputData::StdSourceCode("/opt/lib".into()),
+            id: 0,
+        });
+        assert_eq!(
+            graph.get_red_green_data(&other_std),
+            RedGreenData {
+                common_packages: [identity_foo].into(),
+                common_nodes: [2].into(),
+                green_nodes: [].into(),
+            }
+        );
+    }
 
     #[test]
     fn get_red_green_data_check() {

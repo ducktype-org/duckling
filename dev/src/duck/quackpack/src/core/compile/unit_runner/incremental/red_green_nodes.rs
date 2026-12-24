@@ -16,6 +16,8 @@
 //! - all Duckling files in the package have mtime and ctime (change time) earlier than previous build start timestamp and
 //! - the number of Duckling files inside the package remained the same.
 //!
+//! The standard library sources are checked the same way, over the whole std path.
+//!
 //! We need the second check, because the first check cannot detect deleting files.
 //! Two checks are sufficient, since the first one detects adding new files.
 //!
@@ -30,7 +32,7 @@
 
 use std::convert::Infallible;
 use std::ops::ControlFlow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use duck_core::util::filesystem::{TryFileVisitor, visit_duckling_source_files};
@@ -104,29 +106,43 @@ fn meets_trivial_green_preconditions(
 
 impl CompilationInput {
     /// Local check for [`CompilationInput`].
-    /// Currently checks for [`CompilationInput::PackageSourceCode`] that all Duckling files of the package were not updated.
+    /// Checks that no Duckling file of the package ([`CompilationInputData::PackageSourceCode`])
+    /// or of the standard library ([`CompilationInputData::StdSourceCode`]) was updated, added or removed.
     fn node_specific_check(
         &self,
         incremental_data: &IncrementalData,
         graph: &UnitGraph,
         current_build_data: &mut BuildData,
     ) -> QuackResult<bool> {
-        let CompilationInputData::PackageSourceCode(identity) = self.data();
-        let mut check_visitor = InputCheckVisitor::new(incremental_data.prev_build_start());
-        let src_path = graph
-            .package_data(*identity)
-            .package()
-            .src()
-            .expect("always package"); // @TODO: #2900 make script-units work.
-        visit_duckling_source_files(src_path.to_path_buf(), &mut check_visitor)?;
-        current_build_data
-            .add_number_of_source_files(*identity, check_visitor.number_of_source_files);
-        Ok(check_visitor.all_mtimes_ok
-            && incremental_data
-                .prev_number_of_source_files()
-                .get(identity)
-                .is_some_and(|n| *n == check_visitor.number_of_source_files))
+        let prev_build_start = incremental_data.prev_build_start();
+        match self.data() {
+            CompilationInputData::PackageSourceCode(identity) => {
+                let src_path = graph
+                    .package_data(*identity)
+                    .package()
+                    .src()
+                    .expect("always package"); // @TODO: #2900 make script-units work.
+                let check = check_source_files(src_path, prev_build_start)?;
+                current_build_data
+                    .add_number_of_source_files(*identity, check.number_of_source_files);
+                let prev_number = incremental_data.prev_number_of_source_files().get(identity);
+                Ok(check.is_unchanged(prev_number.copied()))
+            }
+            CompilationInputData::StdSourceCode(std_path) => {
+                let check = check_source_files(std_path, prev_build_start)?;
+                current_build_data.set_number_of_std_source_files(check.number_of_source_files);
+                Ok(check.is_unchanged(incremental_data.prev_number_of_std_source_files()))
+            }
+        }
     }
+}
+
+/// Visit the Duckling files in `dir` with an [`InputCheckVisitor`] comparing them against
+/// `timestamp`.
+fn check_source_files(dir: &Path, timestamp: SystemTime) -> QuackResult<InputCheckVisitor> {
+    let mut check_visitor = InputCheckVisitor::new(timestamp);
+    visit_duckling_source_files(dir.to_path_buf(), &mut check_visitor)?;
+    Ok(check_visitor)
 }
 
 /// Implementor of [`TryFileVisitor`] used by [`CompilationInput::node_specific_check`].
@@ -147,6 +163,11 @@ impl InputCheckVisitor {
             timestamp,
         }
     }
+
+    /// Whether all visited files predate the timestamp and their number is `prev_number_of_source_files`.
+    fn is_unchanged(&self, prev_number_of_source_files: Option<u32>) -> bool {
+        self.all_mtimes_ok && prev_number_of_source_files == Some(self.number_of_source_files)
+    }
 }
 
 impl TryFileVisitor for InputCheckVisitor {
@@ -164,19 +185,23 @@ impl TryFileVisitor for InputCheckVisitor {
 
 impl Unit {
     /// Local check for [`Unit`].
-    /// Checks that artifacts for the unit exist and have mtime earlier than timestamp.
+    /// Checks that all output files of the unit exist and have mtime and ctime earlier than
+    /// timestamp.
     fn node_specific_check(
         &self,
         previous_timestamp: SystemTime,
         runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<bool> {
-        let artifacts_file = runner.unit_output(self);
-        if artifacts_file.exists() {
+        for artifacts_file in runner.unit_outputs(self) {
+            if !artifacts_file.exists() {
+                return Ok(false);
+            }
             let mtime = modification_time(&artifacts_file)?;
-            let ctime = change_time(artifacts_file)?;
-            Ok(mtime < previous_timestamp && ctime < previous_timestamp)
-        } else {
-            Ok(false)
+            let ctime = change_time(&artifacts_file)?;
+            if mtime >= previous_timestamp || ctime >= previous_timestamp {
+                return Ok(false);
+            }
         }
+        Ok(true)
     }
 }

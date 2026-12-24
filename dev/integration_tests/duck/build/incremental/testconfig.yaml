@@ -22,6 +22,7 @@ Tests:
           String: |+
             info: loaded source codes of 2 packages, 0 were downloaded, 2 were already present
             info: successfully synchronized venv \`foo\`
+            info: reusing previous build artifacts for \`std\`
             info: reusing previous build artifacts for \`bar\`
             info: reusing previous build artifacts for \`foo\`
       foo-changed:
@@ -30,6 +31,7 @@ Tests:
           String: |+
             info: loaded source codes of 2 packages, 0 were downloaded, 2 were already present
             info: successfully synchronized venv \`foo\`
+            info: reusing previous build artifacts for \`std\`
             info: reusing previous build artifacts for \`bar\`
             info: compiling \`foo\`...
       bar-changed:
@@ -38,16 +40,17 @@ Tests:
           String: |+
             info: loaded source codes of 2 packages, 0 were downloaded, 2 were already present
             info: successfully synchronized venv \`foo\`
+            info: reusing previous build artifacts for \`std\`
             info: compiling \`bar\`...
             info: compiling \`foo\`...
       layout-changed:
-        test-cmd: duck -C foo build --shared-artifacts
-        Err:
-          String: |+
-            info: loaded source codes of 2 packages, 0 were downloaded, 2 were already present
-            info: successfully synchronized venv \`foo\`
-            info: compiling \`bar\`...
-            info: compiling \`foo\`...
+        # @TODO: #4422 Reenable together with `build/shared-artifacts`: the shared layout keeps the
+        # std unit's artifacts next to the standard library sources, outside the tmp dir, and other
+        # tests use them too, so `duck` may first print that it waits for their lock.
+        Enabled: "false"
+        test-cmd: '@{expect_output}
+          --err-regex "synchronized venv .foo.\\n(info: waiting for file lock .*\\n)?info: compiling .std.\\.\\.\\.\\ninfo: compiling .bar.\\.\\.\\.\\ninfo: compiling .foo.\\.\\.\\.\\n$"
+          -- duck -C foo build --shared-artifacts'
       renames:
         test-cmd: |+
           mv foo/src/src.dk foo/src/rename.dk &&
@@ -57,6 +60,7 @@ Tests:
           String: |+
             info: loaded source codes of 2 packages, 0 were downloaded, 2 were already present
             info: successfully synchronized venv \`foo\`
+            info: reusing previous build artifacts for \`std\`
             info: reusing previous build artifacts for \`bar\`
             info: compiling \`foo\`...
       duckc-version-changed:
@@ -66,5 +70,17 @@ Tests:
           String: |+
             info: loaded source codes of 2 packages, 0 were downloaded, 2 were already present
             info: successfully synchronized venv \`foo\`
+            info: compiling \`std\`...
+            info: compiling \`bar\`...
+            info: compiling \`foo\`...
+      std-artifacts-removed:
+        # Every unit reuses the standard library compiled by the std unit, so all of them are rebuilt.
+        # Any of the std outputs (`core.a`, `std.a`, `exp.a`) is checked, not only the first one.
+        test-cmd: rm foo/.duck_build/dev/std/artifacts/exp.a && duck -C foo build
+        Err:
+          String: |+
+            info: loaded source codes of 2 packages, 0 were downloaded, 2 were already present
+            info: successfully synchronized venv \`foo\`
+            info: compiling \`std\`...
             info: compiling \`bar\`...
             info: compiling \`foo\`...

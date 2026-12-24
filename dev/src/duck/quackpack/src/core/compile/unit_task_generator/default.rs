@@ -35,6 +35,10 @@ impl UnitTaskGenerator for DefaultTaskGenerator {
         unit: &Unit,
         runner: &UnitRunner<'_, '_>,
     ) -> Vec<multipackage_schema::Task> {
+        if unit.is_std() {
+            // `duckc` compiles the standard library on its own, before any task.
+            return vec![];
+        }
         let task = create_task(unit, runner);
         vec![task]
     }
@@ -49,15 +53,16 @@ fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> multipackage_schema:
                 "only root should be compiled to binary"
             );
             multipackage_schema::PackageCompilationStrategy::Binary {
-                output_file: runner.unit_output(unit),
+                output_file: runner.single_unit_output(unit),
                 linking_options: runner.get_linker_options(unit),
             }
         }
         UnitType::Dependency => multipackage_schema::PackageCompilationStrategy::Lib {
-            output_file: runner.unit_output(unit),
+            output_file: runner.single_unit_output(unit),
             archive_options: None,
         },
         UnitType::Library => unreachable!("library tasks are unsupported"),
+        UnitType::Std => unreachable!("the std unit has no tasks"),
     };
     multipackage_schema::Task {
         package_id: unit.pkg_unique_name().into(),
