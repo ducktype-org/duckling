@@ -40,8 +40,6 @@ pub struct UnitGraph {
     root_id: GraphNodeId,
     /// Identifier of the [`UnitType::Std`] unit.
     std_id: GraphNodeId,
-    /// Root of the standard library sources (the parent of `core/`, `std/` and `exp/`).
-    std_path: PathBuf,
     /// Nodes of the graph, ordered by [`GraphNodeId`].
     nodes: Vec<UnitGraphNode>,
     /// Dependencies of the nodes of the graph, ordered by [`GraphNodeId`].
@@ -112,9 +110,14 @@ impl UnitGraph {
         self.unit_for(self.std_id)
     }
 
-    /// Get the root of the standard library sources used by this graph.
+    /// Get the root of the standard library sources used by this graph, i.e. the path of the
+    /// [`CompilationInputData::StdSourceCode`] input of the [`UnitType::Std`] unit.
     pub fn std_path(&self) -> &Path {
-        &self.std_path
+        let std_source_code = self
+            .deps_for(self.std_id)
+            .iter()
+            .find_map(|id| self.input_for(*id).data().std_path());
+        std_source_code.expect("the std unit always depends on the std sources")
     }
 
     /// Check if a given [`Unit`] is the root node of this graph.
@@ -152,7 +155,7 @@ pub enum UnitGraphNode {
 /// Unique identificator of [`UnitGraph`] nodes.
 pub type GraphNodeId = u32;
 
-#[derive(Clone, Debug, Copy, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 /// Input on which [`Unit`] can depend.
 ///
 /// Most of the time represents a source code.
@@ -183,14 +186,14 @@ impl CompilationInput {
     }
 }
 
-#[derive(Clone, Debug, Copy, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 /// A data of [`CompilationInput`].
 pub enum CompilationInputData {
     /// Source code of a package.
     PackageSourceCode(Identity),
-    /// Source code of the standard library, i.e. [`STD_SOURCE_DIRS`] inside [`UnitGraph::std_path`].
-    /// Only the [`UnitType::Std`] unit depends on it.
-    StdSourceCode,
+    /// Source code of the standard library: the root of its sources (the parent of `core/`,
+    /// `std/` and `exp/`). Only the [`UnitType::Std`] unit depends on it.
+    StdSourceCode(PathBuf),
 }
 
 impl CompilationInputData {
@@ -199,14 +202,18 @@ impl CompilationInputData {
     pub fn package_identity(&self) -> Option<Identity> {
         match self {
             Self::PackageSourceCode(identity) => Some(*identity),
-            Self::StdSourceCode => None,
+            Self::StdSourceCode(_) => None,
+        }
+    }
+
+    /// Get the root of the standard library sources, or `None` for [`Self::PackageSourceCode`].
+    pub fn std_path(&self) -> Option<&Path> {
+        match self {
+            Self::PackageSourceCode(_) => None,
+            Self::StdSourceCode(std_path) => Some(std_path),
         }
     }
 }
-
-/// Directories inside the standard library root ([`UnitGraph::std_path`]) which hold its sources,
-/// one per library compiled by the [`UnitType::Std`] unit.
-pub const STD_SOURCE_DIRS: [&str; 3] = ["core", "std", "exp"];
 
 impl UnitGraphNode {
     /// Create a new [`UnitGraphNode`] which is a [`Unit`].
@@ -397,10 +404,11 @@ impl UnitGraphBuilder {
 
     /// Add the [`CompilationInputData::StdSourceCode`] input and the [`UnitType::Std`] unit, which
     /// depends on it, to the graph. They must be added before any other unit.
+    /// `std_path` is the root of the standard library sources.
     ///
     /// Returns the [`GraphNodeId`] of the std unit.
-    pub(crate) fn add_std_unit(&mut self) -> GraphNodeId {
-        let std_source_code = self.add_new_input(CompilationInputData::StdSourceCode);
+    pub(crate) fn add_std_unit(&mut self, std_path: PathBuf) -> GraphNodeId {
+        let std_source_code = self.add_new_input(CompilationInputData::StdSourceCode(std_path));
         let id = self.next_free_id;
         self.next_free_id += 1;
         self.nodes.push(UnitGraphNode::new_unit(Unit::new_std(id)));
@@ -502,7 +510,7 @@ impl UnitGraphBuilder {
     }
 
     /// Finish constructing the [`UnitGraph`].
-    pub(crate) fn build(self, std_path: PathBuf) -> UnitGraph {
+    pub(crate) fn build(self) -> UnitGraph {
         let Self {
             mut root,
             mut std,
@@ -515,7 +523,6 @@ impl UnitGraphBuilder {
         UnitGraph {
             root_id: root.take().expect("no root unit added to the graph"),
             std_id: std.take().expect("no std unit added to the graph"),
-            std_path,
             nodes,
             dependencies,
             packages: identity_to_pkg_data,
@@ -528,7 +535,7 @@ impl UnitGraphBuilder {
 /// `std_path` is the root of the standard library sources, compiled by the [`UnitType::Std`] unit.
 pub fn lower_early_graph(graph: EarlyGraph, std_path: PathBuf) -> UnitGraph {
     let mut builder = UnitGraphBuilder::new();
-    builder.add_std_unit();
+    builder.add_std_unit(std_path);
     let (pkgs, graph) = graph.into_inner();
     let mut pkgs = pkgs.into_inner();
     let mut sorted_identities: Vec<Identity> = graph.keys().copied().collect();
@@ -549,7 +556,7 @@ pub fn lower_early_graph(graph: EarlyGraph, std_path: PathBuf) -> UnitGraph {
     }
     let root_deps = graph.reachable_subgraph_nodes(graph.root());
     builder.add_compile_binary_unit(graph.root(), root_deps);
-    builder.build(std_path)
+    builder.build()
 }
 
 /// Construct [`PackageData`] from [`CompilerPackage`].

@@ -39,9 +39,10 @@ impl SerializableUnitGraph {
                 None => {
                     let is_std = match node {
                         SerializableGraphNode::Unit(unit) => unit.unit_type == UnitType::Std,
-                        SerializableGraphNode::Input(input) => {
-                            input.data == SerializableCompilationInputData::StdSourceCode
-                        }
+                        SerializableGraphNode::Input(input) => matches!(
+                            input.data,
+                            SerializableCompilationInputData::StdSourceCode(_)
+                        ),
                     };
                     if !is_std {
                         qp_bail!(
@@ -159,19 +160,13 @@ impl SerializableUnitGraph {
         current_common_nodes: &HashSet<GraphNodeId>,
         common_packages: &HashSet<Identity>,
     ) -> bool {
-        match node.identity() {
-            // If the package's data changed between compilations, return false.
-            Some(identity) => {
-                if !common_packages.contains(&identity) {
-                    return false;
-                }
-            }
-            // The std unit and the std sources: the same only if they are the same standard library.
-            None => {
-                if self.std_path != other.std_path {
-                    return false;
-                }
-            }
+        // If the package's data changed between compilations, return false.
+        // The std unit and the std sources have no package: the std sources are equal only if
+        // their paths are, and the std unit then follows from its dependency on them.
+        if let Some(identity) = node.identity()
+            && !common_packages.contains(&identity)
+        {
+            return false;
         }
         // Since the way `UnitGraphs` are built does not generally change,
         // if two nodes have the same dependencies, those dependencies should follow the same order.
@@ -197,7 +192,10 @@ mod test {
     use std::str::FromStr;
 
     use crate::core::compile::unit_runner::incremental::RedGreenData;
-    use crate::core::compile::unit_runner::incremental::serializable_types::SerializableUnitGraph;
+    use crate::core::compile::unit_runner::incremental::serializable_types::{
+        SerializableCompilationInput, SerializableCompilationInputData, SerializableGraphNode,
+        SerializableUnitGraph,
+    };
     use crate::core::identity::Identity;
 
     /// Serialized graph for scenario "foo depends on both bar and baz".
@@ -439,7 +437,7 @@ mod test {
     const STD_GRAPH: &str = r#"{
     "root-id": 3,
     "nodes": [
-      { "input": { "id": 0, "data": "std-source-code" } },
+      { "input": { "id": 0, "data": { "std-source-code": "/home/lib" } } },
       { "unit": { "id": 1, "identity": null, "unit-type": "Std" } },
       { "input": { "id": 2, "data": { "package-source-code": "foo local+file:///home/foo" } } },
       { "unit": { "id": 3, "identity": "foo local+file:///home/foo", "unit-type": "Binary" } }
@@ -453,8 +451,7 @@ mod test {
         "identity": "foo local+file:///home/foo",
         "version": "1.0.0"
       }
-    },
-    "std-path": "/home/lib"
+    }
   }"#;
 
     #[test]
@@ -471,7 +468,10 @@ mod test {
             }
         );
         let mut other_std = graph.clone();
-        other_std.std_path = "/opt/lib".into();
+        other_std.nodes[0] = SerializableGraphNode::Input(SerializableCompilationInput {
+            data: SerializableCompilationInputData::StdSourceCode("/opt/lib".into()),
+            id: 0,
+        });
         assert_eq!(
             graph.get_red_green_data(&other_std),
             RedGreenData {

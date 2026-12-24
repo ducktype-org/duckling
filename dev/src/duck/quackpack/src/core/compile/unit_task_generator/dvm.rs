@@ -56,11 +56,11 @@ impl UnitTaskGenerator for DvmTaskGenerator {
 fn create_task(unit: &Unit, runner: &UnitRunner<'_, '_>) -> multipackage_schema::Task {
     let strategy = match unit.unit_type() {
         UnitType::Binary => multipackage_schema::PackageCompilationStrategy::DvmExe {
-            output_file: runner.unit_output(unit),
+            output_file: runner.single_unit_output(unit),
             dvm_linking_options: runner.get_dvm_linking_options(unit),
         },
         UnitType::Dependency => multipackage_schema::PackageCompilationStrategy::DvmLib {
-            output_file: runner.unit_output(unit),
+            output_file: runner.single_unit_output(unit),
             // The executable links every dependency.
             dvm_linking_options: None,
         },

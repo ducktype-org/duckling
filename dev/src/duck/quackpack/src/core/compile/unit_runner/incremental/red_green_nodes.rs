@@ -16,7 +16,7 @@
 //! - all Duckling files in the package have mtime and ctime (change time) earlier than previous build start timestamp and
 //! - the number of Duckling files inside the package remained the same.
 //!
-//! The standard library sources are checked the same way, over the [`STD_SOURCE_DIRS`] of the std path.
+//! The standard library sources are checked the same way, over the whole std path.
 //!
 //! We need the second check, because the first check cannot detect deleting files.
 //! Two checks are sufficient, since the first one detects adding new files.
@@ -40,7 +40,7 @@ use duck_core::util::filesystem::{TryFileVisitor, visit_duckling_source_files};
 use crate::QuackResult;
 use crate::core::compile::unit::Unit;
 use crate::core::compile::unit::graph::{
-    CompilationInput, CompilationInputData, GraphNodeId, STD_SOURCE_DIRS, UnitGraph, UnitGraphNode,
+    CompilationInput, CompilationInputData, GraphNodeId, UnitGraph, UnitGraphNode,
 };
 use crate::core::compile::unit_runner::UnitRunner;
 use crate::core::compile::unit_runner::incremental::{BuildData, IncrementalData};
@@ -122,18 +122,14 @@ impl CompilationInput {
                     .package()
                     .src()
                     .expect("always package"); // @TODO: #2900 make script-units work.
-                let check = check_source_files([src_path], prev_build_start)?;
+                let check = check_source_files(src_path, prev_build_start)?;
                 current_build_data
                     .add_number_of_source_files(*identity, check.number_of_source_files);
                 let prev_number = incremental_data.prev_number_of_source_files().get(identity);
                 Ok(check.is_unchanged(prev_number.copied()))
             }
-            CompilationInputData::StdSourceCode => {
-                let std_path = graph.std_path();
-                // Missing directories are skipped: `duckc` reports them when it compiles std.
-                let dirs = STD_SOURCE_DIRS.map(|dir| std_path.join(dir));
-                let dirs = dirs.iter().map(PathBuf::as_path).filter(|dir| dir.exists());
-                let check = check_source_files(dirs, prev_build_start)?;
+            CompilationInputData::StdSourceCode(std_path) => {
+                let check = check_source_files(std_path, prev_build_start)?;
                 current_build_data.set_number_of_std_source_files(check.number_of_source_files);
                 Ok(check.is_unchanged(incremental_data.prev_number_of_std_source_files()))
             }
@@ -141,16 +137,11 @@ impl CompilationInput {
     }
 }
 
-/// Visit the Duckling files in every directory of `dirs` with an [`InputCheckVisitor`] comparing
-/// them against `timestamp`.
-fn check_source_files<'a>(
-    dirs: impl IntoIterator<Item = &'a Path>,
-    timestamp: SystemTime,
-) -> QuackResult<InputCheckVisitor> {
+/// Visit the Duckling files in `dir` with an [`InputCheckVisitor`] comparing them against
+/// `timestamp`.
+fn check_source_files(dir: &Path, timestamp: SystemTime) -> QuackResult<InputCheckVisitor> {
     let mut check_visitor = InputCheckVisitor::new(timestamp);
-    for dir in dirs {
-        visit_duckling_source_files(dir.to_path_buf(), &mut check_visitor)?;
-    }
+    visit_duckling_source_files(dir.to_path_buf(), &mut check_visitor)?;
     Ok(check_visitor)
 }
 
@@ -194,19 +185,23 @@ impl TryFileVisitor for InputCheckVisitor {
 
 impl Unit {
     /// Local check for [`Unit`].
-    /// Checks that artifacts for the unit exist and have mtime earlier than timestamp.
+    /// Checks that all output files of the unit exist and have mtime and ctime earlier than
+    /// timestamp.
     fn node_specific_check(
         &self,
         previous_timestamp: SystemTime,
         runner: &UnitRunner<'_, '_>,
     ) -> QuackResult<bool> {
-        let artifacts_file = runner.unit_output(self);
-        if artifacts_file.exists() {
+        for artifacts_file in runner.unit_outputs(self) {
+            if !artifacts_file.exists() {
+                return Ok(false);
+            }
             let mtime = modification_time(&artifacts_file)?;
-            let ctime = change_time(artifacts_file)?;
-            Ok(mtime < previous_timestamp && ctime < previous_timestamp)
-        } else {
-            Ok(false)
+            let ctime = change_time(&artifacts_file)?;
+            if mtime >= previous_timestamp || ctime >= previous_timestamp {
+                return Ok(false);
+            }
         }
+        Ok(true)
     }
 }

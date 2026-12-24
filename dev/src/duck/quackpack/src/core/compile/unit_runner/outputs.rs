@@ -23,7 +23,7 @@ impl UnitRunner<'_, '_> {
     /// [`run`]: super::UnitRunner::run
     pub fn get_compiler_output(&self) -> CompilationOutput {
         let root = self.graph.root_unit();
-        let path = self.unit_output(root);
+        let path = self.single_unit_output(root);
         CompilationOutput {
             root: (root.clone(), path),
             target: self.bcx.compilation_target(),
@@ -38,24 +38,40 @@ impl UnitRunner<'_, '_> {
             .compiler_artifacts()
     }
 
-    /// Get a path to the output artifact of this [`Unit`].
-    pub fn unit_output(&self, unit: &Unit) -> PathBuf {
-        let is_root = self.graph.is_root(unit);
-        let out = if unit.is_std() {
+    /// Get the paths to the output artifacts of this [`Unit`]: one file for every unit, except
+    /// [`UnitType::Std`] (see [`Unit::output_file_names`]).
+    pub fn unit_outputs(&self, unit: &Unit) -> Vec<PathBuf> {
+        let dir = if unit.is_std() {
             self.std_artifacts_dir()
-                .join(unit.output_file_name(self.bcx))
-        } else if is_root {
-            self.profile_layout
-                .root_directory()
-                .join(unit.output_file_name(self.bcx))
+        } else if self.graph.is_root(unit) {
+            self.profile_layout.root_directory().to_path_buf()
         } else {
             let layout = self.profile_layout.for_dependency(unit.id(), &self.graph);
-            layout
-                .root_directory()
-                .join(unit.output_file_name(self.bcx))
+            layout.root_directory().to_path_buf()
         };
-        trace!("output of `{}` is `{}`", unit.name(), out.display());
-        out
+        let outputs = unit
+            .output_file_names(self.bcx)
+            .into_iter()
+            .map(|file_name| dir.join(file_name))
+            .collect();
+        trace!(?outputs, "outputs of `{}`", unit.name());
+        outputs
+    }
+
+    /// Get the path to the only output artifact of this [`Unit`].
+    ///
+    /// # Panics
+    /// Panics if the unit has more than one output, i.e. for the [`UnitType::Std`] unit.
+    pub fn single_unit_output(&self, unit: &Unit) -> PathBuf {
+        let outputs = self.unit_outputs(unit);
+        let [output] = <[PathBuf; 1]>::try_from(outputs).unwrap_or_else(|outputs| {
+            panic!(
+                "`{}` has {} outputs, expected one",
+                unit.name(),
+                outputs.len()
+            )
+        });
+        output
     }
 
     /// Collect this [`Unit`] and all its dependencies (direct and transitive), as a vector of
@@ -151,7 +167,7 @@ impl UnitRunner<'_, '_> {
             if !matches!(dep.unit_type(), UnitType::Dependency) {
                 continue;
             }
-            outputs.push(self.unit_output(dep));
+            outputs.extend(self.unit_outputs(dep));
         }
         trace!(?outputs);
         outputs

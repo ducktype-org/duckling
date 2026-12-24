@@ -38,9 +38,9 @@ const DVM_SUFFIX: &str = ".dbc";
 /// Name of the [`UnitType::Std`] unit: used in messages and as the name of its artifacts directory.
 pub const STD_UNIT_NAME: &str = "std";
 
-/// A file which `duckc` always writes when it compiles the standard library (for both backends).
-/// [`UnitType::Std`] uses it as its output.
-const STD_OUTPUT_FILE_NAME: &str = "std.dbc";
+/// The libraries of the standard library. `duckc` writes one output file for each of them (an
+/// archive for LLVM, bytecode for DVM), which are the outputs of [`UnitType::Std`].
+const STD_LIBRARIES: [&str; 3] = ["core", "std", "exp"];
 
 #[derive(Clone, Debug)]
 /// A single action to be performed during the compilation process.
@@ -172,16 +172,24 @@ impl Unit {
         format!("{name} version {version}")
     }
 
-    /// Get the filename of the output of this [`Unit`].
+    /// Get the filenames of the outputs of this [`Unit`].
     ///
-    /// For the [`UnitType::Std`] unit it is one of the standard library files, which lives in
-    /// its `duckc` artifacts directory, not next to the other outputs.
-    pub fn output_file_name(&self, bcx: &BuildContext<'_, '_>) -> String {
+    /// It is one file for every unit, except [`UnitType::Std`], which has one file per library
+    /// of the standard library. Those live in its `duckc` artifacts directory, not next to the
+    /// other outputs.
+    pub fn output_file_names(&self, bcx: &BuildContext<'_, '_>) -> Vec<String> {
         if self.is_std() {
-            return STD_OUTPUT_FILE_NAME.to_string();
+            let suffix = match bcx.compilation_target() {
+                CompilationTarget::LLVM => STATIC_LIB_SUFFIX,
+                CompilationTarget::DVM => DVM_SUFFIX,
+            };
+            return STD_LIBRARIES
+                .iter()
+                .map(|library| format!("{library}{suffix}"))
+                .collect();
         }
         let name = self.package().name();
-        match (self.unit_type(), bcx.compilation_target()) {
+        let file_name = match (self.unit_type(), bcx.compilation_target()) {
             // LLVM
             (UnitType::Binary, CompilationTarget::LLVM) => format!("{}{}", name, EXE_SUFFIX),
             (UnitType::Library, CompilationTarget::LLVM) => {
@@ -199,7 +207,8 @@ impl Unit {
                 format!("{}{}", self.pkg_unique_name(), DVM_SUFFIX)
             }
             (UnitType::Std, _) => unreachable!("handled above"),
-        }
+        };
+        vec![file_name]
     }
 
     /// Get the [`GraphNodeId`] of this [`Unit`].

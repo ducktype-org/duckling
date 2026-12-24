@@ -64,20 +64,25 @@ fn hash_subgraph_and_profile(
             let Some(input) = node.as_input() else {
                 return ControlFlow::Continue(());
             };
-            let CompilationInputData::PackageSourceCode(identity) = input.data() else {
-                // Every unit depends on the std unit, so every subgraph has the std sources.
-                self.hasher
-                    .update(self.graph.std_path().to_string_lossy().as_ref());
-                return ControlFlow::Continue(());
-            };
-            let package = self
-                .graph
-                .package_data(*identity)
-                .multipackage_schema_package(self.graph);
-            let json = serde_json::to_string(&package).unwrap_or_else(|e| {
-                panic!("failed to convert multipackage schema into a JSON string: {package:#?} {e}")
-            });
-            self.hasher.update(json);
+            match input.data() {
+                CompilationInputData::PackageSourceCode(identity) => {
+                    let package = self
+                        .graph
+                        .package_data(*identity)
+                        .multipackage_schema_package(self.graph);
+                    let json = serde_json::to_string(&package).unwrap_or_else(|e| {
+                        panic!(
+                            "failed to convert multipackage schema into a JSON string: {package:#?} {e}"
+                        )
+                    });
+                    self.hasher.update(json);
+                }
+                // The standard library has no manifest, version, features or dependencies: `duckc`
+                // compiles it only from the sources under its path, so the path alone identifies it.
+                CompilationInputData::StdSourceCode(std_path) => {
+                    self.hasher.update(std_path.to_string_lossy().as_ref());
+                }
+            }
             ControlFlow::Continue(())
         }
     }

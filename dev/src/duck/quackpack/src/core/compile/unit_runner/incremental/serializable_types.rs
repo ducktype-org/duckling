@@ -28,13 +28,10 @@ pub struct SerializableUnitGraph {
     pub nodes: Vec<SerializableGraphNode>,
     pub dependencies: Vec<Vec<GraphNodeId>>,
     pub packages: HashMap<Identity, SerializablePackageData>,
-    /// Root of the standard library sources.
-    #[serde(default)]
-    pub std_path: PathBuf,
 }
 
 // NOTE: This type can have derived {Partial,}{Eq,Ord}, as it forwards.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialOrd, Ord, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialOrd, Ord, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`UnitGraphNodeData`].
 pub enum SerializableGraphNode {
@@ -57,7 +54,7 @@ impl SerializableGraphNode {
         match self {
             Self::Input(input) => match input.data {
                 SerializableCompilationInputData::PackageSourceCode(identity) => Some(identity),
-                SerializableCompilationInputData::StdSourceCode => None,
+                SerializableCompilationInputData::StdSourceCode(_) => None,
             },
             Self::Unit(unit) => unit.identity,
         }
@@ -95,7 +92,7 @@ impl PartialEq for SerializableUnit {
 impl Eq for SerializableUnit {}
 
 // NOTE: This type cannot have derived {Partial,}{Eq,Ord}, as it discards id. Also, it can't derive `Hash`.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 /// A simplified, easily serializable version of [`CompilationInput`].
 pub struct SerializableCompilationInput {
@@ -123,14 +120,14 @@ impl PartialEq for SerializableCompilationInput {
 
 impl Eq for SerializableCompilationInput {}
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, PartialOrd, Ord)]
 #[serde(rename_all = "kebab-case")]
-/// A simplified, easily serializable version of [`CompilationInput`].
+/// A simplified, easily serializable version of [`CompilationInputData`].
 pub enum SerializableCompilationInputData {
     /// Source code of a package.
     PackageSourceCode(Identity),
-    /// Source code of the standard library.
-    StdSourceCode,
+    /// Source code of the standard library, with the root of its sources.
+    StdSourceCode(PathBuf),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,7 +151,6 @@ impl SerializableUnitGraph {
                 .map(SerializableGraphNode::from_node)
                 .collect(),
             dependencies: graph.all_deps().to_vec(),
-            std_path: graph.std_path().to_path_buf(),
             packages: graph
                 .all_pkgs()
                 .iter()
@@ -188,11 +184,13 @@ impl SerializableUnit {
 impl SerializableCompilationInput {
     pub fn from_input(input: &CompilationInput) -> Self {
         let id = input.id();
-        let data = match *input.data() {
+        let data = match input.data() {
             CompilationInputData::PackageSourceCode(identity) => {
-                SerializableCompilationInputData::PackageSourceCode(identity)
+                SerializableCompilationInputData::PackageSourceCode(*identity)
             }
-            CompilationInputData::StdSourceCode => SerializableCompilationInputData::StdSourceCode,
+            CompilationInputData::StdSourceCode(std_path) => {
+                SerializableCompilationInputData::StdSourceCode(std_path.clone())
+            }
         };
         Self { data, id }
     }

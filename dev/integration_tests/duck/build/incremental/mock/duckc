@@ -13,8 +13,8 @@
 # Invoked as: duckc compile_packages <deps.json> -a <artifacts dir> -O <level> [--custom-std-path <dir>]
 #   [--custom-std-artifacts-path <dir>]
 # Like the real `duckc`, without `--custom-std-artifacts-path` it "compiles" the standard library
-# into the artifacts directory (only `std.dbc`, the file `duck build` checks), unless that
-# directory is inside the standard library sources.
+# into the artifacts directory (only the files `duck build` checks: `core`, `std` and `exp` as
+# `.a` and `.dbc`), unless that directory is inside the standard library sources.
 # Or: duckc --version-verbose
 
 import json
@@ -28,10 +28,12 @@ else:
     artifacts_dir = Path(sys.argv[sys.argv.index("-a") + 1]).resolve()
     std_path = Path(sys.argv[sys.argv.index("--custom-std-path") + 1]).resolve()
     # The shared layout keeps the std artifacts next to the real standard library, where real
-    # builds would reuse a fake `std.dbc`: never write there.
+    # builds would reuse fake std artifacts: never write there.
     if "--custom-std-artifacts-path" not in sys.argv and not artifacts_dir.is_relative_to(std_path):
         artifacts_dir.mkdir(parents=True, exist_ok=True)
-        (artifacts_dir / "std.dbc").touch()
+        for library in ("core", "std", "exp"):
+            for suffix in (".a", ".dbc"):
+                (artifacts_dir / f"{library}{suffix}").touch()
     for task in json.loads(Path(sys.argv[2]).read_text())["tasks"]:
         output_file = Path(task["output_file"])
         output_file.parent.mkdir(parents=True, exist_ok=True)
