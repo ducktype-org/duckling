@@ -158,17 +158,11 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
     }
 
     /// Compile all [`Unit`]s whose previous artifacts cannot be reused.
-    ///
-    /// Once the [`UnitType::Std`] unit is compiled or reused, a shared lock on it is held until
-    /// every other unit is compiled. With `--shared-artifacts`, its artifacts are shared by every
-    /// project, so another build must not recompile them while this one compiles and links
-    /// against them.
     fn run_all_needed_units(
         &self,
         incremental_data: &mut IncrementalData,
         current_build_data: &mut BuildData,
     ) -> QuackResult<()> {
-        let mut _std_artifacts_lock = None;
         for node in self.graph.compilation_order() {
             // The order is important, we want to run `is_green` for all nodes, since it updates `current_build_data`.
             let is_green = node.is_green(self, incremental_data, current_build_data)?;
@@ -180,20 +174,12 @@ impl<'duck, 'ctx> UnitRunner<'duck, 'ctx> {
                     "reusing previous build artifacts for `{}`",
                     unit.name()
                 ))?;
-            } else {
-                match unit.unit_type() {
-                    UnitType::Binary | UnitType::Library | UnitType::Dependency | UnitType::Std => {
-                        self.compile_unit(unit)?;
-                    }
-                }
+                continue;
             }
-            if unit.is_std() {
-                // Compiling takes the exclusive lock, so the shared one is taken only after it.
-                _std_artifacts_lock = Some(
-                    self.profile_layout
-                        .for_dependency(unit.id(), &self.graph)
-                        .acquire_shared_lock(self.ctx())?,
-                );
+            match unit.unit_type() {
+                UnitType::Binary | UnitType::Library | UnitType::Dependency | UnitType::Std => {
+                    self.compile_unit(unit)?;
+                }
             }
         }
         Ok(())

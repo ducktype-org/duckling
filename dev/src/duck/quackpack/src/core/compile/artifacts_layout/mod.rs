@@ -95,13 +95,6 @@ pub trait DependencyLayout: fmt::Debug {
             .open_exclusive(DEPENDENCY_LOCK_NAME, ctx)
     }
 
-    /// Acquire shared access to the lock of [`Self::acquire_lock`], for reading this
-    /// dependency's artifacts while no other build recompiles them.
-    fn acquire_shared_lock(&self, ctx: &DuckContext) -> QuackResult<LockedFile> {
-        self.file_lock_manager()
-            .open_shared_rw(DEPENDENCY_LOCK_NAME, ctx)
-    }
-
     /// Get the path for compiler artifacts.
     fn compiler_artifacts(&self) -> PathBuf {
         self.root_directory().join("artifacts")
