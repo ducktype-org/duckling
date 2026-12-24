@@ -44,8 +44,10 @@ Tests:
             info: compiling \`bar\`...
             info: compiling \`foo\`...
       layout-changed:
-        # The shared layout keeps the std unit's artifacts next to the standard library sources,
-        # which other tests use too, so `duck` may first print that it waits for their lock.
+        # @TODO: #4422 Reenable together with `build/shared-artifacts`: the shared layout keeps the
+        # std unit's artifacts next to the standard library sources, outside the tmp dir, and other
+        # tests use them too, so `duck` may first print that it waits for their lock.
+        Enabled: "false"
         test-cmd: '@{expect_output}
           --err-regex "synchronized venv .foo.\\n(info: waiting for file lock .*\\n)?info: compiling .std.\\.\\.\\.\\ninfo: compiling .bar.\\.\\.\\.\\ninfo: compiling .foo.\\.\\.\\.\\n$"
           -- duck -C foo build --shared-artifacts'
