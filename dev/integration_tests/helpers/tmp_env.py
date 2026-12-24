@@ -25,7 +25,8 @@ Subcommands:
                         relative paths, and sweep stale directories
                         left over from past runs
     exec -- CMD...   -- run CMD (bash syntax) inside the temporary directory
-    clean            -- remove the temporary directory
+    clean            -- stop the mock registry server of the temporary
+                        directory, if one runs, and remove the directory
     sweep            -- only sweep stale directories of past runs
     root [--resolved]
                      -- print the root all temporary directories live
@@ -148,7 +149,15 @@ def cmd_exec(argv: list[str]):
 
 
 def cmd_clean():
-    shutil.rmtree(tmp_dir(), ignore_errors=True)
+    path = tmp_dir()
+    try:
+        from registry_server import stop_server
+    except ModuleNotFoundError:
+        # No PyYAML: then no mock registry server can have been started either.
+        pass
+    else:
+        stop_server(path)  # a no-op when none was started
+    shutil.rmtree(path, ignore_errors=True)
 
 
 def cmd_root(argv: list[str]):
