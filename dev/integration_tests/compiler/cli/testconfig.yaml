@@ -306,6 +306,30 @@ Tests:
         output_file: "package_dvm.dbc"
         ExitCode: 0
 
+  compile-package-output-file-name:
+    # -o is the full file name, nothing is added to it. `VM run` accepts only .dbc files.
+    PreCase: "@{copy_std_artifacts}"
+    Run: "@{duckc_path} compile_package ./duck_modules/inferred_name @{backend_flags}
+      -o @{output_file} -O 0 --no-incremental -a @{case_build}
+      --custom-std-artifacts-path @{case_std_artifacts}
+      && test -s @{case_build}/@{output_file} && @{run_output}"
+    Cases:
+      llvm:
+        backend_flags: ""
+        output_file: "result"
+        run_output: "@{case_build}/result"
+        ExitCode: 0
+      dvm:
+        backend_flags: "--dvm-backend"
+        output_file: "result.dbc"
+        run_output: "@{dvm_path} run @{case_build}/result.dbc"
+        ExitCode: 0
+      dvm-without-dbc-extension:
+        backend_flags: "--dvm-backend"
+        output_file: "result"
+        run_output: "@{expect_output} --expect-exit 1 -- @{dvm_path} run @{case_build}/result"
+        ExitCode: 0
+
   compile-packages-dump-ir:
     PreCase: "@{copy_std_artifacts}"
     package_manifest: "$DIT_TMP_DIR/packages.json"
