@@ -12,7 +12,9 @@
 
 #include <string_id/string_id.hpp>
 
+#include <expected>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -135,6 +137,18 @@ namespace system_command {
 		 * @return i32 exit code of the command, or -1 if spawning failed.
 		 */
 		[[nodiscard]] i32 execute(ExitCodeHandling on_exit_code = ExitCodeHandling::Panic) const;
+
+		/**
+		 * @brief Like `execute`, but leaves reporting a program that could not be started (e.g. it
+		 * is not installed) to the caller. `on_exit_code` applies only to a started program.
+		 * @warning Is not thread safe.
+		 *
+		 * @return i32 exit code of the command (-1 if a signal terminated it), or the system error
+		 * that prevented the program from starting.
+		 */
+		[[nodiscard]] std::expected<i32, std::error_code> tryExecute(
+			ExitCodeHandling on_exit_code
+		) const;
 
 		~SystemCommand() = default;
 	};

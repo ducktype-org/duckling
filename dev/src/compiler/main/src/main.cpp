@@ -368,7 +368,7 @@ namespace {
 
 	auto getClahLinkingOptions() {
 		return std::array{
-			clah::ParamBuilder::ofValue(clah::FilePathParser::make())
+			clah::ParamBuilder::ofValue(clah::StringParser::make("path"))
 				.addLongName("linker")
 				.addShortDesc("Path to the linker to use when creating executables.")
 				.optional()

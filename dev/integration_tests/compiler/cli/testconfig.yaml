@@ -309,6 +309,33 @@ Tests:
         output_file: "package_dvm.dbc"
         ExitCode: 0
 
+  linker-errors:
+    # The empty PATH hides gcc, so the case does not depend on what the machine has installed.
+    # --no-std, because compiling the standard library would need `ar` first.
+    empty_path: "$DIT_TMP_DIR/empty_path"
+    PreCase: "mkdir @{empty_path}"
+    compile_args: "-O 0 --no-incremental --no-std -a @{case_build}"
+    compile_package: "@{duckc_path} compile_package ./duck_modules/inferred_name @{compile_args}"
+    # The generic message, and the raw command line, are only for a linker that did run.
+    no_linker_output_regex: "(?s)\\A(?!.*(linker output above|exec failed))"
+    Cases:
+      default-linker-not-installed:
+        Run: "@{expect_output} --expect-exit 1
+          --err-regex 'could not start the linker `gcc`: No such file or directory'
+          --err-regex 'Make sure that it is installed .* `--linker`'
+          --err-regex '@{no_linker_output_regex}'
+          -- env PATH=@{empty_path} @{compile_package}"
+      selected-linker-not-found:
+        Run: "@{expect_output} --expect-exit 1
+          --err-regex 'could not start the linker `/does/not/exist`: No such file or directory'
+          --err-regex 'This linker was selected with the `--linker` option'
+          --err-regex '@{no_linker_output_regex}'
+          -- @{compile_package} --linker /does/not/exist"
+      selected-linker-fails:
+        Run: "@{expect_output} --expect-exit 1
+          --err-regex 'Linking of the final executable failed. See the linker output above'
+          -- @{compile_package} --linker false"
+
   compile-packages-dump-ir:
     PreCase: "@{copy_std_artifacts}"
     package_manifest: "$DIT_TMP_DIR/packages.json"
