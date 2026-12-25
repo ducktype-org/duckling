@@ -94,7 +94,7 @@ namespace compiler::helios::code {
 		 * @brief This error message is used when a character literal contains more than one
 		 * character.
 		 */
-		class InvalidCharacterLiteralError final: public dia::MessageWithCodeFragment {
+		class InvalidCharacterLiteralError final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
 				         .type          = "error",
@@ -104,7 +104,7 @@ namespace compiler::helios::code {
 
 		public:
 			explicit InvalidCharacterLiteralError(dia::StablePosition source_position):
-				  MessageWithCodeFragment(source_position) {}
+				  MessageWithCodeFragmentAndCause(source_position) {}
 		};
 
 		/**

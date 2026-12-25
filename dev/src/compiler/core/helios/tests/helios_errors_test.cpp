@@ -37,6 +37,7 @@
 #include <query_framework/query_result.hpp>
 #include <tester/tester.hpp>
 
+#include <regex>
 #include <sstream>
 
 using namespace compiler;
@@ -95,6 +96,7 @@ public:
 		TESTER_ADD_TEST(testChainLookupErrors);
 		TESTER_ADD_TEST(testModuleAsValueOrType);
 		TESTER_ADD_TEST(testKeywordNotAValue);
+		TESTER_ADD_TEST(testInvalidCharacterLiteralHighlight);
 	}
 
 protected:
@@ -251,6 +253,52 @@ private:
 			"fun main() -> i64 = { let x = Set; return 0; }",
 			{ "`Set` is a keyword, so it cannot be used as a value or a type." },
 			1
+		);
+	}
+
+	/**
+	 * @brief The highlight covers the whole character literal, quotes included, also when it or
+	 * the text before it is not ASCII.
+	 */
+	void testInvalidCharacterLiteralHighlight() {
+		const auto check = [&](std::string_view source, std::string_view expected_snippet) {
+			const frontend::ModuleID module_id = frontend::createModuleTreeFromContents(source);
+			assertTrue(
+				query::entryPoint<helios::QueryModuleHOUT>(module_id)->hasFailed(),
+				"Expected HOUT query to fail for module content."
+			);
+
+			const auto logger = query::Context::dumpToOneLoggerAndClear();
+			assertEqual(logger->messageCount(), usize{ 1 }, "Expected exactly one message.");
+			std::stringstream logged_messages;
+			logger->terminalPrint(logged_messages);
+			const std::string text
+			    = std::regex_replace(logged_messages.str(), std::regex("\x1b\\[[0-9;]*m"), "");
+			assertTrue(
+				text.contains("Character literal must contain exactly one character."),
+				base::strConcat("Expected the invalid character literal error, got:\n", text)
+			);
+			assertTrue(
+				text.contains(expected_snippet),
+				base::strConcat("Expected:\n", expected_snippet, "\ngot:\n", text)
+			);
+		};
+
+		check(
+			"fun main()->i64='ż' as i64;",
+			"1 | fun main()->i64='ż' as i64;\n"
+			"  |                 ^^^ here\n"
+		);
+		check(
+			"fun main() -> i64 = { let s = \"żółw\"; return 'ż' as i64; }",
+			"1 | fun main() -> i64 = { let s = \"żółw\"; return 'ż' as i64; }\n"
+			"  |                                              ^^^ here\n"
+		);
+		// A wide character takes two terminal columns.
+		check(
+			"fun main() -> i64 = '中' as i64;",
+			"1 | fun main() -> i64 = '中' as i64;\n"
+			"  |                     ^^^^ here\n"
 		);
 	}
 
