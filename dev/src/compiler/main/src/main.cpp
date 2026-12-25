@@ -1458,15 +1458,17 @@ namespace {
 						// changed later by for example adding option to save compiled
 						// bytecode. Also, ScriptMode requires artifacts path, maybe this
 						// will be refactored later.
-						auto run_temp_artifacts_path
-			                = fs::FileManager::createRandomTempDirectory().getFilePath();
+						const auto run_temp_artifacts
+			                = fs::FileManager::createRandomTempDirectory();
+						// Runs after `driver::exit()`, which still writes to this folder.
+						defer(std::ignore = fs::FileManager::deleteFolder(run_temp_artifacts, true));
 
 						auto stdlib_options = getStdLibOptionsFromClah(options);
 						auto mode = compiler::driver::CompilerModeOfOperationAndOptions::ScriptMode{
 						.script_file     = script_file,
 						.backend_options = {}, // only dvm for now.
 						.compilation_artifacts = {
-							.artifacts_path = run_temp_artifacts_path,
+							.artifacts_path = run_temp_artifacts.getFilePath(),
 						},
 						.debug_options     = debug_options::getDebugOptionsFromClah(options),
 						.execution_options = {

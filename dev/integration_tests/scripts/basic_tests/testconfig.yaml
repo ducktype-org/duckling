@@ -130,3 +130,44 @@ Tests:
         mode: exe
         Output:
           String: "1\n2\n3\n4\n"
+
+  # `duckc run` keeps its artifacts in a temporary folder and deletes it however the run ends.
+  # `ls` adds everything that is still there to the checked output.
+  run_leaves_no_temp_files:
+    run_tmp_dir: "$DIT_TMP_DIR/run_tmp"
+    std_options: "--custom-std-artifacts-path @{case_std_artifacts}"
+    Run: "
+      mkdir @{run_tmp_dir} || exit;
+      TMPDIR=@{run_tmp_dir} @{duckc_path} run @{script} @{std_options};
+      exit_code=$?;
+      ls -A @{run_tmp_dir};
+      exit $exit_code"
+    Cases:
+      # Without its own artifacts folder the standard library is compiled to the temporary one.
+      success:
+        script: "simple_addition/simple_addition.dks"
+        std_options: ""
+        Output:
+          String: "42\n"
+      nonzero_exit_code:
+        script: "nonzero_exit_code/nonzero_exit_code.dk"
+        ExitCode: 7
+        Output:
+          String: ""
+      panic:
+        script: "panic_stack_trace/panic_stack_trace.dks"
+        ExitCode: 1
+        Output:
+          String: "Program panicked!\n"
+      compile_error:
+        script: "@{dev_dir}/integration_tests/scripts/errors/failed_call_lookup/failed_call_lookup.dks"
+        ExitCode: 1
+        Output:
+          String: ""
+      # Stops during the initialization of the compiler.
+      missing_std:
+        script: "simple_addition/simple_addition.dks"
+        std_options: "--custom-std-path @{run_tmp_dir}/missing"
+        ExitCode: 1
+        Output:
+          String: ""
