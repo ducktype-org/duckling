@@ -52,7 +52,10 @@ namespace compiler::tsh {
 					.is_trivially_copyable           = true,
 					.carries_information             = false,
 					.supported_comparisons           = ComparisonSupport::all(),
+					.is_stringifiable                = true,
+					.is_hashable                     = true,
 				};
+			// There is no `void` value to turn into text or hash.
 			case Kind::Void:
 				return {
 					.is_trivially_destructible       = true,
@@ -62,13 +65,13 @@ namespace compiler::tsh {
 					.is_trivially_copyable           = true,
 					.carries_information             = false,
 					.supported_comparisons           = ComparisonSupport::all(),
+					.is_stringifiable                = false,
+					.is_hashable                     = false,
 				};
-			case Kind::Byte:
 			case Kind::Bool:
 			case Kind::Char:
 			case Kind::Integral:
 			case Kind::Float:
-			case Kind::RawPointer:
 			case Kind::Pointer:
 			case Kind::ManyPointer:
 			case Kind::CPointer:
@@ -80,11 +83,26 @@ namespace compiler::tsh {
 					.is_trivially_copyable           = true,
 					.carries_information             = true,
 					.supported_comparisons           = ComparisonSupport::all(),
+					.is_stringifiable                = true,
+					.is_hashable                     = true,
 				};
-			// @TODO: #4033 Generate the comparison operators for slices and functions.
-			case Kind::Slice:
+			// The compiler generates no `toString` and no `toHash` for these yet.
+			case Kind::Byte:
+			case Kind::RawPointer:
+				return {
+					.is_trivially_destructible       = true,
+					.is_default_constructible        = true,
+					.is_trivially_zero_initializable = true,
+					.is_copyable                     = true,
+					.is_trivially_copyable           = true,
+					.carries_information             = true,
+					.supported_comparisons           = ComparisonSupport::all(),
+					.is_stringifiable                = false,
+					.is_hashable                     = false,
+				};
 			// Function values are only pointers to the code of a function, so destroying them is a
 			// no-op and copying them is a pointer copy. There is no default function.
+			// @TODO: #4033 Generate the comparison operators for functions.
 			case Kind::Function:
 				return {
 					.is_trivially_destructible       = true,
@@ -94,6 +112,8 @@ namespace compiler::tsh {
 					.is_trivially_copyable           = true,
 					.carries_information             = true,
 					.supported_comparisons           = ComparisonSupport::none(),
+					.is_stringifiable                = false,
+					.is_hashable                     = false,
 				};
 			// The meta type is default constructible with the `void` type. Types can be compared
 			// for equality, but are not ordered.
@@ -106,6 +126,8 @@ namespace compiler::tsh {
 					.is_trivially_copyable           = true,
 					.carries_information             = true,
 					.supported_comparisons           = ComparisonSupport::equalityOnly(),
+					.is_stringifiable                = false,
+					.is_hashable                     = false,
 				};
 			case Kind::Namespace:
 			case Kind::Import:
@@ -120,7 +142,10 @@ namespace compiler::tsh {
 					.is_trivially_copyable           = false,
 					.carries_information             = true,
 					.supported_comparisons           = ComparisonSupport::none(),
+					.is_stringifiable                = false,
+					.is_hashable                     = false,
 				};
+			case Kind::Slice:
 			case Kind::StaticArray:
 			case Kind::Tuple:
 			case Kind::Variant:
@@ -188,6 +213,23 @@ namespace compiler::tsh {
 					return ofClass(type.as<ClassAbstractType>().getSymbol());
 				case Kind::Tuple:
 					return ofAll(type.as<TupleAbstractType>().getComponents());
+				case Kind::Slice: {
+					// A slice is a view of its elements, so it owns nothing and copying it copies
+					// the view. It turns into text and hashes element by element.
+					// @TODO: #4033 Generate the comparison operators for slices.
+					const auto element = ofValueType(type.as<SliceAbstractType>().getElementType());
+					return {
+						.is_trivially_destructible       = true,
+						.is_default_constructible        = false,
+						.is_trivially_zero_initializable = false,
+						.is_copyable                     = true,
+						.is_trivially_copyable           = true,
+						.carries_information             = true,
+						.supported_comparisons           = ComparisonSupport::none(),
+						.is_stringifiable                = element.is_stringifiable,
+						.is_hashable                     = element.is_hashable,
+					};
+				}
 				case Kind::StaticArray: {
 					const auto array = type.as<StaticArrayAbstractType>();
 					if (array.getSize() == 0) return TypeProperties::neutralProperties();
@@ -216,9 +258,11 @@ namespace compiler::tsh {
 				switch (type.getRefKind()) {
 				case ReferenceKind::Direct:
 					return ofHeldType(type.getType());
-				case ReferenceKind::Ref:
+				case ReferenceKind::Ref: {
 					// A reference owns nothing and is stored as a pointer, but it has to be
-					// initialized. Comparing references compares the values they point to.
+					// initialized. Comparing, stringifying or hashing it does that to the value it
+					// points to.
+					const auto held = ofHeldType(type.getType());
 					return {
 						.is_trivially_destructible       = true,
 						.is_default_constructible        = false,
@@ -226,11 +270,15 @@ namespace compiler::tsh {
 						.is_copyable                     = true,
 						.is_trivially_copyable           = true,
 						.carries_information             = true,
-						.supported_comparisons = ofHeldType(type.getType()).supported_comparisons,
+						.supported_comparisons           = held.supported_comparisons,
+						.is_stringifiable                = held.is_stringifiable,
+						.is_hashable                     = held.is_hashable,
 					};
+				}
 				case ReferenceKind::Box: {
 					// A box is stored as a pointer to the memory it owns, which it has to free.
-					// Copying it copies its contents, and comparing it compares them.
+					// Copying it copies its contents, and comparing, stringifying or hashing it
+					// does that to them.
 					const auto held = ofHeldType(type.getType());
 					return {
 						.is_trivially_destructible       = false,
@@ -240,6 +288,8 @@ namespace compiler::tsh {
 						.is_trivially_copyable           = false,
 						.carries_information             = true,
 						.supported_comparisons           = held.supported_comparisons,
+						.is_stringifiable                = held.is_stringifiable,
+						.is_hashable                     = held.is_hashable,
 					};
 				}
 				}
@@ -362,6 +412,9 @@ namespace compiler::tsh {
 				for (const auto& comparison: helios::defgen::COMPARISON_METHODS)
 					if (declares(comparison.special_kind))
 						properties.supported_comparisons.*comparison.supported = true;
+				// So is a user-defined `toString` or `toHash`.
+				if (declares(MemberSpecialKind::ToString)) properties.is_stringifiable = true;
+				if (declares(MemberSpecialKind::ToHash)) properties.is_hashable = true;
 				return properties;
 			}
 		};

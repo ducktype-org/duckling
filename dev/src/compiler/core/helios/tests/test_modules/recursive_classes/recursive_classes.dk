@@ -17,3 +17,16 @@ class RankedWords {
 
 	fun <(rhs: ref RankedWords) -> bool = rank < rhs.rank;
 }
+
+# `Callback` holds a function, which cannot be turned into text or hashed, so neither can it.
+class Callback {
+	action: funptr () -> i64;
+	next: box Callback;
+}
+
+# `HashedCallback` declares `toHash`, so it can be hashed although `Callback` cannot.
+class HashedCallback {
+	callback: Callback;
+
+	fun toHash() -> u64 = 0u64;
+}

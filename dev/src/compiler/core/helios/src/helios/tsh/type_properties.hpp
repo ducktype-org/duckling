@@ -122,6 +122,20 @@ namespace compiler::tsh {
 		 * is compared.
 		 */
 		ComparisonSupport supported_comparisons;
+		/**
+		 * @brief Whether a value can be turned into text with `toString`. A class can when it
+		 * declares `toString`, and the compiler generates it for the others when all the parts of
+		 * the type can. A `box` or a `ref` can when the value it points to can.
+		 * @note This does not depend on whether a standard library provides `String`, which
+		 * `toString` returns. The interface of the type checks that separately.
+		 */
+		bool is_stringifiable;
+		/**
+		 * @brief Whether a value can be hashed with `toHash`. Decided like `is_stringifiable`.
+		 * @note This does not depend on whether a standard library provides the hashing
+		 * primitives. The interface of the type checks that separately.
+		 */
+		bool is_hashable;
 
 		/**
 		 * @brief The properties of a type which holds nothing, like an empty class. Adding them to
@@ -138,6 +152,8 @@ namespace compiler::tsh {
 				.is_trivially_copyable           = true,
 				.carries_information             = false,
 				.supported_comparisons           = ComparisonSupport::all(),
+				.is_stringifiable                = true,
+				.is_hashable                     = true,
 			};
 		}
 
@@ -156,6 +172,8 @@ namespace compiler::tsh {
 			is_trivially_copyable = is_trivially_copyable and part.is_trivially_copyable;
 			carries_information   = carries_information or part.carries_information;
 			supported_comparisons.addPart(part.supported_comparisons);
+			is_stringifiable = is_stringifiable and part.is_stringifiable;
+			is_hashable      = is_hashable and part.is_hashable;
 		}
 
 		bool operator==(const TypeProperties&) const = default;
