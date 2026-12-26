@@ -90,3 +90,11 @@ Tests:
     Cases:
       dvm:
         ExitCode: 5
+
+  # The order of the fields is the order of the constructor parameters, so users of the class
+  # depend on it.
+  fields_reordered:
+    step1_exit: 120
+    Cases:
+      dvm:
+        ExitCode: 80

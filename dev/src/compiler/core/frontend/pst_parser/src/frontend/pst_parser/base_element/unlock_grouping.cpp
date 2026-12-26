@@ -130,10 +130,11 @@ namespace pst {
 
 			switch (element.unlock_mode) {
 			case UnlockMode::GroupRoot: {
-				// The parent group records where a child root is, so adding or removing one (e.g.
-				// a field initializer) changes the parent group even if no parent element hash
-				// changes.
+				// The parent group records which child roots it has and in what order, so adding,
+				// removing or reordering them (e.g. fields of a class) changes the parent group
+				// even if no parent element hash changes.
 				addToHash(group.hash, "group_root_child");
+				addToHash(group.hash, element.getElementPathHash().hash.data);
 				OpenGroup own{ .root = &element, .hash = {}, .elements = { &element } };
 				addToHash(own.hash, "unlock_group");
 				addToHash(own.hash, element.hash->data);

@@ -1,0 +1,6 @@
+class P {
+	public x: i64;
+	public y: i64;
+
+	public fun diff() -> i64 = x - y;
+}

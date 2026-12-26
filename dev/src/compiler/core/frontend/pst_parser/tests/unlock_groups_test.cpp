@@ -28,6 +28,7 @@ public:
 		TESTER_ADD_TEST(testBodyEditKeepsSignatureGroup);
 		TESTER_ADD_TEST(testStatementsOutsideBodiesStartGroups);
 		TESTER_ADD_TEST(testFieldInitializerChangesFieldGroup);
+		TESTER_ADD_TEST(testFieldOrderChangesClassBodyGroup);
 		TESTER_ADD_TEST(testGettersGiveSameGroupChildrenUnlocked);
 		TESTER_ADD_TEST(testNestedBodyIsSeparateGroup);
 	}
@@ -146,6 +147,18 @@ private:
 			first<pst::Field>(without)->getUnlockGroupHash()
 		        != first<pst::Field>(with)->getUnlockGroupHash(),
 			"Adding a field initializer changes the field group"
+		);
+	}
+
+	void testFieldOrderChangesClassBodyGroup() {
+		auto before = parse("class P {\n    x: i64;\n    y: i64;\n}\n");
+		auto after  = parse("class P {\n    y: i64;\n    x: i64;\n}\n");
+		assertFalse(before->hasErrors() || after->hasErrors(), "Unexpected parse error");
+
+		assertTrue(
+			first<pst::Class>(before)->getBody().illegalAccess().value()->getUnlockGroupHash()
+		        != first<pst::Class>(after)->getBody().illegalAccess().value()->getUnlockGroupHash(),
+			"Reordering fields changes the class body group"
 		);
 	}
 

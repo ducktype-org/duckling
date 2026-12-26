@@ -1,0 +1,6 @@
+import app.lib as lib;
+
+fun main() -> i64 = {
+	var p = lib.P(30, 10);
+	return p.diff() + 100;
+}
