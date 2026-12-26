@@ -88,6 +88,8 @@ public:
 		TESTER_ADD_TEST(cptrToNonExternCClassGlobal);
 		TESTER_ADD_TEST(variadicParameterNotPromoted);
 		TESTER_ADD_TEST(variantInCSignature);
+		TESTER_ADD_TEST(variantCReturnType);
+		TESTER_ADD_TEST(severalInvalidCSignatureTypes);
 	}
 
 private:
@@ -143,6 +145,36 @@ private:
                fun call() -> i32 = takeVariant(1i64);)",
 			{ "variants are not C-compatible" },
 			1
+		);
+	}
+
+	/**
+	 * @brief A variant has no C-ABI type, so it cannot be the return type of a C function either.
+	 */
+	void variantCReturnType() {
+		checkForErrorOnLIRLowering(
+			R"(extern("C") {
+                   fundecl giveVariant() -> i64 | f64;
+               }
+               fun call() -> i64 | f64 = giveVariant();)",
+			{ "CABI function declaration has invalid return type. Reason: `variants are not "
+			  "C-compatible`." },
+			1
+		);
+	}
+
+	/**
+	 * @brief Every type of a C signature without a C-ABI type is reported, not only the first one.
+	 */
+	void severalInvalidCSignatureTypes() {
+		checkForErrorOnLIRLowering(
+			R"(extern("C") {
+                   fundecl both(a: i64 | f64, b: i32, c: i64 | f64) -> i64 | f64;
+               }
+               fun call() -> i64 | f64 = both(1i64, 2i32, 3i64);)",
+			{ "invalid parameter. Reason: `variants are not C-compatible`.",
+			  "invalid return type. Reason: `variants are not C-compatible`." },
+			3
 		);
 	}
 };
