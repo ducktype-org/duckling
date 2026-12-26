@@ -12,6 +12,7 @@
 #include <helios/symbols/query_type_symbol_data.hpp>
 #include <helios/tsh/types.hpp>
 #include <helios/tsh/value_type.hpp>
+#include <helios_private/hout_creation/definition_generation/comparison_methods.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
 #include <base/collections/maps.hpp>
@@ -50,6 +51,7 @@ namespace compiler::tsh {
 					.is_copyable                     = true,
 					.is_trivially_copyable           = true,
 					.carries_information             = false,
+					.supported_comparisons           = ComparisonSupport::all(),
 				};
 			case Kind::Void:
 				return {
@@ -59,6 +61,7 @@ namespace compiler::tsh {
 					.is_copyable                     = true,
 					.is_trivially_copyable           = true,
 					.carries_information             = false,
+					.supported_comparisons           = ComparisonSupport::all(),
 				};
 			case Kind::Byte:
 			case Kind::Bool:
@@ -76,7 +79,9 @@ namespace compiler::tsh {
 					.is_copyable                     = true,
 					.is_trivially_copyable           = true,
 					.carries_information             = true,
+					.supported_comparisons           = ComparisonSupport::all(),
 				};
+			// @TODO: #4033 Generate the comparison operators for slices and functions.
 			case Kind::Slice:
 			// Function values are only pointers to the code of a function, so destroying them is a
 			// no-op and copying them is a pointer copy. There is no default function.
@@ -88,8 +93,10 @@ namespace compiler::tsh {
 					.is_copyable                     = true,
 					.is_trivially_copyable           = true,
 					.carries_information             = true,
+					.supported_comparisons           = ComparisonSupport::none(),
 				};
-			// The meta type is default constructible with the `void` type.
+			// The meta type is default constructible with the `void` type. Types can be compared
+			// for equality, but are not ordered.
 			case Kind::Meta:
 				return {
 					.is_trivially_destructible       = true,
@@ -98,6 +105,7 @@ namespace compiler::tsh {
 					.is_copyable                     = true,
 					.is_trivially_copyable           = true,
 					.carries_information             = true,
+					.supported_comparisons           = ComparisonSupport::equalityOnly(),
 				};
 			case Kind::Namespace:
 			case Kind::Import:
@@ -111,6 +119,7 @@ namespace compiler::tsh {
 					.is_copyable                     = false,
 					.is_trivially_copyable           = false,
 					.carries_information             = true,
+					.supported_comparisons           = ComparisonSupport::none(),
 				};
 			case Kind::StaticArray:
 			case Kind::Tuple:
@@ -182,7 +191,10 @@ namespace compiler::tsh {
 				case Kind::StaticArray: {
 					const auto array = type.as<StaticArrayAbstractType>();
 					if (array.getSize() == 0) return TypeProperties::neutralProperties();
-					return ofValueType(array.getElementType());
+					auto properties = ofValueType(array.getElementType());
+					// @TODO: #4033 Generate the comparison operators for arrays.
+					properties.supported_comparisons = ComparisonSupport::none();
+					return properties;
 				}
 				case Kind::Variant: {
 					auto properties = ofAll(type.as<VariantAbstractType>().getUnderlyingTypes());
@@ -191,6 +203,8 @@ namespace compiler::tsh {
 					properties.is_trivially_zero_initializable = false;
 					// It stores which of the alternatives it holds.
 					properties.carries_information = true;
+					// @TODO: #4033 Generate the comparison operators for variants.
+					properties.supported_comparisons = ComparisonSupport::none();
 					return properties;
 				}
 				default:
@@ -204,7 +218,7 @@ namespace compiler::tsh {
 					return ofHeldType(type.getType());
 				case ReferenceKind::Ref:
 					// A reference owns nothing and is stored as a pointer, but it has to be
-					// initialized.
+					// initialized. Comparing references compares the values they point to.
 					return {
 						.is_trivially_destructible       = true,
 						.is_default_constructible        = false,
@@ -212,18 +226,22 @@ namespace compiler::tsh {
 						.is_copyable                     = true,
 						.is_trivially_copyable           = true,
 						.carries_information             = true,
+						.supported_comparisons = ofHeldType(type.getType()).supported_comparisons,
 					};
-				case ReferenceKind::Box:
+				case ReferenceKind::Box: {
 					// A box is stored as a pointer to the memory it owns, which it has to free.
-					// Copying it copies its contents.
+					// Copying it copies its contents, and comparing it compares them.
+					const auto held = ofHeldType(type.getType());
 					return {
 						.is_trivially_destructible       = false,
 						.is_default_constructible        = false,
 						.is_trivially_zero_initializable = false,
-						.is_copyable                     = ofHeldType(type.getType()).is_copyable,
+						.is_copyable                     = held.is_copyable,
 						.is_trivially_copyable           = false,
 						.carries_information             = true,
+						.supported_comparisons           = held.supported_comparisons,
 					};
+				}
 				}
 				CORE_UNREACHABLE();
 			}
@@ -340,6 +358,10 @@ namespace compiler::tsh {
 				// A user-defined destructor runs user code on every destruction.
 				if (declares(MemberSpecialKind::UserDestructor))
 					properties.is_trivially_destructible = false;
+				// A user-defined comparison operator is used instead of the generated one.
+				for (const auto& comparison: helios::defgen::COMPARISON_METHODS)
+					if (declares(comparison.special_kind))
+						properties.supported_comparisons.*comparison.supported = true;
 				return properties;
 			}
 		};

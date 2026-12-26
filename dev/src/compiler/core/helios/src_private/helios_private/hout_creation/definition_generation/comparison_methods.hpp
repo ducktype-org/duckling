@@ -37,6 +37,11 @@ namespace compiler::helios::defgen {
 		Method::Kind           defgen_kind;
 		tsh::MemberSpecialKind special_kind;
 		std::string_view       spelling;
+		/**
+		 * @brief The offset of the field in `tsh::ComparisonSupport` which holds the information of
+		 * whether the type supports a comparison operator.
+		 */
+		bool tsh::ComparisonSupport::* supported;
 	};
 
 	/**
@@ -47,27 +52,33 @@ namespace compiler::helios::defgen {
 		{ .kind         = ComparisonKind::Equal,
 		  .defgen_kind  = Method::Kind::Equal,
 		  .special_kind = tsh::MemberSpecialKind::Equal,
-		  .spelling     = "==" },
+		  .spelling     = "==",
+		  .supported    = &tsh::ComparisonSupport::equal },
 		{ .kind         = ComparisonKind::NotEqual,
 		  .defgen_kind  = Method::Kind::NotEqual,
 		  .special_kind = tsh::MemberSpecialKind::NotEqual,
-		  .spelling     = "!=" },
+		  .spelling     = "!=",
+		  .supported    = &tsh::ComparisonSupport::not_equal },
 		{ .kind         = ComparisonKind::Lesser,
 		  .defgen_kind  = Method::Kind::Lesser,
 		  .special_kind = tsh::MemberSpecialKind::Lesser,
-		  .spelling     = "<" },
+		  .spelling     = "<",
+		  .supported    = &tsh::ComparisonSupport::lesser },
 		{ .kind         = ComparisonKind::LesserEqual,
 		  .defgen_kind  = Method::Kind::LesserEqual,
 		  .special_kind = tsh::MemberSpecialKind::LesserEqual,
-		  .spelling     = "<=" },
+		  .spelling     = "<=",
+		  .supported    = &tsh::ComparisonSupport::lesser_equal },
 		{ .kind         = ComparisonKind::Greater,
 		  .defgen_kind  = Method::Kind::Greater,
 		  .special_kind = tsh::MemberSpecialKind::Greater,
-		  .spelling     = ">" },
+		  .spelling     = ">",
+		  .supported    = &tsh::ComparisonSupport::greater },
 		{ .kind         = ComparisonKind::GreaterEqual,
 		  .defgen_kind  = Method::Kind::GreaterEqual,
 		  .special_kind = tsh::MemberSpecialKind::GreaterEqual,
-		  .spelling     = ">=" },
+		  .spelling     = ">=",
+		  .supported    = &tsh::ComparisonSupport::greater_equal },
 	} };
 
 	static_assert(
