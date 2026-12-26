@@ -90,6 +90,20 @@ namespace compiler::helios::templates {
 		return isFunctionLike(getSymRef(id)->maybe_template_declaration_data->inner_kind);
 	}
 
+	/**
+	 * @brief Unlocks all the descendants of an element, so the calling query depends on the content
+	 * of the whole sub-tree. Needed when the sub-tree is read without unlocking its elements, e.g.
+	 * when it is cloned.
+	 */
+	static void unlockWholeSubTree(query::Context& ctx, pst::Access<pst::LangElement> element) {
+		for (const auto& child: element->viewChildren()) {
+			auto child_element = child.illegalAccess().value();
+			// Elements of one unlock group are the same input, so unlocking the roots is enough.
+			if (child_element->getUnlockMode() == pst::UnlockMode::GroupRoot) child.unlock(ctx);
+			unlockWholeSubTree(ctx, child_element);
+		}
+	}
+
 	struct TemplateBakeStorage final {
 		SymID baked_template_sym_id;
 
@@ -169,7 +183,7 @@ namespace compiler::helios::templates {
 
 			// Cloning reads the whole template sub-tree, so the baked template depends on all of
 			// it (the clone is a generated PST, so it is not an input itself).
-			template_statement->unlockWholeSubTree(ctx);
+			unlockWholeSubTree(ctx, template_statement);
 
 			auto cloned
 			    = template_statement->clone().dynamicCast<pst::TemplateStmt>().toOptBox().value();

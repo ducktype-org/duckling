@@ -781,15 +781,15 @@ namespace compiler::helios::code {
 			 * raw function when the parameters are prefixed with `funptr`, otherwise a closure.
 			 */
 			void createFunctionType(pst::Access<pst::expr::BinaryOperator> arrow) {
-				auto parameters_expr = arrow->getLeftOperand();
+				auto parameters_expr = arrow->getLeftOperand().asLocked();
 				auto kind            = tsh::FunctionKind::Closure;
 
 				if (auto prefix
-				    = parameters_expr.unlockIfLocked(ctx).dynamicCast<pst::expr::PrefixOperator>();
+				    = parameters_expr.unlock(ctx).dynamicCast<pst::expr::PrefixOperator>();
 				    prefix.has_value()
 				    && prefix.value()->getOperator().unlockIfLocked(ctx)->unwrap()
 				           == lang_def::keywordToStr(lang_def::Keyword::FunPtr)) {
-					parameters_expr = prefix.value()->getExpr();
+					parameters_expr = prefix.value()->getExpr().asLocked();
 					kind            = tsh::FunctionKind::Raw;
 				}
 

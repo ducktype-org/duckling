@@ -111,10 +111,6 @@ private:
 			"all body elements"
 		);
 		assertTrue(
-			first<pst::Return>(after)->isHashFinal() && fun_after->isHashFinal(),
-			"Hashes are final after parsing, query keys can be built from them"
-		);
-		assertTrue(
 			fun_before->getBody().illegalAccess().value()->getUnlockGroupHash()
 		        != fun_after->getBody().illegalAccess().value()->getUnlockGroupHash(),
 			"Editing a body changes the body group"
@@ -157,12 +153,14 @@ private:
 		auto parsed = parse(FUNCTION);
 
 		auto fun = first<pst::Fun>(parsed);
-		assertTrue(fun->getName().isUnlocked(), "Function name is in the function group");
-		assertFalse(fun->getBody().isUnlocked(), "Function body starts a new group");
+		assertTrue(
+			fun->getName().getIfUnlocked().has_value(), "Function name is in the function group"
+		);
+		assertFalse(fun->getBody().getIfUnlocked().has_value(), "Function body starts a new group");
 
 		auto variable = first<pst::Variable>(parsed);
 		assertTrue(
-			variable->getValue().value().isUnlocked(),
+			variable->getValue().value().getIfUnlocked().has_value(),
 			"Variable value inside a body is in the body group"
 		);
 		assertFalse(

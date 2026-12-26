@@ -59,14 +59,8 @@ namespace pst {
 			// UnlockMode), the dependency covers all tokens of the group.
 			std::vector<CRef<lexer::Token>> out;
 			for (auto node: nodes) {
-				auto el = LangElement::getByStableHash(node.hash.val).illegalAccess();
-				if (!el.has_value()) continue;
-
-				std::vector<CRef<LangElement>> elements{ &*el.value() };
-				if (el.value()->isUnlockGroupRoot())
-					elements = collectUnlockGroupElements(&*el.value());
-
-				for (auto element: elements)
+				auto root = LangElement::getByStableHash(node.hash.val).illegalAccess().value();
+				for (auto element: collectUnlockGroupElements(&*root))
 					for (auto tok: element->viewTokens())
 						if (file_location(tok)) out.push_back(tok);
 			}

@@ -213,26 +213,13 @@ namespace pst {
 				  std::visit([](const auto& acc) -> AccessMaybeLocked { return acc; }, other.access)
 			  ) {}
 
-		// AccessLocked and Access are not assignable, so assignment re-creates the variant.
-		AccessMaybeLocked& operator=(const AccessMaybeLocked& other) {
-			if (const auto* unlocked = std::get_if<Unlocked>(&other.access))
-				access.template emplace<Unlocked>(*unlocked);
-			else
-				access.template emplace<Locked>(std::get<Locked>(other.access));
-			return *this;
-		}
-
-		AccessMaybeLocked& operator=(AccessMaybeLocked&& other) noexcept {
-			return *this = std::as_const(other);
-		}
-
 		/**
-		 * @brief Whether the element is already unlocked, so `unlock` does not notify the query
-		 * framework.
+		 * @brief The access if the element is already unlocked, empty if it is still locked.
 		 */
 		[[nodiscard]]
-		bool isUnlocked() const {
-			return std::holds_alternative<Unlocked>(access);
+		base::Optional<Unlocked> getIfUnlocked() const {
+			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
+			return {};
 		}
 
 		/**
@@ -253,7 +240,7 @@ namespace pst {
 		 * @brief Access that doesn't require passing context, see AccessLocked::illegalAccess.
 		 */
 		base::Optional<Unlocked> illegalAccess() const {
-			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
+			if (auto unlocked = getIfUnlocked()) return unlocked;
 			return std::get<Locked>(access).illegalAccess();
 		}
 
@@ -262,8 +249,8 @@ namespace pst {
 		 */
 		template<typename T>
 		AccessMaybeLocked<T> dynamicCast() const {
-			if (const auto* unlocked = std::get_if<Unlocked>(&access)) {
-				if (auto cast = unlocked->template dynamicCast<T>()) return cast.value();
+			if (auto unlocked = getIfUnlocked()) {
+				if (auto cast = unlocked.value().template dynamicCast<T>()) return cast.value();
 			}
 			return asLocked().template dynamicCast<T>();
 		}
@@ -273,7 +260,7 @@ namespace pst {
 		 * the element is still locked.
 		 */
 		base::Optional<Unlocked> unlockOptIfLocked(query::Context& ctx) const {
-			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
+			if (auto unlocked = getIfUnlocked()) return unlocked;
 			return std::get<Locked>(access).unlockOpt(ctx);
 		}
 
@@ -282,20 +269,10 @@ namespace pst {
 		 * the element is still locked.
 		 */
 		Unlocked unlockIfLocked(query::Context& ctx) const {
-			if (const auto* unlocked = std::get_if<Unlocked>(&access)) return *unlocked;
+			if (auto unlocked = getIfUnlocked()) return unlocked.value();
 			return std::get<Locked>(access).unlock(ctx);
 		}
 	};
-
-	/**
-	 * @brief AccessMaybeLocked::asLocked for an optional access.
-	 */
-	template<typename Element>
-	base::Optional<AccessLocked<Element>> asLocked(
-		const base::Optional<AccessMaybeLocked<Element>>& access
-	) {
-		return access.map([](const AccessMaybeLocked<Element>& acc) { return acc.asLocked(); });
-	}
 
 	/**
 	 * @brief Wrapper for an optional pst box. It should only be used inside of pst as a way to

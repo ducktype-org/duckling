@@ -16,17 +16,6 @@ namespace pst {
 
 	SourcePositionLocked LangElement::getSourcePosition() const { return { source_position }; }
 
-	void LangElement::unlockWholeSubTree(query::Context& ctx) const {
-		for (const auto& child: viewChildren()) {
-			auto element = child.illegalAccess();
-			if (!element.has_value()) continue;
-			// Unlocking any element of a group registers the same input (see UnlockMode), so only
-			// the roots of the groups inside the sub-tree are unlocked.
-			if (element.value()->isUnlockGroupRoot()) child.unlock(ctx);
-			element.value()->unlockWholeSubTree(ctx);
-		}
-	}
-
 	void LangElement::calcElementPathHashRecursive() {
 		for (auto& el: sub_elements) {
 			variant_match(el) {
@@ -149,6 +138,8 @@ namespace pst {
 	}
 
 	void LangElement::signGenerated(const HashType& signature) {
+		generated = GeneratedElementData{};
+
 		HashAlg new_hash;
 		addToHash(new_hash, hash->data);
 		addToHash(new_hash, signature.data);
@@ -169,18 +160,6 @@ namespace pst {
 		return root.value()->hash.value();
 	}
 
-	void LangElement::markGeneratedRecursive() {
-		generated = GeneratedElementData{};
-		for (auto& sub_el: sub_elements) {
-			variant_match(sub_el) {
-				variant_case(InternalChild, el) { el->markGeneratedRecursive(); }
-				variant_case(InternalNamedChild, el) { el.element->markGeneratedRecursive(); }
-				variant_case(SubToken, el) {}
-				variant_default { CORE_PANIC("Unhandled variant case"); }
-			}
-		}
-	}
-
 	MCRef<LangElement> LangElement::getInputOrigin() const {
 		if (!isGenerated()) return this;
 		if (cloned.has_value()) return cloned->origin->getInputOrigin();
@@ -197,15 +176,6 @@ namespace pst {
 					return expand.value()->getInputOrigin();
 		}
 		return nullptr;
-	}
-
-	query::QueryStableHash LangElement::getInputOriginHash(query::QueryStableHash stable_hash) {
-		auto element = pst_hash_map.atMaybeCopy(stable_hash);
-		if (!element) return stable_hash;
-		auto el = element.value().illegalAccess();
-		if (!el) return stable_hash;
-		if (auto origin = el.value()->getInputOrigin().toOpt()) return origin.value()->getHash();
-		return stable_hash;
 	}
 
 	void LangElement::addToken(CRef<tpc::Token> t) {
@@ -308,6 +278,21 @@ namespace pst {
 		} else {
 			return first_pos;
 		}
+	}
+
+	dia::StablePosition LangElement::getInputPosition(const dia::StablePosition& pos) {
+		const auto input_hash = [](const HashType& node) -> HashType {
+			// Not every position comes from a PST element (e.g. StablePosition::fakePosition).
+			auto element = pst_hash_map.atMaybeCopy(node);
+			if (!element) return node;
+			auto origin = element.value().illegalAccess().value()->getInputOrigin().toOpt();
+			return origin ? origin.value()->getHash() : node;
+		};
+
+		auto out       = pos;
+		out.begin_node = input_hash(pos.begin_node);
+		out.end_node   = pos.end_node.map(input_hash);
+		return out;
 	}
 
 	MBox<LangElement> LangElement::clone() const {

@@ -51,15 +51,7 @@ namespace pst {
 				// bits of input by this key.
 				return base::Bit256{ 0 };
 			}
-			const auto key_element = element.illegalAccess().value();
-			// The key has to change whenever the element or anything in its unlock group changes,
-			// so the hash has to be signed with the group already (see UnlockMode).
-			CORE_ASSERT(
-				key_element->isHashFinal(),
-				"Query key built from an element whose hash is not final: "
-			        + key_element->elementType()
-			);
-			return key_element->getHash();
+			return element.illegalAccess().value()->getHash();
 		}
 	};
 }

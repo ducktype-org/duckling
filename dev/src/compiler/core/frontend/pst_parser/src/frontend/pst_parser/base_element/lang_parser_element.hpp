@@ -133,11 +133,12 @@ namespace pst {
 		/**
 		 * The Hash that encodes the element path and data and allows to conserve some
 		 * information between compilations. Has no value if it's incalculable.
-		 * @note For roots of unlock groups it is signed with the whole group, see UnlockMode.
+		 * @note It is signed with the content of the unlock group (input PSTs, see UnlockMode) or
+		 * of the whole tree (generated PSTs, see signGenerated).
 		 */
 		base::Optional<HashType> hash;
 
-		// @TODO: #2404 We should have a RootElement that stores this information instead of storing
+		// @TODO: #2397 We should have a RootElement that stores this information instead of storing
 		// it in each element, but for now it is easier to keep it here.
 		base::Optional<AdditionalRootData> additional_root_data;
 
@@ -239,6 +240,25 @@ namespace pst {
 			const dia::StablePosition& pos
 		);
 
+		/**
+		 * @brief Maps a position in a generated PST to the position of the source file elements it
+		 * comes from (see getInputOrigin). Other positions are returned unchanged.
+		 *
+		 * Use it for positions that are saved to disk: generated PSTs are not recreated when the
+		 * module is later loaded from there, so their positions could not be resolved.
+		 */
+		[[nodiscard]]
+		static dia::StablePosition getInputPosition(const dia::StablePosition& pos);
+
+	protected:
+		/**
+		 * @brief Returns the element of an input (source file) PST that this element originates
+		 * from: the element itself for input elements, the clone source for baked templates, the
+		 * `expand` statement for macro expansions (recursively). Empty if it can't be determined.
+		 */
+		[[nodiscard]]
+		MCRef<LangElement> getInputOrigin() const;
+
 		/******************************************
 		 * Cloning infrastructure
 		 ******************************************/
@@ -254,8 +274,6 @@ namespace pst {
 			  source_position(other.source_position),
 			  context_hash(),
 			  element_kind(other.element_kind),
-			  unlock_mode(other.unlock_mode),
-			  generated(other.generated),
 			  cloned(ClonedElementData{ .origin = &other }),
 			  id(PstID::next()) {}
 
@@ -325,16 +343,6 @@ namespace pst {
 
 			return viewSubElements() | filter(IS_CHILD) | transform(STRIP_NAME);
 		}
-
-		/**
-		 * @brief Unlocks all the descendants of this element, i.e. makes the calling query depend
-		 * on the content of the whole PST sub-tree (this element itself is already unlocked, since
-		 * the method is called through an Access).
-		 *
-		 * Use it in queries that read the whole sub-tree without unlocking its elements, for
-		 * example by cloning it.
-		 */
-		void unlockWholeSubTree(query::Context& ctx) const;
 
 		/**
 		 * @brief View all child tokens.
@@ -482,14 +490,10 @@ namespace pst {
 		void calcSignature(HashAlg& partial_hash) const;
 
 		/**
-		 * @brief Signs the hashes of the whole PST sub-tree with given signature.
+		 * @brief Marks the whole PST sub-tree as generated (see generated) and signs its hashes
+		 * with given signature.
 		 */
 		void signGenerated(const HashType& signature);
-
-		/**
-		 * @brief Marks the whole PST sub-tree as generated (see generated).
-		 */
-		void markGeneratedRecursive();
 
 		/**
 		 * @brief Calculates the unlock groups of this sub-tree (see UnlockMode), with this element
@@ -497,7 +501,6 @@ namespace pst {
 		 * already calculated. Implemented in unlock_grouping.cpp.
 		 */
 		void calcUnlockGroups();
-
 
 		/**
 		 * @brief Used to add additional data that is generic to multiple elements for example in
@@ -577,35 +580,11 @@ namespace pst {
 		}
 
 		/**
-		 * @brief Returns the element of an input (source file) PST that this element originates
-		 * from: the element itself for input elements, the clone source for baked templates, the
-		 * `expand` statement for macro expansions (recursively). Empty if it can't be determined.
-		 */
-		[[nodiscard]]
-		MCRef<LangElement> getInputOrigin() const;
-
-		/**
-		 * @brief getInputOrigin for an element given by its stable hash. Returns the hash itself if
-		 * the element is unknown or has no input origin.
-		 */
-		[[nodiscard]]
-		static query::QueryStableHash getInputOriginHash(query::QueryStableHash stable_hash);
-
-		/**
 		 * @brief Whether the element belongs to a generated PST, see generated.
 		 */
 		[[nodiscard]]
 		bool isGenerated() const {
 			return generated.has_value();
-		}
-
-		/**
-		 * @brief Whether the hash is final: signed with the unlock group (input PSTs) or with the
-		 * generated tree (generated PSTs).
-		 */
-		[[nodiscard]]
-		bool isHashFinal() const {
-			return isGenerated() || unlock_group_root != nullptr;
 		}
 
 		/**
@@ -622,15 +601,6 @@ namespace pst {
 		 */
 		[[nodiscard]]
 		HashType getUnlockGroupHash() const;
-
-		/**
-		 * @brief Whether this element is the root of an unlock group of an input PST, so its hash
-		 * is a PST access side input key.
-		 */
-		[[nodiscard]]
-		bool isUnlockGroupRoot() const {
-			return unlock_group_root == CRef<LangElement>(this);
-		}
 
 		/**
 		 * @return Whether an element is just a statement aggregate.
