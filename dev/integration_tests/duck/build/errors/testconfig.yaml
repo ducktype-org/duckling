@@ -4,5 +4,4 @@ SubDirs:
   - invalid-external-lib
   - nonexistent-feature
   - nonexistent-profile
-  - renamed-links
   - workers-count

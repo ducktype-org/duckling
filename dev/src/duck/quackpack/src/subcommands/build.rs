@@ -5,6 +5,11 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 //! `build` subcommand execution logic.
+use tracing::debug;
+
+use crate::core::compile::artifacts_layout::ArtifactsLayout;
+use crate::core::compile::artifacts_layout::shared::SharedArtifactsLayout;
+use crate::core::compile::artifacts_layout::standard::StandardArtifactsLayout;
 use crate::core::compile::profiles::Profile;
 use crate::core::compile::unit_runner::CompilationOutput;
 use crate::core::compile::{self, BuildContext};
@@ -49,7 +54,7 @@ pub fn compile(options: BuildOptions<'_>) -> QuackResult<CompilationOutput> {
     let SyncOutput {
         new_freeze,
         loaded_packages,
-        sync_lock: lock,
+        sync_lock,
         new_venv: _,
         storage,
     } = sync(
@@ -60,7 +65,14 @@ pub fn compile(options: BuildOptions<'_>) -> QuackResult<CompilationOutput> {
             strict_errors,
         },
     )?;
-    let _compile_lock = lock.into_compile_lock();
+    debug!(shared_artifacts = %shared);
+    let layout = artifacts_layout(&pcx, shared);
+
+    // Take the artifacts lock before `into_compile_lock` drops the sync lock: no exclusive
+    // holder of the artifacts lock (e.g `duck clean`) can run between synchronization and compilation.
+    let _artifacts_lock = layout.acquire_shared_global_lock(pcx.ctx())?;
+    let _compile_lock = sync_lock.into_compile_lock();
+
     let profile = Profile::construct_profile(profile, pcx.package().manifest().profiles())?;
     let bcx = BuildContext {
         pcx: &pcx,
@@ -69,8 +81,21 @@ pub fn compile(options: BuildOptions<'_>) -> QuackResult<CompilationOutput> {
         storage,
         used_features,
         profile,
-        shared,
+        layout,
         jobs,
     };
     compile::compile(bcx, loaded_packages)
+}
+
+/// Get the appropriate [`ArtifactsLayout`].
+fn artifacts_layout(pcx: &PackageContext, shared: bool) -> Box<dyn ArtifactsLayout> {
+    if shared {
+        Box::new(SharedArtifactsLayout::new(
+            pcx.package().artifacts_directory().to_path_buf(),
+        ))
+    } else {
+        Box::new(StandardArtifactsLayout::new(
+            pcx.package().artifacts_directory().to_path_buf(),
+        ))
+    }
 }
