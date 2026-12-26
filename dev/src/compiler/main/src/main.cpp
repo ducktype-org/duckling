@@ -13,6 +13,7 @@
  */
 
 #include <archiver/archive.hpp>
+#include <driver/compile_summary.hpp>
 #include <driver/diagnostics/log_helpers.hpp>
 #include <driver/exit.hpp>
 #include <driver/initialize.hpp>
@@ -62,7 +63,6 @@
 
 #include <algorithm>
 #include <array>
-#include <functional>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -71,6 +71,8 @@
 #include <vector>
 
 namespace {
+	using compiler::driver::withCompileSummary;
+
 	/**
 	 * Global variable storing arguments passed to the program.
 	 */
@@ -130,35 +132,6 @@ namespace {
 	 */
 	std::string inferPackageName(const fs::File& path) {
 		return path.isDirectory() ? path.name() : path.stem();
-	}
-
-	/**
-	 * @brief Wrap a compilation subcommand handler so that it ends with a one-line summary.
-	 *
-	 * Diagnostics can be far above the end of a long build log. After the handler returns, a
-	 * green `OK: compilation finished` (exit code 0) or a red `ERROR: compilation failed` (any
-	 * other exit code) is printed to stderr, next to the diagnostics, so stdout stays untouched.
-	 * The handler's exit code is returned unchanged. Exceptions are not caught here: `main`
-	 * reports them itself.
-	 *
-	 * @param handler The subcommand handler to wrap.
-	 * @return A handler that runs `handler` and then prints the summary.
-	 */
-	std::function<int(const clah::ParsingResult&)> withSummary(
-		std::function<int(const clah::ParsingResult&)> handler
-	) {
-		return [handler = std::move(handler)](const clah::ParsingResult& options) -> int {
-			const int exit_code = handler(options);
-			if (exit_code == 0)
-				printer::StreamPrinter::printNL(
-					{ "OK: compilation finished", printer::Color::Green }
-				);
-			else
-				printer::StreamPrinter::printNL(
-					{ "ERROR: compilation failed", printer::Color::Red }
-				);
-			return exit_code;
-		};
 	}
 
 	/**
@@ -751,7 +724,7 @@ namespace {
 					.add(getClahArtifactLocationParameter())
 					.add(incremental_options::getClahIncrementalParameters())
 					.addCustomVerification(incremental_options::verifyIncrementalOptions)
-					.setHandler(withSummary([](const clah::ParsingResult& options) -> int {
+					.setHandler(withCompileSummary([](const clah::ParsingResult& options) -> int {
 						auto path_to_compile = options.getPositional<fs::File>(0);
 						auto package_name    = options.getValue<std::string>("name").copyValueOr(
 							base::generateRandomString(32)
@@ -859,7 +832,7 @@ namespace {
 					)
 					.add(incremental_options::getClahIncrementalParameters())
 					.addCustomVerification(incremental_options::verifyIncrementalOptions)
-					.setHandler(withSummary([](const clah::ParsingResult& options) -> int {
+					.setHandler(withCompileSummary([](const clah::ParsingResult& options) -> int {
 						std::vector<fs::File> modules_to_compile{
 							options.getPositional<fs::File>(0)
 						};
@@ -1118,7 +1091,7 @@ namespace {
 							.addShortDesc("Emit a static library (.a) instead of an executable.")
 							.build()
 					)
-					.setHandler(withSummary([](const clah::ParsingResult& options) -> int {
+					.setHandler(withCompileSummary([](const clah::ParsingResult& options) -> int {
 						auto path_to_compile = options.getPositional<fs::File>(0);
 						auto package_name    = options.getValue<std::string>("name").copyValueOr(
 							inferPackageName(path_to_compile)
@@ -1264,7 +1237,7 @@ namespace {
 							.optional()
 							.build()
 					)
-					.setHandler(withSummary([](const clah::ParsingResult& options) -> int {
+					.setHandler(withCompileSummary([](const clah::ParsingResult& options) -> int {
 						auto manifest_file = options.getPositional<fs::File>(0);
 						auto worker_count  = options.getValue<i64>("workers").copyValueOr(1);
 
@@ -1396,7 +1369,7 @@ namespace {
 							.optional()
 							.build()
 					)
-					.setHandler(withSummary([](const clah::ParsingResult& options) -> int {
+					.setHandler(withCompileSummary([](const clah::ParsingResult& options) -> int {
 						using namespace compiler;
 
 						auto script_file  = options.getPositional<fs::File>(0);

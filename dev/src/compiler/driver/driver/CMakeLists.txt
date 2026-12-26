@@ -17,6 +17,7 @@ add_library(Driver
 	src/driver/operations/generic_operations.cpp
 	src/driver/initialize.cpp
 	src/driver/exit.cpp
+	src/driver/compile_summary.cpp
 	src/driver/diagnostics/log_helpers.cpp
 	src/driver/manifest/manifest.cpp
 	src/driver/task/task.cpp
@@ -34,12 +35,13 @@ make_module(Driver USES
 	Base QueryFramework SystemCommand HELIOS MIR LIR
 	LLVMBackend DVMBackend LibVM Artifacts GlobalState
 	Lexer Diagnostic Linker Archiver ModuleTree
-	Packages CompilerTimeStats Repl JSON OSUtils
+	Packages CompilerTimeStats Repl JSON OSUtils Printer
 )
 
 duck_add_test(compiler driver tests/driver_test.cpp USES Driver Artifacts)
 duck_add_test(compiler driver_script tests/driver_script_test.cpp USES Driver Artifacts INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")
 duck_add_test(compiler manifest_json tests/manifest_json_test.cpp USES Driver)
+duck_add_test(compiler compile_summary tests/compile_summary_test.cpp USES Driver)
 duck_add_test(compiler driver_std_packages tests/driver_std_packages_test.cpp USES Driver Artifacts INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")
 duck_add_test(compiler driver_std_packages_cache tests/driver_std_packages_cache_test.cpp USES Driver Artifacts INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src_private")
 duck_add_test(compiler driver_packages tests/driver_packages_test.cpp USES Driver Artifacts)
