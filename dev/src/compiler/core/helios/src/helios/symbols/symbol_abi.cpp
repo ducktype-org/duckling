@@ -149,7 +149,8 @@ namespace compiler::helios {
 		/**
 		 * @brief Checks that every parameter type and the return type of @p decl have a C-ABI
 		 * type. Each invalid one is logged at its declaration site, then the result fails. A
-		 * direct `()` or `void` return type is always accepted (signifying return nothing / never return).
+		 * direct `()` or `void` return type is always accepted (signifying return nothing / never
+		 * return).
 		 */
 		query::QResult<std::monostate> checkCABISignatureTypes(
 			query::Context& ctx, const HOUTFunctionDeclaration& decl
