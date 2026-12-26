@@ -1,0 +1,1 @@
+const direct = "fun direct() -> i64 = 20;";

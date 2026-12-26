@@ -31,6 +31,7 @@ public:
 		TESTER_ADD_TEST(testFieldOrderChangesClassBodyGroup);
 		TESTER_ADD_TEST(testGettersGiveSameGroupChildrenUnlocked);
 		TESTER_ADD_TEST(testNestedBodyIsSeparateGroup);
+		TESTER_ADD_TEST(testMacroExpansionIsGenerated);
 	}
 
 private:
@@ -210,6 +211,39 @@ private:
 		assertTrue(
 			inner_body->getUnlockGroupHash() != outer_body->getUnlockGroupHash(),
 			"Nested body is a group of its own"
+		);
+	}
+
+	void testMacroExpansionIsGenerated() {
+		const auto expand = [](std::string_view code) {
+			return pst::ParsedPST<>::fromExpand(
+				dia::StablePosition::fakePosition(),
+				code,
+				pst::LangParserContext::programBaseContext()
+			);
+		};
+		auto parsed = expand(FUNCTION);
+		assertFalse(parsed->hasErrors(), "Unexpected parse error");
+
+		for (auto element: pst::viewAllSubTreeElements(parsed->getRootElement())) {
+			auto el = element.illegalAccess().value();
+			assertTrue(el->isGenerated(), "Expanded code is generated: " + el->elementType());
+		}
+		assertFalse(
+			first<pst::Fun>(parse(FUNCTION))->isGenerated(), "Code of a source file is not generated"
+		);
+
+		auto fun = first<pst::Fun>(parsed);
+		assertTrue(
+			fun->getBody().getIfUnlocked().has_value(),
+			"Generated elements are not inputs, so getters give all of them unlocked"
+		);
+
+		auto edited = std::string(FUNCTION);
+		edited.replace(edited.find("acc + 3"), 7, "acc + 4");
+		assertTrue(
+			fun->getHash() != first<pst::Fun>(expand(edited))->getHash(),
+			"All hashes are signed with the whole expansion, so queries keyed by them depend on it"
 		);
 	}
 

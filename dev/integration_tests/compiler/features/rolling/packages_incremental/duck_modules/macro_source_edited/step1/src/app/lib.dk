@@ -1,0 +1,22 @@
+import app.source as source;
+
+namespace N {
+	expand source.direct;
+}
+
+expand "expand \"fun nested() -> i64 = 20;\"";
+
+template(i: i64)
+fun inTemplate(j: i64) -> i64 = {
+	var r = j;
+	expand "r = r + i;";
+	return r;
+}
+
+fun inBody(a: i64) -> i64 = {
+	var r = a;
+	expand "r = r + 4;";
+	return r;
+}
+
+fun entry() -> i64 = N.direct() + nested() + inTemplate[5](3) + inBody(4);

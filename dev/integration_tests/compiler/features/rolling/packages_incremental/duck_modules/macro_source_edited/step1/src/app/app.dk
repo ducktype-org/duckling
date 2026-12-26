@@ -1,0 +1,4 @@
+import app.lib as lib;
+import app.other as other;
+
+fun main() -> i64 = lib.entry() + other.value();
