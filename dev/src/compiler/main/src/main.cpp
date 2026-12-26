@@ -62,6 +62,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -129,6 +130,35 @@ namespace {
 	 */
 	std::string inferPackageName(const fs::File& path) {
 		return path.isDirectory() ? path.name() : path.stem();
+	}
+
+	/**
+	 * @brief Wrap a compilation subcommand handler so that it ends with a one-line summary.
+	 *
+	 * Diagnostics can be far above the end of a long build log. After the handler returns, a
+	 * green `OK: compilation finished` (exit code 0) or a red `ERROR: compilation failed` (any
+	 * other exit code) is printed to stderr, next to the diagnostics, so stdout stays untouched.
+	 * The handler's exit code is returned unchanged. Exceptions are not caught here: `main`
+	 * reports them itself.
+	 *
+	 * @param handler The subcommand handler to wrap.
+	 * @return A handler that runs `handler` and then prints the summary.
+	 */
+	std::function<int(const clah::ParsingResult&)> withSummary(
+		std::function<int(const clah::ParsingResult&)> handler
+	) {
+		return [handler = std::move(handler)](const clah::ParsingResult& options) -> int {
+			const int exit_code = handler(options);
+			if (exit_code == 0)
+				printer::StreamPrinter::printNL(
+					{ "OK: compilation finished", printer::Color::Green }
+				);
+			else
+				printer::StreamPrinter::printNL(
+					{ "ERROR: compilation failed", printer::Color::Red }
+				);
+			return exit_code;
+		};
 	}
 
 	/**
@@ -721,7 +751,7 @@ namespace {
 					.add(getClahArtifactLocationParameter())
 					.add(incremental_options::getClahIncrementalParameters())
 					.addCustomVerification(incremental_options::verifyIncrementalOptions)
-					.setHandler([](const clah::ParsingResult& options) -> int {
+					.setHandler(withSummary([](const clah::ParsingResult& options) -> int {
 						auto path_to_compile = options.getPositional<fs::File>(0);
 						auto package_name    = options.getValue<std::string>("name").copyValueOr(
 							base::generateRandomString(32)
@@ -771,13 +801,18 @@ namespace {
 						                .illegalAccess()
 						                .getID();
 
-						query::entryPoint<driver::CompileModule>({ root, backend_type, false });
-
+						const driver::KeyOf_CompileModule key{
+							.module_id        = root,
+							.backend_type     = backend_type,
+							.build_debug_info = false,
+						};
+						const bool compiled
+			                = query::entryPoint<driver::CompileModule>(key)->hasValue();
 
 						compiler::driver::exit();
 
-						return 0;
-					})
+						return compiled ? 0 : 1;
+					}))
 			)
 		    .addSubcommand(
 				clah::Clah(
@@ -824,7 +859,7 @@ namespace {
 					)
 					.add(incremental_options::getClahIncrementalParameters())
 					.addCustomVerification(incremental_options::verifyIncrementalOptions)
-					.setHandler([](const clah::ParsingResult& options) -> int {
+					.setHandler(withSummary([](const clah::ParsingResult& options) -> int {
 						std::vector<fs::File> modules_to_compile{
 							options.getPositional<fs::File>(0)
 						};
@@ -1016,7 +1051,7 @@ namespace {
 						compiler::driver::exit();
 
 						return result.isOk() ? 0 : 1;
-					})
+					}))
 			)
 		    .addSubcommand(
 				clah::Clah(
@@ -1083,7 +1118,7 @@ namespace {
 							.addShortDesc("Emit a static library (.a) instead of an executable.")
 							.build()
 					)
-					.setHandler([](const clah::ParsingResult& options) -> int {
+					.setHandler(withSummary([](const clah::ParsingResult& options) -> int {
 						auto path_to_compile = options.getPositional<fs::File>(0);
 						auto package_name    = options.getValue<std::string>("name").copyValueOr(
 							inferPackageName(path_to_compile)
@@ -1207,7 +1242,7 @@ namespace {
 
 
 						return result.isOk() ? 0 : 1;
-					})
+					}))
 			)
 		    .addSubcommand(
 				clah::Clah("compile_packages", "Compile package(s) described by a JSON manifest.")
@@ -1229,7 +1264,7 @@ namespace {
 							.optional()
 							.build()
 					)
-					.setHandler([](const clah::ParsingResult& options) -> int {
+					.setHandler(withSummary([](const clah::ParsingResult& options) -> int {
 						auto manifest_file = options.getPositional<fs::File>(0);
 						auto worker_count  = options.getValue<i64>("workers").copyValueOr(1);
 
@@ -1330,7 +1365,7 @@ namespace {
 						compiler::driver::exit();
 
 						return result.isOk() ? 0 : 1;
-					})
+					}))
 			)
 		    .addSubcommand(
 				clah::Clah(
@@ -1361,7 +1396,7 @@ namespace {
 							.optional()
 							.build()
 					)
-					.setHandler([](const clah::ParsingResult& options) -> int {
+					.setHandler(withSummary([](const clah::ParsingResult& options) -> int {
 						using namespace compiler;
 
 						auto script_file  = options.getPositional<fs::File>(0);
@@ -1406,7 +1441,7 @@ namespace {
 
 						compiler::driver::exit();
 						return result.isOk() ? 0 : 1;
-					})
+					}))
 			)
 		    // Scripts can only be "run" on DVM for now, since compiling with LLVM would produce
 			// artifacts. To compile to native executable, the compile_script command can be used.

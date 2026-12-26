@@ -386,6 +386,30 @@ Tests:
       dvm-backend:
         ExitCode: 0
 
+  compile-summary:
+    # Every compile command ends with a one-line summary on stderr, so a diagnostic printed high
+    # up in a long build log is not missed. Only the last stderr line is compared.
+    PreCase: "@{copy_std_artifacts}"
+    Run: "@{duckc_path} @{compile_cmd} -O 0 --no-incremental --dvm-backend -a @{case_build}
+      --custom-std-artifacts-path @{case_std_artifacts} >/dev/null 2>$DIT_TMP_DIR/stderr;
+      code=$?; tail -n 1 $DIT_TMP_DIR/stderr; exit $code"
+    Cases:
+      package-ok:
+        compile_cmd: "compile_package ./duck_modules/inferred_name"
+        Output:
+          String: "\u001b[32mOK: compilation finished\u001b[0m\n"
+        ExitCode: 0
+      package-error:
+        compile_cmd: "compile_package ./duck_modules/compile_error"
+        Output:
+          String: "\u001b[31mERROR: compilation failed\u001b[0m\n"
+        ExitCode: 1
+      module-error:
+        compile_cmd: "compile_module ./duck_modules/compile_error/compile_error.dk"
+        Output:
+          String: "\u001b[31mERROR: compilation failed\u001b[0m\n"
+        ExitCode: 1
+
   cli-version:
     # The shared rows are the Version module's job. What only the real binary can prove is that it
     # names itself correctly, reports the commit it was built from and contributes its own extra rows.
