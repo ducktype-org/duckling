@@ -89,7 +89,7 @@ namespace compiler::helios::code {
 			if (template_signature_qr.hasFailed()) return query::Failed();
 			const auto& template_signature = template_signature_qr.valueOrPanic();
 
-			auto argument_list = square_call->getArgs().unlock(query_ctx);
+			auto argument_list = square_call->getArgs().unlockIfLocked(query_ctx);
 
 			if (template_signature.parameters.size() != argument_list->size()) {
 				query_ctx.log<dia::PlaceholderError>(
@@ -101,7 +101,7 @@ namespace compiler::helios::code {
 
 			for (const auto& [arg, parameter]:
 			     std::views::zip(*argument_list, template_signature.parameters)) {
-				auto arg_unlocked = arg.unlock(query_ctx);
+				auto arg_unlocked = arg.unlockIfLocked(query_ctx);
 				if (arg_unlocked->isNamedArg()) {
 					query_ctx.log<dia::NotYetImplementedCodeError>(
 						"Named template arguments are not yet supported.",
@@ -112,7 +112,9 @@ namespace compiler::helios::code {
 
 				auto arg_expr_result = subExprFromPST(
 					query_ctx,
-					unlockOrFail(query_ctx, arg_unlocked->getArg().unlock(query_ctx)->getExpr())
+					unlockOrFail(
+						query_ctx, arg_unlocked->getArg().unlockIfLocked(query_ctx)->getExpr()
+					)
 				);
 
 				if (arg_expr_result.hasFailed()) return query::Failed();
@@ -986,7 +988,7 @@ namespace compiler::helios::code {
 					{},
 					PendingLookup{
 						.interface  = HInterface::ofScopeWithParents(chain.scope),
-						.name       = ident->getName().unlock(ctx)->unwrap(),
+						.name       = ident->getName().unlockIfLocked(ctx)->unwrap(),
 						.params     = { .accessing_scope = chain.scope },
 						.error_args = { ident->getStablePosition() },
 					},
@@ -1005,7 +1007,7 @@ namespace compiler::helios::code {
 			Chain& chain, State state, pst::Access<pst::expr::AccessExpr> access
 		) {
 			auto& ctx = chain.ctx;
-			auto  op  = access->getType().unlock(ctx)->unwrap();
+			auto  op  = access->getType().unlockIfLocked(ctx)->unwrap();
 			if (op.asNamed() != lang_def::NamedOperator::Period) {
 				ctx.log<dia::NotYetImplementedCodeError>(
 					base::strConcat(
@@ -1017,7 +1019,7 @@ namespace compiler::helios::code {
 			}
 
 			UNPACK_QRESULT_MOVE(auto receiver =, std::move(state).evaluate(chain));
-			auto name = access->getName().unlock(ctx);
+			auto name = access->getName().unlockIfLocked(ctx);
 
 			UNPACK_QRESULT_MOVE(auto lookup =, prepareLookupForExpr(chain, receiver.ref(), name));
 			return State::ofLookup(std::move(receiver), std::move(lookup), access);

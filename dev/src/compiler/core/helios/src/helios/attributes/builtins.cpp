@@ -122,7 +122,7 @@ namespace compiler::helios {
 		}
 
 		auto holder  = holders.front().unlock(ctx);
-		auto str_lit = holder->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprStrValue>();
+		auto str_lit = holder->getExpr().unlockIfLocked(ctx).dynamicCast<pst::expr::ExprStrValue>();
 		if_opt_none(str_lit) {
 			ctx.log<dia::PlaceholderError>(
 				"Attribute 'builtin' expects a string literal naming the builtin.",

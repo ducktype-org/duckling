@@ -6,6 +6,7 @@
 
 #include "access_pst.hpp"
 
+#include "../base_element/lang_parser_element.hpp"
 #include "../pst_query/pst_access_side_input.hpp"
 
 #include <diagnostic/placeholder.hpp>
@@ -16,8 +17,10 @@ namespace pst::internal {
 
 	IMPLEMENT_QUERY_SIDE_INPUT(PSTAccessSideInput);
 
-	void notifyContext(query::Context& ctx, query::QueryStableHash stable_hash) {
-		ctx.query<PSTAccessSideInput>({ stable_hash });
+	void notifyUnlock(query::Context& ctx, const LangElement& element) {
+		// Generated PSTs are not inputs, see LangElement::generated.
+		if (element.isGenerated()) return;
+		ctx.query<PSTAccessSideInput>({ element.getUnlockGroupHash() });
 	}
 
 	void notifyBadAccess(query::Context& ctx) {

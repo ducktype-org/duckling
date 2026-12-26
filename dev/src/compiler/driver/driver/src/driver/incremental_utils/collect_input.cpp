@@ -192,16 +192,16 @@ namespace compiler::driver {
 	void collectQueryInputsFromPst(
 		CRef<pst::ParsedPST<>> pst_ref, std::vector<query::external::InputData>& out
 	) {
-		auto root = pst_ref->getRootElement();
-		out.emplace_back(
-			pst::internal::PSTAccessSideInput::getID(), root.illegalAccess().value()->getHash()
-		);
-
+		// PST access side inputs are keyed by the hashes of unlock group roots, one per group.
+		auto root  = pst_ref->getRootElement();
 		auto elems = pst::viewAllSubTreeElements(root);
 		for (auto& el: elems)
 			if (auto maybe_elem = el.illegalAccess()) {
 				auto ptr = maybe_elem.value();
-				out.emplace_back(pst::internal::PSTAccessSideInput::getID(), ptr->getHash());
+				if (ptr->getUnlockMode() == pst::UnlockMode::GroupRoot)
+					out.emplace_back(
+						pst::internal::PSTAccessSideInput::getID(), ptr->getUnlockGroupHash()
+					);
 			}
 	}
 

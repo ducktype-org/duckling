@@ -31,26 +31,28 @@ namespace pst {
 		DECL_CHILD_CONSTRUCTOR(Pattern, ElementKind::Pattern);
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getName() const {
-			return name.give();
+		AccessMaybeLocked<IdentifierWrapper> getName() const {
+			return name.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<Param> getParam() const {
-			return param.give();
+		AccessMaybeLocked<Param> getParam() const {
+			return param.giveMaybeLocked();
 		}
 
 		/**
 		 * @note Optional of MCRef here is intentional
 		 */
 		[[nodiscard]]
-		base::Optional<AccessLocked<ExprHolder>> getRet() const {
-			return ret.map([](const auto& v) -> AccessLocked<ExprHolder> { return v.give(); });
+		base::Optional<AccessMaybeLocked<ExprHolder>> getRet() const {
+			return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> {
+				return v.giveMaybeLocked();
+			});
 		}
 
 		[[nodiscard]]
-		AccessLocked<CodeBlockOrStmt> getBody() const {
-			return body.give();
+		AccessMaybeLocked<CodeBlockOrStmt> getBody() const {
+			return body.giveMaybeLocked();
 		}
 
 		static MBox<Pattern> parse(LangParserState& state);

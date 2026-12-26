@@ -39,15 +39,17 @@ namespace pst {
 			return "For Iteration";
 		}
 
-		[[nodiscard]] AccessLocked<IdentifierWrapper> getIteratorIdentifier() const {
-			return iterator.give();
+		[[nodiscard]] AccessMaybeLocked<IdentifierWrapper> getIteratorIdentifier() const {
+			return iterator.giveMaybeLocked();
 		}
 
-		[[nodiscard]] AccessLocked<ForTypeExprHolder> getIteratorType() const {
-			return type.give();
+		[[nodiscard]] AccessMaybeLocked<ForTypeExprHolder> getIteratorType() const {
+			return type.giveMaybeLocked();
 		}
 
-		[[nodiscard]] AccessLocked<CommaExprHolder> getIterable() const { return iterable.give(); }
+		[[nodiscard]] AccessMaybeLocked<CommaExprHolder> getIterable() const {
+			return iterable.giveMaybeLocked();
+		}
 
 		/**
 		 * @brief Whether the iterator is declared with `let`.
@@ -94,9 +96,13 @@ namespace pst {
 			return name.map([](const auto& acc) { return acc.give(); });
 		}
 
-		[[nodiscard]] AccessLocked<ForIteration> getIteration() const { return iteration.give(); }
+		[[nodiscard]] AccessMaybeLocked<ForIteration> getIteration() const {
+			return iteration.giveMaybeLocked();
+		}
 
-		[[nodiscard]] AccessLocked<CodeBlockOrStmt> getBody() const { return body.give(); }
+		[[nodiscard]] AccessMaybeLocked<CodeBlockOrStmt> getBody() const {
+			return body.giveMaybeLocked();
+		}
 
 		/**
 		 * @brief Whether the iterator is declared with `let`.

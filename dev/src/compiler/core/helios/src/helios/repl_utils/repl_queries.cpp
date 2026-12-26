@@ -91,7 +91,7 @@ namespace compiler::repl {
 		query::Context& ctx, pst::AccessLocked<pst::ExprStmt> expr_stmt, u64 counter
 	) {
 		auto unlocked    = expr_stmt.unlock(ctx);
-		auto expr_holder = unlocked->getExpr().unlock(ctx);
+		auto expr_holder = unlocked->getExpr().unlockIfLocked(ctx);
 
 		UNPACK_QRESULT_CREF_TO_BOX(
 			auto hout_expr =, ctx.query<helios::QueryHoutOfExpr>(expr_holder->getExpr())

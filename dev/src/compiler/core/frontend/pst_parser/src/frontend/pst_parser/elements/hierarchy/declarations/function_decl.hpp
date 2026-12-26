@@ -30,13 +30,13 @@ namespace pst {
 		DECL_CHILD_CONSTRUCTOR(FunDecl, ElementKind::FunDecl);
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getName() const {
-			return name.give();
+		AccessMaybeLocked<IdentifierWrapper> getName() const {
+			return name.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<ParamList> getParams() const {
-			return params.give();
+		AccessMaybeLocked<ParamList> getParams() const {
+			return params.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
@@ -50,7 +50,7 @@ namespace pst {
 		 * @note Optional of MCRef here is intentional
 		 */
 		[[nodiscard]]
-		base::Optional<AccessLocked<ExprHolder>> getRet() const;
+		base::Optional<AccessMaybeLocked<ExprHolder>> getRet() const;
 
 		static MBox<FunDecl> parse(LangParserState& state);
 		void                 dprint(std::ostream& out) const final;

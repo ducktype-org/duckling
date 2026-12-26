@@ -71,11 +71,11 @@ namespace compiler::helios {
 		auto selector = selectorOf(ctx, symbol);
 		switch (selector->getTailKind()) {
 		case pst::SelectorTail::As:
-			return selector->getAsName().value().unlock(ctx)->unwrap() == name;
+			return selector->getAsName().value().unlockIfLocked(ctx)->unwrap() == name;
 		case pst::SelectorTail::None: {
 			if (selector->numberOfNames() == 0) return false;
 			auto last_name = selector->getNameByIndex(selector->numberOfNames() - 1);
-			return last_name.unlock(ctx)->unwrap() == name;
+			return last_name.unlockIfLocked(ctx)->unwrap() == name;
 		}
 		case pst::SelectorTail::Star:
 			return with_wildcards;

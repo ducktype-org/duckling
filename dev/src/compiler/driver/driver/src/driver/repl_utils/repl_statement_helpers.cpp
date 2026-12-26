@@ -89,8 +89,8 @@ namespace compiler::repl {
 		auto expr_stmt_opt = pst::extractSingleExpression(ctx, root);
 		if (expr_stmt_opt.has_value()) {
 			auto expr_stmt   = expr_stmt_opt.value();
-			auto expr_holder = expr_stmt.unlock(ctx)->getExpr().unlock(ctx);
-			auto inner_expr  = expr_holder->getExpr().unlock(ctx);
+			auto expr_holder = expr_stmt.unlock(ctx)->getExpr().unlockIfLocked(ctx);
+			auto inner_expr  = expr_holder->getExpr().unlockIfLocked(ctx);
 
 			// Assignment is syntactically an expression, but its HOUT lowering currently lives in
 			// statement compilation. Route it as instruction to use that lowering path.

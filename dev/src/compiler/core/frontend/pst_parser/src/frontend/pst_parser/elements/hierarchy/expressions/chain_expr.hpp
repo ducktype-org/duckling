@@ -43,13 +43,14 @@ namespace pst::expr {
 		}
 
 		[[nodiscard]]
-		AccessLocked<ExprElement> getAtom() const;
+		AccessMaybeLocked<ExprElement> getAtom() const;
 
 		[[nodiscard]]
 		auto getChain() const {
 			using namespace std::views;
-			static auto give_one
-			    = [](const auto& ref) -> AccessLocked<ExprElement> { return ref.give(); };
+			static auto give_one = [](const auto& ref) -> AccessMaybeLocked<ExprElement> {
+				return ref.giveMaybeLocked();
+			};
 			return std::ranges::ref_view(chain) | transform(give_one);
 		}
 

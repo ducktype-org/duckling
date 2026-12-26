@@ -3202,7 +3202,7 @@ private:
 		         pst::Keyword                                              keyword) -> bool {
 			for (const auto& spec: specifiers) {
 				auto unlocked = spec.unlock(ctx);
-				if (unlocked->getSpecifier().unlock(ctx)->unwrap() == keyword) return true;
+				if (unlocked->getSpecifier().unlockIfLocked(ctx)->unwrap() == keyword) return true;
 			}
 			return false;
 		};
@@ -3215,7 +3215,7 @@ private:
 
 			for (size_t i = 0; i < specifiers.size(); ++i) {
 				auto unlocked = specifiers[i].unlock(ctx);
-				if (unlocked->getSpecifier().unlock(ctx)->unwrap() != expected_order[i])
+				if (unlocked->getSpecifier().unlockIfLocked(ctx)->unwrap() != expected_order[i])
 					return false;
 			}
 			return true;

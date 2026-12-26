@@ -260,8 +260,11 @@ namespace compiler::helios::desugaring::for_mock {
 			code::ElementOrigin   iterator_origin,
 			const BodyProcessor&  process_body
 		) {
-			auto iter_pst_pos
-			    = stmt->getIteration().unlock(ctx)->getIterable().unlock(ctx)->getStablePosition();
+			auto iter_pst_pos     = stmt->getIteration()
+			                            .unlockIfLocked(ctx)
+			                            ->getIterable()
+			                            .unlockIfLocked(ctx)
+			                            ->getStablePosition();
 			auto element_sym_type = raw_element->expression_type.getValueType();
 			auto element_expr     = coercions::coerceFromBox(
 				ctx,
@@ -328,7 +331,8 @@ namespace compiler::helios::desugaring::for_mock {
 	}
 
 	bool isMockFor(query::Context& ctx, pst::Access<pst::For> stmt) {
-		auto iterable_pst      = stmt->getIteration().unlock(ctx)->getIterable().unlock(ctx);
+		auto iterable_pst
+		    = stmt->getIteration().unlockIfLocked(ctx)->getIterable().unlockIfLocked(ctx);
 		auto iterable_hout_res = ctx.query<QueryHoutOfExpr>({ iterable_pst->getExpr() });
 		if (iterable_hout_res->hasFailed()) return false;
 		const auto& iterable_type
@@ -346,8 +350,8 @@ namespace compiler::helios::desugaring::for_mock {
 		const auto                  gen = code::generatedOrigin();
 
 		// Get the iterable and its type.
-		auto iteration         = stmt->getIteration().unlock(ctx);
-		auto iterable_pst      = iteration->getIterable().unlock(ctx);
+		auto iteration         = stmt->getIteration().unlockIfLocked(ctx);
+		auto iterable_pst      = iteration->getIterable().unlockIfLocked(ctx);
 		auto iterable_hout_res = ctx.query<QueryHoutOfExpr>({ iterable_pst->getExpr() });
 		if (iterable_hout_res->hasFailed()) return {};
 
@@ -388,7 +392,7 @@ namespace compiler::helios::desugaring::for_mock {
 			std::move(parts->raw_element),
 			symbols.iterator,
 			iter_type,
-			code::pstOrigin(iteration->getIteratorIdentifier().unlock(ctx)),
+			code::pstOrigin(iteration->getIteratorIdentifier().unlockIfLocked(ctx)),
 			process_body
 		);
 		if_opt_none(while_body) return {};

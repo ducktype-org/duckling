@@ -32,9 +32,15 @@ namespace pst::expr {
 		visitor.visitBinaryOperator(*this);
 	}
 
-	AccessLocked<ExprElement> BinaryOperator::getLeftOperand() const { return left.give(); }
+	AccessMaybeLocked<ExprElement> BinaryOperator::getLeftOperand() const {
+		return left.giveMaybeLocked();
+	}
 
-	AccessLocked<ExprElement> BinaryOperator::getRightOperand() const { return right.give(); }
+	AccessMaybeLocked<ExprElement> BinaryOperator::getRightOperand() const {
+		return right.giveMaybeLocked();
+	}
 
-	AccessLocked<OperatorWrapper> BinaryOperator::getOperator() const { return op.give(); }
+	AccessMaybeLocked<OperatorWrapper> BinaryOperator::getOperator() const {
+		return op.giveMaybeLocked();
+	}
 }

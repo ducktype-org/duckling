@@ -31,7 +31,11 @@ namespace pst::expr {
 		visitor.visitSuffixOperator(*this);
 	}
 
-	AccessLocked<OperatorWrapper> SuffixOperator::getOperator() const { return op.give(); }
+	AccessMaybeLocked<OperatorWrapper> SuffixOperator::getOperator() const {
+		return op.giveMaybeLocked();
+	}
 
-	AccessLocked<ExprElement> SuffixOperator::getExpr() const { return expr.give(); }
+	AccessMaybeLocked<ExprElement> SuffixOperator::getExpr() const {
+		return expr.giveMaybeLocked();
+	}
 }

@@ -45,14 +45,15 @@ namespace pst::expr {
 			return "Match Expr";
 		}
 
-		[[nodiscard]] AccessLocked<CommaExprHolder> getValueToMatch() const {
-			return value_to_match.give();
+		[[nodiscard]] AccessMaybeLocked<CommaExprHolder> getValueToMatch() const {
+			return value_to_match.giveMaybeLocked();
 		}
 
 		[[nodiscard]] auto getCases() const {
 			using namespace std::views;
-			static auto give_one
-			    = [](const auto& ref) -> AccessLocked<MatchCase> { return ref.give(); };
+			static auto give_one = [](const auto& ref) -> AccessMaybeLocked<MatchCase> {
+				return ref.giveMaybeLocked();
+			};
 			return std::ranges::ref_view(cases) | transform(give_one);
 		}
 

@@ -44,8 +44,10 @@ namespace pst {
 		out << "}";
 	}
 
-	base::Optional<AccessLocked<ExprHolder>> FunDecl::getRet() const {
-		return ret.map([](const auto& v) -> AccessLocked<ExprHolder> { return v.give(); });
+	base::Optional<AccessMaybeLocked<ExprHolder>> FunDecl::getRet() const {
+		return ret.map([](const auto& v) -> AccessMaybeLocked<ExprHolder> {
+			return v.giveMaybeLocked();
+		});
 	}
 
 	HashAlg& FunDecl::addElementDataToStableHash(HashAlg& partial_hash) const {

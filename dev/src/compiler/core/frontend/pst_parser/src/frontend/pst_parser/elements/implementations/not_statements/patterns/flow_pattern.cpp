@@ -44,8 +44,8 @@ namespace pst {
 		out << "}";
 	}
 
-	base::Optional<AccessLocked<UniversalNoBlockExprHolder>> FlowPattern::getTypeConstraint() const {
-		return type_constraint.map([](const auto& value) { return value.give(); });
+	base::Optional<AccessMaybeLocked<UniversalNoBlockExprHolder>> FlowPattern::getTypeConstraint() const {
+		return type_constraint.map([](const auto& value) { return value.giveMaybeLocked(); });
 	}
 
 	HashAlg& FlowPattern::addElementDataToStableHash(HashAlg& partial_hash) const {

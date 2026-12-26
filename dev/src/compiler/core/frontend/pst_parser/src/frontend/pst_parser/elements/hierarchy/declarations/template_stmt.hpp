@@ -30,13 +30,13 @@ namespace pst {
 		DECL_CHILD_CONSTRUCTOR(TemplateStmt, ElementKind::TemplateStmt);
 
 		[[nodiscard]]
-		AccessLocked<TemplateDecl> getTemplateDecl() const {
-			return template_decl.give();
+		AccessMaybeLocked<TemplateDecl> getTemplateDecl() const {
+			return template_decl.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<Stmt> getInnerStatement() const {
-			return inner_statement.give();
+		AccessMaybeLocked<Stmt> getInnerStatement() const {
+			return inner_statement.giveMaybeLocked();
 		}
 
 		bool trailingSemicolon() override { return false; }

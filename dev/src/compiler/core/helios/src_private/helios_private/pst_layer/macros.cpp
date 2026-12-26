@@ -29,7 +29,7 @@ namespace compiler::helios {
 
 			// `expand` accepts either a `str` (char slice) or a `String`, so the expression is
 			// coerced to the first of these types that matches.
-			auto expand_expr = expand->getValue().unlock(ctx)->getExpr();
+			auto expand_expr = expand->getValue().unlockIfLocked(ctx)->getExpr();
 
 			std::vector<tsh::ValueType<>> accepted_types{
 				tsh::ValueType<>::direct(tsh::getCharSliceType(ctx))
@@ -85,7 +85,11 @@ namespace compiler::helios {
 			} else {
 				ctx.log<dia::PlaceholderError>(
 					"The expression in expand statements did not evaluate to a string value.",
-					expand->getValue().unlock(ctx)->getExpr().unlock(ctx)->getStablePosition()
+					expand->getValue()
+						.unlockIfLocked(ctx)
+						->getExpr()
+						.unlockIfLocked(ctx)
+						->getStablePosition()
 				);
 				return query::Failed();
 			}

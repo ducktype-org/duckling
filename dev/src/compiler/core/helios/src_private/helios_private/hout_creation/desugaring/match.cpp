@@ -229,7 +229,7 @@ namespace compiler::helios::desugaring {
 	) {
 		const Shorthand s{ ctx };
 		const auto      match_position = match_expr->getStablePosition();
-		auto            subject_pst    = match_expr->getValueToMatch().unlock(ctx);
+		auto            subject_pst    = match_expr->getValueToMatch().unlockIfLocked(ctx);
 
 		UNPACK_QRESULT_MOVE(
 			auto subject_hout =, code::subExprFromPST(ctx, unlockOrFail(ctx, subject_pst->getExpr()))
@@ -248,9 +248,9 @@ namespace compiler::helios::desugaring {
 		base::Optional<dia::StablePosition> wildcard_position;
 
 		for (auto match_case_locked: match_expr->getCases()) {
-			const auto match_case    = match_case_locked.unlock(ctx);
+			const auto match_case    = match_case_locked.unlockIfLocked(ctx);
 			const auto case_position = match_case->getStablePosition();
-			auto       flow          = match_case->getPattern().unlock(ctx);
+			auto       flow          = match_case->getPattern().unlockIfLocked(ctx);
 
 			// The wildcard always matches, so the lowering enters it unconditionally and never
 			// reaches whatever is listed after it.
@@ -277,7 +277,7 @@ namespace compiler::helios::desugaring {
 
 			// Resolve the pattern: binding with a constraint, constrained wildcard, or
 			// a plain wildcard.
-			auto pattern    = flow->getPattern().unlock(ctx);
+			auto pattern    = flow->getPattern().unlockIfLocked(ctx);
 			auto constraint = flow->getTypeConstraint();
 
 			base::Optional<usize>            alternative_index;
@@ -305,7 +305,8 @@ namespace compiler::helios::desugaring {
 
 
 			if (constraint.has_value()) {
-				auto pst_expr = constraint.value().unlock(ctx)->getExpr().unlock(ctx);
+				auto pst_expr
+				    = constraint.value().unlockIfLocked(ctx)->getExpr().unlockIfLocked(ctx);
 				UNPACK_QRESULT(auto constraint_ctv =, getTypeCTVFromPST(ctx, pst_expr));
 				constraint_type = constraint_ctv.get<tsh::ValueType<>>().value();
 
@@ -360,7 +361,7 @@ namespace compiler::helios::desugaring {
 					}
 				}
 			}
-			auto result_holder = branches.front().result.unlock(ctx);
+			auto result_holder = branches.front().result.unlockIfLocked(ctx);
 			UNPACK_QRESULT_MOVE(
 				auto result =, code::subExprFromPST(ctx, unlockOrFail(ctx, result_holder->getExpr()))
 			);

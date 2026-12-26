@@ -16,6 +16,17 @@ namespace pst {
 
 	SourcePositionLocked LangElement::getSourcePosition() const { return { source_position }; }
 
+	void LangElement::unlockWholeSubTree(query::Context& ctx) const {
+		for (const auto& child: viewChildren()) {
+			auto element = child.illegalAccess();
+			if (!element.has_value()) continue;
+			// Unlocking any element of a group registers the same input (see UnlockMode), so only
+			// the roots of the groups inside the sub-tree are unlocked.
+			if (element.value()->isUnlockGroupRoot()) child.unlock(ctx);
+			element.value()->unlockWholeSubTree(ctx);
+		}
+	}
+
 	void LangElement::calcElementPathHashRecursive() {
 		for (auto& el: sub_elements) {
 			variant_match(el) {
@@ -150,6 +161,51 @@ namespace pst {
 				variant_default { CORE_PANIC("Unhandled variant case"); }
 			}
 		}
+	}
+
+	HashType LangElement::getUnlockGroupHash() const {
+		auto root = unlock_group_root.toOpt();
+		CORE_ASSERT(root.has_value(), "Unlock group not calculated for this: " + elementType());
+		return root.value()->hash.value();
+	}
+
+	void LangElement::markGeneratedRecursive() {
+		generated = GeneratedElementData{};
+		for (auto& sub_el: sub_elements) {
+			variant_match(sub_el) {
+				variant_case(InternalChild, el) { el->markGeneratedRecursive(); }
+				variant_case(InternalNamedChild, el) { el.element->markGeneratedRecursive(); }
+				variant_case(SubToken, el) {}
+				variant_default { CORE_PANIC("Unhandled variant case"); }
+			}
+		}
+	}
+
+	MCRef<LangElement> LangElement::getInputOrigin() const {
+		if (!isGenerated()) return this;
+		if (cloned.has_value()) return cloned->origin->getInputOrigin();
+		if (parent.has_value()) {
+			if (auto parent_el = parent->illegalAccess())
+				return parent_el.value()->getInputOrigin();
+			return nullptr;
+		}
+		if (additional_root_data.has_value()) {
+			if (auto macro = std::get_if<AdditionalRootData::MacroExpansionParent>(
+					&additional_root_data->pst_parent
+				))
+				if (auto expand = macro->expand_element.illegalAccess())
+					return expand.value()->getInputOrigin();
+		}
+		return nullptr;
+	}
+
+	query::QueryStableHash LangElement::getInputOriginHash(query::QueryStableHash stable_hash) {
+		auto element = pst_hash_map.atMaybeCopy(stable_hash);
+		if (!element) return stable_hash;
+		auto el = element.value().illegalAccess();
+		if (!el) return stable_hash;
+		if (auto origin = el.value()->getInputOrigin().toOpt()) return origin.value()->getHash();
+		return stable_hash;
 	}
 
 	void LangElement::addToken(CRef<tpc::Token> t) {

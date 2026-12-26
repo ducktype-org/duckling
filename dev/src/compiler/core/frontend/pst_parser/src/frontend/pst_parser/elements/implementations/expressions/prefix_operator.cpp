@@ -30,7 +30,11 @@ namespace pst::expr {
 		return partial_hash;
 	}
 
-	AccessLocked<OperatorWrapper> PrefixOperator::getOperator() const { return op.give(); }
+	AccessMaybeLocked<OperatorWrapper> PrefixOperator::getOperator() const {
+		return op.giveMaybeLocked();
+	}
 
-	AccessLocked<ExprElement> PrefixOperator::getExpr() const { return expr.give(); }
+	AccessMaybeLocked<ExprElement> PrefixOperator::getExpr() const {
+		return expr.giveMaybeLocked();
+	}
 }

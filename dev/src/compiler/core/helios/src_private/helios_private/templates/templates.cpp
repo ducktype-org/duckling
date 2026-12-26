@@ -49,17 +49,19 @@ namespace compiler::helios::templates {
 		auto template_statement = pst_statement.dynamicCast<pst::TemplateStmt>().value();
 
 		auto template_params
-		    = template_statement->getTemplateDecl().unlock(ctx)->getParams().unlock(ctx);
+		    = template_statement->getTemplateDecl().unlockIfLocked(ctx)->getParams().unlockIfLocked(
+				ctx
+			);
 
 		TemplateDeclarationSignature output;
 
 		for (const auto& param: *template_params) {
-			auto param_unlocked = param.unlock(ctx);
+			auto param_unlocked = param.unlockIfLocked(ctx);
 
-			auto name = param_unlocked->getName().unlock(ctx)->unwrap();
+			auto name = param_unlocked->getName().unlockIfLocked(ctx)->unwrap();
 
 			auto type_expression = param_unlocked->getType();
-			auto type_ctv        = getTypeCTVFromPST(ctx, type_expression.unlock(ctx)->getExpr());
+			auto type_ctv = getTypeCTVFromPST(ctx, type_expression.unlockIfLocked(ctx)->getExpr());
 			if (type_ctv.hasFailed()) return query::Failed();
 
 			auto type = type_ctv.valueOrPanic().get<tsh::ValueType<>>().value();
@@ -164,6 +166,10 @@ namespace compiler::helios::templates {
 			hashing::ComponentHash hash_ctx
 			    = hashing::ComponentHash(base::StrID(key.queryUnstablePerfectHash().toStringHex()));
 
+
+			// Cloning reads the whole template sub-tree, so the baked template depends on all of
+			// it (the clone is a generated PST, so it is not an input itself).
+			template_statement->unlockWholeSubTree(ctx);
 
 			auto cloned
 			    = template_statement->clone().dynamicCast<pst::TemplateStmt>().toOptBox().value();

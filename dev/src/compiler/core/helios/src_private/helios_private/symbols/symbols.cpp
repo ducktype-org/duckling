@@ -293,8 +293,8 @@ namespace compiler::helios {
 		) {
 			std::vector<Attribute> result;
 			for (auto attr_locked: stmt->getAttributes()) {
-				auto pst_attr       = attr_locked.unlock(ctx);
-				auto pst_attr_value = pst_attr->getName().unlock(ctx);
+				auto pst_attr       = attr_locked.unlockIfLocked(ctx);
+				auto pst_attr_value = pst_attr->getName().unlockIfLocked(ctx);
 
 				if (pst_attr_value->numberOfNames() != 1) {
 					ctx.log<dia::PlaceholderError>(
@@ -303,7 +303,7 @@ namespace compiler::helios {
 					query::throwFailed();
 				}
 				auto ident = pst_attr_value->getNameByIndex(0);
-				auto name  = ident.unlock(ctx)->unwrap();
+				auto name  = ident.unlockIfLocked(ctx)->unwrap();
 
 				// Pass the attribute argument list (e.g. the "ptr_from_slice" in
 				// @builtin("ptr_from_slice")) to the per-attribute parser, empty when there is no
@@ -452,43 +452,44 @@ namespace compiler::helios {
 			case pst::StmtKind::Fun: {
 				auto function = stmt.dynamicCast<pst::Fun>().value();
 				return CommonSymbolData{
-					.name = function->getName().unlock(ctx)->unwrap(),
+					.name = function->getName().unlockIfLocked(ctx)->unwrap(),
 					.kind = SymbolKind::Function,
 				};
 			}
 			case pst::StmtKind::FunDecl: {
 				auto function = stmt.dynamicCast<pst::FunDecl>().value();
 				return CommonSymbolData{
-					.name = function->getName().unlock(ctx)->unwrap(),
+					.name = function->getName().unlockIfLocked(ctx)->unwrap(),
 					.kind = SymbolKind::FunctionDeclaration,
 				};
 			}
 			case pst::StmtKind::Namespace: {
 				auto namespace_stmt = stmt.dynamicCast<pst::Namespace>().value();
 				return CommonSymbolData{
-					.name = namespace_stmt->getName().unlock(ctx)->unwrap(),
+					.name = namespace_stmt->getName().unlockIfLocked(ctx)->unwrap(),
 					.kind = SymbolKind::Namespace,
 				};
 			}
 			case pst::StmtKind::Const: {
 				auto const_stmt = stmt.dynamicCast<pst::Const>().value();
 				return CommonSymbolData{
-					.name = const_stmt->getName().unlock(ctx)->unwrap(),
+					.name = const_stmt->getName().unlockIfLocked(ctx)->unwrap(),
 					.kind = SymbolKind::Const,
 				};
 			}
 			case pst::StmtKind::Class: {
 				auto class_stmt = stmt.dynamicCast<pst::Class>().value();
 				return CommonSymbolData{
-					.name = class_stmt->getName().unlock(ctx)->unwrap(),
+					.name = class_stmt->getName().unlockIfLocked(ctx)->unwrap(),
 					.kind = SymbolKind::Class,
 				};
 			}
 			case pst::StmtKind::Using: {
 				auto selector   = usingImportSelector(ctx, stmt);
-				auto first_name = selector->getNameByIndex(0).unlock(ctx)->unwrap();
-				auto last_name
-				    = selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
+				auto first_name = selector->getNameByIndex(0).unlockIfLocked(ctx)->unwrap();
+				auto last_name  = selector->getNameByIndex(selector->numberOfNames() - 1)
+				                      .unlockIfLocked(ctx)
+				                      ->unwrap();
 
 				switch (selector->getTailKind()) {
 				case pst::SelectorTail::Star:
@@ -500,7 +501,7 @@ namespace compiler::helios {
 				case pst::SelectorTail::As:
 					// `using a.b as c;` gives `a.b` a new name.
 					return CommonSymbolData{
-						.name = selector->getAsName().value().unlock(ctx)->unwrap(),
+						.name = selector->getAsName().value().unlockIfLocked(ctx)->unwrap(),
 						.kind = SymbolKind::Using,
 					};
 				case pst::SelectorTail::Nested:
@@ -515,7 +516,7 @@ namespace compiler::helios {
 			case pst::StmtKind::Variable: {
 				auto variable = stmt.dynamicCast<pst::Variable>().value();
 				return CommonSymbolData{
-					.name = variable->getName().unlock(ctx)->unwrap(),
+					.name = variable->getName().unlockIfLocked(ctx)->unwrap(),
 					.kind = SymbolKind::Variable,
 				};
 			}
@@ -525,14 +526,15 @@ namespace compiler::helios {
 				// introduce multiple names now. We could extend wildcard machinery to keep the
 				// general assumption of one-stmt=one-symbol while handling the above.
 				auto selector = usingImportSelector(ctx, stmt);
-				auto last_name
-				    = selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
+				auto last_name = selector->getNameByIndex(selector->numberOfNames() - 1)
+				                     .unlockIfLocked(ctx)
+				                     ->unwrap();
 
 				switch (selector->getTailKind()) {
 				case pst::SelectorTail::None:
 				case pst::SelectorTail::As:
 					return CommonSymbolData{
-						.name = selector->getDeclaredName().value().unlock(ctx)->unwrap(),
+						.name = selector->getDeclaredName().value().unlockIfLocked(ctx)->unwrap(),
 						.kind = SymbolKind::Import,
 					};
 				case pst::SelectorTail::Star:
@@ -547,14 +549,14 @@ namespace compiler::helios {
 			case pst::StmtKind::Method: {
 				auto method = stmt.dynamicCast<pst::Method>().value();
 				return CommonSymbolData{
-					.name = method->getName().unlock(ctx)->unwrap(),
+					.name = method->getName().unlockIfLocked(ctx)->unwrap(),
 					.kind = SymbolKind::Method,
 				};
 			}
 			case pst::StmtKind::Field: {
 				auto field = stmt.dynamicCast<pst::Field>().value();
 				return CommonSymbolData{
-					.name      = field->getName().unlock(ctx)->unwrap(),
+					.name      = field->getName().unlockIfLocked(ctx)->unwrap(),
 					.kind      = SymbolKind::Field,
 					.dependent = true,
 				};
@@ -563,7 +565,7 @@ namespace compiler::helios {
 				auto constructor = stmt.dynamicCast<pst::Constructor>().value();
 				return CommonSymbolData{
 					.name = constructor->getIdentifier()
-					          ? constructor->getIdentifier()->unlock(ctx)->unwrap()
+					          ? constructor->getIdentifier()->unlockIfLocked(ctx)->unwrap()
 					          : base::StrID("create"),
 					.kind = SymbolKind::Constructor,
 				};
@@ -591,7 +593,7 @@ namespace compiler::helios {
 			}
 			case pst::StmtKind::TemplateStmt: {
 				auto template_decl   = stmt.dynamicCast<pst::TemplateStmt>().value();
-				auto inner_statement = template_decl->getInnerStatement().unlock(ctx);
+				auto inner_statement = template_decl->getInnerStatement().unlockIfLocked(ctx);
 
 				auto inner_statement_kind = inner_statement->getStmtKind();
 				if (inner_statement_kind != pst::StmtKind::Fun
@@ -653,7 +655,7 @@ namespace compiler::helios {
 				UNPACK_QRESULT_MOVE(
 					const CommonSymbolData inner =,
 					commonSymbolDataFromStatement(
-						ctx, template_stmt->getInnerStatement().unlock(ctx)
+						ctx, template_stmt->getInnerStatement().unlockIfLocked(ctx)
 					)
 				);
 				data.maybe_template_declaration_data
@@ -706,7 +708,7 @@ namespace compiler::helios {
 			void visitParam(pst::Access<pst::Param> param) override {
 				out = {
 					.common_data = {
-						.name = param->getName().unlock(ctx)->unwrap(),
+						.name = param->getName().unlockIfLocked(ctx)->unwrap(),
 						.kind = SymbolKind::Parameter,
 					},
 					.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = param->getHash() },
@@ -717,7 +719,7 @@ namespace compiler::helios {
 			void visitForIteration(pst::Access<pst::ForIteration> for_iter) override {
 				out = {
 					.common_data = {
-						.name = for_iter->getIteratorIdentifier().unlock(ctx)->unwrap(),
+						.name = for_iter->getIteratorIdentifier().unlockIfLocked(ctx)->unwrap(),
 						.kind = SymbolKind::Variable,
 					},
 					.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = for_iter->getHash() },
@@ -728,7 +730,7 @@ namespace compiler::helios {
 			void visitBindingPattern(pst::Access<pst::BindingPattern> binding_pattern) override {
 				out = {
 					.common_data = {
-						.name = binding_pattern->getName().unlock(ctx)->unwrap(),
+						.name = binding_pattern->getName().unlockIfLocked(ctx)->unwrap(),
 						.kind = SymbolKind::Variable,
 					},
 					.maybe_pst_data = PstSymbolData{ .scope = scope, .pst_element_hash = binding_pattern->getHash() },
@@ -762,7 +764,7 @@ namespace compiler::helios {
 	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
 		auto selectors = usingImportSelectors(stmt).unlock(ctx);
 		if (selectors->size() == 0) query::throwFailed();
-		return (*selectors->begin()).unlock(ctx);
+		return (*selectors->begin()).unlockIfLocked(ctx);
 	}
 
 	struct IMPLEMENT_QUERY(QuerySymbolFromPST, query::QResult<SymbolData>) {
@@ -855,9 +857,9 @@ namespace compiler::helios {
 			// Get the coerced HOUT expression
 			const auto hout_qresult = getHoutOfExprWithExpectedType(
 				ctx,
-				value_holder.value().unlock(ctx)->getExpr(),
+				value_holder.value().unlockIfLocked(ctx)->getExpr(),
 				type,
-				pst->getName().unlock(ctx)->getStablePosition()
+				pst->getName().unlockIfLocked(ctx)->getStablePosition()
 			);
 			if (hout_qresult.hasFailed()) return query::Failed();
 			refuseControlFlowLeavingInitializer(
@@ -929,13 +931,8 @@ namespace compiler::helios {
 			// Might be deprecated by merging the two cases (?) #2961
 			while (true) {
 				if (auto as_stmt = pst_element.dynamicCast<pst::Stmt>()) {
-					// Can swap to append range when g++ 15 is more commonly available
-					auto to_add = as_stmt.value()->getSpecifiers();
-					specifiers.insert(
-						specifiers.end(),
-						std::make_move_iterator(to_add.begin()),
-						std::make_move_iterator(to_add.end())
-					);
+					for (const auto& specifier: as_stmt.value()->getSpecifiers())
+						specifiers.push_back(specifier);
 				}
 				// We go up through: CodeBlock -> SpecifierBlock or CodeBlock -> Namespace.
 				// (unlocking each of the ancestors only once)

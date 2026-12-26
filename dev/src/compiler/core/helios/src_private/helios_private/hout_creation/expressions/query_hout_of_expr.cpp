@@ -124,7 +124,8 @@ namespace compiler::helios::code {
 		) {
 			if (auto bin_op_opt = expr.unlock(ctx).dynamicCast<pst::expr::BinaryOperator>()) {
 				auto bin_op = bin_op_opt.value();
-				if (bin_op->getOperator().unlock(ctx)->unwrap() == lang_def::NamedOperator::Pipe) {
+				if (bin_op->getOperator().unlockIfLocked(ctx)->unwrap()
+				    == lang_def::NamedOperator::Pipe) {
 					getVariantSubExprsInPlace(ctx, bin_op->getLeftOperand(), sub_exprs_append);
 					getVariantSubExprsInPlace(ctx, bin_op->getRightOperand(), sub_exprs_append);
 				}
@@ -141,7 +142,7 @@ namespace compiler::helios::code {
 			query::Context& ctx, pst::Access<pst::expr::BinaryOperator> expr
 		) {
 			CORE_ASSERT(
-				expr->getOperator().unlock(ctx)->unwrap() == lang_def::NamedOperator::Pipe,
+				expr->getOperator().unlockIfLocked(ctx)->unwrap() == lang_def::NamedOperator::Pipe,
 				"Not a variant operator"
 			);
 			std::vector<pst::AccessLocked<pst::ExprElement>> sub_exprs;
@@ -164,7 +165,7 @@ namespace compiler::helios::code {
 			if (!round.has_value()) return { expr };
 
 			const auto inner = round.value()->getInner();
-			auto       comma = inner.unlock(ctx).dynamicCast<pst::expr::Comma>();
+			auto       comma = inner.unlockIfLocked(ctx).dynamicCast<pst::expr::Comma>();
 			if (!comma.has_value()) return { inner };
 
 			std::vector<pst::AccessLocked<pst::ExprElement>> parameters;
@@ -260,7 +261,7 @@ namespace compiler::helios::code {
 
 				// - For each sub element
 				for (auto sub_locked: stmt->getSubElements()) {
-					const auto sub         = sub_locked.unlock(ctx);
+					const auto sub         = sub_locked.unlockIfLocked(ctx);
 					MBox<Expr> next_string = nullptr;
 
 					// - Create the next string expression
@@ -283,7 +284,9 @@ namespace compiler::helios::code {
 						// - - Parse sub expression and gather data
 						auto sub_expr_hout_qresult = subExprFromPST(
 							ctx,
-							unlockOrFail(ctx, sub_expr.value()->getExpr().unlock(ctx)->getExpr())
+							unlockOrFail(
+								ctx, sub_expr.value()->getExpr().unlockIfLocked(ctx)->getExpr()
+							)
 						);
 						if (sub_expr_hout_qresult.hasFailed()) {
 							failed = true;
@@ -344,7 +347,7 @@ namespace compiler::helios::code {
 			}
 
 			void visitSuffixOperator(pst::Access<pst::expr::SuffixOperator> stmt) override {
-				const auto op = stmt->getOperator().unlock(ctx);
+				const auto op = stmt->getOperator().unlockIfLocked(ctx);
 				auto inner = subExprFromPST(ctx, unlockOrFail(ctx, stmt->getExpr())).valueOrThrow();
 				// If necessary, this is the place to handle any particularly tricky cases.
 				// Currently, there are none.
@@ -444,7 +447,7 @@ namespace compiler::helios::code {
 			}
 
 			void visitPrefixOperator(pst::Access<pst::expr::PrefixOperator> stmt) override {
-				const auto op = stmt->getOperator().unlock(ctx);
+				const auto op = stmt->getOperator().unlockIfLocked(ctx);
 
 				if (op->unwrap() == lang_def::keywordToStr(lang_def::Keyword::FunPtr)) {
 					ctx.log<dia::PlaceholderError>(
@@ -464,8 +467,9 @@ namespace compiler::helios::code {
 				// values like `-128i8` couldn't be parsed since `128` does not fit into `i8`
 				// (same for other INT_MIN flavours).
 				if (op->unwrap() == lang_def::NamedOperator::Minus) {
-					const auto literal
-					    = stmt->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprNumericValue>();
+					const auto literal = stmt->getExpr()
+					                         .unlockIfLocked(ctx)
+					                         .dynamicCast<pst::expr::ExprNumericValue>();
 					if (literal.has_value() && canBeNegative(literal.value())) {
 						createNumericLiteral(
 							literal.value(),
@@ -521,7 +525,7 @@ namespace compiler::helios::code {
 						ctx,
 						std::move(inner),
 						tsh::ValueType<>::direct(tsh::getMetaType()),
-						stmt->getExpr().unlock(ctx)->getStablePosition()
+						stmt->getExpr().unlockIfLocked(ctx)->getStablePosition()
 					);
 					if (inner_as_type.hasFailed()) return;
 					node = makeBox<OptionalTypeConstructorExpr>(
@@ -714,7 +718,7 @@ namespace compiler::helios::code {
 
 			void visitBinaryOperator(pst::Access<pst::expr::BinaryOperator> stmt) override {
 				// Handle explicit type conversions
-				const auto op = stmt->getOperator().unlock(ctx);
+				const auto op = stmt->getOperator().unlockIfLocked(ctx);
 				if (op->unwrap() == lang_def::NamedOperator::SingleArrow) {
 					createFunctionType(stmt);
 					return;
@@ -781,9 +785,9 @@ namespace compiler::helios::code {
 				auto kind            = tsh::FunctionKind::Closure;
 
 				if (auto prefix
-				    = parameters_expr.unlock(ctx).dynamicCast<pst::expr::PrefixOperator>();
+				    = parameters_expr.unlockIfLocked(ctx).dynamicCast<pst::expr::PrefixOperator>();
 				    prefix.has_value()
-				    && prefix.value()->getOperator().unlock(ctx)->unwrap()
+				    && prefix.value()->getOperator().unlockIfLocked(ctx)->unwrap()
 				           == lang_def::keywordToStr(lang_def::Keyword::FunPtr)) {
 					parameters_expr = prefix.value()->getExpr();
 					kind            = tsh::FunctionKind::Raw;
@@ -811,7 +815,7 @@ namespace compiler::helios::code {
 			}
 
 			void visitRoundExpr(pst::Access<pst::expr::RoundExpr> round_expr) override {
-				round_expr->getInner().unlock(ctx)->acceptExprVisitor(*this);
+				round_expr->getInner().unlockIfLocked(ctx)->acceptExprVisitor(*this);
 				if (node.has_value() and not node.value()->origin.isGenerated())
 					node.value()->origin = pstOrigin(round_expr);
 			}
@@ -822,7 +826,7 @@ namespace compiler::helios::code {
 
 			void visitKeywordLiteral(pst::Access<pst::expr::KeywordLiteral> stmt) override {
 				using enum tsh::IntegralAbstractType::Signedness;
-				switch (stmt->getKeyword().unlock(ctx)->unwrap()) {
+				switch (stmt->getKeyword().unlockIfLocked(ctx)->unwrap()) {
 				// true, false:
 				case pst::Keyword::True:
 					node = makeBox<LiteralBoolExpr>(ctx, pstOrigin(stmt), true);
@@ -1079,7 +1083,7 @@ namespace compiler::helios::code {
 				// reused, but that's fine.
 				for (usize op_idx = 0; op_idx < operator_count; op_idx++) {
 					// clang-format off
-					const auto op = stmt->getOperator(op_idx).unlock(ctx);
+					const auto op = stmt->getOperator(op_idx).unlockIfLocked(ctx);
 					// clang-format on
 
 					auto rhs = makeBox<ReusableExpr>(ctx, std::move(result_exprs.at(op_idx + 1)));
@@ -1095,7 +1099,7 @@ namespace compiler::helios::code {
 			}
 
 			void visitAssignment(pst::Access<pst::expr::Assignment> stmt) override {
-				auto op = stmt->getAssignmentType().unlock(ctx)->unwrap();
+				auto op = stmt->getAssignmentType().unlockIfLocked(ctx)->unwrap();
 
 				auto var = stmt->getVariables();
 
@@ -1131,13 +1135,13 @@ namespace compiler::helios::code {
 			}
 
 			void visitArrayLiteral(pst::Access<pst::expr::ArrayLiteral> stmt) override {
-				auto                   list_unlocked = stmt->getList().unlock(ctx);
+				auto                   list_unlocked = stmt->getList().unlockIfLocked(ctx);
 				std::vector<Box<Expr>> elems;
 				elems.reserve(list_unlocked->size());
 				base::Optional<tsh::ValueType<>> elem_type;
 
 				for (auto elem_holder: *list_unlocked) {
-					auto elem_pst_expr = elem_holder.unlock(ctx)->getExpr();
+					auto elem_pst_expr = elem_holder.unlockIfLocked(ctx)->getExpr();
 					auto elem          = subExprFromPST(ctx, unlockOrFail(ctx, elem_pst_expr));
 					if (elem.hasFailed()) return;
 
@@ -1151,7 +1155,7 @@ namespace compiler::helios::code {
 								curr_elem_type.sourceTypeName(ctx),
 								"`. All array elements must be of the same type."
 							),
-							elem_pst_expr.unlock(ctx)->getStablePosition()
+							elem_pst_expr.unlockIfLocked(ctx)->getStablePosition()
 						);
 						return;
 					}

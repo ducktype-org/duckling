@@ -57,10 +57,10 @@ namespace pst::expr {
 		}
 
 		[[nodiscard]]
-		AccessLocked<ExprElement> getCondition() const;
+		AccessMaybeLocked<ExprElement> getCondition() const;
 		[[nodiscard]]
-		AccessLocked<ExprElement> getIfTrue() const;
+		AccessMaybeLocked<ExprElement> getIfTrue() const;
 		[[nodiscard]]
-		AccessLocked<ExprElement> getIfFalse() const;
+		AccessMaybeLocked<ExprElement> getIfFalse() const;
 	};
 }

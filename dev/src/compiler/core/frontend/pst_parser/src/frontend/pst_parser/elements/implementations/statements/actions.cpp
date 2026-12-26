@@ -78,8 +78,10 @@ namespace pst {
 		PST_RETURN out;
 	}
 
-	base::Optional<AccessLocked<ExprHolder>> Action::getValue() const {
-		return expr.map([](const auto& e) -> AccessLocked<ExprHolder> { return e.give(); });
+	base::Optional<AccessMaybeLocked<ExprHolder>> Action::getValue() const {
+		return expr.map([](const auto& e) -> AccessMaybeLocked<ExprHolder> {
+			return e.giveMaybeLocked();
+		});
 	}
 
 	namespace internal {

@@ -36,8 +36,8 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		base::Optional<AccessLocked<IdentifierWrapper>> getIdentifier() const {
-			return ident.map([](const auto& acc) { return acc.give(); });
+		base::Optional<AccessMaybeLocked<IdentifierWrapper>> getIdentifier() const {
+			return ident.map([](const auto& acc) { return acc.giveMaybeLocked(); });
 		}
 
 		[[nodiscard]]

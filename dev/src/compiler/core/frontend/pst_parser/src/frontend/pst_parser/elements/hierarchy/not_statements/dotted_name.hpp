@@ -33,8 +33,8 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		const AccessLocked<IdentifierWrapper> getNameByIndex(usize index) const {
-			return names[index].give();
+		const AccessMaybeLocked<IdentifierWrapper> getNameByIndex(usize index) const {
+			return names[index].giveMaybeLocked();
 		}
 
 		[[nodiscard]]

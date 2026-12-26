@@ -47,13 +47,13 @@ namespace pst {
 		 * @brief Get the stored statement. Panics if is in code block state.
 		 */
 		[[nodiscard]]
-		AccessLocked<Stmt> getStmt() const;
+		AccessMaybeLocked<Stmt> getStmt() const;
 
 		/**
 		 * @brief Get the stored code block. Panics if is in stmt state.
 		 */
 		[[nodiscard]]
-		AccessLocked<CodeBlock> getCodeBlock() const;
+		AccessMaybeLocked<CodeBlock> getCodeBlock() const;
 
 		[[nodiscard]]
 		std::string elementType() const override {

@@ -42,8 +42,8 @@ namespace pst {
 		base::Optional<AccessLocked<ExprHolder>> getCondition() const;
 
 		[[nodiscard]]
-		AccessLocked<CodeBlockOrStmt> getBody() const {
-			return body.give();
+		AccessMaybeLocked<CodeBlockOrStmt> getBody() const {
+			return body.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

@@ -18,6 +18,22 @@
 namespace pst {
 
 	namespace {
+		/**
+		 * @brief All elements of the unlock group rooted at `root`: the root and all its
+		 * GroupSubElement descendants, not crossing other group roots.
+		 */
+		std::vector<CRef<LangElement>> collectUnlockGroupElements(CRef<LangElement> root) {
+			std::vector<CRef<LangElement>> out{ root };
+			for (usize i = 0; i < out.size(); i++) {
+				for (const auto& child: out[i]->viewChildren()) {
+					auto el = child.illegalAccess();
+					if (el.has_value() && el.value()->getUnlockMode() == UnlockMode::GroupSubElement)
+						out.push_back(&*el.value());
+				}
+			}
+			return out;
+		}
+
 		class TokenLtComparisonFunctor {
 		public:
 			bool operator()(CRef<lexer::Token> one, CRef<lexer::Token> other) const {
@@ -35,21 +51,26 @@ namespace pst {
 				id, internal::PSTAccessSideInput::getID()
 			);
 
-			// We can get LangElement from NodeID's stable hash
-			static auto get_pst_node = [](query::internal::NodeID lid) {
-				return LangElement::getByStableHash(lid.hash.val);
-			};
-			static auto get_tokens = [](AccessLocked<LangElement> locked) {
-				return locked.illegalAccess().map([](auto el) { return el->viewTokens(); });
-			};
 			static auto file_location = [](CRef<lexer::Token> tok) {
 				return tok->getPosition().getLocationType() == dia::LocationType::FileLocationType;
 			};
 
-			return nodes | transform(get_pst_node) | transform(get_tokens)
-			     | filter([](auto opt) { return opt.has_value(); })
-			     | transform([](auto opt) { return opt.value(); }) | std::views::join
-			     | filter(file_location) | std::ranges::to<std::vector<CRef<lexer::Token>>>();
+			// A PST access side input is keyed by the hash of an unlock group root (see
+			// UnlockMode), the dependency covers all tokens of the group.
+			std::vector<CRef<lexer::Token>> out;
+			for (auto node: nodes) {
+				auto el = LangElement::getByStableHash(node.hash.val).illegalAccess();
+				if (!el.has_value()) continue;
+
+				std::vector<CRef<LangElement>> elements{ &*el.value() };
+				if (el.value()->isUnlockGroupRoot())
+					elements = collectUnlockGroupElements(&*el.value());
+
+				for (auto element: elements)
+					for (auto tok: element->viewTokens())
+						if (file_location(tok)) out.push_back(tok);
+			}
+			return out;
 		}
 	}
 
