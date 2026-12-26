@@ -17,7 +17,6 @@ add_library(Driver
 	src/driver/operations/generic_operations.cpp
 	src/driver/initialize.cpp
 	src/driver/exit.cpp
-	src/driver/compile_summary.cpp
 	src/driver/diagnostics/log_helpers.cpp
 	src/driver/manifest/manifest.cpp
 	src/driver/task/task.cpp
@@ -35,7 +34,7 @@ make_module(Driver USES
 	Base QueryFramework SystemCommand HELIOS MIR LIR
 	LLVMBackend DVMBackend LibVM Artifacts GlobalState
 	Lexer Diagnostic Linker Archiver ModuleTree
-	Packages CompilerTimeStats Repl JSON OSUtils Printer
+	Packages CompilerTimeStats Repl JSON OSUtils
 )
 
 duck_add_test(compiler driver tests/driver_test.cpp USES Driver Artifacts)

@@ -13,7 +13,6 @@
  */
 
 #include <archiver/archive.hpp>
-#include <driver/compile_summary.hpp>
 #include <driver/diagnostics/log_helpers.hpp>
 #include <driver/exit.hpp>
 #include <driver/initialize.hpp>
@@ -71,8 +70,6 @@
 #include <vector>
 
 namespace {
-	using compiler::driver::withCompileSummary;
-
 	/**
 	 * Global variable storing arguments passed to the program.
 	 */
@@ -132,6 +129,27 @@ namespace {
 	 */
 	std::string inferPackageName(const fs::File& path) {
 		return path.isDirectory() ? path.name() : path.stem();
+	}
+
+	/**
+	 * @brief Wrap a compile subcommand handler so that it ends with a one-line summary on stderr.
+	 *
+	 * Prints a green `OK: compilation finished` when the handler returns 0 and a red
+	 * `ERROR: compilation failed` otherwise, then returns the handler's exit code unchanged.
+	 */
+	clah::Clah::Handler withCompileSummary(clah::Clah::Handler handler) {
+		return [handler = std::move(handler)](const clah::ParsingResult& options) -> int {
+			const int exit_code = handler(options);
+			if (exit_code == 0)
+				printer::StreamPrinter::printNL(
+					{ "OK: compilation finished", printer::Color::Green }
+				);
+			else
+				printer::StreamPrinter::printNL(
+					{ "ERROR: compilation failed", printer::Color::Red }
+				);
+			return exit_code;
+		};
 	}
 
 	/**
