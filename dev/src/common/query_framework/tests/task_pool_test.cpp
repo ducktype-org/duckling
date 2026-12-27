@@ -109,8 +109,8 @@ private:
 			auto future1 = task_pool.schedule(std::move(task1));
 			auto future2 = task_pool.schedule(std::move(task2));
 
-			future1.await();
-			future2.await();
+			future1.await([] {});
+			future2.await([] {});
 
 			auto value1 = fib_cache.getCopy(n - 1);
 			auto value2 = fib_cache.getCopy(n - 2);
@@ -160,8 +160,8 @@ private:
 			auto future1 = task_pool.schedule(std::move(task1));
 			auto future2 = task_pool.schedule(std::move(task2));
 
-			future2.await();
-			future1.await();
+			future2.await([] {});
+			future1.await([] {});
 
 			auto value1 = fib_cache.getCopy(n - 1);
 			auto value2 = fib_cache.getCopy(n - 2);
@@ -209,8 +209,8 @@ private:
 				[n, &fib_task_gen](concurrent::worker::WRef) { return fib_task_gen(n - 2); }
 			);
 
-			task_pool.query(task1);
-			task_pool.query(task2);
+			task_pool.query(task1, [] {});
+			task_pool.query(task2, [] {});
 
 			auto value1 = fib_cache.getCopy(n - 1);
 			auto value2 = fib_cache.getCopy(n - 2);
@@ -259,8 +259,8 @@ private:
 			);
 
 			auto future1 = task_pool.schedule(std::move(task1));
-			task_pool.query(task2);
-			future1.await();
+			task_pool.query(task2, [] {});
+			future1.await([] {});
 
 			auto value1 = fib_cache.getCopy(n - 1);
 			auto value2 = fib_cache.getCopy(n - 2);
@@ -321,10 +321,10 @@ private:
 			auto future1 = task_pool.schedule(std::move(task1));
 			auto future2 = task_pool.schedule(std::move(task2));
 			auto future3 = task_pool.schedule(std::move(task3));
-			task_pool.query(task4);
-			future1.await();
-			future2.await();
-			future3.await();
+			task_pool.query(task4, [] {});
+			future1.await([] {});
+			future2.await([] {});
+			future3.await([] {});
 
 			auto value1 = gib_cache.getCopy(n - 1);
 			auto value2 = gib_cache.getCopy(n - 2);

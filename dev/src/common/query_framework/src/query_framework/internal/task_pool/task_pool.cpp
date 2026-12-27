@@ -92,11 +92,6 @@ namespace query::internal {
 		);
 	}
 
-	void TaskPool::query(const Task& task) {
-		bool task_done = tryExecuteTask(task);
-		if (not task_done) waitForTask(task.id);
-	}
-
 	bool TaskPool::tryExecuteTask(const Task& task) {
 		// @note This can also be achieved via setting to `NotStarted` and then using
 		// compareAndExchange(expected=NotStarted, desired=InProgress) and this is strongly
@@ -166,23 +161,20 @@ namespace query::internal {
 		return TaskHandle(*this, task_id);
 	}
 
-	void TaskPool::await(NodeID id) {
-		// Fast path check without locking
-		if (auto task_status = task_status_map.atMaybeCopy(id)) {
-			if (task_status.value() == TaskStatus::Done) {
-				return;
-			} else if (task_status.value() == TaskStatus::InProgress) {
-				waitForTask(id);
-				return;
-			}
-		}
+	bool TaskPool::tryAwaitWithoutWaiting(NodeID id) {
+		// A task has a status only once it was started. Done needs no wait; InProgress means
+		// another worker (or a frame lower on this thread's stack) is computing it, so the caller
+		// has to wait.
+		if (auto task_status = task_status_map.atMaybeCopy(id))
+			return task_status.value() == TaskStatus::Done;
 
+		// Not started yet: if the task is still in this worker's pool, execute it here.
 		auto task_opt = tryStealFromWorker(concurrent::worker::Worker::getCurrentWorker(), id);
 
 		if_opt_some(task_opt, task) {
-			if (tryExecuteTask(task)) return;
+			if (tryExecuteTask(task)) return true;
 		}
-		waitForTask(id);
+		return false;
 	}
 
 	bool TaskPool::isTaskDone(NodeID id) const {
@@ -264,8 +256,6 @@ namespace query::internal {
 			});
 		}
 	}
-
-	void TaskHandle::await() { pool.await(task_id); }
 
 	base::Optional<concurrent::worker::WRef> TaskPool::getFreeWorker() {
 		auto it = std::ranges::find_if(
