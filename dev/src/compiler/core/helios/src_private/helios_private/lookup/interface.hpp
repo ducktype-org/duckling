@@ -193,10 +193,23 @@ namespace compiler::helios {
 
 		/**
 		 * @brief Performs a lookup that has to find exactly one symbol.
+		 * Reports diagnostic if no symbol was found.
 		 *
 		 * @return The path of the found symbol, owned by the cache of the lookup query.
 		 */
 		query::QResult<CRef<LookupPath>> lookupExpectSingle(
+			const LookupErrorArgs& error_args,
+			query::Context&        ctx,
+			base::StrID            name,
+			AdditionalLookupParameters = {}
+		) const;
+
+		/**
+		 * @brief Performs a lookup that has to find at least one symbol.
+		 *
+		 * @return The result of the lookup, owned by the cache of the lookup query.
+		 */
+		query::QResult<CRef<LookupResult>> lookupExpectNonEmpty(
 			const LookupErrorArgs& error_args,
 			query::Context&        ctx,
 			base::StrID            name,

@@ -37,8 +37,18 @@ repository and install the versioned packages (`llvm-23-dev`, `libclang-23-dev`,
 #### Arch linux
 
 ```bash
-sudo pacman -S python python-pip gcc clang lld mold python-click python-requests python-yaml ninja cmake doxygen graphviz lcov pkgconf libffi --noconfirm
+sudo pacman -S python python-pip gcc clang llvm compiler-rt lld mold python-click python-requests python-yaml ninja cmake doxygen graphviz lcov pkgconf libffi zlib zstd --noconfirm
 ```
+
+The build accepts only LLVM 23.1.x. Check the version of Arch's `llvm` package with
+`pacman -Q llvm`: if it is 23.1.x, it works as is. Arch ships it as the single `libLLVM.so`,
+without the per-component libraries, and the build detects that on its own (it configures with
+`LLVM_TYPE=SINGLE_LIB`). If the package is newer, build LLVM 23 with
+[install-llvm](#optional-but-recommended-installing-custom-llvm-library) instead.
+
+Don't use `download-llvm` on Arch: the prebuilt LLVM requires the static zstd library (`libzstd.a`),
+which Arch's `zstd` package doesn't ship, so configuring fails. If you downloaded it already, remove it from `scripts/downloads`,
+because the build prefers it over the system LLVM.
 
 > **Note**  
 > Some dependencies might be installed by default on your system, but if that's not the case, take a look at the list for Debian/Ubuntu.

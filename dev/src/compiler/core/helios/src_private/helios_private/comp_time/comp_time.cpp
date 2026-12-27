@@ -999,7 +999,8 @@ namespace compiler::helios {
 				);
 			}
 			auto lir_unit
-			    = lir::lowerToLIRUnit(ctx, mir::lowerToMIRUnit(ctx, &hout_unit).valueOrThrow());
+			    = lir::lowerToLIRUnit(ctx, mir::lowerToMIRUnit(ctx, &hout_unit).valueOrThrow())
+			          .valueOrThrow();
 
 			// Note: the assumptions bellow might change,
 			// for example when we will add consts to comp time.

@@ -819,7 +819,8 @@ namespace compiler::helios::code {
 		 * the arguments deduced from @p call_arguments.
 		 *
 		 * A template whose arguments cannot be deduced is not a candidate. The reason is reported
-		 * only if no candidate is left.
+		 * only if no candidate is left. A function found both directly and as a baked template,
+		 * like a template function calling itself, is a single candidate.
 		 */
 		query::QResult<std::vector<SymID>> resolveFunctionTemplates(
 			query::Context&           ctx,
@@ -832,7 +833,8 @@ namespace compiler::helios::code {
 
 			for (const auto candidate: candidates) {
 				if (kind(candidate) != SymbolKind::Template) {
-					resolved.push_back(candidate);
+					if (not std::ranges::contains(resolved, candidate))
+						resolved.push_back(candidate);
 					continue;
 				}
 
@@ -862,7 +864,7 @@ namespace compiler::helios::code {
 								.template_arguments = arguments,
 							})
 						);
-						resolved.push_back(baked);
+						if (not std::ranges::contains(resolved, baked)) resolved.push_back(baked);
 					}
 					variant_case(templates::TemplateDeductionFailure, data) {
 						if (not failure.has_value()) failure = std::pair{ candidate, data };

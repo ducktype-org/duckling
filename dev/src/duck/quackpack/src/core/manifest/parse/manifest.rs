@@ -259,12 +259,6 @@ fn parse_build_options(
     input: &MetadataSchema,
     scope: &mut ScopeGuard<'_>,
 ) -> QuackResult<BuildOptions> {
-    if input.links.is_some() {
-        let guard = scope.push("links".into());
-        let mut err = qp_err!("`metadata.links` is no longer supported");
-        err.add_hint("list the library names in `metadata.external-libs` instead");
-        return Err(err).with_context(move || guard.make_context_string());
-    }
     let guard = scope.push("external-libs".into());
     let external_libs = parse_external_libs(input.external_libs.as_deref())
         .with_context(move || guard.make_context_string())?;

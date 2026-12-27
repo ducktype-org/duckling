@@ -7,6 +7,7 @@
 #pragma once
 
 #include "abstract_type.hpp"
+#include "type_properties.hpp"
 #include "view_access.hpp"
 
 #include <base/collections/optional.hpp>
@@ -143,25 +144,25 @@ namespace compiler::tsh {
 		}
 
 		/**
+		 * @brief The properties of the values of this type, such as whether they are copyable.
+		 * They are the properties of the abstract type for a Direct value, and follow from the
+		 * reference kind for a Ref or a Box.
+		 */
+		[[nodiscard]]
+		TypeProperties getProperties(query::Context& ctx) const;
+
+		/**
 		 * @brief Determines weather the symbol has a trivial destructor i.e. destructor that does
 		 * not perform any operations. Importantly, It is used in LIR lowering to determine if
 		 * destructor calls and lifetime flag are needed.
 		 *
+		 * - Refs have trivial destructors, because they do not own their contents.
+		 * - Boxes don't have trivial destructors, as they have to deallocate the memory.
 		 * @return true if the symbol has a trivial destructor, false otherwise.
 		 */
 		[[nodiscard]]
 		bool isTriviallyDestructible(query::Context& ctx) const {
-			if (reference_kind == ReferenceKind::Ref) {
-				// Ref types have trivial destructors, because it do not own its contents.
-				return true;
-			}
-			if (reference_kind == ReferenceKind::Box) {
-				// Box types don't have trivial destructors, as they have to deallocate the
-				// memory.
-				return false;
-			}
-			if (abstract_type.isTriviallyDestructible(ctx)) return true;
-			return false;
+			return getProperties(ctx).is_trivially_destructible;
 		}
 
 		/**
@@ -173,9 +174,7 @@ namespace compiler::tsh {
 		 */
 		[[nodiscard]]
 		bool isDefaultConstructible(query::Context& ctx) const {
-			// References and boxes are not default constructible.
-			if (reference_kind != ReferenceKind::Direct) return false;
-			return abstract_type.isDefaultConstructible(ctx);
+			return getProperties(ctx).is_default_constructible;
 		}
 
 		/**
@@ -190,14 +189,13 @@ namespace compiler::tsh {
 		 * isn't.
 		 * - `class V { u: U; }` - this is trivially zero initializable cause `U.b` doesn't have an
 		 * initial value.
+		 * References and boxes are not trivially zero initializable.
 		 *
 		 * @return true if the type can be default initialized by zeros, false otherwise
 		 */
 		[[nodiscard]]
 		bool isTriviallyZeroInitializable(query::Context& ctx) const {
-			// References and boxes are not default constructible.
-			if (reference_kind != ReferenceKind::Direct) return false;
-			return abstract_type.isTriviallyZeroInitializable(ctx);
+			return getProperties(ctx).is_trivially_zero_initializable;
 		}
 
 		/**
@@ -210,10 +208,7 @@ namespace compiler::tsh {
 		 */
 		[[nodiscard]]
 		bool isCopyable(query::Context& ctx) const {
-			// References are always copyable, just a pointer copy.
-			if (reference_kind == ReferenceKind::Ref) return true;
-			// Box is copyable if the inner abstract type is. Although it requires a deep copy.
-			return abstract_type.isCopyable(ctx);
+			return getProperties(ctx).is_copyable;
 		}
 
 		/**
@@ -227,9 +222,7 @@ namespace compiler::tsh {
 		 */
 		[[nodiscard]]
 		bool isTriviallyCopyable(query::Context& ctx) const {
-			if (reference_kind == ReferenceKind::Ref) return true;
-			if (reference_kind == ReferenceKind::Box) return false;
-			return abstract_type.isTriviallyCopyable(ctx);
+			return getProperties(ctx).is_trivially_copyable;
 		}
 
 		/**
@@ -403,6 +396,17 @@ namespace compiler::tsh {
 		template<std::derived_from<AbstractType>>
 		friend class ValueType;
 	};
+
+	/**
+	 * @brief The properties of the values of @p type, see `ValueType::getProperties`. Defined next
+	 * to `QueryTypeProperties`, which computes the properties of abstract types.
+	 */
+	TypeProperties getValueTypeProperties(query::Context& ctx, const ValueType<>& type);
+
+	template<std::derived_from<AbstractType> ABSTRACT_TYPE>
+	TypeProperties ValueType<ABSTRACT_TYPE>::getProperties(query::Context& ctx) const {
+		return getValueTypeProperties(ctx, *this);
+	}
 
 	extern template auto ValueType<AbstractType>::getPointeeValueType() const
 		-> ValueType<AbstractType>;

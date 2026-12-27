@@ -86,7 +86,7 @@ namespace compiler::helios {
 	 * @brief Can the `using`/`import` @p symbol provide @p name, judging by its selector alone.
 	 * Wildcard selectors provide every name when @p with_wildcards is set.
 	 */
-	query::QResult<bool> usingImportProvidesName(
+	bool usingImportProvidesName(
 		query::Context& ctx, SymID symbol, base::StrID name, bool with_wildcards
 	);
 

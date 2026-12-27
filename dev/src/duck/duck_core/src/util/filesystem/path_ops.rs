@@ -109,6 +109,12 @@ pub fn read_from_path_to_string(path: impl AsRef<Path>) -> QuackResult<String> {
     fs::read_to_string(path).with_context(|| format!("failed to read `{}`", path.display()))
 }
 
+/// A wrapper around [`std::fs::canonicalize`].
+pub fn realpath(path: impl AsRef<Path>) -> QuackResult<PathBuf> {
+    let path = path.as_ref();
+    fs::canonicalize(path).with_context(|| format!("failed to canonicalize `{}`", path.display()))
+}
+
 /// A wrapper around [`std::fs::remove_dir`].
 pub fn remove_dir(path: impl AsRef<Path>) -> QuackResult<()> {
     let path = path.as_ref();
@@ -148,6 +154,13 @@ pub fn set_permissions(path: impl AsRef<Path>, permissions: Permissions) -> Quac
     let path = path.as_ref();
     fs::set_permissions(path, permissions)
         .with_context(|| format!("failed to set permissions on `{}`", path.display()))
+}
+
+/// A wrapper around [`std::fs::symlink_metadata`].
+pub fn symlink_metadata(path: impl AsRef<Path>) -> QuackResult<fs::Metadata> {
+    let path = path.as_ref();
+    fs::symlink_metadata(path)
+        .with_context(|| format!("failed to get symlink metadata of `{}`", path.display()))
 }
 
 /// A wrapper around [`std::fs::write`].

@@ -274,17 +274,10 @@ template(K: type, V: type)
 class MapNode {
 	key: K;
 	value: V;
-	left: ptr mut mapNodeType[K, V]();
-	right: ptr mut mapNodeType[K, V]();
+	left: ptr mut MapNode[K, V];
+	right: ptr mut MapNode[K, V];
 	height: i64;
 }
-
-#{
-    Spells out `MapNode[K, V]`, which the class body cannot name directly.
-    @TODO: #3350 Use `MapNode[K, V]` inside the class body once it resolves unambiguously.
-#}
-template(K: type, V: type)
-fun mapNodeType() -> type = MapNode[K, V];
 
 #{
     Ordered map from `K` to `V`, a balanced binary search tree (AVL tree). Keys are ordered with
@@ -571,8 +564,8 @@ class Map {
 	#{
         The map owns its nodes, so a copy has to allocate its own and copy every key and value.
     #}
-	Map.copy(other: ref mapType[K, V]()) = {
-		var result: mapType[K, V]();
+	Map.copy(other: ref Map[K, V]) = {
+		var result: Map[K, V];
 		if (other.len > 0i64) {
 			result.root = result.copySubtree(other.root);
 			result.len = other.len;
@@ -584,13 +577,6 @@ class Map {
 		clear();
 	}
 }
-
-#{
-    Spells out `Map[K, V]`, which the class body cannot name directly.
-    @TODO: #3350 Use `Map[K, V]` inside the class body once it resolves unambiguously.
-#}
-template(K: type, V: type)
-fun mapType() -> type = Map[K, V];
 
 #{
     Elements come out smallest first, ordered by `<`. `push`

@@ -1,0 +1,5 @@
+# `List` holds the rest of itself behind a `box`.
+class List {
+	value: i64;
+	next: box List;
+}

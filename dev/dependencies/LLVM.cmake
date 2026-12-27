@@ -1,6 +1,6 @@
 # This code should be executed in main CMakeLists.
 # First it tries to find a downloaded version of LLVM located somewhere in `scripts/downloads`,
-# and upon failing tries to use a system version of LLVM which is at least 23.1.x.
+# and upon failing tries to use a system version of LLVM 23.1.x (LLVM accepts only a matching major.minor).
 find_package(LLVM 23.1.0 CONFIG PATHS scripts/downloads NO_DEFAULT_PATH)
 if (NOT ${LLVM_FOUND} EQUAL 1)
 	message(STATUS "Custom LLVM not found, looking for local")
@@ -37,10 +37,20 @@ if(APPLE)
 	endif()
 endif()
 
-# Some LLVM installs ship only libLLVM.so, without the per-component libraries (LLVMCore, ...),
-# so there is nothing to link per component. Configure those with -DLLVM_TYPE=SINGLE_LIB.
-set(LLVM_TYPE "COMPONENTS" CACHE STRING "How to link LLVM: per-component libraries or the single libLLVM")
-set_property(CACHE LLVM_TYPE PROPERTY STRINGS "COMPONENTS" "SINGLE_LIB")
+# Some LLVM installs (e.g. Arch's) ship only libLLVM.so, without the per-component libraries
+# (LLVMCore, ...), so there is nothing to link per component. AUTO picks SINGLE_LIB for those.
+# AUTO is resolved on every configure (into a normal variable that shadows the cache entry), so
+# switching to another LLVM in the same build dir picks the right mode again.
+set(LLVM_TYPE "AUTO" CACHE STRING "How to link LLVM: AUTO (detect), per-component libraries or the single libLLVM")
+set_property(CACHE LLVM_TYPE PROPERTY STRINGS "AUTO" "COMPONENTS" "SINGLE_LIB")
+if(LLVM_TYPE STREQUAL "AUTO")
+	if(TARGET LLVM AND NOT TARGET LLVMCore)
+		set(LLVM_TYPE "SINGLE_LIB")
+	else()
+		set(LLVM_TYPE "COMPONENTS")
+	endif()
+endif()
+message(STATUS "Linking LLVM as: ${LLVM_TYPE}")
 
 # Puts given LLVM libraries into out_var (wrapper over llvm_map_components_to_libnames
 # OR, when SINGLE_LIB is set, puts libLLVM into out_var.
@@ -58,7 +68,7 @@ function(duck_llvm_libs out_var)
 		llvm_map_components_to_libnames(libs ${ARGN})
 		set(${out_var} ${libs} PARENT_SCOPE)
 	else()
-		message(FATAL_ERROR "Unknown LLVM_TYPE '${LLVM_TYPE}', expected COMPONENTS or SINGLE_LIB")
+		message(FATAL_ERROR "Unknown LLVM_TYPE '${LLVM_TYPE}', expected AUTO, COMPONENTS or SINGLE_LIB")
 	endif()
 endfunction()
 
@@ -93,5 +103,16 @@ if(LINK_STATIC_ZSTD)
 		set_target_properties(LLVMSupport PROPERTIES INTERFACE_LINK_LIBRARIES "${duck_llvm_support_libs}")
 		get_target_property(duck_zstd_static zstd::libzstd_static IMPORTED_LOCATION)
 		message(STATUS "Linking zstd statically: ${duck_zstd_static}")
+	endif()
+endif()
+
+# An LLVM built with the Z3 solver (apt.llvm.org's, Homebrew's) makes LLVMSupport link the shared libz3.
+# Only clang's static analyzer uses it, but on macOS every binary linking LLVM would still need
+# Homebrew's libz3.dylib to start. Remove it from the libraries of LLVMSupport.
+if(TARGET LLVMSupport)
+	get_target_property(duck_llvm_support_libs LLVMSupport INTERFACE_LINK_LIBRARIES)
+	if(duck_llvm_support_libs)
+		list(FILTER duck_llvm_support_libs EXCLUDE REGEX "(^|/)(lib)?z3(\\.|$)")
+		set_target_properties(LLVMSupport PROPERTIES INTERFACE_LINK_LIBRARIES "${duck_llvm_support_libs}")
 	endif()
 endif()

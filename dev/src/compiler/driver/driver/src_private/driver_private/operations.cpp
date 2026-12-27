@@ -78,10 +78,13 @@ namespace compiler::driver {
 			}
 		}
 
+		auto lir_unit_qr = lir::lowerToLIRUnit(ctx, mir_unit);
+		if (lir_unit_qr.hasFailed()) return query::Failed();
+
 		auto lir_module = LIRUnitWithBackendName{
 			.module_id       = module_id,
 			.module_id_human = module_id_human,
-			.lir_unit        = lir::lowerToLIRUnit(ctx, mir_unit),
+			.lir_unit        = std::move(lir_unit_qr).valueOrPanic(),
 		};
 
 		if (driver::print_ir_options.print_lir) lir_module.debugPrint(ctx, std::cout);

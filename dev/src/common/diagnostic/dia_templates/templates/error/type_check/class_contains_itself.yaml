@@ -1,0 +1,43 @@
+metadata:
+  type: "error"
+  family: "type_check"
+  name: "class_contains_itself"
+  code: "0"
+  active_from: "0.0.1"
+  active_until: "now"
+  template_type: "message"
+
+params:
+  class_name:
+    description: "Name of the class which contains itself."
+  path:
+    description: "Where the class holds itself, e.g. `A.x._1.a`, starting with its name."
+  code:
+    description: "The code snippet where the error occurred."
+  code_location:
+    description: "The location of the code snippet."
+
+header_message:
+  - "Class `"
+  - param: "class_name"
+  - "` contains itself."
+
+description:
+  - codeblock:
+      param: "code"
+    location:
+      param: "code_location"
+  - "The class holds itself at `"
+  - param: "path"
+  - "`. "
+  - "A class cannot hold a value of its own type, even inside a tuple, an array, a variant or another class, because its layout would then depend on itself. It can refer to such a value through a `box`, a `ref` or a pointer instead."
+
+pointer_messages:
+  cause:
+    priority: 1
+    type: "error"
+    content: "this class contains itself"
+  field:
+    priority: 2
+    type: "error"
+    content: "through this field"

@@ -414,7 +414,7 @@ class List {
         Lists are equal when they hold equal elements. This replaces the
         generated comparison, which would compare the buffers instead.
     #}
-	fun ==(rhs: ref listType[T]()) -> bool = {
+	fun ==(rhs: ref List[T]) -> bool = {
 		if (len != rhs.len) return false;
 		var i = 0;
 		while (i < len) {
@@ -428,7 +428,7 @@ class List {
         Orders lists lexicographically by their elements. A proper prefix
         comes before the longer list.
     #}
-	fun <(rhs: ref listType[T]()) -> bool = {
+	fun <(rhs: ref List[T]) -> bool = {
 		var i = 0;
 		while (i < len and i < rhs.len) {
 			if (pointer[i] < rhs.pointer[i]) return true;
@@ -442,19 +442,19 @@ class List {
         The remaining comparisons are defined in terms of `==` and `<`. The
         generated ones would compare the buffers instead.
     #}
-	fun !=(rhs: ref listType[T]()) -> bool = {
+	fun !=(rhs: ref List[T]) -> bool = {
 		return not (self == rhs);
 	}
 
-	fun <=(rhs: ref listType[T]()) -> bool = {
+	fun <=(rhs: ref List[T]) -> bool = {
 		return not (rhs < self);
 	}
 
-	fun >(rhs: ref listType[T]()) -> bool = {
+	fun >(rhs: ref List[T]) -> bool = {
 		return rhs < self;
 	}
 
-	fun >=(rhs: ref listType[T]()) -> bool = {
+	fun >=(rhs: ref List[T]) -> bool = {
 		return not (self < rhs);
 	}
 
@@ -502,8 +502,8 @@ class List {
         A list owns its buffer, so a copy has to allocate its own and copy the elements one by
         one with `T`'s copy constructor.
     #}
-	List.copy(other: ref listType[T]()) = {
-		var result: listType[T]();
+	List.copy(other: ref List[T]) = {
+		var result: List[T];
 		result.reserve(other.length());
 
 		var i = 0;
@@ -519,10 +519,3 @@ class List {
 		if (cap > 0) allocation[T].many_free(pointer);
 	}
 }
-
-#{
-    Spells out `List[T]`, which the class body cannot name directly.
-    @TODO: #3350 Use `List[T]` inside the class body once it resolves unambiguously.
-#}
-template(T: type)
-fun listType() -> type = List[T];

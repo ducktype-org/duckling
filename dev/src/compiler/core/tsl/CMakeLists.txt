@@ -2,6 +2,7 @@
 add_library(TypeSystemLower STATIC
         src/tsl/type_layout.cpp
         src/tsl/queries.cpp
+        src/tsl/errors/class_contains_itself.cpp
         src/tsl/c_abi_converter.cpp
         src/tsl/c_abi_target.cpp
 )

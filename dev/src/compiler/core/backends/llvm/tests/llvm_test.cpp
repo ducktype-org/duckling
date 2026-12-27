@@ -167,7 +167,7 @@ entry:
 			auto& module_hout = ctx.query<helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			auto mir_result = mir::lowerToMIRUnit(ctx, &module_hout).valueOrPanic();
-			auto lir_result = lir::lowerToLIRUnit(ctx, mir_result);
+			auto lir_result = lir::lowerToLIRUnit(ctx, mir_result).valueOrPanic();
 
 			llvm_module_opt.emplace(
 				backend_llvm::Module::fromLIRUnit(ctx, lir_result, base::StrID("test_module"))
