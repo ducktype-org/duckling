@@ -39,3 +39,4 @@ duck_add_test(common query_cycle_graph tests/query_cycle_graph_test.cpp USES Que
 duck_add_test(common task_pool tests/task_pool_test.cpp USES QueryFramework)
 duck_add_test(common cycle_detection_race tests/cycle_detection_race_test.cpp USES QueryFramework)
 duck_add_test(common active_graph_second_wait tests/active_graph_second_wait_test.cpp USES QueryFramework)
+duck_add_test(common q_stats tests/q_stats_test.cpp USES QueryFramework)
