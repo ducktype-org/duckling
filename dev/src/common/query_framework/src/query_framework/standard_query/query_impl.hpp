@@ -56,8 +56,6 @@ namespace query::internal {
 
 		const auto perfect_hash = perfectHashKey<QueryImplType::IS_HASH_STABLE>(key);
 
-		// Only computations get here: the task pool answers cache hits without calling this
-		// function, so calls are counted by the callers (`recordQueryCall`).
 		[[maybe_unused]]
 		std::conditional_t<USE_STATS, ComputeStatsObject, NoComputeStats> stat_object{
 			QueryIntType::getID()

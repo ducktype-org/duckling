@@ -20,8 +20,6 @@
 #include <query_framework/module_flags/module_flags.hpp>  // IWYU pragma: export (for USE_STATS)
 #include <query_framework/q_stats/record_call.hpp>        // IWYU pragma: export
 
-#include <optional>
-
 namespace query {
 
 	/**
@@ -35,8 +33,7 @@ namespace query {
 	extern timer::AtomicDuration total_graph_merge_time;
 
 	/**
-	 * @brief RAII object collecting statistics about one computation of a query, that is a call
-	 * that missed the in-memory cache.
+	 * @brief RAII object collecting statistics about one computation of a query (not a cache hit)
 	 * Should encapsulate the entire computation: the disk load or the provide() call.
 	 */
 	struct ComputeStatsObject final {

@@ -26,12 +26,10 @@ namespace query {
 	}
 
 	/**
-	 * @brief Counts one request for the result of a query, whether it hits the cache or not.
+	 * @brief Counts one request for the result of a query.
 	 *
-	 * Must be called from every place that asks the task pool for a query result: a query calling
-	 * another query through its Context, and the entry point used by the outside world. The task
-	 * pool answers a cache hit on its own, so the query implementation cannot count it.
-	 * No-op when USE_STATS is false.
+	 * @note this is a thin wrapper around internal::addQueryCall, so
+	 * it can be optimized to a no-op when USE_STATS is false.
 	 */
 	inline void recordQueryCall(internal::QueryID query_id) {
 		if constexpr (USE_STATS) internal::addQueryCall(query_id);
