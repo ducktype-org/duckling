@@ -120,17 +120,12 @@ namespace query::internal {
 		ContextAccess::getState()->addGraphNode(node_id);
 		CORE_DEV_LOG(Query, "[QUERY \"", QueryIntType::QUERY_DATA.name, "\"]: Calculating.\n");
 
-		// The frame refers to `context`, so nothing that can throw may run between the push and
-		// the defer that pops it, and the defer must be declared after `context`.
-		ActiveStack::current().pushFrame(node_id, &context);
+		// The frame refers to `context`, so it is declared after it and popped before it.
+		ActiveStack::FrameScope frame(node_id, &context);
 
 		// EPILOG
 		// Use of defer here makes it also called when an exception is thrown.
-		defer({
-			// This happens after node is calculated, and we are all done
-			ActiveStack::current().popFrame(node_id);
-			CORE_DEV_LOG(Query, "[QUERY \"", QueryIntType::QUERY_DATA.name, "\"]: Done.\n");
-		});
+		defer({ CORE_DEV_LOG(Query, "[QUERY \"", QueryIntType::QUERY_DATA.name, "\"]: Done.\n"); });
 
 		if constexpr (USE_STATS) stat_object.was_provide_call = true;
 

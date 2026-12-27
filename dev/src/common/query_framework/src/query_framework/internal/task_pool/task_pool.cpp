@@ -162,10 +162,13 @@ namespace query::internal {
 	}
 
 	bool TaskPool::tryAwaitWithoutWaiting(NodeID id) {
-		// Fast path check without locking
+		// A task has a status only once it was started. Done needs no wait; InProgress means
+		// another worker (or a frame lower on this thread's stack) is computing it, so the caller
+		// has to wait.
 		if (auto task_status = task_status_map.atMaybeCopy(id))
 			return task_status.value() == TaskStatus::Done;
 
+		// Not started yet: if the task is still in this worker's pool, execute it here.
 		auto task_opt = tryStealFromWorker(concurrent::worker::Worker::getCurrentWorker(), id);
 
 		if_opt_some(task_opt, task) {

@@ -21,7 +21,7 @@ namespace query::internal {
 		 */
 		struct StackRegistry final {
 			concurrent::AtomicFlagSpinlock lock;
-			std::vector<ActiveStack*>      stacks;
+			std::vector<Ref<ActiveStack>>  stacks;
 		};
 
 		/**
@@ -43,7 +43,7 @@ namespace query::internal {
 	ActiveStack::~ActiveStack() {
 		auto&            reg = registry();
 		std::scoped_lock lock(reg.lock);
-		std::erase(reg.stacks, this);
+		std::erase(reg.stacks, Ref(this));
 	}
 
 	ActiveStack& ActiveStack::current() {
@@ -82,7 +82,7 @@ namespace query::internal {
 		auto&            reg = registry();
 		std::scoped_lock lock(reg.lock);
 		u64              count = 0;
-		for (const auto* stack: reg.stacks) count += stack->depth.load(std::memory_order_relaxed);
+		for (const auto& stack: reg.stacks) count += stack->depth.load(std::memory_order_relaxed);
 		return count;
 	}
 }

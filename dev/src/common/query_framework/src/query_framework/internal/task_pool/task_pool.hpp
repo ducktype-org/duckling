@@ -108,7 +108,8 @@ namespace query::internal {
 		 *
 		 * @param task The task to execute.
 		 * @param before_wait Called right before the calling thread blocks waiting for another
-		 * worker, and only then. It may throw, and then nothing is waited for.
+		 * worker, and only then. It may throw, and then nothing is waited for: QueryGraphHandler's
+		 * beforeWait() throws QueryCycleException when the wait would close a cycle.
 		 *
 		 * @note Must be called from a worker thread.
 		 */
@@ -138,7 +139,8 @@ namespace query::internal {
 		 *
 		 * @param id The ID of the task to wait for.
 		 * @param before_wait Called right before the calling thread blocks waiting for another
-		 * worker, and only then. It may throw, and then nothing is waited for.
+		 * worker, and only then. It may throw, and then nothing is waited for: QueryGraphHandler's
+		 * beforeWait() throws QueryCycleException when the wait would close a cycle.
 		 *
 		 * @note Must be called from a worker thread.
 		 */
@@ -206,8 +208,8 @@ namespace query::internal {
 
 		/**
 		 * @brief The part of await() that does not block.
-		 * @return True if the task is done: it was already, or this worker has executed it.
-		 * False if the caller must wait for another worker.
+		 * @return True if the task is done: it was already completed, or this worker has executed
+		 * it. False if the caller must wait for another worker.
 		 */
 		bool tryAwaitWithoutWaiting(NodeID id);
 

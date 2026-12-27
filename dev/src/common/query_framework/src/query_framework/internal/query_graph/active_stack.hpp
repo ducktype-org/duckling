@@ -40,9 +40,9 @@ namespace query::internal {
 
 			/**
 			 * The context of the query, owned by a local SharedBox in the query's entry
-			 * function. The entry function pops the frame in a defer declared after that
-			 * SharedBox, so the frame is popped before the context is destroyed, on return
-			 * and on an exception alike.
+			 * function. The entry function holds the frame in a FrameScope declared after that
+			 * SharedBox, so the frame is popped before the context is destroyed, on return and
+			 * on an exception alike.
 			 *
 			 * This is a reference rather than a SharedBox so that pushing and popping a frame
 			 * does not touch an atomic reference count on every inline query call. A context
@@ -72,21 +72,36 @@ namespace query::internal {
 		ActiveStack& operator=(ActiveStack&&)      = delete;
 
 		/**
+		 * The frame of a query that this thread computes, on the stack for the lifetime of this
+		 * object: pushed by the constructor, popped by the destructor.
+		 *
+		 * The constructor panics if the frame below does not call @p node; the destructor panics
+		 * if the frame is not the top one or is still in the ActiveGraph.
+		 */
+		class FrameScope final {
+		public:
+			FrameScope(NodeID node, CRef<SharedBox<query::Context>> context):
+				  stack(current()),
+				  node(node) {
+				stack.pushFrame(node, context);
+			}
+
+			~FrameScope() { stack.popFrame(node); }
+
+			FrameScope(const FrameScope&)            = delete;
+			FrameScope(FrameScope&&)                 = delete;
+			FrameScope& operator=(const FrameScope&) = delete;
+			FrameScope& operator=(FrameScope&&)      = delete;
+
+		private:
+			ActiveStack& stack;
+			NodeID       node;
+		};
+
+		/**
 		 * @return The stack of the calling thread.
 		 */
 		[[nodiscard]] static ActiveStack& current();
-
-		/**
-		 * @brief Pushes the frame of a query that this thread starts computing.
-		 * Panics if the frame below does not call @p node.
-		 */
-		void pushFrame(NodeID node, CRef<SharedBox<query::Context>> context);
-
-		/**
-		 * @brief Pops the frame of the query that this thread finished computing.
-		 * Panics if @p node is not the top frame or the frame is still in the ActiveGraph.
-		 */
-		void popFrame(NodeID node);
 
 		/**
 		 * @return The frame of the innermost query this thread is computing.
@@ -114,6 +129,9 @@ namespace query::internal {
 	private:
 		ActiveStack();
 		~ActiveStack();
+
+		void pushFrame(NodeID node, CRef<SharedBox<query::Context>> context);
+		void popFrame(NodeID node);
 
 		std::vector<Frame> stack_frames;
 
