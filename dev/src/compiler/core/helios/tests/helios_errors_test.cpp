@@ -2739,6 +2739,15 @@ private:
 			1
 		);
 
+		// An empty statement parses fine, but leaves nothing to expand.
+		checkForErrorOnCompileModule(
+			R"(
+				expand ";";
+			)",
+			{ "contains no statement to expand" },
+			1
+		);
+
 
 		// ======= ERRORS RELATED TO EXPANDED CODE =======
 
