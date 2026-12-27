@@ -37,7 +37,7 @@ namespace query::internal {
 	ActiveStack::ActiveStack() {
 		auto&            reg = registry();
 		std::scoped_lock lock(reg.lock);
-		reg.stacks.push_back(this);
+		reg.stacks.emplace_back(this);
 	}
 
 	ActiveStack::~ActiveStack() {
