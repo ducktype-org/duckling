@@ -57,7 +57,9 @@ namespace query::internal {
 		const auto perfect_hash = perfectHashKey<QueryImplType::IS_HASH_STABLE>(key);
 
 		[[maybe_unused]]
-		std::conditional_t<USE_STATS, CallStatsObject, NoStats> stat_object{ QueryIntType::getID() };
+		std::conditional_t<USE_STATS, ComputeStatsObject, NoComputeStats> stat_object{
+			QueryIntType::getID()
+		};
 
 		// @TODO: #2026 add note status static assertion if possible.
 
