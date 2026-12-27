@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <base/config/target_info.hpp>
+
 #include <concepts>
 #include <limits>
 
@@ -35,7 +37,7 @@ namespace base {
 	 */
 	template<OverflowCheckable T>
 	[[nodiscard]] constexpr bool addOvf(T a, T b, T& out) noexcept {
-#if defined(__GNUC__) || defined(__clang__)
+#if BASE_TARGET_COMPILER_GCC || BASE_TARGET_COMPILER_CLANG
 		return __builtin_add_overflow(a, b, &out);
 #else
 		out = static_cast<T>(a + b);
@@ -49,7 +51,7 @@ namespace base {
 	 */
 	template<OverflowCheckable T>
 	[[nodiscard]] constexpr bool mulOvf(T a, T b, T& out) noexcept {
-#if defined(__GNUC__) || defined(__clang__)
+#if BASE_TARGET_COMPILER_GCC || BASE_TARGET_COMPILER_CLANG
 		return __builtin_mul_overflow(a, b, &out);
 #else
 		if (a != 0 && b > ::std::numeric_limits<T>::max() / a) return true;
@@ -64,7 +66,7 @@ namespace base {
 	 */
 	template<OverflowCheckable T>
 	[[nodiscard]] constexpr bool subOvf(T a, T b, T& out) noexcept {
-#if defined(__GNUC__) || defined(__clang__)
+#if BASE_TARGET_COMPILER_GCC || BASE_TARGET_COMPILER_CLANG
 		return __builtin_sub_overflow(a, b, &out);
 #else
 		if (b > a) return true;
