@@ -75,7 +75,7 @@ namespace compiler::lir::test_utils {
 			auto mir_unit = mir::lowerToMIRUnit(ctx, &unit);
 			CORE_ASSERT(mir_unit.hasValue(), "MIR lowering failed!");
 
-			auto lir_unit = lir::lowerToLIRUnit(ctx, mir_unit.valueOrPanic());
+			auto lir_unit = lir::lowerToLIRUnit(ctx, mir_unit.valueOrPanic()).valueOrPanic();
 
 			result.emplace(
 				LIRModuleResult{ .module = module, .scope = scope, .lir_unit = lir_unit }

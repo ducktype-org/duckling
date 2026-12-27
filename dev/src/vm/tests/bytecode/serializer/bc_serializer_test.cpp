@@ -37,6 +37,8 @@ public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(roundtripMinimalProgram);
 		TESTER_ADD_TEST(roundtripFromString);
+		TESTER_ADD_TEST(standaloneInstructionHasNoPadding);
+		TESTER_ADD_TEST(emptyCodeCollectionIsEmpty);
 	}
 
 private:
@@ -225,8 +227,10 @@ private:
 	}
 
 	void roundtripFromString() {
-		std::string content = R"(type primitive: i8 1
-type primitive: i32 4
+		std::string content = R"(type primitive:        i8 1
+type primitive:        i32 4
+type primitive:        i64 8
+
 type data: Point {
     x: i32,
     y: i32,
@@ -238,24 +242,77 @@ type data: PackedPoint {
     y: i32,
 } packed assert_size 8
 
+type data: Unit {}
+
 type fixed_size_table: point_arr Point 2
-type cpointer: point_ptr Point
-type cpointer: raw_ptr
+type fixed_size_table: empty_arr i8 0
+type cpointer:         point_ptr Point
+type cpointer:         raw_ptr
+type pointer:          ptr_shape Shape
+type pointer:          ptr_drawable Drawable
+type variant:          maybe_point { Point, i8 }
+type fun:              area_fun { ptr_shape } { i64 }
+type fun:              draw_fun { ptr_drawable } {}
+
+type interface: Drawable {
+    virtual_methods: {
+        draw: draw_fun,
+    };
+}
+
+type interface: Empty {}
+
+type class: Shape {
+    abstract: true;
+    implements: { Drawable, Empty };
+    fields: {
+        id: i64,
+    };
+    virtual_methods: {
+        area: area_fun,
+    };
+}
+
+type class: Square {
+    extends: Shape;
+    fields: {
+        side: i64,
+    };
+    implementations: {
+        area: square_area,
+        draw: square_draw,
+    };
+}
 
 global_data answers point_arr {
     is_constant: true,
     initial_value: fixed_size_table [ class { x: 0x12345678, y: 0x87654321, is_ok: 0xFF }, class { x: 0x00000001, y: 0xFFFFFFFF, is_ok: 0x0A } ]
 }
+global_data counter i64 {
+    initial_value: 0x0000000000000000,
+    constructor: init_counter
+}
+global_data no_members i8 {}
+global_data no_elements empty_arr {
+    initial_value: fixed_size_table []
+}
+global_data no_fields Unit {
+    initial_value: class {}
+}
 
 ffi object "libm.so.6";
 ffi function sqrt { i64 } -> { i64 };
+ffi function abort {} -> {};
 
 function main { i64, ptr_argv } -> { i64 } {
-    mov_p64_imm                ret0,        0;
-    ret                   ;
+    label       label_0;
+    mov_p64_imm ret0, 0;
+    ret;
 }
 
-
+function init_counter {} -> {} {
+    ret;
+}
 )";
 
 		fs::File vfile  = fs::FileManager::createRandomVirtualFile(content, ".dbc");
@@ -268,6 +325,31 @@ function main { i64, ptr_argv } -> { i64 } {
 		serializeCode(parsed, oss);
 		std::string serialized = oss.str();
 		ASSERT_EQUAL_PRINT(content, serialized);
+	}
+
+	/**
+	 * @brief Outside a function body there is no column to align to, so an instruction is
+	 * printed without padding.
+	 */
+	void standaloneInstructionHasNoPadding() {
+		ASSERT_EQUAL_PRINT(
+			instructionToString(
+				instructions::Op_mov_p64_imm(
+					opargs::Place64(base::StrID("ret0")), opargs::Immediate(0)
+				)
+			),
+			std::string("mov_p64_imm ret0, 0;")
+		);
+		ASSERT_EQUAL_PRINT(instructionToString(instructions::Op_ret()), std::string("ret;"));
+	}
+
+	/**
+	 * @brief Empty sections are skipped, so an empty program serializes to nothing.
+	 */
+	void emptyCodeCollectionIsEmpty() {
+		std::ostringstream oss;
+		serializeCode(CodeCollection{}, oss);
+		ASSERT_EQUAL_PRINT(oss.str(), std::string());
 	}
 };
 

@@ -74,16 +74,14 @@ namespace compiler::lir {
 		/**
 		 * @brief Computes the LIR ABI of the function @p sym with the layout @p function_layout.
 		 *
-		 * Panics when a parameter or the return type has no C-ABI type. This assumes that the
-		 * LIR queries will return a `QResult`, so that the C-ABI validation done in TSL is
-		 * reported as a query failure instead.
+		 * Fails the enclosing query (throws query failed) when the symbol's ABI or the C-ABI type
+		 * of a parameter or of the return type failed.
+		 * @TODO: #4419 report C-ABI incompatible signatures before LIR, so this cannot fail.
 		 */
 		LIRAbi getLIRAbi(
 			query::Context& ctx, helios::SymID sym, const tsl::FunctionalTypeLayout& function_layout
 		) {
-			auto sym_abi = ctx.query<helios::QuerySymbolABI>(sym)->valueOrPanicMsg(
-				"Handling errors in MIR is not supported yet"
-			);
+			auto sym_abi = ctx.query<helios::QuerySymbolABI>(sym)->valueOrThrow();
 			if (v_matches(sym_abi, helios::DefaultAbi) or v_matches(sym_abi, helios::DVMAbi))
 				return { LIRAbi::DefaultAbi{} };
 
@@ -91,8 +89,8 @@ namespace compiler::lir {
 			const auto& c_abi_info = v_get(sym_abi, helios::CAbi);
 
 			auto abi_type_or_panic = [&](CRef<tsl::TypeLayout> type) -> abi::types::AbiTypeCRef {
-				auto& result = ctx.query<tsl::QueryCAbiTypeOf>(type->getSourceType())
-				                   ->valueOrPanicMsg("Query failure.");
+				auto& result
+				    = ctx.query<tsl::QueryCAbiTypeOf>(type->getSourceType())->valueOrThrow();
 				if (not result.has_value())
 					CORE_PANIC(
 						base::strConcat(
@@ -129,9 +127,7 @@ namespace compiler::lir {
 		 */
 		FunctionLayouts getFunctionLayouts(query::Context& ctx, tsh::FunctionAbstractType type) {
 			CRef<tsl::TypeLayout> layout
-			    = &ctx.query<tsl::QueryAbstractTypeLayout>(type)->valueOrPanicMsg(
-					"layout query failed at LIR stage"
-				);
+			    = &ctx.query<tsl::QueryAbstractTypeLayout>(type)->valueOrThrow();
 			const auto& functional = std::get<tsl::FunctionalTypeLayout>(layout->getVariant());
 			return { .layout             = layout,
 			         .parameter_layouts  = functional.getParameterLayouts(ctx),
@@ -140,11 +136,10 @@ namespace compiler::lir {
 		}
 
 		FunctionLiteral getFunctionLiteralfromHELIOSID(query::Context& ctx, helios::SymID helios_id) {
-			tsh::FunctionAbstractType type
-			    = ctx.query<helios::QueryTypeOfSymbol>(helios_id)
-			          ->valueOrPanicMsg("Handling errors in MIR is not supported yet")
-			          .getValueType()
-			          .getType();
+			tsh::FunctionAbstractType type = ctx.query<helios::QueryTypeOfSymbol>(helios_id)
+			                                     ->valueOrThrow()
+			                                     .getValueType()
+			                                     .getType();
 
 			auto link_once
 			    = helios::emissionPolicy(helios_id) == helios::EmissionPolicy::Replicated;
@@ -342,7 +337,7 @@ namespace compiler::lir {
 		}
 	}
 
-	struct IMPLEMENT_QUERY(LowerToLIRFunction, Function) {
+	struct IMPLEMENT_QUERY(LowerToLIRFunction, LowerToLIRFunctionResult) {
 		/**
 		 * @brief Helper struct for easy state encapsulation used.
 		 * by LowerToLIRFunction query.
@@ -473,12 +468,11 @@ namespace compiler::lir {
 						if (value.value.has<ctv::CompileTimeValue::UnitCTV>())
 							CORE_PANIC("Cannot get location of MIR unit.");
 
-						auto layout = CRef<tsl::TypeLayout>(
-							&ctx.query<tsl::QueryValueTypeLayout>(
-									value.value.getTypeOfStoredValue(ctx)
+						auto layout
+						    = CRef<tsl::TypeLayout>(&ctx.query<tsl::QueryValueTypeLayout>(
+															value.value.getTypeOfStoredValue(ctx)
 							)
-								 ->valueOrPanicMsg("layout query failed at LIR stage")
-						);
+						                                 ->valueOrThrow());
 						return LIRValue{ LIRConstant{ .value = value.value, .layout = layout } };
 					}
 					variant_case(mir::MIRPlace, place) { return LIRValue{ getPlace(place) }; }
@@ -1040,10 +1034,10 @@ namespace compiler::lir {
 							.target_type = cast_parameters->target_type,
 							.source_layout
 					        = &ctx.query<tsl::QueryValueTypeLayout>(cast_parameters->source_type)
-					               ->valueOrPanicMsg("layout query failed at LIR stage"),
+					               ->valueOrThrow(),
 							.target_layout
 					        = &ctx.query<tsl::QueryValueTypeLayout>(cast_parameters->target_type)
-					               ->valueOrPanicMsg("layout query failed at LIR stage"),
+					               ->valueOrThrow(),
 						}
 					);
 					break;
@@ -1072,16 +1066,14 @@ namespace compiler::lir {
 						std::move(args),
 						mir_instruction.metadata,
 						VariantParameters{
-							.alternative_index = variant_parameters->alternative_index,
-							.alternative_type  = variant_parameters->alternative_type,
-							.alternative_layout
-					        = &ctx.query<tsl::QueryValueTypeLayout>(
-									  variant_parameters->alternative_type
+							.alternative_index  = variant_parameters->alternative_index,
+							.alternative_type   = variant_parameters->alternative_type,
+							.alternative_layout = &ctx.query<tsl::QueryValueTypeLayout>(
+														  variant_parameters->alternative_type
 							)
-					               ->valueOrPanicMsg("layout query failed at LIR stage"),
+							                           ->valueOrThrow(),
 							.variant_layout
-					        = &ctx.query<tsl::QueryValueTypeLayout>(variant_type)
-					               ->valueOrPanicMsg("layout query failed at LIR stage"),
+					        = &ctx.query<tsl::QueryValueTypeLayout>(variant_type)->valueOrThrow(),
 						}
 					);
 					break;

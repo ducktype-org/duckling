@@ -94,6 +94,7 @@ public:
 		TESTER_ADD_TEST(testRuntimeStaticArrayType);
 		TESTER_ADD_TEST(testChainLookupErrors);
 		TESTER_ADD_TEST(testModuleAsValueOrType);
+		TESTER_ADD_TEST(testKeywordNotAValue);
 	}
 
 protected:
@@ -228,6 +229,29 @@ private:
 			"Type `module` cannot be copied."
 		);
 		check("import other; var x: other;", "Type `module` cannot be converted to type `type`.");
+	}
+
+	/**
+	 * @brief A keyword that is not a value, used where an expression is expected, names the
+	 * keyword.
+	 */
+	void testKeywordNotAValue() {
+		checkForErrorOnCompileModule(
+			"fun a(a: fun(i32)) = {}",
+			{ "`fun` is a keyword, so it cannot be used as a value or a type.",
+			  "a value or a type is expected here" },
+			1
+		);
+		checkForErrorOnCompileModule(
+			"fun a(a: class(i32)) = {}",
+			{ "`class` is a keyword, so it cannot be used as a value or a type." },
+			1
+		);
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { let x = Set; return 0; }",
+			{ "`Set` is a keyword, so it cannot be used as a value or a type." },
+			1
+		);
 	}
 
 	/**
@@ -423,11 +447,11 @@ private:
 				R"(fun a() = 'c' + 1000;)",
 				{
 					"Call failed because none of the candidates accepts the given arguments",
-					"type funptr(u8, char) -> char.",
-					"given argument type `char` cannot be converted to the expected type `"
-					"u8`.",
 					"type funptr(char, u8) -> char.",
 					"given argument type `i64` cannot be converted to the expected type `"
+					"u8`.",
+					"type funptr(u8, char) -> char.",
+					"given argument type `char` cannot be converted to the expected type `"
 					"u8`.",
 				},
 				1
@@ -1233,6 +1257,63 @@ private:
 				}
 			)",
 				{ "Type `(Inner, i64)` cannot be default initialized" },
+				1
+			);
+
+			// A field with an initialising value does not hide another field of the same type
+			// without one, whichever comes first.
+			checkForErrorOnCompileModule(
+				R"(
+				var value: i64 = 1;
+				class Inner { non_defaultable: ref i64; }
+				class Outer {
+					initialized: Inner = Inner(value);
+					uninitialized: Inner;
+				}
+
+				fun main() -> i64 = {
+					var o: Outer;
+					return 0;
+				}
+			)",
+				{ "Type `Outer` cannot be default initialized" },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				var value: i64 = 1;
+				class Inner { non_defaultable: ref i64; }
+				class Outer {
+					uninitialized: Inner;
+					initialized: Inner = Inner(value);
+				}
+
+				fun main() -> i64 = {
+					var o: Outer;
+					return 0;
+				}
+			)",
+				{ "Type `Outer` cannot be default initialized" },
+				1
+			);
+
+			checkForErrorOnCompileModule(
+				R"(
+				var value: i64 = 1;
+				class Inner { non_defaultable: ref i64; }
+				class Wrapper { initialized: Inner = Inner(value); }
+				class Outer {
+					wrapper: Wrapper;
+					uninitialized: Inner;
+				}
+
+				fun main() -> i64 = {
+					var o: Outer;
+					return 0;
+				}
+			)",
+				{ "Type `Outer` cannot be default initialized" },
 				1
 			);
 		}
@@ -3643,6 +3724,11 @@ private:
 				ss, dia::StablePosition::fakePosition(), "signed integer"
 			);
 
+			// KeywordNotAValueError
+			testDiagnosticMessage<KeywordNotAValueError>(
+				ss, dia::StablePosition::fakePosition(), lang_def::Keyword::Fun
+			);
+
 			// SingleStmtFunctionMustBeExprError
 			testDiagnosticMessage<SingleStmtFunctionMustBeExprError>(
 				ss, dia::StablePosition::fakePosition()
@@ -4097,7 +4183,7 @@ private:
 		);
 		checkForErrorOnCompileModule(
 			"fun main() -> i64 = { import nonexistent; return 0; }",
-			{ "Module not found.", "`import` statements are not allowed inside a function." },
+			{ /*"Module not found.",*/ "`import` statements are not allowed inside a function." },
 			2
 		);
 

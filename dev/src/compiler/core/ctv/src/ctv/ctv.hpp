@@ -155,6 +155,13 @@ namespace compiler::ctv {
 		std::string toString() const;
 
 		/**
+		 * @brief The value as it is written in Duckling, for text shown to the user, like `10`,
+		 * `2.5f64` or `i64`; empty for a `VMValue`, which it cannot write yet.
+		 */
+		[[nodiscard]]
+		std::string toDisplayString(query::Context& ctx) const;
+
+		/**
 		 * @brief Retrieves the value of the given type from the CTV.
 		 * @return A stored value or an empty optional if the CTV didn't store the requested type.
 		 */

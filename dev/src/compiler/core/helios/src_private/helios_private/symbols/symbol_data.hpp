@@ -65,9 +65,9 @@ namespace compiler::helios {
 		bool dependent = false;
 
 		/**
-		 * When this is true, the symbol is ignored by the lookup.
+		 * The name the lookup finds the symbol under, none when the lookup ignores it.
 		 */
-		bool is_ignored_by_lookup = false;
+		base::Optional<base::StrID> visible_under = {};
 
 		/**
 		 * List of attributes on a symbol.

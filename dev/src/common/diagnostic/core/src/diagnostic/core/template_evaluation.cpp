@@ -377,8 +377,6 @@ namespace dia {
 			);
 
 		current_message_ids.push_back(ctx.thread_ctx.message_mapping.at(message_id_str));
-		std::cout << "Visiting MessageLinkComponent, pushing message ID: "
-		          << ctx.thread_ctx.message_mapping.at(message_id_str) << "\n";
 		el.content->acceptVisitor(*this);
 		current_message_ids.pop_back();
 	}

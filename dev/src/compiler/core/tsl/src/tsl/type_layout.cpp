@@ -355,6 +355,7 @@ namespace compiler::tsl {
 		 * On any conversion failure the function reports a diagnostic per
 		 * offending field and fails the layout query, which aborts compilation
 		 * of the offending module.
+		 * @TODO: #4419 report these errors before LIR lowering, so that this layout cannot fail.
 		 */
 		PickedClassLayout cAbiPickedLayout(
 			tsh::ClassAbstractType                    class_type,
@@ -762,6 +763,7 @@ namespace compiler::tsl {
 		auto& pointee_cabi_type
 		    = ctx.query<QueryCAbiTypeOf>(pointer_type.getPointee())->valueOrThrow();
 		if (not pointee_cabi_type.has_value()) {
+			// @TODO: #4419 report this before LIR lowering, so that this layout cannot fail.
 			ctx.log<dia::PlaceholderError>("Invalid cptr type.", pointee_cabi_type.error());
 			query::throwFailed();
 		}
@@ -787,6 +789,7 @@ namespace compiler::tsl {
 		const tsh::FunctionAbstractType function_type, query::Context& ctx
 	):
 		  TypeLayoutABC(POINTER_SIZE, tsh::ValueType<>::direct(function_type), ctx) {
+		// @TODO: #4419 report these before LIR lowering, so that this layout cannot fail.
 		if (function_type.getFunctionKind() == tsh::FunctionKind::TypeOperator) {
 			ctx.log<dia::PlaceholderError>(
 				"A `typeoperator` value exists only at compile time and cannot be used at runtime."

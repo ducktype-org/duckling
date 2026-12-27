@@ -510,7 +510,7 @@ namespace impl {
 		if ((k == 0 as T) or (k == n)) return 1 as T;
 		if (k > n - k) k = n - k;
 
-		var dp: containers.listType[T]();
+		var dp: containers.List[T];
 		dp.reserve(k + 1);
 		dp.push(1 as T);
 

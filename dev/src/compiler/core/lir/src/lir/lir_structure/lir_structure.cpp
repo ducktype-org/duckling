@@ -39,9 +39,9 @@ namespace compiler::lir {
 		const mir::MIRLocalRef    mir_local,
 		const base::Optional<u64> new_parameter_index
 	) {
-		auto type_layout
-		    = CRef<tsl::TypeLayout>(&ctx.query<tsl::QueryValueTypeLayout>(mir_local->type)
-		                                 ->valueOrPanicMsg("layout query failed at LIR stage"));
+		auto type_layout = CRef<tsl::TypeLayout>(
+			&ctx.query<tsl::QueryValueTypeLayout>(mir_local->type)->valueOrThrow()
+		);
 		LIRVariableMetadata metadata;
 		if_opt_some(mir_local->helios_id, helios_id) {
 			metadata = LIRVariableMetadata::fromHeliosId(ctx, helios_id);
@@ -55,17 +55,15 @@ namespace compiler::lir {
 	LIRLocal LIRLocal::refLocal(query::Context& ctx, const tsh::ValueType<> pointee_type) {
 		// The right of the reference does not change its layout so it doesn't make a difference.
 		const auto ref_type   = pointee_type.toRef(tsh::ViewAccess::ReadWrite);
-		auto&      ref_layout = ctx.query<tsl::QueryValueTypeLayout>(ref_type)->valueOrPanicMsg(
-			"layout query failed at LIR stage"
-		);
+		auto&      ref_layout = ctx.query<tsl::QueryValueTypeLayout>(ref_type)->valueOrThrow();
 
 		return LIRLocal{ CRef<tsl::TypeLayout>(&ref_layout) };
 	}
 
 	LIRGlobal LIRGlobal::fromMIR(query::Context& ctx, mir::MIRGlobal mir_global) {
-		auto type_layout
-		    = CRef<tsl::TypeLayout>(&ctx.query<tsl::QueryValueTypeLayout>(mir_global.type)
-		                                 ->valueOrPanicMsg("layout query failed at LIR stage"));
+		auto type_layout = CRef<tsl::TypeLayout>(
+			&ctx.query<tsl::QueryValueTypeLayout>(mir_global.type)->valueOrThrow()
+		);
 
 		auto mangled_name  = helios::mangler::getSimpleMangledName(ctx, mir_global.helios_id);
 		LIRGlobalType type = mir_global.kind == mir::MIRGlobal::Kind::Constant

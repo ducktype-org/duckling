@@ -24,6 +24,7 @@
 #include <query_framework/internal/context_access.hpp>
 #include <query_framework/internal/cycle_handling/cycle_exception.hpp>
 #include <query_framework/internal/query_errors.hpp>
+#include <query_framework/internal/query_graph/active_stack.hpp>
 #include <query_framework/internal/query_graph/node_making.hpp>
 #include <query_framework/q_stats/q_stats.hpp>
 #include <query_framework/query_errors.hpp>
@@ -117,16 +118,14 @@ namespace query::internal {
 		// actual cycle checks are done in ctx.query
 		// @TODO: #1887 might want to put it under one more layer of abstraction:
 		ContextAccess::getState()->addGraphNode(node_id);
-		ContextAccess::getState()->getActiveGraph()->putNode(node_id, context);
 		CORE_DEV_LOG(Query, "[QUERY \"", QueryIntType::QUERY_DATA.name, "\"]: Calculating.\n");
+
+		// The frame refers to `context`, so it is declared after it and popped before it.
+		ActiveStack::FrameScope frame(node_id, &context);
 
 		// EPILOG
 		// Use of defer here makes it also called when an exception is thrown.
-		defer({
-			// This happens after node is calculated, and we are all done
-			CORE_DEV_LOG(Query, "[QUERY \"", QueryIntType::QUERY_DATA.name, "\"]: Done.\n");
-			ContextAccess::getState()->getActiveGraph()->removeNode(node_id);
-		});
+		defer({ CORE_DEV_LOG(Query, "[QUERY \"", QueryIntType::QUERY_DATA.name, "\"]: Done.\n"); });
 
 		if constexpr (USE_STATS) stat_object.was_provide_call = true;
 

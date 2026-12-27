@@ -759,15 +759,13 @@ namespace compiler::helios {
 			std::vector<SymID> result;
 
 			for (const auto& sym: *symbol_list) {
-				if (isIgnoredByLookup(sym)) continue;
-
 				if (kind(sym) == SymbolKind::Using or kind(sym) == SymbolKind::Import) {
 					if (usingImportProvidesName(ctx, sym, key.name, key.with_wildcards))
 						result.push_back(sym);
 					continue;
 				}
 
-				if (name(sym) == key.name) result.push_back(sym);
+				if (isVisibleUnder(sym, key.name)) result.push_back(sym);
 			}
 
 			return result;
