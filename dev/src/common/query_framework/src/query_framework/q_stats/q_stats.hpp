@@ -35,20 +35,6 @@ namespace query {
 	extern timer::AtomicDuration total_graph_merge_time;
 
 	/**
-	 * @brief Statistics collected for a single query (not a single query call).
-	 */
-	struct QueryStats final {
-		/** Requests for the query result, cache hits included. */
-		u64 num_calls = 0;
-		/** Calls that missed the in-memory cache and had to compute the result. */
-		u64 num_computations = 0;
-		/** Computations that ran provide() (the rest loaded the result from disk). */
-		u64 num_provide_calls = 0;
-		/** Total time of all computations (nested query calls included). */
-		timer::Duration total_compute_time = timer::Duration::zero();
-	};
-
-	/**
 	 * @brief RAII object collecting statistics about one computation of a query, that is a call
 	 * that missed the in-memory cache.
 	 * Should encapsulate the entire computation: the disk load or the provide() call.
@@ -81,12 +67,6 @@ namespace query {
 
 		bool was_provide_call = false;
 	};
-
-	/**
-	 * @brief Statistics collected so far for @p query_id, or an empty optional when nothing was
-	 * recorded for it.
-	 */
-	std::optional<QueryStats> getQueryStats(internal::QueryID query_id);
 
 	/**
 	 * Print collected statistics to the cerr.

@@ -81,19 +81,6 @@ namespace query {
 		data_ref->total_compute_time.add(this->compute_time.duration());
 	}
 
-	std::optional<QueryStats> getQueryStats(internal::QueryID query_id) {
-		std::optional<QueryStats> result;
-		data.maybeCallOn(query_id, [&result](Ref<QueryStatsData> stats) {
-			result = QueryStats{
-				.num_calls          = stats->num_calls.load(std::memory_order_relaxed),
-				.num_computations   = stats->num_computations.load(std::memory_order_relaxed),
-				.num_provide_calls  = stats->num_provide_calls.load(std::memory_order_relaxed),
-				.total_compute_time = stats->total_compute_time.toDuration(),
-			};
-		});
-		return result;
-	}
-
 	void printStats() {
 		std::cerr << "=== Query Framework Per Query Statistics ===\n\n";
 		for (const auto& [query_id, stat_data]: data) {
