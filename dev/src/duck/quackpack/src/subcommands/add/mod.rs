@@ -14,7 +14,7 @@ pub use dependency_construction::{
 };
 use duck_core::qp_err;
 use futures::executor::block_on;
-use futures::{StreamExt, stream};
+use futures::{StreamExt, TryStreamExt, stream};
 
 use crate::core::editable_manifest::{
     DependencyAdded, DependencyAlreadyExistsReason, EditableManifest,
@@ -62,13 +62,12 @@ fn add_deps(
         "dependencies"
     };
     let dependencies_count = specs.len();
-    let fetches = block_on(
+    block_on(
         stream::iter(specs)
             .map(|spec| add_dep(pcx, &editable_manifest, spec, kind))
             .buffer_unordered(pcx.ctx().max_open_connections())
-            .collect::<Vec<_>>(),
-    );
-    fetches.into_iter().collect::<QuackResult<Vec<_>>>()?;
+            .try_collect::<Vec<_>>(),
+    )?;
     let pkg = pcx.package().get_package();
 
     // Only necessary for diagnostic messages.
