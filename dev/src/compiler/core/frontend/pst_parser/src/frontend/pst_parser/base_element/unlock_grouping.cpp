@@ -118,9 +118,9 @@ namespace pst {
 		};
 
 		/**
-		 * @brief Decides the unlock mode of `element` and adds it, with its sub-tree, to `group`.
-		 * A descendant that is a group root only leaves a marker in `group` and gets a new group
-		 * of its own, which is signed (see signGroup) before this call returns.
+		 * @brief Sets the unlock mode of `element`. A sub-element is added, with its sub-tree, to
+		 * `group`. A group root starts a new group for itself and its sub-tree, and that new group
+		 * is signed (see signGroup) before this call returns.
 		 */
 		static void addToGroup(LangElement& element, OpenGroup& group, UnlockGroupScope scope) {
 			CORE_ASSERT(
@@ -130,11 +130,10 @@ namespace pst {
 
 			switch (element.unlock_mode) {
 			case UnlockMode::GroupRoot: {
-				// The parent group records which child roots it has and in what order, so adding,
-				// removing or reordering them (e.g. fields of a class) changes the parent group
-				// even if no parent element hash changes.
+				// `element` starts its own group. The group of its parent gets only a fixed marker
+				// for it, not its hash. So adding or removing a statement with its own group (e.g.
+				// a field initializer) changes the parent group, but editing inside it does not.
 				addToHash(group.hash, "group_root_child");
-				addToHash(group.hash, element.getElementPathHash().hash.data);
 				OpenGroup own{ .root = &element, .hash = {}, .elements = { &element } };
 				addToHash(own.hash, "unlock_group");
 				addToHash(own.hash, element.hash->data);
@@ -177,9 +176,9 @@ namespace pst {
 		}
 
 		/**
-		 * @brief Signs every element of the complete `group` with its hash (see UnlockMode). The
-		 * group hash is made of the hashes before signing, and child roots add only their markers
-		 * to it, so signing child groups first does not change it.
+		 * @brief Mixes the hash of the finished `group` into the hash of each of its elements (see
+		 * UnlockMode). An inner group is signed before the group around it. This is safe: the
+		 * outer group hash never reads the hash of an inner group root, only a fixed marker.
 		 */
 		static void signGroup(OpenGroup& group) {
 			const auto signature = group.hash.finalize();

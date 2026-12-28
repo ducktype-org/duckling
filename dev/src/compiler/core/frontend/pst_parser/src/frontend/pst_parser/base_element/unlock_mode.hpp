@@ -21,9 +21,9 @@ namespace pst {
 	 *
 	 * Which elements are roots is decided right after parsing, in unlock_grouping.cpp.
 	 *
-	 * @note A group hash also has the path of every child root, in tree order (but not the hash of
-	 * the child root), so adding, removing or reordering them (e.g. fields of a class) changes the
-	 * group of their parent, while editing inside a child group (e.g. a function body) does not.
+	 * @note When a group contains the root of another group (e.g. a function statement contains
+	 * its body), the outer group hash gets a fixed marker for it, not its hash. So adding or
+	 * removing such an element changes the outer group, but editing inside it does not.
 	 */
 	enum class UnlockMode : uint8_t {
 		/**

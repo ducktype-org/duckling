@@ -28,7 +28,8 @@ public:
 		TESTER_ADD_TEST(testBodyEditKeepsSignatureGroup);
 		TESTER_ADD_TEST(testStatementsOutsideBodiesStartGroups);
 		TESTER_ADD_TEST(testFieldInitializerChangesFieldGroup);
-		TESTER_ADD_TEST(testFieldOrderChangesClassBodyGroup);
+		TESTER_ADD_TEST(testFieldOrderChangesFieldGroups);
+		TESTER_ADD_TEST(testGlobalFunctionOrderKeepsGroups);
 		TESTER_ADD_TEST(testGettersGiveSameGroupChildrenUnlocked);
 		TESTER_ADD_TEST(testNestedBodyIsSeparateGroup);
 		TESTER_ADD_TEST(testMacroExpansionIsGenerated);
@@ -151,15 +152,39 @@ private:
 		);
 	}
 
-	void testFieldOrderChangesClassBodyGroup() {
+	void testFieldOrderChangesFieldGroups() {
 		auto before = parse("class P {\n    x: i64;\n    y: i64;\n}\n");
 		auto after  = parse("class P {\n    y: i64;\n    x: i64;\n}\n");
 		assertFalse(before->hasErrors() || after->hasErrors(), "Unexpected parse error");
 
+		auto fields_before
+		    = pst::viewAllSubTreeElementsFilter<pst::Field>(before->getRootElement());
+		auto fields_after = pst::viewAllSubTreeElementsFilter<pst::Field>(after->getRootElement());
+		assertTrue(fields_before.size() == 2 && fields_after.size() == 2, "Two fields");
 		assertTrue(
-			first<pst::Class>(before)->getBody().illegalAccess().value()->getUnlockGroupHash()
-		        != first<pst::Class>(after)->getBody().illegalAccess().value()->getUnlockGroupHash(),
-			"Reordering fields changes the class body group"
+			fields_before[0].illegalAccess().value()->getUnlockGroupHash()
+		        != fields_after[1].illegalAccess().value()->getUnlockGroupHash(),
+			"A class body is ordered, so moving field `x` changes its group"
+		);
+	}
+
+	void testGlobalFunctionOrderKeepsGroups() {
+		auto before = parse("fun f() -> i64 = 1;\nfun g() -> i64 = 2;\n");
+		auto after  = parse("fun g() -> i64 = 2;\nfun f() -> i64 = 1;\n");
+		assertFalse(before->hasErrors() || after->hasErrors(), "Unexpected parse error");
+
+		assertTrue(
+			before->getRootElement().illegalAccess().value()->getUnlockGroupHash()
+		        == after->getRootElement().illegalAccess().value()->getUnlockGroupHash(),
+			"The top level is unordered, so swapping two functions keeps its group"
+		);
+		auto funs_before = pst::viewAllSubTreeElementsFilter<pst::Fun>(before->getRootElement());
+		auto funs_after  = pst::viewAllSubTreeElementsFilter<pst::Fun>(after->getRootElement());
+		assertTrue(funs_before.size() == 2 && funs_after.size() == 2, "Two functions");
+		assertTrue(
+			funs_before[0].illegalAccess().value()->getUnlockGroupHash()
+		        == funs_after[1].illegalAccess().value()->getUnlockGroupHash(),
+			"Swapping two global functions keeps the group of each function"
 		);
 	}
 
@@ -230,7 +255,7 @@ private:
 			assertTrue(el->isGenerated(), "Expanded code is generated: " + el->elementType());
 		}
 		assertFalse(
-			first<pst::Fun>(parse(FUNCTION))->isGenerated(), "Code of a source file is not generated"
+			first<pst::Fun>(parse(FUNCTION))->isGenerated(), "Source file code is not generated"
 		);
 
 		auto fun = first<pst::Fun>(parsed);
