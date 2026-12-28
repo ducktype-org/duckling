@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
+# The module, not `Registry` itself: `registry` imports this module, so
+# `Registry` is not defined yet while this one loads.
+from .. import registry as registry_module
 from .endpoints import (
     METADATA_ENDPOINTS,
     Endpoint,
@@ -22,9 +24,6 @@ from .endpoints import (
     Response,
 )
 
-if TYPE_CHECKING:
-    from ..registry import Registry
-
 HOST = "127.0.0.1"
 
 
@@ -33,7 +32,7 @@ class HttpServer(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, registry: Registry):
+    def __init__(self, registry: registry_module.Registry):
         self.registry = registry
         super().__init__((HOST, 0), _RequestHandler)
 

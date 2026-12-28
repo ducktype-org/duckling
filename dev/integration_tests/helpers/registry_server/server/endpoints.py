@@ -11,11 +11,12 @@ from __future__ import annotations
 import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import Any, ClassVar
 from urllib.parse import unquote
 
-if TYPE_CHECKING:
-    from ..registry import Registry
+# The module, not `Registry` itself: `registry` imports this module, so
+# `Registry` is not defined yet while this one loads.
+from .. import registry as registry_module
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,7 @@ class Endpoint(ABC):
     path: ClassVar[str]
 
     @abstractmethod
-    def handle(self, request: Request, registry: Registry) -> Response:
+    def handle(self, request: Request, registry: registry_module.Registry) -> Response:
         ...
 
     def match(self, method: str, path: str) -> dict[str, str] | None:
@@ -83,7 +84,7 @@ class MultiMetadataEndpoint(Endpoint):
     method = "GET"
     path = "/packages/{name}"
 
-    def handle(self, request: Request, registry: Registry) -> Response:
+    def handle(self, request: Request, registry: registry_module.Registry) -> Response:
         versions = registry.packages.get(request.params["name"])
         if not versions:
             return Response.not_found(f"no package `{request.params['name']}`")
@@ -100,7 +101,7 @@ class ExactMetadataEndpoint(Endpoint):
     method = "GET"
     path = "/packages/{name}/{version}"
 
-    def handle(self, request: Request, registry: Registry) -> Response:
+    def handle(self, request: Request, registry: registry_module.Registry) -> Response:
         name, version = request.params["name"], request.params["version"]
         package = registry.packages.get(name, {}).get(version)
         if package is None:

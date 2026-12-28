@@ -17,9 +17,8 @@ import yaml
 from ..errors import RegistryServerError
 
 # Off by default: the manifest is trusted, unknown keys are ignored and value
-# types are not checked. Set it to `True` (like `typing.TYPE_CHECKING`, but
-# assignable) to make unknown keys and wrongly typed values raise
-# `RegistryServerError`, naming the field:
+# types are not checked. Set it to `True` to make unknown keys and wrongly
+# typed values raise `RegistryServerError`, naming the field:
 #     import registry_server.builder.manifest
 #     registry_server.builder.manifest.CHECK_INPUT = True
 CHECK_INPUT = False
@@ -50,6 +49,11 @@ def replace_placeholder(value: Any, url: str) -> Any:
     if isinstance(value, dict):
         return {key: replace_placeholder(item, url) for key, item in value.items()}
     return value
+
+
+# In the helpers below, `where` is the path of the value inside the manifest,
+# like `dependencies.a.source.name` or `metadata.authors[0]`. It is only used
+# in the error message, so the test author sees which field is wrong.
 
 
 def _fail(where: str, message: str) -> None:

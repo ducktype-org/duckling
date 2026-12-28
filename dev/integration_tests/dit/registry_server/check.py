@@ -46,7 +46,11 @@ def get(url: str) -> tuple[int, Any]:
 
 
 def is_refused(url: str) -> bool:
-    """Whether nothing listens at `url`. A reset connection means it is still shutting down."""
+    """
+    Whether connecting to `url` is refused (ECONNREFUSED). On localhost that
+    means no socket listens at its port. A reset connection does not count:
+    the server still runs, it is only shutting down.
+    """
     try:
         urllib.request.urlopen(url, timeout=5)
     except urllib.error.HTTPError:
@@ -61,8 +65,13 @@ def is_refused(url: str) -> bool:
 def wait_until_refused(url: str, timeout: float = rs.DEFAULT_STOP_TIMEOUT_SECONDS) -> None:
     """Waits at most `timeout` seconds until nothing listens at `url` anymore."""
     deadline = time.monotonic() + timeout
-    while not is_refused(url):
-        expect(time.monotonic() < deadline, f"{url} still answers")
+    while True:
+        # Read the clock BEFORE the check: a slow last check must not fail a
+        # server that stopped in time.
+        now = time.monotonic()
+        if is_refused(url):
+            return
+        expect(now < deadline, f"{url} still answers")
         time.sleep(0.05)
 
 
@@ -73,6 +82,10 @@ def tmp_dir() -> Path:
 def configured_url() -> str:
     return yaml.safe_load(rs.duck_config_path(tmp_dir()).read_text())["network"][
         "default-registry-url"]
+
+
+# The checks: each `check_<name>` is one case of dit/testconfig.yaml, run as
+# `check.py <name>` (see `CHECKS` at the bottom). Everything above is helpers.
 
 
 def check_metadata() -> None:

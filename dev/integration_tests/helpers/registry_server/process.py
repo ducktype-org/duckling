@@ -18,21 +18,27 @@ POLL_INTERVAL_SECONDS = 0.02
 
 
 def is_alive(pid: int) -> bool:
-    """Whether process `pid` still runs. Reaps it if it is our exited child."""
-    # Our own child stays a zombie (and "alive" for kill(0)) until reaped.
+    """
+    Whether a process `pid` exists. An exited child that is not reaped yet (a
+    zombie) still exists; `wait_for_exit` reaps it.
+    """
     try:
-        reaped, _ = os.waitpid(pid, os.WNOHANG)
-        if reaped == pid:
-            return False
-    except ChildProcessError:
-        pass
-    try:
+        # Signal 0 is never delivered: kill() only checks that `pid` exists.
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
+        return True  # exists, but belongs to another user
     return True
+
+
+def _reap(pid: int) -> bool:
+    """Reaps `pid` if it is our exited child. Returns whether it was reaped."""
+    try:
+        reaped, _ = os.waitpid(pid, os.WNOHANG)
+    except ChildProcessError:
+        return False  # not our child
+    return reaped == pid
 
 
 def wait_for_exit(pid: int, timeout: float | None) -> bool:
@@ -47,7 +53,7 @@ def wait_for_exit(pid: int, timeout: float | None) -> bool:
         return True
     except (AttributeError, OSError):
         deadline = None if timeout is None else time.monotonic() + timeout
-        while is_alive(pid):
+        while not _reap(pid) and is_alive(pid):
             if deadline is not None and time.monotonic() >= deadline:
                 return False
             time.sleep(POLL_INTERVAL_SECONDS)
@@ -58,7 +64,7 @@ def wait_for_exit(pid: int, timeout: float | None) -> bool:
         os.close(pidfd)
     if not readable:
         return False
-    is_alive(pid)  # reaps our own child
+    _reap(pid)
     return True
 
 
