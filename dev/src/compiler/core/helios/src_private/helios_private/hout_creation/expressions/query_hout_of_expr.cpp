@@ -32,6 +32,7 @@
 #include <helios_private/hout_creation/desugaring/match.hpp>
 #include <helios_private/hout_creation/expressions/casts.hpp>
 #include <helios_private/hout_creation/expressions/chain_expr.hpp>
+#include <helios_private/hout_creation/expressions/errors.hpp>
 #include <helios_private/hout_creation/expressions/operators.hpp>
 #include <helios_private/hout_creation/hout_stmt_compilation.hpp>
 #include <helios_private/hout_creation/shorthands/shorthands.hpp>
@@ -933,8 +934,8 @@ namespace compiler::helios::code {
 					    = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 16));
 					break;
 				default:
-					ctx.log<dia::NotYetImplementedCodeError>(
-						"Keyword not yet handled.", stmt->getStablePosition()
+					ctx.log<KeywordNotAValueError>(
+						stmt->getStablePosition(), stmt->getKeyword().unlock(ctx)->unwrap()
 					);
 					return;  // failed
 				}

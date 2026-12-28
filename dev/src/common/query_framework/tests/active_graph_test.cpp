@@ -110,9 +110,10 @@ private:
 			threads.emplace_back([&, range_begin, range_end]() {
 				for (u64 i = range_begin; i < range_end; ++i) {
 					const auto& node_id = node_ids_fixtures[i];
-					active_graph.putNode(node_id, context_fixture);
-					active_graph.setEdge(
-						node_id, node_ids_fixtures[(i + 1) % node_ids_fixtures.size()]
+					active_graph.putNode(
+						node_id,
+						node_ids_fixtures.at((i + 1) % node_ids_fixtures.size()),
+						context_fixture
 					);
 					auto was_cycle = active_graph.cycleCheck(node_id);
 					if (was_cycle.has_value()) {
@@ -139,7 +140,6 @@ private:
 			threads.emplace_back([&, range_begin, range_end]() {
 				for (u64 i = range_begin; i < range_end; ++i) {
 					const auto& node_id = node_ids_fixtures[i];
-					active_graph.removeEdge(node_id);
 					active_graph.removeNode(node_id);
 				}
 			});
@@ -166,15 +166,13 @@ private:
 		ASSERT_TRUE(was_cycle_empty.empty());
 
 		// edge to itself:
-		active_graph.putNode(node_ids_fixtures.at(0), context_fixture);
-		active_graph.setEdge(node_ids_fixtures.at(0), node_ids_fixtures.at(0));
+		active_graph.putNode(node_ids_fixtures.at(0), node_ids_fixtures.at(0), context_fixture);
 		auto was_cycle_loop = active_graph.cycleCheck(node_ids_fixtures.at(0));
 		ASSERT_HAS_VALUE(was_cycle_loop);
 		ASSERT_TRUE(was_cycle_loop.value().cycle_nodes.size() == 1);
 		ASSERT_TRUE(was_cycle_loop.value().cycle_nodes.at(0).node_id == node_ids_fixtures.at(0));
 
-		active_graph.putNode(node_ids_fixtures.at(1), context_fixture);
-		active_graph.setEdge(node_ids_fixtures.at(1), node_ids_fixtures.at(0));
+		active_graph.putNode(node_ids_fixtures.at(1), node_ids_fixtures.at(0), context_fixture);
 		auto was_cycle_loop_indirect = active_graph.cycleCheck(node_ids_fixtures.at(1));
 		ASSERT_TRUE(was_cycle_loop_indirect.empty());
 	}

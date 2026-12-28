@@ -19,6 +19,7 @@
 #include <query_framework/internal/query_data/query_id.hpp>
 #include <query_framework/internal/query_graph/node_id.hpp>
 #include <query_framework/internal/task_pool/task_pool.hpp>
+#include <query_framework/q_stats/record_call.hpp>
 #include <query_framework/utils/simple_keys.hpp>
 
 namespace query {
@@ -68,6 +69,8 @@ namespace query {
 
 				auto  node_id = makeNodeID<QueryType>(key);
 				auto& pool    = *Context::getState().getTaskPool();
+
+				recordQueryCall(node_id.q_id);
 
 				pool.addTask(
 					internal::Task{
