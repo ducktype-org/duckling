@@ -112,7 +112,7 @@ namespace lexer {
 		[[nodiscard]]
 		bool isStringBegin() const;
 		[[nodiscard]]
-		bool isMultilineStringBegin() const;
+		bool isMultilineStringDelimiter() const;
 		[[nodiscard]]
 		bool isFormatStringBegin() const;
 		[[nodiscard]]
@@ -136,6 +136,10 @@ namespace lexer {
 		Tokens                      tokens;
 
 		void addTokenMsg(usize begin, usize end, std::string_view token_type);
+
+		std::string removeMultilineStringIndent(
+			usize content_begin, usize indent_begin, usize indent_end
+		);
 	};
 
 }

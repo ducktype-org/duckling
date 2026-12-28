@@ -3,12 +3,17 @@
 // This file is part of the Duckling project, licensed under the DuckType
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
-
 #include "lexer_class.hpp"
 
+#include <base/pointers/box.hpp>
+
 #include <diagnostic/message.hpp>
+#include <diagnostic/source_position.hpp>
 #include <logger/logger.hpp>
 #include <unicode_classification/classifications.hpp>
+
+#include <algorithm>
+#include <span>
 
 namespace lexer {
 
@@ -74,6 +79,47 @@ namespace lexer {
 
 	public:
 		UnclosedMultilineStringEofError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
+	};
+
+	class MissingEolAfterMultilineStringOpeningError final:
+		  public dia::MessageWithCodeFragmentAndCause {
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+				     .type          = "error",
+				     .family        = "lexer",
+				     .name          = "missing_eol_after_multiline_string_opening" };
+		}
+
+	public:
+		MissingEolAfterMultilineStringOpeningError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
+	};
+
+	class MissingEolBeforeMultilineStringClosingError final:
+		  public dia::MessageWithCodeFragmentAndCause {
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+				     .type          = "error",
+				     .family        = "lexer",
+				     .name          = "missing_eol_before_multiline_string_closing" };
+		}
+
+	public:
+		MissingEolBeforeMultilineStringClosingError(dia::SourcePosition pos):
+			  dia::MessageWithCodeFragmentAndCause(pos) {}
+	};
+
+	class InvalidMultilineStringIndentError final: public dia::MessageWithCodeFragmentAndCause {
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+				     .type          = "error",
+				     .family        = "lexer",
+				     .name          = "multiline_string_indent_mismatch" };
+		}
+
+	public:
+		InvalidMultilineStringIndentError(dia::SourcePosition pos):
 			  dia::MessageWithCodeFragmentAndCause(pos) {}
 	};
 
@@ -204,7 +250,7 @@ namespace lexer {
 			operatorHandler(output);
 		} else if (peek().is(Class::name_start)) {
 			nameHandler(output);
-		} else if (isMultilineStringBegin()) {
+		} else if (isMultilineStringDelimiter()) {
 			multilineStringHandler(output);
 		} else if (isStringBegin()) {
 			stringHandler(output);
@@ -465,13 +511,53 @@ namespace lexer {
 		));
 	}
 
+	std::string Lexer::removeMultilineStringIndent(
+		usize content_begin, usize indent_begin, usize indent_end
+	) {
+		auto        indent       = file->getCharRange(indent_begin, indent_end).stringView();
+		usize       first_line   = file->getLineColumn(content_begin).first;
+		usize       closing_line = file->getLineColumn(indent_end).first;
+		std::string result;
+
+		for (usize i = first_line; i < closing_line; ++i) {
+			auto [line_begin, line_end] = file->getLine(i);
+			auto line                   = file->getCharRange(line_begin, line_end).stringView();
+			auto [line_it, indent_it]   = std::ranges::mismatch(line, indent);
+
+			if (indent_it == indent.end()) {
+				result.append(line.substr(indent.size()));
+			} else if (line.find_first_not_of(" \t") != std::string_view::npos) {
+				auto                offset = static_cast<usize>(line_it - line.begin());
+				dia::SourcePosition err_pos(file->getLocation(), line_begin + offset);
+
+				logger->log(makeBox<InvalidMultilineStringIndentError>(err_pos));
+				break;
+			}
+			if (i + 1 < closing_line)
+				result.append(file->getCharRange(line_end, file->getLine(i + 1).first).stringView());
+		}
+
+		return result;
+	}
+
 	void Lexer::multilineStringHandler(Tokens& output) {
-		usize begin        = where;
-		auto  source_start = currentPosition();
+		usize       begin        = where;
+		auto        source_start = currentPosition();
+		std::string result;
+		bool        valid_opening = true;
 
 		skip(3);  // opening triple quote
+
+		if (isEOL()) {
+			next();
+		} else if (!isEOF()) {
+			dia::SourcePosition err_pos(source_start, where - 1);
+			logger->log(makeBox<MissingEolAfterMultilineStringOpeningError>(err_pos));
+			valid_opening = false;
+		}
+
 		usize content_begin = where;
-		while (!isEOF() && !isMultilineStringBegin()) {
+		while (!isEOF() && !isMultilineStringDelimiter()) {
 			if (peek().is('\\')) {
 				next();
 				if (!isEOF()) next();  // Escaped quotes cannot start the closing delimiter.
@@ -480,21 +566,32 @@ namespace lexer {
 			}
 		}
 
-		usize content_end = where;
 		if (isEOF()) {
 			dia::SourcePosition opening(source_start, begin + 2);
 			logger->log(makeBox<UnclosedMultilineStringEofError>(opening));
-		} else {
-			skip(3);  // closing triple quote
+		} else if (valid_opening) {
+			usize indent_begin = where;
+			while (indent_begin > content_begin
+			       && (char_array.at(indent_begin - 1).is('\t')
+			           || char_array.at(indent_begin - 1).is(' ')))
+				--indent_begin;
+			if (indent_begin > content_begin
+			    && !char_array.at(indent_begin - 1).is(Class::newline)) {
+				dia::SourcePosition err_pos(currentPosition(), where + 2);
+				logger->log(makeBox<MissingEolBeforeMultilineStringClosingError>(err_pos));
+			} else {
+				result = removeMultilineStringIndent(content_begin, indent_begin, where);
+			}  // closing triple quote
 		}
+
+		if (!isEOF()) skip(3);  // closing triple quote
 
 		usize               end = where - 1;
 		dia::SourcePosition source_position(source_start, end);
 
 		addTokenMsg(begin, end, "multiline_string");
-		output.push_back(
-			Token::makeString(file->getCharRange(content_begin, content_end), source_position)
-		);
+		base::RawView value{ std::as_bytes(std::span{ result }) };
+		output.push_back(Token::makeString(value, source_position));
 	}
 
 	void Lexer::formatSubStringHandler(Tokens& output) {

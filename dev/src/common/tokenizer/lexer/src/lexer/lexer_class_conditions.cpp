@@ -24,7 +24,7 @@ namespace lexer {
 
 	bool Lexer::isStringBegin() const { return tryRawValue('"'); }
 
-	bool Lexer::isMultilineStringBegin() const {
+	bool Lexer::isMultilineStringDelimiter() const {
 		return tryRawValue('"') && tryRawValue('"', 1) && tryRawValue('"', 2);
 	}
 
