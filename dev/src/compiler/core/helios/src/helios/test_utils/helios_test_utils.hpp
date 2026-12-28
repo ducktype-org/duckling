@@ -15,10 +15,14 @@
 #include <helios/tsh/symbol_type.hpp>
 #include <helios/utils/symbol_list.hpp>
 
+#include <base/pointers/ref.hpp>
+
+#include <diagnostic/logger.hpp>
 #include <filesystem/file.hpp>
 #include <query_framework/entry/with_context_do.hpp>
 
 #include <type_traits>
+#include <vector>
 
 namespace compiler::helios::test_utils {
 	/**
@@ -144,4 +148,22 @@ namespace compiler::helios::test_utils {
 	 * @param sym The function symbol ID.
 	 */
 	helios::ScopeID getFunctionBodyScope(SymID sym);
+
+	/**
+	 * @brief The parser (PST) loggers of the main source files of `module` and of all its
+	 * submodules, recursively.
+	 *
+	 * Parse errors of a source file stay in its PST logger, they are not logged into the query
+	 * context. Errors from parsing `expand` statements are not here, they are logged into the
+	 * query context.
+	 */
+	std::vector<CRef<dia::Logger>> getParseLoggersOfModuleTree(
+		query::Context& ctx, frontend::ModuleID module
+	);
+
+	/**
+	 * @brief Panics with the logged messages when a source file of the module tree `module` has
+	 * parse errors, see @ref getParseLoggersOfModuleTree.
+	 */
+	void assertModuleTreeParses(query::Context& ctx, frontend::ModuleID module);
 }
