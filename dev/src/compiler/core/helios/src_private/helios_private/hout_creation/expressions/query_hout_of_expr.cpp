@@ -939,7 +939,7 @@ namespace compiler::helios::code {
 					break;
 				default:
 					ctx.log<KeywordNotAValueError>(
-						stmt->getStablePosition(), stmt->getKeyword().unlock(ctx)->unwrap()
+						stmt->getStablePosition(), stmt->getKeyword().unlockIfLocked(ctx)->unwrap()
 					);
 					return;  // failed
 				}

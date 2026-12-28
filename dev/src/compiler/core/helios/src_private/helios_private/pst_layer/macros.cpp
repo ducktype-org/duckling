@@ -80,7 +80,7 @@ namespace compiler::helios {
 					ctx.log<dia::PlaceholderError>(
 						"The code in the expand statement contains no statement to expand. An "
 						"expand statement must expand to exactly one non-empty statement.",
-						expand_expr.unlock(ctx)->getStablePosition()
+						expand_expr.unlockIfLocked(ctx)->getStablePosition()
 					);
 					return query::Failed();
 				}
