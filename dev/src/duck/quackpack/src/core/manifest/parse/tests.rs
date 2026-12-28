@@ -477,7 +477,7 @@ dependencies:
         .get_by_name(StrId::new("b"))
         .unwrap();
     assert!(b.source().is_registry());
-    let default_registry = ctx.duck_cfg().registry_url().unwrap();
+    let default_registry = ctx.registry_url().unwrap();
     assert_eq!(b.source().url(), default_registry);
     assert_eq!(b.versions(), [Version::new(0, 1, 0)]);
     assert_eq!(b.name(), b.effective_name());

@@ -74,12 +74,21 @@ namespace compiler::helios {
 				ctx.moveDiagnosticsFrom(*pst->getLoggerMut());
 				if (parse_errors) return query::Failed();
 
-				if (pst->getRootElement().unlockOpt(ctx).has_value()) {
-					pst->setAdditionalRootData(
-						pst::AdditionalRootData{ pst::AdditionalRootData::MacroExpansionParent{
-							.expand_element = expand } }
+				// An empty statement (e.g. `expand ";"`) parses without errors, but has no root
+				// element to compile.
+				if (!pst->getRootElement().unlockOpt(ctx).has_value()) {
+					ctx.log<dia::PlaceholderError>(
+						"The code in the expand statement contains no statement to expand. An "
+						"expand statement must expand to exactly one non-empty statement.",
+						expand_expr.unlock(ctx)->getStablePosition()
 					);
+					return query::Failed();
 				}
+
+				pst->setAdditionalRootData(
+					pst::AdditionalRootData{
+						pst::AdditionalRootData::MacroExpansionParent{ .expand_element = expand } }
+				);
 
 				return pst;
 			} else {
