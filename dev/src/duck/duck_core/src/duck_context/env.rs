@@ -5,7 +5,6 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 //! Cross-platform environment variables snapshot.
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fmt;
@@ -108,21 +107,19 @@ impl Env {
     /// Get the names of all environmental variables starting with `prefix`.
     ///
     /// On Windows the names are compared case-insensitively, and they are yielded in upper case.
-    pub fn all_with_prefix<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a str> {
+    pub fn all_with_prefix(&self, mut prefix: String) -> impl Iterator<Item = &str> {
         let names = if cfg!(windows) {
             &self.normalised_keys
         } else {
             &self.env
         };
-        let prefix = if cfg!(windows) {
-            Cow::Owned(prefix.to_uppercase())
-        } else {
-            Cow::Borrowed(prefix)
+        if cfg!(windows) {
+            prefix = prefix.to_uppercase()
         };
         names
             .keys()
             .map(String::as_str)
-            .filter(move |name| name.starts_with(prefix.as_ref()))
+            .filter(move |name| name.starts_with(&prefix))
     }
 
     /// Check whether this [`Env`] has key `key`.
@@ -202,7 +199,7 @@ mod test {
             (OsString::from("MY_DUCK_A_Y"), OsString::from("2")),
             (OsString::from("DUCK_B"), OsString::from("3")),
         ]);
-        let names: Vec<_> = env.all_with_prefix("DUCK_A_").collect();
+        let names: Vec<_> = env.all_with_prefix("DUCK_A_".into()).collect();
         assert_eq!(names, ["DUCK_A_X"]);
     }
 }

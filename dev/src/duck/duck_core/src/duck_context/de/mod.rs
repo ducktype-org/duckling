@@ -138,11 +138,10 @@ impl<'a> CfgDeserializer<'a> {
 
     /// Get the name of some environment variable which sets a key nested in our key, if there is
     /// one.
-    fn nested_env_var(&self) -> Option<String> {
+    fn nested_env_var(&self) -> Option<&str> {
         self.env
-            .all_with_prefix(&self.key.as_env_key_prefix())
+            .all_with_prefix(self.key.as_env_key_prefix())
             .next()
-            .map(str::to_owned)
     }
 
     /// Whether some environment variable sets our key, or a key nested in it.
@@ -167,12 +166,12 @@ impl<'a> CfgDeserializer<'a> {
             return Ok(Value::Node(node));
         }
         match self.nested_env_var() {
-            Some(name) => {
-                Err(
-                    DeserializerError::invalid_type(Unexpected::Map, exp, Source::Env(name))
-                        .with_key(self.key.clone()),
-                )
-            }
+            Some(name) => Err(DeserializerError::invalid_type(
+                Unexpected::Map,
+                exp,
+                Source::Env(name.to_string()),
+            )
+            .with_key(self.key.clone())),
             None => Err(DeserializerError::missing(self.key.clone())),
         }
     }
@@ -185,10 +184,11 @@ impl<'a> CfgDeserializer<'a> {
     /// maps to `DUCK_ALIASES_MY_BUILD`) is skipped, so each key is yielded once.
     fn env_map_keys(&self) -> Vec<String> {
         let prefix = self.key.as_env_key_prefix();
+        let prefix_len = prefix.len();
         self.env
-            .all_with_prefix(&prefix)
+            .all_with_prefix(prefix)
             .flat_map(|name| {
-                let key = name[prefix.len()..].to_lowercase();
+                let key = name[prefix_len..].to_lowercase();
                 let maps_back = !key.is_empty() && self.child(&key).key.as_env_key() == name;
                 let dashed = key.replace('_', "-");
                 let dashed = (maps_back && dashed != key).then_some(dashed);
