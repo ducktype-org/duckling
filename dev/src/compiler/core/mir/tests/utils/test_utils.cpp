@@ -8,6 +8,7 @@
 
 #include <frontend/module_tree/module_tree.hpp>
 #include <helios/queries/queries.hpp>
+#include <helios/test_utils/helios_test_utils.hpp>
 #include <mir/mir_lowering/mir_queries.hpp>
 
 #include <base/except/exceptions.hpp>
@@ -112,6 +113,7 @@ namespace compiler::mir::test_utils {
 			(void) query::Context::dumpToOneLoggerAndClear();
 
 			auto hout_result = ctx.query<helios::QueryTopLevelEntities>(module_id);
+			helios::test_utils::assertModuleTreeParses(ctx, module_id);
 			assert_no_errors("HELIOS");
 			CORE_ASSERT(
 				hout_result->hasValue(),
@@ -142,6 +144,7 @@ namespace compiler::mir::test_utils {
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto hout_result = ctx.query<helios::QueryTopLevelEntities>(module_id);
+			helios::test_utils::assertModuleTreeParses(ctx, module_id);
 			CORE_ASSERT(
 				hout_result->hasValue(),
 				"Expected top-level entities query to succeed for module content."

@@ -23,6 +23,7 @@
 #include <query_framework/internal/query_graph/node_making.hpp>  // IWYU pragma: export
 #include <query_framework/internal/query_graph/query_state.hpp>
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
+#include <query_framework/q_stats/record_call.hpp>
 #include <query_framework/query_errors.hpp>
 
 #include <algorithm>
@@ -287,6 +288,7 @@ namespace query {
 
 				return OthQuery::internal_query(key);
 			} else {
+				recordQueryCall(dep_id.q_id);
 				QueryGraphHandler graph_handler(my_node, dep_id, true);
 				this->active = false;
 				defer({ this->active = true; });
@@ -326,6 +328,7 @@ namespace query {
 				not OthQuery::QUERY_DATA.isInputQuery(), "Cannot schedule an input query."
 			);
 
+			recordQueryCall(OthQuery::getID());
 			auto handle = main_query_state.getTaskPool()->schedule(
 				internal::Task{ internal::makeNodeID<OthQuery>(key),
 				                [key](concurrent::worker::WRef) { OthQuery::internal_query(key); } }

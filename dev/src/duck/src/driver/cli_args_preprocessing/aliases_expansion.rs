@@ -41,7 +41,7 @@ pub fn expand_aliases(
         debug!("expanding the builtin alias `{subcmd}` to `{builtin}`");
         return expand_builtin_alias(builtin, subcmd_args);
     }
-    let alias = ctx.duck_cfg().alias_for(subcmd)?;
+    let alias = ctx.alias_for(subcmd)?;
     match alias {
         Some(new) => {
             debug!(expansion = ?new, "expanding the user alias `{subcmd}`");

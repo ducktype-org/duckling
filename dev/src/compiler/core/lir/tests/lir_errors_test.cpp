@@ -12,6 +12,7 @@
 
 #include <frontend/module_tree/module_tree.hpp>
 #include <helios/queries/queries.hpp>
+#include <helios/test_utils/helios_test_utils.hpp>
 #include <lir/lir_lowering/lir_unit.hpp>
 #include <mir/mir_lowering/mir_unit.hpp>
 
@@ -32,9 +33,9 @@ using namespace compiler;
 
 namespace {
 	/**
-	 * @brief Lowers a module with the content @p module_content to LIR and checks that HELIOS and
-	 * MIR succeed, LIR lowering fails, and exactly @p logged_msg_count messages containing every
-	 * phrase of @p present_phrases were logged.
+	 * @brief Lowers a module with the content @p module_content to LIR and checks that it parses,
+	 * HELIOS and MIR succeed, LIR lowering fails, and exactly @p logged_msg_count messages
+	 * containing every phrase of @p present_phrases were logged.
 	 */
 	void checkForErrorOnLIRLowering(
 		std::string_view                     module_content,
@@ -46,6 +47,7 @@ namespace {
 
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto hout_result = ctx.query<helios::QueryTopLevelEntities>(module_id);
+			helios::test_utils::assertModuleTreeParses(ctx, module_id);
 			CORE_ASSERT(hout_result->hasValue(), "Expected HELIOS to succeed.");
 			auto logger = query::Context::dumpToOneLoggerAndClear();
 			CORE_ASSERT(!logger->hasErrors(), "Expected no errors to be logged by HELIOS.");
