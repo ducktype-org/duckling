@@ -19,11 +19,7 @@ The compilers usually silently fallback to `#include <...>` on failed relative i
 This check rejects `#ifdef`, `#ifndef` and `defined(...)` tests of compiler-predefined OS,
 architecture and compiler macros (`__APPLE__`, `__linux__`, `_WIN32`, `__aarch64__`,
 `__x86_64__`, `__clang__`, `__GNUC__`, `_MSC_VER`, ...). Use the `BASE_TARGET_*` names from
-`<base/config/target_info.hpp>` instead: they are always defined to `0` or `1`, so write
-`#if BASE_TARGET_OS_MACOS`, never `#ifdef`. Platform-specific code itself belongs in the
-`os_utils` module.
+`<base/config/target_info.hpp>` instead.
 
 `target_info.hpp` is the only file allowed to read the raw macros. A version comparison such as
 `__GNUG__ >= 15` has no `BASE_TARGET_*` equivalent and is not flagged.
-
-This check has no automatic fix.
