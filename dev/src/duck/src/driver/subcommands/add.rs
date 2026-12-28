@@ -26,7 +26,11 @@ pub fn get_parser() -> Command {
     subcommand("add")
         .about("add dependencies to the current venv")
         .arg(flag("global", "add dependencies from the global venv instead").short('g'))
-        .arg(multi("alias", "how to alias dependencies"))
+        .arg(
+            multi("alias", "how to alias dependencies").long_help(
+                "how to alias dependencies; used format is `<dependency name>/<alias name>`"
+            ),
+        )
         .arg(
             optional("local", "add local dependencies, specified by path")
                 .value_hint(ValueHint::DirPath),
@@ -54,14 +58,22 @@ pub fn get_parser() -> Command {
                 .args(["branch", "tag", "commit"])
                 .requires("git"),
         )
-        .arg(multi(
-            "version",
-            "list of versions with which dependencies should be compatible",
-        ))
-        .arg(multi("features", "features of dependencies to add"))
+        .arg(
+            multi(
+                "features",
+                "features of dependencies to add"
+            )
+            .long_help(
+                    "features of dependencies to add; they can be specified in two formats:\n\
+                    * `<feature name>`, which enables the feature for all dependencies,\n\
+                    * `<dependency name>/<feature name>`, which enables the feature only for the specified dependency"
+            ),
+        )
         .arg(
             Arg::new("name")
-                .help("names of dependencies to add")
+                .long_help(
+                    "names of dependencies to add, in format `<dependency name>[@<version>]`; multiple versions are allowed and merged"
+                )
                 .action(ArgAction::Append)
                 .required(true),
         )
