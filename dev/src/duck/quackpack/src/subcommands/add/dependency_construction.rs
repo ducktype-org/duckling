@@ -27,12 +27,9 @@ use std::cell::RefCell;
 use std::debug_assert;
 use std::path::{Path, PathBuf};
 
-use futures::executor::block_on;
-
 use crate::core::fetcher::Fetcher;
 use crate::core::solver::gathering::fetch_types::{
-    FetchFailure, FetchResponse, ManifestsRequest, NotPinnedRequest, PinnedRequest,
-    RequestIdentifier,
+    FetchFailure, FetchResponse, ManifestsRequest, NotPinnedRequest, RequestIdentifier,
 };
 use crate::core::solver::gathering::gatherer::Gatherer;
 use crate::core::storage::git_access::StorageGitAccess;
@@ -58,11 +55,9 @@ pub struct DependencySpecification<'matches> {
     pub versions: Vec<Version>,
     /// Features of the dependency.
     pub features: Vec<&'matches str>,
-    /// Whether the dependency should be pinned.
-    pub pinned: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 /// Raw specification from which [`DependencySource`] can be constructed.
 pub struct SourceSpecification<'matches> {
     pub local_path: Option<&'matches Path>,
@@ -73,7 +68,7 @@ pub struct SourceSpecification<'matches> {
     pub registry_url: Option<&'matches str>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 /// Specification of the name of the dependency.
 pub struct NameSpecification<'matches> {
     pub name: &'matches str,
@@ -98,16 +93,15 @@ impl NameSpecification<'_> {
 
 /// Construct the appropriate [`Dependency`] object, specified by input.
 /// Returns a pair of [`String`] and [`Dependency`], which can be treated as an entry in `dependencies` or `dev-dependencies` maps.
-pub fn construct_dependency(
-    dep_spec: DependencySpecification,
-    pcx: &PackageContext,
+pub async fn construct_dependency(
+    dep_spec: DependencySpecification<'_>,
+    pcx: &PackageContext<'_>,
 ) -> QuackResult<(String, Dependency)> {
     let DependencySpecification {
         name_spec,
         source_spec,
         mut versions,
         features,
-        pinned,
     } = dep_spec;
     // Dependency's source.
     let (source, local_path) = construct_source(source_spec, pcx.package().root(), pcx.ctx())?;
@@ -118,14 +112,8 @@ pub fn construct_dependency(
         .into_iter()
         .map(|f| DependencyFeature::Simple(f.to_string()))
         .collect();
-    let latest_version = verify_and_get_version(
-        name_spec.name.into(),
-        source,
-        &versions,
-        &features,
-        pinned,
-        pcx,
-    )?;
+    let latest_version =
+        verify_and_get_version(name_spec.name.into(), source, &versions, &features, pcx).await?;
     if source.is_registry() && versions.is_empty() {
         // Adding registry dependency without versions is treated as adding the dependency in the latest version.
         versions = vec![latest_version];
@@ -143,7 +131,7 @@ pub fn construct_dependency(
         } else {
             Some(features)
         },
-        pinned: if pinned { Some(true) } else { None },
+        pinned: None,
         // For now it is not possible to specify dependency conditions through `add` interface.
         conditions: None,
     };
@@ -156,7 +144,7 @@ pub fn construct_dependency(
 /// we should insert a relative path to the manifest,
 /// this function also returns the path that should be inserted given the dependency is a local one.
 fn construct_source(
-    spec: SourceSpecification,
+    spec: SourceSpecification<'_>,
     pkg_root: &Path,
     ctx: &DuckContext,
 ) -> QuackResult<(Source, Option<PathBuf>)> {
@@ -221,13 +209,12 @@ fn construct_git_ref(
 /// Check that the dependency exists as specified by the user.
 /// This is done by asking [`Gatherer`] to fetch the dependency.
 /// Returns the newest found version satisfying the requirements.
-fn verify_and_get_version(
+async fn verify_and_get_version(
     name: StrId,
     source: Source,
     versions: &[Version],
     features: &[DependencyFeature],
-    pinned: bool,
-    pcx: &PackageContext,
+    pcx: &PackageContext<'_>,
 ) -> QuackResult<Version> {
     let errors = RefCell::new(ErrorsLogger::default());
     let fetcher = Fetcher::new(pcx.ctx());
@@ -235,9 +222,9 @@ fn verify_and_get_version(
     let access = StorageGitAccess::new(&storage);
 
     let gatherer = Gatherer::new(&fetcher, &access);
-    let request = construct_request(name, source, versions, features, pinned)?;
+    let request = construct_request(name, source, versions, features)?;
 
-    let fetch_response = block_on(gatherer.fetch(request, &errors))?;
+    let fetch_response = gatherer.fetch(request, &errors).await?;
     let errors = errors.take();
     if errors.has_errors() {
         qp_bail!(errors.unwrap_first())
@@ -265,7 +252,6 @@ fn construct_request(
     source: Source,
     versions: &[Version],
     features: &[DependencyFeature],
-    pinned: bool,
 ) -> QuackResult<ManifestsRequest> {
     let id = RequestIdentifier { name, source };
     let features = features
@@ -275,37 +261,23 @@ fn construct_request(
             DependencyFeature::Detailed(detailed) => (&detailed.0.key).into(),
         })
         .collect();
-    if pinned {
-        if let Some(version) = versions.first()
-            && versions.len() == 1
-        {
-            Ok(ManifestsRequest::Pinned(PinnedRequest {
-                id,
-                version: *version,
-                features,
-            }))
-        } else {
-            qp_bail!("pinned dependency should have exactly one version specified");
-        }
+    let versions = if versions.is_empty() {
+        None
     } else {
-        let versions = if versions.is_empty() {
-            None
-        } else {
-            Some(versions.to_vec())
-        };
-        Ok(ManifestsRequest::NotPinned(NotPinnedRequest {
-            id,
-            versions,
-            features,
-        }))
-    }
+        Some(versions.to_vec())
+    };
+    Ok(ManifestsRequest::NotPinned(NotPinnedRequest {
+        id,
+        versions,
+        features,
+    }))
 }
 
 /// Downcast [`Source`] to [`SourceSchema`].
 fn construct_source_schema(
     source: Source,
     local_path: Option<PathBuf>,
-    name_spec: &NameSpecification,
+    name_spec: &NameSpecification<'_>,
     ctx: &DuckContext,
 ) -> QuackResult<Option<SourceSchema>> {
     let name = name_spec.source_name();
