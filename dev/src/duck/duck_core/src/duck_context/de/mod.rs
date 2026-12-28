@@ -182,19 +182,16 @@ impl<'a> CfgDeserializer<'a> {
     ///
     /// A variable which the keys do not map back to (`DUCK_ALIASES_my_build`, as `my_build`
     /// maps to `DUCK_ALIASES_MY_BUILD`) is skipped, so each key is yielded once.
-    fn env_map_keys(&self) -> Vec<String> {
+    fn env_map_keys(&self) -> impl Iterator<Item = String> {
         let prefix = self.key.as_env_key_prefix();
         let prefix_len = prefix.len();
-        self.env
-            .all_with_prefix(prefix)
-            .flat_map(|name| {
-                let key = name[prefix_len..].to_lowercase();
-                let maps_back = !key.is_empty() && self.child(&key).key.as_env_key() == name;
-                let dashed = key.replace('_', "-");
-                let dashed = (maps_back && dashed != key).then_some(dashed);
-                maps_back.then_some(key).into_iter().chain(dashed)
-            })
-            .collect()
+        self.env.all_with_prefix(prefix).flat_map(move |name| {
+            let key = name[prefix_len..].to_lowercase();
+            let maps_back = !key.is_empty() && self.child(&key).key.as_env_key() == name;
+            let dashed = key.replace('_', "-");
+            let dashed = (maps_back && dashed != key).then_some(dashed);
+            maps_back.then_some(key).into_iter().chain(dashed)
+        })
     }
 
     /// Get a [`CfgDeserializer`] for the value under `<our key>.<part>`.
@@ -370,7 +367,6 @@ impl<'de> Deserializer<'de> for CfgDeserializer<'de> {
             .map(|(key, _)| Cow::Borrowed(key.as_str()));
         let env_keys = self
             .env_map_keys()
-            .into_iter()
             .filter(|key| map.is_none_or(|map| !map.contains_key(key)))
             .map(Cow::Owned);
         let source = node.map(|node| node.source().clone());
