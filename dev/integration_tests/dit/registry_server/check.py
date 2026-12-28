@@ -59,7 +59,7 @@ def is_refused(url: str) -> bool:
 
 
 def wait_until_refused(url: str, timeout: float = rs.DEFAULT_STOP_TIMEOUT_SECONDS) -> None:
-    """Waits at most `timeout` seconds until nothing listens at `url` any more."""
+    """Waits at most `timeout` seconds until nothing listens at `url` anymore."""
     deadline = time.monotonic() + timeout
     while not is_refused(url):
         expect(time.monotonic() < deadline, f"{url} still answers")
