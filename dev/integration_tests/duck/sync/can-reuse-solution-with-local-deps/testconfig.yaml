@@ -28,7 +28,7 @@ Tests:
       alias:
         # Aliases are stored in storage freeze and recovered by solver.
         test-cmd: duck --verbose -C foo sync
-        alias_bar: --alias alias
+        alias_bar: --alias bar/alias
         Err:
           Run: |+
             echo "info: starting synchronization of the package at \`$DIT_TMP_DIR/foo\`

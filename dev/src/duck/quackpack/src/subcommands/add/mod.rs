@@ -61,6 +61,7 @@ fn add_deps(
     } else {
         "dependencies"
     };
+    let dependencies_count = specs.len();
     let fetches = block_on(
         stream::iter(specs)
             .map(|spec| add_dep(pcx, &editable_manifest, spec, kind))
@@ -75,12 +76,12 @@ fn add_deps(
     let pkg_root = pkg.root_directory().to_path_buf();
     editable_manifest.save().with_context(|| {
         format!(
-            "failed to add the {kind}{dependency_message} to the project `{pkg_name}` at `{}`",
+            "failed to add {dependencies_count} {kind}{dependency_message} to the project `{pkg_name}` at `{}`",
             pkg_root.display()
         )
     })?;
     pcx.ctx().info(format!(
-        "successfully added {kind}{dependency_message} to the project `{pkg_name}` at `{}`",
+        "successfully added {dependencies_count} {kind}{dependency_message} to the project `{pkg_name}` at `{}`",
         pkg_root.display(),
     ))?;
     Ok(())
@@ -101,7 +102,10 @@ async fn add_dep(
     let pkg_name = pkg.name();
     let pkg_root = pkg.root_directory().to_path_buf();
 
-    insert_dep_to_manifest(manifest, &ename, dep, kind, has_alias, pkg_name, &pkg_root)
+    insert_dep_to_manifest(manifest, &ename, dep, kind, has_alias, pkg_name, &pkg_root)?;
+    pcx.ctx()
+        .info(format!("successfully added {kind}dependency `{ename}`"))?;
+    Ok(())
 }
 
 /// Add a dependency or provide a meaningful error.

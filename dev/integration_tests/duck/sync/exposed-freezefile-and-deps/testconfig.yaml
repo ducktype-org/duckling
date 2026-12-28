@@ -25,7 +25,7 @@ Tests:
             info: successfully synchronized venv \`foo\`
       alias:
         test-cmd: duck -C foo sync
-        alias-bar: --alias alias
+        alias-bar: --alias bar/alias
         check-arg: alias
         Err:
           String: |+

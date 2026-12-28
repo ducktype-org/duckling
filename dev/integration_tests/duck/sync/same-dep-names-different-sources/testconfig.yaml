@@ -5,8 +5,8 @@ PreCase: |+
   @{duck-exe} -C dep1 init dep
   @{duck-exe} -C dep2 init dep
   @{duck-exe} init root
-  @{duck-exe} -C root add --local ../dep1/dep --alias dep1 dep
-  @{duck-exe} -C root add --local ../dep2/dep --alias dep2 dep
+  @{duck-exe} -C root add --local ../dep1/dep --alias dep/dep1 dep
+  @{duck-exe} -C root add --local ../dep2/dep --alias dep/dep2 dep
 Tests:
   package-names:
     Description: Checks that dependencies with same names but different sources and effective names are ok

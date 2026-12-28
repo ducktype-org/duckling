@@ -3,7 +3,7 @@ PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init foo
   @{duck-exe} init bar
-  @{duck-exe} -C foo add bar --local=../bar --alias=bar
+  @{duck-exe} -C foo add bar --local ../bar --alias bar/bar
 
 Tests:
   alias_equals_name:

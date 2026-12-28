@@ -12,8 +12,9 @@ Tests:
         test-cmd: duck -C foo add --local ../a a
         Err:
           Run: |+
-            echo "info: written new manifest to \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
-            info: successfully added dependency \`a\` to the project \`foo\` at \`$DIT_TMP_DIR/foo\`"
+            echo "info: successfully added dependency \`a\`
+            info: written new manifest to \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
+            info: successfully added 1 dependency to the project \`foo\` at \`$DIT_TMP_DIR/foo\`"
         expected-manifest: 1
       dev:
         # @TODO: #3336 Reenable
@@ -21,6 +22,7 @@ Tests:
         test-cmd: duck -C foo add --dev --local ../a a
         Err:
           Run: |+
-            echo "info: written new manifest to \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
-            info: successfully added dev dependency \`a\` to the project \`foo\` at \`$DIT_TMP_DIR/foo\`"
+            echo "info: successfully added dependency \`a\`
+            info: written new manifest to \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
+            info: successfully added 1 dev dependency to the project \`foo\` at \`$DIT_TMP_DIR/foo\`"
         expected-manifest: 2
