@@ -215,5 +215,5 @@ fun main() -> i32 = {
 	printSeparator();
 	testDifferentModule();
 
-	return 0;
+	return 0i32;
 }

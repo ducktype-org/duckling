@@ -18,5 +18,5 @@ fun at(i: i64) -> i64 = {
 fun main() -> i32 = {
 	returnsUnit();
 	if (at(1) == 0) return fails();
-	return 0;
+	return 0i32;
 }

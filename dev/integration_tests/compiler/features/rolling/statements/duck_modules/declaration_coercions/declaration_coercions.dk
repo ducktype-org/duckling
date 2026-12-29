@@ -47,5 +47,5 @@ fun main() -> i32 = {
 	builtin_output_i64(lvOne);
 	builtin_output_i64(lvMOne);
 
-	return 0;
+	return 0i32;
 }

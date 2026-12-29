@@ -2,5 +2,5 @@ import submodule as SM;
 
 fun main() -> i32 = {
 	SM.foo();
-	return 0;
+	return 0i32;
 }

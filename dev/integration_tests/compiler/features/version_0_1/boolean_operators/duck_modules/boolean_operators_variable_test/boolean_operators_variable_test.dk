@@ -145,5 +145,5 @@ fun main() -> i32 = {
 		builtin_output_i64(117); # Should not execute
 	}
 
-	return 0;
+	return 0i32;
 }

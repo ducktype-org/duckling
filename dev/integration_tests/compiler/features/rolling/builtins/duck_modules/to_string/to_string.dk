@@ -31,5 +31,5 @@ fun main() -> i32 = {
 	print(pointer_text.at(3).toString());
 	print(pointer_text.at(pointer_text.length() - 1).toString());
 
-	return 0;
+	return 0i32;
 }

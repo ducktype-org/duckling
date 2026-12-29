@@ -150,5 +150,5 @@ fun main() -> i32 = {
 	g_res = Res(103); # 102
 
 	builtin_output_i64(999); # 999
-	return 0;
+	return 0i32;
 } # 103, then 101 with g_holder

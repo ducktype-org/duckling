@@ -88,5 +88,5 @@ fun main() -> i32 = {
 	var neg_i32: i32 = neg_f32 as i32;
 	builtin_output_i64(neg_i32); # -8
 
-	return 0;
+	return 0i32;
 }

@@ -69,5 +69,5 @@ fun main() -> i32 = {
 	A();
 	B();
 	C();
-	return 0;
+	return 0i32;
 }

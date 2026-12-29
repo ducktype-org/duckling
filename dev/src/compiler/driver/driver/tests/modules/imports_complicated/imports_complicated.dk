@@ -4,5 +4,5 @@ const combined_value: i64 = imports_complicated_value + BAR.bar_value;
 
 fun main() -> i32 = {
 	builtin_output_i64(combined_value);
-	return 0;
+	return 0i32;
 }

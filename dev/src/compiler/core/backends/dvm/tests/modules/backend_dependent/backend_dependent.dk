@@ -14,5 +14,5 @@ fun getValue() = {
 fun main() -> i32 = {
 	# The DVM backend must select the `@dvm_only_impl` implementation (returning 10),
 	# not the `@native_only_impl` one (returning 20).
-	return getValue();
+	return getValue() as i32;
 }

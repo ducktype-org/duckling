@@ -63,5 +63,5 @@ fun main() -> i32 = {
 	if (c3.value == 7) builtin_output_i64(11); # Should execute
 	if (c1 == c2) builtin_output_i64(12); # Should not execute
 
-	return 0;
+	return 0i32;
 }

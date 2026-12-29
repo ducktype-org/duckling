@@ -19,5 +19,5 @@ fun main() -> i32 = {
 	function_with_default_1();
 	function_with_default_1();
 
-	return 0;
+	return 0i32;
 }

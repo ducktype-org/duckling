@@ -9,5 +9,5 @@ fun main() -> i32 = {
 	let y: i64 = square(x);
 	runtime.dvm.builtin_output_i64(y);
 	runtime.dvm.builtin_output_i64(y + 1);
-	return y + 1;
+	return (y + 1) as i32;
 }

@@ -9,5 +9,5 @@ fun main() -> i32 = {
 	builtin_output_i64(z[0]);
 	builtin_output_i64(z[1]);
 	allocation[i64].many_free(z);
-	return 0;
+	return 0i32;
 }

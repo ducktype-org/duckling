@@ -3,20 +3,20 @@ import sl.*;
 
 fun main() -> i32 = {
 	if (SL_Init(SL_INIT_VIDEO) == false) {
-		return 1i64;
+		return 1i32;
 	}
 	let title = ptr_from_slice[char]("t\0") as cptr char;
 	let win = SL_CreateWindow(title, 640i32, 480i32, SL_WINDOW_RESIZABLE);
 	var w: i32 = 0i32;
 	var h: i32 = 0i32;
 	if (SL_GetWindowSize(win, &w as cptr mut i32, &h as cptr mut i32) == false) {
-		return 2i64;
+		return 2i32;
 	}
 	if (w != 640i32) {
-		return 3i64;
+		return 3i32;
 	}
 	if (h != 480i32) {
-		return 4i64;
+		return 4i32;
 	}
 
 	var ev: SL_Event;
@@ -30,7 +30,7 @@ fun main() -> i32 = {
 	quit[0].type_ = SL_EVENT_QUIT;
 	let pushed_quit = SL_PushEvent(evp);
 	if (pushed_key == false) {
-		return 5i64;
+		return 5i32;
 	}
 
 	var seen_key = false;
@@ -49,21 +49,21 @@ fun main() -> i32 = {
 		}
 	}
 	if (seen_key == false) {
-		return 6i64;
+		return 6i32;
 	}
 	if (seen_quit == false) {
-		return 7i64;
+		return 7i32;
 	}
 
 	let r = SL_MakeRect(1i32, 2i32, 3i32, 4i32);
 	if (r.h != 4i32) {
-		return 8i64;
+		return 8i32;
 	}
 	var fr: SL_FRect;
 	fr.w = 2.0f32;
 	fr.h = 3.0f32;
 	if (SL_RectArea(fr) != 6.0f32) {
-		return 9i64;
+		return 9i32;
 	}
 
 	var tg: SL_Tagged;
@@ -74,10 +74,10 @@ fun main() -> i32 = {
 	let tip = SL_Tagged_as_i(tgp);
 	tip[0] = 10i32;
 	if (SL_Tagged_as_i(tgp)[0] != 10i32) {
-		return 10i64;
+		return 10i32;
 	}
 	if (SL_TaggedSum(tgp) != 1111i32) {
-		return 11i64;
+		return 11i32;
 	}
 
 	var fl: SL_Flags;
@@ -87,16 +87,16 @@ fun main() -> i32 = {
 	SL_Flags_set_delta(flp, -3i32);
 	SL_Flags_set_wide(flp, 1000u32);
 	if (SL_Flags_get_mode(flp) != 5u32) {
-		return 12i64;
+		return 12i32;
 	}
 	if (SL_Flags_get_delta(flp) != -3i32) {
-		return 13i64;
+		return 13i32;
 	}
 	if (SL_Flags_get_wide(flp) != 1000u32) {
-		return 14i64;
+		return 14i32;
 	}
 	if (SL_FlagsWide(fl) != 1003u32) {
-		return 15i64;
+		return 15i32;
 	}
 
 	var pk: SL_Packed;
@@ -105,14 +105,14 @@ fun main() -> i32 = {
 	tagp[0] = 2u8;
 	SL_Packed_set_value(pkp, 40u32);
 	if (SL_Packed_get_value(pkp) != 40u32) {
-		return 16i64;
+		return 16i32;
 	}
 	if (SL_PackedValue(pkp) != 42u32) {
-		return 17i64;
+		return 17i32;
 	}
 
 	if (match_(19i32) != 19i32) {
-		return 19i64;
+		return 19i32;
 	}
 
 	var list: SL_List;
@@ -127,13 +127,13 @@ fun main() -> i32 = {
 	second.next = &first as cptr mut SL_Node;
 	list.head = &first as cptr mut SL_Node;
 	if (SL_ListSum(listp) != 23i32) {
-		return 20i64;
+		return 20i32;
 	}
 
 	SL_DestroyWindow(win);
 	SL_Quit();
 	if (pushed_quit == false) {
-		return 18i64;
+		return 18i32;
 	}
-	return 0i64;
+	return 0i32;
 }

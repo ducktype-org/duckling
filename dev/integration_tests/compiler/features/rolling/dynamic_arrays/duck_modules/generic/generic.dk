@@ -217,5 +217,5 @@ fun main() -> i32 = {
 	listOfBoxesTest();
 	boxOfListTest();
 
-	return 0;
+	return 0i32;
 }

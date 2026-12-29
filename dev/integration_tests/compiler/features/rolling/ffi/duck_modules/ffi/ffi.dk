@@ -120,5 +120,5 @@ fun main() -> i32 = {
 	let raw_b: i32 = 200i32;
 	builtin_output_i64(narrow_ints.add_bytes(raw_b as i8, 1i8)); # -55
 
-	return 0;
+	return 0i32;
 }

@@ -23,5 +23,5 @@ fun main() -> i32 = {
 	let x = "World";
 	print(x);
 
-	return 0;
+	return 0i32;
 }

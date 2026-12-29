@@ -20,5 +20,5 @@ fun main() -> i32 = {
 	matrix[1][0] = 777;
 	builtin_output_i64(matrix[1][0]); # 777
 
-	return 0;
+	return 0i32;
 }

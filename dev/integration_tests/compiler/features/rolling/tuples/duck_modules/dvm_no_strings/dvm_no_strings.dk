@@ -18,5 +18,5 @@ fun main() -> i32 = {
 	builtin_output_i64(tuple_2._1);
 	builtin_output_i64(tuple_2._2);
 
-	return 0;
+	return 0i32;
 }

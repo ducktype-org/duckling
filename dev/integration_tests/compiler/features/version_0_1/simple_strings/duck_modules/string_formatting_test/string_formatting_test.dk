@@ -43,5 +43,5 @@ fun main() -> i32 = {
 	let value = 42;
 	print(f"{prefix}: {value}\n"); # Result: 42
 
-	return 0;
+	return 0i32;
 }

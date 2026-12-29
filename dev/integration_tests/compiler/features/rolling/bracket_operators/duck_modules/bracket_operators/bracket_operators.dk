@@ -89,5 +89,5 @@ fun main() -> i32 = {
 	var p = Pair[i64](3, 4);
 	p[1] = p[0] + 10;
 	builtin_output_i64(p[1]); # 13
-	return 0;
+	return 0i32;
 }

@@ -2,5 +2,5 @@ fun main() -> i32 = {
 	var arr: i64[3];
 	builtin_output_i64(arr[4]);
 
-	return 0;
+	return 0i32;
 }

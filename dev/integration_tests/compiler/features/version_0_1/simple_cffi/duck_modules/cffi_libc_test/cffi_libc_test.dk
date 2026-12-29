@@ -38,7 +38,7 @@ fun main() -> i32 = {
 	var absResult = if val < 0 as i32 then abs(val) else val;
 	builtin_output_i64(absResult as i64); # 7
 
-	return 0;
+	return 0i32;
 }
 
 fun computeNegValue() -> i32 = (-100) as i32;

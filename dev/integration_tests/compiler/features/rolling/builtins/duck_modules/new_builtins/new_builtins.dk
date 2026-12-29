@@ -39,5 +39,5 @@ fun main() -> i32 = {
 	print(dvm_is_nullmanyptr[i64](dvm_nullmanyptr_mut[i64]()).toString()); # true
 	print(dvm_nullptr[i64]().toString());
 
-	return 0;
+	return 0i32;
 }

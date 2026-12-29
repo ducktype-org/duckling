@@ -12,5 +12,5 @@ fun main() -> i32 = {
 	let f64_2 = builtin_input_f64();
 	builtin_output_f64(f64_2);
 
-	return 0;
+	return 0i32;
 }

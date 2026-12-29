@@ -55,5 +55,5 @@ fun main() -> i32 = {
 	printList(&arr);
 
 
-	return 0;
+	return 0i32;
 }

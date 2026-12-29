@@ -48,5 +48,5 @@ fun main() -> i32 = {
 	builtin_output_i64(hex_u64 as i64); # 255
 	builtin_output_i64(hex_i32 as i64); # 10
 
-	return 0;
+	return 0i32;
 }

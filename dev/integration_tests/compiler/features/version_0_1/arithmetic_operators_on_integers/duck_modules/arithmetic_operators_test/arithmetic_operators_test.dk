@@ -66,5 +66,5 @@ fun main() -> i32 = {
 	builtin_output_i64(100 - 50 - 25); # 25
 	builtin_output_i64(2 * 3 * 4); # 24
 
-	return 0;
+	return 0i32;
 }

@@ -1,4 +1,4 @@
 var g = 5;
 fun main() -> i32 = {
-	return g;
+	return g as i32;
 }

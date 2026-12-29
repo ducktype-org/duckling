@@ -31,5 +31,5 @@ fun main() -> i32 = {
 	let p = Point(3, 4);
 	print(f"{p}\n");
 
-	return 0;
+	return 0i32;
 }

@@ -16,10 +16,10 @@ fun main() -> i32 = {
 		2048i32
 	);
 	if (packed_len <= 0i32) {
-		return 1i64;
+		return 1i32;
 	}
 	if (packed_len >= 1024i32) {
-		return 2i64;
+		return 2i32;
 	}
 	var back: u8[1024];
 	let back_len = LZ4_decompress_safe(
@@ -29,10 +29,10 @@ fun main() -> i32 = {
 		1024i32
 	);
 	if (back_len != 1024i32) {
-		return 3i64;
+		return 3i32;
 	}
 	if (back[1000] != src[1000]) {
-		return 4i64;
+		return 4i32;
 	}
-	return 0i64;
+	return 0i32;
 }

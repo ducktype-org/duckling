@@ -84,5 +84,5 @@ fun main() -> i32 = {
 	aggregates();
 	copies = 0;
 	list_copies();
-	return 0;
+	return 0i32;
 }

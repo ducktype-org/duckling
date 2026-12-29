@@ -49,5 +49,5 @@ fun main() -> i32 = {
 
 	builtin_output_i64(factorial(5)); # 120
 
-	return 0;
+	return 0i32;
 }

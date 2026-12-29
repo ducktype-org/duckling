@@ -28,5 +28,5 @@ fun main() -> i32 = {
 	builtin_output_i64(b_point.x);
 	builtin_output_i64(b_point.y);
 
-	return 0;
+	return 0i32;
 }

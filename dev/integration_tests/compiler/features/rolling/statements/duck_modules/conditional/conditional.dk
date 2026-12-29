@@ -1,31 +1,31 @@
 fun main() -> i32 = {
 	# Testing using if with a literal value
 	if (true) {} else {
-		return 2;
+		return 2i32;
 	}
 
 	if (false) {
-		return 3;
+		return 3i32;
 	}
 
 	# Testing using if with a local variable
 	var a: bool = true;
 	if (a) {} else {
-		return 4;
+		return 4i32;
 	}
 
 	a = false;
 	if (a) {
-		return 5;
+		return 5i32;
 	} else {}
 
 	# Testing nested if expressions
 	if (true) {
 		if (false) {
-			return 6;
+			return 6i32;
 		} else {
 			if (false) {
-				return 7;
+				return 7i32;
 			} else {}
 		}
 	}
@@ -44,5 +44,5 @@ fun main() -> i32 = {
 		output = output + 90; # output = 99
 	}
 
-	return output;
+	return output as i32;
 }

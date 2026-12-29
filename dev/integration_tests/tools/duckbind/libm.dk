@@ -3,15 +3,15 @@ import m.*;
 
 fun main() -> i32 = {
 	if (sqrt(16.0) != 4.0) {
-		return 1i64;
+		return 1i32;
 	}
 	# `cbrt` is not correctly rounded, so only closeness is checked.
 	let root = cbrt(27.0);
 	if (root < 2.999999) {
-		return 2i64;
+		return 2i32;
 	}
 	if (root > 3.000001) {
-		return 3i64;
+		return 3i32;
 	}
-	return 0i64;
+	return 0i32;
 }

@@ -60,5 +60,5 @@ fun main() -> i32 = {
 	let wrap: Example_wrapper = Example_wrapper();
 	wrap.class_print(); # 9
 
-	return 0;
+	return 0i32;
 }

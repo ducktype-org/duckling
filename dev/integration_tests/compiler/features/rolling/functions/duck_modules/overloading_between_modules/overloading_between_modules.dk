@@ -15,5 +15,5 @@ fun main() -> i32 = {
 	builtin_output_i64(C.foo(a = 0));
 	builtin_output_i64(C.foo(b = 0));
 
-	return 0;
+	return 0i32;
 }

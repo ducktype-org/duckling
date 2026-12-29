@@ -74,7 +74,7 @@ private:
 	 */
 	void loadedPackageDependsOnStdTest() {
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_ws");
-		workspace.add("pkg/pkg.dk", "fun main() -> i32 = { return 0; }\n");
+		workspace.add("pkg/pkg.dk", "fun main() -> i32 = { return 0i32; }\n");
 
 		const auto package_root = workspace.pathOf("pkg");
 		compiler.addWorkspace(workspace.uriOf());
@@ -111,7 +111,7 @@ private:
 		      "    var text: String = \"abc\".toString();\n"
 		      "    var list: List[i64];\n"
 		      "    list.push(1);\n"
-		      "    return list.at(0);\n"
+		      "    return list.at(0) as i32;\n"
 		      "}\n";
 		constexpr auto INVALID_CONTENT
 		    = "import std.math;\n"
@@ -120,7 +120,7 @@ private:
 		      "    var text: String = \"abc\".toString();\n"
 		      "    var list: List[i64];\n"
 		      "    list.add(1);\n"
-		      "    return list.at(0);\n"
+		      "    return list.at(0) as i32;\n"
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_std_ws");
@@ -187,7 +187,7 @@ private:
 		constexpr auto CONTENT
 		    = "import std.math;\n"
 		      "fun main() -> i32 = {\n"
-		      "    return math.abs(-1);\n"
+		      "    return math.abs(-1) as i32;\n"
 		      "}\n";
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_std_reload_ws");
 		workspace.add("pkg/pkg.dk", CONTENT);
@@ -207,7 +207,7 @@ private:
 		constexpr auto CONTENT
 		    = "import std.math;\n"
 		      "fun main() -> i32 = {\n"
-		      "    return math.abs(-1);\n"
+		      "    return math.abs(-1) as i32;\n"
 		      "}\n";
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_std_reload_after_use_ws");
 		workspace.add("pkg/pkg.dk", CONTENT);
@@ -239,7 +239,7 @@ private:
 	void semanticErrorRangeInUtf16Test() {
 		constexpr auto CONTENT
 		    = "fun main() -> i32 = {\n"
-		      "    let s = \"😀😀\"; return x;\n"
+		      "    let s = \"😀😀\"; return x as i32;\n"
 		      "}\n";
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_utf16_semantic_ws");
 		workspace.add("pkg/pkg.dk", CONTENT);
@@ -265,7 +265,7 @@ private:
 	void decodeErrorRangeAtFileStartTest() {
 		constexpr auto CONTENT
 		    = "fun main() -> i32 = {\n"
-		      "    return 0; \xff\n"
+		      "    return 0i32; \xff\n"
 		      "}\n";
 		duck_ls_test::VfsWorkspace workspace("lsp_compiler_decode_error_ws");
 		workspace.add("pkg/pkg.dk", CONTENT);

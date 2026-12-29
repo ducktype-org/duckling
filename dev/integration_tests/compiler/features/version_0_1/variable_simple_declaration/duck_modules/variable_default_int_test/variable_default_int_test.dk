@@ -1,13 +1,13 @@
 fun main() -> i32 = {
 	var a: i128;
-	if (a != 0i128) return 1;
+	if (a != 0i128) return 1i32;
 	var b: i64;
-	if (b != 0) return 2;
+	if (b != 0) return 2i32;
 	var c: i32;
-	if (c != 0i32) return 3;
+	if (c != 0i32) return 3i32;
 	var d: i16;
-	if (d != 0i16) return 4;
+	if (d != 0i16) return 4i32;
 	var e: i8;
-	if (e != 0i8) return 5;
-	return 0;
+	if (e != 0i8) return 5i32;
+	return 0i32;
 }

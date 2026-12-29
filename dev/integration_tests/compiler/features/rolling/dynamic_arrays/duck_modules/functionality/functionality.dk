@@ -61,5 +61,5 @@ fun main() -> i32 = {
 	testPushPopPushPopPushPop();
 	testPopUntilEmpty();
 
-	return 0;
+	return 0i32;
 }

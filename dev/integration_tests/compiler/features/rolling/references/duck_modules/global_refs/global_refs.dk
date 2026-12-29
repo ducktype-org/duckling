@@ -33,5 +33,5 @@ fun main() -> i32 = {
 	let b: i64 = ret_val(&blob);
 	builtin_output_i64(blob); # 888
 
-	return 0;
+	return 0i32;
 }

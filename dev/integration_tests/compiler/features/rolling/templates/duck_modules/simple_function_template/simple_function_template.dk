@@ -9,5 +9,5 @@ fun main() -> i32 = {
 	printer[f64](2.0);
 	printer[str]("abc");
 
-	return 0;
+	return 0i32;
 }

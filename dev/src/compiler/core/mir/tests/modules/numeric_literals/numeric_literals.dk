@@ -4,5 +4,5 @@ fun main() -> i32 = {
 	let c: f32 = 1.25f32;
 	let d: f64 = 987.654;
 
-	return 1i64;
+	return 1i32;
 }

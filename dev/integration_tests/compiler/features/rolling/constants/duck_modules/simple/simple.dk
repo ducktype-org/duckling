@@ -61,5 +61,5 @@ fun main() -> i32 = {
 	builtin_output_i64(U8_OVERFLOW as i64); # 0
 	builtin_output_i64(I16_CALC as i64); # -100
 
-	return 0;
+	return 0i32;
 }

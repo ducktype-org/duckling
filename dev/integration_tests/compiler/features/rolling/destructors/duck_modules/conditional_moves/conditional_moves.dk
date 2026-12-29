@@ -106,5 +106,5 @@ fun main() -> i32 = {
 	condReinit(true, false);
 	condReinit(false, false);
 	loops();
-	return 0;
+	return 0i32;
 }

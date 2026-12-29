@@ -23,5 +23,5 @@ const a = useTQ();
 
 fun main() -> i32 = {
 	builtin_output_i64(a);
-	return 0;
+	return 0i32;
 }

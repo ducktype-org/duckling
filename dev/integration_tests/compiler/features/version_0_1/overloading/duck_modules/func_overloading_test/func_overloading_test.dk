@@ -88,5 +88,5 @@ fun main() -> i32 = {
 	# }
 	# if (err_count == 3) builtin_output_i64(100); # Should execute if all errors caught
 
-	return 0;
+	return 0i32;
 }

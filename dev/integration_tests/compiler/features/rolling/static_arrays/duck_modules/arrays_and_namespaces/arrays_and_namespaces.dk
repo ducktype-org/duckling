@@ -8,5 +8,5 @@ fun main() -> i32 = {
 	NN.NNN.InnerArray[0] = 123;
 	builtin_output_i64(NN.NNN.InnerArray[0]);
 
-	return 0;
+	return 0i32;
 }

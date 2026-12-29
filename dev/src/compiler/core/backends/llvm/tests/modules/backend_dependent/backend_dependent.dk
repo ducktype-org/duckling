@@ -14,5 +14,5 @@ fun getValue() = {
 fun main() -> i32 = {
 	# The LLVM (native) backend must compile the `@native_only_impl` implementation
 	# (returning 20), not the `@dvm_only_impl` one (returning 10).
-	return getValue();
+	return getValue() as i32;
 }

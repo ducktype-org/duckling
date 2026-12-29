@@ -13,5 +13,5 @@ fun main() -> i32 = {
 
 	print(1); # reached, so the panic below is the match's doing
 	print(asReturnedValue(v) as i32); # panics, so nothing past this point runs
-	return 0;
+	return 0i32;
 }

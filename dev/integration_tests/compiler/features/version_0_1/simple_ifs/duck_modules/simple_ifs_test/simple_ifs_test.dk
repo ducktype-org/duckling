@@ -67,5 +67,5 @@ fun main() -> i32 = {
 	# Test if-else with single statement (no braces)
 	if (true) builtin_output_i64(16); # 16
 
-	return 0;
+	return 0i32;
 }

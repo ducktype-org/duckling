@@ -8,23 +8,23 @@ fun main() -> i32 = {
 	cairo_paint(cr);
 	cairo_surface_flush(surface);
 	if (cairo_image_surface_get_stride(surface) < 16i32) {
-		return 1i64;
+		return 1i32;
 	}
 	let pixels = cairo_image_surface_get_data(surface);
 	# Opaque red, ARGB32 in native (little-endian) byte order: B, G, R, A.
 	if (pixels[0] != 0u8) {
-		return 2i64;
+		return 2i32;
 	}
 	if (pixels[1] != 0u8) {
-		return 3i64;
+		return 3i32;
 	}
 	if (pixels[2] != 255u8) {
-		return 4i64;
+		return 4i32;
 	}
 	if (pixels[3] != 255u8) {
-		return 5i64;
+		return 5i32;
 	}
 	cairo_destroy(cr);
 	cairo_surface_destroy(surface);
-	return 0i64;
+	return 0i32;
 }

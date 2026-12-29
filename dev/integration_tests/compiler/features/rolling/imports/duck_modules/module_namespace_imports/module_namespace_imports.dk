@@ -13,5 +13,5 @@ fun main() -> i32 = {
 	builtin_output_i64(ns_value); # 500
 	builtin_output_i64(NS.in_ns); # 500
 	builtin_output_i64(in_inner); # 600
-	return 0;
+	return 0i32;
 }

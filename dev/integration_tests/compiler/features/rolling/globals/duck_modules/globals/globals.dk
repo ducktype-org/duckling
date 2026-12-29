@@ -30,5 +30,5 @@ fun main() -> i32 = {
 	builtin_output_i64(g2);
 	builtin_output_i64(g3);
 	builtin_output_i64(g4);
-	return 0;
+	return 0i32;
 }

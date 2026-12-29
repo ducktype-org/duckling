@@ -34,7 +34,7 @@ fun main() -> i32 = {
 	var neg = -50;
 	builtin_output_i64(neg); # -50
 
-	return 0;
+	return 0i32;
 }
 
 fun computeValue() = 99;

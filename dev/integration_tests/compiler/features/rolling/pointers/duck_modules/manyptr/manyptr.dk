@@ -45,5 +45,5 @@ fun main() -> i32 = {
 	testClasses();
 	testArrays();
 
-	return 0;
+	return 0i32;
 }

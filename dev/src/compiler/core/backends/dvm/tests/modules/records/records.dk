@@ -134,5 +134,5 @@ fun main() -> i32 = {
 	objectsByReference();
 	accessInConditions();
 
-	return 0;
+	return 0i32;
 }

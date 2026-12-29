@@ -438,7 +438,7 @@ private:
         let __index: i64 = 20;
         sum = sum + x;
     }
-    return sum;
+    return sum as i32;
 })",
 			"__index"
 		);
@@ -452,7 +452,7 @@ private:
         let __index: i64 = 20;
         sum = sum + __index;
     }
-    return sum;
+    return sum as i32;
 })",
 			"__index"
 		);
@@ -467,7 +467,7 @@ private:
     for (x in coll) {
         sum = sum + x;
     }
-    return sum + __index;
+    return (sum + __index) as i32;
 })",
 			"__index"
 		);

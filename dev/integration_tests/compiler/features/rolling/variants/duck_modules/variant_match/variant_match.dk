@@ -456,5 +456,5 @@ fun main() -> i32 = {
 	owningMatch();
 	blockCases();
 
-	return 0;
+	return 0i32;
 }

@@ -33,5 +33,5 @@ fun main() -> i32 = {
 	print_default_both(b = 5); # 1, 5,
 	print_default_both(a = 4); # 4, 2,
 
-	return 0;
+	return 0i32;
 }

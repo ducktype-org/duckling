@@ -136,5 +136,5 @@ fun main() -> i32 = {
 	print(" ");
 	print(st.toHash() != "hellp".toString().toHash());
 	print("\n");
-	return 0;
+	return 0i32;
 }

@@ -73,5 +73,5 @@ fun main() -> i32 = {
 	var result = point_magnitude_squared(point_add(Point(0, 0), Point(5, 12)));
 	builtin_output_i64(result); # 169
 
-	return 0;
+	return 0i32;
 }

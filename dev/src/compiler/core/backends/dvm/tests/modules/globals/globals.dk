@@ -61,5 +61,5 @@ fun testGlobals() -> () = {
 
 fun main() -> i32 = {
 	testGlobals();
-	return 0;
+	return 0i32;
 }

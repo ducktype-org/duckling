@@ -14,5 +14,5 @@ fun main() -> i32 = {
 	let tmp2 = mp1[0];
 	var ref_mp1: ref mut i32 = &mp1[0];
 	var ref_p1: ref mut i32 = &(*p1);
-	return 0;
+	return 0i32;
 }

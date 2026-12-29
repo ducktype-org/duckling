@@ -79,5 +79,5 @@ fun localsTest() -> () = {
 
 fun main() -> i32 = {
 	localsTest();
-	return 0;
+	return 0i32;
 }

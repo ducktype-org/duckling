@@ -8,5 +8,5 @@ const b = c[v] + 1;
 
 fun main() -> i32 = {
 	builtin_output_i64(b[1]);
-	return 0;
+	return 0i32;
 }

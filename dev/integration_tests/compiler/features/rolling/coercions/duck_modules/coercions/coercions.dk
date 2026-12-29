@@ -180,5 +180,5 @@ fun main() -> i32 = {
 	packedLocal();
 	passedLiteral();
 	boxedLiteral();
-	return 0;
+	return 0i32;
 }

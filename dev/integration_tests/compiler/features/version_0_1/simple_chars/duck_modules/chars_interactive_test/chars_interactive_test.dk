@@ -71,5 +71,5 @@ fun main() -> i32 = {
 		process_character();
 		reps = reps - 1;
 	}
-	return 0;
+	return 0i32;
 }

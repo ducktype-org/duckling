@@ -51,5 +51,5 @@ fun main() -> i32 = {
 	var int3: i64 = 27;
 	builtin_output_i64(int3 ** 1.5); # cbrt(27) = 9
 
-	return 0;
+	return 0i32;
 }

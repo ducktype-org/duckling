@@ -8,5 +8,5 @@ fun main() -> i32 = {
 	let f = add;
 	let g: funptr ((i64, i64, i64)) -> (i64, i64, i64) = scale;
 	let t = g((1, 2, 3));
-	return apply(f, t._1);
+	return apply(f, t._1) as i32;
 }

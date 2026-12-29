@@ -14,5 +14,5 @@ fun main() -> i32 = {
 
 	print(longer_str(a, b));
 
-	return 0;
+	return 0i32;
 }

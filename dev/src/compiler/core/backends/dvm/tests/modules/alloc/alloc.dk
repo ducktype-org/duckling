@@ -100,5 +100,5 @@ fun main() -> i32 = {
 	builtin_output_i64(i64ReallocChain());
 	builtin_output_i64(singleObjectChain());
 	builtin_output_i64(strChain());
-	return charChain();
+	return charChain() as i32;
 }

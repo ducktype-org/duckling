@@ -31,5 +31,5 @@ fun main() -> i32 = {
 	arr[SOME_CONSTANT] = 123;
 	builtin_output_i64(arr[SOME_CONSTANT]);
 
-	return 0;
+	return 0i32;
 }

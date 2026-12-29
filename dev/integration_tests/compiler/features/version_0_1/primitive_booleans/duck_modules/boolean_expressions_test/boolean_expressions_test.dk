@@ -55,5 +55,5 @@ fun main() -> i32 = {
 	let computed = (if a < b then a else b) + 5;
 	builtin_output_i64(computed); # 15
 
-	return 0;
+	return 0i32;
 }

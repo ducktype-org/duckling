@@ -4,5 +4,5 @@ import lib_b;
 fun main() -> i32 = {
 	builtin_output_i64(lib_a.hello());
 	builtin_output_i64(lib_b.hello());
-	return 0;
+	return 0i32;
 }

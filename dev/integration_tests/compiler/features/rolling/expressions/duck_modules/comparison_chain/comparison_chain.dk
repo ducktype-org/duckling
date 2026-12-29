@@ -58,5 +58,5 @@ fun single_evaluation() -> i64 = {
 }
 
 fun main() -> i32 = {
-	return numeric() + 10 * single_evaluation();
+	return (numeric() + 10 * single_evaluation()) as i32;
 }

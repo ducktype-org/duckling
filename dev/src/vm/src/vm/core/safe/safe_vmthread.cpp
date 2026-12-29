@@ -280,6 +280,9 @@ namespace vm {
 		u64 str_type_arg      = safeReadObjectBytes<u64>(str_type);
 		u64 str_ptr_type_arg  = safeReadObjectBytes<u64>(str_ptr_type);
 		u64 byte_type_arg     = safeReadObjectBytes<u64>(byte_type);
+		// `main` returns `i32` or `i64` (checked by the validator). Both fit the 8-byte slots below.
+		u64        ret_type_arg  = safeReadObjectBytes<u64>(main_return_type.at(0));
+		const bool ret_is_32_bit = main_return_type.at(0)->getSize().asInt() == sizeof(i32);
 
 		const u64  called_function_id = process_program->getFunctions().idOf(func.name).value();
 		const bool main_has_args      = !func.parameters.empty();
@@ -290,9 +293,9 @@ namespace vm {
 		start_function.bc.insert(
 			start_function.bc.end(),
 			{
-				// Program return value is fixes to return `i64`.
+				// Program return value has `main`'s return type.
 				MAKE_BYTECODE_INSTRUCTION(
-					init_off_type, 0, i64_type_arg
+					init_off_type, 0, ret_type_arg
 				),  // stack [0, 8), block idx 0 program ret_val
 				MAKE_BYTECODE_INSTRUCTION(
 					init_off_type, 8, argv_ptr_type_arg
@@ -373,7 +376,7 @@ namespace vm {
 
 		// Now actually prepare to call 'main'.
 		start_function.bc.push_back(
-			MAKE_BYTECODE_INSTRUCTION(init_off_type, 40, i64_type_arg)  // [40, 48) main ret_val
+			MAKE_BYTECODE_INSTRUCTION(init_off_type, 40, ret_type_arg)  // [40, 48) main ret_val
 		);
 
 		// Pass the command line arguments only if main signature specifies it.
@@ -397,7 +400,8 @@ namespace vm {
 				MAKE_BYTECODE_INSTRUCTION(stepGil, 0, 0),  // We need to acquire GIL
 				// `main`'s frame begins at its return value, which the layout above puts at 40.
 				MAKE_BYTECODE_INSTRUCTION(call_func_off, called_function_id, 40),  // call main
-				MAKE_BYTECODE_INSTRUCTION(mov_p64_p64, 0, 40),  // ret_val := main_ret_val
+				ret_is_32_bit ? MAKE_BYTECODE_INSTRUCTION(mov_p32_p32, 0, 40)
+							  : MAKE_BYTECODE_INSTRUCTION(mov_p64_p64, 0, 40),  // ret_val := main_ret_val
 				MAKE_BYTECODE_INSTRUCTION(mov_p64_imm, 32, 0),  // ix := 0
 				MAKE_BYTECODE_INSTRUCTION(
 					init_off_type, 48, str_ptr_type_arg

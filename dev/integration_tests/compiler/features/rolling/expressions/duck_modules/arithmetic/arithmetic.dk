@@ -52,5 +52,5 @@ fun aliasingArithmetic() -> () = {
 fun main() -> i32 = {
 	assignmentChainedWithArithmetics();
 	aliasingArithmetic();
-	return 0;
+	return 0i32;
 }

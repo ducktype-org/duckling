@@ -74,5 +74,5 @@ fun main() -> i32 = {
 	var g: i64 = 8;
 	let pair = seeTupleAsReadOnly((ptrof g, 1));
 	builtin_output_i64(*pair._1); # 8
-	return 0;
+	return 0i32;
 }

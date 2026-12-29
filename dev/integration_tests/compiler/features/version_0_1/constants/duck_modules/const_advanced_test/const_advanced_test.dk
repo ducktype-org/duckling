@@ -57,5 +57,5 @@ fun main() -> i32 = {
 
 	builtin_output_i64(SQUARED); # 25
 
-	return 0;
+	return 0i32;
 }

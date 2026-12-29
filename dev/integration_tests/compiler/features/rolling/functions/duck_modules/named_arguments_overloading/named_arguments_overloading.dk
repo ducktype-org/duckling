@@ -52,5 +52,5 @@ fun main() -> i32 = {
 
 	test_calls();
 
-	return a + b + c + d + e - 200; # 54
+	return (a + b + c + d + e - 200) as i32; # 54
 }

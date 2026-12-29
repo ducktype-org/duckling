@@ -8,5 +8,5 @@ fun main() -> i32 = {
 	var d: i64 = c / 2; # 4
 	d = d * 16; # 64
 	# ^ Change this to d ** 3 when exponentiation is implemented.
-	return a % 7; # 1
+	return (a % 7) as i32; # 1
 }

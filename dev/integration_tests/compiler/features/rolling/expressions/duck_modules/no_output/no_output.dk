@@ -10,5 +10,5 @@ fun main() -> i32 = {
 	1 < 2;
 	1 as f32;
 
-	return 0;
+	return 0i32;
 }

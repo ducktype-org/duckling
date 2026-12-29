@@ -4,5 +4,5 @@ fun main() -> i32 = {
 	lst.push(2);
 	builtin_output_i64(lst.at(2));
 
-	return 0;
+	return 0i32;
 }

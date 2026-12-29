@@ -95,5 +95,5 @@ fun main() -> i32 = {
 	builtin_output_i64((PAIR_VAR._1 + PAIR_VAR._2) as i64);
 	builtin_output_i64(PAIR_SIZE);
 	builtin_output_i64(SECOND_SIZES);
-	return 0;
+	return 0i32;
 }

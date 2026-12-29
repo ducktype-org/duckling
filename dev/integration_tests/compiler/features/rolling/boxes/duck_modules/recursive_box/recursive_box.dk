@@ -15,5 +15,5 @@ fun main() -> i32 = {
 	list.next.value().value = 20;
 	builtin_output_i64(list.next.value().value); # 20
 	builtin_output_i64(copied.next.value().value); # 2
-	return 0;
+	return 0i32;
 }

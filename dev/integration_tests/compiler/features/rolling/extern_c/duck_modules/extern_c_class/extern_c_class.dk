@@ -60,5 +60,5 @@ fun main() -> i32 = {
 	builtin_output_i64(double_nest.n.m.c as i64);
 	builtin_output_i64(double_nest.n.m.e as i64);
 
-	return 0;
+	return 0i32;
 }

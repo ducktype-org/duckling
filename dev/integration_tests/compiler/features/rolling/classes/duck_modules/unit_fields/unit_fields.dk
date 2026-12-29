@@ -11,5 +11,5 @@ fun main() -> i32 = {
 	var c = UnitFieldClass(42, (), 69);
 	builtin_output_i64(c.x);
 	builtin_output_i64(c.y);
-	return 0;
+	return 0i32;
 }

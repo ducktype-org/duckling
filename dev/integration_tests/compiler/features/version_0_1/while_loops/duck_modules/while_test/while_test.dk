@@ -6,7 +6,7 @@ fun main() -> i32 = {
 		builtin_output_i64(a); # 5\n4\n
 		a -= 1;
 	}
-	if (a != 3) return 1;
+	if (a != 3) return 1i32;
 
 	# named loop and named break
 	a = 5;
@@ -15,7 +15,7 @@ fun main() -> i32 = {
 		builtin_output_i64(a); # 5\n4\n
 		a -= 1;
 	}
-	if (a != 3) return 1;
+	if (a != 3) return 1i32;
 
 	# named loop and unnamed break
 	a = 5;
@@ -24,7 +24,7 @@ fun main() -> i32 = {
 		builtin_output_i64(a); # 5\n4\n
 		a -= 1;
 	}
-	if (a != 3) return 1;
+	if (a != 3) return 1i32;
 
 
 	# unnamed loop and unnamed continue
@@ -37,7 +37,7 @@ fun main() -> i32 = {
 		builtin_output_i64(a); # 5\n4\n2\n1\n
 		a -= 1;
 	}
-	if (a != 0) return 1;
+	if (a != 0) return 1i32;
 
 	# named loop and named continue
 	a = 5;
@@ -49,7 +49,7 @@ fun main() -> i32 = {
 		builtin_output_i64(a); # 5\n4\n2\n1\n
 		a -= 1;
 	}
-	if (a != 0) return 1;
+	if (a != 0) return 1i32;
 
 	# named loop and unnamed continue
 	a = 5;
@@ -61,7 +61,7 @@ fun main() -> i32 = {
 		builtin_output_i64(a); # 5\n4\n2\n1\n
 		a -= 1;
 	}
-	if (a != 0) return 1;
+	if (a != 0) return 1i32;
 
 
 	# false initial condition
@@ -82,7 +82,7 @@ fun main() -> i32 = {
 		}
 		a -= 1;
 	}
-	if (c != 5) return 1;
+	if (c != 5) return 1i32;
 
 	# nested while loops and named continue
 	a = 5;
@@ -99,7 +99,7 @@ fun main() -> i32 = {
 		}
 		a -= 1;
 	}
-	if (c != 9) return 1;
+	if (c != 9) return 1i32;
 
-	return 0;
+	return 0i32;
 }

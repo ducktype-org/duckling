@@ -51,5 +51,5 @@ fun main() -> i32 = {
 	builtin_output_i64(Protected.publicVar); # 50
 	builtin_output_i64(Protected.publicFunc()); # 100
 
-	return 0;
+	return 0i32;
 }

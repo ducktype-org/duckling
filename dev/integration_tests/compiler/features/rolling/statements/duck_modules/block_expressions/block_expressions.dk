@@ -112,18 +112,18 @@ class Counter {
 }
 
 fun main() -> i32 = {
-	if (firstSquareAbove(10) != 4) return 1;
-	if (breakNamedFromBlock() != 4) return 2;
-	if (skipInMatch(3i32, 5) != 5) return 3;
-	if (skipInMatch(1.5 as f32, 5) != 0) return 4;
-	if (earlyReturn(-5) != -1) return 5;
-	if (earlyReturn(3) != 7) return 6;
-	if (earlyReturnOwning(-1).length() != 3) return 7;
-	if (earlyReturnOwning(1).length() != 3) return 8;
-	if (global_sum != 13) return 9;
-	if (global_text.length() != 3) return 10;
-	if (CONST_VALUE != 42) return 11;
-	if (withDefault() + withDefault() != 6) return 12;
-	if (Counter().count + Counter().count != 8) return 13;
-	return 0;
+	if (firstSquareAbove(10) != 4) return 1i32;
+	if (breakNamedFromBlock() != 4) return 2i32;
+	if (skipInMatch(3i32, 5) != 5) return 3i32;
+	if (skipInMatch(1.5 as f32, 5) != 0) return 4i32;
+	if (earlyReturn(-5) != -1) return 5i32;
+	if (earlyReturn(3) != 7) return 6i32;
+	if (earlyReturnOwning(-1).length() != 3) return 7i32;
+	if (earlyReturnOwning(1).length() != 3) return 8i32;
+	if (global_sum != 13) return 9i32;
+	if (global_text.length() != 3) return 10i32;
+	if (CONST_VALUE != 42) return 11i32;
+	if (withDefault() + withDefault() != 6) return 12i32;
+	if (Counter().count + Counter().count != 8) return 13i32;
+	return 0i32;
 }

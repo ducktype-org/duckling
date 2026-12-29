@@ -62,5 +62,5 @@ fun main() -> i32 = {
 	var tup: make_reverse_tuple(i64, bool) = (true, 42);
 	print(tup.toString()); # (true, 42);
 
-	return 0;
+	return 0i32;
 }

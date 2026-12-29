@@ -88,5 +88,5 @@ fun main() -> i32 = {
 		builtin_output_i64(16); # Should execute: all equal to 5
 	}
 	reset();
-	return 0;
+	return 0i32;
 }

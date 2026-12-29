@@ -17,5 +17,5 @@ fun main() -> i32 = {
 	builtin_output_i64(q[0].name.length() + q[1].name.length());
 	dvm_free_arr[Labelled](q);
 
-	return 0;
+	return 0i32;
 }

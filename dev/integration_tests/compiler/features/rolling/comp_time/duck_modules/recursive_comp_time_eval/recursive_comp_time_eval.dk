@@ -12,5 +12,5 @@ fun fibb(n: i64) -> i64 = {
 fun main() -> i32 = {
 	var a: if fibb(12) > 0 then i64 else f64 = 0;
 	var b: getTypeFromCondition(true) = 0;
-	return 0;
+	return 0i32;
 }

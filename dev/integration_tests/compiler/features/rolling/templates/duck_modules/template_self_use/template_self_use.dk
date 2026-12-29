@@ -12,5 +12,5 @@ fun countDown(n: T) = {
 
 fun main() -> i32 = {
 	countDown[i64](3);
-	return 0;
+	return 0i32;
 }

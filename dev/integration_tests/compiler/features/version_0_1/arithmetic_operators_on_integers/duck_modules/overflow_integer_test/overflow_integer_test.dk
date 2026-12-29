@@ -51,5 +51,5 @@ fun main() -> i32 = {
 	builtin_output_i64(min_i32 * 2); # 0 (wraparound)
 	builtin_output_i64(min_i16 * 2); # 0 (wraparound)
 
-	return 0;
+	return 0i32;
 }

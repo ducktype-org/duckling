@@ -51,5 +51,5 @@ fun main() -> i32 = {
 	builtin_output_i64(88888888);
 	simple_array_test();
 
-	return 0;
+	return 0i32;
 }

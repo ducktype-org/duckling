@@ -54,6 +54,10 @@ namespace vm::fast {
 			const exec::ExecFunction& function, const RunArguments& run_arguments
 		);
 
+		/**
+		 * @brief Runs `function` from a generated start function.
+		 * @return the function's result, sign-extended when it is a 4-byte (`i32`) value.
+		 */
 		i64 createStartAndExecuteFunction(
 			const exec::ExecFunction& function, const RunArguments& run_arguments
 		);

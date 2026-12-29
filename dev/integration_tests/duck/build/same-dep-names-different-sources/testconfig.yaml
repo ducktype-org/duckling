@@ -12,7 +12,7 @@ PreCase: |+
   echo "import dep1;
   import dep2;
 
-  fun main() -> i32 = dep1.value() + dep2.value();" > root/src/src.dk
+  fun main() -> i32 = (dep1.value() + dep2.value()) as i32;" > root/src/src.dk
 
 Tests:
   package-names:

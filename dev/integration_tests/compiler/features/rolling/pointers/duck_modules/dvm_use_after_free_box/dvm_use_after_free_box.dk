@@ -5,5 +5,5 @@ fun main() -> i32 = {
 		p = box_val as ptr mut i64;
 	};
 	*p = 30;
-	return 0;
+	return 0i32;
 }

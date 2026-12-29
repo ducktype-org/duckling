@@ -53,5 +53,5 @@ fun main() -> i32 = {
 	andChain();
 	mixedChain();
 
-	return 0;
+	return 0i32;
 }

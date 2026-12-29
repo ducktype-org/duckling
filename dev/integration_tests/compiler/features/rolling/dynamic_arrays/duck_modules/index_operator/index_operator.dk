@@ -41,5 +41,5 @@ fun main() -> i32 = {
 	print(names[0][0]); # l
 	print(names[0][3]); # k
 	print('\n');
-	return 0;
+	return 0i32;
 }

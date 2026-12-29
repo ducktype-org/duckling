@@ -2,5 +2,5 @@ var x: manyptr mut i32;
 
 fun main() -> i32 = {
 	x[2] = x[0];
-	return 0;
+	return 0i32;
 }

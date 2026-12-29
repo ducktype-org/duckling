@@ -29,5 +29,5 @@ fun main() -> i32 = {
 	var forwarded = forward(duplicate);
 	builtin_output_i64(forwarded[2]);
 
-	return 0;
+	return 0i32;
 }

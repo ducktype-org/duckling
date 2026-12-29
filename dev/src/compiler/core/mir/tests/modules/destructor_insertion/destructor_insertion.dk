@@ -56,5 +56,5 @@ fun main() -> i32 = {
 	scopeEnd();
 	assignFromCallTakingRef();
 	assignItself();
-	return 0;
+	return 0i32;
 }

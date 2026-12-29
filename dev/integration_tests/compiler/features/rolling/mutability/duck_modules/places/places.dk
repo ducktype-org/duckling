@@ -106,5 +106,5 @@ fun main() -> i32 = {
 		}; # 42
 		case _ = {};
 	};
-	return 0;
+	return 0i32;
 }

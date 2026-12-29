@@ -8,5 +8,5 @@ let b: unit_simple_submodule.unitType = ();
 fun main() -> i32 = {
 	unit_simple_submodule.foo(a);
 	unit_simple_submodule.foo(b);
-	return 0;
+	return 0i32;
 }

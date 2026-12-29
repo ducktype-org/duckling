@@ -26,5 +26,5 @@ fun main() -> i32 = {
 
 	builtin_output_i64(p2.q);
 
-	return 0;
+	return 0i32;
 }

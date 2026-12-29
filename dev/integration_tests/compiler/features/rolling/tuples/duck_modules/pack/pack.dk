@@ -92,5 +92,5 @@ fun main() -> i32 = {
 	builtin_output_i64(zz._1);
 	builtin_output_i64(zz._2);
 
-	return 0;
+	return 0i32;
 }

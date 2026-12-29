@@ -60,9 +60,9 @@ namespace c_import {
 			options.layout_check
 				+ "\nfun main() -> i32 = {\n"
 				  "    let mismatch = c_layout_mismatch();\n"
-				  "    if (mismatch == 0i64) { return 0i64; }\n"
+				  "    if (mismatch == 0i64) { return 0i32; }\n"
 				  "    builtin_output_i64(mismatch);\n"
-				  "    return 1i64;\n"
+				  "    return 1i32;\n"
 				  "}\n"
 		);
 		if (!program) return program;

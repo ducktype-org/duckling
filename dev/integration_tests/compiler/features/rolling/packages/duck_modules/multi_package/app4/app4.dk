@@ -39,5 +39,5 @@ fun main() -> i32 = {
 	let final_val = get(a) + get(na) + get(b) + get(nb) + get(c) + get(nc);
 	builtin_output_i64(final_val);
 
-	return 0;
+	return 0i32;
 }

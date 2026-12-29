@@ -145,5 +145,5 @@ fun main() -> i32 = {
 	temporaries();
 	throughRefMut();
 
-	return 0;
+	return 0i32;
 }

@@ -53,5 +53,5 @@ fun main() -> i32 = {
 	let c = b + 5;
 	builtin_output_i64(c); # 15
 
-	return 0;
+	return 0i32;
 }

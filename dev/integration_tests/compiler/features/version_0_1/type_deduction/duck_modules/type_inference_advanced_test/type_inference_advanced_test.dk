@@ -56,5 +56,5 @@ fun main() -> i32 = {
 	let mixed = (hex / 5) + (bin * 2); # (255/5=51) + (10*2=20) = 71
 	builtin_output_i64(mixed); # 71
 
-	return 0;
+	return 0i32;
 }

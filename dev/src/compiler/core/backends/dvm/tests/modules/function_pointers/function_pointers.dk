@@ -35,5 +35,5 @@ fun main() -> i32 = {
 
 	var h = Holder(add);
 	h.cb = mul;
-	return h.cb(6, 7);
+	return h.cb(6, 7) as i32;
 }

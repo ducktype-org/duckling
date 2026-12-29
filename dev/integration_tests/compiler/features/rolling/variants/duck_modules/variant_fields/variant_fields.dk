@@ -105,5 +105,5 @@ fun main() -> i32 = {
 	p.v = new (8 as i64);
 	check(p.v.value(), 8, 64);
 
-	return 0;
+	return 0i32;
 }

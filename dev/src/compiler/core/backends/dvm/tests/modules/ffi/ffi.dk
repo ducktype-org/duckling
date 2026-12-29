@@ -189,5 +189,5 @@ fun main() -> i32 = {
 	cPointerAddressOfTest();
 	cPointerToIntegerTest();
 	mathTest();
-	return 0;
+	return 0i32;
 }

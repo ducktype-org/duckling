@@ -10,5 +10,5 @@ fun forward(index: i64) -> i64 = {
 fun main() -> i32 = {
 	builtin_output_i64(forward(4));
 
-	return 0;
+	return 0i32;
 }

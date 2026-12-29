@@ -33,5 +33,5 @@ fun main() -> i32 = {
 	let k = Counter();
 	builtin_output_i64(k.get()); # 0
 	builtin_output_i64(k.at()); # 0
-	return 0;
+	return 0i32;
 }

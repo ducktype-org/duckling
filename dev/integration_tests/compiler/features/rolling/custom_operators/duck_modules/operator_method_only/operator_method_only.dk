@@ -13,5 +13,5 @@ fun main() -> i32 = {
 	var b = Number(32);
 	let c = a + b;
 	builtin_output_i64(c.val); # 42
-	return 0;
+	return 0i32;
 }

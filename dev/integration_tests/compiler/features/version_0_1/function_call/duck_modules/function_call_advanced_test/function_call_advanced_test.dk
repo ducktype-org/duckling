@@ -42,5 +42,5 @@ fun main() -> i32 = {
 	builtin_output_i64(allDefaults(z = 9)); # 1*100 + 2*10 + 9 = 129
 	builtin_output_i64(allDefaults(x = 5, z = 7)); # 5*100 + 2*10 + 7 = 527
 
-	return 0;
+	return 0i32;
 }

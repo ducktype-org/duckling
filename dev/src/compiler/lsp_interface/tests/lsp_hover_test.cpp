@@ -49,7 +49,7 @@ namespace {
 	      "    # źółć € 😀\n"                     // 11
 	      "    var p = Point(1, 2);\n"            // 12
 	      "    var total = add(p.x, p.y);\n"      // 13
-	      "    return total;\n"                   // 14
+	      "    return total as i32;\n"                   // 14
 	      "}\n";                                  // 15
 
 	/**
@@ -248,7 +248,7 @@ private:
 		    = "fun main() -> i32 = {\n"
 		      "    var x: i64 = 1;\n"
 		      "    var s = \"ź😀\"; var y = x;\n"  // the x is at UTF-16 column 27
-		      "    return y;\n"
+		      "    return y as i32;\n"
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_same_line_ws");
@@ -304,8 +304,8 @@ private:
 		      "    var arr: i64[2];\n"                                    // 12
 		      "    arr[0] = n;\n"                                         // 13
 		      "    var first = arr[0] + t._1;\n"                          // 14
-		      "    if (ok) return pick(n) + first + neg + (c as i64);\n"  // 15
-		      "	   return 0i64;\n"                                        // 16
+		      "    if (ok) return (pick(n) + first + neg + (c as i64)) as i32;\n"  // 15
+		      "	   return 0i32;\n"                                        // 16
 		      "}\n";                                                      // 17
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_expressions_ws");
@@ -322,7 +322,7 @@ private:
 		assertHoverContains(under_test, uri, 13, 4, { "arr: i64[2]" });  // a|rr[0] = …
 		assertHoverContains(under_test, uri, 14, 25, { "t: " });         // t|._1, a tuple
 		assertHoverContains(
-			under_test, uri, 15, 24, { "n: i64" }
+			under_test, uri, 15, 25, { "n: i64" }
 		);  // pick(n|), n becomes a variant
 	}
 
@@ -339,8 +339,8 @@ private:
 		      "    var w: i64 | bool = n;\n"   // 4
 		      "    var p = &n as ptr i64;\n"   // 5
 		      "    var v = *p;\n"              // 6
-		      "    if (flag) return n + v;\n"  // 7
-		      "    return 0i64;\n"             // 8
+		      "    if (flag) return (n + v) as i32;\n"  // 7
+		      "    return 0i32;\n"             // 8
 		      "}\n";                           // 9
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_literals_ws");
@@ -371,7 +371,7 @@ private:
 		      "    var f: funptr(i64) -> i64 = id;\n"  // 8
 		      "    var o: ?i64 = n;\n"                 // 9
 		      "    var m = move n;\n"                  // 10
-		      "    return f(arr[0]);\n"                // 11
+		      "    return f(arr[0]) as i32;\n"                // 11
 		      "}\n";                                   // 12
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_remaining_ws");
@@ -405,7 +405,7 @@ private:
 		      "        y * 2i64\n"                                                 // 4
 		      "    };\n"                                                           // 5
 		      "    var nested = { var w = { var q = n; q + 1i64 }; w * 2i64 };\n"  // 6
-		      "    return b + nested;\n"                                           // 7
+		      "    return (b + nested) as i32;\n"                                           // 7
 		      "}\n";                                                               // 8
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_blocks_ws");
@@ -448,7 +448,7 @@ private:
 		    = "fun main() -> i32 = {\n"
 		      "    var x: i64 = 1;\n"
 		      "    var s = \"ź😀\"; var y = x;\n"  // the x is at UTF-16 column 27
-		      "    return y;\n"
+		      "    return y as i32;\n"
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace same_line_workspace("lsp_hover_range_same_line_ws");
@@ -471,8 +471,8 @@ private:
 		      "fun main() -> i32 = {\n"                                   // 3
 		      "    const LOCAL = 3;\n"                                    // 4
 		      "    var plain: i64 = 4;\n"                                 // 5
-		      "    if (READY) return LIMIT + DOUBLED + LOCAL + plain;\n"  // 6
-		      "    return 0;\n"                                           // 7
+		      "    if (READY) return (LIMIT + DOUBLED + LOCAL + plain) as i32;\n"  // 6
+		      "    return 0i32;\n"                                           // 7
 		      "}\n"                                                       // 8
 		      "const HALF = 2.5;\n"                                       // 9
 		      "const TINY = 1e-9;\n"                                      // 10

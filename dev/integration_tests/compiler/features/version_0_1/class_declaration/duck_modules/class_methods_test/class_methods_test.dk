@@ -44,5 +44,5 @@ fun main() -> i32 = {
 	b2.point2.lunge_backwards(3); # 2
 	builtin_output_i64(p3.z); # 6
 
-	return 0;
+	return 0i32;
 }

@@ -143,5 +143,5 @@ fun main() -> i32 = {
 	pair.b = false;
 	print(pairFirstFixed(pair));
 	print(unboxRef(&box1) + 2);
-	return 0;
+	return 0i32;
 }

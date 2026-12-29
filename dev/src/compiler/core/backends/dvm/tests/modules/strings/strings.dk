@@ -7,5 +7,5 @@ fun main() -> i32 = {
 		builtin_output_char(s[i]);
 		i = i + 1u32;
 	}
-	return 0;
+	return 0i32;
 }

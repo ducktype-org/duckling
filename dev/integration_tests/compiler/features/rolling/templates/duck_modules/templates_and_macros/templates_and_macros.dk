@@ -15,5 +15,5 @@ fun main() -> i32 = {
 
 	Expand["fun foo() = builtin_output_i64(42);"].foo();
 
-	return 0;
+	return 0i32;
 }

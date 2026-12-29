@@ -157,23 +157,23 @@ fun test_8(a: i8, b: i8, s: i8) -> i8 = {
 fun main() -> i32 = {
 	let r64 = test_64(12, 10, 2);
 	if (r64 != 0) {
-		return r64;
+		return r64 as i32;
 	}
 
 	let r32 = test_32(12i32, 10i32, 2i32);
 	if (r32 != 0i32) {
-		return 100 + r32;
+		return (100 + r32) as i32;
 	}
 
 	let r16 = test_16(12i16, 10i16, 2i16);
 	if (r16 != 0i16) {
-		return 200 + r16;
+		return (200 + r16) as i32;
 	}
 
 	let r8 = test_8(12i8, 10i8, 2i8);
 	if (r8 != 0i8) {
-		return 300 + r8;
+		return (300 + r8) as i32;
 	}
 
-	return 0;
+	return 0i32;
 }

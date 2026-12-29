@@ -38,5 +38,5 @@ fun main() -> i32 = {
 	# Classes inside tuples work as well.
 	show((p, 1) < (p, 2)); # 1
 	show((q, 1) < (p, 2)); # 0
-	return 0;
+	return 0i32;
 }

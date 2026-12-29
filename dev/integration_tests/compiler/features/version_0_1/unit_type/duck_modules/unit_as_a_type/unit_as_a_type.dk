@@ -34,5 +34,5 @@ fun main() -> i32 = {
 	let d: UnitType = make_unit();
 	if (consume_unit(d) == 42) builtin_output_i64(6);
 
-	return 0;
+	return 0i32;
 }

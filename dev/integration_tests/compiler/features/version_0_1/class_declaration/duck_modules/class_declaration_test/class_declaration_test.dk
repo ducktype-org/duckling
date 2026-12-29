@@ -55,5 +55,5 @@ fun main() -> i32 = {
 	builtin_output_i64(boxx.top_left.x); # 0
 	builtin_output_i64(boxx.bottom_right.x); # 10
 
-	return 0;
+	return 0i32;
 }

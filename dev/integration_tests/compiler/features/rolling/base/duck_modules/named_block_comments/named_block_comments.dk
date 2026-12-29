@@ -7,5 +7,5 @@ fun main() -> i32 = {
 		builtin_output_i64(3);
 	#tag}
 	builtin_output_i64(4);
-	return 0;
+	return 0i32;
 }

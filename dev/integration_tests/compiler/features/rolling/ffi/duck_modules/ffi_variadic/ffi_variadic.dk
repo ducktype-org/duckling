@@ -25,5 +25,5 @@ fun main() -> i32 = {
 	# Structs passed by value through `...`.
 	builtin_output_i64(variadic.sum_varargs_struct(2, Small(1i32, 2i32), Small(3i32, 4i32))); # 10
 
-	return 0;
+	return 0i32;
 }

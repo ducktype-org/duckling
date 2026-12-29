@@ -44,5 +44,5 @@ fun main() -> i32 = {
 	# Lists as fields.
 	show((copy s, 1) == (copy s, 1)); # 1
 	show(Team(copy s, 1) < Team(copy t, 0)); # 1
-	return 0;
+	return 0i32;
 }

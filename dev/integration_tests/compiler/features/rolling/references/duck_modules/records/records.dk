@@ -65,5 +65,5 @@ fun main() -> i32 = {
 	records2();
 	records3();
 
-	return 0;
+	return 0i32;
 }

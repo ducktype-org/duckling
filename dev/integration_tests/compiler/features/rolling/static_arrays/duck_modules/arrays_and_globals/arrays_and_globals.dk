@@ -15,5 +15,5 @@ fun main() -> i32 = {
 	builtin_output_i64(GLOBAL_STRUCT_ARR[0]); # 10
 	builtin_output_i64(GLOBAL_STRUCT_ARR[1]); # 20
 
-	return 0;
+	return 0i32;
 }

@@ -3,7 +3,7 @@ fun goo() -> i64 = {
 }
 
 fun main() -> i32 = {
-	return 1 + goo() + hoo();
+	return (1 + goo() + hoo()) as i32;
 }
 
 fun hoo() -> i64 = {

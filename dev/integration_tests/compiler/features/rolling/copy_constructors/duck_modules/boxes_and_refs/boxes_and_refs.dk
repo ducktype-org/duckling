@@ -68,5 +68,5 @@ fun main() -> i32 = {
 	builtin_output_i64(copies); # 6
 	builtin_output_i64(direct.id as i64); # 100
 
-	return 0;
+	return 0i32;
 }

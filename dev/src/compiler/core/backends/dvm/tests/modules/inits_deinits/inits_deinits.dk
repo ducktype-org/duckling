@@ -25,5 +25,5 @@ fun foo(arg: i32) -> i64 = {
 
 fun main() -> i32 = {
 	runtime.dvm.builtin_output_i64(foo(7i32));
-	return 0;
+	return 0i32;
 }

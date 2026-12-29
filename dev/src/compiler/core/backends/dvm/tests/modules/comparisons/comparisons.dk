@@ -4,5 +4,5 @@ fun fib(n: i64) -> i64 = {
 }
 
 fun main() -> i32 = {
-	return fib(10);
+	return fib(10) as i32;
 }

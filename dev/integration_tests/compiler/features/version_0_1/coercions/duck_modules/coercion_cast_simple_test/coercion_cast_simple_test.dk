@@ -27,5 +27,5 @@ fun main() -> i32 = {
 		builtin_output_i64(4); # Should execute
 	}
 
-	return 0;
+	return 0i32;
 }

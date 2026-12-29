@@ -15,5 +15,5 @@ fun noArgs() -> i64 = {
 fun main() -> i32 = {
 	let sum = noArgs() + addAndPrint(2, 3) + add(1, 0);
 	builtin_output_i64(sum);
-	return 0;
+	return 0i32;
 }

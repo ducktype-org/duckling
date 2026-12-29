@@ -4,5 +4,5 @@ fun foo(a: i64, b: i64) -> () = {
 
 fun main() -> i32 = {
 	foo(1, 2);
-	return 0;
+	return 0i32;
 }
