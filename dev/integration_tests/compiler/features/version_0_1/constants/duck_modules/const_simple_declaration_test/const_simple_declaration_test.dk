@@ -8,7 +8,7 @@ const CONST_COMPUTED = CONST_I64 + 10;
 # Test const with expressions
 const CONST_EXPR = 5 * 10 + 7;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Output constant values
 	builtin_output_i64(CONST_I64); # 100
 	builtin_output_i64(CONST_I32); # 50

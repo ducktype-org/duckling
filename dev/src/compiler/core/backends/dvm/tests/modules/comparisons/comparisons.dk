@@ -3,6 +3,6 @@ fun fib(n: i64) -> i64 = {
 	return fib(n - 1) + fib(n - 2);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	return fib(10);
 }

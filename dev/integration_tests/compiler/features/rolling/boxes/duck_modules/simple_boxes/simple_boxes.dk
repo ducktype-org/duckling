@@ -3,7 +3,7 @@ class Point {
 	y: i64;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var b_int: box i64 = new 42;
 
 	builtin_output_i64(b_int);

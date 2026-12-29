@@ -42,7 +42,7 @@ const U8_OVERFLOW = U8_MAX + 1u8;
 const I16_SOME_VALUE = -1000i16;
 const I16_CALC = I16_SOME_VALUE / 10i16;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(five_1);
 	builtin_output_i64(five_2);
 	builtin_output_i64(five_3);

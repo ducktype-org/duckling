@@ -17,7 +17,7 @@ extern ("C") {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Variadic calls
 	# One INTEGER and one SSE variadic argument.
 	builtin_output_i64(variadic.sum_varargs_mixed(1, 4, 2.5)); # 6

@@ -445,7 +445,7 @@ fun blockCases() -> () = {
 	check(blockOwning(4i32).length(), 4, 155);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	matchPositions();
 	refAlternative();
 	boxAlternative();

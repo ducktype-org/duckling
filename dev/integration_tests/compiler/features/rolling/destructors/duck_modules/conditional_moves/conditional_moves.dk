@@ -94,7 +94,7 @@ fun loops() = {
 	builtin_output_i64(23); # 23
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	takenPath();
 	untakenPath();
 	bothPaths();

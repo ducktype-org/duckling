@@ -169,7 +169,7 @@ fun boxedLiteral() = {
 	builtin_output_i64(inner + pair._2); # 27
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	tuples();
 	tuplesBehindReferences();
 	variants();

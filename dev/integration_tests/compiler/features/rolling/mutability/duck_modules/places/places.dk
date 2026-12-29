@@ -57,7 +57,7 @@ fun bindingRefMut(v: ref mut (i64 | bool)) = {
 	};
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var x: i64 = 0;
 	x = 1;
 	x += 1;

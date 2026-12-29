@@ -63,7 +63,7 @@ class Point {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var obj1 = ExampleClass();
 	var obj2 = ExampleClass(1);
 

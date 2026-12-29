@@ -8,7 +8,7 @@ fun foo(u: ()) -> () = {
 	return u;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	foo(a);
 	foo(b);
 	return 0;

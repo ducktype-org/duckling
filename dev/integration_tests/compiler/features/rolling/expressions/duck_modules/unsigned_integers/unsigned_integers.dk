@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	### U8 ###
 	let u8_large: u8 = 250u8;
 	let u8_small: u8 = 100u8;

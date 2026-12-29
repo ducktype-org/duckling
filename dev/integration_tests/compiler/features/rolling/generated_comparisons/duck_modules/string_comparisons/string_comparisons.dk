@@ -10,7 +10,7 @@ fun show(value: bool) = {
 	else builtin_output_i64(0);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a = "abc".toString();
 	var b = "abd".toString();
 	show(a == "abc".toString()); # 1

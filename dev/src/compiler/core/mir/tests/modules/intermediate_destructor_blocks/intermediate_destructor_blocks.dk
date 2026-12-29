@@ -65,7 +65,7 @@ fun C() -> i64 = {
 	return x;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	A();
 	B();
 	C();

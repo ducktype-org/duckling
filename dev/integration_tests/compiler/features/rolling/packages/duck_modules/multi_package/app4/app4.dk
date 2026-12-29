@@ -16,7 +16,7 @@ fun get(val: i64 | ()) -> i64 = {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	const empty: () = ();
 	let check_empty = check(empty);
 

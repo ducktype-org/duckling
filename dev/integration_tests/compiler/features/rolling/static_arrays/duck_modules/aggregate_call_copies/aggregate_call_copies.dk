@@ -13,7 +13,7 @@ fun last(values: i64[3]) -> i64 = {
 	return values[2];
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	GLOBAL_VALUES[2] = 30;
 
 	# The parameter keeps the value copied before the global is changed.

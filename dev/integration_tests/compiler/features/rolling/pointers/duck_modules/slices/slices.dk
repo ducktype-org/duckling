@@ -3,7 +3,7 @@ fun longer_str(a: str, b: str) = {
 	else return b;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let a = "Hello from VM!\n";
 	print(a);
 	builtin_output_char(a[2]);

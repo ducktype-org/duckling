@@ -24,7 +24,7 @@ fun getValue(p: i64) = {
 	return 20 + p;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Comptime always sees the dvm version of the function
 	const v = getValue(1);
 	builtin_output_i64(v);

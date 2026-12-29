@@ -1,7 +1,7 @@
 # Test arithmetic operators on integers
 # Per docs: +, -, *, /, %, and unary -
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Testing addition
 	var a: i64 = 10;
 	var b: i64 = 20;

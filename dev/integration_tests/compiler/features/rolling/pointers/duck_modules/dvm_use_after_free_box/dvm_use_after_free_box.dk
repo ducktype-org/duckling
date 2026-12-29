@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var p: ptr mut i64;
 	{
 		var box_val: box i64 = new 10;

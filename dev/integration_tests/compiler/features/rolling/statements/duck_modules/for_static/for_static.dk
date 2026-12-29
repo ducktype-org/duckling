@@ -23,7 +23,7 @@ fun look(arr: i64[2], target: i64) -> bool = {
 	return false;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var static_arr: i64[2];
 	static_arr[0] = 1;
 	static_arr[1] = 2;

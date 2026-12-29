@@ -1,6 +1,6 @@
 import core.builtins.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var value: i32 = 0i32;
 	var ref_value: ref mut i32 = &value;
 	var box_value: box i32 = new value;

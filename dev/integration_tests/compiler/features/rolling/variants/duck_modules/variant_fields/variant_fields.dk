@@ -57,7 +57,7 @@ class Nested {
 	tail: i32;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a = AfterBool(true, 7 as i64);
 	check(a.b as i64, 1, 1);
 	check(asI64(a.v), 7, 2);

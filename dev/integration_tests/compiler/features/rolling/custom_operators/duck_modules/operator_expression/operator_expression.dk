@@ -10,7 +10,7 @@ fun suffix -*(value: i64) -> i64 = {
 	return value * 10;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let result = -* 1 +* 2 +* 3-*;
 	builtin_output_i64(result);
 	return 0;

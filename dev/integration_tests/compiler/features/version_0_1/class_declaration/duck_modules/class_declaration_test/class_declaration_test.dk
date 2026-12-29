@@ -17,7 +17,7 @@ class Box {
 	bottom_right: Point = Point(10, 10);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test default construction
 	var p1: Point = Point();
 	builtin_output_i64(p1.x); # 0

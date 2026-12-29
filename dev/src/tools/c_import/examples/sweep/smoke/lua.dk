@@ -1,7 +1,7 @@
 import core.builtins.*;
 import lua.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var null_ptr: cptr mut u8;
 	let state = luaL_newstate();
 	if (luaL_loadstring(state, ptr_from_slice[char]("return 6 * 7\0") as cptr char) != LUA_OK) {

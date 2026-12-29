@@ -46,7 +46,7 @@ fun mixedChain() = {
 	report(probe(31, false) and probe(9, true) or probe(32, true));
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	skippedRhs();
 	evaluatedRhs();
 	orChain();

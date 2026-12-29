@@ -95,7 +95,7 @@ fun strChain() -> i64 = {
 	return table_total + nested_total;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(i32Chain() as i64);
 	builtin_output_i64(i64ReallocChain());
 	builtin_output_i64(singleObjectChain());

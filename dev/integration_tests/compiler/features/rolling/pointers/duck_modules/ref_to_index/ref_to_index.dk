@@ -1,6 +1,6 @@
 import core.containers.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var z: manyptr mut i64 = allocation[i64].many_alloc(2);
 	z[0] = 10;
 	z[1] = 20;

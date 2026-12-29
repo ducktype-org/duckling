@@ -14,7 +14,7 @@ fun reset() = {
 }
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: i64 = 5;
 	var b: i64 = 10;
 	var c: i64 = 5;

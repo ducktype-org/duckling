@@ -1,7 +1,7 @@
 import core.builtins.*;
 import jansson.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var null_ptr: cptr mut u8;
 	let text = ptr_from_slice[char]("{\"answer\": 42, \"list\": [1, 2, 3]}\0") as cptr char;
 	let root = json_loads(text, 0u64, null_ptr as cptr mut json_error_t);

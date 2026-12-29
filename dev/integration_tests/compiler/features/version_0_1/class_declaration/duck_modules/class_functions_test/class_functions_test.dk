@@ -34,7 +34,7 @@ fun point_offset(p: Point, dx: i64, dy: i64) -> Point = Point(p.x + dx, p.y + dy
 # Vector operations
 fun vector_dot(v1: Vector3, v2: Vector3) -> i64 = v1.x * v2.x + v1.y * v2.y + v1.z * v2.z;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test function taking class as parameter
 	var p1 = Point(3, 4);
 	builtin_output_i64(point_magnitude_squared(p1)); # 25

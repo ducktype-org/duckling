@@ -111,7 +111,7 @@ class Counter {
 	};
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	if (firstSquareAbove(10) != 4) return 1;
 	if (breakNamedFromBlock() != 4) return 2;
 	if (skipInMatch(3i32, 5) != 5) return 3;

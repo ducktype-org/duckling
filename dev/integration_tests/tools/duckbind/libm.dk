@@ -1,7 +1,7 @@
 import core.builtins.*;
 import m.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	if (sqrt(16.0) != 4.0) {
 		return 1i64;
 	}

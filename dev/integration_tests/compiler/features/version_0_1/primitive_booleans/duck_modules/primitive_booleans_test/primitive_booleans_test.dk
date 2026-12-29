@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test boolean literals
 	var t: bool = true;
 	var f: bool = false;

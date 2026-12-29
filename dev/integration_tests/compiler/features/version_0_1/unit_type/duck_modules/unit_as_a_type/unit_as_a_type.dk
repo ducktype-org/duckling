@@ -17,7 +17,7 @@ fun make_unit() -> () = {
 	return ();
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: UnitType = ();
 	let b: () = globalUnit;
 	let c: () = unit_identity(a);

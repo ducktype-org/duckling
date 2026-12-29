@@ -32,7 +32,7 @@ fun factorial(n: i64) -> i64 = {
 	return n * factorial(n - 1);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(noArgs()); # 42
 	builtin_output_i64(identity(7)); # 7
 	builtin_output_i64(add(3, 5)); # 8

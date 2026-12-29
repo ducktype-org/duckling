@@ -92,9 +92,12 @@ int cli(
 									  "Program returned more than one return value"
 								  );
 								  auto& vm_value = values.at(0);
+								  // The validator only lets `main` return `i32` or `i64`.
+								  if (vm_value->getType()->getName() == base::StrID("i32"))
+									  return i64{ vm_value->readBytes<i32>() };
 								  CORE_ASSERT(
 									  vm_value->getType()->getName() == base::StrID("i64"),
-									  "DVM program returned and exit value different than i64"
+									  "DVM program returned an exit value other than i32 or i64"
 								  );
 								  return vm_value->readBytes<i64>();
 							  }

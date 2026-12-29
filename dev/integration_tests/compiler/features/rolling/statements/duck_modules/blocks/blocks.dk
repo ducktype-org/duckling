@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	block big {
 		let z = 42;
 		builtin_output_i64(z);

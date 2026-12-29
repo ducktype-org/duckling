@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var coll: i64[3];
 
 	# A user variable spelled like the generated loop locals must resolve to itself.

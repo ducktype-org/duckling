@@ -43,7 +43,7 @@ fun foo(n: i64) -> type = {
 
 fun make_reverse_tuple(t1: type, t2: type) -> type = (t2, t1);
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: my_i64 = 1;
 	builtin_output_i64(a); # 1
 

@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var arr: i64[3];
 	builtin_output_i64(arr[4]);
 

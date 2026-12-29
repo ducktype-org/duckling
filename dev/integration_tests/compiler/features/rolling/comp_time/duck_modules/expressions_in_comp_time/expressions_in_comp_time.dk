@@ -74,7 +74,7 @@ const SECOND_OF_LITERAL: type = second((i64, i32));
 const SECOND_OF_CALL: type = second(pair(i16));
 const SECOND_SIZES: i64 = size_of(SECOND_OF_LITERAL) * 10 + size_of(SECOND_OF_CALL);
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(POINT_X);
 	builtin_output_i64(ARRAY_ELEM);
 	builtin_output_i64(TUPLE_ELEM);

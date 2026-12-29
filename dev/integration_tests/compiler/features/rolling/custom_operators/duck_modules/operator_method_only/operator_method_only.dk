@@ -8,7 +8,7 @@ class Number {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a = Number(10);
 	var b = Number(32);
 	let c = a + b;

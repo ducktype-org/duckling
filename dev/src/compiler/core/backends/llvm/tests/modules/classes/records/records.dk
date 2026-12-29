@@ -19,7 +19,7 @@ var a: RecordClass = RecordClass(1, 2.0 as f32, 3 as i16);
 
 let big = BiggerRecordClass(1 as i8, RecordClass(2 as i64, 3.0 as f32, 4 as i16), 5 as f64);
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var b = a;
 	printRecordClass(a);
 	a.a = 42;

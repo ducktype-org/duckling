@@ -47,7 +47,7 @@ fun continueFor() = {
 	builtin_output_i64(79);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	breakFromWhile();
 	continueNamedBlock();
 	continueFor();

@@ -18,7 +18,7 @@ class Outer {
 	inner: Inner = Inner(0i32, 0i32);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Construction
 	var o = Outer(1i32, 2i32, 3i32, Inner(4i32, 5i32));
 	builtin_output_i64(o.a); # 1

@@ -63,7 +63,7 @@ fun someFunction(tmp: i64) = {
 	return tmp * 2 + 7;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	aa = ();
 	b = (4i32, 3i32, 2i32, 1i32);
 	cc = (true, 1i32, 2.5f32, "three");

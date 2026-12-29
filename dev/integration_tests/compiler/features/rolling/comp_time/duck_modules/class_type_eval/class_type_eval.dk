@@ -27,7 +27,7 @@ fun tuple(a: type, b: type) -> type = {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var t: T = T(1);
 	var u: U = U(2);
 	var z: Z = Z(3);

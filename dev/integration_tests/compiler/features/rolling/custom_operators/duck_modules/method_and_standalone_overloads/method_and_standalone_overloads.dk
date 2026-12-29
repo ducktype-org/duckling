@@ -30,7 +30,7 @@ class Foo {
 	fun foo(x: i64) -> i64 = 64;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a = Num(10);
 	var b = Num(20);
 	builtin_output_i64((a + b).val);

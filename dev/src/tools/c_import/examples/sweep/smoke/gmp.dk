@@ -1,7 +1,7 @@
 import core.builtins.*;
 import gmp.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var n: __mpz_struct;
 	let p = &n as cptr mut __mpz_struct;
 	__gmpz_init(p);

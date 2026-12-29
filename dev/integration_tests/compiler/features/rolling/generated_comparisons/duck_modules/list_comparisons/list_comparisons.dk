@@ -10,7 +10,7 @@ fun show(value: bool) = {
 	else builtin_output_i64(0);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: List[i64];
 	var b: List[i64];
 	a.push(1);

@@ -6,7 +6,7 @@ fun printer_returner(x: i64) -> i64 = {
 	return x;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test ternary with literal condition
 	let ternary1 = if true then 100 else 200;
 	builtin_output_i64(ternary1); # 100

@@ -5,7 +5,7 @@ import unit_simple_submodule as unit_simple_submodule;
 let a: () = ();
 let b: unit_simple_submodule.unitType = ();
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	unit_simple_submodule.foo(a);
 	unit_simple_submodule.foo(b);
 	return 0;

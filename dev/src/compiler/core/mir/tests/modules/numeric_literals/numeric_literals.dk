@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let a: i16 = 123i16;
 	let b: u32 = 4000000000u32;
 	let c: f32 = 1.25f32;

@@ -7,7 +7,7 @@ fun forward(index: i64) -> i64 = {
 	return readPastEnd(index);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(forward(4));
 
 	return 0;

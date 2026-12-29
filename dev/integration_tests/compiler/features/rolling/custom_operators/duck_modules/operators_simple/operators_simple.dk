@@ -30,7 +30,7 @@ class Foo {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let prefix = 1;
 	let suffix = prefix;
 	let x = 7 +* 5;

@@ -1,7 +1,7 @@
 import core.builtins.*;
 import lz4.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var src: u8[1024];
 	var i: i64 = 0i64;
 	while (i < 1024i64) {

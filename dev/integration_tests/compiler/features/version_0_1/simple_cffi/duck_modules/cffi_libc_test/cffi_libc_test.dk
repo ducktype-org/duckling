@@ -2,7 +2,7 @@
 
 extern ("C") fundecl abs(x: i32) -> i32;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test abs in expression context
 	var diff: i32 = abs((5 - 10) as i32);
 	builtin_output_i64(diff as i64); # 5

@@ -8,7 +8,7 @@ fun getI32(v: i32 | f64) -> i32 = match (v) {
 	case f: f64 = panicking.panic();
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var v1: i32 | f64 = -4i32;
 	var v2: i32 | f64 = 3.14;
 

@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test let declarations with explicit types
 	let a: i64 = 10;
 	let b: i32 = 20i32;

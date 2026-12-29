@@ -1,6 +1,6 @@
 # Test for the print function
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	print(1i8);
 	print(2i16);
 	print(3i32);

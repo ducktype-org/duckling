@@ -65,7 +65,7 @@ extern ("C") {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(take_small(Small(3i32, 4i32))); # 7
 	builtin_output_i64(take_mid(Mid(MidInner(3i32, 4.0f32), 5.0f32))); # 12
 	builtin_output_i64(take_mid2(Mid2(10.0, 20.0, 30.0, 40.0))); # 100

@@ -12,7 +12,7 @@ fun byRef(r: ref Counter) -> i64 = r.id;
 fun byVal(c: Counter) -> i64 = c.id;
 fun makeCounter() -> Counter = Counter(9);
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: Counter = Counter(1);
 
 	var x: i64 = byRef(&a); # no copy

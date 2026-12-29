@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	print("What is your name?\n");
 	var name = builtin_input_string();
 	print("What is your favourite number?\n");

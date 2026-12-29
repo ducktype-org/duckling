@@ -37,7 +37,7 @@ using outer.inner.core.counter as cnt;
 var e = Example();
 using e.class_member_a as mema;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Call function via alias
 	if (f()) {
 		builtin_output_i64(10); # 10

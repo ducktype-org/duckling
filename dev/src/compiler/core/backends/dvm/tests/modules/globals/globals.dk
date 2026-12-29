@@ -59,7 +59,7 @@ fun testGlobals() -> () = {
 	runtime.dvm.builtin_output_i64(r_gbool); # 0
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	testGlobals();
 	return 0;
 }

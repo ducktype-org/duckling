@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Testing using if with a literal value
 	if (true) {} else {
 		return 2;

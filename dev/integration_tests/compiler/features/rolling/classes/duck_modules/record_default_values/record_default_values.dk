@@ -26,7 +26,7 @@ class BiggerRecordClass {
 
 let big1 = BiggerRecordClass();
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(big1.x); # 11
 	builtin_output_i64(big1.y.a); # 1
 	builtin_output_i64(big1.y.b); # 2

@@ -1,7 +1,7 @@
 import core.builtins.*;
 import sl.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	if (SL_Init(SL_INIT_VIDEO) == false) {
 		return 1i64;
 	}

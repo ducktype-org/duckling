@@ -6,7 +6,7 @@ let a: () = ();
 let b: unitType = ();
 const unitType: type = ();
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	unit_simple_submodule.foo(a);
 	unit_simple_submodule.foo(b);
 	return 0;

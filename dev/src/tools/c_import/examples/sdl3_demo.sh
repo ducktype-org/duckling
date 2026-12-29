@@ -90,7 +90,7 @@ import core.builtins.*;
 import sdl3.*;
 
 # A square bouncing around a window, until it is closed or Escape is pressed (at most 30 seconds).
-fun main() -> i64 = {
+fun main() -> i32 = {
     if (SDL_Init(SDL_INIT_VIDEO) == false) { return 1i64; }
     let title = ptr_from_slice[char]("duckling + SDL3\0") as cptr char;
     let window = SDL_CreateWindow(title, 640i32, 480i32, 0u64);
@@ -149,7 +149,7 @@ import sdl3.*;
 
 # Runs the event loop for a few frames drawing a yellow square, reads one of its pixels back, then
 # quits through a pushed `SDL_EVENT_QUIT`. The exit code says which step failed.
-fun main() -> i64 = {
+fun main() -> i32 = {
     if (SDL_Init(SDL_INIT_VIDEO) == false) { return 1i64; }
 
     let title = ptr_from_slice[char]("duckling + SDL3\0") as cptr char;

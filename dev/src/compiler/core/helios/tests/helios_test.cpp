@@ -2375,7 +2375,7 @@ private:
 		// A block-bodied main gets a generated `return 0`, regardless of whether i64 was
 		// written explicitly.
 		check_main(R"(fun main() = {})", 1, 0, 0);
-		check_main(R"(fun main() -> i64 = {})", 1, 0, 0);
+		check_main(R"(fun main() -> i32 = {})", 1, 0, 0);
 
 		// An expression-bodied main already lowers to a return and needs no trailing zero.
 		check_main(R"(fun main() = 9;)", 1, 9, 9);

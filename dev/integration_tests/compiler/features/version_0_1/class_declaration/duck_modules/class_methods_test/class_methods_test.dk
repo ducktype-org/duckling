@@ -32,7 +32,7 @@ class Backpack {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test function taking class as parameter
 	var p1 = Point(3, 4, 5);
 	var b1: Backpack;

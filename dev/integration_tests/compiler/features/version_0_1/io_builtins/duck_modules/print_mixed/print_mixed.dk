@@ -5,7 +5,7 @@ class Point {
 	y: i64;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test printing integers
 	print(123);
 	print(f"{123}\n");

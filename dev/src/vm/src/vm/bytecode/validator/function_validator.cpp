@@ -1996,7 +1996,8 @@ class FunctionValidator {
 		if (function.name.str == base::StrID("main")) {
 			if (function.signature.result_types.size() != 1)
 				throw InvalidMainReturnType(function.signature, false);
-			if (function.signature.result_types[0].str != base::StrID("i64"))
+			if (const auto& ret_type = function.signature.result_types[0].str;
+			    ret_type != base::StrID("i32") && ret_type != base::StrID("i64"))
 				throw InvalidMainReturnType(function.signature, true);
 		}
 		for (const auto& param_type: function.signature.parameters)

@@ -10,7 +10,7 @@ class Pair {
 	q: Q;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var p: Pair[i64, SimpleClass];
 	p.t = 5;
 	p.q = SimpleClass(x = 10);

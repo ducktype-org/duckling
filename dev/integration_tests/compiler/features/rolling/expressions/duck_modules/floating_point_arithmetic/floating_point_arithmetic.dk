@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	if ((2.5 + 4.5) != 7.0) {
 		builtin_output_i64(1);
 	}

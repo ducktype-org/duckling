@@ -56,7 +56,7 @@ namespace ns {
 
 fun throughRef(g: ref Grid) -> i64 = g[1] + g(5);
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var g = Grid(1, 2);
 
 	# Overloads by the number of arguments, with default and named arguments.

@@ -33,7 +33,7 @@ namespace {
 	      "    return sum;\n"                      // 2
 	      "}\n"                                    // 3
 	      "\n"                                     // 4
-	      "fun main() -> i64 = {\n"                // 5
+	      "fun main() -> i32 = {\n"                // 5
 	      "    # źółć € 😀\n"                      // 6
 	      "    var typed: i64 = 1;\n"              // 7
 	      "    let flag = true;\n"                 // 8
@@ -190,7 +190,7 @@ private:
 	 */
 	void multiByteOnTheSameLineTest() {
 		constexpr std::string_view SAME_LINE_PROGRAM
-		    = "fun main() -> i64 = {\n"
+		    = "fun main() -> i32 = {\n"
 		      "    var x: i64 = 1;\n"
 		      "    var s: str = \"ź😀\"; var y = x;\n"  // y ends at UTF-16 column 29
 		      "    return y;\n"
@@ -218,7 +218,7 @@ private:
 	 * @brief A file that does not parse gets no hints, and the server keeps working.
 	 */
 	void brokenFileTest() {
-		constexpr std::string_view BROKEN = "fun main() -> i64 = {\n    var x = ;\n}\n";
+		constexpr std::string_view BROKEN = "fun main() -> i32 = {\n    var x = ;\n}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_broken_ws");
 		auto                       uri = openProgram(workspace, under_test, BROKEN);
@@ -232,7 +232,7 @@ private:
 	 */
 	void unknownTypeTest() {
 		constexpr std::string_view UNKNOWN_TYPE_PROGRAM
-		    = "fun main() -> i64 = {\n"
+		    = "fun main() -> i32 = {\n"
 		      "    var ok = 1i64;\n"
 		      "    var bad = missing;\n"  // `missing` is not declared anywhere
 		      "    return ok;\n"
@@ -252,7 +252,7 @@ private:
 		constexpr std::string_view CONST_PROGRAM
 		    = "const LIMIT = 10;\n"  // LIMIT ends at column 11
 		      "const TYPED: i64 = 20;\n"
-		      "fun main() -> i64 = LIMIT + TYPED;\n";
+		      "fun main() -> i32 = LIMIT + TYPED;\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_const_ws");
 		auto                       uri = openProgram(workspace, under_test, CONST_PROGRAM);
@@ -312,7 +312,7 @@ private:
 		      "    var local = 3;\n"
 		      "    return local;\n"
 		      "}\n"
-		      "fun main() -> i64 = {\n"
+		      "fun main() -> i32 = {\n"
 		      "    var s = same[i64](4);\n"  // s ends at column 9
 		      "    return s + withLocal[i64](1);\n"
 		      "}\n";
@@ -334,7 +334,7 @@ private:
 	 */
 	void forLoopVariablesTest() {
 		constexpr std::string_view FOR_PROGRAM
-		    = "fun main() -> i64 = {\n"
+		    = "fun main() -> i32 = {\n"
 		      "    var arr: i64[3] = [1, 2, 3];\n"
 		      "    var sum: i64 = 0;\n"
 		      "    for (var e in arr) sum = sum + e;\n"  // e ends at column 14
@@ -358,13 +358,13 @@ private:
 	void textEditsTest() {
 		constexpr std::string_view EDITS_PROGRAM
 		    = "fun twice(n: i64) = n * 2;\n"
-		      "fun main() -> i64 = {\n"
+		      "fun main() -> i32 = {\n"
 		      "    var x = twice(1);\n"
 		      "    return x;\n"
 		      "}\n";
 		constexpr std::string_view EDITED_PROGRAM
 		    = "fun twice(n: i64) -> i64 = n * 2;\n"
-		      "fun main() -> i64 = {\n"
+		      "fun main() -> i32 = {\n"
 		      "    var x: i64 = twice(1);\n"
 		      "    return x;\n"
 		      "}\n";

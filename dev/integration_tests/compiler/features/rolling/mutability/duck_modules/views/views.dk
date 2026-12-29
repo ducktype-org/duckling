@@ -17,7 +17,7 @@ fun seeSliceAsReadOnly(s: slice mut i64) -> slice i64 = s;
 # A view inside a tuple is relaxed with the tuple.
 fun seeTupleAsReadOnly(t: (ptr mut i64, i64)) -> (ptr i64, i64) = t;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: i64 = 1;
 	set(&a);
 	builtin_output_i64(a); # 7

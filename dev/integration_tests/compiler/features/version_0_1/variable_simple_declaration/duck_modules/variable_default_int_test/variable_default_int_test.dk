@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: i128;
 	if (a != 0i128) return 1;
 	var b: i64;

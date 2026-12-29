@@ -17,7 +17,7 @@ fun ident(x: T) -> T = {
 	return x;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var w = Wrap[i64](5); # bake, then call the constructor
 	var arr: Wrap[i64][2]; # bake, then make an array type of it
 	arr[1] = Wrap[i64](7);

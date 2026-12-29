@@ -17,7 +17,7 @@ fun get() = a;
 template(a: i64)
 const X = a;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	const LocalConst: i64 = 10;
 
 	builtin_output_i64(M[1].b);

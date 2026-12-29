@@ -12,7 +12,7 @@ fun by_ref(p: ref mut Point) -> () = {
 	p.x = 777; # This should modify the passed box.
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var b_point: box Point = new Point(1, 2);
 
 	var res = by_value(b_point);

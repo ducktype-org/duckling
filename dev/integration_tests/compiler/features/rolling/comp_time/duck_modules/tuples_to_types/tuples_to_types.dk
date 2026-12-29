@@ -27,7 +27,7 @@ const SWAPPED: bool = typesEqual(fromRef(), (i32, i64));
 
 var VALUE: fromRef() = (1, 2i32);
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(if FROM_REF then 1 else 0);
 	builtin_output_i64(if FROM_NESTED_REF then 1 else 0);
 	builtin_output_i64(if FROM_EXISTING_TUPLE then 1 else 0);

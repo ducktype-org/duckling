@@ -45,7 +45,7 @@ namespace {
 	      "    return sum;\n"                     // 7
 	      "}\n"                                   // 8
 	      "\n"                                    // 9
-	      "fun main() -> i64 = {\n"               // 10
+	      "fun main() -> i32 = {\n"               // 10
 	      "    # źółć € 😀\n"                     // 11
 	      "    var p = Point(1, 2);\n"            // 12
 	      "    var total = add(p.x, p.y);\n"      // 13
@@ -245,7 +245,7 @@ private:
 	 */
 	void multiByteOnTheSameLineTest() {
 		constexpr std::string_view SAME_LINE_PROGRAM
-		    = "fun main() -> i64 = {\n"
+		    = "fun main() -> i32 = {\n"
 		      "    var x: i64 = 1;\n"
 		      "    var s = \"ź😀\"; var y = x;\n"  // the x is at UTF-16 column 27
 		      "    return y;\n"
@@ -274,7 +274,7 @@ private:
 	 * @brief A file that does not parse gets no hover, and the server keeps working.
 	 */
 	void brokenFileTest() {
-		constexpr std::string_view BROKEN = "fun main() -> i64 = {\n    var x = ;\n}\n";
+		constexpr std::string_view BROKEN = "fun main() -> i32 = {\n    var x = ;\n}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_broken_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
@@ -294,7 +294,7 @@ private:
 		      "    case b : bool = if b then 1i64 else 2i64;\n"           // 2
 		      "};\n"                                                      // 3
 		      "\n"                                                        // 4
-		      "fun main() -> i64 = {\n"                                   // 5
+		      "fun main() -> i32 = {\n"                                   // 5
 		      "    var n = 3i64;\n"                                       // 6
 		      "    var t = (n, 4i64);\n"                                  // 7
 		      "    var r = &n;\n"                                         // 8
@@ -332,7 +332,7 @@ private:
 	 */
 	void literalsPointersAndTypesTest() {
 		constexpr std::string_view LITERALS_PROGRAM
-		    = "fun main() -> i64 = {\n"        // 0
+		    = "fun main() -> i32 = {\n"        // 0
 		      "    var n = 3i64;\n"            // 1
 		      "    var flag = true;\n"         // 2
 		      "    var text = \"duck\";\n"     // 3
@@ -362,7 +362,7 @@ private:
 		constexpr std::string_view REMAINING_PROGRAM
 		    = "fun id(x: i64) -> i64 = x;\n"           // 0
 		      "\n"                                     // 1
-		      "fun main() -> i64 = {\n"                // 2
+		      "fun main() -> i32 = {\n"                // 2
 		      "    var n = 3i64;\n"                    // 3
 		      "    var ch: char = 'a';\n"              // 4
 		      "    var u: () = ();\n"                  // 5
@@ -398,7 +398,7 @@ private:
 	 */
 	void blockExpressionsTest() {
 		constexpr std::string_view BLOCKS_PROGRAM
-		    = "fun main() -> i64 = {\n"                                            // 0
+		    = "fun main() -> i32 = {\n"                                            // 0
 		      "    var n = 3i64;\n"                                                // 1
 		      "    var b = {\n"                                                    // 2
 		      "        var y = n + 2i64;\n"                                        // 3
@@ -445,7 +445,7 @@ private:
 		);
 
 		constexpr std::string_view SAME_LINE_PROGRAM
-		    = "fun main() -> i64 = {\n"
+		    = "fun main() -> i32 = {\n"
 		      "    var x: i64 = 1;\n"
 		      "    var s = \"ź😀\"; var y = x;\n"  // the x is at UTF-16 column 27
 		      "    return y;\n"
@@ -468,7 +468,7 @@ private:
 		    = "const LIMIT = 10;\n"                                       // 0
 		      "const DOUBLED = LIMIT * 2;\n"                              // 1
 		      "const READY = true;\n"                                     // 2
-		      "fun main() -> i64 = {\n"                                   // 3
+		      "fun main() -> i32 = {\n"                                   // 3
 		      "    const LOCAL = 3;\n"                                    // 4
 		      "    var plain: i64 = 4;\n"                                 // 5
 		      "    if (READY) return LIMIT + DOUBLED + LOCAL + plain;\n"  // 6

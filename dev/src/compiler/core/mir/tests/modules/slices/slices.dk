@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let s = "abc";
 	s[0];
 	"abc"[1];

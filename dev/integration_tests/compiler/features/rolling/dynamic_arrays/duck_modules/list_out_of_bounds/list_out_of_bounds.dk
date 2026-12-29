@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var lst: List[i64];
 	lst.push(1);
 	lst.push(2);

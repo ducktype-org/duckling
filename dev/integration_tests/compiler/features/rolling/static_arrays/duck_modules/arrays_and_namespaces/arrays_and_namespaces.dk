@@ -4,7 +4,7 @@ namespace NN {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	NN.NNN.InnerArray[0] = 123;
 	builtin_output_i64(NN.NNN.InnerArray[0]);
 

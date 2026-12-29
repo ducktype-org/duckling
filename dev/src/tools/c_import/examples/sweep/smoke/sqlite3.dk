@@ -1,7 +1,7 @@
 import core.builtins.*;
 import sqlite3.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var null_ptr: cptr mut u8;
 	var db: cptr mut sqlite3;
 	if (sqlite3_open(ptr_from_slice[char](":memory:\0") as cptr char, &db as cptr mut cptr mut sqlite3) != SQLITE_OK) {

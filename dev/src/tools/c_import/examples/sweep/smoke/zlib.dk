@@ -1,7 +1,7 @@
 import core.builtins.*;
 import zlib.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let text = ptr_from_slice[char]("hello\0") as cptr u8;
 	if (crc32(0u64, text, 5u32) != 907060870u64) {
 		return 1i64;

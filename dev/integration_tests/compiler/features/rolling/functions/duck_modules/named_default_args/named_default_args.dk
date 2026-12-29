@@ -19,7 +19,7 @@ fun print_default_both(a: i64 = 1, b: i64 = 2) -> i64 = {
 	return 0;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	print_no_default(1, 2); # 1, 2
 
 	print_default_b(1); # 1, 2,

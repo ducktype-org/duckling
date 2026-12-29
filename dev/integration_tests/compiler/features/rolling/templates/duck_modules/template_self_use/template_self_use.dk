@@ -10,7 +10,7 @@ fun countDown(n: T) = {
 	return countDown(n - 1);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	countDown[i64](3);
 	return 0;
 }

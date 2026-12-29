@@ -56,7 +56,7 @@ fun testPopUntilEmpty() -> () = {
 	builtin_output_i64(l.at(0)); # 555
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	testBigRealloc();
 	testPushPopPushPopPushPop();
 	testPopUntilEmpty();

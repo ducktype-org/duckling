@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: i64;
 	var b = 0;
 	a = 70;

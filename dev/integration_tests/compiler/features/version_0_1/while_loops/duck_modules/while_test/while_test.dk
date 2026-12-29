@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# unnamed loop and unnamed break
 	var a = 5;
 	while (a > 0) {

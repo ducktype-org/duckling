@@ -11,7 +11,7 @@ class Counter {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Many boxes of a trivial type, taken and released one after another.
 	var i = 0;
 	var total = 0;

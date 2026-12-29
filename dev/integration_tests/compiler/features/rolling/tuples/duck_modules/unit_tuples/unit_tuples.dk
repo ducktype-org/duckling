@@ -12,7 +12,7 @@ fun makeUnits() -> ((), ()) = {
 	return ((), ());
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: ((), ());
 	var b: ((), ()) = ((), ());
 	var nested: (((), ()), ()) = (((), ()), ());

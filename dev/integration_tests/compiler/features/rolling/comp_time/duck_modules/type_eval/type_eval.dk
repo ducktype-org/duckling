@@ -134,7 +134,7 @@ const CMP36 = MIXED_ALIGN == 8;
 const CMP37 = size_of(i32) == 4;
 const CMP38 = alignment_of(i64) == 8;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	if (not CMP1) {
 		builtin_output_i64(1);
 	}

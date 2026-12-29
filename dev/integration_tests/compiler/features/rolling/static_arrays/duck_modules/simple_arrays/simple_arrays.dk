@@ -35,7 +35,7 @@ fun get_array_by_val() -> i64[3] = {
 	return tmp;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var my_arr: i64[3];
 	fill_array(&my_arr);
 	builtin_output_i64(my_arr[0]); # 100

@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test type deduction for integers
 	var a = 42; # deduced as default int
 	var b = 42; # explicit i64 literal

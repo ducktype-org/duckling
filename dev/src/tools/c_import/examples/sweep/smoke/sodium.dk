@@ -1,7 +1,7 @@
 import core.builtins.*;
 import sodium.*;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	if (sodium_init() < 0i32) {
 		return 1i64;
 	}

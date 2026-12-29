@@ -15,7 +15,7 @@ fun ==(a: Counter, b: Counter) -> bool = {
 	return a.value == b.value;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# 1. Variable shadowing with primitives
 	var x: i64 = 5;
 	{

@@ -40,7 +40,7 @@ fun get_array_by_val() -> i32[3] = {
 	return tmp;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var my_arr: i32[3];
 	my_arr[1] = 1i32;
 	runtime.dvm.builtin_output_i64(my_arr[1]); # 1

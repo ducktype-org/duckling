@@ -15,7 +15,7 @@ fun foo1(a: i64, b: i64 = 5) -> i64 = {
 	return 0;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	foo1(a = 3);
 	foo1(8);
 	foo1(8, 3);

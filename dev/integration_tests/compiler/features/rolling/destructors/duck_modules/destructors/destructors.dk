@@ -134,7 +134,7 @@ fun conditionalTemporaries() = {
 	builtin_output_i64(34); # 34
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	scoped();
 	assigned();
 	nested();

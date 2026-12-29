@@ -36,7 +36,7 @@ fun assign_to_ref() -> () = {
 }
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	simple_auto_deref();
 	assign_to_ref();
 

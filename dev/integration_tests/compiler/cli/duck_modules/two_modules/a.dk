@@ -1,5 +1,5 @@
 import b;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	return b.foo();
 }

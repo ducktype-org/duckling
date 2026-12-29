@@ -26,7 +26,7 @@ class Holder {
 	custom: Custom
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# The raw values are the same on every backend; only pointers hash differently.
 	print((1).toHash().toString());
 	print(" ");

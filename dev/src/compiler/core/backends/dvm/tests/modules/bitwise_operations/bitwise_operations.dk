@@ -154,7 +154,7 @@ fun test_8(a: i8, b: i8, s: i8) -> i8 = {
 	return 0i8;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let r64 = test_64(12, 10, 2);
 	if (r64 != 0) {
 		return r64;

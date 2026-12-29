@@ -19,7 +19,7 @@ fun bumpThrough(c: ref mut Counter) = {
 	c.bump();
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var c = Counter();
 	c.bump();
 	builtin_output_i64(c.get()); # 1

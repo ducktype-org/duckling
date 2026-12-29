@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let magic_square = [[2, 7, 6], [9, 5, 1], [4, 3, 8],];
 
 	let sum = 15;

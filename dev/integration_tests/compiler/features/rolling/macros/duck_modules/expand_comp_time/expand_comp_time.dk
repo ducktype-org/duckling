@@ -75,7 +75,7 @@ namespace pairs {
 	expand Pair("str", "i64");
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(N.foo());
 	builtin_output_i64(N.fromSub());
 

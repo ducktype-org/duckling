@@ -1,7 +1,7 @@
 # Test advanced integer literals
 # Focus: hex/octal/binary bases, floating point, byte type
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test hex literals (per docs: 0xABC3)
 	var hex1 = 0xA; # 10
 	var hex2 = 0xFF; # 255

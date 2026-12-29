@@ -7,7 +7,7 @@ fun getCharSlice() -> str = "slice const\n";
 const string_const = getString();
 const slice_const = getCharSlice();
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	print(&string_const);
 	print(slice_const);
 	return 0;

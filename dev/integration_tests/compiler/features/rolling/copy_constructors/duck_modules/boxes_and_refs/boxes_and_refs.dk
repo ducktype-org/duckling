@@ -22,7 +22,7 @@ fun copyFromRef(r: ref Counter) -> Counter = {
 	return copy r;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var c: Counter = Counter(7);
 
 	# `copy` from reference gives a direct.

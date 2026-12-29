@@ -8,7 +8,7 @@ fun asReturnedValue(v: i32 | f64) -> void = match (v) {
 	case f: f64 = panicking.panic();
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var v: i32 | f64 = 7i32;
 
 	print(1); # reached, so the panic below is the match's doing

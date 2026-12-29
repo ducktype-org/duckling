@@ -80,7 +80,7 @@ fun list_copies() -> i64 = {
 	return 0;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	aggregates();
 	copies = 0;
 	list_copies();

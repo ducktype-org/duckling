@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var p = dvm_alloc_arr[char](8);
 	p[0] = 'H';
 	p[1] = 'E';

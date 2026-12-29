@@ -59,7 +59,7 @@ fun process_character() -> () = {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Start with the basic tests
 	test_char_comparisons();
 	test_char_difference();

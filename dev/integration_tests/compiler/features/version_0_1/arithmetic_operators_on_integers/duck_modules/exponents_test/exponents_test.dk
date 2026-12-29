@@ -1,6 +1,6 @@
 # Test exponentiation operator (**) for various integer types
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Unsigned exponentiation
 	var u: u64 = 2;
 	var u_exp: u64 = u ** 10;

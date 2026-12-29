@@ -21,7 +21,7 @@ fun useTQ() -> i64 = {
 const a = useTQ();
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(a);
 	return 0;
 }

@@ -13,7 +13,7 @@ fun position(x: i64, y: i64, z: i64) -> i64 = x * 100 + y * 10 + z;
 
 fun rectangle(width: i64, height: i64) -> i64 = width * height;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test single default parameter
 	builtin_output_i64(withOneDefault(5)); # 5 + 100 = 105
 	builtin_output_i64(withOneDefault(5, 15)); # 5 + 15 = 20

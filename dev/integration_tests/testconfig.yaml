@@ -54,7 +54,7 @@ std_artifacts_dir: "@{tmp_root}/std_artifacts"
 # artifacts may not match the new compiler. The script must live outside the
 # `-a` directory, which duckc may clear on a build-id mismatch.
 warmup_std_artifacts: "rm -rf @{std_artifacts_dir} @{tmp_root}/std_warmup
-  && mkdir -p @{tmp_root} && printf 'fun main() -> i64 = { return 0; }' > @{tmp_root}/std_warmup.dks
+  && mkdir -p @{tmp_root} && printf 'fun main() -> i32 = { return 0; }' > @{tmp_root}/std_warmup.dks
   && @{duckc_path} compile_script @{tmp_root}/std_warmup.dks -a @{tmp_root}/std_warmup
   --custom-std-artifacts-path @{std_artifacts_dir}"
 
