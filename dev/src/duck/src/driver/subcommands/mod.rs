@@ -13,6 +13,7 @@ use crate::{DuckContext, QuackResult, StrId};
 
 mod add;
 mod build;
+mod clean;
 mod clean_storage;
 #[cfg(feature = "shell-completion")]
 mod generate;
