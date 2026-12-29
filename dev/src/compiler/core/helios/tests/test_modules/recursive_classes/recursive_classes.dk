@@ -3,3 +3,17 @@ class List {
 	value: i64;
 	next: box List;
 }
+
+# `Words` holds a slice, which cannot be compared, so it supports no comparison operator.
+class Words {
+	text: str;
+	next: box Words;
+}
+
+# `RankedWords` declares `<`, so it supports it although `Words` does not.
+class RankedWords {
+	rank: i64;
+	words: Words;
+
+	fun <(rhs: ref RankedWords) -> bool = rank < rhs.rank;
+}
