@@ -4,6 +4,12 @@ class Person {
 	height: f64
 }
 
+# A list which holds the rest of itself behind a `box`.
+class Node {
+	value: i64;
+	next: ?box Node;
+}
+
 fun main() -> i64 = {
 	print((1).toString());
 	var a = 2;
@@ -30,6 +36,8 @@ fun main() -> i64 = {
 	print(pointer_text.at(2).toString());
 	print(pointer_text.at(3).toString());
 	print(pointer_text.at(pointer_text.length() - 1).toString());
+
+	print(Node(1, new Node(2, none)).toString());
 
 	return 0;
 }

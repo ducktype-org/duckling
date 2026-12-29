@@ -446,13 +446,10 @@ namespace compiler::helios::defgen {
 				stringifyClass(ctx, to_string_decl, body);
 				break;
 			}
-			default: {
-				const Shorthand s{ ctx };
-				std::string     msg
-				    = "Stringification not yet implemented for " + owner_type.sourceTypeName(ctx);
-				body.emplace_back(s.ret(s.litStrObj(base::StrID(msg))));
-				break;
-			}
+			default:
+				// The other types are not stringifiable (see `tsh::TypeProperties`), so they have
+				// no generated `toString`.
+				CORE_UNREACHABLE();
 			}
 
 			return HOUTFunction(

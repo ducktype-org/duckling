@@ -185,6 +185,27 @@ namespace compiler::tsh {
 		bool isTriviallyCopyable(query::Context& ctx) const;
 
 		/**
+		 * @brief Which comparison operators the values of this type support, either declared by
+		 * the user or generated. See `TypeProperties::supported_comparisons`.
+		 */
+		[[nodiscard]]
+		const ComparisonSupport& getSupportedComparisons(query::Context& ctx) const;
+
+		/**
+		 * @brief Whether a value of this type can be turned into text with `toString`. See
+		 * `TypeProperties::is_stringifiable`.
+		 */
+		[[nodiscard]]
+		bool isStringifiable(query::Context& ctx) const;
+
+		/**
+		 * @brief Whether a value of this type can be hashed with `toHash`. See
+		 * `TypeProperties::is_hashable`.
+		 */
+		[[nodiscard]]
+		bool isHashable(query::Context& ctx) const;
+
+		/**
 		 * @brief Check if the type is a numeric type.
 		 * @return Whether the type is numeric.
 		 */

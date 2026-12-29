@@ -709,6 +709,16 @@ private:
 		auto only_lesser   = ComparisonSupport::none();
 		only_lesser.lesser = true;
 		ASSERT_TRUE(properties_of("RankedWords").supported_comparisons == only_lesser);
+
+		// A list, and words held in a slice, can be turned into text and hashed.
+		ASSERT_TRUE(list_properties.is_stringifiable and list_properties.is_hashable);
+		const auto words = properties_of("Words");
+		ASSERT_TRUE(words.is_stringifiable and words.is_hashable);
+		// A function cannot, nor can anything which holds one, unless it declares its own method.
+		const auto callback = properties_of("Callback");
+		ASSERT_TRUE(not callback.is_stringifiable and not callback.is_hashable);
+		const auto hashed_callback = properties_of("HashedCallback");
+		ASSERT_TRUE(not hashed_callback.is_stringifiable and hashed_callback.is_hashable);
 	}
 
 	void testBoxArrayTypeProperties() {

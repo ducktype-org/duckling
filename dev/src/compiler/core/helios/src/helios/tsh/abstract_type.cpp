@@ -63,6 +63,18 @@ namespace compiler::tsh {
 		return getProperties(ctx).is_trivially_copyable;
 	}
 
+	const ComparisonSupport& AbstractType::getSupportedComparisons(query::Context& ctx) const {
+		return getProperties(ctx).supported_comparisons;
+	}
+
+	bool AbstractType::isStringifiable(query::Context& ctx) const {
+		return getProperties(ctx).is_stringifiable;
+	}
+
+	bool AbstractType::isHashable(query::Context& ctx) const {
+		return getProperties(ctx).is_hashable;
+	}
+
 	bool AbstractType::carriesInformation(query::Context& ctx) const {
 		return getProperties(ctx).carries_information;
 	}

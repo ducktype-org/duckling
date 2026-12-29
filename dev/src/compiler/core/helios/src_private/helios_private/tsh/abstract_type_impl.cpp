@@ -98,8 +98,9 @@ namespace compiler::tsh {
 
 			std::vector<InterfaceElement> elements;
 
-			// Every type has a `toString` method (when a standard library provides `String`).
-			if (string_type_present) {
+			// A type which can be turned into text has a `toString` method (when a standard
+			// library provides `String`).
+			if (string_type_present and type.isStringifiable(ctx)) {
 				elements.emplace_back(
 					generatedToStringSymForType(ctx, type),
 					type,
@@ -110,9 +111,9 @@ namespace compiler::tsh {
 				);
 			}
 
-			// Every type has a `toHash` method (when a standard library provides the hashing
-			// primitives).
-			if (hashing_present) {
+			// A type which can be hashed has a `toHash` method (when a standard library provides
+			// the hashing primitives).
+			if (hashing_present and type.isHashable(ctx)) {
 				elements.emplace_back(
 					generatedToHashSymForType(ctx, type),
 					type,
@@ -125,7 +126,7 @@ namespace compiler::tsh {
 
 			// The comparison operators the compiler can generate for this type. The ones the type
 			// declares itself are counted as supported too, and they replace the generated ones.
-			const auto& supported_comparisons = type.getProperties(ctx).supported_comparisons;
+			const auto& supported_comparisons = type.getSupportedComparisons(ctx);
 			for (const auto& comparison: COMPARISON_METHODS) {
 				if (not(supported_comparisons.*comparison.supported)) continue;
 				elements.emplace_back(

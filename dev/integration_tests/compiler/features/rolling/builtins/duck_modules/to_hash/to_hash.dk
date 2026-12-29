@@ -7,6 +7,12 @@ class Person {
 	height: f64
 }
 
+# A list which holds the rest of itself behind a `box`.
+class Node {
+	value: i64;
+	next: ?box Node;
+}
+
 class Pair {
 	a: i64;
 	b: i64
@@ -135,6 +141,13 @@ fun main() -> i64 = {
 	print(s.toHash() == st.toHash());
 	print(" ");
 	print(st.toHash() != "hellp".toString().toHash());
+	print("\n");
+
+	# Recursive classes hash the rest of themselves too.
+	var list = Node(1, new Node(2, none));
+	print(list.toHash() == Node(1, new Node(2, none)).toHash());
+	print(" ");
+	print(list.toHash() != Node(1, new Node(3, none)).toHash());
 	print("\n");
 	return 0;
 }

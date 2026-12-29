@@ -278,7 +278,7 @@ namespace compiler::helios::defgen {
 
 		/**
 		 * @brief Every value of the type hashes to the same constant. Used for the unit type, whose
-		 * only value is `()`, and for the types the generated `toHash` cannot look into yet.
+		 * only value is `()`.
 		 */
 		static void hashConstant(
 			Context& ctx,
@@ -406,12 +406,10 @@ namespace compiler::helios::defgen {
 				hashClass(ctx, to_hash_decl, body);
 				break;
 			}
-			default: {
-				// `toString` returns a "not yet implemented" message here. A constant is a valid,
-				// if useless, hash: equal values still hash equally.
-				hashConstant(ctx, to_hash_decl, body);
-				break;
-			}
+			default:
+				// The other types are not hashable (see `tsh::TypeProperties`), so they have no
+				// generated `toHash`.
+				CORE_UNREACHABLE();
 			}
 
 			return HOUTFunction(
