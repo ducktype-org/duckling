@@ -4203,7 +4203,9 @@ private:
 			2
 		);
 
-		checkForErrorOnCompileModule("using missing.a;\nfun main() -> i32 = 0i32;", { "missing" }, 1);
+		checkForErrorOnCompileModule(
+			"using missing.a;\nfun main() -> i32 = 0i32;", { "missing" }, 1
+		);
 		checkForErrorOnCompileModule(
 			"namespace N {}\nusing N.missing;\nfun main() -> i32 = 0i32;", { "missing" }, 1
 		);

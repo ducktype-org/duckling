@@ -305,7 +305,8 @@ namespace vm::code {
 	class InvalidMainReturnType: public ValidationError {
 	public:
 		constexpr static std::string_view ERR_MSG
-		    = "It's required for the `main` function to return a single value of type `i32` (or `i64`)";
+		    = "It's required for the `main` function to return a single value of type `i32` (or "
+		      "`i64`)";
 		const code::FuncSignature main_signature;
 
 		const bool type_mismatch;

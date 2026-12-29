@@ -28,22 +28,22 @@ namespace {
 	 * in code points.
 	 */
 	constexpr std::string_view PROGRAM
-	    = "fun add(a: i64, b: i64) -> i64 = {\n"   // 0
-	      "    var sum = a + b;\n"                 // 1
+	    = "fun add(a: i64, b: i64) -> i64 = {\n"          // 0
+	      "    var sum = a + b;\n"                        // 1
 	      "    return sum as i32;\n"                      // 2
-	      "}\n"                                    // 3
-	      "\n"                                     // 4
-	      "fun main() -> i32 = {\n"                // 5
-	      "    # źółć € 😀\n"                      // 6
-	      "    var typed: i64 = 1;\n"              // 7
-	      "    let flag = true;\n"                 // 8
-	      "    var b = {\n"                        // 9
-	      "        var y = typed + 2i64;\n"        // 10
-	      "        y * 2i64\n"                     // 11
-	      "    };\n"                               // 12
+	      "}\n"                                           // 3
+	      "\n"                                            // 4
+	      "fun main() -> i32 = {\n"                       // 5
+	      "    # źółć € 😀\n"                             // 6
+	      "    var typed: i64 = 1;\n"                     // 7
+	      "    let flag = true;\n"                        // 8
+	      "    var b = {\n"                               // 9
+	      "        var y = typed + 2i64;\n"               // 10
+	      "        y * 2i64\n"                            // 11
+	      "    };\n"                                      // 12
 	      "    if (flag) return add(b, typed) as i32;\n"  // 13
-	      "    return 0i32;\n"                     // 14
-	      "}\n";                                   // 15
+	      "    return 0i32;\n"                            // 14
+	      "}\n";                                          // 15
 
 	/// A range that covers the whole of every program here: an end past the last line means
 	/// the end of the file.

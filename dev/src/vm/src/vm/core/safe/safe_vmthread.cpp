@@ -402,9 +402,10 @@ namespace vm {
 				MAKE_BYTECODE_INSTRUCTION(stepGil, 0, 0),  // We need to acquire GIL
 				// `main`'s frame begins at its return value, which the layout above puts at 40.
 				MAKE_BYTECODE_INSTRUCTION(call_func_off, called_function_id, 40),  // call main
-				ret_is_32_bit ? MAKE_BYTECODE_INSTRUCTION(mov_p32_p32, 0, 40)
-							  : MAKE_BYTECODE_INSTRUCTION(mov_p64_p64, 0, 40),  // ret_val := main_ret_val
-				MAKE_BYTECODE_INSTRUCTION(mov_p64_imm, 32, 0),  // ix := 0
+				ret_is_32_bit
+					? MAKE_BYTECODE_INSTRUCTION(mov_p32_p32, 0, 40)
+					: MAKE_BYTECODE_INSTRUCTION(mov_p64_p64, 0, 40),  // ret_val := main_ret_val
+				MAKE_BYTECODE_INSTRUCTION(mov_p64_imm, 32, 0),        // ix := 0
 				MAKE_BYTECODE_INSTRUCTION(
 					init_off_type, 48, str_ptr_type_arg
 				),  // [48, 64) ptr_tmp_store

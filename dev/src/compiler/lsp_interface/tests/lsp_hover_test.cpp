@@ -49,7 +49,7 @@ namespace {
 	      "    # źółć € 😀\n"                     // 11
 	      "    var p = Point(1, 2);\n"            // 12
 	      "    var total = add(p.x, p.y);\n"      // 13
-	      "    return total as i32;\n"                   // 14
+	      "    return total as i32;\n"            // 14
 	      "}\n";                                  // 15
 
 	/**
@@ -289,24 +289,24 @@ private:
 	 */
 	void moreExpressionKindsTest() {
 		constexpr std::string_view EXPRESSIONS_PROGRAM
-		    = "fun pick(v: i64 | bool) -> i64 = match (v) {\n"            // 0
-		      "    case i : i64 = i;\n"                                   // 1
-		      "    case b : bool = if b then 1i64 else 2i64;\n"           // 2
-		      "};\n"                                                      // 3
-		      "\n"                                                        // 4
-		      "fun main() -> i32 = {\n"                                   // 5
-		      "    var n = 3i64;\n"                                       // 6
-		      "    var t = (n, 4i64);\n"                                  // 7
-		      "    var r = &n;\n"                                         // 8
-		      "    var c = n as i32;\n"                                   // 9
-		      "    var neg = -n;\n"                                       // 10
-		      "    var ok = 1i64 < n < 5i64;\n"                           // 11
-		      "    var arr: i64[2];\n"                                    // 12
-		      "    arr[0] = n;\n"                                         // 13
-		      "    var first = arr[0] + t._1;\n"                          // 14
+		    = "fun pick(v: i64 | bool) -> i64 = match (v) {\n"                     // 0
+		      "    case i : i64 = i;\n"                                            // 1
+		      "    case b : bool = if b then 1i64 else 2i64;\n"                    // 2
+		      "};\n"                                                               // 3
+		      "\n"                                                                 // 4
+		      "fun main() -> i32 = {\n"                                            // 5
+		      "    var n = 3i64;\n"                                                // 6
+		      "    var t = (n, 4i64);\n"                                           // 7
+		      "    var r = &n;\n"                                                  // 8
+		      "    var c = n as i32;\n"                                            // 9
+		      "    var neg = -n;\n"                                                // 10
+		      "    var ok = 1i64 < n < 5i64;\n"                                    // 11
+		      "    var arr: i64[2];\n"                                             // 12
+		      "    arr[0] = n;\n"                                                  // 13
+		      "    var first = arr[0] + t._1;\n"                                   // 14
 		      "    if (ok) return (pick(n) + first + neg + (c as i64)) as i32;\n"  // 15
-		      "	   return 0i32;\n"                                        // 16
-		      "}\n";                                                      // 17
+		      "	   return 0i32;\n"                                                 // 16
+		      "}\n";                                                               // 17
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_expressions_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
@@ -332,16 +332,16 @@ private:
 	 */
 	void literalsPointersAndTypesTest() {
 		constexpr std::string_view LITERALS_PROGRAM
-		    = "fun main() -> i32 = {\n"        // 0
-		      "    var n = 3i64;\n"            // 1
-		      "    var flag = true;\n"         // 2
-		      "    var text = \"duck\";\n"     // 3
-		      "    var w: i64 | bool = n;\n"   // 4
-		      "    var p = &n as ptr i64;\n"   // 5
-		      "    var v = *p;\n"              // 6
+		    = "fun main() -> i32 = {\n"                 // 0
+		      "    var n = 3i64;\n"                     // 1
+		      "    var flag = true;\n"                  // 2
+		      "    var text = \"duck\";\n"              // 3
+		      "    var w: i64 | bool = n;\n"            // 4
+		      "    var p = &n as ptr i64;\n"            // 5
+		      "    var v = *p;\n"                       // 6
 		      "    if (flag) return (n + v) as i32;\n"  // 7
-		      "    return 0i32;\n"             // 8
-		      "}\n";                           // 9
+		      "    return 0i32;\n"                      // 8
+		      "}\n";                                    // 9
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_literals_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
@@ -371,7 +371,7 @@ private:
 		      "    var f: funptr(i64) -> i64 = id;\n"  // 8
 		      "    var o: ?i64 = n;\n"                 // 9
 		      "    var m = move n;\n"                  // 10
-		      "    return f(arr[0]) as i32;\n"                // 11
+		      "    return f(arr[0]) as i32;\n"         // 11
 		      "}\n";                                   // 12
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_remaining_ws");
@@ -405,7 +405,7 @@ private:
 		      "        y * 2i64\n"                                                 // 4
 		      "    };\n"                                                           // 5
 		      "    var nested = { var w = { var q = n; q + 1i64 }; w * 2i64 };\n"  // 6
-		      "    return (b + nested) as i32;\n"                                           // 7
+		      "    return (b + nested) as i32;\n"                                  // 7
 		      "}\n";                                                               // 8
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_blocks_ws");
@@ -465,20 +465,20 @@ private:
 	 */
 	void constantValuesTest() {
 		constexpr std::string_view CONSTANTS_PROGRAM
-		    = "const LIMIT = 10;\n"                                       // 0
-		      "const DOUBLED = LIMIT * 2;\n"                              // 1
-		      "const READY = true;\n"                                     // 2
-		      "fun main() -> i32 = {\n"                                   // 3
-		      "    const LOCAL = 3;\n"                                    // 4
-		      "    var plain: i64 = 4;\n"                                 // 5
+		    = "const LIMIT = 10;\n"                                                // 0
+		      "const DOUBLED = LIMIT * 2;\n"                                       // 1
+		      "const READY = true;\n"                                              // 2
+		      "fun main() -> i32 = {\n"                                            // 3
+		      "    const LOCAL = 3;\n"                                             // 4
+		      "    var plain: i64 = 4;\n"                                          // 5
 		      "    if (READY) return (LIMIT + DOUBLED + LOCAL + plain) as i32;\n"  // 6
-		      "    return 0i32;\n"                                           // 7
-		      "}\n"                                                       // 8
-		      "const HALF = 2.5;\n"                                       // 9
-		      "const TINY = 1e-9;\n"                                      // 10
-		      "const T = i64;\n"                                          // 11
-		      "class Point { x: i64 = 0; }\n"                             // 12
-		      "const ORIGIN = Point(1);\n";                               // 13
+		      "    return 0i32;\n"                                                 // 7
+		      "}\n"                                                                // 8
+		      "const HALF = 2.5;\n"                                                // 9
+		      "const TINY = 1e-9;\n"                                               // 10
+		      "const T = i64;\n"                                                   // 11
+		      "class Point { x: i64 = 0; }\n"                                      // 12
+		      "const ORIGIN = Point(1);\n";                                        // 13
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_constants_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };

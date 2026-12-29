@@ -324,7 +324,8 @@ auto VmTestSuiteCore::runTestOnVmGetResult(
 				ASSERT_TRUE(values.size() == 1);
 				auto& value = values.at(0);
 				// Compiled Duckling returns `i32` from `main`, hand-written bytecode may use `i64`.
-				if (value->getType()->getName().str() == "i32") return i64{ value->readBytes<i32>() };
+				if (value->getType()->getName().str() == "i32")
+					return i64{ value->readBytes<i32>() };
 				ASSERT_TRUE(value->getType()->getName().str() == "i64");
 				auto exit_code = value->readBytes<i64>();
 				return exit_code;
