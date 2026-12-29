@@ -1,20 +1,30 @@
 fun main() -> i64 = {
+    # The closing quotes set the prefix. Only the two extra spaces before "second" remain.
     let text = """
-  first
-    second
-""";
+        first
+          second
+        """;
     print(text);
+    print("\n");
 
-    let escaped = """tab:\t quote:\" slash:\\
-last""";
+    # An escaped backslash at the end of a line preserves the following newline.
+    let escaped = """
+        tab:\t quote:\" slash:\\
+        last
+        """;
     print(escaped);
     print("\n");
 
-    let quotes = """one " two "" three \"\"\"""";
+    # Escaping the first of three quotes keeps all three in the value.
+    let quotes = """
+        one " two "" three \"""
+        """;
     print(quotes);
     print("\n");
 
-    let empty = """""";
+    # Neither the boundary newline nor the closing indentation contributes to the length.
+    let empty = """
+        """;
     builtin_output_i64(empty.length());
     builtin_output_i64(text.length());
     builtin_output_i64(escaped.length());

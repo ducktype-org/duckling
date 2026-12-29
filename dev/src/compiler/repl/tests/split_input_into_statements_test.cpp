@@ -26,13 +26,18 @@ public:
 
 private:
 	void testMultilineStrings() {
-		const std::string first = "let text = \"\"\"first; {\n\"quoted\" second }\n\"\"\";";
+		// Semicolons and braces inside the literal belong to the first statement.
+		// Splitting must preserve its source text, including indentation and the blank line.
+		const std::string first = R"(let text = """
+			first; {
+			"quoted" second }
+
+			""";)";
 		auto result = compiler::repl::splitInputIntoStatements(first + "\nprint(text);");
 		ASSERT_HAS_VALUE(result);
 		ASSERT_EQUAL(2UL, result->size());
 		ASSERT_EQUAL(first, result->at(0));
 		ASSERT_EQUAL(std::string("print(text);"), result->at(1));
-		ASSERT_TRUE(!compiler::repl::splitInputIntoStatements("\"\"\"first\nsecond").has_value());
 	}
 
 	void testEmptyInput() {
@@ -160,6 +165,7 @@ private:
 		check_error("fun foo() = {", "unclosed function body");
 		check_error("class Foo {", "unclosed class body");
 		check_error("namespace N {", "unclosed namespace body");
+		check_error("\"\"\"\nfirst\nsecond", "unclosed multiline string");
 
 		check_error("fun outer() = {\n    fun inner() = {\n", "nested unclosed blocks");
 

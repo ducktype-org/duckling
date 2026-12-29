@@ -8,7 +8,9 @@
 
 #include <tester/tester.hpp>
 
+#include <array>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using compiler::repl::replxx_helpers::computeBraceIndentDepth;
@@ -27,7 +29,7 @@ public:
 		TESTER_ADD_TEST(testTokenizeIdentifiers);
 		TESTER_ADD_TEST(testComputeBraceIndentDepth);
 		TESTER_ADD_TEST(testQuotedLiteralEnd);
-		TESTER_ADD_TEST(testMultilineStringIndent);
+		TESTER_ADD_TEST(testBraceIndentDepthInsideMultilineString);
 		TESTER_ADD_TEST(testMapUtf8CodePoints);
 	}
 
@@ -70,26 +72,41 @@ private:
 	}
 
 	void testQuotedLiteralEnd() {
-		for (const std::string literal: { R"("plain")",
-		                                  R"('"')",
-		                                  R"("a\"b")",
-		                                  R"("""""")",
-		                                  "\"\"\"first\nsecond\"\"\"",
-		                                  R"("""a"b""c\"""d""")" }) {
-			const auto input = literal + " { next }";
+		const std::array<std::string_view, 6> literals = {
+			R"("plain")",
+			R"('"')",
+			R"("a\"b")",
+
+			"\"\"\"\n\"\"\"",
+			"\"\"\"\nfirst\nsecond\n\"\"\"",
+			// Escaping the first quote keeps the entire run of three inside the literal.
+			R"("""
+			a"b""c\"""d
+			""")",
+		};
+		for (const auto literal: literals) {
+			// The suffix distinguishes finding the closing quotes from reaching EOF.
+			const auto input = std::string(literal) + " { next }";
 			ASSERT_EQUAL(literal.size(), quotedLiteralEnd(input, 0));
 		}
-		for (const std::string input:
-		     { R"("""first)", R"("""first")", R"("""first"")", R"("""first\)" }) {
+
+		for (const auto tail: { "", "\n\"", "\n\"\"", "\\" }) {
+			const auto input = std::string("\"\"\"\nfirst") + tail;
 			ASSERT_EQUAL(input.size(), quotedLiteralEnd(input, 0));
 		}
 	}
 
-	void testMultilineStringIndent() {
-		const std::string input
-			= "{\nlet text = \"\"\"first \" { # text\nsecond \"\" } \\\"\"\" {\n\"\"\";\n}";
-		const auto opening = input.find("\"\"\"");
-		const auto closing = input.rfind("\"\"\"");
+	void testBraceIndentDepthInsideMultilineString() {
+		const std::string input = R"({
+			let text = """
+			first " { # text
+			second "" } \""" {
+			""";
+		})";
+
+		const auto opening = input.find(R"(""")");
+		const auto closing = input.rfind(R"(""")");
+		// Only the outer block affects indentation, even with the cursor inside the literal.
 		for (usize cursor = opening + 3; cursor < closing + 3; ++cursor)
 			ASSERT_EQUAL(1, computeBraceIndentDepth(input, cursor));
 		ASSERT_EQUAL(0, computeBraceIndentDepth(input, input.size()));

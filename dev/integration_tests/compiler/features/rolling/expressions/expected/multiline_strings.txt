@@ -1,10 +1,9 @@
-
-  first
-    second
+first
+  second
 tab:	 quote:" slash:\
 last
 one " two "" three """
 0
-20
+14
 26
 22

@@ -184,15 +184,24 @@ private:
 	}
 
 	void testStringJson() {
-		const std::pair<std::string_view, std::string_view> examples[] = {
-			{ R"("")", "" },
+		// Decoding the JSON should recover the token value, including any Duckling escapes.
+		const std::array<std::pair<std::string_view, std::string_view>, 9> examples = {
+			std::make_pair(R"("")", ""),
 			{ R"("plain")", "plain" },
 			{ R"("literal\n\\\"\t\0")", R"(literal\n\\\"\t\0)" },
-			{ "\"\"\"first\n  second\n\"\"\"", "first\n  second\n" },
-			{ "\"\"\"first\r\nsecond\"\"\"", "first\r\nsecond" },
-			{ R"("""a"b""c""")", R"(a"b""c)" },
-			{ "\"\"\"tab:\t control:\x01\x1b\"\"\"", "tab:\t control:\x01\x1b" },
-			{ R"("""żółw 🦆""")", "żółw 🦆" },
+			// Only the extra indentation and the extra blank line survive.
+			{ "\"\"\"\n  first\n    second\n\n  \"\"\"", "first\n  second\n" },
+			{ "\"\"\"\nfirst\r\nsecond\n\"\"\"", "first\r\nsecond" },
+			{ "\"\"\"\nfirst\\n\nsecond\n\"\"\"", "first\\n\nsecond" },
+			{ R"("""
+				a"b""c
+				""")",
+			  R"(a"b""c)" },
+			{ "\"\"\"\ntab:\t control:\x01\x1b\n\"\"\"", "tab:\t control:\x01\x1b" },
+			{ R"("""
+				żółw 🦆
+				""")",
+			  "żółw 🦆" },
 		};
 		for (const auto& [code, expected]: examples) {
 			auto parsed = pst::ParsedPST<pst::ExprElement>::fromContents<pst::expr::ExprStrValue>(

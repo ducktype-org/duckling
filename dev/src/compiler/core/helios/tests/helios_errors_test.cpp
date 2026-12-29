@@ -186,17 +186,28 @@ private:
 		checkForError(present_phrases, logged_msg_count, false);
 	}
 
-	/**
-	 * Generic error logging tests.
-	 * Add additional test cases for more specific categories.
-	 */
 	void testMultilineStringEscapes() {
+		// A valid multiline literal reaches the same escape checks as an ordinary string.
+		checkForErrorOnCompileModule(
+			R"(fun text() = """
+				invalid \c
+				""";)",
+			{ "Escape sequence `\\c` is not recognised." },
+			1
+		);
+
+		// A backslash followed by a physical LF or CRLF is an unknown escape.
 		for (const auto newline: { "\n", "\r\n" }) {
-			const auto code = std::string("fun text() = \"\"\"first\\") + newline + "second\"\"\";";
+			const auto code
+				= std::string("fun text() = \"\"\"\n  first\\") + newline + "  second\n  \"\"\";";
 			checkForErrorOnCompileModule(code, { "Escape sequence", "is not recognised." }, 1);
 		}
 	}
 
+	/**
+	 * Generic error logging tests.
+	 * Add additional test cases for more specific categories.
+	 */
 	void testErrorLogging() {
 		// ============================ No operator found ============================
 		{
@@ -2749,6 +2760,9 @@ private:
 		} catch (query::internal::QueryFailedException& err) {
 			// Since this branch was chosen, everything worked well.
 		}
+
+		// Keep diagnostics from these expected failures out of subsequent message counts.
+		query::Context::dumpToOneLoggerAndClear();
 	}
 
 	void testDiagnosticErrorsCorrectness() {

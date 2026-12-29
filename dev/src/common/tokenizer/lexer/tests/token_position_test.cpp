@@ -46,6 +46,7 @@ class LexerPositionTest: public tester::TestSuite {
 public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(simplePositionTest);
+		TESTER_ADD_TEST(testMultilineStringPositions);
 		TESTER_ADD_TEST(positionCompTest);
 	}
 
@@ -62,6 +63,19 @@ private:
 		auto corr      = corr_json.view().stringView();
 
 		assertTrue(testing_utils::compareJson(result_stream.str(), corr), "outputs are not equal");
+	}
+
+	void testMultilineStringPositions() {
+		auto source = tokenizer::makeTokenSource(
+			fs::FileManager::createRandomVirtualFile("\"\"\"\na\r\nb\n\"\"\" next")
+		);
+		ASSERT_TRUE(source->tokenize());
+		const auto& tokens = source->getTokenData().tokens;
+		ASSERT_EQUAL(tokens.size(), 2);
+		ASSERT_EQUAL(tokens.at(1).getStrValue(), "next");
+		auto [line, column] = tokens.at(1).getPosition().getStartLineColumn();
+		ASSERT_EQUAL(line, 4);
+		ASSERT_EQUAL(column, 5);
 	}
 
 	void positionCompTest() {

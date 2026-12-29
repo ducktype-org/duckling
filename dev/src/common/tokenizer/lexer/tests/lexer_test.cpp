@@ -10,6 +10,7 @@
 #include <token_source/source.hpp>
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -39,7 +40,6 @@ public:
 		TESTER_ADD_TEST(testDescribeSentinelsDoNotLeakInternalNames);
 		TESTER_ADD_TEST(testNumberFollowedByRange);
 		TESTER_ADD_TEST(testMultilineStrings);
-		TESTER_ADD_TEST(testMultilineStringPositions);
 	}
 
 	~SimpleLexerTest() override = default;
@@ -259,13 +259,40 @@ private:
 	}
 
 	void testMultilineStrings() {
-		const std::pair<std::string_view, std::string_view> examples[] = {
-			{ R"("""""")", "" },
-			{ "\"\"\"first\n  second\n\"\"\"", "first\n  second\n" },
-			{ "\"\"\"first\r\nsecond\"\"\"", "first\r\nsecond" },
-			{ R"("""a"b""c""")", R"(a"b""c)" },
-			{ R"("""a\"""b""")", R"(a\"""b)" },
-			{ R"("""a\\""")", R"(a\\)" },
+		const std::array<std::pair<std::string_view, std::string_view>, 12> examples = {
+			std::make_pair(
+				R"("""
+				""")",
+				""
+			),
+			{ "\"\"\"\n first\n  second\n \"\"\"", "first\n second" },
+			{ "\"\"\"\n first\r\n second\n \"\"\"", "first\r\nsecond" },
+			// A blank line can be shorter than the closing delimiter's prefix.
+			{ "\"\"\"\n  a\n \n  b\n  \"\"\"", "a\n\nb" },
+			{ "\"\"\"\n \ta\n \t b\n \t\"\"\"", "a\n b" },
+			// A closing delimiter in column one preserves all leading whitespace.
+			{ "\"\"\"\n  a\nb\n\"\"\"", "  a\nb" },
+			// Strip one line ending at each boundary, keeping extra lines and trailing spaces.
+			{ "\"\"\"\n\n\na\n\n\n\"\"\"", "\n\na\n\n" },
+			{ "\"\"\"\r\n  a  \r\n  b\r\n  \"\"\"", "a  \r\nb" },
+			// The lexer skips escaped quotes when scanning but leaves escapes in the token.
+			{ R"("""
+				a"b""c
+				""")",
+			  R"(a"b""c)" },
+			{ R"("""
+
+				a\"""b
+				""")",
+			  "\n"
+			  R"(a\"""b)" },
+			{ R"("""
+				a\\
+
+				""")",
+			  R"(a\\)"
+			  "\n" },
+			// Two quotes still form an empty ordinary string when triple quotes are supported.
 			{ R"("")", "" },
 		};
 		for (const auto& [code, expected]: examples) {
@@ -280,19 +307,6 @@ private:
 			ASSERT_EQUAL(tokens.front().getPosition().getStart(), 0);
 			ASSERT_EQUAL(tokens.front().getPosition().getEnd(), code.size() - 1);
 		}
-	}
-
-	void testMultilineStringPositions() {
-		auto source = tokenizer::makeTokenSource(
-			fs::FileManager::createRandomVirtualFile("\"\"\"a\r\nb\"\"\" next")
-		);
-		ASSERT_TRUE(source->tokenize());
-		const auto& tokens = source->getTokenData().tokens;
-		ASSERT_EQUAL(tokens.size(), 2);
-		ASSERT_EQUAL(tokens.at(1).getStrValue(), "next");
-		auto [line, column] = tokens.at(1).getPosition().getStartLineColumn();
-		ASSERT_EQUAL(line, 2);
-		ASSERT_EQUAL(column, 6);
 	}
 
 	void testSourcePosition() {

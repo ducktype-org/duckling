@@ -17,6 +17,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <initializer_list>
 #include <string>
@@ -90,7 +91,6 @@ public:
 		TESTER_ADD_TEST(testDeclarations);
 		TESTER_ADD_TEST(testBlocks);
 		TESTER_ADD_TEST(testTrailingNewline);
-		TESTER_ADD_TEST(testMultilineStrings);
 
 		// Configuration.
 		TESTER_ADD_TEST(testConfigAffectsOutput);
@@ -102,6 +102,7 @@ public:
 		TESTER_ADD_TEST(testOperatorAdjacency);
 		TESTER_ADD_TEST(testRepoSnippets);
 		TESTER_ADD_TEST(testWrapKeepsTokenStream);
+		TESTER_ADD_TEST(testMultilineStrings);
 
 		// Line wrapping.
 		TESTER_ADD_TEST(testWrapBracketGroups);
@@ -160,30 +161,6 @@ private:
 		FormatConfig config;
 		config.max_line_length = width;
 		return config;
-	}
-
-	void testMultilineStrings() {
-		const std::string_view literals[] = {
-			R"("""""")",
-			R"("""one line""")",
-			"\"\"\"\n  first\n\tsecond\n\"\"\"",
-			"\"\"\"first\r\n  second\r\n\"\"\"",
-			R"("""quotes: " and "", escaped: \""", slash: \\""")",
-		};
-		for (const auto literal: literals) {
-			const auto source
-				= std::string("fun main() = { print(") + std::string(literal) + "); }";
-			for (const auto& config: { FormatConfig::defaults(), narrowConfig(20) }) {
-				const auto formatted = fmt(source, config);
-				auto       token_source
-					= tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(formatted)
-				    );
-				ASSERT_TRUE(token_source->tokenize());
-				ASSERT_TRUE(formatted.find(literal) != std::string::npos);
-				ASSERT_TRUE(signatureOf(source) == signatureOf(formatted));
-				ASSERT_EQUAL(formatted, fmt(formatted, config));
-			}
-		}
 	}
 
 	void testEmpty() {
@@ -523,6 +500,36 @@ fun f() = {
 			assertTokensKept(sample, config);
 			const auto once = fmt(sample, config);
 			ASSERT_EQUAL_PRINT(once, fmt(once, config));
+		}
+	}
+
+	void testMultilineStrings() {
+		// The formatter must preserve the original spelling, including the indentation
+		// and line endings that the lexer removes from the token value.
+		const std::array<std::string_view, 6> literals = {
+			"\"\"\"\n\"\"\"",
+			"\"\"\"\n  one line\n  \"\"\"",
+			"\"\"\"\n\n  first\n\tsecond\n\n\"\"\"",
+			"\"\"\"\nfirst\r\n  second\r\n\n\"\"\"",
+			"\"\"\"\r\n \tfirst  \r\n \t  second\r\n \t\"\"\"",
+			R"("""
+			quotes: " and "", escaped: \""", slash: \\
+			""")",
+		};
+		for (const auto literal: literals) {
+			const auto source
+				= std::string("fun main() = { print(") + std::string(literal) + "); }";
+			// A narrow width may wrap the call around the literal.
+			for (const auto& config: { FormatConfig::defaults(), narrowConfig(20) }) {
+				const auto formatted = fmt(source, config);
+				auto       token_source
+					= tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(formatted)
+				    );
+				ASSERT_TRUE(token_source->tokenize());
+				ASSERT_TRUE(formatted.find(literal) != std::string::npos);
+				ASSERT_TRUE(signatureOf(source) == signatureOf(formatted));
+				ASSERT_EQUAL(formatted, fmt(formatted, config));
+			}
 		}
 	}
 
