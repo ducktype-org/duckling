@@ -280,9 +280,11 @@ namespace vm {
 		u64 str_type_arg      = safeReadObjectBytes<u64>(str_type);
 		u64 str_ptr_type_arg  = safeReadObjectBytes<u64>(str_ptr_type);
 		u64 byte_type_arg     = safeReadObjectBytes<u64>(byte_type);
-		// `main` returns `i32` or `i64` (checked by the validator). Both fit the 8-byte slots below.
-		u64        ret_type_arg  = safeReadObjectBytes<u64>(main_return_type.at(0));
-		const bool ret_is_32_bit = main_return_type.at(0)->getSize().asInt() == sizeof(i32);
+		// `main` returns `i32` or `i64` (checked by the validator); a void entry function keeps an
+		// `i64` slot. Both widths fit the 8-byte slots below.
+		const auto ret_type      = main_return_type.empty() ? i64_type : main_return_type.front();
+		u64        ret_type_arg  = safeReadObjectBytes<u64>(ret_type);
+		const bool ret_is_32_bit = ret_type->getSize().asInt() == sizeof(i32);
 
 		const u64  called_function_id = process_program->getFunctions().idOf(func.name).value();
 		const bool main_has_args      = !func.parameters.empty();
