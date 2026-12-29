@@ -24,7 +24,7 @@ use crate::core::compile::unit_runner::CompilationTarget;
 use crate::core::identity::Identity;
 use crate::core::valid_package_name::sanitize_duckc_package_id;
 use crate::core::{AnyPackage, FeatureName};
-use crate::util::hash::sha256_string;
+use crate::hash::sha256_string;
 
 pub mod graph;
 pub mod graph_visitor;

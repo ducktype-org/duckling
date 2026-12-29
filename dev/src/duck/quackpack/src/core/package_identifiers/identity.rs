@@ -21,9 +21,9 @@ use serde::{Deserialize, Serialize, de};
 
 use crate::core::full_identity::{FullIdentity, FullKind, FullOrigin};
 use crate::core::{Source, SourceKind};
-use crate::util::interning::InternedUrl;
-use crate::util::is_local_file::IsLocalFile;
-use crate::util::to_url::ToUrl;
+use crate::interning::InternedUrl;
+use crate::is_local_file::IsLocalFile;
+use crate::to_url::ToUrl;
 use crate::{QuackError, QuackResult, QuackResultContext, StrId, qp_bail, qp_err};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -371,7 +371,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::util::to_url::ToUrl;
+    use crate::to_url::ToUrl;
 
     #[test]
     fn origin_display() {

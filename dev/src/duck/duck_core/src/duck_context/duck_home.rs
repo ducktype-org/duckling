@@ -23,8 +23,8 @@ use std::{fmt, io};
 use tracing::{debug, error};
 
 use crate::duck_context::env::Env;
+use crate::filesystem::{FileLockManager, LockedFile, expand_tilde_with, normalize};
 use crate::package_root::MANIFEST_NAME;
-use crate::util::filesystem::{FileLockManager, LockedFile, expand_tilde_with, normalize};
 use crate::{DuckContext, QuackResult, QuackResultContext};
 
 /// Environmental variable overriding default duck's home directory.

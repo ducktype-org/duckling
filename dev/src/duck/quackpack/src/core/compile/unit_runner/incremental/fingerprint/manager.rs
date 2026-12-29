@@ -13,7 +13,7 @@
 
 use std::path::PathBuf;
 
-use crate::util::filesystem::{FileLockManager, LockedFile};
+use crate::filesystem::{FileLockManager, LockedFile};
 use crate::{DuckContext, QuackResult};
 
 const LOCK_NAME: &str = ".lock";

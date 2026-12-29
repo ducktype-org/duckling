@@ -12,7 +12,7 @@ use std::path::Path;
 use url::Url;
 
 use crate::core::GitReference;
-use crate::util::is_local_file::IsLocalFile;
+use crate::is_local_file::IsLocalFile;
 use crate::{QuackResult, StrId};
 
 pub mod cli;

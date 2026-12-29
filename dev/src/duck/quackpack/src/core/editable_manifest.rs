@@ -17,8 +17,8 @@ use super::valid_package_name::normalise_package_name;
 use crate::core::lints::errors::Errors;
 use crate::core::lints::warnings::Warnings;
 use crate::core::{DependencyKind, Package, PackageContext, ParseMode, manifest, parse_schema};
+use crate::filesystem::write_file;
 use crate::schemas::manifest::Dependency;
-use crate::util::filesystem::write_file;
 use crate::{DuckContext, QuackResult, QuackResultContext};
 
 /// Desired order of the top-level keys in a manifest.

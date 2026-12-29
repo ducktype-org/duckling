@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 use crate::core::PackageId;
 use crate::core::full_identity::FullKind;
 use crate::core::storage::venv_id::VenvId;
-use crate::util::filesystem::{
+use crate::filesystem::{
     DirContents, FileLockManager, LockedFile, create_dir_iterator, remove_tree, touch,
 };
 use crate::{DuckContext, QuackResult};

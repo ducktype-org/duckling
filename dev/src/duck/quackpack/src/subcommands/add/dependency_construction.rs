@@ -39,12 +39,12 @@ use crate::core::storage::git_access::StorageGitAccess;
 use crate::core::storage::paths::Storage;
 use crate::core::{GitReference, PackageContext, Source, SourceKind, Version};
 use crate::error::ErrorsLogger;
+use crate::filesystem::{normalize, resolve, resolve_both_and_get_relative};
 use crate::schemas::manifest::{
     Dependency, DependencyFeature, DependencySource as SourceSchema, DetailedSource, OredSemver,
 };
-use crate::util::filesystem::{normalize, resolve, resolve_both_and_get_relative};
-use crate::util::to_path_buf::ToPathBuf;
-use crate::util::to_url::ToUrl;
+use crate::to_path_buf::ToPathBuf;
+use crate::to_url::ToUrl;
 use crate::{DuckContext, QuackResult, StrId, qp_bail};
 
 #[derive(Debug, Clone)]

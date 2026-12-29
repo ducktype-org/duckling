@@ -22,10 +22,10 @@ use crate::core::identity::Identity;
 use crate::core::storage::paths::Storage;
 use crate::core::{AnyPackage, GitReference, PackageId, PackageLoader};
 use crate::error::ErrorsLogger;
-use crate::util::Pluralize;
-use crate::util::filesystem::try_fsync_dir;
-use crate::util::interning::InternedUrl;
-use crate::util::to_path_buf::ToPathBuf;
+use crate::filesystem::try_fsync_dir;
+use crate::interning::InternedUrl;
+use crate::pluralize::Pluralize;
+use crate::to_path_buf::ToPathBuf;
 use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail};
 
 // We want at most 3 calls, therefore we retry 2 times.

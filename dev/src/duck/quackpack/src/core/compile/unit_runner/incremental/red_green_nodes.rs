@@ -33,7 +33,7 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use duck_core::util::filesystem::{TryFileVisitor, visit_duckling_source_files};
+use duck_core::filesystem::{TryFileVisitor, visit_duckling_source_files};
 
 use crate::QuackResult;
 use crate::core::compile::unit::Unit;
@@ -42,7 +42,7 @@ use crate::core::compile::unit::graph::{
 };
 use crate::core::compile::unit_runner::UnitRunner;
 use crate::core::compile::unit_runner::incremental::{BuildData, IncrementalData};
-use crate::util::filesystem::{change_time, modification_time};
+use crate::filesystem::{change_time, modification_time};
 
 impl UnitGraphNode {
     /// Main logic for checking whether a [`UnitGraphNode`] is green or red.

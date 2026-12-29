@@ -12,7 +12,7 @@ use std::path::{Display, Path, PathBuf};
 use tracing::{error, trace};
 
 use super::path_ops::mkdir;
-use crate::util::filesystem::path_ops::MkdirOptions;
+use crate::filesystem::path_ops::MkdirOptions;
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext};
 
 #[derive(Debug)]

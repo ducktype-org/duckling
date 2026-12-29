@@ -354,7 +354,7 @@ impl<'de> Deserialize<'de> for DepIdWithAlias {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::util::to_url::ToUrl;
+    use crate::to_url::ToUrl;
 
     #[test]
     fn dep_identity_display() {

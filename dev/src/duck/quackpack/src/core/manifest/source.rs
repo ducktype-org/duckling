@@ -12,11 +12,11 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::core::full_identity::{FullKind, FullOrigin};
+use crate::hash::short_hash_string;
+use crate::interning::InternedUrl;
+use crate::is_local_file::IsLocalFile;
 use crate::schemas::registry;
-use crate::util::hash::short_hash_string;
-use crate::util::interning::InternedUrl;
-use crate::util::is_local_file::IsLocalFile;
-use crate::util::to_url::ToUrl;
+use crate::to_url::ToUrl;
 use crate::{QuackError, QuackResult, StrId, qp_bail};
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]

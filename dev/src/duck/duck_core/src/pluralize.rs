@@ -4,27 +4,9 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-//! Multiple different miscellaneous utilities used throughout the project.
-//! Most important submodules are:
-//! - [`filesystem`]: operations on files, directories and paths; custom filelocks; custom iterators over directory contents
-//! - [`interning`]: interning string and URLs
-//! - [`yaml_config`]: abstraction over a configuration file with deserialization from YAML
+//! English pluralization of the words shown to the user.
 
 use std::collections::{HashMap, HashSet};
-pub mod command_ext;
-pub mod duckling_consts;
-pub mod edit_distance;
-pub mod extend;
-pub mod extract;
-pub mod filesystem;
-pub mod hash;
-pub mod hex;
-pub mod indent;
-pub mod interning;
-pub mod once_ext;
-pub mod set_once;
-
-pub mod test_utils;
 
 /// English pluralization helper trait.
 pub trait Pluralize {

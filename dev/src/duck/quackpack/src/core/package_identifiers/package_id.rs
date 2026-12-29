@@ -11,8 +11,8 @@ use url::Url;
 use crate::core::full_identity::{FullIdentity, FullKind, FullOrigin};
 use crate::core::identity::Identity;
 use crate::core::short_name_for_host;
-use crate::util::interning::InternedUrl;
-use crate::util::with_version::WithVersion;
+use crate::interning::InternedUrl;
+use crate::with_version::WithVersion;
 use crate::{DuckContext, QuackResult, StrId};
 
 /// Unique identifier of a package, used throughout the whole project.

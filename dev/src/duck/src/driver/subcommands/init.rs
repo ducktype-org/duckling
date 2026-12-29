@@ -11,7 +11,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use quackpack::subcommands::init::{InitOptions, init};
 
 use crate::cli::{flag, optional, subcommand};
-use crate::util::filesystem::resolve_with_tilde;
+use crate::filesystem::resolve_with_tilde;
 use crate::{DuckContext, QuackResult};
 
 /// Creates parser for the `init` subcommand.

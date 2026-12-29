@@ -6,9 +6,9 @@
 
 //! Home of "always_false_conditions" lint.
 
-use super::util::{is_nonexistent_feature, walk_conditions};
+use super::conditions::{is_nonexistent_feature, walk_conditions};
 use crate::core::lints::buffer::LintBuffer;
-use crate::core::lints::rules::util::MatchedConditions;
+use crate::core::lints::rules::conditions::MatchedConditions;
 use crate::core::lints::{Lint, LintLevel, macros};
 use crate::core::{DependencyKind, FeatureName, Manifest};
 use crate::{DuckContext, QuackResult, StrId};

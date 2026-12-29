@@ -6,9 +6,9 @@
 
 //! Home of "nonexistent_features" lint.
 
-use super::util::{nonexistent_features, walk_conditions};
+use super::conditions::{nonexistent_features, walk_conditions};
 use crate::core::lints::buffer::LintBuffer;
-use crate::core::lints::rules::util::MatchedConditions;
+use crate::core::lints::rules::conditions::MatchedConditions;
 use crate::core::lints::{Lint, LintLevel, macros};
 use crate::core::{DependencyKind, Manifest};
 use crate::{DuckContext, QuackResult, StrId};

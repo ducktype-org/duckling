@@ -17,7 +17,7 @@ use crate::core::valid_package_name::{
     is_duckling_keyword, is_duckling_std_name, validate_package_name,
 };
 use crate::core::{PackageLoader, Version};
-use crate::util::filesystem::{MkdirOptions, mkdir, open};
+use crate::filesystem::{MkdirOptions, mkdir, open};
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 /// Options for initializing a new project.

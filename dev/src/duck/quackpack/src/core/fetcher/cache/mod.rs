@@ -17,9 +17,9 @@ mod tests;
 
 mod migrations;
 
-use crate::util::filesystem::{MkdirOptions, mkdir};
-use crate::util::interning::InternedUrl;
-use crate::util::sqlite::run_migrations;
+use crate::filesystem::{MkdirOptions, mkdir};
+use crate::interning::InternedUrl;
+use crate::sqlite::run_migrations;
 use crate::{QuackResult, QuackResultContext};
 
 const SQL_ERROR_MESSAGE: &str = "failed to execute an SQL query";

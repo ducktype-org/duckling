@@ -29,12 +29,12 @@ use self::dotted_key::DottedKey;
 use self::terminal::AtomicVerbosity;
 use crate::duck_context::aliases::Aliases;
 use crate::duck_context::duck_home::duck_home_path;
+use crate::filesystem::FileLockManager;
+use crate::interning::InternedUrl;
+use crate::once_ext::OnceExt;
 use crate::schemas::config::{
     BuildConfig, HumanDuration, NetworkConfig, SecurityConfig, StorageConfig,
 };
-use crate::util::filesystem::FileLockManager;
-use crate::util::interning::InternedUrl;
-use crate::util::once_ext::OnceExt;
 use crate::{QuackError, QuackResult, QuackResultContext};
 
 mod aliases;

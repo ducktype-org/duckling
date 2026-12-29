@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use duck_core::util::test_utils::duck_context_for_tests;
+use duck_core::test_utils::duck_context_for_tests;
 use futures::executor::block_on;
 use httpmock::prelude::*;
 use tempfile::{TempDir, tempdir};
@@ -20,12 +20,12 @@ use crate::core::solver::gathering::gatherer::Gatherer;
 use crate::core::solver::git_access::GitAccess;
 use crate::core::solver::solver_mode::SolverMode;
 use crate::core::{FeatureName, PackageId, Source, Version, parse_manifest};
+use crate::filesystem::{touch, try_fsync_dir, write_file};
+use crate::interning::InternedUrl;
 use crate::schemas::OneEntryMap;
 use crate::schemas::registry::{self, DependencyCondition, DependencyFeature};
-use crate::util::filesystem::{touch, try_fsync_dir, write_file};
-use crate::util::interning::InternedUrl;
-use crate::util::test_utils::setup_test;
-use crate::util::to_url::ToUrl;
+use crate::test_utils::setup_test;
+use crate::to_url::ToUrl;
 
 struct MockGitAccess();
 impl GitAccess for MockGitAccess {

@@ -17,10 +17,10 @@ use crate::core::solver::gathering::fetch_types::{
 use crate::core::version::CompatibilityCheck;
 use crate::core::{FeatureName, Manifest, PackageId, Selector, Source, Version};
 use crate::error::ErrorsLogger;
-use crate::util::Pluralize;
-use crate::util::extend::QpExtend;
-use crate::util::interning::QpJoin;
-use crate::util::with_version::WithVersion;
+use crate::extend::QpExtend;
+use crate::interning::QpJoin;
+use crate::pluralize::Pluralize;
+use crate::with_version::WithVersion;
 use crate::{QuackResult, qp_err};
 
 /// Gathered information about a particular package.

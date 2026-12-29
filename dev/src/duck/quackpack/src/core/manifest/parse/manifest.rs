@@ -21,12 +21,12 @@ use crate::core::{
     BuildOptions, Dependencies, DependencyKind, Features, Lints, Manifest, OptLevel,
     PackageMetadata, ParseMode, Profile, Profiles, ScopeGuard, Version,
 };
+use crate::pluralize::Pluralize;
 use crate::schemas::manifest::{
     DuckLints as DuckLintsSchema, Lints as LintsSchema, Manifest as ManifestSchema,
     Metadata as MetadataSchema, OptLevel as SchemaOptLevel, Profile as ProfileSchema,
     VenvConfig as VenvConfigSchema,
 };
-use crate::util::Pluralize;
 use crate::{DuckContext, QuackResult, QuackResultContext, StrId, qp_bail, qp_err};
 
 /// Parse [`Manifest`] from given [`ManifestSchema`].
