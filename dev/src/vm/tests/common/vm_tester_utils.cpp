@@ -323,12 +323,8 @@ auto VmTestSuiteCore::runTestOnVmGetResult(
 			variant_case(std::vector<Ref<vm::IVMValue>>, values) {
 				ASSERT_TRUE(values.size() == 1);
 				auto& value = values.at(0);
-				// Compiled Duckling returns `i32` from `main`, hand-written bytecode may use `i64`.
-				if (value->getType()->getName().str() == "i32")
-					return i64{ value->readBytes<i32>() };
-				ASSERT_TRUE(value->getType()->getName().str() == "i64");
-				auto exit_code = value->readBytes<i64>();
-				return exit_code;
+				ASSERT_TRUE(value->getType()->getName().str() == "i32");
+				return i64{ value->readBytes<i32>() };
 			}
 		}
 		CORE_UNREACHABLE();
@@ -432,8 +428,16 @@ void VmTestSuite::runAndCheckReturnValues(
 	match_optional(expected_return_values) {
 		opt_some(exp) {
 			ASSERT_EQUAL_PRINT(exp.size(), exit_value_vec.size());
-			for (usize i{ 0 }; i < exp.size(); i++)
-				ASSERT_EQUAL_PRINT(exp.at(i), exit_value_vec.at(i)->readBytes<i64>());
+			// `main` returns an `i32`, other functions may return an `i64`.
+			for (usize i{ 0 }; i < exp.size(); i++) {
+				const auto& value = exit_value_vec.at(i);
+				ASSERT_EQUAL_PRINT(
+					exp.at(i),
+					value->getType()->getName() == base::StrID("i32")
+						? i64{ value->readBytes<i32>() }
+						: value->readBytes<i64>()
+				);
+			}
 		}
 		opt_none {
 			// @note: If expected_exit_code is an empty optional, it's expected that a called

@@ -2,7 +2,10 @@ function bar {} -> { i64 } {
     mov_p64_imm ret0, 42;
     ret;
 }
-function main {} -> { i64 } {
+function main {} -> { i32 } {
+    init_pany_type bar_ret0, i64;
     call_func bar;
+    output_p64 bar_ret0;
+    deinit;
     ret;
 }

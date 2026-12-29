@@ -137,9 +137,9 @@ private:
 
 						ASSERT_TRUE(ret_val_counter < expected_values.size());
 						ASSERT_EQUAL_PRINT(1, exit_value.size());
-						ASSERT_EQUAL_PRINT("i64", exit_value[0]->getType()->getName());
+						ASSERT_EQUAL_PRINT("i32", exit_value.at(0)->getType()->getName());
 						ASSERT_EQUAL_PRINT(
-							expected_values[ret_val_counter], exit_value[0]->readBytes<i64>()
+							expected_values.at(ret_val_counter), exit_value.at(0)->readBytes<i32>()
 						);
 						ret_val_counter++;
 					}
@@ -322,9 +322,9 @@ private:
 
 						ASSERT_TRUE(ret_val_counter < expected_values.size());
 						ASSERT_EQUAL_PRINT(1, exit_value.size());
-						ASSERT_EQUAL_PRINT("i64", exit_value[0]->getType()->getName());
+						ASSERT_EQUAL_PRINT("i32", exit_value.at(0)->getType()->getName());
 						ASSERT_EQUAL_PRINT(
-							expected_values[ret_val_counter], exit_value[0]->readBytes<i64>()
+							expected_values.at(ret_val_counter), exit_value.at(0)->readBytes<i32>()
 						);
 						ret_val_counter++;
 					}

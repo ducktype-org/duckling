@@ -1,6 +1,6 @@
 # Panics the main thread almost immediately with an integer division by zero.
 
-function main { } -> { i64 } {
+function main { } -> { i32 } {
 	init_pany_type		a, i32;
 	init_pany_type		b, i32;
 

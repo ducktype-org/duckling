@@ -280,11 +280,13 @@ namespace vm {
 		u64 str_type_arg      = safeReadObjectBytes<u64>(str_type);
 		u64 str_ptr_type_arg  = safeReadObjectBytes<u64>(str_ptr_type);
 		u64 byte_type_arg     = safeReadObjectBytes<u64>(byte_type);
-		// `main` returns `i32` or `i64` (checked by the validator); a void entry function keeps an
-		// `i64` slot. Both widths fit the 8-byte slots below.
+		// The validator makes `main` return `i32`. Another entry function may return a wider value,
+		// and a void one keeps an `i64` slot. Every width fits the 8-byte slots below.
 		const auto ret_type      = main_return_type.empty() ? i64_type : main_return_type.front();
 		u64        ret_type_arg  = safeReadObjectBytes<u64>(ret_type);
 		const bool ret_is_32_bit = ret_type->getSize().asInt() == sizeof(i32);
+		const u64  argc_off      = 40 + ret_type->getSize().asInt();  // [40, argc_off) main ret_val
+		const u64  argv_off      = argc_off + sizeof(i64);
 
 		const u64  called_function_id = process_program->getFunctions().idOf(func.name).value();
 		const bool main_has_args      = !func.parameters.empty();
@@ -378,7 +380,7 @@ namespace vm {
 
 		// Now actually prepare to call 'main'.
 		start_function.bc.push_back(
-			MAKE_BYTECODE_INSTRUCTION(init_off_type, 40, ret_type_arg)  // [40, 48) main ret_val
+			MAKE_BYTECODE_INSTRUCTION(init_off_type, 40, ret_type_arg)  // main ret_val
 		);
 
 		// Pass the command line arguments only if main signature specifies it.
@@ -386,12 +388,13 @@ namespace vm {
 			start_function.bc.insert(
 				start_function.bc.end(),
 				{
-					MAKE_BYTECODE_INSTRUCTION(init_off_type, 48, i64_type_arg),  // [48, 56) argc
+					// `main`'s parameters follow its return value without padding.
+					MAKE_BYTECODE_INSTRUCTION(init_off_type, argc_off, i64_type_arg),       // argc
+					MAKE_BYTECODE_INSTRUCTION(init_off_type, argv_off, argv_ptr_type_arg),  // *argv
 					MAKE_BYTECODE_INSTRUCTION(
-						init_off_type, 56, argv_ptr_type_arg
-					),                                                        // [56, 72) *argv
-					MAKE_BYTECODE_INSTRUCTION(mov_p64_imm, 48, args.size()),  // argc := args.size()
-					MAKE_BYTECODE_INSTRUCTION(mov_pptr_pptr, 56, 8),  // argv := argv_internal
+						mov_p64_imm, argc_off, args.size()
+					),                                                      // argc := args.size()
+					MAKE_BYTECODE_INSTRUCTION(mov_pptr_pptr, argv_off, 8),  // argv := argv_internal
 				}
 			);
 		}

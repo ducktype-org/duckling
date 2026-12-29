@@ -167,7 +167,7 @@ private:
 		auto exit_value = vm::api::join(pid);
 		assertSucceeded(exit_value, "join");
 		ASSERT_EQUAL_PRINT(
-			v_get(exit_value.value(), std::vector<Ref<vm::IVMValue>>).at(0)->readBytes<i64>(), 1
+			v_get(exit_value.value(), std::vector<Ref<vm::IVMValue>>).at(0)->readBytes<i32>(), 1
 		);
 
 		// Memory state should be intact.
@@ -617,7 +617,7 @@ private:
 			auto& exit_value_vec
 			    = std::get<std::vector<Ref<vm::IVMValue>>>(exit_code_response.value());
 			ASSERT_EQUAL(exit_value_vec.size(), 1);
-			ASSERT_EQUAL_PRINT(exit_value_vec.at(0)->readBytes<i64>(), 0);
+			ASSERT_EQUAL_PRINT(exit_value_vec.at(0)->readBytes<i32>(), 0);
 		}
 	}
 };

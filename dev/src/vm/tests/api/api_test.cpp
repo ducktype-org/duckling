@@ -208,7 +208,7 @@ private:
 		const vm::PID pid    = spawnAndLoad("breakpoint.dbc");
 		auto          result = api::runAwait(pid);
 		assertSucceeded(result, "runAwait");
-		assertReturnedI64(result.value(), BREAKPOINT_EXIT_VALUE, "runAwait");
+		assertReturnedInt(result.value(), BREAKPOINT_EXIT_VALUE, "runAwait");
 
 		auto status = api::getExecutionStatus(pid);
 		assertSucceeded(status, "getExecutionStatus after runAwait");
@@ -223,7 +223,7 @@ private:
 		for (usize call = 1; call <= 2; call++) {
 			auto repeated = api::runAwait(pid);
 			assertSucceeded(repeated, base::strConcat("runAwait number ", call + 1));
-			assertReturnedI64(
+			assertReturnedInt(
 				repeated.value(),
 				BREAKPOINT_EXIT_VALUE,
 				base::strConcat("runAwait number ", call + 1)
@@ -416,7 +416,7 @@ private:
 				pid, "add", { lhs->vm_value.refMut(), rhs->vm_value.refMut() }
 			);
 			assertSucceeded(result, "runFunctionAwait of `add`");
-			assertReturnedI64(result.value(), 42, "runFunctionAwait of `add`");
+			assertReturnedInt(result.value(), 42, "runFunctionAwait of `add`");
 
 			assertSucceeded(api::freeVMValue(pid, lhs->vm_value.refMut()), "freeVMValue");
 			assertSucceeded(api::freeVMValue(pid, rhs->vm_value.refMut()), "freeVMValue");
@@ -1201,9 +1201,10 @@ private:
 	}
 
 	/**
-	 * @brief Asserts an `ExitValue` carries exactly one `i64` equal to @p expected.
+	 * @brief Asserts an `ExitValue` carries exactly one integer equal to @p expected. A returned
+	 * value is read at its own width: `main` returns an `i32`, other functions may return an `i64`.
 	 */
-	void assertReturnedI64(
+	void assertReturnedInt(
 		const vm::api::ExitValue& exit_value, i64 expected, std::string_view what
 	) {
 		variant_match(exit_value) {
@@ -1213,7 +1214,13 @@ private:
 					values.size() == 1,
 					base::strConcat(what, " returned ", values.size(), " values instead of one")
 				);
-				ASSERT_EQUAL_PRINT(expected, values.at(0)->readBytes<i64>());
+				const auto& value = values.at(0);
+				ASSERT_EQUAL_PRINT(
+					expected,
+					value->getType()->getName() == base::StrID("i32")
+						? i64{ value->readBytes<i32>() }
+						: value->readBytes<i64>()
+				);
 			}
 		}
 	}
