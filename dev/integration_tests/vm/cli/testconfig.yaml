@@ -91,6 +91,20 @@ Tests:
         Run: "@{expect_output} --expect-exit 1 --err-regex 'VMThread has panicked: Tried dividing by zero' -- @{dvm_path} run panic_with_global_destructor.dbc"
         Output:
           String: ""
+      # The program did not end cleanly, whatever `main` returned. The remaining destructors do not
+      # run.
+      panic-in-destructor:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'could not be deinitialized: Tried dividing by zero' -- @{dvm_path} run panicking_global_destructor.dbc"
+        Input:
+          String: "0"
+        Output:
+          String: "32"
+      panic-in-destructor-overrides-exit-code:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'could not be deinitialized: Tried dividing by zero' -- @{dvm_path} run panicking_global_destructor.dbc"
+        Input:
+          String: "42"
+        Output:
+          String: "32"
 
   # A panic is reported on stderr together with the DVM stack trace. The VM exits with 1, the
   # same code as a program that returns 1.

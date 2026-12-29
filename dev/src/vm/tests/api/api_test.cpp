@@ -919,17 +919,17 @@ private:
 			api::getExecutionStatus(panicked.pid), "getExecutionStatus of the killed process"
 		);
 
-		// A process whose deinit fails half-way is killed, and the destructors that already ran are
-		// not undone.
+		// A panic in a global destructor is reported to the caller, and the destructors that
+		// already ran are not undone.
 		const auto aborting = runTestOnVmGetResult("two_globals_second_destructor_aborts.dbc");
 		ASSERT_HAS_VALUE(aborting.run_result);
 
 		std::ostringstream captured;
 		assertSucceeded(api::attach(aborting.pid, std::cin, captured), "attach");
 
-		auto teardown = api::deinitOrKill(aborting.pid);
-		assertSucceeded(teardown, "deinitOrKill of a process with an aborting destructor");
-		ASSERT_NO_VALUE(teardown.value(), "A failed deinit must be reported as a kill");
+		assertRefusedWith<api::Panicked>(
+			api::deinitOrKill(aborting.pid), "deinitOrKill of a process with an aborting destructor"
+		);
 		assertRefusedWith<api::ProcessNotFound>(
 			api::getExecutionStatus(aborting.pid), "getExecutionStatus after the failed deinit"
 		);

@@ -182,9 +182,9 @@ namespace vm::api {
 		const auto validated = deinitAndValidate(pid);
 		if (validated) return base::Optional<response::ValidationResult>{ validated.value() };
 
-		// A deinit which panicked in a global destructor already destroyed the process.
-		if (v_matches(validated.error(), Panicked))
-			return base::Optional<response::ValidationResult>{};
+		// A deinit which panicked in a global destructor already destroyed the process, so there is
+		// nothing to kill. The caller has to know that the program did not end cleanly.
+		if (v_matches(validated.error(), Panicked)) return std::unexpected(validated.error());
 
 		// Otherwise the deinit was refused, so we force kill it. The process might have
 		// been still running or finished with Stopped or Panicked.

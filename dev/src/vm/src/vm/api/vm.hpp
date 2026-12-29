@@ -160,7 +160,8 @@ namespace vm::api {
 	 * both cases, the process is gone.
 	 *
 	 * @return The validation result if the process was deinitialized, an empty optional if it had
-	 * to be killed, or an API error if neither could be done.
+	 * to be killed, or an API error if a global destructor panicked (`Panicked`) or neither could
+	 * be done.
 	 */
 	std::expected<base::Optional<response::ValidationResult>, ApiError> deinitOrKill(PID pid);
 

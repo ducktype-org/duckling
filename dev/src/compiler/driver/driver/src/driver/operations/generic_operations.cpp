@@ -941,6 +941,10 @@ namespace compiler::driver {
 				}
 			}
 
+			// The global destructors run after `main` returned, but a panic in one still fails the
+			// run.
+			base::Optional<std::string> teardown_error;
+
 			auto run_result
 			    = vm::api::spawn()
 			          .and_then(
@@ -954,7 +958,7 @@ namespace compiler::driver {
 							  defer({
 								  const auto res = vm::api::deinitOrKill(pid);
 								  if (not res)
-									  std::cerr << vm::api::errorToString(res.error()) << '\n';
+									  teardown_error = vm::api::errorToString(res.error());
 								  else if (res->has_value())
 									  std::cerr << res->value().toString();
 							  });
@@ -988,10 +992,14 @@ namespace compiler::driver {
 					  )
 			          .transform_error(vm::api::errorToString);
 
-			if (run_result.has_value())
-				output = run_result.value();
-			else
+			if (not run_result.has_value()) {
 				error_message = run_result.error();
+				// Only one error can be returned, so the teardown one is printed here.
+				if (teardown_error.has_value()) std::cerr << teardown_error.value() << '\n';
+			} else if (teardown_error.has_value())
+				error_message = teardown_error.value();
+			else
+				output = run_result.value();
 		});
 
 		if (error_message.has_value()) return std::unexpected(error_message.value());
