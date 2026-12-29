@@ -108,19 +108,40 @@ namespace pst {
 	class UnlockGrouping final {
 	public:
 		/**
-		 * @brief An unlock group that is being collected: its root, the hash of its elements so
-		 * far and the elements to sign with it once it is complete.
+		 * @brief An unlock group that is being collected.
+		 *
+		 * The group hash is built by walking the group in tree order: a parent first, then its
+		 * children in source order. Each element of the group adds:
+		 * 1. its own hash (LangElement::calcHash). This hash covers the element itself (its path,
+		 *    type and data), but not the hashes of its children;
+		 * 2. what each of its children adds, one by one;
+		 * 3. the "element_end" marker (the group root adds "unlock_group_end" instead).
+		 *
+		 * A child that is the root of another group (a child group) adds only the
+		 * "group_root_child" marker at its place in this walk, nothing from inside it. So the
+		 * group hash knows that a child group exists, which element it is a child of and which
+		 * siblings come before it. It does not know what the child group contains.
 		 */
 		struct OpenGroup final {
-			CRef<LangElement>             root;
-			HashAlg                       hash;
+			CRef<LangElement> root;  ///< The GroupRoot element of the group.
+			HashAlg           hash;  ///< The group hash so far.
+			/// The elements to sign once the group is complete: the root and its GroupSubElements.
 			std::vector<Ref<LangElement>> elements;
 		};
 
 		/**
-		 * @brief Sets the unlock mode of `element`. A sub-element is added, with its sub-tree, to
-		 * `group`. A group root starts a new group for itself and its sub-tree, and that new group
-		 * is signed (see signGroup) before this call returns.
+		 * @brief Decides the unlock mode of `element`, then adds `element` and its sub-tree to the
+		 * unlock groups (see OpenGroup for what each one adds to a group hash).
+		 *
+		 * - If `element` is a GroupSubElement, it joins `group`: its hash and its children are
+		 *   added to `group`.
+		 * - If `element` is a GroupRoot, it starts a new group. `group` gets only the
+		 *   "group_root_child" marker for it. The new group collects `element` and its children,
+		 *   and it is signed (see signGroup) before this call returns.
+		 *
+		 * @param element - the element to add. Its children are added recursively.
+		 * @param group - the open group of the parent of `element`.
+		 * @param scope - the scope of `element`, which decides its unlock mode.
 		 */
 		static void addToGroup(LangElement& element, OpenGroup& group, UnlockGroupScope scope) {
 			CORE_ASSERT(
@@ -130,9 +151,9 @@ namespace pst {
 
 			switch (element.unlock_mode) {
 			case UnlockMode::GroupRoot: {
-				// `element` starts its own group. The group of its parent gets only a fixed marker
-				// for it, not its hash. So adding or removing a statement with its own group (e.g.
-				// a field initializer) changes the parent group, but editing inside it does not.
+				// The parent group gets only a marker, never the hash of `element`. So adding or
+				// removing a child group changes the parent group, but an edit inside the child
+				// group does not.
 				addToHash(group.hash, "group_root_child");
 				OpenGroup own{ .root = &element, .hash = {}, .elements = { &element } };
 				addToHash(own.hash, "unlock_group");
@@ -154,7 +175,10 @@ namespace pst {
 
 	private:
 		/**
-		 * @brief Adds the children of `parent` (whose scope is `parent_scope`) to `group`.
+		 * @brief Calls addToGroup on each child of `parent`, in source order.
+		 * @param parent - the element whose children are added.
+		 * @param group - the open group of `parent` (the one `parent` itself belongs to).
+		 * @param parent_scope - the scope of `parent`, which decides the scope of its children.
 		 */
 		static void addChildren(
 			LangElement& parent, OpenGroup& group, UnlockGroupScope parent_scope
@@ -177,8 +201,12 @@ namespace pst {
 
 		/**
 		 * @brief Mixes the hash of the finished `group` into the hash of each of its elements (see
-		 * UnlockMode). An inner group is signed before the group around it. This is safe: the
-		 * outer group hash never reads the hash of an inner group root, only a fixed marker.
+		 * UnlockMode), and sets their group root.
+		 *
+		 * A child group is signed before its parent group. This does not change the parent group
+		 * hash: the parent group never reads the hash of a child group root, only its marker.
+		 *
+		 * @param group - the complete group to sign.
 		 */
 		static void signGroup(OpenGroup& group) {
 			const auto signature = group.hash.finalize();
