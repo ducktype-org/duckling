@@ -285,29 +285,6 @@ namespace compiler::backend_llvm {
 			return context;
 		}
 
-		// @TODO: #3905 check whether this function is still needed, delete it if not
-		[[maybe_unused]] auto voidType(llvm::LLVMContext& context) {
-			return llvm::Type::getVoidTy(context);
-		}
-
-		// @TODO: #3905 check whether this function is still needed, delete it if not
-		[[maybe_unused]] auto i64Type(llvm::LLVMContext& context) {
-			return llvm::Type::getInt64Ty(context);
-		}
-
-		// @TODO: #3905 check whether this function is still needed, delete it if not
-		[[maybe_unused]] auto i32Type(llvm::LLVMContext& context) {
-			return llvm::Type::getInt32Ty(context);
-		}
-
-		/**
-		 * @note bools in LLVM are just i1 (i8 when stored in memory)
-		 */
-		// @TODO: #3905 check whether this function is still needed, delete it if not
-		[[maybe_unused]] auto i1Type(llvm::LLVMContext& context) {
-			return llvm::Type::getInt1Ty(context);
-		}
-
 		llvm::IntegerType* variantTagType(
 			llvm::LLVMContext& context, const tsl::VariantTypeLayout& layout
 		) {
