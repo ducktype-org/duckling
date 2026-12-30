@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include <frontend/pst_parser/elements/hierarchy/declarations/top_level.hpp>
+#include <frontend/pst_parser/elements/hierarchy/not_statements/expand_root.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expand.hpp>
 #include <frontend/pst_parser/pst/pst.hpp>
 #include <helios_private/pst_layer/macros.hpp>

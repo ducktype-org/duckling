@@ -56,7 +56,8 @@ private:
 
 			// Expands are transparent to pstForAll, so they shouldn't be counted as elements.
 			ASSERT_EQUAL(element_types_count[pst::ElementKind::Expand], 0);
-			// The same holds for the statement lists they expand to: only the file root counts.
+			// The same holds for the roots of their expansions.
+			ASSERT_EQUAL(element_types_count[pst::ElementKind::ExpandRoot], 0);
 			ASSERT_EQUAL(element_types_count[pst::ElementKind::TopLevel], 1);
 		});
 

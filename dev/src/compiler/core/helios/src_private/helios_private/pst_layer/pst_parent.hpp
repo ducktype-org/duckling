@@ -56,12 +56,4 @@ namespace compiler::helios {
 	 */
 	PSTParentResult getPSTElementParent(query::Context& ctx, pst::Access<pst::LangElement> element);
 
-	/**
-	 * @brief Whether @p element is the root of a macro expansion: the pst::TopLevel statement list
-	 * that an expand statement parses to (see \ref QueryMacroExpansion).
-	 *
-	 * Such a root is transparent, like the expand itself: its statements behave as if they were
-	 * written in place of the expand. A file's pst::TopLevel is not an expansion root.
-	 */
-	bool isMacroExpansionRoot(pst::Access<pst::LangElement> element);
 }

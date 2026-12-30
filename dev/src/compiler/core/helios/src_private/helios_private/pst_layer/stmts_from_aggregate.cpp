@@ -8,6 +8,7 @@
 
 #include <frontend/pst_parser/elements/hierarchy/declarations/top_level.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_statement.hpp>
+#include <frontend/pst_parser/elements/hierarchy/not_statements/expand_root.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expand.hpp>
 #include <helios_private/pst_layer/macros.hpp>
 
@@ -36,6 +37,8 @@ namespace compiler::helios {
 				output.emplace_back(code_block_or_stmt_val->getStmt());
 		} else if (auto top_level = elem.dynamicCast<pst::TopLevel>()) {
 			for (auto e: top_level.value()->getStatements()) output.emplace_back(e);
+		} else if (auto expand_root = elem.dynamicCast<pst::ExpandRoot>()) {
+			for (auto e: expand_root.value()->getStatements()) output.emplace_back(e);
 		} else {
 			IF_BUILD_TYPE_DEV({
 				const auto& element = *elem;

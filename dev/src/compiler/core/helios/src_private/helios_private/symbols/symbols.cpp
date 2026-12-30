@@ -137,10 +137,6 @@ namespace compiler::helios {
 				switch (el->getElementKind()) {
 				// Variables inside Top-level and namespace are global:
 				case pst::ElementKind::TopLevel:
-					// A macro expansion is global only if its expand is.
-					if (isMacroExpansionRoot(el))
-						return self(getPSTElementParent(ctx, el).getAsLangElement().unlock(ctx));
-					return true;
 				case pst::ElementKind::Namespace:
 					return true;
 
@@ -166,6 +162,7 @@ namespace compiler::helios {
 				case pst::ElementKind::CodeBlockOrStmt:
 				case pst::ElementKind::Variable:
 				case pst::ElementKind::Expand:
+				case pst::ElementKind::ExpandRoot:
 				case pst::ElementKind::StmtSpecifier:
 				case pst::ElementKind::SpecifierBlock:
 				case pst::ElementKind::Block:
@@ -374,11 +371,8 @@ namespace compiler::helios {
 					case pst::ElementKind::CodeBlockOrStmt:
 					case pst::ElementKind::SpecifierBlock:
 					case pst::ElementKind::Expand:
+					case pst::ElementKind::ExpandRoot:
 						return self(parent_element);
-
-					case pst::ElementKind::TopLevel:
-						if (isMacroExpansionRoot(parent_element)) return self(parent_element);
-						return {};
 
 					default:
 						return {};

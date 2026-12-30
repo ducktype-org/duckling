@@ -498,10 +498,11 @@ namespace pst {
 
 		/**
 		 * @return Whether an element is just a statement aggregate.
-		 * As of 6.11.2026 there are 3 statement aggregates:
+		 * As of 30.12.2026 there are 4 statement aggregates:
 		 * * CodeBlock
 		 * * CodeBlockOrStmt (Both of the versions)
 		 * * TopLevel
+		 * * ExpandRoot
 		 */
 		[[nodiscard]]
 		virtual bool isStatementAggregate() const {

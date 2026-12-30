@@ -6,9 +6,9 @@
 
 #include "macros.hpp"
 
-#include <frontend/pst_parser/elements/hierarchy/declarations/top_level.hpp>
 #include <frontend/pst_parser/elements/hierarchy/expressions/all_expr.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block.hpp>
+#include <frontend/pst_parser/elements/hierarchy/not_statements/expand_root.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expand.hpp>
 #include <frontend/pst_parser/pst/parsed_pst.hpp>
 #include <helios/tsh/queries.hpp>
@@ -24,7 +24,9 @@
 
 namespace compiler::helios {
 
-	struct IMPLEMENT_QUERY(QueryMacroExpansion, query::QResult<Box<pst::ParsedPST<pst::TopLevel>>>) {
+	using ExpansionPST = pst::ParsedPST<pst::ExpandRoot>;
+
+	struct IMPLEMENT_QUERY(QueryMacroExpansion, query::QResult<Box<ExpansionPST>>) {
 		static auto provide(Context& ctx, const QKey& key) -> PResult {
 			auto expand = key.element.unlock(ctx);
 
@@ -58,7 +60,7 @@ namespace compiler::helios {
 			};
 			if (auto expand_str_opt = get_ctv_string_content(expand_ctv)) {
 				auto expand_str = expand_str_opt.value();
-				auto pst        = pst::ParsedPST<pst::TopLevel>::fromExpand(
+				auto pst        = ExpansionPST::fromExpand(
 					expand->getStablePosition(),
 					expand_str.strView(),
 					makeBox<pst::LangParserContext>(expand->getContext()),
@@ -102,8 +104,7 @@ namespace compiler::helios {
 			}
 		}
 
-		static auto extractResult(CRef<query::QResult<Box<pst::ParsedPST<pst::TopLevel>>>> p_result)
-			-> QResult {
+		static auto extractResult(CRef<query::QResult<Box<ExpansionPST>>> p_result) -> QResult {
 			if (p_result->hasFailed())
 				return query::Failed{};
 			else {
