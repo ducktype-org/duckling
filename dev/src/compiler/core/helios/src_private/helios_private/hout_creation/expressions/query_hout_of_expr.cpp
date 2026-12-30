@@ -91,8 +91,8 @@ namespace compiler::helios::code {
 		};
 
 		/**
-		 * @brief This error message is used when a character literal contains more than one
-		 * character.
+		 * @brief This error message is used when a character literal does not decode to exactly one
+		 * byte, e.g. when it holds a non-ASCII character.
 		 */
 		class InvalidCharacterLiteralError final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
