@@ -12,7 +12,14 @@
 
 #include <limits>
 
-// A subprocess may expose only part of the exit code. Call cli() directly to check the full int.
+/**
+ * @brief What belongs here: the exit code returned by `cli()` in safe and fast modes.
+ * Call `cli()` directly to check the full `int` before the OS can truncate it.
+ *
+ * Tests of the value `main` returns inside the VM belong in `runtime/functions/`.
+ * Tests that launch `VM run` and check its arguments, exit status, stdout or stderr belong in
+ * `integration_tests/vm/cli/`.
+ */
 class VmCliTest: public VmRuntimeTestSuite {
 #undef TESTER_CLASS
 #define TESTER_CLASS VmCliTest

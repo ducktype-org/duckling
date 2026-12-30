@@ -9,9 +9,10 @@
 #include <tester/tester.hpp>
 
 /**
- * @brief What belongs here: functions while a program runs. That covers calls, arguments and
- * return values, recursion, builtin functions, and `main` itself (its exit code, its command-line
- * arguments).
+ * @brief What belongs here: function calls, arguments, return values, recursion and builtins.
+ * For `main`, check the arguments the VM passes in and the value `main` returns to the VM.
+ *
+ * Tests of how `cli()` converts that value to an exit code belong in `cli/`.
  *
  * Running one function directly through `vm::api` goes to `api/run_function/`.
  *

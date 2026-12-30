@@ -19,7 +19,7 @@ and starts with a comment saying what should be tested in it.
 | `loader/ffi/` | Every FFI error found at load time: `ffi object` files that cannot be loaded, missing symbols, signatures libffi cannot describe. Programs are inline (`inlineDbc`), since they name `ffi_test_lib` by its build path. |
 | `runtime/primitives/` | Integers, booleans, literals, casts, `void`. |
 | `runtime/control_flow/` | Jumps and labels inside one function. |
-| `runtime/functions/` | Calls, arguments, return values, recursion, builtins, `main` (exit code, arguments). |
+| `runtime/functions/` | Calls, recursion, builtins, arguments and return values, including those of `main` inside the VM. |
 | `runtime/globals/` | Global variables: initial values, constructors, destructors. |
 | `runtime/pointers/` | Pointers to locals, globals and heap blocks, linked lists. |
 | `runtime/structures/` | Structures and nested aggregates. |
@@ -32,6 +32,7 @@ and starts with a comment saying what should be tested in it.
 | `runtime/native/` | `extern_c/` (C++ functions registered in the VM) and `ffi/` (calls into shared libraries, `cptr` to native memory). `ffi/` also builds `ffi_test_lib`. Programs are inline (`inlineDbc`), since they name the library by its build path. |
 | `runtime/errors/` | Every error the VM detects while a program runs (zero division, leaks, double / invalid free, use after free, null pointer or cpointer, out of bounds, unset vtable, ...). Fixtures in one folder per area. `threads/` holds the errors that need several threads (deadlocks included) in a second binary. |
 | `api/` | `vm::api` endpoints: process lifecycle, stress, `debug/` (debug endpoints), `injection/` (code injection) and `run_function/` (running one function: arguments, return values). |
+| `cli/` | The full `int` exit code returned by `cli()` in safe and fast modes. Tests that launch `VM run` live in [`integration_tests/vm/cli/`](../../../integration_tests/vm/cli/). |
 | `debugger/` | The `vm::debugger` tool itself (debugger class, CLI, mapper). The CLI helpers and the mapper run no program, so they run once, against the SC build. |
 | `jit/`, `fast_mode/` | The JIT and the fast execution mode. |
 
