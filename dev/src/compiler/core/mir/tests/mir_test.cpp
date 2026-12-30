@@ -132,7 +132,7 @@ private:
 		);
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			ASSERT_EQUAL(6u, unit.functions.size());
 
 			auto get_jump_target
@@ -209,7 +209,7 @@ private:
 		);
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			ASSERT_EQUAL(5u, unit.functions.size());
 
 			auto jump_targets
@@ -280,7 +280,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/move_lifetime")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			base::Optional<CRef<compiler::helios::HOUTFunction>> target;
 			for (const auto& fn: unit.functions)
@@ -343,7 +343,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/move_lifetime")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			base::Optional<CRef<compiler::helios::HOUTFunction>> target;
 			for (const auto& fn: unit.functions)
@@ -390,7 +390,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/mir_simple_test")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			auto& functions = unit.functions;
 			ASSERT_EQUAL(4, functions.size());
@@ -439,7 +439,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/mir_var_test")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit      = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& functions = unit.functions;
 			ASSERT_EQUAL(3, functions.size());
 			ASSERT_EQUAL(base::StrID("foo"), functions.at(0)->declaration->original_name);
@@ -567,7 +567,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/mir_var_test")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit      = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& functions = unit.functions;
 			ASSERT_EQUAL_PRINT(3, functions.size());
 			ASSERT_EQUAL_PRINT(base::StrID("foo"), functions.at(0)->declaration->original_name);
@@ -620,7 +620,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/booleans")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit      = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& functions = unit.functions;
 			ASSERT_EQUAL(2, functions.size());
 
@@ -661,7 +661,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/booleans")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit      = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& functions = unit.functions;
 			ASSERT_EQUAL(2, functions.size());
 
@@ -724,7 +724,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/function_calls")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit      = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& functions = unit.functions;
 			ASSERT_EQUAL(4, functions.size());
 
@@ -775,7 +775,7 @@ private:
 		);
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			base::Optional<CRef<compiler::helios::HOUTFunction>> target;
 			for (const auto& fn: unit.functions)
@@ -804,7 +804,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/numeric_literals")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit     = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& main_fun = unit.functions.at(0);
 			ASSERT_EQUAL(main_fun->declaration->original_name, base::StrID("main"));
 			auto& main_mir
@@ -852,7 +852,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/function_with_parameters")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit      = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& functions = unit.functions;
 			ASSERT_EQUAL(1, functions.size());
 
@@ -983,7 +983,7 @@ private:
 		auto [module, _] = getModule(fs::File(path("modules/function_calls")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			base::Optional<CRef<compiler::helios::HOUTFunction>> target;
 			for (const auto& fn: unit.functions)
@@ -1013,7 +1013,7 @@ private:
 		auto align_of_sym = getChain("alignOf", scope).back();
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit      = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& functions = unit.functions;
 
 			using enum compiler::mir::Operation;
@@ -1132,7 +1132,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/references")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit      = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& hout_func = unit.functions.at(0);
 			auto& mir_func  = (compiler::mir::Function&) ctx
 			                      .query<compiler::mir::LowerToMIRFunction>({ hout_func })
@@ -1207,7 +1207,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/tuples")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit      = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& hout_func = unit.functions.at(0);
 
 			auto& mir_func = (compiler::mir::Function&) ctx
@@ -1251,7 +1251,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/tuple_type_coercion")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit      = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& hout_func = unit.functions.at(0);
 
 			auto& mir_func = (compiler::mir::Function&) ctx
@@ -1484,7 +1484,7 @@ private:
 			R"(let g: i64 = { var t: i64 = 3; t * 2 };)", "test_package"
 		);
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			ASSERT_EQUAL(1u, unit.glob_data.size());
 			auto g_data = ctx.query<compiler::mir::LowerGlobalData>({ unit.glob_data.at(0) });
 			ASSERT_TRUE(g_data->hasValue());

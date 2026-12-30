@@ -590,8 +590,7 @@ private:
 	void testStrings() {
 		auto  module = compiler::driver::test_utils::getModuleIdFromPath("strings");
 		auto  scope  = getModuleScope(module);
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout   = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 		auto& function   = hout.functions.at(0);
 		auto  fun_sym    = getChain("main", scope).back();
 		auto& statements = function->body->statements;
@@ -737,8 +736,7 @@ private:
 	void testHashes() {
 		auto  module = compiler::driver::test_utils::getModuleIdFromPath("hashes");
 		auto  scope  = getModuleScope(module);
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout   = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 		using namespace compiler::helios::code;
 		using compiler::helios::mangler::KeyOf_MangledSymbol;
 		using compiler::helios::mangler::QueryMangledSymbol;
@@ -981,8 +979,7 @@ private:
 
 	void testBoxes() {
 		auto [module, top_scope] = getModule(fs::File(path("test_modules/boxes")));
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 		auto& function = hout.functions.at(4);
 		auto& body     = *function->body;
 		using namespace compiler::helios::code;
@@ -1093,8 +1090,7 @@ private:
 	void testReferenceKindCollapsing() {
 		auto [module, top_scope]
 		    = getModule(fs::File(path("test_modules/reference_kind_collapsing")));
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 		auto& function = hout.functions.at(0);
 		auto& body     = *function->body;
 		using namespace compiler::helios::code;
@@ -1688,8 +1684,7 @@ private:
 
 		auto [module, _] = getModule(fs::File(path("test_modules/copy_move_ops")));
 
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		const HOUTFunction* fn = nullptr;
 		for (auto& f: hout.functions)
@@ -1801,8 +1796,7 @@ private:
 	void testHoutWalkers() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/function_calls")));
 
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 		ASSERT_EQUAL(4, hout.functions.size());
 
 		using namespace compiler::helios::code;
@@ -1853,7 +1847,7 @@ private:
 		// descends into `PtrOfExpr`'s child.
 		auto [ptr_module, ptr_scope] = getModule(fs::File(path("test_modules/pointers")));
 		auto& ptr_hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(ptr_module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryModuleHOUT>(ptr_module)->valueOrPanic();
 		auto called_from_pointers = collectCalledSymbolsFromHOUT(*ptr_hout.functions.at(0));
 		ASSERT_TRUE(
 			std::ranges::contains(called_from_pointers, getChain("index", ptr_scope).back())
@@ -1862,8 +1856,7 @@ private:
 
 	void testPointers() {
 		auto [module, top_scope] = getModule(fs::File(path("test_modules/pointers")));
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		auto test_pointers_sym = getChain("test_pointers", top_scope).back();
 		auto body_scope        = getFunctionBodyScope(test_pointers_sym);

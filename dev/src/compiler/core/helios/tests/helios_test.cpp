@@ -65,6 +65,7 @@
 #include <query_framework/query_result.hpp>
 #include <tester/tester.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <sstream>
@@ -1325,8 +1326,7 @@ private:
 	void testSimpleHOUT() {
 		auto [module, _] = getModule(fs::File(path("test_modules/hout_simple_test")));
 
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		ASSERT_EQUAL_PRINT(hout.functions.size(), 3);
 		ASSERT_EQUAL_PRINT(hout.glob_data.size(), 3);
@@ -1409,7 +1409,7 @@ private:
 		);
 
 		const auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		ASSERT_EQUAL(hout.functions.size(), 1);
 
@@ -1502,7 +1502,7 @@ private:
 		std::ignore = query::entryPoint<compiler::helios::QueryModuleHOUTRecursively>(module);
 
 		const auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		    = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		auto test_value = [&](auto str, i64 exp_val) {
 			auto name = base::StrID(str);
@@ -1657,14 +1657,16 @@ private:
 	void testHoutVariables() {
 		auto [module, _] = getModule(fs::File(path("test_modules/variables")));
 
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
-		ASSERT_EQUAL(hout.functions.size(), 1);
+		// The unit also holds the generated constructors of the classes `T` and `N.Q`.
+		ASSERT_EQUAL(hout.functions.size(), 3);
 
-		auto& function = hout.functions.at(0);
-
-		ASSERT_EQUAL(function->declaration->original_name, "foo");
+		auto foo_it = std::ranges::find_if(hout.functions, [](const auto& fun) {
+			return fun->declaration->original_name == base::StrID("foo");
+		});
+		ASSERT_TRUE(foo_it != hout.functions.end());
+		auto& function = *foo_it;
 
 		// note that alias should not be included here:
 		ASSERT_EQUAL(function->body->statements.size(), 9);
@@ -1733,7 +1735,7 @@ private:
 			auto& while_stmt
 			    = dynamic_cast<const compiler::helios::code::WhileStmt&>(*statements.at(5));
 			auto& var = get_var_block(0, while_stmt.body);
-			ASSERT_EQUAL(compiler::helios::name(var.helios_symbol), "a");
+			ASSERT_EQUAL(compiler::helios::name(var.helios_symbol), "w");
 			ASSERT_EQUAL(var.type, vt(i32_type));
 
 			auto& var_y = get_var_block(2, while_stmt.body);
@@ -1756,8 +1758,7 @@ private:
 
 	void testReferences() {
 		auto [module, top_scope] = getModule(fs::File(path("test_modules/references")));
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 		auto& function = hout.functions.at(0);
 
 		{
@@ -1995,7 +1996,7 @@ private:
 		const auto int64_type = getIntegralTypeNoContext(64, Signed);
 
 		query::utils::withContextDo([&](query::Context& ctx) {
-			auto& hout = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& hout = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			ASSERT_EQUAL(hout.functions.size(), 2);
 			{
 				auto function = hout.functions.at(0);
@@ -2117,8 +2118,7 @@ private:
 	void testFunctionCallExpr() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/function_calls")));
 
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 		ASSERT_EQUAL(4, hout.functions.size());
 		auto function = hout.functions.at(1);
 		ASSERT_EQUAL(function->declaration->original_name, "foo");
@@ -2144,8 +2144,7 @@ private:
 
 	void testFunctions() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/functions")));
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		// modify it as needed:
 		ASSERT_EQUAL(1, hout.functions.size());
@@ -2261,8 +2260,7 @@ private:
 
 	void testFunctionReturnTypeDeduction() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/return_deduction")));
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		auto i64_type = getIntegralTypeNoContext(64, Signed);
 
@@ -2421,13 +2419,17 @@ private:
 
 	void testFunctionReturnTypeCheckAndCoercion() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/return_coercion")));
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		auto i32_type = getIntegralTypeNoContext(32, Signed);
 		auto i64_type = getIntegralTypeNoContext(64, Signed);
 
 		for (auto& function: hout.functions) {
+			// Skip the generated tuple constructors, only the functions of the module are checked.
+			if (compiler::helios::emissionPolicy(function->declaration->original_symbol)
+			    == compiler::helios::EmissionPolicy::Replicated)
+				continue;
+
 			if (function->declaration->original_name == base::StrID("tuples")) {
 				ASSERT_EQUAL(
 					query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(i32_type),
@@ -2513,8 +2515,7 @@ private:
 	 */
 	void testTupleCoercion() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/tuple_coercion")));
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		// Returns the coerced tuple of the function's `return` statement.
 		auto returned_tuple = [&](const auto& function) {
@@ -3373,8 +3374,7 @@ private:
 	void testOverloadResolution() {
 		auto [module, root_scope] = getModule(fs::File(path("test_modules/overload_resolution")));
 
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 		auto get_function_by_order
 		    = [&](usize index) { return hout.functions.at(index)->declaration->original_symbol; };
@@ -3429,8 +3429,7 @@ private:
 		auto [module, root_scope] = getModule(fs::File(path("test_modules/casts")));
 
 		// Get HOUT for the module and find the function HOUT unit
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 		auto& function = hout.functions[0];
 
 		// Helper: find a VariableStmt by name in the function body and return its initializer expr
@@ -4449,8 +4448,7 @@ private:
 		ASSERT_EQUAL(8, getConstValueAs<i32>("AND_I32", root_scope));
 		ASSERT_EQUAL(true, getConstValueAs<bool>("DE_MORGAN_EQ", root_scope));
 
-		auto& hout
-		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 		ASSERT_TRUE(hout.functions.size() >= 1);
 
 		auto find_fun = [&](std::string_view target) -> const auto& {

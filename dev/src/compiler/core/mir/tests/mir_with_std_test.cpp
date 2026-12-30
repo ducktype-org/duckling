@@ -30,6 +30,7 @@
 #include <query_framework/entry/with_context_do.hpp>
 #include <tester/tester.hpp>
 
+#include <algorithm>
 #include <type_traits>
 
 using namespace compiler::tsh;
@@ -74,9 +75,8 @@ private:
 	void sliceTest() {
 		auto module_id = compiler::driver::test_utils::getModuleIdFromPath("slices");
 		withContextDo([&](query::Context& ctx) {
-			auto& unit
-			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
-			auto mir_unit = compiler::mir::lowerToMIRUnit(ctx, &unit).valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module_id)->valueOrPanic();
+			auto  mir_unit = compiler::mir::lowerToMIRUnit(ctx, &unit).valueOrPanic();
 			// 4 blocks per slice access are from the conditions of its bounds check
 			ASSERT_EQUAL_PRINT(mir_unit.mir_functions[0]->block_order.size(), 9);
 
@@ -96,9 +96,8 @@ private:
 	void listsTest() {
 		auto module_id = compiler::driver::test_utils::getModuleIdFromPath("lists");
 		withContextDo([&](query::Context& ctx) {
-			auto& unit
-			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
-			auto mir_unit = compiler::mir::lowerToMIRUnit(ctx, &unit).valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module_id)->valueOrPanic();
+			auto  mir_unit = compiler::mir::lowerToMIRUnit(ctx, &unit).valueOrPanic();
 			ASSERT_TRUE(!mir_unit.mir_functions.empty());
 		});
 	}
@@ -106,8 +105,7 @@ private:
 	void staticArraysTest() {
 		auto module_id = compiler::driver::test_utils::getModuleIdFromPath("static_arrays");
 		withContextDo([&](query::Context& ctx) {
-			auto& unit
-			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module_id)->valueOrPanic();
 			auto& hout_func = unit.functions.at(0);
 
 			auto& mir_func = (compiler::mir::Function&) ctx
@@ -170,12 +168,15 @@ private:
 	void forContinueTargetTest() {
 		auto module_id = compiler::driver::test_utils::getModuleIdFromPath("for_continue");
 		withContextDo([&](query::Context& ctx) {
-			auto& unit
-			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
-			ASSERT_EQUAL(1u, unit.functions.size());
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module_id)->valueOrPanic();
+			// The unit also holds the replicated functions of `std` that the loop uses.
+			auto test_fun = std::ranges::find_if(unit.functions, [](const auto& fun) {
+				return fun->declaration->original_name == base::StrID("for_continue_test");
+			});
+			ASSERT_TRUE(test_fun != unit.functions.end());
 			namespace hc = compiler::helios::code;
 			// The generated increment is an explicit step, not the last body statement.
-			const auto& hout_body = *unit.functions.at(0)->body;
+			const auto& hout_body = *(*test_fun)->body;
 			const auto* for_block
 			    = dynamic_cast<const hc::BlockStmt*>(hout_body.statements.at(2).get());
 			ASSERT_TRUE(for_block != nullptr);
@@ -262,7 +263,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/optional_meta")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit    = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& mir_fun = ctx.query<compiler::mir::LowerToMIRFunction>({ unit.functions.at(0) })
 			                    ->valueOrThrow();
 
@@ -281,7 +282,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/boxes")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit     = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 			auto& mir_func = (compiler::mir::Function&) ctx
 			                     .query<compiler::mir::LowerToMIRFunction>({ unit.functions.at(3) })
 			                     ->valueOrThrow();
@@ -390,7 +391,7 @@ private:
 		auto [module, scope] = getModule(fs::File(path("modules/pointers")));
 
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
 
 			base::Optional<CRef<compiler::helios::HOUTFunction>> target;
 			for (const auto& fn: unit.functions)
