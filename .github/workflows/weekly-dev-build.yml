@@ -333,13 +333,14 @@ jobs:
             # website reads this one by its id.
             # Note: the download links do not work while the release is a draft, so nothing else is
             # done in between, and publishing is retried.
-            gh api --method PATCH "repos/$REPO/releases/$release_id" -F draft=true > /dev/null
+            gh api --method PATCH "repos/$REPO/releases/$release_id" \
+              -f tag_name="$RELEASE_TAG" -f target_commitish="$COMMIT" -f name="$RELEASE_TITLE" \
+              -F body=@notes.md -F draft=true > /dev/null
             published=false
             for delay in 0 5 15 30 60; do
               sleep "$delay"
               if gh api --method PATCH "repos/$REPO/releases/$release_id" \
-                  -f tag_name="$RELEASE_TAG" -f target_commitish="$COMMIT" -f name="$RELEASE_TITLE" \
-                  -F body=@notes.md -F prerelease=true -F draft=false > /dev/null; then
+                  -F prerelease=true -F draft=false > /dev/null; then
                 published=true
                 break
               fi
