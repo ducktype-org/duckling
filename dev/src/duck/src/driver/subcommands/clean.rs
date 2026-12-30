@@ -7,7 +7,7 @@
 use clap::{ArgMatches, Command};
 use duck_core::cli::{flag, optional};
 use quackpack::core::{AllowGlobalPackage, PackageLoader};
-use quackpack::subcommands::info::info;
+use quackpack::subcommands::clean::{CleanMode, CleanOptions, clean};
 
 use crate::cli::subcommand;
 use crate::{DuckContext, QuackResult};
@@ -28,8 +28,18 @@ pub fn get_parser() -> Command {
         )
 }
 
-/// Logic for executing the `info` subcommand.
-pub fn execute(ctx: &DuckContext, _matches: &ArgMatches) -> QuackResult<()> {
-    let pkg_ctx = PackageLoader::find_from_cwd(ctx, AllowGlobalPackage::No)?;
-    info(pkg_ctx)
+/// Logic for executing the `clean` subcommand.
+pub fn execute(ctx: &DuckContext, matches: &ArgMatches) -> QuackResult<()> {
+    let pcx = PackageLoader::find_from_cwd(ctx, AllowGlobalPackage::No)?;
+    let mode = match (
+        matches.get_flag("all"),
+        matches.get_one::<String>("profile"),
+    ) {
+        (false, None) => CleanMode::NonShared,
+        (true, None) => CleanMode::All,
+        (false, Some(profile)) => CleanMode::Profile(profile.into()),
+        (true, Some(_)) => panic!("guarded by the parser"),
+    };
+    let options = CleanOptions { mode, pcx: &pcx };
+    clean(options)
 }

@@ -41,6 +41,7 @@ pub fn subcommands() -> Vec<Command> {
         repl::get_parser(),
         list::get_parser(),
         info::get_parser(),
+        clean::get_parser(),
         clean_storage::get_parser(),
     ]
 }
@@ -55,6 +56,7 @@ pub fn exec_for(name: &str) -> Option<ExecFn> {
     let f = match name {
         "add" => add::execute,
         "build" => build::execute,
+        "clean" => clean::execute,
         "clean-storage" => clean_storage::execute,
         #[cfg(feature = "shell-completion")]
         "generate" => generate::execute,

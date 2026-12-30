@@ -128,6 +128,10 @@ pub struct SharedProfileLayout {
     profile: Profile,
 }
 
+impl SharedProfileLayout {
+    pub const DIR_PREFIX: &'static str = "shared-";
+}
+
 impl ProfileLayout for SharedProfileLayout {
     fn file_lock_manager(&self) -> &FileLockManager {
         &self.root
@@ -145,7 +149,7 @@ impl ProfileLayout for SharedProfileLayout {
             let hash = hash_subgraph_and_profile(unit_id_in_graph, graph, self.profile);
             unit.package()
                 .artifacts_directory()
-                .join(format!("shared-{hash}"))
+                .join(format!("{}{hash}", Self::DIR_PREFIX))
         };
         Box::new(SharedDependencyLayout {
             root: FileLockManager::new(path),
