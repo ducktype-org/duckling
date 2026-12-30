@@ -341,17 +341,6 @@ namespace {
 		return clah::VerificationPassed{};
 	}
 
-	// @TODO: #3905 check whether this function is still needed, delete it if not
-	[[maybe_unused]] auto getClahArchivingOptions() {
-		return std::array{
-			clah::ParamBuilder::ofValue(clah::FilePathParser::make("archiver path"))
-				.addLongName("archiver")
-				.addShortDesc("Path to the archiver to use when creating static libraries.")
-				.optional()
-				.build(),
-		};
-	}
-
 	/**
 	 * Helper function to extract archiving options from clah parsing result.
 	 */
