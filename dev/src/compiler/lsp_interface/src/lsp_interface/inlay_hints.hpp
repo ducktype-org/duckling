@@ -14,6 +14,7 @@
 #include <diagnostic/source_position.hpp>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace duck_ls {
@@ -23,23 +24,29 @@ namespace duck_ls {
 	 */
 	struct Hint final {
 		enum class Kind {
-			VariableType,  ///< The type of a variable, shown right after its name: `x: i64`.
-			ReturnType,    ///< The return type of a function: `f() -> i64`.
+			VariableType,   ///< The type of a variable, shown right after its name: `x: i64`.
+			ReturnType,     ///< The return type of a function: `f() -> i64`.
+			ParameterName,  ///< The parameter an argument goes to, shown before it: `f(n = 1)`.
 		};
 
 		Kind kind;
-		/// The code the hint goes right after.
+		/// The code the hint goes right after, or right before for a `ParameterName`.
 		dia::SourcePosition anchor;
-		/// The type to show, like `i64`, without the `: ` or `-> ` in front.
+		/// The type to show, like `i64`, without the `: `, `-> ` or `= ` next to it.
 		std::string label;
+		/// For a `ParameterName`: the arguments a double click names, each with its parameter.
+		/// The clicked one and every positional argument after it, because Duckling allows no
+		/// positional argument after a named one.
+		std::vector<std::pair<dia::SourcePosition, std::string>> argument_names{};
 	};
 
 	/**
 	 * @brief The inlay hints for the code between `first` and `last` in `file`.
 	 *
-	 * For now these are only type hints for:
+	 * These are the hints for:
 	 * - variables declared without a type, `for` loop variables included
 	 * - functions declared without `-> T`
+	 * - names of the parameters that positional arguments go to
 	 *
 	 * The PST is read with `illegalAccess`, which is safe here because it only picks what to
 	 * ask HELIOS about, as in `getPstPath`.
