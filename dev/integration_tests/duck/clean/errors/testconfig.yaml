@@ -1,0 +1,41 @@
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo
+
+Tests:
+  errors:
+    Description: reports wrong arguments and a missing package
+    Cases:
+      unknown-profile:
+        test-cmd: |+
+          cd foo &&
+          @{build} &&
+          duck clean --profile nope;
+          echo "exit code: $?" && ls -A .duck_build
+        Output:
+          String: |+
+            exit code: 1
+            .duck_lock
+            dev
+        Err:
+          String: |+
+            error: unknown profile \`nope\`
+
+            hint: in order to use a profile you have to define it in the manifest first
+      all-conflicts-with-profile:
+        test-cmd: duck -C foo clean --all --profile dev
+        ExitCode: 1
+      outside-of-a-package:
+        test-cmd: mkdir not-a-package && duck -C not-a-package clean
+        ExitCode: 1
+      # Profile names are joined into a path under `.duck_build/` and then removed, so a
+      # profile named `..` must not make `duck clean --profile ..` delete the package itself.
+      profile-outside-of-the-build-dir:
+        test-cmd: |+
+          printf "profiles:\n  '..':\n    inherits: dev\n" >> foo/quackconfig.yaml &&
+          (cd foo && duck clean --profile .. 2> /dev/null);
+          ls -A foo
+        Output:
+          String: |+
+            quackconfig.yaml
+            src

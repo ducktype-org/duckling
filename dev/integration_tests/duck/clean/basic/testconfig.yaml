@@ -1,0 +1,89 @@
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo
+
+Tests:
+  basic:
+    Description: removes the build artifacts and the venv of a single package
+    Cases:
+      default-removes-profiles-and-venv:
+        test-cmd: |+
+          cd foo &&
+          @{build} && @{build} --release &&
+          duck clean &&
+          ls -A .duck_build &&
+          ls -A $DUCK_HOME/storage/venv
+        Output:
+          String: |+
+            .duck_lock
+        Err:
+          String: |+
+            info: successfully removed venv \`foo\`
+            info: removed non-shared compilation artifacts of \`foo\`
+      profile-removes-only-that-profile:
+        test-cmd: |+
+          cd foo &&
+          @{build} && @{build} --release &&
+          duck clean --profile release &&
+          ls -A .duck_build &&
+          ls -A $DUCK_HOME/storage/venv
+        Output:
+          String: |+
+            .duck_lock
+            dev
+            foo
+        Err:
+          String: |+
+            info: removed compilation artifacts of \`foo\` for profile \`release\`
+      all-removes-the-whole-build-dir:
+        test-cmd: |+
+          cd foo &&
+          @{build} && @{build} --release &&
+          duck clean --all &&
+          ls -A &&
+          ls -A $DUCK_HOME/storage/venv
+        Output:
+          String: |+
+            quackconfig.yaml
+            quackfreeze.json
+            src
+        Err:
+          String: |+
+            info: successfully removed venv \`foo\`
+            info: removed compilation artifacts of \`foo\`
+      rebuild-after-clean:
+        test-cmd: |+
+          cd foo &&
+          @{build} && duck clean --all 2> /dev/null &&
+          @{build} && ls -A .duck_build
+        Output:
+          String: |+
+            .duck_lock
+            dev
+      never-built:
+        test-cmd: cd foo && duck clean
+        Err:
+          String: |+
+            info: removed non-shared compilation artifacts of \`foo\`
+      from-subdirectory:
+        test-cmd: |+
+          cd foo &&
+          @{build} &&
+          cd src && duck clean 2> /dev/null && cd .. &&
+          ls -A .duck_build
+        Output:
+          String: |+
+            .duck_lock
+      # A profile is a sub-directory of `.duck_build/`, named after the profile. The default
+      # `duck clean` keeps every directory that starts with `shared-`, so it also keeps the
+      # artifacts of a manifest profile whose name happens to start with `shared-`.
+      profile-named-like-a-shared-dir:
+        test-cmd: |+
+          printf 'profiles:\n  shared-fast:\n    inherits: release\n' >> foo/quackconfig.yaml &&
+          cd foo &&
+          @{build} --profile shared-fast &&
+          duck clean 2> /dev/null &&
+          ls -A .duck_build
+        Output:
+          String: |+
+            .duck_lock

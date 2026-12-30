@@ -1,0 +1,12 @@
+# `duck clean` needs `duckc` on the PATH, because the cases build a package first.
+PreNode: ""
+before-cmd: export PATH="@{duckc_dir}:$PATH"
+
+# Builds print non-portable hashes (see `build/testconfig.yaml`), so the cases send the
+# `duck build` output to /dev/null and only check what `duck clean` prints and leaves behind.
+build: "> /dev/null 2>&1 duck build"
+
+SubDirs:
+  - basic
+  - errors
+  - shared-artifacts
