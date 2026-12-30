@@ -38,27 +38,6 @@ namespace compiler::helios::code {
 	using BuiltinBinaryOperation = std::variant<BuiltinBinary, PreDesugarBinaryOperator>;
 
 	/**
-	 * @brief Finds a numeric builtin unary operator for an expression and a given name.
-	 * If necessary, returns the required coercion for the argument type to match the operator.
-	 * @return Returns the operation along with coercions to apply to operands in format
-	 * (builtin_operation, coercion)
-	 */
-	base::Optional<std::tuple<BuiltinUnary, tsh::coercions::Coercion>> findNumericUnaryBuiltin(
-		query::Context& ctx, lexer::Operator op, CRef<Expr> expr
-	);
-
-	/**
-	 * @brief Finds a numeric builtin binary operator between two expressions and for a given name.
-	 * If types don't match directly, checks whether one can implicitly coerce to another.
-	 * @return Returns the operation with proper coercions applied to operands
-	 */
-	base::Optional<
-		std::tuple<BuiltinBinaryOperation, tsh::coercions::Coercion, tsh::coercions::Coercion>>
-		findNumericBinaryBuiltin(
-			query::Context& ctx, lexer::Operator op, CRef<Expr> lhs, CRef<Expr> rhs
-		);
-
-	/**
 	 * @brief Finds the appropriate binary operator to call and constructs the corresponding
 	 * HOUT expression. Consumes the provided expressions of the arguments.
 	 * Currently used for all operators other than `As` (type cast), `Pipe` (variant type

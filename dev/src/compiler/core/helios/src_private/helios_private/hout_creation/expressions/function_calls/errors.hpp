@@ -116,6 +116,24 @@ namespace compiler::helios::code {
 		void addExploreExactCandidates(usize no_candidates, Box<dia::MessageBase> candidate_list);
 	};
 
+	class OverloadCandidatesMatchWarning final: public dia::MessageWithCodeFragmentAndCause {
+		[[nodiscard]]
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+				     .type          = "warning",
+				     .family        = "misc",
+				     .name          = "call_overloaded_with_pst_match"
+
+			};
+		}
+
+	public:
+		OverloadCandidatesMatchWarning(dia::StablePosition source_position):
+			  MessageWithCodeFragmentAndCause(source_position) {}
+
+		void addExploreShadowedCandidates(usize no_candidates, Box<dia::MessageBase> candidate_list);
+	};
+
 	/**
 	 * @brief Creates a call error message based on the provided failure reason.
 	 * @param ctx The query context.
@@ -188,6 +206,19 @@ namespace compiler::helios::code {
 
 	public:
 		FailedCandidateNote(dia::StablePosition source_position):
+			  MessageWithCodeFragmentAndCause(source_position) {}
+	};
+
+	class ShadowedCandidateNote final: public dia::MessageWithCodeFragmentAndCause {
+		dia::Metadata getMetadata() const final {
+			return { .template_type = "message",
+				     .type          = "note",
+				     .family        = "type_check",
+				     .name          = "shadowed_candidate" };
+		}
+
+	public:
+		ShadowedCandidateNote(dia::StablePosition source_position):
 			  MessageWithCodeFragmentAndCause(source_position) {}
 	};
 

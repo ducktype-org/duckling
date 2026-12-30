@@ -42,127 +42,6 @@ namespace {
 	using compiler::tsh::coercions::Coercion;
 
 	/**
-	 * @brief Tries to find a common type for builtin binary operation arguments through implicit
-	 * coercion. If any of the arguments is not a direct type a coercion to the direct type will be
-	 * forced.
-	 * @return Optional pair of (common_type, {left_coercion, right_coercion}).
-	 */
-	base::Optional<std::tuple<tsh::ValueType<>, Coercion, Coercion>> findCommonTypeWithCoercion(
-		query::Context& ctx, base::CRef<Expr> lhs, base::CRef<Expr> rhs
-	) {
-		auto lhs_type = lhs->expression_type.getValueType();
-		auto rhs_type = rhs->expression_type.getValueType();
-
-		// Numeric operators only work on direct values. When provided with references or box types
-		// we have to force a coercion to a direct type which will insert a DerefExpr. This is
-		// needed to handle cases like: var x = referenceA + referenceB.
-		auto lhs_direct = lhs_type.toDirect();
-		auto rhs_direct = rhs_type.toDirect();
-
-		// Try to coerce both values to the rhs direct type.
-		Coercion lhs_to_rhs = coercions::coercionOf(ctx, lhs, rhs_direct);
-		Coercion rhs_to_rhs = coercions::coercionOf(ctx, rhs, rhs_direct);
-
-		if (lhs_to_rhs.isValid() && rhs_to_rhs.isValid())
-			return std::make_tuple(rhs_direct, std::move(lhs_to_rhs), std::move(rhs_to_rhs));
-
-		// Try to coerce both values to the lhs direct type.
-		Coercion lhs_to_lhs = coercions::coercionOf(ctx, lhs, lhs_direct);
-		Coercion rhs_to_lhs = coercions::coercionOf(ctx, rhs, lhs_direct);
-
-		if (lhs_to_lhs.isValid() && rhs_to_lhs.isValid())
-			return std::make_tuple(lhs_direct, std::move(lhs_to_lhs), std::move(rhs_to_lhs));
-
-		// Invalid coercion.
-		return {};
-	}
-
-	/**
-	 * @brief Resolves a builtin binary numeric operator into HELIOS expression. If it cannot be
-	 * resolved correctly (for example, because there is no language primitive that matches the @p
-	 * lhs and @p rhs types) an error is logged and a query failure is returned.
-	 * @note This in not responsible for desugaring assignment operators, for those see @ref
-	 * desugarAssignmentOperator instead.
-	 * @param ctx Query context
-	 * @param op Operator to be resolved
-	 * @param lhs Left hand side argument of the operator
-	 * @param rhs Right hand side argument of the operator
-	 * @return Corresponding desugared expression
-	 */
-	query::QResult<Box<code::Expr>> desugarBuiltinBinaryOperation(
-		query::Context&        ctx,
-		BuiltinBinaryOperation operation,
-		Box<code::Expr>        lhs,
-		Box<code::Expr>        rhs
-	) {
-		using enum PreDesugarBinaryOperator;
-		using namespace compiler::helios::code::shorthands;
-		Shorthand s{ ctx };
-
-		auto new_origin = elementOriginOrdered(lhs->origin, rhs->origin);
-
-		if (std::holds_alternative<BuiltinBinary>(operation))
-			return withOrigin(
-				new_origin,
-				s.binOp(std::move(lhs), std::get<BuiltinBinary>(operation), std::move(rhs))
-			);
-
-		CORE_ASSERT(
-			std::holds_alternative<PreDesugarBinaryOperator>(operation),
-			"Operation should be `PreDesugarBinaryOperator` at this point"
-		);
-		auto op = std::get<PreDesugarBinaryOperator>(operation);
-
-		switch (op) {
-		case IntegerPow: {
-			if (!isLanguagePrimitivePresent(ctx, LanguagePrimitive::PowInt)) {
-				ctx.log<dia::PlaceholderError>(base::strConcat(
-					"Calling an operator that requires '",
-					base::enumToStr(LanguagePrimitive::PowInt),
-					"' language primitive, but no such primitive was found."
-				));
-				return query::Failed();
-			}
-			auto callee = bakeLanguagePrimitiveWithTypes(
-				ctx, LanguagePrimitive::PowInt, { lhs->expression_type.getValueType() }
-			);
-			return withOrigin(new_origin, s.call(s.ident(callee), std::move(lhs), std::move(rhs)));
-		}
-		case FloatPow: {
-			auto lang_primitive = [&] -> base::Optional<LanguagePrimitive> {
-				auto type = lhs->expression_type.getType();
-				if (type == tsh::getFloatType(ctx, 32))
-					return LanguagePrimitive::PowF32;
-				else if (type == tsh::getFloatType(ctx, 64))
-					return LanguagePrimitive::PowF64;
-				else
-					return {};
-			}();
-			if_opt_none(lang_primitive) {
-				// @TODO: #1498 handle other float types
-				ctx.log<dia::NotYetImplementedCodeError>(
-					base::strConcat("Float exponentiation on unhandled type. Only `f32` and `f64` "
-				                    "are handled for now.")
-				);
-				return query::Failed();
-			}
-			if (!isLanguagePrimitivePresent(ctx, lang_primitive.value())) {
-				ctx.log<dia::PlaceholderError>(base::strConcat(
-					"Calling an operator that requires '",
-					base::enumToStr(lang_primitive.value()),
-					"' language primitive, but no such primitive was found."
-				));
-				return query::Failed();
-			}
-			auto callee = ctx.query<helios::QueryLanguagePrimitiveSymID>({ lang_primitive.value() })
-			                  ->valueOrThrow();
-			return withOrigin(new_origin, s.call(s.ident(callee), std::move(lhs), std::move(rhs)));
-		}
-		}
-		CORE_UNREACHABLE();
-	}
-
-	/**
 	 * @brief Appends the builtin operator symbols spelled @p op to @p candidates.
 	 */
 	void appendBuiltinOperatorSymbols(
@@ -332,94 +211,6 @@ namespace compiler::helios::code {
 		return numeric_ops.contains(op.str());
 	}
 
-	base::Optional<std::tuple<BuiltinUnary, tsh::coercions::Coercion>> findNumericUnaryBuiltin(
-		query::Context& ctx, lexer::Operator op, const CRef<Expr> expr
-	) {
-		auto                     operation_kind = expr->expression_type.getType().getKind();
-		auto                     direct_type    = expr->expression_type.getValueType().toDirect();
-		tsh::coercions::Coercion coercion       = coercions::coercionOf(ctx, expr, direct_type);
-		if (not coercion.isValid()) return {};
-
-		const static base::Map<std::pair<lexer::Operator, tsh::Kind>, BuiltinUnary> numeric_operators
-			= {
-				  /// Negations ///
-				  { { base::StrID("-"), tsh::Kind::Integral }, BuiltinUnary::IntegerNegation },
-				  { { base::StrID("-"), tsh::Kind::Float }, BuiltinUnary::FloatNegation },
-
-				  /// Bitwise negation ///
-				  { { base::StrID("~"), tsh::Kind::Integral }, BuiltinUnary::IntegerBitNot },
-			  };
-
-		if (numeric_operators.contains({ op, operation_kind }))
-			return std::make_tuple(numeric_operators.at({ op, operation_kind }), coercion);
-
-		return {};
-	}
-
-	base::Optional<
-		std::tuple<BuiltinBinaryOperation, tsh::coercions::Coercion, tsh::coercions::Coercion>>
-		findNumericBinaryBuiltin(
-			query::Context& ctx, lexer::Operator op, CRef<Expr> lhs, CRef<Expr> rhs
-		) {
-		auto common_type_res = findCommonTypeWithCoercion(ctx, lhs, rhs);
-		if (!common_type_res.has_value()) return {};
-
-		auto& [common_type, lhs_coercion, rhs_coercion] = common_type_res.value();
-
-		auto operation_kind = common_type.getType().getKind();
-
-		const static base::Map<std::pair<lexer::Operator, tsh::Kind>, BuiltinBinaryOperation>
-			numeric_operators = {
-				/// Integer arithmetic ///
-				{ { base::StrID("+"), tsh::Kind::Integral }, BuiltinBinary::IntegerAdd },
-				{ { base::StrID("-"), tsh::Kind::Integral }, BuiltinBinary::IntegerSub },
-				{ { base::StrID("*"), tsh::Kind::Integral }, BuiltinBinary::IntegerMul },
-				{ { base::StrID("/"), tsh::Kind::Integral }, BuiltinBinary::IntegerDiv },
-				{ { base::StrID("%"), tsh::Kind::Integral }, BuiltinBinary::IntegerMod },
-				{ { base::StrID("**"), tsh::Kind::Integral }, PreDesugarBinaryOperator::IntegerPow },
-
-				/// Bitwise operations ///
-				{ { base::StrID("&"), tsh::Kind::Integral }, BuiltinBinary::IntegerBitAnd },
-				{ { base::StrID("|"), tsh::Kind::Integral }, BuiltinBinary::IntegerBitOr },
-				{ { base::StrID("^"), tsh::Kind::Integral }, BuiltinBinary::IntegerBitXor },
-				{ { base::StrID("<<"), tsh::Kind::Integral }, BuiltinBinary::IntegerShl },
-				{ { base::StrID(">>"), tsh::Kind::Integral }, BuiltinBinary::IntegerShr },
-
-				/// Integer comparisons ///
-				{ { base::StrID("<"), tsh::Kind::Integral }, BuiltinBinary::IntegerLt },
-				{ { base::StrID(">"), tsh::Kind::Integral }, BuiltinBinary::IntegerGt },
-				{ { base::StrID("<="), tsh::Kind::Integral }, BuiltinBinary::IntegerLteq },
-				{ { base::StrID(">="), tsh::Kind::Integral }, BuiltinBinary::IntegerGteq },
-				{ { base::StrID("=="), tsh::Kind::Integral }, BuiltinBinary::IntegerEq },
-				{ { base::StrID("!="), tsh::Kind::Integral }, BuiltinBinary::IntegerNeq },
-
-				/// Floating point arithmetic ///
-				{ { base::StrID("+"), tsh::Kind::Float }, BuiltinBinary::FloatAdd },
-				{ { base::StrID("-"), tsh::Kind::Float }, BuiltinBinary::FloatSub },
-				{ { base::StrID("*"), tsh::Kind::Float }, BuiltinBinary::FloatMul },
-				{ { base::StrID("/"), tsh::Kind::Float }, BuiltinBinary::FloatDiv },
-				{ { base::StrID("%"), tsh::Kind::Float }, BuiltinBinary::FloatMod },
-				{ { base::StrID("**"), tsh::Kind::Float }, PreDesugarBinaryOperator::FloatPow },
-
-				/// Floating point comparisons ///
-				{ { base::StrID("<"), tsh::Kind::Float }, BuiltinBinary::FloatLt },
-				{ { base::StrID(">"), tsh::Kind::Float }, BuiltinBinary::FloatGt },
-				{ { base::StrID("<="), tsh::Kind::Float }, BuiltinBinary::FloatLteq },
-				{ { base::StrID(">="), tsh::Kind::Float }, BuiltinBinary::FloatGteq },
-				{ { base::StrID("=="), tsh::Kind::Float }, BuiltinBinary::FloatEq },
-				{ { base::StrID("!="), tsh::Kind::Float }, BuiltinBinary::FloatNeq },
-			};
-
-		if (numeric_operators.contains({ op, operation_kind }))
-			return std::make_tuple(
-				numeric_operators.at({ op, operation_kind }),
-				std::move(lhs_coercion),
-				std::move(rhs_coercion)
-			);
-
-		return {};
-	}
-
 	Box<Expr> resolveBinaryOperator(
 		query::Context& ctx,
 		lexer::Operator op,
@@ -431,58 +222,19 @@ namespace compiler::helios::code {
 		//@TODO: #3702 handle custom, or otherwise fancy operators ending with `=`
 		CORE_ASSERT(!op.isAssignment(), "Assignement operator should be desugared by now.");
 
-		const auto lhs_type = lhs->expression_type.getValueType();
-		const auto rhs_type = rhs->expression_type.getValueType();
-
-		// Binary operator resolution now happens in two steps:
-		// 1. If the arguments are both numeric (integral or float) and the operator is a
-		// built-in arithmetic operator, we look for promotions from left to right and from
-		// right to left, and then use the built-in operator on the promoted-to type.
-		// 2. Otherwise, we perform "regular" lookup. This includes lookups in two places:
+		// Binary operator lookups in two places:
 		//    a. The calling scope (a user can define a standalone function named `+`).
 		//    b. The type of the left-hand side argument (for an operator method).
 		// Next, we perform typical overload resolution.
 
-		// Step 1. — special path for numeric promotions
-		// @TODO: #3700 It always prefers builtin numeric to user-defined operator
-		if (lhs_type.getType().isNumeric() && rhs_type.getType().isNumeric()
-		    && isNumericOperator(op)) {
-			auto numeric_builtin_opt = findNumericBinaryBuiltin(ctx, op, lhs.ref(), rhs.ref());
-
-			if_opt_some(numeric_builtin_opt, numeric_builtin) {
-				using namespace compiler::helios::code::shorthands;
-				Shorthand s{ ctx };
-
-				auto [operation, lhs_coercion, rhs_coercion] = numeric_builtin;
-
-				// The backends cannot lower a floating-point remainder yet.
-				if (operation == BuiltinBinaryOperation{ BuiltinBinary::FloatMod }) {
-					ctx.log<dia::PlaceholderError>(
-						"Operator `%` is not supported for floating-point types yet.",
-						op_origin.getStablePosition()
-					);
-					query::throwFailed();
-				}
-
-				auto coerced_lhs = coercions::applyCoercion(ctx, lhs_coercion, std::move(lhs));
-				auto coerced_rhs = coercions::applyCoercion(ctx, rhs_coercion, std::move(rhs));
-
-				return desugarBuiltinBinaryOperation(
-						   ctx, operation, std::move(coerced_lhs), std::move(coerced_rhs)
-				)
-				    .valueOrThrow();
-			}
-		}
-
-		// Step 2. — Regular lookup and overload resolution
+		// a. - Regular lookup and overload resolution
 		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
 		auto       all_candidates = lookup_result->valueOrThrow().leaves();
 		std::vector<SymID> all_method_candidates;
 		appendBuiltinOperatorSymbols(ctx, op, all_candidates);
 
-		// Step 2b. — Look for operator methods declared on the left-hand side's type
-		// (classes and tuples only)
-		const auto lhs_abstract_type = lhs_type.getType();
+		// b. — Look for operator methods declared on the left-hand side's type (classes and tuples only)
+		const auto lhs_abstract_type = lhs->expression_type.getValueType().getType();
 		if (lhs_abstract_type.getKind() == tsh::Kind::Class
 		    || lhs_abstract_type.getKind() == tsh::Kind::Tuple) {
 			all_method_candidates = HInterface::ofTypeInstance(lhs_abstract_type)
@@ -492,8 +244,7 @@ namespace compiler::helios::code {
 			appendMissing(all_candidates, all_method_candidates);
 		}
 
-		// Step 2c. — Keep the `infix` functions and check that the operator can be called with
-		// what was found
+		// Keep the `infix` functions and check that the operator can be called with what was found
 		using enum HOUTFunctionDeclaration::Operatoriness;
 		const auto infix_candidates = functionsWithOperatoriness(ctx, all_candidates, Infix);
 		const auto method_infix_candidates
@@ -524,36 +275,18 @@ namespace compiler::helios::code {
 				|| operatoriness == HOUTFunctionDeclaration::Operatoriness::Suffix,
 			"resolveUnaryOperator should only filter for prefix or suffix operators"
 		);
-		// Unary operator resolution happens in two steps:
-		// 1. If the argument is numeric (integral or float) and the operator is a built-in
-		//    numeric operator, we perform any needed coercion and emit a UnaryOperatorExpr.
-		// 2. Otherwise, we perform "regular" lookup. This includes lookups in two places:
+		// Unary operator lookups in two places:
 		//    a. The calling scope (a user can define a standalone function named `+`).
 		//    b. The type of the only argument (for an operator method).
 		// Next, we perform typical overload resolution.
 
-		// Step 1. — special path for numeric promotions
-		if (operatoriness == HOUTFunctionDeclaration::Operatoriness::Prefix
-		    && inner->expression_type.getType().isNumeric() && isNumericOperator(op)) {
-			auto numeric_builtin_opt = findNumericUnaryBuiltin(ctx, op, inner.ref());
-			auto new_origin          = elementOriginOrdered(op_origin, inner->origin);
-
-			if_opt_some(numeric_builtin_opt, numeric_builtin) {
-				auto [operation, coercion] = numeric_builtin;
-				auto coerced_inner = coercions::applyCoercion(ctx, coercion, std::move(inner));
-				return makeBox<UnaryOperatorExpr>(
-					ctx, new_origin, operation, std::move(coerced_inner)
-				);
-			}
-		}
-
-		// Step 2. — Regular lookup and overload resolution
+		// a. — Regular lookup and overload resolution
 		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
 		auto       all_candidates = lookup_result->valueOrThrow().leaves();
 		std::vector<SymID> all_method_candidates;
 		appendBuiltinOperatorSymbols(ctx, op, all_candidates);
 
-		// Step 2b. — Look for operator methods declared on the operand's own type (classes only)
+		// b. — Look for operator methods declared on the operand's own type (classes only)
 		const auto inner_type = inner->expression_type.getType();
 		if (inner_type.getKind() == tsh::Kind::Class) {
 			all_method_candidates = HInterface::ofTypeInstance(inner_type)
@@ -563,8 +296,8 @@ namespace compiler::helios::code {
 			appendMissing(all_candidates, all_method_candidates);
 		}
 
-		// Step 2c. — Keep the functions with the right operatoriness and check that the operator
-		// can be called with what was found
+		// Keep the functions with the right operatoriness and check that the operator can be called
+		// with what was found
 		const auto candidates = functionsWithOperatoriness(ctx, all_candidates, operatoriness);
 		const auto method_candidates
 			= functionsWithOperatoriness(ctx, all_method_candidates, operatoriness);
@@ -697,10 +430,8 @@ namespace compiler::helios::code {
 			builtin_op(base::StrID("!="), { meta_t, meta_t }, bool_t, MetaNeq, Infix);
 
 			/// Boolean operations ///
-			const auto kw_and = keywordToStr(Keyword::And);
-			const auto kw_or  = keywordToStr(Keyword::Or);
-			builtin_op(kw_and, { bool_t, bool_t }, bool_t, BooleanAnd, Infix);
-			builtin_op(kw_or, { bool_t, bool_t }, bool_t, BooleanOr, Infix);
+			builtin_op(keywordToStr(Keyword::And), { bool_t, bool_t }, bool_t, BooleanAnd, Infix);
+			builtin_op(keywordToStr(Keyword::Or), { bool_t, bool_t }, bool_t, BooleanOr, Infix);
 			builtin_op(base::StrID("=="), { bool_t, bool_t }, bool_t, IntegerEq, Infix);
 			builtin_op(base::StrID("!="), { bool_t, bool_t }, bool_t, IntegerNeq, Infix);
 
@@ -718,6 +449,128 @@ namespace compiler::helios::code {
 			builtin_op(base::StrID("-"), { char_t, char_t }, u8_t, IntegerSub, Infix);
 			builtin_op(base::StrID("+"), { u8_t, char_t }, char_t, IntegerAdd, Infix);
 			builtin_op(base::StrID("+"), { char_t, u8_t }, char_t, IntegerAdd, Infix);
+
+			/// Integer operators ///
+			const auto integer_bin_op = [&](const tsh::AbstractType& int_abstract_type) {
+				auto int_type = tsh::ValueType<>::direct(int_abstract_type);
+				/// Arithmetic ///
+				builtin_op(base::StrID("-"), { int_type }, int_type, IntegerNegation, Prefix);
+				builtin_op(base::StrID("+"), { int_type, int_type }, int_type, IntegerAdd, Infix);
+				builtin_op(base::StrID("-"), { int_type, int_type }, int_type, IntegerSub, Infix);
+				builtin_op(base::StrID("*"), { int_type, int_type }, int_type, IntegerMul, Infix);
+				builtin_op(base::StrID("/"), { int_type, int_type }, int_type, IntegerDiv, Infix);
+				builtin_op(base::StrID("%"), { int_type, int_type }, int_type, IntegerMod, Infix);
+				// Pow is desugared into a call to the `pow` language primitive.
+				auto pow_op = RegularBuiltinOperator{
+					.symbol = ctx.query<defgen::QueryGeneratedSymbol>({
+						.name = base::StrID("**"),
+						.generated_symbol_data
+						= defgen::BuiltinOperator{
+							.operator_type=ctx.query<tsh::QueryFunctionType>({
+								.parameter_types = {int_type, int_type},
+								.result_type     = int_type,
+							}),
+							.operatoriness=Infix,
+						}
+					}),
+					.op     = RegularBuiltinOperator::FunctionCall{
+						.function_symbol = bakeLanguagePrimitiveWithTypes(ctx, LanguagePrimitive::PowInt, { int_type })
+					}
+				};
+				result_ops.put(pow_op.symbol, pow_op);
+
+				/// Comparisons ///
+				builtin_op(base::StrID("<"), { int_type, int_type }, bool_t, IntegerLt, Infix);
+				builtin_op(base::StrID("<="), { int_type, int_type }, bool_t, IntegerLteq, Infix);
+				builtin_op(base::StrID(">"), { int_type, int_type }, bool_t, IntegerGt, Infix);
+				builtin_op(base::StrID(">="), { int_type, int_type }, bool_t, IntegerGteq, Infix);
+				builtin_op(base::StrID("=="), { int_type, int_type }, bool_t, IntegerEq, Infix);
+				builtin_op(base::StrID("!="), { int_type, int_type }, bool_t, IntegerNeq, Infix);
+
+				/// Bitwise operations ///
+				builtin_op(base::StrID("&"), { int_type, int_type }, int_type, IntegerBitAnd, Infix);
+				builtin_op(base::StrID("|"), { int_type, int_type }, int_type, IntegerBitOr, Infix);
+				builtin_op(base::StrID("^"), { int_type, int_type }, int_type, IntegerBitXor, Infix);
+				builtin_op(base::StrID("<<"), { int_type, int_type }, int_type, IntegerShl, Infix);
+				builtin_op(base::StrID(">>"), { int_type, int_type }, int_type, IntegerShr, Infix);
+				builtin_op(base::StrID("~"), { int_type }, int_type, IntegerBitNot, Prefix);
+			};
+			for (const auto signedness: { tsh::IntegralAbstractType::Signedness::Signed,
+			                              tsh::IntegralAbstractType::Signedness::Unsigned }) {
+				for (const u64 bit_width: { u64{ 8 }, u64{ 16 }, u64{ 32 }, u64{ 64 } })
+					integer_bin_op(tsh::getIntegralType(ctx, bit_width, signedness));
+			}
+
+			/// Float binary operators ///
+			const auto float_bin_op = [&](const tsh::AbstractType& float_abstract_type) {
+				auto float_type = tsh::ValueType<>::direct(float_abstract_type);
+				/// Arithmetic ///
+				builtin_op(base::StrID("-"), { float_type }, float_type, FloatNegation, Prefix);
+				builtin_op(
+					base::StrID("+"), { float_type, float_type }, float_type, FloatAdd, Infix
+				);
+				builtin_op(
+					base::StrID("-"), { float_type, float_type }, float_type, FloatSub, Infix
+				);
+				builtin_op(
+					base::StrID("*"), { float_type, float_type }, float_type, FloatMul, Infix
+				);
+				builtin_op(
+					base::StrID("/"), { float_type, float_type }, float_type, FloatDiv, Infix
+				);
+				builtin_op(
+					base::StrID("%"), { float_type, float_type }, float_type, FloatMod, Infix
+				);
+				// Pow is handled separatetly and only for f32 and f64.
+
+				/// Comparisons ///
+				builtin_op(base::StrID("<"), { float_type, float_type }, bool_t, FloatLt, Infix);
+				builtin_op(base::StrID("<="), { float_type, float_type }, bool_t, FloatLteq, Infix);
+				builtin_op(base::StrID(">"), { float_type, float_type }, bool_t, FloatGt, Infix);
+				builtin_op(base::StrID(">="), { float_type, float_type }, bool_t, FloatGteq, Infix);
+				builtin_op(base::StrID("=="), { float_type, float_type }, bool_t, FloatEq, Infix);
+				builtin_op(base::StrID("!="), { float_type, float_type }, bool_t, FloatNeq, Infix);
+			};
+			for (const u64 bit_width: { u64{ 16 }, u64{ 32 }, u64{ 64 }, u64{ 80 }, u64{ 128 } })
+				float_bin_op(tsh::getFloatType(ctx, bit_width));
+			/// Float pow ///
+			const auto f32_type = tsh::ValueType<>::direct(tsh::getFloatType(ctx, 32));
+			const auto f64_type = tsh::ValueType<>::direct(tsh::getFloatType(ctx, 64));
+			auto f32_pow_op = RegularBuiltinOperator{
+					.symbol = ctx.query<defgen::QueryGeneratedSymbol>({
+						.name = base::StrID("**"),
+						.generated_symbol_data
+						= defgen::BuiltinOperator{
+							.operator_type=ctx.query<tsh::QueryFunctionType>({
+								.parameter_types = {f32_type, f32_type},
+								.result_type     = f32_type,
+							}),
+							.operatoriness=Infix,
+						}
+					}),
+					.op     = RegularBuiltinOperator::FunctionCall{
+						.function_symbol = ctx.query<helios::QueryLanguagePrimitiveSymID>({ LanguagePrimitive::PowF32 })->valueOrThrow()
+					}
+				};
+			result_ops.put(f32_pow_op.symbol, f32_pow_op);
+			auto f64_pow_op = RegularBuiltinOperator{
+					.symbol = ctx.query<defgen::QueryGeneratedSymbol>({
+						.name = base::StrID("**"),
+						.generated_symbol_data
+						= defgen::BuiltinOperator{
+							.operator_type=ctx.query<tsh::QueryFunctionType>({
+								.parameter_types = {f64_type, f64_type},
+								.result_type     = f64_type,
+							}),
+							.operatoriness=Infix,
+						}
+					}),
+					.op     = RegularBuiltinOperator::FunctionCall{
+						.function_symbol = ctx.query<helios::QueryLanguagePrimitiveSymID>({ LanguagePrimitive::PowF64 })->valueOrThrow()
+					}
+				};
+			result_ops.put(f64_pow_op.symbol, f64_pow_op);
+
 
 			// Return
 			return result_ops;

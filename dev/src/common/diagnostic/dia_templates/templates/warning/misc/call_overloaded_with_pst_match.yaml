@@ -1,0 +1,43 @@
+metadata:
+  type: "warning"
+  family: "misc"
+  name: "call_overloaded_with_pst_match"
+  code: "0"
+  active_from: "0.0.1"
+  active_until: "now"
+  template_type: "message"
+
+
+params:
+  code:
+    description: "The code snippet where the warning occurred."
+  code_location:
+    description: "The location of the code snippet."
+
+
+header_message:
+  - "Multiple candidates matched equally well, but a user-defined one was chosen. This may not be the one you intended, make sure a correct candidate was chosen."
+
+description:
+  - codeblock:
+      param: "code"
+    location:
+      param: "code_location"
+
+
+pointer_messages:
+  cause:
+    priority: 1
+    type: "warning"
+    content: 
+      - "here"
+
+explore_links:
+  shadowed_candidates:
+    content:
+      - "Shadowed "
+      - param: "no_candidates"
+      - " other candidates."
+    params:
+      no_candidates:
+        description: "The number of shadowed candidates."
