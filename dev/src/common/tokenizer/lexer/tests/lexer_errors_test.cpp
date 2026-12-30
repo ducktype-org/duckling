@@ -106,6 +106,19 @@ class LexerErrorTests: public tester::TestSuite {
 		for (auto e: examples) assertTrue((*e)(), e->message());
 	}
 
+	void checkMessageLocation(
+		const dia::dia_args::Message& message, u64 line, u64 column, u64 end_column
+	) {
+		const auto& component = dynamic_cast<const dia::dia_args::CodeLocationComponent&>(
+			*message.arguments.at("code_location")
+		);
+		const auto& location = component.location;
+		ASSERT_EQUAL(line, location.line);
+		ASSERT_EQUAL(column, location.column);
+		ASSERT_EQUAL(line, location.end_line.value());
+		ASSERT_EQUAL(end_column, location.end_column.value());
+	}
+
 	void checkMultilineStringError(
 		std::string_view tail,
 		std::string_view expected_name,
@@ -125,15 +138,7 @@ class LexerErrorTests: public tester::TestSuite {
 		ASSERT_EQUAL(diagnostics.size(), 1);
 		const auto& message = diagnostics.front()->main_message;
 		ASSERT_EQUAL(message.metadata.name, expected_name);
-
-		const auto& component = dynamic_cast<const dia::dia_args::CodeLocationComponent&>(
-			*message.arguments.at("code_location")
-		);
-		const auto& location = component.location;
-		ASSERT_EQUAL(location.line, line);
-		ASSERT_EQUAL(location.column, column);
-		ASSERT_EQUAL(location.end_line.value(), line);
-		ASSERT_EQUAL(location.end_column.value(), end_column);
+		checkMessageLocation(message, line, column, end_column);
 
 		std::ostringstream rendered;
 		dia::Logger::evaluateToTerminalMessage(diagnostics.front(), rendered, false);
@@ -163,10 +168,10 @@ class LexerErrorTests: public tester::TestSuite {
 			checkMultilineStringError(
 				tail,
 				"missing_eol_after_multiline_string_opening",
-				"Missing EOL after \"\"\".",
+				R"(Expected a line break immediately after the opening """.)",
 				2,
-				3,
-				5
+				6,
+				6
 			);
 		}
 
@@ -178,7 +183,7 @@ class LexerErrorTests: public tester::TestSuite {
 			checkMultilineStringError(
 				tail,
 				"missing_eol_before_multiline_string_closing",
-				R"(Missing EOL before """.)",
+				R"(The closing """ must be on a separate line from the string content.)",
 				3,
 				6,
 				8
@@ -186,23 +191,66 @@ class LexerErrorTests: public tester::TestSuite {
 		}
 	}
 
+	void testInsufficientMultilineStringIndent() {
+		constexpr std::string_view EXPECTED_TEXT = "Insufficient indentation in multiline string.";
+		constexpr std::string_view EXPECTED_NAME = "insufficient_multiline_string_indent";
+		// Point to the first character of the text where indentation was still required.
+		checkMultilineStringError("\n a\n  \"\"\"", EXPECTED_NAME, EXPECTED_TEXT, 3, 2, 2);
+		checkMultilineStringError("\n  a\n b\n  \"\"\"", EXPECTED_NAME, EXPECTED_TEXT, 4, 2, 2);
+	}
+
 	void testMultilineStringIndentMismatch() {
-		constexpr std::string_view EXPECTED_TEXT
-			= "Indentation does not match the indentation of the closing delimiter.";
-		// The second space is missing or replaced by a tab. Point to the first mismatch.
-		for (const auto line: { " a", " \ta" }) {
-			checkMultilineStringError(
-				std::string("\n").append(line).append("\n  \"\"\""),
-				"multiline_string_indent_mismatch",
-				EXPECTED_TEXT,
-				3,
-				2,
-				2
-			);
-		}
 		checkMultilineStringError(
-			"\n  a\n b\n  \"\"\"", "multiline_string_indent_mismatch", EXPECTED_TEXT, 4, 2, 2
+			"\n \ta\n  \"\"\"",
+			"multiline_string_indent_mismatch",
+			"Unexpected tab in multiline string indentation. Expected a space.",
+			3,
+			2,
+			2
 		);
+		checkMultilineStringError(
+			"\n  a\n \t\"\"\"",
+			"multiline_string_indent_mismatch",
+			"Unexpected space in multiline string indentation. Expected a tab.",
+			3,
+			2,
+			2
+		);
+	}
+
+	void testMultilineStringIndentNote() {
+		constexpr std::string_view EXPECTED_NOTE
+			= "The closing delimiter defines the required indentation prefix.";
+
+		// Both lines have invalid indentation. Only the first error should be reported.
+		const std::array<std::pair<std::string_view, std::string_view>, 2> cases = { {
+			{ "\"\"\"\n  first\n\tsecond\n    \"\"\"", "insufficient_multiline_string_indent" },
+			{ "\"\"\"\r\n   first\r\n second\r\n  \t \"\"\"", "multiline_string_indent_mismatch" },
+		} };
+		for (const auto& [code, expected_error]: cases) {
+			auto source
+				= tokenizer::makeTokenSource(fs::FileManager::createRandomVirtualFile(code));
+			ASSERT_TRUE(!source->tokenize());
+
+			std::vector<CRef<dia::dia_args::Diagnostic>> diagnostics;
+			source->getIntLogger()->collectDiagnostics(diagnostics);
+			ASSERT_EQUAL(1, diagnostics.size());
+			const auto& diagnostic = *diagnostics.front();
+			const auto& error      = diagnostic.main_message;
+			ASSERT_EQUAL(expected_error, error.metadata.name);
+			checkMessageLocation(error, 2, 3, 3);
+
+			// The note spans the entire indentation prefix, excluding the closing quotes.
+			ASSERT_EQUAL(1, error.attached_messages.size());
+			const auto& note = diagnostic.linked_messages.at(error.attached_messages.front());
+			ASSERT_EQUAL("note", note.metadata.type);
+			ASSERT_EQUAL("multiline_string_indent_note", note.metadata.name);
+			checkMessageLocation(note, 4, 1, 4);
+
+			std::ostringstream rendered;
+			dia::Logger::evaluateToTerminalMessage(diagnostics.front(), rendered, false);
+			ASSERT_TRUE(rendered.str().find(EXPECTED_NOTE) != std::string::npos);
+		}
 	}
 
 public:
@@ -210,7 +258,9 @@ public:
 		TESTER_ADD_TEST(exampleTests);
 		TESTER_ADD_TEST(testUnclosedMultilineStrings);
 		TESTER_ADD_TEST(testMultilineStringMissingEOL);
+		TESTER_ADD_TEST(testInsufficientMultilineStringIndent);
 		TESTER_ADD_TEST(testMultilineStringIndentMismatch);
+		TESTER_ADD_TEST(testMultilineStringIndentNote);
 	}
 
 public:

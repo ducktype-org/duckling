@@ -12,9 +12,17 @@ params:
     description: "The code snippet where the error occurred."
   code_location:
     description: "The location of the code snippet."
+  actual:
+    description: "The indentation character found in the content line."
+  expected:
+    description: "The indentation character required by the closing delimiter."
 
 header_message:
-  - 'Indentation does not match the indentation of the closing delimiter.'
+  - "Unexpected "
+  - param: "actual"
+  - " in multiline string indentation. Expected a "
+  - param: "expected"
+  - "."
 
 description:
   - codeblock:

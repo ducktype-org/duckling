@@ -30,5 +30,9 @@ namespace lexer {
 
 	bool Lexer::isFormatStringBegin() const { return tryRawValue('f') && tryRawValue('"', 1); }
 
+	bool Lexer::isMultilineFormatStringBegin() const {
+		return isFormatStringBegin() && tryRawValue('"', 2) && tryRawValue('"', 3);
+	}
+
 	bool Lexer::isCharBegin() const { return tryRawValue('\''); }
 }

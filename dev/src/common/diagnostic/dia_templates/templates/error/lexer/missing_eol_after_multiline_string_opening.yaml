@@ -14,7 +14,7 @@ params:
     description: "The location of the code snippet."
 
 header_message:
-  - 'Missing EOL after """. Multiline string text must begin in the line below """.'
+  - 'Expected a line break immediately after the opening """.'
 
 description:
   - codeblock:
@@ -27,4 +27,4 @@ pointer_messages:
     priority: 1
     type: "error"
     content:
-      - "here"
+      - "expected a line break here"
