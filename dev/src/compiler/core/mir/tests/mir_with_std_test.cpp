@@ -30,7 +30,6 @@
 #include <query_framework/entry/with_context_do.hpp>
 #include <tester/tester.hpp>
 
-#include <algorithm>
 #include <type_traits>
 
 using namespace compiler::tsh;
@@ -168,15 +167,12 @@ private:
 	void forContinueTargetTest() {
 		auto module_id = compiler::driver::test_utils::getModuleIdFromPath("for_continue");
 		withContextDo([&](query::Context& ctx) {
-			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module_id)->valueOrPanic();
-			// The unit also holds the replicated functions of `std` that the loop uses.
-			auto test_fun = std::ranges::find_if(unit.functions, [](const auto& fun) {
-				return fun->declaration->original_name == base::StrID("for_continue_test");
-			});
-			ASSERT_TRUE(test_fun != unit.functions.end());
+			auto& unit
+			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
+			ASSERT_EQUAL(1u, unit.functions.size());
 			namespace hc = compiler::helios::code;
 			// The generated increment is an explicit step, not the last body statement.
-			const auto& hout_body = *(*test_fun)->body;
+			const auto& hout_body = *unit.functions.at(0)->body;
 			const auto* for_block
 			    = dynamic_cast<const hc::BlockStmt*>(hout_body.statements.at(2).get());
 			ASSERT_TRUE(for_block != nullptr);

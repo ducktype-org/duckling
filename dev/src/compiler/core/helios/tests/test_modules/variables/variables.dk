@@ -17,7 +17,7 @@ fun foo() -> i32 = {
 		var z: i32 = b;
 	}
 	while (false) {
-		var w: i32 = 1 as i32;
+		var a: i32 = 1 as i32;
 		var x: i32 = b;
 		var y: i32 | f32 = c;
 		b;

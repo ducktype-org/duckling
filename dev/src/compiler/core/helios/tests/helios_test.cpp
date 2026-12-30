@@ -65,7 +65,6 @@
 #include <query_framework/query_result.hpp>
 #include <tester/tester.hpp>
 
-#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <sstream>
@@ -1657,16 +1656,14 @@ private:
 	void testHoutVariables() {
 		auto [module, _] = getModule(fs::File(path("test_modules/variables")));
 
-		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
+		auto& hout
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
-		// The unit also holds the generated constructors of the classes `T` and `N.Q`.
-		ASSERT_EQUAL(hout.functions.size(), 3);
+		ASSERT_EQUAL(hout.functions.size(), 1);
 
-		auto foo_it = std::ranges::find_if(hout.functions, [](const auto& fun) {
-			return fun->declaration->original_name == base::StrID("foo");
-		});
-		ASSERT_TRUE(foo_it != hout.functions.end());
-		auto& function = *foo_it;
+		auto& function = hout.functions.at(0);
+
+		ASSERT_EQUAL(function->declaration->original_name, "foo");
 
 		// note that alias should not be included here:
 		ASSERT_EQUAL(function->body->statements.size(), 9);
@@ -1735,7 +1732,7 @@ private:
 			auto& while_stmt
 			    = dynamic_cast<const compiler::helios::code::WhileStmt&>(*statements.at(5));
 			auto& var = get_var_block(0, while_stmt.body);
-			ASSERT_EQUAL(compiler::helios::name(var.helios_symbol), "w");
+			ASSERT_EQUAL(compiler::helios::name(var.helios_symbol), "a");
 			ASSERT_EQUAL(var.type, vt(i32_type));
 
 			auto& var_y = get_var_block(2, while_stmt.body);
@@ -2419,17 +2416,13 @@ private:
 
 	void testFunctionReturnTypeCheckAndCoercion() {
 		auto [module, scope] = getModule(fs::File(path("test_modules/return_coercion")));
-		auto& hout = query::entryPoint<compiler::helios::QueryModuleHOUT>(module)->valueOrPanic();
+		auto& hout
+		    = query::entryPoint<compiler::helios::QueryTopLevelEntities>(module)->valueOrPanic();
 
 		auto i32_type = getIntegralTypeNoContext(32, Signed);
 		auto i64_type = getIntegralTypeNoContext(64, Signed);
 
 		for (auto& function: hout.functions) {
-			// Skip the generated tuple constructors, only the functions of the module are checked.
-			if (compiler::helios::emissionPolicy(function->declaration->original_symbol)
-			    == compiler::helios::EmissionPolicy::Replicated)
-				continue;
-
 			if (function->declaration->original_name == base::StrID("tuples")) {
 				ASSERT_EQUAL(
 					query::entryPoint<compiler::tsh::QueryTupleType>({ { vt(i32_type),

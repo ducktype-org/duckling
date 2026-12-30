@@ -30,5 +30,4 @@ fun big_example(xyz: i64) -> i64 = {
 		# @TODO: #1498 change to x+y+z
 		return y + z;
 	}
-	return 0;
 }
