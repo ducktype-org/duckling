@@ -2,7 +2,7 @@
 # them as the rolling GitHub pre-release `dev-weekly`.
 #
 # The first run creates the release. Later runs replace the assets, then move its tag to the built
-# commit and update the notes.
+# commit and publish the release again with new notes.
 #
 # A manual run with `version` (e.g. 0.4) builds the packages of a numbered release instead: they are
 # named duckling-0.4-* rather than duckling-dev-*, and the binaries must report that version. Such a
@@ -311,6 +311,7 @@ jobs:
           EOF
 
           if gh release view "$RELEASE_TAG" --repo "$REPO" > /dev/null 2>&1; then
+            release_id="$(gh release view "$RELEASE_TAG" --repo "$REPO" --json databaseId --jq .databaseId)"
             # Assets first, tag and notes last: if an upload fails, the release still describes the
             # previous build, and the next run repairs it.
             # Delete assets of earlier builds that this build does not replace (e.g. renamed ones).
@@ -327,7 +328,26 @@ jobs:
             done
             # `gh release create` makes a lightweight tag, so moving it is a ref update.
             gh api --method PATCH "repos/$REPO/git/refs/tags/$RELEASE_TAG" -f sha="$COMMIT" -F force=true > /dev/null
-            gh release edit "$RELEASE_TAG" --repo "$REPO" --prerelease --title "$RELEASE_TITLE" --notes-file notes.md
+            # GitHub shows the date of the publication, and only publishing a draft changes it. So make the
+            # release a draft and publish it again. A new release would also get a new date, but the
+            # website reads this one by its id.
+            # Note: the download links do not work while the release is a draft, so nothing else is
+            # done in between, and publishing is retried.
+            gh api --method PATCH "repos/$REPO/releases/$release_id" -F draft=true > /dev/null
+            published=false
+            for delay in 0 5 15 30 60; do
+              sleep "$delay"
+              if gh api --method PATCH "repos/$REPO/releases/$release_id" \
+                  -f tag_name="$RELEASE_TAG" -f target_commitish="$COMMIT" -f name="$RELEASE_TITLE" \
+                  -F body=@notes.md -F prerelease=true -F draft=false > /dev/null; then
+                published=true
+                break
+              fi
+            done
+            if [ "$published" != true ]; then
+              echo "::error::$RELEASE_TAG was left as a draft, publish it by hand: gh release edit $RELEASE_TAG --draft=false"
+              exit 1
+            fi
           else
             gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$REPO" \
               --prerelease --target "$COMMIT" --title "$RELEASE_TITLE" --notes-file notes.md
