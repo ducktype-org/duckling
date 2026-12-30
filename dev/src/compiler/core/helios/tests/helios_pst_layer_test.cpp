@@ -51,11 +51,13 @@ private:
 			ASSERT_TRUE(for_all_result.status().isOk());
 
 			ASSERT_EQUAL(element_types_count[pst::ElementKind::Namespace], 3);
-			ASSERT_EQUAL(element_types_count[pst::ElementKind::Variable], 4);
+			ASSERT_EQUAL(element_types_count[pst::ElementKind::Variable], 6);
 			ASSERT_EQUAL(element_types_count[pst::ElementKind::Fun], 1);
 
 			// Expands are transparent to pstForAll, so they shouldn't be counted as elements.
 			ASSERT_EQUAL(element_types_count[pst::ElementKind::Expand], 0);
+			// The same holds for the statement lists they expand to: only the file root counts.
+			ASSERT_EQUAL(element_types_count[pst::ElementKind::TopLevel], 1);
 		});
 
 		// Same test, but with cutoff:
@@ -104,9 +106,10 @@ private:
 		query::utils::withContextDo([&](query::Context& ctx) {
 			auto n_body_stmts = compiler::helios::getStmtsFromStmtAggregate(ctx, n_body);
 
-			ASSERT_EQUAL(n_body_stmts.size(), 4);
+			ASSERT_EQUAL(n_body_stmts.size(), 9);
 
-			std::vector<std::string> expected_stmt_names = { "a", "b", "c", "N" };
+			std::vector<std::string> expected_stmt_names
+			    = { "a", "b", "c", "d", "e", "f", "g", "h", "N" };
 
 			for (size_t i = 0; i < n_body_stmts.size(); i++) {
 				auto stmt        = n_body_stmts.at(i);

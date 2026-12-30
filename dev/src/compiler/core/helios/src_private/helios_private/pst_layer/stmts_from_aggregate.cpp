@@ -52,21 +52,27 @@ namespace compiler::helios {
 
 		StmtList<> output_after_macro_expansion;
 		output_after_macro_expansion.reserve(output.size());
-		for (auto stmt: output) {
-			auto current_stmt = stmt.unlock(ctx);
 
-			// Handle macro expansions in a loop to support nested expansions.
-			while (current_stmt->getElementKind() == pst::ElementKind::Expand) {
-				auto expand_result = ctx.query<QueryMacroExpansion>(
-					current_stmt.template dynamicCast<pst::Expand>().value()
-				);
-				// @TODO: #1753 this valueOrThrow may be suboptimal
-				auto expanded_stmt = expand_result.valueOrThrow();
-				current_stmt       = expanded_stmt.unlock(ctx);
+		// An expansion may itself contain expands, so its statements go through the same
+		// replacement recursively.
+		auto append_expanded = [&ctx, &output_after_macro_expansion](
+								   this const auto& self, pst::AccessLocked<pst::Stmt> stmt
+							   ) -> void {
+			auto current_stmt = stmt.unlock(ctx);
+			if (current_stmt->getElementKind() != pst::ElementKind::Expand) {
+				output_after_macro_expansion.emplace_back(current_stmt);
+				return;
 			}
 
-			output_after_macro_expansion.emplace_back(current_stmt);
-		}
+			auto expand_result = ctx.query<QueryMacroExpansion>(
+				current_stmt.template dynamicCast<pst::Expand>().value()
+			);
+			// A failed expansion makes the whole statement list fail.
+			auto expansion = expand_result.valueOrThrow().unlock(ctx);
+			for (auto expanded_stmt: expansion->getStatements()) self(expanded_stmt);
+		};
+
+		for (auto stmt: output) append_expanded(stmt);
 
 		return output_after_macro_expansion;
 	}

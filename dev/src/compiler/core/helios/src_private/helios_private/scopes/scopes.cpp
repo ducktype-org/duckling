@@ -73,7 +73,9 @@ namespace compiler::helios {
 	ElementScopeKind getScopeKind(query::Context& ctx, pst::Access<pst::LangElement> element) {
 		switch (element->getElementKind()) {
 		case pst::ElementKind::TopLevel:
-			return ElementScopeKind::Standard;
+			// The statements of a macro expansion belong to the scope of the expand.
+			return isMacroExpansionRoot(element) ? ElementScopeKind::Transparent
+			                                     : ElementScopeKind::Standard;
 
 		case pst::ElementKind::Import:
 		case pst::ElementKind::Selector:

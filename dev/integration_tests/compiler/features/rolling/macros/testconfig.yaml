@@ -49,3 +49,9 @@ Tests:
           String: "1\n2\n"
         ExitCode: 0
 
+  multi_statement_expand:
+    Cases:
+      all:
+        Output:
+          String: "6\n15\n7\n16\n"
+        ExitCode: 0

@@ -14,7 +14,12 @@
 namespace compiler::helios {
 
 	/**
-	 * @brief Query the expansion of an expand statement.
+	 * @brief Query the expansion of an expand statement: the statements its string parses to.
+	 *
+	 * The expansion is a statement list (a pst::TopLevel root, parsed with the block order of the
+	 * expand's context) holding at least one statement. Its root is transparent: HELIOS treats
+	 * its statements as if they were written in place of the expand (see
+	 * \ref isMacroExpansionRoot).
 	 *
 	 * @note Ideally, this query should not be used outside of HELIOS PST-layer directory.
 	 *
@@ -23,8 +28,7 @@ namespace compiler::helios {
 	DECLARE_QUERY(
 		QueryMacroExpansion,
 		pst::GenericPSTQueryKey<pst::Expand>,
-		query::QResult<pst::AccessLocked<pst::Stmt>>,
+		query::QResult<pst::AccessLocked<pst::TopLevel>>,
 		({})
 	)
-
 }

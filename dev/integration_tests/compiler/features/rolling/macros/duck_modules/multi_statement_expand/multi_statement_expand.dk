@@ -1,0 +1,21 @@
+expand "fun one() -> i64 = 1; fun two() -> i64 = 2;";
+
+var counter: i64 = 0;
+
+namespace N {
+	expand " fun three() -> i64 = 3; expand \" fun four() -> i64 = 4; fun five() -> i64 = 5; \" ";
+}
+
+fun main() -> i64 = {
+	# Locals declared by an expand are visible after it.
+	expand "var a: i64 = one() + two(); a = a + N.three(); builtin_output_i64(a);";
+	builtin_output_i64(a + N.four() + N.five());
+
+	expand "counter = 7; builtin_output_i64(counter);";
+
+	if (a == 6) {
+		expand "var b: i64 = 10; builtin_output_i64(b + a);";
+	}
+
+	return 0;
+}

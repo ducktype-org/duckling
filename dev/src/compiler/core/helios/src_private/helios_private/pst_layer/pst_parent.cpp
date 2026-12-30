@@ -49,4 +49,12 @@ namespace compiler::helios {
 			CORE_UNREACHABLE();
 		}
 	}
+
+	bool isMacroExpansionRoot(pst::Access<pst::LangElement> element) {
+		if (element->getElementKind() != pst::ElementKind::TopLevel) return false;
+		if (element->getParent().has_value() || !element->hasAdditionalRootData()) return false;
+		return std::holds_alternative<pst::AdditionalRootData::MacroExpansionParent>(
+			element->getAdditionalRootData().pst_parent
+		);
+	}
 }
