@@ -106,7 +106,7 @@ namespace base {
 	// --- Architectures ---
 
 #if defined(__x86_64__) || defined(__x86_64) || defined(__i386__) || defined(__i386) \
-	|| defined(_M_X64) || defined(_M_AMD64) || defined(_M_IX86)
+    || defined(_M_X64) || defined(_M_AMD64) || defined(_M_IX86)
 	#define BASE_TARGET_ARCH_X86 1
 #else
 	#define BASE_TARGET_ARCH_X86 0
@@ -114,7 +114,7 @@ namespace base {
 	constexpr bool IS_TARGET_ARCH_X86 = BASE_TARGET_ARCH_X86;
 
 #if defined(__arm__) || defined(__thumb__) || defined(_M_ARM) || defined(__aarch64__) \
-	|| defined(_M_ARM64)
+    || defined(_M_ARM64)
 	#define BASE_TARGET_ARCH_ARM 1
 #else
 	#define BASE_TARGET_ARCH_ARM 0
@@ -125,13 +125,13 @@ namespace base {
 	// --- Bit Widths ---
 
 #if defined(_WIN64) || defined(__LP64__) || defined(_LP64)                             \
-	|| (defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8) || defined(__x86_64__) \
-	|| defined(_M_X64) || defined(_M_AMD64) || defined(__aarch64__) || defined(_M_ARM64)
+    || (defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8) || defined(__x86_64__) \
+    || defined(_M_X64) || defined(_M_AMD64) || defined(__aarch64__) || defined(_M_ARM64)
 	#define BASE_TARGET_ARCH_64 1
 	#define BASE_TARGET_ARCH_32 0
 #elif defined(_WIN32) || defined(__ILP32__) || defined(_ILP32)                       \
-	|| (defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 4) || defined(__i386__) \
-	|| defined(_M_IX86) || defined(__arm__) || defined(_M_ARM)
+    || (defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 4) || defined(__i386__) \
+    || defined(_M_IX86) || defined(__arm__) || defined(_M_ARM)
 	#define BASE_TARGET_ARCH_64 0
 	#define BASE_TARGET_ARCH_32 1
 #else

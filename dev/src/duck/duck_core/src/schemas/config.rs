@@ -6,7 +6,7 @@
 
 //! Schemas used by the user configuration file.
 
-use std::ops::{Deref, DerefMut};
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
@@ -48,7 +48,7 @@ pub struct NetworkConfig {
 /// A struct for the `storage:` config map.
 pub struct StorageConfig {
     /// Maximal allowed lifetime of temporary venvs.
-    pub temporary_lifetime: Option<HumanDeserializableDuration>,
+    pub temporary_lifetime: Option<HumanDuration>,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -65,26 +65,40 @@ pub struct BuildConfig {
     pub linkerflags: Option<Vec<String>>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 /// Duration deserialized from format `<count> <unit>`.
 /// Allowed units are: "second", "minute", "hour", "day", "week", and their plural forms.
-pub struct HumanDeserializableDuration(pub Duration);
+pub struct HumanDuration {
+    // `pub(crate)` to allow manual creation
+    pub(crate) duration: Duration,
+    pub(crate) original_input: String,
+}
 
-impl Deref for HumanDeserializableDuration {
+impl HumanDuration {
+    /// Get the human friendly description of this duration.
+    pub fn human_description(&self) -> &str {
+        &self.original_input
+    }
+}
+
+impl Default for HumanDuration {
+    fn default() -> Self {
+        Self {
+            duration: Default::default(),
+            original_input: "0 seconds".to_string(),
+        }
+    }
+}
+
+impl Deref for HumanDuration {
     type Target = Duration;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
+        &self.duration
     }
 }
 
-impl DerefMut for HumanDeserializableDuration {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
-    }
-}
-
-impl FromStr for HumanDeserializableDuration {
+impl FromStr for HumanDuration {
     type Err = QuackError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
@@ -108,11 +122,14 @@ impl FromStr for HumanDeserializableDuration {
             }
         };
         let duration = Duration::from_secs(count * seconds_in_unit);
-        Ok(Self(duration))
+        Ok(Self {
+            duration,
+            original_input: s.to_string(),
+        })
     }
 }
 
-impl<'de> Deserialize<'de> for HumanDeserializableDuration {
+impl<'de> Deserialize<'de> for HumanDuration {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: serde::Deserializer<'de>,
@@ -131,10 +148,10 @@ impl<'de> Deserialize<'de> for HumanDeserializableDuration {
 mod tests {
     use std::time::Duration;
 
-    use super::HumanDeserializableDuration;
+    use super::HumanDuration;
     use crate::QuackResult;
 
-    fn parse(s: &str) -> QuackResult<HumanDeserializableDuration> {
+    fn parse(s: &str) -> QuackResult<HumanDuration> {
         s.parse()
     }
 
@@ -143,7 +160,7 @@ mod tests {
     }
 
     fn duration(s: &str) -> Duration {
-        parse(s).unwrap().0
+        parse(s).unwrap().duration
     }
 
     #[test]

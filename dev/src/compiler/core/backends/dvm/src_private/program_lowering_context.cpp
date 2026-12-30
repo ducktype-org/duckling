@@ -42,7 +42,7 @@ compiler::backend_vm::internal::ProgramLoweringContext::ProgramLoweringContext(
 		  (build_debug_info ? debug_info::DebugInfoBuilder(
 								  debug_info::Target::DBC, debug_info::SourcePositionsType::PstHash
 							  )
-                            : base::Optional<debug_info::DebugInfoBuilder>{})
+		                    : base::Optional<debug_info::DebugInfoBuilder>{})
 	  ) {}
 
 CRef<vm::code::TypeOfData> ProgramLoweringContext::keepVMType(vm::code::TypeOfData dvm_type) {
@@ -58,8 +58,7 @@ base::StrID ProgramLoweringContext::keepTslType(CRef<tsl::TypeLayout> layout) {
 	return vm::code::typeName(*lowerAndKeepTslType(layout));
 }
 
-CRef<vm::code::TypeOfData> ProgramLoweringContext::lowerAndKeepTslType(CRef<tsl::TypeLayout> layout
-) {
+CRef<vm::code::TypeOfData> ProgramLoweringContext::lowerAndKeepTslType(CRef<tsl::TypeLayout> layout) {
 	if (auto maybe_name = type_storage.tsl_type_to_dvm_type_name.atMaybe(layout)) {
 		auto maybe_type = type_storage.dvm_types.atMaybe(**maybe_name);
 		CORE_ASSERT(
@@ -106,13 +105,12 @@ base::Optional<CRef<vm::code::TypeOfData>> ProgramLoweringContext::lowerAndKeepR
 	return lowerAndKeepTslType(layout);
 }
 
-compiler::backend_vm::LoweredEntitiesSnapshot ProgramLoweringContext::captureLoweredEntitiesSnapshot(
-) const {
+compiler::backend_vm::LoweredEntitiesSnapshot ProgramLoweringContext::captureLoweredEntitiesSnapshot() const {
 	return { lowered_type_order.size(),
-		     lowered_global_order.size(),
-		     lowered_function_order.size(),
-		     extra_bytecode_functions.size(),
-		     lowered_ffi_function_order.size() };
+	         lowered_global_order.size(),
+	         lowered_function_order.size(),
+	         extra_bytecode_functions.size(),
+	         lowered_ffi_function_order.size() };
 }
 
 const vm::code::TypeOfData ProgramLoweringContext::lowerPointerType(
@@ -317,7 +315,7 @@ vm::code::CodeCollection ProgramLoweringContext::collectNewCodeSince(
 		);
 		auto offset = static_cast<std::ptrdiff_t>(start_index);
 		return std::vector<vm::code::Function>{ extra_bytecode_functions.begin() + offset,
-			                                    extra_bytecode_functions.end() };
+		                                        extra_bytecode_functions.end() };
 	};
 
 	vm::code::CodeCollection collection;
@@ -358,13 +356,13 @@ const vm::code::GlobalData& ProgramLoweringContext::lowerAndKeepLirGlobal(
 			if (ctor_dtor_pair.global_ctor.has_value()) {
 				lowerAndKeepLirFunction(ctor_dtor_pair.global_ctor.value());
 				global_data.ctor_name
-					= Identifier(ctor_dtor_pair.global_ctor.value()->mangled_name);
+				    = Identifier(ctor_dtor_pair.global_ctor.value()->mangled_name);
 			}
 
 			if (ctor_dtor_pair.global_dtor.has_value()) {
 				lowerAndKeepLirFunction(ctor_dtor_pair.global_dtor.value());
 				global_data.dtor_name
-					= Identifier(ctor_dtor_pair.global_dtor.value()->mangled_name);
+				    = Identifier(ctor_dtor_pair.global_dtor.value()->mangled_name);
 			}
 
 			defineGlobal(std::move(global_data));
@@ -405,10 +403,10 @@ const vm::code::Function& ProgramLoweringContext::lowerAndKeepLirFunction(
 	}
 
 	auto func_ctx = FunctionLoweringContext{ *this,
-		                                     lir_function->mangled_name,
-		                                     lir_function->return_type_layout,
-		                                     lir_function->parameter_layouts,
-		                                     std::move(function_di_builder_opt) };
+	                                         lir_function->mangled_name,
+	                                         lir_function->return_type_layout,
+	                                         lir_function->parameter_layouts,
+	                                         std::move(function_di_builder_opt) };
 
 
 	for (const auto& param: lir_function->local_list) {
@@ -457,7 +455,7 @@ base::StrID ProgramLoweringContext::getTslNameInternal(CRef<tsl::TypeLayout> lay
 		variant_case(tsl::PointerTypeLayout, pointer_layout) {
 			using enum tsl::PointerTypeLayout::PointerKind;
 			const base::StrID pointee_name
-				= getTslNameInternal(pointer_layout.getPointee(**query_ctx));
+			    = getTslNameInternal(pointer_layout.getPointee(**query_ctx));
 			switch (pointer_layout.getPointerKind()) {
 			case SinglePointer:
 				return base::StrID(base::strConcat("ptr_", pointee_name));
@@ -473,7 +471,7 @@ base::StrID ProgramLoweringContext::getTslNameInternal(CRef<tsl::TypeLayout> lay
 			std::string variant_type_name = "vnt";
 			for (usize i{ 0 }; i < variant_layout.getNumAlternatives(); i++) {
 				const base::StrID alternative_name
-					= getTslNameInternal(variant_layout.getLayoutOfIndex(i));
+				    = getTslNameInternal(variant_layout.getLayoutOfIndex(i));
 				variant_type_name = base::strConcat(variant_type_name, "_", alternative_name);
 			}
 			return base::StrID(variant_type_name);
@@ -489,12 +487,14 @@ base::StrID ProgramLoweringContext::getTslNameInternal(CRef<tsl::TypeLayout> lay
 			std::string function_type_name = base::strConcat("fun", parameter_layouts.size());
 			for (const auto& parameter_layout: parameter_layouts)
 				function_type_name
-					= base::strConcat(function_type_name, "_", getTslNameInternal(parameter_layout));
-			return base::StrID(base::strConcat(
-				function_type_name,
-				"_ret_",
-				getTslNameInternal(function_layout.getReturnLayout(**query_ctx))
-			));
+				    = base::strConcat(function_type_name, "_", getTslNameInternal(parameter_layout));
+			return base::StrID(
+				base::strConcat(
+					function_type_name,
+					"_ret_",
+					getTslNameInternal(function_layout.getReturnLayout(**query_ctx))
+				)
+			);
 		}
 		variant_default {
 			CORE_ASSERT(query_ctx.has_value(), "Query context must be set for error reporting");
@@ -583,7 +583,7 @@ vm::code::TypeOfData ProgramLoweringContext::lowerTslTypeInternal(CRef<tsl::Type
 		}
 		variant_case(tsl::FunctionalTypeLayout, function_layout) {
 			std::vector<base::StrID> parameters
-				= function_layout.getParameterLayouts(**query_ctx)
+			    = function_layout.getParameterLayouts(**query_ctx)
 			    | std::views::transform([&](CRef<tsl::TypeLayout> parameter_layout) {
 					  return keepTslType(parameter_layout);
 				  })
@@ -591,7 +591,7 @@ vm::code::TypeOfData ProgramLoweringContext::lowerTslTypeInternal(CRef<tsl::Type
 
 			std::vector<base::StrID>    result;
 			const CRef<tsl::TypeLayout> return_layout
-				= function_layout.getReturnLayout(**query_ctx);
+			    = function_layout.getReturnLayout(**query_ctx);
 			if (not return_layout->is<tsl::EmptyTypeLayout>())
 				result.push_back(keepTslType(return_layout));
 
@@ -614,8 +614,7 @@ vm::code::CodeCollection ProgramLoweringContext::produceCodeCollection() {
 	// globals in the resulting DVM module is deterministic, which can be important for debugging
 	// and testing.
 	std::ranges::sort(
-		collection.functions,
-		[](const vm::code::Function& lhs, const vm::code::Function& rhs) {
+		collection.functions, [](const vm::code::Function& lhs, const vm::code::Function& rhs) {
 			return lhs.name.str.strView() < rhs.name.str.strView();
 		}
 	);
@@ -627,14 +626,13 @@ vm::code::CodeCollection ProgramLoweringContext::produceCodeCollection() {
 	collection.types.reserve(type_storage.dvm_types.size());
 	for (const auto& [_, dvm_type]: type_storage.dvm_types) collection.types.push_back(dvm_type);
 	std::ranges::sort(
-		collection.types,
-		[](const vm::code::TypeOfData& lhs, const vm::code::TypeOfData& rhs) {
+		collection.types, [](const vm::code::TypeOfData& lhs, const vm::code::TypeOfData& rhs) {
 			return vm::code::typeName(lhs).strView() < vm::code::typeName(rhs).strView();
 		}
 	);
 
 	collection.external_c_functions
-		= std::ranges::to<std::vector>(extern_c_functions | std::views::values);
+	    = std::ranges::to<std::vector>(extern_c_functions | std::views::values);
 
 	collection.ffi_functions = std::ranges::to<std::vector>(ffi_functions | std::views::values);
 	std::ranges::sort(
@@ -647,8 +645,7 @@ vm::code::CodeCollection ProgramLoweringContext::produceCodeCollection() {
 	return collection;
 }
 
-base::Optional<debug_info::DebugInfo> compiler::backend_vm::internal::ProgramLoweringContext::buildDebugInfo(
-) {
+base::Optional<debug_info::DebugInfo> compiler::backend_vm::internal::ProgramLoweringContext::buildDebugInfo() {
 	if_opt_some(debug_info_builder, builder) {
 		auto result        = std::move(builder).build();
 		debug_info_builder = {};

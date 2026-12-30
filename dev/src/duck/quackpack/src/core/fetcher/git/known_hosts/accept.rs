@@ -7,7 +7,7 @@
 //! Helper for checking whether a certificate is accepted.
 
 use git2::cert::SshHostKeyType;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use regex::Regex;
 use sha1::Sha1;
 

@@ -12,9 +12,9 @@ namespace pst {
 	class UnrecognizedPatternInCaseError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "unrecognized_pattern_in_case_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "unrecognized_pattern_in_case_error" };
 		}
 
 	public:
@@ -25,9 +25,9 @@ namespace pst {
 	class RoundExprStartError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "round_expr_start_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "round_expr_start_error" };
 		}
 
 	public:
@@ -37,9 +37,9 @@ namespace pst {
 	class MatchCaseWithNoBodyError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "match_case_no_body" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "match_case_no_body" };
 		}
 
 	public:
@@ -50,9 +50,9 @@ namespace pst {
 	class DoubleDefaultBranchError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "double_default_branch" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "double_default_branch" };
 		}
 
 	public:
@@ -61,12 +61,12 @@ namespace pst {
 	};
 
 	class UnconditionedBranchAfterConditionedError final:
-		  public dia::MessageWithCodeFragmentAndCause {
+	      public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "unconditioned_branch_after_conditioned" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "unconditioned_branch_after_conditioned" };
 		}
 
 	public:
@@ -77,9 +77,9 @@ namespace pst {
 	class AttrStarError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "attr_star_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "attr_star_error" };
 		}
 
 	public:
@@ -92,9 +92,9 @@ namespace pst {
 	class EmptyExprError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "empty_expr_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "empty_expr_error" };
 		}
 
 	public:
@@ -111,9 +111,9 @@ namespace pst {
 	class BadSelectorError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "bad_selector_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "bad_selector_error" };
 		}
 
 	public:
@@ -123,9 +123,9 @@ namespace pst {
 	class NoExternArgumentError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "no_extern_argument_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "no_extern_argument_error" };
 		}
 
 	public:
@@ -138,9 +138,9 @@ namespace pst {
 	class TemplateNoListError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "template_no_list_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "template_no_list_error" };
 		}
 
 	public:
@@ -153,9 +153,9 @@ namespace pst {
 	class ReservedOperatorFunNameError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "reserved_operator_fun_name" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "reserved_operator_fun_name" };
 		}
 
 	public:
@@ -172,9 +172,9 @@ namespace pst {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "bracket_operator_outside_class" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "bracket_operator_outside_class" };
 		}
 
 	public:
@@ -192,9 +192,9 @@ namespace pst {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "bracket_operator_name_not_empty" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "bracket_operator_name_not_empty" };
 		}
 
 	public:
@@ -208,9 +208,9 @@ namespace pst {
 	class AssignmentOperatorFunNameError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "assignment_operator_fun_name" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "assignment_operator_fun_name" };
 		}
 
 	public:
@@ -223,9 +223,9 @@ namespace pst {
 	class SimpleExpressionNotAttributeAllowed final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "simple_expr_not_attribute" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "simple_expr_not_attribute" };
 		}
 
 	public:
@@ -236,9 +236,9 @@ namespace pst {
 	class SimpleExpressionNotSpecifierAllowed final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "simple_expr_not_specifier" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "simple_expr_not_specifier" };
 		}
 
 	public:
@@ -249,9 +249,9 @@ namespace pst {
 	class SimpleExpressionNotStatementAllowed final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "simple_expr_not_statement" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "simple_expr_not_statement" };
 		}
 
 	public:
@@ -260,12 +260,12 @@ namespace pst {
 	};
 
 	class OnlySimpleExpressionOrCodeBlockAllowed final:
-		  public dia::MessageWithCodeFragmentAndCause {
+	      public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "simple_expr_or_code_block_allowed" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "simple_expr_or_code_block_allowed" };
 		}
 
 	public:

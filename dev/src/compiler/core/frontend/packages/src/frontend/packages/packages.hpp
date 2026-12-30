@@ -101,7 +101,8 @@ namespace compiler::frontend::packages {
 		 * exists and which package id it resolves to. Returns Optional<PackageAccessLocked>
 		 * — empty if the alias is not declared. The caller decides whether to unlock further.
 		 */
-		[[nodiscard]] PackageDependencyAliasAccessLocked getPackageDependencyByAlias(base::StrID alias
+		[[nodiscard]] PackageDependencyAliasAccessLocked getPackageDependencyByAlias(
+			base::StrID alias
 		) const;
 
 	private:

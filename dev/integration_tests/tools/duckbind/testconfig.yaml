@@ -24,7 +24,7 @@ Env:
   DUCK_HOME: "echo $DIT_TMP_DIR/duck_home"
 PostCase: "@{cleanup_tmp_env}"
 
-c-compiler: "$(command -v clang-19 || command -v clang || command -v cc)"
+c-compiler: "$(command -v clang-23 || command -v clang || command -v cc)"
 tool-path: 'export PATH="@{duckc_dir}:@{duck-exe-dir}:$PATH"'
 before-cmd: "true"
 Run: '@{tool-path} && cd ${DIT_TMP_DIR} && @{before-cmd} && @{test-cmd}'

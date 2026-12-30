@@ -29,9 +29,9 @@ namespace compiler::helios {
 	class ClassMixedMemberVisibilityError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "class_mixed_member_visibility" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "class_mixed_member_visibility" };
 		}
 
 	public:
@@ -42,29 +42,34 @@ namespace compiler::helios {
 	ClassMemberSpecifiersResult getClassMemberSpecifiers(query::Context& ctx, SymID sym) {
 		auto                                  specifiers = ctx.query<QuerySpecifiersOfSymbol>(sym);
 		base::Optional<tsh::MemberVisibility> visibility_opt{};
-		bool                                  is_static = false;
+		bool                                  is_static                = false;
+		bool                                  has_duplicated_specifier = false;
 
 		auto is_visiblity_keyword = [](lang_def::Keyword keyword) {
 			return keyword == lang_def::Keyword::Private || keyword == lang_def::Keyword::Public
 			    || keyword == lang_def::Keyword::Protected;
 		};
 		auto is_global_keyword
-			= [](lang_def::Keyword keyword) { return keyword == lang_def::Keyword::Global; };
+		    = [](lang_def::Keyword keyword) { return keyword == lang_def::Keyword::Global; };
 
 		for (auto specifier_locked: *specifiers) {
 			auto specifier = specifier_locked.unlock(ctx);
 			auto keyword   = specifier->getSpecifier().unlock(ctx)->unwrap();
 
-			if (is_visiblity_keyword(keyword) and visibility_opt.has_value())
+			if (is_visiblity_keyword(keyword) and visibility_opt.has_value()) {
 				ctx.log<dia::PlaceholderError>(
 					"Class visibility specifier is duplicated with another one.",
 					specifier->getStablePosition()
 				);
-			if (is_global_keyword(keyword) and is_static)
+				has_duplicated_specifier = true;
+			}
+			if (is_global_keyword(keyword) and is_static) {
 				ctx.log<dia::PlaceholderError>(
 					"Class global specifier is duplicated with another one.",
 					specifier->getStablePosition()
 				);
+				has_duplicated_specifier = true;
+			}
 			if (keyword == lang_def::Keyword::Public)
 				visibility_opt = tsh::MemberVisibility::Public;
 			if (keyword == lang_def::Keyword::Protected)
@@ -73,10 +78,11 @@ namespace compiler::helios {
 				visibility_opt = tsh::MemberVisibility::Private;
 			if (keyword == lang_def::Keyword::Global) is_static = true;
 		}
+		if (has_duplicated_specifier) query::throwFailed();
 		return { .sym = sym, .visibility_opt = visibility_opt, .is_static = is_static };
 	}
 
-	struct IMPLEMENT_QUERY(QueryClassSymbolData, QueryClassSymbolData_Result) {
+	struct IMPLEMENT_QUERY(QueryClassDeclarationData, QueryClassDeclarationData_Result) {
 		struct ClassDataParser final: pst::PstVisitorPanicky {
 			query::Context& ctx;
 
@@ -116,11 +122,12 @@ namespace compiler::helios {
 			auto error = makeBox<ClassMixedMemberVisibilityError>(class_name->getStablePosition());
 			for (const auto& spec: members_specifiers) {
 				if (hasVisibility(spec)) continue;
-				if_opt_some(maybeSymbolPst(spec.sym), member_pst)
-					error->addAttachedMessage(makeBox<dia::PlaceholderNote>(
+				if_opt_some(maybeSymbolPst(spec.sym), member_pst) error->addAttachedMessage(
+					makeBox<dia::PlaceholderNote>(
 						"Member declared without a visibility specifier.",
 						member_pst.unlock(ctx)->getStablePosition()
-					));
+					)
+				);
 			}
 			ctx.log(std::move(error));
 			query::throwFailed();
@@ -164,7 +171,7 @@ namespace compiler::helios {
 			);
 
 			const auto method_type
-				= ctx.query<QueryTypeOfSymbol>(sym)->valueOrThrow().getValueType().getType();
+			    = ctx.query<QueryTypeOfSymbol>(sym)->valueOrThrow().getValueType().getType();
 			if (method_type.getKind() != tsh::Kind::Function) return tsh::MemberSpecialKind::None;
 
 			const auto  fn_type = method_type.as<tsh::FunctionAbstractType>();
@@ -189,7 +196,7 @@ namespace compiler::helios {
 			query::Context& ctx, SymID sym, const tsh::ValueType<>& result_type
 		) {
 			const auto method_type
-				= ctx.query<QueryTypeOfSymbol>(sym)->valueOrThrow().getValueType().getType();
+			    = ctx.query<QueryTypeOfSymbol>(sym)->valueOrThrow().getValueType().getType();
 			if (method_type.getKind() != tsh::Kind::Function) return false;
 
 			const auto fn_type = method_type.as<tsh::FunctionAbstractType>();
@@ -221,9 +228,11 @@ namespace compiler::helios {
 				    && isNoArgMethodReturning(
 						ctx,
 						sym,
-						tsh::ValueType<>::direct(tsh::getIntegralType(
-							ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned
-						))
+						tsh::ValueType<>::direct(
+							tsh::getIntegralType(
+								ctx, 64, tsh::IntegralAbstractType::Signedness::Unsigned
+							)
+						)
 					))
 					return tsh::MemberSpecialKind::ToHash;
 				const auto* const comparison = std::ranges::find(
@@ -238,25 +247,6 @@ namespace compiler::helios {
 			default:
 				return tsh::MemberSpecialKind::None;
 			}
-		}
-
-		/**
-		 * @brief The members of a class that change how it is constructed, copied and destroyed.
-		 * @note These are collected from the members of the class rather than from the `defgen`
-		 * helpers, because those ask for the `ClassSymbolData` that is being built here.
-		 */
-		struct UserDefinedMembers {
-			bool has_copy_constructor = false;
-			bool has_destructor       = false;
-		};
-
-		static void collectUserDefinedMember(
-			tsh::MemberSpecialKind special_kind, UserDefinedMembers& user_members
-		) {
-			if (special_kind == tsh::MemberSpecialKind::CopyConstructor)
-				user_members.has_copy_constructor = true;
-			if (special_kind == tsh::MemberSpecialKind::UserDestructor)
-				user_members.has_destructor = true;
 		}
 
 		/**
@@ -289,173 +279,34 @@ namespace compiler::helios {
 			auto error = makeBox<dia::DuplicatedDefinitionError>(
 				name(member_sym).str(), member_pst.value().unlock(ctx)->getStablePosition()
 			);
-			error->addAttachedMessage(makeBox<dia::PlaceholderNote>(
-				"Previous declaration here.", previous_pst.value().unlock(ctx)->getStablePosition()
-			));
+			error->addAttachedMessage(
+				makeBox<dia::PlaceholderNote>(
+					"Previous declaration here.",
+					previous_pst.value().unlock(ctx)->getStablePosition()
+				)
+			);
 			ctx.log(std::move(error));
 			return true;
-		}
-
-		/**
-		 * @brief Whether the field is declared with an initializing value, as in `x: i32 = 2;`.
-		 */
-		static bool hasInitializer(query::Context& ctx, const tsh::InterfaceElement& field) {
-			auto field_pst = maybeSymbolPst(field.getSymbol())
-			                     .value()
-			                     .unlock(ctx)
-			                     .dynamicCast<pst::Field>()
-			                     .value();
-			return field_pst->getInit().has_value();
-		}
-
-		/**
-		 * @brief A class is default constructible when each of its fields either has an
-		 * initializing value, or is of a default constructible type.
-		 */
-		static bool isDefaultConstructible(
-			query::Context& ctx, const tsh::TypeInterface& class_interface
-		) {
-			return std::ranges::all_of(
-				class_interface.getFieldsView(),
-				[&](const tsh::InterfaceElement& field) {
-					return hasInitializer(ctx, field)
-				        or field.getType(ctx).isDefaultConstructible(ctx);
-				}
-			);
-		}
-
-		/**
-		 * @brief A class is trivially zero initializable when none of its fields has an
-		 * initializing value, and all of them are trivially zero initializable.
-		 */
-		static bool isTriviallyZeroInitializable(
-			query::Context& ctx, const tsh::TypeInterface& class_interface
-		) {
-			return std::ranges::all_of(class_interface.getFieldsView(), [&](const auto& field) {
-				return not hasInitializer(ctx, field)
-				   and field.getType(ctx).isTriviallyZeroInitializable(ctx);
-			});
-		}
-
-		/**
-		 * @brief A user-defined copy constructor makes the class copyable regardless of its
-		 * fields, otherwise all of its fields have to be copyable.
-		 */
-		static bool isCopyable(
-			query::Context&           ctx,
-			const tsh::TypeInterface& class_interface,
-			UserDefinedMembers        user_members
-		) {
-			if (user_members.has_copy_constructor) return true;
-
-			return std::ranges::all_of(class_interface.getFieldsView(), [&](const auto& field) {
-				return field.getType(ctx).isCopyable(ctx);
-			});
-		}
-
-		/**
-		 * @brief A user-defined copy constructor means copies must run user code, so the class is
-		 * never trivially copyable. Otherwise all of its fields have to be trivially copyable.
-		 */
-		static bool isTriviallyCopyable(
-			query::Context&           ctx,
-			const tsh::TypeInterface& class_interface,
-			UserDefinedMembers        user_members
-		) {
-			if (user_members.has_copy_constructor) return false;
-
-			return std::ranges::all_of(class_interface.getFieldsView(), [&](const auto& field) {
-				return field.getType(ctx).isTriviallyCopyable(ctx);
-			});
-		}
-
-		/**
-		 * @brief A user-defined destructor means destruction runs user code, so the class is never
-		 * trivially destructible. Otherwise the destructor is a no-op only when all of the fields
-		 * are trivially destructible.
-		 */
-		static bool isTriviallyDestructible(
-			query::Context&           ctx,
-			const tsh::TypeInterface& class_interface,
-			UserDefinedMembers        user_members
-		) {
-			if (user_members.has_destructor) return false;
-
-			return std::ranges::all_of(class_interface.getFieldsView(), [&](const auto& field) {
-				return field.getType(ctx).isTriviallyDestructible(ctx);
-			});
-		}
-
-		/**
-		 * @brief A class carries information when at least one of its fields does. A reference or
-		 * a box field always does, as it is stored as a pointer. So a class without fields, or
-		 * with only `()` or empty-class fields, carries no information, like `()`.
-		 */
-		static bool carriesInformation(
-			query::Context& ctx, const tsh::TypeInterface& class_interface
-		) {
-			return std::ranges::any_of(class_interface.getFieldsView(), [&](const auto& field) {
-				const auto field_type = field.getType(ctx);
-				return field_type.getRefKind() != tsh::ReferenceKind::Direct
-				    || field_type.getType().carriesInformation(ctx);
-			});
-		}
-
-		/**
-		 * @brief Push the compiler-generated constructors of the class into its interface.
-		 */
-		static void pushConstructors(
-			query::Context&            ctx,
-			tsh::TypeInterfaceBuilder& interface_builder,
-			tsh::ClassAbstractType     class_type,
-			bool                       is_default_constructible
-		) {
-			using ElementKind = tsh::InterfaceElement::InterfaceElementKind;
-
-			auto generated_constructor = [&](defgen::Constructor::Kind kind) {
-				return ctx.query<defgen::QueryGeneratedSymbol>({
-					.name = name(class_type.getSymbol()),
-					.generated_symbol_data = defgen::Constructor{ .type = class_type, .kind = kind },
-				});
-			};
-
-			interface_builder.push(
-				generated_constructor(defgen::Constructor::Kind::Implicit),
-				ElementKind::StaticMethod,
-				tsh::MemberVisibility::Public,
-				tsh::MemberSpecialKind::Constructor
-			);
-
-			if (not is_default_constructible) return;
-
-			interface_builder.push(
-				generated_constructor(defgen::Constructor::Kind::Default),
-				ElementKind::StaticMethod,
-				tsh::MemberVisibility::Public,
-				tsh::MemberSpecialKind::ParameterlessConstructor
-			);
 		}
 
 		static auto provide(Context& ctx, QKey sym) -> PResult {
 			CORE_ASSERT(kind(sym) == SymbolKind::Class, "Symbol is not a class");
 			tsh::ClassAbstractType    class_type = ctx.query<tsh::QueryClassType>(sym);
-			tsh::TypeInterfaceBuilder interface_builder(class_type);
+			tsh::TypeInterfaceBuilder members_builder(class_type);
 
 			auto class_stmt       = getSymRef(sym)->stmtCast(ctx).value();
 			auto class_body_scope = queryBodyCodeScopeFor(ctx, class_stmt);
 			Ref  class_symbols = &ctx.query<QuerySymbolsInScope>(class_body_scope)->valueOrThrow();
 
 			std::vector<ClassMemberSpecifiersResult> members_specifiers
-				= (*class_symbols) | std::views::transform([&](SymID member_sym) {
+			    = (*class_symbols) | std::views::transform([&](SymID member_sym) {
 					  return getClassMemberSpecifiers(ctx, member_sym);
 				  })
 			    | std::ranges::to<std::vector>();
 
 			auto default_visiblity
-				= getDefaultMemberVisibility(ctx, class_stmt, members_specifiers);
+			    = getDefaultMemberVisibility(ctx, class_stmt, members_specifiers);
 
-			ClassSymbolData                              class_info;
-			UserDefinedMembers                           user_members;
 			base::HashMap<tsh::MemberSpecialKind, SymID> seen_special_members;
 			bool                                         has_duplicated_special_member = false;
 			for (usize i{ 0 }; i < (*class_symbols).size(); i++) {
@@ -465,9 +316,9 @@ namespace compiler::helios {
 				auto member_visibility   = specifiers.visibility_opt.empty()
 				                             ? default_visiblity.value()
 				                             : specifiers.visibility_opt.value();
+
 				auto member_special_kind = specialKind(ctx, member_sym);
 
-				collectUserDefinedMember(member_special_kind, user_members);
 				if (reportIfSpecialKindTaken(
 						ctx, seen_special_members, member_sym, member_special_kind
 					)) {
@@ -475,31 +326,16 @@ namespace compiler::helios {
 					continue;
 				}
 
-				interface_builder.push(
+				members_builder.push(
 					member_sym, interface_elem_kind, member_visibility, member_special_kind
 				);
 			}
 
-			// The interface holds at most one member of each special kind.
+			// The members hold at most one member of each special kind.
 			if (has_duplicated_special_member) query::throwFailed();
 
-			auto tmp_interface = interface_builder.build();
-
-			class_info.is_default_constructible = isDefaultConstructible(ctx, tmp_interface);
-			class_info.is_trivially_zero_initializable
-				= isTriviallyZeroInitializable(ctx, tmp_interface);
-			class_info.is_copyable = isCopyable(ctx, tmp_interface, user_members);
-			class_info.is_trivially_copyable
-				= isTriviallyCopyable(ctx, tmp_interface, user_members);
-			class_info.is_trivially_destructible
-				= isTriviallyDestructible(ctx, tmp_interface, user_members);
-			class_info.carries_information = carriesInformation(ctx, tmp_interface);
-
-			pushConstructors(
-				ctx, interface_builder, class_type, class_info.is_default_constructible
-			);
-
-			class_info.declared_interface = interface_builder.build();
+			ClassDeclarationData class_info;
+			class_info.members = members_builder.build();
 
 			// Find the name
 			auto class_data_parser = ClassDataParser(ctx);
@@ -531,7 +367,7 @@ namespace compiler::helios {
 		QUERY_AUTO_CACHE_CREF
 	};
 
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryClassSymbolData);
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryClassDeclarationData);
 
 	struct IMPLEMENT_QUERY(QueryTupleTypeData, QueryTupleTypeData_Result) {
 		static auto provide(Context& ctx, QKey key) -> PResult {
@@ -542,9 +378,9 @@ namespace compiler::helios {
 			for (usize order = 0; order < components.size(); order++) {
 				tuple_info.members.push_back(ctx.query<defgen::QueryGeneratedSymbol>(
 					{ // Tuple field names are _1, _2, ...
-				      // Starting from 1, not 0!
-				      .name                  = base::StrID{ base::strConcat("_", order + 1) },
-				      .generated_symbol_data = defgen::Field{ .parent_type = key, .index = order } }
+					  // Starting from 1, not 0!
+					  .name                  = base::StrID{ base::strConcat("_", order + 1) },
+					  .generated_symbol_data = defgen::Field{ .parent_type = key, .index = order } }
 				));
 			}
 
@@ -561,11 +397,11 @@ namespace compiler::helios {
 			// The fields of a slice type are always `ptr` and `len`, in that order.
 			SymID ptr = ctx.query<defgen::QueryGeneratedSymbol>(
 				{ .name                  = base::StrID{ "ptr" },
-			      .generated_symbol_data = defgen::Field{ .parent_type = key, .index = 0 } }
+				  .generated_symbol_data = defgen::Field{ .parent_type = key, .index = 0 } }
 			);
 			SymID len = ctx.query<defgen::QueryGeneratedSymbol>(
 				{ .name                  = base::StrID{ "len" },
-			      .generated_symbol_data = defgen::Field{ .parent_type = key, .index = 1 } }
+				  .generated_symbol_data = defgen::Field{ .parent_type = key, .index = 1 } }
 			);
 
 			return SliceTypeData{ .ptr = ptr, .len = len };

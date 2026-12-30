@@ -1,0 +1,23 @@
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo --ephemeral && @{duck-exe} -C foo sync
+  @{duck-exe} init bar --ephemeral && @{duck-exe} -C bar sync
+  @{duck-exe} init baz --ephemeral && @{duck-exe} -C baz sync
+  @{duck-exe} init old --ephemeral && @{duck-exe} -C old sync
+  sleep 2
+  echo 'storage: {temporary-lifetime: 1 second}' > $DUCK_HOME/config.yaml
+
+Tests:
+  deterministic-output:
+    Description: Output of clean storage is deterministic
+    Cases:
+      basic:
+        test-cmd: duck clean-storage
+        Err:
+          String: |+
+            info: successfully cleaned the storage
+            Removed 4 venvs
+              venv with id \`bar\`
+              venv with id \`baz\`
+              venv with id \`foo\`
+              venv with id \`old\`

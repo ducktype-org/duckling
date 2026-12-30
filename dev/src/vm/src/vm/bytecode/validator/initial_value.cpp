@@ -42,13 +42,15 @@ namespace vm::code::detail {
 				}(type_ref);
 
 				if (type_size != value.size)
-					THROW_ERROR(base::strConcat(
-						"Primitive of incorrect size. Expected ",
-						type_size.asInt(),
-						" bytes, got ",
-						value.size.asInt(),
-						" bytes."
-					));
+					THROW_ERROR(
+						base::strConcat(
+							"Primitive of incorrect size. Expected ",
+							type_size.asInt(),
+							" bytes, got ",
+							value.size.asInt(),
+							" bytes."
+						)
+					);
 			}
 
 			void visitConstantClass(const ConstantClass& value) override {
@@ -58,12 +60,14 @@ namespace vm::code::detail {
 				const auto& structure = type_ref->getKindAs<valid_type::finalized::Structure>();
 
 				if (value.fields.size() != structure->fields.size())
-					THROW_ERROR(base::strConcat(
-						"Got incorrect number of fields. Expected ",
-						structure->fields.size(),
-						", got ",
-						value.fields.size()
-					));
+					THROW_ERROR(
+						base::strConcat(
+							"Got incorrect number of fields. Expected ",
+							structure->fields.size(),
+							", got ",
+							value.fields.size()
+						)
+					);
 
 				std::unordered_set<base::StrID> visited_names;
 
@@ -88,12 +92,14 @@ namespace vm::code::detail {
 
 				const auto& fst = type_ref->getKindAs<valid_type::finalized::FixedSizeTable>();
 				if (value.elements.size() != fst->element_count)
-					THROW_ERROR(base::strConcat(
-						"Got incorrect number of elements. Expected ",
-						fst->element_count,
-						", got ",
-						value.elements.size()
-					));
+					THROW_ERROR(
+						base::strConcat(
+							"Got incorrect number of elements. Expected ",
+							fst->element_count,
+							", got ",
+							value.elements.size()
+						)
+					);
 
 				for (const auto& element: value.elements) {
 					InitialValueValidator element_validator(fst->inner, types, global_name);

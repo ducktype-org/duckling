@@ -68,6 +68,7 @@ impl ManifestsRequest {
         })
     }
 
+    /// Get the [`RequestIdentifier`] of this [`ManifestsRequest`].
     pub fn request_identifier(&self) -> RequestIdentifier {
         match self {
             Self::Pinned(pinned_request) => pinned_request.id,
@@ -167,7 +168,10 @@ pub enum RequestAction {
 }
 
 impl RequestAction {
-    /// Get the requests or panic if in [`Self::Fetch`] version.
+    /// Get the requests or panic if in [`RequestAction::Fetch`] version.
+    ///
+    /// # Panics
+    /// Panics if called on [`RequestAction::Fetch`].
     pub fn unwrap_requests(self) -> Vec<ManifestsRequest> {
         match self {
             RequestAction::Fetch => {

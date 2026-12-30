@@ -23,7 +23,7 @@ namespace ser::builtin {
 	 */
 	template<class T>
 	inline constexpr bool REFERENCE_WRAPPER_LIKE_V
-		= !::std::is_same_v<::std::unwrap_reference_t<T>, T>;
+	    = !::std::is_same_v<::std::unwrap_reference_t<T>, T>;
 
 	/**
 	 * @brief Refused outright, in every dispatch context. Not "unsupported for now" - each of
@@ -32,7 +32,7 @@ namespace ser::builtin {
 	 */
 	template<class T>
 	inline constexpr bool DENIED_V
-		= ::std::is_pointer_v<T> || ::std::is_reference_v<T> || ::std::is_member_pointer_v<T>
+	    = ::std::is_pointer_v<T> || ::std::is_reference_v<T> || ::std::is_member_pointer_v<T>
 	   || ::std::is_union_v<T> || REFERENCE_WRAPPER_LIKE_V<T> || ::std::is_null_pointer_v<T>;
 
 	/**
@@ -58,8 +58,7 @@ namespace ser::builtin {
 				"  Fixed buffer?     char[N] - a C array of known extent serializes as itself"
 			);
 
-		else if constexpr (::std::is_pointer_v<T>
-		                   && ::std::is_function_v<::std::remove_pointer_t<T>>)
+		else if constexpr (::std::is_pointer_v<T> && ::std::is_function_v<::std::remove_pointer_t<T>>)
 			static_assert(
 				::base::DEPENDENT_FALSE_V<T>,
 				"ser: cannot serialize a function pointer - a code address means nothing in "

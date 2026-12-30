@@ -64,7 +64,7 @@ protected:
 			{ fs::FilePath(path("modules/for_continue")), "for_continue" },
 		};
 		auto init_result
-			= compiler::driver::test_utils::initializeCompilerForTests(packages, artifacts_path);
+		    = compiler::driver::test_utils::initializeCompilerForTests(packages, artifacts_path);
 		assertTrue(init_result.status().isOk(), "Compiler initialization failed");
 	}
 
@@ -75,7 +75,7 @@ private:
 		auto module_id = compiler::driver::test_utils::getModuleIdFromPath("slices");
 		withContextDo([&](query::Context& ctx) {
 			auto& unit
-				= ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
+			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
 			auto mir_unit = compiler::mir::lowerToMIRUnit(ctx, &unit).valueOrPanic();
 			// 4 blocks per slice access are from the conditions of its bounds check
 			ASSERT_EQUAL_PRINT(mir_unit.mir_functions[0]->block_order.size(), 9);
@@ -97,7 +97,7 @@ private:
 		auto module_id = compiler::driver::test_utils::getModuleIdFromPath("lists");
 		withContextDo([&](query::Context& ctx) {
 			auto& unit
-				= ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
+			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
 			auto mir_unit = compiler::mir::lowerToMIRUnit(ctx, &unit).valueOrPanic();
 			ASSERT_TRUE(!mir_unit.mir_functions.empty());
 		});
@@ -107,7 +107,7 @@ private:
 		auto module_id = compiler::driver::test_utils::getModuleIdFromPath("static_arrays");
 		withContextDo([&](query::Context& ctx) {
 			auto& unit
-				= ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
+			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
 			auto& hout_func = unit.functions.at(0);
 
 			auto& mir_func = (compiler::mir::Function&) ctx
@@ -171,16 +171,16 @@ private:
 		auto module_id = compiler::driver::test_utils::getModuleIdFromPath("for_continue");
 		withContextDo([&](query::Context& ctx) {
 			auto& unit
-				= ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
+			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
 			ASSERT_EQUAL(1u, unit.functions.size());
 			namespace hc = compiler::helios::code;
 			// The generated increment is an explicit step, not the last body statement.
 			const auto& hout_body = *unit.functions.at(0)->body;
 			const auto* for_block
-				= dynamic_cast<const hc::BlockStmt*>(hout_body.statements.at(2).get());
+			    = dynamic_cast<const hc::BlockStmt*>(hout_body.statements.at(2).get());
 			ASSERT_TRUE(for_block != nullptr);
 			const auto* loop
-				= dynamic_cast<const hc::WhileStmt*>(for_block->body.statements.back().get());
+			    = dynamic_cast<const hc::WhileStmt*>(for_block->body.statements.back().get());
 			ASSERT_TRUE(loop != nullptr);
 			ASSERT_EQUAL(hc::ControlFlowKind::For, loop->control_flow_kind);
 			ASSERT_HAS_VALUE(loop->step);
@@ -197,8 +197,8 @@ private:
 
 			usize assignment_count  = 0;
 			auto  count_assignments = [&](const auto& node) {
-                if constexpr (std::is_same_v<std::remove_cvref_t<decltype(node)>, hc::AssignmentStmt>)
-                    assignment_count++;
+				if constexpr (std::is_same_v<std::remove_cvref_t<decltype(node)>, hc::AssignmentStmt>)
+					assignment_count++;
 			};
 			hc::HoutTreeWalker<decltype(count_assignments)> walker(count_assignments);
 			walker.walk(*loop);
@@ -270,7 +270,7 @@ private:
 			ASSERT_TRUE(instr.operation == compiler::mir::Operation::MetaTypeOperation);
 			ASSERT_TRUE(
 				std::get<compiler::mir::MetaParameters>(instr.extra_params).kind
-				== compiler::mir::MetaKind::CreateOptional
+			    == compiler::mir::MetaKind::CreateOptional
 			);
 			ASSERT_EQUAL(instr.arguments.size(), 1);
 			ASSERT_TRUE(instr.arguments[0].isLocal());
@@ -299,7 +299,7 @@ private:
 			for (const auto& block_id: mir_func.block_order) {
 				for (const auto& instr: mir_func.blocks[block_id].instructions) {
 					const bool is_box_alloc
-						= instr.operation == Operation::Call
+					    = instr.operation == Operation::Call
 					   && compiler::helios::name(
 							  instr.arguments[0].get<MIRFunctionLiteral>().helios_id
 						  ) == base::StrID("boxAlloc");
@@ -482,8 +482,7 @@ private:
 		namespace test_utils = compiler::mir::test_utils;
 
 		test_utils::checkLoweredModule(
-			module_content,
-			[&](query::Context&, const compiler::mir::MIRUnit& unit) {
+			module_content, [&](query::Context&, const compiler::mir::MIRUnit& unit) {
 				u64 total     = 0;
 				u64 generated = 0;
 				for (const auto& local: test_utils::functionOfUnit(unit, "main")->local_list) {

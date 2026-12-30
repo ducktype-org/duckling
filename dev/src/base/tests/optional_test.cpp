@@ -524,7 +524,7 @@ public:
 				counter.*value,
 				CountCtrStruct::counter().*value,
 				"Unexpected " + name + " (" + description + ") "
-					+ details(counter.*value, CountCtrStruct::counter().*value)
+			        + details(counter.*value, CountCtrStruct::counter().*value)
 			);
 		};
 		check_counter(&CtrAssignCounter::value_constructed, "value constructor");
@@ -602,7 +602,7 @@ public:
 		// Skipping the fallback also means skipping the objects it would have built.
 		CountCtrStruct::counter().reset();
 		auto&& result
-			= Optional<CountCtrStruct>{ 3 }.copyValueOrElse([] { return CountCtrStruct{ 4 }; });
+		    = Optional<CountCtrStruct>{ 3 }.copyValueOrElse([] { return CountCtrStruct{ 4 }; });
 		checkCountsAndReset(
 			CtrAssignCounter{
 				.value_constructed = 1,
@@ -686,8 +686,9 @@ public:
 		ASSERT_EQUAL(2, *opt);
 
 		// inspect hands the optional back, so it fits in the middle of a chain.
-		auto chained = opt.inspect([&](int value) { seen = value; }
-		).map([](int value) { return value * 2; });
+		auto chained = opt.inspect([&](int value) { seen = value; }).map([](int value) {
+			return value * 2;
+		});
 		ASSERT_EQUAL(4, *chained);
 		ASSERT_EQUAL(2, seen);
 

@@ -1,0 +1,153 @@
+# Right shifts of -3 by 1, for every width:
+#   ashr is arithmetic (copies the sign bit) -> -2
+#   shr is logical (fills with zeros)        -> (2^N - 3) >> 1 = 2^(N-1) - 2
+
+function shifts64 {} -> { i32 } {
+	init_pany_type	a, i64;
+	init_pany_type	s, i64;
+	mov_p64_imm		s, 1;
+
+	mov_p64_imm		a, -3;
+	ashr_p64_imm	a, 1;
+	cmpEq_p64_imm	a, -2;
+	jmpIfNot_label	fail;
+
+	mov_p64_imm		a, -3;
+	ashr_p64_p64	a, s;
+	cmpEq_p64_imm	a, -2;
+	jmpIfNot_label	fail;
+
+	mov_p64_imm		a, -3;
+	shr_p64_imm		a, 1;
+	cmpEq_p64_imm	a, 9223372036854775806;
+	jmpIfNot_label	fail;
+
+	mov_p64_imm		a, -3;
+	shr_p64_p64		a, s;
+	cmpEq_p64_imm	a, 9223372036854775806;
+	jmpIfNot_label	fail;
+
+	mov_p32_imm		ret0, 1;
+	ret;
+
+	label fail;
+	mov_p32_imm		ret0, 0;
+	ret;
+}
+
+function shifts32 {} -> { i32 } {
+	init_pany_type	a, i32;
+	init_pany_type	s, i32;
+	mov_p32_imm		s, 1;
+
+	mov_p32_imm		a, -3;
+	ashr_p32_imm	a, 1;
+	cmpEq_p32_imm	a, -2;
+	jmpIfNot_label	fail;
+
+	mov_p32_imm		a, -3;
+	ashr_p32_p32	a, s;
+	cmpEq_p32_imm	a, -2;
+	jmpIfNot_label	fail;
+
+	mov_p32_imm		a, -3;
+	shr_p32_imm		a, 1;
+	cmpEq_p32_imm	a, 2147483646;
+	jmpIfNot_label	fail;
+
+	mov_p32_imm		a, -3;
+	shr_p32_p32		a, s;
+	cmpEq_p32_imm	a, 2147483646;
+	jmpIfNot_label	fail;
+
+	mov_p32_imm		ret0, 1;
+	ret;
+
+	label fail;
+	mov_p32_imm		ret0, 0;
+	ret;
+}
+
+function shifts16 {} -> { i32 } {
+	init_pany_type	a, i16;
+	init_pany_type	s, i16;
+	mov_p16_imm		s, 1;
+
+	mov_p16_imm		a, -3;
+	ashr_p16_imm	a, 1;
+	cmpEq_p16_imm	a, -2;
+	jmpIfNot_label	fail;
+
+	mov_p16_imm		a, -3;
+	ashr_p16_p16	a, s;
+	cmpEq_p16_imm	a, -2;
+	jmpIfNot_label	fail;
+
+	mov_p16_imm		a, -3;
+	shr_p16_imm		a, 1;
+	cmpEq_p16_imm	a, 32766;
+	jmpIfNot_label	fail;
+
+	mov_p16_imm		a, -3;
+	shr_p16_p16		a, s;
+	cmpEq_p16_imm	a, 32766;
+	jmpIfNot_label	fail;
+
+	mov_p32_imm		ret0, 1;
+	ret;
+
+	label fail;
+	mov_p32_imm		ret0, 0;
+	ret;
+}
+
+function shifts8 {} -> { i32 } {
+	init_pany_type	a, i8;
+	init_pany_type	s, i8;
+	mov_p8_imm		s, 1;
+
+	mov_p8_imm		a, -3;
+	ashr_p8_imm	a, 1;
+	cmpEq_p8_imm	a, -2;
+	jmpIfNot_label	fail;
+
+	mov_p8_imm		a, -3;
+	ashr_p8_p8	a, s;
+	cmpEq_p8_imm	a, -2;
+	jmpIfNot_label	fail;
+
+	mov_p8_imm		a, -3;
+	shr_p8_imm		a, 1;
+	cmpEq_p8_imm	a, 126;
+	jmpIfNot_label	fail;
+
+	mov_p8_imm		a, -3;
+	shr_p8_p8		a, s;
+	cmpEq_p8_imm	a, 126;
+	jmpIfNot_label	fail;
+
+	mov_p32_imm		ret0, 1;
+	ret;
+
+	label fail;
+	mov_p32_imm		ret0, 0;
+	ret;
+}
+
+function main { i64, ptr_argv } -> { i64 } {
+	init_pany_type	test_ret0, i32;
+
+	call_func		shifts64;
+	output_p32		test_ret0;
+	call_func		shifts32;
+	output_p32		test_ret0;
+	call_func		shifts16;
+	output_p32		test_ret0;
+	call_func		shifts8;
+	output_p32		test_ret0;
+
+	deinit;
+	deinit;
+	deinit;
+	ret;
+}

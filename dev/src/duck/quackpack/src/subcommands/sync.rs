@@ -12,7 +12,7 @@ use crate::{DuckContext, QuackResult};
 #[derive(Debug, Default, Clone, Copy)]
 /// All options that can be passed to sync.
 pub struct SyncOptions {
-    /// Use a global package instead of a local one.
+    /// Use the global package instead of a local one.
     pub global: bool,
     /// Overwrite any existing venvs.
     pub overwrite: bool,

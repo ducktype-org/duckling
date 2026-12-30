@@ -78,24 +78,29 @@ namespace {
 				"header",
 				"Headers to translate: a path, or a name found on the include path (`SDL3/SDL.h`)."
 			))
-		    .add(listOption("pkg-config", "pkg-config packages giving compiler flags and libraries.")
-		    )
+		    .add(
+				listOption("pkg-config", "pkg-config packages giving compiler flags and libraries.")
+			)
 		    .add(listOption("cflag", "Extra compiler flags, such as `-I<dir>` and `-D<name>`."))
 		    .add(listOption(
 				"library", "`-l<name>`, `-L<dir>`, or a path to a `lib<name>.a`, `.so` or `.dylib`."
 			))
 		    .add(listOption("include", "Name globs a declaration has to match (default: all)."))
 		    .add(listOption("exclude", "Name globs of declarations to leave out."))
-		    .add(clah::ParamBuilder::ofValue(clah::StringParser::make("name"))
-		             .addLongName("name")
-		             .addShortDesc("Package name (default: the directory's name).")
-		             .build())
-		    .add(clah::ParamBuilder::ofFlag()
-		             .addLongName("no-plain-comments")
-		             .addShortDesc(
-						 "Only Doxygen's comments become docs, not plain `/* */` and `//` ones."
-					 )
-		             .build())
+		    .add(
+				clah::ParamBuilder::ofValue(clah::StringParser::make("name"))
+					.addLongName("name")
+					.addShortDesc("Package name (default: the directory's name).")
+					.build()
+			)
+		    .add(
+				clah::ParamBuilder::ofFlag()
+					.addLongName("no-plain-comments")
+					.addShortDesc(
+						"Only Doxygen's comments become docs, not plain `/* */` and `//` ones."
+					)
+					.build()
+			)
 		    .add(noVerifyFlag())
 		    .add(duckOption())
 		    .setHandler([](const clah::ParsingResult& options) -> int {
@@ -145,15 +150,19 @@ namespace {
 				   "build scripts: no manifest and no check."
 		)
 		    .addPositional(clah::StringParser::make("recipe"), "The `duckbind.yaml` to read.")
-		    .add(clah::ParamBuilder::ofValue(clah::StringParser::make("dir"))
-		             .addLongName("out")
-		             .addShortDesc("Directory to write the modules into.")
-		             .required()
-		             .build())
-		    .add(clah::ParamBuilder::ofValue(clah::StringParser::make("name"))
-		             .addLongName("name")
-		             .addShortDesc("Package name (default: the recipe's directory's name).")
-		             .build())
+		    .add(
+				clah::ParamBuilder::ofValue(clah::StringParser::make("dir"))
+					.addLongName("out")
+					.addShortDesc("Directory to write the modules into.")
+					.required()
+					.build()
+			)
+		    .add(
+				clah::ParamBuilder::ofValue(clah::StringParser::make("name"))
+					.addLongName("name")
+					.addShortDesc("Package name (default: the recipe's directory's name).")
+					.build()
+			)
 		    .setHandler([](const clah::ParsingResult& options) -> int {
 				return c_import::writeBindings(
 					options.getPositional<std::string>(0),
@@ -168,12 +177,12 @@ namespace {
 int main(int argc, const char* argv[]) {
 	init::InitObject _;
 	auto             cli = clah::Clah(
-                   "duckbind", "Generates Duckling packages binding C libraries from their headers."
-    )
-	               .addSubcommand(newCommand())
-	               .addSubcommand(regenCommand())
-	               .addSubcommand(checkCommand())
-	               .addSubcommand(bindingsCommand());
+							   "duckbind", "Generates Duckling packages binding C libraries from their headers."
+	)
+	                           .addSubcommand(newCommand())
+	                           .addSubcommand(regenCommand())
+	                           .addSubcommand(checkCommand())
+	                           .addSubcommand(bindingsCommand());
 	try {
 		return cli.execute(base::safeIntConv<usize>(argc), argv);
 	} catch (const std::exception& error) {

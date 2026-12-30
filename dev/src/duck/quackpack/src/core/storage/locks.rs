@@ -123,7 +123,7 @@ fn cleanup_locks_impl(
     root: FileLockManager,
 ) -> QuackResult<()> {
     for lockfile in dir_iterator {
-        let lockfile = lockfile.context("failed to read entry from dir iterator")?;
+        let lockfile = lockfile?;
         let name = lockfile.file_name().to_venv_id();
         let path = lockfile.path();
         if !storage.venv_dir(name).is_dir() {

@@ -200,11 +200,11 @@ namespace vm {
 			const EntryT* old_root_begin = block->data.view.getBegin();
 
 			auto rebase_children_recursively
-				= [&](this const auto& self, Ref<BlockT> current_block) -> void {
+			    = [&](this const auto& self, Ref<BlockT> current_block) -> void {
 				for (auto& child: current_block->children_blocks | std::views::values) {
 					const auto offset_from_start = child->data.view.getBegin() - old_root_begin;
 					child->data.view
-						= { new_view.getBegin() + offset_from_start, child->data.view.size() };
+					    = { new_view.getBegin() + offset_from_start, child->data.view.size() };
 					self(child);
 				}
 			};
@@ -309,7 +309,7 @@ namespace vm {
 			for (usize object_begin = 0; object_begin + object_size <= data.size();
 			     object_begin += object_size) {
 				const base::TypedModRawView<EntryT> object{ data.getBegin() + object_begin,
-					                                        object_size };
+				                                            object_size };
 
 				(this->*callback)(object, type);
 
@@ -336,7 +336,7 @@ namespace vm {
 					for (const auto& fields = **type->getFields(); auto [offset, tp]: fields)
 						iterateOverDataAndExecute(
 							base::TypedModRawView<EntryT>{ object.getBegin() + offset.asInt(),
-						                                   tp->getSize().asInt() },
+							                               tp->getSize().asInt() },
 							tp,
 							callback
 						);
@@ -535,7 +535,7 @@ namespace vm {
 		 */
 		GlobalBufferPointers<EntryT, BlockT> getGlobalDataMemory() {
 			return { .data_buffer_base   = global_data_buffer.data(),
-				     .blocks_buffer_base = global_data_blocks.data() };
+			         .blocks_buffer_base = global_data_blocks.data() };
 		}
 
 		auto allocateHeap(TypeCRef type) -> Ref<BlockT> {
@@ -609,7 +609,7 @@ namespace vm {
 					TypeCRef tbl_type = block->data.element_type;
 
 					BlockData<EntryT> new_block_data
-						= heap_allocator.dynTableAllocateN(tbl_type, n);
+					    = heap_allocator.dynTableAllocateN(tbl_type, n);
 
 					changeBlockData(block, new_block_data);
 					return ptr;  // no change
@@ -765,8 +765,8 @@ namespace vm {
 
 		[[nodiscard]]
 		static constexpr
-			__attribute__((always_inline)) auto getPointerData(Pointer pointer, u64 entry_count)
-				-> base::TypedModRawView<byte> requires std::is_same_v<EntryT, byte> {
+		__attribute__((always_inline)) auto getPointerData(Pointer pointer, u64 entry_count)
+			-> base::TypedModRawView<byte> requires std::is_same_v<EntryT, byte> {
 			if (pointer.block == nullptr) throw exceptions::VMNullPointerAccessException();
 			if (pointer.block->deallocated) throw exceptions::VMUseAfterFreeException();
 			if (pointer.offset + entry_count > pointer.block->data.view.size())
@@ -777,14 +777,14 @@ namespace vm {
 		/** @brief Returns the block data from `pointer.offset` to the end of the block. */
 		[[nodiscard]]
 		static constexpr
-			__attribute__((always_inline)) auto getRemainingPointerData(Pointer pointer)
-				-> base::TypedModRawView<byte> requires std::is_same_v<EntryT, byte> {
+		__attribute__((always_inline)) auto getRemainingPointerData(Pointer pointer)
+			-> base::TypedModRawView<byte> requires std::is_same_v<EntryT, byte> {
 			if (pointer.block == nullptr) throw exceptions::VMNullPointerAccessException();
 			if (pointer.block->deallocated) throw exceptions::VMUseAfterFreeException();
 			if (pointer.offset > pointer.block->data.view.size())
 				throw exceptions::VMOutOfBlockBoundsException();
 			return { pointer.block->data.view.getBegin() + pointer.offset,
-				     pointer.block->data.view.size() - pointer.offset };
+			         pointer.block->data.view.size() - pointer.offset };
 		}
 
 		/**

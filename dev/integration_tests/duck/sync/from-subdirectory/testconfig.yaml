@@ -1,0 +1,15 @@
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo
+  mkdir -p foo/src/nested
+
+Tests:
+  from-subdirectory:
+    Description: finds the manifest of the package in a parent directory
+    Cases:
+      sync:
+        test-cmd: duck -C foo/src/nested sync
+        Err:
+          String: |+
+            info: loaded source code of 1 package, 0 were downloaded, 1 was already present
+            info: successfully synchronized venv \`foo\`

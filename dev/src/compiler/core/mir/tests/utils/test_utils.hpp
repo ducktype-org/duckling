@@ -68,7 +68,8 @@ namespace compiler::mir::test_utils {
 
 	/**
 	 * @brief Helper function that check for MIR compilation
-	 * errors in a module with given content. Requires that the HELIOS step passes.
+	 * errors in a module with given content. Requires that the module parses and that the HELIOS
+	 * step passes.
 	 *
 	 * It creates a virtual file from the `module_content` argument
 	 * and creates a module tree from it every function call.

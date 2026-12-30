@@ -23,6 +23,8 @@
 #include <query_framework/internal/query_metadata/metadata_storage.hpp>
 #include <query_framework/internal/task_pool/task_pool.hpp>
 
+#include <span>
+
 namespace query {
 	// Forward declaration
 	struct Context;
@@ -144,6 +146,14 @@ namespace query::internal {
 		 */
 		void addDependency(NodeID from, NodeID to);
 
+		/**
+		 * @brief Rewrites the dependencies of a detected query cycle into a star, see
+		 * QueryGraph::collapseCycle(). Thread safe; calling it again for the same cycle changes
+		 * nothing, so every worker that detects the cycle can call it.
+		 * @param cycle All nodes of the cycle, in its order, as ActiveGraph::cycleCheck() found it.
+		 */
+		void collapseCycle(std::span<const NodeID> cycle);
+
 
 		/*********************************\
 		| Active query state interface:   |
@@ -256,8 +266,7 @@ namespace query::internal {
 		 * @return ReducedGraphData with compacted NodeIDs and adjacency (usize indices) used for
 		 * serialization.
 		 */
-		[[nodiscard]] QueryGraph::ReducedGraphData reduceOptimizeGraph(const QueryGraph& graph
-		) const;
+		[[nodiscard]] QueryGraph::ReducedGraphData reduceOptimizeGraph(const QueryGraph& graph) const;
 
 		/***************************\
 		|    Metadata interface:    |
@@ -378,7 +387,7 @@ namespace query::internal {
 				node_id.q_id.getData().tags.preserve_in_graph,
 				"Cannot add metadata to query without preserve_in_graph = true. "
 				"Query: "
-					+ std::string(node_id.q_id.getData().name)
+			        + std::string(node_id.q_id.getData().name)
 			);
 
 			metadata_storage.addMetadata<MetadataT>(node_id, std::forward<Args>(args)...);
@@ -403,7 +412,7 @@ namespace query::internal {
 			CORE_ASSERT(
 				node_id.q_id.getData().tags.preserve_in_graph,
 				"Cannot add metadata to query without preserve_in_graph = true. Query: "
-					+ std::string(node_id.q_id.getData().name)
+			        + std::string(node_id.q_id.getData().name)
 			);
 			return metadata_storage.addMetadataIfNotExists<MetadataT>(
 				node_id, std::forward<Args>(args)...

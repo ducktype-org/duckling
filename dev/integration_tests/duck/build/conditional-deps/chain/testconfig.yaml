@@ -1,0 +1,110 @@
+# `root` depends on:
+# * `foo` with features:
+#   * `use_bar`, enabled by `use_bar`
+#   * `use_bar_with_baz`, enabled by `full` or `baz_without_bar`
+#
+# `foo` depends on:
+# * optionally on `bar`, enabled by `use_bar`, with features:
+#   * `use_baz`, enabled by `use_bar_with_baz`
+#
+# `bar` depends on:
+# * optionally `baz`, enabled by `use_baz`
+root-manifest: |
+  dependencies:
+    foo:
+      source:
+        path: ../foo
+      features:
+        - use_bar:
+            package-features: [use_bar]
+        - use_bar_with_baz:
+            package-features: [full, baz_without_bar]
+  features:
+    use_bar: []
+    full: [use_bar]
+    baz_without_bar: []
+
+foo-manifest: |
+  dependencies:
+    bar:
+      source:
+        path: ../bar
+      conditions:
+        package-features: [use_bar]
+      features:
+        - use_baz:
+            package-features: [use_bar_with_baz]
+  features:
+    use_bar: []
+    use_bar_with_baz: [use_bar]
+
+bar-manifest: |
+  dependencies:
+    baz:
+      source:
+        path: ../baz
+      conditions:
+        package-features: [use_baz]
+  features:
+    use_baz: []
+
+PreCase: |+
+  @{cd-tmp-dir}
+  for pkg in root foo bar baz; do @{duck-exe} init $pkg; done
+  echo '@{root-manifest}' >> root/quackconfig.yaml
+  echo '@{foo-manifest}' >> foo/quackconfig.yaml
+  echo '@{bar-manifest}' >> bar/quackconfig.yaml
+
+Tests:
+  chain:
+    Description: enables the features of a dependency tree and drops the inactive dependencies
+    Cases:
+      no-features:
+        test-cmd: duck -C root build
+        graph: |-
+          {
+            "root": {"features": [], "deps": ["foo"], "packages": ["root", "foo"]},
+            "foo": {"features": [], "deps": [], "packages": ["foo"]}
+          }
+      use-bar:
+        test-cmd: duck -C root build --features use_bar
+        graph: |-
+          {
+            "root": {"features": ["use_bar"], "deps": ["foo"], "packages": ["root", "foo", "bar"]},
+            "foo": {"features": ["use_bar"], "deps": ["bar"], "packages": ["foo", "bar"]},
+            "bar": {"features": [], "deps": [], "packages": ["bar"]}
+          }
+      full:
+        test-cmd: duck -C root build --features full
+        graph: |-
+          {
+            "root": {
+              "features": ["full", "use_bar"],
+              "deps": ["foo"],
+              "packages": ["root", "foo", "bar", "baz"]
+            },
+            "foo": {
+              "features": ["use_bar", "use_bar_with_baz"],
+              "deps": ["bar"],
+              "packages": ["foo", "bar", "baz"]
+            },
+            "bar": {"features": ["use_baz"], "deps": ["baz"], "packages": ["bar", "baz"]},
+            "baz": {"features": [], "deps": [], "packages": ["baz"]}
+          }
+      baz-without-bar:
+        test-cmd: duck -C root build --features baz_without_bar
+        graph: |-
+          {
+            "root": {
+              "features": ["baz_without_bar"],
+              "deps": ["foo"],
+              "packages": ["root", "foo", "bar", "baz"]
+            },
+            "foo": {
+              "features": ["use_bar", "use_bar_with_baz"],
+              "deps": ["bar"],
+              "packages": ["foo", "bar", "baz"]
+            },
+            "bar": {"features": ["use_baz"], "deps": ["baz"], "packages": ["bar", "baz"]},
+            "baz": {"features": [], "deps": [], "packages": ["baz"]}
+          }

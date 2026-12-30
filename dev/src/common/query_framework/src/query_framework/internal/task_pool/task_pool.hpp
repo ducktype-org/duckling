@@ -8,6 +8,7 @@
 
 #include <concurrent/base/collections/hash_map.hpp>
 #include <concurrent/base/collections/queue.hpp>
+#include <concurrent/utils/cache_line.hpp>
 #include <concurrent/worker/worker.hpp>
 #include <concurrent/worker/worker_manager.hpp>
 
@@ -23,6 +24,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace query::internal {
@@ -58,7 +60,11 @@ namespace query::internal {
 
 		[[nodiscard]] NodeID getID() const { return task_id; }
 
-		void await();
+		/**
+		 * @brief Waits for the task, see TaskPool::await().
+		 */
+		template<std::invocable BeforeWait>
+		void await(BeforeWait&& before_wait);
 
 	private:
 		TaskPool& pool;
@@ -101,10 +107,18 @@ namespace query::internal {
 		 * wait for it to complete.
 		 *
 		 * @param task The task to execute.
+		 * @param before_wait Called right before the calling thread blocks waiting for another
+		 * worker, and only then. It may throw, and then nothing is waited for: QueryGraphHandler's
+		 * beforeWait() throws QueryCycleException when the wait would close a cycle.
 		 *
 		 * @note Must be called from a worker thread.
 		 */
-		void query(const Task& task);
+		template<std::invocable BeforeWait>
+		void query(const Task& task, BeforeWait&& before_wait) {
+			if (tryExecuteTask(task)) return;
+			std::forward<BeforeWait>(before_wait)();
+			waitForTask(task.id);
+		}
 
 		/**
 		 * @brief Schedule a task for later execution.
@@ -121,13 +135,21 @@ namespace query::internal {
 		/**
 		 * @brief Wait for a task to complete.
 		 *
-		 * @param handle The task handle to wait for.
-		 * @param wd The worker data reference of the calling worker.
+		 * If the task is still in this worker's pool, this worker executes it.
+		 *
+		 * @param id The ID of the task to wait for.
+		 * @param before_wait Called right before the calling thread blocks waiting for another
+		 * worker, and only then. It may throw, and then nothing is waited for: QueryGraphHandler's
+		 * beforeWait() throws QueryCycleException when the wait would close a cycle.
 		 *
 		 * @note Must be called from a worker thread.
 		 */
-		void await(NodeID id);
-
+		template<std::invocable BeforeWait>
+		void await(NodeID id, BeforeWait&& before_wait) {
+			if (tryAwaitWithoutWaiting(id)) return;
+			std::forward<BeforeWait>(before_wait)();
+			waitForTask(id);
+		}
 
 		/**
 		 * @brief Check if a task is complete.
@@ -185,6 +207,13 @@ namespace query::internal {
 		bool tryExecuteTask(const Task& task);
 
 		/**
+		 * @brief The part of await() that does not block.
+		 * @return True if the task is done: it was already completed, or this worker has executed
+		 * it. False if the caller must wait for another worker.
+		 */
+		bool tryAwaitWithoutWaiting(NodeID id);
+
+		/**
 		 * @brief Add a task to a worker's local pool.
 		 * @param worker_ref The worker ref.
 		 * @param task The task to add.
@@ -224,13 +253,30 @@ namespace query::internal {
 		/// @TODO: #1988 hash map per query id? Or even stronger, lock free data structure.
 		concurrent::ConHashMap<NodeID, TaskStatus> task_status_map;
 
-		static constexpr usize              TASK_SHARDS = 113;
-		std::array<std::mutex, TASK_SHARDS> task_completed_mutexes;
-		/// Condition variable for signaling task completion.
-		std::array<std::condition_variable, TASK_SHARDS> task_completed_cv;
+		static constexpr usize TASK_SHARDS = 113;
 
-		/// Our own worker free (see getFreeWorkerUnlocked() function) for more info.
-		std::vector<std::atomic<bool>> is_worker_free;
+		/**
+		 * Mutex + condition variable for signaling task completion, one per shard.
+		 * Each shard has its own cache line, so locking one shard does not invalidate the
+		 * line of a neighbouring shard used by another core.
+		 */
+		struct alignas(concurrent::CACHE_LINE_SIZE) CompletionShard final {
+			std::mutex              mutex;
+			std::condition_variable cv;
+		};
+
+		std::array<CompletionShard, TASK_SHARDS> task_completion;
+
+		/**
+		 * Whether each worker is free (see getFreeWorkerUnlocked()). Each flag has its own cache
+		 * line: getFreeWorker() scans all of them from every core.
+		 */
+		std::vector<concurrent::CacheLinePadded<std::atomic<bool>>> is_worker_free;
 	};
+
+	template<std::invocable BeforeWait>
+	void TaskHandle::await(BeforeWait&& before_wait) {
+		pool.await(task_id, std::forward<BeforeWait>(before_wait));
+	}
 
 }  // namespace concurrent

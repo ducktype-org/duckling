@@ -19,7 +19,7 @@ namespace pst::expr {
 
 	protected:
 		lexer::Token::BracketType type
-			= lexer::Token::BracketType::None;  ///< either Round or Square
+		    = lexer::Token::BracketType::None;  ///< either Round or Square
 		NAMED_CHILD(args, CallList);
 
 	public:

@@ -2,9 +2,10 @@ PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init foo
   @{duck-exe} init a
-  @{duck-exe} init b
   @{duck-exe} -C foo add --local ../a a
-  @{duck-exe} -C foo add --dev --local ../b b
+  # @TODO: #3336 Reenable
+  # @{duck-exe} init b
+  # @{duck-exe} -C foo add --dev --local ../b b
 
 PostCase: python3 check.py @{expected-manifest} && @{cleanup_tmp_env}
 
@@ -20,6 +21,8 @@ Tests:
             echo "info: written new manifest to \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
             info: successfully removed dependency \`a\` from the project \`foo\` at \`$DIT_TMP_DIR/foo\`"
       dev-dependency-no-flag-error:
+        # @TODO: #3336 Reenable
+        Enabled: "false"
         expected-manifest: all
         test-cmd: duck -C foo remove b
         ExitCode: 1
@@ -29,6 +32,8 @@ Tests:
 
             hint: if you want to remove a dev dependency use flag \`--dev\`"
       dev-dependency-flag:
+        # @TODO: #3336 Reenable
+        Enabled: "false"
         expected-manifest: only-a
         test-cmd: duck -C foo remove b --dev
         Err:

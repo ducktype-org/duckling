@@ -32,15 +32,17 @@ namespace base {
 		try {
 			return std::any_cast<T>(value);
 		} catch (std::bad_any_cast& err) {
-			throw base::LogicError(base::strConcat(
-				"Bad any_cast: Value is of ",
-				"type : \"",
-				value.type().name(),
-				"\" instead of \"",
-				base::typeName<T>(),
-				"\" \n STD exception message: ",
-				err.what()
-			));
+			throw base::LogicError(
+				base::strConcat(
+					"Bad any_cast: Value is of ",
+					"type : \"",
+					value.type().name(),
+					"\" instead of \"",
+					base::typeName<T>(),
+					"\" \n STD exception message: ",
+					err.what()
+				)
+			);
 		}
 	}
 }

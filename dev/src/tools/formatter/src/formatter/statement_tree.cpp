@@ -121,8 +121,9 @@ namespace formatter {
 			const auto flush_run = [&](usize end) {
 				for (usize k = run_start; k < end; k++)
 					if (!isSkippable(tokens[k])) {
-						stmt.items.emplace_back(RunItem{
-							.tokens = tokens.subspan(run_start, end - run_start) });
+						stmt.items.emplace_back(
+							RunItem{ .tokens = tokens.subspan(run_start, end - run_start) }
+						);
 						return;
 					}
 			};
@@ -188,7 +189,7 @@ namespace formatter {
 					// So does an operator right after the brace, on the same line: the block
 					// is an operand (`acc + match (v) {...} * 2;`), not a statement of its own.
 					const bool continues
-						= j < n
+					    = j < n
 					   && ((isKeyword(tokens[j]) && isStr(tokens[j], "else"))
 					       || (isOperator(tokens[j]) && onSameSourceLine(t, tokens[j])));
 					if (continues) {

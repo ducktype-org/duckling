@@ -51,7 +51,7 @@ namespace vm {
 		 * representation of the currently executed program. `loaded_program` references the low
 		 * representation which exists in this class.
 		 */
-		loader::Loader                       loader{};
+		loader::Loader loader{ &loader::compiler::safe::SafeCompiler::isRawExtCType };
 		loader::compiler::safe::SafeCompiler compiler;
 
 		/**
@@ -182,10 +182,12 @@ namespace vm {
 			api::ThreadID thread_id, u64 frame_index
 		) override;
 
-		std::expected<api::Response, api::ApiError> getTypeMetadata(const std::string& type_name
+		std::expected<api::Response, api::ApiError> getTypeMetadata(
+			const std::string& type_name
 		) override;
 
-		std::expected<api::Response, api::ApiError> getVMValueForType(const std::string& type_name
+		std::expected<api::Response, api::ApiError> getVMValueForType(
+			const std::string& type_name
 		) override;
 
 		std::expected<api::Response, api::ApiError> freeVMValue(Ref<IVMValue> vm_value) override;

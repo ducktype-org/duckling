@@ -4,7 +4,7 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
-#include <ctv/numeric_value.hpp>
+#include <ctv/ctv.hpp>
 #include <frontend/pst_parser/elements/includes/basic.hpp>
 #include <helios/tsh/queries/types.hpp>
 #include <helios/tsh/types.hpp>
@@ -23,55 +23,29 @@
 #include <query_framework/context/context.hpp>
 
 #include <algorithm>
-#include <format>
 #include <ranges>
-#include <type_traits>
 
 namespace compiler::tsh {
 	namespace {
-		std::string renderCompileTimeValue(query::Context& ctx, const ctv::CompileTimeValue& value) {
-			if (const auto type = value.get<ValueType<>>(); type.has_value())
-				return renderValueTypeName(ctx, type.value()).text;
-			if (const auto number = value.get<numeric_value::NumericValue>(); number.has_value())
-				return std::visit(
-					[&](const auto stored) -> std::string {
-						if constexpr (std::is_floating_point_v<decltype(stored)>)
-							return std::format(
-								"{}{}",
-								stored,
-								std::is_same_v<decltype(stored), const f32> ? "f32" : "f64"
-							);
-						else
-							return number->toString();
-					},
-					number->getStorage()
-				);
-			return value.toString();
-		}
-
 		std::string sourceSymbolName(query::Context& ctx, const helios::SymID symbol) {
 			auto        result   = helios::name(symbol).str();
 			const auto& instance = helios::getSymRef(symbol)->maybe_template_instance_data;
 			const auto* data
-				= instance.has_value() and instance->maybe_unbaked_template_symbol.has_value()
+			    = instance.has_value() and instance->maybe_unbaked_template_symbol.has_value()
 			        ? &*instance
 			        : nullptr;
 			if (data != nullptr) {
-				result
-					+= "["
-				     + base::strJoin(
-						   data->template_arguments_symbols
-							   | std::views::transform([&](const helios::SymID argument) {
-									 return renderCompileTimeValue(
-										 ctx,
-										 helios::getSymRef(argument)
-											 ->getGeneratedData<helios::defgen::GeneratedConstant>()
-											 ->value
-									 );
-								 }),
-						   ", "
-					 )
-				     + "]";
+				result += "["
+				        + base::strJoin(
+							  data->template_arguments_symbols
+				                  | std::views::transform([&](const helios::SymID argument) {
+										return helios::getSymRef(argument)
+										    ->getGeneratedData<helios::defgen::GeneratedConstant>()
+										    ->value.toDisplayString(ctx);
+									}),
+							  ", "
+						)
+				        + "]";
 			}
 			return result;
 		}
@@ -210,8 +184,8 @@ namespace compiler::tsh {
 		case Kind::Tuple: {
 			const auto components = type.as<TupleAbstractType>().getComponents();
 			return {
-				.text = "(" + joinSourceTypeNames(ctx, components, ", ")
-				      + (components.size() == 1 ? ",)" : ")"),
+				.text       = "(" + joinSourceTypeNames(ctx, components, ", ")
+				            + (components.size() == 1 ? ",)" : ")"),
 				.precedence = TypeNamePrecedence::Atomic,
 			};
 		}
@@ -219,9 +193,9 @@ namespace compiler::tsh {
 			const auto variant = type.as<VariantAbstractType>();
 			if (variant.representsOptionalType())
 				return {
-					.text = "?"
-					      + renderValueTypeName(ctx, variant.getOptionalValueType())
-					            .nestedIn(TypeNamePrecedence::Prefix),
+					.text       = "?"
+					            + renderValueTypeName(ctx, variant.getOptionalValueType())
+					                  .nestedIn(TypeNamePrecedence::Prefix),
 					.precedence = TypeNamePrecedence::Prefix,
 				};
 			return {
@@ -238,6 +212,8 @@ namespace compiler::tsh {
 			};
 		case Kind::Function: {
 			const auto function = type.as<FunctionAbstractType>();
+			if (function.getFunctionKind() == FunctionKind::TypeOperator)
+				return { .text = "typeoperator", .precedence = TypeNamePrecedence::Atomic };
 			return {
 				.text = base::strConcat(
 					function.getFunctionKind() == FunctionKind::Raw ? "funptr(" : "(",
@@ -263,6 +239,8 @@ namespace compiler::tsh {
 			return { .text = "module", .precedence = TypeNamePrecedence::Atomic };
 		case Kind::Import:
 			return { .text = "import", .precedence = TypeNamePrecedence::Atomic };
+		case Kind::TemplateDeductionPlaceholder:
+			return { .text = type.toString(), .precedence = TypeNamePrecedence::Atomic };
 		case Kind::COUNT:
 			CORE_UNREACHABLE();
 		}

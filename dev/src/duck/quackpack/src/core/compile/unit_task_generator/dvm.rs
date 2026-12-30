@@ -19,7 +19,6 @@ use crate::{QuackResult, qp_bail};
 pub struct DvmTaskGenerator;
 
 impl UnitTaskGenerator for DvmTaskGenerator {
-    #[track_caller]
     fn pre_compilation(&self, runner: &UnitRunner<'_, '_>) -> QuackResult<()> {
         let root = runner.graph.root_unit();
         assert_eq!(

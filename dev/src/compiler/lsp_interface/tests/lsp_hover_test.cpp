@@ -35,22 +35,22 @@ namespace {
 	 * only works if offsets are counted in code points.
 	 */
 	constexpr std::string_view PROGRAM
-		= "class Point {\n"                       // 0
-		  "    x: i64 = 0;\n"                     // 1
-		  "    y: i64 = 0;\n"                     // 2
-		  "}\n"                                   // 3
-		  "\n"                                    // 4
-		  "fun add(a: i64, b: i64) -> i64 = {\n"  // 5
-		  "    var sum = a + b;\n"                // 6
-		  "    return sum;\n"                     // 7
-		  "}\n"                                   // 8
-		  "\n"                                    // 9
-		  "fun main() -> i64 = {\n"               // 10
-		  "    # źółć € 😀\n"                     // 11
-		  "    var p = Point(1, 2);\n"            // 12
-		  "    var total = add(p.x, p.y);\n"      // 13
-		  "    return total;\n"                   // 14
-		  "}\n";                                  // 15
+	    = "class Point {\n"                       // 0
+	      "    x: i64 = 0;\n"                     // 1
+	      "    y: i64 = 0;\n"                     // 2
+	      "}\n"                                   // 3
+	      "\n"                                    // 4
+	      "fun add(a: i64, b: i64) -> i64 = {\n"  // 5
+	      "    var sum = a + b;\n"                // 6
+	      "    return sum;\n"                     // 7
+	      "}\n"                                   // 8
+	      "\n"                                    // 9
+	      "fun main() -> i64 = {\n"               // 10
+	      "    # źółć € 😀\n"                     // 11
+	      "    var p = Point(1, 2);\n"            // 12
+	      "    var total = add(p.x, p.y);\n"      // 13
+	      "    return total;\n"                   // 14
+	      "}\n";                                  // 15
 
 	/**
 	 * @brief The Markdown of a hover, empty for a null one.
@@ -82,6 +82,7 @@ public:
 		TESTER_ADD_TEST(remainingExpressionKindsTest);
 		TESTER_ADD_TEST(blockExpressionsTest);
 		TESTER_ADD_TEST(rangeTest);
+		TESTER_ADD_TEST(constantValuesTest);
 	}
 
 protected:
@@ -154,7 +155,7 @@ private:
 		CompilerUnderTest& under_test, const lsp::Uri& uri, u32 line, u32 character, u32 start, u32 end
 	) {
 		const auto result
-			= under_test.compiler.hover(uri, lsp::Position{ .line = line, .character = character });
+		    = under_test.compiler.hover(uri, lsp::Position{ .line = line, .character = character });
 		const auto where = std::to_string(line) + ":" + std::to_string(character);
 
 		assertTrue(!result.isNull(), "Expected a hover at " + where + ", got none");
@@ -163,7 +164,7 @@ private:
 		const auto& range = result.value().range.value();
 		assertTrue(
 			range.start.line == line && range.end.line == line && range.start.character == start
-				&& range.end.character == end,
+		        && range.end.character == end,
 			base::strConcat(
 				"The hover at ",
 				where,
@@ -244,11 +245,11 @@ private:
 	 */
 	void multiByteOnTheSameLineTest() {
 		constexpr std::string_view SAME_LINE_PROGRAM
-			= "fun main() -> i64 = {\n"
-			  "    var x: i64 = 1;\n"
-			  "    var s = \"ź😀\"; var y = x;\n"  // the x is at UTF-16 column 27
-			  "    return y;\n"
-			  "}\n";
+		    = "fun main() -> i64 = {\n"
+		      "    var x: i64 = 1;\n"
+		      "    var s = \"ź😀\"; var y = x;\n"  // the x is at UTF-16 column 27
+		      "    return y;\n"
+		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_same_line_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
@@ -288,24 +289,24 @@ private:
 	 */
 	void moreExpressionKindsTest() {
 		constexpr std::string_view EXPRESSIONS_PROGRAM
-			= "fun pick(v: i64 | bool) -> i64 = match (v) {\n"            // 0
-			  "    case i : i64 = i;\n"                                   // 1
-			  "    case b : bool = if b then 1i64 else 2i64;\n"           // 2
-			  "};\n"                                                      // 3
-			  "\n"                                                        // 4
-			  "fun main() -> i64 = {\n"                                   // 5
-			  "    var n = 3i64;\n"                                       // 6
-			  "    var t = (n, 4i64);\n"                                  // 7
-			  "    var r = &n;\n"                                         // 8
-			  "    var c = n as i32;\n"                                   // 9
-			  "    var neg = -n;\n"                                       // 10
-			  "    var ok = 1i64 < n < 5i64;\n"                           // 11
-			  "    var arr: i64[2];\n"                                    // 12
-			  "    arr[0] = n;\n"                                         // 13
-			  "    var first = arr[0] + t._1;\n"                          // 14
-			  "    if (ok) return pick(n) + first + neg + (c as i64);\n"  // 15
-			  "	   return 0i64;\n"                                        // 16
-			  "}\n";                                                      // 17
+		    = "fun pick(v: i64 | bool) -> i64 = match (v) {\n"            // 0
+		      "    case i : i64 = i;\n"                                   // 1
+		      "    case b : bool = if b then 1i64 else 2i64;\n"           // 2
+		      "};\n"                                                      // 3
+		      "\n"                                                        // 4
+		      "fun main() -> i64 = {\n"                                   // 5
+		      "    var n = 3i64;\n"                                       // 6
+		      "    var t = (n, 4i64);\n"                                  // 7
+		      "    var r = &n;\n"                                         // 8
+		      "    var c = n as i32;\n"                                   // 9
+		      "    var neg = -n;\n"                                       // 10
+		      "    var ok = 1i64 < n < 5i64;\n"                           // 11
+		      "    var arr: i64[2];\n"                                    // 12
+		      "    arr[0] = n;\n"                                         // 13
+		      "    var first = arr[0] + t._1;\n"                          // 14
+		      "    if (ok) return pick(n) + first + neg + (c as i64);\n"  // 15
+		      "	   return 0i64;\n"                                        // 16
+		      "}\n";                                                      // 17
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_expressions_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
@@ -331,16 +332,16 @@ private:
 	 */
 	void literalsPointersAndTypesTest() {
 		constexpr std::string_view LITERALS_PROGRAM
-			= "fun main() -> i64 = {\n"        // 0
-			  "    var n = 3i64;\n"            // 1
-			  "    var flag = true;\n"         // 2
-			  "    var text = \"duck\";\n"     // 3
-			  "    var w: i64 | bool = n;\n"   // 4
-			  "    var p = &n as ptr i64;\n"   // 5
-			  "    var v = *p;\n"              // 6
-			  "    if (flag) return n + v;\n"  // 7
-			  "    return 0i64;\n"             // 8
-			  "}\n";                           // 9
+		    = "fun main() -> i64 = {\n"        // 0
+		      "    var n = 3i64;\n"            // 1
+		      "    var flag = true;\n"         // 2
+		      "    var text = \"duck\";\n"     // 3
+		      "    var w: i64 | bool = n;\n"   // 4
+		      "    var p = &n as ptr i64;\n"   // 5
+		      "    var v = *p;\n"              // 6
+		      "    if (flag) return n + v;\n"  // 7
+		      "    return 0i64;\n"             // 8
+		      "}\n";                           // 9
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_literals_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
@@ -359,19 +360,19 @@ private:
 	 */
 	void remainingExpressionKindsTest() {
 		constexpr std::string_view REMAINING_PROGRAM
-			= "fun id(x: i64) -> i64 = x;\n"           // 0
-			  "\n"                                     // 1
-			  "fun main() -> i64 = {\n"                // 2
-			  "    var n = 3i64;\n"                    // 3
-			  "    var ch: char = 'a';\n"              // 4
-			  "    var u: () = ();\n"                  // 5
-			  "    var arr: i64[2] = [n, 4i64];\n"     // 6
-			  "    var q = ptrof n;\n"                 // 7
-			  "    var f: funptr(i64) -> i64 = id;\n"  // 8
-			  "    var o: ?i64 = n;\n"                 // 9
-			  "    var m = move n;\n"                  // 10
-			  "    return f(arr[0]);\n"                // 11
-			  "}\n";                                   // 12
+		    = "fun id(x: i64) -> i64 = x;\n"           // 0
+		      "\n"                                     // 1
+		      "fun main() -> i64 = {\n"                // 2
+		      "    var n = 3i64;\n"                    // 3
+		      "    var ch: char = 'a';\n"              // 4
+		      "    var u: () = ();\n"                  // 5
+		      "    var arr: i64[2] = [n, 4i64];\n"     // 6
+		      "    var q = ptrof n;\n"                 // 7
+		      "    var f: funptr(i64) -> i64 = id;\n"  // 8
+		      "    var o: ?i64 = n;\n"                 // 9
+		      "    var m = move n;\n"                  // 10
+		      "    return f(arr[0]);\n"                // 11
+		      "}\n";                                   // 12
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_remaining_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
@@ -397,15 +398,15 @@ private:
 	 */
 	void blockExpressionsTest() {
 		constexpr std::string_view BLOCKS_PROGRAM
-			= "fun main() -> i64 = {\n"                                            // 0
-			  "    var n = 3i64;\n"                                                // 1
-			  "    var b = {\n"                                                    // 2
-			  "        var y = n + 2i64;\n"                                        // 3
-			  "        y * 2i64\n"                                                 // 4
-			  "    };\n"                                                           // 5
-			  "    var nested = { var w = { var q = n; q + 1i64 }; w * 2i64 };\n"  // 6
-			  "    return b + nested;\n"                                           // 7
-			  "}\n";                                                               // 8
+		    = "fun main() -> i64 = {\n"                                            // 0
+		      "    var n = 3i64;\n"                                                // 1
+		      "    var b = {\n"                                                    // 2
+		      "        var y = n + 2i64;\n"                                        // 3
+		      "        y * 2i64\n"                                                 // 4
+		      "    };\n"                                                           // 5
+		      "    var nested = { var w = { var q = n; q + 1i64 }; w * 2i64 };\n"  // 6
+		      "    return b + nested;\n"                                           // 7
+		      "}\n";                                                               // 8
 
 		duck_ls_test::VfsWorkspace workspace("lsp_hover_blocks_ws");
 		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
@@ -444,17 +445,75 @@ private:
 		);
 
 		constexpr std::string_view SAME_LINE_PROGRAM
-			= "fun main() -> i64 = {\n"
-			  "    var x: i64 = 1;\n"
-			  "    var s = \"ź😀\"; var y = x;\n"  // the x is at UTF-16 column 27
-			  "    return y;\n"
-			  "}\n";
+		    = "fun main() -> i64 = {\n"
+		      "    var x: i64 = 1;\n"
+		      "    var s = \"ź😀\"; var y = x;\n"  // the x is at UTF-16 column 27
+		      "    return y;\n"
+		      "}\n";
 
 		duck_ls_test::VfsWorkspace same_line_workspace("lsp_hover_range_same_line_ws");
 		CompilerUnderTest          same_line{ duck_ls_test::VfsWorkspace::vfs() };
 		auto same_line_uri = openProgram(same_line_workspace, same_line, SAME_LINE_PROGRAM);
 
 		assertHoverRange(same_line, same_line_uri, 2, 27, 27, 28);  // x after the emoji
+	}
+
+	/**
+	 * @brief A constant shows its value after its type, on its declaration and where it is
+	 * used, including one the compiler computes, one inside a function, floats and a type.
+	 * A variable does not, and neither does a constant whose value is a `VMValue`.
+	 */
+	void constantValuesTest() {
+		constexpr std::string_view CONSTANTS_PROGRAM
+		    = "const LIMIT = 10;\n"                                       // 0
+		      "const DOUBLED = LIMIT * 2;\n"                              // 1
+		      "const READY = true;\n"                                     // 2
+		      "fun main() -> i64 = {\n"                                   // 3
+		      "    const LOCAL = 3;\n"                                    // 4
+		      "    var plain: i64 = 4;\n"                                 // 5
+		      "    if (READY) return LIMIT + DOUBLED + LOCAL + plain;\n"  // 6
+		      "    return 0;\n"                                           // 7
+		      "}\n"                                                       // 8
+		      "const HALF = 2.5;\n"                                       // 9
+		      "const TINY = 1e-9;\n"                                      // 10
+		      "const T = i64;\n"                                          // 11
+		      "class Point { x: i64 = 0; }\n"                             // 12
+		      "const ORIGIN = Point(1);\n";                               // 13
+
+		duck_ls_test::VfsWorkspace workspace("lsp_hover_constants_ws");
+		CompilerUnderTest          under_test{ duck_ls_test::VfsWorkspace::vfs() };
+		auto                       uri = openProgram(workspace, under_test, CONSTANTS_PROGRAM);
+
+		// Declarations.
+		assertHoverContains(under_test, uri, 0, 7, { "LIMIT: i64 = 10" });        // const L|IMIT
+		assertHoverContains(under_test, uri, 1, 7, { "DOUBLED: i64 = 20" });      // const D|OUBLED
+		assertHoverContains(under_test, uri, 2, 7, { "READY: bool = true" });     // const R|EADY
+		assertHoverContains(under_test, uri, 4, 11, { "LOCAL: i64 = 3" });        // const L|OCAL
+		assertHoverContains(under_test, uri, 9, 7, { "HALF: f64 = 2.5f64" });     // const H|ALF
+		assertHoverContains(under_test, uri, 10, 7, { "TINY: f64 = 1e-09f64" });  // const T|INY
+		assertHoverContains(under_test, uri, 11, 6, { "T: type = i64" });         // const |T
+
+		// Uses.
+		assertHoverContains(under_test, uri, 6, 9, { "READY: bool = true" });  // if (R|EADY)
+		assertHoverContains(under_test, uri, 6, 23, { "LIMIT: i64 = 10" });    // return L|IMIT
+		assertHoverContains(under_test, uri, 6, 31, { "DOUBLED: i64 = 20" });  // + D|OUBLED
+		assertHoverContains(under_test, uri, 6, 41, { "LOCAL: i64 = 3" });     // + L|OCAL
+
+		// A variable shows no value.
+		const auto plain = hoverAt(under_test, uri, 6, 49);  // + p|lain
+		assertTrue(
+			plain.find("plain: i64") != std::string::npos && plain.find(" = ") == std::string::npos,
+			base::strConcat("Expected `plain: i64` without a value, got:\n", plain)
+		);
+
+		// A constant whose value is an instance of a class shows no value: HELIOS cannot
+		// write it yet (#3774).
+		const auto origin = hoverAt(under_test, uri, 13, 7);  // const O|RIGIN
+		assertTrue(
+			origin.find("ORIGIN: Point") != std::string::npos
+		        && origin.find(" = ") == std::string::npos,
+			base::strConcat("Expected `ORIGIN: Point` without a value, got:\n", origin)
+		);
 	}
 };
 

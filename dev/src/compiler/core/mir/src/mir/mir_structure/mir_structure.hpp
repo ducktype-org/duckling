@@ -723,7 +723,7 @@ namespace compiler::mir {
 	 * from which type to which type it is casting.
 	 */
 	using InstrParameters
-		= std::variant<NoInstrParameters, CastParameters, VariantParameters, MetaParameters>;
+	    = std::variant<NoInstrParameters, CastParameters, VariantParameters, MetaParameters>;
 
 	/**
 	 * @brief Single instruction of MIR code.

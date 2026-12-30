@@ -45,7 +45,7 @@ namespace vm::code::valid_type {
 
 		constexpr TypeSize operator+(const TypeSize& other) const {
 			return { size_when_ptr_is_8_bytes + other.size_when_ptr_is_8_bytes,
-				     size_when_ptr_is_16_bytes + other.size_when_ptr_is_16_bytes };
+			         size_when_ptr_is_16_bytes + other.size_when_ptr_is_16_bytes };
 		}
 
 		constexpr TypeSize operator+=(const TypeSize& other) {
@@ -57,11 +57,11 @@ namespace vm::code::valid_type {
 		constexpr TypeSize operator-(const TypeSize& other) const {
 			CORE_ASSERT(
 				size_when_ptr_is_8_bytes >= other.size_when_ptr_is_8_bytes
-					&& size_when_ptr_is_16_bytes >= other.size_when_ptr_is_16_bytes,
+			        && size_when_ptr_is_16_bytes >= other.size_when_ptr_is_16_bytes,
 				"Underflow in TypeSize subtraction"
 			);
 			return { size_when_ptr_is_8_bytes - other.size_when_ptr_is_8_bytes,
-				     size_when_ptr_is_16_bytes - other.size_when_ptr_is_16_bytes };
+			         size_when_ptr_is_16_bytes - other.size_when_ptr_is_16_bytes };
 		}
 
 		constexpr TypeSize operator-=(const TypeSize& other) {
@@ -77,7 +77,7 @@ namespace vm::code::valid_type {
 
 		[[nodiscard]] constexpr TypeSize fieldMax(const TypeSize& other) const {
 			return { std::max(size_when_ptr_is_8_bytes, other.size_when_ptr_is_8_bytes),
-				     std::max(size_when_ptr_is_16_bytes, other.size_when_ptr_is_16_bytes) };
+			         std::max(size_when_ptr_is_16_bytes, other.size_when_ptr_is_16_bytes) };
 		}
 
 		/**
@@ -92,7 +92,7 @@ namespace vm::code::valid_type {
 				return Bytes((usize(value) + usize(align) - 1) / usize(align) * usize(align));
 			};
 			return { round_up(size_when_ptr_is_8_bytes, alignment.size_when_ptr_is_8_bytes),
-				     round_up(size_when_ptr_is_16_bytes, alignment.size_when_ptr_is_16_bytes) };
+			         round_up(size_when_ptr_is_16_bytes, alignment.size_when_ptr_is_16_bytes) };
 		}
 
 		[[nodiscard]] constexpr Bytes assumePointerSize(Bytes pointer_size) const {

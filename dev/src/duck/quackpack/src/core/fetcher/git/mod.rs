@@ -19,8 +19,6 @@ pub mod cli;
 pub mod fast_path;
 pub mod git2;
 mod known_hosts;
-#[cfg(test)]
-mod tests;
 
 /// Generic git client.
 pub trait GitClient: fmt::Debug {

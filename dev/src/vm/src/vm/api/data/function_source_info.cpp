@@ -22,10 +22,10 @@ namespace vm::api {
 		 */
 		base::Optional<SourceLine> toSourceLine(const debug_info::SourcePosition& position) {
 			const auto* file_position
-				= std::get_if<debug_info::FilePosition>(&position.line_col_position);
+			    = std::get_if<debug_info::FilePosition>(&position.line_col_position);
 			if (file_position == nullptr) return {};
 			return SourceLine{ .file = base::StrID(file_position->file_path),
-				               .line = file_position->start_line };
+			                   .line = file_position->start_line };
 		}
 	}
 

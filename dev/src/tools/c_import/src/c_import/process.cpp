@@ -63,11 +63,13 @@ namespace c_import {
 		int spawned = posix_spawnp(&pid, program.c_str(), &actions, nullptr, argv.data(), environ);
 		posix_spawn_file_actions_destroy(&actions);
 		if (spawned != 0)
-			return std::unexpected(std::format(
-				"cannot run `{}`: {}",
-				program,
-				std::error_code(spawned, std::generic_category()).message()
-			));
+			return std::unexpected(
+				std::format(
+					"cannot run `{}`: {}",
+					program,
+					std::error_code(spawned, std::generic_category()).message()
+				)
+			);
 
 		int status = 0;
 		while (waitpid(pid, &status, 0) < 0)

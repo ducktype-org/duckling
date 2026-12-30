@@ -15,7 +15,7 @@ use crate::{DuckContext, QuackError, QuackResult, StrId, qp_bail};
 pub struct RemoveOptions<'matches> {
     /// Effective name of the dependency
     pub ename: &'matches str,
-    /// Use a global package instead of a local one.
+    /// Use the global package instead of a local one.
     pub global: bool,
     /// Kind of the dependency to remove.
     pub kind: DependencyKind,

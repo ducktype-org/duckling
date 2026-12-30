@@ -53,10 +53,10 @@ namespace compiler::helios {
 				throw base::NotYetImplemented("Naming arguments in extern() is not supported yet.");
 
 			auto expr_holder
-				= call_arg->getArg().unlock(ctx).dynamicCast<pst::ExprHolder>().value();
+			    = call_arg->getArg().unlock(ctx).dynamicCast<pst::ExprHolder>().value();
 
 			auto str_lit_opt
-				= expr_holder->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprStrValue>();
+			    = expr_holder->getExpr().unlock(ctx).dynamicCast<pst::expr::ExprStrValue>();
 
 			match_optional(str_lit_opt) {
 				opt_none {
@@ -147,11 +147,15 @@ namespace compiler::helios {
 		}
 
 		/**
-		 * @brief Validate if the parameters
+		 * @brief Checks that every parameter type and the return type of @p decl have a C-ABI
+		 * type. Each invalid one is logged at its declaration site, then the result fails. A
+		 * direct `()` or `void` return type is always accepted (signifying return nothing / never
+		 * return).
 		 */
-		query::QResult<std::monostate> checkCABIParamTypes(
+		query::QResult<std::monostate> checkCABISignatureTypes(
 			query::Context& ctx, const HOUTFunctionDeclaration& decl
 		) {
+			bool is_valid = true;
 			for (auto& param: decl.parameters) {
 				UNPACK_QRESULT_CREF(auto& result =, ctx.query<tsl::QueryCAbiTypeOf>(param.type));
 				if (not result.has_value()) {
@@ -163,9 +167,32 @@ namespace compiler::helios {
 						),
 						param.origin
 					);
-					return query::Failed();
+					is_valid = false;
 				}
 			}
+
+			const auto return_kind = decl.return_type.getType().getKind();
+			const bool returns_nothing
+			    = decl.return_type.getRefKind() == tsh::ReferenceKind::Direct
+			  and (return_kind == tsh::Kind::Unit or return_kind == tsh::Kind::Void);
+			if (not returns_nothing) {
+				UNPACK_QRESULT_CREF(
+					auto& result =, ctx.query<tsl::QueryCAbiTypeOf>(decl.return_type)
+				);
+				if (not result.has_value()) {
+					ctx.log<dia::PlaceholderError>(
+						base::strConcat(
+							"CABI function declaration has invalid return type. Reason: `",
+							result.error(),
+							"`."
+						),
+						decl.origin
+					);
+					is_valid = false;
+				}
+			}
+
+			if (not is_valid) return query::Failed();
 			return {};
 		}
 
@@ -173,7 +200,7 @@ namespace compiler::helios {
 			query::Context& ctx, SymID sym, pst::Access<pst::CallList> extern_args
 		) {
 			std::vector<pst::AccessLocked<pst::CallArgument>> args{ extern_args->begin(),
-				                                                    extern_args->end() };
+			                                                        extern_args->end() };
 
 			if (args.empty()) {
 				ctx.log<dia::PlaceholderError>(
@@ -198,7 +225,7 @@ namespace compiler::helios {
 				if (isFunctionLike(kind(sym))) {
 					UNPACK_QRESULT_CREF(auto& declaration =, ctx.query<QueryDeclOfFun>(sym));
 					// We perform a check here, because unit types are removed from LIR.
-					UNPACK_QRESULT(auto _ =, checkCABIParamTypes(ctx, declaration));
+					UNPACK_QRESULT(auto _ =, checkCABISignatureTypes(ctx, declaration));
 
 
 					if_opt_some(getAttribute<attributes::CFFIVariadicFunction>(sym), variadic) {

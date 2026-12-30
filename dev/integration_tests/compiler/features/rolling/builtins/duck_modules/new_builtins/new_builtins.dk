@@ -13,6 +13,11 @@ fun main() -> i64 = {
 	let s = slice_from_ptr_len[char](p, 6);
 	builtin_output_str(s);
 
+	let s_mut = slice_mut_from_ptr_len[char](p, 6);
+	let p_mut = ptr_from_slice_mut[char](s_mut);
+	p_mut[0] = 'h';
+	builtin_output_char(p[0]);
+
 	dvm_free_arr[char](p);
 
 	# Single-object allocation: `dvm_alloc` works on `ptr T` instead of `manyptr T`.
@@ -31,6 +36,7 @@ fun main() -> i64 = {
 	print(dvm_is_nullptr[i64](single_ptr).toString()); # false
 	print(dvm_is_nullptr[i64](dvm_nullptr[i64]()).toString()); # true
 	print(dvm_is_nullmanyptr[i64](dvm_nullmanyptr[i64]()).toString()); # true
+	print(dvm_is_nullmanyptr[i64](dvm_nullmanyptr_mut[i64]()).toString()); # true
 	print(dvm_nullptr[i64]().toString());
 
 	return 0;

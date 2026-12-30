@@ -44,7 +44,7 @@ namespace {
 		static std::random_device device;
 		static std::mt19937       rng(device());
 		static std::string        name_chars
-			= "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPRQSTUVWXYZ";
+		    = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPRQSTUVWXYZ";
 		static std::uniform_int_distribution<size_t> dist(0, name_chars.length() - 1);
 
 		// This is 64, but usually it will not loop more than once.
@@ -80,12 +80,14 @@ namespace {
 
 			if ((type == fs::FileType::Virtual && vfsOf(candidate)->exists(candidate.getPath()))
 			    || (type != fs::FileType::Virtual && exists(candidate.getPath())))
-				CORE_PANIC(base::strConcat(
-					"Cannot create a file/dir with name \"",
-					custom_name,
-					"\", because there already is a file/dir with this name in "
-						+ directory.getFilePath().native()
-				));
+				CORE_PANIC(
+					base::strConcat(
+						"Cannot create a file/dir with name \"",
+						custom_name,
+						"\", because there already is a file/dir with this name in "
+				            + directory.getFilePath().native()
+					)
+				);
 			return candidate;
 		}
 	}
@@ -104,7 +106,7 @@ namespace fs {
 		if (path.isVirtual()) {
 			this->type = FileType::Virtual;
 			this->category
-				= vfsOf(path)->isDirectory(path) ? FileCategory::Directory : FileCategory::File;
+			    = vfsOf(path)->isDirectory(path) ? FileCategory::Directory : FileCategory::File;
 		} else {
 			this->path     = path.canonical();
 			this->type     = FileType::Physical;
@@ -260,14 +262,18 @@ namespace fs {
 
 	std::expected<base::SharedView, std::string> File::getContentSafe() const {
 		if (!exists()) {
-			return std::unexpected(base::strConcat(
-				"Error: cannot get content of file `", path.native(), "` - file does not exist"
-			));
+			return std::unexpected(
+				base::strConcat(
+					"Error: cannot get content of file `", path.native(), "` - file does not exist"
+				)
+			);
 		}
 		if (isDirectory()) {
-			return std::unexpected(base::strConcat(
-				"Error: cannot get content of file `", path.native(), "` - it is a directory"
-			));
+			return std::unexpected(
+				base::strConcat(
+					"Error: cannot get content of file `", path.native(), "` - it is a directory"
+				)
+			);
 		}
 		return getContent();
 	}

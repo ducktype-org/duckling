@@ -92,7 +92,7 @@ namespace ser {
 	template<class... Ts>
 	struct MinSerializedSize<::std::variant<Ts...>> {
 		static constexpr ::std::size_t VALUE
-			= MIN_SERIALIZED_SIZE_V<::std::uint64_t>
+		    = MIN_SERIALIZED_SIZE_V<::std::uint64_t>
 		    + internal::minAlternativeSize<::std::remove_cv_t<Ts>...>();
 	};
 

@@ -87,17 +87,19 @@ private:
 
 	static Fixture makeFixture(ScopeID root_scope) {
 		auto class_type = [&](std::string_view class_name) {
-			return AbstractType(query::entryPoint<compiler::tsh::QueryClassType>(
-				getChain(class_name, root_scope).back()
-			));
+			return AbstractType(
+				query::entryPoint<compiler::tsh::QueryClassType>(
+					getChain(class_name, root_scope).back()
+				)
+			);
 		};
 
 		return { .base             = class_type("Base"),
-			     .derived          = class_type("Derived"),
-			     .inside_base      = methodBodyScope(class_type("Base"), "insidePrivate"),
-			     .inside_derived   = methodBodyScope(class_type("Derived"), "insideDerived"),
-			     .inside_unrelated = methodBodyScope(class_type("ClassWithMember"), "getMemberPub"),
-			     .outside = getFunctionBodyScope(getChain("freeFunction", root_scope).back()) };
+		         .derived          = class_type("Derived"),
+		         .inside_base      = methodBodyScope(class_type("Base"), "insidePrivate"),
+		         .inside_derived   = methodBodyScope(class_type("Derived"), "insideDerived"),
+		         .inside_unrelated = methodBodyScope(class_type("ClassWithMember"), "getMemberPub"),
+		         .outside = getFunctionBodyScope(getChain("freeFunction", root_scope).back()) };
 	}
 
 	/**
@@ -108,14 +110,14 @@ private:
 		return base::anyCast<ScopeID>(
 			query::utils::withContextCompute([&](query::Context& ctx) -> std::any {
 				const auto& elements
-					= type.getInterface(ctx)->getElementsWithName(base::StrID(method_name));
+			        = type.getInterface(ctx)->getElementsWithName(base::StrID(method_name));
 				CORE_ASSERT(elements.size() == 1, "Expected exactly one method of that name");
 
 				auto method_pst = maybeSymbolPst(elements.front().getSymbol())
-			                          .value()
-			                          .unlock(ctx)
-			                          .dynamicCast<pst::Method>()
-			                          .value();
+				                      .value()
+				                      .unlock(ctx)
+				                      .dynamicCast<pst::Method>()
+				                      .value();
 				return ctx.query<QueryPrimaryCodeScopeFor>(method_pst->getBody().unlock(ctx));
 			})
 		);
@@ -273,7 +275,7 @@ private:
 
 		withContextDo([&](query::Context& ctx) {
 			auto instance_lookup
-				= [&](std::string_view name, ScopeID scope) -> const LookupResult& {
+			    = [&](std::string_view name, ScopeID scope) -> const LookupResult& {
 				return HInterface::ofTypeInstance(fixture.base)
 				    .lookup(ctx, base::StrID(name), { .accessing_scope = scope })
 				    ->valueOrThrow();
@@ -353,7 +355,7 @@ private:
 			ASSERT_EQUAL(2u, nested_x.paths.front().via.size());
 			ASSERT_TRUE(
 				usingsIn(ctx, scopeOfNamespaceLike(ctx, nested)).at(0)
-				== nested_x.paths.front().via.front()
+			    == nested_x.paths.front().via.front()
 			);
 			ASSERT_TRUE(allUsings(nested_x.paths.front().via));
 
@@ -365,12 +367,14 @@ private:
 			);
 			ASSERT_TRUE(
 				usingsIn(ctx, scopeOfNamespaceLike(ctx, sees_hidden))
-				== secret.inaccessible.front().via
+			    == secret.inaccessible.front().via
 			);
 
 			ASSERT_TRUE(in_namespace(values, "sm").isSingle());
 			ASSERT_TRUE(in_namespace(inner, "x").isSingle());
-			ASSERT_EQUAL(2u, in_namespace(other, "x").paths.size());
+			const auto& other_x = in_namespace(other, "x");
+			ASSERT_TRUE(other_x.isSingle());
+			ASSERT_EQUAL((std::vector<std::string>{ "v2", "x" }), names(other_x.paths.front()));
 		});
 	}
 
@@ -455,10 +459,10 @@ private:
 
 			const std::vector<SymID> usings = usingsIn(ctx, root_scope);
 			const LookupPath         joined = joinPaths(
-                ctx,
-                LookupPath{ .symbols = { v }, .via = { usings.at(0) } },
-                LookupPath{ .symbols = { x }, .via = { usings.at(1) } }
-            );
+				ctx,
+				LookupPath{ .symbols = { v }, .via = { usings.at(0) } },
+				LookupPath{ .symbols = { x }, .via = { usings.at(1) } }
+			);
 			ASSERT_TRUE(usings == joined.via);
 
 			ASSERT_TRUE((LookupPath{ .symbols = { hv, x } }.constructsAccessExpr()));

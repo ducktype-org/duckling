@@ -62,8 +62,7 @@ namespace compiler::tsh::coercions {
 		[[nodiscard]] std::string toString() const;
 
 		[[nodiscard]]
-		auto operator<=>(const ReferenceCoercion&) const
-			= default;
+		auto operator<=>(const ReferenceCoercion&) const = default;
 	};
 
 	/**

@@ -7,8 +7,10 @@
 #pragma once
 
 #include <frontend/pst_parser/access/access_pst.hpp>
-#include <frontend/pst_parser/elements/hierarchy/expressions/chain_expr.hpp>
+#include <frontend/pst_parser/elements/common/elements_list.hpp>
 #include <helios/hout/elements/expr.hpp>
+#include <helios/hout/origin.hpp>
+#include <helios/symbols/symbol_id.hpp>
 
 #include <query_framework/query_result.hpp>
 
@@ -22,5 +24,21 @@ namespace compiler::helios::code {
 
 	query::QResult<Box<code::Expr>> fromIdentifierLiteral(
 		query::Context& ctx, pst::Access<pst::expr::IdentifierLiteral> expr
+	);
+
+	/**
+	 * @brief The expression that is naming @p symbol.
+	 * i.e.: this is the expression that should result from just witting `the-symbol` in the source
+	 * code.
+	 *
+	 * @note @p symbol must not be an instance member, it must be valid to use it in an expression
+	 * in isolation.
+	 *
+	 */
+	query::QResult<Box<code::Expr>> exprOfSymbol(
+		query::Context&               ctx,
+		SymID                         symbol,
+		code::ElementOrigin           origin,
+		pst::Access<pst::LangElement> element
 	);
 }

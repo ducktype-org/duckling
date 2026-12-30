@@ -43,7 +43,7 @@ namespace ser {
 	template<class... Es>
 	struct MinSerializedSize<::std::tuple<Es...>> {
 		static constexpr ::std::size_t VALUE
-			= (::std::size_t{ 0 } + ... + MIN_SERIALIZED_SIZE_V<Es>);
+		    = (::std::size_t{ 0 } + ... + MIN_SERIALIZED_SIZE_V<Es>);
 	};
 
 	namespace internal {
@@ -76,11 +76,11 @@ namespace ser {
 
 		template<class A, class B>
 		inline constexpr bool TUPLE_ELEMENTS_FILLABLE<::std::pair<A, B>>
-			= ::std::is_move_assignable_v<A> && ::std::is_move_assignable_v<B>;
+		    = ::std::is_move_assignable_v<A> && ::std::is_move_assignable_v<B>;
 
 		template<class... Es>
 		inline constexpr bool TUPLE_ELEMENTS_FILLABLE<::std::tuple<Es...>>
-			= (::std::is_move_assignable_v<Es> && ... && true);
+		    = (::std::is_move_assignable_v<Es> && ... && true);
 
 	}  // namespace internal
 

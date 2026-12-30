@@ -50,26 +50,30 @@ namespace clah::exceptions {
 	PositionalParameterExpected::PositionalParameterExpected(
 		usize param_index, const std::string& param_type
 	):
-		  ClahException(base::strConcat(
-			  "Expected positional parameter at position: ",
-			  param_index,
-			  ", of type: <",
-			  param_type,
-			  ">"
-		  )) {}
+		  ClahException(
+			  base::strConcat(
+				  "Expected positional parameter at position: ",
+				  param_index,
+				  ", of type: <",
+				  param_type,
+				  ">"
+			  )
+		  ) {}
 
 	ValueParsingException::ValueParsingException(
 		base::RawView type, usize start, usize end, std::string_view source, std::string_view reason
 	):
-		  ClahException(base::strConcat(
-			  "Couldn't parse into <",
-			  type,
-			  "> from: \"",
-			  source.substr(start, end - start + 1),
-			  "\"",
-			  reason.empty() ? "" : ", reason: ",
-			  reason
-		  )) {}
+		  ClahException(
+			  base::strConcat(
+				  "Couldn't parse into <",
+				  type,
+				  "> from: \"",
+				  source.substr(start, end - start + 1),
+				  "\"",
+				  reason.empty() ? "" : ", reason: ",
+				  reason
+			  )
+		  ) {}
 
 	InvalidParameterName::InvalidParameterName(const std::string& name):
 		  ClahException("There is no parameter named \'" + name + '\'') {}
@@ -80,15 +84,17 @@ namespace clah::exceptions {
 	ParameterRequiresValue::ParameterRequiresValue(
 		const std::string& name, const std::string& value_type
 	):
-		  ClahException(base::strConcat(
-			  "Parameter \"", name, "\" requires a value of type <", value_type, ">"
-		  )) {}
+		  ClahException(
+			  base::strConcat("Parameter \"", name, "\" requires a value of type <", value_type, ">")
+		  ) {}
 
 	ExpectedParameterIdentifier::ExpectedParameterIdentifier(u64 at, std::string_view source):
-		  ClahException(base::strConcat(
-			  shorten(base::safeIntConv<i64>(at), 20, 20, source),
-			  "_<- Here expected parameter identifier."
-		  )) {}
+		  ClahException(
+			  base::strConcat(
+				  shorten(base::safeIntConv<i64>(at), 20, 20, source),
+				  "_<- Here expected parameter identifier."
+			  )
+		  ) {}
 
 	MissingRequiredParameter::MissingRequiredParameter(const std::string& name):
 		  ClahException(base::strConcat("Missing parameter: ", name)) {}
@@ -118,51 +124,63 @@ namespace clah::exceptions {
 	NotARegularFile::NotARegularFile(const std::filesystem::path& path, bool directory_accepted):
 		  ClahException(
 			  "Path at \"" + absolute(path).string() + "\" is not a regular file"
-			  + (directory_accepted ? " nor a directory." : ".")
+	          + (directory_accepted ? " nor a directory." : ".")
 		  ) {}
 
 	NoDefaultValueParser::NoDefaultValueParser(u64 at, std::string_view values):
-		  ClahException(base::strConcat(
-			  "Extra values provided, but no default value specified.\nExtra values: \"",
-			  shorten(base::safeIntConv<i64>(at), 0, 20, values),
-			  "\""
-		  )) {}
+		  ClahException(
+			  base::strConcat(
+				  "Extra values provided, but no default value specified.\nExtra values: \"",
+				  shorten(base::safeIntConv<i64>(at), 0, 20, values),
+				  "\""
+			  )
+		  ) {}
 
 	SubcommandNotSpecified::SubcommandNotSpecified(const std::string& command_name):
-		  ClahException(base::strConcat(
-			  "Command \"",
-			  command_name,
-			  "\" cannot be executed on its own. Please specify a subcommand."
-		  )) {}
+		  ClahException(
+			  base::strConcat(
+				  "Command \"",
+				  command_name,
+				  "\" cannot be executed on its own. Please specify a subcommand."
+			  )
+		  ) {}
 
 	DuplicateSubcommand::DuplicateSubcommand(
 		const std::string& duplicate_name, const std::string& parent_command_name
 	):
-		  ClahException(base::strConcat(
-			  "A subcommand with the name \"",
-			  duplicate_name,
-			  "\" has already been added to the command \"",
-			  parent_command_name,
-			  "\"."
-		  )) {}
+		  ClahException(
+			  base::strConcat(
+				  "A subcommand with the name \"",
+				  duplicate_name,
+				  "\" has already been added to the command \"",
+				  parent_command_name,
+				  "\"."
+			  )
+		  ) {}
 
 	UnnamedSubcommand::UnnamedSubcommand(const std::string& super_command_name):
-		  ClahException(base::strConcat(
-			  "Tried to add a subcommand with no name to command:\"", super_command_name, "\"."
-		  )) {}
+		  ClahException(
+			  base::strConcat(
+				  "Tried to add a subcommand with no name to command:\"", super_command_name, "\"."
+			  )
+		  ) {}
 
 	CoexistingPositionalAndSubcommand::CoexistingPositionalAndSubcommand(
 		const std::string& command_name
 	):
-		  ClahException(base::strConcat(
-			  "Positional arguments and subcommands can't coexist in the same command: \"",
-			  command_name,
-			  "\"."
-		  )) {}
+		  ClahException(
+			  base::strConcat(
+				  "Positional arguments and subcommands can't coexist in the same command: \"",
+				  command_name,
+				  "\"."
+			  )
+		  ) {}
 
 	NoHandlerSpecified::NoHandlerSpecified(const std::string& command_name):
-		  ClahException(base::strConcat(
-			  "No handler specified for the executed command: \"", command_name, "\"."
-		  )) {}
+		  ClahException(
+			  base::strConcat(
+				  "No handler specified for the executed command: \"", command_name, "\"."
+			  )
+		  ) {}
 
 }

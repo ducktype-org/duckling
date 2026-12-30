@@ -80,7 +80,7 @@ namespace formatter::doc {
 		node          = withCachedLayout(std::move(node));
 		if (spaced && node.children.size() > 1 && !node.must_break)
 			node.flat_width
-				= saturatingAdd(node.flat_width, static_cast<u32>(node.children.size()) - 1);
+			    = saturatingAdd(node.flat_width, static_cast<u32>(node.children.size()) - 1);
 		return node;
 	}
 

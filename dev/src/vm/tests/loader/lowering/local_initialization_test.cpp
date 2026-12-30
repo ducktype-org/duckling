@@ -43,7 +43,8 @@ private:
 	CRef<vm::low::LowVMProgram> loadFixture() {
 		if (!program) {
 			vm::api::ExecutionConfig config{};
-			ASSERT_HAS_VALUE(loader.loadAndValidate({ { path("local_initialization.dbc") } }, config)
+			ASSERT_HAS_VALUE(
+				loader.loadAndValidate({ { path("local_initialization.dbc") } }, config)
 			);
 			compiler.emplace(*loader.getHighProgram());
 			compiler->recompile();

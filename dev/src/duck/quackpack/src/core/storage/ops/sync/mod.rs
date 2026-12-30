@@ -9,8 +9,8 @@
 use std::io;
 use std::path::PathBuf;
 
-use chrono::Utc;
 use futures::executor::block_on;
+use jiff::Timestamp;
 use load_deps::{LoadedFreezePackages, load_packages_in_freeze};
 use tracing::debug;
 
@@ -263,7 +263,7 @@ fn update_venv(
     id: VenvId,
     pcx: &PackageContext<'_>,
 ) -> Venv {
-    let now = Utc::now();
+    let now = Timestamp::now();
     if let Some(mut venv) = venv {
         let data = venv.data_mut();
         data.set_last_synchronization(now);

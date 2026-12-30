@@ -6,10 +6,10 @@
 
 use clap::{ArgMatches, Command};
 use quackpack::core::storage::venv_id::ToVenvId;
-use quackpack::core::{AllowGlobalPackage, PackageLoader};
 use quackpack::subcommands::clean_storage::{CleanStorageMode, CleanStorageOptions, clean_storage};
 
 use crate::cli::{flag, optional, subcommand};
+use crate::driver::cli_ext::storage_path_from_matches;
 use crate::{DuckContext, QuackResult};
 
 /// Creates parser for the `clean-storage` subcommand.
@@ -25,20 +25,11 @@ pub fn get_parser() -> Command {
 
 /// Logic for executing the `clean-storage` subcommand.
 pub fn execute(ctx: &DuckContext, matches: &ArgMatches) -> QuackResult<()> {
-    let storage_path = if matches.get_flag("global-storage") {
-        ctx.default_storage_root().into_not_locked_path()
-    } else {
-        let pcx =
-            PackageLoader::find_from_cwd(ctx, AllowGlobalPackage::No).map_err(|mut err| {
-                err.add_hint("to clean the global storage use `--global-storage` flag");
-                err
-            })?;
-        pcx.storage_path().to_path_buf()
-    };
     let clean_mode = match matches.get_one::<String>("venv") {
         None => CleanStorageMode::CleanStorage,
         Some(venv) => CleanStorageMode::RemoveVenv(venv.to_venv_id()),
     };
+    let storage_path = storage_path_from_matches(matches, "global-storage", ctx)?;
     let options = CleanStorageOptions {
         ctx,
         mode: clean_mode,

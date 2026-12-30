@@ -5,10 +5,10 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 use clap::{ArgMatches, Command};
-use quackpack::core::{AllowGlobalPackage, PackageLoader};
 use quackpack::subcommands::list::{ListOptions, VenvOrderings, list};
 
 use crate::cli::{flag, optional, subcommand};
+use crate::driver::cli_ext::storage_path_from_matches;
 use crate::{DuckContext, QuackResult};
 
 /// Creates parser for the `list` subcommand.
@@ -29,18 +29,7 @@ pub fn get_parser() -> Command {
 
 /// Logic for executing the `list` subcommand.
 pub fn execute(ctx: &DuckContext, matches: &ArgMatches) -> QuackResult<()> {
-    let storage_path = if matches.get_flag("global-storage") {
-        ctx.default_storage_root().into_not_locked_path()
-    } else {
-        let pcx =
-            PackageLoader::find_from_cwd(ctx, AllowGlobalPackage::No).map_err(|mut err| {
-                err.add_hint(
-                    "to display the venvs in the global storage use `global-storage` flag",
-                );
-                err
-            })?;
-        pcx.storage_path().to_path_buf()
-    };
+    let storage_path = storage_path_from_matches(matches, "global-storage", ctx)?;
     let output_ordering = match matches
         .get_one::<String>("sort-by")
         .expect("defaulted in cli")

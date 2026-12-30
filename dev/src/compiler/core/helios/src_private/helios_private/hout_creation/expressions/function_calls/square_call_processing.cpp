@@ -123,7 +123,7 @@ namespace compiler::helios::code {
 
 		// A value of a class with a `[]` operator calls the operator, with the value as `self`.
 		auto candidates_result
-			= findBracketOperatorCandidates(ctx, base.ref(), base::StrID("[]"), call_expr);
+		    = findBracketOperatorCandidates(ctx, base.ref(), base::StrID("[]"), call_expr);
 		UNPACK_QRESULT_MOVE(const auto candidates =, candidates_result);
 		if (not candidates.empty())
 			return processBracketOperatorCall(ctx, candidates, call_expr, std::move(base));
@@ -138,7 +138,7 @@ namespace compiler::helios::code {
 		}
 
 		auto arg_pst_opt
-			= (*args->begin()).unlock(ctx)->getArg().unlock(ctx)->getExpr().unlockOpt(ctx);
+		    = (*args->begin()).unlock(ctx)->getArg().unlock(ctx)->getExpr().unlockOpt(ctx);
 		if (arg_pst_opt.empty()) {
 			// PST should have reported parsing error for this, so we just return failure here.
 			return query::Failed();

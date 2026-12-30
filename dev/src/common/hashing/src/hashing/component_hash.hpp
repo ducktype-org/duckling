@@ -124,7 +124,8 @@ namespace hashing {
 				std::ranges::reverse(out);
 				return out;
 			} else {
-				throw std::logic_error("ComponentHash::elements() is not available in Release build"
+				throw std::logic_error(
+					"ComponentHash::elements() is not available in Release build"
 				);
 			}
 		}
@@ -143,7 +144,7 @@ namespace hashing {
 		void addElementToPath([[maybe_unused]] std::string_view name) {
 			if constexpr (base::IS_BUILD_TYPE_DEV) {
 				last_element
-					= base::makeSharedBox<PathElement>(std::string(name), std::move(last_element));
+				    = base::makeSharedBox<PathElement>(std::string(name), std::move(last_element));
 			} else {
 				throw std::logic_error(
 					"ComponentHash::addElementToPath() is not available in Release build"

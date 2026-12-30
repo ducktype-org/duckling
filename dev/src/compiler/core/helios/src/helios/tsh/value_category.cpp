@@ -72,7 +72,7 @@ namespace compiler::tsh {
 			// can be read and assigned to, but not moved out of.
 			is_pure = false;
 			allows_semantic
-				= COPY | REINIT | USE
+			    = COPY | REINIT | USE
 			    | REFERENCE;  // Same as Global (but it's not a global) - non-owned lvalue.
 			break;
 		case PrimaryCategory::Literal:

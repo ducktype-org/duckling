@@ -18,9 +18,9 @@ namespace pst {
 	class VariableNoTypeAndValueError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "variable_no_type_and_value" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "variable_no_type_and_value" };
 		}
 
 	public:

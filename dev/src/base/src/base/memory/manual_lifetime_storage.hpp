@@ -66,8 +66,9 @@ namespace base {
 		})
 
 		template<class... Args>
-		constexpr void construct(Args&&... args)
-			IF_BUILD_TYPE_RELEASE(noexcept(std::is_nothrow_constructible_v<T, Args...>)) {
+		constexpr void construct(Args&&... args) IF_BUILD_TYPE_RELEASE(
+			noexcept(std::is_nothrow_constructible_v<T, Args...>)
+		) {
 			// we use it here, to make sure the static_assert will be always evaluated:
 			// (it is assumed that this method will be always used when using ManualLifetimeStorage)
 			deferredIsStandardLayoutCheck();
@@ -81,8 +82,7 @@ namespace base {
 			::new (static_cast<void*>(data)) T(std::forward<Args>(args)...);
 		}
 
-		constexpr void destroy()
-			IF_BUILD_TYPE_RELEASE(noexcept(std::is_nothrow_destructible_v<T>)) {
+		constexpr void destroy() IF_BUILD_TYPE_RELEASE(noexcept(std::is_nothrow_destructible_v<T>)) {
 			IF_BUILD_TYPE_DEV({
 				CORE_ASSERT(state == State::Constructed, "Object is not constructed (destroy)");
 			})
@@ -110,8 +110,9 @@ namespace base {
 		 * @note I'm not 100% sure the function is well defined here.
 		 */
 		[[nodiscard]]
-		static constexpr Ref<ManualLifetimeStorage> getSelf(Ref<T> obj_ref)
-			IF_BUILD_TYPE_RELEASE(noexcept) {
+		static constexpr Ref<ManualLifetimeStorage> getSelf(Ref<T> obj_ref) IF_BUILD_TYPE_RELEASE(
+			noexcept
+		) {
 			constexpr auto OFFSET = offsetof(ManualLifetimeStorage, data);
 			static_assert(
 				OFFSET == 0,
@@ -119,9 +120,11 @@ namespace base {
 				"I'm more confident this is UB free."
 			);
 
-			auto result = std::launder(reinterpret_cast<ManualLifetimeStorage*>(
-				reinterpret_cast<std::byte*>(obj_ref.get()) - OFFSET
-			));
+			auto result = std::launder(
+				reinterpret_cast<ManualLifetimeStorage*>(
+					reinterpret_cast<std::byte*>(obj_ref.get()) - OFFSET
+				)
+			);
 			IF_BUILD_TYPE_DEV({
 				CORE_ASSERT(
 					result->state == State::Constructed, "Object is not constructed (getSelf)"

@@ -2,6 +2,7 @@ option(USE_MARCH_NATIVE "Use -march=native. This should be disabled for portable
 option(STRIP_SYMBOL_INFORMATION "Strip symbol information from binaries" OFF)
 option(DISABLE_UNITY_COMPILATION "Disable unity builds" OFF)
 option(ENABLE_LINK_TIME_OPTIMIZATION "Enable link time optimization" OFF)
+option(LINK_STATIC_LIBSTDCXX "Link libstdc++ and libgcc statically (portable Linux binaries)" OFF)
 set(SANITIZER "" CACHE STRING "Enable a sanitizer (ASAN, TSAN, UBSAN)")
 
 # disable compiler-specific extensions
@@ -37,7 +38,7 @@ endfunction()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	message("-- GNU compiler")
 
-	check_minimum_compiler_version("GCC" 14)
+	check_minimum_compiler_version("GCC" 15)
 
 
 	string(CONCAT ADDITIONAL_GNU_FLAGS
@@ -70,7 +71,7 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL
 	message("-- ${CMAKE_CXX_COMPILER_ID} compiler")
 
 	if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-		check_minimum_compiler_version("Clang" 19)
+		check_minimum_compiler_version("Clang" 23)
 	elseif (CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
 		check_minimum_compiler_version("Apple Clang" 17.0)
 	else()
@@ -151,6 +152,16 @@ if(STRIP_SYMBOL_INFORMATION)
 	else()
 		set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -s")
 	endif()
+endif()
+
+# A binary that links libstdc++ dynamically needs a libstdc++ at least as new as the compiler's,
+# so without this it does not run on a distribution that ships an older GCC.
+if (LINK_STATIC_LIBSTDCXX)
+	if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+		message(FATAL_ERROR "LINK_STATIC_LIBSTDCXX is only supported on Linux.")
+	endif()
+	add_link_options(-static-libstdc++ -static-libgcc)
+	message("-- Linking libstdc++ and libgcc statically")
 endif()
 
 if (ENABLE_LINK_TIME_OPTIMIZATION)

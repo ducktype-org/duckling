@@ -632,6 +632,7 @@ impl Manifest {
 }
 
 #[track_caller]
+/// Assert that root features are expanded.
 fn assert_root_features_are_expanded(
     root_manifest: &Manifest,
     root_features: &HashSet<FeatureName>,
@@ -645,6 +646,7 @@ fn assert_root_features_are_expanded(
     );
 }
 
+/// Display a warning about git fast path failure.
 fn display_git_fast_path_failure_warning(
     error: &QuackError,
     request: &NotPinnedRequest,
@@ -678,10 +680,12 @@ fn does_package_depend_on_itself(sources: &[Source], manifest: &Manifest) -> boo
         .any(|dep| sources.contains(&dep.source()))
 }
 
+/// Make an error about self dependent package.
 fn self_dependent_root_package_error() -> QuackError {
     qp_err!("root package depends on itself")
 }
 
+/// Make an error about self dependent dependency.
 fn self_dependent_dependency_error(id: RequestIdentifier) -> QuackError {
     qp_err!("dependency `{} {}` depends on itself", id.name, id.source)
 }

@@ -56,15 +56,13 @@ jobs:
           - platform: linux
             
             package: duckling-dev-linux-x86_64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
 
             # Note: the compilers should be the same as in test CI (.github/workflows/setup-build-matrix.py).
-            cc: gcc-14
-            cxx: g++-14
+            cc: gcc-15
+            cxx: g++-15
             compiler-name: gcc
             linker: mold
-            
-            llvm-config: llvm-config-19
 
           - platform: macos
             
@@ -73,7 +71,7 @@ jobs:
             # Intentionally pinned to macOS 15, and deployment-target set to 15.0.
             # The package runs on macOS deployment-target and newer.
             # Keep the runner on the same macOS as deployment-target: Homebrew's bottles linked
-            # into the binaries (llvm@19, zstd) are built for the macOS they are installed on.
+            # into the binaries (llvm@23, zstd) are built for the macOS they are installed on.
             deployment-target: "15.0"
             runner: macos-15
             
@@ -82,9 +80,6 @@ jobs:
             cxx: /opt/homebrew/opt/llvm@23/bin/clang++
             compiler-name: clang-23-macos
             linker: lld
-
-            # Homebrew's llvm@19, which setup-build-env points CMake at (CMAKE_PREFIX_PATH).
-            llvm-config: /opt/homebrew/opt/llvm@19/bin/llvm-config
 
     runs-on: ${{ matrix.runner }}
     # This may take a long time, since a clean build might compile
@@ -112,18 +107,6 @@ jobs:
           path: _packaging
           persist-credentials: false
 
-      # The release must link the exact LLVM version pinned in packaging's catalog 19.1.7;
-      # We really rely on apt.llvm.org repository here, system LLVM would also be ok, but might
-      # require change in the packaging scripts.
-      # Added before setup-build-env, so that its `apt install llvm-19` takes the newer version.
-      - name: Add apt.llvm.org repository
-        if: matrix.platform == 'linux'
-        run: |
-          codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
-          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
-          echo "deb https://apt.llvm.org/${codename}/ llvm-toolchain-${codename}-19 main" \
-            | sudo tee /etc/apt/sources.list.d/llvm-19.list
-
       # Read by default by CMake, clang, rustc and the cc crate,
       # so it configures the whole build for this deployment target.
       - name: Set macOS deployment target
@@ -132,6 +115,9 @@ jobs:
 
       # On the GitHub-hosted macOS runner, setup-build-env and setup-rust first install the
       # toolchain that the test CI mac has.
+      # LLVM comes from apt.llvm.org on Linux and from Homebrew on macOS, so its patch version may
+      # differ between the packages. Packaging reads it from the build and only checks the release
+      # series (data/tpa/components.toml).
       - name: Setup build environment
         uses: ./.github/actions/setup-build-env/
         with:
@@ -147,17 +133,6 @@ jobs:
         with:
           platform: ${{ matrix.platform }}
           sccache-dir: ${{ github.workspace }}/.cache/sccache
-
-      # Quick Fails for LLVM version mismatches.
-      - name: Check LLVM version
-        run: |
-          expected="$(python3 -c 'import tomllib; c = tomllib.load(open("_packaging/data/tpa/components.toml", "rb")); print(next(x["version"] for x in c["component"] if x["id"] == "cmake:llvm"))')"
-          actual="$('${{ matrix.llvm-config }}' --version)"
-          echo "LLVM: installed ${actual}, catalogued ${expected}"
-          if [ "${actual}" != "${expected}" ]; then
-            echo "::error::Installed LLVM ${actual} differs from the version in packaging's catalog (${expected})"
-            exit 1
-          fi
 
       - name: Initialize project
         working-directory: dev
@@ -203,6 +178,24 @@ jobs:
             exit 1
           fi
 
+      # The package is built on a newer Ubuntu, but must also run on 24.04: its binaries may not need
+      # a newer glibc or libstdc++ than 24.04 has. ldd reports such a binary as "version ... not found";
+      # running each binary also catches what ldd cannot see. duckfmt has no --version, so it gets --help.
+      # The count makes a wrong path (an empty mount) fail instead of checking nothing.
+      - name: Check the package runs on Ubuntu 24.04
+        if: matrix.platform == 'linux'
+        run: |
+          docker run --rm -v "$PWD/_packaging/output/$PACKAGE_NAME:/package:ro" ubuntu:24.04 bash -c '
+            n=0
+            for bin in /package/bin/*; do
+              [ -f "$bin" ] || continue
+              n=$((n+1))
+              if ldd "$bin" 2>&1 | grep "not found"; then echo "::error::$bin does not load on Ubuntu 24.04"; exit 1; fi
+              case "$(basename "$bin")" in duckfmt) arg=--help ;; *) arg=--version ;; esac
+              if ! "$bin" "$arg" </dev/null; then echo "::error::$bin $arg fails on Ubuntu 24.04"; exit 1; fi
+            done
+            [ "$n" -gt 0 ] || { echo "::error::no binaries found in /package/bin"; exit 1; }'
+
       - name: Disk usage
         if: always()
         run: df -h "$GITHUB_WORKSPACE"
@@ -232,7 +225,7 @@ jobs:
     # Scheduled runs always publish; manual runs only when asked to.
     if: github.event_name == 'schedule' || inputs.publish
     
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     
     steps:
       - name: Download packages

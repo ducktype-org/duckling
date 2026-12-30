@@ -7,3 +7,9 @@ Tests:
         Output:
           String: "4\n1\n23\n4\n1\n4\n4\n8\n4\n8\n76\n"
         ExitCode: 76
+
+  named_block_comments:
+    Cases:
+      all:
+        Output:
+          String: "4\n"

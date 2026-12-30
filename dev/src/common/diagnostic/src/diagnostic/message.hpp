@@ -137,10 +137,10 @@ namespace dia {
 
 			[[nodiscard]] dia::CodeLocation toCodeLocation() const {
 				return { .file       = file,
-					     .line       = line,
-					     .column     = column,
-					     .end_line   = end_line,
-					     .end_column = end_column };
+				         .line       = line,
+				         .column     = column,
+				         .end_line   = end_line,
+				         .end_column = end_column };
 			}
 		};
 
@@ -478,7 +478,7 @@ namespace dia {
 
 	template<typename T>
 	concept SourcePositionType
-		= std::same_as<T, dia::SourcePosition> || std::same_as<T, dia::StablePosition>;
+	    = std::same_as<T, dia::SourcePosition> || std::same_as<T, dia::StablePosition>;
 
 	using MessageLogger = std::function<Box<MessageBase>()>;
 }

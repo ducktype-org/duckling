@@ -41,7 +41,7 @@ private:
 		const compiler::helios::SymID my_class_symbol = getChain("MyClass", root_scope).back();
 
 		const AbstractType my_class_type
-			= query::entryPoint<compiler::tsh::QueryClassType>(my_class_symbol);
+		    = query::entryPoint<compiler::tsh::QueryClassType>(my_class_symbol);
 
 
 		withContextDo([&](query::Context& ctx) {
@@ -96,11 +96,11 @@ private:
 		const auto complex_class_sym = getChain("ComplexClass", root_scope).back();
 		const auto deep_copied_sym   = getChain("DeepCopied", root_scope).back();
 		const auto non_def_const_class_sym
-			= getChain("NonDefaultConstructibleClass", root_scope).back();
+		    = getChain("NonDefaultConstructibleClass", root_scope).back();
 		const auto complex_complex_class_sym
-			= getChain("MoreComplexComplexClass", root_scope).back();
+		    = getChain("MoreComplexComplexClass", root_scope).back();
 		const auto complex_non_defaultable_sym
-			= getChain("MoreComplexNonDefaultable", root_scope).back();
+		    = getChain("MoreComplexNonDefaultable", root_scope).back();
 
 		withContextDo([&](query::Context& ctx) {
 			auto get_type = [&](const compiler::helios::SymID sym_id) {
@@ -278,7 +278,7 @@ private:
 			// not merge into itself.
 			CRef        derived_interface = derived_type.getInterface(ctx);
 			const auto& derived_field
-				= derived_interface->getElementsWithName(base::StrID("derived_field"));
+			    = derived_interface->getElementsWithName(base::StrID("derived_field"));
 			ASSERT_EQUAL(1u, derived_field.size());
 			ASSERT_EQUAL(derived_type, derived_field.front().getSource());
 			ASSERT_TRUE(derived_interface->getElementsWithName(base::StrID("pub_field")).empty());
@@ -388,7 +388,7 @@ private:
 		ASSERT_TRUE(person_type != getValueTypeOf("other_person", root_scope));
 		ASSERT_TRUE(
 			getValueTypeOf("tiny_float", root_scope)
-			!= getValueTypeOf("another_tiny_float", root_scope)
+		    != getValueTypeOf("another_tiny_float", root_scope)
 		);
 		ASSERT_EQUAL(
 			getValueTypeOf("tiny_float", root_scope),
@@ -414,7 +414,7 @@ private:
 					base::strConcat("Incorrect source type name for `", templates[i].first, "`")
 				);
 			const auto i64_type
-				= getIntegralType(ctx, 64, IntegralAbstractType::Signedness::Signed);
+			    = getIntegralType(ctx, 64, IntegralAbstractType::Signedness::Signed);
 			for (const auto bits: { 8u, 16u, 32u, 64u, 128u }) {
 				for (const auto signedness: {
 						 IntegralAbstractType::Signedness::Signed,

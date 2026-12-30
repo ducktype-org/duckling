@@ -7,7 +7,7 @@ add_library(LLVMBackend
     src_private/backends/llvm_private/module_impl.cpp
 )
 
-target_include_directories(LLVMBackend PRIVATE ${LLVM_INCLUDE_DIRS})
+target_include_directories(LLVMBackend SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
 duck_llvm_libs(llvm_libs
     Core
     ExecutionEngine

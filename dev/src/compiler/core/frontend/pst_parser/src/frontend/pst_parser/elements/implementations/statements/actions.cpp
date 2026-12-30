@@ -99,7 +99,7 @@ namespace pst {
 			}
 			if (target_keyword.has_value())
 				out << R"(, "target_keyword": ")"
-					<< lang_def::keywordToStr(target_keyword.value()).strView() << '"';
+				    << lang_def::keywordToStr(target_keyword.value()).strView() << '"';
 			out << "}";
 		}
 	}

@@ -16,6 +16,7 @@
 //! Notable module: [`driver`], the handling of the CLI driver.
 //!
 //! More information can be found in [`readme.md`]s.
+
 pub mod driver;
 pub mod version;
 

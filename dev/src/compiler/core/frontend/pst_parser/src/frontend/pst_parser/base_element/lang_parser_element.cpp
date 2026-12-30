@@ -23,7 +23,7 @@ namespace pst {
 					CORE_PANIC(
 						"Default implementation of calculating element paths cannot handle unnamed "
 						"sub-elements. Encountered while calculating for: "
-						+ elementType()
+					    + elementType()
 					);
 				}
 				variant_case(InternalNamedChild, named_child) {
@@ -52,7 +52,7 @@ namespace pst {
 			switch (stmt.internal()->isDeclaration()) {
 			case DeclKind::None:
 				id_path
-					= hashing::ComponentHash(no_symbol_path, std::format("[{}]", no_symbol_count));
+				    = hashing::ComponentHash(no_symbol_path, std::format("[{}]", no_symbol_count));
 				calcChildPath(stmt, id_path);
 				no_symbol_count++;
 				break;
@@ -257,9 +257,11 @@ namespace pst {
 	MBox<LangElement> LangElement::clone() const {
 		auto clone    = cloneElement();
 		u64  my_count = 0, clone_count = 0;
-		IF_BUILD_TYPE_DEV(for ([[maybe_unused]] auto& ref : viewChildren()) my_count++;
-		                  for ([[maybe_unused]] auto& ref : clone->viewChildren()) clone_count++;
-		                  CORE_ASSERT(my_count == clone_count, "Not all children cloned."););
+		IF_BUILD_TYPE_DEV(
+			for ([[maybe_unused]] auto& ref : viewChildren()) my_count++;
+			for ([[maybe_unused]] auto& ref : clone->viewChildren()) clone_count++;
+			CORE_ASSERT(my_count == clone_count, "Not all children cloned.");
+		);
 		return clone;
 	}
 }

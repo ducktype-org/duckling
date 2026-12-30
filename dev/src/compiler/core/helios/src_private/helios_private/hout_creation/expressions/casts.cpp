@@ -212,7 +212,7 @@ namespace compiler::helios::code {
 			     || from.getType().getKind() == Kind::Float)
 			    && to.getType().getKind() == Kind::Bool) {
 				const tsh::coercions::Coercion to_direct
-					= coercions::coercionOf(ctx, value.ref(), from.toDirect());
+				    = coercions::coercionOf(ctx, value.ref(), from.toDirect());
 				CORE_ASSERT(to_direct.isValid(), "Should always be valid");
 				return coercions::buildZeroCheck(
 					ctx, coercions::applyCoercion(ctx, to_direct, std::move(value))

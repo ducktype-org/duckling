@@ -31,7 +31,7 @@ namespace query::internal {
 		  num_workers(worker_manager.getAllWorkers().size()),
 		  worker_pools(num_workers),
 		  is_worker_free(num_workers) {
-		std::ranges::fill(is_worker_free, true);
+		for (auto& is_free: is_worker_free) is_free.value.store(true);
 
 		u64 worker_index = 0;
 		for (auto worker: worker_manager.getAllWorkers()) {
@@ -47,7 +47,8 @@ namespace query::internal {
 		// workers to be free, which means that they are not executing any task from this pool. This
 		// will also wait for finishing the taks not sheduled by TaskPool but there is no other way
 		// to do that
-		concurrent::worker::WorkerManager::get().waitForAllWorkersFree(std::chrono::milliseconds(10)
+		concurrent::worker::WorkerManager::get().waitForAllWorkersFree(
+			std::chrono::milliseconds(10)
 		);
 	}
 
@@ -72,8 +73,9 @@ namespace query::internal {
 
 	void TaskPool::waitForTask(NodeID id) {
 		auto             task_hash  = taskHash(id);
-		auto&            task_mutex = task_completed_mutexes.at(task_hash % TASK_SHARDS);
-		auto&            task_cv    = task_completed_cv.at(task_hash % TASK_SHARDS);
+		auto&            completion = task_completion.at(task_hash % TASK_SHARDS);
+		auto&            task_mutex = completion.mutex;
+		auto&            task_cv    = completion.cv;
 		std::unique_lock lock(task_mutex);
 		task_cv.wait(lock, [this, id] { return isTaskDone(id); });
 	}
@@ -88,11 +90,6 @@ namespace query::internal {
 		CORE_ASSERT(
 			val.value() == TaskStatus::Done, "Invalidating a task that is not done is not supported"
 		);
-	}
-
-	void TaskPool::query(const Task& task) {
-		bool task_done = tryExecuteTask(task);
-		if (not task_done) waitForTask(task.id);
 	}
 
 	bool TaskPool::tryExecuteTask(const Task& task) {
@@ -129,8 +126,9 @@ namespace query::internal {
 			task_status_map.update(task.id, TaskStatus::Done);
 			{
 				auto  task_hash  = taskHash(task.id);
-				auto& task_mutex = task_completed_mutexes.at(task_hash % TASK_SHARDS);
-				auto& task_cv    = task_completed_cv.at(task_hash % TASK_SHARDS);
+				auto& completion = task_completion.at(task_hash % TASK_SHARDS);
+				auto& task_mutex = completion.mutex;
+				auto& task_cv    = completion.cv;
 
 				std::lock_guard lock(task_mutex);
 				task_cv.notify_all();
@@ -163,23 +161,20 @@ namespace query::internal {
 		return TaskHandle(*this, task_id);
 	}
 
-	void TaskPool::await(NodeID id) {
-		// Fast path check without locking
-		if (auto task_status = task_status_map.atMaybeCopy(id)) {
-			if (task_status.value() == TaskStatus::Done) {
-				return;
-			} else if (task_status.value() == TaskStatus::InProgress) {
-				waitForTask(id);
-				return;
-			}
-		}
+	bool TaskPool::tryAwaitWithoutWaiting(NodeID id) {
+		// A task has a status only once it was started. Done needs no wait; InProgress means
+		// another worker (or a frame lower on this thread's stack) is computing it, so the caller
+		// has to wait.
+		if (auto task_status = task_status_map.atMaybeCopy(id))
+			return task_status.value() == TaskStatus::Done;
 
+		// Not started yet: if the task is still in this worker's pool, execute it here.
 		auto task_opt = tryStealFromWorker(concurrent::worker::Worker::getCurrentWorker(), id);
 
 		if_opt_some(task_opt, task) {
-			if (tryExecuteTask(task)) return;
+			if (tryExecuteTask(task)) return true;
 		}
-		waitForTask(id);
+		return false;
 	}
 
 	bool TaskPool::isTaskDone(NodeID id) const {
@@ -206,15 +201,14 @@ namespace query::internal {
 	}
 
 	void TaskPool::onWorkerNoTasks() {
-		auto current_worker = concurrent::worker::Worker::getCurrentWorker();
+		auto  current_worker = concurrent::worker::Worker::getCurrentWorker();
+		auto& is_free        = is_worker_free.at(current_worker->getID()).value;
 		// Set the worker as free
-		is_worker_free[current_worker->getID()].store(true, std::memory_order_seq_cst);
+		is_free.store(true, std::memory_order_seq_cst);
 
 		auto set_worker_not_free = [&]() -> bool {
 			bool expected = true;
-			return is_worker_free[current_worker->getID()].compare_exchange_strong(
-				expected, false, std::memory_order_seq_cst
-			);
+			return is_free.compare_exchange_strong(expected, false, std::memory_order_seq_cst);
 		};
 
 		base::Optional<Task> task_opt;
@@ -263,13 +257,18 @@ namespace query::internal {
 		}
 	}
 
-	void TaskHandle::await() { pool.await(task_id); }
-
 	base::Optional<concurrent::worker::WRef> TaskPool::getFreeWorker() {
-		auto it = std::ranges::find_if(is_worker_free, [](std::atomic<bool>& is_free) {
-			bool expected = true;
-			return is_free.compare_exchange_strong(expected, false, std::memory_order_seq_cst);
-		});
+		auto it = std::ranges::find_if(
+			is_worker_free, [](concurrent::CacheLinePadded<std::atomic<bool>>& is_free) {
+				// Check with a plain load first: a CAS on a busy worker's flag would still take
+				// its cache line exclusively.
+				if (!is_free.value.load(std::memory_order_relaxed)) return false;
+				bool expected = true;
+				return is_free.value.compare_exchange_strong(
+					expected, false, std::memory_order_seq_cst
+				);
+			}
+		);
 		if (it != is_worker_free.end()) {
 			auto index = static_cast<size_t>(std::distance(is_worker_free.begin(), it));
 			return worker_manager.getAllWorkers()[index];

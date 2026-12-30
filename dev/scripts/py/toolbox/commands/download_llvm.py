@@ -13,7 +13,7 @@ from click import command, confirmation_option, option, Choice
 
 @command()
 @llvm_version(
-    help="Version of LLVM release to compile, ex. 19.1.7",
+    help="Version of LLVM release to compile, ex. 23.1.7",
 )
 @option(
     "-a",
@@ -28,8 +28,8 @@ from click import command, confirmation_option, option, Choice
     "--confirm",
     help="Skip the confirmation prompt and download right away",
     prompt=(
-        "From LLVM 19 onwards, the releases are compiled with unfavourable compile options, so it is recommended to either:\n"
-        " - use the LLVM from your distribution (e.g. apt install llvm-19)\n"
+        "Since LLVM 19, the releases are compiled with unfavourable compile options, so it is recommended to either:\n"
+        " - use the LLVM from your distribution (e.g. apt install llvm-23)\n"
         " - build LLVM from source (see `install-llvm` command)\n"
         "Do you want to continue with the download?"
     ),

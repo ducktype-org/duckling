@@ -176,7 +176,9 @@ namespace compiler::helios {
 				type_member_data = TypeMemberData{ constructor.type };
 			}
 			variant_case(defgen::Method, method) {
-				kind             = SymbolKind::Function;
+				kind             = method.kind == defgen::Method::Kind::DefaultDestructor
+				                     ? SymbolKind::Destructor
+				                     : SymbolKind::Method;
 				type_member_data = TypeMemberData{ method.owner_type };
 			}
 			variant_case_novalue(defgen::ReplInputWrapper, defgen::ScriptMainWrapper) {
@@ -203,9 +205,9 @@ namespace compiler::helios {
 
 		return {
 			.common_data = {
-				.name                 = name,
-				.kind                 = kind,
-				.is_ignored_by_lookup = ignored_by_lookup,
+				.name          = name,
+				.kind          = kind,
+				.visible_under = ignored_by_lookup ? base::Optional<base::StrID>{} : name,
 			},
 			.maybe_type_member_data = type_member_data,
 			.maybe_builtin_data     = builtin_data,

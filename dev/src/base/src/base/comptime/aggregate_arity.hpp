@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <base/config/target_info.hpp>
 #include <base/preproc/ladder.hpp>
 
 #include <cstddef>
@@ -26,7 +27,7 @@ namespace base {
 
 	namespace internal {
 
-#if defined(__clang__)
+#if BASE_TARGET_COMPILER_CLANG
 	// Clang reports Wundefined-inline for the conversion operators below although they are only
 	// ever named in unevaluated contexts: it counts being CHOSEN by overload resolution as being
 	// used. `consteval` does not change that, so the warning is silenced exactly here.
@@ -63,7 +64,7 @@ namespace base {
 			requires(!::std::is_same_v<U, T> && ::std::is_base_of_v<U, T>)
 			consteval operator U() const;  // NOT defined, on purpose
 		};
-#if defined(__clang__)
+#if BASE_TARGET_COMPILER_CLANG
 	#pragma clang diagnostic pop
 #endif
 
@@ -141,7 +142,7 @@ namespace base {
 	 */
 	template<class T>
 	inline constexpr bool ACCEPTS_ANY_LENGTH_V
-		= internal::listInitWith<T>(::std::make_index_sequence<LADDER_MAX + 1>{});
+	    = internal::listInitWith<T>(::std::make_index_sequence<LADDER_MAX + 1>{});
 
 	namespace internal {
 

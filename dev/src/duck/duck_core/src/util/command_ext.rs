@@ -24,7 +24,7 @@ pub trait CommandExt {
     /// Otherwise this function shall never return.
     fn exec_replace(&mut self) -> QuackResult<Infallible>;
 
-    /// Return a wrapper struct for displaying this [`Command`].
+    /// Get a wrapper struct for displaying this [`Command`].
     fn display(&self) -> impl fmt::Display;
 }
 

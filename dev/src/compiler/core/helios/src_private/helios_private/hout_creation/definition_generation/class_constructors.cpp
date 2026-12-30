@@ -29,14 +29,14 @@ namespace compiler::helios::defgen {
 			using std::views::transform;
 
 			const std::vector<tsh::InterfaceElement> fields
-				= class_interface->getFieldsView() | to<std::vector>();
+			    = class_interface->getFieldsView() | to<std::vector>();
 			const u64 num_fields = fields.size();
 
 			// Prepare the ctor symbol and declaration.
 			const SymID ctor_symbol = ctx.query<QueryGeneratedSymbol>({
 				.name = name(class_type.getSymbol()),
 				.generated_symbol_data
-				= Constructor{ .type = class_type, .kind = Constructor::Kind::Implicit },
+			    = Constructor{ .type = class_type, .kind = Constructor::Kind::Implicit },
 			});
 
 			const auto& ctor_decl = ctx.query<QueryDeclOfFun>(ctor_symbol)->valueOrThrow();

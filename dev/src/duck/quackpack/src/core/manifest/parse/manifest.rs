@@ -30,7 +30,6 @@ use crate::util::Pluralize;
 use crate::{DuckContext, QuackResult, QuackResultContext, StrId, qp_bail, qp_err};
 
 /// Parse [`Manifest`] from given [`ManifestSchema`].
-#[track_caller]
 pub(crate) fn parse(
     schema: &ManifestSchema,
     mode: ParseMode<'_>,
@@ -51,16 +50,6 @@ pub(crate) fn parse(
         guard,
     )?;
 
-    let guard = scope.push("dev-dependencies".into());
-    dependency::parse(
-        schema.dev_dependencies.as_ref(),
-        mode,
-        DependencyKind::Dev,
-        &mut deps,
-        warnings,
-        ctx,
-        guard,
-    )?;
     let dependencies = Dependencies::new(deps)?;
 
     let guard = scope.push("profiles".into());
@@ -83,9 +72,7 @@ pub(crate) fn parse(
                     illegal_fields.join("`, `"),
                     frontmatter_path.display()
                 );
-                err.add_hint(
-                    "remove all the fields besides `dependencies`, `dev-dependencies` and `profiles`",
-                );
+                err.add_hint("remove all the fields besides `dependencies` and `profiles`");
                 qp_bail!(err);
             }
 
@@ -272,12 +259,6 @@ fn parse_build_options(
     input: &MetadataSchema,
     scope: &mut ScopeGuard<'_>,
 ) -> QuackResult<BuildOptions> {
-    if input.links.is_some() {
-        let guard = scope.push("links".into());
-        let mut err = qp_err!("`metadata.links` is no longer supported");
-        err.add_hint("list the library names in `metadata.external-libs` instead");
-        return Err(err).with_context(move || guard.make_context_string());
-    }
     let guard = scope.push("external-libs".into());
     let external_libs = parse_external_libs(input.external_libs.as_deref())
         .with_context(move || guard.make_context_string())?;

@@ -286,8 +286,8 @@ private:
 			assertTrue(ComponentHash().elements().empty(), "a default path should have no elements");
 			assertTrue(
 				left.last_element.value()->parent.value().get() == root.last_element.value().get()
-					&& right.last_element.value()->parent.value().get()
-						   == root.last_element.value().get(),
+			        && right.last_element.value()->parent.value().get()
+			               == root.last_element.value().get(),
 				"child paths should share the parent's last element instead of copying it"
 			);
 		})
@@ -295,14 +295,14 @@ private:
 
 	void sha256Test() {
 		constexpr auto HASH_VALUE_SIMPLE
-			= hashing::StatefulHash<hashing::SHA256>{}(std::byte{ 0x42 }).finalize();
+		    = hashing::StatefulHash<hashing::SHA256>{}(std::byte{ 0x42 }).finalize();
 		std::cerr << HASH_VALUE_SIMPLE << '\n' << HASH_VALUE_SIMPLE.toStringHex() << '\n';
 		assertEqual(
 			HASH_VALUE_SIMPLE.toStringHex(),
 			"df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c",
 			"SHA256 hash of a byte 0x42 does not match expected value:\nExpected:\n"
 			"df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c\nComputed:\n"
-				+ HASH_VALUE_SIMPLE.toStringHex()
+		        + HASH_VALUE_SIMPLE.toStringHex()
 		);
 
 		constexpr auto HASH_VALUE = hashing::StatefulHash<hashing::SHA256>{}(
@@ -327,13 +327,13 @@ private:
 		                                .finalize();
 
 		const std::string expected_hash
-			= "1fe6b64b8554496b703631c85ffcd99d504153a7a868243e65f5ddfba664d135";
+		    = "1fe6b64b8554496b703631c85ffcd99d504153a7a868243e65f5ddfba664d135";
 		const std::string computed_hash = HASH_VALUE.toStringHex();
 
 		assertTrue(
 			computed_hash == expected_hash,
 			"SHA256 hash does not match expected value.\nExpected: " + expected_hash
-				+ "\nComputed: " + computed_hash
+		        + "\nComputed: " + computed_hash
 		);
 	}
 };

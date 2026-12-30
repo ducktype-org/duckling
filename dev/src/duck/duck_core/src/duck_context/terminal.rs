@@ -136,13 +136,13 @@ pub enum Verbosity {
 
 impl Verbosity {
     #[inline]
-    /// Check, if this verbosity is quiet.
+    /// Check if this verbosity is quiet.
     pub fn is_quiet(self) -> bool {
         matches!(self, Verbosity::Quiet)
     }
 
     #[inline]
-    /// Check, if this verbosity is verbose.
+    /// Check if this verbosity is verbose.
     pub fn is_verbose(self) -> bool {
         matches!(self, Verbosity::Verbose)
     }

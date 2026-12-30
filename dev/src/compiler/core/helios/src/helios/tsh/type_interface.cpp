@@ -69,12 +69,12 @@ namespace compiler::tsh {
 		return {};
 	}
 
-	const base::HashMap<base::StrID, std::vector<InterfaceElement>>& TypeInterface::getElementsByName(
-	) const {
+	const base::HashMap<base::StrID, std::vector<InterfaceElement>>& TypeInterface::getElementsByName() const {
 		return elements_by_name;
 	}
 
-	const std::vector<InterfaceElement>& TypeInterface::getElementsWithName(const base::StrID name
+	const std::vector<InterfaceElement>& TypeInterface::getElementsWithName(
+		const base::StrID name
 	) const {
 		static constexpr std::vector<InterfaceElement> EMPTY{};
 		if (elements_by_name.contains(name)) return elements_by_name.at(name);

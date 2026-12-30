@@ -121,11 +121,11 @@ namespace compiler::helios::coercions {
 
 			const auto source_tuple = whole->expression_type.getType().as<tsh::TupleAbstractType>();
 			const std::vector<SymID>& fields
-				= ctx.query<QueryTupleTypeData>(source_tuple)->valueOrThrow().members;
+			    = ctx.query<QueryTupleTypeData>(source_tuple)->valueOrThrow().members;
 
 			Box<ReusableExpr>      tuple = makeBox<ReusableExpr>(ctx, std::move(whole));
 			std::vector<Box<Expr>> reads
-				= std::views::iota(usize{ 1 }, parts.size())
+			    = std::views::iota(usize{ 1 }, parts.size())
 			    | std::views::transform([&](usize) -> Box<Expr> { return tuple->nextUse(); })
 			    | std::ranges::to<std::vector>();
 			reads.insert(reads.begin(), std::move(tuple));
@@ -155,7 +155,9 @@ namespace compiler::helios::coercions {
 			return makeBox<DerefExpr>(ctx, origin, std::move(from));
 		}
 
-		Box<Expr> applyStep(query::Context&, const step::HandOver&, const tsh::ValueType<>&, Box<Expr>) {
+		Box<Expr> applyStep(
+			query::Context&, const step::HandOver&, const tsh::ValueType<>&, Box<Expr>
+		) {
 			CORE_PANIC("HandOver node should never appear in an `ExpressionType` coercion");
 		}
 
@@ -174,7 +176,7 @@ namespace compiler::helios::coercions {
 		) {
 			// Only what may be done with the value changes, the value itself does not.
 			from->expression_type
-				= tsh::ExpressionType<>(result, from->expression_type.getValueCategory());
+			    = tsh::ExpressionType<>(result, from->expression_type.getValueCategory());
 			return from;
 		}
 

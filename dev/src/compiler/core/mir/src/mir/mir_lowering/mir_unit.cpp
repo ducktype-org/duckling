@@ -18,7 +18,7 @@ namespace compiler::mir {
 		// Functions:
 		for (const auto& hout_function: hout_unit->functions) {
 			CRef<LowerToMIRFunctionResult> mir_function
-				= ctx.query<mir::LowerToMIRFunction>({ hout_function });
+			    = ctx.query<mir::LowerToMIRFunction>({ hout_function });
 
 			if (mir_function->hasFailed())
 				is_failed = true;

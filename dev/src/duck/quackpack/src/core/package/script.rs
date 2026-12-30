@@ -248,6 +248,9 @@ pub struct PackageScript {
 
 impl PackageScript {
     /// Create a new [`PackageScript`].
+    ///
+    /// # Panics
+    /// Panics if `script_path` has no `file_stem`.
     #[track_caller]
     pub fn new(package: Package, script_path: PathBuf) -> QuackResult<Self> {
         let script_name = StrId::from(script_path.file_stem().unwrap());

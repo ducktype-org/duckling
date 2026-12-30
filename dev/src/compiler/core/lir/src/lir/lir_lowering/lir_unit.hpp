@@ -15,6 +15,8 @@ namespace compiler::lir {
 	/**
 	 * @brief Lowers a MIR unit to a LIR unit.
 	 * This is the main entry point and the source of truth for the MIR to LIR lowering logic.
+	 * Fails if lowering any of its functions (incl. global constructors/destructors) fails.
+	 * @TODO: #4419 return a plain `LIRUnit` once LIR lowering cannot fail.
 	 */
-	LIRUnit lowerToLIRUnit(query::Context& ctx, const mir::MIRUnit& mir_unit);
+	query::QResult<LIRUnit> lowerToLIRUnit(query::Context& ctx, const mir::MIRUnit& mir_unit);
 }

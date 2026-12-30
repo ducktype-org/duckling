@@ -55,6 +55,10 @@ impl LintBuffer {
     }
 
     /// Register a new lint with the given level to be emitted later.
+    ///
+    /// # Panics
+    /// Panics if `level` is [`LintLevel::Allow`].
+    #[track_caller]
     pub fn register<T: Diagnostic + 'static>(&mut self, diag: T, lint: Lint, level: LintLevel) {
         match level {
             LintLevel::Warning => self.register_warning(diag, lint),

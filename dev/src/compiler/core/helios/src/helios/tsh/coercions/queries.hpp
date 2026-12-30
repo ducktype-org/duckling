@@ -62,8 +62,7 @@ namespace compiler::tsh::coercions {
 			  mode(mode) {}
 
 		[[nodiscard]]
-		auto operator<=>(const KeyFor_QueryValueTypeCoercion&) const
-			= default;
+		auto operator<=>(const KeyFor_QueryValueTypeCoercion&) const = default;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const {

@@ -186,22 +186,12 @@ namespace compiler::helios {
 				{ LanguagePrimitive::OptionalValue,
 				  { .package_id = "core",
 				    .path       = { "optional" },
-				    .namespaces = { "optional_primitives", "by_value" },
-				    .element    = "value" } },
-				{ LanguagePrimitive::OptionalValueRef,
-				  { .package_id = "core",
-				    .path       = { "optional" },
-				    .namespaces = { "optional_primitives", "by_ref" },
+				    .namespaces = { "optional_primitives" },
 				    .element    = "value" } },
 				{ LanguagePrimitive::OptionalValueOr,
 				  { .package_id = "core",
 				    .path       = { "optional" },
-				    .namespaces = { "optional_primitives", "by_value" },
-				    .element    = "valueOr" } },
-				{ LanguagePrimitive::OptionalValueOrRef,
-				  { .package_id = "core",
-				    .path       = { "optional" },
-				    .namespaces = { "optional_primitives", "by_ref" },
+				    .namespaces = { "optional_primitives" },
 				    .element    = "valueOr" } },
 				{ LanguagePrimitive::OptionalNonEmpty,
 				  { .package_id = "core",
@@ -218,6 +208,17 @@ namespace compiler::helios {
 				    .path       = { "optional" },
 				    .namespaces = { "optional_primitives" },
 				    .element    = "reset" } },
+				// @TODO: #2095 Remove with the mock `for` over `List` and `TemporaryRange`.
+				{ LanguagePrimitive::List,
+				  { .package_id = "core",
+				    .path       = { "containers" },
+				    .namespaces = {},
+				    .element    = "List" } },
+				{ LanguagePrimitive::TemporaryRange,
+				  { .package_id = "core",
+				    .path       = { "temporary_range" },
+				    .namespaces = {},
+				    .element    = "TemporaryRange" } },
 			};
 			return paths;
 		}
@@ -230,7 +231,7 @@ namespace compiler::helios {
 			if (namespaces.empty()) return std::move(current);
 
 			const auto& lookup_result
-				= current->lookup(ctx, base::StrID{ namespaces.front() })->valueOrThrow();
+			    = current->lookup(ctx, base::StrID{ namespaces.front() })->valueOrThrow();
 			if (!lookup_result.isSingle()) return nullptr;
 
 			auto next = lookup_result.uniqueLeaf();
@@ -252,7 +253,7 @@ namespace compiler::helios {
 			const PrimitivePath& location = it->second;
 
 			std::vector<base::StrID> path_str_ids
-				= location.path
+			    = location.path
 			    | std::views::transform([](const std::string& s) { return base::StrID(s); })
 			    | std::ranges::to<std::vector>();
 
@@ -263,7 +264,7 @@ namespace compiler::helios {
 			auto linked_scope = queryRootScopeOfMainModuleFile(ctx, module_opt.value());
 
 			auto namespace_interface
-				= lookupInterfaceOfNamespacePath(
+			    = lookupInterfaceOfNamespacePath(
 					  ctx,
 					  base::makeBox<HInterface>(HInterface::ofScope(linked_scope)),
 					  location.namespaces
@@ -276,50 +277,47 @@ namespace compiler::helios {
 			    ->valueOrThrow()
 			    .leaves();
 		}
-
-		/**
-		 * @brief Resolves a language primitive to its single symbol, logging an error and failing
-		 * when it is missing or ambiguous.
-		 */
-		query::QResult<SymID> lookupPrimitiveThrow(query::Context& ctx, LanguagePrimitive primitive) {
-			const auto leaves = lookupPrimitiveSymbols(ctx, primitive);
-			if (leaves.empty()) {
-				ctx.log<dia::PlaceholderError>(
-					base::strConcat("Can't find symbol for language primitive '", primitive, "'")
-				);
-				return query::Failed();
-			}
-			if (leaves.size() > 1) {
-				ctx.log<dia::PlaceholderError>(base::strConcat(
-					"Found multiple primitives with the symbol name '", primitive, "'"
-				));
-				return query::Failed();
-			}
-			return leaves.back();
-		}
 	}
 
 	bool isLanguagePrimitivePresent(query::Context& ctx, LanguagePrimitive primitive) {
 		return not lookupPrimitiveSymbols(ctx, primitive).empty();
 	}
 
-	struct IMPLEMENT_QUERY(QueryLanguagePrimitiveSymID, query::QResult<SymID>) {
+	struct IMPLEMENT_QUERY(QueryLanguagePrimitiveSymIDs, query::QResult<std::vector<SymID>>) {
 		static auto provide(query::Context& ctx, QKey key) -> PResult {
-			return lookupPrimitiveThrow(ctx, key.primitive);
+			auto symbols = lookupPrimitiveSymbols(ctx, key.primitive);
+			if (symbols.empty()) {
+				ctx.log<dia::PlaceholderError>(base::strConcat(
+					"Can't find symbol for language primitive '", key.primitive, "'"
+				));
+				return query::Failed();
+			}
+			return symbols;
 		}
 
 		QUERY_AUTO_CACHE_CREF
 	};
 
-	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLanguagePrimitiveSymID);
+	QUERY_IMPLEMENTATION_BOILERPLATE(QueryLanguagePrimitiveSymIDs);
+
+	SymID getLanguagePrimitiveSymID(query::Context& ctx, LanguagePrimitive primitive) {
+		const auto& symbols
+		    = ctx.query<QueryLanguagePrimitiveSymIDs>({ primitive })->valueOrThrow();
+		if (symbols.size() > 1) {
+			ctx.log<dia::PlaceholderError>(
+				base::strConcat("Found multiple primitives with the symbol name '", primitive, "'")
+			);
+			query::throwFailed();
+		}
+		return symbols.front();
+	}
 
 	SymID bakeLanguagePrimitive(
 		query::Context&                    ctx,
 		LanguagePrimitive                  primitive,
 		std::vector<ctv::CompileTimeValue> ctv_arguments
 	) {
-		const SymID template_sym
-			= ctx.query<QueryLanguagePrimitiveSymID>({ primitive })->valueOrThrow();
+		const SymID template_sym = getLanguagePrimitiveSymID(ctx, primitive);
 
 		const templates::TemplateBakeKey key{
 			.template_sym_id    = template_sym,
@@ -334,16 +332,38 @@ namespace compiler::helios {
 		std::vector<tsh::ValueType<>> type_arguments
 	) {
 		std::vector ctv_args
-			= type_arguments
+		    = type_arguments
 		    | std::views::transform([](auto& type) { return ctv::CompileTimeValue(type); })
 		    | std::ranges::to<std::vector>();
 		return bakeLanguagePrimitive(ctx, primitive, std::move(ctv_args));
 	}
 
+	std::vector<SymID> bakeLanguagePrimitiveOverloadsWithTypes(
+		query::Context&               ctx,
+		LanguagePrimitive             primitive,
+		std::vector<tsh::ValueType<>> type_arguments
+	) {
+		const auto& template_syms
+		    = ctx.query<QueryLanguagePrimitiveSymIDs>({ primitive })->valueOrThrow();
+
+		std::vector ctv_args
+		    = type_arguments
+		    | std::views::transform([](auto& type) { return ctv::CompileTimeValue(type); })
+		    | std::ranges::to<std::vector>();
+
+		std::vector<SymID> overloads;
+		for (const SymID template_sym: template_syms) {
+			const templates::TemplateBakeKey key{
+				.template_sym_id    = template_sym,
+				.template_arguments = ctv_args,
+			};
+			overloads.push_back(ctx.query<templates::QueryBakeTemplateSymID>(key).valueOrThrow());
+		}
+		return overloads;
+	}
+
 	tsh::ValueType<> getOptionalNoneType(query::Context& ctx) {
-		const SymID none_sym
-			= ctx.query<QueryLanguagePrimitiveSymID>({ LanguagePrimitive::OptionalNone })
-		          ->valueOrThrow();
+		const SymID none_sym = getLanguagePrimitiveSymID(ctx, LanguagePrimitive::OptionalNone);
 		return tsh::ValueType<>::direct(ctx.query<tsh::QueryClassType>(none_sym));
 	}
 

@@ -16,7 +16,8 @@
 
 namespace vm::code {
 	namespace {
-		std::unordered_set<base::StrID> getNewFunctionNames(const std::vector<Function>& new_functions
+		std::unordered_set<base::StrID> getNewFunctionNames(
+			const std::vector<Function>& new_functions
 		) {
 			std::unordered_set<base::StrID> result;
 			for (const auto& func: new_functions) result.insert(func.name);

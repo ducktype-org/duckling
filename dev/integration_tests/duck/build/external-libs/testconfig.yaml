@@ -1,7 +1,4 @@
-# `answer` is not installed anywhere: duck only finds `libanswer.a` through `external-lib-paths`,
-# so the link fails (undefined `duck_answer`) unless the search really happened.
-PostCase: "@{cleanup_tmp_env}"
-
+# `answer` is found in `libanswer.a` through `external-lib-paths`
 PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init foo

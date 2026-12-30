@@ -2,9 +2,6 @@ PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init foo
   echo "  external-libs: [sqlite]" >> foo/quackconfig.yaml
-  echo "profiles:
-    dvm:
-      dvm-bytecode: true" >> foo/quackconfig.yaml
 Tests:
   external-libs-dvm:
     Description: errors when a package has an external library specified on the DVM

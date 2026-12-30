@@ -808,11 +808,11 @@ private:
 				inlineDbc(
 					name,
 					types + "function main { i64, ptr_argv } -> { i64 } {\n"
-						+ "    init_pany_type a, " + a_type + ";\n" + "    init_pany_type b, "
-						+ b_type + ";\n"
-						+ "    mov_pcptr_pcptr a, b;\n"
-						  "    ret;\n"
-						  "}\n"
+			            + "    init_pany_type a, " + a_type + ";\n" + "    init_pany_type b, "
+			            + b_type + ";\n"
+			            + "    mov_pcptr_pcptr a, b;\n"
+			              "    ret;\n"
+			              "}\n"
 				),
 				{ keyword }
 			);

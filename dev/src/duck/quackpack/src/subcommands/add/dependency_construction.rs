@@ -191,7 +191,7 @@ fn construct_source(
         Ok((Source::for_registry(registry_url), None))
     } else {
         // Registry dependency from default registry.
-        let default_registry_url = ctx.duck_cfg().registry_url()?;
+        let default_registry_url = ctx.registry_url()?;
         Ok((Source::for_registry(default_registry_url), None))
     }
 }
@@ -330,7 +330,7 @@ fn construct_source_schema(
         SourceKind::Registry => {
             let registry_url = source.url();
             if name.is_none() {
-                if registry_url == ctx.duck_cfg().registry_url()? {
+                if registry_url == ctx.registry_url()? {
                     Ok(None)
                 } else {
                     Ok(Some(SourceSchema::Simple(registry_url.to_string())))
@@ -363,6 +363,7 @@ fn construct_source_schema(
     }
 }
 
+/// Bail if user tried to add a package as its own dependency.
 fn disallow_adding_itself(root: &Path, dep_source: Source) -> QuackResult<()> {
     if let Ok(dep_path) = dep_source.url().to_path_buf()
         && root == dep_path

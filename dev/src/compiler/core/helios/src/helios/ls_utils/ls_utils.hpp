@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <ctv/ctv.hpp>
 #include <frontend/pst_parser/access/access_pst.hpp>
 #include <frontend/pst_parser/elements/common/elements_list.hpp>
 #include <helios/hout/elements/expr.hpp>
@@ -29,4 +30,11 @@ namespace compiler::helios::ls {
 	 * Executes the query under the hood.
 	 */
 	query::QResult<SymID> getSymbolOfStmt(query::Context& ctx, pst::Access<pst::LangElement> element);
+
+	/**
+	 * @brief Get the value of the constant `symbol`.
+	 * Executes the query under the hood.
+	 * @return `query::Failed()` when `symbol` isn't a constant or its value can't be computed.
+	 */
+	query::QResult<ctv::CompileTimeValue> getConstValue(query::Context& ctx, SymID symbol);
 }

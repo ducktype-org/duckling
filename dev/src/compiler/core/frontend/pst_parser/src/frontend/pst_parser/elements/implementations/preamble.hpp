@@ -40,9 +40,9 @@ namespace pst {
 	class BadStatementChoice final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "bad_statement_choice" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "bad_statement_choice" };
 		}
 
 	public:
@@ -101,9 +101,11 @@ namespace pst {
 			return fixity_str == "prefix" ? OperatorFixity::Prefix : OperatorFixity::Suffix;
 		}
 		if (fixity_str != "infix" && state[1].isIdentifier()) {
-			state.logInt(makeBox<error::NamedOperatorFixityError>(
-				state.getPosition(), std::string(fixity_str)
-			));
+			state.logInt(
+				makeBox<error::NamedOperatorFixityError>(
+					state.getPosition(), std::string(fixity_str)
+				)
+			);
 			state.tokens().next();
 			return OperatorFixity::None;
 		}

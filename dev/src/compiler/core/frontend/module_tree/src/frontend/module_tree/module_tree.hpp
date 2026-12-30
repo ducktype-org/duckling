@@ -330,8 +330,7 @@ namespace compiler::frontend {
 		 * properly, allowing it to be called from within queries.
 		 */
 		[[nodiscard]]
-		virtual std::vector<base::Ref<ModuleTree>> collectChildrenModules() const
-			= 0;
+		virtual std::vector<base::Ref<ModuleTree>> collectChildrenModules() const = 0;
 
 		ModuleTree(const ModuleTree&)                = delete;
 		ModuleTree& operator=(const ModuleTree&)     = delete;

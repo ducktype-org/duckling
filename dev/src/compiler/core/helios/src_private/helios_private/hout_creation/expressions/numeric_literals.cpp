@@ -103,7 +103,7 @@ namespace compiler::helios::code {
 			if (result.ec != std::errc()) {
 				if (result.ec
 				    == std::errc::invalid_argument) {  // Not a number at all. This will be returned
-					                                   // when trying to parse "abc".
+				                                       // when trying to parse "abc".
 					ctx.log<InvalidNumericLiteralError>(position);
 				} else if (result.ec == std::errc::result_out_of_range) {
 					ctx.log<NumericLiteralTooLargeError>(position);
@@ -128,7 +128,7 @@ namespace compiler::helios::code {
 		) {
 			i64  parsed_value = 0;
 			auto result
-				= std::from_chars(value.data(), value.data() + value.size(), parsed_value, base);
+			    = std::from_chars(value.data(), value.data() + value.size(), parsed_value, base);
 
 			if (!handleFromCharsFailure(result, value, position, ctx)) return {};
 
@@ -146,7 +146,7 @@ namespace compiler::helios::code {
 		) {
 			u64  parsed_value = 0;
 			auto result
-				= std::from_chars(value.data(), value.data() + value.size(), parsed_value, base);
+			    = std::from_chars(value.data(), value.data() + value.size(), parsed_value, base);
 
 			if (!handleFromCharsFailure(result, value, position, ctx)) return {};
 			if (!base::fitsIn<TargetUInt>(parsed_value)) {
@@ -179,7 +179,7 @@ namespace compiler::helios::code {
 
 			u64  parsed_value = 0;
 			auto result
-				= std::from_chars(value.data(), value.data() + value.size(), parsed_value, base);
+			    = std::from_chars(value.data(), value.data() + value.size(), parsed_value, base);
 			if (!handleFromCharsFailure(result, value, position, ctx)) return {};
 			if (base::fitsIn<i64>(parsed_value))
 				return numeric_value::NumericValue(static_cast<i64>(parsed_value));
@@ -273,10 +273,12 @@ namespace compiler::helios::code {
 		case lang_def::NumericLiteralTypeSpecifier::u128:
 		case lang_def::NumericLiteralTypeSpecifier::i128:
 		case lang_def::NumericLiteralTypeSpecifier::f128:
-			throw base::NotYetImplemented(base::strConcat(
-				"Unhandled type specifier in hout of expr: ",
-				lang_def::numericLiteralTypeSpecifierToStr(type_specifier)
-			));
+			throw base::NotYetImplemented(
+				base::strConcat(
+					"Unhandled type specifier in hout of expr: ",
+					lang_def::numericLiteralTypeSpecifierToStr(type_specifier)
+				)
+			);
 		}
 		return {};
 	}

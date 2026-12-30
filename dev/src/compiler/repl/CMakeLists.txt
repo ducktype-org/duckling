@@ -16,6 +16,7 @@ add_library(Repl
 
 
 make_module(Repl USES Base
+        UnicodeClassification
         Filesystem
         QueryFramework
         Driver

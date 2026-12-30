@@ -22,6 +22,7 @@ def coverage_impl(build_dir, thread_count):
 
     # Rebuild, retest, recompute coverage
     bash_command(f"cmake --build {build_dir} -j {thread_count} -- build_all_tests")
+    bash_command(f"cmake --build {build_dir} -- coverage_reset")
     bash_command(f"cmake --build {build_dir} -j {thread_count} -- test")
 
     bash_command(f"cmake --build {build_dir} -- coverage")

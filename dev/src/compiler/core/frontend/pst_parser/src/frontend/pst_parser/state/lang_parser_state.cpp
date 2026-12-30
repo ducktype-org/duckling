@@ -12,7 +12,7 @@ namespace pst {
 	void LangParserState::goUp() {
 		CORE_ASSERT(
 			fallback_stack.size() && std::holds_alternative<Fallback>(fallback_stack.back())
-				&& std::get<Fallback>(fallback_stack.back()).type == SubStreamType::Recursive,
+		        && std::get<Fallback>(fallback_stack.back()).type == SubStreamType::Recursive,
 			"No recursive token stream to go up from"
 		);
 		auto& fallback = std::get<Fallback>(fallback_stack.back());
@@ -26,7 +26,7 @@ namespace pst {
 	void LangParserState::goUpAndSkip() {
 		CORE_ASSERT(
 			fallback_stack.size() && std::holds_alternative<Fallback>(fallback_stack.back())
-				&& std::get<Fallback>(fallback_stack.back()).type == SubStreamType::Recursive,
+		        && std::get<Fallback>(fallback_stack.back()).type == SubStreamType::Recursive,
 			"No recursive token stream to go up from"
 		);
 		auto& fallback = std::get<Fallback>(fallback_stack.back());
@@ -41,18 +41,22 @@ namespace pst {
 
 	void LangParserState::setSoftFallback(std::function<TokenStreamCondition> jump_on_error) {
 		auto new_stream = ctokens().getSubstream(ctokens().size());
-		fallback_stack.emplace_back(SoftFallback{ .saved_context = std::move(current_context),
-		                                          .fail_jump     = std::move(jump_on_error) });
+		fallback_stack.emplace_back(
+			SoftFallback{ .saved_context = std::move(current_context),
+			              .fail_jump     = std::move(jump_on_error) }
+		);
 		current_stream  = makeBox<TokenStream>(std::move(new_stream));
 		current_context = std::get<SoftFallback>(fallback_stack.back()).saved_context.ref();
 	}
 
 	void LangParserState::setFallback(u64 length) {
 		auto new_stream = ctokens().getSubstream(length);
-		fallback_stack.emplace_back(Fallback{ .type          = NonRecursive,
-		                                      .saved_stream  = std::move(current_stream),
-		                                      .saved_context = std::move(current_context),
-		                                      .post_jump     = length });
+		fallback_stack.emplace_back(
+			Fallback{ .type          = NonRecursive,
+			          .saved_stream  = std::move(current_stream),
+			          .saved_context = std::move(current_context),
+			          .post_jump     = length }
+		);
 		current_stream  = makeBox<TokenStream>(std::move(new_stream));
 		current_context = std::get<Fallback>(fallback_stack.back()).saved_context.ref();
 	}
@@ -60,7 +64,7 @@ namespace pst {
 	void LangParserState::exitFallback() {
 		CORE_ASSERT(
 			fallback_stack.size() && std::holds_alternative<Fallback>(fallback_stack.back())
-				&& std::get<Fallback>(fallback_stack.back()).type == SubStreamType::NonRecursive,
+		        && std::get<Fallback>(fallback_stack.back()).type == SubStreamType::NonRecursive,
 			"No fallback token stream to go up from"
 		);
 		auto& fallback = std::get<Fallback>(fallback_stack.back());
@@ -99,9 +103,11 @@ namespace pst {
 
 	void LangParserState::checkAllParsed() {
 		if (!isSkipping() && !empty()) {
-			logInt(base::makeBox<NotAllParsedError>(dia::SourcePosition{
-				getPosition(),
-				ctokens()[base::safeIntConv<i64>(ctokens().size()) - 1].getPosition().getEnd() }));
+			logInt(
+				base::makeBox<NotAllParsedError>(dia::SourcePosition{
+					getPosition(),
+					ctokens()[base::safeIntConv<i64>(ctokens().size()) - 1].getPosition().getEnd() })
+			);
 		}
 	}
 
@@ -144,9 +150,9 @@ namespace pst {
 	class NotAllParsedError final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "parser",
-				     .name          = "not_all_tokens_parsed_error" };
+			         .type          = "error",
+			         .family        = "parser",
+			         .name          = "not_all_tokens_parsed_error" };
 		}
 
 	public:

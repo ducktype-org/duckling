@@ -73,7 +73,6 @@ namespace pst {
 		// classes:
 		ClassField,
 		ClassMethod,
-		ClassSpecifierBlock,
 		ClassSpecial,
 
 		// use it, once its docs are more stable:

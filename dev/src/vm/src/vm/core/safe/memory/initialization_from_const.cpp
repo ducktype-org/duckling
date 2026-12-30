@@ -26,7 +26,7 @@ namespace vm {
 			for (auto& [field_name, field_value]: value.fields) {
 				auto new_type = current_type->getFieldTypeByName(field_name).value();
 				auto new_offset
-					= current_offset + current_type->getFieldOffsetByName(field_name).value();
+				    = current_offset + current_type->getFieldOffsetByName(field_name).value();
 				ConstInitializationVisitor visitor{ new_type, new_offset, data };
 				field_value->acceptVisitor(visitor);
 			}

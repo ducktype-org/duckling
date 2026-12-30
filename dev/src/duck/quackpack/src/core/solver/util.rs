@@ -138,6 +138,7 @@ impl PackageId {
 }
 
 impl WithVersion<RequestIdentifier> {
+    /// Resolve this identifier to a [`PackageId`].
     pub fn resolve(
         self,
         source_to_origin_resolver: &HashMap<Source, FullOrigin>,

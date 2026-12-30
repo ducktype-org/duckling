@@ -1,0 +1,11 @@
+fun main() -> i64 = {
+	#tag{
+		builtin_output_i64(1);
+		#}
+		builtin_output_i64(2);
+		#other}
+		builtin_output_i64(3);
+	#tag}
+	builtin_output_i64(4);
+	return 0;
+}

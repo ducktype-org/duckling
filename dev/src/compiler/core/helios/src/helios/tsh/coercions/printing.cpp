@@ -97,9 +97,9 @@ namespace compiler::tsh::coercions {
 				variant_case_novalue(NotImplemented) { out << "not implemented"; }
 				variant_case(AmbiguousCoercion, ambiguous) {
 					out << "ambiguous, alternatives "
-						<< base::strJoin(
+					    << base::strJoin(
 							   ambiguous.candidates
-								   | std::views::transform([](const usize candidate) {
+					               | std::views::transform([](const usize candidate) {
 										 return base::toString(candidate);
 									 }),
 							   ", "
@@ -110,7 +110,7 @@ namespace compiler::tsh::coercions {
 				}
 				variant_case(RequiresExplicitCopyMove, explicit_copy) {
 					out << "requires explicit copy or move, copies "
-						<< explicit_copy.copied.type.toString();
+					    << explicit_copy.copied.type.toString();
 					if (explicit_copy.copied.is_pointee) out << " out of a reference";
 				}
 			}
@@ -139,7 +139,7 @@ namespace compiler::tsh::coercions {
 
 		void print(std::ostream& out, const ExpressionType<>& source) {
 			out << source.getValueType().toString() << " [" << source.getValueCategory().toString()
-				<< "]";
+			    << "]";
 		}
 
 		void printRefusal(
@@ -181,7 +181,7 @@ namespace compiler::tsh::coercions {
 			for (const auto& [index, part]:
 			     std::views::zip(std::views::iota(0u), elementwise->parts)) {
 				out << part_indent << "component " << index << ":  " << part.source.toString()
-					<< "  ->  " << part.target.toString() << "\n";
+				    << "  ->  " << part.target.toString() << "\n";
 				part.debugPrint(out, part_indent);
 			}
 		}
@@ -207,7 +207,7 @@ namespace compiler::tsh::coercions {
 	template<CoercionSource Source>
 	void CoercionTree<Source>::debugPrint(std::ostream& out, const std::string_view indent) const {
 		constexpr std::string_view WHAT
-			= std::is_same_v<Source, ExpressionType<>> ? "coercion" : "plan";
+		    = std::is_same_v<Source, ExpressionType<>> ? "coercion" : "plan";
 
 		out << WHAT << "  ";
 		print(out, source);

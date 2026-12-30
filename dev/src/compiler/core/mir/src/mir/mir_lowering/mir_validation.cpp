@@ -39,7 +39,7 @@ namespace compiler::mir {
 								// Since the LCA is one of the scopes, the other has to be contained
 								// in it.
 								auto [shadowing, shadowed]
-									= (lc_scope == *def->scope)
+								    = (lc_scope == *def->scope)
 								        ? std::tuple{ base::Ref(&local), def }
 								        : std::tuple{ def, base::Ref(&local) };
 

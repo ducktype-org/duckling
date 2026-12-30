@@ -74,8 +74,8 @@ namespace compiler::frontend {
 		if (parent->getKind() == ModuleKind::Module) {
 			auto& submodules = parent->as<StandardModuleTreeNode>()->m_submodules;
 			auto  it         = std::ranges::find_if(submodules, [module](const auto& pair) {
-                return pair.value == module;
-            });
+				return pair.value == module;
+			});
 			CORE_ASSERT(
 				it != submodules.end(),
 				base::strConcat(
@@ -129,7 +129,7 @@ namespace compiler::frontend {
 		);
 
 		std::function<void(base::Ref<ModuleTree>, base::StrID)> change_package_id
-			= [&](base::Ref<ModuleTree> internal, base::StrID internal_new_package_id) {
+		    = [&](base::Ref<ModuleTree> internal, base::StrID internal_new_package_id) {
 				  CORE_ASSERT(
 					  internal->m_package_id.isGood(), "Module does not have a valid package ID"
 				  );
@@ -168,7 +168,7 @@ namespace compiler::frontend {
 
 	void ModuleTreeModifierCommon::fileModified(const fs::File& file) {
 		std::vector<Ref<SourceFile>> source_files
-			= SourceFile::getSourceFilesFromPath(file.getFilePath());
+		    = SourceFile::getSourceFilesFromPath(file.getFilePath());
 		for (auto& source_file: source_files) source_file->update();
 	}
 
@@ -287,8 +287,8 @@ namespace compiler::frontend {
 
 		auto& files = other_files.at(ext_id);
 		auto  it    = std::ranges::find_if(files, [&file](const fs::File& f) {
-            return f.getFilePath() == file.getFilePath();
-        });
+			return f.getFilePath() == file.getFilePath();
+		});
 
 		CORE_ASSERT(
 			it != files.end(),

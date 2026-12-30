@@ -7,6 +7,7 @@
 #include "q_stats.hpp"
 
 #include <concurrent/base/collections/hash_map.hpp>
+#include <concurrent/utils/cache_line.hpp>
 #include <timer/timer.hpp>
 
 #include <base/pointers/ref.hpp>
@@ -28,11 +29,14 @@ namespace query {
 
 		/**
 		 * Data structure to hold statistics for a single query (not query call).
+		 * Aligned to a cache line, so the counters (written by every call) do not share a line
+		 * with the map node key (read by every lookup) or with another query's counters.
 		 */
-		struct QueryStatsData final {
-			std::atomic<u64>      num_calls         = 0;
-			std::atomic<u64>      num_provide_calls = 0;
-			timer::AtomicDuration total_call_time   = timer::Duration::zero();
+		struct alignas(concurrent::CACHE_LINE_SIZE) QueryStatsData final {
+			std::atomic<u64>      num_calls          = 0;
+			std::atomic<u64>      num_computations   = 0;
+			std::atomic<u64>      num_provide_calls  = 0;
+			timer::AtomicDuration total_compute_time = timer::Duration::zero();
 
 			QueryStatsData(QueryStatsDataConstructionTag) {}
 		};
@@ -46,41 +50,50 @@ namespace query {
 		 * Get the statistics data for a specific query.
 		 */
 		Ref<QueryStatsData> getQueryStatData(internal::QueryID query_id) {
-			auto maybe_inserted = data.maybePut(query_id, QueryStatsDataConstructionTag{});
-			if (maybe_inserted) return &maybe_inserted->value;
-			return data.at(query_id);
+			// Single lock acquisition for both the "insert" and the "already present" case.
+			QueryStatsData* result = nullptr;
+			data.maybePutAndUpdate(
+				query_id, QueryStatsDataConstructionTag{}, [&result](Ref<QueryStatsData> stats) {
+					result = stats.get();
+				}
+			);
+			return result;
 		}
 	}
 
-	CallStatsObject::CallStatsObject(internal::QueryID query_id): query_id(query_id) {
-		Ref data_ref = getQueryStatData(query_id);
-
-		data_ref->num_calls.fetch_add(1, std::memory_order_relaxed);
-		this->call_time.reset();
-		this->call_time.startMeasurement();
+	void internal::addQueryCall(QueryID query_id) {
+		getQueryStatData(query_id)->num_calls.fetch_add(1, std::memory_order_relaxed);
 	}
 
-	CallStatsObject::~CallStatsObject() {
-		this->call_time.endMeasurement();
+	ComputeStatsObject::ComputeStatsObject(internal::QueryID query_id): query_id(query_id) {
+		getQueryStatData(query_id)->num_computations.fetch_add(1, std::memory_order_relaxed);
+		this->compute_time.reset();
+		this->compute_time.startMeasurement();
+	}
+
+	ComputeStatsObject::~ComputeStatsObject() {
+		this->compute_time.endMeasurement();
 
 		Ref data_ref = getQueryStatData(query_id);
 
 		if (was_provide_call) data_ref->num_provide_calls.fetch_add(1, std::memory_order_relaxed);
 
-		data_ref->total_call_time.add(this->call_time.duration());
+		data_ref->total_compute_time.add(this->compute_time.duration());
 	}
 
 	void printStats() {
 		std::cerr << "=== Query Framework Per Query Statistics ===\n\n";
 		for (const auto& [query_id, stat_data]: data) {
 			std::cerr << "Query ID: " << query_id.getData().name << "\n";
-			std::cerr << "    Number of Calls:   "
-					  << stat_data.num_calls.load(std::memory_order_relaxed) << "\n";
-			std::cerr << "    Number of P-Calls: "
-					  << stat_data.num_provide_calls.load(std::memory_order_relaxed) << "\n";
-			std::cerr << "    Total Call Time:   ";
+			std::cerr << "    Number of Calls:        "
+			          << stat_data.num_calls.load(std::memory_order_relaxed) << "\n";
+			std::cerr << "    Number of Computations: "
+			          << stat_data.num_computations.load(std::memory_order_relaxed) << "\n";
+			std::cerr << "    Number of P-Calls:      "
+			          << stat_data.num_provide_calls.load(std::memory_order_relaxed) << "\n";
+			std::cerr << "    Total Compute Time:     ";
 			timer::printAs(
-				std::cerr, stat_data.total_call_time.toDuration(), timer::TimeUnit::Milliseconds
+				std::cerr, stat_data.total_compute_time.toDuration(), timer::TimeUnit::Milliseconds
 			);
 			std::cerr << "\n\n";
 		}

@@ -6,7 +6,10 @@
 
 #include "helios_test_utils.hpp"
 
+#include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/module_tree.hpp>
+#include <frontend/module_tree/queries.hpp>
+#include <frontend/module_tree/standard_module_tree.hpp>
 #include <frontend/pst_parser/elements/hierarchy/declarations/all_declarations.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_any_statement.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block_or_expr.hpp>
@@ -19,12 +22,17 @@
 #include <helios_private/scopes/scopes.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
+#include <base/collections/optional.hpp>
+#include <base/except/exceptions.hpp>
 #include <base/extend_cpp/variant_match.hpp>
 #include <base/misc/anycast.hpp>
+#include <base/str/str_utils.hpp>
 
 #include <query_framework/context/context.hpp>
 #include <query_framework/entry/query_entry_point.hpp>
 #include <query_framework/entry/with_context_do.hpp>
+
+#include <sstream>
 
 namespace compiler::helios::test_utils {
 	std::pair<frontend::ModuleID, ScopeID> getModule(const fs::File& path) {
@@ -145,10 +153,44 @@ namespace compiler::helios::test_utils {
 		return base::anyCast<ScopeID>(
 			query::utils::withContextCompute([&](query::Context& ctx) -> std::any {
 				auto func_pst
-					= maybeSymbolPst(sym).value().unlock(ctx).dynamicCast<pst::Fun>().value();
+			        = maybeSymbolPst(sym).value().unlock(ctx).dynamicCast<pst::Fun>().value();
 				auto fun_body = func_pst->getBody().unlock(ctx);
 				return ctx.query<QueryPrimaryCodeScopeFor>(fun_body);
 			})
 		);
+	}
+
+	std::vector<CRef<dia::Logger>> getParseLoggersOfModuleTree(
+		query::Context& ctx, frontend::ModuleID module
+	) {
+		std::vector<CRef<dia::Logger>> loggers;
+		auto                           module_ref = frontend::getModuleRef(module);
+		if (module_ref->hasMainSourceFile())
+			loggers.push_back(
+				frontend::getFilePST(ctx, module_ref->getMainSourceFile().unlock(ctx).getID())
+					->getLogger()
+			);
+
+		if_opt_some(module_ref->tryAs<frontend::StandardModuleTreeNode>(), standard) {
+			for (const auto& submodule: standard->getSubmodules().unlock(ctx)) {
+				auto submodule_loggers
+				    = getParseLoggersOfModuleTree(ctx, submodule.unlock(ctx).getID());
+				loggers.insert(loggers.end(), submodule_loggers.begin(), submodule_loggers.end());
+			}
+		}
+		return loggers;
+	}
+
+	void assertModuleTreeParses(query::Context& ctx, frontend::ModuleID module) {
+		for (const auto& parse_logger: getParseLoggersOfModuleTree(ctx, module)) {
+			if (not parse_logger->hasErrors()) continue;
+			std::stringstream logged_messages;
+			parse_logger->terminalPrint(logged_messages);
+			CORE_PANIC(
+				base::strConcat(
+					"Expected the module to parse without errors, got:\n", logged_messages.str()
+				)
+			);
+		}
 	}
 }

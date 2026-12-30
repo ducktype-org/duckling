@@ -8,16 +8,17 @@
 //!
 //! Ecosystem tools (e.g. a formatter) only need to know where a package lives. Reading the
 //! manifest is QuackPack's job.
-use std::fmt::Display;
 use std::path::{Path, PathBuf};
 
+use thiserror::Error;
 use tracing::{debug, trace};
 
 /// File name of a package manifest. The directory holding it is the root of the package.
 pub const MANIFEST_NAME: &str = "quackconfig.yaml";
 
-#[derive(Debug)]
+#[derive(Debug, Error)]
 /// Error signifying that no package was found.
+#[error("no manifest has been found from the `{}` to the `{}`", start_path.display(), end_path.display())]
 pub struct PackageNotFound {
     start_path: PathBuf,
     end_path: PathBuf,
@@ -33,23 +34,10 @@ impl PackageNotFound {
     }
 }
 
-impl std::error::Error for PackageNotFound {}
-
-impl Display for PackageNotFound {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "no manifest has been found from the `{}` to the `{}`",
-            self.start_path.display(),
-            self.end_path.display()
-        )
-    }
-}
-
 /// Find the root of the package containing `start`.
 ///
 /// Walks up `start` and its ancestors, and returns the first directory holding a
-/// [`MANIFEST_NAME`] file, or `None` when there is none. `start` is used as given: it is not
+/// [`MANIFEST_NAME`] file, or `Err` when there is none. `start` is used as given: it is not
 /// made absolute, so pass an absolute path to search up to the filesystem root.
 pub fn find_package_root(start: &Path) -> Result<PathBuf, PackageNotFound> {
     start

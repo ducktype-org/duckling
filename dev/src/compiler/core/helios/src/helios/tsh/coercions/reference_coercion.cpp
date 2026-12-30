@@ -23,7 +23,7 @@ namespace compiler::tsh::coercions {
 		const auto illegal = ReferenceCoercion::illegal();
 
 		const bool implicit_ref_of
-			= mode == CoercionMode::ImplicitRefOf or mode == CoercionMode::ImplicitReadOnlyRefOf;
+		    = mode == CoercionMode::ImplicitRefOf or mode == CoercionMode::ImplicitReadOnlyRefOf;
 
 		switch (from) {
 		case Direct:

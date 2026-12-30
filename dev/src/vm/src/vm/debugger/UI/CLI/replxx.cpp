@@ -79,7 +79,7 @@ namespace vm::debugger::cli {
 
 		spec->running = true;
 		spec->current_prompt
-			= mc(std::format(PROMPT_TEMPLATE, vm::api::statusName(debugger.getStatus())));
+		    = mc(std::format(PROMPT_TEMPLATE, vm::api::statusName(debugger.getStatus())));
 
 		events::Listener<api::ProcStatus> status_change_listener([&](const api::ProcStatus& status) {
 			std::stringstream sstr;

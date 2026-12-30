@@ -96,11 +96,11 @@ namespace compiler::helios {
 		variant_match(value) {
 			variant_case(HOUTGlobalConst, const_value) {
 				out << "const " << prettyDebugPrint(helios_symbol, ctx) << " : " << type.toString()
-					<< " = " << const_value.value.toString() << '\n';
+				    << " = " << const_value.value.toString() << '\n';
 			}
 			variant_case(HOUTGlobalVariable, val) {
 				const auto place_access
-					= ctx.query<QueryTypeOfSymbol>(helios_symbol)->valueOrThrow().getPlaceAccess();
+				    = ctx.query<QueryTypeOfSymbol>(helios_symbol)->valueOrThrow().getPlaceAccess();
 				out << (place_access == tsh::PlaceAccess::Mutable ? "var   " : "let   ");
 				out << prettyDebugPrint(helios_symbol, ctx) << " : " << type.toString() << " = ";
 				val.initial_value.ref()->debugPrint(out);

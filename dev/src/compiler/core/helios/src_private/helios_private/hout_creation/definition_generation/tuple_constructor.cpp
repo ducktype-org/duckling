@@ -28,15 +28,15 @@ namespace compiler::helios::defgen {
 			// Construct the constructor's type.
 			// @TODO: #1328 Properly handle value categories in class constructors.
 			const std::vector<tsh::InterfaceElement> fields
-				= tuple_interface->getFieldsView() | to<std::vector>();
+			    = tuple_interface->getFieldsView() | to<std::vector>();
 			const u64 num_fields = fields.size();
 
 			// Prepare the ctor symbol and declaration.
 			const SymID ctor_symbol = ctx.query<QueryGeneratedSymbol>({
 				.name = ctx.query<mangler::QueryMangledType>(tsh::ValueType<>::direct(tuple_type))
-			                ->valueOrThrow(),
+				            ->valueOrThrow(),
 				.generated_symbol_data
-				= Constructor{ .type = tuple_type, .kind = Constructor::Kind::Implicit },
+			    = Constructor{ .type = tuple_type, .kind = Constructor::Kind::Implicit },
 			});
 
 			const auto& ctor_decl = ctx.query<QueryDeclOfFun>(ctor_symbol)->valueOrThrow();

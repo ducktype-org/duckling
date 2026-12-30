@@ -19,9 +19,9 @@ namespace compiler::mir {
 	class VariableShadowingError: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "lookup",
-				     .name          = "variable_shadowing" };
+			         .type          = "error",
+			         .family        = "lookup",
+			         .name          = "variable_shadowing" };
 		}
 
 	public:
@@ -32,9 +32,9 @@ namespace compiler::mir {
 	class ShadowedDeclarationNote final: public dia::MessageWithCodeFragmentAndCause {
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "note",
-				     .family        = "lookup",
-				     .name          = "shadowed_declaration" };
+			         .type          = "note",
+			         .family        = "lookup",
+			         .name          = "shadowed_declaration" };
 		}
 
 	public:
@@ -46,9 +46,9 @@ namespace compiler::mir {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "no_enclosing_loop" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "no_enclosing_loop" };
 		}
 
 	public:
@@ -62,9 +62,9 @@ namespace compiler::mir {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "no_named_control_flow_target" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "no_named_control_flow_target" };
 		}
 
 	public:
@@ -81,9 +81,9 @@ namespace compiler::mir {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "no_control_flow_kind_target" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "no_control_flow_kind_target" };
 		}
 
 	public:
@@ -100,9 +100,9 @@ namespace compiler::mir {
 		[[nodiscard]]
 		dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "return_type_mismatch" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "return_type_mismatch" };
 		}
 
 	public:

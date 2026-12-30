@@ -88,16 +88,16 @@ namespace {
 		// el->elementType() + "\n\""
 		// + el->getComponentHash().str() + "\"";
 		std::string name
-			= stringPosition(el->getSourcePosition().illegalAccess()) + "\n" + el->elementType();
+		    = stringPosition(el->getSourcePosition().illegalAccess()) + "\n" + el->elementType();
 		auto self = hdl.addNode(name);
 
 		for (auto sub: el->viewSubElements()) {
 			variant_match(sub) {
 				variant_case(pst::LangElement::SubToken, token) {
 					std::string value
-						= { token->getStrValue().data(), token->getStrValue().size() };
+					    = { token->getStrValue().data(), token->getStrValue().size() };
 					auto sub_node
-						= hdl.addNode(stringPosition(token->getPosition()) + "\n" + value);
+					    = hdl.addNode(stringPosition(token->getPosition()) + "\n" + value);
 					hdl.addEdge(self, sub_node);
 					static std::string shape_string = "shape";
 					static std::string box_string   = "box";

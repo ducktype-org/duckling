@@ -33,7 +33,7 @@ namespace compiler::numeric_value {
 		// Since the risk of implicit uint8_t to char conversions is close to none when using
 		// numeric value it's valid to drop the "strongly typed" requirement.
 		using Storage
-			= std::variant<std::int8_t, i16, i32, i64, std::uint8_t, u16, u32, u64, f32, f64>;
+		    = std::variant<std::int8_t, i16, i32, i64, std::uint8_t, u16, u32, u64, f32, f64>;
 
 	private:
 		Storage value;
@@ -151,8 +151,7 @@ namespace compiler::numeric_value {
 		 * @return A new NumericValue with the casted value, or an empty optional if the
 		 *         cast failed (e.g., overflow).
 		 */
-		[[nodiscard]] base::Optional<NumericValue> castTo(const tsh::AbstractType& target_type
-		) const;
+		[[nodiscard]] base::Optional<NumericValue> castTo(const tsh::AbstractType& target_type) const;
 
 		/**
 		 * @brief Whether the NumericValue stores an integer value.

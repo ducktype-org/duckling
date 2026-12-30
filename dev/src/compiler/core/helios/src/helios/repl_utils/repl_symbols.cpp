@@ -6,7 +6,6 @@
 
 #include "repl_symbols.hpp"
 
-#include <frontend/module_tree/functors.hpp>
 #include <frontend/module_tree/queries.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/queries/function_queries.hpp>
@@ -211,7 +210,7 @@ namespace compiler::repl {
 		std::vector<helios::SymID> declaredConstructorSymbols(const tsh::TypeInterface& interface) {
 			return symbolsOf(
 				interface.getAnyMethodsView()
-				| std::views::filter([](const tsh::InterfaceElement& element) {
+			    | std::views::filter([](const tsh::InterfaceElement& element) {
 					  return isConstructorLike(element)
 				         and helios::maybeSymbolPst(element.getSymbol()).has_value();
 				  })
@@ -233,10 +232,12 @@ namespace compiler::repl {
 		 * @brief Print the field-based constructor available for class values in the REPL.
 		 */
 		void printImplicitFieldConstructor(
-			query::Context& ctx, std::stringstream& out, const helios::ClassSymbolData& class_data
+			query::Context&                     ctx,
+			std::stringstream&                  out,
+			const helios::ClassDeclarationData& class_data
 		) {
 			out << "implicit constructors:\n";
-			auto fields = class_data.declared_interface.getFieldsView();
+			auto fields = class_data.members.getFieldsView();
 			if (fields.begin() == fields.end()) {
 				out << "  none\n";
 				return;
@@ -258,7 +259,7 @@ namespace compiler::repl {
 		 * @brief Print class-specific details such as fields, methods, etc.
 		 */
 		void printClassDetails(query::Context& ctx, std::stringstream& out, helios::SymID symbol) {
-			auto class_data_result = ctx.query<helios::QueryClassSymbolData>(symbol);
+			auto class_data_result = ctx.query<helios::QueryClassDeclarationData>(symbol);
 			if (class_data_result->hasFailed()) {
 				out << "members: unavailable\n";
 				return;
@@ -273,7 +274,7 @@ namespace compiler::repl {
 					out << "  - " << interface.toString() << "\n";
 			}
 
-			const auto& interface = class_data.declared_interface;
+			const auto& interface = class_data.members;
 
 			printMemberSection(ctx, out, "fields", symbolsOf(interface.getAnyFieldsView()));
 			printMemberSection(
@@ -286,7 +287,7 @@ namespace compiler::repl {
 				"methods",
 				symbolsOf(
 					interface.getAnyMethodsView()
-					| std::views::filter([](const tsh::InterfaceElement& element) {
+			        | std::views::filter([](const tsh::InterfaceElement& element) {
 						  return not isConstructorLike(element);
 					  })
 				)
@@ -294,7 +295,7 @@ namespace compiler::repl {
 
 			out << "declared destructor:\n";
 			const auto destructor
-				= interface.getSpecialElement(tsh::MemberSpecialKind::UserDestructor);
+			    = interface.getSpecialElement(tsh::MemberSpecialKind::UserDestructor);
 			if (destructor.has_value())
 				out << "  - " << formatSymbolSummary(ctx, destructor.value()->getSymbol()) << "\n";
 			else
@@ -315,7 +316,7 @@ namespace compiler::repl {
 		query::Context& ctx, frontend::ModuleID terminal_module_id
 	) {
 		CORE_ASSERT(
-			frontend::getModuleRef(terminal_module_id)->isReplModule(),
+			ctx.query<frontend::QueryIsReplModule>(terminal_module_id),
 			"queryVisibleReplSymbols expects a REPL module"
 		);
 
@@ -327,14 +328,16 @@ namespace compiler::repl {
 
 			for (auto symbol: symbols) {
 				auto sym_kind = helios::kind(symbol);
-				output.emplace_back(ReplVisibleSymbol{
-					.symbol     = symbol,
-					.module_id  = module_id,
-					.kind       = sym_kind,
-					.kind_label = symbolKindLabel(sym_kind),
-					.name       = std::string(helios::name(symbol).strView()),
-					.details    = querySymbolDetails(ctx, symbol),
-				});
+				output.emplace_back(
+					ReplVisibleSymbol{
+						.symbol     = symbol,
+						.module_id  = module_id,
+						.kind       = sym_kind,
+						.kind_label = symbolKindLabel(sym_kind),
+						.name       = std::string(helios::name(symbol).strView()),
+						.details    = querySymbolDetails(ctx, symbol),
+					}
+				);
 			}
 		}
 

@@ -6,7 +6,7 @@
 
 #include "script_helpers.hpp"
 
-#include <frontend/module_tree/functors.hpp>
+#include <frontend/module_tree/queries.hpp>
 #include <helios/hout/elements.hpp>
 #include <helios/queries/function_queries.hpp>
 #include <helios/utils/main_return_type.hpp>
@@ -54,9 +54,11 @@ namespace compiler::repl {
 				auto call_expr = base::makeBox<helios::code::CallExpr>(
 					ctx, helios::code::generatedOrigin(), std::move(callee), std::move(args)
 				);
-				code_block->statements.emplace_back(base::makeBox<helios::code::ExprStmt>(
-					helios::code::generatedOrigin(), std::move(call_expr)
-				));
+				code_block->statements.emplace_back(
+					base::makeBox<helios::code::ExprStmt>(
+						helios::code::generatedOrigin(), std::move(call_expr)
+					)
+				);
 			}
 
 			// Return i64 zero to satisfy the VM/LLVM main contract used by the toolchain.
@@ -66,9 +68,11 @@ namespace compiler::repl {
 			auto return_expr = base::makeBox<helios::code::LiteralNumericExpr>(
 				ctx, helios::code::generatedOrigin(), zero_value.value()
 			);
-			code_block->statements.emplace_back(base::makeBox<helios::code::ReturnStmt>(
-				helios::code::generatedOrigin(), std::move(return_expr)
-			));
+			code_block->statements.emplace_back(
+				base::makeBox<helios::code::ReturnStmt>(
+					helios::code::generatedOrigin(), std::move(return_expr)
+				)
+			);
 
 			CORE_DEV_LOG(REPL, "Script main wrapper built successfully\n");
 			return { helios::code::generatedOrigin(), &decl, code_block };
@@ -79,7 +83,7 @@ namespace compiler::repl {
 		query::Context& ctx, frontend::ModuleID terminal_module_id
 	) {
 		CORE_ASSERT(
-			frontend::getModuleRef(terminal_module_id)->isReplModule(),
+			ctx.query<frontend::QueryIsReplModule>(terminal_module_id),
 			"queryScriptMainRootScope expects a REPL/script module"
 		);
 		return helios::queryRootScopeOfMainModuleFile(ctx, terminal_module_id);

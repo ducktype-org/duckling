@@ -58,11 +58,13 @@ DVMPlace compiler::backend_vm::internal::FunctionLoweringContext::pushTempLocal(
 	auto temp_local = DVMPlace(base::StrID(name), type, DVMPlace::AccessKind::Direct);
 	if (tracked) current_temp_count++;
 
-	pushInstruction({
-		OpKind::init,
-		temp_local.asAnyArgument(),
-		vm::opargs::Type(typeName(type)),
-	});
+	pushInstruction(
+		{
+			OpKind::init,
+			temp_local.asAnyArgument(),
+			vm::opargs::Type(typeName(type)),
+		}
+	);
 	return temp_local;
 }
 

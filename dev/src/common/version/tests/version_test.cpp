@@ -44,13 +44,13 @@ private:
 
 	void renderVerboseNamesTheToolAndAddsExtraTest() {
 		const std::array<version::ExtraField, 1> extra{
-			version::ExtraField{ "LLVM", "19.1.7" },
+			version::ExtraField{ "LLVM", "23.1.7" },
 		};
 		const std::string block = version::renderVerbose(TOOL_NAME, extra);
 
 		ASSERT_TRUE(block.starts_with(version::renderShort(TOOL_NAME)));
 		ASSERT_TRUE(hasRow(block, "LLVM"));
-		ASSERT_TRUE(contains(block, "19.1.7"));
+		ASSERT_TRUE(contains(block, "23.1.7"));
 	}
 
 	void renderVerboseSkipsEmptyExtraTest() {

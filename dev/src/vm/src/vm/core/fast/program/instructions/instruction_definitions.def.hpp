@@ -28,9 +28,9 @@
 #ifndef DEF_INSTR
 	#define DEFAULT_DEF_INSTR
 	/**
-     * @brief DEF_INSTR by default transforms the instruction name by appending the argument types
-     * to it, and then calls HANDLE_INSTR with the transformed name.
-     */
+	 * @brief DEF_INSTR by default transforms the instruction name by appending the argument types
+	 * to it, and then calls HANDLE_INSTR with the transformed name.
+	 */
 	#define DEF_INSTR(name, ...) HANDLE_INSTR_ARGS(INSTR_NAME(name, __VA_ARGS__), __VA_ARGS__)
 #endif
 
@@ -55,9 +55,10 @@ DEF_INSTR(jmp, (JumpDestination, target))
 DEF_INSTR(
 	call,
 	(Function, func),
-	(Immediate, stack_diff /* How much the stack needs to be adjusted, which is
-                              equal to size of ret+args */
-    )
+	(
+		Immediate, stack_diff /* How much the stack needs to be adjusted, which is
+		                         equal to size of ret+args */
+	)
 )
 DEF_INSTR(ret, (Immediate, function_return_size))
 

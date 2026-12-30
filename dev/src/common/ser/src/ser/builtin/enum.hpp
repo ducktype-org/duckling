@@ -34,7 +34,7 @@ namespace ser::builtin {
 	 */
 	template<class T>
 	inline constexpr bool HAS_FIXED_UNDERLYING_TYPE_V
-		= requires { ::std::remove_cv_t<T>{ ::std::underlying_type_t<T>{} }; };
+	    = requires { ::std::remove_cv_t<T>{ ::std::underlying_type_t<T>{} }; };
 
 	/** @brief Writes @p v as its underlying type. */
 	template<EnumLike T, Writer Ar>

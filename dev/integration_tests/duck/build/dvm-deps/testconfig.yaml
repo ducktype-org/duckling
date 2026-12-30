@@ -5,9 +5,6 @@ PreCase: |+
   @{duck-exe} init foo
   @{duck-exe} init bar
   @{duck-exe} -C foo add --local ../bar bar
-  echo "profiles:
-    dvm:
-      dvm-bytecode: true" >> foo/quackconfig.yaml
 Tests:
   dvm-deps:
     Description: can build a project with dependencies

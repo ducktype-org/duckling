@@ -106,13 +106,13 @@ namespace compiler::backend_llvm {
 			// Dtors should be called in reverse order
 			std::vector<CRef<lir::Function>> reversed_dtors(dtors.rbegin(), dtors.rend());
 			auto                             module_dtor = lir::createFunctionInvoker(
-                ctx,
-                reversed_dtors,
-                helios::mangler::getSpecialMangledName<
-												helios::mangler::ManglingSymbolKind::ModuleDestructor>(
-                    ctx, helios::mangler::special_symbol_keys::LIRModuleID{ module_id }
-                )
-            );
+				ctx,
+				reversed_dtors,
+				helios::mangler::getSpecialMangledName<
+					helios::mangler::ManglingSymbolKind::ModuleDestructor>(
+					ctx, helios::mangler::special_symbol_keys::LIRModuleID{ module_id }
+				)
+			);
 			mod.addFunctionToModuleDtors(ctx, CRef<lir::Function>(&module_dtor));
 		}
 

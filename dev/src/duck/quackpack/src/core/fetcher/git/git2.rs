@@ -238,6 +238,7 @@ impl<'a> GitCredentialsCallbackDataInner<'a> {
 }
 
 impl<'duck> Git2Client<'duck> {
+    /// Create a new [`Git2Client`].
     pub fn new(ctx: &'duck DuckContext) -> Self {
         Self { ctx }
     }

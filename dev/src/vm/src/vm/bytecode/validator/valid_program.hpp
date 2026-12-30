@@ -21,6 +21,12 @@
 
 namespace vm::code {
 	/**
+	 * @brief Whether a VM backend can pass values of `type` to an external C function that uses
+	 * the raw convention.
+	 */
+	using ExtCRawTypeCheck = bool (*)(const valid_type::ValidType& type);
+
+	/**
 	 * @brief State of the object represents a valid bytecode class.
 	 * For a bytecode to be valid it means, that every function considered in the context stored in
 	 * by this object, its instructions have correct arguments. Correct is a strong word here, as
@@ -43,6 +49,12 @@ namespace vm::code {
 		static ValidProgram withBuiltins();
 
 		/**
+		 * @brief Sets the backend's rule for raw-convention external C function types, checked
+		 * when they are inserted. Without one, every type is allowed.
+		 */
+		void setExtCRawTypeCheck(ExtCRawTypeCheck check);
+
+		/**
 		 * @brief Produces valid CodeCollection from the internal state of this object.
 		 */
 		CodeCollection produceValidCodeCollection() const;
@@ -52,8 +64,9 @@ namespace vm::code {
 		 * @note If the newly injected code were to create an unvalid state,
 		 * an exception of ValidationError base will be thrown.
 		 */
-		ValidProgram tryInsertCode(const CodeCollection& collection, api::ExecutionConfig config)
-			const;
+		ValidProgram tryInsertCode(
+			const CodeCollection& collection, api::ExecutionConfig config
+		) const;
 
 		const valid_type::ValidTypeMap& types() const;
 
@@ -67,12 +80,12 @@ namespace vm::code {
 
 		const ObjIdNameMap<FFIFunction>& ffiFunctions() const;
 
-		const std::vector<std::pair<std::string, std::shared_ptr<native::DynamicLibrary>>>& objectFiles(
-		) const;
+		const std::vector<std::pair<std::string, std::shared_ptr<native::DynamicLibrary>>>& objectFiles() const;
 
 	private:
 		ObjIdNameMap<valid_function::ValidFunction> function_map;
 		ObjIdNameMap<ExternalCFunction>             ext_c_function_map;
+		ExtCRawTypeCheck                            ext_c_raw_type_check = nullptr;
 		ObjIdNameMap<FFIFunction>                   ffi_function_map;
 		ObjIdNameMap<GlobalData>                    globals_map;
 		TypeContext                                 type_context;

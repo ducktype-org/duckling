@@ -286,7 +286,7 @@ public:
 
 		const std::deque<usize> indices = { 0, 10, 20, Tree::IDX_END - 1 };
 		const auto              root
-			= tree.reconstructLeaves(empty, indices, [&tree](usize idx, base::Optional<usize>) {
+		    = tree.reconstructLeaves(empty, indices, [&tree](usize idx, base::Optional<usize>) {
 				  return tree.emplaceLeaf(idx, idx + 1);
 			  });
 
@@ -524,7 +524,7 @@ public:
 
 		HashMap<std::string, std::string> map;
 		auto                              checker
-			= [&](HashMapStateID state, base::HashMap<std::string, std::string> expected) -> void {
+		    = [&](HashMapStateID state, base::HashMap<std::string, std::string> expected) -> void {
 			ASSERT_EQUAL(expected.size(), map.size(state));
 			auto map_copy = map.toMap(state);
 

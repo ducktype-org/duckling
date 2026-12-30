@@ -113,7 +113,7 @@ namespace compiler::helios {
 			const auto& elements  = interface->getElementsWithName(key.name);
 
 			base::Optional<tsh::ClassAbstractType> accessing_class
-				= enclosingClassOf(ctx, key.accessing_scope);
+			    = enclosingClassOf(ctx, key.accessing_scope);
 
 			LookupResult result;
 			for (const auto& element: elements) {

@@ -8,7 +8,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use storage::paths;
 
 use crate::core::storage;
@@ -25,7 +26,7 @@ use crate::{DuckContext, QuackResult};
 pub fn list_venvs(
     storage_root: &Path,
     ctx: &DuckContext,
-) -> QuackResult<HashMap<VenvId, (Venv, DateTime<Utc>)>> {
+) -> QuackResult<HashMap<VenvId, (Venv, Timestamp)>> {
     let storage = paths::Storage::new(storage_root);
     let mut metadata = HashMap::new();
     let venvs = storage.iter_venvs()?.collect::<Result<Vec<_>, _>>()?;
@@ -48,7 +49,7 @@ pub fn venv_info(
     storage_root: &Path,
     id: impl ToVenvId,
     ctx: &DuckContext,
-) -> QuackResult<Option<(Venv, DateTime<Utc>)>> {
+) -> QuackResult<Option<(Venv, Timestamp)>> {
     let storage = paths::Storage::new(storage_root);
     let id = id.to_venv_id();
     let data = Venv::fix_and_load_with_last_access(&storage, id, ctx)?;
@@ -57,13 +58,16 @@ pub fn venv_info(
 
 /// Nicely displays the information about the venv to the user.
 pub fn display_venv_info(ctx: &DuckContext, venv: Venv) -> QuackResult<()> {
-    let last_access_date: DateTime<chrono::Local> = venv.data().last_access().into();
-    let last_access_string = last_access_date.format("%Y-%m-%d %H:%M:%S").to_string();
-    let last_synchronization_date: DateTime<chrono::Local> =
-        venv.data().last_synchronization().into();
-    let last_synchronization_string = last_synchronization_date
-        .format("%Y-%m-%d %H:%M:%S")
-        .to_string();
+    let last_access_date = venv
+        .data()
+        .last_access()
+        .to_zoned_datetime(TimeZone::system());
+    let last_access_display = last_access_date.strftime("%Y-%m-%d %H:%M:%S");
+    let last_synchronization_date = venv
+        .data()
+        .last_synchronization()
+        .to_zoned_datetime(TimeZone::system());
+    let last_synchronization_display = last_synchronization_date.strftime("%Y-%m-%d %H:%M:%S");
     ctx.print(format!(
         "{}:
   last-location: {}
@@ -73,8 +77,8 @@ pub fn display_venv_info(ctx: &DuckContext, venv: Venv) -> QuackResult<()> {
 ",
         venv.id(),
         venv.data().last_known_location().display(),
-        last_access_string,
-        last_synchronization_string,
+        last_access_display,
+        last_synchronization_display,
         if venv.data().is_ephemeral() {
             ""
         } else {

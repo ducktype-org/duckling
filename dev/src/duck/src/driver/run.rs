@@ -66,7 +66,7 @@ pub(super) fn gather_external_subcmds(ctx: &DuckContext) -> HashMap<String, Path
     use std::env;
     const PREFIX: &str = "duck-";
     const SUFFIX: &str = env::consts::EXE_SUFFIX;
-    let Some(path) = ctx.env().get_os("PATH") else {
+    let Some(path) = ctx.env().get("PATH") else {
         return HashMap::new();
     };
     let mut commands = HashMap::new();

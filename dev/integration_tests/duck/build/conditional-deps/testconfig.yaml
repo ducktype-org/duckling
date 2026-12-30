@@ -1,0 +1,8 @@
+graph: "{}"
+check: python3 @{ConfigDir}/../check_graph.py root '@{graph}'
+PostCase: "@{check} && @{cleanup_tmp_env}"
+
+SubDirs:
+  - chain
+  - diamond-and-cycle
+  - inactive-dep

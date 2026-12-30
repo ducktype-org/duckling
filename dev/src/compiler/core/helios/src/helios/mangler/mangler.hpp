@@ -49,8 +49,9 @@ namespace compiler::helios::mangler {
 		u64                         mangling_scheme_version = 0;
 		base::Optional<std::string> additional_metadata     = std::nullopt;
 
-		friend void addToHash(hashing::hash_algorithm auto& h, const KeyOf_MangledSymbol& k)
-			RELEASE_NOEXCEPT;
+		friend void addToHash(
+			hashing::hash_algorithm auto& h, const KeyOf_MangledSymbol& k
+		) RELEASE_NOEXCEPT;
 
 		[[nodiscard]]
 		base::Bit256 queryUnstablePerfectHash() const;

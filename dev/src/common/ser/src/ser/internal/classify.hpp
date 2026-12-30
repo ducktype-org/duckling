@@ -37,7 +37,7 @@ namespace ser::internal {
 	/** @brief Any form of hook, in either direction, at level @p L. */
 	template<class L, class T, class Ar>
 	inline constexpr bool LVL_ANY_V
-		= LVL_WRITE_V<L, T, Ar> || LVL_VISIT_WRITE_V<L, T, Ar> || LVL_READ_V<L, T, Ar>
+	    = LVL_WRITE_V<L, T, Ar> || LVL_VISIT_WRITE_V<L, T, Ar> || LVL_READ_V<L, T, Ar>
 	   || LVL_VISIT_READ_V<L, T, Ar> || LVL_MAKE_V<L, T, Ar>;
 
 	/** @brief The first level that declares any hook - see the file comment. */
@@ -137,8 +137,10 @@ namespace ser::internal {
 	 */
 	template<class T, class Ar>
 	constexpr void checkOwnerLevel() {
-		if constexpr (HAS_HOOK_OWNER_V<T, Ar> && !NONGENERIC_ANY_HOOK_V<T, Ar>
-		              && HAS_ANY_WRITE_HOOK_V<T, Ar> && HAS_ANY_READ_HOOK_V<T, Ar>) {
+		if constexpr (
+			HAS_HOOK_OWNER_V<T, Ar> && !NONGENERIC_ANY_HOOK_V<T, Ar> && HAS_ANY_WRITE_HOOK_V<T, Ar>
+		    && HAS_ANY_READ_HOOK_V<T, Ar>
+		) {
 			static_assert(
 				ownerWrites<T, Ar>(),
 				"ser: this type's hooks are split across levels - the first level that has any "

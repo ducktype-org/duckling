@@ -13,7 +13,7 @@ namespace pst {
 	 * @brief Attribute argument list.
 	 */
 	class AtrArgList final:
-		  public List<UniversalExprHolder, internal::NameGetters::attributeArgList> {
+	      public List<UniversalExprHolder, internal::NameGetters::attributeArgList> {
 		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(AtrArgList, List);
 		CLONE_SUBELEMENTS();
 

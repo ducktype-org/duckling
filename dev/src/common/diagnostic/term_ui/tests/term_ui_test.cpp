@@ -36,16 +36,16 @@ Message sample1() {
 	);
 
 	auto line_1
-		= CodeLine(19, { CodePiece{ .text = "let bob = have * a + dog;", .pointer_ids = {} } });
+	    = CodeLine(19, { CodePiece{ .text = "let bob = have * a + dog;", .pointer_ids = {} } });
 	auto line_2 = CodeLine(
 		20,
 		{ CodePiece{ .text = "let that = ", .pointer_ids = {} },
-	      CodePiece{ .text = "is", .pointer_ids = {} },
-	      CodePiece{ .text = "(", .pointer_ids = {} },
-	      CodePiece{ .text = "some", .pointer_ids = { 0 } },
-	      CodePiece{ .text = ")", .pointer_ids = {} },
-	      CodePiece{ .text = " * example - ", .pointer_ids = {} },
-	      CodePiece{ .text = "code;", .pointer_ids = { 1 } } }
+		  CodePiece{ .text = "is", .pointer_ids = {} },
+		  CodePiece{ .text = "(", .pointer_ids = {} },
+		  CodePiece{ .text = "some", .pointer_ids = { 0 } },
+		  CodePiece{ .text = ")", .pointer_ids = {} },
+		  CodePiece{ .text = " * example - ", .pointer_ids = {} },
+		  CodePiece{ .text = "code;", .pointer_ids = { 1 } } }
 	);
 	auto line_3 = CodeLine(
 		21,
@@ -99,9 +99,9 @@ Message sample2() {
 		5'051,
 		"that is quite some underlining",
 		{ "The underlining strategy is complex and non-trivial. It may be used to convey "
-	      "additional "
-	      "information.",
-	      code }
+		  "additional "
+		  "information.",
+		  code }
 	);
 
 	return m;
@@ -116,14 +116,14 @@ Message sample3() {
 	auto line_1 = CodeLine(
 		99,
 		{ CodePiece{ .text = "this is ", .pointer_ids = {} },
-	      CodePiece{ .text = "only", .pointer_ids = { 0 } } }
+		  CodePiece{ .text = "only", .pointer_ids = { 0 } } }
 	);
 	auto line_2 = CodeLine(100, { CodePiece{ .text = "a", .pointer_ids = { 0 } } });
 	auto line_3 = CodeLine(101, { CodePiece{ .text = "shattered", .pointer_ids = { 0 } } });
 	auto line_4 = CodeLine(
 		102,
 		{ CodePiece{ .text = "sequence", .pointer_ids = { 0 } },
-	      CodePiece{ .text = " that's all", .pointer_ids = {} } }
+		  CodePiece{ .text = " that's all", .pointer_ids = {} } }
 	);
 
 	CodeSection code(SAMPLE_LOCATION, { line_1, line_2, line_3, line_4 }, ptrs);
@@ -145,8 +145,8 @@ Message sample4() {
 	auto line_1 = CodeLine(
 		1'000,
 		{ CodePiece{ .text = "this ", .pointer_ids = { 1 } },
-	      CodePiece{ .text = "is some", .pointer_ids = { 0, 1 } },
-	      CodePiece{ .text = " text", .pointer_ids = { 0 } } }
+		  CodePiece{ .text = "is some", .pointer_ids = { 0, 1 } },
+		  CodePiece{ .text = " text", .pointer_ids = { 0 } } }
 	);
 
 	CodeSection code(SAMPLE_LOCATION, { line_1 }, ptrs);
@@ -175,8 +175,8 @@ Message sample5() {
 	auto line_1 = CodeLine(
 		9'999'999,
 		{ CodePiece{ .text = "a", .pointer_ids = { 0, 1 } },
-	      CodePiece{ .text = " ", .pointer_ids = {} },
-	      CodePiece{ .text = "a", .pointer_ids = { 2, 30 } } }
+		  CodePiece{ .text = " ", .pointer_ids = {} },
+		  CodePiece{ .text = "a", .pointer_ids = { 2, 30 } } }
 	);
 	auto line_2 = CodeLine(10'000'000, { CodePiece{ .text = "aaaa", .pointer_ids = {} } });
 
@@ -187,9 +187,9 @@ Message sample5() {
 		15,
 		"docs color, nice one",
 		{ "Again, do not use error underlining within non-error messages. This is for "
-	      "demonstration "
-	      "purposes only.",
-	      code }
+		  "demonstration "
+		  "purposes only.",
+		  code }
 	);
 
 	return m;
@@ -202,8 +202,8 @@ CodeSection pointedSection(std::string before, std::string pointed, std::string 
 	auto line = CodeLine(
 		2,
 		{ CodePiece{ .text = std::move(before), .pointer_ids = {} },
-	      CodePiece{ .text = std::move(pointed), .pointer_ids = { 0 } },
-	      CodePiece{ .text = std::move(after), .pointer_ids = {} } }
+		  CodePiece{ .text = std::move(pointed), .pointer_ids = { 0 } },
+		  CodePiece{ .text = std::move(after), .pointer_ids = {} } }
 	);
 
 	return CodeSection(SAMPLE_LOCATION, { line }, ptrs);

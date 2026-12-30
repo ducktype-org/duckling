@@ -144,7 +144,7 @@ namespace query::external {
 		auto state = ::query::internal::ContextAccess::getState();
 
 		base::Optional<CRef<query::internal::MetadataStorage>> storage;
-		if constexpr (Kind == MetadataStorageKind ::Previous)
+		if constexpr (Kind == MetadataStorageKind::Previous)
 			storage = state->getPreviousMetadataStorage();
 		else
 			storage = state->getMetadataStorage();
@@ -157,10 +157,12 @@ namespace query::external {
 		result.reserve(internal_result.size());
 
 		for (const auto& info: internal_result) {
-			result.push_back(MetadataInfo<MetadataT>{
-				.input_data = InputData(info.node_id.q_id, info.node_id.hash.val),
-				.value      = info.value,
-			});
+			result.push_back(
+				MetadataInfo<MetadataT>{
+					.input_data = InputData(info.node_id.q_id, info.node_id.hash.val),
+					.value      = info.value,
+				}
+			);
 		}
 
 		return result;

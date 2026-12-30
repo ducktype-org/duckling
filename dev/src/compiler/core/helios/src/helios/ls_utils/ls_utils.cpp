@@ -10,6 +10,7 @@
 #include <frontend/pst_parser/elements/hierarchy/expressions/all_expr.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/all_not_statements.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/expr_element.hpp>
+#include <helios/symbols/symbol_kind.hpp>
 #include <helios_private/hout_creation/expressions/query_hout_of_expr.hpp>
 #include <helios_private/symbols/symbols.hpp>
 
@@ -25,5 +26,10 @@ namespace compiler::helios::ls {
 		query::Context& ctx, pst::Access<pst::LangElement> element
 	) {
 		return ctx.query<QuerySymbolFromPST>({ element });
+	}
+
+	query::QResult<ctv::CompileTimeValue> getConstValue(query::Context& ctx, SymID symbol) {
+		if (kind(symbol) != SymbolKind::Const) return query::Failed();
+		return ctx.query<QueryConstValueOf>(symbol);
 	}
 }

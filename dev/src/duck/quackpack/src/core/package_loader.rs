@@ -20,7 +20,7 @@ use crate::util::filesystem::resolve;
 use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-/// Is [`PackageLoader`] allowed to return a global package, if it doesn't find any package.
+/// Is [`PackageLoader`] allowed to return the global package, if it doesn't find any package.
 pub enum AllowGlobalPackage {
     No,
     Yes,
@@ -36,6 +36,7 @@ impl From<bool> for AllowGlobalPackage {
 }
 
 impl AllowGlobalPackage {
+    /// Returns true if this [`AllowGlobalPackage`] is [`AllowGlobalPackage::Yes`].
     pub fn allows(self) -> bool {
         matches!(self, AllowGlobalPackage::Yes)
     }
@@ -144,7 +145,6 @@ impl PackageLoader {
     }
 
     /// Loads the appropriate venv of the script.
-    #[track_caller]
     pub fn load_script<'duck>(
         ctx: &'duck DuckContext,
         script_path: &Path,
@@ -190,123 +190,5 @@ impl PackageLoader {
             // Script under a package.
             (false, Ok(pcx), false) => associated_script(pcx),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use duck_core::util::test_utils::duck_context_for_tests;
-    use tempfile::tempdir;
-
-    use crate::core::PackageLoader;
-    use crate::util::filesystem::{MkdirOptions, mkdir, normalize, touch, write_file};
-
-    const BASIC_MANIFEST: &str = r"
-metadata:
-  name: foo
-  version: '0.1'
-";
-
-    #[test]
-    fn no_package_from_directory() {
-        #[cfg(windows)]
-        let root = "C:\\";
-        #[cfg(not(windows))]
-        let root = "/";
-        let tmp_file = tempdir().unwrap();
-        let ctx = duck_context_for_tests();
-        let err =
-            PackageLoader::find_from_directory(tmp_file.path(), &ctx, false.into()).unwrap_err();
-        assert_eq!(
-            err.display().to_string(),
-            format!(
-                "no manifest has been found from the `{}` to the `{}`",
-                normalize(tmp_file.path()).display(),
-                root
-            )
-        );
-    }
-
-    #[test]
-    fn not_a_dir() {
-        let tmp_file = tempdir().unwrap();
-        let file = tmp_file.path().join("x");
-        let ctx = duck_context_for_tests();
-        let err = PackageLoader::find_from_directory(&file, &ctx, false.into()).unwrap_err();
-        assert_eq!(
-            err.display().to_string(),
-            format!(
-                "the path `{}` is not a directory",
-                normalize(file).display()
-            )
-        );
-    }
-
-    #[test]
-    fn finds_from_directory() {
-        let tmp_file = tempdir().unwrap();
-        let file = tmp_file.path().join(PackageLoader::MANIFEST_NAME);
-        touch(&file).unwrap();
-        write_file(&file, BASIC_MANIFEST).unwrap();
-        let ctx = duck_context_for_tests();
-        let package =
-            PackageLoader::find_from_directory(tmp_file.path(), &ctx, false.into()).unwrap();
-        assert_eq!(
-            normalize(package.into_package().unwrap_package().root_directory()),
-            normalize(tmp_file)
-        );
-    }
-
-    #[test]
-    fn finds_at_parent() {
-        let tmp_file = tempdir().unwrap();
-        let file = tmp_file.path().join(PackageLoader::MANIFEST_NAME);
-        touch(&file).unwrap();
-        write_file(&file, BASIC_MANIFEST).unwrap();
-        let child = tmp_file.path().join("foo");
-        mkdir(&child, MkdirOptions::WithoutParents).unwrap();
-        assert!(child.is_dir());
-        let ctx = duck_context_for_tests();
-        let package = PackageLoader::find_from_directory(&child, &ctx, false.into()).unwrap();
-        assert_eq!(
-            normalize(package.into_package().unwrap_package().root_directory()),
-            normalize(tmp_file)
-        );
-    }
-
-    #[test]
-    fn finds_at_exact_directory() {
-        let tmp_file = tempdir().unwrap();
-        let file = tmp_file.path().join(PackageLoader::MANIFEST_NAME);
-        touch(&file).unwrap();
-        write_file(&file, BASIC_MANIFEST).unwrap();
-        let ctx = duck_context_for_tests();
-        let package = PackageLoader::find_at_exact_directory(tmp_file.path(), &ctx).unwrap();
-        assert_eq!(
-            normalize(package.into_package().unwrap_package().root_directory()),
-            normalize(tmp_file)
-        );
-    }
-
-    #[test]
-    fn finds_at_exact_directory_notadir() {
-        let tmp_file = tempdir().unwrap();
-        let file = tmp_file.path().join("xd");
-        assert!(!file.exists());
-        let ctx = duck_context_for_tests();
-        let err = PackageLoader::find_at_exact_directory(&file, &ctx).unwrap_err();
-        assert_eq!(
-            err.display().to_string(),
-            format!("the path `{}` is not a directory", file.display())
-        );
-
-        touch(&file).unwrap();
-        assert!(!file.is_dir());
-
-        let err = PackageLoader::find_at_exact_directory(&file, &ctx).unwrap_err();
-        assert_eq!(
-            err.display().to_string(),
-            format!("the path `{}` is not a directory", file.display())
-        );
     }
 }

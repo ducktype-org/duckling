@@ -41,7 +41,7 @@
 		query_type::QueryType::QUERY_DATA.verify().isOk(), "Query data is inconsistent."      \
 	);                                                                                        \
 	decltype(query_type::id) query_type::id                                                   \
-		= ::query::internal::registerQuery(query_type::QUERY_DATA);
+	    = ::query::internal::registerQuery(query_type::QUERY_DATA);
 
 /**
  * @brief Implement a side input query with custom evaluate logic.
@@ -84,4 +84,4 @@
 		query_type::QueryType::QUERY_DATA.verify().isOk(), "Query data is inconsistent."       \
 	);                                                                                         \
 	decltype(query_type::id) query_type::id                                                    \
-		= ::query::internal::registerQuery(query_type::QUERY_DATA);
+	    = ::query::internal::registerQuery(query_type::QUERY_DATA);

@@ -50,7 +50,7 @@ namespace ser::internal {
 	/** @brief A write hook at level L, whatever it returns. */
 	template<class L, class T, class Ar>
 	inline constexpr bool HAS_WRITE_LOOSE_V
-		= requires(Ar& ar, const ::std::remove_cvref_t<T>& x) { L::write(ar, x); };
+	    = requires(Ar& ar, const ::std::remove_cvref_t<T>& x) { L::write(ar, x); };
 
 	/** @brief Read, at level L: the object exists and is filled in place. */
 	template<class L, class T, class Ar>
@@ -61,7 +61,7 @@ namespace ser::internal {
 	/** @brief A read hook at level L, whatever it returns. */
 	template<class L, class T, class Ar>
 	inline constexpr bool HAS_READ_LOOSE_V
-		= requires(Ar& ar, ::std::remove_cvref_t<T>& x) { L::read(ar, x); };
+	    = requires(Ar& ar, ::std::remove_cvref_t<T>& x) { L::read(ar, x); };
 
 	/** @brief Make, at level L: there is no object yet, so the hook returns one by value. */
 	template<class L, class T, class Ar>
@@ -91,6 +91,6 @@ namespace ser::internal {
 	 */
 	template<class L, class T, class Ar>
 	inline constexpr bool HAS_READ_RVALUE_V
-		= requires(Ar& ar, ::std::remove_cvref_t<T>&& x) { L::read(ar, ::std::move(x)); };
+	    = requires(Ar& ar, ::std::remove_cvref_t<T>&& x) { L::read(ar, ::std::move(x)); };
 
 }  // namespace ser::internal

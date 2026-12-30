@@ -70,7 +70,7 @@ namespace ser {
 	/** @brief the public field-count surface */
 	template<class T>
 	inline constexpr bool CAN_ENUMERATE_MEMBERS_V
-		= internal::canEnumerateImpl<::std::remove_cv_t<T>>();
+	    = internal::canEnumerateImpl<::std::remove_cv_t<T>>();
 
 	namespace internal {
 		template<class T>
@@ -90,7 +90,7 @@ namespace ser {
 	 */
 	template<class T>
 	inline constexpr ::std::size_t MEMBER_COUNT_V
-		= internal::memberCountOf<::std::remove_cv_t<T>>();
+	    = internal::memberCountOf<::std::remove_cv_t<T>>();
 
 	/**
 	 * @brief visiting
@@ -163,7 +163,7 @@ namespace ser {
 	 */
 	template<class T, ::std::size_t I>
 	using MemberTypeT
-		= ::std::tuple_element_t<I, typename ::base::DeclFieldTypes<FieldDeclsT<T>>::Tuple>;
+	    = ::std::tuple_element_t<I, typename ::base::DeclFieldTypes<FieldDeclsT<T>>::Tuple>;
 
 	/**
 	 * @brief The same types as a pack rather than one index at a time - what a caller needs when

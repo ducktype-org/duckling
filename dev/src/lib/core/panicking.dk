@@ -3,7 +3,6 @@ import core.clib;
 import core.runtime;
 
 fun panic() -> void = {
-	builtin_output_str("Program panicked!\n");
 	return doPanic();
 }
 
@@ -12,10 +11,14 @@ fundecl doPanic() -> void;
 
 @native_only_impl
 fun doPanic() -> void = {
+	builtin_output_str("Program panicked!\n");
+	var every_stream: cptr u8; # nullptr, for which `fflush` flushes all streams.
+	clib.fflush(every_stream);
 	return clib.abort();
 }
 
 @dvm_only_impl
 fun doPanic() -> void = {
+	builtin_output_str("Program panicked!\n");
 	return runtime.dvm.abort();
 }

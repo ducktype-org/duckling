@@ -46,7 +46,7 @@ namespace pst {
 		 */
 		template<std::derived_from<LangElement> Parser, typename... Args>
 		constexpr static bool PARSE_ABLE
-			= tpc::ParseAbleElement<Element, Parser, LangParserState, Args...>;
+		    = tpc::ParseAbleElement<Element, Parser, LangParserState, Args...>;
 
 		/**
 		 * @brief The context passed to parsing.
@@ -92,12 +92,12 @@ namespace pst {
 			const lexer::TokenData& token_data = file->getTokenData();
 			u64  token_count = file->getIntLogger()->hasErrors() ? 0 : token_data.tokens.size();
 			auto state_box   = internal::makeState(
-                tpc::TokenStream(
-                    token_data.tokens, token_data.bof_sentinel, token_data.eof_sentinel, 0, token_count
-                ),
-                std::move(parsing_ctx),
-                file->getIntLogger()
-            );
+				tpc::TokenStream(
+					token_data.tokens, token_data.bof_sentinel, token_data.eof_sentinel, 0, token_count
+				),
+				std::move(parsing_ctx),
+				file->getIntLogger()
+			);
 			this->assignRoot(Parser::parse(*state_box, std::forward<Args>(args)...));
 			internal::finalizeParsing(state_box.refMut());
 		}
@@ -249,7 +249,7 @@ namespace pst {
 			hashing::ComponentHash        hash_ctx = {}
 		) requires PARSE_ABLE<Parser> {
 			auto out
-				= makeParsedPstBox<Parser>(std::move(file), std::move(pst_ctx), std::move(hash_ctx));
+			    = makeParsedPstBox<Parser>(std::move(file), std::move(pst_ctx), std::move(hash_ctx));
 			return out;
 		}
 

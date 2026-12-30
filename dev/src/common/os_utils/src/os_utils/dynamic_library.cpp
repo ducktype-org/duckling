@@ -34,7 +34,8 @@ namespace os_utils {
 	std::expected<NativeLibrary, std::string> openLibrary(const char* path) {
 		void* handle = dlopen(path, RTLD_NOW);
 		if (!handle)
-			return std::unexpected<std::string>(base::strConcat("dlopen failed: ", dlErrorMessage())
+			return std::unexpected<std::string>(
+				base::strConcat("dlopen failed: ", dlErrorMessage())
 			);
 		return NativeLibrary{ .handle = handle };
 	}

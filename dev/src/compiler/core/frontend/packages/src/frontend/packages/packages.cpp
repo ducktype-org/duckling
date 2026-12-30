@@ -76,7 +76,8 @@ namespace compiler::frontend::packages {
 		return { owner_id, std::move(deps) };
 	}
 
-	PackageDependencyAliasAccessLocked PackageInfo::getPackageDependencyByAlias(base::StrID alias
+	PackageDependencyAliasAccessLocked PackageInfo::getPackageDependencyByAlias(
+		base::StrID alias
 	) const {
 		base::Optional<base::StrID> resolved;
 		for (const auto& dep: m_dependencies)
@@ -266,10 +267,12 @@ namespace compiler::frontend::packages {
 				return pkg.package_id == dependency.package_id;
 			});
 			if (target_package == all_packages.end()) CORE_PANIC("Unfiltered invalid dependency");
-			package_dependencies.push_back(PackageDependencyInfo{
-				.package_id = dependency.package_id,
-				.alias      = dependency.alias.copyValueOr(target_package->package_name),
-			});
+			package_dependencies.push_back(
+				PackageDependencyInfo{
+					.package_id = dependency.package_id,
+					.alias      = dependency.alias.copyValueOr(target_package->package_name),
+				}
+			);
 		}
 
 		return PackageInfo(

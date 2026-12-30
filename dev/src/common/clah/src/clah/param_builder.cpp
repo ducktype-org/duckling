@@ -30,9 +30,11 @@ namespace clah {
 
 	ParamBuilder& ParamBuilder::addLongName(base::RawView new_long_name) {
 		if (new_long_name.size() <= 1)
-			throw exceptions::ClahException(base::strConcat(
-				"Name should be longer than 1 character, but received \"", new_long_name, "\"."
-			));
+			throw exceptions::ClahException(
+				base::strConcat(
+					"Name should be longer than 1 character, but received \"", new_long_name, "\"."
+				)
+			);
 
 		long_name = new_long_name;
 		return *this;
@@ -62,10 +64,12 @@ namespace clah {
 	ParamBuilder& ParamBuilder::conditional(
 		Conditional::Condition&& condition, const std::string& description
 	) {
-		parameter_necessity = ParameterNecessity(Conditional{
-			.condition             = std::move(condition),
-			.condition_description = description,
-		});
+		parameter_necessity = ParameterNecessity(
+			Conditional{
+				.condition             = std::move(condition),
+				.condition_description = description,
+			}
+		);
 		return *this;
 	}
 

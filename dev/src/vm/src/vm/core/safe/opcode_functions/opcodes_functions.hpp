@@ -222,7 +222,7 @@ namespace vm {
 			auto ret_count           = called_func.result_types.size();
 			auto shared_blocks_count = arg_count + ret_count;
 			u64  prev_frame_slot_count
-				= u64(frame->local_slot_stack_end - frame->local_slot_stack_base);
+			    = u64(frame->local_slot_stack_end - frame->local_slot_stack_base);
 
 			// Save current registers and flow.
 			frame->instr       = instr + instruction_size;
@@ -244,7 +244,7 @@ namespace vm {
 			// values followed by its arguments) begins.
 			local_stack += callee_stack_distance;
 			frame->local_slot_stack_base
-				= prev_frame->local_slot_stack_base + (prev_frame_slot_count - shared_blocks_count);
+			    = prev_frame->local_slot_stack_base + (prev_frame_slot_count - shared_blocks_count);
 
 			// Cross-checks the distance, computed at lowering time, against the address the
 			// caller's own `init` recorded for the first slot they share.
@@ -283,7 +283,8 @@ namespace vm {
 			// The variable is zeroed by `pushLocalSlot`, so the block only adopts its bytes.
 			auto block = thread.process_memory.adoptDummy(type, data_ptr);
 
-			thread.process_memory.increaseBlockRefcount(block
+			thread.process_memory.increaseBlockRefcount(
+				block
 			);  // so that nobody can delete our block
 
 			pushLocalSlot(frame, type, data_ptr, type->getSize().asInt(), block.get());
@@ -297,6 +298,26 @@ namespace vm {
 			}
 
 			popLocalSlot(frame);
+		}
+
+		/// `performDeinit` on the `count` topmost slots, kept out of line for when one has a block.
+		[[gnu::noinline]] static void performDeinitSlow(
+			Frame* frame, SafeVMThread& thread, usize count
+		) {
+			for (usize i = 0; i < count; i++) performDeinit(frame, thread);
+		}
+
+		/// `performDeinit` on the `count` topmost slots.
+		static VM_OPFUN_INLINE void performDeinitMany(
+			Frame* frame, SafeVMThread& thread, usize count
+		) {
+			LocalSlot* const first     = frame->local_slot_stack_end - count;
+			bool             any_block = false;
+			for (usize i = 0; i < count; i++) any_block |= first[i].block != nullptr;
+			if (any_block) [[unlikely]]
+				performDeinitSlow(frame, thread, count);
+			else
+				frame->local_slot_stack_end = first;
 		}
 
 		/// Like `performDeinit`, but a variable without a block has its destructors run too.
@@ -334,7 +355,7 @@ namespace vm {
 
 			// Write the type tag
 			auto variant_block_data_view
-				= thread.process_memory.getBlockViewUnsafe(variant_pointer.getBlock());
+			    = thread.process_memory.getBlockViewUnsafe(variant_pointer.getBlock());
 			auto variant_data_view = base::ModRawView(
 				variant_block_data_view.getBegin() + variant_pointer.getOffset(),
 				variant_type->getSize().asInt()

@@ -107,7 +107,7 @@ namespace compiler::frontend {
 		bool operator==(const SourceFile& other) const {
 			CORE_ASSERT(
 				file != other.file || linked_module != other.linked_module
-					|| lang_file_name == other.lang_file_name,
+			        || lang_file_name == other.lang_file_name,
 				"The same source files should have the same language file name"
 			);
 			return file == other.file && linked_module == other.linked_module;

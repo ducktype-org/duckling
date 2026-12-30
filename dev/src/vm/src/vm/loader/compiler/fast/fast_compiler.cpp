@@ -27,8 +27,8 @@ CRef<vm::fast::ProgramBase> vm::loader::compiler::fast::FastCompiler::getProgram
 	return &program;
 }
 
-CRef<vm::fast::reloc::RelocFunctionCollection> vm::loader::compiler::fast::FastCompiler::getRelocatableFunctions(
-) const {
+CRef<vm::fast::reloc::RelocFunctionCollection> vm::loader::compiler::fast::FastCompiler::
+	getRelocatableFunctions() const {
 	return &reloc_functions;
 }
 
@@ -59,8 +59,8 @@ void fast::FastCompiler::compileNewFunctions(
 	for (const code::valid_function::ValidFunction& function: new_functions) {
 		// Reusable transforms: map a type name to its byte size / its fast-mode TypeID.
 		auto get_sizes    = std::views::transform([this](const auto& type_name) {
-            return program.types.at(type_name)->getSize();
-        });
+			return program.types.at(type_name)->getSize();
+		});
 		auto get_type_ids = std::views::transform([this](const auto& type_name) {
 			return program.types.at(type_name)->getID();
 		});
@@ -74,8 +74,8 @@ void fast::FastCompiler::compileNewFunctions(
 				.args_size = std::ranges::fold_left(
 					function.signature.parameters | get_sizes, Bytes(0), std::plus()
 				),
-				.arg_types = function.signature.parameters | get_type_ids
-		                   | std::ranges::to<std::vector<vm::fast::TypeID>>(),
+				.arg_types    = function.signature.parameters | get_type_ids
+		                      | std::ranges::to<std::vector<vm::fast::TypeID>>(),
 				.return_types = function.signature.result_types | get_type_ids
 		                      | std::ranges::to<std::vector<vm::fast::TypeID>>() },
 			function.name
@@ -92,31 +92,19 @@ void fast::FastCompiler::compileNewFunctions(
 void fast::FastCompiler::compileNewExtCFunctions(
 	const std::vector<code::ExternalCFunction>& new_functions
 ) {
+	const auto to_types = [this](const std::vector<code::Identifier>& names) {
+		return names
+		     | std::views::transform([this](const auto& name) { return program.types.at(name); })
+		     | std::ranges::to<std::vector<vm::fast::TypeCRef>>();
+	};
 	for (const ExternalCFunction& func: new_functions) {
-		base::Optional<vm::fast::TypeCRef> result_type = std::nullopt;
-		if (func.signature.result_types.size() == 1)
-			result_type = program.types.at(func.signature.result_types[0]);
-		else if (func.signature.result_types.size() > 1)
-			CORE_PANIC("External C function cannot have more than 1 return type");
-
 		program.extern_c_functions.insert(
 			vm::fast::ExternCFunction{
-				.name               = func.name,
-				.function_pointer   = func.function_pointer,
-				.parameter_size_sum = std::ranges::fold_left(
-					func.signature.parameters | std::views::transform([this](const auto& param_name) {
-						return program.types.at(param_name)->getSize();
-					}),
-					Bytes(0),
-					std::plus()
-				),
-				.parameter_types = func.signature.parameters
-		                         | std::views::transform([this](const auto& param_name) {
-									   return program.types.at(param_name);
-								   })
-		                         | std::ranges::to<std::vector<vm::fast::TypeCRef>>(),
-				.result_type = result_type
-
+				.name            = func.name,
+				.function        = func.function,
+				.user_data       = func.user_data,
+				.parameter_types = to_types(func.signature.parameters),
+				.result_types    = to_types(func.signature.result_types),
 			},
 			func.name
 		);

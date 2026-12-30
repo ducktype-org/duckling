@@ -42,6 +42,126 @@ namespace {
 	using compiler::tsh::coercions::Coercion;
 
 	/**
+	 * @brief Tries to find a common type for builtin binary operation arguments through implicit
+	 * coercion. If any of the arguments is not a direct type a coercion to the direct type will be
+	 * forced.
+	 * @return Optional pair of (common_type, {left_coercion, right_coercion}).
+	 */
+	base::Optional<std::tuple<tsh::ValueType<>, Coercion, Coercion>> findCommonTypeWithCoercion(
+		query::Context& ctx, base::CRef<Expr> lhs, base::CRef<Expr> rhs
+	) {
+		auto lhs_type = lhs->expression_type.getValueType();
+		auto rhs_type = rhs->expression_type.getValueType();
+
+		// Numeric operators only work on direct values. When provided with references or box types
+		// we have to force a coercion to a direct type which will insert a DerefExpr. This is
+		// needed to handle cases like: var x = referenceA + referenceB.
+		auto lhs_direct = lhs_type.toDirect();
+		auto rhs_direct = rhs_type.toDirect();
+
+		// Try to coerce both values to the rhs direct type.
+		Coercion lhs_to_rhs = coercions::coercionOf(ctx, lhs, rhs_direct);
+		Coercion rhs_to_rhs = coercions::coercionOf(ctx, rhs, rhs_direct);
+
+		if (lhs_to_rhs.isValid() && rhs_to_rhs.isValid())
+			return std::make_tuple(rhs_direct, std::move(lhs_to_rhs), std::move(rhs_to_rhs));
+
+		// Try to coerce both values to the lhs direct type.
+		Coercion lhs_to_lhs = coercions::coercionOf(ctx, lhs, lhs_direct);
+		Coercion rhs_to_lhs = coercions::coercionOf(ctx, rhs, lhs_direct);
+
+		if (lhs_to_lhs.isValid() && rhs_to_lhs.isValid())
+			return std::make_tuple(lhs_direct, std::move(lhs_to_lhs), std::move(rhs_to_lhs));
+
+		// Invalid coercion.
+		return {};
+	}
+
+	/**
+	 * @brief Resolves a builtin binary numeric operator into HELIOS expression. If it cannot be
+	 * resolved correctly (for example, because there is no language primitive that matches the @p
+	 * lhs and @p rhs types) an error is logged and a query failure is returned.
+	 * @note This in not responsible for desugaring assignment operators, for those see @ref
+	 * desugarAssignmentOperator instead.
+	 * @param ctx Query context
+	 * @param op Operator to be resolved
+	 * @param lhs Left hand side argument of the operator
+	 * @param rhs Right hand side argument of the operator
+	 * @return Corresponding desugared expression
+	 */
+	query::QResult<Box<code::Expr>> desugarBuiltinBinaryOperation(
+		query::Context&        ctx,
+		BuiltinBinaryOperation operation,
+		Box<code::Expr>        lhs,
+		Box<code::Expr>        rhs
+	) {
+		using enum PreDesugarBinaryOperator;
+		using namespace compiler::helios::code::shorthands;
+		Shorthand s{ ctx };
+
+		auto new_origin = elementOriginOrdered(lhs->origin, rhs->origin);
+
+		if (std::holds_alternative<BuiltinBinary>(operation))
+			return withOrigin(
+				new_origin,
+				s.binOp(std::move(lhs), std::get<BuiltinBinary>(operation), std::move(rhs))
+			);
+
+		CORE_ASSERT(
+			std::holds_alternative<PreDesugarBinaryOperator>(operation),
+			"Operation should be `PreDesugarBinaryOperator` at this point"
+		);
+		auto op = std::get<PreDesugarBinaryOperator>(operation);
+
+		switch (op) {
+		case IntegerPow: {
+			if (!isLanguagePrimitivePresent(ctx, LanguagePrimitive::PowInt)) {
+				ctx.log<dia::PlaceholderError>(base::strConcat(
+					"Calling an operator that requires '",
+					base::enumToStr(LanguagePrimitive::PowInt),
+					"' language primitive, but no such primitive was found."
+				));
+				return query::Failed();
+			}
+			auto callee = bakeLanguagePrimitiveWithTypes(
+				ctx, LanguagePrimitive::PowInt, { lhs->expression_type.getValueType() }
+			);
+			return withOrigin(new_origin, s.call(s.ident(callee), std::move(lhs), std::move(rhs)));
+		}
+		case FloatPow: {
+			auto lang_primitive = [&] -> base::Optional<LanguagePrimitive> {
+				auto type = lhs->expression_type.getType();
+				if (type == tsh::getFloatType(ctx, 32))
+					return LanguagePrimitive::PowF32;
+				else if (type == tsh::getFloatType(ctx, 64))
+					return LanguagePrimitive::PowF64;
+				else
+					return {};
+			}();
+			if_opt_none(lang_primitive) {
+				// @TODO: #1498 handle other float types
+				ctx.log<dia::NotYetImplementedCodeError>(base::strConcat(
+					"Float exponentiation on unhandled type. Only `f32` and `f64` "
+					"are handled for now."
+				));
+				return query::Failed();
+			}
+			if (!isLanguagePrimitivePresent(ctx, lang_primitive.value())) {
+				ctx.log<dia::PlaceholderError>(base::strConcat(
+					"Calling an operator that requires '",
+					base::enumToStr(lang_primitive.value()),
+					"' language primitive, but no such primitive was found."
+				));
+				return query::Failed();
+			}
+			auto callee = helios::getLanguagePrimitiveSymID(ctx, lang_primitive.value());
+			return withOrigin(new_origin, s.call(s.ident(callee), std::move(lhs), std::move(rhs)));
+		}
+		}
+		CORE_UNREACHABLE();
+	}
+
+	/**
 	 * @brief Appends the builtin operator symbols spelled @p op to @p candidates.
 	 */
 	void appendBuiltinOperatorSymbols(
@@ -206,8 +326,8 @@ namespace {
 namespace compiler::helios::code {
 	bool isNumericOperator(const lexer::Operator op) {
 		static const std::set<std::string> numeric_ops
-			= { "+",  "-",  "*",  "/", "%", "**", "<", "<=", ">",
-			    ">=", "==", "!=", "&", "|", "^",  "~", "<<", ">>" };
+		    = { "+",  "-",  "*",  "/", "%", "**", "<", "<=", ">",
+		        ">=", "==", "!=", "&", "|", "^",  "~", "<<", ">>" };
 		return numeric_ops.contains(op.str());
 	}
 
@@ -228,7 +348,7 @@ namespace compiler::helios::code {
 		// Next, we perform typical overload resolution.
 
 		// a. - Regular lookup and overload resolution
-		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
+		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value, { .stop_when_found = false });
 		auto       all_candidates = lookup_result->valueOrThrow().leaves();
 		std::vector<SymID> all_method_candidates;
 		appendBuiltinOperatorSymbols(ctx, op, all_candidates);
@@ -248,7 +368,7 @@ namespace compiler::helios::code {
 		using enum HOUTFunctionDeclaration::Operatoriness;
 		const auto infix_candidates = functionsWithOperatoriness(ctx, all_candidates, Infix);
 		const auto method_infix_candidates
-			= functionsWithOperatoriness(ctx, all_method_candidates, Infix);
+		    = functionsWithOperatoriness(ctx, all_method_candidates, Infix);
 		validateBinaryOperatorCandidateSet(ctx, op, op_origin, all_candidates, infix_candidates);
 
 		return processBinaryOperatorCall(
@@ -272,7 +392,7 @@ namespace compiler::helios::code {
 	) {
 		CORE_ASSERT(
 			operatoriness == HOUTFunctionDeclaration::Operatoriness::Prefix
-				|| operatoriness == HOUTFunctionDeclaration::Operatoriness::Suffix,
+		        || operatoriness == HOUTFunctionDeclaration::Operatoriness::Suffix,
 			"resolveUnaryOperator should only filter for prefix or suffix operators"
 		);
 		// Unary operator lookups in two places:
@@ -281,7 +401,7 @@ namespace compiler::helios::code {
 		// Next, we perform typical overload resolution.
 
 		// a. — Regular lookup and overload resolution
-		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value);
+		const auto lookup_result  = HInterface::ofScopeWithParents(scope).lookup(ctx, op.value, { .stop_when_found = false });
 		auto       all_candidates = lookup_result->valueOrThrow().leaves();
 		std::vector<SymID> all_method_candidates;
 		appendBuiltinOperatorSymbols(ctx, op, all_candidates);
@@ -300,7 +420,7 @@ namespace compiler::helios::code {
 		// with what was found
 		const auto candidates = functionsWithOperatoriness(ctx, all_candidates, operatoriness);
 		const auto method_candidates
-			= functionsWithOperatoriness(ctx, all_method_candidates, operatoriness);
+		    = functionsWithOperatoriness(ctx, all_method_candidates, operatoriness);
 		validateUnaryOperatorCandidateSet(ctx, op, op_origin, all_candidates);
 
 		return processUnaryOperatorCall(
@@ -327,7 +447,7 @@ namespace compiler::helios::code {
 		CORE_ASSERT(op.value.strView().back() == '=', "Assignement operatos should end with `=`.");
 
 		auto stripped_op
-			= lexer::Operator(base::StrID(op.value.str().substr(0, op.value.size() - 1)));
+		    = lexer::Operator(base::StrID(op.value.str().substr(0, op.value.size() - 1)));
 
 		Box<code::Expr> location = ctx.query<QueryHoutOfExpr>({ var })->valueOrThrow()->clone();
 

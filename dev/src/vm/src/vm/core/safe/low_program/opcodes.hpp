@@ -86,7 +86,7 @@ namespace vm::low {
 		constexpr std::array<vm::low::MicroOpcode, vm::low::nonExecutableMicroInstrCount()>
 			constructNonExecOpcodeArray() {
 			auto non_executable_opcodes
-				= vm::low::OPCODE_NAMES | std::views::enumerate | std::views::filter([](auto pair) {
+			    = vm::low::OPCODE_NAMES | std::views::enumerate | std::views::filter([](auto pair) {
 					  return std::get<1>(pair).starts_with("ext_");
 				  })
 			    | std::views::transform([](auto pair) {
@@ -113,5 +113,5 @@ namespace vm::low {
 
 	template<vm::low::MicroOpcode opcode>
 	constexpr bool IS_OPCODE_RETURNING
-		= opcode == MicroOpcode::ret || opcode == MicroOpcode::retTailcall_func;
+	    = opcode == MicroOpcode::ret || opcode == MicroOpcode::retTailcall_func;
 }

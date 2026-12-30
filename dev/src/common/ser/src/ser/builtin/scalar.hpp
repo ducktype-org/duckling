@@ -30,7 +30,7 @@ namespace ser::builtin {
 	 */
 	template<class T>
 	inline constexpr bool SCALAR_IS_SERIALIZABLE_V
-		= !::std::is_same_v<::std::remove_cv_t<T>, long double>;
+	    = !::std::is_same_v<::std::remove_cv_t<T>, long double>;
 
 #define SER_INTERNAL_ASSERT_SCALAR_SERIALIZABLE(T)                                           \
 	static_assert(                                                                           \
@@ -41,7 +41,7 @@ namespace ser::builtin {
 	);                                                                                       \
 	static_assert(                                                                           \
 		!::std::is_integral_v<T> || ::std::is_same_v<T, bool>                                \
-			|| ::std::has_unique_object_representations_v<T>,                                \
+	        || ::std::has_unique_object_representations_v<T>,                                \
 		"ser: this integer type has padding bits on this platform, so its bytes are not "    \
 		"its value."                                                                         \
 	);
@@ -80,6 +80,6 @@ namespace ser::builtin {
 
 	template<class T>
 	inline constexpr ::std::size_t SCALAR_SERIALIZED_SIZE
-		= ::std::is_same_v<::std::remove_cv_t<T>, bool> ? ::std::size_t{ 1 } : sizeof(T);
+	    = ::std::is_same_v<::std::remove_cv_t<T>, bool> ? ::std::size_t{ 1 } : sizeof(T);
 
 }  // namespace ser::builtin

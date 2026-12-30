@@ -42,6 +42,7 @@ fn add_rpath_for_bundled_scip() {
     }
 }
 
+/// Information used to *build* this version of `duck`.
 struct DuckVersionInfo {
     commit_info: DuckCommitInfo,
     rustc_target: String,
@@ -51,12 +52,14 @@ struct DuckVersionInfo {
     profile: String,
 }
 
+/// Information about which git commit was used to *build* this version of `duck`.
 struct DuckCommitInfo {
     long_hash: String,
     short_hash: String,
     hash_date: String,
 }
 
+/// Get the current [`DuckCommitInfo`].
 fn get_commit_info() -> DuckCommitInfo {
     let long_hash = {
         let mut command = Command::new("git");
@@ -103,6 +106,7 @@ fn get_commit_info() -> DuckCommitInfo {
     }
 }
 
+/// Get the current [`DuckVersionInfo`].
 fn get_duck_version_info() -> DuckVersionInfo {
     use std::env::var;
     let commit_info = get_commit_info();
@@ -122,7 +126,7 @@ fn get_duck_version_info() -> DuckVersionInfo {
     }
 }
 
-/// Note: `duck::duck::version::Version::get` depends on these names.
+/// Note: `duck::version::Version::get` depends on these names.
 fn emit_duck_version_info(info: DuckVersionInfo) {
     println!(
         "cargo:rustc-env=DUCK_LONG_COMMIT={}",

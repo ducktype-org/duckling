@@ -4,6 +4,7 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+#include <ctv/ctv.hpp>
 #include <frontend/module_tree/source_file.hpp>
 #include <frontend/pst_parser/access/access_pst.hpp>
 #include <frontend/pst_parser/elements/hierarchy/meta.hpp>
@@ -58,7 +59,22 @@ namespace duck_ls {
 		}
 
 		/**
-		 * @brief `<name>: <type>` for a symbol, or just `<name>` when its type is not known.
+		 * @brief The value of `symbol`, as `ctv::CompileTimeValue::toDisplayString`
+		 * writes it, when `symbol` is a constant.
+		 * Empty for any other symbol, and when `toDisplayString` returns nothing.
+		 */
+		base::Optional<std::string> constantValueOf(query::Context& ctx, SymID symbol) {
+			auto value = ls::getConstValue(ctx, symbol);
+			if (!value.hasValue()) return {};
+
+			auto text = value.valueOrPanic().toDisplayString(ctx);
+			if (text.empty()) return {};
+			return text;
+		}
+
+		/**
+		 * @brief `<name>: <type>` for a symbol, or just `<name>` when its type is not known,
+		 * with ` = <value>` after it for a constant whose value `constantValueOf` gives.
 		 */
 		std::string describeSymbol(
 			query::Context& ctx, SymID symbol, base::Optional<std::string> fallback_type
@@ -67,6 +83,7 @@ namespace duck_ls {
 
 			if (auto type = typeOfSymbol(ctx, symbol, std::move(fallback_type)))
 				line.append(": ").append(type.value());
+			if (auto value = constantValueOf(ctx, symbol)) line.append(" = ").append(value.value());
 
 			return markdownCodeBlock(line);
 		}

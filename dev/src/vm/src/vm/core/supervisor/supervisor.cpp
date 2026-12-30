@@ -108,8 +108,8 @@ namespace vm {
 			auto status = proc->doRequest(api::request::StatusRequest{});
 			if (status)
 				std::cerr << "Supervisor destroyed while process " << pid
-						  << " still exists. Processes should be deinitialized before "
-							 "the Supervisor is destroyed.\n";
+				          << " still exists. Processes should be deinitialized before "
+				             "the Supervisor is destroyed.\n";
 			(void) proc->doRequest(api::request::Stop{});
 		}
 		process_table.clear();

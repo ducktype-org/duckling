@@ -92,7 +92,7 @@ private:
 				std::unique_lock lock(mutex);
 				if (!cv.wait_for(lock, TIME_BUDGET, [this] { return done; })) {
 					std::cerr << "DVM API WATCHDOG: '" << this->what
-							  << "' exceeded its time budget\n";
+					          << "' exceeded its time budget\n";
 					std::abort();
 				}
 			});
@@ -331,7 +331,7 @@ private:
 	) {
 		static const std::array<std::string, 3> type_names{ "i64", "i32", "DoesNotExist" };
 		const auto                              rand_type
-			= [&] { return type_names.at(std::uniform_int_distribution<usize>(0, 2)(rng)); };
+		    = [&] { return type_names.at(std::uniform_int_distribution<usize>(0, 2)(rng)); };
 
 		const int max_op = allow_lifecycle ? 12 : 11;
 		switch (std::uniform_int_distribution<int>(0, max_op)(rng)) {

@@ -17,9 +17,6 @@ PreCase: |+
       return 0i64;
   }
   DK
-  echo "profiles:
-    dvm:
-      dvm-bytecode: true" >> foo/quackconfig.yaml
 Tests:
   deps:
     Description: a function and a constant from a dependency resolve when the program runs

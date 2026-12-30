@@ -32,7 +32,7 @@ impl SetOnce {
         self.was_set = true;
     }
 
-    /// Check, if this value was set (equivalently, was [`set`](Self::set) called on this value).
+    /// Check if this value was set (equivalently, was [`set`](Self::set) called on this value).
     pub fn was_set(self) -> bool {
         self.was_set
     }

@@ -99,72 +99,76 @@ void cloneOpcodesModules(
  * @brief Finds or creates LLVM types used in opcode function definitions and returns them in a
  * struct.
  */
-LlvmData::LlvmTypes findOrCreateTypes(std::unique_ptr<llvm::orc::ThreadSafeContext>& g_context) {
+LlvmData::LlvmTypes findOrCreateTypes(llvm::LLVMContext& ctx) {
 	// Casting to Ref is used to detect nullptr.
-	auto flag_data_ty
-		= Ref(llvm::StructType::create(*g_context->getContext(), "struct.vm::FlagData"));
+	auto flag_data_ty = Ref(llvm::StructType::create(ctx, "struct.vm::FlagData"));
 	flag_data_ty->setBody(
 		{
-			llvm::IntegerType::get(*g_context->getContext(), 1)  // bool flag
+			llvm::IntegerType::get(ctx, 1)  // bool flag
 		},
 		/*isPacked=*/false
 	);
 
-	auto i64_ty = Ref(llvm::Type::getInt64Ty(*g_context->getContext()));
+	auto i64_ty = Ref(llvm::Type::getInt64Ty(ctx));
 
-	auto frame_ty = Ref(llvm::StructType::create(*g_context->getContext(), "struct.vm::Frame"));
+	auto frame_ty = Ref(llvm::StructType::create(ctx, "struct.vm::Frame"));
 	frame_ty->setBody(
 		{ flag_data_ty.get() },
 		/*isPacked=*/false
 	);
 
-	auto microinstruction_ty = Ref(llvm::StructType::create(
-		*g_context->getContext(),
-		{
-			// Layout of microinstructions struct in switch case version.
-			i64_ty.get(),  // opcode
-			i64_ty.get(),  // arg0
-			i64_ty.get()   // arg1
-		},
-		"vm::MicroInstruction"
-	));
+	auto microinstruction_ty = Ref(
+		llvm::StructType::create(
+			ctx,
+			{
+				// Layout of microinstructions struct in switch case version.
+				i64_ty.get(),  // opcode
+				i64_ty.get(),  // arg0
+				i64_ty.get()   // arg1
+			},
+			"vm::MicroInstruction"
+		)
+	);
 
-	auto vm_thread_ty = Ref(llvm::StructType::create(*g_context->getContext(), "vm::VMThread"));
+	auto vm_thread_ty = Ref(llvm::StructType::create(ctx, "vm::VMThread"));
 
-	auto mi_ptr_ptr_ty = Ref(llvm::PointerType::getUnqual(
-		Ref(llvm::PointerType::getUnqual(microinstruction_ty.get())).get()
-	));
-
-	auto byte_ptr_ptr_ty = Ref(llvm::PointerType::getUnqual(
-		Ref(llvm::PointerType::getUnqual(Ref(llvm::Type::getInt8Ty(*g_context->getContext())).get()))
-			.get()
-	));
-
-	auto frame_ptr_ptr_ty
-		= Ref(llvm::PointerType::getUnqual(Ref(llvm::PointerType::getUnqual(frame_ty.get())).get()));
-
-	auto vm_thread_ptr_ty = Ref(llvm::PointerType::getUnqual(vm_thread_ty.get()));
+	// Pointers are opaque in LLVM, so every pointer below is the same `ptr` type. The names say
+	// what each one points to.
+	auto mi_ptr_ptr_ty    = Ref(llvm::PointerType::getUnqual(ctx));  // MicroInstruction**
+	auto byte_ptr_ptr_ty  = Ref(llvm::PointerType::getUnqual(ctx));  // u8**
+	auto frame_ptr_ptr_ty = Ref(llvm::PointerType::getUnqual(ctx));  // Frame**
+	auto vm_thread_ptr_ty = Ref(llvm::PointerType::getUnqual(ctx));  // VMThread*
 
 	// This is strongly dependent on the type of LLVM-compiled function. (jit_compiler.hpp)
-	auto compiled_ty = Ref(llvm::FunctionType::get(
-		i64_ty.get(),
-		{ mi_ptr_ptr_ty.get(), byte_ptr_ptr_ty.get(), frame_ptr_ptr_ty.get(), vm_thread_ptr_ty.get() },
-		/*IsVarArgs=*/false
-	));
+	auto compiled_ty = Ref(
+		llvm::FunctionType::get(
+			i64_ty.get(),
+			{ mi_ptr_ptr_ty.get(),
+			  byte_ptr_ptr_ty.get(),
+			  frame_ptr_ptr_ty.get(),
+			  vm_thread_ptr_ty.get() },
+			/*IsVarArgs=*/false
+		)
+	);
 
 	// This is strongly dependent on the type of instruction definitions. (instruction.hpp)
-	auto opfun_ty = Ref(llvm::FunctionType::get(
-		llvm::Type::getVoidTy(*g_context->getContext()),
-		{ mi_ptr_ptr_ty.get(), byte_ptr_ptr_ty.get(), frame_ptr_ptr_ty.get(), vm_thread_ptr_ty.get() },
-		/*IsVarArgs=*/false
-	));
+	auto opfun_ty = Ref(
+		llvm::FunctionType::get(
+			llvm::Type::getVoidTy(ctx),
+			{ mi_ptr_ptr_ty.get(),
+			  byte_ptr_ptr_ty.get(),
+			  frame_ptr_ptr_ty.get(),
+			  vm_thread_ptr_ty.get() },
+			/*IsVarArgs=*/false
+		)
+	);
 
 	return LlvmData::LlvmTypes{ .frame            = frame_ty,
-		                        .flag_data        = flag_data_ty,
-		                        .microinstruction = microinstruction_ty,
-		                        .vm_thread        = vm_thread_ty,
-		                        .opfun            = opfun_ty,
-		                        .compiled         = compiled_ty };
+	                            .flag_data        = flag_data_ty,
+	                            .microinstruction = microinstruction_ty,
+	                            .vm_thread        = vm_thread_ty,
+	                            .opfun            = opfun_ty,
+	                            .compiled         = compiled_ty };
 }
 
 LlvmData initLlvmJit() {
@@ -179,9 +183,11 @@ LlvmData initLlvmJit() {
 
 	auto  lljit_instance = exit_on_err(llvm::orc::LLJITBuilder().create());
 	auto& jd             = lljit_instance->getMainJITDylib();
-	jd.addGenerator(cantFail(llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(
-		lljit_instance->getDataLayout().getGlobalPrefix()
-	)));
+	jd.addGenerator(cantFail(
+		llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(
+			lljit_instance->getDataLayout().getGlobalPrefix()
+		)
+	));
 
 	registerAbsoluteJITSymbols(*lljit_instance);
 
@@ -197,14 +203,15 @@ LlvmData initLlvmJit() {
 
 	cloneOpcodesModules(name_set, *g_module, *lljit_instance, *g_context, exit_on_err);
 
-	auto types = findOrCreateTypes(g_context);
+	auto types
+	    = g_context->withContextDo([](llvm::LLVMContext* ctx) { return findOrCreateTypes(*ctx); });
 
 	return LlvmData{ .g_context       = std::move(g_context),
-		             .g_module        = std::move(g_module),
-		             .lljit_instance  = std::move(lljit_instance),
-		             .exit_on_err     = std::move(exit_on_err),
-		             .opcode_name_map = std::move(opcode_name_map),
-		             .types           = types };
+	                 .g_module        = std::move(g_module),
+	                 .lljit_instance  = std::move(lljit_instance),
+	                 .exit_on_err     = std::move(exit_on_err),
+	                 .opcode_name_map = std::move(opcode_name_map),
+	                 .types           = types };
 }
 
 const LlvmData& llvmData() {

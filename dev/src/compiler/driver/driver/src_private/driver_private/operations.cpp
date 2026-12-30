@@ -78,10 +78,13 @@ namespace compiler::driver {
 			}
 		}
 
+		auto lir_unit_qr = lir::lowerToLIRUnit(ctx, mir_unit);
+		if (lir_unit_qr.hasFailed()) return query::Failed();
+
 		auto lir_module = LIRUnitWithBackendName{
 			.module_id       = module_id,
 			.module_id_human = module_id_human,
-			.lir_unit        = lir::lowerToLIRUnit(ctx, mir_unit),
+			.lir_unit        = std::move(lir_unit_qr).valueOrPanic(),
 		};
 
 		if (driver::print_ir_options.print_lir) lir_module.debugPrint(ctx, std::cout);
@@ -99,10 +102,12 @@ namespace compiler::driver {
 		const auto& hout_unit_qr = ctx.query<helios::QueryModuleHOUT>(module_id);
 		if (hout_unit_qr->hasFailed()) return query::Failed();
 
-		auto module_str_id   = base::StrID(base::strConcat(
-            "module_",
-            compiler::frontend::ModuleTree::getPathComponentHash(module_id).hash.toStringHex()
-        ));
+		auto module_str_id = base::StrID(
+			base::strConcat(
+				"module_",
+				compiler::frontend::ModuleTree::getPathComponentHash(module_id).hash.toStringHex()
+			)
+		);
 		auto module_id_human = base::StrID(frontend::getModuleRef(module_id)->humanReadableID(ctx));
 
 		return compileHOUTUnitToLIRModuleData(

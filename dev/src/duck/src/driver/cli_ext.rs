@@ -6,13 +6,17 @@
 
 //! [`clap`] helpers specific to the `duck` CLI
 use std::any::Any;
+use std::path::PathBuf;
 
 use clap::{Arg, ArgMatches, Command, value_parser};
+use duck_core::package_root::PackageNotFound;
+use quackpack::core::{AllowGlobalPackage, PackageLoader};
 use tracing::warn;
 
-use crate::StrId;
 use crate::cli::{flag, optional};
+use crate::{DuckContext, QuackResult, StrId};
 
+/// Name of the default profile.
 const DEFAULT_PROFILE: &str = "dev";
 
 pub trait CommandExt: Sized {
@@ -86,6 +90,33 @@ fn get_available_parallelism() -> usize {
                 "failed to determine the number of available threads, falling back to 1"
             );
             1
+        }
+    }
+}
+
+/// Get appropriate storage path from [`ArgMatches`].
+///
+/// If no package is found, the global storage is used as a fallback.
+pub fn storage_path_from_matches(
+    matches: &ArgMatches,
+    flag_name: &str,
+    ctx: &DuckContext,
+) -> QuackResult<PathBuf> {
+    let use_global_storage = matches.safe_get_flag(flag_name);
+    if use_global_storage {
+        return Ok(ctx.default_storage_root().into_not_locked_path());
+    }
+    let pcx = PackageLoader::find_from_cwd(ctx, AllowGlobalPackage::No);
+    match pcx {
+        Ok(pcx) => Ok(pcx.storage_path().to_path_buf()),
+        Err(err) if err.has_in_chain::<PackageNotFound>() => {
+            Ok(ctx.default_storage_root().into_not_locked_path())
+        }
+        Err(mut err) => {
+            err.add_hint(format!(
+                "to use the global storage pass `--{flag_name}` flag"
+            ));
+            Err(err)
         }
     }
 }

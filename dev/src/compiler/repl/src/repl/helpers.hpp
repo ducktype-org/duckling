@@ -22,10 +22,10 @@ namespace compiler::repl {
 	 */
 	struct ReplConfig final {
 		static constexpr std::string PROMPT
-			= "duckling> ";  /// Primary prompt shown before each input
+		    = "duckling> ";  /// Primary prompt shown before each input
 		static constexpr std::string CONTINUATION = "          ";  /// Prompt for continuation lines
 		static constexpr std::string HISTORY_MULTILINE_CONTINUATION
-			= "    ";  /// Prompt for history continuation.
+		    = "    ";  /// Prompt for history continuation.
 	};
 
 	/**

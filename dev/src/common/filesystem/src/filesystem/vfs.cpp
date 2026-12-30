@@ -41,7 +41,7 @@ namespace fs {
 			if (it == children.end()) {
 				if (create_path) {
 					auto result
-						= children.emplace(part, makeBox<VFSNode>(part, DirectoryData{ {} }));
+					    = children.emplace(part, makeBox<VFSNode>(part, DirectoryData{ {} }));
 					current = result.first->second.refMut();
 				} else {
 					return {};  // Node doesn't exist and we're not creating

@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::util::extract::Extract;
 
+/// Cache of all [`StrId`]s.
 static STRID_CACHE: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
 
 #[derive(Clone, Copy)]

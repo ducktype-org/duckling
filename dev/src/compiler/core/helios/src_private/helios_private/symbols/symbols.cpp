@@ -97,14 +97,16 @@ namespace compiler::helios {
 		CORE_UNREACHABLE();
 	}
 
-	bool isIgnoredByLookup(SymID id) { return getSymRef(id)->common_data.is_ignored_by_lookup; }
+	bool isVisibleUnder(SymID id, base::StrID name) {
+		return getSymRef(id)->common_data.visible_under == name;
+	}
 
 	base::StrID name(SymID id) { return getSymRef(id)->common_data.name; }
 
 	bool isGlobalFun(SymID id) {
 		CORE_ASSERT(
 			getSymRef(id)->common_data.kind == SymbolKind::FunctionDeclaration
-				|| getSymRef(id)->common_data.kind == SymbolKind::Function,
+		        || getSymRef(id)->common_data.kind == SymbolKind::Function,
 			"Not a function."
 		);
 
@@ -143,7 +145,6 @@ namespace compiler::helios {
 				case pst::ElementKind::Fun:
 				case pst::ElementKind::ClassMethod:
 				case pst::ElementKind::ClassSpecial:
-				case pst::ElementKind::ClassSpecifierBlock:
 				case pst::ElementKind::If:
 				case pst::ElementKind::While:
 				case pst::ElementKind::For:
@@ -223,10 +224,11 @@ namespace compiler::helios {
 	base::Optional<dia::StablePosition> declaredNamePosition(query::Context& ctx, SymID id) {
 		const auto element = maybeSymbolPst(id);
 		if (not element) return {};
-		const auto statement = element->unlock(ctx).dynamicCast<pst::Stmt>();
-		if (not statement) return {};
+		const auto unlocked  = element->unlock(ctx);
+		const auto statement = unlocked.dynamicCast<pst::Stmt>();
+		if (not statement) return unlocked->getStablePosition();
 		const auto identifier = (*statement)->getDeclSymbolIdentifier();
-		if (not identifier) return {};
+		if (not identifier) return unlocked->getStablePosition();
 		return identifier->unlock(ctx)->getStablePosition();
 	}
 
@@ -366,7 +368,6 @@ namespace compiler::helios {
 
 					case pst::ElementKind::CodeBlock:
 					case pst::ElementKind::CodeBlockOrStmt:
-					case pst::ElementKind::ClassSpecifierBlock:
 					case pst::ElementKind::SpecifierBlock:
 					case pst::ElementKind::Expand:
 						return self(parent_element);
@@ -401,12 +402,12 @@ namespace compiler::helios {
 					case pst::ElementKind::ClassMethod:
 					case pst::ElementKind::ClassSpecial: {
 						const auto parent_symbol
-							= ctx.query<QuerySymbolFromPST>(parent.getAsLangElement());
+					        = ctx.query<QuerySymbolFromPST>(parent.getAsLangElement());
 						if (parent_symbol.hasFailed()) return {};
 
 						const auto  parent_sym = parent_symbol.valueOrPanic();
 						const auto& parent_data
-							= getSymRef(parent_sym)->maybe_template_instance_data;
+					        = getSymRef(parent_sym)->maybe_template_instance_data;
 						if (not parent_data.has_value()) return {};
 						if (parent_data->maybe_unbaked_template_symbol.has_value())
 							return parent_sym;
@@ -439,37 +440,6 @@ namespace compiler::helios {
 		/**
 		 * @brief Logs that a `using`/`import` form parses but is not compiled yet.
 		 */
-		void logSelectorNotSupported(
-			query::Context& ctx, pst::Access<pst::Selector> selector, std::string_view what
-		) {
-			ctx.log<dia::NotYetImplementedCodeError>(
-				base::strConcat(what, " is not supported yet."), selector->getStablePosition()
-			);
-		}
-
-		/**
-		 * @brief The selector list of a `using`/`import` statement.
-		 */
-		pst::AccessLocked<pst::SelectorList> selectorsOf(pst::Access<pst::Stmt> stmt) {
-			if (auto using_stmt = stmt.dynamicCast<pst::Using>())
-				return using_stmt.value()->getSelectors();
-			return stmt.dynamicCast<pst::Import>().value()->getSelectors();
-		}
-
-		/**
-		 * @brief The selector of a `using`/`import`, logs when the statement has more of them.
-		 */
-		pst::Access<pst::Selector> firstSelector(
-			query::Context& ctx, pst::Access<pst::Stmt> stmt, std::string_view keyword
-		) {
-			auto first = usingImportSelector(ctx, stmt);
-			if (selectorsOf(stmt).unlock(ctx)->size() > 1)
-				logSelectorNotSupported(
-					ctx, first, base::strConcat("More than one selector in `", keyword, "`")
-				);
-			return first;
-		}
-
 		/**
 		 * @brief Return the name, kind and lookup flags of the symbol declared by the given
 		 * statement, that is everything about the symbol that depends on the kind of the statement.
@@ -515,15 +485,13 @@ namespace compiler::helios {
 				};
 			}
 			case pst::StmtKind::Using: {
-				auto selector   = firstSelector(ctx, stmt, "using");
+				auto selector   = usingImportSelector(ctx, stmt);
 				auto first_name = selector->getNameByIndex(0).unlock(ctx)->unwrap();
 				auto last_name
-					= selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
+				    = selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
 
 				switch (selector->getTailKind()) {
 				case pst::SelectorTail::Star:
-					if (selector->numberOfHides() > 0)
-						logSelectorNotSupported(ctx, selector, "`hides` in `using`");
 					return CommonSymbolData{
 						.name
 						= base::StrID(base::strConcat("<WILDCARD USING> ", first_name).c_str()),
@@ -536,8 +504,6 @@ namespace compiler::helios {
 						.kind = SymbolKind::Using,
 					};
 				case pst::SelectorTail::Nested:
-					logSelectorNotSupported(ctx, selector, "A nested selector list in `using`");
-					[[fallthrough]];
 				case pst::SelectorTail::None:
 					return CommonSymbolData{
 						.name = last_name,
@@ -558,9 +524,9 @@ namespace compiler::helios {
 				// logic with other similar constructs (e.g. usings), and because imports may
 				// introduce multiple names now. We could extend wildcard machinery to keep the
 				// general assumption of one-stmt=one-symbol while handling the above.
-				auto selector = firstSelector(ctx, stmt, "import");
+				auto selector = usingImportSelector(ctx, stmt);
 				auto last_name
-					= selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
+				    = selector->getNameByIndex(selector->numberOfNames() - 1).unlock(ctx)->unwrap();
 
 				switch (selector->getTailKind()) {
 				case pst::SelectorTail::None:
@@ -570,16 +536,7 @@ namespace compiler::helios {
 						.kind = SymbolKind::Import,
 					};
 				case pst::SelectorTail::Star:
-					// import a.b.c.*;
-					if (selector->numberOfHides() > 0)
-						logSelectorNotSupported(ctx, selector, "`hides` in `import`");
-					return CommonSymbolData{
-						.name = last_name,
-						.kind = SymbolKind::Import,
-					};
 				case pst::SelectorTail::Nested:
-					// import a.b.c.{...};
-					logSelectorNotSupported(ctx, selector, "A nested selector list in `import`");
 					return CommonSymbolData{
 						.name = last_name,
 						.kind = SymbolKind::Import,
@@ -659,9 +616,11 @@ namespace compiler::helios {
 				break;
 			}
 			[[maybe_unused]] auto stmt_ptr = &*stmt;
-			CORE_PANIC(base::strConcat(
-				"commonSymbolDataFromStatement bad symbol kind, stmt: ", typeid(*stmt_ptr).name()
-			));
+			CORE_PANIC(
+				base::strConcat(
+					"commonSymbolDataFromStatement bad symbol kind, stmt: ", typeid(*stmt_ptr).name()
+				)
+			);
 		}
 
 		/**
@@ -676,8 +635,9 @@ namespace compiler::helios {
 			query::Context& ctx, ScopeID scope, pst::Access<pst::Stmt> stmt
 		) {
 			UNPACK_QRESULT_MOVE(CommonSymbolData common =, commonSymbolDataFromStatement(ctx, stmt));
-			common.attributes           = attributesFromPSTStatement(ctx, stmt);
-			common.is_ignored_by_lookup = std::ranges::any_of(common.attributes, &disablesLookup);
+			common.attributes = attributesFromPSTStatement(ctx, stmt);
+			if (not std::ranges::any_of(common.attributes, &disablesLookup))
+				common.visible_under = common.name;
 
 			SymbolData data{
 				.common_data = std::move(common),
@@ -687,6 +647,17 @@ namespace compiler::helios {
 
 			if_opt_some(getAttrInVector<attributes::Builtin>(data.common_data.attributes), builtin) {
 				data.maybe_builtin_data = BuiltinData{ builtin->builtin };
+			}
+
+			if_opt_some(stmt.dynamicCast<pst::TemplateStmt>(), template_stmt) {
+				UNPACK_QRESULT_MOVE(
+					const CommonSymbolData inner =,
+					commonSymbolDataFromStatement(
+						ctx, template_stmt->getInnerStatement().unlock(ctx)
+					)
+				);
+				data.maybe_template_declaration_data
+				    = TemplateDeclarationData{ .inner_kind = inner.kind };
 			}
 
 			if (isClassMember(data.common_data.kind)) {
@@ -709,9 +680,12 @@ namespace compiler::helios {
 					.maybe_unbaked_template_symbol = instance->unbaked_template_symbol,
 					.template_arguments_symbols    = instance->template_arguments_symbols,
 					.maybe_enclosing_instance      = enclosingTemplateInstance(
-                        ctx, getPSTElementParent(ctx, stmt).getAsLangElement().unlock(ctx)
-                    ),
+						ctx, getPSTElementParent(ctx, stmt).getAsLangElement().unlock(ctx)
+					),
 				};
+				data.common_data.visible_under = data.common_data.kind == SymbolKind::Class
+				                                   ? base::Optional{ base::StrID("Self") }
+				                                   : base::Optional<base::StrID>{};
 			} else {
 				data.maybe_template_instance_data = inheritedTemplateInstanceData(ctx, stmt);
 			}
@@ -774,12 +748,19 @@ namespace compiler::helios {
 			PstVisitor_GetSymbolOfNonStmt visitor(ctx, scope);
 			element->acceptVisitor(visitor);
 			CORE_ASSERT(visitor.out.has_value(), "PST element does not declare a symbol.");
+			visitor.out->common_data.visible_under = visitor.out->common_data.name;
 			return visitor.out.value();
 		}
 	}
 
+	pst::AccessLocked<pst::SelectorList> usingImportSelectors(pst::Access<pst::Stmt> stmt) {
+		if (auto using_stmt = stmt.dynamicCast<pst::Using>())
+			return using_stmt.value()->getSelectors();
+		return stmt.dynamicCast<pst::Import>().value()->getSelectors();
+	}
+
 	pst::Access<pst::Selector> usingImportSelector(query::Context& ctx, pst::Access<pst::Stmt> stmt) {
-		auto selectors = selectorsOf(stmt).unlock(ctx);
+		auto selectors = usingImportSelectors(stmt).unlock(ctx);
 		if (selectors->size() == 0) query::throwFailed();
 		return (*selectors->begin()).unlock(ctx);
 	}
@@ -861,7 +842,7 @@ namespace compiler::helios {
 
 			CORE_ASSERT(getSymRef(key)->isPstImplemented(), "Unexpected const symbol data.");
 			const auto pst
-				= maybeSymbolPst(key).value().unlock(ctx).dynamicCast<pst::Const>().value();
+			    = maybeSymbolPst(key).value().unlock(ctx).dynamicCast<pst::Const>().value();
 			// The parser accepts `const x: T;`, but a const needs a value.
 			const auto value_holder = pst->getValue();
 			if (!value_holder.has_value()) {
@@ -885,7 +866,7 @@ namespace compiler::helios {
 
 			// Evaluate the HOUT expression at compile-time
 			auto ctv
-				= ctx.query<QueryEvaluateHOUTExpression>({ hout_qresult.valueOrThrow().ref() });
+			    = ctx.query<QueryEvaluateHOUTExpression>({ hout_qresult.valueOrThrow().ref() });
 			if (ctv.hasFailed()) return query::Failed();
 			return ctv.valueOrThrow();
 		}
@@ -1020,7 +1001,7 @@ namespace compiler::helios {
 		static auto provide(Context& ctx, QKey key) -> PResult {
 			CORE_ASSERT(
 				isFunctionLike(kind(key)) || kind(key) == SymbolKind::Const
-					|| kind(key) == SymbolKind::Variable || isStaticField(ctx, key),
+			        || kind(key) == SymbolKind::Variable || isStaticField(ctx, key),
 				"Invalid call, this function can only be called with functions and globals."
 			);
 
@@ -1029,8 +1010,10 @@ namespace compiler::helios {
 				mir_used_symbols = mir::getMIRUsedSymbolsByFunction(ctx, key);
 			else if (hasAttribute<attributes::BackendDependent>(key))
 				mir_used_symbols.used_functions = getBackendDependentImplementations(ctx, key);
-			else if (kind(key) == SymbolKind::Const || kind(key) == SymbolKind::Variable
-			         || isStaticField(ctx, key))
+			else if (
+				kind(key) == SymbolKind::Const || kind(key) == SymbolKind::Variable
+			    || isStaticField(ctx, key)
+			)
 				mir_used_symbols = mir::getMIRUsedSymbolsByGlobal(ctx, key);
 
 			return UsedSymbols{
@@ -1059,7 +1042,7 @@ namespace compiler::helios {
 				worklist.pop_back();
 
 				const auto& direct_used_symbols
-					= ctx.query<QueryDirectUsedSymbols>(current_sym)->valueOrThrow();
+				    = ctx.query<QueryDirectUsedSymbols>(current_sym)->valueOrThrow();
 
 				for (const SymID& dependency: direct_used_symbols.used_functions) {
 					if (visited_symbols.insert(dependency).second) {
@@ -1098,7 +1081,7 @@ namespace compiler::helios {
 
 		auto pst_symbols = ImplementationOf_QuerySymbolFromPST::getAllCachedSymbols();
 		auto generated_symbols
-			= defgen::ImplementationOf_QueryGeneratedSymbol::getAllCachedSymbols();
+		    = defgen::ImplementationOf_QueryGeneratedSymbol::getAllCachedSymbols();
 
 		std::vector<SymID> output;
 		output.reserve(pst_symbols.size() + generated_symbols.size());

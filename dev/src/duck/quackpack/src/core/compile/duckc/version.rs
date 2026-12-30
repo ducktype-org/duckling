@@ -40,6 +40,7 @@ impl DuckcVersion {
 static DUCKC_VERSION: OnceLock<DuckcVersion> = OnceLock::new();
 
 impl Duckc {
+    /// Get the current [`DuckcVersion`].
     pub fn get_version(ctx: &DuckContext) -> QuackResult<&'static DuckcVersion> {
         DUCKC_VERSION.try_init_with(|| {
             let stdout = Self::get_version_impl(ctx)?;

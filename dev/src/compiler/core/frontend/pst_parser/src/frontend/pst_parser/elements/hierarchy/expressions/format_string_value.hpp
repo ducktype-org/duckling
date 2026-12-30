@@ -35,7 +35,7 @@ namespace pst::expr {
 		auto getSubElements() const {
 			using namespace std::views;
 			static auto give_one
-				= [](const auto& ref) -> AccessLocked<FormatSubElement> { return ref.give(); };
+			    = [](const auto& ref) -> AccessLocked<FormatSubElement> { return ref.give(); };
 			return std::ranges::ref_view(sub_elements) | transform(give_one);
 		}
 

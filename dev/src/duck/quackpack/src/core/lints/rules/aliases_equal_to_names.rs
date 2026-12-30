@@ -53,10 +53,7 @@ pub fn pass(
     buffer: &mut LintBuffer,
 ) -> QuackResult<()> {
     let schema = pcx.package().original_schema();
-    let dependencies_maps = [
-        (DependencyKind::Normal, schema.dependencies.as_ref()),
-        (DependencyKind::Dev, schema.dev_dependencies.as_ref()),
-    ];
+    let dependencies_maps = [(DependencyKind::Normal, schema.dependencies.as_ref())];
     for (dep_kind, dependencies) in dependencies_maps {
         for (ename, dependency) in dependencies.into_iter().flatten() {
             if let Some(ref source) = dependency.source

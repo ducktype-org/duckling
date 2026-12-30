@@ -63,8 +63,9 @@ namespace pst {
 					push_id(out->hides);
 				}
 			}
-		} else if (state[0].is(NamedOperator::Period)
-		           && state[1].isBracketGroup(Token::BracketType::Curly)) {
+		} else if (
+			state[0].is(NamedOperator::Period) && state[1].isBracketGroup(Token::BracketType::Curly)
+		) {
 			out->tail_kind = SelectorTail::Nested;
 
 			MBox<NestedSelectorList> nested_list;

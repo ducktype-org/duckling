@@ -9,6 +9,8 @@
 #include <base/collections/optional.hpp>
 #include <base/except/exceptions.hpp>
 
+#include <type_traits>
+
 namespace base {
 
 	template<class T>
@@ -77,6 +79,16 @@ namespace base {
 		T* operator->() const noexcept { return get(); }
 
 		MRef<T> toMRef() const noexcept { return MRef(ptr); }
+
+		/**
+		 * @brief The pointed object as a `Ref<U>`, keeping the constness of @p T, if its dynamic
+		 * type is @p U.
+		 */
+		template<class U>
+		[[nodiscard]] auto dynamicCast() const {
+			using Target = std::conditional_t<std::is_const_v<T>, const U, U>;
+			return MRef<Target>(dynamic_cast<Target*>(ptr)).toOpt();
+		}
 
 		// Comparison:
 

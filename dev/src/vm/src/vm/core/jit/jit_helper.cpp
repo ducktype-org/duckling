@@ -23,7 +23,7 @@ namespace vm::jit::helpers {
 		// that can be trampolined (the non-jittable ones), only virtualCall does so, reading its
 		// local stack distance from a following ext_imm.
 		const usize slot_count
-			= vm::getInstructionOpcode(*instr) == vm::low::MicroOpcode::virtualCall_pptr_method ? 2
+		    = vm::getInstructionOpcode(*instr) == vm::low::MicroOpcode::virtualCall_pptr_method ? 2
 		                                                                                        : 1;
 		CORE_ASSERT(
 			slot_count == 1 || vm::getInstructionOpcode(instr[1]) == vm::low::MicroOpcode::ext_imm,

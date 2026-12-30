@@ -118,7 +118,7 @@ impl CompilerPackage {
         Ok(features)
     }
 
-    /// Get the underlying [`AsPackage`].
+    /// Get the underlying [`AnyPackage`].
     pub fn package(&self) -> &AnyPackage {
         &self.package
     }

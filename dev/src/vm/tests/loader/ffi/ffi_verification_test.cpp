@@ -105,8 +105,8 @@ private:
 			inlineDbc(
 				"bad_float_size",
 				ffiObjectHeader()
-					+ "type primitive: f32 8\n"
-					  "ffi function ffi_addf { f32, f32 } -> { f32 };\n"
+		            + "type primitive: f32 8\n"
+		              "ffi function ffi_addf { f32, f32 } -> { f32 };\n"
 			),
 			{ "FFI function signature" }
 		);
@@ -135,8 +135,8 @@ private:
 			inlineDbc(
 				"table_by_value",
 				ffiObjectHeader()
-					+ "type fixed_size_table: arr4 i32 4\n"
-					  "ffi function ffi_add { arr4 } -> { i64 };\n"
+		            + "type fixed_size_table: arr4 i32 4\n"
+		              "ffi function ffi_add { arr4 } -> { i64 };\n"
 			),
 			{ "by-value arrays", "fixed-size table" }
 		);
@@ -151,9 +151,9 @@ private:
 			inlineDbc(
 				"zero_length_table_struct",
 				ffiObjectHeader()
-					+ "type fixed_size_table: arr0 i32 0\n"
-					  "type data: WithEmpty { v: arr0 }\n"
-					  "ffi function ffi_add { WithEmpty } -> { i64 };\n"
+		            + "type fixed_size_table: arr0 i32 0\n"
+		              "type data: WithEmpty { v: arr0 }\n"
+		              "ffi function ffi_add { WithEmpty } -> { i64 };\n"
 			),
 			{ "WithEmpty", "cannot be used in an FFI function signature" }
 		);
@@ -161,8 +161,8 @@ private:
 			inlineDbc(
 				"empty_struct",
 				ffiObjectHeader()
-					+ "type data: Empty { }\n"
-					  "ffi function ffi_add { Empty } -> { i64 };\n"
+		            + "type data: Empty { }\n"
+		              "ffi function ffi_add { Empty } -> { i64 };\n"
 			),
 			{ "Empty", "cannot be used in an FFI function signature" }
 		);
@@ -170,9 +170,9 @@ private:
 			inlineDbc(
 				"huge_table_struct",
 				ffiObjectHeader()
-					+ "type fixed_size_table: huge i32 100000000\n"
-					  "type data: WithHuge { v: huge }\n"
-					  "ffi function ffi_add { WithHuge } -> { i64 };\n"
+		            + "type fixed_size_table: huge i32 100000000\n"
+		              "type data: WithHuge { v: huge }\n"
+		              "ffi function ffi_add { WithHuge } -> { i64 };\n"
 			),
 			{ "WithHuge", "cannot be used in an FFI function signature" }
 		);
@@ -181,10 +181,10 @@ private:
 			inlineDbc(
 				"nested_struct_cap_bypass",
 				ffiObjectHeader()
-					+ "type fixed_size_table: big i32 40000\n"
-					  "type data: Inner { v: big }\n"
-					  "type data: Outer { a: Inner, b: Inner }\n"
-					  "ffi function ffi_add { Outer } -> { i64 };\n"
+		            + "type fixed_size_table: big i32 40000\n"
+		              "type data: Inner { v: big }\n"
+		              "type data: Outer { a: Inner, b: Inner }\n"
+		              "ffi function ffi_add { Outer } -> { i64 };\n"
 			),
 			{ "Outer", "cannot be used in an FFI function signature" }
 		);
@@ -196,9 +196,9 @@ private:
 			inlineDbc(
 				"packed_field_struct",
 				ffiObjectHeader()
-					+ "type data: PackedInner { a: i8, b: i64 } packed\n"
-					  "type data: Holder { p: PackedInner, v: i64 }\n"
-					  "ffi function ffi_add { Holder } -> { i64 };\n"
+		            + "type data: PackedInner { a: i8, b: i64 } packed\n"
+		              "type data: Holder { p: PackedInner, v: i64 }\n"
+		              "ffi function ffi_add { Holder } -> { i64 };\n"
 			),
 			{ "cannot be used in an FFI function signature", "Holder" }
 		);
@@ -211,8 +211,8 @@ private:
 			inlineDbc(
 				"packed_struct_ffi",
 				ffiObjectHeader()
-					+ "type data: Mix { a: i8, b: i64 } packed\n"
-					  "ffi function ffi_mix_sum { Mix } -> { i64 };\n"
+		            + "type data: Mix { a: i8, b: i64 } packed\n"
+		              "ffi function ffi_mix_sum { Mix } -> { i64 };\n"
 			),
 			{ "packed", "cannot be used in an FFI function signature" }
 		);
@@ -226,9 +226,9 @@ private:
 			inlineDbc(
 				"packed_struct_matching_ffi",
 				ffiObjectHeader()
-					+ "type primitive: f32 4\n"
-					  "type data: FPair { a: f32, b: f32 } packed assert_size 8\n"
-					  "ffi function ffi_fpair_swap { FPair } -> { FPair };\n"
+		            + "type primitive: f32 4\n"
+		              "type data: FPair { a: f32, b: f32 } packed assert_size 8\n"
+		              "ffi function ffi_fpair_swap { FPair } -> { FPair };\n"
 			),
 			{ "packed", "cannot be used in an FFI function signature" }
 		);

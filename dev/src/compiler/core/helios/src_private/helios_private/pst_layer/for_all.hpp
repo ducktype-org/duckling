@@ -67,7 +67,7 @@ namespace compiler::helios {
 				);
 
 				auto inner_result
-					= internal::pstForAllAux(ctx, child_unlocked.value(), function, cutoff_function);
+				    = internal::pstForAllAux(ctx, child_unlocked.value(), function, cutoff_function);
 				if (inner_result.isBad()) result = base::BAD;
 			}
 

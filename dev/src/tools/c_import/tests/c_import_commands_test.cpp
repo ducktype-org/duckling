@@ -214,7 +214,7 @@ private:
 		auto       root = newFixturePackage("verify");
 		const auto bin  = work / "verify_bin";
 		const auto regen
-			= [&](const fs::path& duck) { return regenPackage(root, true, duck.string()); };
+		    = [&](const fs::path& duck) { return regenPackage(root, true, duck.string()); };
 		fs::create_directories(bin);
 		assertEqual(0, regen(fakeDuck(bin, "exit 0")), "the check passes");
 		assertEqual(1, regen(fakeDuck(bin, "echo 1; exit 1")), "a layout differs");
@@ -298,7 +298,7 @@ static const float EX_RATIO = 0.5f;
 		assertTrue(manifest.find("external-lib-paths: [lib]") != std::string::npos, "its directory");
 		assertTrue(
 			contents(options.at / "src" / "generated" / "ex.dk").find("(ex 1.2.3)")
-				!= std::string::npos,
+		        != std::string::npos,
 			"the banner names the version"
 		);
 

@@ -58,24 +58,40 @@ namespace compiler::helios {
 	) const {
 		variant_match(data) {
 			variant_case(ScopeInterface, scope) {
-				return ctx.query<QueryLookupFromScope>(
-					{ scope.scope, name, params.with_wildcards, false }
-				);
+				return ctx.query<QueryLookupFromScope>({
+					.scope           = scope.scope,
+					.name            = name,
+					.with_wildcards  = params.with_wildcards,
+					.with_parents    = false,
+					.stop_when_found = params.stop_when_found,
+				});
 			}
 			variant_case(ScopeWithParentsInterface, scope) {
-				return ctx.query<QueryLookupFromScope>(
-					{ scope.scope, name, params.with_wildcards, true }
-				);
+				return ctx.query<QueryLookupFromScope>({
+					.scope           = scope.scope,
+					.name            = name,
+					.with_wildcards  = params.with_wildcards,
+					.with_parents    = true,
+					.stop_when_found = params.stop_when_found,
+				});
 			}
 			variant_case(ModuleInterface, symbol) {
-				return ctx.query<QueryLookupFromScope>(
-					{ scopeOfNamespaceLike(ctx, symbol.id), name, params.with_wildcards, false }
-				);
+				return ctx.query<QueryLookupFromScope>({
+					.scope           = scopeOfNamespaceLike(ctx, symbol.id),
+					.name            = name,
+					.with_wildcards  = params.with_wildcards,
+					.with_parents    = false,
+					.stop_when_found = params.stop_when_found,
+				});
 			}
 			variant_case(NamespaceInterface, symbol) {
-				return ctx.query<QueryLookupFromScope>(
-					{ scopeOfNamespaceLike(ctx, symbol.id), name, params.with_wildcards, false }
-				);
+				return ctx.query<QueryLookupFromScope>({
+					.scope           = scopeOfNamespaceLike(ctx, symbol.id),
+					.name            = name,
+					.with_wildcards  = params.with_wildcards,
+					.with_parents    = false,
+					.stop_when_found = params.stop_when_found,
+				});
 			}
 			variant_case(TypeInstanceInterface, type) {
 				return ctx.query<QueryLookupInType>(
@@ -96,6 +112,23 @@ namespace compiler::helios {
 
 	namespace {
 		/**
+		 * @brief Logs, as @p error_args say, that the lookup of @p name, which gave @p result,
+		 * found nothing or only inaccessible symbols.
+		 */
+		void logEmptyLookup(
+			query::Context&        ctx,
+			const LookupErrorArgs& error_args,
+			base::StrID            name,
+			const LookupResult&    result
+		) {
+			CORE_ASSERT(result.isEmpty(), "The lookup found a symbol");
+			if (result.hasInaccessible())
+				logInaccessibleSymbols(ctx, error_args.error_position, result);
+			else
+				error_args.log_not_found(ctx, error_args.error_position, name);
+		}
+
+		/**
 		 * @brief Logs, as @p error_args say, why the lookup of @p name, which gave @p result, did
 		 * not find exactly one symbol.
 		 */
@@ -107,27 +140,14 @@ namespace compiler::helios {
 		) {
 			CORE_ASSERT(not result.isSingle(), "The lookup found a single symbol");
 
-			if (result.isEmpty() and result.hasInaccessible()) {
-				auto msg = makeBox<InaccessibleSymbolLookupError>(error_args.error_position);
-				for (const LookupPath& hidden: result.inaccessible) {
-					if_opt_some(getSymRef(hidden.leaf())->maybePstElement(), pst_elem) {
-						auto decl_pos = pst_elem.unlock(ctx)->getStablePosition();
-						msg->addAttachedMessage(makeBox<InaccessibleDeclarationNote>(decl_pos));
-					}
-				}
-				ctx.log(std::move(msg));
-				return;
-			}
-
 			if (result.isEmpty()) {
-				error_args.log_not_found(ctx, error_args.error_position, name);
+				logEmptyLookup(ctx, error_args, name, result);
 				return;
 			}
 
 			auto msg = makeBox<ShadowedVariableLookupError>(error_args.error_position);
 			for (auto& leaf: result.leaves()) {
-				if_opt_some(getSymRef(leaf)->maybePstElement(), pst_elem) {
-					auto decl_pos = pst_elem.unlock(ctx)->getStablePosition();
+				if_opt_some(declaredNamePosition(ctx, leaf), decl_pos) {
 					msg->addAttachedMessage(makeBox<ShadowingDeclarationNote>(decl_pos));
 				}
 			}
@@ -148,6 +168,19 @@ namespace compiler::helios {
 		return query::Failed();
 	}
 
+	query::QResult<CRef<LookupResult>> HInterface::lookupExpectNonEmpty(
+		const LookupErrorArgs&     error_args,
+		query::Context&            ctx,
+		base::StrID                name,
+		AdditionalLookupParameters params
+	) const {
+		UNPACK_QRESULT_CREF(CRef<LookupResult> lookup_result = &, lookup(ctx, name, params));
+		if (not lookup_result->isEmpty()) return lookup_result;
+
+		logEmptyLookup(ctx, error_args, name, *lookup_result);
+		return query::Failed();
+	}
+
 	query::QResult<SymID> HInterface::lookupExpectSingleSym(
 		const LookupErrorArgs&     error_args,
 		query::Context&            ctx,
@@ -165,6 +198,18 @@ namespace compiler::helios {
 			return query::Failed();
 		}
 		return path->leaf();
+	}
+
+	void logInaccessibleSymbols(
+		query::Context& ctx, dia::StablePosition error_position, const LookupResult& result
+	) {
+		auto msg = makeBox<InaccessibleSymbolLookupError>(error_position);
+		for (const LookupPath& hidden: result.inaccessible) {
+			if_opt_some(declaredNamePosition(ctx, hidden.leaf()), decl_pos) {
+				msg->addAttachedMessage(makeBox<InaccessibleDeclarationNote>(decl_pos));
+			}
+		}
+		ctx.log(std::move(msg));
 	}
 
 	void logSymbolNotFound(

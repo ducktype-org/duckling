@@ -107,7 +107,7 @@ void vm::loader::compiler::fast::rebuildFastTypeCollection(
 	Ref<vm::fast::TypeCollection> type_collection, const valid_type::ValidTypeMap& type_ctx
 ) {
 	std::vector<CRef<valid_type::ValidType>> new_types_vec
-		= type_ctx | std::views::drop(type_collection->size())
+	    = type_ctx | std::views::drop(type_collection->size())
 	    | std::views::transform([](const auto& type) { return CRef(&type); })
 	    | std::ranges::to<std::vector>();
 

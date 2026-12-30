@@ -49,8 +49,7 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		virtual bool isTopLevel() const
-			= 0;
+		virtual bool isTopLevel() const = 0;
 	};
 
 	/**
@@ -121,7 +120,7 @@ namespace pst {
 	 * expression.
 	 */
 	class UniversalNoBlockExprHolder final:
-		  public ExprHolderTemplate<
+	      public ExprHolderTemplate<
 			  UniversalNoBlockExprHolder,
 			  ExprParserHelper::parseTernary,
 			  ExprParserHelper::untilUniversalNoBlockEnd,
@@ -138,7 +137,7 @@ namespace pst {
 	 * top-level.
 	 */
 	class UniversalExprHolder final:
-		  public ExprHolderTemplate<
+	      public ExprHolderTemplate<
 			  UniversalExprHolder,
 			  ExprParserHelper::parseTernary,
 			  ExprParserHelper::untilUniversalEnd,
@@ -154,7 +153,7 @@ namespace pst {
 	 * @brief The version of `UniversalExprHolder` that isn't top-level.
 	 */
 	class UniversalExprHolderLowerLevel final:
-		  public ExprHolderTemplate<
+	      public ExprHolderTemplate<
 			  UniversalExprHolderLowerLevel,
 			  ExprParserHelper::parseTernary,
 			  ExprParserHelper::untilUniversalEnd,
@@ -171,7 +170,7 @@ namespace pst {
 	 * allow for assignment expressions top-level.
 	 */
 	class CommaExprHolder final:
-		  public ExprHolderTemplate<
+	      public ExprHolderTemplate<
 			  CommaExprHolder,
 			  ExprParserHelper::parseComma,
 			  ExprParserHelper::untilUniversalAllowCommaEnd,
@@ -190,7 +189,7 @@ namespace pst {
 	 * part of the type.
 	 */
 	class CommaNoBlockExprHolder final:
-		  public ExprHolderTemplate<
+	      public ExprHolderTemplate<
 			  CommaNoBlockExprHolder,
 			  ExprParserHelper::parseComma,
 			  ExprParserHelper::untilUniversalAllowCommaNoBlockEnd,
@@ -207,7 +206,7 @@ namespace pst {
 	 * expressions top-level. Allows for block expressions.
 	 */
 	class AssignmentExprHolder final:
-		  public ExprHolderTemplate<
+	      public ExprHolderTemplate<
 			  AssignmentExprHolder,
 			  ExprParserHelper::parseAssignment,
 			  ExprParserHelper::untilSemicolon,
@@ -224,7 +223,7 @@ namespace pst {
 	 * `for (iter: this-expr in range) {...}`
 	 */
 	class ForTypeExprHolder final:
-		  public ExprHolderTemplate<
+	      public ExprHolderTemplate<
 			  ForTypeExprHolder,
 			  ExprParserHelper::parseComma,
 			  ExprParserHelper::untilForTypeEnd,
@@ -240,7 +239,7 @@ namespace pst {
 	 * @brief Expression parsing entry point for Implements list.
 	 */
 	class ExtendsExprHolder final:
-		  public ExprHolderTemplate<
+	      public ExprHolderTemplate<
 			  ExtendsExprHolder,
 			  ExprParserHelper::parseTernary,
 			  ExprParserHelper::untilExtendsEnd,
@@ -256,7 +255,7 @@ namespace pst {
 	 * @brief Expression parsing entry point for Implements list.
 	 */
 	class ImplementsElementExprHolder final:
-		  public ExprHolderTemplate<
+	      public ExprHolderTemplate<
 			  ImplementsElementExprHolder,
 			  ExprParserHelper::parseTernary,
 			  ExprParserHelper::untilUniversalNoBlockEnd,
@@ -272,7 +271,7 @@ namespace pst {
 	 * @brief Expression parsing entry point for Implements list.
 	 */
 	class ValuePatternExprHolder final:
-		  public ExprHolderTemplate<
+	      public ExprHolderTemplate<
 			  ValuePatternExprHolder,
 			  ExprParserHelper::parseTernary,
 			  ExprParserHelper::untilUniversalEnd,

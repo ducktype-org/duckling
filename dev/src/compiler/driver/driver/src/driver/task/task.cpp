@@ -162,7 +162,7 @@ namespace compiler::driver {
 			};
 		} else if (strategy && strategy->view() == "native") {
 			auto output
-				= js::getString(json, "output_file", "Native task requires an output file!", report);
+			    = js::getString(json, "output_file", "Native task requires an output file!", report);
 			if (!output) had_error = true;
 
 			linker::LinkingOptions linking_options{
@@ -221,7 +221,7 @@ namespace compiler::driver {
 							);
 							if (additional_linking_options) {
 								linking_options.additional_link_options
-									= std::move(*additional_linking_options);
+								    = std::move(*additional_linking_options);
 							} else {
 								had_error = true;
 							}
@@ -251,7 +251,7 @@ namespace compiler::driver {
 			build_target = BuildTargetLLVM{};
 		} else if (strategy && strategy->view() == "lib") {
 			auto output
-				= js::getString(json, "output_file", "Lib task requires an output file!", report);
+			    = js::getString(json, "output_file", "Lib task requires an output file!", report);
 			if (!output) had_error = true;
 
 			archiver::ArchivingOptions archiving_options{
@@ -342,7 +342,7 @@ namespace compiler::driver {
 				variant_case(BuildTargetLLVMExecutable, llvm_exec_target) {
 					auto linking_options = llvm_exec_target.linking_options;
 					linking_options.stdlib_link_options
-						= getNativeStdLibLinkingArgs(stdlib_options);
+					    = getNativeStdLibLinkingArgs(stdlib_options);
 					return BuildTargetLLVMExecutable{
 						.output_file_name = llvm_exec_target.output_file_name,
 						.linking_options  = std::move(linking_options),
@@ -372,7 +372,7 @@ namespace compiler::driver {
 		variant_match(raw_task.task_data) {
 			variant_case(RawPackageCompilationTask, raw_package_task) {
 				auto root_module_opt
-					= task::getRootModuleIDForRawPackageId(raw_package_task.package_id, report);
+				    = task::getRootModuleIDForRawPackageId(raw_package_task.package_id, report);
 
 				if (!root_module_opt.has_value()) return {};
 
@@ -398,10 +398,10 @@ namespace compiler::driver {
 		const options_types::StdLibOptions&  stdlib_options
 	) {
 		return { .linker_path             = linking_options.native_linker_path,
-			     .additional_link_options = linking_options.native_additional_link_options,
-			     .link_c_standard_library = linking_options.native_link_c_standard_lib,
-			     .stdlib_link_options     = getNativeStdLibLinkingArgs(stdlib_options),
-			     .no_link                 = linking_options.no_link };
+		         .additional_link_options = linking_options.native_additional_link_options,
+		         .link_c_standard_library = linking_options.native_link_c_standard_lib,
+		         .stdlib_link_options     = getNativeStdLibLinkingArgs(stdlib_options),
+		         .no_link                 = linking_options.no_link };
 	}
 
 	DVMLinkingOptions constructDVMLinkingOptions(
@@ -414,7 +414,7 @@ namespace compiler::driver {
 			base::appendToVector(link_libraries, getStdLibDVMLinkingDependencies(stdlib_options));
 
 		return { .shared_libraries = linking_options.dvm_shared_libraries,
-			     .link_libraries   = std::move(link_libraries),
-			     .no_link          = linking_options.no_link };
+		         .link_libraries   = std::move(link_libraries),
+		         .no_link          = linking_options.no_link };
 	}
 }  // namespace compiler::driver

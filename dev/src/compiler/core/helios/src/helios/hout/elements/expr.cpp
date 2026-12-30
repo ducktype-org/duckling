@@ -211,7 +211,7 @@ namespace compiler::helios::code {
 			  [&] {
 				  // The place of a symbol is writable when the declaration says.
 				  const tsh::SymbolType& symbol_type
-					  = ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow();
+		              = ctx.query<QueryTypeOfSymbol>(symbol)->valueOrThrow();
 				  return tsh::ExpressionType<>(
 					  symbol_type.getValueType(),
 					  tsh::ValueCategory(tsh::primaryCategoryOfSymbol(ctx, symbol))
@@ -259,8 +259,8 @@ namespace compiler::helios::code {
 				return inner_type;
 
 			return { inner_type.getValueType(),
-				     tsh::ValueCategory(tsh::PrimaryCategory::Local)
-				         .withPlaceAccess(inner_type.getValueCategory().getPlaceAccess()) };
+			         tsh::ValueCategory(tsh::PrimaryCategory::Local)
+			             .withPlaceAccess(inner_type.getValueCategory().getPlaceAccess()) };
 		}
 	}
 
@@ -287,7 +287,7 @@ namespace compiler::helios::code {
 		// get inserted.
 		CORE_ASSERT(
 			inner_type.getValueType().isTriviallyCopyable(ctx)
-				or inner_type.getValueCategory().getCategory() == tsh::PrimaryCategory::Temporary,
+		        or inner_type.getValueCategory().getCategory() == tsh::PrimaryCategory::Temporary,
 			base::strConcat(
 				"A ReusableExpr over `",
 				inner_type.getValueType().toString(),
@@ -589,8 +589,8 @@ namespace compiler::helios::code {
 		  elements(std::move(elements)),
 		  tuple_ctor_symbol(ctx.query<defgen::QueryGeneratedSymbol>(
 			  { .name = ctx.query<mangler::QueryMangledType>(expression_type.getValueType())
-	                        ->valueOrThrow(),
-	            .generated_symbol_data
+			                ->valueOrThrow(),
+			    .generated_symbol_data
 	            = defgen::Constructor{ .type = expression_type.getType(),
 	                                   .kind = defgen::Constructor::Kind::Implicit } }
 		  )) {}
@@ -767,7 +767,7 @@ namespace compiler::helios::code {
 
 	void VariantConstructExpr::debugPrint(std::ostream& out) const {
 		out << "variant_construct[alt=" << alternative_index
-			<< ", to=" << expression_type.getValueType().toString() << "](";
+		    << ", to=" << expression_type.getValueType().toString() << "](";
 		inner->debugPrint(out);
 		out << ")";
 	}
@@ -882,10 +882,12 @@ namespace compiler::helios::code {
 		std::vector<Case> cloned_cases;
 		cloned_cases.reserve(cases.size());
 		for (const auto& match_case: cases)
-			cloned_cases.emplace_back(Case{ .alternative_index = match_case.alternative_index,
-			                                .constraint_type   = match_case.constraint_type,
-			                                .binding           = match_case.binding,
-			                                .result            = match_case.result->clone() });
+			cloned_cases.emplace_back(
+				Case{ .alternative_index = match_case.alternative_index,
+				      .constraint_type   = match_case.constraint_type,
+				      .binding           = match_case.binding,
+				      .result            = match_case.result->clone() }
+			);
 		return makeBox<MatchExpr>(
 			expression_type, origin, subject->clone(), std::move(cloned_cases)
 		);
@@ -934,7 +936,7 @@ namespace compiler::helios::code {
 			  tsh::ExpressionType<>{ tsh::ValueType<>::direct(builtinUnaryOperationToReturnType(
 										 ctx, operation, expr->expression_type.getType()
 									 )),
-	                                 tsh::ValueCategory(tsh::PrimaryCategory::Temporary) },
+			                         tsh::ValueCategory(tsh::PrimaryCategory::Temporary) },
 			  origin
 		  ),
 		  operation(operation),
@@ -1089,16 +1091,18 @@ namespace compiler::helios::code {
 		  Expr(
 			  [&] {
 				  const tsh::SymbolType& field_type
-					  = ctx.query<QueryTypeOfSymbol>(field)->valueOrThrow();
+		              = ctx.query<QueryTypeOfSymbol>(field)->valueOrThrow();
 				  const tsh::ValueCategory& base_category
-					  = base->expression_type.getValueCategory();
+		              = base->expression_type.getValueCategory();
 				  // A field may be written to only if both the object and the field may be written to.
 				  return tsh::ExpressionType(
 					  field_type.getValueType(),
 					  base_category.withDisabled(tsh::ValueSemanticsOptions::MOVE)
-						  .withPlaceAccess(tsh::combinePlaceAccess(
-							  base_category.getPlaceAccess(), field_type.getPlaceAccess()
-						  ))
+						  .withPlaceAccess(
+							  tsh::combinePlaceAccess(
+								  base_category.getPlaceAccess(), field_type.getPlaceAccess()
+							  )
+						  )
 				  );
 			  }(),
 			  origin
@@ -1136,7 +1140,7 @@ namespace compiler::helios::code {
 					  auto base_type = base->expression_type.getType();
 					  switch (base_type.getKind()) {
 					  case tsh::Kind::Meta: {  // Array type creation. The result of the index
-			                                   // expression on meta is meta as well.
+					                           // expression on meta is meta as well.
 						  return base->expression_type.getValueType();
 					  }
 					  case tsh::Kind::StaticArray:
@@ -1167,7 +1171,7 @@ namespace compiler::helios::code {
 					  case tsh::Kind::CPointer:
 					  case tsh::Kind::Slice: {
 						  const tsh::ViewAccess pointer_view_access
-							  = tsh::pointerViewAccess(base_type).value();
+			                  = tsh::pointerViewAccess(base_type).value();
 						  return category.withPlaceAccess(
 							  tsh::placeAccessThroughView(pointer_view_access)
 						  );
@@ -1389,12 +1393,12 @@ namespace compiler::helios::code {
 		  Expr(
 			  tsh::ExpressionType<>(
 				  // The whole ValueType of the operand becomes the pointee, so its reference kind
-	              // survives: `ptrof` on a `box T` place gives `ptr box T`. The pointer may write
-	              // only if the place may be written to.
+				  // survives: `ptrof` on a `box T` place gives `ptr box T`. The pointer may write
+				  // only if the place may be written to.
 				  tsh::ValueType<>::direct(ctx.query<tsh::QueryPointerType>({
 					  .pointee = inner->expression_type.getValueType(),
 					  .access  = tsh::viewAccessOfPlace(inner->expression_type.getValueCategory()
-                                                           .getPlaceAccess()),
+					                                        .getPlaceAccess()),
 				  })),
 				  tsh::ValueCategory(tsh::PrimaryCategory::Temporary)
 			  ),
@@ -1463,13 +1467,13 @@ namespace compiler::helios::code {
 					  case tsh::ReferenceKind::Box:
 						  return inner->expression_type.getValueCategory().getPlaceAccess();
 					  // When dereferencing a reference, the produced place is mutable if and only
-			          // if the reference was writable. Whether the reference was declared with
-			          // `var` or `let` makes no difference, as it dictates the mutability of the
-			          // place which stores the reference itself.
+					  // if the reference was writable. Whether the reference was declared with
+					  // `var` or `let` makes no difference, as it dictates the mutability of the
+					  // place which stores the reference itself.
 					  case tsh::ReferenceKind::Ref:
 						  return tsh::placeAccessThroughView(inner_type.getViewAccess().value());
 					  // Now we know we dereference a pointer. The produced value is writable only
-			          // if the pointer was writable.
+					  // if the pointer was writable.
 					  case tsh::ReferenceKind::Direct:
 						  return tsh::placeAccessThroughView(
 							  tsh::pointerViewAccess(inner_type.getType()).value()
@@ -1498,17 +1502,14 @@ namespace compiler::helios::code {
 		return makeBox<DerefExpr>(expression_type, origin, inner->clone());
 	}
 
-	DefaultValueExpr::DefaultValueExpr(query::Context&, ElementOrigin origin, tsh::AbstractType type):
+	DefaultValueExpr::DefaultValueExpr(query::Context&, ElementOrigin origin, tsh::ValueType<> type):
 		  Expr(
-			  tsh::ExpressionType<>(
-				  tsh::ValueType<>::direct(type), tsh::ValueCategory(tsh::PrimaryCategory::Literal)
-			  ),
-			  origin
+			  tsh::ExpressionType<>(type, tsh::ValueCategory(tsh::PrimaryCategory::Literal)), origin
 		  ),
 		  type(type) {}
 
 	DefaultValueExpr::DefaultValueExpr(
-		tsh::ExpressionType<> expression_type, ElementOrigin origin, tsh::AbstractType type
+		tsh::ExpressionType<> expression_type, ElementOrigin origin, tsh::ValueType<> type
 	):
 		  Expr(expression_type, origin),
 		  type(type) {}
@@ -1605,7 +1606,7 @@ namespace compiler::helios::code {
 		  Expr(
 			  tsh::ExpressionType(
 				  tail.has_value() ? tail.value()->expression_type.getValueType()
-								   : tsh::ValueType<>::direct(tsh::getUnitType()),
+				                   : tsh::ValueType<>::direct(tsh::getUnitType()),
 				  tsh::ValueCategory(tsh::PrimaryCategory::Temporary)
 			  ),
 			  origin

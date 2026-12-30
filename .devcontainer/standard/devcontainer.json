@@ -43,7 +43,7 @@
 			"settings": {
 				"cmake.sourceDirectory": "${containerWorkspaceFolder}/dev",
 				"cmake.buildDirectory": "${containerWorkspaceFolder}/dev/build",
-				"clangd.path": "/usr/lib/llvm-19/bin/clangd",
+				"clangd.path": "/usr/lib/llvm-23/bin/clangd",
 				"clangd.arguments": [
 					"--header-insertion=never",
 					"--header-insertion-decorators=0"

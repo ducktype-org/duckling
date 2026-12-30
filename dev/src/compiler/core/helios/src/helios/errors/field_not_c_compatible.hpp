@@ -26,9 +26,9 @@ namespace compiler::helios {
 	class FieldNotCCompatibleError final: public dia::MessageWithCodeFragmentAndCause {
 		[[nodiscard]] dia::Metadata getMetadata() const final {
 			return { .template_type = "message",
-				     .type          = "error",
-				     .family        = "type_check",
-				     .name          = "field_not_c_compatible" };
+			         .type          = "error",
+			         .family        = "type_check",
+			         .name          = "field_not_c_compatible" };
 		}
 
 	public:

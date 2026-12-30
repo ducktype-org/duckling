@@ -29,8 +29,6 @@ use crate::schemas::registry;
 pub enum DependencyKind {
     /// A normal dependency, comes from `dependencies:` map.
     Normal,
-    /// A dev dependency, comes from `dev-dependencies:` map.
-    Dev,
 }
 
 impl DependencyKind {
@@ -41,19 +39,9 @@ impl DependencyKind {
     pub fn is_normal(self) -> bool {
         matches!(self, Self::Normal)
     }
-
-    /// Returns `true` if the dependency kind is [`Dev`].
-    ///
-    /// [`Dev`]: DependencyKind::Dev
-    #[must_use]
-    pub fn is_dev(self) -> bool {
-        matches!(self, Self::Dev)
-    }
-
     pub fn key_in_manifest(self) -> &'static str {
         match self {
             DependencyKind::Normal => "dependencies",
-            DependencyKind::Dev => "dev-dependencies",
         }
     }
 }
@@ -64,7 +52,6 @@ impl fmt::Display for DependencyKind {
         // deps format like `"dependency"`, but dev ones still are `"dev dependency"`.
         match self {
             Self::Normal => write!(f, ""),
-            Self::Dev => write!(f, "dev "),
         }
     }
 }
@@ -214,6 +201,11 @@ impl Dependency {
         self.alias.unwrap_or(self.name)
     }
 
+    /// Get the normalised effective name of this dependency.
+    pub fn normalised_effective_name(&self) -> String {
+        normalise_package_name(&self.effective_name())
+    }
+
     /// Get the name used to refer to this dependency in user-facing messages.
     ///
     /// It is equal to [`Self::effective_name`], because it is unique among the dependencies
@@ -325,7 +317,6 @@ impl From<registry::DependencyKind> for DependencyKind {
     fn from(value: registry::DependencyKind) -> Self {
         match value {
             registry::DependencyKind::Normal => Self::Normal,
-            registry::DependencyKind::Dev => Self::Dev,
         }
     }
 }
@@ -334,7 +325,6 @@ impl From<DependencyKind> for registry::DependencyKind {
     fn from(value: DependencyKind) -> Self {
         match value {
             DependencyKind::Normal => Self::Normal,
-            DependencyKind::Dev => Self::Dev,
         }
     }
 }

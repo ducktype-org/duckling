@@ -204,13 +204,15 @@ namespace base {
 		Optional& operator=(Optional&&)      = default;
 		Optional& operator=(const Optional&) = default;
 
-		Optional(const T& value
+		Optional(
+			const T& value
 		) noexcept(std::is_nothrow_constructible_v<std::optional<T>, const T&>):
 			  private_optional(value) {}
 
 		template<class... Args>
 		requires(sizeof...(Args) >= 2) && std::is_constructible_v<T, Args...>
-		constexpr explicit Optional(Args&&... args
+		constexpr explicit Optional(
+			Args&&... args
 		) noexcept(std::is_nothrow_constructible_v<T, Args...>):
 			  private_optional(std::make_optional<T>(std::forward<Args>(args)...)) {}
 
@@ -220,8 +222,7 @@ namespace base {
 			  private_optional(std::forward<U>(value)) {}
 
 		template<class... Args>
-		constexpr T& emplace(Args&&... args
-		) noexcept(std::is_nothrow_constructible_v<T, Args&&...>) {
+		constexpr T& emplace(Args&&... args) noexcept(std::is_nothrow_constructible_v<T, Args&&...>) {
 			return private_optional.emplace(std::forward<Args>(args)...);
 		}
 
@@ -264,8 +265,9 @@ namespace base {
 
 		template<class U = T>
 		requires(!std::is_same_v<std::remove_cvref_t<U>, Optional>) && std::is_constructible_v<T, U>
-		constexpr Optional& operator=(U&& value
-		) noexcept(std::is_nothrow_constructible_v<T, U&&> && std::is_nothrow_assignable_v<T, U&&>) {
+		constexpr Optional& operator=(U&& value) noexcept(
+			std::is_nothrow_constructible_v<T, U&&> && std::is_nothrow_assignable_v<T, U&&>
+		) {
 			private_optional = std::forward<U>(value);
 			return *this;
 		}
@@ -384,7 +386,7 @@ namespace base {
 		 * @param args arguments passed to a constructor of the error type.
 		 */
 		template<class Err, class... Args, class Self>
-		requires(std::constructible_from<Err, Args && ...>) [[nodiscard]]
+		requires(std::constructible_from<Err, Args&&...>) [[nodiscard]]
 		constexpr QualifiedT<Self> expect(this Self&& self, Args&&... args) {
 			if (!self.has_value()) throw Err(std::forward<Args>(args)...);
 			return std::forward<Self>(self).value();
@@ -458,7 +460,7 @@ namespace base {
 		constexpr auto mapOr(this Self&& self, U&& or_value, Function&& function)
 			-> std::remove_cvref_t<std::invoke_result_t<Function&&, QualifiedT<Self>>> {
 			using result_type
-				= std::remove_cvref_t<std::invoke_result_t<Function&&, QualifiedT<Self>>>;
+			    = std::remove_cvref_t<std::invoke_result_t<Function&&, QualifiedT<Self>>>;
 			if (self.has_value()) {
 				return std::invoke(
 					std::forward<Function>(function), std::forward<Self>(self).value()
@@ -480,7 +482,7 @@ namespace base {
 		constexpr auto mapOrElse(this Self&& self, OrFunction&& or_function, Function&& function)
 			-> std::remove_cvref_t<std::invoke_result_t<Function&&, QualifiedT<Self>>> {
 			using result_type
-				= std::remove_cvref_t<std::invoke_result_t<Function&&, QualifiedT<Self>>>;
+			    = std::remove_cvref_t<std::invoke_result_t<Function&&, QualifiedT<Self>>>;
 			if (self.has_value()) {
 				return std::invoke(
 					std::forward<Function>(function), std::forward<Self>(self).value()
@@ -554,7 +556,7 @@ namespace base {
 		 * @return std::expected holding the value, or Err(args...) when the optional is empty.
 		 */
 		template<class Err, class... Args, class Self>
-		requires(std::constructible_from<Err, Args && ...>) [[nodiscard]]
+		requires(std::constructible_from<Err, Args&&...>) [[nodiscard]]
 		constexpr std::expected<T, Err> okOr(this Self&& self, Args&&... args) {
 			if (self.has_value()) return std::forward<Self>(self).value();
 			return std::unexpected<Err>(std::forward<Args>(args)...);

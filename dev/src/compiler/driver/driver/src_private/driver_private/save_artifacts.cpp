@@ -24,7 +24,7 @@ namespace compiler::driver {
 
 			// Save query graph
 			auto query_graph_blob
-				= query_collection->blobArtifactAtOrNew(base::StrID("query_graph"));
+			    = query_collection->blobArtifactAtOrNew(base::StrID("query_graph"));
 
 			std::vector<byte> serialized = query::external::optAndSerializeQueryGraph();
 
@@ -42,7 +42,7 @@ namespace compiler::driver {
 
 			// Save metadata
 			auto metadata_blob
-				= query_collection->blobArtifactAtOrNew(base::StrID("query_metadata"));
+			    = query_collection->blobArtifactAtOrNew(base::StrID("query_metadata"));
 
 			std::vector<byte> metadata_serialized = query::external::serializeMetadata();
 

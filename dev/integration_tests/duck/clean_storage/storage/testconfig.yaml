@@ -12,7 +12,7 @@ Tests:
     Description: can delete ephemeral venv from storage
     Cases:
       basic:
-        test-cmd: duck -C foo clean-storage
+        test-cmd: duck clean-storage
         Err:
           String: |+
             info: successfully cleaned the storage

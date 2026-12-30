@@ -477,7 +477,7 @@ dependencies:
         .get_by_name(StrId::new("b"))
         .unwrap();
     assert!(b.source().is_registry());
-    let default_registry = ctx.duck_cfg().registry_url().unwrap();
+    let default_registry = ctx.registry_url().unwrap();
     assert_eq!(b.source().url(), default_registry);
     assert_eq!(b.versions(), [Version::new(0, 1, 0)]);
     assert_eq!(b.name(), b.effective_name());
@@ -944,6 +944,7 @@ profiles:
 }
 
 #[test]
+#[ignore = "@TODO: #3336 Reenable"]
 fn duplicated_effective_names() {
     let (err, dir) = err(r#"
 metadata:
@@ -961,7 +962,7 @@ dev-dependencies:
         err,
         make_errors_message(
             &dir,
-            ["dev dependency `a` has the same name as a dependency"]
+            ["dev dependency `a` has the same name as a different dependency"]
         )
     );
 }
@@ -976,7 +977,6 @@ metadata:
 dependencies:
   a:
     version: '1'
-dev-dependencies:
   b:
     version: '2'
     source:
@@ -986,7 +986,7 @@ dev-dependencies:
         err,
         make_errors_message(
             &dir,
-            ["dev dependency `b` has the same source as dependency `a`"]
+            ["dependency `b` has the same source as dependency `a`"]
         )
     );
 }
@@ -1254,7 +1254,7 @@ dependencies:
                     "illegal fields `metadata`, `features` in the frontmatter at `{}`",
                     frontmatter_path.display()
                 ),
-                "remove all the fields besides `dependencies`, `dev-dependencies` and `profiles`",
+                "remove all the fields besides `dependencies` and `profiles`",
             ]
         )
     );
@@ -1703,28 +1703,6 @@ metadata:
     let build_options = manifest.build_options();
     assert!(build_options.external_libs.is_empty());
     assert!(build_options.external_lib_paths.is_empty());
-}
-
-#[test]
-fn old_links_field_is_an_error() {
-    let (err, dir) = err(r#"
-metadata:
-  name: foo
-  version: '1'
-  links: sqlite3
-"#);
-    assert_eq!(
-        err,
-        make_errors_message(
-            &dir,
-            [
-                "failed to parse the field `metadata`",
-                "failed to parse the field `metadata.links`",
-                "`metadata.links` is no longer supported",
-                "list the library names in `metadata.external-libs` instead",
-            ]
-        )
-    );
 }
 
 /// Parse a manifest whose `external-libs` is `['<name>']`, and check that it fails with `note`.

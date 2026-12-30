@@ -41,14 +41,14 @@ namespace concurrent {
 
 		constexpr bool IS_STOPPABLE = JThreadStoppable<F>;
 		std::jthread   worker_thread([&func, &cv, &done, &mutex](const std::stop_token& st) {
-            if constexpr (IS_STOPPABLE)
-                func(st);
-            else
-                func();
-            std::scoped_lock lock(mutex);
-            done.store(true, std::memory_order_relaxed);
-            cv.notify_one();
-        });
+			if constexpr (IS_STOPPABLE)
+				func(st);
+			else
+				func();
+			std::scoped_lock lock(mutex);
+			done.store(true, std::memory_order_relaxed);
+			cv.notify_one();
+		});
 
 		{
 			std::unique_lock lock(mutex);

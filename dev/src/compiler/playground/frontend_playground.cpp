@@ -16,11 +16,13 @@ int main(int argc, const char* argv[]) {
 	init::InitObject _;
 
 	auto clah = clah::Clah("frontend_playground")
-	                .add(clah::ParamBuilder::ofValue(clah::FileParser::make("Path"))
-	                         .addShortName('p')
-	                         .addShortDesc("Path to Duckling source root")
-	                         .required()
-	                         .build());
+	                .add(
+						clah::ParamBuilder::ofValue(clah::FileParser::make("Path"))
+							.addShortName('p')
+							.addShortDesc("Path to Duckling source root")
+							.required()
+							.build()
+					);
 
 	clah::ParsingResult options;
 	try {
@@ -42,7 +44,7 @@ int main(int argc, const char* argv[]) {
 	using compiler::frontend::ModuleTree;
 
 	base::Ref<ModuleTree> module_tree
-		= compiler::frontend::StandardModuleTreeBuilder::createWithRandomPackageID(path_to_compile);
+	    = compiler::frontend::StandardModuleTreeBuilder::createWithRandomPackageID(path_to_compile);
 
 	std::cerr << module_tree->prettyPrint();
 

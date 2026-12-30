@@ -111,8 +111,8 @@ private:
 
 		nlohmann::json manifest_json = nlohmann::json::parse(in, nullptr, true, true);
 		auto           manifest_opt  = driver::PackageCompilationManifest::fromJson(
-            manifest_json, compiler::driver::diagnostics::makeGlobalLoggerReporter()
-        );
+			manifest_json, compiler::driver::diagnostics::makeGlobalLoggerReporter()
+		);
 		ASSERT_HAS_VALUE(manifest_opt, "Failed to parse packages manifest");
 		assertTrue(
 			manifest_opt->verify(compiler::driver::diagnostics::makeGlobalLoggerReporter()).isOk(),
@@ -234,16 +234,17 @@ private:
 		);
 
 		auto missing
-			= global_state::getPackageLookup(base::StrID("definitely_missing")).illegalAccess();
+		    = global_state::getPackageLookup(base::StrID("definitely_missing")).illegalAccess();
 		ASSERT_NO_VALUE(missing);
 
 		assertThrows<base::Panic>(
 			[&]() {
-				std::ignore
-					= global_state::getPackageInfo(compiler::frontend::packages::PackageAccessLocked(
-													   base::StrID("definitely_missing")
+				std::ignore = global_state::getPackageInfo(
+					compiler::frontend::packages::PackageAccessLocked(
+						base::StrID("definitely_missing")
 					)
-			                                           .illegalAccess());
+						.illegalAccess()
+				);
 			},
 			"Expected panic for missing package"
 		);

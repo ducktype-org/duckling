@@ -11,6 +11,7 @@
 #include <concurrent/base/collections/hash_map.hpp>
 
 #include <base/collections/optional.hpp>
+#include <base/pointers/shared_box.hpp>
 
 #include <query_framework/context/context_fd.hpp>
 
@@ -18,9 +19,13 @@
 
 namespace query::internal {
 	/**
-	 * Graph used to represent the set of active nodes and active edges in the query graph.
-	 * Its primary purpose is to store the count of currently executing queries and to detect query
-	 * cycles.
+	 * Graph of the queries that wait for other queries, used to detect query cycles.
+	 *
+	 * Each node is a query being computed, and its edge points at the query it is waiting for.
+	 * Nodes are added only when a thread is about to block on a query computed by another worker:
+	 * then the thread puts the frames of its ActiveStack that are not here yet and checks for a
+	 * cycle. A frame's node is removed when the query call of that frame ends. Cache hits and
+	 * inline query calls do not touch this graph.
 	 *
 	 * @note Operations on this graph are thread safe, and can handle concurrent cycle detection.
 	 *
@@ -36,8 +41,8 @@ namespace query::internal {
 		 */
 		struct QueryCycle final {
 			struct NodeCycleInfo final {
-				NodeID                          node_id;
-				std::shared_ptr<query::Context> node_context_ref;
+				NodeID                    node_id;
+				SharedBox<query::Context> node_context_ref;
 			};
 
 			std::vector<NodeCycleInfo> cycle_nodes;
@@ -49,9 +54,9 @@ namespace query::internal {
 		 * Helper struct representing data stored for each active node in the graph.
 		 */
 		struct ActiveData final {
-			base::Optional<NodeID> active_edge;
+			NodeID active_edge;
 
-			std::shared_ptr<query::Context> node_context_ref;
+			SharedBox<query::Context> node_context_ref;
 
 			// @TODO: #1886 we will also need to store key refs here (in type-erased way),
 			// we might want to put in in multiple hash maps, as key operations will be
@@ -59,16 +64,19 @@ namespace query::internal {
 			// We might want to store Ref<void> – maybe we need custom base type?.
 		};
 
+		// We intentionally don't keep any non-sharded data here, like a separate atomic node
+		// counter. Every query start/end would update such data from all workers, making them
+		// contend for one cache line. In particular, size() is only used in assertions, so it is
+		// computed from the map.
 		concurrent::ConHashMap<NodeID, ActiveData> active_nodes;
-		std::atomic<u64>                           active_node_count = 0;
 
 
 	public:
 		/**
-		 * Adds a node to the active query graph.
+		 * Adds a node, waiting for @p edge, to the active query graph.
 		 * Panics if node is already present.
 		 */
-		void putNode(NodeID node_id, std::shared_ptr<query::Context> node_context_ref);
+		void putNode(NodeID node_id, NodeID edge, SharedBox<query::Context> node_context_ref);
 
 		/**
 		 * Removes a node from the active query graph.
@@ -83,16 +91,6 @@ namespace query::internal {
 		 * such as "size() == 0" to check for emptiness.
 		 */
 		u64 size() const;
-
-		/**
-		 * Removes active edge of a given node.
-		 */
-		void removeEdge(NodeID node_id);
-
-		/**
-		 * Sets new active edge of a given node.
-		 */
-		void setEdge(NodeID node_id, NodeID edge);
 
 		/**
 		 * Walks the given node, until there is a cycle, or it can't walk no more.
