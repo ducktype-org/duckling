@@ -284,4 +284,3 @@ CHECKS = {
 
 if __name__ == "__main__":
     CHECKS[sys.argv[1]]()
-    print("ok")
