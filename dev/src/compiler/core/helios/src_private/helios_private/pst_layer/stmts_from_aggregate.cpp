@@ -37,8 +37,12 @@ namespace compiler::helios {
 				output.emplace_back(code_block_or_stmt_val->getStmt());
 		} else if (auto top_level = elem.dynamicCast<pst::TopLevel>()) {
 			for (auto e: top_level.value()->getStatements()) output.emplace_back(e);
-		} else if (auto expand_root = elem.dynamicCast<pst::ExpandRoot>()) {
-			for (auto e: expand_root.value()->getStatements()) output.emplace_back(e);
+		} else if (elem->getElementKind() == pst::ElementKind::ExpandRoot) {
+			CORE_PANIC(
+				"`getStmtsFromStmtAggregate` called on an ExpandRoot. Its statements are spliced "
+				"in "
+				"place of their expand: pass the aggregate that contains the expand instead."
+			);
 		} else {
 			IF_BUILD_TYPE_DEV({
 				const auto& element = *elem;

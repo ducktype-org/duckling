@@ -11,8 +11,12 @@
 #include <frontend/pst_parser/elements/hierarchy/statements/all_statements.hpp>
 #include <helios/test_utils/helios_test_utils.hpp>
 #include <helios_private/pst_layer/for_all.hpp>
+#include <helios_private/pst_layer/macros.hpp>
 #include <helios_private/pst_layer/stmts_from_aggregate.hpp>
 #include <helios_private/symbols/symbols.hpp>
+
+#include <base/config/build_type.hpp>
+#include <base/except/exceptions.hpp>
 
 #include <query_framework/entry/with_context_do.hpp>
 #include <tester/tester.hpp>
@@ -120,6 +124,28 @@ private:
 					base::StrID(expected_stmt_names.at(i))
 				);
 			}
+
+			// An expansion root is not a statement aggregate: its statements are only reached
+			// through their expand, so passing the root itself panics.
+			IF_BUILD_TYPE_DEV({
+				auto first_expand = std::ranges::find_if(*n_body, [&](auto stmt) {
+					return stmt.unlock(ctx)->getElementKind() == pst::ElementKind::Expand;
+				});
+				ASSERT_TRUE(first_expand != std::ranges::end(*n_body));
+
+				auto expand    = (*first_expand).unlock(ctx).template dynamicCast<pst::Expand>();
+				auto expansion = ctx.query<compiler::helios::QueryMacroExpansion>(expand.value())
+				                     .valueOrPanic()
+				                     .unlock(ctx);
+				ASSERT_TRUE(!expansion->isStatementAggregate());
+
+				try {
+					compiler::helios::getStmtsFromStmtAggregate(ctx, expansion);
+					fail("getStmtsFromStmtAggregate accepted an ExpandRoot.");
+				} catch (const base::Panic&) {
+					// expected
+				}
+			});
 		});
 	}
 };

@@ -16,6 +16,9 @@ namespace pst {
 	 * Reads statements until the end of the expanded input, with the block order of the parsing
 	 * context. It is transparent: its statements behave as if they were written in place of the
 	 * expand statement.
+	 *
+	 * It is a plain list of statements, not a statement aggregate (isStatementAggregate() is
+	 * false): its statements are reached through the expand that produced it.
 	 */
 	class ExpandRoot final: public NotStmt {
 		SIMPLE_FINAL_ELEMENT_CLASS_PREAMBLE(ExpandRoot, NotStmt, type);
@@ -24,20 +27,6 @@ namespace pst {
 	private:
 		std::vector<AccessInternalAnonymous<Stmt>> statements;
 		BlockOrderType                             type = BlockOrderType::Undefined;
-
-		/**
-		 * This is the division of statements inside the expansion based on their symbol
-		 * declaration kind and the symbol they declare, more detailed information about symbol
-		 * declaration kinds is in the declaration of Stmt.
-		 */
-		base::Map<base::StrID, std::vector<AccessLocked<Stmt>>> by_symbol;
-		std::vector<AccessLocked<Stmt>>                         no_symbol;
-		std::vector<AccessLocked<Stmt>>                         transparent;
-
-		/**
-		 * @brief Fills the by_symbol, no_symbol and transparent variables from the statements.
-		 */
-		void fillSymbols();
 
 	protected:
 		HashAlg& addElementDataToStableHash(HashAlg& partial_hash) const override;
@@ -68,11 +57,6 @@ namespace pst {
 			using namespace std::views;
 			static auto give_one = [](auto& acc) -> AccessLocked<Stmt> { return acc.give(); };
 			return std::ranges::ref_view(statements) | transform(give_one);
-		}
-
-		[[nodiscard]]
-		bool isStatementAggregate() const final {
-			return true;
 		}
 
 		void calcElementPathHashRecursive() override;
