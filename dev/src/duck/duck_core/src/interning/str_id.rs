@@ -20,7 +20,7 @@ use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::extract::Extract;
+use crate::sync::extract::Extract;
 
 /// Cache of all [`StrId`]s.
 static STRID_CACHE: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();

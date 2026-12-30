@@ -16,7 +16,7 @@ use std::sync::{Mutex, OnceLock};
 use serde::{Deserialize, Serialize};
 use url::{Position, Url};
 
-use crate::extract::Extract;
+use crate::sync::extract::Extract;
 
 /// Cache of all [`InternedUrl`]s.
 static URL_CACHE: OnceLock<Mutex<HashSet<&'static Url>>> = OnceLock::new();

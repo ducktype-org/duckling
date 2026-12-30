@@ -12,7 +12,7 @@ use crate::QuackResult;
 use crate::core::PackageContext;
 use crate::core::lints::buffer::LintBuffer;
 use crate::core::lints::{Diagnostic, Lint, LintLevel, PASSES};
-use crate::edit_distance::find_closest_target;
+use crate::strings::edit_distance::find_closest_target;
 
 pub const LINT: Lint = Lint {
     name: "unknown_lints",

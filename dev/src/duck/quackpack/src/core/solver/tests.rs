@@ -25,7 +25,7 @@ use crate::filesystem::{touch, try_fsync_dir, write_file};
 use crate::interning::InternedUrl;
 use crate::schemas::registry;
 use crate::test_utils::setup_test;
-use crate::to_url::ToUrl;
+use crate::url::ToUrl;
 
 struct MockGitAccess();
 impl GitAccess for MockGitAccess {

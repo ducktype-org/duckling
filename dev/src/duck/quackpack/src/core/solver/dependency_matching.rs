@@ -167,7 +167,7 @@ mod test {
     use crate::core::solver::dependency_matching::get_possible_realizations;
     use crate::core::{PackageId, Source, Version, parse_manifest};
     use crate::filesystem::{touch, try_fsync_dir, write_file};
-    use crate::to_url::ToUrl;
+    use crate::url::ToUrl;
 
     fn prepare_manifest(contents: &str) -> (TempDir, PathBuf) {
         let dir = tempdir().unwrap();

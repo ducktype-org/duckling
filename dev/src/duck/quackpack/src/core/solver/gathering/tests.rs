@@ -25,7 +25,7 @@ use crate::interning::InternedUrl;
 use crate::schemas::OneEntryMap;
 use crate::schemas::registry::{self, DependencyCondition, DependencyFeature};
 use crate::test_utils::setup_test;
-use crate::to_url::ToUrl;
+use crate::url::ToUrl;
 
 struct MockGitAccess();
 impl GitAccess for MockGitAccess {

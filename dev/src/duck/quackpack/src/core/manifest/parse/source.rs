@@ -20,7 +20,7 @@ use crate::filesystem::{expand_tilde, normalize};
 use crate::schemas::manifest::{
     Dependency as DependencySchema, DependencySource as SourceSchema, DetailedSource,
 };
-use crate::to_url::ToUrl;
+use crate::url::ToUrl;
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 /// Parse given [`DependencySchema`] into [`Source`].

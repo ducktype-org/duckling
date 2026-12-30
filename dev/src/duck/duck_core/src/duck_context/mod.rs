@@ -31,7 +31,7 @@ use crate::duck_context::aliases::Aliases;
 use crate::duck_context::duck_home::duck_home_path;
 use crate::filesystem::FileLockManager;
 use crate::interning::InternedUrl;
-use crate::once_ext::OnceExt;
+use crate::once::once_ext::OnceExt;
 use crate::schemas::config::{
     BuildConfig, HumanDuration, NetworkConfig, SecurityConfig, StorageConfig,
 };

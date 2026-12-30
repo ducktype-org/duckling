@@ -13,7 +13,7 @@
 //! [`run_lint_passes`]: super::run_lint_passes
 
 use super::{Diagnostic, macros};
-use crate::pluralize::Pluralize;
+use crate::strings::pluralize::Pluralize;
 use crate::{DuckContext, QuackResult, qp_bail};
 
 #[derive(Debug, Default)]

@@ -339,7 +339,7 @@ mod test {
     use crate::core::solver::solver_freeze::{SolverFreeze, SolverPackageFreeze};
     use crate::core::{FeatureName, PackageId, Version, parse_manifest};
     use crate::filesystem::{touch, try_fsync_dir, write_file};
-    use crate::to_url::ToUrl;
+    use crate::url::ToUrl;
 
     fn prepare_manifest(contents: &str) -> (TempDir, PathBuf) {
         let dir = tempdir().unwrap();

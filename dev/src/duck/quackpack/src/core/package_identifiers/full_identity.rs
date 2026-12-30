@@ -24,9 +24,7 @@ use crate::core::fetcher::Fetcher;
 use crate::core::identity::{Identity, Kind, Origin};
 use crate::core::{GitReference, Source, SourceKind};
 use crate::interning::InternedUrl;
-use crate::is_local_file::IsLocalFile;
-use crate::to_path_buf::ToPathBuf;
-use crate::to_url::ToUrl;
+use crate::url::{HasFileUrlScheme, ToPathBuf, ToUrl};
 use crate::{QuackResult, StrId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
@@ -105,9 +103,9 @@ pub struct FullOrigin {
 impl FullOrigin {
     /// Create a new [`FullOrigin`].
     fn new(url: InternedUrl, kind: FullKind) -> Self {
-        // kind = local => url.is_local_file
+        // kind = local => url.has_file_url_scheme
         debug_assert!(
-            url.is_local_file() || !kind.is_local(),
+            url.has_file_url_scheme() || !kind.is_local(),
             "kind=`local` should have `file://`; has kind=`{kind}` and url=`{url}`"
         );
         Self { url, kind }
@@ -320,7 +318,7 @@ impl<'de> Deserialize<'de> for FullOrigin {
             (kind, _) => return Err(unexpected_kind_error(kind)),
         };
         let url = url.to_url().map_err(de::Error::custom)?;
-        if kind.is_local() && !url.is_local_file() {
+        if kind.is_local() && !url.has_file_url_scheme() {
             let msg = format!(
                 "inferred kind=`local`, but url scheme is `{}`",
                 url.scheme()
@@ -394,7 +392,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::to_url::ToUrl;
+    use crate::url::ToUrl;
 
     #[test]
     fn origin_display() {

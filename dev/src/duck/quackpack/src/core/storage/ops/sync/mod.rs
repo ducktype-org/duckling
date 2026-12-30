@@ -31,7 +31,7 @@ use crate::core::{
 };
 use crate::error::MessageError;
 use crate::filesystem::{read_from_path_to_string, write_file};
-use crate::pluralize::Pluralize;
+use crate::strings::pluralize::Pluralize;
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext};
 
 pub mod load_deps;

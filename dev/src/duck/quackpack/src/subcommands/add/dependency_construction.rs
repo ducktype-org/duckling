@@ -43,8 +43,7 @@ use crate::filesystem::{normalize, resolve, resolve_both_and_get_relative};
 use crate::schemas::manifest::{
     Dependency, DependencyFeature, DependencySource as SourceSchema, DetailedSource, OredSemver,
 };
-use crate::to_path_buf::ToPathBuf;
-use crate::to_url::ToUrl;
+use crate::url::{ToPathBuf, ToUrl};
 use crate::{DuckContext, QuackResult, StrId, qp_bail};
 
 #[derive(Debug, Clone)]

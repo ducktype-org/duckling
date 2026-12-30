@@ -24,8 +24,8 @@ use crate::core::{AnyPackage, GitReference, PackageId, PackageLoader};
 use crate::error::ErrorsLogger;
 use crate::filesystem::try_fsync_dir;
 use crate::interning::InternedUrl;
-use crate::pluralize::Pluralize;
-use crate::to_path_buf::ToPathBuf;
+use crate::strings::pluralize::Pluralize;
+use crate::url::ToPathBuf;
 use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail};
 
 // We want at most 3 calls, therefore we retry 2 times.

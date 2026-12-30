@@ -426,7 +426,7 @@ mod test {
     use crate::core::solver::solving::input::{PackageData, PreexistenceData};
     use crate::core::{Source, Version, parse_manifest};
     use crate::filesystem::{touch, try_fsync_dir, write_file};
-    use crate::to_url::ToUrl;
+    use crate::url::ToUrl;
 
     fn prepare_manifest(contents: &str) -> (TempDir, PathBuf) {
         let dir = tempdir().unwrap();

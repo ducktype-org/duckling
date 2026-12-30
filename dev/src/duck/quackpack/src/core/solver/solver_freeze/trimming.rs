@@ -11,7 +11,7 @@ use tracing::trace;
 use crate::StrId;
 use crate::core::solver::solver_freeze::{SolverFreeze, SolverPackageFreeze};
 use crate::core::{FeatureName, Manifest, PackageId, Selector};
-use crate::extend::QpExtend;
+use crate::iter::extend::QpExtend;
 
 impl SolverFreeze {
     /// Trims the freeze to contain the minimal sufficient set of packages and features.
@@ -151,7 +151,7 @@ mod test {
     use crate::core::solver::solver_freeze::{SolverFreeze, SolverPackageFreeze};
     use crate::core::{FeatureName, PackageId, Version, parse_manifest};
     use crate::filesystem::{touch, try_fsync_dir, write_file};
-    use crate::to_url::ToUrl;
+    use crate::url::ToUrl;
 
     fn prepare_manifest(contents: &str) -> (TempDir, PathBuf) {
         let dir = tempdir().unwrap();

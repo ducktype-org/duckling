@@ -22,8 +22,7 @@ use serde::{Deserialize, Serialize, de};
 use crate::core::full_identity::{FullIdentity, FullKind, FullOrigin};
 use crate::core::{Source, SourceKind};
 use crate::interning::InternedUrl;
-use crate::is_local_file::IsLocalFile;
-use crate::to_url::ToUrl;
+use crate::url::{HasFileUrlScheme, ToUrl};
 use crate::{QuackError, QuackResult, QuackResultContext, StrId, qp_bail, qp_err};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -143,9 +142,9 @@ pub struct Origin {
 impl Origin {
     /// Create a new [`Origin`].
     pub(super) fn new(url: InternedUrl, kind: Kind) -> Self {
-        // kind = local => url.is_local_file
+        // kind = local => url.has_file_url_scheme
         debug_assert!(
-            url.is_local_file() || !kind.is_local(),
+            url.has_file_url_scheme() || !kind.is_local(),
             "kind=`local` should have `file://`; has kind=`{kind}` and url=`{url}`"
         );
         Self { url, kind }
@@ -238,7 +237,7 @@ impl FromStr for Origin {
             kind => return Err(unexpected_kind_error(kind)),
         };
         let url = url.to_url()?;
-        if kind.is_local() && !url.is_local_file() {
+        if kind.is_local() && !url.has_file_url_scheme() {
             qp_bail!(
                 "inferred kind=`local`, but url scheme is `{}`",
                 url.scheme()
@@ -371,7 +370,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::to_url::ToUrl;
+    use crate::url::ToUrl;
 
     #[test]
     fn origin_display() {

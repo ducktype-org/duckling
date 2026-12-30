@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use console::{Term, WithoutAnsi, colors_enabled_stderr, style};
 use dialoguer::{Input, Password};
 
-use crate::indent::indent;
+use crate::strings::indent::indent;
 use crate::{QuackError, QuackResult, QuackResultContext};
 
 /// A struct which is responsible for printing.

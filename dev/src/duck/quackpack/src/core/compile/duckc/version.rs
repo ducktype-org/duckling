@@ -13,7 +13,7 @@ use tracing::debug;
 
 use super::Duckc;
 use crate::hash::sha256_string;
-use crate::once_ext::OnceExt;
+use crate::once::once_ext::OnceExt;
 use crate::{DuckContext, QuackResult};
 
 /// Struct containing all information about duckc and its dependencies versions.

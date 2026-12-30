@@ -73,7 +73,7 @@ impl UrlExt for Url {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::to_url::ToUrl;
+    use crate::url::ToUrl;
 
     #[test]
     fn basic_endpoints() {

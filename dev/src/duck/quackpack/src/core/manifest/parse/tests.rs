@@ -19,8 +19,7 @@ use crate::core::manifest::parse::frontmatter::parse_frontmatter;
 use crate::core::script::{FrontMatter, Script};
 use crate::core::{GitReference, Manifest, OptLevel, Profile, Version, capture_frontmatter};
 use crate::filesystem::{normalize, touch, try_fsync_dir, write_file};
-use crate::to_path_buf::ToPathBuf;
-use crate::to_url::ToUrl;
+use crate::url::{ToPathBuf, ToUrl};
 
 fn prepare_manifest(contents: &str) -> (TempDir, PathBuf) {
     let dir = tempdir().unwrap();

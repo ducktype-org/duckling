@@ -28,7 +28,7 @@ use crate::core::PackageId;
 use crate::core::full_identity::FullKind;
 use crate::core::solver::solving::solver_model::Constraint;
 use crate::interning::QpJoin;
-use crate::pluralize::Pluralize;
+use crate::strings::pluralize::Pluralize;
 use crate::{DuckContext, QuackResult, QuackResultContext, StrId, qp_bail};
 
 /// Finds the IIS, generates its explanation and returns it.
@@ -393,7 +393,7 @@ mod tests {
     use crate::core::full_identity::{FullIdentity, FullOrigin};
     use crate::core::solver::dependency_edge::DependencyEdge;
     use crate::test_utils::duck_context_for_tests;
-    use crate::to_url::ToUrl;
+    use crate::url::ToUrl;
 
     /// The root package of every test: a local package `root@1.0.0`.
     fn root() -> PackageId {

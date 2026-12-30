@@ -25,7 +25,7 @@ use crate::core::{GitReference, PackageLoader};
 use crate::filesystem::LockedFile;
 use crate::guards;
 use crate::interning::InternedUrl;
-use crate::once_ext::OnceExt;
+use crate::once::once_ext::OnceExt;
 use crate::schemas::registry;
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, StrId, qp_err};
 

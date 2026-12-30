@@ -8,8 +8,8 @@ use std::path::PathBuf;
 
 use crate::core::storage::venv_id::VenvId;
 use crate::core::storage::{self, CleanOutput, delete_venv};
-use crate::indent::indent;
-use crate::pluralize::Pluralize;
+use crate::strings::indent::indent;
+use crate::strings::pluralize::Pluralize;
 use crate::{DuckContext, QuackResult, QuackResultContext};
 
 /// Options for the clean-storage operation.

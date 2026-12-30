@@ -18,7 +18,7 @@ use crate::driver::cli_args_preprocessing::builtin::{
 use crate::driver::external_subcommands::ExternalSubcommands;
 use crate::driver::subcommands::run_script::is_name_possible_script_path_subcmd;
 use crate::driver::subcommands::subcommands;
-use crate::edit_distance::find_all_closest_targets;
+use crate::strings::edit_distance::find_all_closest_targets;
 use crate::{DuckContext, QuackResult, qp_bail};
 
 /// Try to fix user typos.

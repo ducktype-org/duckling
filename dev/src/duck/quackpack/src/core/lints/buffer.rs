@@ -7,7 +7,7 @@
 //! Buffer for emitted lints.
 
 use super::{Diagnostic, Lint, LintLevel};
-use crate::pluralize::Pluralize;
+use crate::strings::pluralize::Pluralize;
 use crate::{DuckContext, QuackResult, qp_bail};
 
 #[derive(Debug)]
