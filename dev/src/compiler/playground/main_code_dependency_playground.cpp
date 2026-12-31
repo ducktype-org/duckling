@@ -80,9 +80,9 @@ namespace {
 
 		defer(printContextErrors());
 
-		auto& top_level = query::entryPoint<helios::QueryTopLevelEntities>(root)->valueOrPanic();
+		auto& module_hout = query::entryPoint<helios::QueryModuleHOUT>(root)->valueOrPanic();
 
-		for (auto& i: top_level.functions) {
+		for (auto& i: module_hout.functions) {
 			if (i->declaration->original_name == function_name) {
 				auto symbol = i->declaration->original_symbol;
 

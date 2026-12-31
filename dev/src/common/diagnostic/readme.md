@@ -98,19 +98,19 @@ When having difficulty with instruction how to use this class search for the use
 This is a JSON-serializable and parsable file that contains the arguments for the template file.
 
 For more info about it's structure see:
-[diagnostic arguments file](./core/diagnostic_arguments_file.md)
+[diagnostic arguments file](./core/diagnostic_arguments_file.md) <!-- subpage -->
 
 ## Diagnostic templates
 
 This is a YAML file that defines the templates.
 
 For more info about it's structure see:
-[diagnostic template file](./core/diagnostic_template_file.md)
+[diagnostic template file](./core/diagnostic_template_file.md) <!-- subpage -->
 
 ## Guidelines
 
 There are also guidelines for writing good and infromative error messages,
-see [here](./core/guidelines.md)
+see [here](./core/guidelines.md) <!-- subpage -->
 
 
 ## Glossary
