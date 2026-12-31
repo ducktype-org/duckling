@@ -108,6 +108,12 @@ namespace lexer {
 		usize blockCommentOpeningLength() const;
 		[[nodiscard]]
 		bool isBlockCommentEnd(usize begin, usize delimiter_length) const;
+		/**
+		 * @brief Checks for a `#{` that nests in the block comment being read.
+		 * Only unnamed comments nest: `#tag{` ends at the first `#tag}`.
+		 */
+		[[nodiscard]]
+		bool isNestedBlockCommentBegin(usize delimiter_length) const;
 		[[nodiscard]]
 		bool isStringBegin() const;
 		[[nodiscard]]

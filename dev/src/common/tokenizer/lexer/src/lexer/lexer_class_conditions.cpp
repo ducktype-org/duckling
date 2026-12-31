@@ -35,6 +35,11 @@ namespace lexer {
 		return true;
 	}
 
+	bool Lexer::isNestedBlockCommentBegin(usize delimiter_length) const {
+		const bool is_unnamed = delimiter_length == 2;
+		return is_unnamed && tryRawValue('#') && tryRawValue('{', 1);
+	}
+
 	bool Lexer::isStringBegin() const { return tryRawValue('"'); }
 
 	bool Lexer::isFormatStringBegin() const { return tryRawValue('f') && tryRawValue('"', 1); }

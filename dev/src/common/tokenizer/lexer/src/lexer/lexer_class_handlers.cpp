@@ -251,6 +251,7 @@ namespace lexer {
 		dia::SourcePosition opening(source_start, begin + delimiter_length - 1);
 
 		skip(delimiter_length);
+		usize depth = 1;
 		while (true) {
 			if (isEOF()) {
 				logger->log(makeBox<UnclosedCommentError>(opening));
@@ -258,8 +259,13 @@ namespace lexer {
 				break;
 			} else if (isBlockCommentEnd(begin, delimiter_length)) {
 				skip(delimiter_length);
-				end = where - 1;
-				break;
+				if (--depth == 0) {
+					end = where - 1;
+					break;
+				}
+			} else if (isNestedBlockCommentBegin(delimiter_length)) {
+				skip(delimiter_length);
+				++depth;
 			} else {
 				next();
 			}

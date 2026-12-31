@@ -13,3 +13,9 @@ Tests:
       all:
         Output:
           String: "4\n"
+
+  nested_block_comments:
+    Cases:
+      all:
+        Output:
+          String: "4\n"

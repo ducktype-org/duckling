@@ -17,7 +17,8 @@
 #
 # Duckling and its textual bytecode share the same tokenizer, hence the same
 # comment syntax: `#` starts a line comment and `#{ ... #}` delimits a block
-# comment (block comments do not nest).
+# comment. Unnamed block comments nest, but `remove_between_general` ends them at
+# the first `#}`, so the rest of a nested comment is counted as code.
 # @TODO #4205 Support matching named block-comment delimiters in both filters.
 
 Duckling
