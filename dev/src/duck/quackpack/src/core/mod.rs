@@ -16,7 +16,7 @@ mod package_loader;
 pub mod run;
 pub mod solver;
 pub mod storage;
-pub mod valid_package_name;
+pub mod valid_names;
 mod version;
 
 pub use manifest::*;

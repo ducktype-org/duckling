@@ -11,29 +11,30 @@ use thiserror::Error;
 use crate::util::duckling_consts::{DUCKLING_KEYWORDS, DUCKLING_STD_PACKAGES};
 
 #[derive(Debug, Error, Clone, Eq, PartialEq)]
-pub enum PackageNameError {
-    #[error("package name is empty")]
+pub enum NameError {
+    #[error("name is empty")]
     Empty,
-    #[error("package name `{name}` starts with an illegal character `{char}`")]
+    #[error("name `{name}` starts with an illegal character `{char}`")]
     StartsWithIllegalCharacter { name: String, char: char },
-    #[error("package name `{name}` contains an illegal character `{char}`")]
+    #[error("name `{name}` contains an illegal character `{char}`")]
     ContainsIllegalCharacter { name: String, char: char },
 }
 
-/// Validate a package name `name`.
-pub fn validate_package_name(name: &str) -> Result<(), PackageNameError> {
+/// Validate a name`.
+/// Used for package, profile and feature names.
+pub fn validate_name(name: &str) -> Result<(), NameError> {
     let Some(first) = name.chars().next() else {
-        return Err(PackageNameError::Empty);
+        return Err(NameError::Empty);
     };
     if !is_valid_first_package_character(first) {
-        return Err(PackageNameError::StartsWithIllegalCharacter {
+        return Err(NameError::StartsWithIllegalCharacter {
             name: name.to_string(),
             char: first,
         });
     }
     for char in name.chars() {
         if !is_valid_package_character(char) {
-            return Err(PackageNameError::ContainsIllegalCharacter {
+            return Err(NameError::ContainsIllegalCharacter {
                 name: name.to_string(),
                 char,
             });
@@ -156,52 +157,52 @@ mod tests {
             "b3-aWagagkahgjka-_",
         ];
         for name in valid_package_names {
-            validate_package_name(name).unwrap();
+            validate_name(name).unwrap();
         }
     }
 
     #[test]
     fn invalid_package_names() {
         let test_errors = [
-            ("", PackageNameError::Empty),
+            ("", NameError::Empty),
             (
                 "-",
-                PackageNameError::StartsWithIllegalCharacter {
+                NameError::StartsWithIllegalCharacter {
                     name: "-".to_string(),
                     char: '-',
                 },
             ),
             (
                 "3",
-                PackageNameError::StartsWithIllegalCharacter {
+                NameError::StartsWithIllegalCharacter {
                     name: "3".to_string(),
                     char: '3',
                 },
             ),
             (
                 "abą",
-                PackageNameError::ContainsIllegalCharacter {
+                NameError::ContainsIllegalCharacter {
                     name: "abą".to_string(),
                     char: 'ą',
                 },
             ),
             (
                 "ab(",
-                PackageNameError::ContainsIllegalCharacter {
+                NameError::ContainsIllegalCharacter {
                     name: "ab(".to_string(),
                     char: '(',
                 },
             ),
             (
                 "a!",
-                PackageNameError::ContainsIllegalCharacter {
+                NameError::ContainsIllegalCharacter {
                     name: "a!".to_string(),
                     char: '!',
                 },
             ),
         ];
         for (name, err) in test_errors {
-            assert_eq!(err, validate_package_name(name).unwrap_err());
+            assert_eq!(err, validate_name(name).unwrap_err());
         }
     }
 }

@@ -29,7 +29,7 @@ pub use profiles::*;
 pub use source::*;
 pub use venv_config::*;
 
-use super::valid_package_name::{normalise_package_name, validate_package_name};
+use super::valid_names::{normalise_package_name, validate_name};
 use crate::core::Version;
 use crate::duck_context::DuckHome;
 use crate::schemas::registry;
@@ -174,12 +174,13 @@ impl Manifest {
             description: Some(description),
         };
         let lints = Lints::default();
-        validate_package_name(&name)
-            .context("registry responded with a package with an invalid name")?;
+        validate_name(&name).context("registry responded with a package with an invalid name")?;
         Ok(Manifest::new(
             name.into(),
             version,
-            features.try_into()?,
+            features
+                .try_into()
+                .map_err(|e: InvalidFeaturesMap| e.to_quackerror())?,
             metadata,
             dependencies.try_into()?,
             profiles.into(),
