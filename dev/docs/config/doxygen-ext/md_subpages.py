@@ -7,7 +7,7 @@
 
 """Doxygen input filter that nests Markdown pages in the sidebar.
 
-The source `.md` files stay plain Markdown, so they read well on GitHub and in an IDE preview.
+The source `.md` files stay plain Markdown, so they read well in standard markdown previews.
 A link that should make its target a child page is marked with an HTML comment, which Markdown
 viewers hide:
 

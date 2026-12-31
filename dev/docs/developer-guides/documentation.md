@@ -53,7 +53,7 @@ To nest a page, link to it from its parent page as usual and put `<!-- subpage -
 * [Printer requirements](./requirements.md) <!-- subpage -->
 ```
 
-GitHub and IDE previews hide the comment, so the file stays normal Markdown.
+Standard markdown previews hide the comment, so the file stays normal Markdown.
 When Doxygen builds the docs, `docs/config/doxygen-ext/md_subpages.py` turns the marked link into a
 `\subpage` and gives the target page a label. A `readme.md` with marked links (or that is the target
 of one) becomes a page, so it can appear in the sidebar.
