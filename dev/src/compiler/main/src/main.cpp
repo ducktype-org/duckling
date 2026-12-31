@@ -821,6 +821,11 @@ namespace {
 							.addShortName('o')
 							.addLongName("output-file-name")
 							.addShortDesc("Output artifact file name of the executable.")
+							.addLongDesc(
+								"The name is used as given, no extension is added to it.\n"
+								"With --dvm-backend, it's best to end it with .dbc, "
+								"which `VM run` requires."
+							)
 							.optional()
 							.build()
 					)
@@ -1088,7 +1093,12 @@ namespace {
 						clah::ParamBuilder::ofValue(clah::StringParser::make("output-file-name"))
 							.addShortName('o')
 							.addLongName("output-file-name")
-							.addShortDesc("Output artifact file name (without extension).")
+							.addShortDesc("Output artifact file name.")
+							.addLongDesc(
+								"The name is used as given, no extension is added to it.\n"
+								"With --dvm-backend, it's best to end it with .dbc, "
+								"which `VM run` requires."
+							)
 							.optional()
 							.build()
 					)
