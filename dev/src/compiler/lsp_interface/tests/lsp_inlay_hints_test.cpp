@@ -12,9 +12,11 @@
 
 #include <tester/tester.hpp>
 
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 namespace {
 	using duck_ls_test::CompilerUnderTest;
@@ -71,6 +73,9 @@ public:
 		TESTER_ADD_TEST(templatesTest);
 		TESTER_ADD_TEST(forLoopVariablesTest);
 		TESTER_ADD_TEST(textEditsTest);
+		TESTER_ADD_TEST(parameterNamesTest);
+		TESTER_ADD_TEST(parameterNameEditsTest);
+		TESTER_ADD_TEST(hiddenParameterNamesTest);
 	}
 
 protected:
@@ -140,6 +145,29 @@ private:
 	}
 
 	/**
+	 * @brief `program` with the text edits of `hints` applied from the last to the first, so
+	 * that each insertion leaves the positions of the edits before it unchanged.
+	 */
+	std::string withEdits(std::string_view program, const std::vector<lsp::InlayHint>& hints) {
+		std::vector<std::string> lines;
+		for (std::string_view rest = program; !rest.empty();) {
+			const auto end = rest.find('\n') + 1;
+			lines.emplace_back(rest.substr(0, end));
+			rest.remove_prefix(end);
+		}
+
+		for (const auto& hint: std::views::reverse(hints)) {
+			assertTrue(hint.textEdits.has_value(), "Every hint must have a text edit");
+			for (const auto& edit: std::views::reverse(hint.textEdits.value()))
+				lines.at(edit.range.start.line).insert(edit.range.start.character, edit.newText);
+		}
+
+		std::string edited;
+		for (const auto& line: lines) edited += line;
+		return edited;
+	}
+
+	/**
 	 * @brief The program the other tests use compiles, so a failure elsewhere is about the
 	 * hints and not about the program.
 	 */
@@ -167,6 +195,8 @@ private:
 			"8:12 : bool\n"  // let flag|, below the emoji line
 			"9:9 : i64\n"    // var b|, a block
 			"10:13 : i64\n"  // var y|, inside the block
+			"13:25 a =\n"    // add(|b, typed)
+			"13:28 b =\n"    // add(b, |typed)
 		);
 	}
 
@@ -292,10 +322,14 @@ private:
 			under_test,
 			uri,
 			WHOLE_FILE,
-			"0:17 -> i64\n"  // twice
-			"1:18 -> ()\n"   // record
-			"7:13 -> i64\n"  // get
-			"9:10 -> i64\n"  // main
+			"0:17 -> i64\n"    // twice
+			"1:18 -> ()\n"     // record
+			"7:13 -> i64\n"    // get
+			"9:10 -> i64\n"    // main
+			"10:11 n =\n"      // record(|1)
+			"11:17 n =\n"      // twice(|2)
+			"11:28 n =\n"      // typed(|3)
+			"11:41 count =\n"  // Counter(|4), the constructor HELIOS adds
 		);
 	}
 
@@ -321,7 +355,7 @@ private:
 		auto                       uri = openProgram(workspace, under_test, TEMPLATE_PROGRAM);
 
 		// The hints first: the errors they could cause have to show up in the diagnostics.
-		assertHints(under_test, uri, WHOLE_FILE, "8:9 : i64\n");
+		assertHints(under_test, uri, WHOLE_FILE, "8:9 : i64\n8:22 x =\n9:30 x =\n");
 		under_test.compiler.publishDiagnostics(uri);
 		assertTrue(
 			under_test.session.noErrors(uri), "Asking for hints must not log errors in templates"
@@ -365,7 +399,7 @@ private:
 		constexpr std::string_view EDITED_PROGRAM
 		    = "fun twice(n: i64) -> i64 = n * 2;\n"
 		      "fun main() -> i64 = {\n"
-		      "    var x: i64 = twice(1);\n"
+		      "    var x: i64 = twice(n = 1);\n"
 		      "    return x;\n"
 		      "}\n";
 
@@ -375,25 +409,108 @@ private:
 		const auto result = under_test.compiler.inlayHints(uri, WHOLE_FILE);
 		assertTrue(!result.isNull(), "The document is open, so the result must not be null");
 
-		std::vector<std::string> lines;
-		for (std::string_view rest = EDITS_PROGRAM; !rest.empty();) {
-			const auto end = rest.find('\n') + 1;
-			lines.emplace_back(rest.substr(0, end));
-			rest.remove_prefix(end);
-		}
+		const auto edited = withEdits(EDITS_PROGRAM, result.value());
 
-		for (const auto& hint: std::views::reverse(result.value())) {
-			assertTrue(hint.textEdits.has_value(), "Every hint must have a text edit");
-			for (const auto& edit: hint.textEdits.value())
-				lines.at(edit.range.start.line).insert(edit.range.start.character, edit.newText);
-		}
-
-		std::string edited;
-		for (const auto& line: lines) edited += line;
 		assertTrue(
 			edited == EDITED_PROGRAM,
 			base::strConcat("Expected after the edits:\n", EDITED_PROGRAM, "got:\n", edited)
 		);
+	}
+
+	/**
+	 * @brief A positional argument gets the name of its parameter, in calls of methods and
+	 * constructors too. Named arguments, default values, `self` and arguments named like the
+	 * parameter get none.
+	 */
+	void parameterNamesTest() {
+		constexpr std::string_view PARAMETERS_PROGRAM
+		    = "fun pair(a: i64, b: i64) -> i64 = a + b;\n"                              // 0
+		      "fun withDefault(n: i64, m: i64 = 5) -> i64 = n + m;\n"                   // 1
+		      "fun show(count: i64) -> i64 = count;\n"                                  // 2
+		      "class Counter {\n"                                                       // 3
+		      "    count: i64 = 0;\n"                                                   // 4
+		      "    fun scale(k: i64) -> i64 = count * k;\n"                             // 5
+		      "}\n"                                                                     // 6
+		      "fun main() -> i64 = {\n"                                                 // 7
+		      "    var b: i64 = 1;\n"                                                   // 8
+		      "    var c: Counter = Counter(2);\n"                                      // 9
+		      "    var sum: i64 = pair(1, b) + pair(a = 1, b = 2) + withDefault(4);\n"  // 10
+		      "    return sum + c.scale(3) + show(c.count);\n"                          // 11
+		      "}\n";                                                                    // 12
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_parameters_ws");
+		auto                       uri = openProgram(workspace, under_test, PARAMETERS_PROGRAM);
+
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(
+			under_test.session.noErrors(uri), "PARAMETERS_PROGRAM must compile without errors"
+		);
+		assertHints(
+			under_test,
+			uri,
+			WHOLE_FILE,
+			"9:29 count =\n"  // Counter(|2)
+			"10:24 a =\n"     // pair(|1, b); `b` is the parameter's name
+			"10:65 n =\n"     // withDefault(|4); `m` keeps its default
+			"11:25 k =\n"     // c.scale(|3); `show(c.count)` repeats the name
+		);
+	}
+
+	/**
+	 * @brief A double click on a parameter name names that argument and every positional
+	 * argument after it.
+	 */
+	void parameterNameEditsTest() {
+		constexpr std::string_view PAIR_PROGRAM
+		    = "fun pair(a: i64, b: i64) -> i64 = a + b;\n"
+		      "fun main() -> i64 = pair(1, 2);\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_parameter_edits_ws");
+		auto                       uri = openProgram(workspace, under_test, PAIR_PROGRAM);
+
+		const auto result = under_test.compiler.inlayHints(uri, WHOLE_FILE);
+		assertTrue(!result.isNull() && result.value().size() == 2, "Both arguments must get a hint");
+
+		const auto on_first = withEdits(PAIR_PROGRAM, { result.value().at(0) });
+		assertTrue(on_first.ends_with("pair(a = 1, b = 2);\n"), base::strConcat("Got:\n", on_first));
+		const auto on_second = withEdits(PAIR_PROGRAM, { result.value().at(1) });
+		assertTrue(on_second.ends_with("pair(1, b = 2);\n"), base::strConcat("Got:\n", on_second));
+	}
+
+	/**
+	 * @brief No hint for the `self` of a method called in an argument, nor for an argument
+	 * named like the parameter under a dereference HELIOS adds.
+	 */
+	void hiddenParameterNamesTest() {
+		constexpr std::string_view HIDDEN_PROGRAM
+		    = "fun show(count: i64) -> i64 = count;\n"
+		      "fun twice(n: i64) -> i64 = n * 2;\n"
+		      "class Counter {\n"
+		      "    count: i64 = 0;\n"
+		      "    fun get() -> i64 = count;\n"
+		      "    fun me() -> Counter = Counter(count);\n"
+		      "}\n"
+		      "fun main() -> i64 = {\n"
+		      "    var c: Counter = Counter(1);\n"
+		      "    let g = show;\n"
+		      "    var v: i64 = 2;\n"
+		      "    var n: ref i64 = &v;\n"
+		      "    return g(c.get()) + show(c.me().count) + twice(n);\n"  // 12
+		      "}\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_hidden_ws");
+		auto                       uri = openProgram(workspace, under_test, HIDDEN_PROGRAM);
+
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(under_test.session.noErrors(uri), "HIDDEN_PROGRAM must compile without errors");
+
+		const auto result = under_test.compiler.inlayHints(uri, WHOLE_FILE);
+		assertTrue(!result.isNull(), "The document is open, so the result must not be null");
+		for (const auto& hint: result.value()) {
+			const auto* label = std::get_if<std::string>(&hint.label);
+			assertTrue(label == nullptr || *label != "self =", "A `self` must get no hint");
+			assertTrue(hint.position.line != 12, "Line 12 must get no hints");
+		}
 	}
 };
 

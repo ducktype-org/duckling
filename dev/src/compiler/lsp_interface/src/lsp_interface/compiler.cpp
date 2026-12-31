@@ -511,6 +511,26 @@ namespace duck_ls {
 				prefix       = "-> ";
 				padding_left = true;
 				break;
+			case Hint::Kind::ParameterName: {
+				std::vector<lsp::TextEdit> edits;
+				for (const auto& [anchor, parameter]: hint.argument_names) {
+					const auto at = toLspRange(anchor).start;
+					edits.push_back(
+						{ .range   = { .start = at, .end = at },
+						  .newText = base::strConcat(parameter, " = ") }
+					);
+				}
+				hints.push_back(
+					lsp::InlayHint{
+						.position     = toLspRange(hint.anchor).start,
+						.label        = base::strConcat(hint.label, " ="),
+						.kind         = lsp::InlayHintKind::Parameter,
+						.textEdits    = std::move(edits),
+						.paddingRight = true,
+					}
+				);
+				continue;
+			}
 			}
 			const auto position = toLspRange(hint.anchor).end;
 			auto       label    = base::strConcat(prefix, hint.label);
