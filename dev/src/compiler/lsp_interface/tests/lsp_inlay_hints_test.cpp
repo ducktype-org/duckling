@@ -75,6 +75,7 @@ public:
 		TESTER_ADD_TEST(textEditsTest);
 		TESTER_ADD_TEST(parameterNamesTest);
 		TESTER_ADD_TEST(parameterNameEditsTest);
+		TESTER_ADD_TEST(hiddenParameterNamesTest);
 	}
 
 protected:
@@ -474,6 +475,42 @@ private:
 		assertTrue(on_first.ends_with("pair(a = 1, b = 2);\n"), base::strConcat("Got:\n", on_first));
 		const auto on_second = withEdits(PAIR_PROGRAM, { result.value().at(1) });
 		assertTrue(on_second.ends_with("pair(1, b = 2);\n"), base::strConcat("Got:\n", on_second));
+	}
+
+	/**
+	 * @brief No hint for the `self` of a method called in an argument, nor for an argument
+	 * named like the parameter under a dereference HELIOS adds.
+	 */
+	void hiddenParameterNamesTest() {
+		constexpr std::string_view HIDDEN_PROGRAM
+		    = "fun show(count: i64) -> i64 = count;\n"
+		      "fun twice(n: i64) -> i64 = n * 2;\n"
+		      "class Counter {\n"
+		      "    count: i64 = 0;\n"
+		      "    fun get() -> i64 = count;\n"
+		      "    fun me() -> Counter = Counter(count);\n"
+		      "}\n"
+		      "fun main() -> i64 = {\n"
+		      "    var c: Counter = Counter(1);\n"
+		      "    let g = show;\n"
+		      "    var v: i64 = 2;\n"
+		      "    var n: ref i64 = &v;\n"
+		      "    return g(c.get()) + show(c.me().count) + twice(n);\n"  // 12
+		      "}\n";
+
+		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_hidden_ws");
+		auto                       uri = openProgram(workspace, under_test, HIDDEN_PROGRAM);
+
+		under_test.compiler.publishDiagnostics(uri);
+		assertTrue(under_test.session.noErrors(uri), "HIDDEN_PROGRAM must compile without errors");
+
+		const auto result = under_test.compiler.inlayHints(uri, WHOLE_FILE);
+		assertTrue(!result.isNull(), "The document is open, so the result must not be null");
+		for (const auto& hint: result.value()) {
+			const auto* label = std::get_if<std::string>(&hint.label);
+			assertTrue(label == nullptr || *label != "self =", "A `self` must get no hint");
+			assertTrue(hint.position.line != 12, "Line 12 must get no hints");
+		}
 	}
 };
 

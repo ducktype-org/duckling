@@ -243,12 +243,21 @@ namespace duck_ls {
 		};
 
 		/**
-		 * @brief Whether `argument` is a variable or a field named `parameter`.
+		 * @brief Whether `argument` is a variable or a field named `parameter`, also under a
+		 * dereference or a reference HELIOS adds.
 		 */
 		bool isNamed(const code::Expr& argument, base::StrID parameter) {
-			if (const auto* identifier = dynamic_cast<const code::IdentifierExpr*>(&argument))
+			const code::Expr* written = &argument;
+			while (written->origin.isGenerated())
+				if (const auto* deref = dynamic_cast<const code::DerefExpr*>(written))
+					written = deref->inner.get();
+				else if (const auto* ref = dynamic_cast<const code::RefOfExpr*>(written))
+					written = ref->inner.get();
+				else
+					break;
+			if (const auto* identifier = dynamic_cast<const code::IdentifierExpr*>(written))
 				return name(identifier->symbol) == parameter;
-			if (const auto* access = dynamic_cast<const code::AccessExpr*>(&argument))
+			if (const auto* access = dynamic_cast<const code::AccessExpr*>(written))
 				return name(access->field) == parameter;
 			return false;
 		}
@@ -277,13 +286,15 @@ namespace duck_ls {
 			std::vector<ArgumentOfCall> found;
 			// HELIOS orders the arguments of a call like the parameters.
 			for (usize i = 0; i < call.arguments.size() && i < function.parameters.size(); i++) {
+				const auto parameter = function.parameters.at(i).name;
+				if (parameter == base::StrID("self")) continue;
+
 				const auto& argument = *call.arguments.at(i);
 				auto        position = argument.origin.getSourcePosition(ctx);
 				if (!position.has_value()) continue;
 				if (position.value().getSource().get() != in_file.getSource().get()) continue;
 				if (!positional_starts.contains(position.value().getStart())) continue;
 
-				const auto parameter = function.parameters.at(i).name;
 				found.push_back(
 					{
 						.position          = position.value(),

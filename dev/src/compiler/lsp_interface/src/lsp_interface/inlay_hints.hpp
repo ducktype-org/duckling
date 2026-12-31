@@ -32,7 +32,8 @@ namespace duck_ls {
 		Kind kind;
 		/// The code the hint goes right after, or right before for a `ParameterName`.
 		dia::SourcePosition anchor;
-		/// The type to show, like `i64`, without the `: `, `-> ` or `= ` next to it.
+		/// The type or parameter name to show, like `i64` or `n`, without the `: `, `-> ` or
+		/// ` =` next to it.
 		std::string label;
 		/// For a `ParameterName`: the arguments a double click names, each with its parameter.
 		/// The clicked one and every positional argument after it, because Duckling allows no
