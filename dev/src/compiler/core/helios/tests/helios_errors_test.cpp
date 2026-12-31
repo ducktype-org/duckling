@@ -293,19 +293,19 @@ private:
 		};
 
 		check(
-			"fun main()->i64='ż' as i64;",
-			"1 | fun main()->i64='ż' as i64;\n"
+			"fun main()->i32='ż' as i32;",
+			"1 | fun main()->i32='ż' as i32;\n"
 			"  |                 ^^^ here\n"
 		);
 		check(
-			"fun main() -> i64 = { let s = \"żółw\"; return 'ż' as i64; }",
-			"1 | fun main() -> i64 = { let s = \"żółw\"; return 'ż' as i64; }\n"
+			"fun main() -> i32 = { let s = \"żółw\"; return 'ż' as i32; }",
+			"1 | fun main() -> i32 = { let s = \"żółw\"; return 'ż' as i32; }\n"
 			"  |                                              ^^^ here\n"
 		);
 		// A wide character takes two terminal columns.
 		check(
-			"fun main() -> i64 = '中' as i64;",
-			"1 | fun main() -> i64 = '中' as i64;\n"
+			"fun main() -> i32 = '中' as i32;",
+			"1 | fun main() -> i32 = '中' as i32;\n"
 			"  |                     ^^^^ here\n"
 		);
 	}
