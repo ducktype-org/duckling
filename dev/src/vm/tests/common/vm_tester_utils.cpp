@@ -428,7 +428,7 @@ void VmTestSuite::runAndCheckReturnValues(
 	match_optional(expected_return_values) {
 		opt_some(exp) {
 			ASSERT_EQUAL_PRINT(exp.size(), exit_value_vec.size());
-			// `main` returns an `i32`, other functions may return an `i64`.
+			// Both `i32` and `i64` return values are allowed and handled.
 			for (usize i{ 0 }; i < exp.size(); i++) {
 				const auto& value = exit_value_vec.at(i);
 				ASSERT_EQUAL_PRINT(

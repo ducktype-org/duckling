@@ -55,7 +55,7 @@ private:
 		runTestOnVm(spawnFastAndLoad(dbc_file_path), optional_input, optional_output, {}, exit_code);
 	}
 
-	void testSimple() { runTestOnFast("simple.dbc", "", "42"); }
+	void testSimple() { runTestOnFast("simple.dbc", "", "", 42); }
 
 	void testControlFlow() { runTestOnFast("control_flow.dbc", "", "50"); }
 

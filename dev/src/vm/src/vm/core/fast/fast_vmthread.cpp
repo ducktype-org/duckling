@@ -18,8 +18,6 @@
 #include <vm/core/thread/kill_process_exception.hpp>
 #include <vm/utils/vm_not_implemented.hpp>
 
-#include <cstring>
-
 
 using namespace vm;
 
@@ -99,14 +97,7 @@ i64 vm::fast::FastVMThread::createStartAndExecuteFunction(
 	const exec::ExecFunction& function, const RunArguments& run_arguments
 ) {
 	exec::ExecFunction start_function = createStartFunctionFor(function, run_arguments);
-	const i64          raw_value      = executeFunction(start_function, run_arguments);
-	// A 4-byte (`i32`) result only fills the low half of the 8 bytes `executeFunction` reads.
-	if (function.info->return_size.asInt() == sizeof(i32)) {
-		i32 value{};
-		std::memcpy(&value, runtime_data.local_stack_base, sizeof(i32));
-		return value;
-	}
-	return raw_value;
+	return executeFunction(start_function, run_arguments);
 }
 
 i64 vm::fast::FastVMThread::executeFunction(
@@ -115,5 +106,6 @@ i64 vm::fast::FastVMThread::executeFunction(
 	Frame* frame       = runtime_data.pushFrame(&start_function, runtime_data.local_stack_base);
 	byte*  local_stack = runtime_data.local_stack_base;
 	FastExecutor::eval(runtime_data, local_stack, frame, *this);
-	return *reinterpret_cast<i64*>(runtime_data.local_stack_base);
+	// The exit value is `main`'s `i32` return value.
+	return *reinterpret_cast<i32*>(runtime_data.local_stack_base);
 }

@@ -5,7 +5,7 @@ function bar {} -> { i64 } {
 function main {} -> { i32 } {
     init_pany_type bar_ret0, i64;
     call_func bar;
-    output_p64 bar_ret0;
+    trunc_p32_p64 ret0, bar_ret0;
     deinit;
     ret;
 }
