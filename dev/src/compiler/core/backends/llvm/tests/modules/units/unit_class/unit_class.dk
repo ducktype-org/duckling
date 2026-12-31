@@ -12,7 +12,7 @@ fun foo(u: Unit) -> Unit = {
 	return u;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	foo(a);
-	return 0;
+	return 0i32;
 }

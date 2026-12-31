@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# ( false )
 	if (4 < 4) {
 		builtin_output_i64(1);
@@ -69,5 +69,5 @@ fun main() -> i64 = {
 		builtin_output_i64(13);
 	}
 
-	return 0;
+	return 0i32;
 }

@@ -16,7 +16,7 @@ fun fib(n: i64) -> i64 = {
 const FIB_ARRAY = (if fib(4) == 3 then i64 else i32)[fib(5)]; # i64[5]
 const SOME_CONSTANT = 1;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(WORKS_1);
 	builtin_output_i64(WORKS_2);
 	builtin_output_i64(WORKS_3);
@@ -31,5 +31,5 @@ fun main() -> i64 = {
 	arr[SOME_CONSTANT] = 123;
 	builtin_output_i64(arr[SOME_CONSTANT]);
 
-	return 0;
+	return 0i32;
 }

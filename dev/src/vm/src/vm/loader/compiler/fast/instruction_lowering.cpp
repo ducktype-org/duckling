@@ -51,6 +51,10 @@ namespace {
 		return getByteSize(ctx.getStack().getByteOffset(ctx.stack_sid, place.var_name).value());
 	}
 
+	arg::Place32 makePlace32(Context& ctx, const vm::opargs::Place32& place) {
+		return getByteSize(ctx.getStack().getByteOffset(ctx.stack_sid, place.var_name).value());
+	}
+
 	arg::Function makeFunction(Context& ctx, const vm::opargs::FunctionName& func) {
 		return vm::fast::FunctionID(ctx.high_program.functions().idOf(func.function_name).value());
 	}
@@ -193,6 +197,7 @@ std::vector<vm::fast::reloc::Instruction> vm::loader::compiler::fast::lowerInstr
 			instr_case(high::Op_sub_p64_imm, sub) PUSH(sub_p64_imm, sub.dst, sub.src);
 			instr_case(high::Op_mod_p64_p64, mod) PUSH(mod_p64_p64, mod.dst, mod.src);
 			instr_case(high::Op_mod_p64_imm, mod) PUSH(mod_p64_imm, mod.dst, mod.src);
+			instr_case(high::Op_trunc_p32_p64, trunc) PUSH(trunc_p32_p64, trunc.dst, trunc.src);
 			instr_case(high::Op_call_func, call) {
 				const vm::fast::FunctionInfo& called_func_info
 				    = *program.functions.at(call.function.function_name);

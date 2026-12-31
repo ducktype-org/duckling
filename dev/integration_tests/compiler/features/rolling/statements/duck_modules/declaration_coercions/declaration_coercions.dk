@@ -10,7 +10,7 @@ var gvZero: i64 = 0;
 var gvOne: i64 = 1;
 var gvMOne: i64 = -1;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	const lcZero: i64 = 0;
 	const lcOne: i64 = 1;
 	const lcMOne: i64 = -1;
@@ -47,5 +47,5 @@ fun main() -> i64 = {
 	builtin_output_i64(lvOne);
 	builtin_output_i64(lvMOne);
 
-	return 0;
+	return 0i32;
 }

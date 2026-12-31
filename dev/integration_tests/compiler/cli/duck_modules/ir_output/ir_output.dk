@@ -1,5 +1,5 @@
 fun foo() = 1;
 
 fun main() = {
-	return foo();
+	return foo() as i32;
 }

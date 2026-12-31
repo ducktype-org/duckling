@@ -21,8 +21,8 @@ fun getType() -> type = {
 	return a;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	const A: getType() = foo(123);
 	builtin_output_i64(A);
-	return 0;
+	return 0i32;
 }

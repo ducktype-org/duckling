@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test string literals with print
 	print("hello\n");
 
@@ -40,5 +40,5 @@ fun main() -> i64 = {
 	builtin_output_i64((s + s).length()); # "12\n"
 
 
-	return 0;
+	return 0i32;
 }

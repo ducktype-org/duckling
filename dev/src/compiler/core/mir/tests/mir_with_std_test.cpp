@@ -428,28 +428,28 @@ private:
 	void generatedLocalShadowingTest() {
 		// Declared in the loop body and left unused.
 		checkUserAndGeneratedLocalShareName(
-			R"(fun main() -> i64 = {
+			R"(fun main() -> i32 = {
     var coll: i64[10];
     var sum: i64 = 0;
     for (x in coll) {
         let __index: i64 = 20;
         sum = sum + x;
     }
-    return sum;
+    return sum as i32;
 })",
 			"__index"
 		);
 
 		// The same, with the user's variable actually read.
 		checkUserAndGeneratedLocalShareName(
-			R"(fun main() -> i64 = {
+			R"(fun main() -> i32 = {
     var coll: i64[10];
     var sum: i64 = 0;
     for (x in coll) {
         let __index: i64 = 20;
         sum = sum + __index;
     }
-    return sum;
+    return sum as i32;
 })",
 			"__index"
 		);
@@ -457,14 +457,14 @@ private:
 		// Mirror direction: the generated local shadows a user variable of the enclosing scope,
 		// which is read after the loop, where only it is in scope.
 		checkUserAndGeneratedLocalShareName(
-			R"(fun main() -> i64 = {
+			R"(fun main() -> i32 = {
     var coll: i64[10];
     var sum: i64 = 0;
     var __index: i64 = 7;
     for (x in coll) {
         sum = sum + x;
     }
-    return sum + __index;
+    return (sum + __index) as i32;
 })",
 			"__index"
 		);

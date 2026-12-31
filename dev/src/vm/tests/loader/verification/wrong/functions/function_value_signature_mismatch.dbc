@@ -5,7 +5,7 @@ function noop {} -> {} {
     ret;
 }
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     init_pany_type f, unop;
     mov_pfun_func f, noop;
     deinit; # f

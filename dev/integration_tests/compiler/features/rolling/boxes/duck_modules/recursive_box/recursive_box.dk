@@ -6,7 +6,7 @@ class Node {
 	next: ?box Node;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var list = Node(1, new Node(2, new Node(3, none)));
 	builtin_output_i64(list.next.value().next.value().value); # 3
 
@@ -15,5 +15,5 @@ fun main() -> i64 = {
 	list.next.value().value = 20;
 	builtin_output_i64(list.next.value().value); # 20
 	builtin_output_i64(copied.next.value().value); # 2
-	return 0;
+	return 0i32;
 }

@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let i64_1 = builtin_input_i64();
 	builtin_output_i64(i64_1);
 	let i64_2 = builtin_input_i64();
@@ -12,5 +12,5 @@ fun main() -> i64 = {
 	let f64_2 = builtin_input_f64();
 	builtin_output_f64(f64_2);
 
-	return 0;
+	return 0i32;
 }

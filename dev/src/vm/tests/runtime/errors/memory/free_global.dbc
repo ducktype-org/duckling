@@ -1,6 +1,6 @@
 global_data g i64 {}
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     init_pany_type p, ptr_i64;
     ref_pptr_pany p, g;
 

@@ -193,7 +193,7 @@ fun testDifferentModule() = {
 }
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	printSeparator();
 	testPrimitives();
 
@@ -215,5 +215,5 @@ fun main() -> i64 = {
 	printSeparator();
 	testDifferentModule();
 
-	return 0;
+	return 0i32;
 }

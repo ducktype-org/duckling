@@ -8,12 +8,12 @@ namespace Expand {
 }
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var x: X[i64];
 	x.t = 42;
 	builtin_output_i64(x.t);
 
 	Expand["fun foo() = builtin_output_i64(42);"].foo();
 
-	return 0;
+	return 0i32;
 }

@@ -150,7 +150,7 @@ const DEFAULT_SOURCE_FILENAME: &str = "src.dk";
 
 const DEFAULT_SOURCE_CONTENTS: &str = "\
 fun main() = {
-    return 0;
+    return 0i32;
 }
 ";
 

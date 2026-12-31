@@ -1,8 +1,8 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var first: i64 = 10;
 	var x: ptr mut i64 = &first as ptr mut i64;
 	var y: ref mut i64 = &(*x);
 	y = 30;
 	builtin_output_i64(*x);
-	return 0;
+	return 0i32;
 }

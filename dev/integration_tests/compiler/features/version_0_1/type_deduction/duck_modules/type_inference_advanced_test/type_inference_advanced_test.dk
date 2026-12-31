@@ -10,7 +10,7 @@ fun makePoint(x: i64, y: i64) = Point(x, y);
 fun computeValue() = 99;
 fun isPositive(n: i64) = n > 0;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test type deduction with hex/binary/octal literals
 	var hex = 0xFF; # deduced as integer, value 255
 	var bin = 0b1010; # deduced as integer, value 10
@@ -56,5 +56,5 @@ fun main() -> i64 = {
 	let mixed = (hex / 5) + (bin * 2); # (255/5=51) + (10*2=20) = 71
 	builtin_output_i64(mixed); # 71
 
-	return 0;
+	return 0i32;
 }
