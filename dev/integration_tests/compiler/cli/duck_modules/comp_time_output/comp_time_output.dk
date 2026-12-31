@@ -7,6 +7,6 @@ fun printAtCompTime() -> i64 = {
 
 const printed = printAtCompTime();
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	return printed;
 }

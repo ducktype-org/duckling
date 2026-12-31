@@ -18,8 +18,8 @@ fun +(lhs: L, rhs: i64) -> L = {
 
 fun makeL() -> L = L(40);
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let r = makeL() + 2;
 	builtin_output_i64(r.v); # 42
-	return 0;
+	return 0i32;
 }

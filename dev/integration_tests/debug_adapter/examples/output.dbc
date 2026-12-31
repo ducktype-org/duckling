@@ -1,5 +1,5 @@
-function main {} -> { i64 } {
-
+function main {} -> { i32 } {
+	init_pany_type     out_ret0, i64;  # builtin_output_i64 ret0
 	init_pany_type     x, i64;
 	mov_p64_imm        x, 42;
     call_builtinfunc  builtin_output_i64;

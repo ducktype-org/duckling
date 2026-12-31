@@ -180,7 +180,7 @@ namespace hybrid {
 	std::string pointerProgram(std::string_view native, std::string_view result_type) {
 		const bool returns_pointer = result_type == "ptr_i64";
 		return base::strConcat(
-			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"function main { i64, ptr_argv } -> { i32 } {\n"
 			"    init_pany_type x, i64;\n"
 			"    mov_p64_imm x, 42;\n"
 			"    init_pany_type res, ",
@@ -198,7 +198,7 @@ namespace hybrid {
 			                : "    output_p64 res;\n",
 			"    deinit;\n"
 			"    deinit;\n"
-			"    mov_p64_imm ret0, 0;\n"
+			"    mov_p32_imm ret0, 0;\n"
 			"    deinit;\n"
 			"    deinit;\n"
 			"    ret;\n"
@@ -212,7 +212,7 @@ namespace hybrid {
 
 	/// Passes a variant holding 42 to `copy_variant` and prints the `i64` of its result.
 	constexpr std::string_view VARIANT_PROGRAM = R"(
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     init_pany_type res, num_or_flag;
     init_pany_type arg, num_or_flag;
     variantSetInner_pvnt_type arg, i64;
@@ -232,7 +232,7 @@ function main { i64, ptr_argv } -> { i64 } {
     deinit;
     deinit;
     deinit;
-    mov_p64_imm ret0, 0;
+    mov_p32_imm ret0, 0;
     deinit;
     deinit;
     ret;
@@ -458,7 +458,7 @@ function deep_vm { i64 } -> { i64 } {
 	std::string applyProgram(std::string_view native, bool null_function) {
 		return base::strConcat(
 			PRELUDE,
-			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"function main { i64, ptr_argv } -> { i32 } {\n"
 			"	init_pany_type r0, i64;\n"
 			"	init_pany_type a0, fn_i64;\n",
 			null_function ? "" : "	mov_pfun_func a0, double;\n",
@@ -469,7 +469,7 @@ function deep_vm { i64 } -> { i64 } {
 			";\n"
 			"	output_p64 r0;\n"
 			"	deinit;\n"
-			"	mov_p64_imm ret0, 0;\n"
+			"	mov_p32_imm ret0, 0;\n"
 			"	deinit;\n"
 			"	deinit;\n"
 			"	ret;\n"
@@ -736,7 +736,7 @@ private:
 		std::string_view prelude = ""
 	) {
 		std::string body
-		    = base::strConcat(prelude, "function main { i64, ptr_argv } -> { i64 } {\n");
+		    = base::strConcat(prelude, "function main { i64, ptr_argv } -> { i32 } {\n");
 		for (usize i = 0; i < result_count; i++)
 			body += base::strConcat("    init_pany_type r", i, ", i64;\n");
 		for (usize i = 0; i < args.size(); i++) {
@@ -747,7 +747,7 @@ private:
 		for (usize i = 0; i < result_count; i++)
 			body += base::strConcat("    output_p64 r", i, ";\n");
 		for (usize i = 0; i < result_count; i++) body += "    deinit;\n";
-		body += "    mov_p64_imm ret0, 0;\n    deinit;\n    deinit;\n    ret;\n}\n";
+		body += "    mov_p32_imm ret0, 0;\n    deinit;\n    deinit;\n    ret;\n}\n";
 		return inlineDbc(native, body);
 	}
 
@@ -811,7 +811,7 @@ private:
 		    = inlineDbc("float_types", "type primitive: f64 8\ntype primitive: f32 4\n");
 		const auto program = inlineDbc(
 			"sum_floats",
-			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"function main { i64, ptr_argv } -> { i32 } {\n"
 			"    init_pany_type r0, i64;\n"
 			"    init_pany_type a0, f64;\n"
 			"    mov_p64_imm a0, 2.5;\n"
@@ -820,7 +820,7 @@ private:
 			"    call_cfunc sum_floats;\n"
 			"    output_p64 r0;\n"
 			"    deinit;\n"
-			"    mov_p64_imm ret0, 0;\n"
+			"    mov_p32_imm ret0, 0;\n"
 			"    deinit;\n"
 			"    deinit;\n"
 			"    ret;\n"

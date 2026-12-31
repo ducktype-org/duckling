@@ -20,9 +20,9 @@ fun concat() = {
 	print(&hello++ (&world));
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	helloWorld();
 	prependAppend();
 	concat();
-	return 0;
+	return 0i32;
 }

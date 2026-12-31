@@ -20,15 +20,18 @@ function for_coverage {} -> {} {
 	ret;
 }
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
 	mov_p64_imm counter, 5;
-	mov_p64_p64 ret0, counter;
-	output_p64 ret0;
+	trunc_p32_p64 ret0, counter;
+	output_p32 ret0;
 
 	call_func for_coverage;
 	init_pany_type ptr, ptr_i64;
 	mov_pptr_pptr ptr, global_ptr;
-	load_pany_pptr ret0, ptr;
+	init_pany_type val, i64;
+	load_pany_pptr val, ptr;
+	trunc_p32_p64 ret0, val;
+	deinit; # val
 	free_pptr ptr;
 
 

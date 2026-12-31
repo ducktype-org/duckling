@@ -128,11 +128,11 @@ fun accessInConditions() -> () = {
 }
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	basicFieldAccess();
 	methodsAndSelf();
 	objectsByReference();
 	accessInConditions();
 
-	return 0;
+	return 0i32;
 }

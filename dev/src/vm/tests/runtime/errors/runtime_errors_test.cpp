@@ -474,7 +474,7 @@ private:
 		const auto pid = spawnAndLoad(inlineDbc(
 			"null_typed_load",
 			"type cpointer: I64Ptr i64\n"
-			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"function main { i64, ptr_argv } -> { i32 } {\n"
 			"    init_pany_type p, I64Ptr;\n"
 			"    init_pany_type v, i64;\n"
 			"    load_pany_pcptr v, p;\n"
@@ -489,7 +489,7 @@ private:
 		const auto pid = spawnAndLoad(inlineDbc(
 			"null_raw_read",
 			"type cpointer: I64Ptr i64\n"
-			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"function main { i64, ptr_argv } -> { i32 } {\n"
 			"    init_pany_type c, I64Ptr;\n"
 			"    init_pany_type out, i64;\n"
 			"    init_pany_type op, ptr_i64;\n"
@@ -506,7 +506,7 @@ private:
 		const auto pid = spawnAndLoad(inlineDbc(
 			"cptr_cast_null",
 			"type cpointer: I64Ptr i64\n"
-			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"function main { i64, ptr_argv } -> { i32 } {\n"
 			"    init_pany_type p, ptr_i64;\n"
 			"    setNull_pptr p;\n"
 			"    init_pany_type c, I64Ptr;\n"
@@ -596,7 +596,7 @@ private:
 		const auto pid = spawnAndLoad(inlineDbc(
 			"null_function_call",
 			"type fun: thunk {} {}\n"
-			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"function main { i64, ptr_argv } -> { i32 } {\n"
 			"    init_pany_type f, thunk;\n"
 			"    call_pfun f;\n"
 			"    ret;\n"
@@ -624,7 +624,7 @@ private:
 			"    deinit;\n"
 			"    ret;\n"
 			"}\n"
-			"function main { i64, ptr_argv } -> { i64 } {\n"
+			"function main { i64, ptr_argv } -> { i32 } {\n"
 			"    ret;\n"
 			"}\n"
 		));

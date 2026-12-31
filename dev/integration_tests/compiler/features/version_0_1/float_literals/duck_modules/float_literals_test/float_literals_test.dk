@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# 1) Scientific notation, positive and negative exponents, explicit +, no digit between . and e,
 	# etc.
 	var sci1: f64 = 1.23e4; # 12300.0
@@ -51,5 +51,5 @@ fun main() -> i64 = {
 	var sci16: f32 = -1.e+2f32; # -100.0
 	if (sci16 == -100.0f32) builtin_output_i64(16);
 
-	return 0;
+	return 0i32;
 }

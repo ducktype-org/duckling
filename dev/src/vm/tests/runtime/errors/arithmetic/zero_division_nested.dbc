@@ -24,13 +24,13 @@ function forward { i64 } -> { i64 } {
 	ret;
 }
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
 	init_pany_type      forward_ret0, i64;
 	init_pany_type      forward_arg0, i64;
 	mov_p64_imm         forward_arg0, 13;
 
 	call_func           forward;
-	mov_p64_p64         ret0, forward_ret0;
+	trunc_p32_p64         ret0, forward_ret0;
 
 	deinit; # forward ret0
 	deinit; # argv*

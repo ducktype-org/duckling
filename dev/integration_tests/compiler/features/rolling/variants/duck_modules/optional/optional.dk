@@ -138,12 +138,12 @@ fun throughRefMut() -> () = {
 	check(read_only.value().x.length(), 2, "ref mut 5");
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	intro();
 	advanced();
 	compTime();
 	temporaries();
 	throughRefMut();
 
-	return 0;
+	return 0i32;
 }

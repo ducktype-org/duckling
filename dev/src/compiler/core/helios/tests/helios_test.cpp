@@ -2339,7 +2339,7 @@ private:
 			const auto& function = query::entryPoint<QueryCodeOfFun>({ symbol })->valueOrPanic();
 
 			ASSERT_EQUAL(
-				function.declaration->return_type.getType(), getIntegralTypeNoContext(64, Signed)
+				function.declaration->return_type.getType(), getIntegralTypeNoContext(32, Signed)
 			);
 			ASSERT_EQUAL(
 				function.declaration->return_type.getRefKind(), compiler::tsh::ReferenceKind::Direct
@@ -2356,9 +2356,9 @@ private:
 				    = query::entryPoint<QueryEvaluateHOUTExpression>({ return_stmt->value.get() })
 				          .valueOrThrow()
 				          .get<compiler::numeric_value::NumericValue>()
-				          ->get<i64>();
-				assertTrue(value.has_value(), "Expected an i64 return value.");
-				return value.value();
+				          ->get<i32>();
+				assertTrue(value.has_value(), "Expected an i32 return value.");
+				return i64{ value.value() };
 			};
 
 			ASSERT_EQUAL(get_return_value(0), expected_first_return);
@@ -2367,16 +2367,16 @@ private:
 			);
 		};
 
-		// A block-bodied main gets a generated `return 0`, regardless of whether i64 was
+		// A block-bodied main gets a generated `return 0`, regardless of whether i32 was
 		// written explicitly.
 		check_main(R"(fun main() = {})", 1, 0, 0);
-		check_main(R"(fun main() -> i64 = {})", 1, 0, 0);
+		check_main(R"(fun main() -> i32 = {})", 1, 0, 0);
 
 		// An expression-bodied main already lowers to a return and needs no trailing zero.
-		check_main(R"(fun main() = 9;)", 1, 9, 9);
+		check_main(R"(fun main() = 9i32;)", 1, 9, 9);
 
 		// An explicit trailing return needs no generated return.
-		check_main(R"(fun main() = { return 7; })", 1, 7, 7);
+		check_main(R"(fun main() = { return 7i32; })", 1, 7, 7);
 
 		// A generated `return 0` covers a path that reaches the end of main.
 		{
@@ -2384,7 +2384,7 @@ private:
 				R"(
 					fun main() = {
 						if (false) {
-							return 31;
+							return 31i32;
 						}
 					}
 				)"
@@ -2407,9 +2407,9 @@ private:
 			    = query::entryPoint<QueryEvaluateHOUTExpression>({ return_stmt->value.get() })
 			          .valueOrThrow()
 			          .get<compiler::numeric_value::NumericValue>()
-			          ->get<i64>();
+			          ->get<i32>();
 
-			assertTrue(value.has_value(), "Expected an i64 return value.");
+			assertTrue(value.has_value(), "Expected an i32 return value.");
 			ASSERT_EQUAL(value.value(), 0);
 		}
 	}

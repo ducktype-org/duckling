@@ -10,6 +10,6 @@ type variant: Value {
     i64, ptr_Val
 }
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
 	ret;
 }

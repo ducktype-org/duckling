@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test char type declaration
 	var ch: char = 'A';
 
@@ -40,5 +40,5 @@ fun main() -> i64 = {
 		builtin_output_i64(4); # 4
 	}
 
-	return 0;
+	return 0i32;
 }

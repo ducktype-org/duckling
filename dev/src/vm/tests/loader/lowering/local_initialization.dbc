@@ -95,7 +95,7 @@ function returns_with_live_locals { } -> { i64 } {
 	ret;
 }
 
-function main { } -> { i64 } {
+function main { } -> { i32 } {
 	call_func			noop;
 	ret;
 }

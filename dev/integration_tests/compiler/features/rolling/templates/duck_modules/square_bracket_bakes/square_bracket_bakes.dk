@@ -17,12 +17,12 @@ fun ident(x: T) -> T = {
 	return x;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var w = Wrap[i64](5); # bake, then call the constructor
 	var arr: Wrap[i64][2]; # bake, then make an array type of it
 	arr[1] = Wrap[i64](7);
 	builtin_output_i64(w.v + arr[1].v);
 	builtin_output_i64(NS.times[3](4)); # bake reached through a namespace
 	builtin_output_i64(ident[i64](9));
-	return 0;
+	return 0i32;
 }

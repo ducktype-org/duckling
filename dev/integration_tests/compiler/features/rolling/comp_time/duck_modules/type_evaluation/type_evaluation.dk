@@ -6,8 +6,8 @@ fun pickAType(n: i64, t: type) -> type = {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: i64 = 42;
 	var strange_variable: pickAType(2, i64) = &a;
-	return strange_variable;
+	return strange_variable as i32;
 }

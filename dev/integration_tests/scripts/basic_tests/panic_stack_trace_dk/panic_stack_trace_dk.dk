@@ -8,7 +8,7 @@ fun store(index: i64) -> i64 = {
 	return value;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	store(4);
-	return 0;
+	return 0i32;
 }

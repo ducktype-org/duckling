@@ -235,7 +235,7 @@ private:
 		};
 
 		check(
-			"import other; fun main() -> i64 = { let r = other; return 0; }",
+			"import other; fun main() -> i32 = { let r = other; return 0i32; }",
 			"Type `module` cannot be copied."
 		);
 		check("import other; var x: other;", "Type `module` cannot be converted to type `type`.");
@@ -258,7 +258,7 @@ private:
 			1
 		);
 		checkForErrorOnCompileModule(
-			"fun main() -> i64 = { let x = Set; return 0; }",
+			"fun main() -> i32 = { let x = Set; return 0i32; }",
 			{ "`Set` is a keyword, so it cannot be used as a value or a type." },
 			1
 		);
@@ -293,19 +293,19 @@ private:
 		};
 
 		check(
-			"fun main()->i64='ż' as i64;",
-			"1 | fun main()->i64='ż' as i64;\n"
+			"fun main()->i32='ż' as i32;",
+			"1 | fun main()->i32='ż' as i32;\n"
 			"  |                 ^^^ here\n"
 		);
 		check(
-			"fun main() -> i64 = { let s = \"żółw\"; return 'ż' as i64; }",
-			"1 | fun main() -> i64 = { let s = \"żółw\"; return 'ż' as i64; }\n"
+			"fun main() -> i32 = { let s = \"żółw\"; return 'ż' as i32; }",
+			"1 | fun main() -> i32 = { let s = \"żółw\"; return 'ż' as i32; }\n"
 			"  |                                              ^^^ here\n"
 		);
 		// A wide character takes two terminal columns.
 		check(
-			"fun main() -> i64 = '中' as i64;",
-			"1 | fun main() -> i64 = '中' as i64;\n"
+			"fun main() -> i32 = '中' as i32;",
+			"1 | fun main() -> i32 = '中' as i32;\n"
 			"  |                     ^^^^ here\n"
 		);
 	}
@@ -316,27 +316,27 @@ private:
 	 */
 	void testChainLookupErrors() {
 		checkForErrorOnCompileModule(
-			R"(namespace N { const a: i64 = 1; } fun main() -> i64 = N.nope;)",
+			R"(namespace N { const a: i64 = 1; } fun main() -> i32 = N.nope;)",
 			{ "Namespace `N` has no member `nope`." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(class K { global s: i64 = 1; } const R = ref K; fun main() -> i64 = R.s;)",
+			R"(class K { global s: i64 = 1; } const R = ref K; fun main() -> i32 = R.s;)",
 			{ "is a reference type, only a direct type has static members." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(template(a: i64) namespace T { const c: i64 = a; } fun main() -> i64 = T.c;)",
+			R"(template(a: i64) namespace T { const c: i64 = a; } fun main() -> i32 = T.c;)",
 			{ "Template `T` has no members, give it its parameters first, like `T[...]`." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(namespace N { const a: i64 = 1; } fun main() -> i64 = N();)",
+			R"(namespace N { const a: i64 = 1; } fun main() -> i32 = N();)",
 			{ "Namespace `N` cannot be called." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(template(a: i64) class C { v: i64 = a; } fun main() -> i64 = C().v;)",
+			R"(template(a: i64) class C { v: i64 = a; } fun main() -> i32 = C().v;)",
 			{ "Template `C` cannot be called before it is given its parameters, like "
 			  "`C[...](...)`." },
 			1
@@ -346,29 +346,29 @@ private:
 				   public v: i64 = 0;
 				   private global fun hidden() -> i64 = 1;
 			   }
-			   fun main() -> i64 = K.hidden();)",
+			   fun main() -> i32 = K.hidden();)",
 			{ "Accessed value is not visible from here." },
 			1
 		);
 		// A function has no members, the lookup in its type used to end the compilation.
 		checkForErrorOnCompileModule(
-			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x;)",
+			R"(fun f() -> i64 = 1; fun main() -> i32 = f.x;)",
 			{ "Value of type `funptr() -> i64` has no member `x`." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun f() -> i64 = 1; fun main() -> i64 = f.x();)",
+			R"(fun f() -> i64 = 1; fun main() -> i32 = f.x();)",
 			{ "Value of type `funptr() -> i64` has no member `x`." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun f() -> i64 = 1; fun main() -> i64 = { let g = f; return g.x; })",
+			R"(fun f() -> i64 = 1; fun main() -> i32 = { let g = f; return g.x; })",
 			{ "Value of type `funptr() -> i64` has no member `x`." },
 			1
 		);
 		// Not even a generated one, which a function type does not support.
 		checkForErrorOnCompileModule(
-			R"(fun f() -> i64 = 1; fun main() -> i64 = { f.toString(); return 0; })",
+			R"(fun f() -> i64 = 1; fun main() -> i32 = { f.toString(); return 0i32; })",
 			{ "Value of type `funptr() -> i64` has no member `toString`." },
 			1
 		);
@@ -376,7 +376,7 @@ private:
 
 	void testRuntimeStaticArrayType() {
 		checkForErrorOnCompileModule(
-			R"(fun main() -> i64 = { let r = i64[1]; return 0; })",
+			R"(fun main() -> i32 = { let r = i64[1]; return 0i32; })",
 			{ "Creating a static array type at runtime is not supported yet." },
 			1
 		);
@@ -517,10 +517,10 @@ private:
 			);
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var x: i64 = 0;
 					x++;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Call failed because no matching functions were found." },
@@ -561,9 +561,9 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 					fun contains(a: i64, b: i64) -> bool = true;
-					fun main() -> i64 = {
+					fun main() -> i32 = {
 						let x = 1 contains 2;
-						return 0;
+						return 0i32;
 					}
 				)",
 				{ "`contains` cannot be used as an infix operator because no matching declaration "
@@ -579,10 +579,10 @@ private:
 						value: i64;
 						fun has(a: i64) -> bool = true;
 					}
-					fun main() -> i64 = {
+					fun main() -> i32 = {
 						let n = Number(1);
 						let x = n has 2;
-						return 0;
+						return 0i32;
 					}
 				)",
 				{ "`has` cannot be used as an infix operator because no matching declaration is "
@@ -790,10 +790,10 @@ private:
 					v: i64 = 1;
 					global fun toString(x: i64) -> i64 = x;
 				}
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var d = D();
 					var s = d.toString();
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Found a combination of function and non-function callables",
@@ -1033,7 +1033,7 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var x: i32 = 0;
 					var y: i64 = 1;
 					x += y;
@@ -1073,9 +1073,9 @@ private:
 				    return u;
 				}
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					foo(unitType);
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "The given argument type `type` cannot be converted to the expected type "
@@ -1090,8 +1090,8 @@ private:
 				    return 0;
 				}
 
-				fun main() -> i64 = {
-					return 0;
+				fun main() -> i32 = {
+					return 0i32;
 				}
 			)",
 				{ "inconsistent return statements" },
@@ -1106,8 +1106,8 @@ private:
 					if (true) return neverReturns();
 				}
 
-				fun main() -> i64 = {
-					return 0;
+				fun main() -> i32 = {
+					return 0i32;
 				}
 			)",
 				{ "has return type `void`, so it must never return, "
@@ -1178,9 +1178,9 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var a = 1kg;
-					return 0;
+					return 0i32;
 				}
 			)",
 			{ "Numeric literal with an unknown type specifier." },
@@ -1217,7 +1217,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				const a: f64 = 1.0 / 0.0;
-				fun main() -> i64 = 0;
+				fun main() -> i32 = 0i32;
 			)",
 				{ "Division", "zero" },
 				1
@@ -1225,10 +1225,10 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var x = 1;
 					const y = x;
-   					return 0;
+   					return 0i32;
 				}
 			)",
 				{ "cannot be evaluated at compile-time", "const y = x" },
@@ -1240,9 +1240,9 @@ private:
 		{
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var x: ref i64;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Type `ref i64` cannot be default initialized" },
@@ -1251,9 +1251,9 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var x: box i64;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Type `box i64` cannot be default initialized" },
@@ -1265,9 +1265,9 @@ private:
 				class Inner { non_defaultable: ref i64; }
 				class Outer { inner: Inner; }
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var o: Outer;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Type `Outer` cannot be default initialized" },
@@ -1278,9 +1278,9 @@ private:
 				R"(
 				class Inner { non_defaultable: ref i64; }
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 				var arr: Inner[2];
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Type `Inner[2]` cannot be default initialized" },
@@ -1305,9 +1305,9 @@ private:
 				R"(
 				class Inner { non_defaultable: ref i64; }
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var tup: (Inner, i64);
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Type `(Inner, i64)` cannot be default initialized" },
@@ -1325,9 +1325,9 @@ private:
 					uninitialized: Inner;
 				}
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var o: Outer;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Type `Outer` cannot be default initialized" },
@@ -1343,9 +1343,9 @@ private:
 					initialized: Inner = Inner(value);
 				}
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var o: Outer;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Type `Outer` cannot be default initialized" },
@@ -1362,9 +1362,9 @@ private:
 					uninitialized: Inner;
 				}
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var o: Outer;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Type `Outer` cannot be default initialized" },
@@ -1377,9 +1377,9 @@ private:
 		{
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var v: i32 | i32 = 1;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Variant type lists type `i32` more than once." },
@@ -1390,9 +1390,9 @@ private:
 			// the reference kind is a duplicate too.
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var v: i32 | ref i32 = 1;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Variant type lists type `i32` more than once." },
@@ -1412,7 +1412,7 @@ private:
 					  checkForErrorOnCompileModule(
 						  base::strConcat(
 							  HOLDER,
-							  "fun main(v: ref (Holder | f32)) -> i64 = { var r: i64 = ",
+							  "fun f(v: ref (Holder | f32)) -> i64 = { var r: i64 = ",
 							  body,
 							  " return r; }"
 						  ),
@@ -1427,7 +1427,7 @@ private:
 					  checkForErrorOnCompileModule(
 						  base::strConcat(
 							  HOLDER,
-							  "fun main(v: Holder | f32) -> i64 = { var r: i64 = ",
+							  "fun f(v: Holder | f32) -> i64 = { var r: i64 = ",
 							  body,
 							  " return r; }"
 						  ),
@@ -1438,7 +1438,7 @@ private:
 
 			// Only variants can be matched, and never through a box.
 			checkForErrorOnCompileModule(
-				"fun main(v: i64) -> i64 = { var r: i64 = match (v) { case _ = 0; }; return r; "
+				"fun f(v: i64) -> i64 = { var r: i64 = match (v) { case _ = 0; }; return r; "
 				"}",
 				{ "`match` on a non-variant type. Got `i64`." },
 				1
@@ -1446,7 +1446,7 @@ private:
 			checkForErrorOnCompileModule(
 				base::strConcat(
 					HOLDER,
-					"fun main(v: box (Holder | f32)) -> i64 = "
+					"fun f(v: box (Holder | f32)) -> i64 = "
 					"{ var r: i64 = match (v) { case _ = 0; }; return r; }"
 				),
 				{ "`match` cannot look through a box. Got `box (Holder | f32)`." },
@@ -1525,13 +1525,13 @@ private:
 			);
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var v: i32 | f32 = 1i32;
 					var r: i64 = match (v) {
 						case x : i32 = x;
 						case _ = true;
 					};
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "All `match` cases have to be of the same type,"
@@ -1613,7 +1613,7 @@ private:
 		{
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					defer 1;
 				}
 			)",
@@ -1623,7 +1623,7 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					while (true) {
 						redo;
 					}
@@ -1635,7 +1635,7 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					for (i in 0) { }
 				}
 			)",
@@ -1645,7 +1645,7 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					fun foo() = 0;
 				}
 			)",
@@ -1657,8 +1657,8 @@ private:
 				R"(
 				class A { fun foo() = 0; }
 
-				fun main() -> i64 = {
-					return 0;
+				fun main() -> i32 = {
+					return 0i32;
 				}
 			)",
 				{ "Feature not implemented", "zero-sized classes" },
@@ -1668,10 +1668,10 @@ private:
 			checkForErrorOnCompileModule(
 				R"(
 				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var a: L;
 					var b = a;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
@@ -1684,10 +1684,10 @@ private:
 				class U { list: L; }
 				class T { u: U; }
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var a: T;
 					var b = a;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `T`" },
@@ -1700,10 +1700,10 @@ private:
 				fun foo(list: L) -> i64 = {
 				    return 1;
 				}
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var list: L;
 				    foo(list);
-				    return 0;
+				    return 0i32;
 				}
 			)",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
@@ -1717,10 +1717,10 @@ private:
 				    var list_copy: L = list;
 				    return 0;
 				}
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 				    var list: L;
 				    foo(&list);
-				    return 0;
+				    return 0i32;
 				}
 			)",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
@@ -1732,10 +1732,10 @@ private:
 				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 				class U { list: L; }
 				class T { u: U }
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var a: T;
 				    var b = a.u.list; 
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
@@ -1747,10 +1747,10 @@ private:
 				class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 				class U { list: L; }
 				class T { u: U }
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var list: L;
 					var a: T = T(U(&list));
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
@@ -1762,9 +1762,9 @@ private:
 				template(a: i64 = 2)
 				namespace N { }
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					N[];
-					return 0;
+					return 0i32;
 				}
 
 			)",
@@ -1836,9 +1836,9 @@ private:
 			);
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					let z = "This is an unknown escape sequence: \c";
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Escape sequence `\\c` is not recognised." },
@@ -1846,9 +1846,9 @@ private:
 			);
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					let formatString = f"This is an unknown escape sequence: \c";
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Escape sequence `\\c` is not recognised." },
@@ -1856,10 +1856,10 @@ private:
 			);
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					let x = 1;
 					let formatString = f"This is one: {notX}.\c";
-					return 0;
+					return 0i32;
 				}
 			)",
 				// @TODO: #2817 Enable errors once they are all reported.
@@ -1869,7 +1869,7 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var n = 42;
                     if (true) {
                         var n = 24;
@@ -1883,9 +1883,9 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					if () {}
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Expected an expression here, but got: the end of the statement." },
@@ -1895,9 +1895,9 @@ private:
 			// A parse error does not hide the HELIOS errors of the rest of the module.
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					if () {}
-					return 0;
+					return 0i32;
 				}
 
 				fun foo() -> i64 = {
@@ -2132,7 +2132,7 @@ private:
 					v: i64 = 0;
 					global fun ()(x: i64) -> i64 = x;
 				}
-				fun main() -> i64 = 0; )",
+				fun main() -> i32 = 0i32; )",
 			{ "Operator `()` cannot be a static method." },
 			1
 		);
@@ -2143,7 +2143,7 @@ private:
 					public v: i64 = 0;
 					private fun [](i: i64) -> i64 = i;
 				}
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var c = C();
 					return c[1];
 				} )",
@@ -2156,7 +2156,7 @@ private:
 			R"( class C {
 					v: i64 = 0;
 				}
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var c = C();
 					return c(1);
 				} )",
@@ -2177,8 +2177,8 @@ private:
 				R"( class C {
 						public private x: i64 = 0;
 					}
-					fun main() -> i64 = {
-						return 0;
+					fun main() -> i32 = {
+						return 0i32;
 					} )",
 				{ "Class visibility specifier is duplicated with another one." },
 				1
@@ -2189,7 +2189,7 @@ private:
 				R"( class Rec {
 						public public count: i64;
 					}
-					fun main() -> i64 = 0; )",
+					fun main() -> i32 = 0i32; )",
 				{ "Class visibility specifier is duplicated with another one." },
 				1
 			);
@@ -2200,7 +2200,7 @@ private:
 				R"( class C {
 						public public fun get() -> i64 = 0;
 					}
-					fun main() -> i64 = 0; )",
+					fun main() -> i32 = 0i32; )",
 				{ "Class visibility specifier is duplicated with another one.",
 				  "Class visibility specifier is duplicated with another one." },
 				2
@@ -2211,8 +2211,8 @@ private:
 				R"( class C {
 						public global global y: i64 = 0;
 					}
-					fun main() -> i64 = {
-						return 0;
+					fun main() -> i32 = {
+						return 0i32;
 					} )",
 				{ "Class global specifier is duplicated with another one." },
 				1
@@ -2227,9 +2227,9 @@ private:
 						public v: i64 = 1;
 						private global hidden: i64 = 2;
 					}
-					fun main() -> i64 = {
+					fun main() -> i32 = {
 						var x: i64 = C.hidden;
-						return 0;
+						return 0i32;
 					} )",
 				{ "Accessed value is not visible from here.", "Found declaration:" },
 				1
@@ -2241,10 +2241,10 @@ private:
 						public v: i64 = 1;
 						private hidden: i64 = 2;
 					}
-					fun main() -> i64 = {
+					fun main() -> i32 = {
 						var c: C = C(1, 2);
 						var x: i64 = c.hidden;
-						return 0;
+						return 0i32;
 					} )",
 				{ "Accessed value is not visible from here.", "Found declaration:" },
 				1
@@ -2265,8 +2265,8 @@ private:
 							return 0;
 						}
 					}
-					fun main() -> i64 = {
-						return 0;
+					fun main() -> i32 = {
+						return 0i32;
 					} )",
 				{ "Accessed value is not visible from here." },
 				1
@@ -2280,10 +2280,10 @@ private:
 				R"( class C {
 						public v: i64 = 1;
 					}
-					fun main() -> i64 = {
+					fun main() -> i32 = {
 						var c: C = C(1);
 						var x: i64 = c.nope;
-						return 0;
+						return 0i32;
 					} )",
 				{ "Value of type `C` has no member `nope`." },
 				1
@@ -2295,10 +2295,10 @@ private:
 						fun m() -> i64 = { return 1; }
 						fun m(a: i64) -> i64 = { return a; }
 					}
-					fun main() -> i64 = {
+					fun main() -> i32 = {
 						var c: C = C(1);
 						c.m;
-						return 0;
+						return 0i32;
 					} )",
 				{ "Variable name is ambiguous" },
 				1
@@ -2310,9 +2310,9 @@ private:
 						public v: i64 = 1;
 						public global s: i64 = 2;
 					}
-					fun main() -> i64 = {
+					fun main() -> i32 = {
 						var x: i64 = C.nope;
-						return 0;
+						return 0i32;
 					} )",
 				{ "Type `C` has no static member `nope`." },
 				1
@@ -2327,9 +2327,9 @@ private:
 							return 2;
 						}
 					}
-					fun main() -> i64 = {
+					fun main() -> i32 = {
 						var x: i64 = C.nope();
-						return 0;
+						return 0i32;
 					} )",
 				{ "Type `C` has no static member `nope`." },
 				1
@@ -2344,10 +2344,10 @@ private:
 							return v;
 						}
 					}
-					fun main() -> i64 = {
+					fun main() -> i32 = {
 						var c: C = C(1);
 						var x: i64 = c.nope();
-						return 0;
+						return 0i32;
 					} )",
 				{ "Value of type `C` has no member `nope`." },
 				1
@@ -2357,26 +2357,26 @@ private:
 
 	void testMainReturnErrors() {
 		checkForErrorOnCompileModule(
-			R"(fun main() -> i32 = { return 0; })", { "main` function must return `i64" }, 1
+			R"(fun main() -> i64 = { return 0; })", { "main` function must return `i32" }, 1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun main() -> () = {})", { "main` function must return `i64" }, 1
+			R"(fun main() -> () = {})", { "main` function must return `i32" }, 1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun main() -> ref i64 = {})", { "main` function must return `i64" }, 1
+			R"(fun main() -> ref i32 = {})", { "main` function must return `i32" }, 1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun main() = { return; })", { "return` without a value", "i64" }, 1
+			R"(fun main() = { return; })", { "return` without a value", "i32" }, 1
 		);
 		checkForErrorOnCompileModule(
-			R"(fun main() = { return "bad"; })", { "str", "cannot be converted to type `i64`" }, 1
+			R"(fun main() = { return "bad"; })", { "str", "cannot be converted to type `i32`" }, 1
 		);
 	}
 
 	void testFunctionValueErrors() {
 		checkForErrorOnCompileModule(
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
-			fun main() -> i64 = { let f: funptr(i64) -> i64 = add; return 0; } )",
+			fun main() -> i32 = { let f: funptr(i64) -> i64 = add; return 0i32; } )",
 			{ "Type `funptr(i64, i64) -> i64` cannot be converted to type `funptr(i64) -> "
 			  "i64`." },
 			1
@@ -2384,60 +2384,60 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
-			fun main() -> i64 = { let f = add; return f(1); } )",
+			fun main() -> i32 = { let f = add; return f(1); } )",
 			{ "The number of arguments does not match the parameters of the function type." },
 			1
 		);
 
 		checkForErrorOnCompileModule(
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
-			fun main() -> i64 = { let f = add; return f(a = 1, b = 2); } )",
+			fun main() -> i32 = { let f = add; return f(a = 1, b = 2); } )",
 			{ "Named arguments cannot be used in a call through a function value." },
 			1
 		);
 
 		checkForErrorOnCompileModule(
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
-			fun main() -> i64 = { let f = add; return f(1, "x"); } )",
+			fun main() -> i32 = { let f = add; return f(1, "x"); } )",
 			{ "cannot be converted to type" },
 			1
 		);
 
 		checkForErrorOnCompileModule(
-			R"( fun main() -> i64 = { let n = 3; return n(1); } )",
+			R"( fun main() -> i32 = { let n = 3; return n(1); } )",
 			{ "A value of type `i64` cannot be called, because it is not a function." },
 			1
 		);
 
 		// A qualified constant or static field is a value too, not a function.
 		checkForErrorOnCompileModule(
-			R"( namespace NS { const C: i64 = 3; } fun main() -> i64 = NS.C(); )",
+			R"( namespace NS { const C: i64 = 3; } fun main() -> i32 = NS.C(); )",
 			{ "cannot be called, because it is not a function." },
 			1
 		);
 		checkForErrorOnCompileModule(
-			R"( class K { public global c: i64 = 1; } fun main() -> i64 = K.c(); )",
+			R"( class K { public global c: i64 = 1; } fun main() -> i32 = K.c(); )",
 			{ "cannot be called, because it is not a function." },
 			1
 		);
 
 		checkForErrorOnCompileModule(
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
-			fun main() -> i64 = { add = add; return 0; } )",
+			fun main() -> i32 = { add = add; return 0i32; } )",
 			{ "Left side of assignment must be addressable location" },
 			1
 		);
 
 		checkForErrorOnCompileModule(
 			R"( fun add(a: i64, b: i64) -> i64 = a + b;
-			fun main() -> i64 = { let r = &add; return 0; } )",
+			fun main() -> i32 = { let r = &add; return 0i32; } )",
 			{ "Tried to reference a temporary" },
 			1
 		);
 
 		checkForErrorOnCompileModule(
 			R"( fun pass(r: ref i64) -> ref i64 = r;
-			fun main() -> i64 = { let x = 1; let r = &pass(&x); return 0; } )",
+			fun main() -> i32 = { let x = 1; let r = &pass(&x); return 0i32; } )",
 			{ "Tried to reference a temporary",
 			  "The value is a `ref i64` already, so it can be passed without the `&`." },
 			1
@@ -2445,28 +2445,28 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( fun inc(x: i64) -> i64 = x + 1;
-			fun main() -> i64 = { let f: (i64) -> i64 = inc; return 0; } )",
+			fun main() -> i32 = { let f: (i64) -> i64 = inc; return 0i32; } )",
 			{ "Type `funptr(i64) -> i64` cannot be converted to type `(i64) -> i64`." },
 			1
 		);
 
 		checkForErrorOnCompileModule(
 			R"( @builtin("size_of") fundecl type_size(v: type) -> i64;
-			fun main() -> i64 = { let f = type_size; return 0; } )",
+			fun main() -> i32 = { let f = type_size; return 0i32; } )",
 			{ "A builtin or non-default ABI function cannot be used as a value." },
 			1
 		);
 
 		checkForErrorOnCompileModule(
 			R"( extern("C") fundecl abs(n: i32) -> i32;
-			fun main() -> i64 = { let f = abs; return 0; } )",
+			fun main() -> i32 = { let f = abs; return 0i32; } )",
 			{ "A builtin or non-default ABI function cannot be used as a value." },
 			1
 		);
 
 		checkForErrorOnCompileModule(
 			R"( fun show(x: i64) = { builtin_output_i64(x); }
-			fun main() -> i64 = { let f: funptr(i64) = show; return 0; } )",
+			fun main() -> i32 = { let f: funptr(i64) = show; return 0i32; } )",
 			{ "`funptr` must be followed by `-> <result type>`" },
 			1
 		);
@@ -2478,10 +2478,10 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-			fun main() -> i64 = {
+			fun main() -> i32 = {
 				var a: L;
 				var b: L = a;
-				return 0;
+				return 0i32;
 			} )",
 			{ msg },
 			1
@@ -2489,10 +2489,10 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-			fun main() -> i64 = {
+			fun main() -> i32 = {
 				var a: L;
 				var b = a;
-				return 0;
+				return 0i32;
 			} )",
 			{ msg },
 			1
@@ -2501,10 +2501,10 @@ private:
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			class H { l: L; }
-			fun main() -> i64 = {
+			fun main() -> i32 = {
 				var h: H;
 				var b: L = h.l;
-				return 0;
+				return 0i32;
 			} )",
 			{ msg },
 			1
@@ -2512,10 +2512,10 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-			fun main() -> i64 = {
+			fun main() -> i32 = {
 				var arr: L[2];
 				var b: L = arr[0];
-				return 0;
+				return 0i32;
 			} )",
 			{ msg },
 			1
@@ -2523,10 +2523,10 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-			fun main() -> i64 = {
+			fun main() -> i32 = {
 				var a: L;
 				var b: box L = new a;
-				return 0;
+				return 0i32;
 			} )",
 			{ msg },
 			1
@@ -2555,10 +2555,10 @@ private:
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
 			fun foo(x: L) -> i64 = 0;
-			fun main() -> i64 = {
+			fun main() -> i32 = {
 				var a: L;
 				foo(a);
-				return 0;
+				return 0i32;
 			} )",
 			{ msg },
 			1
@@ -2566,10 +2566,10 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-			fun main() -> i64 = {
+			fun main() -> i32 = {
 				var t: (i32, L);
 				var b: (i32, L) = t;
-				return 0;
+				return 0i32;
 			} )",
 			{ "Cannot implicitly copy a value of non-trivially-copyable type "
 			  "`(i32, L)`" },
@@ -2627,10 +2627,10 @@ private:
 			// @TODO: #3732 This error underlines the whole tuple, not the `a`. Fix it.
 			checkForErrorOnCompileModule(
 				base::strConcat(CLASS_L, R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var a: L;
 					var t: (L, i64) = (a, 1);
-					return 0;
+					return 0i32;
 				} )"),
 				{ BY_VALUE },
 				1
@@ -2638,10 +2638,10 @@ private:
 
 			checkForErrorOnCompileModule(
 				base::strConcat(CLASS_L, R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var a: L;
 					var t: (L, i64) = (a, 1i32);
-					return 0;
+					return 0i32;
 				} )"),
 				{ BY_VALUE },
 				1
@@ -2650,7 +2650,7 @@ private:
 			checkForErrorOnCompileModule(
 				base::strConcat(CLASS_L, R"(
 				fun take(t: (L, i64)) -> i64 = 0;
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var a: L;
 					return take((a, 1));
 				} )"),
@@ -2686,9 +2686,9 @@ private:
 			      "`u16`, `u32`.";
 
 			checkForErrorOnCompileModule(
-				R"( fun main() -> i64 = {
+				R"( fun main() -> i32 = {
 					var v: u16 | u32 = 1u8;
-					return 0;
+					return 0i32;
 				} )",
 				{ AMBIGUOUS },
 				1
@@ -2696,16 +2696,16 @@ private:
 
 			checkForErrorOnCompileModule(
 				R"( fun f(v: u16 | u32) -> i64 = 0;
-				fun main() -> i64 = f(1u8);
+				fun main() -> i32 = f(1u8);
 			)",
 				{ AMBIGUOUS },
 				1
 			);
 
 			checkForErrorOnCompileModule(
-				R"( fun main() -> i64 = {
+				R"( fun main() -> i32 = {
 					var t: (u16 | u32, i64) = (1u8, 1);
-					return 0;
+					return 0i32;
 				} )",
 				{ AMBIGUOUS },
 				1
@@ -2718,7 +2718,7 @@ private:
 			checkForErrorOnCompileModule(
 				R"( fun g(a: i32, b: i64) -> i64 = 1;
 				fun g(a: i64, b: i32) -> i64 = 2;
-				fun main() -> i64 = g(1i32, 1i32);
+				fun main() -> i32 = g(1i32, 1i32);
 			)",
 				{ "Call failed due to ambiguous overload resolution",
 				  "Found coercible candidate",
@@ -2734,10 +2734,10 @@ private:
 	void testOptionalErrors() {
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-			fun main() -> i64 = {
+			fun main() -> i32 = {
 				var o: ?L = L(1i32);
 				var b: L = o.value();
-				return 0;
+				return 0i32;
 			} )",
 			{ "Cannot implicitly copy a value of non-trivially-copyable type `L` out of "
 			  "`ref mut L`" },
@@ -2746,10 +2746,10 @@ private:
 
 		checkForErrorOnCompileModule(
 			R"( class L { v: i32; L.copy(o: ref L) = { return L(o.v); } }
-			fun main() -> i64 = {
+			fun main() -> i32 = {
 				var o: ?L = L(1i32);
 				var b = o.valueOr(L(2i32));
-				return 0;
+				return 0i32;
 			} )",
 			{ "Call failed because none of the candidates accepts the given arguments",
 			  "Cannot implicitly copy a value of non-trivially-copyable type `?L`",
@@ -2807,9 +2807,9 @@ private:
 				expand "fun bar() = 10;";
 				expand "fun bar(x: i64 = 0) = 10;";
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					bar(); # ambiguous call, both overloads match
-					return 0;
+					return 0i32;
 				}
 			)",
 			{},
@@ -2986,7 +2986,7 @@ private:
 					return a + b;
 				}
 
-				fun main() -> i64 = foo[1]();
+				fun main() -> i32 = foo[1]() as i32;
 			)",
 			{ "Symbol 'b' not found in lookup" },
 			1
@@ -3000,7 +3000,7 @@ private:
 					const c: i64 = a + b;
 				}
 
-				fun main() -> i64 = N[1].c;
+				fun main() -> i32 = N[1].c as i32;
 			)",
 			{ "Symbol 'b' not found in lookup" },
 			1
@@ -3013,9 +3013,9 @@ private:
 				template(a: i64)
 				namespace N { }
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					N[1, 2, 3];
-					return 0;
+					return 0i32;
 				}
 
 			)",
@@ -3028,9 +3028,9 @@ private:
 				template(a: i64)
 				namespace N { }
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					N[i64];
-					return 0;
+					return 0i32;
 				}
 
 			)",
@@ -3043,9 +3043,9 @@ private:
 				template(a: i64)
 				namespace N { }
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					N[a];
-					return 0;
+					return 0i32;
 				}
 
 			)",
@@ -3060,9 +3060,9 @@ private:
 			R"(
 				const a = 1;
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					a[1];
-					return 0;
+					return 0i32;
 				}
 
 			)",
@@ -3077,12 +3077,12 @@ private:
 				template(a: i64)
 				namespace Number { }
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					return Number;  # bare template use
 				}
 
 			)",
-			{ "cannot be converted to type `i64`" },
+			{ "cannot be converted to type `i32`" },
 			1
 		);
 
@@ -3092,9 +3092,9 @@ private:
 				template(a: i64)
 				namespace N { }
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					N[a = 1];
-					return 0;
+					return 0i32;
 				}
 
 			)",
@@ -3111,7 +3111,7 @@ private:
 				template(T: type)
 				fun make() -> i64 = 0;
 
-				fun main() -> i64 = make();
+				fun main() -> i32 = make();
 			)",
 			{ "Cannot deduce the template parameter `T` of `make` from the arguments of the "
 			  "call." },
@@ -3123,7 +3123,7 @@ private:
 				template(A: type, B: type)
 				fun second(a: A) -> A = a;
 
-				fun main() -> i64 = second(1i64);
+				fun main() -> i32 = second(1i64);
 			)",
 			{ "Cannot deduce the template parameter `B` of `second` from the arguments of the "
 			  "call." },
@@ -3135,7 +3135,7 @@ private:
 				template(n: i64)
 				fun times(x: i64) -> i64 = x * n;
 
-				fun main() -> i64 = times(2i64);
+				fun main() -> i32 = times(2i64);
 			)",
 			{ "Cannot deduce the template parameter `n` of `times`, because it is not a type." },
 			1
@@ -3146,7 +3146,7 @@ private:
 				template(T: type)
 				fun f(x: if T != i32 then T else bool) -> i64 = 0;
 
-				fun main() -> i64 = f(1i32);
+				fun main() -> i32 = f(1i32);
 			)",
 			{ "The type of the parameter `x` of `f` changes when the deduced template arguments "
 			  "are "
@@ -3159,7 +3159,7 @@ private:
 				template(T: type)
 				fun ident(x: T) -> T = x;
 
-				fun main() -> i64 = ident(undefined_thing);
+				fun main() -> i32 = ident(undefined_thing);
 			)",
 			{ "Symbol 'undefined_thing' not found in lookup" },
 			1
@@ -3170,7 +3170,7 @@ private:
 				template(refkind: type)
 				fun f(x: refkind i64) -> i64 = 0;
 
-				fun main() -> i64 = f[i64](1);
+				fun main() -> i32 = f[i64](1);
 			)",
 			{ "`refkind` must be a `typeoperator`." },
 			1
@@ -3183,7 +3183,7 @@ private:
 					return x;
 				}
 
-				fun main() -> i64 = f(1);
+				fun main() -> i32 = f(1) as i32;
 			)",
 			{ "`refkind` must be a constant." },
 			1
@@ -3193,7 +3193,7 @@ private:
 			R"(
 				fun f(x: refkind i64) -> i64 = 0;
 
-				fun main() -> i64 = f(1);
+				fun main() -> i32 = f(1) as i32;
 			)",
 			{ "Symbol 'refkind' not found in lookup" },
 			1
@@ -3204,7 +3204,7 @@ private:
 				template(refkind: typeoperator)
 				fun f(v: str | refkind i64) -> i64 = 0;
 
-				fun main() -> i64 = f("lit");
+				fun main() -> i32 = f("lit");
 			)",
 			{ "Cannot deduce the template parameter `refkind` of `f` from the arguments of the "
 			  "call." },
@@ -3222,7 +3222,7 @@ private:
 				template(T: type)
 				fun f(x: A[T]) -> i64 = 0;
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var b: B[i64];
 					return f(b);
 				}
@@ -3236,7 +3236,7 @@ private:
 				template(T: type, U: type)
 				fun f(x: T | U) -> i64 = 0;
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var a: i32 | i64 = 0i32;
 					return f(a);
 				}
@@ -3251,7 +3251,7 @@ private:
 				template(T1: type, T2: type, T3: type, T4: type, T5: type)
 				fun f(x: T1 | T2 | T3 | T4 | T5) -> i64 = 0;
 
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var a: i8 | u8 | i16 | u16 | i32 = 0i32;
 					return f(a);
 				}
@@ -3266,7 +3266,7 @@ private:
 				template(T: type, refkind2: typeoperator)
 				fun f(x: refkind2 T) -> i64 = 0;
 
-				fun main() -> i64 = f(1);
+				fun main() -> i32 = f(1) as i32;
 			)",
 			{ "`T` is used as an operator here, but it is not an operator." },
 			1
@@ -3588,10 +3588,10 @@ private:
 			// A chain over a value that is only known at runtime.
 			checkForErrorOnCompileModule(
 				R"(
-				fun main() -> i64 = {
+				fun main() -> i32 = {
 					var x = 1;
 					const c: bool = 0 < x < 3;
-					return 0;
+					return 0i32;
 				}
 			)",
 				{ "Expression cannot be evaluated at compile-time." },
@@ -3937,9 +3937,9 @@ private:
                     D.destroy() = { }
                     D.destroy() = { }
                 }
-                fun main() -> i64 = {
+                fun main() -> i32 = {
                     var d = D();
-                    return 0;
+                    return 0i32;
                 }
             )",
 			{ "Symbol 'destroy' is already defined.", "Previous declaration here." },
@@ -3956,9 +3956,9 @@ private:
                     fun toString() -> String = "a";
                     fun toString() -> String = "b";
                 }
-                fun main() -> i64 = {
+                fun main() -> i32 = {
                     var d = D();
-                    return 0;
+                    return 0i32;
                 }
             )",
 			{ "Symbol 'copy' is already defined.", "Symbol 'toString' is already defined." },
@@ -4165,7 +4165,7 @@ private:
 	 */
 	void testParseErrorsFailModule() {
 		checkForErrorOnCompileModule(
-			"fun main() -> i64 = { return 0; }\nimport",
+			"fun main() -> i32 = { return 0i32; }\nimport",
 			{ "This selector list shouldn't be empty." },
 			1
 		);
@@ -4228,42 +4228,44 @@ private:
 		);
 
 		checkForErrorOnCompileModule(
-			"import exp exp.io.*;\nfun main() -> i64 = 0;", { "Unexpected selector" }, 1
+			"import exp exp.io.*;\nfun main() -> i32 = 0i32;", { "Unexpected selector" }, 1
 		);
 
 		checkForErrorOnCompileModule(
-			"import nonexistent;\nfun main() -> i64 = 0;", { "Module not found." }, 1
+			"import nonexistent;\nfun main() -> i32 = 0i32;", { "Module not found." }, 1
 		);
 		checkForErrorOnCompileModule(
-			"import nonexistent.*;\nfun main() -> i64 = 0;", { "Module not found." }, 1
+			"import nonexistent.*;\nfun main() -> i32 = 0i32;", { "Module not found." }, 1
 		);
 		checkForErrorOnCompileModule(
-			"namespace N { import missing; }\nfun main() -> i64 = 0;", { "Module not found." }, 1
+			"namespace N { import missing; }\nfun main() -> i32 = 0i32;", { "Module not found." }, 1
 		);
 		checkForErrorOnCompileModule(
-			"import nonexistent;\nimport nonexistent2;\nfun main() -> i64 = 0;",
+			"import nonexistent;\nimport nonexistent2;\nfun main() -> i32 = 0i32;",
 			{ "Module not found.", "Module not found." },
 			2
 		);
 		checkForErrorOnCompileModule(
-			"fun main() -> i64 = { import nonexistent; return 0; }",
+			"fun main() -> i32 = { import nonexistent; return 0i32; }",
 			{ /*"Module not found.",*/ "`import` statements are not allowed inside a function." },
 			2
 		);
 
-		checkForErrorOnCompileModule("using missing.a;\nfun main() -> i64 = 0;", { "missing" }, 1);
 		checkForErrorOnCompileModule(
-			"namespace N {}\nusing N.missing;\nfun main() -> i64 = 0;", { "missing" }, 1
+			"using missing.a;\nfun main() -> i32 = 0i32;", { "missing" }, 1
 		);
 		checkForErrorOnCompileModule(
-			"fun main() -> i64 = { using missing.*; return 0; }", { "missing" }, 1
+			"namespace N {}\nusing N.missing;\nfun main() -> i32 = 0i32;", { "missing" }, 1
+		);
+		checkForErrorOnCompileModule(
+			"fun main() -> i32 = { using missing.*; return 0i32; }", { "missing" }, 1
 		);
 	}
 
 	void testNameUsedAsOperator() {
 		// `b` stands where an operator is expected, but it is a variable.
 		checkForErrorOnCompileModule(
-			"fun main() -> i64 = { var a = 1; var b = 2; var c = a b; return 0; }",
+			"fun main() -> i32 = { var a = 1; var b = 2; var c = a b; return 0i32; }",
 			{ "`b` is used as an operator here, but it is not an operator." },
 			1
 		);
@@ -4271,7 +4273,7 @@ private:
 		// A field of the left operand's type is not an operator method either.
 		checkForErrorOnCompileModule(
 			"class T { var A: i64; }\n"
-			"fun main() -> i64 = { var x = T(1); var y = T(2); var r = x A y; return 0; }",
+			"fun main() -> i32 = { var x = T(1); var y = T(2); var r = x A y; return 0i32; }",
 			{ "`A` is used as an operator here, but it is not an operator." },
 			1
 		);
@@ -4280,7 +4282,7 @@ private:
 		checkForErrorOnCompileModule(
 			"class T { var v: i64; }\n"
 			"fun infix A(a: T, b: T) -> i64 = a.v + b.v;\n"
-			"fun main() -> i64 = {\n"
+			"fun main() -> i32 = {\n"
 			"  var A = 1; var x = T(1); var y = T(2); var r = x A y; return r;\n"
 			"}",
 			{ "`A` names both a function and something that is not a function here" },
@@ -4293,7 +4295,7 @@ private:
 			"  var v: i64;\n"
 			"  fun infix A(other: T) -> i64 = self.v + other.v;\n"
 			"}\n"
-			"fun main() -> i64 = {\n"
+			"fun main() -> i32 = {\n"
 			"  var A = 1; var x = T(1); var y = T(2); var r = x A y; return r;\n"
 			"}",
 			{ "`A` names both a function and something that is not a function here" },
@@ -4304,7 +4306,7 @@ private:
 		checkForErrorOnCompileModule(
 			"class T { var A: i64; }\n"
 			"fun infix A(a: T, b: T) -> i64 = a.A + b.A;\n"
-			"fun main() -> i64 = { var x = T(1); var y = T(2); var r = x A y; return r; }",
+			"fun main() -> i32 = { var x = T(1); var y = T(2); var r = x A y; return r; }",
 			{ "`A` names both a function and something that is not a function here" },
 			1
 		);
@@ -4313,7 +4315,7 @@ private:
 		checkForErrorOnCompileModule(
 			"template(T: type)\n"
 			"fun infix A(a: T, b: T) -> T = a;\n"
-			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			"fun main() -> i32 = { var r = 1 A 2; return r; }",
 			{ "`A` is a template, it cannot be used as an operator without instantiating." },
 			1
 		);
@@ -4323,7 +4325,7 @@ private:
 			"template(T: type)\n"
 			"fun infix A(a: T, b: T) -> T = a;\n"
 			"fun infix A(a: i64, b: i64) -> i64 = a;\n"
-			"fun main() -> i64 = { var r = 1 A 2; return r; }",
+			"fun main() -> i32 = { var r = 1 A 2; return r; }",
 			{ "`A` names both a function and something that is not a function here" },
 			1
 		);
@@ -4332,7 +4334,7 @@ private:
 	void testNameUsedAsUnaryOperator() {
 		// `MOD` stands after the operand, where a suffix operator is expected.
 		checkForErrorOnCompileModule(
-			"fun main() -> i64 = { var MOD = 2; var res = 1; res MOD; return 0; }",
+			"fun main() -> i32 = { var MOD = 2; var res = 1; res MOD; return 0i32; }",
 			{ "`MOD` is used as an operator here, but it is not an operator." },
 			1
 		);
@@ -4340,7 +4342,7 @@ private:
 		// A field of the operand's type is not an operator method either.
 		checkForErrorOnCompileModule(
 			"class T { var A: i64; }\n"
-			"fun main() -> i64 = { var x = T(1); x A; return 0; }",
+			"fun main() -> i32 = { var x = T(1); x A; return 0i32; }",
 			{ "`A` is used as an operator here, but it is not an operator." },
 			1
 		);
@@ -4348,7 +4350,7 @@ private:
 		// A variable in scope and a function of the same name.
 		checkForErrorOnCompileModule(
 			"fun A(a: i64) -> i64 = a;\n"
-			"fun main() -> i64 = { var A = 2; var res = 1; res A; return 0; }",
+			"fun main() -> i32 = { var A = 2; var res = 1; res A; return 0i32; }",
 			{ "`A` names both a function and something that is not a function here" },
 			1
 		);
@@ -4359,7 +4361,7 @@ private:
 			"  var v: i64;\n"
 			"  fun A() -> i64 = self.v;\n"
 			"}\n"
-			"fun main() -> i64 = { var A = 2; var x = T(1); x A; return 0; }",
+			"fun main() -> i32 = { var A = 2; var x = T(1); x A; return 0i32; }",
 			{ "`A` names both a function and something that is not a function here" },
 			1
 		);
@@ -4368,7 +4370,7 @@ private:
 		checkForErrorOnCompileModule(
 			"template(T: type)\n"
 			"fun A(a: T) -> T = a;\n"
-			"fun main() -> i64 = { var res = 1; res A; return 0; }",
+			"fun main() -> i32 = { var res = 1; res A; return 0i32; }",
 			{ "`A` is a template, it cannot be used as an operator without instantiating." },
 			1
 		);
@@ -4379,7 +4381,7 @@ private:
 			"var g: i64 = 1;\n"
 			"fun f() -> i64 = 1;\n"
 			"1 + 2;"
-			"\nfun main() -> i64 = { return f(); }\n",
+			"\nfun main() -> i32 = { return f() as i32; }\n",
 			{ "Only declarations are allowed at module level." },
 			1
 		);
@@ -4389,7 +4391,7 @@ private:
 		checkForErrorOnCompileModule(
 			"fun f() -> i32 | f32 = 5i32;\n"
 			"match (f()) { case x: i32 = 1; case _ = 0; };\n"
-			"fun main() -> i64 = 0;\n",
+			"fun main() -> i32 = 0i32;\n",
 			{ "Only declarations are allowed at module level." },
 			1
 		);
@@ -4412,7 +4414,7 @@ private:
 
 		for (const auto& [declaration, message]: cases)
 			checkForErrorOnCompileModule(
-				base::strConcat("fun main() -> i64 = { ", declaration, " return 0; }"),
+				base::strConcat("fun main() -> i32 = { ", declaration, " return 0i32; }"),
 				{ message },
 				1
 			);

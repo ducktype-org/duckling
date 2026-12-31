@@ -207,7 +207,7 @@ fun boxOfListTest() -> () = {
 }
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	integersTest();
 	floatsTest();
 	classesTest();
@@ -217,5 +217,5 @@ fun main() -> i64 = {
 	listOfBoxesTest();
 	boxOfListTest();
 
-	return 0;
+	return 0i32;
 }
