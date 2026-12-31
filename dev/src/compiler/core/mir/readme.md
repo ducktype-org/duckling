@@ -1,5 +1,7 @@
 # MIR
 
+See also: [Init and deinit propagation from MIR to the DVM Backend](./init_deinit_dvm.md) <!-- subpage -->
+
 # What is MIR
 
 MIR is a module responsible for creation and definition of Middle Intermediate Representation.

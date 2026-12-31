@@ -35,7 +35,7 @@ function fib { i64 } -> { i64 } {
 	ret;
 }
 
-function main { } -> { i64 } {
+function main { } -> { i32 } {
 	init_pany_type  result, i64;
 	init_pany_type  n, i64;
 	input_p64       n;

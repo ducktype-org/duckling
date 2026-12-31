@@ -29,7 +29,7 @@ fun toInt(b: bool) -> i64 = {
 	return 0;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let r = Range(1, 10);
 	print(toInt(r contains 5)); # 1
 	print(toInt(r contains 10)); # 0
@@ -43,5 +43,5 @@ fun main() -> i64 = {
 	# Identifier operators remain ordinary functions and methods.
 	print(minus(6, 2)); # 4
 	print(toInt(r.contains(0))); # 0
-	return 0;
+	return 0i32;
 }

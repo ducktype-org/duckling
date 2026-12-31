@@ -821,6 +821,11 @@ namespace {
 							.addShortName('o')
 							.addLongName("output-file-name")
 							.addShortDesc("Output artifact file name of the executable.")
+							.addLongDesc(
+								"The name is used as given, no extension is added to it.\n"
+								"With --dvm-backend, it's best to end it with .dbc, "
+								"which `VM run` requires."
+							)
 							.optional()
 							.build()
 					)
@@ -1088,7 +1093,12 @@ namespace {
 						clah::ParamBuilder::ofValue(clah::StringParser::make("output-file-name"))
 							.addShortName('o')
 							.addLongName("output-file-name")
-							.addShortDesc("Output artifact file name (without extension).")
+							.addShortDesc("Output artifact file name.")
+							.addLongDesc(
+								"The name is used as given, no extension is added to it.\n"
+								"With --dvm-backend, it's best to end it with .dbc, "
+								"which `VM run` requires."
+							)
 							.optional()
 							.build()
 					)
@@ -1621,20 +1631,6 @@ namespace {
 							if (exec_result.status == os_utils::ExecSelfStatus::Error) return 1;
 							return exec_result.exit_code;
 						}
-						return 0;
-					})
-			)
-		    .addSubcommand(
-				clah::Clah("dummy", "Dummy command (cli testing command).")
-					.setHandler([](const clah::ParsingResult& options) -> int {
-						std::ignore
-			                = compiler::driver::initializeTheCompiler(
-								  compiler::driver::CompilerModeOfOperationAndOptions::BareMode{
-									  .debug_options
-			                          = debug_options::getDebugOptionsFromClah(options),
-								  }
-							)
-			                      .status();
 						return 0;
 					})
 			);

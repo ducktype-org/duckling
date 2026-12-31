@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# NOTE: Language currently only has i64 literals; no direct float literals.
 	# We restrict tests to casts derivable from i64 sources.
 
@@ -90,5 +90,5 @@ fun main() -> i64 = {
 	var first_ref: ref cptr u8 = &first_copy;
 	builtin_output_i64(((first_ref as u64) == address) as i64); # 1
 
-	return 0;
+	return 0i32;
 }

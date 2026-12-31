@@ -1,7 +1,7 @@
 # Test arithmetic operators on integers
 # Per docs: +, -, *, /, %, and unary -
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Testing addition
 	var a: i64 = 10;
 	var b: i64 = 20;
@@ -66,5 +66,5 @@ fun main() -> i64 = {
 	builtin_output_i64(100 - 50 - 25); # 25
 	builtin_output_i64(2 * 3 * 4); # 24
 
-	return 0;
+	return 0i32;
 }

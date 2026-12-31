@@ -3,7 +3,7 @@ fun foo() -> i64 = {
 	return 5 + 7;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Instantiating variables
 	var a: i64 = 2;
 	var b: i64 = 1;
@@ -42,5 +42,5 @@ fun main() -> i64 = {
 	builtin_output_i64(a); # 8
 	builtin_output_i64(b); # 76
 
-	return b;
+	return b as i32;
 }

@@ -1,6 +1,6 @@
 fun foo() -> i64 = 123;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	i64 | i32;
 	2 + 2;
 	-1;
@@ -10,5 +10,5 @@ fun main() -> i64 = {
 	1 < 2;
 	1 as f32;
 
-	return 0;
+	return 0i32;
 }

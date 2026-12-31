@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test boolean literals
 	var t: bool = true;
 	var f: bool = false;
@@ -50,5 +50,5 @@ fun main() -> i64 = {
 		builtin_output_i64(11); # Should execute
 	}
 
-	return 0;
+	return 0i32;
 }

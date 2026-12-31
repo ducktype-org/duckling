@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	#tag{
 		builtin_output_i64(1);
 		#}
@@ -7,5 +7,5 @@ fun main() -> i64 = {
 		builtin_output_i64(3);
 	#tag}
 	builtin_output_i64(4);
-	return 0;
+	return 0i32;
 }

@@ -33,7 +33,7 @@ namespace Protected {
 	public fun publicFunc() -> i64 = publicVar * 2;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test namespace variable and function
 	builtin_output_i64(Math.increment()); # 1
 	builtin_output_i64(Math.increment()); # 2
@@ -51,5 +51,5 @@ fun main() -> i64 = {
 	builtin_output_i64(Protected.publicVar); # 50
 	builtin_output_i64(Protected.publicFunc()); # 100
 
-	return 0;
+	return 0i32;
 }

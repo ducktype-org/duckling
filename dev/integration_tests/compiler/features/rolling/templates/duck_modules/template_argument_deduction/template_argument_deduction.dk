@@ -83,7 +83,7 @@ fun pairFirstFixed(p: Pair[A, bool]) -> A = p.a;
 template(T: type)
 fun unboxRef(x: ref Box1[T]) -> T = x.v;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	print(ident(1i64));
 	print(ident[i64](2)); # an explicit bake still works
 	print(second(true, 3i64));
@@ -143,5 +143,5 @@ fun main() -> i64 = {
 	pair.b = false;
 	print(pairFirstFixed(pair));
 	print(unboxRef(&box1) + 2);
-	return 0;
+	return 0i32;
 }

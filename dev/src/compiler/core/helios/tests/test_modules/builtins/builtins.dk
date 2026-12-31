@@ -49,5 +49,5 @@ fun main() = {
 	builtin_output_i64(intChain() as i64);
 	builtin_output_i64(singleChain());
 
-	return 0;
+	return 0i32;
 }

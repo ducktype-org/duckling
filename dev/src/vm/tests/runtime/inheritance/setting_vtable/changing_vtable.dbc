@@ -52,7 +52,7 @@ function chiuaua_year_to_human_years {pointer_Chiuaua} -> {} {
     ret;
 }
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     init_pany_type  chiuaua_ptr, pointer_Chiuaua;
     alloc_pptr_type chiuaua_ptr, Chiuaua;
     setVTable_pptr_type  chiuaua_ptr, Chiuaua;

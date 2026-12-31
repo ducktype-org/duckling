@@ -4,7 +4,7 @@
 fun isEven(n: i64) -> bool = n % 2 == 0;
 fun isPositive(n: i64) -> bool = n > 0;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test ternary if expression (per docs: if cond then expr1 else expr2)
 	let result1 = if true then 100 else 200;
 	builtin_output_i64(result1); # 100
@@ -55,5 +55,5 @@ fun main() -> i64 = {
 	let computed = (if a < b then a else b) + 5;
 	builtin_output_i64(computed); # 15
 
-	return 0;
+	return 0i32;
 }

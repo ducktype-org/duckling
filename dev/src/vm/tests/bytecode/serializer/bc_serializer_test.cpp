@@ -304,9 +304,9 @@ ffi object "libm.so.6";
 ffi function sqrt { i64 } -> { i64 };
 ffi function abort {} -> {};
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     label       label_0;
-    mov_p64_imm ret0, 0;
+    mov_p32_imm ret0, 0;
     ret;
 }
 

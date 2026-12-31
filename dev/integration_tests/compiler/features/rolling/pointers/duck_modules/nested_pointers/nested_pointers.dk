@@ -33,9 +33,9 @@ fun arr_of_pointers() = {
 	builtin_output_i64(*x[0]);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	pointer_to_pointer();
 	ref_to_pointer();
 	arr_of_pointers();
-	return 0;
+	return 0i32;
 }

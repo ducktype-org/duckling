@@ -40,10 +40,10 @@ fun testArrays() = {
 }
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	testInts();
 	testClasses();
 	testArrays();
 
-	return 0;
+	return 0i32;
 }

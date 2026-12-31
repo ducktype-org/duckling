@@ -28,7 +28,7 @@ fun inferAdd(a: i64, b: i64) = a + b;
 
 fun inferBool(x: i64) = x > 0;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test default parameter - using all defaults
 	builtin_output_i64(greet()); # 10 (1 * 10)
 
@@ -61,5 +61,5 @@ fun main() -> i64 = {
 		builtin_output_i64(2); # 2
 	}
 
-	return 0;
+	return 0i32;
 }
