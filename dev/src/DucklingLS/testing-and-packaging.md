@@ -1,4 +1,4 @@
-# Testing and packaging the VS Code extension {#ducklingls-testing-and-packaging}
+# Testing and packaging the VS Code extension
 
 ## Dependencies
 

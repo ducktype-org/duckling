@@ -1,10 +1,10 @@
-@page printer-module Printer Module
+# Printer Module
 
 \tableofcontents
 
 # Description
 
-\subpage printer-requirements
+[Printer requirements](./requirements.md) <!-- subpage -->
 
 This module provides functionality for outputting messages to console. Has tools to help put messages together from smaller parts, like error messages. Additionally, contains cool features like changing font and background colors.
 

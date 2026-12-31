@@ -1,4 +1,4 @@
-# Element Class Hierarchy {#element-hierarchy}
+# Element Class Hierarchy
 
 Forward declarations are saved in a separate file/files.
 

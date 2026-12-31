@@ -1,4 +1,4 @@
-# Documentation guidelines {#documentation-guidelines}
+# Documentation guidelines
 
 @TODO:
 Write more tutorials
@@ -47,12 +47,18 @@ You can also write Markdown documentation that will be included in Doxygen, see 
 ### Nesting Markdown pages
 
 Every Markdown page without a parent shows up at the top level of the Doxygen sidebar.
-To nest a page, give it a label and list it with `\subpage <label>` in its parent page.
+To nest a page, link to it from its parent page as usual and put `<!-- subpage -->` after the link:
 
-- In a normal `.md` file, put the label on the first heading: `# Printer Requirements {#printer-requirements}`.
-- A `readme.md` is used as the documentation of its directory. It only becomes a page (and can be
-  a parent) when it starts with `@page <label> <Title>` instead of a `#` heading.
+```md
+* [Printer requirements](./requirements.md) <!-- subpage -->
+```
 
+GitHub and IDE previews hide the comment, so the file stays normal Markdown.
+When Doxygen builds the docs, `docs/config/doxygen-ext/md_subpages.py` turns the marked link into a
+`\subpage` and gives the target page a label. A `readme.md` with marked links (or that is the target
+of one) becomes a page, so it can appear in the sidebar.
+
+A page can have only one parent, so mark only one link to it. Other links to it stay normal links.
 Keep only the entry points at the top level (for example, *Building the project*).
 
 

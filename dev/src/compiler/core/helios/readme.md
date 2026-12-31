@@ -1,6 +1,6 @@
-@page helios-module Helios
+# Helios
 
-* \subpage mangling-scheme
+* [mangling-scheme](./src/helios/mangler/mangling-scheme.md) <!-- subpage -->
 * [src_private/helios_private/scopes](./src_private/helios_private/scopes/readme.md)
 * [src/helios/repl_utils](./src/helios/repl_utils/readme.md)
 

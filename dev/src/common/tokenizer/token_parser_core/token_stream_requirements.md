@@ -1,4 +1,4 @@
-# Token Stream Requirements {#tpc-requirements}
+# Token Stream Requirements
 
 # class TokenStream:
 

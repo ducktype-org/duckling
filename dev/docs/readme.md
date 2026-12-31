@@ -1,12 +1,12 @@
-@page developer-guides Developer guides
+# Developer guides
 
-In the `developer-guides` directory you can find useful guides for new developers.
-Start with [Building the project](./developer-guides/building-the-repo.md).
+In the `developer-guides` you can find the useful guides for the new developers.
 
-- \subpage documentation-guidelines
-- \subpage duck-linter
-- \subpage github-repos
-- \subpage how-to-commit
-- \subpage work-organization
-- \subpage writing-tests-examples
-- \subpage ducklingls-testing-and-packaging
+* [building-the-repo](./developer-guides/building-the-repo.md)
+* [documentation](./developer-guides/documentation.md) <!-- subpage -->
+* [duck-linter](./developer-guides/duck-linter.md) <!-- subpage -->
+* [github-repos](./developer-guides/github-repos.md) <!-- subpage -->
+* [how-to-commit](./developer-guides/how-to-commit.md) <!-- subpage -->
+* [work-organization](./developer-guides/work-organization.md) <!-- subpage -->
+* [writing-tests-examples](./developer-guides/writing-tests-examples.md) <!-- subpage -->
+* [testing and packaging the VS Code extension](../src/DucklingLS/testing-and-packaging.md) <!-- subpage -->

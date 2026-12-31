@@ -1,4 +1,4 @@
-@page vm-module Duckling Virtual Machine
+# Duckling Virtual Machine
 
 The DVM is organized into a hierarchical, layered architecture. All interactions flow from a high-level user
 interface down to the core execution engine.
@@ -39,7 +39,7 @@ and retrieving their return values.
 
 ## Detailed Documentation
 
-*   \subpage vm-benchmarks
+*   [Benchmark](./benchmark/readme.md) <!-- subpage -->
 *   [API](./src/vm/api/readme.md)
 *   [Bytecode Validator](./src/vm/bytecode/validator/readme.md)
 *   [Compiler](./src/vm/loader/compiler/readme.md)

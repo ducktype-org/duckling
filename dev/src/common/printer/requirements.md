@@ -1,4 +1,4 @@
-# Printer Requirements {#printer-requirements}
+# Printer Requirements
 
 ## Module for printing messages to the console.
 

@@ -1,6 +1,6 @@
-@page mir-module MIR
+# MIR
 
-See also: \subpage mir-init-deinit-dvm
+See also: [Init and deinit propagation from MIR to the DVM Backend](./init_deinit_dvm.md) <!-- subpage -->
 
 # What is MIR
 

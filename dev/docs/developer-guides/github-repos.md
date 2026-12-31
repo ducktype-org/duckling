@@ -1,4 +1,4 @@
-# Duckling Github repositories explained {#github-repos}
+# Duckling Github repositories explained
 
 Here you can find description of all  active repositories in our project.
 

@@ -1,6 +1,6 @@
-@page vm-old-benchmark Rift VM Old Benchmark
+# Rift VM Old Benchmark
 
-- \subpage vm-old-out-files-structure
+- [File structure](./out_files_structure.md) <!-- subpage -->
 
 # Machine Versions:
 JavaScript: 20.2.0 from https://nodejs.org/en

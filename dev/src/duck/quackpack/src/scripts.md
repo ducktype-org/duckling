@@ -1,4 +1,4 @@
-# Duckling scripts in QuackPack {#quackpack-scripts}
+# Duckling scripts in QuackPack
 
 ## Introduction
 

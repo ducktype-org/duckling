@@ -1,4 +1,4 @@
-@page compiler-modules Compiler modules
+# Compiler modules
 
 # Main compiler
 
@@ -14,10 +14,11 @@ More information about files and directories can be found in the Doxygen documen
 * [core/backends/dvm](./core/backends/dvm/README.md)
 * [core/backends/llvm](./core/backends/llvm/README.md)
 * [core/frontend](./core/frontend/readme.md)
-* \subpage helios-module
+* [core/helios](./core/helios/readme.md) <!-- subpage -->
 * [core/lir](./core/lir/README.md)
-* \subpage mir-module
-* \subpage pst-parser-module
+* [core/mir](./core/mir/readme.md) <!-- subpage -->
+* [element_class_hierarchy](./core/frontend/pst_parser/element_class_hierarchy.md)
+* [core/frontend/pst_parser](./core/frontend/pst_parser/readme.md) <!-- subpage -->
 * [core/typesystem](./core/typesystem/readme.md)
 * [driver](./driver/driver/readme.md)
 * [repl](./repl/readme.md)

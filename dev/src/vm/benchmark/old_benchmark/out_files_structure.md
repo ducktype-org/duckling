@@ -1,4 +1,4 @@
-# File Structure {#vm-old-out-files-structure}
+# File Structure
 
 Languages order:
 
