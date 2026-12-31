@@ -26,8 +26,8 @@ Tests:
         Err:
           String: |
             error: no such command as \`inaa\`; did you mean:
-                   - \`init\`
-                   - \`info\`?
+                   - \`info\`
+                   - \`init\`?
       single-closest-target:
         distance: 100
         test-cmd: duck ini f

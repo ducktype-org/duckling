@@ -28,6 +28,7 @@
 #include <base/pointers/box.hpp>
 #include <base/str/str_utils.hpp>
 
+#include <diagnostic/logger.hpp>
 #include <diagnostic/stable_position.hpp>
 #include <filesystem/file.hpp>
 #include <query_framework/context/context.hpp>
@@ -112,35 +113,39 @@ private:
 	 * @brief Helper function that check for HELIOS compilation
 	 * errors.
 	 *
-	 * The `present_phrases` are checked to be present in the logged
-	 * error messages in the given order.
-	 *
-	 * @TODO: #2213 Add PST errors handling here.
+	 * The messages of the query context and of `parse_loggers` are counted together. The
+	 * `present_phrases` are checked to be present in the logged error messages in the given
+	 * order, the parse messages coming first.
 	 *
 	 * @param logged_msg_count Expected number of logged error messages.
 	 * @param present_phrases List of phrases that should be present in the logged errors in order.
 	 * @param expect_errors If false, the logged messages must not contain any error.
+	 * @param parse_loggers Parser (PST) loggers whose messages are counted too.
 	 */
 	void checkForError(
-		const std::vector<std::string_view>& present_phrases,
-		u64                                  logged_msg_count,
-		bool                                 expect_errors = true
+		const std::vector<std::string_view>&  present_phrases,
+		u64                                   logged_msg_count,
+		bool                                  expect_errors = true,
+		const std::vector<CRef<dia::Logger>>& parse_loggers = {}
 	) {
 		auto logger = query::Context::dumpToOneLoggerAndClear();
 
-		// @TODO: #2213 we should do something smarted here, and see if the sum of pst and
-		// query errors is ok:
-		if (expect_errors)
-			assertTrue(
-				logger->hasErrors() or logged_msg_count == 0, "Expected errors to be logged."
-			);
-		else
-			assertFalse(logger->hasErrors(), "Expected no errors to be logged.");
-
 		std::stringstream logged_messages;
+		bool              has_errors = logger->hasErrors();
+		u64               msg_count  = logger->messageCount();
+		for (const auto& parse_logger: parse_loggers) {
+			has_errors = has_errors or parse_logger->hasErrors();
+			msg_count += parse_logger->messageCount();
+			parse_logger->terminalPrint(logged_messages);
+		}
 		logger->terminalPrint(logged_messages);
 		// std::cerr << "Logged messages:\n" << logged_messages.str() << "\n";
-		auto msg_count = logger->messageCount();
+
+		if (expect_errors)
+			assertTrue(has_errors or logged_msg_count == 0, "Expected errors to be logged.");
+		else
+			assertFalse(has_errors, "Expected no errors to be logged.");
+
 		assertEqual(
 			msg_count,
 			logged_msg_count,
@@ -166,9 +171,8 @@ private:
 	 * It creates a virtual file from the `module_content` argument
 	 * and creates a module tree from it every function call.
 	 * The `present_phrases` are checked to be present in the logged
-	 * error messages in the given order.
-	 *
-	 * @TODO: #2213 Add PST errors handling here.
+	 * error messages in the given order. Parse errors of the module are counted and checked
+	 * together with the errors logged by HELIOS, see @ref checkForError.
 	 *
 	 * @param module_content The content of the module main source file.
 	 * @param logged_msg_count Expected number of logged error messages.
@@ -186,7 +190,11 @@ private:
 
 		if (expect_failure)
 			assertTrue(result->hasFailed(), "Expected HOUT query to fail for module content.");
-		checkForError(present_phrases, logged_msg_count);
+		std::vector<CRef<dia::Logger>> parse_loggers;
+		query::utils::withContextDo([&](query::Context& ctx) {
+			parse_loggers = helios::test_utils::getParseLoggersOfModuleTree(ctx, module_id);
+		});
+		checkForError(present_phrases, logged_msg_count, true, parse_loggers);
 	}
 
 	void testMissingReturnPointsAtName() {
@@ -1168,7 +1176,6 @@ private:
 
 		// ========================== Lexer errors ==========================
 
-		// We don't see errors here, because they are produced by the lexer, not query:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() -> i64 = {
@@ -1176,13 +1183,12 @@ private:
 					return 0;
 				}
 			)",
-			{},
-			0
+			{ "Numeric literal with an unknown type specifier." },
+			1
 		);
 
 		// ========================== Parsing errors ==========================
 
-		// We don't see errors here, because they are produced by the parser, not query:
 		checkForErrorOnCompileModule(
 			R"(
 				fun main() = {
@@ -1191,8 +1197,8 @@ private:
 					}
 				}
 			)",
-			{},
-			0
+			{ "Expected an expression starting with `(`." },
+			1
 		);
 
 		checkForErrorOnCompileModule(
@@ -1202,8 +1208,8 @@ private:
 					}
 				}
 			)",
-			{},
-			0
+			{ "Expected an expression starting with `(`." },
+			1
 		);
 
 		// ========================== Comp time errors ==========================
@@ -1666,7 +1672,7 @@ private:
 					var a: L;
 					var b = a;
 					return 0;
-				};
+				}
 			)",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `L`" },
 				1
@@ -1682,7 +1688,7 @@ private:
 					var a: T;
 					var b = a;
 					return 0;
-				};
+				}
 			)",
 				{ "Cannot implicitly copy a value of non-trivially-copyable type `T`" },
 				1
@@ -1875,7 +1881,6 @@ private:
 				1
 			);
 
-			// We don't see any query errors here, because they are logged by the PST:
 			checkForErrorOnCompileModule(
 				R"(
 				fun main() -> i64 = {
@@ -1883,12 +1888,11 @@ private:
 					return 0;
 				}
 			)",
-				{},
-				0
+				{ "Expected an expression here, but got: the end of the statement." },
+				1
 			);
 
-			// Check for multiple errors, note that we only see 1 error, because the other one is
-			// logged by the PST.
+			// A parse error does not hide the HELIOS errors of the rest of the module.
 			checkForErrorOnCompileModule(
 				R"(
 				fun main() -> i64 = {
@@ -1900,8 +1904,9 @@ private:
 					return "a";
 				}
 			)",
-				{},
-				1
+				{ "Expected an expression here, but got: the end of the statement.",
+				  "Type `str` cannot be converted to type `i64`." },
+				2
 			);
 
 			checkForErrorOnCompileModule(
@@ -2757,8 +2762,6 @@ private:
 	 * Test error logging related to errors in expanded statements or inside the expanded code.
 	 */
 	void testErrorLoggingExpandStatements() {
-		// @TODO: #2213 Update the values in the test cases below.
-
 		// ======= PARSE ERRORS IN EXPAND STATEMENTS =======
 		checkForErrorOnCompileModule(
 			R"(
@@ -2784,6 +2787,15 @@ private:
 				expand " namespace N { fun a }  ";
 			)",
 			{ "Code expanded from here." },
+			1
+		);
+
+		// An empty statement parses fine, but leaves nothing to expand.
+		checkForErrorOnCompileModule(
+			R"(
+				expand ";";
+			)",
+			{ "contains no statement to expand" },
 			1
 		);
 
@@ -4120,15 +4132,16 @@ private:
 
 	/**
 	 * A syntax error can leave a null PST element. The PST already reports the error, so
-	 * HELIOS should only fail, without logging a `PST Accessed a nullptr` error.
-	 * The PST errors themselves are not counted here (#2213).
+	 * HELIOS should only fail, without logging a `PST Accessed a nullptr` error: the only
+	 * messages are the two parse errors, one per function.
 	 */
 	void testNullElementsAfterSyntaxErrors() {
-		for (const std::string_view statement: {
-				 "let y = (,);",
-				 "let y = f(x = );",
-				 "let y = f( + );",
-				 "if (true) ;",
+		for (const auto& [statement, parse_error]:
+		     std::vector<std::pair<std::string_view, std::string_view>>{
+				 { "let y = (,);", "Expected an expression here" },
+				 { "let y = f(x = );", "Expected an expression here" },
+				 { "let y = f( + );", "Expression has only prefix operators." },
+				 { "if (true) ;", "Statement expected." },
 			 }) {
 			checkForErrorOnCompileModule(
 				base::strConcat(
@@ -4140,8 +4153,8 @@ private:
 					statement,
 					" return 0; }\n"
 				),
-				{},
-				0
+				{ parse_error, parse_error },
+				2
 			);
 		}
 	}
@@ -4151,7 +4164,11 @@ private:
 	 * statement compiles. The diagnostic itself lives in the PST logger, not in the query context.
 	 */
 	void testParseErrorsFailModule() {
-		checkForErrorOnCompileModule("fun main() -> i64 = { return 0; }\nimport", {}, 0);
+		checkForErrorOnCompileModule(
+			"fun main() -> i64 = { return 0; }\nimport",
+			{ "This selector list shouldn't be empty." },
+			1
+		);
 	}
 
 	/**
@@ -4210,7 +4227,9 @@ private:
 			1
 		);
 
-		checkForErrorOnCompileModule("import exp exp.io.*;\nfun main() -> i64 = 0;", {}, 0);
+		checkForErrorOnCompileModule(
+			"import exp exp.io.*;\nfun main() -> i64 = 0;", { "Unexpected selector" }, 1
+		);
 
 		checkForErrorOnCompileModule(
 			"import nonexistent;\nfun main() -> i64 = 0;", { "Module not found." }, 1

@@ -69,21 +69,22 @@ namespace {
 
 		defer(printContextErrors());
 
-		auto& top_level = query::entryPoint<helios::QueryTopLevelEntities>(root)->valueOrPanic();
+		auto& module_hout = query::entryPoint<helios::QueryModuleHOUT>(root)->valueOrPanic();
 		query::utils::withContextDo([&](query::Context& ctx) {
-			top_level.debugPrint(ctx, std::cerr);
+			module_hout.debugPrint(ctx, std::cerr);
 			std::cerr << "\n\n";
 		});
 
 		std::cerr << "Inputs of entire hout:\n";
 
 		auto pst_access_id = pst::internal::PSTAccessSideInput::getID();
-		auto deps = query::Context::getState()
-		                .getGraph()
-		                .getNodeDepsFiltered<helios::QueryTopLevelEntities>(root, pst_access_id);
+		auto deps
+		    = query::Context::getState().getGraph().getNodeDepsFiltered<helios::QueryModuleHOUT>(
+				root, pst_access_id
+			);
 		printQueryDeps(deps);
 
-		for (auto& i: top_level.functions) {
+		for (auto& i: module_hout.functions) {
 			std::cerr << "\nInputs of function: " << i->declaration->original_name.strView()
 			          << "\n";
 			auto i_deps

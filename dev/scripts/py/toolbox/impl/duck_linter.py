@@ -19,6 +19,23 @@ from .helpers import (
 
 _RELATIVE_IMPORT_REGEX = re.compile(r'#include "(.*?)"')
 
+# Compiler-predefined OS / architecture / compiler-identity macros. Code tests the normalised
+# BASE_TARGET_* names from base/config/target_info.hpp instead; only that header reads these.
+_RAW_TARGET_MACROS = (
+    r"__APPLE__|__MACH__|__linux__|__linux|__gnu_linux__|__unix__|__unix|__ANDROID__"
+    r"|_WIN32|_WIN64|WIN32|TARGET_OS_\w+"
+    r"|__x86_64__|__x86_64|__amd64__|__amd64|_M_X64|_M_AMD64|__i386__|__i386|_M_IX86"
+    r"|__aarch64__|__arm64__|__arm__|__thumb__|_M_ARM64|_M_ARM"
+    r"|__clang__|__GNUC__|__GNUG__|_MSC_VER"
+)
+# Only presence tests are flagged: a version comparison such as `__GNUG__ >= 15` has no
+# BASE_TARGET_* equivalent and stays allowed.
+_RAW_TARGET_MACRO_REGEX = re.compile(
+    rf"^\s*#\s*(?:(?:ifdef|ifndef)\s+({_RAW_TARGET_MACROS})\b"
+    rf"|(?:if|elif)\b.*?\bdefined\s*\(?\s*({_RAW_TARGET_MACROS})\b)"
+)
+_TARGET_INFO_HEADER = Path("base/config/target_info.hpp")
+
 
 def duck_linter_impl(
     all: bool = False,
@@ -103,6 +120,18 @@ class SourceFile:
                         lambda i=i, imp=imp: self._fixRelativeImport(i, imp)
                     )
 
+    def _rawTargetMacroChecks(self):
+        if self.path.as_posix().endswith(_TARGET_INFO_HEADER.as_posix()):
+            return
+        for i, line in enumerate(self.lines):
+            match = _RAW_TARGET_MACRO_REGEX.match(line)
+            if match:
+                macro = match.group(1) or match.group(2)
+                self.errors.append(
+                    f"Raw platform macro `{macro}`, use the BASE_TARGET_* names from "
+                    f"<{_TARGET_INFO_HEADER.as_posix()}>: {self.path}:{i + 1}"
+                )
+
     def _fixRelativeImport(self, line_index: int, import_path: str):
         self.lines[line_index] = self.lines[line_index].replace(
             f'"{import_path}"', f"<{import_path}>"
@@ -134,6 +163,7 @@ class SourceFile:
         """Returns True if all checks passed, False otherwise"""
 
         self._relativeImportChecks()
+        self._rawTargetMacroChecks()
 
         if len(self.errors) > 0:
             log_new_line()

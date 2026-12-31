@@ -12,6 +12,7 @@
 
 #include <frontend/module_tree/module_tree.hpp>
 #include <helios/queries/queries.hpp>
+#include <helios/test_utils/helios_test_utils.hpp>
 #include <lir/lir_lowering/lir_unit.hpp>
 #include <mir/mir_lowering/mir_unit.hpp>
 
@@ -32,9 +33,9 @@ using namespace compiler;
 
 namespace {
 	/**
-	 * @brief Lowers a module with the content @p module_content to LIR and checks that HELIOS and
-	 * MIR succeed, LIR lowering fails, and exactly @p logged_msg_count messages containing every
-	 * phrase of @p present_phrases were logged.
+	 * @brief Lowers a module with the content @p module_content to LIR and checks that it parses,
+	 * HELIOS and MIR succeed, LIR lowering fails, and exactly @p logged_msg_count messages
+	 * containing every phrase of @p present_phrases were logged.
 	 */
 	void checkForErrorOnLIRLowering(
 		std::string_view                     module_content,
@@ -45,7 +46,8 @@ namespace {
 		    = frontend::createModuleTreeFromContents(module_content, "test_package");
 
 		query::utils::withContextDo([&](query::Context& ctx) {
-			auto hout_result = ctx.query<helios::QueryTopLevelEntities>(module_id);
+			auto hout_result = ctx.query<helios::QueryModuleHOUT>(module_id);
+			helios::test_utils::assertModuleTreeParses(ctx, module_id);
 			CORE_ASSERT(hout_result->hasValue(), "Expected HELIOS to succeed.");
 			auto logger = query::Context::dumpToOneLoggerAndClear();
 			CORE_ASSERT(!logger->hasErrors(), "Expected no errors to be logged by HELIOS.");
@@ -88,6 +90,8 @@ public:
 		TESTER_ADD_TEST(cptrToNonExternCClassGlobal);
 		TESTER_ADD_TEST(variadicParameterNotPromoted);
 		TESTER_ADD_TEST(variantInCSignature);
+		TESTER_ADD_TEST(variantCReturnType);
+		TESTER_ADD_TEST(severalInvalidCSignatureTypes);
 	}
 
 private:
@@ -143,6 +147,36 @@ private:
                fun call() -> i32 = takeVariant(1i64);)",
 			{ "variants are not C-compatible" },
 			1
+		);
+	}
+
+	/**
+	 * @brief A variant has no C-ABI type, so it cannot be the return type of a C function either.
+	 */
+	void variantCReturnType() {
+		checkForErrorOnLIRLowering(
+			R"(extern("C") {
+                   fundecl giveVariant() -> i64 | f64;
+               }
+               fun call() -> i64 | f64 = giveVariant();)",
+			{ "CABI function declaration has invalid return type. Reason: `variants are not "
+			  "C-compatible`." },
+			1
+		);
+	}
+
+	/**
+	 * @brief Every type of a C signature without a C-ABI type is reported, not only the first one.
+	 */
+	void severalInvalidCSignatureTypes() {
+		checkForErrorOnLIRLowering(
+			R"(extern("C") {
+                   fundecl both(a: i64 | f64, b: i32, c: i64 | f64) -> i64 | f64;
+               }
+               fun call() -> i64 | f64 = both(1i64, 2i32, 3i64);)",
+			{ "invalid parameter. Reason: `variants are not C-compatible`.",
+			  "invalid return type. Reason: `variants are not C-compatible`." },
+			3
 		);
 	}
 };
