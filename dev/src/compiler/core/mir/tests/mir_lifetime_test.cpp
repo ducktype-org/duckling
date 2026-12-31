@@ -763,8 +763,7 @@ private:
 		compiler::frontend::ModuleID module_id, std::string_view global_name
 	) {
 		auto result = query::utils::withContextCompute([&](query::Context& ctx) {
-			auto& unit
-			    = ctx.query<compiler::helios::QueryTopLevelEntities>(module_id)->valueOrPanic();
+			auto& unit = ctx.query<compiler::helios::QueryModuleHOUT>(module_id)->valueOrPanic();
 			for (const auto& global: unit.glob_data) {
 				if (global->original_name.strView() != global_name) continue;
 

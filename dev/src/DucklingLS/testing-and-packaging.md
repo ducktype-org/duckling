@@ -1,3 +1,5 @@
+# Testing and packaging the VS Code extension
+
 ## Dependencies
 
 To correctly package this extension node version >=20 is required.

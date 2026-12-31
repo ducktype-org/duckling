@@ -6,16 +6,19 @@
 
 /**
  * Various statistics collected during query framework operation.
- * Statistics include time spent in queries, number of cache hits/misses, time spend in red-green
- * sweeps etc.
+ * Statistics include time spent in queries, number of calls (cache hits included), computations
+ * and provide calls, time spent in red-green sweeps etc.
  */
 
 #pragma once
 
 #include <timer/timer.hpp>  // @TODO #404: relax it, so query does not leak timer
 
+#include <base/types/ints.hpp>
+
 #include <query_framework/internal/query_data/query_id.hpp>
 #include <query_framework/module_flags/module_flags.hpp>  // IWYU pragma: export (for USE_STATS)
+#include <query_framework/q_stats/record_call.hpp>        // IWYU pragma: export
 
 namespace query {
 
@@ -30,31 +33,34 @@ namespace query {
 	extern timer::AtomicDuration total_graph_merge_time;
 
 	/**
-	 * RAII-like object to collect statistics about a single query call.
-	 * Should be used in a way that encapsulates the entire call to a query function.
+	 * @brief RAII object collecting statistics about one computation of a query (not a cache hit)
+	 * Should encapsulate the entire computation: the disk load or the provide() call.
 	 */
-	struct CallStatsObject final {
+	struct ComputeStatsObject final {
 		internal::QueryID query_id;
 		bool              was_provide_call = false;
 
-		timer::TimeMeasurement call_time = {};
+		timer::TimeMeasurement compute_time = {};
 
 		/**
-		 * Call when query call starts
+		 * @brief Call when the computation starts.
 		 */
-		CallStatsObject(internal::QueryID query_id);
+		explicit ComputeStatsObject(internal::QueryID query_id);
+
+		ComputeStatsObject(const ComputeStatsObject&)            = delete;
+		ComputeStatsObject& operator=(const ComputeStatsObject&) = delete;
 
 		/**
-		 * Call when query call ends
+		 * @brief Call when the computation ends.
 		 */
-		~CallStatsObject();
+		~ComputeStatsObject();
 	};
 
 	/**
-	 * Mock struct used in query implementations when statistics are disabled.
+	 * @brief Mock struct used in query implementations when statistics are disabled.
 	 */
-	struct NoStats final {
-		NoStats(internal::QueryID) {}
+	struct NoComputeStats final {
+		explicit NoComputeStats(internal::QueryID) {}
 
 		bool was_provide_call = false;
 	};

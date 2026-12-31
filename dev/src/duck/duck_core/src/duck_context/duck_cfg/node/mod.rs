@@ -6,7 +6,7 @@
 
 //! A single config node.
 //!
-//! For nuances about deserialization, see [`de`].
+//! For nuances about deserialization, see [`de`](crate::duck_context::de).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,12 +17,10 @@ use tracing::{debug, trace};
 use crate::util::filesystem::read_from_path_to_string;
 use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
-pub mod de;
 pub mod dotted_key;
-pub use de::Sourced;
-use de::error::DeserializerError;
 
 use self::dotted_key::DottedKey;
+use crate::duck_context::de::error::DeserializerError;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Default)]
 /// Source of the [`Node`].
@@ -32,6 +30,8 @@ pub enum Source {
     Builtin,
     /// We've loaded this value from the given path.
     Path(PathBuf),
+    /// We've loaded this value from the environment variable with the given name.
+    Env(String),
 }
 
 impl fmt::Display for Source {
@@ -39,6 +39,7 @@ impl fmt::Display for Source {
         match self {
             Self::Builtin => write!(f, "builtin configuration"),
             Self::Path(path_buf) => write!(f, "`{}`", path_buf.display()),
+            Self::Env(name) => write!(f, "environment variable `{name}`"),
         }
     }
 }
@@ -188,7 +189,10 @@ impl Node {
     /// # Panics
     ///
     /// Panics if this [`Node`] is not a [`Node::Map`].
-    fn get(&self, key: &DottedKey) -> Result<Option<&Node>, DeserializerError> {
+    pub(in crate::duck_context) fn get(
+        &self,
+        key: &DottedKey,
+    ) -> Result<Option<&Node>, DeserializerError> {
         trace!(%key, "looking up a config key");
         assert!(matches!(self, Node::Map(..)), "Node {self:?} is not a map");
         let mut current = self;

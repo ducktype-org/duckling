@@ -51,7 +51,7 @@ impl PackageId {
 
     /// Checks if the package comes from the default registry as specified in [`DuckCfg`](crate::duck_context::duck_cfg::DuckCfg).
     pub fn is_default_registry_with_ctx(self, ctx: &DuckContext) -> QuackResult<bool> {
-        let url = ctx.duck_cfg().registry_url()?;
+        let url = ctx.registry_url()?;
         Ok(self.is_from_given_registry(&url))
     }
 

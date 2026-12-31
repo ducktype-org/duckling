@@ -157,7 +157,7 @@ impl IISExplainer {
             constraint_explanations: vec![],
             package_explanations: vec![],
             packages_to_idxs: HashMap::new(),
-            default_url: ctx.duck_cfg().registry_url()?,
+            default_url: ctx.registry_url()?,
         })
     }
 
@@ -406,7 +406,7 @@ mod tests {
 
     /// A package from the default registry of `ctx`.
     fn registry_pkg(ctx: &DuckContext, name: &str, major: u64) -> PackageId {
-        let origin = FullOrigin::for_registry(ctx.duck_cfg().registry_url().unwrap());
+        let origin = FullOrigin::for_registry(ctx.registry_url().unwrap());
         PackageId::new(
             FullIdentity::new(name.into(), origin),
             Version::new(major, 0, 0),

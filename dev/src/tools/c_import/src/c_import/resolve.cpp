@@ -8,6 +8,8 @@
 
 #include "process.hpp"
 
+#include <base/config/target_info.hpp>
+
 #include <algorithm>
 #include <array>
 #include <format>
@@ -19,10 +21,10 @@ namespace c_import {
 
 		// The directories duck searches for `external-libs` anyway; keep in sync with
 		// `DEFAULT_EXTERNAL_LIB_PATHS` in duck's `unit_runner/external_libs.rs`.
-#if defined(__APPLE__)
+#if BASE_TARGET_OS_MACOS
 		constexpr auto DEFAULT_LIB_PATHS
 		    = std::to_array<std::string_view>({ "/usr/local/lib", "/opt/homebrew/lib", "/usr/lib" });
-#elif defined(__linux__) && defined(__x86_64__)
+#elif BASE_TARGET_OS_LINUX && BASE_TARGET_ARCH_X86 && BASE_TARGET_ARCH_64
 		constexpr auto DEFAULT_LIB_PATHS = std::to_array<std::string_view>({
 			"/usr/local/lib",
 			"/usr/lib",
@@ -32,7 +34,7 @@ namespace c_import {
 			"/usr/lib/x86_64-linux-gnu",
 			"/lib/x86_64-linux-gnu",
 		});
-#elif defined(__linux__) && defined(__aarch64__)
+#elif BASE_TARGET_OS_LINUX && BASE_TARGET_ARCH_ARM && BASE_TARGET_ARCH_64
 		constexpr auto DEFAULT_LIB_PATHS = std::to_array<std::string_view>({
 			"/usr/local/lib",
 			"/usr/lib",
@@ -42,7 +44,7 @@ namespace c_import {
 			"/usr/lib/aarch64-linux-gnu",
 			"/lib/aarch64-linux-gnu",
 		});
-#elif defined(__linux__)
+#elif BASE_TARGET_OS_LINUX
 		constexpr auto DEFAULT_LIB_PATHS = std::to_array<std::string_view>(
 			{ "/usr/local/lib", "/usr/lib", "/lib", "/usr/lib64", "/lib64" }
 		);
@@ -162,7 +164,7 @@ namespace c_import {
 				while (!line.empty() && line.back() == ' ') line.pop_back();
 				return line;
 			};
-#if defined(__APPLE__)
+#if BASE_TARGET_OS_MACOS
 			if (std::ranges::none_of(cflags, [](const auto& f) {
 					return f.starts_with("-isysroot");
 				})) {

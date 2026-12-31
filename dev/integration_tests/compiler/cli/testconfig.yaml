@@ -40,18 +40,21 @@ Tests:
         ExitCode: 1
 
   cli-options-dev-logs:
+    # `lex` runs bare compiler initialisation, without building anything.
+    # We use it here as a dummy command to test global options cli.
+    lex_file: "./duck_modules/two_modules/a.dk"
     Cases:
       empty-dev-logs-spaces:
-        run_args: "--dev-logs  \" \"  dummy"
-        
+        run_args: "--dev-logs  \" \"  lex @{lex_file}"
+
       single-dev-logs:
-        run_args: "--dev-logs Query  dummy"
-      
+        run_args: "--dev-logs Query  lex @{lex_file}"
+
       double-dev-logs:
-        run_args: "--dev-logs \"Query, Lexer\"  dummy"
-      
+        run_args: "--dev-logs \"Query, Lexer\"  lex @{lex_file}"
+
       empty-dev-logs:
-        run_args: "--dev-logs \"\"  dummy "
+        run_args: "--dev-logs \"\"  lex @{lex_file} "
 
   compile-modules:
     PreCase: "@{copy_std_artifacts}"
