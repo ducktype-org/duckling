@@ -1623,20 +1623,6 @@ namespace {
 						}
 						return 0;
 					})
-			)
-		    .addSubcommand(
-				clah::Clah("dummy", "Dummy command (cli testing command).")
-					.setHandler([](const clah::ParsingResult& options) -> int {
-						std::ignore
-			                = compiler::driver::initializeTheCompiler(
-								  compiler::driver::CompilerModeOfOperationAndOptions::BareMode{
-									  .debug_options
-			                          = debug_options::getDebugOptionsFromClah(options),
-								  }
-							)
-			                      .status();
-						return 0;
-					})
 			);
 	}
 }
