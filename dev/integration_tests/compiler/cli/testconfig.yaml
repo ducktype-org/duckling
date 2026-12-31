@@ -40,8 +40,8 @@ Tests:
         ExitCode: 1
 
   cli-options-dev-logs:
-    # `lex` runs the same bare compiler initialisation (which parses the dev-logs
-    # categories) as every other subcommand, without building anything.
+    # `lex` runs bare compiler initialisation, without building anything.
+    # We use it here as a dummy command to test global options cli.
     lex_file: "./duck_modules/two_modules/a.dk"
     Cases:
       empty-dev-logs-spaces:
