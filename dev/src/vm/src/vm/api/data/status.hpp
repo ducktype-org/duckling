@@ -28,6 +28,13 @@ namespace vm::api {
 	// @TODO: #2720 Change it back to std::vector
 	using ExitValue = std::variant<i64, std::vector<Ref<IVMValue>>>;
 
+	/**
+	 * @brief Converts the value returned by `main` to the `int` that the process exits with.
+	 * @note The value need not fit in an `int`. The extra bits are dropped on purpose, like in a
+	 * native Duckling program. The OS may keep even fewer: Linux and macOS keep the low 8.
+	 */
+	constexpr int toExitCode(i64 exit_value) { return static_cast<int>(exit_value); }
+
 	struct ExecutionCompleted final {
 		ExitValue exit_value;
 		NLOHMANN_DEFINE_TYPE_INTRUSIVE(ExecutionCompleted, exit_value);

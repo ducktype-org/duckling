@@ -1,0 +1,20 @@
+# Writes the program arguments to stdout in the order they were passed, one per line.
+
+function main { i64, ptr_argv } -> { i64 } {
+	mov_p64_imm					ret0, 0;
+
+	label Loop;
+		cmpEq_p64_p64				ret0, arg0; # i == argc
+		jmpIf_label					End;
+		init_pany_type				arg, ptr_string;
+		dynTableLoad_pany_pptr_p64	arg, arg1, ret0; # arg = argv[i]
+		call_builtinfunc			builtin_strOutput_pptr;
+		add_p64_imm					ret0, 1;
+		jmp_label					Loop;
+	label End;
+
+	mov_p64_imm					ret0, 0;
+	deinit; # *argv
+	deinit; # argc
+	ret;
+}

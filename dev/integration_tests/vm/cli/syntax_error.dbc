@@ -1,0 +1,6 @@
+# Not valid bytecode: the instruction does not exist.
+
+function main { i64, ptr_argv } -> { i64 } {
+	no_such_instruction		ret0;
+	ret;
+}

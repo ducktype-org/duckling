@@ -23,6 +23,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -38,6 +39,7 @@ public:
 	TESTER_TEST_SIMPLE_CONSTRUCTOR() {
 		TESTER_ADD_TEST(compilesBothBackendsWithoutLinking);
 		TESTER_ADD_TEST(preservesDumpsAfterFailure);
+		TESTER_ADD_TEST(runOnDVMExitCode);
 		TESTER_ADD_TEST(runOnDVMPanicShowsScriptLines);
 	}
 
@@ -116,6 +118,28 @@ private:
 		const auto module_name = repl::getScriptModuleID(script).str();
 		checkDumps(module_name);
 		ASSERT_TRUE(!std::filesystem::exists(artifacts_path.getPath() / (module_name + ".o")));
+	}
+
+	void runOnDVMExitCode() {
+		// Check the full int before the OS can truncate the process exit status.
+		const auto check = [this](i64 value, int expected) {
+			const auto script = fs::FileManager::createRandomVirtualFile(
+				base::strConcat("fun main() -> i64 = { return ", value, "; }"), ".dk"
+			);
+			global_state::setters::setScriptContext(script);
+			const auto run = driver::runScriptOnDVM(false);
+			ASSERT_HAS_VALUE(run, "Failed to run main returning ", value);
+			ASSERT_EQUAL_PRINT(expected, run->exit_code);
+		};
+
+		check(1'337, 1'337);
+		check(-1, -1);
+
+		using Int = std::numeric_limits<int>;
+		if constexpr (Int::digits < std::numeric_limits<i64>::digits) {
+			check(static_cast<i64>(Int::max()) + 1, Int::min());
+			check(static_cast<i64>(Int::min()) - 1, Int::max());
+		}
 	}
 
 	void runOnDVMPanicShowsScriptLines() {

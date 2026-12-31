@@ -1,0 +1,14 @@
+# Reads a number from stdin and writes it back to stdout.
+
+function main { i64, ptr_argv } -> { i64 } {
+	init_pany_type			x, i64;
+
+	input_p64				x;
+	output_p64				x;
+	mov_p64_imm				ret0, 0;
+
+	deinit; # x
+	deinit; # *argv
+	deinit; # argc
+	ret;
+}

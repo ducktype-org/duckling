@@ -1,0 +1,157 @@
+# Tests for the `VM run` command line interface: what the caller gets back from a program
+# (exit code, stdout, stderr), how arguments and stdin reach it, and how load errors are reported.
+# The programs are small hand-written bytecode files, so these tests do not need duckc.
+
+# Deliberately empty, the parent node already compiles the VM.
+PreNode: ""
+
+Tests:
+  # `main` returns the number read from stdin. The C++ CLI tests check the full return
+  # value before the operating system sees it.
+  exit-code:
+    Run: "@{dvm_path} run return_input.dbc"
+    Cases:
+      zero:
+        Input:
+          String: "0"
+        Output:
+          String: ""
+        Err:
+          String: ""
+      small:
+        Input:
+          String: "42"
+        ExitCode: 42
+        Output:
+          String: ""
+        Err:
+          String: ""
+      # A normal return of 1 has the same exit code as a panic, but no diagnostic.
+      returns-one:
+        Input:
+          String: "1"
+        ExitCode: 1
+        Output:
+          String: ""
+        Err:
+          String: ""
+      fast-mode:
+        Run: "@{dvm_path} run --fast-mode return_input.dbc"
+        Input:
+          String: "42"
+        ExitCode: 42
+        Output:
+          String: ""
+        Err:
+          String: ""
+
+  # `--args` takes a comma-separated list. `argc` counts only the program arguments.
+  arguments:
+    Cases:
+      none:
+        Run: "@{dvm_path} run argc.dbc"
+      three:
+        Run: "@{dvm_path} run argc.dbc --args a,b,c"
+        ExitCode: 3
+      short-option:
+        Run: "@{dvm_path} run print_args.dbc -c hello,-n,5"
+        Output:
+          String: "hello\n-n\n5\n"
+      values-keep-their-order:
+        Run: "@{dvm_path} run print_args.dbc --args 3,1,2"
+        Output:
+          String: "3\n1\n2\n"
+      value-starting-with-dash:
+        Run: "@{dvm_path} run print_args.dbc --args -5,7"
+        Output:
+          String: "-5\n7\n"
+
+  # The program reads the VM's stdin and writes to its stdout.
+  input-output:
+    Cases:
+      echo:
+        Run: "@{dvm_path} run echo.dbc"
+        Input:
+          String: "17"
+        Output:
+          String: "17"
+      output-before-panic-is-kept:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'VMThread has panicked: Tried dividing by zero' -- @{dvm_path} run output_then_panic.dbc"
+        Output:
+          String: "42"
+
+  # Global destructors run after `main` returns, unless the program panicked.
+  global-destructors:
+    Cases:
+      run-after-main:
+        Run: "@{dvm_path} run global_destructor.dbc"
+        Output:
+          String: "12"
+      skipped-after-panic:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'VMThread has panicked: Tried dividing by zero' -- @{dvm_path} run panic_with_global_destructor.dbc"
+        Output:
+          String: ""
+      # The program did not end cleanly, whatever `main` returned. The remaining destructors do not
+      # run.
+      panic-in-destructor:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'could not be deinitialized: Tried dividing by zero' -- @{dvm_path} run panicking_global_destructor.dbc"
+        Input:
+          String: "0"
+        Output:
+          String: "32"
+      panic-in-destructor-overrides-exit-code:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'could not be deinitialized: Tried dividing by zero' -- @{dvm_path} run panicking_global_destructor.dbc"
+        Input:
+          String: "42"
+        Output:
+          String: "32"
+
+  # A panic is reported on stderr together with the DVM stack trace. The VM exits with 1, the
+  # same code as a program that returns 1.
+  panic:
+    Cases:
+      division-by-zero:
+        Run: >-
+          @{expect_output} --expect-exit 1
+          --err-regex 'VMThread has panicked: Tried dividing by zero'
+          --err-regex 'DVM stack trace'
+          --err-regex '#0\s+main\b'
+          -- @{dvm_path} run panic.dbc
+      # The safe mode panics when the last pointer to memory that was not freed goes away.
+      memory-leak:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'Memory leak detected' -- @{dvm_path} run memory_leak.dbc"
+
+  threads:
+    Cases:
+      # `main` returns 0, but a thread it started is still running. The VM reports that the
+      # execution did not complete and exits with 1.
+      outlives-main:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'Execution did not complete' -- @{dvm_path} run thread_outlives_main.dbc"
+
+  # Several files are loaded into one program, in any order.
+  multiple-files:
+    Cases:
+      main-first:
+        Run: "@{dvm_path} run two_files_main.dbc two_files_lib.dbc"
+        ExitCode: 42
+      main-last:
+        Run: "@{dvm_path} run two_files_lib.dbc two_files_main.dbc"
+        ExitCode: 42
+      missing-file:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'Unknown function: answer' -- @{dvm_path} run two_files_main.dbc"
+
+  # Nothing runs when the command line or the bytecode is wrong. The VM exits with 1.
+  load-errors:
+    Cases:
+      file-does-not-exist:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'does_not_exist.dbc. does not exist' -- @{dvm_path} run does_not_exist.dbc"
+      not-a-dbc-file:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'does not match regex' -- @{dvm_path} run testconfig.yaml"
+      no-file:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'Need at least one file' -- @{dvm_path} run"
+      unknown-option:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'no parameter named .no-such-option.' -- @{dvm_path} run argc.dbc --no-such-option"
+      unknown-instruction:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'OpCode .no_such_instruction. does not exist' -- @{dvm_path} run syntax_error.dbc"
+      no-main:
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'function .main. does not exist' -- @{dvm_path} run no_main.dbc"

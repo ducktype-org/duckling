@@ -1,0 +1,9 @@
+# Returns the number of program arguments, which the VM passes to `main` as `argc`.
+
+function main { i64, ptr_argv } -> { i64 } {
+	mov_p64_p64				ret0, arg0;
+
+	deinit; # *argv
+	deinit; # argc
+	ret;
+}

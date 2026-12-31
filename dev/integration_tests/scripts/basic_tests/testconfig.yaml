@@ -115,6 +115,27 @@ Tests:
         Output:
           String: "Program panicked!\n"
 
+  # A nonzero return from `main` sets the exit code without reporting an error.
+  exit_code_dk:
+    folder: "exit_code_dk"
+    Cases:
+      direct:
+        mode: direct
+        Run: "@{duckc_path} run @{folder}/@{Name}.dk --custom-std-artifacts-path @{case_std_artifacts}"
+        ExitCode: 42
+        Err:
+          String: ""
+
+  # A panic in the destructor of a global variable fails the run, although `main` returned 0.
+  global_destructor_panic_dk:
+    folder: "global_destructor_panic_dk"
+    Cases:
+      direct:
+        mode: direct
+        Run: "@{expect_output} --expect-exit 1 --err-regex 'could not be deinitialized: Program panicked' -- @{duckc_path} run @{folder}/@{Name}.dk --custom-std-artifacts-path @{case_std_artifacts}"
+        Output:
+          String: "1\nProgram panicked!\n"
+
   const_ternary:
     folder: "const_ternary"
     Cases:

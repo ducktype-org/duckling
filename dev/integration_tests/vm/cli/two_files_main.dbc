@@ -1,0 +1,13 @@
+# Returns the result of `answer`, which is defined in `two_files_lib.dbc`.
+
+function main { i64, ptr_argv } -> { i64 } {
+	init_pany_type			answer_ret0, i64;
+
+	call_func				answer;
+	mov_p64_p64				ret0, answer_ret0;
+
+	deinit; # answer_ret0
+	deinit; # *argv
+	deinit; # argc
+	ret;
+}

@@ -63,6 +63,11 @@ function(duck_add_vm_tests suffix)
         duck_add_test_custom(vm ${test_set}_functions_test runtime/functions/functions_test.cpp
                 USES ${libvm} Tester ${vmtester})
 
+        duck_add_test_custom(vm ${test_set}_cli_test cli/cli_test.cpp
+                USES ${libvm} Tester ${vmtester})
+        # MainVM also defines main(), so link just the CLI entry point into the test.
+        target_sources(${test_set}_cli_test PRIVATE ../src/vm/cli.cpp)
+
         duck_add_test_custom(vm ${test_set}_correctness_test runtime/correctness/correctness_test.cpp
                 USES ${libvm} Tester ${vmtester})
         duck_disable_tc_when_not_opt(correctness_test ${test_set})

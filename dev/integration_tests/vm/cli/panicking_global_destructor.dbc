@@ -1,0 +1,61 @@
+# `main` returns the number read from stdin. The globals are then destroyed in the reverse order:
+# the destructor of `c` writes 3, the one of `b` writes 2 and panics, so the one of `a` never runs.
+
+global_data a i64 {
+	constructor: a_ctor,
+	destructor: a_dtor
+}
+
+global_data b i64 {
+	constructor: b_ctor,
+	destructor: b_dtor
+}
+
+global_data c i64 {
+	constructor: c_ctor,
+	destructor: c_dtor
+}
+
+function a_ctor {} -> {} {
+	mov_p64_imm				a, 1;
+	ret;
+}
+
+function b_ctor {} -> {} {
+	mov_p64_imm				b, 2;
+	ret;
+}
+
+function c_ctor {} -> {} {
+	mov_p64_imm				c, 3;
+	ret;
+}
+
+function a_dtor {} -> {} {
+	output_p64				a;
+	ret;
+}
+
+function b_dtor {} -> {} {
+	init_pany_type			zero, i64;
+
+	output_p64				b;
+	mov_p64_imm				zero, 0;
+	div_p64_p64				b, zero;
+
+	deinit; # zero
+	ret;
+}
+
+function c_dtor {} -> {} {
+	output_p64				c;
+	ret;
+}
+
+function main { i64, ptr_argv } -> { i64 } {
+	input_p64				ret0;
+
+	deinit; # *argv
+	deinit; # argc
+	ret;
+}

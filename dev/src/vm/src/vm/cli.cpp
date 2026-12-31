@@ -38,6 +38,9 @@ int cli(
 ) {
 	dia::configureTerminalPrinterColors(true);
 
+	// The global destructors run after `main` returned, but a panic in one still fails the program.
+	bool teardown_failed = false;
+
 	std::expected<i64, std::string> result
 	    = vm::api::spawn(options)
 	          .and_then([&](vm::api::ProcessInfo info) -> std::expected<i64, vm::api::ApiError> {
@@ -46,9 +49,10 @@ int cli(
 				  // cleanly or force kill it otherwise.
 				  defer({
 					  const auto res = vm::api::deinitOrKill(pid);
-					  if (not res)
+					  if (not res) {
 						  std::cerr << convertError(res.error()) << '\n';
-					  else if (res->has_value())
+						  teardown_failed = true;
+					  } else if (res->has_value())
 						  std::cerr << res->value().toString();
 				  });
 
@@ -104,10 +108,9 @@ int cli(
 			  })
 	          .transform_error(convertError);
 
-	if (result.has_value())
-		return base::safeIntConv<int>(result.value());
-	else {
+	if (not result.has_value()) {
 		std::cerr << result.error();
 		return 1;
 	}
+	return teardown_failed ? 1 : vm::api::toExitCode(result.value());
 }
