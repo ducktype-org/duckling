@@ -39,7 +39,7 @@ pub use fingerprint::*;
 ///   green nodes are added one by one by [`UnitRunner::compile_unit`](crate::core::compile::unit_runner::UnitRunner::compile_unit).
 /// - Previous compilation start time (to compare source codes against).
 /// - Previous compilation end time (to compare artifacts against).
-/// - Mapping from packages to the number of Duckling source code files inside them.
+/// - Mapping from packages to the number of Duckling source code files inside them, and the same number for the standard library.
 ///   This might seem weird, but consult [`red_green_nodes`] module documentation for explanation
 ///
 /// Note:
@@ -53,6 +53,7 @@ pub struct IncrementalData {
     prev_build_start: SystemTime,
     prev_build_end: SystemTime,
     prev_number_of_source_files: BTreeMap<Identity, u32>,
+    prev_number_of_std_source_files: Option<u32>,
 }
 
 impl Default for IncrementalData {
@@ -62,6 +63,7 @@ impl Default for IncrementalData {
             prev_build_start: SystemTime::UNIX_EPOCH,
             prev_build_end: SystemTime::UNIX_EPOCH,
             prev_number_of_source_files: Default::default(),
+            prev_number_of_std_source_files: None,
         }
     }
 }
@@ -73,12 +75,14 @@ impl IncrementalData {
         prev_build_start: SystemTime,
         prev_build_end: SystemTime,
         prev_number_of_source_files: BTreeMap<Identity, u32>,
+        prev_number_of_std_source_files: Option<u32>,
     ) -> Self {
         Self {
             red_green_data,
             prev_build_start,
             prev_build_end,
             prev_number_of_source_files,
+            prev_number_of_std_source_files,
         }
     }
 
@@ -110,6 +114,12 @@ impl IncrementalData {
     /// Get the access to the mapping of previous build packages to the number of Duckling source code files inside them.
     pub fn prev_number_of_source_files(&self) -> &BTreeMap<Identity, u32> {
         &self.prev_number_of_source_files
+    }
+
+    /// Get the number of Duckling source code files of the standard library in the previous build,
+    /// or `None` if they were not counted.
+    pub fn prev_number_of_std_source_files(&self) -> Option<u32> {
+        self.prev_number_of_std_source_files
     }
 }
 

@@ -83,6 +83,7 @@ pub fn compile(options: BuildOptions<'_>) -> QuackResult<CompilationOutput> {
         profile,
         layout,
         jobs,
+        std_path: compile::default_std_path()?,
     };
     compile::compile(bcx, loaded_packages)
 }

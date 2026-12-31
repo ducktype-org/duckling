@@ -121,6 +121,18 @@ impl DuckcProcessBuilder {
         self
     }
 
+    /// Set the root of the standard library sources.
+    pub fn set_custom_std_path(&mut self, path: &Path) -> &mut Self {
+        self.inner.arg("--custom-std-path").arg(path);
+        self
+    }
+
+    /// Set the directory with the compiled standard library, to reuse instead of compiling it.
+    pub fn set_custom_std_artifacts_path(&mut self, path: &Path) -> &mut Self {
+        self.inner.arg("--custom-std-artifacts-path").arg(path);
+        self
+    }
+
     /// Set LLVM optimization level.
     pub fn set_opt_level(&mut self, opt_level: OptLevel) -> &mut Self {
         self.inner.arg("-O").arg(opt_level.to_string());

@@ -1,3 +1,8 @@
+# @TODO: #4422 Reenable once shared-mode locking is designed. With `--shared-artifacts` the std
+# unit's artifacts go to `<std path>/.duck_build/`, outside the test's tmp dir, and are shared by
+# every itest that runs at the same time.
+Enabled: "false"
+
 # The layout is:
 # - tmp1 depends on tmp2,
 # - root1 and root2 depend on tmp1.

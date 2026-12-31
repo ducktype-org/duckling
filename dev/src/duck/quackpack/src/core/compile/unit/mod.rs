@@ -35,6 +35,13 @@ pub(crate) const STATIC_LIB_SUFFIX: &str = ".a";
 // Duckling specific.
 const DVM_SUFFIX: &str = ".dbc";
 
+/// Name of the [`UnitType::Std`] unit: used in messages and as the name of its artifacts directory.
+pub const STD_UNIT_NAME: &str = "std";
+
+/// The libraries of the standard library. `duckc` writes one output file for each of them (an
+/// archive for LLVM, bytecode for DVM), which are the outputs of [`UnitType::Std`].
+const STD_LIBRARIES: [&str; 3] = ["core", "std", "exp"];
+
 #[derive(Clone, Debug)]
 /// A single action to be performed during the compilation process.
 ///
@@ -42,7 +49,8 @@ const DVM_SUFFIX: &str = ".dbc";
 /// lead to weird results.
 pub struct Unit {
     /// Necessary information about the package for which this [`Unit`] is constructed.
-    package_data: Arc<PackageData>,
+    /// `None` only for the [`UnitType::Std`] unit, which is not a package.
+    package_data: Option<Arc<PackageData>>,
     /// Type of the task to perform.
     unit_type: UnitType,
     /// Id of this [`Unit`] in a [`UnitGraph`].
@@ -68,26 +76,67 @@ pub enum UnitType {
     /// they might be incomplete, but linker will take care of this (when compiling the root package
     /// with [`Binary`](Self::Binary) or [`Library`](Self::Library) types).
     Dependency,
+    /// Compile the standard library (`core`, `std` and `exp`) on its own.
+    /// It is not a package: it has no tasks and no packages in its `duckc` manifest, and every
+    /// other [`Unit`] depends on it and reuses its artifacts.
+    Std,
 }
 
 impl Unit {
-    /// Create a new [`Unit`].
+    /// Create a new [`Unit`] for a package.
     pub fn new(package: Arc<PackageData>, unit_type: UnitType, id: GraphNodeId) -> Self {
+        debug_assert_ne!(unit_type, UnitType::Std, "the std unit has no package");
         Self {
-            package_data: package,
+            package_data: Some(package),
             unit_type,
             id,
         }
     }
 
+    /// Create a new [`UnitType::Std`] [`Unit`].
+    pub fn new_std(id: GraphNodeId) -> Self {
+        Self {
+            package_data: None,
+            unit_type: UnitType::Std,
+            id,
+        }
+    }
+
+    /// Returns `true` if this is the [`UnitType::Std`] unit.
+    pub fn is_std(&self) -> bool {
+        self.unit_type == UnitType::Std
+    }
+
     /// Get the package of this [`Unit`].
+    ///
+    /// # Panics
+    /// Panics for the [`UnitType::Std`] unit.
     pub fn package(&self) -> &AnyPackage {
         self.package_data().package()
     }
 
     /// Get the [`PackageData`] of the package of this [`Unit`].
+    ///
+    /// # Panics
+    /// Panics for the [`UnitType::Std`] unit.
     pub fn package_data(&self) -> &PackageData {
-        &self.package_data
+        self.try_package_data()
+            .unwrap_or_else(|| panic!("the std unit has no package: {self:?}"))
+    }
+
+    /// Get the [`PackageData`] of the package of this [`Unit`], or `None` for the
+    /// [`UnitType::Std`] unit.
+    pub fn try_package_data(&self) -> Option<&PackageData> {
+        self.package_data.as_deref()
+    }
+
+    /// Get the name of this [`Unit`] to show to the user: the package name, or
+    /// [`STD_UNIT_NAME`] for the [`UnitType::Std`] unit.
+    pub fn name(&self) -> String {
+        match self.try_package_data() {
+            Some(data) => data.package().name().to_string(),
+            None => STD_UNIT_NAME.to_string(),
+        }
     }
 
     /// Get the enabled features of this [`Unit`].
@@ -100,15 +149,18 @@ impl Unit {
         self.unit_type
     }
 
-    /// Get the [`Identity`] of this [`Unit`].
-    pub fn identity(&self) -> Identity {
-        self.package_data().identity()
+    /// Get the [`Identity`] of this [`Unit`], or `None` for the [`UnitType::Std`] unit.
+    pub fn identity(&self) -> Option<Identity> {
+        self.try_package_data().map(PackageData::identity)
     }
 
     /// Get a unique (in terms of the current compilation graph) name of the underlying package.
-    /// See [`PackageData::unique_name`].
+    /// See [`PackageData::unique_name`]. It is [`STD_UNIT_NAME`] for the [`UnitType::Std`] unit.
     pub fn pkg_unique_name(&self) -> String {
-        self.package_data().unique_name()
+        match self.try_package_data() {
+            Some(data) => data.unique_name(),
+            None => STD_UNIT_NAME.to_string(),
+        }
     }
 
     /// Get a descriptive name of the underlying package.
@@ -120,10 +172,24 @@ impl Unit {
         format!("{name} version {version}")
     }
 
-    /// Get the filename of the output of this [`Unit`].
-    pub fn output_file_name(&self, bcx: &BuildContext<'_, '_>) -> String {
+    /// Get the filenames of the outputs of this [`Unit`].
+    ///
+    /// It is one file for every unit, except [`UnitType::Std`], which has one file per library
+    /// of the standard library. Those live in its `duckc` artifacts directory, not next to the
+    /// other outputs.
+    pub fn output_file_names(&self, bcx: &BuildContext<'_, '_>) -> Vec<String> {
+        if self.is_std() {
+            let suffix = match bcx.compilation_target() {
+                CompilationTarget::LLVM => STATIC_LIB_SUFFIX,
+                CompilationTarget::DVM => DVM_SUFFIX,
+            };
+            return STD_LIBRARIES
+                .iter()
+                .map(|library| format!("{library}{suffix}"))
+                .collect();
+        }
         let name = self.package().name();
-        match (self.unit_type(), bcx.compilation_target()) {
+        let file_name = match (self.unit_type(), bcx.compilation_target()) {
             // LLVM
             (UnitType::Binary, CompilationTarget::LLVM) => format!("{}{}", name, EXE_SUFFIX),
             (UnitType::Library, CompilationTarget::LLVM) => {
@@ -140,7 +206,9 @@ impl Unit {
             (UnitType::Dependency, CompilationTarget::DVM) => {
                 format!("{}{}", self.pkg_unique_name(), DVM_SUFFIX)
             }
-        }
+            (UnitType::Std, _) => unreachable!("handled above"),
+        };
+        vec![file_name]
     }
 
     /// Get the [`GraphNodeId`] of this [`Unit`].

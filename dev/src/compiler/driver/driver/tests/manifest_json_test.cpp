@@ -34,6 +34,7 @@ public:
 		TESTER_ADD_TEST(missingTaskPackageFails);
 		TESTER_ADD_TEST(unknownFieldsWarnNotError);
 		TESTER_ADD_TEST(verifyEmptyPackagesFails);
+		TESTER_ADD_TEST(verifyEmptyPackagesAllowed);
 		TESTER_ADD_TEST(verifyDuplicateAndUnknownDepsFail);
 		TESTER_ADD_TEST(verifyDuplicateDefaultAliasFails);
 		TESTER_ADD_TEST(verifyDuplicateNamesWithDistinctAliasesOk);
@@ -214,6 +215,21 @@ private:
 		auto result = manifest.verify(diagnostics::makeGlobalLoggerReporter());
 		ASSERT_TRUE(result.isBad());
 		ASSERT_TRUE(logger().hasErrors());
+	}
+
+	void verifyEmptyPackagesAllowed() {
+		clearLogger();
+
+		PackageCompilationManifest manifest{
+			.packages = {},
+			.tasks    = {},
+		};
+
+		auto result = manifest.verify(
+			diagnostics::makeGlobalLoggerReporter(), /*allow_empty_packages=*/true
+		);
+		ASSERT_TRUE(result.isOk());
+		ASSERT_TRUE(!logger().hasErrors());
 	}
 
 	void verifyDuplicateAndUnknownDepsFail() {

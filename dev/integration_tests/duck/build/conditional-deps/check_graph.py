@@ -15,7 +15,8 @@ Usage: check_graph.py <root-package> <expected-json>
 * `deps`: the names of its direct dependencies,
 * `packages`: the names of all packages its unit passes to duckc.
 Every list is compared regardless of order. A package that is missing from the map must not have
-been compiled at all.
+been compiled at all. The std unit (`std/`, no packages and no tasks) is checked to exist, but is
+not part of the map.
 """
 
 import json
@@ -32,10 +33,13 @@ expected = json.loads(expected_text)
 
 layout = artifacts_for_profile(artifacts_dir_for_root(project_root(root_name)), "dev")
 
+std_data = json.loads(deps_json_path_for_dep(layout / "std").read_text())
+assert_eq(std_data, {"packages": [], "tasks": []})
+
 actual: dict[str, dict[str, list[str]]] = {}
 for unit_dir in sorted(layout.iterdir()):
     deps_json = deps_json_path_for_dep(unit_dir)
-    if not deps_json.is_file():
+    if unit_dir.name == "std" or not deps_json.is_file():
         continue
     data = json.loads(deps_json.read_text())
     names = {package["id"]: package["name"] for package in data["packages"]}
