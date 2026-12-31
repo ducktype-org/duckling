@@ -31,6 +31,22 @@ pub struct CleanOutput {
     pub encountered_errors: ErrorsLogger,
 }
 
+/// Delete a virtual environment from storage, assuming that the caller holds venv's [`TrySyncLock`](storage::locks::TrySyncLock).
+pub fn delete_venv_with_sync_lock_held(
+    ctx: &DuckContext,
+    storage: &Storage,
+    venv_id: VenvId,
+) -> QuackResult<()> {
+    let data_lock = storage.data_locks().open_exclusive(venv_id, ctx)?;
+    if !storage.venv_dir(venv_id).is_dir() {
+        debug!("venv `{venv_id}` does not exist, nothing to delete");
+        return Ok(());
+    }
+    remove_tree(storage.venv_dir(venv_id))?;
+    remove_file(data_lock.path())?;
+    ctx.info(format!("successfully removed venv `{venv_id}`"))
+}
+
 /// Delete a virtual environment from storage.
 #[tracing::instrument(skip_all, fields(root = %storage_root.display(), id = %venv.to_venv_id()))]
 pub fn delete_venv(ctx: &DuckContext, storage_root: &Path, venv: impl ToVenvId) -> QuackResult<()> {
@@ -46,16 +62,8 @@ pub fn delete_venv(ctx: &DuckContext, storage_root: &Path, venv: impl ToVenvId) 
         };
         lock
     };
-    let data_lock = storage.data_locks().open_exclusive(venv_id, ctx)?;
-    if !storage.venv_dir(venv_id).is_dir() {
-        debug!("venv `{venv_id}` does not exist, nothing to delete");
-        return Ok(());
-    }
-    remove_tree(storage.venv_dir(venv_id))?;
     remove_file(storage.sync_locks_path().join(venv_id))?;
-    remove_file(data_lock.path())?;
-    ctx.info(format!("successfully removed venv `{venv_id}`"))?;
-    Ok(())
+    delete_venv_with_sync_lock_held(ctx, &storage, venv_id)
 }
 
 /// Remove orphaned packages and expired temporary virtual environments from storage.

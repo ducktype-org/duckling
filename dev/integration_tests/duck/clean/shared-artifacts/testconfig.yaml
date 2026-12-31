@@ -1,0 +1,62 @@
+# `root` depends on the local package `dep`. With `--shared-artifacts`, `dep` is compiled into
+# its OWN `.duck_build/shared-<hash>/`, so other packages can reuse it.
+src_dep: |+
+  import core.builtins.*;
+
+  fun answer() -> i64 = {
+    return 0;
+  }
+
+src_root: |+
+  import core.builtins.*;
+  import dep.*;
+
+  fun main() = {
+    return answer();
+  }
+
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init root
+  @{duck-exe} init dep
+  echo "@{src_root}" > root/src/src.dk
+  echo "@{src_dep}" > dep/src/src.dk
+  @{duck-exe} -C root add --local ../dep dep
+
+# `shared-<hash>` is not portable, so the cases print `shared-*` instead of the full name.
+list-build-dir: ls -A dep/.duck_build | sed 's/^shared-.*/shared-*/'
+
+Tests:
+  shared-artifacts:
+    Description: keeps the shared artifacts of a package unless `--all` is passed
+    Cases:
+      # `dep` is a library, so it cannot be built on its own: `mkdir` stands in for its
+      # non-shared `dev` artifacts.
+      default-keeps-shared:
+        test-cmd: |+
+          (cd root && @{build} --shared-artifacts) &&
+          mkdir dep/.duck_build/dev &&
+          duck -C dep clean 2> /dev/null &&
+          @{list-build-dir}
+        Output:
+          String: |+
+            .duck_lock
+            shared-*
+      all-removes-shared:
+        test-cmd: |+
+          (cd root && @{build} --shared-artifacts) &&
+          duck -C dep clean --all 2> /dev/null &&
+          ls -A dep
+        Output:
+          String: |+
+            quackconfig.yaml
+            src
+      # Only `dep`'s own `duck build`/`duck clean` creates `dep/.duck_build/.duck_lock`.
+      root-clean-keeps-shared-of-its-dependency:
+        test-cmd: |+
+          (cd root && @{build} --shared-artifacts) &&
+          duck -C root clean --all 2> /dev/null &&
+          @{list-build-dir}
+        Output:
+          String: |+
+            shared-*
