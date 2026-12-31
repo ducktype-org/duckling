@@ -1,11 +1,12 @@
-# Documentation
+@page developer-guides Developer guides
 
-In the `developer-guides` you can find the useful guides for the new developers.
+In the `developer-guides` directory you can find useful guides for new developers.
+Start with [Building the project](./developer-guides/building-the-repo.md).
 
-* [building-the-repo](./developer-guides/building-the-repo.md)
-* [documentation](./developer-guides/documentation.md)
-* [duck-linter](./developer-guides/duck-linter.md)
-* [github-repos](./developer-guides/github-repos.md)
-* [how-to-commit](./developer-guides/how-to-commit.md)
-* [work-organization](./developer-guides/work-organization.md)
-* [writing-tests-examples](./developer-guides/writing-tests-examples.md)
+- \subpage documentation-guidelines
+- \subpage duck-linter
+- \subpage github-repos
+- \subpage how-to-commit
+- \subpage work-organization
+- \subpage writing-tests-examples
+- \subpage ducklingls-testing-and-packaging

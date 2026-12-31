@@ -1,4 +1,4 @@
-# Documentation guidelines
+# Documentation guidelines {#documentation-guidelines}
 
 @TODO:
 Write more tutorials
@@ -42,6 +42,18 @@ It is intended for developers who want to understand the implementation details 
 A quick overview of Doxygen documentation can be found here: [doxygen-quickstart](doxygen-quickstart.md). 
 
 You can also write Markdown documentation that will be included in Doxygen, see [markdown-quickstart](markdown-quickstart.md).
+
+
+### Nesting Markdown pages
+
+Every Markdown page without a parent shows up at the top level of the Doxygen sidebar.
+To nest a page, give it a label and list it with `\subpage <label>` in its parent page.
+
+- In a normal `.md` file, put the label on the first heading: `# Printer Requirements {#printer-requirements}`.
+- A `readme.md` is used as the documentation of its directory. It only becomes a page (and can be
+  a parent) when it starts with `@page <label> <Title>` instead of a `#` heading.
+
+Keep only the entry points at the top level (for example, *Building the project*).
 
 
 ### Excluded directories

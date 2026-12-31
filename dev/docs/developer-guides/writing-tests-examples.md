@@ -1,4 +1,4 @@
-# Writing tests and examples
+# Writing tests and examples {#writing-tests-examples}
 
 ## Writing tests
 

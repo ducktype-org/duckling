@@ -1,4 +1,4 @@
-# How to commit
+# How to commit {#how-to-commit}
 
 This page describes how to commit changes to our repositories following good practices and standards. Keep in mind that this tutorial is focused on `duckling` — our main development repository. Other repositories may not require equally strict practices.
 

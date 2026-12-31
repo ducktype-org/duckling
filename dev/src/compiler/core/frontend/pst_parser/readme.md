@@ -1,4 +1,4 @@
-# PST parser
+@page pst-parser-module PST parser
 
 Building parse/semantic trees (PST) from files and macro expansion.
 

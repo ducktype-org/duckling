@@ -1,4 +1,4 @@
-# Documentation for future Duck and QuackPack developers
+@page duck-developers Documentation for future Duck and QuackPack developers
 
 This file is the main entry point for a future duck and quackpack developer.
 
@@ -35,3 +35,4 @@ The code is a Cargo workspace of three crates (this directory is its root):
 - [storage overview](quackpack/src/core/storage/readme.md)
 - [solving a dependency graph](quackpack/src/core/solver/solving/readme.md)
 - [networking module](quackpack/src/core/fetcher/readme.md)
+- \subpage quackpack-scripts

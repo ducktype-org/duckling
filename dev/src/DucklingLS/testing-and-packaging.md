@@ -1,3 +1,5 @@
+# Testing and packaging the VS Code extension {#ducklingls-testing-and-packaging}
+
 ## Dependencies
 
 To correctly package this extension node version >=20 is required.

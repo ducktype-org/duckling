@@ -1,4 +1,6 @@
-# MIR
+@page mir-module MIR
+
+See also: \subpage mir-init-deinit-dvm
 
 # What is MIR
 

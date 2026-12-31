@@ -1,4 +1,4 @@
-# Work organization
+# Work organization {#work-organization}
 
 As our team and project keeps growing we implment some practicies to organize our workflow. This document is a summary of all you need to know.
 

@@ -1,4 +1,4 @@
-# Init and deinit propagation from MIR to the DVM Backend
+# Init and deinit propagation from MIR to the DVM Backend {#mir-init-deinit-dvm}
 
 ## Motivation 
 We want to have the init and deinit created in correct places, so that we have lower maximal stack size in the VM and we can track the lifetime of variables, to detect when we use a variable that has been deallocated from the stack:

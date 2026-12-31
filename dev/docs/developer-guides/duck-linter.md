@@ -1,4 +1,4 @@
-# Duck linter
+# Duck linter {#duck-linter}
 
 Duck linter is a simple python program, analyzing source code in order to check for some of the code conventions.
 

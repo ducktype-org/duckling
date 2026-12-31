@@ -1,4 +1,4 @@
-# Duckling VM Benchmarks
+@page vm-benchmarks Duckling VM Benchmarks
 
 Folder structure:
 ```
@@ -12,8 +12,7 @@ Folder structure:
 
 `old_benchmark` is a directory with the bash script used to benchmark different virtual machines: VM, Java, Python NodeJS, C++. Written as a part of the 2023 VM paper.
 
-* [out_files_structure](./old_benchmark/out_files_structure.md)
-* [old_benchmark](./old_benchmark/readme.md)
+* \subpage vm-old-benchmark
 
 ## Python script for comparing VM versinons
 

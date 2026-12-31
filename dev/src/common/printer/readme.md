@@ -1,4 +1,4 @@
-# Printer Module
+@page printer-module Printer Module
 
 \tableofcontents
 
