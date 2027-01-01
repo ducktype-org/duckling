@@ -13,8 +13,6 @@ pub use dependency_construction::{
     DependencySpecification, NameSpecification, SourceSpecification,
 };
 use duck_core::qp_err;
-use futures::executor::block_on;
-use futures::{StreamExt, TryStreamExt, stream};
 
 use crate::core::editable_manifest::{
     DependencyAdded, DependencyAlreadyExistsReason, EditableManifest,
@@ -62,12 +60,9 @@ fn add_deps(
         "dependencies"
     };
     let dependencies_count = specs.len();
-    block_on(
-        stream::iter(specs)
-            .map(|spec| add_dep(pcx, &editable_manifest, spec, kind))
-            .buffer_unordered(pcx.ctx().max_open_connections())
-            .try_collect::<Vec<_>>(),
-    )?;
+    for spec in specs {
+        add_dep(pcx, &editable_manifest, spec, kind)?;
+    }
     let pkg = pcx.package().get_package();
 
     // Only necessary for diagnostic messages.
@@ -86,14 +81,14 @@ fn add_deps(
     Ok(())
 }
 
-async fn add_dep(
+fn add_dep(
     pcx: &PackageContext<'_>,
     manifest: &EditableManifest<'_>,
     spec: DependencySpecification<'_>,
     kind: DependencyKind,
 ) -> QuackResult<()> {
     let has_alias = spec.name_spec.alias.is_none();
-    let (ename, dep) = construct_dependency(spec, pcx).await?;
+    let (ename, dep) = construct_dependency(spec, pcx)?;
 
     let pkg = pcx.package().get_package();
 
@@ -102,8 +97,6 @@ async fn add_dep(
     let pkg_root = pkg.root_directory().to_path_buf();
 
     insert_dep_to_manifest(manifest, &ename, dep, kind, has_alias, pkg_name, &pkg_root)?;
-    pcx.ctx()
-        .info(format!("successfully added {kind}dependency `{ename}`"))?;
     Ok(())
 }
 

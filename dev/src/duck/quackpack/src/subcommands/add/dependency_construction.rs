@@ -27,6 +27,8 @@ use std::cell::RefCell;
 use std::debug_assert;
 use std::path::{Path, PathBuf};
 
+use futures::executor::block_on;
+
 use crate::core::fetcher::Fetcher;
 use crate::core::solver::gathering::fetch_types::{
     FetchFailure, FetchResponse, ManifestsRequest, NotPinnedRequest, RequestIdentifier,
@@ -68,6 +70,28 @@ pub struct SourceSpecification<'matches> {
     pub registry_url: Option<&'matches str>,
 }
 
+impl SourceSpecification<'_> {
+    /// Returns `true` if this [`SourceSpecification`] describes a git source.
+    pub fn is_git(&self) -> bool {
+        self.git_url.is_some()
+    }
+
+    /// Returns `true` if this [`SourceSpecification`] describes a local source.
+    pub fn is_local(&self) -> bool {
+        self.local_path.is_some()
+    }
+
+    /// Returns `true` if this [`SourceSpecification`] describes a registry source.
+    pub fn is_registry(&self) -> bool {
+        !self.is_git() && !self.is_local()
+    }
+
+    /// Returns `true` if this [`SourceSpecification`] can host multiple packages.
+    pub fn hosts_multiple_packages(&self) -> bool {
+        self.is_registry()
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 /// Specification of the name of the dependency.
 pub struct NameSpecification<'matches> {
@@ -93,7 +117,7 @@ impl NameSpecification<'_> {
 
 /// Construct the appropriate [`Dependency`] object, specified by input.
 /// Returns a pair of [`String`] and [`Dependency`], which can be treated as an entry in `dependencies` or `dev-dependencies` maps.
-pub async fn construct_dependency(
+pub fn construct_dependency(
     dep_spec: DependencySpecification<'_>,
     pcx: &PackageContext<'_>,
 ) -> QuackResult<(String, Dependency)> {
@@ -113,7 +137,7 @@ pub async fn construct_dependency(
         .map(|f| DependencyFeature::Simple(f.to_string()))
         .collect();
     let latest_version =
-        verify_and_get_version(name_spec.name.into(), source, &versions, &features, pcx).await?;
+        verify_and_get_version(name_spec.name.into(), source, &versions, &features, pcx)?;
     if source.is_registry() && versions.is_empty() {
         // Adding registry dependency without versions is treated as adding the dependency in the latest version.
         versions = vec![latest_version];
@@ -136,6 +160,9 @@ pub async fn construct_dependency(
         conditions: None,
     };
     let dep_key = name_spec.effective_name();
+    pcx.ctx().info(format!(
+        "locked dependency `{dep_key}` to version `{latest_version}`"
+    ))?;
     Ok((dep_key, dep))
 }
 
@@ -209,7 +236,7 @@ fn construct_git_ref(
 /// Check that the dependency exists as specified by the user.
 /// This is done by asking [`Gatherer`] to fetch the dependency.
 /// Returns the newest found version satisfying the requirements.
-async fn verify_and_get_version(
+fn verify_and_get_version(
     name: StrId,
     source: Source,
     versions: &[Version],
@@ -224,10 +251,10 @@ async fn verify_and_get_version(
     let gatherer = Gatherer::new(&fetcher, &access);
     let request = construct_request(name, source, versions, features)?;
 
-    let fetch_response = gatherer.fetch(request, &errors).await?;
+    let fetch_response = block_on(gatherer.fetch(request, &errors))?;
     let errors = errors.take();
     if errors.has_errors() {
-        qp_bail!(errors.unwrap_first())
+        return Err(errors.unwrap_first());
     }
 
     match fetch_response {

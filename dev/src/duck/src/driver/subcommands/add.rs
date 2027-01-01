@@ -9,8 +9,6 @@ use std::path::Path;
 use std::str::FromStr;
 
 use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command, ValueHint};
-use duck_core::{QuackResultContext, qp_err};
-use quackpack::core::valid_package_name::validate_package_name;
 use quackpack::core::{DependencyKind, Version};
 use quackpack::subcommands::add::{
     AddOptions, DependencySpecification, NameSpecification, SourceSpecification, add,
@@ -26,11 +24,6 @@ pub fn get_parser() -> Command {
     subcommand("add")
         .about("add dependencies to the current venv")
         .arg(flag("global", "add dependencies from the global venv instead").short('g'))
-        .arg(
-            multi("alias", "how to alias dependencies").long_help(
-                "how to alias dependencies; used format is `<dependency name>/<alias name>`"
-            ),
-        )
         .arg(
             optional("local", "add local dependencies, specified by path")
                 .value_hint(ValueHint::DirPath),
@@ -83,6 +76,9 @@ pub fn get_parser() -> Command {
 pub fn execute(ctx: &DuckContext, matches: &ArgMatches) -> QuackResult<()> {
     let source_spec = get_source_specification(matches);
     let dep_specs = dep_specs_from_matches(matches, source_spec)?;
+    if !source_spec.hosts_multiple_packages() && dep_specs.len() > 1 {
+        multiple_deps_warning_for_single_package_source(ctx, &source_spec, dep_specs.len())?;
+    }
     let kind = determine_kind(matches);
     let options = AddOptions {
         dep_specs,
@@ -119,14 +115,12 @@ fn dep_specs_from_matches<'a>(
     matches: &'a ArgMatches,
     source: SourceSpecification<'a>,
 ) -> QuackResult<Vec<DependencySpecification<'a>>> {
-    let aliases = aliases_from_matches(matches)?;
     let names_and_versions = names_and_versions_from_matches(matches)?;
     let features = CliFeatures::from_matches(matches);
     let mut dep_specs = vec![];
     for (name, versions) in names_and_versions {
-        let alias = aliases.get(name).copied();
         let spec = DependencySpecification {
-            name_spec: NameSpecification { name, alias },
+            name_spec: NameSpecification { name, alias: None },
             source_spec: source,
             versions,
             features: features.for_package(name),
@@ -149,26 +143,6 @@ fn names_and_versions_from_matches(
         names_and_versions.entry(name).or_default().extend(version);
     }
     Ok(names_and_versions)
-}
-
-/// Get all aliases from CLI. Returns map `name` -> `alias`.
-fn aliases_from_matches(matches: &ArgMatches) -> QuackResult<HashMap<&str, &str>> {
-    matches
-        .get_many::<String>("alias")
-        .unwrap_or_default()
-        .map(|alias| parse_alias(alias))
-        .collect::<QuackResult<HashMap<_, _>>>()
-}
-
-fn parse_alias(alias: &str) -> QuackResult<(&str, &str)> {
-    let Some((name, alias)) = alias.split_once('/') else {
-        let mut err = qp_err!("invalid alias `{alias}`");
-        err.add_hint("format is `name/alias`");
-        return Err(err);
-    };
-    validate_package_name(name).context("dependency name is invalid")?;
-    validate_package_name(alias).context("alias is invalid")?;
-    Ok((name, alias))
 }
 
 struct CliFeatures<'a> {
@@ -203,4 +177,21 @@ impl<'a> CliFeatures<'a> {
         );
         global_features
     }
+}
+
+fn multiple_deps_warning_for_single_package_source(
+    ctx: &DuckContext,
+    source: &SourceSpecification<'_>,
+    specified: usize,
+) -> QuackResult<()> {
+    let type_ = if source.is_git() {
+        "git"
+    } else {
+        debug_assert!(source.is_local(), "guarded by the parser");
+        "local"
+    };
+    ctx.warning(format!(
+        "{type_} dependencies can host 1 package but {specified} were specified"
+    ))?;
+    Ok(())
 }
