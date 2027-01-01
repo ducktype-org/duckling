@@ -131,7 +131,8 @@ Tests:
         Output:
           String: "1\n2\n3\n4\n"
 
-  # `duckc run` keeps its artifacts in a temporary folder and deletes it however the run ends.
+  # `duckc run` keeps its artifacts in a temporary folder and deletes it when the run returns,
+  # fails or panics.
   # `ls` adds everything that is still there to the checked output.
   run_leaves_no_temp_files:
     run_tmp_dir: "$DIT_TMP_DIR/run_tmp"
