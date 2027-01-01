@@ -476,6 +476,7 @@ dependencies = [
  "curl",
  "duck_core",
  "git2",
+ "indexmap",
  "itertools 0.15.0",
  "libgit2-sys",
  "openssl",

@@ -5,12 +5,13 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 use std::collections::HashMap;
-use std::collections::hash_map::{Entry, OccupiedEntry};
 use std::path::Path;
 use std::str::FromStr;
 
 use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command, ValueHint};
 use duck_core::{QuackError, qp_err};
+use indexmap::IndexMap;
+use indexmap::map::{Entry, OccupiedEntry};
 use quackpack::core::{DependencyKind, Version};
 use quackpack::subcommands::add::{
     AddOptions, DependencySpecification, NameSpecification, SourceSpecification, add,
@@ -135,14 +136,15 @@ fn dep_specs_from_matches<'a>(
 /// Get all names and versions from cli.
 fn names_and_versions_from_matches(
     matches: &ArgMatches,
-) -> QuackResult<HashMap<&str, Vec<Version>>> {
-    let mut names_and_versions: HashMap<&str, Vec<Version>> = HashMap::new();
+) -> QuackResult<IndexMap<&str, Vec<Version>>> {
+    let mut names_and_versions: IndexMap<&str, Vec<Version>> = IndexMap::new();
     for name in matches.get_many::<String>("name").unwrap_or_default() {
         let (name, version) = match name.split_once('@') {
             Some((name, version)) => (name, Some(Version::from_str(version)?)),
             None => (name.as_str(), None),
         };
         let entry = names_and_versions.entry(name);
+
         // We've got an “any version” syntax, but some versions have been already specified.
         if let Entry::Occupied(ref occupied) = entry
             && version.is_none()
@@ -157,6 +159,7 @@ fn names_and_versions_from_matches(
         {
             return Err(duplicated_specific_version_dep_error(name));
         }
+
         entry.or_default().extend(version);
     }
     Ok(names_and_versions)
