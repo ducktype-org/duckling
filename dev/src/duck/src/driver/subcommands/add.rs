@@ -5,10 +5,12 @@
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
 use std::collections::HashMap;
+use std::collections::hash_map::{Entry, OccupiedEntry};
 use std::path::Path;
 use std::str::FromStr;
 
 use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command, ValueHint};
+use duck_core::{QuackError, qp_err};
 use quackpack::core::{DependencyKind, Version};
 use quackpack::subcommands::add::{
     AddOptions, DependencySpecification, NameSpecification, SourceSpecification, add,
@@ -140,7 +142,22 @@ fn names_and_versions_from_matches(
             Some((name, version)) => (name, Some(Version::from_str(version)?)),
             None => (name.as_str(), None),
         };
-        names_and_versions.entry(name).or_default().extend(version);
+        let entry = names_and_versions.entry(name);
+        // We've got an “any version” syntax, but some versions have been already specified.
+        if let Entry::Occupied(ref occupied) = entry
+            && version.is_none()
+        {
+            return Err(duplicated_any_version_dep_error(occupied, name));
+        }
+
+        // We've got a “specific version” syntax, but some “any version” syntax has already been used.
+        if let Entry::Occupied(ref occupied) = entry
+            && occupied.get().is_empty()
+            && version.is_some()
+        {
+            return Err(duplicated_specific_version_dep_error(name));
+        }
+        entry.or_default().extend(version);
     }
     Ok(names_and_versions)
 }
@@ -194,4 +211,20 @@ fn multiple_deps_warning_for_single_package_source(
         "{type_} dependencies can host 1 package but {specified} were specified"
     ))?;
     Ok(())
+}
+
+fn duplicated_any_version_dep_error(
+    entry: &OccupiedEntry<'_, &str, Vec<Version>>,
+    name: &str,
+) -> QuackError {
+    // Duplicated “any version”.
+    if entry.get().is_empty() {
+        qp_err!("dependency `{name}` has been specified multiple times")
+    } else {
+        qp_err!("dependency `{name}` has been specified with contradicting versions' requirements")
+    }
+}
+
+fn duplicated_specific_version_dep_error(name: &str) -> QuackError {
+    qp_err!("dependency `{name}` has been specified with contradicting versions' requirements")
 }
