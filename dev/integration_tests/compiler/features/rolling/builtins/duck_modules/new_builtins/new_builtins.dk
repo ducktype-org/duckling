@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var p = dvm_alloc_arr[char](8);
 	p[0] = 'H';
 	p[1] = 'E';
@@ -39,5 +39,5 @@ fun main() -> i64 = {
 	print(dvm_is_nullmanyptr[i64](dvm_nullmanyptr_mut[i64]()).toString()); # true
 	print(dvm_nullptr[i64]().toString());
 
-	return 0;
+	return 0i32;
 }

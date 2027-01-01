@@ -37,7 +37,7 @@ fun test_calls() = {
 	builtin_output_i64(goo(c = 10)); # 13
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let a = foo(a = 1); # 42
 	builtin_output_i64(a);
 	let b = foo(b = a); # 7
@@ -52,5 +52,5 @@ fun main() -> i64 = {
 
 	test_calls();
 
-	return a + b + c + d + e - 200; # 54
+	return (a + b + c + d + e - 200) as i32; # 54
 }

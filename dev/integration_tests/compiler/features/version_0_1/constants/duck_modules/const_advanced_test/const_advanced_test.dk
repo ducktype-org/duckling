@@ -30,7 +30,7 @@ namespace Math {
 	const E_APPROX: i64 = 2;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test hex/binary/octal constants
 	builtin_output_i64(HEX_CONST); # 255
 	builtin_output_i64(BIN_CONST); # 240
@@ -57,5 +57,5 @@ fun main() -> i64 = {
 
 	builtin_output_i64(SQUARED); # 25
 
-	return 0;
+	return 0i32;
 }

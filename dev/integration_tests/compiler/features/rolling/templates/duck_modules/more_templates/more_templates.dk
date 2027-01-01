@@ -21,7 +21,7 @@ fun getType() = i64;
 
 const out = identity[getType()](2);
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(one);
 	builtin_output_i64(two);
 	builtin_output_i64(three_1);
@@ -29,5 +29,5 @@ fun main() -> i64 = {
 
 	builtin_output_i64(out);
 
-	return 0;
+	return 0i32;
 }

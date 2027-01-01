@@ -3,7 +3,7 @@ function f {} -> { } {
     ret;
 }
 
-function main { i64, ptr_argv }-> { i64 } {
+function main { i64, ptr_argv }-> { i32 } {
     # ret0 -> main ret0
     # arg0 -> argc
     # arg1 -> *argv
@@ -35,7 +35,7 @@ function main { i64, ptr_argv }-> { i64 } {
     label loop_end;
     
     # Return 0
-    mov_p64_imm ret0, 0;
+    mov_p32_imm ret0, 0;
     
     deinit; # counter
     deinit; # counter_limit

@@ -6,11 +6,11 @@ fun foo(a: i64) -> () = {
 }
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let a: i64 = 123;
 	let ref_a: ref i64 = &a;
 
 	foo(ref_a);
 
-	return 0;
+	return 0i32;
 }

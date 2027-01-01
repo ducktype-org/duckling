@@ -101,8 +101,8 @@ private:
 		under_test.compiler.addWorkspace(workspace_uri);
 		auto cache_path = under_test.files.cachePath(main_file.getFilePath());
 
-		constexpr auto OPENED_CONTENT  = "fun main() -> i64 = { return 0; } // opened\n";
-		constexpr auto CHANGED_CONTENT = "fun main() -> i64 = { return 0; } // changed\n";
+		constexpr auto OPENED_CONTENT  = "fun main() -> i32 = { return 0i32; } // opened\n";
+		constexpr auto CHANGED_CONTENT = "fun main() -> i32 = { return 0i32; } // changed\n";
 
 		under_test.compiler.openDocument(file_uri, "duckling", 1, OPENED_CONTENT);
 		assertTrue(cache_path.exists(), "The cache twin must exist after didOpen");
@@ -135,7 +135,7 @@ private:
 	 */
 	void diagnosticsTest() {
 		duck_ls_test::VfsWorkspace workspace("lsp_diag_ws");
-		workspace.add("pkg/pkg.dk", "fun main() -> i64 = { return 0; }\n");
+		workspace.add("pkg/pkg.dk", "fun main() -> i32 = { return 0i32; }\n");
 		auto              root_uri = workspace.uriOf("");
 		auto              main_uri = workspace.uriOf("pkg/pkg.dk");
 		CompilerUnderTest under_test{ duck_ls_test::VfsWorkspace::vfs() };

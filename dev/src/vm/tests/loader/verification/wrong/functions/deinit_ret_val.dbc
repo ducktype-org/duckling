@@ -8,7 +8,7 @@ function foo {} -> { my_i64, i64 } {
 	ret;
 }
 
-function main {} -> { i64 } {
+function main {} -> { i32 } {
 	init_pany_type 	x, i64;
 	init_pany_type 	y, i64;
 	call_func 		foo;

@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: ptr i64;
 	{
 		var b: i64 = 1;
@@ -8,5 +8,5 @@ fun main() -> i64 = {
 		var c = 2;
 		builtin_output_i64(*a);
 	};
-	return 0;
+	return 0i32;
 }

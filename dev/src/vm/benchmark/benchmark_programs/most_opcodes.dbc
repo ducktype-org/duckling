@@ -37,7 +37,7 @@ function run_every_opcode {
 }
 
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     # [0, 8) main ret0
     # [8, 16) argc
     # [16, 32) *argv

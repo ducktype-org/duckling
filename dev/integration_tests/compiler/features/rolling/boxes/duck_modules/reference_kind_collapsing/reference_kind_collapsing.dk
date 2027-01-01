@@ -3,7 +3,7 @@ fun foo(a: ref mut i64) = {
 }
 fun bar(a: ref mut i64) = foo(&a);
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: i64 = 1;
 	builtin_output_i64(a);
 
@@ -38,5 +38,5 @@ fun main() -> i64 = {
 	bar(&x);
 	builtin_output_i64(x);
 
-	return 0;
+	return 0i32;
 }

@@ -77,7 +77,7 @@ private:
 		template(T: type)
 		fun conditional(x: if T != i32 then T else bool) -> bool = true;
 
-		fun main() -> i64 = 0;
+		fun main() -> i32 = 0i32;
 	)";
 
 	/**

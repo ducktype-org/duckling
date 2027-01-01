@@ -112,12 +112,12 @@ namespace compiler::mir::test_utils {
 			// Diagnostics logged by whatever ran before are not ours to report on.
 			(void) query::Context::dumpToOneLoggerAndClear();
 
-			auto hout_result = ctx.query<helios::QueryTopLevelEntities>(module_id);
+			auto hout_result = ctx.query<helios::QueryModuleHOUT>(module_id);
 			helios::test_utils::assertModuleTreeParses(ctx, module_id);
 			assert_no_errors("HELIOS");
 			CORE_ASSERT(
 				hout_result->hasValue(),
-				"Expected top-level entities query to succeed for module content."
+				"Expected the module HOUT query to succeed for module content."
 			);
 
 			auto mir_result = mir::lowerToMIRUnit(ctx, &hout_result->valueOrPanic());

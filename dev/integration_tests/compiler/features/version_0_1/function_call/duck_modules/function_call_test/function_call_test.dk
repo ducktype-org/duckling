@@ -13,7 +13,7 @@ fun triple(x: i64) -> i64 = x * 3;
 # Test function call in expression
 fun addOne(x: i64) -> i64 = x + 1;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test simple function calls
 	builtin_output_i64(noArgs()); # 1
 	builtin_output_i64(oneArg(5)); # 10
@@ -36,5 +36,5 @@ fun main() -> i64 = {
 	# Test function call with literal expressions as args
 	builtin_output_i64(twoArgs(3 + 2, 4 * 2)); # 5 + 8 = 13
 
-	return 0;
+	return 0i32;
 }

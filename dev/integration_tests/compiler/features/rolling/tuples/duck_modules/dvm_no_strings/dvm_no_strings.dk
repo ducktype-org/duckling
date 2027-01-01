@@ -2,7 +2,7 @@ fun makeTuple(a: i64, b: i64) -> (i64, i64) = {
 	return (a, b);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var tuple = makeTuple(10, 20);
 	builtin_output_i64(tuple._1);
 	builtin_output_i64(tuple._2);
@@ -18,5 +18,5 @@ fun main() -> i64 = {
 	builtin_output_i64(tuple_2._1);
 	builtin_output_i64(tuple_2._2);
 
-	return 0;
+	return 0i32;
 }

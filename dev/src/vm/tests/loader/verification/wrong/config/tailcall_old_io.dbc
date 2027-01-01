@@ -4,7 +4,7 @@ function tail_caller {} -> {} {
 	retTailcall_func	does_io;
 }
 
-function main {  } -> { i64 } {
+function main {  } -> { i32 } {
 	call_func			tail_caller;
 	ret;
 }
