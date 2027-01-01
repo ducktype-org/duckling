@@ -670,7 +670,7 @@ features:
                 "failed to parse the field `features`",
                 "failed to parse the field `features.123`",
                 "invalid feature name `123`",
-                "name `123` starts with an illegal character `1`"
+                "feature name `123` starts with an illegal character `1`"
             ]
         )
     );
@@ -694,7 +694,7 @@ features:
                 "failed to parse the field `features`",
                 "failed to parse the field `features.a`",
                 "invalid feature name `123` required by `a`",
-                "name `123` starts with an illegal character `1`"
+                "feature name `123` starts with an illegal character `1`"
             ]
         )
     );
@@ -747,7 +747,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.a.features.2`",
                 "invalid feature name `123`",
-                "name `123` starts with an illegal character `1`"
+                "feature name `123` starts with an illegal character `1`"
             ]
         )
     );
@@ -1011,7 +1011,7 @@ profiles:
                 "failed to parse the field `profiles`",
                 "failed to parse the field `profiles.123`",
                 "invalid profile name `123`",
-                "name `123` starts with an illegal character `1`"
+                "profile name `123` starts with an illegal character `1`"
             ]
         )
     );
@@ -1430,7 +1430,7 @@ metadata:
             [
                 "failed to parse the field `metadata.name`",
                 "package has an invalid name",
-                "name is empty",
+                "package name is empty",
             ]
         )
     );
@@ -1450,7 +1450,7 @@ metadata:
             [
                 "failed to parse the field `metadata.name`",
                 "package has an invalid name",
-                "name `-a` starts with an illegal character `-`",
+                "package name `-a` starts with an illegal character `-`",
             ]
         )
     );
@@ -1470,7 +1470,7 @@ metadata:
             [
                 "failed to parse the field `metadata.name`",
                 "package has an invalid name",
-                "name `!a` starts with an illegal character `!`",
+                "package name `!a` starts with an illegal character `!`",
             ]
         )
     );
@@ -1490,7 +1490,7 @@ metadata:
             [
                 "failed to parse the field `metadata.name`",
                 "package has an invalid name",
-                "name `an~` contains an illegal character `~`",
+                "package name `an~` contains an illegal character `~`",
             ]
         )
     );
@@ -1514,7 +1514,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.`",
                 "dependency `` has an invalid name",
-                "name is empty",
+                "dependency name is empty",
             ]
         )
     );
@@ -1538,7 +1538,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.-a`",
                 "dependency `-a` has an invalid name",
-                "name `-a` starts with an illegal character `-`",
+                "dependency name `-a` starts with an illegal character `-`",
             ]
         )
     );
@@ -1562,7 +1562,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.!a`",
                 "dependency `!a` has an invalid name",
-                "name `!a` starts with an illegal character `!`",
+                "dependency name `!a` starts with an illegal character `!`",
             ]
         )
     );
@@ -1586,7 +1586,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.an~`",
                 "dependency `an~` has an invalid name",
-                "name `an~` contains an illegal character `~`",
+                "dependency name `an~` contains an illegal character `~`",
             ]
         )
     );
@@ -1612,7 +1612,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.an~`",
                 "dependency `an~` points to a package `!foo` with an invalid name",
-                "name `!foo` starts with an illegal character `!`",
+                "dependency name `!foo` starts with an illegal character `!`",
             ]
         )
     );
@@ -1638,7 +1638,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.an`",
                 "dependency `an` points to a package `!foo` with an invalid name",
-                "name `!foo` starts with an illegal character `!`",
+                "dependency name `!foo` starts with an illegal character `!`",
             ]
         )
     );
@@ -1664,7 +1664,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.an~`",
                 "dependency `an~` has an invalid alias",
-                "name `an~` contains an illegal character `~`",
+                "dependency name `an~` contains an illegal character `~`",
             ]
         )
     );

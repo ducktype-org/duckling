@@ -10,7 +10,7 @@ Tests:
             echo "error: cannot create a project with an invalid inferred name \`foo!\`
 
               Caused by:
-                name \`foo!\` contains an illegal character \`!\`"
+                package name \`foo!\` contains an illegal character \`!\`"
   std-name:
     Description: can initialise a project with a std name
     Cases:

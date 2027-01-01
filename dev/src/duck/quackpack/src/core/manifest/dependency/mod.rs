@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use crate::core::identity::Identity;
-use crate::core::valid_names::{normalise_package_name, validate_name};
+use crate::core::valid_names::{normalise_package_name, validate_dependency_name};
 use crate::core::{FeatureName, Source, Version};
 use crate::{QuackError, QuackResult, QuackResultContext, StrId, qp_bail};
 
@@ -249,11 +249,11 @@ impl TryFrom<registry::Dependency> for Dependency {
             alias,
             kind,
         } = value;
-        validate_name(&name)
+        validate_dependency_name(&name)
             .context("registry responded with a dependency with an invalid name")?;
 
         if let Some(ref alias) = alias {
-            validate_name(alias)
+            validate_dependency_name(alias)
                 .context("registry responded with a dependency with an invalid alias")?;
         }
 

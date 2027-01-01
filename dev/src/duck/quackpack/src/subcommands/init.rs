@@ -13,7 +13,7 @@ use std::{fmt, io};
 
 use git2::Repository;
 
-use crate::core::valid_names::{is_duckling_keyword, is_duckling_std_name, validate_name};
+use crate::core::valid_names::{is_duckling_keyword, is_duckling_std_name, validate_package_name};
 use crate::core::{PackageLoader, Version};
 use crate::util::filesystem::{MkdirOptions, mkdir, open};
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
@@ -199,7 +199,7 @@ fn has_inferred_name(opts: &InitOptions<'_, '_>, config: &MetadataConfigBuilder<
 ///
 /// _Weird_ names (std/keywords) are warnings instead of errors.
 fn validate_new_package_name(ctx: &DuckContext, name: &str, inferred: bool) -> QuackResult<()> {
-    validate_name(name).with_context(|| {
+    validate_package_name(name).with_context(|| {
         if inferred {
             format!("cannot create a project with an invalid inferred name `{name}`")
         } else {

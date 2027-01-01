@@ -72,24 +72,24 @@ Tests:
     Cases:
       empty-package-name:
         package-name: ''
-        cause: name is empty
+        cause: package name is empty
         ExitCode: 1
         Err:
           Run: "@{root-error}"
       package-name-starts-with-a-dash:
-        cause: name \`-a\` starts with an illegal character \`-\`
+        cause: package name \`-a\` starts with an illegal character \`-\`
         package-name: '-a'
         ExitCode: 1
         Err:
           Run: "@{root-error}"
       package-name-starts-with-an-illegal-character:
-        cause: name \`£a\` starts with an illegal character \`£\`
+        cause: package name \`£a\` starts with an illegal character \`£\`
         package-name: '£a'
         ExitCode: 1
         Err:
           Run: "@{root-error}"
       package-name-contains-an-illegal-character:
-        cause: name \`ab-£\` contains an illegal character \`£\`
+        cause: package name \`ab-£\` contains an illegal character \`£\`
         package-name: 'ab-£'
         ExitCode: 1
         Err:
@@ -97,28 +97,28 @@ Tests:
       empty-dependency-name:
         dep-name: ''
         add-dep: 'true'
-        cause: name is empty
+        cause: dependency name is empty
         ExitCode: 1
         Err:
           Run: "@{dep-error}"
       dependency-name-starts-with-a-dash:
         dep-name: '-a'
         add-dep: 'true'
-        cause: name \`-a\` starts with an illegal character \`-\`
+        cause: dependency name \`-a\` starts with an illegal character \`-\`
         ExitCode: 1
         Err:
           Run: "@{dep-error}"
       dependency-name-starts-with-an-illegal-character:
         dep-name: '£a'
         add-dep: 'true'
-        cause: name \`£a\` starts with an illegal character \`£\`
+        cause: dependency name \`£a\` starts with an illegal character \`£\`
         ExitCode: 1
         Err:
           Run: "@{dep-error}"
       dependency-name-contains-an-illegal-character:
         dep-name: 'ab-£'
         add-dep: 'true'
-        cause: name \`ab-£\` contains an illegal character \`£\`
+        cause: dependency name \`ab-£\` contains an illegal character \`£\`
         ExitCode: 1
         Err:
           Run: "@{dep-error}"
@@ -127,7 +127,7 @@ Tests:
         add-dep: 'true'
         add-alias: 'true'
         alias-name: ''
-        cause: name is empty
+        cause: dependency name is empty
         ExitCode: 1
         Err:
           Run: "@{invalid-alias-error}"
@@ -136,7 +136,7 @@ Tests:
         add-dep: 'true'
         add-alias: 'true'
         alias-name: '~a'
-        cause: name \`~a\` starts with an illegal character \`~\`
+        cause: dependency name \`~a\` starts with an illegal character \`~\`
         ExitCode: 1
         Err:
           Run: "@{invalid-alias-error}"
@@ -145,7 +145,7 @@ Tests:
         add-dep: 'true'
         add-alias: 'true'
         alias-name: 'a~'
-        cause: name \`a~\` contains an illegal character \`~\`
+        cause: dependency name \`a~\` contains an illegal character \`~\`
         ExitCode: 1
         Err:
           Run: "@{invalid-alias-error}"
@@ -154,7 +154,7 @@ Tests:
         add-dep: 'true'
         add-alias: 'true'
         alias-name: 'a'
-        cause: name is empty
+        cause: dependency name is empty
         ExitCode: 1
         Err:
           Run: "@{valid-alias-error}"
@@ -163,7 +163,7 @@ Tests:
         add-dep: 'true'
         add-alias: 'true'
         alias-name: 'a'
-        cause: name \`~a\` starts with an illegal character \`~\`
+        cause: dependency name \`~a\` starts with an illegal character \`~\`
         ExitCode: 1
         Err:
           Run: "@{valid-alias-error}"
@@ -172,7 +172,7 @@ Tests:
         add-dep: 'true'
         add-alias: 'true'
         alias-name: 'a'
-        cause: name \`a~\` contains an illegal character \`~\`
+        cause: dependency name \`a~\` contains an illegal character \`~\`
         ExitCode: 1
         Err:
           Run: "@{valid-alias-error}"

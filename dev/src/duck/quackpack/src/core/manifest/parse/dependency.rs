@@ -9,7 +9,7 @@ use tracing::trace;
 
 use super::{ParseMode, ScopeGuard, source};
 use crate::core::lints::warnings::Warnings;
-use crate::core::valid_names::validate_name;
+use crate::core::valid_names::{validate_dependency_name, validate_feature_name};
 use crate::core::{Conditions, Dependency, DependencyFeature, DependencyKind};
 use crate::schemas::OneEntryMap;
 use crate::schemas::manifest::{
@@ -65,7 +65,7 @@ fn parse_single_dependency(
     } else {
         Some(effective_name)
     };
-    validate_name(&name)
+    validate_dependency_name(&name)
         .with_context(|| {
             if alias.is_none() {
                 format!("{kind}dependency `{effective_name}` has an invalid name")
@@ -75,7 +75,7 @@ fn parse_single_dependency(
         })
         .with_context(|| scope.make_context_string())?;
     if let Some(alias) = alias {
-        validate_name(&alias)
+        validate_dependency_name(&alias)
             .with_context(|| format!("{kind}dependency `{alias}` has an invalid alias"))
             .with_context(|| scope.make_context_string())?;
     }
@@ -110,7 +110,7 @@ fn parse_features(
     };
     let validate_feature_name = |name: &str, scope: &mut ScopeGuard<'_>, i: usize| {
         let guard = scope.push(i.to_string());
-        validate_name(name)
+        validate_feature_name(name)
             .with_context(|| format!("invalid feature name `{name}`"))
             .with_context(|| guard.make_context_string())
     };

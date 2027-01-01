@@ -16,7 +16,9 @@ use crate::core::lints::LintLevel;
 use crate::core::lints::errors::Errors;
 use crate::core::lints::warnings::Warnings;
 use crate::core::manifest::VenvConfig;
-use crate::core::valid_names::validate_name;
+use crate::core::valid_names::{
+    validate_package_name, validate_profile_name, validate_script_name,
+};
 use crate::core::{
     BuildOptions, Dependencies, DependencyKind, Features, Lints, Manifest, OptLevel,
     PackageMetadata, ParseMode, Profile, Profiles, ScopeGuard, Version,
@@ -80,7 +82,7 @@ pub(crate) fn parse(
             // manifest.name.
             let name = StrId::from(frontmatter_path.file_stem().unwrap());
 
-            validate_name(&name).with_context(|| {
+            validate_script_name(&name).with_context(|| {
                 format!(
                     "script at `{}` has an invalid script name (file stem)",
                     frontmatter_path.display()
@@ -120,7 +122,7 @@ pub(crate) fn parse(
                 let mut guard1 = scope.push("metadata".to_string());
                 let guard2 = guard1.push("name".to_string());
 
-                validate_name(name)
+                validate_package_name(name)
                     .context("package has an invalid name")
                     .with_context(|| guard2.make_context_string())?;
             }
@@ -209,7 +211,7 @@ fn parse_profiles(
 }
 
 fn parse_profile(name: &str, input: &ProfileSchema) -> QuackResult<Profile> {
-    validate_name(name).with_context(|| format!("invalid profile name `{name}`"))?;
+    validate_profile_name(name).with_context(|| format!("invalid profile name `{name}`"))?;
     let opt_level = if let Some(schema_opt_level) = &input.opt_level {
         Some(match &schema_opt_level {
             SchemaOptLevel::Number(0) => OptLevel::Zero,

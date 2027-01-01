@@ -7,9 +7,9 @@
 //! Root package features handling.
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use duck_core::error::MessageError;
+use thiserror::Error;
 
-use crate::core::valid_names::{NameError, validate_name};
+use crate::core::valid_names::{NameError, validate_feature_name};
 use crate::{QuackError, QuackResult, StrId, qp_bail};
 
 /// Name of a feature.
@@ -21,20 +21,25 @@ pub type PulledFeatures = HashSet<FeatureName>;
 /// Features exposed by a root package we are working on.
 pub struct Features(HashMap<FeatureName, Vec<FeatureName>>);
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Error)]
 #[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum InvalidFeaturesMap {
-    InvalidKey {
-        key: FeatureName,
+    #[error("invalid feature name `{feature}`")]
+    InvalidFeatureName {
+        feature: FeatureName,
+        #[source]
         error: NameError,
     },
+    #[error("the feature `{feature}` requires a feature `{pulled}` which is not declared")]
     UnknownPulledFeature {
-        key: FeatureName,
+        feature: FeatureName,
         pulled: FeatureName,
     },
+    #[error("invalid feature name `{pulled}` required by `{feature}`")]
     InvalidPulledFeature {
-        key: FeatureName,
+        feature: FeatureName,
         pulled: FeatureName,
+        #[source]
         error: NameError,
     },
 }
@@ -43,41 +48,27 @@ impl InvalidFeaturesMap {
     /// Get the key of the map, for which the error happened.
     pub fn key(&self) -> FeatureName {
         match self {
-            Self::InvalidKey { key, error: _ } => *key,
-            Self::UnknownPulledFeature { key, pulled: _ } => *key,
+            Self::InvalidFeatureName { feature, error: _ } => *feature,
+            Self::UnknownPulledFeature { feature, pulled: _ } => *feature,
             Self::InvalidPulledFeature {
-                key,
+                feature,
                 pulled: _,
                 error: _,
-            } => *key,
+            } => *feature,
         }
     }
 
     /// Generate an appropriate [`QuackError`] from this [`InvalidFeaturesMap`].
     pub fn to_quackerror(self) -> QuackError {
-        match self {
-            Self::InvalidKey { key, error } => {
-                let mut e: QuackError = error.into();
-                e.context(MessageError::new(format!("invalid feature name `{key}`")));
-                e
-            }
-            Self::UnknownPulledFeature { key, pulled } => {
-                let mut e = QuackError::message(format!(
-                    "the feature `{key}` requires a feature `{pulled}` which is not declared"
-                ));
-                e.add_hint(format!(
-                    "every feature needs to pull in some features, try adding \
+        if let Self::UnknownPulledFeature { feature: _, pulled } = self {
+            let mut err: QuackError = self.into();
+            err.add_hint(format!(
+                "every feature needs to pull in some features, try adding \
                     `{pulled}: []` to your manifest"
-                ));
-                e
-            }
-            Self::InvalidPulledFeature { key, pulled, error } => {
-                let mut e: QuackError = error.into();
-                e.context(MessageError::new(format!(
-                    "invalid feature name `{pulled}` required by `{key}`"
-                )));
-                e
-            }
+            ));
+            err
+        } else {
+            self.into()
         }
     }
 }
@@ -87,26 +78,26 @@ impl Features {
     pub fn new(
         features: HashMap<FeatureName, Vec<FeatureName>>,
     ) -> Result<Self, InvalidFeaturesMap> {
-        Self::valid_feature_names(&features)?;
-        Self::pulled_features_exist(&features)?;
+        Self::check_valid_feature_names(&features)?;
+        Self::check_pulled_features_exist(&features)?;
         Ok(Self(features))
     }
 
-    fn valid_feature_names(
+    fn check_valid_feature_names(
         features: &HashMap<FeatureName, Vec<FeatureName>>,
     ) -> Result<(), InvalidFeaturesMap> {
-        for (key, pulled_features) in features {
-            if let Err(e) = validate_name(key) {
-                return Err(InvalidFeaturesMap::InvalidKey {
-                    key: *key,
+        for (feature, pulled_features) in features {
+            if let Err(e) = validate_feature_name(feature) {
+                return Err(InvalidFeaturesMap::InvalidFeatureName {
+                    feature: *feature,
                     error: e,
                 });
             }
-            for feature in pulled_features {
-                if let Err(e) = validate_name(feature) {
+            for pulled_feature in pulled_features {
+                if let Err(e) = validate_feature_name(pulled_feature) {
                     return Err(InvalidFeaturesMap::InvalidPulledFeature {
-                        key: *key,
-                        pulled: *feature,
+                        feature: *feature,
+                        pulled: *pulled_feature,
                         error: e,
                     });
                 }
@@ -117,14 +108,14 @@ impl Features {
 
     /// Checks, whether `features` is a valid features map (i.e. all values in `Vec`s exist as
     /// keys).
-    fn pulled_features_exist(
+    fn check_pulled_features_exist(
         features: &HashMap<FeatureName, Vec<FeatureName>>,
     ) -> Result<(), InvalidFeaturesMap> {
         for (feature, pulled_features) in features {
             for pulled_feature in pulled_features {
                 if !features.contains_key(pulled_feature) {
                     return Err(InvalidFeaturesMap::UnknownPulledFeature {
-                        key: *feature,
+                        feature: *feature,
                         pulled: *pulled_feature,
                     });
                 }
@@ -312,9 +303,10 @@ mod tests {
     fn error_on_invalid_name() {
         assert_eq!(
             Features::new(invalid_name()).unwrap_err(),
-            InvalidFeaturesMap::InvalidKey {
-                key: "1".into(),
+            InvalidFeaturesMap::InvalidFeatureName {
+                feature: "1".into(),
                 error: NameError::StartsWithIllegalCharacter {
+                    what: "feature",
                     name: "1".into(),
                     char: '1'
                 }
@@ -327,9 +319,10 @@ mod tests {
         assert_eq!(
             Features::new(invalid_name_in_rhs()).unwrap_err(),
             InvalidFeaturesMap::InvalidPulledFeature {
-                key: "a".into(),
+                feature: "a".into(),
                 pulled: "1".into(),
                 error: NameError::StartsWithIllegalCharacter {
+                    what: "feature",
                     name: "1".into(),
                     char: '1'
                 }
@@ -342,7 +335,7 @@ mod tests {
         assert_eq!(
             Features::new(unknown_rhs()).unwrap_err(),
             InvalidFeaturesMap::UnknownPulledFeature {
-                key: "a".into(),
+                feature: "a".into(),
                 pulled: "b".into()
             }
         );

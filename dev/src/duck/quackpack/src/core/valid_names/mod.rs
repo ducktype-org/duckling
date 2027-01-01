@@ -12,22 +12,51 @@ use crate::util::duckling_consts::{DUCKLING_KEYWORDS, DUCKLING_STD_PACKAGES};
 
 #[derive(Debug, Error, Clone, Eq, PartialEq)]
 pub enum NameError {
-    #[error("name is empty")]
-    Empty,
-    #[error("name `{name}` starts with an illegal character `{char}`")]
-    StartsWithIllegalCharacter { name: String, char: char },
-    #[error("name `{name}` contains an illegal character `{char}`")]
-    ContainsIllegalCharacter { name: String, char: char },
+    #[error("{what} name is empty")]
+    Empty { what: &'static str },
+    #[error("{what} name `{name}` starts with an illegal character `{char}`")]
+    StartsWithIllegalCharacter {
+        what: &'static str,
+        name: String,
+        char: char,
+    },
+    #[error("{what} name `{name}` contains an illegal character `{char}`")]
+    ContainsIllegalCharacter {
+        what: &'static str,
+        name: String,
+        char: char,
+    },
+}
+
+pub fn validate_package_name(name: &str) -> Result<(), NameError> {
+    validate_name(name, "package")
+}
+
+pub fn validate_script_name(name: &str) -> Result<(), NameError> {
+    validate_name(name, "script")
+}
+
+pub fn validate_dependency_name(name: &str) -> Result<(), NameError> {
+    validate_name(name, "dependency")
+}
+
+pub fn validate_profile_name(name: &str) -> Result<(), NameError> {
+    validate_name(name, "profile")
+}
+
+pub fn validate_feature_name(name: &str) -> Result<(), NameError> {
+    validate_name(name, "feature")
 }
 
 /// Validate a name.
 /// Used for package, profile and feature names.
-pub fn validate_name(name: &str) -> Result<(), NameError> {
+pub fn validate_name(name: &str, what: &'static str) -> Result<(), NameError> {
     let Some(first) = name.chars().next() else {
-        return Err(NameError::Empty);
+        return Err(NameError::Empty { what });
     };
     if !is_valid_first_package_character(first) {
         return Err(NameError::StartsWithIllegalCharacter {
+            what,
             name: name.to_string(),
             char: first,
         });
@@ -35,6 +64,7 @@ pub fn validate_name(name: &str) -> Result<(), NameError> {
     for char in name.chars() {
         if !is_valid_package_character(char) {
             return Err(NameError::ContainsIllegalCharacter {
+                what,
                 name: name.to_string(),
                 char,
             });
@@ -157,17 +187,18 @@ mod tests {
             "b3-aWagagkahgjka-_",
         ];
         for name in valid_package_names {
-            validate_name(name).unwrap();
+            validate_package_name(name).unwrap();
         }
     }
 
     #[test]
     fn invalid_package_names() {
         let test_errors = [
-            ("", NameError::Empty),
+            ("", NameError::Empty { what: "package" }),
             (
                 "-",
                 NameError::StartsWithIllegalCharacter {
+                    what: "package",
                     name: "-".to_string(),
                     char: '-',
                 },
@@ -175,6 +206,7 @@ mod tests {
             (
                 "3",
                 NameError::StartsWithIllegalCharacter {
+                    what: "package",
                     name: "3".to_string(),
                     char: '3',
                 },
@@ -182,6 +214,7 @@ mod tests {
             (
                 "abą",
                 NameError::ContainsIllegalCharacter {
+                    what: "package",
                     name: "abą".to_string(),
                     char: 'ą',
                 },
@@ -189,6 +222,7 @@ mod tests {
             (
                 "ab(",
                 NameError::ContainsIllegalCharacter {
+                    what: "package",
                     name: "ab(".to_string(),
                     char: '(',
                 },
@@ -196,13 +230,14 @@ mod tests {
             (
                 "a!",
                 NameError::ContainsIllegalCharacter {
+                    what: "package",
                     name: "a!".to_string(),
                     char: '!',
                 },
             ),
         ];
         for (name, err) in test_errors {
-            assert_eq!(err, validate_name(name).unwrap_err());
+            assert_eq!(err, validate_package_name(name).unwrap_err());
         }
     }
 }
