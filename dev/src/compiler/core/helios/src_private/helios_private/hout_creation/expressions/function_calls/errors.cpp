@@ -308,6 +308,18 @@ namespace compiler::helios::code {
 		this->addExploreLink("failed_candidates", std::move(args));
 	}
 
+	void OverloadCandidatesMatchWarning::addExploreShadowedCandidates(
+		usize no_candidates, Box<dia::MessageBase> candidate_list
+	) {
+		auto id = dia::MessageBase::getUniqueID();
+		this->addLinkedMessage(id, std::move(candidate_list));
+		std::vector<Box<dia::Argument>> args;
+		args.emplace_back(makeBox<dia::TextArgument>("no_candidates", std::to_string(no_candidates))
+		);
+		args.emplace_back(makeBox<dia::TextArgument>("message_id", id));
+		this->addExploreLink("shadowed_candidates", std::move(args));
+}
+
 	TemplateArgumentDeductionFailedError::TemplateArgumentDeductionFailedError(
 		dia::StablePosition                         source_position,
 		templates::TemplateDeductionFailure::Reason reason,

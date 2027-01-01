@@ -602,6 +602,44 @@ namespace compiler::helios::code {
 				main_msg->addAttachedMessage(std::move(first_candidate_msg).value());
 		}
 
+		void appendShadowedMatchesWarnings(
+			query::Context&                      ctx,
+			Box<OverloadCandidatesMatchWarning>& main_msg,
+			const std::vector<Match>&            shadowed_matches
+		) {
+			if (shadowed_matches.empty()) return;
+			// We have to differentiate between first candidate because all the other candidates
+			// will be attached to it.
+			base::Optional<Box<dia::MessageBase>> first_candidate_msg{};
+			for (const auto& match: shadowed_matches) {
+				auto candidate_note = [&] -> Box<dia::MessageBase> {
+					auto& decl = ctx.query<QueryDeclOfFun>(match.function)->valueOrThrow();
+
+					// @TODO: #2110 unify diagnostics between user-defined and generated functions.
+					if_opt_none(decl.origin.getStablePosition()) {
+						const auto type = ctx.query<QueryTypeOfSymbol>(match.function)
+						                      ->valueOrThrow()
+						                      .getValueType();
+						return makeBox<dia::PlaceholderWarning>(
+							"Shadowed equally good candidate.",
+							base::strConcat(
+								"Candidate is compiler-generated, with type "
+								+ type.sourceTypeName(ctx) + "."
+							)
+						);
+					}
+					return makeBox<ShadowedCandidateNote>(decl.origin.getStablePosition().value());
+				}();
+
+				if (not first_candidate_msg.has_value())
+					first_candidate_msg.emplace(std::move(candidate_note));
+				else
+					first_candidate_msg.value()->addAttachedMessage(std::move(candidate_note));
+			}
+
+			main_msg->addAttachedMessage(std::move(first_candidate_msg).value());
+		}
+
 		using OverloadResolutionResult
 		    = std::tuple<SymID, std::vector<ArgumentOrigin>, ArgumentCoercions>;
 
@@ -618,15 +656,18 @@ namespace compiler::helios::code {
 		 * argument is `self` and may be implicitly taken by `ref`.
 		 * @param method_coercion_mode The coercion mode to be applied to method candidates.
 		 * Besides `self`, this includes the right-hand side of a binary operator method.
+		 * @param prefer_pst Whether to choose candidate from pst when match is otherwise ambigous
 		 * @return The function symbol, the argument origins, and the coercions.
 		 */
 		query::QResult<OverloadResolutionResult> doOverloadResolution(
-			query::Context&           ctx,
-			const std::vector<SymID>& candidates,
-			const CallArguments&      call_arguments,
-			const CallPstOrigin&      pst_origin,
-			const std::vector<SymID>& method_candidates = {},
-			const OverloadCoercionMode method_coercion_mode = OverloadCoercionMode::ImplicitRefOfSelf
+			query::Context&            ctx,
+			const std::vector<SymID>&  candidates,
+			const CallArguments&       call_arguments,
+			const CallPstOrigin&       pst_origin,
+			const std::vector<SymID>&  method_candidates = {},
+			const OverloadCoercionMode method_coercion_mode
+			= OverloadCoercionMode::ImplicitRefOfSelf,
+			const bool prefer_pst = false
 		) {
 			if (candidates.empty()) {
 				ctx.log<NoCandidatesFoundError>(
@@ -678,6 +719,42 @@ namespace compiler::helios::code {
 						std::move(winner.coercions),
 					};
 				}
+
+				if (prefer_pst) {
+					const auto is_pst = [&](const Match& match) {
+						auto& decl = ctx.query<QueryDeclOfFun>(match.function)->valueOrThrow();
+						return decl.origin.getStablePosition().has_value();
+					};
+
+					std::vector<usize> best_pst;
+					for (const auto& i: best)
+						if (is_pst(matches.at(i))) best_pst.push_back(i);
+
+					// Exactly one best candidate declared in the PST. Success.
+					if (best_pst.size() == 1) {
+						Match& winner = matches.at(best_pst.front());
+
+						// @TODO: Log a note about discarded matches / shadowed candidates
+						auto main_msg = makeBox<OverloadCandidatesMatchWarning>(
+							pst_origin.whole_call_origin.getStablePosition().value()
+						);
+
+						std::vector<Match> shadowed;
+						for (const auto& i: best)
+							if (not std::ranges::contains(best_pst, i))
+								shadowed.push_back(std::move(matches.at(i)));
+						appendShadowedMatchesWarnings(ctx, main_msg, shadowed);
+
+						ctx.log(std::move(main_msg));
+
+						return OverloadResolutionResult{
+							winner.function,
+							std::move(winner.argument_origin),
+							std::move(winner.coercions),
+						};
+					}
+				}
+
 
 				// Otherwise the call is ambiguous
 				std::vector<Match> exact;
@@ -1159,7 +1236,8 @@ namespace compiler::helios::code {
 			call_arguments,
 			pst_origin,
 			method_candidates,
-			OverloadCoercionMode::ImplicitRefOfAll
+			OverloadCoercionMode::ImplicitRefOfAll,
+			true
 		);
 		UNPACK_QRESULT(auto overload_resolution_result =, overload_resolution_qresult);
 		const auto [callee_sym, argument_origin, coercions] = std::move(overload_resolution_result);
@@ -1169,6 +1247,7 @@ namespace compiler::helios::code {
 		// handling which may not be simply a single function call.
 		// Note: this does not include numeric operators on numeric arguments,
 		// as that case is handled earlier, before considering overload resolution.
+		// @TODO: numeric operators are now handled here
 		if (getSymRef(callee_sym)->getGeneratedDataOpt<defgen::BuiltinOperator>().has_value()) {
 			return constructHOUTBuiltinOpExpr(
 				ctx, pst_origin, callee_sym, std::move(call_arguments), coercions
