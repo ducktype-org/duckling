@@ -182,6 +182,10 @@ namespace compiler::helios {
 			// basically just a wrapper around the expanded element.
 			return ElementScopeKind::Transparent;
 
+		case pst::ElementKind::ExpandRoot:
+			// The statements of a macro expansion belong to the scope of the expand.
+			return ElementScopeKind::Transparent;
+
 		case pst::ElementKind::TemplateStmt:
 			// This defines a non-empty scope only for for baked PST nodes,
 			// @TODO: #3892 probably change it to transparent,

@@ -30,6 +30,7 @@ namespace pst {
 	class CodeBlockOrStmt;
 	class CodeBlockOrAnyStmt;
 	class CodeBlockOrExpr;
+	class ExpandRoot;
 	class StmtSpecifier;
 	class RoundGroupExpr;
 	class ExprElement;

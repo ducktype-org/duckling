@@ -5,6 +5,10 @@ namespace N {
 
 	expand " expand \" var c = 3;  \"  ";
 
+	expand " var d = 4; var e = 5; ";
+
+	expand " var f = 6; expand \" var g = 7; var h = 8; \" ";
+
 	expand " namespace N { } ";
 }
 

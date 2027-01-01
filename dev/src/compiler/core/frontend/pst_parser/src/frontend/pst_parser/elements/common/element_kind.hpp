@@ -44,6 +44,7 @@ namespace pst {
 		Const,
 
 		Expand,
+		ExpandRoot,
 
 		Attribute,
 
