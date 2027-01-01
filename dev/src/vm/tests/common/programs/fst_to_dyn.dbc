@@ -7,7 +7,7 @@ global_data g_arr fst1_i64 {
     initial_value: fixed_size_table [ 0x000000000000002A ]
 }
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     init_pany_type t_fst, ptr_fst;
     init_pany_type t_dyn, ptr_dyn;
     init_pany_type idx, i64;

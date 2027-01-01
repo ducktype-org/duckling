@@ -1,7 +1,7 @@
 # Test boolean operators with explicit literals
 # Per docs: and, or, not, xor operators
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Testing AND operator (short-circuits if first operand is false)
 	if (true and true) {
 		builtin_output_i64(1); # Should execute
@@ -78,5 +78,5 @@ fun main() -> i64 = {
 		builtin_output_i64(19); # Should execute
 	}
 
-	return 0;
+	return 0i32;
 }

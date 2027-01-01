@@ -33,6 +33,7 @@ def duck_linter(*args, **kwargs):
     some of the C++ coding guidelines for Duckling project.
     Current checks:
     * relative import check
+    * raw platform macro check
 
     For details see dev-guides.
     """

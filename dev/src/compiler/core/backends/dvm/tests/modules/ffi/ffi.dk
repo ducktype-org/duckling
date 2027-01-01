@@ -181,7 +181,7 @@ fun mathTest() = {
 	builtin_output_i64(exponent as i64); # 4
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	stringsTest();
 	cPointerProjectionsTest();
 	cPointerToCTest();
@@ -189,5 +189,5 @@ fun main() -> i64 = {
 	cPointerAddressOfTest();
 	cPointerToIntegerTest();
 	mathTest();
-	return 0;
+	return 0i32;
 }

@@ -981,7 +981,7 @@ namespace compiler::driver {
 										  exit_values_vec.size() == 1, "Expected single exit value"
 									  );
 									  return RunOutput{ .exit_code = base::safeIntConv<int>(
-															exit_values_vec.at(0)->readBytes<i64>()
+															exit_values_vec.at(0)->readBytes<i32>()
 														) };
 								  });
 						  }

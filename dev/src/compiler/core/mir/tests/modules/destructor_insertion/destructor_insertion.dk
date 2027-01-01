@@ -51,10 +51,10 @@ fun assignItself() = {
 	a = a;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	assignOverExisting();
 	scopeEnd();
 	assignFromCallTakingRef();
 	assignItself();
-	return 0;
+	return 0i32;
 }

@@ -49,8 +49,8 @@ fun aliasingArithmetic() -> () = {
 	builtin_output_i64(y);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	assignmentChainedWithArithmetics();
 	aliasingArithmetic();
-	return 0;
+	return 0i32;
 }

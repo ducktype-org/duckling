@@ -1,6 +1,6 @@
 # Test unsigned integer overflow (wraparound)
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Unsigned integer wraparound
 	var zero: u64 = 0;
 	var max_u16: u16 = 65535;
@@ -51,5 +51,5 @@ fun main() -> i64 = {
 	builtin_output_i64(min_i32 * 2); # 0 (wraparound)
 	builtin_output_i64(min_i16 * 2); # 0 (wraparound)
 
-	return 0;
+	return 0i32;
 }

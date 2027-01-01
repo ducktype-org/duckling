@@ -9,7 +9,7 @@ let GLOBAL_SUM = GLOBAL_A + GLOBAL_B;
 fun getValue() -> i64 = 42;
 fun computeValue(x: i64) -> i64 = x * 5;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test global let access
 	builtin_output_i64(GLOBAL_A); # 1000
 	builtin_output_i64(GLOBAL_B); # 2000
@@ -53,5 +53,5 @@ fun main() -> i64 = {
 	let c = b + 5;
 	builtin_output_i64(c); # 15
 
-	return 0;
+	return 0i32;
 }

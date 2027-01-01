@@ -6,7 +6,7 @@ fun foo(a: i64) -> i64 = {
 	return 1000;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(foo(0));
 	builtin_output_i64(A.foo(0));
 	builtin_output_i64(A.foo());
@@ -15,5 +15,5 @@ fun main() -> i64 = {
 	builtin_output_i64(C.foo(a = 0));
 	builtin_output_i64(C.foo(b = 0));
 
-	return 0;
+	return 0i32;
 }

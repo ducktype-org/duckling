@@ -1,4 +1,4 @@
-function main {} -> { i64 } {
+function main {} -> { i32 } {
     init_pany_type a, i64;
     mov_p64_imm a, 50;
     jmp_label end;

@@ -4,7 +4,7 @@ type data: Foo {
 }
 type pointer: ptr_Foo Foo
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     init_pany_type p, ptr_Foo;
     alloc_pptr_type p, Foo;
 

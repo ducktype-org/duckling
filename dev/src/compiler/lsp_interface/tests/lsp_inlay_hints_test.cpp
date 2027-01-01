@@ -28,22 +28,22 @@ namespace {
 	 * in code points.
 	 */
 	constexpr std::string_view PROGRAM
-	    = "fun add(a: i64, b: i64) -> i64 = {\n"   // 0
-	      "    var sum = a + b;\n"                 // 1
-	      "    return sum;\n"                      // 2
-	      "}\n"                                    // 3
-	      "\n"                                     // 4
-	      "fun main() -> i64 = {\n"                // 5
-	      "    # źółć € 😀\n"                      // 6
-	      "    var typed: i64 = 1;\n"              // 7
-	      "    let flag = true;\n"                 // 8
-	      "    var b = {\n"                        // 9
-	      "        var y = typed + 2i64;\n"        // 10
-	      "        y * 2i64\n"                     // 11
-	      "    };\n"                               // 12
-	      "    if (flag) return add(b, typed);\n"  // 13
-	      "    return 0i64;\n"                     // 14
-	      "}\n";                                   // 15
+	    = "fun add(a: i64, b: i64) -> i64 = {\n"          // 0
+	      "    var sum = a + b;\n"                        // 1
+	      "    return sum as i32;\n"                      // 2
+	      "}\n"                                           // 3
+	      "\n"                                            // 4
+	      "fun main() -> i32 = {\n"                       // 5
+	      "    # źółć € 😀\n"                             // 6
+	      "    var typed: i64 = 1;\n"                     // 7
+	      "    let flag = true;\n"                        // 8
+	      "    var b = {\n"                               // 9
+	      "        var y = typed + 2i64;\n"               // 10
+	      "        y * 2i64\n"                            // 11
+	      "    };\n"                                      // 12
+	      "    if (flag) return add(b, typed) as i32;\n"  // 13
+	      "    return 0i32;\n"                            // 14
+	      "}\n";                                          // 15
 
 	/// A range that covers the whole of every program here: an end past the last line means
 	/// the end of the file.
@@ -190,10 +190,10 @@ private:
 	 */
 	void multiByteOnTheSameLineTest() {
 		constexpr std::string_view SAME_LINE_PROGRAM
-		    = "fun main() -> i64 = {\n"
+		    = "fun main() -> i32 = {\n"
 		      "    var x: i64 = 1;\n"
 		      "    var s: str = \"ź😀\"; var y = x;\n"  // y ends at UTF-16 column 29
-		      "    return y;\n"
+		      "    return y as i32;\n"
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_same_line_ws");
@@ -218,7 +218,7 @@ private:
 	 * @brief A file that does not parse gets no hints, and the server keeps working.
 	 */
 	void brokenFileTest() {
-		constexpr std::string_view BROKEN = "fun main() -> i64 = {\n    var x = ;\n}\n";
+		constexpr std::string_view BROKEN = "fun main() -> i32 = {\n    var x = ;\n}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_broken_ws");
 		auto                       uri = openProgram(workspace, under_test, BROKEN);
@@ -232,10 +232,10 @@ private:
 	 */
 	void unknownTypeTest() {
 		constexpr std::string_view UNKNOWN_TYPE_PROGRAM
-		    = "fun main() -> i64 = {\n"
+		    = "fun main() -> i32 = {\n"
 		      "    var ok = 1i64;\n"
 		      "    var bad = missing;\n"  // `missing` is not declared anywhere
-		      "    return ok;\n"
+		      "    return ok as i32;\n"
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_unknown_type_ws");
@@ -252,7 +252,7 @@ private:
 		constexpr std::string_view CONST_PROGRAM
 		    = "const LIMIT = 10;\n"  // LIMIT ends at column 11
 		      "const TYPED: i64 = 20;\n"
-		      "fun main() -> i64 = LIMIT + TYPED;\n";
+		      "fun main() -> i32 = (LIMIT + TYPED) as i32;\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_const_ws");
 		auto                       uri = openProgram(workspace, under_test, CONST_PROGRAM);
@@ -280,7 +280,7 @@ private:
 		      "}\n"
 		      "fun main() = {\n"          // `)` ends at column 10
 		      "    record(1);\n"
-		      "    return twice(2) + typed(3) + Counter(4).get();\n"
+		      "    return (twice(2) + typed(3) + Counter(4).get()) as i32;\n"
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_return_ws");
@@ -295,7 +295,7 @@ private:
 			"0:17 -> i64\n"  // twice
 			"1:18 -> ()\n"   // record
 			"7:13 -> i64\n"  // get
-			"9:10 -> i64\n"  // main
+			"9:10 -> i32\n"  // main
 		);
 	}
 
@@ -312,9 +312,9 @@ private:
 		      "    var local = 3;\n"
 		      "    return local;\n"
 		      "}\n"
-		      "fun main() -> i64 = {\n"
+		      "fun main() -> i32 = {\n"
 		      "    var s = same[i64](4);\n"  // s ends at column 9
-		      "    return s + withLocal[i64](1);\n"
+		      "    return (s + withLocal[i64](1)) as i32;\n"
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_template_ws");
@@ -334,13 +334,13 @@ private:
 	 */
 	void forLoopVariablesTest() {
 		constexpr std::string_view FOR_PROGRAM
-		    = "fun main() -> i64 = {\n"
+		    = "fun main() -> i32 = {\n"
 		      "    var arr: i64[3] = [1, 2, 3];\n"
 		      "    var sum: i64 = 0;\n"
 		      "    for (var e in arr) sum = sum + e;\n"  // e ends at column 14
 		      "    for (let f in arr) sum = sum + f;\n"  // f ends at column 14
 		      "    for (var t: i64 in arr) sum = sum + t;\n"
-		      "    return sum;\n"
+		      "    return sum as i32;\n"
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_for_ws");
@@ -358,15 +358,15 @@ private:
 	void textEditsTest() {
 		constexpr std::string_view EDITS_PROGRAM
 		    = "fun twice(n: i64) = n * 2;\n"
-		      "fun main() -> i64 = {\n"
+		      "fun main() -> i32 = {\n"
 		      "    var x = twice(1);\n"
-		      "    return x;\n"
+		      "    return x as i32;\n"
 		      "}\n";
 		constexpr std::string_view EDITED_PROGRAM
 		    = "fun twice(n: i64) -> i64 = n * 2;\n"
-		      "fun main() -> i64 = {\n"
+		      "fun main() -> i32 = {\n"
 		      "    var x: i64 = twice(1);\n"
-		      "    return x;\n"
+		      "    return x as i32;\n"
 		      "}\n";
 
 		duck_ls_test::VfsWorkspace workspace("lsp_inlay_hints_text_edits_ws");

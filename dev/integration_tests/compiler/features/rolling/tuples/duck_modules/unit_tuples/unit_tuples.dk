@@ -12,7 +12,7 @@ fun makeUnits() -> ((), ()) = {
 	return ((), ());
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: ((), ());
 	var b: ((), ()) = ((), ());
 	var nested: (((), ()), ()) = (((), ()), ());
@@ -30,5 +30,5 @@ fun main() -> i64 = {
 
 	var mixed: ((), i64, ((), ())) = ((), 7, ((), ()));
 	builtin_output_i64(mixed._2); # 7
-	return 0;
+	return 0i32;
 }

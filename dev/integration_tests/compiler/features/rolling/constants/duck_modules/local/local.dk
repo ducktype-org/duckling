@@ -1,5 +1,5 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	const a = 2;
 	builtin_output_i64(a);
-	return 0;
+	return 0i32;
 }

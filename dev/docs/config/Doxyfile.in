@@ -51,15 +51,22 @@ ALIASES += "query=\xrefitem query \"Query\" \"Queries\"" \
             "hint=\remark" \
             "important=\attention" \
             "NOTE=\note"
-PREDEFINED = "DECLARE_QUERY(name, key, value)=auto name(key) -> value;/**< \query \ref ImplementationOf_##name \"Implementation\" */" \
+# Keep these signatures in sync with the real macros: a stub whose parameter count differs from the
+# call site is not expanded, and the declared symbol silently disappears from the docs.
+PREDEFINED = "DECLARE_QUERY(name, key, value, tags)=auto name(key) -> value;/**< \query \ref ImplementationOf_##name \"Implementation\" */" \
+            "DECLARE_QUERY_SIDE_INPUT(name, key)=auto name(key) -> void;/**< \query */" \
             "STRONG_TYPEDEF_ID(name)=using name = u64;" \
-            "IMPLEMENT_QUERY(name, PResult)=ImplementationOf_##name final: public query::QueryImplementation<name, PResult>" \
+            "IMPLEMENT_QUERY(name, PResult)=ImplementationOf_##name final: public query::internal::QueryImplementation<name, PResult>" \
             "QUERY_IMPLEMENTATION_BOILERPLATE(name)=" \
             "COMMA=," \
             "MAKE_STRINGIFYABLE_ENUM(namespace_name, base_type, name, ...)=namespace namespace_name { enum class name : base_type { __VA_ARGS__, COUNT }; }"
 
 # Currently unused left for potential future 
 # FILTER_PATTERNS = "*.hpp=python @CMAKE_CURRENT_SOURCE_DIR@/doxygen-ext/format_fixer.py"
+
+# Turns Markdown links marked with `<!-- subpage -->` into `\subpage`, which nests the target page
+# in the sidebar. The .md files stay plain Markdown (see docs/developer-guides/documentation.md).
+FILTER_PATTERNS = "*.md=python3 @CMAKE_CURRENT_SOURCE_DIR@/doxygen-ext/md_subpages.py"
 
 EXTRACT_ALL = YES
 ALLOW_UNICODE_NAMES    = NO
@@ -104,13 +111,15 @@ EXTRACT_STATIC         = YES
 
 GROUP_NESTED_COMPOUNDS = YES
 
-# For doxygen-awesome:
+# Sidebar
 
-GENERATE_TREEVIEW = YES # optional. Also works without treeview
+GENERATE_TREEVIEW = YES
 DISABLE_INDEX     = NO
 FULL_SIDEBAR      = NO
-HTML_EXTRA_STYLESHEET  = "@CMAKE_CURRENT_SOURCE_DIR@/doxygen-awesome-css/doxygen-awesome.css" "@CMAKE_CURRENT_SOURCE_DIR@/doxygen-ext/doxygen_custom.css"
+HTML_EXTRA_STYLESHEET  = "@CMAKE_CURRENT_SOURCE_DIR@/doxygen-ext/doxygen_custom.css"
 HTML_COLORSTYLE        = LIGHT
+# Only top-level Markdown headings get a sidebar entry; deeper ones stay on the page itself.
+TOC_INCLUDE_HEADINGS   = 1
 
 # To customize layout
 # Currently the only change is to make "Detailed Description" appear at the top of documentation website of every "file"
@@ -118,5 +127,3 @@ LAYOUT_FILE = "@CMAKE_CURRENT_SOURCE_DIR@/doxygen-ext/DoxygenLayout.xml"
 
 # Enable anonymous namespaces
 EXTRACT_ANON_NSPACE = YES
-EXTRACT_PRIVATE     = YES
-EXTRACT_STATIC      = YES

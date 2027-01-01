@@ -46,7 +46,7 @@ namespace {
 		    = frontend::createModuleTreeFromContents(module_content, "test_package");
 
 		query::utils::withContextDo([&](query::Context& ctx) {
-			auto hout_result = ctx.query<helios::QueryTopLevelEntities>(module_id);
+			auto hout_result = ctx.query<helios::QueryModuleHOUT>(module_id);
 			helios::test_utils::assertModuleTreeParses(ctx, module_id);
 			CORE_ASSERT(hout_result->hasValue(), "Expected HELIOS to succeed.");
 			auto logger = query::Context::dumpToOneLoggerAndClear();

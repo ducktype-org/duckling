@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Implicit coercion: integer to boolean
 	# @TODO: #3631 Temporarily explicit
 	if (1 as bool) {
@@ -27,5 +27,5 @@ fun main() -> i64 = {
 		builtin_output_i64(4); # Should execute
 	}
 
-	return 0;
+	return 0i32;
 }
