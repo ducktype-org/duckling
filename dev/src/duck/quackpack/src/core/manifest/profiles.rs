@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::core::compile::profiles::PREDEFINED_PROFILES;
+use crate::core::valid_names::validate_profile_name;
 use crate::schemas::registry;
 use crate::util::interning::QpJoin;
 use crate::{QuackError, QuackResult, StrId, qp_bail, qp_err};
@@ -179,14 +180,19 @@ fn create_cycle_error_msg(
     )
 }
 
-impl From<HashMap<String, registry::Profile>> for Profiles {
-    fn from(value: HashMap<String, registry::Profile>) -> Self {
-        Self(
+impl TryFrom<HashMap<String, registry::Profile>> for Profiles {
+    type Error = QuackError;
+
+    fn try_from(value: HashMap<String, registry::Profile>) -> QuackResult<Self> {
+        for key in value.keys() {
+            validate_profile_name(key)?;
+        }
+        Ok(Self(
             value
                 .into_iter()
                 .map(|(k, v)| (k.into(), v.into()))
                 .collect(),
-        )
+        ))
     }
 }
 

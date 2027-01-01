@@ -653,6 +653,54 @@ features:
 }
 
 #[test]
+fn invalid_feature_name() {
+    let (err, dir) = err(r#"
+metadata:
+  name: xd
+  version: '0.1'
+
+features:
+  123: []
+"#);
+    assert_eq!(
+        err,
+        make_errors_message(
+            &dir,
+            [
+                "failed to parse the field `features`",
+                "failed to parse the field `features.123`",
+                "invalid feature name `123`",
+                "feature name `123` starts with an illegal character `1`"
+            ]
+        )
+    );
+}
+
+#[test]
+fn invalid_pulled_feature_name() {
+    let (err, dir) = err(r#"
+metadata:
+  name: xd
+  version: '0.1'
+
+features:
+  a: [123]
+"#);
+    assert_eq!(
+        err,
+        make_errors_message(
+            &dir,
+            [
+                "failed to parse the field `features`",
+                "failed to parse the field `features.a`",
+                "invalid feature name `123` required by `a`",
+                "feature name `123` starts with an illegal character `1`"
+            ]
+        )
+    );
+}
+
+#[test]
 fn dep_features() {
     let manifest = ok(r#"
 metadata:
@@ -678,6 +726,31 @@ dependencies:
 
     let enabled = dep.enabled_features(&[].into());
     assert_eq!(enabled, [StrId::new("a"), StrId::new("b")]);
+}
+
+#[test]
+fn invalid_dep_feature() {
+    let (err, dir) = err(r#"
+metadata:
+  name: xd
+  version: '0.1'
+
+dependencies:
+  a:
+    version: '0.1'
+    features: [a, b, "123"]
+"#);
+    assert_eq!(
+        err,
+        make_errors_message(
+            &dir,
+            [
+                "failed to parse the field `dependencies.a.features.2`",
+                "invalid feature name `123`",
+                "feature name `123` starts with an illegal character `1`"
+            ]
+        )
+    );
 }
 
 #[test]
@@ -917,6 +990,31 @@ profiles:
             )
         ])
     )
+}
+
+#[test]
+fn invalid_profile_name() {
+    let (err, dir) = err(r#"
+metadata:
+  name: xd
+  version: '0.10'
+
+profiles:
+  123:
+    opt-level: s
+"#);
+    assert_eq!(
+        err,
+        make_errors_message(
+            &dir,
+            [
+                "failed to parse the field `profiles`",
+                "failed to parse the field `profiles.123`",
+                "invalid profile name `123`",
+                "profile name `123` starts with an illegal character `1`"
+            ]
+        )
+    );
 }
 
 #[test]
@@ -1416,7 +1514,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.`",
                 "dependency `` has an invalid name",
-                "package name is empty",
+                "dependency name is empty",
             ]
         )
     );
@@ -1440,7 +1538,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.-a`",
                 "dependency `-a` has an invalid name",
-                "package name `-a` starts with an illegal character `-`",
+                "dependency name `-a` starts with an illegal character `-`",
             ]
         )
     );
@@ -1464,7 +1562,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.!a`",
                 "dependency `!a` has an invalid name",
-                "package name `!a` starts with an illegal character `!`",
+                "dependency name `!a` starts with an illegal character `!`",
             ]
         )
     );
@@ -1488,7 +1586,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.an~`",
                 "dependency `an~` has an invalid name",
-                "package name `an~` contains an illegal character `~`",
+                "dependency name `an~` contains an illegal character `~`",
             ]
         )
     );
@@ -1514,7 +1612,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.an~`",
                 "dependency `an~` points to a package `!foo` with an invalid name",
-                "package name `!foo` starts with an illegal character `!`",
+                "dependency name `!foo` starts with an illegal character `!`",
             ]
         )
     );
@@ -1540,7 +1638,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.an`",
                 "dependency `an` points to a package `!foo` with an invalid name",
-                "package name `!foo` starts with an illegal character `!`",
+                "dependency name `!foo` starts with an illegal character `!`",
             ]
         )
     );
@@ -1566,7 +1664,7 @@ dependencies:
             [
                 "failed to parse the field `dependencies.an~`",
                 "dependency `an~` has an invalid alias",
-                "package name `an~` contains an illegal character `~`",
+                "dependency name `an~` contains an illegal character `~`",
             ]
         )
     );

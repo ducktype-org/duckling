@@ -29,7 +29,7 @@ pub use profiles::*;
 pub use source::*;
 pub use venv_config::*;
 
-use super::valid_package_name::{normalise_package_name, validate_package_name};
+use super::valid_names::{normalise_package_name, validate_package_name};
 use crate::core::Version;
 use crate::duck_context::DuckHome;
 use crate::schemas::registry;
@@ -179,10 +179,12 @@ impl Manifest {
         Ok(Manifest::new(
             name.into(),
             version,
-            features.try_into()?,
+            features
+                .try_into()
+                .map_err(|e: InvalidFeaturesMap| e.to_quackerror())?,
             metadata,
             dependencies.try_into()?,
-            profiles.into(),
+            profiles.try_into()?,
             VenvConfig::default_for_package(ctx),
             BuildOptions {
                 external_libs: external_libs.into_iter().map(Into::into).collect(),

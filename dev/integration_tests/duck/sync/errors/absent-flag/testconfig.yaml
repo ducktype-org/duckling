@@ -13,9 +13,12 @@ Tests:
         Err:
           Run: |+
             echo "error: failed to parse the user manifest at \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
-            
+
               Caused by:
                 failed to parse the field \`features\`
+            
+              Caused by:
+                failed to parse the field \`features.flag\`
             
               Caused by:
                 the feature \`flag\` requires a feature \`absent\` which is not declared

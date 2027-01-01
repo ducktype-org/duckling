@@ -13,7 +13,7 @@ use std::str::FromStr;
 use duck_core::StrId;
 use yaml_edit::{Mapping, YamlFile, YamlNode};
 
-use super::valid_package_name::normalise_package_name;
+use super::valid_names::normalise_package_name;
 use crate::core::lints::errors::Errors;
 use crate::core::lints::warnings::Warnings;
 use crate::core::{DependencyKind, Package, PackageContext, ParseMode, manifest, parse_schema};

@@ -11,29 +11,64 @@ use thiserror::Error;
 use crate::util::duckling_consts::{DUCKLING_KEYWORDS, DUCKLING_STD_PACKAGES};
 
 #[derive(Debug, Error, Clone, Eq, PartialEq)]
-pub enum PackageNameError {
-    #[error("package name is empty")]
-    Empty,
-    #[error("package name `{name}` starts with an illegal character `{char}`")]
-    StartsWithIllegalCharacter { name: String, char: char },
-    #[error("package name `{name}` contains an illegal character `{char}`")]
-    ContainsIllegalCharacter { name: String, char: char },
+pub enum NameError {
+    #[error("{what} name is empty")]
+    Empty { what: &'static str },
+    #[error("{what} name `{name}` starts with an illegal character `{char}`")]
+    StartsWithIllegalCharacter {
+        what: &'static str,
+        name: String,
+        char: char,
+    },
+    #[error("{what} name `{name}` contains an illegal character `{char}`")]
+    ContainsIllegalCharacter {
+        what: &'static str,
+        name: String,
+        char: char,
+    },
 }
 
-/// Validate a package name `name`.
-pub fn validate_package_name(name: &str) -> Result<(), PackageNameError> {
+/// Wrapper on [`validate_name`] for packages.
+pub fn validate_package_name(name: &str) -> Result<(), NameError> {
+    validate_name(name, "package")
+}
+
+/// Wrapper on [`validate_name`] for scripts.
+pub fn validate_script_name(name: &str) -> Result<(), NameError> {
+    validate_name(name, "script")
+}
+
+/// Wrapper on [`validate_name`] for dependencies.
+pub fn validate_dependency_name(name: &str) -> Result<(), NameError> {
+    validate_name(name, "dependency")
+}
+
+/// Wrapper on [`validate_name`] for profiles.
+pub fn validate_profile_name(name: &str) -> Result<(), NameError> {
+    validate_name(name, "profile")
+}
+
+/// Wrapper on [`validate_name`] for features.
+pub fn validate_feature_name(name: &str) -> Result<(), NameError> {
+    validate_name(name, "feature")
+}
+
+/// Validate a name.
+fn validate_name(name: &str, what: &'static str) -> Result<(), NameError> {
     let Some(first) = name.chars().next() else {
-        return Err(PackageNameError::Empty);
+        return Err(NameError::Empty { what });
     };
     if !is_valid_first_package_character(first) {
-        return Err(PackageNameError::StartsWithIllegalCharacter {
+        return Err(NameError::StartsWithIllegalCharacter {
+            what,
             name: name.to_string(),
             char: first,
         });
     }
     for char in name.chars() {
         if !is_valid_package_character(char) {
-            return Err(PackageNameError::ContainsIllegalCharacter {
+            return Err(NameError::ContainsIllegalCharacter {
+                what,
                 name: name.to_string(),
                 char,
             });
@@ -163,38 +198,43 @@ mod tests {
     #[test]
     fn invalid_package_names() {
         let test_errors = [
-            ("", PackageNameError::Empty),
+            ("", NameError::Empty { what: "package" }),
             (
                 "-",
-                PackageNameError::StartsWithIllegalCharacter {
+                NameError::StartsWithIllegalCharacter {
+                    what: "package",
                     name: "-".to_string(),
                     char: '-',
                 },
             ),
             (
                 "3",
-                PackageNameError::StartsWithIllegalCharacter {
+                NameError::StartsWithIllegalCharacter {
+                    what: "package",
                     name: "3".to_string(),
                     char: '3',
                 },
             ),
             (
                 "abą",
-                PackageNameError::ContainsIllegalCharacter {
+                NameError::ContainsIllegalCharacter {
+                    what: "package",
                     name: "abą".to_string(),
                     char: 'ą',
                 },
             ),
             (
                 "ab(",
-                PackageNameError::ContainsIllegalCharacter {
+                NameError::ContainsIllegalCharacter {
+                    what: "package",
                     name: "ab(".to_string(),
                     char: '(',
                 },
             ),
             (
                 "a!",
-                PackageNameError::ContainsIllegalCharacter {
+                NameError::ContainsIllegalCharacter {
+                    what: "package",
                     name: "a!".to_string(),
                     char: '!',
                 },

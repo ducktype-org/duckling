@@ -9,7 +9,7 @@ use tracing::trace;
 
 use super::{ParseMode, ScopeGuard, source};
 use crate::core::lints::warnings::Warnings;
-use crate::core::valid_package_name::validate_package_name;
+use crate::core::valid_names::{validate_dependency_name, validate_feature_name};
 use crate::core::{Conditions, Dependency, DependencyFeature, DependencyKind};
 use crate::schemas::OneEntryMap;
 use crate::schemas::manifest::{
@@ -65,7 +65,7 @@ fn parse_single_dependency(
     } else {
         Some(effective_name)
     };
-    validate_package_name(&name)
+    validate_dependency_name(&name)
         .with_context(|| {
             if alias.is_none() {
                 format!("{kind}dependency `{effective_name}` has an invalid name")
@@ -75,7 +75,7 @@ fn parse_single_dependency(
         })
         .with_context(|| scope.make_context_string())?;
     if let Some(alias) = alias {
-        validate_package_name(&alias)
+        validate_dependency_name(&alias)
             .with_context(|| format!("{kind}dependency `{alias}` has an invalid alias"))
             .with_context(|| scope.make_context_string())?;
     }
@@ -88,7 +88,8 @@ fn parse_single_dependency(
         .map(|ored| ored.0.clone())
         .unwrap_or_default();
 
-    let features = parse_features(schema.features.as_ref());
+    let guard = scope.push("features".into());
+    let features = parse_features(schema.features.as_ref(), guard)?;
     let pinned = schema.pinned.unwrap_or(false);
     let name = parse_name(schema).unwrap_or(effective_name);
 
@@ -100,15 +101,25 @@ fn parse_single_dependency(
 }
 
 /// Parse dependency's features
-fn parse_features(schema: Option<&Vec<FeatureSchema>>) -> Vec<DependencyFeature> {
+fn parse_features(
+    schema: Option<&Vec<FeatureSchema>>,
+    mut scope: ScopeGuard<'_>,
+) -> QuackResult<Vec<DependencyFeature>> {
     let Some(schema) = schema else {
-        return vec![];
+        return Ok(vec![]);
+    };
+    let validate_feature_name = |name: &str, scope: &mut ScopeGuard<'_>, i: usize| {
+        let guard = scope.push(i.to_string());
+        validate_feature_name(name)
+            .with_context(|| format!("invalid feature name `{name}`"))
+            .with_context(|| guard.make_context_string())
     };
     let mut result = vec![];
-    for feature in schema {
+    for (i, feature) in schema.iter().enumerate() {
         trace!(?feature, "parsing a feature");
         match feature {
             FeatureSchema::Simple(name) => {
+                validate_feature_name(name.as_str(), &mut scope, i)?;
                 result.push(DependencyFeature::new(name.into(), None));
             }
             FeatureSchema::Detailed(detailed_feature) => {
@@ -116,6 +127,7 @@ fn parse_features(schema: Option<&Vec<FeatureSchema>>) -> Vec<DependencyFeature>
                     key: ref name,
                     value: ref conditions,
                 } = detailed_feature.0;
+                validate_feature_name(name.as_str(), &mut scope, i)?;
                 result.push(DependencyFeature::new(
                     name.into(),
                     Some(parse_conditions(conditions)),
@@ -123,7 +135,7 @@ fn parse_features(schema: Option<&Vec<FeatureSchema>>) -> Vec<DependencyFeature>
             }
         }
     }
-    result
+    Ok(result)
 }
 
 /// Parse [`Conditions`] from [`ConditionSchema`]

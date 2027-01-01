@@ -16,7 +16,9 @@ use crate::core::lints::LintLevel;
 use crate::core::lints::errors::Errors;
 use crate::core::lints::warnings::Warnings;
 use crate::core::manifest::VenvConfig;
-use crate::core::valid_package_name::validate_package_name;
+use crate::core::valid_names::{
+    validate_package_name, validate_profile_name, validate_script_name,
+};
 use crate::core::{
     BuildOptions, Dependencies, DependencyKind, Features, Lints, Manifest, OptLevel,
     PackageMetadata, ParseMode, Profile, Profiles, ScopeGuard, Version,
@@ -80,7 +82,7 @@ pub(crate) fn parse(
             // manifest.name.
             let name = StrId::from(frontmatter_path.file_stem().unwrap());
 
-            validate_package_name(&name).with_context(|| {
+            validate_script_name(&name).with_context(|| {
                 format!(
                     "script at `{}` has an invalid script name (file stem)",
                     frontmatter_path.display()
@@ -124,8 +126,8 @@ pub(crate) fn parse(
                     .context("package has an invalid name")
                     .with_context(|| guard2.make_context_string())?;
             }
-            let guard = scope.push("features".into());
-            let features = parse_features(schema.features.as_ref())
+            let mut guard = scope.push("features".into());
+            let features = parse_features(schema.features.as_ref(), &mut guard)
                 .with_context(move || guard.make_context_string())?;
             let venv = if let Some(root) = mode.package_root() {
                 parse_venv(schema.venv.as_ref(), root, ctx)
@@ -162,18 +164,30 @@ pub(crate) fn parse(
 }
 
 /// Parse [`Features`] from the given features map.
-fn parse_features(features: Option<&HashMap<String, Vec<String>>>) -> QuackResult<Features> {
+fn parse_features(
+    features: Option<&HashMap<String, Vec<String>>>,
+    scope: &mut ScopeGuard<'_>,
+) -> QuackResult<Features> {
     let Some(features) = features else {
-        return Features::new(HashMap::new());
+        return Ok(Features::default());
     };
     let as_hash_map = features
         .iter()
         .map(|(k, v)| (k.into(), v.iter().map(<&String>::into).collect()))
         .collect();
-    Features::new(as_hash_map)
+    match Features::new(as_hash_map) {
+        Ok(features) => Ok(features),
+        Err(e) => {
+            let key = e.key();
+            let guard = scope.push(key.to_string());
+            let e = Err(e.to_quackerror());
+            e.with_context(|| guard.make_context_string())
+        }
+    }
 }
 
 /// Parse [`Profiles`] from the given compiler flags mapping.
+/// We validate profile names with [`validate_name`].
 fn parse_profiles(
     input: Option<&HashMap<String, ProfileSchema>>,
     mut scope: ScopeGuard<'_>,
@@ -184,11 +198,11 @@ fn parse_profiles(
     (|| {
         let profiles_map: QuackResult<HashMap<StrId, Profile>> = input
             .iter()
-            .map(|(k, v)| {
-                let guard = scope.push(k.into());
-                (parse_profile(v))
-                    .map(|new_v| (k.into(), new_v))
-                    .with_context(move || guard.make_context_string())
+            .map(|(profile_name, profile)| {
+                let guard = scope.push(profile_name.into());
+                parse_profile(profile_name.as_str(), profile)
+                    .map(|new_v| (profile_name.into(), new_v))
+                    .with_context(|| guard.make_context_string())
             })
             .collect();
         Profiles::new(profiles_map?)
@@ -196,7 +210,8 @@ fn parse_profiles(
     .with_context(move || scope.make_context_string())
 }
 
-fn parse_profile(input: &ProfileSchema) -> QuackResult<Profile> {
+fn parse_profile(name: &str, input: &ProfileSchema) -> QuackResult<Profile> {
+    validate_profile_name(name).with_context(|| format!("invalid profile name `{name}`"))?;
     let opt_level = if let Some(schema_opt_level) = &input.opt_level {
         Some(match &schema_opt_level {
             SchemaOptLevel::Number(0) => OptLevel::Zero,

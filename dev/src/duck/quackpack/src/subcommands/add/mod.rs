@@ -9,7 +9,7 @@ use std::path::Path;
 use crate::core::editable_manifest::{
     DependencyAdded, DependencyAlreadyExistsReason, EditableManifest,
 };
-use crate::core::valid_package_name::normalise_package_name;
+use crate::core::valid_names::normalise_package_name;
 use crate::core::{AllowGlobalPackage, DependencyKind, PackageLoader};
 use crate::schemas::manifest::Dependency;
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, StrId, qp_bail};

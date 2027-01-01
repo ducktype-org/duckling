@@ -22,7 +22,7 @@ use crate::core::compile::BuildContext;
 use crate::core::compile::unit::graph::UnitGraph;
 use crate::core::compile::unit_runner::CompilationTarget;
 use crate::core::identity::Identity;
-use crate::core::valid_package_name::sanitize_duckc_package_id;
+use crate::core::valid_names::sanitize_duckc_package_id;
 use crate::core::{AnyPackage, FeatureName};
 use crate::util::hash::sha256_string;
 
