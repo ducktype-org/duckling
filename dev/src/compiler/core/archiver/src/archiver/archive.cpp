@@ -98,7 +98,9 @@ namespace compiler::archiver {
 		if (exit_code.value() != 0) {
 			logArchivingError(
 				"Archiving of the static library failed. See the archiver output above.",
-				"Make sure that the archiver accepts the same arguments as `ar rcs`."
+				options.archiver_path.has_value()
+					? "Make sure that the archiver accepts the same arguments as `ar rcs`."
+					: ""
 			);
 			return base::BAD;
 		}
