@@ -16,7 +16,7 @@ fun negate_f64(val: f64) -> f64 = {
 
 fun identity_u64(n: u64) -> u64 = n;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	if (add_i16(200i16, 300i16) != 500i16) {
 		builtin_output_i64(1);
 	}
@@ -42,5 +42,5 @@ fun main() -> i64 = {
 		builtin_output_i64(6);
 	}
 
-	return 0;
+	return 0i32;
 }

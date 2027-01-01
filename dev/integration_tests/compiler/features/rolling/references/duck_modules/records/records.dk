@@ -60,10 +60,10 @@ fun records3() -> () = {
 	builtin_output_i64(my_point.y); # 888
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	records1();
 	records2();
 	records3();
 
-	return 0;
+	return 0i32;
 }

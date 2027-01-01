@@ -16,7 +16,7 @@ from typing import Any, Iterable, Final
 
 
 DEFAULT_SRC: Final[str] = """fun main() = {
-    return 0;
+    return 0i32;
 }
 """
 

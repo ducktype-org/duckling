@@ -3,7 +3,7 @@ function worker {} -> {} {
 	ret;
 }
 
-function main {  } -> { i64 } {
+function main {  } -> { i32 } {
 	init_pany_type		thread_id, i64;
 	setThreadCtx_func		worker;
 	call_builtinfunc	builtin_start_thread;

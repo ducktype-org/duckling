@@ -14,7 +14,7 @@ fun <(a: Point, b: Point) -> bool = {
 	return distance_sq(a) < distance_sq(b);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a = Point(1, 1);
 	var b = Point(3, 4);
 	if (a < b) builtin_output_i64(1);
@@ -28,5 +28,5 @@ fun main() -> i64 = {
 	var f = Point(-2, -2);
 	if (not (e < f) and not (f < e)) builtin_output_i64(4);
 
-	return 0;
+	return 0i32;
 }

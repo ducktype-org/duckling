@@ -76,7 +76,7 @@ public:
 
 private:
 	/// The exit value of `breakpoint.dbc`.
-	static constexpr i64 BREAKPOINT_EXIT_VALUE = 7;
+	static constexpr i32 BREAKPOINT_EXIT_VALUE = 7;
 	/// How many times `joinEndpoint` makes two `join`s race for the same thread.
 	static constexpr usize CONCURRENT_JOIN_ATTEMPTS = 20;
 
@@ -208,7 +208,7 @@ private:
 		const vm::PID pid    = spawnAndLoad("breakpoint.dbc");
 		auto          result = api::runAwait(pid);
 		assertSucceeded(result, "runAwait");
-		assertReturnedI64(result.value(), BREAKPOINT_EXIT_VALUE, "runAwait");
+		assertReturnedI32(result.value(), BREAKPOINT_EXIT_VALUE, "runAwait");
 
 		auto status = api::getExecutionStatus(pid);
 		assertSucceeded(status, "getExecutionStatus after runAwait");
@@ -223,7 +223,7 @@ private:
 		for (usize call = 1; call <= 2; call++) {
 			auto repeated = api::runAwait(pid);
 			assertSucceeded(repeated, base::strConcat("runAwait number ", call + 1));
-			assertReturnedI64(
+			assertReturnedI32(
 				repeated.value(),
 				BREAKPOINT_EXIT_VALUE,
 				base::strConcat("runAwait number ", call + 1)
@@ -1214,6 +1214,29 @@ private:
 					base::strConcat(what, " returned ", values.size(), " values instead of one")
 				);
 				ASSERT_EQUAL_PRINT(expected, values.at(0)->readBytes<i64>());
+			}
+		}
+	}
+
+	/**
+	 * @brief Asserts an `ExitValue` carries exactly one `i32` equal to @p expected, like the exit
+	 * value of `main`.
+	 */
+	void assertReturnedI32(
+		const vm::api::ExitValue& exit_value, i32 expected, std::string_view what
+	) {
+		variant_match(exit_value) {
+			variant_case(i64, code) { ASSERT_EQUAL_PRINT(i64{ expected }, code); }
+			variant_case(std::vector<Ref<vm::IVMValue>>, values) {
+				assertTrue(
+					values.size() == 1,
+					base::strConcat(what, " returned ", values.size(), " values instead of one")
+				);
+				assertTrue(
+					values.at(0)->getType()->getName() == base::StrID("i32"),
+					base::strConcat(what, " did not return an `i32`")
+				);
+				ASSERT_EQUAL_PRINT(expected, values.at(0)->readBytes<i32>());
 			}
 		}
 	}

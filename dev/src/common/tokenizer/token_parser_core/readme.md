@@ -2,7 +2,7 @@
 
 Module implementing general tools and interfaces taking the output of lexer(recursive list of tokens) and preparing it for usage by a parser.
 
-\subpage tpc-requirements
+[Token Stream Requirements](./token_stream_requirements.md) <!-- subpage -->
 
 @tableofcontents
 

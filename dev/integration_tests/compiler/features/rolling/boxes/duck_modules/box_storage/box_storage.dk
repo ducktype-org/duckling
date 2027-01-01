@@ -11,7 +11,7 @@ class Counter {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Many boxes of a trivial type, taken and released one after another.
 	var i = 0;
 	var total = 0;
@@ -30,5 +30,5 @@ fun main() -> i64 = {
 	var nested: box box i64 = new (new 11);
 	builtin_output_i64(*nested); # 11
 
-	return 0;
+	return 0i32;
 }

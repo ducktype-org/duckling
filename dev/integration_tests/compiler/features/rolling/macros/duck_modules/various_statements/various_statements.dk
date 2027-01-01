@@ -8,7 +8,7 @@ expand " class T { x: i64 = 0; y: i64 = 0; } ";
 
 expand " const c = 100; ";
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var t = T();
 	t.x = 10;
 	t.y = 20;
@@ -19,5 +19,5 @@ fun main() -> i64 = {
 
 	builtin_output_i64(sum);
 
-	return 0;
+	return 0i32;
 }

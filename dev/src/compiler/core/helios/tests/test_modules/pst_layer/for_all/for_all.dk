@@ -11,4 +11,4 @@ namespace N {
 }
 
 
-fun main() -> i64 = 0;
+fun main() -> i32 = 0i32;

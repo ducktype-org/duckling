@@ -32,7 +32,7 @@ class Backpack {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test function taking class as parameter
 	var p1 = Point(3, 4, 5);
 	var b1: Backpack;
@@ -44,5 +44,5 @@ fun main() -> i64 = {
 	b2.point2.lunge_backwards(3); # 2
 	builtin_output_i64(p3.z); # 6
 
-	return 0;
+	return 0i32;
 }

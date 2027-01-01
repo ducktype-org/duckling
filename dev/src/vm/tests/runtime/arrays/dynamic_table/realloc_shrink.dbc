@@ -3,7 +3,7 @@ type pointer: ptr_dtable_i64 dtable_i64
 type dynamic_table: dtable_ptr ptr_dtable_i64
 type pointer: ptr_dtable_ptr dtable_ptr
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
 
     init_pany_type idx, i64;
     init_pany_type inner_ptr, ptr_dtable_i64;

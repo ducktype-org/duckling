@@ -16,7 +16,7 @@ fun get(val: i64 | ()) -> i64 = {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	const empty: () = ();
 	let check_empty = check(empty);
 
@@ -39,5 +39,5 @@ fun main() -> i64 = {
 	let final_val = get(a) + get(na) + get(b) + get(nb) + get(c) + get(nc);
 	builtin_output_i64(final_val);
 
-	return 0;
+	return 0i32;
 }

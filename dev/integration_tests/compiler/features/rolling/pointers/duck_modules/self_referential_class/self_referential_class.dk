@@ -19,7 +19,7 @@ fun sum(l: ref Link) -> i64 = {
 	};
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: Node;
 	var b: Node;
 	a.v = 5;
@@ -33,5 +33,5 @@ fun main() -> i64 = {
 	var y = Link(20, &x);
 	var z = Link(300, &y);
 	builtin_output_i64(sum(&z));
-	return 0;
+	return 0i32;
 }

@@ -111,7 +111,7 @@ function test_matrix {} -> {} {
     ret;
 }
 
-function main {} -> { i64 } {
+function main {} -> { i32 } {
     call_func test_nested;              # 1337, 0
     call_func test_struct_array;        # 777, 0
     call_func test_matrix;              # 999

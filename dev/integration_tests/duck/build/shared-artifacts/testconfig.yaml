@@ -29,7 +29,7 @@ src_root: |+
   import tmp1.*;
 
   fun main() = {
-    return xd();
+    return xd() as i32;
   }
 
 PreCase: |+
