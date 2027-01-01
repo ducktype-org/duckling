@@ -26,6 +26,7 @@
 
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class LspCompilerTest;
@@ -39,6 +40,25 @@ namespace duck_ls {
 	 * reload a full recompile.
 	 */
 	base::StrID packageIdForRoot(const fs::FilePath& package_root);
+
+	/**
+	 * @brief The answer to a semantic tokens request.
+	 */
+	struct SemanticTokensAnswer final {
+		enum class Kind {
+			/// `tokens` holds the answer.
+			Tokens,
+			/// The document is not part of any loaded package: there is nothing to send.
+			NoDocument,
+			/// The package does not parse, and the client already holds tokens from an earlier
+			/// analysis of this document. Those are better than anything that can be computed
+			/// now, so the client should keep them.
+			KeepPrevious,
+		};
+
+		Kind                kind = Kind::NoDocument;
+		lsp::SemanticTokens tokens{};
+	};
 
 	/**
 	 * @brief Everything the protocol handlers ask of the compiler: it keeps the module tree in
@@ -109,6 +129,16 @@ namespace duck_ls {
 		 * just from that one document.
 		 */
 		virtual void publishDiagnostics(const base::Optional<lsp::Uri>& queried_file_opt);
+
+		/**
+		 * @brief Classifies the tokens of the document for highlighting.
+		 *
+		 * Names are classified semantically only when the package the document belongs to
+		 * parses. When it does not, the tokens of the last analysis are kept if the client was
+		 * sent any since the document was opened; otherwise an empty token list is returned as
+		 * a fallback.
+		 */
+		virtual SemanticTokensAnswer semanticTokens(const lsp::Uri& uri);
 
 		/**
 		 * @brief The hover for `position` in the document at `uri`: the type of what is under it.
@@ -198,5 +228,9 @@ namespace duck_ls {
 
 		/// The last diagnostics pushed per URI, so that stale ones can be cleared.
 		std::unordered_map<lsp::Uri, std::vector<lsp::Diagnostic>> last_published_diagnostics{};
+
+		/// Open documents the client has received analysed semantic tokens for since they were
+		/// opened, so it has something worth keeping while their package does not parse.
+		std::unordered_set<lsp::Uri> analysed_tokens_sent{};
 	};
 }

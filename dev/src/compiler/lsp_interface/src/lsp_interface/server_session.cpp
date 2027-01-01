@@ -6,6 +6,7 @@
 
 #include <lsp/error.h>
 #include <lsp_interface/compiler.hpp>
+#include <lsp_interface/semantic_tokens.hpp>
 #include <lsp_interface/server_session.hpp>
 #include <version/version.hpp>
 
@@ -17,6 +18,10 @@
 namespace duck_ls {
 
 	namespace {
+		/// LSP's `ServerCancelled` error code, written out: the generated `lsp::LSPErrorCodes`
+		/// may number its values by position rather than by their protocol value.
+		constexpr int SERVER_CANCELLED = -32'802;
+
 		/**
 		 * @brief What the server reports as its version when it greets the client.
 		 */
@@ -107,7 +112,11 @@ namespace duck_ls {
 								.openClose = true,
 								.change    = lsp::TextDocumentSyncKind::Incremental,
 							},
-							.hoverProvider     = true,
+							.hoverProvider          = true,
+							.semanticTokensProvider = lsp::SemanticTokensOptions{
+								.legend = semanticTokensLegend(),
+								.full   = true,
+							},
 							.inlayHintProvider = true,
 						},
 						.serverInfo = lsp::ServerInfo{
@@ -145,6 +154,33 @@ namespace duck_ls {
 					compiler.publishDiagnostics(params.textDocument.uri);
 				});
 			})
+			.onTextDocumentSemanticTokensFull(
+				[this, &compiler](
+					lsp::SemanticTokensParams&& params
+				) -> lsp::TextDocumentSemanticTokensFullResult {
+					return orAbort(*endpoint, "textDocument/semanticTokens/full", [&] {
+						auto answer = compiler.semanticTokens(params.textDocument.uri);
+
+						lsp::TextDocumentSemanticTokensFullResult result;
+						switch (answer.kind) {
+						case SemanticTokensAnswer::Kind::Tokens:
+							result = std::move(answer.tokens);
+							break;
+						case SemanticTokensAnswer::Kind::NoDocument:
+							break;
+						case SemanticTokensAnswer::Kind::KeepPrevious:
+							// vscode-languageclient turns this code into a cancellation, which
+							// VS Code takes as "no new result yet": it keeps the tokens it holds
+							// and shows the user nothing. Other codes are reported as failures.
+							throw lsp::RequestError(
+								SERVER_CANCELLED,
+								"The package does not parse; keep the previous tokens"
+							);
+						}
+						return result;
+					});
+				}
+			)
 			// @TODO: #3607 watched-file notifications are best-effort: clients are not required
 			// to support file watching, so creations and deletions on disk can go unnoticed.
 			.onWorkspaceDidChangeWatchedFiles(
