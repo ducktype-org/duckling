@@ -12,7 +12,7 @@ from .helpers import (
 from ..impl.helpers import (
     exit_with_error,
 )
-from click import argument, command
+from click import argument, command, option
 
 
 @command()
@@ -24,6 +24,14 @@ from click import argument, command
     help="On no-merge-base: compare against the latest commit on `branch` "
     "instead of the commit which is the LCA of `branch` and current branch. "
     "This feature allows to run the checker on a shallow clone.",
+)
+@option(
+    "--duplicates/--no-duplicates",
+    "duplicates",
+    default=None,
+    help="Also look for the issues that were closed as duplicates of the checked ones. "
+    "Needs an authenticated 'gh'. By default this is on only when the issue numbers "
+    "are fetched from GitHub, so passing issue numbers works without 'gh'.",
 )
 def issue_checker(*args, **kwargs):
     """Checks for occurrences of #issue_number in source files and prints file, line, and summary.
