@@ -1,0 +1,12 @@
+import core.builtins.*;
+import first;
+import second;
+
+# Both modules replicate the globals of `Shared[7]`, which must still be a single object that is
+# initialized and destroyed once.
+fun main() -> i64 = { # 7
+	builtin_output_i64(first.increment()); # 8
+	builtin_output_i64(second.current()); # 8
+	builtin_output_i64(first.resourceId() + second.resourceId()); # 16
+	return 0;
+} # 8

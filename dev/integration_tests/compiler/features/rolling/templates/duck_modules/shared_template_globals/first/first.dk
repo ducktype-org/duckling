@@ -1,0 +1,8 @@
+import shared_template_globals.provider;
+
+fun increment() -> i64 = {
+	provider.Shared[7].number = provider.Shared[7].number + 1i64;
+	return provider.Shared[7].number;
+}
+
+fun resourceId() -> i64 = provider.Shared[7].res.id;

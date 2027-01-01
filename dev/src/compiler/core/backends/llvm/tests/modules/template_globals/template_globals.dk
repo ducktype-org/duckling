@@ -1,0 +1,19 @@
+class Res {
+	id: i64 = 0;
+
+	Res.destroy() = {
+		builtin_output_i64(id);
+	}
+}
+
+fun f(x: i64) -> i64 = x + 1;
+
+var plain: i64 = f(1);
+
+template(n: i64)
+namespace N {
+	var t: i64 = f(n);
+	var res: Res = Res(n);
+}
+
+fun get() -> i64 = plain + N[2].t + N[2].res.id;

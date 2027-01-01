@@ -49,6 +49,19 @@ namespace compiler::backend_llvm {
 		Ref<ModuleImpl> module, const lir::LIRGlobalData& lir_global
 	);
 
+	/**
+	 * @brief Makes the constructor and the destructor of a replicated global run once per program,
+	 * even though the constructor and the destructor of every module that uses the global call them.
+	 *
+	 * The modules share a counter of the initialized users of the global. Only the first
+	 * constructor call and the last destructor call execute the original body.
+	 *
+	 * @note Both functions must be already added to the module.
+	 */
+	void guardReplicatedGlobalCtorDtorImpl(
+		Ref<ModuleImpl> module, const lir::LIRGlobalData& lir_global
+	);
+
 	void setGlobalConstantInitializerImpl(
 		Ref<ModuleImpl> module, base::StrID global_name, const ctv::CompileTimeValue& constant_value
 	);

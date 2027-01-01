@@ -45,6 +45,7 @@ public:
 		TESTER_ADD_TEST(optimizedDumpPreservesObjectCodeTest);
 		TESTER_ADD_TEST(doesNotParseIncorrectIRCode);
 		TESTER_ADD_TEST(globalVariablesTest);
+		TESTER_ADD_TEST(replicatedGlobalsTest);
 		TESTER_ADD_TEST(unitsTest);
 		TESTER_ADD_TEST(referencesTest);
 		TESTER_ADD_TEST(boxesTest);
@@ -253,6 +254,83 @@ entry:
 	// Both globals are trivially destructible, so they only get a ctor each, and the module gets a
 	// ctor calling them.
 	void globalVariablesTest() { runTestForModule("modules/global-variables", 4, 4); }
+
+	// Every module that uses a template instance gets its own copy of its globals, so their ctors
+	// and dtors are `linkonce_odr` too, and a shared `$init_count` counter makes only the first
+	// ctor call and the last dtor call run the body.
+	void replicatedGlobalsTest() {
+		auto        llvm_module = getLLVMModuleFromPath("modules/template_globals");
+		std::string ir          = llvm_module.dumpLLVMToString();
+
+		// Returns the IR of the function whose `define` line ends with @p name_suffix.
+		auto function_ir = [&](const std::string& name_suffix) -> std::string {
+			std::smatch match;
+			if (not std::regex_search(
+					ir,
+					match,
+					std::regex{ R"(define [^\n]*@\S*)" + name_suffix + R"(\(\) \{[\s\S]*?\n\})" }
+				))
+				return "";
+			return match.str(0);
+		};
+		auto counter_regex
+		    = [](const std::string& global) { return R"(@"\S*)" + global + R"(\$init_count")"; };
+
+		for (const auto* global: { "N1NIiq2_E1tE", "N1NIiq2_E3resE" }) {
+			assertTrue(
+				std::regex_search(
+					ir, std::regex{ counter_regex(global) + R"( = linkonce_odr global i32 0\b)" }
+				),
+				std::string("Expected a linkonce_odr init counter for ") + global
+			);
+
+			// The ctor runs its body only when the counter was 0 before the increment.
+			const auto ctor = function_ir(std::string(global) + "gc");
+			assertTrue(
+				ctor.starts_with("define linkonce_odr void"),
+				std::string("Expected a linkonce_odr ctor for ") + global
+			);
+			assertTrue(
+				std::regex_search(
+					ctor,
+					std::regex{ R"((%\d+) = load i32, ptr )" + counter_regex(global)
+			                    + R"([\s\S]*add i32 \1, 1[\s\S]*icmp eq i32 \1, 0\n)"
+			                      R"(\s*br i1 %\d+, label %guarded_body, label %guard_exit)" }
+				),
+				std::string("Expected the ctor of ") + global + " to be guarded by its counter"
+			);
+		}
+
+		// `t` is trivially destructible, so it has no dtor to guard.
+		assertTrue(function_ir("N1NIiq2_E1tEgd").empty(), "Expected no dtor for `t`");
+
+		// The dtor runs its body only when the decremented counter reaches 0.
+		const auto dtor = function_ir("N1NIiq2_E3resEgd");
+		assertTrue(
+			dtor.starts_with("define linkonce_odr void"), "Expected a linkonce_odr dtor for `res`"
+		);
+		assertTrue(
+			std::regex_search(
+				dtor,
+				std::regex{ R"((%\d+) = sub i32 %\d+, 1\n\s*store i32 \1, ptr )"
+		                    + counter_regex("N1NIiq2_E3resE")
+		                    + R"([\s\S]*icmp eq i32 \1, 0\n)"
+		                      R"(\s*br i1 %\d+, label %guarded_body, label %guard_exit)" }
+			),
+			"Expected the dtor of `res` to be guarded by its counter"
+		);
+
+		// A global outside of a template is emitted once, so it is neither replicated nor guarded.
+		const auto plain_ctor = function_ir("G5plaingc");
+		assertTrue(plain_ctor.starts_with("define void"), "Expected a strong ctor for `plain`");
+		assertFalse(
+			plain_ctor.find("guarded_body") != std::string::npos, "`plain` must not be guarded"
+		);
+		assertFalse(
+			std::regex_search(ir, std::regex{ counter_regex("G5plain") }),
+			"`plain` must not get an init counter"
+		);
+	}
 
 	void unitsTest() {
 		runTestForModule("modules/units/unit1", 2, 2);
