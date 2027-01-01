@@ -370,7 +370,10 @@ namespace {
 		return std::array{
 			clah::ParamBuilder::ofValue(clah::StringParser::make("path"))
 				.addLongName("linker")
-				.addShortDesc("Path to the linker to use when creating executables.")
+				.addShortDesc(
+					"Linker to use when creating executables: a path or a program name "
+					"available in PATH."
+				)
 				.optional()
 				.build(),
 			clah::ParamBuilder::ofValue(

@@ -75,15 +75,16 @@ namespace compiler::linker {
 		if (not exit_code.has_value()) {
 			logLinkingError(
 				base::strConcat(
-					"could not start the linker `", linker, "`: ", exit_code.error().message()
+					"Could not start the linker `", linker, "`: ", exit_code.error().message()
 				),
 				options.linker_path.has_value()
-					? "This linker was selected with the `--linker` option (`linker` key in a "
-					  "package manifest). Make sure that it is an executable program, given as a "
-					  "path or as a name available in PATH."
+					? "This linker was selected with the `--linker` option "
+					  "(`linking_options.linker` in a `compile_packages` manifest). Make sure "
+					  "that it is an executable program, given as a path or as a name available "
+					  "in PATH."
 					: "The compiler uses it to create executables. Make sure that it is installed "
 					  "and available in PATH, or select another linker with the `--linker` option "
-					  "(`linker` key in a package manifest)."
+					  "(`linking_options.linker` in a `compile_packages` manifest)."
 			);
 			return base::BAD;
 		}

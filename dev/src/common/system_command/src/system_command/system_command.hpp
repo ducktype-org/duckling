@@ -143,8 +143,8 @@ namespace system_command {
 		 * is not installed) to the caller. `on_exit_code` applies only to a started program.
 		 * @warning Is not thread safe.
 		 *
-		 * @return i32 exit code of the command (-1 if a signal terminated it), or the system error
-		 * that prevented the program from starting.
+		 * @return i32 exit code of the command (-1 if a signal terminated it or waiting for it
+		 * failed), or the system error that prevented the program from starting.
 		 */
 		[[nodiscard]] std::expected<i32, std::error_code> tryExecute(
 			ExitCodeHandling on_exit_code
