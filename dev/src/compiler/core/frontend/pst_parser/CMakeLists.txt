@@ -51,6 +51,7 @@ add_library(PstParser
 	${PST_SRC}/state/lang_parser_state.cpp
 	${PST_SRC}/state/lang_state_unmethods.cpp
 	${PST_SRC}/base_element/lang_parser_element.cpp
+	${PST_SRC}/base_element/unlock_grouping.cpp
 	${PST_SRC}/base_element/lang_element_construction_data.cpp
 	${PST_SRC}/access/source_position_locked.cpp
 	${PST_SRC}/access/access_pst.cpp
@@ -85,3 +86,4 @@ duck_add_test(compiler extract_single_expression tests/extract_single_expression
 duck_add_test(compiler extract_single_instruction tests/extract_single_instruction_test.cpp USES PstParser)
 duck_add_test(compiler extract_single_definition tests/extract_single_definition_test.cpp USES PstParser)
 duck_add_test(compiler split_script_into_statements tests/split_script_into_statements_test.cpp USES PstParser)
+duck_add_test(compiler unlock_groups tests/unlock_groups_test.cpp USES PstParser)

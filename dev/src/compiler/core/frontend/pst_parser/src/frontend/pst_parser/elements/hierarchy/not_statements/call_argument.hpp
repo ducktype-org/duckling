@@ -43,13 +43,13 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		base::Optional<AccessLocked<IdentifierWrapper>> getArgName() const {
-			return arg_name.map([](const auto& acc) { return acc.give(); });
+		base::Optional<AccessMaybeLocked<IdentifierWrapper>> getArgName() const {
+			return arg_name.map([](const auto& acc) { return acc.giveMaybeLocked(); });
 		}
 
 		[[nodiscard]]
-		AccessLocked<UniversalExprHolderLowerLevel> getArg() const {
-			return arg.give();
+		AccessMaybeLocked<UniversalExprHolderLowerLevel> getArg() const {
+			return arg.giveMaybeLocked();
 		}
 
 		static MBox<CallArgument> parse(LangParserState& state);

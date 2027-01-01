@@ -36,8 +36,8 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		AccessLocked<AssignmentExprHolder> getExpr() const {
-			return expr.give();
+		AccessMaybeLocked<AssignmentExprHolder> getExpr() const {
+			return expr.giveMaybeLocked();
 		}
 
 		void acceptVisitor(PstVisitor&) const override;

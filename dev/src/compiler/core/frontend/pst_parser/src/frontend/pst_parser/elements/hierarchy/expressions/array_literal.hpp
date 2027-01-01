@@ -36,8 +36,8 @@ namespace pst::expr {
 		}
 
 		[[nodiscard]]
-		AccessLocked<ArrayLiteralList> getList() const {
-			return list.give();
+		AccessMaybeLocked<ArrayLiteralList> getList() const {
+			return list.giveMaybeLocked();
 		}
 	};
 }

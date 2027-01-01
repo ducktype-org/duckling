@@ -31,8 +31,8 @@ namespace pst::expr {
 		HashAlg& addElementDataToStableHash(HashAlg&) const override;
 
 		[[nodiscard]]
-		AccessLocked<KeywordWrapper> getKeyword() const {
-			return keyword.give();
+		AccessMaybeLocked<KeywordWrapper> getKeyword() const {
+			return keyword.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

@@ -38,13 +38,13 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		AccessLocked<ExprHolder> getType() const {
-			return type.give();
+		AccessMaybeLocked<ExprHolder> getType() const {
+			return type.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getName() const {
-			return name.give();
+		AccessMaybeLocked<IdentifierWrapper> getName() const {
+			return name.giveMaybeLocked();
 		}
 
 		/**
@@ -56,7 +56,7 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		base::Optional<AccessLocked<UniversalExprHolder>> getValue() const;
+		base::Optional<AccessMaybeLocked<UniversalExprHolder>> getValue() const;
 
 		void acceptVisitor(PstVisitor& visitor) const final;
 	};

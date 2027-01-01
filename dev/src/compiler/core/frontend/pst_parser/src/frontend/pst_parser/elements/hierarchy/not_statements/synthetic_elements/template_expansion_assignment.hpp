@@ -29,7 +29,9 @@ namespace pst {
 		friend class ElementSynthesizer;
 
 	public:
-		TemplateExpansionAssignment(LangElementConstructionData data): NotStmt(data) {}
+		TemplateExpansionAssignment(LangElementConstructionData data): NotStmt(data) {
+			this->element_kind = ElementKind::TemplateExpansionAssignment;
+		}
 
 		void dprint(std::ostream& out) const final;
 		~TemplateExpansionAssignment() final = default;

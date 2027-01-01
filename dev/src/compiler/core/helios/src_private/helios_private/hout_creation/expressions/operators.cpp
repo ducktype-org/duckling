@@ -585,7 +585,7 @@ namespace compiler::helios::code {
 		using namespace compiler::helios::code::shorthands;
 		Shorthand s{ ctx };
 
-		auto op_wrapped = assignment->getAssignmentType().unlock(ctx);
+		auto op_wrapped = assignment->getAssignmentType().unlockIfLocked(ctx);
 		auto op         = op_wrapped->unwrap();
 
 		auto var = assignment->getVariables();

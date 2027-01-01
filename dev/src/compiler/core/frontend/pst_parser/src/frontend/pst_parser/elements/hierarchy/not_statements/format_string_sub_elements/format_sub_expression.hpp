@@ -21,8 +21,8 @@ namespace pst {
 
 	public:
 		[[nodiscard]]
-		AccessLocked<UniversalExprHolder> getExpr() const {
-			return expr.give();
+		AccessMaybeLocked<UniversalExprHolder> getExpr() const {
+			return expr.giveMaybeLocked();
 		}
 
 		explicit FormatSubExpression(LangParserState& state): FormatSubElement(state) {

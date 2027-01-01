@@ -34,12 +34,12 @@ namespace pst {
 		void                              dprint(std::ostream& out) const final;
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getDeconstructorName() const {
-			return deconstructor_name.give();
+		AccessMaybeLocked<IdentifierWrapper> getDeconstructorName() const {
+			return deconstructor_name.giveMaybeLocked();
 		}
 
-		[[nodiscard]] const AccessLocked<FlowPatternList> getArguments() const {
-			return arguments.give();
+		[[nodiscard]] const AccessMaybeLocked<FlowPatternList> getArguments() const {
+			return arguments.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

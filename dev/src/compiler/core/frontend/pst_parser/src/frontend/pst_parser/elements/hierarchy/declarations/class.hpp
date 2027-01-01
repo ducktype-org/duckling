@@ -31,23 +31,23 @@ namespace pst {
 		DECL_CHILD_CONSTRUCTOR(Class, ElementKind::Class);
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getName() const {
-			return name.give();
+		AccessMaybeLocked<IdentifierWrapper> getName() const {
+			return name.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<CodeBlock> getBody() const {
-			return body.give();
+		AccessMaybeLocked<CodeBlock> getBody() const {
+			return body.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<ExtendsExprHolder> getBase() const {
-			return base.give();
+		AccessMaybeLocked<ExtendsExprHolder> getBase() const {
+			return base.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<ImplementsList> getImplements() const {
-			return implements.give();
+		AccessMaybeLocked<ImplementsList> getImplements() const {
+			return implements.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

@@ -42,7 +42,7 @@ namespace compiler::helios {
 			/**
 			 * @brief The initializing value of the declaration, if it has one.
 			 */
-			base::Optional<pst::AccessLocked<pst::ExprHolder>> initial_value;
+			base::Optional<pst::AccessMaybeLocked<pst::ExprHolder>> initial_value;
 
 			/**
 			 * @brief Position of the declared name, reported for a bad initializing value.
@@ -62,13 +62,14 @@ namespace compiler::helios {
 			if (auto variable = pst_declaration.dynamicCast<pst::Variable>())
 				return { .initial_value = variable.value()->getValue(),
 				         .name_position
-					     = variable.value()->getName().unlock(ctx)->getStablePosition(),
+					     = variable.value()->getName().unlockIfLocked(ctx)->getStablePosition(),
 				         .position = variable.value()->getStablePosition() };
 
 			if (auto field = pst_declaration.dynamicCast<pst::Field>())
 				return { .initial_value = field.value()->getInit(),
-				         .name_position = field.value()->getName().unlock(ctx)->getStablePosition(),
-				         .position      = field.value()->getStablePosition() };
+				         .name_position
+					     = field.value()->getName().unlockIfLocked(ctx)->getStablePosition(),
+				         .position = field.value()->getStablePosition() };
 
 			CORE_PANIC("A global is declared either as a variable or as a static field.");
 		}
@@ -143,7 +144,8 @@ namespace compiler::helios {
 
 					auto get_initial_value = [&]() -> BoxOrCRef<code::Expr> {
 						if_opt_some(declaration.initial_value, initial_value_holder) {
-							auto initial_value_pst = initial_value_holder.unlock(ctx)->getExpr();
+							auto initial_value_pst
+							    = initial_value_holder.unlockIfLocked(ctx)->getExpr();
 							return getHoutOfExprWithExpectedType(
 									   ctx, initial_value_pst, symbol_type, declaration.name_position
 							)

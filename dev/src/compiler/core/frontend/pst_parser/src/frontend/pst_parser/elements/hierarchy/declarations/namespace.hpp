@@ -24,13 +24,13 @@ namespace pst {
 		DECL_CHILD_CONSTRUCTOR(Namespace, ElementKind::Namespace);
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getName() const {
-			return name.give();
+		AccessMaybeLocked<IdentifierWrapper> getName() const {
+			return name.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<CodeBlock> getBody() const {
-			return body.give();
+		AccessMaybeLocked<CodeBlock> getBody() const {
+			return body.giveMaybeLocked();
 		}
 
 		static MBox<Namespace> parse(LangParserState& state);

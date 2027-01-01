@@ -22,6 +22,7 @@
 #include <token_parser_core/common_elements.hpp>
 
 #include <cstdint>
+#include <ranges>
 #include <string_view>
 
 /**
@@ -186,8 +187,8 @@ namespace pst {
 
 		[[nodiscard]]
 		auto getAttributes() const {
-			std::vector<AccessLocked<Attribute>> attributes;
-			for (auto& attr: prefixes.attributes) attributes.push_back(attr.give());
+			std::vector<AccessMaybeLocked<Attribute>> attributes;
+			for (auto& attr: prefixes.attributes) attributes.push_back(attr.giveMaybeLocked());
 			return attributes;
 		}
 
@@ -196,9 +197,9 @@ namespace pst {
 		 */
 		[[nodiscard]]
 		auto getSpecifiers() const {
-			std::vector<AccessLocked<StmtSpecifier>> specifiers;
-			for (auto& spec: prefixes.specifiers) specifiers.push_back(spec.give());
-			std::ranges::reverse(specifiers);
+			std::vector<AccessMaybeLocked<StmtSpecifier>> specifiers;
+			for (auto& spec: prefixes.specifiers | std::views::reverse)
+				specifiers.push_back(spec.giveMaybeLocked());
 			return specifiers;
 		}
 

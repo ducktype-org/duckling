@@ -38,13 +38,13 @@ namespace pst::expr {
 		}
 
 		[[nodiscard]]
-		AccessLocked<OperatorWrapper> getType() const {
-			return type.give();
+		AccessMaybeLocked<OperatorWrapper> getType() const {
+			return type.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getName() const {
-			return name.give();
+		AccessMaybeLocked<IdentifierWrapper> getName() const {
+			return name.giveMaybeLocked();
 		}
 	};
 }

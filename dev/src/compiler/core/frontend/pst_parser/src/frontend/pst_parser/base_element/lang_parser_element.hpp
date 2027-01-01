@@ -16,6 +16,7 @@
 #include "../state/lang_state_unmethods.hpp"
 #include "additional_root_data.hpp"
 #include "lang_element_construction_data.hpp"
+#include "unlock_mode.hpp"
 
 #include <concurrent/base/collections/hash_map.hpp>
 
@@ -68,6 +69,11 @@ namespace pst {
 		friend class PSTAutomatic;
 		friend class FreeAutomatic;
 		friend class CloningUtils;
+
+		/**
+		 * @brief Needed to calculate unlock groups, see calcUnlockGroups.
+		 */
+		friend class UnlockGrouping;
 
 		struct NamedChild final {
 			std::string               name;
@@ -127,10 +133,12 @@ namespace pst {
 		/**
 		 * The Hash that encodes the element path and data and allows to conserve some
 		 * information between compilations. Has no value if it's incalculable.
+		 * @note It is signed with the content of the unlock group (input PSTs, see UnlockMode) or
+		 * of the whole tree (generated PSTs, see signGenerated).
 		 */
 		base::Optional<HashType> hash;
 
-		// @TODO: #2404 We should have a RootElement that stores this information instead of storing
+		// @TODO: #2397 We should have a RootElement that stores this information instead of storing
 		// it in each element, but for now it is easier to keep it here.
 		base::Optional<AdditionalRootData> additional_root_data;
 
@@ -139,6 +147,53 @@ namespace pst {
 		 * @note This is mostly for HELIOS to decide how to create scopes.
 		 */
 		ElementKind element_kind = ElementKind::KindNotSet;
+
+		/**
+		 * @brief The place of this element in its unlock group, set by calcUnlockGroups right
+		 * after parsing. Until then every element is a GroupRoot, so nothing is given unlocked by
+		 * mistake.
+		 */
+		UnlockMode unlock_mode = UnlockMode::GroupRoot;
+
+		/**
+		 * @brief Root of the unlock group of this element.
+		 *
+		 * @note This could technically also be accessed just by walking up the tree and
+		 * searching for the group root in linear time.
+		 */
+		MCRef<LangElement> unlock_group_root = nullptr;
+
+		/**
+		 * @brief Additional data for generated elements.
+		 *
+		 * @note Empty for now.
+		 */
+		struct GeneratedElementData final {};
+
+		/**
+		 * @brief Marks an element of a generated PST (e.g. macro expansion, baked template).
+		 *
+		 * Generated PSTs never exist in source files, so they can't be inputs of incremental
+		 * compilation. Unlocking such elements is a no-op.
+		 *
+		 * Their content should be fully determined by the process that generates it in the
+		 * compiler (most likely some query). The dependency is carried by the generating query
+		 * (and by query keys built from the signed hashes).
+		 */
+		base::Optional<GeneratedElementData> generated;
+
+		/**
+		 * @brief Data of an element created by cloning another one.
+		 */
+		struct ClonedElementData final {
+			/**
+			 * @brief The element this one was cloned from. Used to find the input (source file)
+			 * element a generated element originates from, see getInputOrigin.
+			 */
+			CRef<LangElement> origin;
+		};
+
+		base::Optional<ClonedElementData> cloned;
 
 		/****************************************
 		 * Normal Constructors
@@ -185,6 +240,25 @@ namespace pst {
 			const dia::StablePosition& pos
 		);
 
+		/**
+		 * @brief Maps a position in a generated PST to the position of the source file elements it
+		 * comes from (see getInputOrigin). Other positions are returned unchanged.
+		 *
+		 * Use it for positions that are saved to disk: generated PSTs are not recreated when the
+		 * module is later loaded from there, so their positions could not be resolved.
+		 */
+		[[nodiscard]]
+		static dia::StablePosition getInputPosition(const dia::StablePosition& pos);
+
+	protected:
+		/**
+		 * @brief Returns the element of an input (source file) PST that this element originates
+		 * from: the element itself for input elements, the clone source for baked templates, the
+		 * `expand` statement for macro expansions (recursively). Empty if it can't be determined.
+		 */
+		[[nodiscard]]
+		MCRef<LangElement> getInputOrigin() const;
+
 		/******************************************
 		 * Cloning infrastructure
 		 ******************************************/
@@ -200,6 +274,7 @@ namespace pst {
 			  source_position(other.source_position),
 			  context_hash(),
 			  element_kind(other.element_kind),
+			  cloned(ClonedElementData{ .origin = &other }),
 			  id(PstID::next()) {}
 
 		/**
@@ -415,9 +490,17 @@ namespace pst {
 		void calcSignature(HashAlg& partial_hash) const;
 
 		/**
-		 * @brief Signs the hashes of the whole PST sub-tree with given signature.
+		 * @brief Marks the whole PST sub-tree as generated (see generated) and signs its hashes
+		 * with given signature.
 		 */
 		void signGenerated(const HashType& signature);
+
+		/**
+		 * @brief Calculates the unlock groups of this sub-tree (see UnlockMode), with this element
+		 * as the root of a group, and signs every element with its group. Assumes the hashes are
+		 * already calculated. Implemented in unlock_grouping.cpp.
+		 */
+		void calcUnlockGroups();
 
 		/**
 		 * @brief Used to add additional data that is generic to multiple elements for example in
@@ -495,6 +578,29 @@ namespace pst {
 		PstID getID() const {
 			return id;
 		}
+
+		/**
+		 * @brief Whether the element belongs to a generated PST, see generated.
+		 */
+		[[nodiscard]]
+		bool isGenerated() const {
+			return generated.has_value();
+		}
+
+		/**
+		 * @brief The place of this element in its unlock group.
+		 */
+		[[nodiscard]]
+		UnlockMode getUnlockMode() const {
+			return unlock_mode;
+		}
+
+		/**
+		 * @brief Hash of the root of the unlock group this element belongs to, i.e. the PST access
+		 * side input key registered when the element is unlocked. Only for elements of input PSTs.
+		 */
+		[[nodiscard]]
+		HashType getUnlockGroupHash() const;
 
 		/**
 		 * @return Whether an element is just a statement aggregate.

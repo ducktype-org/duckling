@@ -35,18 +35,18 @@ namespace pst::expr {
 		}
 
 		[[nodiscard]]
-		AccessLocked<ExprElement> getVariables() const {
-			return variables.give();
+		AccessMaybeLocked<ExprElement> getVariables() const {
+			return variables.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<OperatorWrapper> getAssignmentType() const {
-			return type.give();
+		AccessMaybeLocked<OperatorWrapper> getAssignmentType() const {
+			return type.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<ExprElement> getValue() const {
-			return value.give();
+		AccessMaybeLocked<ExprElement> getValue() const {
+			return value.giveMaybeLocked();
 		}
 
 		static MBox<ExprElement> parse(LangParserState& state);

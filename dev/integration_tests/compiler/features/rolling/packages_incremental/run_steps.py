@@ -18,10 +18,14 @@ The exit code of the script is the exit code of the `step2` program, or of `duck
 `step2` compilation fails (its output is forwarded). A problem with `step1`, including a panic of
 `duckc`, exits with 100, and a panic of `duckc` in `step2` exits with 101.
 
+With `--step2-recompiled`, the modules compiled in `step2` (all the other ones are loaded from the
+artifacts) must be exactly the given ones, otherwise the script exits with 102.
+
 Usage:
     run_steps.py --duckc PATH --vm PATH --scenario DIR --work DIR
                  --step1-flags FLAGS --step2-flags FLAGS
                  (--step1-exit N | --step1-error-regex REGEX)
+                 [--step2-recompiled "MODULE ..."]
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from pathlib import Path
 
 STEP1_FAILED = 100
 STEP2_PANICKED = 101
+STEP2_WRONG_RECOMPILED = 102
 COMPILER_PANIC = "Panic occurred"
 
 
@@ -53,6 +58,10 @@ def panicked(step: subprocess.CompletedProcess) -> bool:
     return COMPILER_PANIC in step.stderr
 
 
+def recompiled_modules(step: subprocess.CompletedProcess) -> set[str]:
+    return set(re.findall(r"Compiling (\S+) \(\w+\): Recompiling", step.stdout + step.stderr))
+
+
 def run_app(vm: str, work: Path) -> int:
     return subprocess.run([vm, "run", "build/app_exe.dbc"], cwd=work).returncode
 
@@ -67,6 +76,7 @@ def main() -> int:
     parser.add_argument("--step2-flags", default="")
     parser.add_argument("--step1-exit", default="")
     parser.add_argument("--step1-error-regex", default="")
+    parser.add_argument("--step2-recompiled", default="")
     args = parser.parse_args()
     if bool(args.step1_exit) == bool(args.step1_error_regex):
         parser.error("exactly one of --step1-exit and --step1-error-regex has to be given")
@@ -104,6 +114,13 @@ def main() -> int:
         sys.stdout.write(step2.stdout)
         sys.stderr.write(step2.stderr)
         return step2.returncode
+    if args.step2_recompiled:
+        recompiled = recompiled_modules(step2)
+        if recompiled != set(args.step2_recompiled.split()):
+            sys.stderr.write(
+                f"step2 recompiled {sorted(recompiled)}, expected {args.step2_recompiled!r}\n"
+            )
+            return STEP2_WRONG_RECOMPILED
     return run_app(args.vm, args.work)
 
 

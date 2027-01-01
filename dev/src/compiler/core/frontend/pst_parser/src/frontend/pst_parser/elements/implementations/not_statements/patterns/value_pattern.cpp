@@ -32,8 +32,8 @@ namespace pst {
 		out << "}";
 	}
 
-	AccessLocked<ValuePatternExprHolder> ValuePattern::getExpression() const {
-		return expression.give();
+	AccessMaybeLocked<ValuePatternExprHolder> ValuePattern::getExpression() const {
+		return expression.giveMaybeLocked();
 	}
 
 	HashAlg& ValuePattern::addElementDataToStableHash(HashAlg& partial_hash) const {

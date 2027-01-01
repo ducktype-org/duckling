@@ -50,9 +50,9 @@ namespace compiler::helios {
 			query::Context& ctx, pst::Access<pst::LangElement> function_like
 		) {
 			auto name_and_params = [&ctx](const auto& function) {
-				auto name_pos = function->getName().unlock(ctx)->getStablePosition();
+				auto name_pos = function->getName().unlockIfLocked(ctx)->getStablePosition();
 				return name_pos.extendedWithSubsequentPos(
-					function->getParams().unlock(ctx)->getStablePosition()
+					function->getParams().unlockIfLocked(ctx)->getStablePosition()
 				);
 			};
 

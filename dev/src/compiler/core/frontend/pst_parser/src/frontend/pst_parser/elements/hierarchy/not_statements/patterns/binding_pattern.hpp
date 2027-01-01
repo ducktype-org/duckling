@@ -33,8 +33,8 @@ namespace pst {
 		void                        dprint(std::ostream& out) const final;
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getName() const {
-			return name.give();
+		AccessMaybeLocked<IdentifierWrapper> getName() const {
+			return name.giveMaybeLocked();
 		}
 
 		/**

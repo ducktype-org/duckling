@@ -56,7 +56,7 @@ namespace pst {
 		 * @note Optional of MRef here is intentional
 		 */
 		[[nodiscard]]
-		base::Optional<AccessLocked<ExprHolder>> getValue() const;
+		base::Optional<AccessMaybeLocked<ExprHolder>> getValue() const;
 
 		[[nodiscard]]
 		base::Optional<lang_def::Keyword> getTargetKeyword() const {

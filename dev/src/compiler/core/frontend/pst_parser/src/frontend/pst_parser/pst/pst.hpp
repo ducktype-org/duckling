@@ -66,13 +66,20 @@ namespace pst {
 			if (auto ref = element.internalMut()) ref->calcHashRecursive();
 		}
 
+		/**
+		 * @brief Calculates unlock groups of the tree (see UnlockMode).
+		 */
+		void calcUnlockGroups() {
+			if (auto ref = element.internalMut()) ref->calcUnlockGroups();
+		}
+
 		void putInPSTHashHashMap() {
 			if (auto ref = element.internalMut()) ref->putInPSTHashHashMapRecursive();
 		}
 
 		/**
-		 * @brief Calculates the total signature (Hash of the whole pst) and signs all of the
-		 * elements with it (Adds it to their hash).
+		 * @brief Calculates the total signature (Hash of the whole pst), signs all of the elements
+		 * with it (Adds it to their hash) and marks them as generated.
 		 */
 		void signGenerated() {
 			if (auto ref = element.internalMut()) {
@@ -84,7 +91,8 @@ namespace pst {
 		}
 
 		/**
-		 * @brief Does the additional work needed for generated PSTs
+		 * @brief Does the additional work needed for generated PSTs (macro expansions, baked
+		 * templates)
 		 */
 		void finishGeneratedPST() {
 			calcElementPathHash();
@@ -104,6 +112,7 @@ namespace pst {
 			// we might need to add an if for hasErrors.
 			calcElementPathHash();
 			calcHashes();
+			calcUnlockGroups();
 
 			putInPSTHashHashMap();
 		}

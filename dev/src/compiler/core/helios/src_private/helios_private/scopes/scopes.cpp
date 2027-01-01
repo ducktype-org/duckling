@@ -410,7 +410,7 @@ namespace compiler::helios {
 				// Scope of "fun →()← {}"
 
 				std::vector<SymID> out;
-				for (auto params: *fun->getParams().unlock(ctx))
+				for (auto params: *fun->getParams().unlockIfLocked(ctx))
 					out.emplace_back(ctx.query<QuerySymbolFromPST>(params).valueOrThrow());
 
 				output(std::move(out));
@@ -418,7 +418,7 @@ namespace compiler::helios {
 
 			void visitFunDecl(pst::Access<pst::FunDecl> fun_decl) override {
 				std::vector<SymID> out;
-				for (auto param: *fun_decl->getParams().unlock(ctx))
+				for (auto param: *fun_decl->getParams().unlockIfLocked(ctx))
 					out.emplace_back(ctx.query<QuerySymbolFromPST>(param).valueOrThrow());
 				output(std::move(out));
 			}
@@ -427,7 +427,7 @@ namespace compiler::helios {
 				// Scope of "fun →()← {}"
 
 				std::vector<SymID> out;
-				for (auto params: *meth->getParams().unlock(ctx))
+				for (auto params: *meth->getParams().unlockIfLocked(ctx))
 					out.emplace_back(ctx.query<QuerySymbolFromPST>(params).valueOrThrow());
 
 				if (auto self = querySelfParameterOf(ctx, meth)) out.emplace_back(*self);
@@ -459,7 +459,7 @@ namespace compiler::helios {
 			void visitCopyConstructor(pst::Access<pst::CopyConstructor> cctor) override {
 				// Scope of "T.copy →(other)← = {}".
 				std::vector<SymID> out;
-				for (auto params: *cctor->getParams().unlock(ctx))
+				for (auto params: *cctor->getParams().unlockIfLocked(ctx))
 					out.emplace_back(ctx.query<QuerySymbolFromPST>(params).valueOrThrow());
 
 				output(std::move(out));
@@ -563,11 +563,11 @@ namespace compiler::helios {
 			} else if (base_element->getElementKind() == pst::ElementKind::MatchCase) {
 				// The only symbol a match case may introduce is its pattern binding.
 				auto match_case = base_element.dynamicCast<pst::MatchCase>().value();
-				auto flow       = match_case->getPattern().unlock(ctx);
+				auto flow       = match_case->getPattern().unlockIfLocked(ctx);
 
 				std::vector<SymID> out;
 				if (auto binding
-				    = flow->getPattern().unlock(ctx).dynamicCast<pst::BindingPattern>()) {
+				    = flow->getPattern().unlockIfLocked(ctx).dynamicCast<pst::BindingPattern>()) {
 					out.emplace_back(
 						ctx.query<QuerySymbolFromPST>({ binding.value() }).valueOrThrow()
 					);

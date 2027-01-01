@@ -100,7 +100,7 @@ namespace pst::expr {
 		visitor.visitChainExpr(*this);
 	}
 
-	AccessLocked<ExprElement> ChainExpr::getAtom() const { return atom.give(); }
+	AccessMaybeLocked<ExprElement> ChainExpr::getAtom() const { return atom.giveMaybeLocked(); }
 
 	void ChainExpr::calcElementPathHashRecursive() {
 		auto path = getElementPathHash();

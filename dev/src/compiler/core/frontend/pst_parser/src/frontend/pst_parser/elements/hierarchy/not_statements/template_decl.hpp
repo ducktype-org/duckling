@@ -30,8 +30,8 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		AccessLocked<ParamList> getParams() const {
-			return params.give();
+		AccessMaybeLocked<ParamList> getParams() const {
+			return params.giveMaybeLocked();
 		}
 
 		bool trailingSemicolon() override { return false; }

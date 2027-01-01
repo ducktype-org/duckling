@@ -138,6 +138,8 @@ namespace pst {
 	}
 
 	void LangElement::signGenerated(const HashType& signature) {
+		generated = GeneratedElementData{};
+
 		HashAlg new_hash;
 		addToHash(new_hash, hash->data);
 		addToHash(new_hash, signature.data);
@@ -150,6 +152,30 @@ namespace pst {
 				variant_default { CORE_PANIC("Unhandled variant case"); }
 			}
 		}
+	}
+
+	HashType LangElement::getUnlockGroupHash() const {
+		auto root = unlock_group_root.toOpt();
+		CORE_ASSERT(root.has_value(), "Unlock group not calculated for this: " + elementType());
+		return root.value()->hash.value();
+	}
+
+	MCRef<LangElement> LangElement::getInputOrigin() const {
+		if (!isGenerated()) return this;
+		if (cloned.has_value()) return cloned->origin->getInputOrigin();
+		if (parent.has_value()) {
+			if (auto parent_el = parent->illegalAccess())
+				return parent_el.value()->getInputOrigin();
+			return nullptr;
+		}
+		if (additional_root_data.has_value()) {
+			if (auto macro = std::get_if<AdditionalRootData::MacroExpansionParent>(
+					&additional_root_data->pst_parent
+				))
+				if (auto expand = macro->expand_element.illegalAccess())
+					return expand.value()->getInputOrigin();
+		}
+		return nullptr;
 	}
 
 	void LangElement::addToken(CRef<tpc::Token> t) {
@@ -252,6 +278,21 @@ namespace pst {
 		} else {
 			return first_pos;
 		}
+	}
+
+	dia::StablePosition LangElement::getInputPosition(const dia::StablePosition& pos) {
+		const auto input_hash = [](const HashType& node) -> HashType {
+			// Not every position comes from a PST element (e.g. StablePosition::fakePosition).
+			auto element = pst_hash_map.atMaybeCopy(node);
+			if (!element) return node;
+			auto origin = element.value().illegalAccess().value()->getInputOrigin().toOpt();
+			return origin ? origin.value()->getHash() : node;
+		};
+
+		auto out       = pos;
+		out.begin_node = input_hash(pos.begin_node);
+		out.end_node   = pos.end_node.map(input_hash);
+		return out;
 	}
 
 	MBox<LangElement> LangElement::clone() const {

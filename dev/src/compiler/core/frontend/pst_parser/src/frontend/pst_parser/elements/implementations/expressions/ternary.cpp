@@ -108,9 +108,13 @@ namespace pst::expr {
 
 	void Ternary::acceptExprVisitor(PstExprVisitor& visitor) const { visitor.visitTernary(*this); }
 
-	AccessLocked<ExprElement> Ternary::getCondition() const { return condition.give(); }
+	AccessMaybeLocked<ExprElement> Ternary::getCondition() const {
+		return condition.giveMaybeLocked();
+	}
 
-	AccessLocked<ExprElement> Ternary::getIfTrue() const { return if_true.give(); }
+	AccessMaybeLocked<ExprElement> Ternary::getIfTrue() const { return if_true.giveMaybeLocked(); }
 
-	AccessLocked<ExprElement> Ternary::getIfFalse() const { return if_false.give(); }
+	AccessMaybeLocked<ExprElement> Ternary::getIfFalse() const {
+		return if_false.giveMaybeLocked();
+	}
 }

@@ -193,14 +193,15 @@ namespace compiler::helios {
 				// once.
 				initial_invocation = false;
 
-				auto fun_body = func_like->getBody().unlock(ctx);
+				auto fun_body = func_like->getBody().unlockIfLocked(ctx);
 
 				if (fun_body->getType() == pst::CodeBlockOrStmt::Type::SingleStmt) {
-					auto as_expr
-					    = fun_body->getStmt().unlock(ctx).template dynamicCast<pst::ExprStmt>();
+					auto as_expr = fun_body->getStmt()
+					                   .unlockIfLocked(ctx)
+					                   .template dynamicCast<pst::ExprStmt>();
 					if (as_expr) {
 						auto expr = ctx.query<QueryHoutOfExpr>(
-										   as_expr.value()->getExpr().unlock(ctx)->getExpr()
+										   as_expr.value()->getExpr().unlockIfLocked(ctx)->getExpr()
 						)
 						                ->valueOrThrow()
 						                .ref();
@@ -234,9 +235,10 @@ namespace compiler::helios {
 
 			void visitReturn(pst::Access<pst::Return> stmt) final {
 				if (auto val = stmt->getValue()) {
-					auto expr = ctx.query<QueryHoutOfExpr>(val.value().unlock(ctx)->getExpr())
-					                ->valueOrThrow()
-					                .ref();
+					auto expr
+					    = ctx.query<QueryHoutOfExpr>(val.value().unlockIfLocked(ctx)->getExpr())
+					          ->valueOrThrow()
+					          .ref();
 					output(expr->expression_type.getValueType());
 				} else {
 					// "void" return should actually deduce to unit type:
@@ -433,11 +435,17 @@ namespace compiler::helios {
 				  ctx(ctx),
 				  original_symbol(symbol) {}
 
+			base::Optional<pst::Access<pst::ExprHolder>> unlockRet(
+				const base::Optional<pst::AccessMaybeLocked<pst::ExprHolder>>& ret
+			) {
+				return ret.map([&](const auto& r) { return r.unlockIfLocked(ctx); });
+			}
+
 			void emplaceDeclaration(
-				pst::Access<pst::ParamList>                        param_list,
-				base::Optional<pst::AccessLocked<pst::ExprHolder>> ret,
-				HOUTFunctionDeclaration::Operatoriness             operatoriness,
-				base::Optional<SymID>                              self_symbol = std::nullopt
+				pst::Access<pst::ParamList>                  param_list,
+				base::Optional<pst::Access<pst::ExprHolder>> ret,
+				HOUTFunctionDeclaration::Operatoriness       operatoriness,
+				base::Optional<SymID>                        self_symbol = std::nullopt
 			) {
 				const bool global_main_definition = isGlobalMain(original_symbol)
 				                                 && kind(original_symbol) == SymbolKind::Function;
@@ -448,7 +456,7 @@ namespace compiler::helios {
 
 				// Set return type if provided.
 				if (ret.has_value()) {
-					const auto ret_unlocked = ret.value().unlock(ctx);
+					const auto ret_unlocked = ret.value();
 					const auto ret_type_ctv
 					    = getTypeCTVFromPST(ctx, ret_unlocked->getExpr()).valueOrThrow();
 
@@ -485,7 +493,8 @@ namespace compiler::helios {
 				if (self_symbol.has_value()) parameter_symbols.push_back(*self_symbol);
 				for (auto param_locked: *param_list) {
 					parameter_symbols.push_back(
-						ctx.query<QuerySymbolFromPST>({ param_locked.unlock(ctx) }).valueOrThrow()
+						ctx.query<QuerySymbolFromPST>({ param_locked.unlockIfLocked(ctx) })
+							.valueOrThrow()
 					);
 				}
 
@@ -501,7 +510,7 @@ namespace compiler::helios {
 					);
 				}
 				for (auto param_locked: *param_list) {
-					auto  param        = param_locked.unlock(ctx);
+					auto  param        = param_locked.unlockIfLocked(ctx);
 					auto  param_symbol = ctx.query<QuerySymbolFromPST>({ param }).valueOrThrow();
 					auto  param_name   = name(param_symbol);
 					auto& param_type   = ctx.query<QueryTypeOfSymbol>({ param_symbol })
@@ -516,7 +525,7 @@ namespace compiler::helios {
 					} else {
 						auto initial_value
 						    = getHoutOfExprWithExpectedType(
-								  ctx, value.value().unlock(ctx)->getExpr(), param_type
+								  ctx, value.value().unlockIfLocked(ctx)->getExpr(), param_type
 							)
 						          .valueOrThrow();
 						refuseControlFlowLeavingInitializer(
@@ -526,7 +535,7 @@ namespace compiler::helios {
 							ctx,
 							*initial_value,
 							parameter_symbols,
-							value.value().unlock(ctx)->getStablePosition()
+							value.value().unlockIfLocked(ctx)->getStablePosition()
 						);
 
 						parameters.emplace_back(
@@ -549,7 +558,7 @@ namespace compiler::helios {
 			// @TODO: #1029 make failure more explicit
 			void visitFun(pst::Access<pst::Fun> stmt) final {
 				// @TODO: #1029 rest, flags, attributes, etc
-				const auto params        = stmt->getParams().unlock(ctx);
+				const auto params        = stmt->getParams().unlockIfLocked(ctx);
 				const auto operatoriness = operatorinessFromDeclaration(
 					ctx,
 					name(original_symbol),
@@ -559,11 +568,11 @@ namespace compiler::helios {
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
-				emplaceDeclaration(params, stmt->getRet(), operatoriness);
+				emplaceDeclaration(params, unlockRet(stmt->getRet()), operatoriness);
 			}
 
 			void visitFunDecl(pst::Access<pst::FunDecl> stmt) final {
-				const auto params        = stmt->getParams().unlock(ctx);
+				const auto params        = stmt->getParams().unlockIfLocked(ctx);
 				const auto operatoriness = operatorinessFromDeclaration(
 					ctx,
 					name(original_symbol),
@@ -573,7 +582,7 @@ namespace compiler::helios {
 					stmt->getOperatorFixity(),
 					stmt->getStablePosition()
 				);
-				emplaceDeclaration(params, stmt->getRet(), operatoriness);
+				emplaceDeclaration(params, unlockRet(stmt->getRet()), operatoriness);
 			}
 
 			void visitMethod(pst::Access<pst::Method> stmt) final {
@@ -581,7 +590,7 @@ namespace compiler::helios {
 				// can use the declaration of function query, and we could get a cycle.
 				auto       specifiers    = getClassMemberSpecifiers(ctx, original_symbol);
 				const auto self          = querySelfParameterOf(ctx, stmt);
-				const auto params        = stmt->getParams().unlock(ctx);
+				const auto params        = stmt->getParams().unlockIfLocked(ctx);
 				const auto operatoriness = operatorinessFromDeclaration(
 					ctx,
 					name(original_symbol),
@@ -596,12 +605,14 @@ namespace compiler::helios {
 					ctx.fail<StaticBracketOperatorError>(
 						stmt->getStablePosition(), name(original_symbol).str()
 					);
-				emplaceDeclaration(params, stmt->getRet(), operatoriness, self);
+				emplaceDeclaration(params, unlockRet(stmt->getRet()), operatoriness, self);
 			}
 
 			void visitCopyConstructor(pst::Access<pst::CopyConstructor> stmt) final {
 				emplaceDeclaration(
-					stmt->getParams().unlock(ctx), {}, HOUTFunctionDeclaration::Operatoriness::None
+					stmt->getParams().unlockIfLocked(ctx),
+					{},
+					HOUTFunctionDeclaration::Operatoriness::None
 				);
 
 				const auto class_type  = classMemberOwner(original_symbol);

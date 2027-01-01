@@ -41,8 +41,8 @@ namespace pst::expr {
 		}
 
 		[[nodiscard]]
-		AccessLocked<OperatorWrapper> getOperator() const;
+		AccessMaybeLocked<OperatorWrapper> getOperator() const;
 		[[nodiscard]]
-		AccessLocked<ExprElement> getExpr() const;
+		AccessMaybeLocked<ExprElement> getExpr() const;
 	};
 }

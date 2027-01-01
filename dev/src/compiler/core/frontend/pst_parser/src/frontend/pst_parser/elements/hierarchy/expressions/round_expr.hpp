@@ -35,8 +35,8 @@ namespace pst::expr {
 		}
 
 		[[nodiscard]]
-		AccessLocked<ExprElement> getInner() const {
-			return expr.give();
+		AccessMaybeLocked<ExprElement> getInner() const {
+			return expr.giveMaybeLocked();
 		}
 	};
 }

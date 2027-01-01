@@ -39,7 +39,7 @@ namespace pst {
 		}
 
 		[[nodiscard]]
-		AccessLocked<ValuePatternExprHolder> getExpression() const;
+		AccessMaybeLocked<ValuePatternExprHolder> getExpression() const;
 
 		void acceptVisitor(PstVisitor& visitor) const override;
 	};

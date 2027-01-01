@@ -102,10 +102,11 @@ namespace compiler::helios {
 			return code::KindTarget{ kind.value() };
 		}
 		if (target_holder.has_value()) {
-			auto target_expr = target_holder.value().unlock(ctx)->getExpr().unlock(ctx);
+			auto target_expr
+			    = target_holder.value().unlockIfLocked(ctx)->getExpr().unlockIfLocked(ctx);
 			auto identifier  = target_expr.template dynamicCast<pst::expr::IdentifierLiteral>();
 			CORE_ASSERT(identifier.has_value(), "Parsed control-flow target must be a bare name.");
-			return code::NamedTarget{ identifier.value()->getName().unlock(ctx)->unwrap() };
+			return code::NamedTarget{ identifier.value()->getName().unlockIfLocked(ctx)->unwrap() };
 		}
 		return code::NearestLoop{};
 	}
@@ -155,7 +156,7 @@ namespace compiler::helios {
 
 		void visitReturn(pst::Access<pst::Return> stmt) override {
 			if (auto val = stmt->getValue()) {
-				const auto pst_expr = val.value().unlock(ctx)->getExpr();
+				const auto pst_expr = val.value().unlockIfLocked(ctx)->getExpr();
 
 				auto expr_hout_qresult = ctx.query<QueryHoutOfExpr>({ pst_expr });
 				if (expr_hout_qresult->hasFailed()) {
@@ -167,7 +168,7 @@ namespace compiler::helios {
 
 				// The returned local dies with the function, so we have to mark it as `LastUse` and
 				// implicitly move it.
-				const auto position    = pst_expr.unlock(ctx)->getStablePosition();
+				const auto position    = pst_expr.unlockIfLocked(ctx)->getStablePosition();
 				const auto target_type = return_type.has_value()
 				                           ? return_type.value()
 				                           : expr_hout->expression_type.getValueType();
@@ -215,7 +216,7 @@ namespace compiler::helios {
 			using namespace compiler::helios::code::shorthands;
 			Shorthand s{ ctx };
 
-			auto op_wrapped = assignment->getAssignmentType().unlock(ctx);
+			auto op_wrapped = assignment->getAssignmentType().unlockIfLocked(ctx);
 			auto op         = op_wrapped->unwrap();
 
 			auto var = assignment->getVariables();
@@ -236,7 +237,7 @@ namespace compiler::helios {
 			if (not location_expr->expression_type.getValueCategory().canBeAssignedTo()) {
 				ctx.log<dia::PlaceholderError>(
 					"Left side of assignment must be addressable location",
-					var.unlock(ctx)->getStablePosition(),
+					var.unlockIfLocked(ctx)->getStablePosition(),
 					"",
 					"here"
 				);
@@ -262,7 +263,7 @@ namespace compiler::helios {
 												  ctx,
 												  val,
 												  location_expr->expression_type.getValueType(),
-												  var.unlock(ctx)->getStablePosition()
+												  var.unlockIfLocked(ctx)->getStablePosition()
 				)
 				                                  .valueOrThrow();
 
@@ -285,7 +286,7 @@ namespace compiler::helios {
 		}
 
 		void visitExprStmt(pst::Access<pst::ExprStmt> stmt) override {
-			auto expr_holder_opt = stmt->getExpr().unlockOpt(ctx);
+			auto expr_holder_opt = stmt->getExpr().unlockOptIfLocked(ctx);
 			if (!expr_holder_opt.has_value()) {
 				ctx.log<dia::PlaceholderError>(
 					"Internal compiler error: expression statement has no expression holder.",
@@ -295,7 +296,7 @@ namespace compiler::helios {
 				return;
 			}
 
-			auto inner_expr_opt = expr_holder_opt.value()->getExpr().unlockOpt(ctx);
+			auto inner_expr_opt = expr_holder_opt.value()->getExpr().unlockOptIfLocked(ctx);
 			if (!inner_expr_opt.has_value()) {
 				ctx.log<dia::PlaceholderError>(
 					"Internal compiler error: expression statement has no inner expression.",
@@ -474,14 +475,15 @@ namespace compiler::helios {
 
 				output(code::VariableStmt(code::pstOrigin(stmt), initial_value, value_type, symbol));
 			} else {
-				auto initial_value_coerced = getHoutOfExprWithExpectedType(
-												 ctx,
-												 stmt->getValue().value().unlock(ctx)->getExpr(),
-												 value_type,
-												 stmt->getName().unlock(ctx)->getStablePosition()
-				)
+				auto initial_value_coerced
+				    = getHoutOfExprWithExpectedType(
+						  ctx,
+						  stmt->getValue().value().unlockIfLocked(ctx)->getExpr(),
+						  value_type,
+						  stmt->getName().unlockIfLocked(ctx)->getStablePosition()
+					)
 
-				                                 .valueOrThrow();
+				          .valueOrThrow();
 
 
 				output(
@@ -638,7 +640,8 @@ namespace compiler::helios {
 		template<class Element>
 		bool hasSpecifier(pst::Access<Element> stmt, pst::Keyword keyword) {
 			return std::ranges::any_of(stmt->getSpecifiers(), [&](const auto& specifier) {
-				return specifier.unlock(ctx)->getSpecifier().unlock(ctx)->unwrap() == keyword;
+				return specifier.unlockIfLocked(ctx)->getSpecifier().unlockIfLocked(ctx)->unwrap()
+				    == keyword;
 			});
 		}
 	};
@@ -694,7 +697,7 @@ namespace compiler::helios {
 		base::Optional<Box<code::Expr>> tail;
 		if (!contents.empty() && contents.back()->isImplicitReturn()) {
 			if (auto expr_stmt_opt = contents.back().dynamicCast<pst::ExprStmt>(); expr_stmt_opt) {
-				auto tail_holder = expr_stmt_opt.value()->getExpr().unlock(ctx);
+				auto tail_holder = expr_stmt_opt.value()->getExpr().unlockIfLocked(ctx);
 				UNPACK_QRESULT_MOVE(
 					auto tail_expr =,
 					code::subExprFromPST(ctx, unlockOrFail(ctx, tail_holder->getExpr()))

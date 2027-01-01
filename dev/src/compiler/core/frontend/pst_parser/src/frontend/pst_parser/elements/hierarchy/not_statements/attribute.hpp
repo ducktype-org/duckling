@@ -31,7 +31,7 @@ namespace pst {
 
 		[[nodiscard]]
 		auto getName() const {
-			return name.give();
+			return name.giveMaybeLocked();
 		}
 
 		/**
@@ -47,7 +47,7 @@ namespace pst {
 		 */
 		[[nodiscard]]
 		auto getArgs() const {
-			return args.give();
+			return args.giveMaybeLocked();
 		}
 
 		void     dprint(std::ostream& out) const final;

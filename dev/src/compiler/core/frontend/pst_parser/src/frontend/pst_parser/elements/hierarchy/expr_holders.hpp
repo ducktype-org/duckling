@@ -44,8 +44,8 @@ namespace pst {
 		HashAlg& addElementDataToStableHash(HashAlg&) const override;
 
 		[[nodiscard]]
-		AccessLocked<ExprElement> getExpr() const {
-			return expr.give();
+		AccessMaybeLocked<ExprElement> getExpr() const {
+			return expr.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

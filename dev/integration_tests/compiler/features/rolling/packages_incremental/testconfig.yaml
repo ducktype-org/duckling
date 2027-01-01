@@ -7,6 +7,8 @@
 # expected result of a case is what a clean build of `step2` gives - so a stale incremental build
 # (a package input that is not tracked) makes the case fail.
 #
+# With @{step2_recompiled}, the modules compiled in the second step must be exactly the given ones.
+#
 # The programs are compiled without std (unless the scenario says otherwise) and report their
 # result as the exit code of `main`.
 
@@ -16,11 +18,13 @@ step2_flags: "--no-std"
 step1_exit: ""
 step1_error_regex: ""
 step2_error_regex: ""
+step2_recompiled: ""
 
 run_steps: "python3 run_steps.py --duckc @{duckc_path} --vm @{dvm_path}
   --scenario duck_modules/@{Name} --work @{work_dir}
   --step1-flags='@{step1_flags}' --step2-flags='@{step2_flags}'
-  --step1-exit='@{step1_exit}' --step1-error-regex='@{step1_error_regex}'"
+  --step1-exit='@{step1_exit}' --step1-error-regex='@{step1_error_regex}'
+  --step2-recompiled='@{step2_recompiled}'"
 
 PreCase: ""
 Run: "if [ -n \"@{step2_error_regex}\" ]; then
@@ -90,3 +94,28 @@ Tests:
     Cases:
       dvm:
         ExitCode: 5
+
+  # A module with macros (top-level, nested, in a function body and in a template) stays cached
+  # when another module changes: the expanded code is not an input of the compilation.
+  macros_stay_cached:
+    step1_exit: 47
+    step2_recompiled: "app/other"
+    Cases:
+      dvm:
+        ExitCode: 48
+
+  # The source of a macro is a constant of another module, and it changes.
+  macro_source_edited:
+    step1_exit: 47
+    step2_recompiled: "app/lib app/source"
+    Cases:
+      dvm:
+        ExitCode: 57
+
+  # The order of the fields is the order of the constructor parameters, so users of the class
+  # depend on it.
+  fields_reordered:
+    step1_exit: 120
+    Cases:
+      dvm:
+        ExitCode: 80

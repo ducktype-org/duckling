@@ -735,7 +735,8 @@ namespace compiler::helios::code {
 			query::Context& ctx, pst::Access<pst::expr::Call> call_expr
 		) {
 			std::vector<pst::Access<pst::CallArgument>> args;
-			for (auto&& arg: *call_expr->getArgs().unlock(ctx)) args.push_back(arg.unlock(ctx));
+			for (auto&& arg: *call_expr->getArgs().unlockIfLocked(ctx))
+				args.push_back(arg.unlockIfLocked(ctx));
 			return args;
 		}
 
@@ -764,12 +765,13 @@ namespace compiler::helios::code {
 			for (const auto& arg: args) arguments_origin.emplace_back(pstOrigin(arg));
 
 			for (const auto& arg: args) {
-				auto arg_expr_result
-				    = subExprFromPST(ctx, unlockOrFail(ctx, arg->getArg().unlock(ctx)->getExpr()));
+				auto arg_expr_result = subExprFromPST(
+					ctx, unlockOrFail(ctx, arg->getArg().unlockIfLocked(ctx)->getExpr())
+				);
 				UNPACK_QRESULT_MOVE(auto arg_expr =, arg_expr_result);
 
 				if (arg->isNamedArg()) {
-					base::StrID arg_name = arg->getArgName().value().unlock(ctx)->unwrap();
+					base::StrID arg_name = arg->getArgName().value().unlockIfLocked(ctx)->unwrap();
 					for (auto&& [existing_name, _]: named_arguments) {
 						if (existing_name == arg_name) {
 							auto error = RepeatedNamedArgument{ arg_index };
@@ -1002,7 +1004,7 @@ namespace compiler::helios::code {
 		for (usize index = 0; const auto& arg: args) {
 			auto arg_result = subExprFromPSTWithType(
 				ctx,
-				unlockOrFail(ctx, arg->getArg().unlock(ctx)->getExpr()),
+				unlockOrFail(ctx, arg->getArg().unlockIfLocked(ctx)->getExpr()),
 				parameter_types.at(index++)
 			);
 			UNPACK_QRESULT_MOVE(auto arg_expr =, arg_result);

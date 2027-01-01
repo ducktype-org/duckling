@@ -147,7 +147,7 @@ namespace compiler::tsl {
 			    .dynamicCast<Declaration>()
 			    .value()
 			    ->getName()
-			    .unlock(ctx)
+			    .unlockIfLocked(ctx)
 			    ->getStablePosition();
 		}
 

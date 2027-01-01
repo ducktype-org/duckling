@@ -45,12 +45,12 @@ namespace pst::expr {
 
 		[[nodiscard]]
 		auto getOperator(u64 index) const {
-			return operators.at(index).give();
+			return operators.at(index).giveMaybeLocked();
 		}
 
 		[[nodiscard]]
 		auto getSubExpr(u64 index) const {
-			return sub_expr.at(index).give();
+			return sub_expr.at(index).giveMaybeLocked();
 		}
 
 		~ComparisonChain() override = default;

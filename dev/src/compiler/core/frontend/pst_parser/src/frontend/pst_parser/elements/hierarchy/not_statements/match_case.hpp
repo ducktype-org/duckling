@@ -38,8 +38,8 @@ namespace pst {
 		};
 
 		struct CaseBranchView {
-			base::Optional<AccessLocked<UniversalExprHolder>> condition;
-			AccessLocked<UniversalExprHolder>                 result;
+			base::Optional<AccessMaybeLocked<UniversalExprHolder>> condition;
+			AccessMaybeLocked<UniversalExprHolder>                 result;
 		};
 
 		NAMED_CHILD(pattern, FlowPattern);
@@ -64,14 +64,16 @@ namespace pst {
 
 		void dprint(std::ostream& out) const final;
 
-		[[nodiscard]] AccessLocked<FlowPattern> getPattern() const { return pattern.give(); }
+		[[nodiscard]] AccessMaybeLocked<FlowPattern> getPattern() const {
+			return pattern.giveMaybeLocked();
+		}
 
 		[[nodiscard]] auto getBranches() const {
 			auto to_branch_view = [](const CaseBranch& internal) -> CaseBranchView {
 				return { .condition = internal.condition.has_value()
-				                        ? internal.condition->give()
-					                    : base::Optional<AccessLocked<UniversalExprHolder>>{},
-				         .result    = internal.result.give() };
+				                        ? internal.condition->giveMaybeLocked()
+					                    : base::Optional<AccessMaybeLocked<UniversalExprHolder>>{},
+				         .result    = internal.result.giveMaybeLocked() };
 			};
 			return branches | std::views::transform(to_branch_view)
 			     | std::ranges::to<std::vector>();

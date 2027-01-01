@@ -34,13 +34,13 @@ namespace pst {
 		DECL_CHILD_CONSTRUCTOR(Fun, ElementKind::Fun);
 
 		[[nodiscard]]
-		AccessLocked<IdentifierWrapper> getName() const {
-			return name.give();
+		AccessMaybeLocked<IdentifierWrapper> getName() const {
+			return name.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
-		AccessLocked<ParamList> getParams() const {
-			return params.give();
+		AccessMaybeLocked<ParamList> getParams() const {
+			return params.giveMaybeLocked();
 		}
 
 		[[nodiscard]]
@@ -52,11 +52,11 @@ namespace pst {
 		 * @note Optional of MCRef here is intentional
 		 */
 		[[nodiscard]]
-		base::Optional<AccessLocked<ExprHolder>> getRet() const;
+		base::Optional<AccessMaybeLocked<ExprHolder>> getRet() const;
 
 		[[nodiscard]]
-		AccessLocked<CodeBlockOrStmt> getBody() const {
-			return body.give();
+		AccessMaybeLocked<CodeBlockOrStmt> getBody() const {
+			return body.giveMaybeLocked();
 		}
 
 		static MBox<Fun> parse(LangParserState& state);

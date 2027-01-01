@@ -111,7 +111,7 @@ namespace pst::internal {
 		internal_iterator it;
 
 	public:
-		using value_type        = AccessLocked<ParserElement>;
+		using value_type        = AccessMaybeLocked<ParserElement>;
 		using iterator_category = std::random_access_iterator_tag;
 		using difference_type   = typename internal_iterator::difference_type;
 		using reference         = value_type;
@@ -122,9 +122,9 @@ namespace pst::internal {
 
 		ForwardBorrowIterator(const internal_iterator& other): it(other) {}
 
-		value_type operator*() const { return it->give(); }
+		value_type operator*() const { return it->giveMaybeLocked(); }
 
-		value_type operator[](difference_type diff) const { return it[diff]->give(); }
+		value_type operator[](difference_type diff) const { return it[diff]->giveMaybeLocked(); }
 
 		ForwardBorrowIterator& operator++() {
 			++it;

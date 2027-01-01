@@ -28,8 +28,8 @@ namespace pst {
 		void dprint(std::ostream& out) const final;
 
 		[[nodiscard]]
-		AccessLocked<CodeBlock> getBody() const {
-			return body.give();
+		AccessMaybeLocked<CodeBlock> getBody() const {
+			return body.giveMaybeLocked();
 		}
 
 		[[nodiscard]]

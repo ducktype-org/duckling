@@ -37,11 +37,11 @@ namespace pst::expr {
 		HashAlg& addElementDataToStableHash(HashAlg&) const override;
 
 		[[nodiscard]]
-		AccessLocked<ExprElement> getLeftOperand() const;
+		AccessMaybeLocked<ExprElement> getLeftOperand() const;
 		[[nodiscard]]
-		AccessLocked<ExprElement> getRightOperand() const;
+		AccessMaybeLocked<ExprElement> getRightOperand() const;
 		[[nodiscard]]
-		AccessLocked<OperatorWrapper> getOperator() const;
+		AccessMaybeLocked<OperatorWrapper> getOperator() const;
 
 		[[nodiscard]]
 		std::string elementType() const override {

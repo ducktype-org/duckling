@@ -30,7 +30,7 @@ namespace compiler::helios {
 		} else if (auto code_block_or_stmt = elem.dynamicCast<pst::CodeBlockOrStmt>()) {
 			auto code_block_or_stmt_val = code_block_or_stmt.value();
 			if (code_block_or_stmt_val->getType() == pst::CodeBlockOrStmt::Type::CodeBlock)
-				for (auto&& e: *code_block_or_stmt_val->getCodeBlock().unlock(ctx))
+				for (auto&& e: *code_block_or_stmt_val->getCodeBlock().unlockIfLocked(ctx))
 					output.emplace_back(e);
 			else
 				output.emplace_back(code_block_or_stmt_val->getStmt());

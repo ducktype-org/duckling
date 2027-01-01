@@ -33,7 +33,10 @@ namespace pst {
 
 		PST_NEW_CONTEXT({
 			state.setContextClassName(out->name.internal()->unwrap());
-			state.setContextBlockOrdering(BlockOrderType::Unordered);
+			// Ordered, unlike the top level and namespaces: the order of the fields is the order of
+			// the constructor parameters, so code that uses the class depends on it. In an ordered
+			// block, the path of a statement is its index, so moving a field changes its hash.
+			state.setContextBlockOrdering(BlockOrderType::Ordered);
 			state.setContextStmt(StmtContext::Class);
 			PARSE().one(&out->body);
 		})
