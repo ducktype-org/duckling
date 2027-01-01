@@ -736,6 +736,7 @@ fun f() = {
 		check("#{\n    doc\n#}\nclass C {}", "#{\n    doc\n#}\nclass C {}\n");
 		check("#{ doc #}\nfun f() = {}", "#{ doc #}\nfun f() = {}\n");
 		check("#{ doc #} fun f() = {}", "#{ doc #} fun f() = {}\n");
+		check("x=#{ a #{ b #} c #}1;", "x = #{ a #{ b #} c #} 1;\n");
 		// A block followed by an operator on the same line is an operand, not a statement.
 		check(
 			"acc = acc + match (v) {\ncase x = 1;\ncase _ = 2;\n} * 2;",

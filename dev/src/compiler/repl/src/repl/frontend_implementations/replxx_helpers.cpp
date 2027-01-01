@@ -74,7 +74,8 @@ namespace compiler::repl::replxx_helpers {
 
 		bool        in_single_line_comment = false;
 		std::string block_comment_closer;
-		const auto  prefix = std::string_view(input).substr(0, cursor_pos);
+		usize       block_comment_depth = 0;
+		const auto  prefix              = std::string_view(input).substr(0, cursor_pos);
 
 		for (usize i = 0; i < prefix.size(); ++i) {
 			const char ch = prefix.at(i);
@@ -82,7 +83,11 @@ namespace compiler::repl::replxx_helpers {
 			if (!block_comment_closer.empty()) {
 				if (prefix.substr(i).starts_with(block_comment_closer)) {
 					i += block_comment_closer.size() - 1;
-					block_comment_closer.clear();
+					if (--block_comment_depth == 0) block_comment_closer.clear();
+				} else if (block_comment_closer == "#}" && prefix.substr(i).starts_with("#{")) {
+					// Only unnamed block comments nest, as in the lexer.
+					++i;
+					++block_comment_depth;
 				}
 				continue;
 			}
@@ -118,6 +123,7 @@ namespace compiler::repl::replxx_helpers {
 				if (opening_length > 0) {
 					block_comment_closer        = prefix.substr(i, opening_length);
 					block_comment_closer.back() = '}';
+					block_comment_depth         = 1;
 					i += opening_length - 1;
 				} else {
 					in_single_line_comment = true;

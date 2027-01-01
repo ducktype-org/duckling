@@ -59,13 +59,14 @@ class LexerErrorTests: public tester::TestSuite {
 		assertTrue(example(), example.message());
 	}
 
-	std::array<std::unique_ptr<GenExample>, 10> unclosed_eof = {
+	std::array<std::unique_ptr<GenExample>, 11> unclosed_eof = {
 		std::make_unique<Example<false>>("("),
 		std::make_unique<Example<false>>("{"),
 		std::make_unique<Example<false>>("["),
 		std::make_unique<Example<false>>("\""),
 		std::make_unique<Example<false>>("'"),
 		std::make_unique<Example<false>>("#{"),
+		std::make_unique<Example<false>>("#{ #{ #}"),
 		std::make_unique<Example<false>>("#tag{"),
 		std::make_unique<Example<false>>("#tag{#}"),
 		std::make_unique<Example<false>>("#tag{#other}"),
@@ -114,8 +115,9 @@ class LexerErrorTests: public tester::TestSuite {
 	}
 
 	void testUnclosedCommentClosingDelimiter() {
-		const std::array<std::pair<std::string_view, std::string_view>, 5> cases = { {
+		const std::array<std::pair<std::string_view, std::string_view>, 6> cases = { {
 			{ "#{", "#}" },
+			{ "#{ #{ #}", "#}" },
 			{ "#tag{#}", "#tag}" },
 			{ "#Tag{#tag}", "#Tag}" },
 			{ "#zażółć{#}", "#zażółć}" },

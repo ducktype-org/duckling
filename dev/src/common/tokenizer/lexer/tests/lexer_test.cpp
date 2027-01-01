@@ -43,6 +43,7 @@ public:
 		TESTER_ADD_TEST(testDescribeSentinelsDoNotLeakInternalNames);
 		TESTER_ADD_TEST(testNumberFollowedByRange);
 		TESTER_ADD_TEST(testNamedBlockComments);
+		TESTER_ADD_TEST(testNestedBlockComments);
 		TESTER_ADD_TEST(testRetainedCommentKinds);
 	}
 
@@ -280,12 +281,25 @@ private:
 		checkTokenTexts("#", {});
 	}
 
+	/** @brief Unnamed block comments nest, named ones end at the first matching delimiter. */
+	void testNestedBlockComments() {
+		checkTokenTexts("1 #{ a\n#{ b #}\nc #}2", { "1", "2" });
+		checkTokenTexts("#{#{#}#}after", { "after" });
+		checkTokenTexts("#{ #{ #{ #} #} #{ #} #}after", { "after" });
+		checkTokenTexts("#{ # #{ #} #}after", { "after" });
+		checkTokenTexts("#{ ##{ ##} #}after", { "after" });
+		checkTokenTexts("#{ { #}after", { "after" });
+		checkTokenTexts("#{ #tag{ #}after", { "after" });
+		checkTokenTexts("#tag{ #{ #tag}after", { "after" });
+		checkTokenTexts("#{ a #} b #{ c #}", { "b" });
+	}
+
 	void testRetainedCommentKinds() {
 		using Token                    = lexer::Token;
 		const std::string_view comment = "#tag{#} #other} #tag}";
 		auto                   source  = tokenizer::makeTokenSource(
 			fs::FileManager::createRandomVirtualFile(
-				base::strConcat("#line\n", comment, "after\n#{block#}")
+				base::strConcat("#line\n", comment, "after\n#{block #{nested#} #}")
 			)
 		);
 		ASSERT_TRUE(source->tokenize({ .keep_comments = true }));
@@ -306,6 +320,7 @@ private:
 			);
 		}
 		ASSERT_TRUE(tokens.at(3).getCommentKind() == Token::CommentKind::Block);
+		ASSERT_EQUAL(tokens.at(3).getStrValue(), "#{block #{nested#} #}");
 	}
 
 	void testSourcePosition() {
