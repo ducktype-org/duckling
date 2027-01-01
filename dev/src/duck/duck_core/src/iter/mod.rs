@@ -6,3 +6,4 @@
 
 //! Iterator and collection helpers.
 pub mod extend;
+pub mod join;

@@ -20,7 +20,7 @@ use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::sync::extract::Extract;
+use crate::sync::UnwrapFromPoison;
 
 /// Cache of all [`StrId`]s.
 static STRID_CACHE: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
@@ -99,7 +99,10 @@ impl From<&OsString> for StrId {
 
 impl From<Cow<'_, str>> for StrId {
     fn from(value: Cow<'_, str>) -> Self {
-        let mut cache = STRID_CACHE.get_or_init(Default::default).lock().extract();
+        let mut cache = STRID_CACHE
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_from_poison();
         let reference = cache.get(value.as_ref()).copied().unwrap_or_else(|| {
             let static_ref = value.into_owned().leak();
             cache.insert(static_ref);
@@ -236,30 +239,6 @@ impl<'de> Deserialize<'de> for StrId {
     }
 }
 
-/// A minimal substitute to [`std::slice::Join`].
-/// If [`std::slice::Join`] becomes stable, this can be changed to `impl Join`.
-pub trait QpJoin {
-    fn join(&self, sep: &str) -> String;
-}
-
-impl QpJoin for [StrId] {
-    fn join(&self, sep: &str) -> String {
-        if self.is_empty() {
-            return String::new();
-        }
-        let mut len = self.iter().map(|x| x.len()).sum();
-        len += (self.len() - 1) * sep.len();
-        let mut result = String::with_capacity(len);
-        for (i, x) in self.iter().enumerate() {
-            if i > 0 {
-                result.push_str(sep);
-            }
-            result.push_str(x.as_str());
-        }
-        result
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,11 +253,5 @@ mod tests {
         assert_eq!(a, "a".to_owned());
         assert_eq!(a.to_string(), "a");
         assert_eq!(a.as_str(), "a");
-    }
-
-    #[test]
-    fn join() {
-        let to_join = [StrId::from("a"), StrId::from("bb"), StrId::from("ζξ")];
-        assert_eq!(to_join.join(".😀"), "a.😀bb.😀ζξ");
     }
 }

@@ -27,7 +27,7 @@ use tracing::error;
 use crate::core::PackageId;
 use crate::core::full_identity::FullKind;
 use crate::core::solver::solving::solver_model::Constraint;
-use crate::interning::QpJoin;
+use crate::iter::join::QpJoin;
 use crate::strings::pluralize::Pluralize;
 use crate::{DuckContext, QuackResult, QuackResultContext, StrId, qp_bail};
 
