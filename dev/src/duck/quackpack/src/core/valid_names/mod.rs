@@ -28,29 +28,33 @@ pub enum NameError {
     },
 }
 
+/// Wrapper on [`validate_name`] for packages.
 pub fn validate_package_name(name: &str) -> Result<(), NameError> {
     validate_name(name, "package")
 }
 
+/// Wrapper on [`validate_name`] for scripts.
 pub fn validate_script_name(name: &str) -> Result<(), NameError> {
     validate_name(name, "script")
 }
 
+/// Wrapper on [`validate_name`] for dependencies.
 pub fn validate_dependency_name(name: &str) -> Result<(), NameError> {
     validate_name(name, "dependency")
 }
 
+/// Wrapper on [`validate_name`] for profiles.
 pub fn validate_profile_name(name: &str) -> Result<(), NameError> {
     validate_name(name, "profile")
 }
 
+/// Wrapper on [`validate_name`] for features.
 pub fn validate_feature_name(name: &str) -> Result<(), NameError> {
     validate_name(name, "feature")
 }
 
 /// Validate a name.
-/// Used for package, profile and feature names.
-pub fn validate_name(name: &str, what: &'static str) -> Result<(), NameError> {
+fn validate_name(name: &str, what: &'static str) -> Result<(), NameError> {
     let Some(first) = name.chars().next() else {
         return Err(NameError::Empty { what });
     };
