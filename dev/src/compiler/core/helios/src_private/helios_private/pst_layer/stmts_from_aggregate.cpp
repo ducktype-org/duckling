@@ -40,8 +40,7 @@ namespace compiler::helios {
 		} else if (elem->getElementKind() == pst::ElementKind::ExpandRoot) {
 			CORE_PANIC(
 				"`getStmtsFromStmtAggregate` called on an ExpandRoot. Its statements are spliced "
-				"in "
-				"place of their expand: pass the aggregate that contains the expand instead."
+				"in place of their expand: pass the aggregate that contains the expand instead."
 			);
 		} else {
 			IF_BUILD_TYPE_DEV({
