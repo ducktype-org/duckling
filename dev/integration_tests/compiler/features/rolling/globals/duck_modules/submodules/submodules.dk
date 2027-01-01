@@ -1,6 +1,6 @@
 import sub;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	builtin_output_i64(sub.glob);
-	return 0;
+	return 0i32;
 }

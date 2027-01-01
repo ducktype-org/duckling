@@ -22,11 +22,11 @@ use self::types::{FetchResult, InitializationResult};
 use crate::core::fetcher::http_async::AsyncHttpClient;
 use crate::core::fetcher::types::{FetchResponse, PackageWithUrl};
 use crate::core::{GitReference, PackageLoader};
+use crate::filesystem::LockedFile;
+use crate::guards;
+use crate::interning::InternedUrl;
+use crate::once::once_ext::OnceExt;
 use crate::schemas::registry;
-use crate::util::filesystem::LockedFile;
-use crate::util::guards;
-use crate::util::interning::InternedUrl;
-use crate::util::once_ext::OnceExt;
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, StrId, qp_err};
 
 pub mod cache;
@@ -37,7 +37,6 @@ pub mod http;
 pub mod http_async;
 pub mod locks;
 pub mod types;
-pub mod util;
 
 #[cfg(test)]
 mod tests;
@@ -340,7 +339,7 @@ impl<'duck> Fetcher<'duck> {
     fn git_client(&self) -> InitializationResult<&(dyn git::GitClient + 'duck)> {
         self.git_client
             .try_init_with(|| {
-                let network_config = self.ctx.duck_cfg().network()?;
+                let network_config = self.ctx.network()?;
                 let client: Box<dyn git::GitClient + 'duck> =
                     if network_config.use_git_cli == Some(true) {
                         debug!("using git cli backend");

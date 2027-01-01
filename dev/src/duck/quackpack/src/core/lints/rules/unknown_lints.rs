@@ -12,7 +12,7 @@ use crate::QuackResult;
 use crate::core::PackageContext;
 use crate::core::lints::buffer::LintBuffer;
 use crate::core::lints::{Diagnostic, Lint, LintLevel, PASSES};
-use crate::util::edit_distance::find_closest_target;
+use crate::strings::edit_distance::find_closest_target;
 
 pub const LINT: Lint = Lint {
     name: "unknown_lints",
@@ -48,7 +48,7 @@ pub fn pass(
     let Some(ref duck) = lints.duck else {
         return Ok(());
     };
-    let max_distance = pcx.ctx().duck_cfg().max_fix_dist()? as u32;
+    let max_distance = pcx.ctx().max_fix_dist()? as u32;
     let known_lints = known_lint_names();
     for lint_name in duck.0.keys() {
         if is_known_lint(lint_name) {

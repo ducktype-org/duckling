@@ -23,7 +23,7 @@ fun elementByRef(element: ref mut i64) -> () = {
 }
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Simple usage.
 	var arr: List[i64];
 	arr.push(111);
@@ -55,5 +55,5 @@ fun main() -> i64 = {
 	printList(&arr);
 
 
-	return 0;
+	return 0i32;
 }

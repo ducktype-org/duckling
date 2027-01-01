@@ -43,8 +43,8 @@ fun arrayOfListsTest() -> () = {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	arrayOfListsTest();
 
-	return 0;
+	return 0i32;
 }

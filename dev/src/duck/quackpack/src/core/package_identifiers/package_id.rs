@@ -11,8 +11,8 @@ use url::Url;
 use crate::core::full_identity::{FullIdentity, FullKind, FullOrigin};
 use crate::core::identity::Identity;
 use crate::core::short_name_for_host;
-use crate::util::interning::InternedUrl;
-use crate::util::with_version::WithVersion;
+use crate::interning::InternedUrl;
+use crate::with_version::WithVersion;
 use crate::{DuckContext, QuackResult, StrId};
 
 /// Unique identifier of a package, used throughout the whole project.
@@ -51,7 +51,7 @@ impl PackageId {
 
     /// Checks if the package comes from the default registry as specified in [`DuckCfg`](crate::duck_context::duck_cfg::DuckCfg).
     pub fn is_default_registry_with_ctx(self, ctx: &DuckContext) -> QuackResult<bool> {
-        let url = ctx.duck_cfg().registry_url()?;
+        let url = ctx.registry_url()?;
         Ok(self.is_from_given_registry(&url))
     }
 

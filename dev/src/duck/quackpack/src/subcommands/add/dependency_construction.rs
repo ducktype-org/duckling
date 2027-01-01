@@ -39,12 +39,11 @@ use crate::core::storage::git_access::StorageGitAccess;
 use crate::core::storage::paths::Storage;
 use crate::core::{GitReference, PackageContext, Source, SourceKind, Version};
 use crate::error::ErrorsLogger;
+use crate::filesystem::{normalize, resolve, resolve_both_and_get_relative};
 use crate::schemas::manifest::{
     Dependency, DependencyFeature, DependencySource as SourceSchema, DetailedSource, OredSemver,
 };
-use crate::util::filesystem::{normalize, resolve, resolve_both_and_get_relative};
-use crate::util::to_path_buf::ToPathBuf;
-use crate::util::to_url::ToUrl;
+use crate::url::{ToPathBuf, ToUrl};
 use crate::{DuckContext, QuackResult, StrId, qp_bail};
 
 #[derive(Debug, Clone)]
@@ -191,7 +190,7 @@ fn construct_source(
         Ok((Source::for_registry(registry_url), None))
     } else {
         // Registry dependency from default registry.
-        let default_registry_url = ctx.duck_cfg().registry_url()?;
+        let default_registry_url = ctx.registry_url()?;
         Ok((Source::for_registry(default_registry_url), None))
     }
 }
@@ -330,7 +329,7 @@ fn construct_source_schema(
         SourceKind::Registry => {
             let registry_url = source.url();
             if name.is_none() {
-                if registry_url == ctx.duck_cfg().registry_url()? {
+                if registry_url == ctx.registry_url()? {
                     Ok(None)
                 } else {
                     Ok(Some(SourceSchema::Simple(registry_url.to_string())))

@@ -13,10 +13,7 @@
 
 #include <unicode/errorcode.h>
 #include <unicode/uclean.h>
-#include <unicode/ustream.h>
 #include <unicode/utypes.h>
-
-#include <iostream>
 
 namespace unicode {
 
@@ -59,28 +56,6 @@ namespace unicode {
 			icu::UnicodeSet c;
 			c.addAll(a).retainAll(b);
 			return (c.size() == 0);
-		}
-
-		/**
-		 * @brief helper function for printing UnicodeSet information
-		 */
-		// @TODO: #3905 check whether this function is still needed, delete it if not
-		[[maybe_unused]] void printUnicodeSetRanges(icu::UnicodeSet& uset) {
-			std::cerr << "size: " << uset.size() << "\n";
-			icu::UnicodeString ustring;
-			uset.toPattern(ustring, true);
-			// Convert to UTF-8 rather than using icu's operator<<(ostream&, ...): that operator
-			// lives in libicuio built against libc++, which is ABI-incompatible with this
-			// libstdc++ build; toUTF8String is a header template compiled with our std lib.
-			std::string ustring_utf8;
-			ustring.toUTF8String(ustring_utf8);
-			std::cerr << "pattern: " << ustring_utf8 << "\n";
-			UChar32 rb = 0, re = 0;
-			for (int32_t rangeid = 0; rangeid < uset.getRangeCount(); rangeid++) {
-				rb = uset.getRangeStart(rangeid);
-				re = uset.getRangeEnd(rangeid);
-				std::cerr << "range: " << std::hex << rb << ".." << re << std::dec << "\n";
-			}
 		}
 
 		/**

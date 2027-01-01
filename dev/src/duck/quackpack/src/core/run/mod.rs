@@ -12,8 +12,8 @@ use std::process::Command;
 use duck_core::error::add_path_hint_for_a_missing_binary;
 
 use super::compile::unit_runner::CompilationOutput;
+use crate::command_ext::CommandExt;
 use crate::core::compile::unit_runner::CompilationTarget;
-use crate::util::command_ext::CommandExt;
 use crate::{QuackResult, QuackResultContext};
 
 /// Execute an executable file (either .exe or .dbc).

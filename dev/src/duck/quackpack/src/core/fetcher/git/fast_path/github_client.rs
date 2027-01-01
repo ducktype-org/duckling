@@ -11,7 +11,7 @@ use crate::core::fetcher::git::fast_path::github_api_client::GithubApiClient;
 use crate::core::lints::errors::Errors;
 use crate::core::lints::warnings::Warnings;
 use crate::core::{GitReference, Manifest, PackageLoader, ParseMode, manifest, parse_schema};
-use crate::util::interning::InternedUrl;
+use crate::interning::InternedUrl;
 use crate::{QuackResult, StrId};
 
 /// Client serving a git fast-path for Github repositories.

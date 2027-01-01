@@ -13,7 +13,7 @@ fun sum(list: ref List[i64]) -> i64 = {
 template(T: type)
 fun last(list: ref List[T]) -> T = list[list.length() - 1];
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var list: List[i64];
 	list.push(10);
 	list.push(20);
@@ -41,5 +41,5 @@ fun main() -> i64 = {
 	print(names[0][0]); # l
 	print(names[0][3]); # k
 	print('\n');
-	return 0;
+	return 0i32;
 }

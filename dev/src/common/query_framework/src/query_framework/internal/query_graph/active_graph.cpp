@@ -10,11 +10,13 @@
 
 namespace query::internal {
 
-	void ActiveGraph::putNode(NodeID node_id, SharedBox<query::Context> node_context_ref) {
+	void ActiveGraph::putNode(
+		NodeID node_id, NodeID edge, SharedBox<query::Context> node_context_ref
+	) {
 		active_nodes.put(
 			node_id,
 			{
-				.active_edge      = base::Optional<NodeID>(),
+				.active_edge      = edge,
 				.node_context_ref = std::move(node_context_ref),
 			}
 		);
@@ -27,30 +29,6 @@ namespace query::internal {
 	}
 
 	u64 ActiveGraph::size() const { return active_nodes.size(); }
-
-	void ActiveGraph::removeEdge(NodeID node_id) {
-		// Note that callOn will panic here, on a node that does not exist, this is the expected
-		// behavior.
-		active_nodes.callOn(node_id, [](Ref<ActiveData> data_ref) {
-			CORE_ASSERT(
-				data_ref->active_edge.has_value(),
-				"Removing edge for node that does not have an active edge"
-			);
-			data_ref->active_edge.reset();
-		});
-	}
-
-	void ActiveGraph::setEdge(NodeID node_id, NodeID edge) {
-		// Note that callOn will panic here, on a node that does not exist, this is the expected
-		// behavior.
-		active_nodes.callOn(node_id, [edge](Ref<ActiveData> data_ref) {
-			CORE_ASSERT(
-				data_ref->active_edge.empty(),
-				"Setting edge for node that already has an active edge"
-			);
-			data_ref->active_edge = edge;
-		});
-	}
 
 	base::Optional<ActiveGraph::QueryCycle> ActiveGraph::cycleCheck(
 		const NodeID initial_node_id
@@ -95,8 +73,7 @@ namespace query::internal {
 
 		// Note that IT MIGHT SEEM that due to the assumptions on the active graph usage,
 		// the found cycle cannot change while we reconstruct it,
-		// as no nodes can be removed from the graph until their active edges
-		// are "computed" and removed.
+		// as no node can be removed from the graph until the query it waits for is computed.
 		//
 		// This is almost true.
 		// There is however a case, where two or more workers enter here concurrently and find the
@@ -104,11 +81,11 @@ namespace query::internal {
 		// cycle might continue their execution and remove nodes and edges from the cycle, while the
 		// other worker is still reconstructing it.
 		//
-		// For this reason we must check, while reconstructing the cycle, for any empty edges / non
-		// existing nodes, and if we find any, we must return an empty result, as we can reconstruct
-		// the cycle. It still keeps the system in a correct state, as the cycle is guaranteed to be
-		// correctly reconstructed by at least one worker AND the edge on a cycle can be removed
-		// only after the cycle is marked in all Context::is_cyclic_node.
+		// For this reason we must check, while reconstructing the cycle, for any non existing
+		// nodes, and if we find any, we must return an empty result, as we cannot reconstruct the
+		// cycle. It still keeps the system in a correct state, as the cycle is guaranteed to be
+		// correctly reconstructed by at least one worker AND a node on a cycle can be removed only
+		// after the cycle is marked in all Context::is_cyclic_node.
 
 		std::vector<QueryCycle::NodeCycleInfo> cycle_nodes;
 		bool                                   is_the_initial_node_on_the_cycle = false;
@@ -135,13 +112,7 @@ namespace query::internal {
 				                           .node_context_ref = node_data.value().node_context_ref }
 			);
 
-			auto edge = node_data.value().active_edge;
-			if (edge.empty()) {
-				// This is the case described in the comment above, where we cannot reconstruct the
-				// cycle.
-				return {};
-			}
-			current_node = edge.value();
+			current_node = node_data.value().active_edge;
 
 			if (current_node == cycle_start) break;
 		}

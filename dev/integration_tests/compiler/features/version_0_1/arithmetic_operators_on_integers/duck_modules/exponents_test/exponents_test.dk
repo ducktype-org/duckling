@@ -1,6 +1,6 @@
 # Test exponentiation operator (**) for various integer types
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Unsigned exponentiation
 	var u: u64 = 2;
 	var u_exp: u64 = u ** 10;
@@ -51,5 +51,5 @@ fun main() -> i64 = {
 	var int3: i64 = 27;
 	builtin_output_i64(int3 ** 1.5); # cbrt(27) = 9
 
-	return 0;
+	return 0i32;
 }

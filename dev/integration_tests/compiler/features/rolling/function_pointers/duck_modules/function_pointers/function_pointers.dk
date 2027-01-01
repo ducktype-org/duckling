@@ -35,7 +35,7 @@ class Holder {
 	cb: funptr (i64, i64) -> i64;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let f = add;
 	builtin_output_i64(f(1, 2));
 	var g: funptr (i64, i64) -> i64 = mul;
@@ -65,5 +65,5 @@ fun main() -> i64 = {
 
 	var j = inc2;
 	builtin_output_i64(callRef(&j, 40));
-	return 0;
+	return 0i32;
 }

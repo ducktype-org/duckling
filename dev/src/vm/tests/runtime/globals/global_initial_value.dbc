@@ -11,7 +11,7 @@ global_data answers point_arr {
     initial_value: fixed_size_table [ class { x: 0x0000000A, y: 0xFFFFFFF6, is_ok: 0x2F }, class { x: 0x00000001, y: 0xFFFFFFFF, is_ok: 0x6F } ]
 }
 
-function main {} -> { i64 } {
+function main {} -> { i32 } {
     init_pany_type idx, i64;
     init_pany_type elem, Point;
 

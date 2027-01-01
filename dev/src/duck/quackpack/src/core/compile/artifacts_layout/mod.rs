@@ -7,7 +7,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use duck_core::util::filesystem::{FileLockManager, LockedFile};
+use duck_core::filesystem::{FileLockManager, LockedFile};
 
 use super::unit_runner::incremental::FingerprintManager;
 use crate::core::compile::profiles::Profile;
@@ -42,6 +42,12 @@ pub trait ArtifactsLayout: fmt::Debug {
     fn acquire_global_lock(&self, ctx: &DuckContext) -> QuackResult<LockedFile> {
         self.file_lock_manager()
             .open_exclusive(GLOBAL_LOCK_NAME, ctx)
+    }
+
+    /// Acquire shared access to the global artifacts lock.
+    fn acquire_shared_global_lock(&self, ctx: &DuckContext) -> QuackResult<LockedFile> {
+        self.file_lock_manager()
+            .open_shared_rw(GLOBAL_LOCK_NAME, ctx)
     }
 
     /// Name of the [`ArtifactsLayout`] implementation.

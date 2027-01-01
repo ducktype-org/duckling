@@ -1,11 +1,11 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var marker: i64 = 0;
 	if NamedIf(true) {
 		marker = 1;
 		break if;
 		marker = 99;
 	}
-	if (marker != 1) return 1;
+	if (marker != 1) return 1i32;
 
 	var iterations: i64 = 0;
 	var completed: i64 = 0;
@@ -15,8 +15,8 @@ fun main() -> i64 = {
 		completed = completed + 1;
 		if (iterations == 3) break NamedWhile;
 	}
-	if (iterations != 3) return 2;
-	if (completed != 2) return 3;
+	if (iterations != 3) return 2i32;
+	if (completed != 2) return 3i32;
 
 	var arr: i64[3];
 	arr[0] = 1;
@@ -27,21 +27,21 @@ fun main() -> i64 = {
 		if (x == 2) continue for;
 		sum = sum + x;
 	}
-	if (sum != 4) return 4;
+	if (sum != 4) return 4i32;
 
 	var if_retries: i64 = 0;
 	if NamedRetryIf(if_retries < 2) {
 		if_retries = if_retries + 1;
 		if (if_retries == 1) continue NamedRetryIf;
 	}
-	if (if_retries != 2) return 5;
+	if (if_retries != 2) return 5i32;
 
 	var block_retries: i64 = 0;
 	block NamedRetryBlock {
 		block_retries = block_retries + 1;
 		if (block_retries == 1) continue NamedRetryBlock;
 	}
-	if (block_retries != 2) return 6;
+	if (block_retries != 2) return 6i32;
 
 	var block_marker: i64 = 0;
 	block NamedBreakBlock {
@@ -49,7 +49,7 @@ fun main() -> i64 = {
 		if (block_marker == 1) break NamedBreakBlock;
 		block_marker = 99;
 	}
-	if (block_marker != 1) return 7;
+	if (block_marker != 1) return 7i32;
 
 	var shadow_outer: i64 = 0;
 	var shadow_inner: i64 = 0;
@@ -60,8 +60,8 @@ fun main() -> i64 = {
 			break Shadowed;
 		}
 	}
-	if (shadow_outer != 2) return 8;
-	if (shadow_inner != 2) return 9;
+	if (shadow_outer != 2) return 8i32;
+	if (shadow_inner != 2) return 9i32;
 
-	return 0;
+	return 0i32;
 }

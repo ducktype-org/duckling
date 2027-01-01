@@ -131,8 +131,14 @@ def export_lines(llvm_cov: str, profdata: Path, ignored: str, objects: list[str]
 
 
 def write_tracefile(lines: LineCounts, output: Path) -> None:
+    """Writes the lcov tracefile. Sources that no longer exist are skipped with a warning: they
+    come from objects that `coverage` does not rebuild (the mains of the tools, the examples), left
+    over from a build of an earlier checkout."""
     with output.open("w") as tracefile:
         for path in sorted(lines):
+            if not os.path.exists(path):
+                print(f"Warning: skipping {path}: the file no longer exists", file=sys.stderr)
+                continue
             # llvm-cov maps X-macro .def.hpp files one line past their end, which genhtml rejects.
             with open(path, "rb") as source:
                 line_count = len(source.read().splitlines())

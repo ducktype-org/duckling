@@ -1,6 +1,6 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: i64 = 0;
-	return 0;
+	return 0i32;
 }
 
 fun second() = {

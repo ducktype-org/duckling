@@ -1,7 +1,7 @@
 # Test char escape sequences
 # Focus: escape characters per docs: \n, \t, \r, \\, \', \"
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test newline escape
 	var newline: char = '\n';
 	builtin_output_i64(newline as i64); # 10 (ASCII for newline)
@@ -50,5 +50,5 @@ fun main() -> i64 = {
 		builtin_output_i64(4); # 4
 	}
 
-	return 0;
+	return 0i32;
 }

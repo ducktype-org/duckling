@@ -10,7 +10,7 @@ fun *(c: char, n: i64) -> String = {
 	return result;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	print('a' * 5);
-	return 0;
+	return 0i32;
 }

@@ -10,7 +10,7 @@ fun forward(values: i64[3]) -> i64[3] = {
 	return identity(values);
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var source: i64[3] = [10, 20, 30];
 
 	var duplicate = source;
@@ -29,5 +29,5 @@ fun main() -> i64 = {
 	var forwarded = forward(duplicate);
 	builtin_output_i64(forwarded[2]);
 
-	return 0;
+	return 0i32;
 }

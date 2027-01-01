@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a: i64 = (34 + 50) / 2;
-	return a;
+	return a as i32;
 }

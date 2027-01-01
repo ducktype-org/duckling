@@ -13,9 +13,9 @@ class Number {
 	}
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a = Number(21);
 	let d = a.double();
 	builtin_output_i64(d.val); # 42
-	return 0;
+	return 0i32;
 }

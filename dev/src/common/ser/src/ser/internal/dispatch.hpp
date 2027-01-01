@@ -8,6 +8,7 @@
 
 #include <base/comptime/type_list.hpp>
 #include <base/comptime/type_traits.hpp>
+#include <base/config/target_info.hpp>
 #include <base/except/exceptions.hpp>
 
 #include <ser/builtin/array.hpp>
@@ -469,11 +470,11 @@ namespace ser::internal {
 	// so the clause narrows to the width. It cannot lose anything - the write side read that
 	// same bit-field and widened it - and there is nothing to cast to, a width not being a
 	// type.
-#if defined(__clang__)
+#if BASE_TARGET_COMPILER_CLANG
 	#pragma clang diagnostic push
 	#pragma clang diagnostic ignored "-Wmissing-braces"
 	#pragma clang diagnostic ignored "-Wconversion"
-#elif defined(__GNUC__)
+#elif BASE_TARGET_COMPILER_GCC
 	#pragma GCC diagnostic push
 	#pragma GCC diagnostic ignored "-Wconversion"
 #endif
@@ -481,9 +482,9 @@ namespace ser::internal {
 	constexpr T makeFromClauses(Reader auto& ar, ::base::TypeList<Fs...>) {
 		return T{ dispatchMake<Fs>(ar)... };
 	}
-#if defined(__clang__)
+#if BASE_TARGET_COMPILER_CLANG
 	#pragma clang diagnostic pop
-#elif defined(__GNUC__)
+#elif BASE_TARGET_COMPILER_GCC
 	#pragma GCC diagnostic pop
 #endif
 

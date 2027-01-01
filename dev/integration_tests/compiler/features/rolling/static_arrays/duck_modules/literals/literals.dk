@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	let magic_square = [[2, 7, 6], [9, 5, 1], [4, 3, 8],];
 
 	let sum = 15;
@@ -6,7 +6,7 @@ fun main() -> i64 = {
 	var row = 0;
 	while (row < 3) {
 		if (magic_square[row][0] + magic_square[row][1] + magic_square[row][2] != sum) {
-			return 1;
+			return 1i32;
 		}
 		row += 1;
 	}
@@ -14,10 +14,10 @@ fun main() -> i64 = {
 	var col = 0;
 	while (col < 3) {
 		if (magic_square[0][col] + magic_square[1][col] + magic_square[2][col] != sum) {
-			return 1;
+			return 1i32;
 		}
 		col += 1;
 	}
 
-	return 0;
+	return 0i32;
 }

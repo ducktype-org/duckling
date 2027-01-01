@@ -2,8 +2,8 @@ fun goo() -> i64 = {
 	return 2;
 }
 
-fun main() -> i64 = {
-	return 1 + goo() + hoo();
+fun main() -> i32 = {
+	return (1 + goo() + hoo()) as i32;
 }
 
 fun hoo() -> i64 = {

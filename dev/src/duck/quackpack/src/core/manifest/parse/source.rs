@@ -16,11 +16,11 @@ use url::Url;
 use super::{ParseMode, Scope, ScopeGuard};
 use crate::core::lints::warnings::{GitUrlIsPath, Warnings};
 use crate::core::{GitReference, Source};
+use crate::filesystem::{expand_tilde, normalize};
 use crate::schemas::manifest::{
     Dependency as DependencySchema, DependencySource as SourceSchema, DetailedSource,
 };
-use crate::util::filesystem::{expand_tilde, normalize};
-use crate::util::to_url::ToUrl;
+use crate::url::ToUrl;
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 /// Parse given [`DependencySchema`] into [`Source`].
@@ -37,7 +37,7 @@ pub(crate) fn parse(
     let Some(ref source) = schema.source else {
         trace!("missing the source, falling back to the default registry");
         if schema.version.is_some() {
-            let url = ctx.duck_cfg().registry_url()?;
+            let url = ctx.registry_url()?;
             return Ok(Source::for_registry(url));
         }
         scope.disarm_and_pop();
@@ -78,7 +78,7 @@ pub(crate) fn parse(
             check_no_registry(source, &mut scope)?;
             if schema.version.is_some() {
                 trace!("found a version, assuming a registry source");
-                let url = ctx.duck_cfg().registry_url()?;
+                let url = ctx.registry_url()?;
                 Source::for_registry(url)
             } else {
                 scope.pop();

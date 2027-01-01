@@ -6,8 +6,14 @@
 
 //! QuackPack, an engine behind Duckling's package management.
 pub mod core;
+pub mod guards;
 pub mod schemas;
+pub mod sqlite;
 pub mod subcommands;
-pub mod util;
+pub mod url;
+pub mod with_version;
+
+/// A common message which should be passed to `.expect()`s.
+pub const PANIC_MESSAGE: &str = "a thread panic'd, which should not have happened";
 
 pub use duck_core::*;

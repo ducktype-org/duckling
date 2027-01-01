@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var s: str = "hello from vm!";
 	builtin_output_i64(s.length()); # 14
 
@@ -7,5 +7,5 @@ fun main() -> i64 = {
 		builtin_output_char(s[i]);
 		i = i + 1u32;
 	}
-	return 0;
+	return 0i32;
 }

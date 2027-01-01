@@ -273,7 +273,7 @@ pub fn resolve_external_library(name: StrId, search_dirs: &[PathBuf]) -> Externa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::util::filesystem::touch;
+    use crate::filesystem::touch;
 
     #[test]
     fn test_resolve_prefers_first_search_dir_and_static_archive() {

@@ -19,11 +19,11 @@ use super::cli_args_preprocessing::typos_fixing::fix_typos;
 use super::global_options::GlobalOptions;
 use super::subcommands::exec_for;
 use super::subcommands::run_script::check_is_script;
+use crate::command_ext::CommandExt;
 use crate::driver::cli_ext::ArgMatchesExt;
 use crate::driver::external_subcommands::ExternalSubcommands;
 use crate::driver::subcommands::run_script::is_name_possible_script_path_subcmd;
-use crate::util::command_ext::CommandExt;
-use crate::util::filesystem::{is_executable, resolve_with_tilde};
+use crate::filesystem::{is_executable, resolve_with_tilde};
 use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail};
 
 /// Run the duck with the given [`DuckContext`].
@@ -66,7 +66,7 @@ pub(super) fn gather_external_subcmds(ctx: &DuckContext) -> HashMap<String, Path
     use std::env;
     const PREFIX: &str = "duck-";
     const SUFFIX: &str = env::consts::EXE_SUFFIX;
-    let Some(path) = ctx.env().get_os("PATH") else {
+    let Some(path) = ctx.env().get("PATH") else {
         return HashMap::new();
     };
     let mut commands = HashMap::new();

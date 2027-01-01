@@ -32,6 +32,7 @@
 #include <helios_private/hout_creation/desugaring/match.hpp>
 #include <helios_private/hout_creation/expressions/casts.hpp>
 #include <helios_private/hout_creation/expressions/chain_expr.hpp>
+#include <helios_private/hout_creation/expressions/errors.hpp>
 #include <helios_private/hout_creation/expressions/operators.hpp>
 #include <helios_private/hout_creation/hout_stmt_compilation.hpp>
 #include <helios_private/hout_creation/shorthands/shorthands.hpp>
@@ -90,10 +91,10 @@ namespace compiler::helios::code {
 		};
 
 		/**
-		 * @brief This error message is used when a character literal contains more than one
-		 * character.
+		 * @brief This error message is used when a character literal does not decode to exactly one
+		 * byte, e.g. when it holds a non-ASCII character.
 		 */
-		class InvalidCharacterLiteralError final: public dia::MessageWithCodeFragment {
+		class InvalidCharacterLiteralError final: public dia::MessageWithCodeFragmentAndCause {
 			dia::Metadata getMetadata() const final {
 				return { .template_type = "message",
 				         .type          = "error",
@@ -103,7 +104,7 @@ namespace compiler::helios::code {
 
 		public:
 			explicit InvalidCharacterLiteralError(dia::StablePosition source_position):
-				  MessageWithCodeFragment(source_position) {}
+				  MessageWithCodeFragmentAndCause(source_position) {}
 		};
 
 		/**
@@ -933,8 +934,8 @@ namespace compiler::helios::code {
 					    = makeBox<LiteralTypeExpr>(ctx, pstOrigin(stmt), tsh::getFloatType(ctx, 16));
 					break;
 				default:
-					ctx.log<dia::NotYetImplementedCodeError>(
-						"Keyword not yet handled.", stmt->getStablePosition()
+					ctx.log<KeywordNotAValueError>(
+						stmt->getStablePosition(), stmt->getKeyword().unlock(ctx)->unwrap()
 					);
 					return;  // failed
 				}

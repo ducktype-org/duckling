@@ -14,7 +14,7 @@ use tracing::info;
 
 use crate::duck_context::Terminal;
 use crate::error::{ErrorExt, ErrorType};
-use crate::util::indent::indent;
+use crate::strings::indent::indent;
 use crate::{DuckContext, QuackError, QuackResult};
 
 /// The entry point of a duck tool: sets up the loggers, creates the [`DuckContext`] and calls

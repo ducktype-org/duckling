@@ -3,7 +3,7 @@ fun print_error(arg: bool) -> bool = {
 	return arg;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var v: bool = true;
 	if (v) {
 		builtin_output_i64(1); # 1
@@ -145,5 +145,5 @@ fun main() -> i64 = {
 		builtin_output_i64(117); # Should not execute
 	}
 
-	return 0;
+	return 0i32;
 }

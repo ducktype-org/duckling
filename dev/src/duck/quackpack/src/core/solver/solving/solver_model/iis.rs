@@ -19,7 +19,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
 
-use duck_core::util::interning::InternedUrl;
+use duck_core::interning::InternedUrl;
 use russcip::ffi::Scip;
 use russcip::{Model, Retcode, Solved, ffi, scip_call};
 use tracing::error;
@@ -27,8 +27,8 @@ use tracing::error;
 use crate::core::PackageId;
 use crate::core::full_identity::FullKind;
 use crate::core::solver::solving::solver_model::Constraint;
-use crate::util::Pluralize;
-use crate::util::interning::QpJoin;
+use crate::iter::join::QpJoin;
+use crate::strings::pluralize::Pluralize;
 use crate::{DuckContext, QuackResult, QuackResultContext, StrId, qp_bail};
 
 /// Finds the IIS, generates its explanation and returns it.
@@ -157,7 +157,7 @@ impl IISExplainer {
             constraint_explanations: vec![],
             package_explanations: vec![],
             packages_to_idxs: HashMap::new(),
-            default_url: ctx.duck_cfg().registry_url()?,
+            default_url: ctx.registry_url()?,
         })
     }
 
@@ -392,8 +392,8 @@ mod tests {
     use crate::core::Version;
     use crate::core::full_identity::{FullIdentity, FullOrigin};
     use crate::core::solver::dependency_edge::DependencyEdge;
-    use crate::util::test_utils::duck_context_for_tests;
-    use crate::util::to_url::ToUrl;
+    use crate::test_utils::duck_context_for_tests;
+    use crate::url::ToUrl;
 
     /// The root package of every test: a local package `root@1.0.0`.
     fn root() -> PackageId {
@@ -406,7 +406,7 @@ mod tests {
 
     /// A package from the default registry of `ctx`.
     fn registry_pkg(ctx: &DuckContext, name: &str, major: u64) -> PackageId {
-        let origin = FullOrigin::for_registry(ctx.duck_cfg().registry_url().unwrap());
+        let origin = FullOrigin::for_registry(ctx.registry_url().unwrap());
         PackageId::new(
             FullIdentity::new(name.into(), origin),
             Version::new(major, 0, 0),

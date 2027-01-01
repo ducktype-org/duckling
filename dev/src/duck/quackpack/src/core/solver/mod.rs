@@ -41,8 +41,9 @@
 //! - [`dependency_edge`] — [`DependencyEdge`](dependency_edge::DependencyEdge), one dependency of a package on a package identity,
 //! - [`git_access`] — the [`GitAccess`](git_access::GitAccess) trait, the solver's view of where git packages are stored,
 //! - [`solver_mode`] — [`SolverMode`](solver_mode::SolverMode), the solver options (e.g. `--frozen`),
-//! - [`util`] — matching manifest dependencies against known package versions and building manifest requests.
+//! - [`dependency_matching`] — matching manifest dependencies against known package versions and building manifest requests.
 pub mod dependency_edge;
+pub mod dependency_matching;
 pub mod gathering;
 pub mod git_access;
 pub mod pipeline;
@@ -50,7 +51,6 @@ mod root;
 pub mod solver_freeze;
 pub mod solver_mode;
 pub mod solving;
-pub mod util;
 
 #[cfg(test)]
 mod tests;

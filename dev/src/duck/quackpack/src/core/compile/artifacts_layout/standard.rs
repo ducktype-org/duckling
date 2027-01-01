@@ -25,7 +25,7 @@ use std::path::PathBuf;
 use super::{ArtifactsLayout, DependencyLayout, ProfileLayout};
 use crate::core::compile::profiles::Profile;
 use crate::core::compile::unit::graph::{GraphNodeId, UnitGraph};
-use crate::util::filesystem::FileLockManager;
+use crate::filesystem::FileLockManager;
 
 #[derive(Clone, Debug)]
 /// Standard layout of the artifacts directory. See the [module](super::standard_artifacts_layout) documentation.

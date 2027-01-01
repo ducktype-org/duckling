@@ -52,11 +52,19 @@ namespace compiler::helios {
 	)
 
 	/**
-	 * @brief Debug/testing query for extracting top-level functions and constants from module
+	 * @brief Testing query: the HOUT of the functions, constants and global variables declared
+	 * at the top level of the module's main file.
+	 *
+	 * Unlike `QueryModuleHOUT`, it skips nested scopes, class members, replicated symbols and the
+	 * module-level checks. Prefer `QueryModuleHOUT`, the query the compilation uses. Use this one
+	 * only when a test needs exactly the module's own top-level entities:
+	 * - the module has a function that MIR rejects (e.g. tests of MIR errors). Collecting
+	 *   replicated symbols lowers every function to MIR, so `QueryModuleHOUT` fails on it;
+	 * - the test checks the HOUT of the module's own functions, and the generated functions
+	 *   (constructors, replicated symbols) or the module-level checks would only get in its way.
 	 *
 	 * \parallel key helpers like isGlobalVar don’t modify globals
 	 * \query_thread_safe_if_cache
-	 * @TODO: #2878 remove this maybe -- try to replace its usages with QueryModuleHOUT
 	 */
 	DECLARE_QUERY(QueryTopLevelEntities, frontend::ModuleID, CRef<query::QResult<HOUTUnit>>, ({}))
 

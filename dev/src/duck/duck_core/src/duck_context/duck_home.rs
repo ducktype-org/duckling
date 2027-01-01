@@ -23,8 +23,8 @@ use std::{fmt, io};
 use tracing::{debug, error};
 
 use crate::duck_context::env::Env;
+use crate::filesystem::{FileLockManager, LockedFile, expand_tilde_with, normalize};
 use crate::package_root::MANIFEST_NAME;
-use crate::util::filesystem::{FileLockManager, LockedFile, expand_tilde_with, normalize};
 use crate::{DuckContext, QuackResult, QuackResultContext};
 
 /// Environmental variable overriding default duck's home directory.
@@ -33,7 +33,7 @@ const DUCK_HOME_ENV: &str = "DUCK_HOME";
 /// Get the root to the duck home, given an [`Env`] snapshot and the user home directory.
 pub fn duck_home_path(env: &Env, user_home: &Path) -> PathBuf {
     let path = env
-        .get_os(DUCK_HOME_ENV)
+        .get(DUCK_HOME_ENV)
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             let mut home = user_home.to_path_buf();

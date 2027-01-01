@@ -1,7 +1,7 @@
 type data: Pair { a: i64, b: i64 } assert_size 16
 type pointer: PairPtr Pair
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
 	# ret0 -> main ret0
 	# arg0 -> argc
 	# arg1 -> *argv

@@ -8,8 +8,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::core::Version;
+use crate::interning::InternedUrl;
 use crate::schemas::registry;
-use crate::util::interning::InternedUrl;
 use crate::{QuackError, StrId, core};
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
