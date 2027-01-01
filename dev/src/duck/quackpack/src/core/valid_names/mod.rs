@@ -20,7 +20,7 @@ pub enum NameError {
     ContainsIllegalCharacter { name: String, char: char },
 }
 
-/// Validate a name`.
+/// Validate a name.
 /// Used for package, profile and feature names.
 pub fn validate_name(name: &str) -> Result<(), NameError> {
     let Some(first) = name.chars().next() else {

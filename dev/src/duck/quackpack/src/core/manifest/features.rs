@@ -32,7 +32,7 @@ pub enum InvalidFeaturesMap {
         key: FeatureName,
         pulled: FeatureName,
     },
-    InvalidPulledFeatures {
+    InvalidPulledFeature {
         key: FeatureName,
         pulled: FeatureName,
         error: NameError,
@@ -40,11 +40,12 @@ pub enum InvalidFeaturesMap {
 }
 
 impl InvalidFeaturesMap {
+    /// Get the key of the map, for which the error happened.
     pub fn key(&self) -> FeatureName {
         match self {
             Self::InvalidKey { key, error: _ } => *key,
             Self::UnknownPulledFeature { key, pulled: _ } => *key,
-            Self::InvalidPulledFeatures {
+            Self::InvalidPulledFeature {
                 key,
                 pulled: _,
                 error: _,
@@ -52,6 +53,7 @@ impl InvalidFeaturesMap {
         }
     }
 
+    /// Generate an appropriate [`QuackError`] from this [`InvalidFeaturesMap`].
     pub fn to_quackerror(self) -> QuackError {
         match self {
             Self::InvalidKey { key, error } => {
@@ -69,7 +71,7 @@ impl InvalidFeaturesMap {
                 ));
                 e
             }
-            Self::InvalidPulledFeatures { key, pulled, error } => {
+            Self::InvalidPulledFeature { key, pulled, error } => {
                 let mut e: QuackError = error.into();
                 e.context(MessageError::new(format!(
                     "invalid feature name `{pulled}` required by `{key}`"
@@ -102,7 +104,7 @@ impl Features {
             }
             for feature in pulled_features {
                 if let Err(e) = validate_name(feature) {
-                    return Err(InvalidFeaturesMap::InvalidPulledFeatures {
+                    return Err(InvalidFeaturesMap::InvalidPulledFeature {
                         key: *key,
                         pulled: *feature,
                         error: e,
@@ -193,8 +195,6 @@ impl From<Features> for HashMap<String, Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use std::assert_eq;
-
     use super::*;
 
     fn make_features_map() -> HashMap<FeatureName, Vec<FeatureName>> {
@@ -326,7 +326,7 @@ mod tests {
     fn error_on_invalid_rhs() {
         assert_eq!(
             Features::new(invalid_name_in_rhs()).unwrap_err(),
-            InvalidFeaturesMap::InvalidPulledFeatures {
+            InvalidFeaturesMap::InvalidPulledFeature {
                 key: "a".into(),
                 pulled: "1".into(),
                 error: NameError::StartsWithIllegalCharacter {

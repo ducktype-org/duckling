@@ -167,8 +167,7 @@ fn parse_features(
     scope: &mut ScopeGuard<'_>,
 ) -> QuackResult<Features> {
     let Some(features) = features else {
-        return Features::new(HashMap::new())
-            .map_err(|_| unreachable!("empty mapping is always a valid features map"));
+        return Ok(Features::default());
     };
     let as_hash_map = features
         .iter()
