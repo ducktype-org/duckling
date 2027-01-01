@@ -10,6 +10,6 @@ Tests:
         test-cmd: duck -C foo/src add --local ../../a a
         Err:
           Run: |+
-            echo "info: successfully added dependency \`a\`
+            echo "info: locked dependency \`a\` to version \`1.0.0\`
             info: written new manifest to \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
             info: successfully added 1 dependency to the project \`foo\` at \`$DIT_TMP_DIR/foo\`"

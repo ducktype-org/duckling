@@ -12,7 +12,7 @@ Tests:
         test-cmd: duck -C foo add --local ../a a
         Err:
           Run: |+
-            echo "info: successfully added dependency \`a\`
+            echo "info: locked dependency \`a\` to version \`1.0.0\`
             info: written new manifest to \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
             info: successfully added 1 dependency to the project \`foo\` at \`$DIT_TMP_DIR/foo\`"
         expected-manifest: 1
@@ -22,7 +22,7 @@ Tests:
         test-cmd: duck -C foo add --dev --local ../a a
         Err:
           Run: |+
-            echo "info: successfully added dependency \`a\`
+            echo "info: locked dependency \`a\` to version \`1.0.0\`
             info: written new manifest to \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
             info: successfully added 1 dev dependency to the project \`foo\` at \`$DIT_TMP_DIR/foo\`"
         expected-manifest: 2

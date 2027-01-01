@@ -19,31 +19,28 @@ Tests:
         ExitCode: 1
         Err:
           Run: |+
-            echo "error: there already is a dependency \`a\` in the project \`foo\` at \`$DIT_TMP_DIR/foo\`
+            echo "info: locked dependency \`a\` to version \`1.0.0\`
+            error: there already is a dependency \`a\` in the project \`foo\` at \`$DIT_TMP_DIR/foo\`
 
             hint: use aliases to have multiple dependencies with the same name"
-      invalid-alias:
-        test-cmd: duck -C foo add --local ../a --alias b a
-        Err:
-          Run: |+
-            echo "error: invalid alias \`b\`
-
-            hint: format is \`name/alias\`"
-        ExitCode: 1
-      duplicated-sources:
-        test-cmd: duck -C foo add --local ../a --alias a/b a
+      duplicated-names-all-versions:
+        test-cmd: duck add foo foo
         ExitCode: 1
         Err:
-          Run: |+
-            echo "info: successfully added dependency \`b\`
-            error: failed to add 1 dependency to the project \`foo\` at \`$DIT_TMP_DIR/foo\`
-            
-              Caused by:
-                the modified manifest would fail to parse
-            
-              Caused by:
-                dependency \`b\` has the same source as dependency \`a\`"
-
+          String: |+
+            error: dependency \`foo\` has been specified multiple times
+      duplicated-names-contradicting-versions:
+        test-cmd: duck add foo@1 foo
+        ExitCode: 1
+        Err:
+         String: |+
+           error: dependency \`foo\` has been specified with contradicting versions' requirements
+      duplicated-names-contradicting-versions:
+        test-cmd: duck add foo foo@1
+        ExitCode: 1
+        Err:
+         String: |+
+           error: dependency \`foo\` has been specified with contradicting versions' requirements
 SubDirs:
   - cannot-add-itself
   - duplicated-names

@@ -5,8 +5,15 @@ PreCase: |+
   mkdir -p dep2
   @{duck-exe} -C dep1 init dep
   @{duck-exe} -C dep2 init dep
-  @{duck-exe} -C root add dep --local ../dep1/dep --alias dep/dep1
-  @{duck-exe} -C root add dep --local ../dep2/dep --alias dep/dep2
+  echo "dependencies:
+    dep1:
+      source:
+        path: ../dep1/dep
+        name: dep
+    dep2:
+      source:
+        path: ../dep2/dep
+        name: dep" >> root/quackconfig.yaml
   echo "fun value() -> i64 = 10;" > dep1/dep/src/src.dk
   echo "fun value() -> i64 = 20;" > dep2/dep/src/src.dk
   echo "import dep1;
