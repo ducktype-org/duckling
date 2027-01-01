@@ -94,7 +94,7 @@ fun loops() = {
 	builtin_output_i64(23); # 23
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	takenPath();
 	untakenPath();
 	bothPaths();
@@ -106,5 +106,5 @@ fun main() -> i64 = {
 	condReinit(true, false);
 	condReinit(false, false);
 	loops();
-	return 0;
+	return 0i32;
 }

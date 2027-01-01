@@ -468,7 +468,7 @@ dependencies = [
 
 [[package]]
 name = "duck"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "clap_complete",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "duck_core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "console",
@@ -1466,7 +1466,7 @@ dependencies = [
 
 [[package]]
 name = "quackpack"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "base64 0.23.1",
  "clap",

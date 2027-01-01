@@ -1,4 +1,4 @@
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Testing various signed integer types
 	var i8_val: i8 = 127 as i8;
 	var i16_val: i16 = 32767 as i16;
@@ -51,5 +51,5 @@ fun main() -> i64 = {
 	builtin_output_i64(oct_val); # 10
 	builtin_output_i64(bin_val); # 10
 
-	return 0;
+	return 0i32;
 }

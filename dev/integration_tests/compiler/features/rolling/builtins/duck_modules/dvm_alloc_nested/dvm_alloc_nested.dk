@@ -10,12 +10,12 @@ class Labelled {
 	tag: i64 = 0;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var q = dvm_alloc_arr[Labelled](2);
 	q[0] = Labelled("wxyz", 1);
 	q[1] = Labelled("v", 2);
 	builtin_output_i64(q[0].name.length() + q[1].name.length());
 	dvm_free_arr[Labelled](q);
 
-	return 0;
+	return 0i32;
 }

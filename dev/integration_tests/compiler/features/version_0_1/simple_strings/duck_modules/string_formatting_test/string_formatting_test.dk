@@ -1,7 +1,7 @@
 # Test advanced f-string formatting
 # Focus: complex format string interpolation per docs
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	# Test f-string with arithmetic expressions
 	print(f"calc: {3 * 4 + 5}\n"); # calc: 17
 
@@ -43,5 +43,5 @@ fun main() -> i64 = {
 	let value = 42;
 	print(f"{prefix}: {value}\n"); # Result: 42
 
-	return 0;
+	return 0i32;
 }

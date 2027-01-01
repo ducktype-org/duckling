@@ -10,6 +10,7 @@
  */
 #pragma once
 
+#include <base/config/target_info.hpp>
 #include <base/types/ints.hpp>
 
 namespace concurrent {
@@ -21,7 +22,7 @@ namespace concurrent {
 	 * @note Not std::hardware_destructive_interference_size: GCC warns that its value depends on
 	 * -mtune, so it may differ between translation units built with different flags.
 	 */
-#if defined(__APPLE__) && defined(__aarch64__)
+#if BASE_TARGET_OS_MACOS && BASE_TARGET_ARCH_ARM && BASE_TARGET_ARCH_64
 	inline constexpr usize CACHE_LINE_SIZE = 128;
 #else
 	inline constexpr usize CACHE_LINE_SIZE = 64;

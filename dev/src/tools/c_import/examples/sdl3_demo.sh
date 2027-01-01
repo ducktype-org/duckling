@@ -90,11 +90,11 @@ import core.builtins.*;
 import sdl3.*;
 
 # A square bouncing around a window, until it is closed or Escape is pressed (at most 30 seconds).
-fun main() -> i64 = {
-    if (SDL_Init(SDL_INIT_VIDEO) == false) { return 1i64; }
+fun main() -> i32 = {
+    if (SDL_Init(SDL_INIT_VIDEO) == false) { return 1i32; }
     let title = ptr_from_slice[char]("duckling + SDL3\0") as cptr char;
     let window = SDL_CreateWindow(title, 640i32, 480i32, 0u64);
-    if (SDL_GetWindowID(window) == 0u32) { return 2i64; }
+    if (SDL_GetWindowID(window) == 0u32) { return 2i32; }
     let renderer = SDL_CreateRenderer(window, ptr_from_slice[char]("software\0") as cptr char);
 
     var square: SDL_FRect;
@@ -139,7 +139,7 @@ fun main() -> i64 = {
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
-    return 0i64;
+    return 0i32;
 }
 EOF
 else
@@ -149,12 +149,12 @@ import sdl3.*;
 
 # Runs the event loop for a few frames drawing a yellow square, reads one of its pixels back, then
 # quits through a pushed `SDL_EVENT_QUIT`. The exit code says which step failed.
-fun main() -> i64 = {
-    if (SDL_Init(SDL_INIT_VIDEO) == false) { return 1i64; }
+fun main() -> i32 = {
+    if (SDL_Init(SDL_INIT_VIDEO) == false) { return 1i32; }
 
     let title = ptr_from_slice[char]("duckling + SDL3\0") as cptr char;
     let window = SDL_CreateWindow(title, 320i32, 240i32, 0u64);
-    if (SDL_GetWindowID(window) == 0u32) { return 2i64; }
+    if (SDL_GetWindowID(window) == 0u32) { return 2i32; }
     let renderer = SDL_CreateRenderer(window, ptr_from_slice[char]("software\0") as cptr char);
 
     var square: SDL_FRect;
@@ -180,7 +180,7 @@ fun main() -> i64 = {
             let background = SDL_SetRenderDrawColor(renderer, 20u8, 20u8, 40u8, 255u8);
             let cleared = SDL_RenderClear(renderer);
             let yellow = SDL_SetRenderDrawColor(renderer, 255u8, 200u8, 0u8, 255u8);
-            if (SDL_RenderFillRect(renderer, &square as cptr mut SDL_FRect) == false) { return 3i64; }
+            if (SDL_RenderFillRect(renderer, &square as cptr mut SDL_FRect) == false) { return 3i32; }
 
             frames = frames + 1i64;
             if (frames == 3i64) {
@@ -194,29 +194,29 @@ fun main() -> i64 = {
                 var g: u8 = 0u8;
                 var b: u8 = 0u8;
                 var a: u8 = 0u8;
-                if (SDL_ReadSurfacePixel(surface, 0i32, 0i32, &r as cptr mut u8, &g as cptr mut u8, &b as cptr mut u8, &a as cptr mut u8) == false) { return 4i64; }
-                if (r != 255u8) { return 5i64; }
-                if (g != 200u8) { return 6i64; }
-                if (b != 0u8) { return 7i64; }
+                if (SDL_ReadSurfacePixel(surface, 0i32, 0i32, &r as cptr mut u8, &g as cptr mut u8, &b as cptr mut u8, &a as cptr mut u8) == false) { return 4i32; }
+                if (r != 255u8) { return 5i32; }
+                if (g != 200u8) { return 6i32; }
+                if (b != 0u8) { return 7i32; }
                 SDL_DestroySurface(surface);
 
                 var quit: SDL_Event;
                 let q = &quit as cptr mut SDL_Event;
                 let quit_event = SDL_Event_as_quit(q);
                 quit_event[0].type_ = SDL_EVENT_QUIT;
-                if (SDL_PushEvent(q) == false) { return 8i64; }
+                if (SDL_PushEvent(q) == false) { return 8i32; }
             }
             let presented = SDL_RenderPresent(renderer);
-            if (frames > 100i64) { return 9i64; }
+            if (frames > 100i64) { return 9i32; }
         }
     }
 
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
-    if (saw_quit == false) { return 10i64; }
-    if (frames != 3i64) { return 11i64; }
-    return 0i64;
+    if (saw_quit == false) { return 10i32; }
+    if (frames != 3i64) { return 11i32; }
+    return 0i32;
 }
 EOF
 export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-offscreen}"

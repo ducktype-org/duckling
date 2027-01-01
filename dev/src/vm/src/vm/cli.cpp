@@ -38,9 +38,9 @@ int cli(
 ) {
 	dia::configureTerminalPrinterColors(true);
 
-	std::expected<i64, std::string> result
+	std::expected<i32, std::string> result
 	    = vm::api::spawn(options)
-	          .and_then([&](vm::api::ProcessInfo info) -> std::expected<i64, vm::api::ApiError> {
+	          .and_then([&](vm::api::ProcessInfo info) -> std::expected<i32, vm::api::ApiError> {
 				  const vm::PID pid = info.pid;
 				  // Deinitialize the process and execute global destructors if the process finished
 				  // cleanly or force kill it otherwise.
@@ -83,9 +83,11 @@ int cli(
 					  })
 				      .and_then([&] { return vm::api::attach(pid, std::cin, std::cout); })
 				      .and_then([&] { return vm::api::runAwait(pid, args); })
-				      .transform([](vm::api::ExitValue vm_values) {
+				      .transform([](vm::api::ExitValue vm_values) -> i32 {
 						  variant_match(vm_values) {
-							  variant_case(i64, exit_code) { return exit_code; }
+							  variant_case(i64, exit_code) {
+								  return base::safeIntConv<i32>(exit_code);
+							  }
 							  variant_case(std::vector<Ref<vm::IVMValue>>, values) {
 								  CORE_ASSERT(
 									  values.size() == 1,
@@ -93,10 +95,10 @@ int cli(
 								  );
 								  auto& vm_value = values.at(0);
 								  CORE_ASSERT(
-									  vm_value->getType()->getName() == base::StrID("i64"),
-									  "DVM program returned and exit value different than i64"
+									  vm_value->getType()->getName() == base::StrID("i32"),
+									  "DVM program returned an exit value other than i32"
 								  );
-								  return vm_value->readBytes<i64>();
+								  return vm_value->readBytes<i32>();
 							  }
 						  }
 						  CORE_UNREACHABLE();
@@ -105,7 +107,7 @@ int cli(
 	          .transform_error(convertError);
 
 	if (result.has_value())
-		return base::safeIntConv<int>(result.value());
+		return result.value();
 	else {
 		std::cerr << result.error();
 		return 1;

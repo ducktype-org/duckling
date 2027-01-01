@@ -56,7 +56,7 @@ function Child_cry_impl_type {pointer_Child} -> {} {
     init_pany_type res, i64; mov_p64_imm res, 55; output_p64 res; deinit; deinit; ret;
 }
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     init_pany_type ptr_i1, pointer_I1;
     init_pany_type ptr_parent, pointer_Parent;
     init_pany_type ptr_child, pointer_Child;

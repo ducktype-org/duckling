@@ -39,7 +39,7 @@ and retrieving their return values.
 
 ## Detailed Documentation
 
-*   [Benchmark](./benchmark/readme.md)
+*   [Benchmark](./benchmark/readme.md) <!-- subpage -->
 *   [API](./src/vm/api/readme.md)
 *   [Bytecode Validator](./src/vm/bytecode/validator/readme.md)
 *   [Compiler](./src/vm/loader/compiler/readme.md)

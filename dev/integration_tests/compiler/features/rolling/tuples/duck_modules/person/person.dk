@@ -16,7 +16,7 @@ fun getAge(p: Person) = {
 	return p._3;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var p = makePerson("John", "Doe", 30);
 	var name = getName(p);
 	var surname = getSurname(p);
@@ -34,5 +34,5 @@ fun main() -> i64 = {
 	print(p._2);
 	builtin_output_i64(p._3);
 
-	return 0;
+	return 0i32;
 }

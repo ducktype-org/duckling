@@ -1,6 +1,6 @@
 const SHIFTED_NEGATIVE: i64 = -3 >> 1;
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	### I64 ###
 	let a_64: i64 = 12; # 0b1100
 	let b_64: i64 = 10; # 0b1010
@@ -231,5 +231,5 @@ fun main() -> i64 = {
 		builtin_output_i64(64);
 	}
 
-	return 0;
+	return 0i32;
 }
