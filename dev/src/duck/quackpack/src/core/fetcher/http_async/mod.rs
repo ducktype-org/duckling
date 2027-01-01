@@ -37,8 +37,8 @@ use curl::multi::{Easy2Handle, Multi};
 use futures::channel::oneshot as async_oneshot;
 use tracing::{debug, error, trace, warn};
 
-use super::util::http::handlers::Collector;
-use super::util::http::{
+use super::http::handlers::Collector;
+use super::http::{
     HttpError, Request, Response, check_http_status_code, configure_easy2, response_from_handler,
 };
 use crate::{DuckContext, QuackResult, QuackResultContext, try_curl};

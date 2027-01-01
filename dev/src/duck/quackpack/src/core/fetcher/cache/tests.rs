@@ -12,7 +12,7 @@ use super::*;
 use crate::core::Version;
 use crate::core::fetcher::types::PackageWithUrl;
 use crate::schemas::registry;
-use crate::util::to_url::ToUrl;
+use crate::url::ToUrl;
 
 fn create_sample_metadata() -> registry::Manifest {
     const JSON: &str = r#"{

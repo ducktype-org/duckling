@@ -16,9 +16,9 @@ use duck_core::error::add_path_hint_for_a_missing_binary;
 use tracing::{debug, trace, warn};
 
 use super::Duckc;
+use crate::command_ext::CommandExt;
 use crate::core::Package;
 use crate::core::compile::profiles::OptLevel;
-use crate::util::command_ext::CommandExt;
 use crate::{QuackResult, QuackResultContext};
 
 #[non_exhaustive]

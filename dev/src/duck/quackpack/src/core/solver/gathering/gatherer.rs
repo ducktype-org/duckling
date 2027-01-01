@@ -34,9 +34,8 @@ use crate::core::{
     FeatureName, GitReference, Manifest, PackageId, PackageLoader, Source, SourceKind,
 };
 use crate::error::{ErrorsLogger, MessageError};
-use crate::util::interning::InternedUrl;
-use crate::util::to_path_buf::ToPathBuf;
-use crate::util::to_url::ToUrl;
+use crate::interning::InternedUrl;
+use crate::url::{ToPathBuf, ToUrl};
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, StrId, qp_bail, qp_err};
 
 type FetchFuture<'a> = Pin<Box<dyn Future<Output = QuackResult<FetchResponse>> + 'a>>;

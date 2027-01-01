@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 
 use super::{metadata, symlink_metadata};
 use crate::QuackResult;
-use crate::util::duckling_consts::{DUCKLING_MODULE_EXT, DUCKLING_SCRIPT_EXT};
-use crate::util::filesystem::{create_dir_iterator, realpath};
+use crate::duckling_consts::{DUCKLING_MODULE_EXT, DUCKLING_SCRIPT_EXT};
+use crate::filesystem::{create_dir_iterator, realpath};
 
 /// A visitor of [`PathBuf`].
 ///

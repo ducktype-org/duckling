@@ -11,7 +11,7 @@ use tracing::trace;
 use crate::StrId;
 use crate::core::solver::solver_freeze::{SolverFreeze, SolverPackageFreeze};
 use crate::core::{FeatureName, Manifest, PackageId, Selector};
-use crate::util::extend::QpExtend;
+use crate::iter::extend::QpExtend;
 
 impl SolverFreeze {
     /// Trims the freeze to contain the minimal sufficient set of packages and features.
@@ -143,15 +143,15 @@ mod test {
     use std::collections::{HashMap, HashSet};
     use std::path::PathBuf;
 
-    use duck_core::util::test_utils::duck_context_for_tests;
+    use duck_core::test_utils::duck_context_for_tests;
     use tempfile::{TempDir, tempdir};
 
     use crate::StrId;
     use crate::core::full_identity::{FullIdentity, FullOrigin};
     use crate::core::solver::solver_freeze::{SolverFreeze, SolverPackageFreeze};
     use crate::core::{FeatureName, PackageId, Version, parse_manifest};
-    use crate::util::filesystem::{touch, try_fsync_dir, write_file};
-    use crate::util::to_url::ToUrl;
+    use crate::filesystem::{touch, try_fsync_dir, write_file};
+    use crate::url::ToUrl;
 
     fn prepare_manifest(contents: &str) -> (TempDir, PathBuf) {
         let dir = tempdir().unwrap();

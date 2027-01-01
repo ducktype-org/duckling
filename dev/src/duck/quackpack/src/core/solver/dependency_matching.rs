@@ -16,7 +16,7 @@ use crate::core::solver::gathering::fetch_types::{
 };
 use crate::core::version::CompatibilityCheck;
 use crate::core::{Dependency, PackageId, Source, Version};
-use crate::util::with_version::WithVersion;
+use crate::with_version::WithVersion;
 
 /// For a given dependency entry from the manifest and
 /// given all the found versions of a package with a given identity,
@@ -159,15 +159,15 @@ mod test {
     use std::collections::{HashMap, HashSet};
     use std::path::PathBuf;
 
-    use duck_core::util::test_utils::duck_context_for_tests;
+    use duck_core::test_utils::duck_context_for_tests;
     use tempfile::{TempDir, tempdir};
 
     use crate::StrId;
     use crate::core::full_identity::{FullIdentity, FullOrigin};
-    use crate::core::solver::util::get_possible_realizations;
+    use crate::core::solver::dependency_matching::get_possible_realizations;
     use crate::core::{PackageId, Source, Version, parse_manifest};
-    use crate::util::filesystem::{touch, try_fsync_dir, write_file};
-    use crate::util::to_url::ToUrl;
+    use crate::filesystem::{touch, try_fsync_dir, write_file};
+    use crate::url::ToUrl;
 
     fn prepare_manifest(contents: &str) -> (TempDir, PathBuf) {
         let dir = tempdir().unwrap();

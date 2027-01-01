@@ -8,7 +8,7 @@
 
 pub mod aliases_equal_to_names;
 pub mod always_false_conditions;
+mod conditions;
 pub mod nonexistent_features;
 pub mod self_implying_features;
 pub mod unknown_lints;
-mod util;

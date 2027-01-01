@@ -30,8 +30,8 @@ use crate::core::{
     AnyPackage, Package, PackageContext, PackageId, PackageLoader, VenvConfig, storage,
 };
 use crate::error::MessageError;
-use crate::util::Pluralize;
-use crate::util::filesystem::{read_from_path_to_string, write_file};
+use crate::filesystem::{read_from_path_to_string, write_file};
+use crate::strings::pluralize::Pluralize;
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext};
 
 pub mod load_deps;

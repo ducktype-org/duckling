@@ -196,7 +196,7 @@ mod test {
     use crate::core::Version;
     use crate::core::full_identity::{FullIdentity, FullOrigin};
     use crate::core::identity::{Identity, Origin};
-    use crate::util::to_url::ToUrl;
+    use crate::url::ToUrl;
 
     #[test]
     fn storage_to_solver_freeze() {

@@ -15,8 +15,8 @@ use tracing::debug;
 
 use crate::cli::{flag, subcommand};
 use crate::driver::cli_ext::{CommandExt, jobs_from_matches};
-use crate::util::duckling_consts::DUCKLING_SCRIPT_EXT;
-use crate::util::filesystem::resolve_with_tilde;
+use crate::duckling_consts::DUCKLING_SCRIPT_EXT;
+use crate::filesystem::resolve_with_tilde;
 use crate::{DuckContext, QuackError, QuackResult, qp_bail};
 
 /// Creates parser for the `run_script` subcommand.

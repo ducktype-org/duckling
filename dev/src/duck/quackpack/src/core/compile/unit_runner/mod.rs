@@ -30,7 +30,7 @@ use crate::core::compile::unit_runner::incremental::{BuildData, IncrementalData}
 use crate::core::compile::unit_task_generator::UnitTaskGenerator;
 use crate::core::compile::unit_task_generator::default::DefaultTaskGenerator;
 use crate::core::compile::unit_task_generator::dvm::DvmTaskGenerator;
-use crate::util::filesystem::LockedFile;
+use crate::filesystem::LockedFile;
 use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail};
 
 pub mod external_libs;

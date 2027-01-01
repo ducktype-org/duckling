@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, de};
 
-use crate::util::interning::InternedUrl;
+use crate::interning::InternedUrl;
 use crate::{QuackError, QuackResultContext, qp_bail};
 
 #[derive(Debug, Clone, Deserialize, Default)]

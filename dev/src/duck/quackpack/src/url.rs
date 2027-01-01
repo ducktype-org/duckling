@@ -4,10 +4,37 @@
 // Compiler License, Version 1.0. See the LICENSE or LICENSE.md file in the root
 // of this repository or https://ducktype.org/licenses/DTCL-1.0
 
+//! [`Url`] helpers: checking the scheme, and converting between URLs and paths.
+
 use std::path::{Path, PathBuf};
 
+use duck_core::qp_err;
 use thiserror::Error;
 use url::Url;
+
+use crate::QuackResult;
+
+pub trait HasFileUrlScheme {
+    /// Check whether this URL has the `file` scheme.
+    fn has_file_url_scheme(&self) -> bool;
+}
+
+impl HasFileUrlScheme for Url {
+    fn has_file_url_scheme(&self) -> bool {
+        self.scheme() == "file"
+    }
+}
+
+pub trait ToPathBuf {
+    fn to_path_buf(&self) -> QuackResult<PathBuf>;
+}
+
+impl ToPathBuf for Url {
+    fn to_path_buf(&self) -> QuackResult<PathBuf> {
+        self.to_file_path()
+            .map_err(|_| qp_err!("failed to convert url into a path: {self:?}"))
+    }
+}
 
 #[derive(Debug, Error)]
 pub enum ToUrlError {
