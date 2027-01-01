@@ -13,12 +13,12 @@ use endpoints::UrlExt;
 use tracing::{debug, trace};
 use url::Url;
 
+use super::http::Request;
+use super::http::traits_extensions::ResponseExt;
 use super::http_async::AsyncHttpClient;
 use super::types;
-use super::util::http::Request;
-use super::util::http::traits_extensions::ResponseExt;
+use crate::filesystem::LockedFile;
 use crate::schemas::registry;
-use crate::util::filesystem::LockedFile;
 use crate::{QuackResult, QuackResultContext, StrId};
 
 mod endpoints;

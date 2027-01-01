@@ -605,7 +605,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::util::test_utils::duck_context_for_tests;
+    use crate::test_utils::duck_context_for_tests;
 
     #[test]
     fn resolve_tests() {

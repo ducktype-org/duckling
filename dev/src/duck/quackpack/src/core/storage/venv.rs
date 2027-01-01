@@ -68,10 +68,10 @@ use tracing::{debug, trace, warn};
 use crate::core::storage::freeze::{self, VenvFreeze};
 use crate::core::storage::paths::Storage;
 use crate::core::storage::venv_id::VenvId;
-use crate::util::filesystem::{
+use crate::filesystem::{
     MkdirOptions, copy_file, mkdir, read_from_path_to_string, remove_tree, touch, try_fsync_dir,
 };
-use crate::util::hash;
+use crate::hash;
 use crate::{DuckContext, QuackResult, QuackResultContext};
 
 #[derive(Debug)]

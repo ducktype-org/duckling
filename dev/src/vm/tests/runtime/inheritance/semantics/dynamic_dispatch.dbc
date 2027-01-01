@@ -87,7 +87,7 @@ function Cat_hunt_impl {pointer_Cat} -> {} {
     ret;
 }
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     init_pany_type ptr_a, pointer_Animal;
     init_pany_type ptr_f, pointer_Feline;
     init_pany_type ptr_c, pointer_Cat;

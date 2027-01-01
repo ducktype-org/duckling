@@ -16,7 +16,7 @@ use std::sync::{Mutex, OnceLock};
 use serde::{Deserialize, Serialize};
 use url::{Position, Url};
 
-use crate::util::extract::Extract;
+use crate::sync::UnwrapFromPoison;
 
 /// Cache of all [`InternedUrl`]s.
 static URL_CACHE: OnceLock<Mutex<HashSet<&'static Url>>> = OnceLock::new();
@@ -68,7 +68,10 @@ impl Hash for InternedUrl {
 impl InternedUrl {
     /// Create a new [`InternedUrl`].
     pub fn new(url: Url) -> Self {
-        let mut cache = URL_CACHE.get_or_init(Default::default).lock().extract();
+        let mut cache = URL_CACHE
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_from_poison();
         let reference = cache.get(&url).copied().unwrap_or_else(|| {
             let static_ref = Box::leak(Box::new(url));
             cache.insert(static_ref);

@@ -15,8 +15,8 @@ use crate::core::storage::paths::Storage;
 use crate::core::storage::venv::Venv;
 use crate::core::storage::venv_id::VenvId;
 use crate::duck_context::DuckHome;
+use crate::filesystem::resolve;
 use crate::package_root::{PackageNotFound, find_package_root};
-use crate::util::filesystem::resolve;
 use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

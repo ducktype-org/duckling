@@ -14,7 +14,7 @@ use std::{fmt, io};
 
 use tracing::{debug, trace};
 
-use crate::util::filesystem::read_from_path_to_string;
+use crate::filesystem::read_from_path_to_string;
 use crate::{QuackError, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 pub mod dotted_key;

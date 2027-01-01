@@ -15,7 +15,7 @@ use crate::StrId;
 use crate::core::script::Script;
 use crate::core::{AnyPackage, Manifest, Package, PackageContext};
 use crate::duck_context::DuckHome;
-use crate::util::hash::sha256_string;
+use crate::hash::sha256_string;
 
 /// A unique venv's identifier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

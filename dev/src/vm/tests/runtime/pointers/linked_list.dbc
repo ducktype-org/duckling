@@ -68,7 +68,7 @@ label non_empty;
     ret;
 }
 
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
     # INPUT: n - list_length
     #        x1 x2 ... xn - list elements
     # OUTPUT: Inverted and concatenated elements

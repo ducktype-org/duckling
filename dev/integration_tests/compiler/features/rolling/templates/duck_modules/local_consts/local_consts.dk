@@ -20,7 +20,7 @@ namespace Name {
 }
 
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	const LocalConst: i64 = 42;
 
 	builtin_output_i64(GlobalTmplConst[1]);
@@ -39,5 +39,5 @@ fun main() -> i64 = {
 
 	builtin_output_i64(LocalConst);
 
-	return 0;
+	return 0i32;
 }

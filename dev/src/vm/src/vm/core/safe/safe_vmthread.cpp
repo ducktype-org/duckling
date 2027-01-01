@@ -248,10 +248,10 @@ namespace vm {
 		// @note: All the following are guaranteed to exist or their existence was checked
 		// during code loading.
 
-		auto        main_return_type = func.result_types;
 		const auto& types            = process_program->getTypes();
 		auto        argv_type        = types.at(base::StrID("argv"));
 		auto        argv_ptr_type    = types.at(base::StrID("ptr_argv"));
+		auto        i32_type         = types.at(base::StrID("i32"));
 		auto        i64_type         = types.at(base::StrID("i64"));
 		auto        str_type         = types.at(base::StrID("string"));
 		auto        str_ptr_type     = types.at(base::StrID("ptr_string"));
@@ -276,10 +276,15 @@ namespace vm {
 		// TypeIDs to pass to opcodes.
 		u64 argv_type_arg     = safeReadObjectBytes<u64>(argv_type);
 		u64 argv_ptr_type_arg = safeReadObjectBytes<u64>(argv_ptr_type);
+		u64 i32_type_arg      = safeReadObjectBytes<u64>(i32_type);
 		u64 i64_type_arg      = safeReadObjectBytes<u64>(i64_type);
 		u64 str_type_arg      = safeReadObjectBytes<u64>(str_type);
 		u64 str_ptr_type_arg  = safeReadObjectBytes<u64>(str_ptr_type);
 		u64 byte_type_arg     = safeReadObjectBytes<u64>(byte_type);
+		// `main`'s frame: its `i32` return value at 40, then `argc` and `*argv` without padding.
+		constexpr u64 MAIN_RET_OFF = 40;
+		constexpr u64 ARGC_OFF     = MAIN_RET_OFF + sizeof(i32);  // [44, 52) argc
+		constexpr u64 ARGV_OFF     = ARGC_OFF + sizeof(i64);      // [52, 68) *argv
 
 		const u64  called_function_id = process_program->getFunctions().idOf(func.name).value();
 		const bool main_has_args      = !func.parameters.empty();
@@ -290,10 +295,10 @@ namespace vm {
 		start_function.bc.insert(
 			start_function.bc.end(),
 			{
-				// Program return value is fixes to return `i64`.
+				// Program return value is fixed to `i32`, like `main`'s.
 				MAKE_BYTECODE_INSTRUCTION(
-					init_off_type, 0, i64_type_arg
-				),  // stack [0, 8), block idx 0 program ret_val
+					init_off_type, 0, i32_type_arg
+				),  // stack [0, 4), block idx 0 program ret_val
 				MAKE_BYTECODE_INSTRUCTION(
 					init_off_type, 8, argv_ptr_type_arg
 				),  // stack [8, 24) block idx 1 *argv_internal
@@ -373,7 +378,9 @@ namespace vm {
 
 		// Now actually prepare to call 'main'.
 		start_function.bc.push_back(
-			MAKE_BYTECODE_INSTRUCTION(init_off_type, 40, i64_type_arg)  // [40, 48) main ret_val
+			MAKE_BYTECODE_INSTRUCTION(
+				init_off_type, MAIN_RET_OFF, i32_type_arg
+			)  // [40, 44) main ret_val
 		);
 
 		// Pass the command line arguments only if main signature specifies it.
@@ -381,12 +388,12 @@ namespace vm {
 			start_function.bc.insert(
 				start_function.bc.end(),
 				{
-					MAKE_BYTECODE_INSTRUCTION(init_off_type, 48, i64_type_arg),  // [48, 56) argc
+					MAKE_BYTECODE_INSTRUCTION(init_off_type, ARGC_OFF, i64_type_arg),       // argc
+					MAKE_BYTECODE_INSTRUCTION(init_off_type, ARGV_OFF, argv_ptr_type_arg),  // *argv
 					MAKE_BYTECODE_INSTRUCTION(
-						init_off_type, 56, argv_ptr_type_arg
-					),                                                        // [56, 72) *argv
-					MAKE_BYTECODE_INSTRUCTION(mov_p64_imm, 48, args.size()),  // argc := args.size()
-					MAKE_BYTECODE_INSTRUCTION(mov_pptr_pptr, 56, 8),  // argv := argv_internal
+						mov_p64_imm, ARGC_OFF, args.size()
+					),                                                      // argc := args.size()
+					MAKE_BYTECODE_INSTRUCTION(mov_pptr_pptr, ARGV_OFF, 8),  // argv := argv_internal
 				}
 			);
 		}
@@ -395,10 +402,10 @@ namespace vm {
 			start_function.bc.end(),
 			{
 				MAKE_BYTECODE_INSTRUCTION(stepGil, 0, 0),  // We need to acquire GIL
-				// `main`'s frame begins at its return value, which the layout above puts at 40.
-				MAKE_BYTECODE_INSTRUCTION(call_func_off, called_function_id, 40),  // call main
-				MAKE_BYTECODE_INSTRUCTION(mov_p64_p64, 0, 40),  // ret_val := main_ret_val
-				MAKE_BYTECODE_INSTRUCTION(mov_p64_imm, 32, 0),  // ix := 0
+				// `main`'s frame begins at its return value.
+				MAKE_BYTECODE_INSTRUCTION(call_func_off, called_function_id, MAIN_RET_OFF),
+				MAKE_BYTECODE_INSTRUCTION(mov_p32_p32, 0, MAIN_RET_OFF),  // ret_val := main_ret_val
+				MAKE_BYTECODE_INSTRUCTION(mov_p64_imm, 32, 0),            // ix := 0
 				MAKE_BYTECODE_INSTRUCTION(
 					init_off_type, 48, str_ptr_type_arg
 				),  // [48, 64) ptr_tmp_store

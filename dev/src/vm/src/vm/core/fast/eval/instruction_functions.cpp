@@ -86,6 +86,11 @@ IMPL(mod_p64_imm) {
 	PROGRESS_BY(1);
 }
 
+IMPL(trunc_p32_p64) {
+	WRITE_PLACE(instr.dst, static_cast<u32>(READ_PLACE(u64, instr.src)));
+	PROGRESS_BY(1);
+}
+
 IMPL(output_p64) {
 	thread.getMyProcess().getIO().writeOutput(READ_PLACE(u64, instr.src));
 	PROGRESS_BY(1);

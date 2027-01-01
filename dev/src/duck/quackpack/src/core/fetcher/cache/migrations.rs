@@ -6,7 +6,7 @@
 
 //! SQLite3 migrations used by Ducknest's SQLite3 cache.
 
-use crate::util::sqlite::Migration;
+use crate::sqlite::Migration;
 
 // Important: make sure types and names match constants/enums from the main file.
 const CREATE_BASIC_TABLE: Migration = Migration {

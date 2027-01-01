@@ -8,8 +8,8 @@
 
 use tracing::error;
 
-use crate::util::filesystem::{LockedFile, remove_file};
-use crate::util::set_once::SetOnce;
+use crate::filesystem::{LockedFile, remove_file};
+use crate::once::set_once::SetOnce;
 
 /// Remove a file on drop, if armed.
 /// That way we don't leave files with length 0 in FS in case of an error.

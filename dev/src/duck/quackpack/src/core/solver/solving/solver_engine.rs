@@ -15,11 +15,11 @@ use russcip::ProblemCreated;
 
 use crate::core::identity::Identity;
 use crate::core::solver::dependency_edge::DependencyEdge;
+use crate::core::solver::dependency_matching::get_possible_realizations;
 use crate::core::solver::root::SolverRoot;
 use crate::core::solver::solver_freeze::SolverFreeze;
 use crate::core::solver::solving::input::{PackageData, SolverInput};
 use crate::core::solver::solving::solver_model::SolverModel;
-use crate::core::solver::util::get_possible_realizations;
 use crate::core::{Dependency, FeatureName, Manifest, PackageId, Selector};
 use crate::{DuckContext, QuackResult, StrId};
 
@@ -417,7 +417,7 @@ mod test {
     use std::collections::HashSet;
     use std::path::PathBuf;
 
-    use duck_core::util::test_utils::duck_context_for_tests;
+    use duck_core::test_utils::duck_context_for_tests;
     use tempfile::{TempDir, tempdir};
 
     use super::*;
@@ -425,8 +425,8 @@ mod test {
     use crate::core::solver::solver_freeze::SolverPackageFreeze;
     use crate::core::solver::solving::input::{PackageData, PreexistenceData};
     use crate::core::{Source, Version, parse_manifest};
-    use crate::util::filesystem::{touch, try_fsync_dir, write_file};
-    use crate::util::to_url::ToUrl;
+    use crate::filesystem::{touch, try_fsync_dir, write_file};
+    use crate::url::ToUrl;
 
     fn prepare_manifest(contents: &str) -> (TempDir, PathBuf) {
         let dir = tempdir().unwrap();

@@ -6,9 +6,9 @@ namespace N {
 
 expand "fun bar() -> i64 = a;";
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	a = 2;
 	builtin_output_i64(N.foo());
 	builtin_output_i64(bar());
-	return 0;
+	return 0i32;
 }

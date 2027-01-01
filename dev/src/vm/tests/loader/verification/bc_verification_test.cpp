@@ -758,7 +758,7 @@ private:
 		loadValidDbc(inlineDbc(
 			"packed_size",
 			"type data: Mix { a: i8, b: i64 } packed assert_size 9\n"
-			"function main { i64, ptr_argv } -> { i64 } { ret; }\n"
+			"function main { i64, ptr_argv } -> { i32 } { ret; }\n"
 		));
 	}
 
@@ -766,7 +766,7 @@ private:
 		loadValidDbc(inlineDbc(
 			"assert_ok",
 			"type data: Pair { a: i32, b: i32 } assert_size 8\n"
-			"function main { i64, ptr_argv } -> { i64 } { ret; }\n"
+			"function main { i64, ptr_argv } -> { i32 } { ret; }\n"
 		));
 	}
 
@@ -807,7 +807,7 @@ private:
 			loadInvalidDbc(
 				inlineDbc(
 					name,
-					types + "function main { i64, ptr_argv } -> { i64 } {\n"
+					types + "function main { i64, ptr_argv } -> { i32 } {\n"
 			            + "    init_pany_type a, " + a_type + ";\n" + "    init_pany_type b, "
 			            + b_type + ";\n"
 			            + "    mov_pcptr_pcptr a, b;\n"
@@ -848,7 +848,7 @@ private:
 		loadInvalidDbc(
 			inlineDbc(
 				"load_through_void",
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type c, cptr;\n"
 				"    init_pany_type v, i64;\n"
 				"    load_pany_pcptr v, c;\n"
@@ -864,7 +864,7 @@ private:
 			inlineDbc(
 				"load_pointee_mismatch",
 				"type cpointer: I64Ptr i64\n"
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type p, I64Ptr;\n"
 				"    init_pany_type v, i32;\n"
 				"    load_pany_pcptr v, p;\n"
@@ -882,7 +882,7 @@ private:
 				"load_packed_pointee",
 				"type data: P { a: i8, b: i64 } packed\n"
 				"type cpointer: PPtr P\n"
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type p, PPtr;\n"
 				"    init_pany_type s, P;\n"
 				"    load_pany_pcptr s, p;\n"
@@ -898,7 +898,7 @@ private:
 		loadInvalidDbc(
 			inlineDbc(
 				"store_through_void",
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type c, cptr;\n"
 				"    init_pany_type v, i64;\n"
 				"    store_pcptr_pany c, v;\n"
@@ -915,7 +915,7 @@ private:
 			inlineDbc(
 				"store_pointee_mismatch",
 				"type cpointer: I64Ptr i64\n"
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type p, I64Ptr;\n"
 				"    init_pany_type v, i32;\n"
 				"    store_pcptr_pany p, v;\n"
@@ -933,7 +933,7 @@ private:
 				"store_packed_pointee",
 				"type data: P { a: i8, b: i64 } packed\n"
 				"type cpointer: PPtr P\n"
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type p, PPtr;\n"
 				"    init_pany_type s, P;\n"
 				"    store_pcptr_pany p, s;\n"
@@ -949,7 +949,7 @@ private:
 		loadInvalidDbc(
 			inlineDbc(
 				"read_through_void",
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type c, cptr;\n"
 				"    init_pany_type v, i64;\n"
 				"    init_pany_type vp, ptr_i64;\n"
@@ -968,7 +968,7 @@ private:
 			inlineDbc(
 				"read_pointee_mismatch",
 				"type cpointer: I64Ptr i64\n"
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type p, I64Ptr;\n"
 				"    init_pany_type v, i32;\n"
 				"    init_pany_type vp, ptr_i32;\n"
@@ -986,7 +986,7 @@ private:
 		loadInvalidDbc(
 			inlineDbc(
 				"write_through_void",
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type c, cptr;\n"
 				"    init_pany_type v, i64;\n"
 				"    init_pany_type vp, ptr_i64;\n"
@@ -1005,7 +1005,7 @@ private:
 			inlineDbc(
 				"write_pointee_mismatch",
 				"type cpointer: I64Ptr i64\n"
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type p, I64Ptr;\n"
 				"    init_pany_type v, i32;\n"
 				"    init_pany_type vp, ptr_i32;\n"
@@ -1027,7 +1027,7 @@ private:
 				"type data: Holder { p: ptr_i64, v: i64 }\n"
 				"type pointer: HolderPtr Holder\n"
 				"type cpointer: HolderCPtr Holder\n"
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type c, HolderCPtr;\n"
 				"    init_pany_type hp, HolderPtr;\n"
 				"    read_pptr_pcptr hp, c;\n"
@@ -1046,7 +1046,7 @@ private:
 				"type data: Holder { p: ptr_i64, v: i64 }\n"
 				"type pointer: HolderPtr Holder\n"
 				"type cpointer: HolderCPtr Holder\n"
-				"function main { i64, ptr_argv } -> { i64 } {\n"
+				"function main { i64, ptr_argv } -> { i32 } {\n"
 				"    init_pany_type c, HolderCPtr;\n"
 				"    init_pany_type hp, HolderPtr;\n"
 				"    write_pcptr_pptr c, hp;\n"

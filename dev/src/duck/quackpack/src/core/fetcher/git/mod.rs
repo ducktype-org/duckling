@@ -12,7 +12,7 @@ use std::path::Path;
 use url::Url;
 
 use crate::core::GitReference;
-use crate::util::is_local_file::IsLocalFile;
+use crate::url::HasFileUrlScheme;
 use crate::{QuackResult, StrId};
 
 pub mod cli;
@@ -67,6 +67,6 @@ pub enum GitSubmoduleOptions {
 /// 1. `url` must not be a local repository (i.e. schema != "file"),
 /// 2. reference must NOT point to specific commit (it's either a default branch, or a specific branch).
 fn can_shallow_clone(url: &Url, reference: GitReference) -> bool {
-    let is_local_repository_url = url.is_local_file();
+    let is_local_repository_url = url.has_file_url_scheme();
     !is_local_repository_url && (reference.is_default() || reference.is_branch())
 }

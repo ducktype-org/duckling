@@ -1,7 +1,7 @@
 type data: Pair { a: i64, b: i64 }
 
 # Each check writes 1 to `r` when the flag is set and 0 otherwise, then prints `r`.
-function main { i64, ptr_argv } -> { i64 } {
+function main { i64, ptr_argv } -> { i32 } {
 	# arg0 -> argc
 	# arg1 -> *argv
 

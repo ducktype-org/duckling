@@ -25,10 +25,10 @@ use serde::Deserialize;
 use tracing::{debug, trace};
 use url::Url;
 
+use crate::core::fetcher::http::traits_extensions::ResponseExt;
+use crate::core::fetcher::http::{Request, Response};
 use crate::core::fetcher::http_async::AsyncHttpClient;
-use crate::core::fetcher::util::http::traits_extensions::ResponseExt;
-use crate::core::fetcher::util::http::{Request, Response};
-use crate::util::to_url::ToUrl;
+use crate::url::ToUrl;
 use crate::{DuckContext, QuackResult, QuackResultContext, StrId};
 
 /// Characters to encode in Gitlab servers' urls.
@@ -186,7 +186,7 @@ fn get_default_branch_from_response(response: Response) -> QuackResult<StrId> {
 #[cfg(test)]
 mod test {
     use crate::core::fetcher::git::fast_path::gitlab_api_client::GitlabApiClient;
-    use crate::util::to_url::ToUrl;
+    use crate::url::ToUrl;
 
     #[test]
     fn base_api_url() {

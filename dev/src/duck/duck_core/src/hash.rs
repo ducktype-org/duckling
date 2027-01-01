@@ -37,7 +37,7 @@ pub fn short_hash<H: AsRef<[u8]>>(data: H) -> [u8; DEFAULT_SHORT_HASH_BYTE_LENGT
 /// Create a short hash of data, encoded as a hex string.
 pub fn short_hash_string<H: AsRef<[u8]>>(data: H) -> String {
     let hash = short_hash(data);
-    super::hex::encode(hash)
+    crate::strings::hex::encode(hash)
 }
 
 /// Struct for hashing long series of words.
@@ -76,6 +76,6 @@ impl Sha256Hasher {
     /// Finalize hashing and return result as a [`String`].
     pub fn into_string(self) -> String {
         let hash = self.into_bytes();
-        super::hex::encode(hash)
+        crate::strings::hex::encode(hash)
     }
 }

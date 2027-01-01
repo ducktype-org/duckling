@@ -19,8 +19,8 @@ use crate::core::compile::unit_runner::incremental::serializable_types::{
 };
 use crate::core::compile::unit_runner::incremental::{IncrementalData, RedGreenData};
 use crate::core::identity::Identity;
-use crate::util::filesystem::{read_from_path, touch};
-use crate::util::hash::sha256_string;
+use crate::filesystem::{read_from_path, touch};
+use crate::hash::sha256_string;
 use crate::{QuackResult, QuackResultContext};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

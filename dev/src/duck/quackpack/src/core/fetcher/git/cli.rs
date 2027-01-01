@@ -14,8 +14,8 @@ use tracing::{debug, trace, warn};
 use url::Url;
 
 use super::{GitClient, GitRepository, GitSubmoduleOptions, can_shallow_clone};
+use crate::command_ext::CommandExt;
 use crate::core::GitReference;
-use crate::util::command_ext::CommandExt;
 use crate::{QuackResult, QuackResultContext, StrId, qp_bail};
 
 #[derive(Debug)]

@@ -64,6 +64,10 @@ PREDEFINED = "DECLARE_QUERY(name, key, value, tags)=auto name(key) -> value;/**<
 # Currently unused left for potential future 
 # FILTER_PATTERNS = "*.hpp=python @CMAKE_CURRENT_SOURCE_DIR@/doxygen-ext/format_fixer.py"
 
+# Turns Markdown links marked with `<!-- subpage -->` into `\subpage`, which nests the target page
+# in the sidebar. The .md files stay plain Markdown (see docs/developer-guides/documentation.md).
+FILTER_PATTERNS = "*.md=python3 @CMAKE_CURRENT_SOURCE_DIR@/doxygen-ext/md_subpages.py"
+
 EXTRACT_ALL = YES
 ALLOW_UNICODE_NAMES    = NO
 

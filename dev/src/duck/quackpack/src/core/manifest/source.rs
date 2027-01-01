@@ -12,11 +12,10 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::core::full_identity::{FullKind, FullOrigin};
+use crate::hash::short_hash_string;
+use crate::interning::InternedUrl;
 use crate::schemas::registry;
-use crate::util::hash::short_hash_string;
-use crate::util::interning::InternedUrl;
-use crate::util::is_local_file::IsLocalFile;
-use crate::util::to_url::ToUrl;
+use crate::url::{HasFileUrlScheme, ToUrl};
 use crate::{QuackError, QuackResult, StrId, qp_bail};
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
@@ -61,9 +60,9 @@ pub struct Source {
 impl Source {
     /// Create a new [`Source`].
     fn new(url: InternedUrl, kind: SourceKind) -> Self {
-        // kind = local => url.is_local_file
+        // kind = local => url.has_file_url_scheme
         debug_assert!(
-            url.is_local_file() || !kind.is_local(),
+            url.has_file_url_scheme() || !kind.is_local(),
             "kind=`local` should have `file://`; has kind=`{kind:?}` and url=`{url}`"
         );
         Self { url, kind }

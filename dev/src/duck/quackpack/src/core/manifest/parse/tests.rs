@@ -9,7 +9,7 @@ use std::env::home_dir;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use duck_core::util::test_utils::duck_context_for_tests;
+use duck_core::test_utils::duck_context_for_tests;
 use tempfile::{TempDir, tempdir};
 
 use super::parse_manifest;
@@ -18,9 +18,8 @@ use crate::core::lints::{Lint, LintLevel};
 use crate::core::manifest::parse::frontmatter::parse_frontmatter;
 use crate::core::script::{FrontMatter, Script};
 use crate::core::{GitReference, Manifest, OptLevel, Profile, Version, capture_frontmatter};
-use crate::util::filesystem::{normalize, touch, try_fsync_dir, write_file};
-use crate::util::to_path_buf::ToPathBuf;
-use crate::util::to_url::ToUrl;
+use crate::filesystem::{normalize, touch, try_fsync_dir, write_file};
+use crate::url::{ToPathBuf, ToUrl};
 
 fn prepare_manifest(contents: &str) -> (TempDir, PathBuf) {
     let dir = tempdir().unwrap();

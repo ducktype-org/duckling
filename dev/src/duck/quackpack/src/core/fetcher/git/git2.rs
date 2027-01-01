@@ -18,7 +18,7 @@ use url::Url;
 
 use super::{GitClient, GitRepository, GitSubmoduleOptions, can_shallow_clone};
 use crate::core::GitReference;
-use crate::util::to_url::ToUrl;
+use crate::url::ToUrl;
 use crate::{DuckContext, QuackError, QuackResult, QuackResultContext, StrId};
 
 /// Result type used by [`git2`].

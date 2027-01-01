@@ -36,8 +36,8 @@ use crate::core::lints::errors::Errors;
 use crate::core::lints::warnings::Warnings;
 use crate::core::manifest::parse::manifest::parse;
 use crate::core::script::FrontMatter;
+use crate::filesystem::read_from_path_to_string;
 use crate::schemas::manifest::Manifest as ManifestSchema;
-use crate::util::filesystem::read_from_path_to_string;
 use crate::{DuckContext, QuackResult, QuackResultContext, qp_bail, qp_err};
 
 pub static FRONTMATTER_REGEX: LazyLock<Regex> =

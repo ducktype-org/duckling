@@ -16,7 +16,7 @@ params:
     description: "The location."
 
 header_message:
-  - "The `main` function must return `i64`, not `"
+  - "The `main` function must return `i32`, not `"
   - param: "given_type"
   - "`."
 
@@ -31,4 +31,4 @@ pointer_messages:
     priority: 1
     type: "error"
     content:
-      - "expected `i64`"
+      - "expected `i32`"

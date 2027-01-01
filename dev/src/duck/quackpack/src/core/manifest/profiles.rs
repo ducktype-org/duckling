@@ -7,8 +7,8 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::core::compile::profiles::PREDEFINED_PROFILES;
+use crate::iter::join::QpJoin;
 use crate::schemas::registry;
-use crate::util::interning::QpJoin;
 use crate::{QuackError, QuackResult, StrId, qp_bail, qp_err};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

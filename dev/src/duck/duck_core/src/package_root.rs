@@ -58,7 +58,7 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
-    use crate::util::filesystem::{MkdirOptions, mkdir, touch};
+    use crate::filesystem::{MkdirOptions, mkdir, touch};
 
     #[test]
     fn finds_manifest_in_start_dir() {

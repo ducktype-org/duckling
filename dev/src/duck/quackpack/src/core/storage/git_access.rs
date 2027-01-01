@@ -11,7 +11,7 @@ use super::paths::Storage;
 use crate::QuackResult;
 use crate::core::PackageId;
 use crate::core::solver::git_access::GitAccess;
-use crate::util::filesystem::{MkdirOptions, mkdir, move_tree, remove_tree};
+use crate::filesystem::{MkdirOptions, mkdir, move_tree, remove_tree};
 #[derive(Debug, Clone, Copy)]
 /// An implementation of [`GitAccess`].
 pub struct StorageGitAccess<'paths> {

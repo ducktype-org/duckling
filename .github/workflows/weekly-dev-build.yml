@@ -2,7 +2,11 @@
 # them as the rolling GitHub pre-release `dev-weekly`.
 #
 # The first run creates the release. Later runs replace the assets, then move its tag to the built
-# commit and update the notes.
+# commit and publish the release again with new notes.
+#
+# A manual run with `version` (e.g. 0.4) builds the packages of a numbered release instead: they are
+# named duckling-0.4-* rather than duckling-dev-*, and the binaries must report that version. Such a
+# run only leaves workflow artifacts; the release itself is created by hand from them.
 
 name: weekly-dev-build
 
@@ -21,6 +25,10 @@ on:
         description: Branch, tag or commit of ducktype-org/packaging to use
         type: string
         default: main
+      version:
+        description: Version of a numbered release, e.g. 0.4 (empty for a dev build)
+        type: string
+        default: ""
       exclude-duck:
         description: Leave duck (the cli) and its third-party components out of the release
         type: boolean
@@ -55,7 +63,7 @@ jobs:
         include:
           - platform: linux
             
-            package: duckling-dev-linux-x86_64
+            package: duckling-${{ inputs.version || 'dev' }}-linux-x86_64
             runner: ubuntu-26.04
 
             # Note: the compilers should be the same as in test CI (.github/workflows/setup-build-matrix.py).
@@ -66,7 +74,7 @@ jobs:
 
           - platform: macos
             
-            package: duckling-dev-macos-arm64
+            package: duckling-${{ inputs.version || 'dev' }}-macos-arm64
             
             # Intentionally pinned to macOS 15, and deployment-target set to 15.0.
             # The package runs on macOS deployment-target and newer.
@@ -89,6 +97,21 @@ jobs:
       PACKAGE_NAME: ${{ matrix.package }}
 
     steps:
+      - name: Check the version input
+        if: inputs.version
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::version must look like 0.4 or 0.4.1, got '$VERSION'"
+            exit 1
+          fi
+          if [ "$PUBLISH" = true ]; then
+            echo "::error::publish updates the dev-weekly pre-release, it cannot be used with version"
+            exit 1
+          fi
+
       # Duckling goes to the workspace root, as in test CI.
       - name: Checkout Duckling
         uses: actions/checkout@v7
@@ -178,6 +201,30 @@ jobs:
             exit 1
           fi
 
+      # The C++ binaries print e.g. "duckc 0.4-alpha (<commit> <date>)" (dev/CMakeLists.txt), duck prints
+      # "duck 0.4.0 (<commit> <date>)" to stderr (dev/src/duck/Cargo.toml). duckfmt has no --version.
+      - name: Check the version of the binaries
+        if: inputs.version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          version_regex="$(printf '%s' "$VERSION" | sed 's/\./\\./g')"
+          n=0
+          failed=0
+          for bin in "_packaging/output/$PACKAGE_NAME"/bin/*; do
+            [ -f "$bin" ] || continue
+            [ "$(basename "$bin")" != duckfmt ] || continue
+            n=$((n+1))
+            actual="$("$bin" --version 2>&1 < /dev/null)" || true
+            echo "$actual"
+            if ! grep -qE "^[A-Za-z_]+ ${version_regex}(\.0)?(-[0-9A-Za-z.]+)? \(" <<< "$actual"; then
+              echo "::error::$(basename "$bin") --version does not report $VERSION: $actual"
+              failed=1
+            fi
+          done
+          [ "$n" -gt 0 ] || { echo "::error::no binaries found in the package"; exit 1; }
+          exit "$failed"
+
       # The package is built on a newer Ubuntu, but must also run on 24.04: its binaries may not need
       # a newer glibc or libstdc++ than 24.04 has. ldd reports such a binary as "version ... not found";
       # running each binary also catches what ldd cannot see. duckfmt has no --version, so it gets --help.
@@ -264,6 +311,7 @@ jobs:
           EOF
 
           if gh release view "$RELEASE_TAG" --repo "$REPO" > /dev/null 2>&1; then
+            release_id="$(gh release view "$RELEASE_TAG" --repo "$REPO" --json databaseId --jq .databaseId)"
             # Assets first, tag and notes last: if an upload fails, the release still describes the
             # previous build, and the next run repairs it.
             # Delete assets of earlier builds that this build does not replace (e.g. renamed ones).
@@ -280,7 +328,27 @@ jobs:
             done
             # `gh release create` makes a lightweight tag, so moving it is a ref update.
             gh api --method PATCH "repos/$REPO/git/refs/tags/$RELEASE_TAG" -f sha="$COMMIT" -F force=true > /dev/null
-            gh release edit "$RELEASE_TAG" --repo "$REPO" --prerelease --title "$RELEASE_TITLE" --notes-file notes.md
+            # GitHub shows the date of the publication, and only publishing a draft changes it. So make the
+            # release a draft and publish it again. A new release would also get a new date, but the
+            # website reads this one by its id.
+            # Note: the download links do not work while the release is a draft, so nothing else is
+            # done in between, and publishing is retried.
+            gh api --method PATCH "repos/$REPO/releases/$release_id" \
+              -f tag_name="$RELEASE_TAG" -f target_commitish="$COMMIT" -f name="$RELEASE_TITLE" \
+              -F body=@notes.md -F draft=true > /dev/null
+            published=false
+            for delay in 0 5 15 30 60; do
+              sleep "$delay"
+              if gh api --method PATCH "repos/$REPO/releases/$release_id" \
+                  -F prerelease=true -F draft=false > /dev/null; then
+                published=true
+                break
+              fi
+            done
+            if [ "$published" != true ]; then
+              echo "::error::$RELEASE_TAG was left as a draft, publish it by hand: gh release edit $RELEASE_TAG --draft=false"
+              exit 1
+            fi
           else
             gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$REPO" \
               --prerelease --target "$COMMIT" --title "$RELEASE_TITLE" --notes-file notes.md

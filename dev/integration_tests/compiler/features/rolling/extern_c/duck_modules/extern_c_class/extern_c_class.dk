@@ -37,7 +37,7 @@ extern ("C") class DoubleNested {
 	n: Nested;
 }
 
-fun main() -> i64 = {
+fun main() -> i32 = {
 	var a = A(3 as i8, 17);
 	var b = B(11 as i32, 22 as i32);
 
@@ -60,5 +60,5 @@ fun main() -> i64 = {
 	builtin_output_i64(double_nest.n.m.c as i64);
 	builtin_output_i64(double_nest.n.m.e as i64);
 
-	return 0;
+	return 0i32;
 }
