@@ -8,6 +8,7 @@
 
 #include <frontend/pst_parser/elements/hierarchy/expressions/all_expr.hpp>
 #include <frontend/pst_parser/elements/hierarchy/not_statements/code_block.hpp>
+#include <frontend/pst_parser/elements/hierarchy/not_statements/expand_root.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expand.hpp>
 #include <frontend/pst_parser/pst/parsed_pst.hpp>
 #include <helios/tsh/queries.hpp>
@@ -23,7 +24,9 @@
 
 namespace compiler::helios {
 
-	struct IMPLEMENT_QUERY(QueryMacroExpansion, query::QResult<Box<pst::ParsedPST<pst::Stmt>>>) {
+	using ExpansionPST = pst::ParsedPST<pst::ExpandRoot>;
+
+	struct IMPLEMENT_QUERY(QueryMacroExpansion, query::QResult<Box<ExpansionPST>>) {
 		static auto provide(Context& ctx, const QKey& key) -> PResult {
 			auto expand = key.element.unlock(ctx);
 
@@ -57,7 +60,7 @@ namespace compiler::helios {
 			};
 			if (auto expand_str_opt = get_ctv_string_content(expand_ctv)) {
 				auto expand_str = expand_str_opt.value();
-				auto pst        = pst::ParsedPST<pst::Stmt>::fromExpand(
+				auto pst        = ExpansionPST::fromExpand(
 					expand->getStablePosition(),
 					expand_str.strView(),
 					makeBox<pst::LangParserContext>(expand->getContext()),
@@ -74,12 +77,13 @@ namespace compiler::helios {
 				ctx.moveDiagnosticsFrom(*pst->getLoggerMut());
 				if (parse_errors) return query::Failed();
 
-				// An empty statement (e.g. `expand ";"`) parses without errors, but has no root
-				// element to compile.
-				if (!pst->getRootElement().unlockOpt(ctx).has_value()) {
+				// An expansion without statements (e.g. `expand ""`) parses without errors, but
+				// has nothing to compile.
+				auto root = pst->getRootElement().unlockOpt(ctx);
+				if (!root.has_value() || std::ranges::empty(root.value()->getStatements())) {
 					ctx.log<dia::PlaceholderError>(
 						"The code in the expand statement contains no statement to expand. An "
-						"expand statement must expand to exactly one non-empty statement.",
+						"expand statement must expand to at least one non-empty statement.",
 						expand_expr.unlock(ctx)->getStablePosition()
 					);
 					return query::Failed();
@@ -100,8 +104,7 @@ namespace compiler::helios {
 			}
 		}
 
-		static auto extractResult(CRef<query::QResult<Box<pst::ParsedPST<pst::Stmt>>>> p_result)
-			-> QResult {
+		static auto extractResult(CRef<query::QResult<Box<ExpansionPST>>> p_result) -> QResult {
 			if (p_result->hasFailed())
 				return query::Failed{};
 			else {

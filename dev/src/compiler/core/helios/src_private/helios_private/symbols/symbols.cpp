@@ -162,6 +162,7 @@ namespace compiler::helios {
 				case pst::ElementKind::CodeBlockOrStmt:
 				case pst::ElementKind::Variable:
 				case pst::ElementKind::Expand:
+				case pst::ElementKind::ExpandRoot:
 				case pst::ElementKind::StmtSpecifier:
 				case pst::ElementKind::SpecifierBlock:
 				case pst::ElementKind::Block:
@@ -370,6 +371,7 @@ namespace compiler::helios {
 					case pst::ElementKind::CodeBlockOrStmt:
 					case pst::ElementKind::SpecifierBlock:
 					case pst::ElementKind::Expand:
+					case pst::ElementKind::ExpandRoot:
 						return self(parent_element);
 
 					default:

@@ -2799,6 +2799,15 @@ private:
 			1
 		);
 
+		// So does an empty string.
+		checkForErrorOnCompileModule(
+			R"(
+				expand "";
+			)",
+			{ "contains no statement to expand" },
+			1
+		);
+
 
 		// ======= ERRORS RELATED TO EXPANDED CODE =======
 

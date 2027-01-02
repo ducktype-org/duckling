@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <frontend/pst_parser/elements/hierarchy/not_statements/expand_root.hpp>
 #include <frontend/pst_parser/elements/hierarchy/statements/expand.hpp>
 #include <frontend/pst_parser/pst/pst.hpp>
 #include <helios_private/pst_layer/macros.hpp>
@@ -45,9 +46,16 @@ namespace compiler::helios {
 
 				if (expansion_result.hasFailed()) return base::BAD;
 
-				auto inner_result = internal::pstForAllAux(
-					ctx, expansion_result.valueOrPanic().unlock(ctx), function, cutoff_function
-				);
+				// The expansion root is as transparent as the expand itself, so only its
+				// statements are visited.
+				base::OkBad inner_result = base::OK;
+				auto        expansion    = expansion_result.valueOrPanic().unlock(ctx);
+				for (auto expanded_stmt: expansion->getStatements()) {
+					auto stmt_result = internal::pstForAllAux(
+						ctx, expanded_stmt.unlock(ctx), function, cutoff_function
+					);
+					if (stmt_result.isBad()) inner_result = base::BAD;
+				}
 
 				return inner_result;
 			}

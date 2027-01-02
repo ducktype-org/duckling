@@ -30,6 +30,8 @@ namespace compiler::helios {
 	 *  * For TopLevel return top level Stmt in the PST
 	 *  * For ClassBlock return all children statements of the class block
 	 *    Including onces in access blocks
+	 *  * For ExpandRoot it panics: the statements of an expansion are returned in place of the
+	 *    expand that produced them
 	 *  * For other it panics
 	 *
 	 * @note It expands and handles macros.

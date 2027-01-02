@@ -13,6 +13,7 @@
 #include "code_block_or_expr.hpp"                                // IWYU pragma: export
 #include "code_block_or_statement.hpp"                           // IWYU pragma: export
 #include "dotted_name.hpp"                                       // IWYU pragma: export
+#include "expand_root.hpp"                                       // IWYU pragma: export
 #include "expr_element.hpp"                                      // IWYU pragma: export
 #include "format_string_sub_elements/format_sub_element.hpp"     // IWYU pragma: export
 #include "format_string_sub_elements/format_sub_expression.hpp"  // IWYU pragma: export
