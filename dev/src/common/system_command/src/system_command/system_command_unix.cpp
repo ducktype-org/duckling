@@ -26,6 +26,7 @@ extern char** environ;
 
 #include <cstddef>
 #include <cstring>
+#include <expected>
 #include <iostream>
 #include <string_view>
 #include <system_error>
@@ -141,6 +142,18 @@ namespace system_command {
 	char** SystemCommand::getOsEnvironPointer() { return environ; }
 
 	i32 SystemCommand::execute(ExitCodeHandling on_exit_code) const {
+		const auto exit_code = this->tryExecute(on_exit_code);
+		if (exit_code.has_value()) return *exit_code;
+
+		const auto command_display = this->escapedDisplay();
+		errno                      = exit_code.error().value();
+		handleRc(on_exit_code, -1, WhyHandleError::ExecFailed, command_display);
+		return -1;
+	}
+
+	std::expected<i32, std::error_code> SystemCommand::tryExecute(
+		ExitCodeHandling on_exit_code
+	) const {
 		const auto args        = this->createArgv();
 		auto       environment = this->createEnvpWithEnviron();
 
@@ -169,11 +182,7 @@ namespace system_command {
 			// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
 			const_cast<char* const*>(environment_cstyle.data())
 		);
-		if (rc != 0) {
-			errno = rc;
-			handleRc(on_exit_code, -1, WhyHandleError::ExecFailed, command_display);
-			return -1;
-		}
+		if (rc != 0) return std::unexpected(std::error_code(rc, std::generic_category()));
 		// Parent.
 		int status = 0;
 		if (waitpid(pid, &status, 0) == -1) {

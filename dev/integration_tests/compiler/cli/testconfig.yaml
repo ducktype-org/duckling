@@ -309,6 +309,50 @@ Tests:
         output_file: "package_dvm.dbc"
         ExitCode: 0
 
+  linker-and-archiver-errors:
+    # The empty PATH hides gcc and ar, so the cases do not depend on what the machine has installed.
+    # --no-std, because compiling the standard library needs `ar` before the linker.
+    empty_path: "$DIT_TMP_DIR/empty_path"
+    PreCase: "mkdir @{empty_path}"
+    compile_args: "-O 0 --no-incremental --no-std -a @{case_build}"
+    compile_package: "@{duckc_path} compile_package ./duck_modules/inferred_name @{compile_args}"
+    # The generic message, and the raw command line, are only for a program that did run.
+    no_tool_output_regex: "(?s)\\A(?!.*(output above|exec failed))"
+    Cases:
+      default-linker-not-installed:
+        Run: "@{expect_output} --expect-exit 1
+          --err-regex 'Could not start the linker `gcc`: No such file or directory'
+          --err-regex 'Make sure that it is installed .* `--linker`'
+          --err-regex '@{no_tool_output_regex}'
+          -- env PATH=@{empty_path} @{compile_package}"
+      selected-linker-not-found:
+        Run: "@{expect_output} --expect-exit 1
+          --err-regex 'Could not start the linker `/does/not/exist`: No such file or directory'
+          --err-regex 'This linker was selected with the `--linker` option'
+          --err-regex '@{no_tool_output_regex}'
+          -- @{compile_package} --linker /does/not/exist"
+      selected-linker-fails:
+        Run: "@{expect_output} --expect-exit 1
+          --err-regex 'Linking of the final executable failed. See the linker output above'
+          -- @{compile_package} --linker false"
+      default-archiver-not-installed:
+        Run: "@{expect_output} --expect-exit 1
+          --err-regex 'Could not start the archiver `ar`: No such file or directory'
+          --err-regex 'including the standard library. Make sure that it is installed'
+          --err-regex '@{no_tool_output_regex}'
+          -- env PATH=@{empty_path} @{compile_package} --emit-static-lib"
+      selected-archiver-not-found:
+        Run: "@{expect_output} --expect-exit 1
+          --err-regex 'Could not start the archiver `/does/not/exist`: No such file or directory'
+          --err-regex 'This archiver was selected with the `--archiver` option'
+          --err-regex '@{no_tool_output_regex}'
+          -- @{compile_package} --emit-static-lib --archiver /does/not/exist"
+      selected-archiver-fails:
+        Run: "@{expect_output} --expect-exit 1
+          --err-regex 'Archiving of the static library failed. See the archiver output above'
+          --err-regex 'accepts the same arguments as `ar rcs`'
+          -- @{compile_package} --emit-static-lib --archiver false"
+
   compile-packages-dump-ir:
     PreCase: "@{copy_std_artifacts}"
     package_manifest: "$DIT_TMP_DIR/packages.json"
