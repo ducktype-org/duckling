@@ -20,7 +20,10 @@ from .list_files import list_files_impl
 
 
 def issue_checker_impl(
-    issues: list[str] | None, branch: str = "origin/main", no_merge_base: bool = False
+    issues: list[str] | None,
+    branch: str = "origin/main",
+    no_merge_base: bool = False,
+    duplicates: bool | None = None,
 ) -> bool:
     """
     Checks if specified GitHub issue numbers appear in the codebase.
@@ -29,6 +32,9 @@ def issue_checker_impl(
         issues: List of issue numbers to search for in the code
         branch: Git branch to check against (default: origin/main)
         no_merge_base: If True, skip merge base calculation
+        duplicates: If True, also search for the issues that were closed as
+            duplicates of the given ones (needs an authenticated 'gh'). None
+            means: only when the issue numbers themselves come from GitHub.
 
     Returns:
         bool: True if no issue references found, False if issues were found in code
@@ -38,6 +44,8 @@ def issue_checker_impl(
         if not issues:
             log_info("No issue numbers to look for in the code. Nothing to check.")
             return True
+        if duplicates is None:
+            duplicates = True
 
     valid_issue_numbers: list[str] = []
     for num in issues:
@@ -53,6 +61,18 @@ def issue_checker_impl(
     if not valid_issue_numbers:
         log_warning("No valid issue numbers provided.")
         return True
+
+    # Maps every duplicate issue number to the issue it duplicates
+    duplicate_of: dict[str, str] = {}
+    if duplicates:
+        duplicate_of = get_duplicates_from_github(valid_issue_numbers)
+        for dup, canonical in duplicate_of.items():
+            log_info(
+                f"Also checking #{dup}: it was closed as a duplicate of #{canonical}"
+            )
+        valid_issue_numbers += [
+            dup for dup in duplicate_of if dup not in valid_issue_numbers
+        ]
 
     # Match #number followed by a non-digit (whitespace, punctuation, or end of line)
     patterns = [
@@ -81,13 +101,133 @@ def issue_checker_impl(
     log_new_line()
     log_info("Summary:")
     for num in valid_issue_numbers:
-        log_info(f"#{num}: {summary[num]} occurrence(s)")
+        note = f" (duplicate of #{duplicate_of[num]})" if num in duplicate_of else ""
+        log_info(f"#{num}{note}: {summary[num]} occurrence(s)")
 
     if found_any:
         return False
 
     log_good("No references to the checked issue(s) were found in the code")
     return True
+
+
+def get_owner_and_repo() -> tuple[str, str] | None:
+    """
+    Reads the GitHub OWNER and REPO from the `origin` remote (SSH or HTTPS URL).
+
+    Returns:
+        (owner, repo), or None (after a warning) when they cannot be determined
+    """
+    try:
+        remote_url, _ = bash_command_get_output("git remote get-url origin")
+        remote_url = remote_url.strip()
+    except BashCommandError as e:
+        log_warning(f"Could not get git remote url: {e.reason_string}")
+        return None
+
+    m = re.match(
+        r"(?:git@|https://)([^/:]+)[:/]+([^/]+)/([^/.]+)(?:\.git)?", remote_url
+    )
+    if not m:
+        log_warning("Could not parse OWNER/REPO from git remote.")
+        return None
+    return m.group(2), m.group(3)
+
+
+DUPLICATES_QUERY = """
+query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    issue(number: $number) {
+      timelineItems(itemTypes: [MARKED_AS_DUPLICATE_EVENT], first: 100) {
+        nodes {
+          ... on MarkedAsDuplicateEvent {
+            canonical { ...DuplicateInfo }
+            duplicate { ...DuplicateInfo }
+          }
+        }
+      }
+    }
+  }
+}
+fragment DuplicateInfo on Issue {
+  number
+  state
+  duplicateOf { number }
+}
+"""
+
+
+def get_duplicates_from_github(issues: list[str]) -> dict[str, str]:
+    """
+    Finds the issues that were closed as duplicates of the given ones, transitively
+    (a duplicate of a duplicate counts too).
+
+    The duplicates are read from the "marked as duplicate" events of each issue.
+    An issue only counts while it is still closed and its `duplicateOf` still
+    points at the checked issue, so issues that were unmarked or reopened are
+    skipped. On any error it warns and returns what it found so far.
+
+    Args:
+        issues: The issue numbers whose duplicates are looked up
+
+    Returns:
+        dict[str, str]: Maps each duplicate issue number to the issue it duplicates
+    """
+    import shutil
+
+    if shutil.which("gh") is None:
+        log_warning("'gh' CLI not found. Cannot look up issues closed as duplicates.")
+        return {}
+
+    owner_repo = get_owner_and_repo()
+    if owner_repo is None:
+        return {}
+    owner, repo = owner_repo
+
+    duplicate_of: dict[str, str] = {}
+    visited: set[str] = set(issues)
+    to_visit: list[str] = list(issues)
+    while to_visit:
+        canonical = to_visit.pop()
+        gh_cmd = (
+            "gh api graphql "
+            f"-f query='{DUPLICATES_QUERY}' "
+            f"-f owner='{owner}' "
+            f"-f repo='{repo}' "
+            f"-F number={canonical}"
+        )
+        try:
+            gh_output, _ = bash_command_get_output(gh_cmd)
+            data = json.loads(gh_output)
+        except BashCommandError as e:
+            log_warning(
+                f"Could not look up the duplicates of #{canonical}: {e.reason_string}"
+            )
+            continue
+        except json.JSONDecodeError as e:
+            log_warning(f"Error parsing GitHub API response: {e}")
+            continue
+
+        issue = (data.get("data") or {}).get("repository", {}).get("issue") or {}
+        events = (issue.get("timelineItems") or {}).get("nodes") or []
+        for event in events:
+            # GitHub sometimes records the two sides swapped, so check both
+            for side in ("duplicate", "canonical"):
+                other = (event or {}).get(side) or {}
+                number = str(other.get("number", ""))
+                target = (other.get("duplicateOf") or {}).get("number")
+                if (
+                    not number
+                    or number in visited
+                    or other.get("state") != "CLOSED"
+                    or str(target) != canonical
+                ):
+                    continue
+                visited.add(number)
+                duplicate_of[number] = canonical
+                to_visit.append(number)
+
+    return duplicate_of
 
 
 def get_issues_from_github() -> list[str]:
@@ -113,21 +253,10 @@ def get_issues_from_github() -> list[str]:
         )
         return []
 
-    # Get OWNER and REPO from git remote (support both SSH and HTTPS URLs)
-    try:
-        remote_url, _ = bash_command_get_output("git remote get-url origin")
-        remote_url = remote_url.strip()
-    except BashCommandError as e:
-        log_warning(f"Could not get git remote url: {e}")
+    owner_repo = get_owner_and_repo()
+    if owner_repo is None:
         return []
-
-    m = re.match(
-        r"(?:git@|https://)([^/:]+)[:/]+([^/]+)/([^/.]+)(?:\.git)?", remote_url
-    )
-    if not m:
-        log_warning("Could not parse OWNER/REPO from git remote.")
-        return []
-    owner, repo = m.group(2), m.group(3)
+    owner, repo = owner_repo
 
     # Get current branch
     try:
