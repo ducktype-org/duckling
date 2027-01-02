@@ -1,0 +1,16 @@
+PreCase: |+
+  @{cd-tmp-dir}
+  @{duck-exe} init foo
+  @{duck-exe} init a
+
+Tests:
+  basic:
+    Cases:
+      normal:
+        test-cmd: duck -C foo add --local ../a a --features unknown-package/unknown-feature
+        Err:
+          Run: |+
+            echo "warning: unused package feature \`unknown-package/unknown-feature\`
+            info: locked dependency \`a\` to version \`1.0.0\`
+            info: written new manifest to \`$DIT_TMP_DIR/foo/quackconfig.yaml\`
+            info: successfully added 1 dependency to the project \`foo\` at \`$DIT_TMP_DIR/foo\`"

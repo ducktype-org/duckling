@@ -4,7 +4,8 @@ PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init foo --expose-freezefile
   @{duck-exe} init bar
-  @{duck-exe} -C foo add --features b --local ../bar @{alias-bar} bar
+  echo "dependencies:
+  @{bar}" >> foo/quackconfig.yaml
   echo "features:
     f: []" >> foo/quackconfig.yaml
 
@@ -14,10 +15,15 @@ PreCase: |+
 Tests:
   exposed-freezefile-and-deps:
     Description: can sync a project with deps which exposes a freezefile
+    a: Nu
     Cases:
       basic:
         test-cmd: duck -C foo sync
-        alias-bar: ""
+        bar: |2+
+            bar:
+              source:
+                path: ../bar
+              features: [b]
         check-arg: no_alias
         Err:
           String: |+
@@ -25,7 +31,12 @@ Tests:
             info: successfully synchronized venv \`foo\`
       alias:
         test-cmd: duck -C foo sync
-        alias-bar: --alias alias
+        bar: |2+
+            alias:
+              source:
+                path: ../bar
+                name: bar
+              features: [b]
         check-arg: alias
         Err:
           String: |+

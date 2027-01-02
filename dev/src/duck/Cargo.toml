@@ -18,6 +18,7 @@ clap = { version = "4.6.10", features = ["cargo"] }
 console = { version = "0.16.8", default-features = false, features = ["std"] }
 curl = { version = "0.4.51", features = ["http2"] }
 git2 = { version = "0.21.0", features = ["cred", "https", "ssh"] }
+indexmap = { version = "2.15.0", features = ["std"] }
 itertools = "0.15.0"
 jiff = { version = "1.1.1", features = ["serde"] }
 libc = "0.2.191"
@@ -51,6 +52,7 @@ console = { workspace = true }
 curl = { workspace = true }
 duck_core = { workspace = true }
 git2 = { workspace = true }
+indexmap = { workspace = true }
 itertools = { workspace = true }
 libgit2-sys = { workspace = true }
 openssl = { workspace = true }

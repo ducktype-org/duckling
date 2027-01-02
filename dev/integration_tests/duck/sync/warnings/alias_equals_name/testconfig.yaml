@@ -3,7 +3,11 @@ PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init foo
   @{duck-exe} init bar
-  @{duck-exe} -C foo add bar --local=../bar --alias=bar
+  echo "dependencies:
+    bar:
+      source:
+        path: ../bar
+        name: bar" >> foo/quackconfig.yaml
 
 Tests:
   alias_equals_name:

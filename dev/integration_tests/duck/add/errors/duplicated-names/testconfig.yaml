@@ -13,6 +13,7 @@ Tests:
         ExitCode: 1
         Err:
           Run: |+
-            echo "error: there already is a dependency \`foo_bar\` which has the same import name
+            echo "info: locked dependency \`foo-bar\` to version \`1.0.0\`
+            error: there already is a dependency \`foo_bar\` which has the same import name
 
             note: import name of both dependencies is \`foo_bar\`"

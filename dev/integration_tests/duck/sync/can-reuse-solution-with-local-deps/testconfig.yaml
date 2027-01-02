@@ -2,7 +2,8 @@ PreCase: |+
   @{cd-tmp-dir}
   @{duck-exe} init foo
   @{duck-exe} init bar
-  @{duck-exe} -C foo add --local ../bar @{alias_bar} bar
+  echo "dependencies:
+  @{bar}" >> foo/quackconfig.yaml
   # Make sure we have freezefile
   @{duck-exe} -C foo sync
 
@@ -12,7 +13,10 @@ Tests:
     Cases:
       dep-with-empty-versions-list:
         test-cmd: duck --verbose -C foo sync
-        alias_bar: ""
+        bar: |2+
+            bar:
+              source:
+                path: ../bar
         Err:
           # This checks two things:
           # 1. Absence of `running gathering` means we don't even enter gathering,
@@ -28,7 +32,11 @@ Tests:
       alias:
         # Aliases are stored in storage freeze and recovered by solver.
         test-cmd: duck --verbose -C foo sync
-        alias_bar: --alias alias
+        bar: |2+
+            alias:
+              source:
+                path: ../bar
+                name: bar
         Err:
           Run: |+
             echo "info: starting synchronization of the package at \`$DIT_TMP_DIR/foo\`
