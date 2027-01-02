@@ -11,7 +11,7 @@ use std::str::FromStr;
 use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command, ValueHint};
 use duck_core::{QuackError, qp_err};
 use indexmap::IndexMap;
-use indexmap::map::{Entry, OccupiedEntry};
+use indexmap::map::Entry;
 use quackpack::core::{DependencyKind, Version};
 use quackpack::subcommands::add::{
     AddOptions, DependencySpecification, NameSpecification, SourceSpecification, add,
@@ -146,19 +146,46 @@ fn names_and_versions_from_matches(
         let entry = names_and_versions.entry(name);
 
         // We've got an “any version” syntax, but some versions have been already specified.
+        //
+        // Examples:
+        // ```
+        // duck add foo@1 foo
+        // duck add foo   foo
+        //                ^^^
+        // ```
+        // we're parsing the second `foo` without a version (indicated by `version.is_none()`), but
+        // some other `foo` has been specified (indicated by `Entry::Occupied`).
         if let Entry::Occupied(ref occupied) = entry
             && version.is_none()
         {
-            return Err(duplicated_any_version_dep_error(occupied, name));
+            return Err(duplicated_any_version_dep_error(occupied.get(), name));
         }
 
         // We've got a “specific version” syntax, but some “any version” syntax has already been used.
+        //
+        // Example:
+        // ```
+        // duck add foo foo@1
+        //              ^^^^^
+        // ```
+        // we're parsing the second `foo` with a version (indicated by `version.is_some()`), but
+        // `foo` without a version has been specified (indicated by `Entry::Occupied` and
+        // `.get().is_empty()`).
         if let Entry::Occupied(ref occupied) = entry
             && occupied.get().is_empty()
             && version.is_some()
         {
             return Err(duplicated_specific_version_dep_error(name));
         }
+
+        // Note that duplicated specific versions are fine, as we should allow:
+        // ```
+        // duck add foo@1 foo@2
+        //                ^^^^^
+        // ```
+        // In that case, while parsing the second `foo` we have `version == Some(Version::from(2))`,
+        // and `entry` is `Entry::Occupied`, but the vector is *not* empty, therefore we won't hit
+        // any of the above ifs.
 
         entry.or_default().extend(version);
     }
@@ -216,12 +243,9 @@ fn multiple_deps_warning_for_single_package_source(
     Ok(())
 }
 
-fn duplicated_any_version_dep_error(
-    entry: &OccupiedEntry<'_, &str, Vec<Version>>,
-    name: &str,
-) -> QuackError {
+fn duplicated_any_version_dep_error(seen_versions: &[Version], name: &str) -> QuackError {
     // Duplicated “any version”.
-    if entry.get().is_empty() {
+    if seen_versions.is_empty() {
         qp_err!("dependency `{name}` has been specified multiple times")
     } else {
         qp_err!("dependency `{name}` has been specified with contradicting versions' requirements")
