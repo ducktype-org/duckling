@@ -36,7 +36,7 @@ use crate::core::solver::gathering::fetch_types::{
 use crate::core::solver::gathering::gatherer::Gatherer;
 use crate::core::storage::git_access::StorageGitAccess;
 use crate::core::storage::paths::Storage;
-use crate::core::{GitReference, PackageContext, Source, SourceKind, Version};
+use crate::core::{DependencyKind, GitReference, PackageContext, Source, SourceKind, Version};
 use crate::error::ErrorsLogger;
 use crate::schemas::manifest::{
     Dependency, DependencyFeature, DependencySource as SourceSchema, DetailedSource, OredSemver,
@@ -57,6 +57,8 @@ pub struct DependencySpecification<'matches> {
     pub versions: Vec<Version>,
     /// Features of the dependency.
     pub features: Vec<&'matches str>,
+    /// Kind of the dependency.
+    pub kind: DependencyKind,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -126,6 +128,7 @@ pub fn construct_dependency(
         source_spec,
         mut versions,
         features,
+        kind,
     } = dep_spec;
     // Dependency's source.
     let (source, local_path) = construct_source(source_spec, pcx.package().root(), pcx.ctx())?;
@@ -161,7 +164,7 @@ pub fn construct_dependency(
     };
     let dep_key = name_spec.effective_name();
     pcx.ctx().info(format!(
-        "locked dependency `{dep_key}` to version `{latest_version}`"
+        "locked {kind}dependency `{dep_key}` to version `{latest_version}`"
     ))?;
     Ok((dep_key, dep))
 }

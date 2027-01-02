@@ -78,15 +78,14 @@ pub fn get_parser() -> Command {
 /// Logic for executing the `add` subcommand.
 pub fn execute(ctx: &DuckContext, matches: &ArgMatches) -> QuackResult<()> {
     let source_spec = get_source_specification(matches);
-    let dep_specs = dep_specs_from_matches(matches, source_spec)?;
+    let kind = determine_kind(matches);
+    let dep_specs = dep_specs_from_matches(ctx, matches, source_spec, kind)?;
     if !source_spec.hosts_multiple_packages() && dep_specs.len() > 1 {
         multiple_deps_warning_for_single_package_source(ctx, &source_spec, dep_specs.len())?;
     }
-    let kind = determine_kind(matches);
     let options = AddOptions {
         dep_specs,
         global: matches.get_flag("global"),
-        kind,
     };
     add(ctx, options)
 }
@@ -115,11 +114,13 @@ fn determine_kind(_matches: &ArgMatches) -> DependencyKind {
 }
 
 fn dep_specs_from_matches<'a>(
+    ctx: &DuckContext,
     matches: &'a ArgMatches,
     source: SourceSpecification<'a>,
+    kind: DependencyKind,
 ) -> QuackResult<Vec<DependencySpecification<'a>>> {
     let names_and_versions = names_and_versions_from_matches(matches)?;
-    let features = CliFeatures::from_matches(matches);
+    let mut features = CliFeatures::from_matches(matches);
     let mut dep_specs = vec![];
     for (name, versions) in names_and_versions {
         let spec = DependencySpecification {
@@ -127,9 +128,11 @@ fn dep_specs_from_matches<'a>(
             source_spec: source,
             versions,
             features: features.for_package(name),
+            kind,
         };
         dep_specs.push(spec);
     }
+    features.warn_about_unused_package_features(ctx)?;
     Ok(dep_specs)
 }
 
@@ -214,16 +217,28 @@ impl<'a> CliFeatures<'a> {
         }
     }
 
-    fn for_package(&self, dep: &str) -> Vec<&'a str> {
+    fn for_package(&mut self, dep: &str) -> Vec<&'a str> {
         let mut global_features = self.global_features.clone();
-        global_features.extend(
-            self.package_features
-                .get(dep)
-                .map(Vec::as_slice)
-                .unwrap_or_default(),
-        );
+        global_features.extend(self.package_features.remove(dep).unwrap_or_default());
         global_features
     }
+
+    fn warn_about_unused_package_features(&self, ctx: &DuckContext) -> QuackResult<()> {
+        for (package, features) in &self.package_features {
+            for feature in features {
+                warn_about_unused_package_feauture(ctx, package, feature)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn warn_about_unused_package_feauture(
+    ctx: &DuckContext,
+    package: &str,
+    feature: &str,
+) -> QuackResult<()> {
+    ctx.warning(format!("unused package feature `{package}/{feature}`"))
 }
 
 fn multiple_deps_warning_for_single_package_source(

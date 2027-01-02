@@ -2,3 +2,4 @@ SubDirs:
 - basic
 - errors
 - features
+- warnings
