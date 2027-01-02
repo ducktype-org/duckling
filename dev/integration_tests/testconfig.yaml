@@ -46,6 +46,19 @@ make_tmp_env: "@{tmp_env_tool} make @{tmp_env_files}"
 at_tmp_env: "@{tmp_env_tool} exec --"
 cleanup_tmp_env: "@{tmp_env_tool} clean"
 
+# Mock package registry (helpers/registry_server/). A test starts its own
+# `server.py` in PreCase (`python3 server.py start @{registry_server_args}`),
+# which points $DIT_TMP_DIR/.duck/config.yaml at it; `@{cleanup_tmp_env}`
+# stops it too, so PostCase needs nothing extra; `stop_registry_server` stops
+# it in the middle of a case. Both timeouts are in seconds and can be shadowed
+# per test: the server stops by itself after `registry_server_lifetime`, and a
+# stop kills it if it has not exited after `registry_server_stop_timeout`.
+registry_server_lifetime: 600
+registry_server_stop_timeout: 5
+registry_server_args: "--lifetime @{registry_server_lifetime} --stop-timeout @{registry_server_stop_timeout}"
+registry_server_tool: "python3 @{dev_dir}/integration_tests/helpers/registry_server"
+stop_registry_server: "@{registry_server_tool} stop --stop-timeout @{registry_server_stop_timeout}"
+
 std_artifacts_dir: "@{tmp_root}/std_artifacts"
 
 # Populates @{std_artifacts_dir} once, before any case runs, by compiling a
